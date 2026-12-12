@@ -1370,3 +1370,54 @@
     padding-bottom: calc(12px + var(--mobile-nav-offset, 72px));
   }
 }
+
+/* Course source failure: one danger-soft banner with a retry per failed source. */
+.sourceAlert {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: var(--danger-soft);
+}
+
+.sourceAlert h2 {
+  margin: 0;
+  color: var(--danger);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+
+.sourceAlertActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sourceRetry {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sourceRetry:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sourceSlot:empty { display: none; }

@@ -43,7 +43,7 @@ function fixture(result: TronClassSubmissionResult = confirmed, prepareOnly = fa
 }
 
 async function reconcile() {
-  fireEvent.click(await screen.findByRole('button', { name: '查證繳交結果' }));
+  fireEvent.click(await screen.findByRole('button', { name: '核對結果' }));
   await waitFor(() => expect(screen.queryByText('正在核對學校的繳交紀錄…')).toBeNull());
 }
 
@@ -60,7 +60,7 @@ describe('acknowledged school-version result in the assignment view', () => {
     expect(screen.queryByText(/^繳交時間：/)).toBeNull();
     expect(screen.queryByRole('heading', { name: 'TronClass 已確認收到' })).toBeNull();
     expect(screen.queryByText(preparation.blockedReason!)).toBeNull();
-    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
     expect(sessionStorage.getItem(storageKey)).toBeNull();
     expect(s.onSubmitted).toHaveBeenCalledTimes(1);
     expect(s.onDraftChange).toHaveBeenLastCalledWith(null);
@@ -84,7 +84,7 @@ describe('acknowledged school-version result in the assignment view', () => {
   ])('keeps the operation unresolved for a mismatched or mixed confirmation: %j', async change => {
     const s = fixture({ ...confirmed, confirmation: { ...confirmed.confirmation, ...change } });
     await reconcile();
-    expect(screen.getByRole('heading', { name: '繳交結果待確認' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '核對繳交結果' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: '已確認校方版本' })).toBeNull();
     expect(sessionStorage.getItem(storageKey)).toBe(operationId);
     expect(s.onSubmitted).not.toHaveBeenCalled();
@@ -95,7 +95,7 @@ describe('acknowledged school-version result in the assignment view', () => {
     const s = fixture({ ...confirmed, operationId: 'another_operation_1234',
       confirmation: { ...confirmed.confirmation, operationId: 'another_operation_1234' } });
     await reconcile();
-    expect(screen.getByRole('heading', { name: '繳交結果待確認' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '核對繳交結果' })).toBeTruthy();
     expect(sessionStorage.getItem(storageKey)).toBe(operationId);
     expect(s.onSubmitted).not.toHaveBeenCalled();
   });
@@ -103,9 +103,9 @@ describe('acknowledged school-version result in the assignment view', () => {
   it('preserves an ordinary unknown result without exposing a new submit action', async () => {
     const s = fixture({ status: 'unknown', operationId, receipt: null });
     await reconcile();
-    expect(screen.getByRole('heading', { name: '繳交結果待確認' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '核對繳交結果' })).toBeTruthy();
     expect(sessionStorage.getItem(storageKey)).toBe(operationId);
-    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
     expect(s.onSubmitted).not.toHaveBeenCalled();
   });
 
@@ -124,11 +124,11 @@ describe('acknowledged school-version result in the assignment view', () => {
   it('does not let Agent preparation resume a manual operation or gain a write grant', async () => {
     const s = fixture(confirmed, true);
     await waitFor(() => expect(screen.queryByText('正在確認繳交條件與既有紀錄…')).toBeNull());
-    expect(screen.queryByRole('button', { name: '查證繳交結果' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '核對結果' })).toBeNull();
     fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '準備文字' } });
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
-    const send = screen.getByRole('button', { name: '確認送出到 TronClass' });
+    const send = screen.getByRole('button', { name: '確認繳交' });
     expect(send).toHaveProperty('disabled', true);
     fireEvent.click(send);
     expect(s.client.reconcile).not.toHaveBeenCalled();

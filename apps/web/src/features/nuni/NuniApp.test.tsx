@@ -31,7 +31,7 @@ const principalId = 'pa_11111111-1111-4111-8111-111111111111';
 it('opens the independent device bookmark route inside the signed-in course shell', async () => {
   mocks.pathname = '/classroom/material-bookmarks';
   render(<NuniApp />);
-  expect(await screen.findByRole('heading', { name: '此裝置收藏', level: 1 })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '收藏的教材', level: 1 })).toBeTruthy();
   expect(await screen.findByRole('heading', { name: '還沒有收藏的教材' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '回我的課程' }).getAttribute('href')).toBe('/classroom');
   expect(screen.queryByText('找不到這個課程空間')).toBeNull();
@@ -549,7 +549,7 @@ it('preserves an unrelated fragment while changing a panel and ignores invalid p
   window.history.replaceState({}, '', `${mocks.pathname}?campus=tw-pu&view=invalid#week`);
   render(<NuniApp />);
   await screen.findByRole('heading', { name: '設計專題' });
-  expect(screen.getByRole('tab', { name: '學習路徑' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('tab', { name: '總覽' }).getAttribute('aria-selected')).toBe('true');
   fireEvent.click(screen.getByRole('tab', { name: '教材' }));
   expect(window.location.hash).toBe('#week');
   expect(new URLSearchParams(window.location.search).get('view')).toBe('materials');
@@ -607,9 +607,9 @@ it('opens the correct course panel when following an activity from the chapter o
   });
   render(<NuniApp />);
   const outlineLink = await within(
-    await screen.findByRole('tabpanel', { name: '學習路徑' }),
+    await screen.findByRole('tabpanel', { name: '總覽' }),
   ).findByRole('link', { name: /介面設計練習/ });
-  expect(screen.getByRole('tab', { name: '學習路徑' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('tab', { name: '總覽' }).getAttribute('aria-selected')).toBe('true');
   fireEvent.click(outlineLink);
   expect(screen.getByRole('tab', { name: '作業' }).getAttribute('aria-selected')).toBe('true');
 });
@@ -622,7 +622,7 @@ it('never displays or reads a roster for a student, including a teacher-only pan
   expect(screen.queryByRole('tab', { name: '名冊' })).toBeNull();
   expect(screen.getByRole('tab', { name: '作業' }).getAttribute('aria-selected')).toBe('true');
   expect(mocks.platformFetch).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('tab', { name: '點名' }));
+  fireEvent.click(screen.getByRole('tab', { name: '出席' }));
   await screen.findByRole('button', { name: '簽到' });
   expect(mocks.platformFetch.mock.calls.some(([path]) => /\/(members|roster)$/.test(path))).toBe(
     false,
@@ -640,7 +640,7 @@ it.each(['owner-teacher', 'co-teacher'])('shows the course roster for %s', async
     undefined,
     mocks.context,
   );
-  fireEvent.click(screen.getByRole('tab', { name: '點名' }));
+  fireEvent.click(screen.getByRole('tab', { name: '出席' }));
   await waitFor(() =>
     expect(mocks.platformFetch).toHaveBeenCalledWith(
       `class-workspaces/${workspaceId}/classroom-sessions/session-1/roster`,
@@ -783,7 +783,7 @@ it('withholds learning metrics and receipt time when only the parent assignment 
   });
   render(<NuniApp />);
   await screen.findByRole('heading', { name: '設計專題' });
-  fireEvent.click(screen.getByRole('tab', { name: '學習路徑' }));
+  fireEvent.click(screen.getByRole('tab', { name: '總覽' }));
   await screen.findByText('已繳交或作答');
   assignmentsFailed = true;
   fireEvent.click(screen.getByRole('button', { name: '更新內容' }));

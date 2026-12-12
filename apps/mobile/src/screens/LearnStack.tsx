@@ -25,6 +25,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 // 學習 Tab 主入口換新版
 import LearnAiFirstScreen, { LearnLoadingScreen } from './LearnAiFirstScreen';
 import GradesAiFirstScreen from './GradesAiFirstScreen';
+import GradeRecordDetailScreen from './GradeRecordDetailScreen';
 import CourseHubAiFirstScreen from './CourseHubAiFirstScreen';
 import AcademicOverviewAiFirstScreen from './AcademicOverviewAiFirstScreen';
 import QuizCenterAiFirstScreen from './QuizCenterAiFirstScreen';
@@ -46,6 +47,7 @@ import { AdminCourseVerifyScreen } from './AdminCourseVerifyScreen';
 import CourseDiscussionScreen from './CourseDiscussionScreen';
 import DiscussionThreadDetailScreen from './DiscussionThreadDetailScreen';
 import CourseMaterialViewerScreen from './CourseMaterialViewerScreen';
+import CourseAnnouncementsScreen from './CourseAnnouncementsScreen';
 import HomeworkSubmitScreen from './HomeworkSubmitScreen';
 import VideoMaterialScreen from './VideoMaterialScreen';
 import SurveyScreen from './SurveyScreen';
@@ -87,6 +89,8 @@ import PersonalTimetableScreen from './PersonalTimetableScreen';
 import PersonalImportScreen from './PersonalImportScreen';
 import PersonalCalendarScreen from './PersonalCalendarScreen';
 import CourseAppealsScreen from './CourseAppealsScreen';
+import AssignmentsScreen from './AssignmentsScreen';
+import GradeFeedbackScreen from './GradeFeedbackScreen';
 import ShopDockScreen from './ShopDockScreen';
 import { isDevelopmentDemoSession } from '../services/release';
 import {
@@ -422,6 +426,11 @@ export function LearnStack() {
         options={{ title: '課程中樞', headerShown: false }}
       />
       <Stack.Screen
+        name="CourseAnnouncements"
+        component={guardCourseView(CourseAnnouncementsScreen)}
+        options={{ title: '課程公告', headerShown: false }}
+      />
+      <Stack.Screen
         name="CourseModules"
         component={lmsV2Enabled ? CourseHubV2Screen : guardCourseView(CourseModulesScreen)}
         options={{ title: '課程', headerShown: false }}
@@ -503,6 +512,11 @@ export function LearnStack() {
         options={{ title: '成績', headerShown: false }}
       />
       <Stack.Screen
+        name="GradeRecordDetail"
+        component={GradeRecordDetailScreen}
+        options={{ title: '成績原始紀錄', headerShown: false }}
+      />
+      <Stack.Screen
         name="AcademicInsights"
         component={GuardedAcademicInsights}
         options={{ title: '學業分析', headerShown: false }}
@@ -520,12 +534,12 @@ export function LearnStack() {
       <Stack.Screen
         name="Calendar"
         component={PersonalCalendarScreen}
-        options={{ title: '個人行事曆', headerShown: false }}
+        options={{ title: '行事曆', headerShown: false }}
       />
       <Stack.Screen
         name="PersonalCalendar"
         component={PersonalCalendarScreen}
-        options={{ title: '個人行事曆', headerShown: false }}
+        options={{ title: '行事曆', headerShown: false }}
       />
       <Stack.Screen
         name="PersonalImport"
@@ -541,6 +555,16 @@ export function LearnStack() {
         name="CourseAppeals"
         component={CourseAppealsScreen}
         options={{ title: '課程申訴', headerShown: false }}
+      />
+      <Stack.Screen
+        name="Assignments"
+        component={AssignmentsScreen}
+        options={{ title: '作業', headerShown: false }}
+      />
+      <Stack.Screen
+        name="GradeFeedback"
+        component={GradeFeedbackScreen}
+        options={{ title: '評分與回饋', headerShown: false }}
       />
       <Stack.Screen
         name="ShopDock"

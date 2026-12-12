@@ -15,11 +15,12 @@ import {
 import { STUDENT_ID_PREPARING_COPY } from '@/lib/signInOptions';
 import { loginHref } from '@/lib/navigation';
 
-// The closed-login copy is one status: a title plus the preserved-task reason.
+// The closed-login copy is one status: a title plus the import action (no explanatory paragraph).
 function expectSchoolLoginClosed() {
   const title = screen.getByRole('heading', { name: '學校帳號登入目前未開放' });
   const status = title.closest('[role="status"]')!;
-  expect(status.textContent).toBe('學校帳號登入目前未開放暫時無法連線這項服務。你原本要開啟的頁面已保留。');
+  expect(status.textContent).toBe('學校帳號登入目前未開放匯入課表或成績');
+  expect(status.textContent).not.toContain('你原本要開啟的頁面已保留');
   expect(title.closest('[data-kind]')?.getAttribute('data-kind')).toBe('unavailable');
 }
 // The not-open copy leads with its fact as the state title.
@@ -167,7 +168,7 @@ it('signs in the development emulator fixture through the normal SDK path withou
   state.selectedSchoolId = 'pu';
   state.params = new URLSearchParams({ returnUrl: '/tronclass' });
   render(<LoginPage />);
-  expect((screen.getByLabelText('學號') as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('帳號') as HTMLInputElement).value).toBe('');
   expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
   fireEvent.click(screen.getByRole('button', { name: '使用本機測試學生甲' }));
   await waitFor(() => expect(signIn).toHaveBeenCalledExactlyOnceWith(
@@ -198,7 +199,7 @@ it('shows a retryable emulator login error without navigating or filling school 
   await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(SCHOOL_LOGIN_GENERIC_ERROR));
   expect(replace).not.toHaveBeenCalled();
   expect((screen.getByRole('button', { name: '使用本機測試學生甲' }) as HTMLButtonElement).disabled).toBe(false);
-  expect((screen.getByLabelText('學號') as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('帳號') as HTMLInputElement).value).toBe('');
   expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
 });
 it('states student-id login is not open and never claims direct school-id connection', () => {
@@ -206,7 +207,8 @@ it('states student-id login is not open and never claims direct school-id connec
   state.studentId = false;
   const { container } = render(<LoginPage />);
   expectSchoolLoginClosed();
-  expect(screen.getByText('可自行匯入課表、成績與活動')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '匯入課表或成績' })).toBeTruthy();
+  expect(screen.queryByText('可自行匯入課表、成績與活動')).toBeNull();
   expect(container.textContent).not.toContain('提供學號直接連線');
   expect(container.textContent).not.toContain('直接連線：靜宜大學');
   expect(container.textContent).not.toContain('可連線');
@@ -216,9 +218,9 @@ it('describes the available school sign-in accurately while preserving the origi
   state.user = null;
   state.studentId = true;
   const { container } = render(<LoginPage />);
-  expect(screen.getByRole('heading', { name: '確認你的學校帳號' })).toBeTruthy();
-  expect(screen.getByText('輸入學號與密碼，完成後返回原本的頁面。')).toBeTruthy();
-  expect(screen.getByRole('button', { name: '連線學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '學校帳號' })).toBeTruthy();
+  expect(screen.queryByText('輸入學號與密碼，完成後返回原本的頁面。')).toBeNull();
+  expect(screen.getByRole('button', { name: '登入' })).toBeTruthy();
   expect(container.textContent).not.toContain('學號直接登入目前尚未開放');
   expect(container.textContent).not.toContain('尚未開放學號直接登入');
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
@@ -231,7 +233,7 @@ it('keeps a school return destination during an availability failure instead of 
   expect(screen.queryByRole('navigation', { name: '課務導覽' })).toBeNull();
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   expect(notOpenState()).toBeNull();
-  expect(screen.queryByLabelText('學號')).toBeNull();
+  expect(screen.queryByLabelText('帳號')).toBeNull();
   expect(replace).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '重新確認登入方式' }));
   expect(state.retryOptions).toHaveBeenCalledOnce();
@@ -251,7 +253,7 @@ it.each(['', 'schoolId=pu'])(
     state.selectedSchoolId = search.includes('pu') ? 'pu' : null;
     render(<LoginPage />);
     fillSchoolLogin();
-    submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+    submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
     expect(replace).toHaveBeenCalledOnce();
   },
@@ -270,7 +272,7 @@ it('still returns home if campus selection rehydrates while school sign-in is fi
   );
   const view = render(<LoginPage />);
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   expect(signIn).toHaveBeenCalledOnce();
   state.schoolDirectoryLoading = true;
   state.selectedSchoolId = null;
@@ -288,7 +290,7 @@ it('returns home instead of honoring an off-site returnUrl after school sign-in'
   state.params = new URLSearchParams({ returnUrl: 'https://evil.test' });
   render(<LoginPage />);
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
   expect(replace.mock.calls.some((call) => String(call[0]).includes('evil.test'))).toBe(false);
 });
@@ -297,8 +299,8 @@ it('does not show the student-id form when the selected school is ntu', () => {
   state.studentId = true;
   state.selectedSchoolId = 'ntu';
   render(<LoginPage />);
-  expect(screen.queryByLabelText('學號')).toBeNull();
-  expect(screen.queryByRole('button', { name: '連線學校帳號' })).toBeNull();
+  expect(screen.queryByLabelText('帳號')).toBeNull();
+  expect(screen.queryByRole('button', { name: '登入' })).toBeNull();
   expect(replace).not.toHaveBeenCalled();
 });
 it('does not send a Google-only session into a school form that cannot sign in', () => {
@@ -306,27 +308,29 @@ it('does not send a Google-only session into a school form that cannot sign in',
   expect(replace).not.toHaveBeenCalled();
   expectSchoolLoginClosed();
   expect(notOpenState()).toBeNull();
-  expect(screen.queryByLabelText('學號')).toBeNull();
-  expect(screen.queryByRole('button', { name: '連線學校帳號' })).toBeNull();
+  expect(screen.queryByLabelText('帳號')).toBeNull();
+  expect(screen.queryByRole('button', { name: '登入' })).toBeNull();
   expect(screen.queryByText('使用靜宜大學學號登入')).toBeNull();
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   expect(screen.getByRole('link', { name: '改用一般登入' }).getAttribute('href')).toBe('/login?campus=all');
-  expect(screen.getByRole('link', { name: '不登入，繼續瀏覽' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '先逛逛' })).toBeTruthy();
 });
 it('allows a signed-in user to reconnect to school before returning', async () => {
   state.studentId = true;
   state.params.set('reconnect', 'school');
   render(<LoginPage />);
   expect(replace).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('學號'), { target: { value: 'a1234567' } });
+  fireEvent.change(screen.getByLabelText('帳號'), { target: { value: 'a1234567' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
   acceptSchoolConsent();
-  fireEvent.click(screen.getByRole('button', { name: '連線學校帳號' }));
+  fireEvent.click(screen.getByRole('button', { name: '登入並回到原頁面' }));
   await waitFor(() =>
     expect(signIn).toHaveBeenCalledWith('A1234567', 'test-only-password', expect.any(AbortSignal)),
   );
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/grades?tab=semester'));
-  expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
+  // M03: the confirmed state replaces the form (and its password) while the page leaves.
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('校園身分已確認');
+  expect(screen.queryByLabelText('密碼')).toBeNull();
 });
 it('lets a school-only user choose the platform account for a social or classroom task', () => {
   state.params = new URLSearchParams('returnUrl=%2Fsocial');
@@ -339,7 +343,7 @@ it('offers Google for course feedback while retaining the requested campus and t
   const destination = '/grades?schoolId=tw-pu&tab=feedback';
   state.params = new URLSearchParams({ returnUrl: destination });
   render(<LoginPage />);
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(destination);
   expect(screen.queryByText('這個頁面要用學校帳號，nuni 帳號無法代替。')).toBeNull();
   expect(replace).not.toHaveBeenCalled();
@@ -366,12 +370,13 @@ it.each([
   state.params = new URLSearchParams({ returnUrl: destination });
   const { container } = render(<LoginPage />);
   const platform = screen.getByTestId('platform-sign-in');
-  const school = container.querySelector('details[aria-label="學校帳號登入"]')!;
+  const school = container.querySelector('section[aria-label="學校帳號登入"]')!;
   expect(platform.getAttribute('data-return-url')).toBe(destination);
-  expect(screen.getByText('登入後會返回原本的頁面。')).toBeTruthy();
-  expect(school.hasAttribute('open')).toBe(false);
-  expect(platform.compareDocumentPosition(school) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.queryByRole('textbox', { name: '學號' })).toBeNull();
+  // No page intro under the title (AGENTS.md).
+  expect(screen.queryByText('登入後會返回原本的頁面。')).toBeNull();
+  // Figma M02 order: the school account card first, then 使用 Google 登入.
+  expect(school.compareDocumentPosition(platform) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByRole('textbox', { name: '帳號' })).toBeNull();
   expect(signIn).not.toHaveBeenCalled();
   expect(replace).not.toHaveBeenCalled();
 });
@@ -390,8 +395,8 @@ it.each([
   { selectedSchoolId: 'pu', available: true, lookupError: false, first: true },
   { selectedSchoolId: 'pu', available: false, lookupError: false, first: false },
   { selectedSchoolId: 'pu', available: true, lookupError: true, first: false },
-  { selectedSchoolId: null, available: true, lookupError: false, first: false },
-])('expands school sign-in on general entry only with an explicitly selected, available campus (%o)', ({
+  { selectedSchoolId: null, available: true, lookupError: false, first: true },
+])('shows the school account card before Google on general entry (%o)', ({
   selectedSchoolId, available, lookupError, first,
 }) => {
   state.user = null;
@@ -400,25 +405,25 @@ it.each([
   state.optionsError = lookupError;
   state.params = new URLSearchParams({ returnUrl: '/' });
   render(<LoginPage />);
-  const school = screen.getByLabelText('學校帳號登入') as HTMLDetailsElement;
+  const school = screen.getByLabelText('學校帳號登入');
   const platform = screen.getByTestId('platform-sign-in');
-  expect(school.open).toBe(first);
-  // Method order is stable: Google stays first even when school is expanded.
-  expect(platform.compareDocumentPosition(school) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // The card is never collapsed; the form shows only when the campus can sign in.
+  expect(school.tagName).toBe('SECTION');
+  expect(!!screen.queryByLabelText('帳號')).toBe(first);
+  // Method order is stable: the school card stays first, Google second.
+  expect(school.compareDocumentPosition(platform) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(signIn).not.toHaveBeenCalled();
   expect(replace).not.toHaveBeenCalled();
 });
 
-it('only expands optional school sign-in when the person chooses it', () => {
+it('shows optional school sign-in without a disclosure to open first', () => {
   state.user = null;
   state.studentId = true;
   state.params = new URLSearchParams({ returnUrl: '/calendar' });
   render(<LoginPage />);
-  const school = screen.getByLabelText('學校帳號登入') as HTMLDetailsElement;
-  expect(school.open).toBe(false);
-  fireEvent.click(school.querySelector('summary')!);
-  expect(school.open).toBe(true);
-  expect(screen.getByRole('button', { name: '連線學校帳號' })).toBeTruthy();
+  const school = screen.getByLabelText('學校帳號登入');
+  expect(school.querySelector('summary')).toBeNull();
+  expect(screen.getByRole('button', { name: '登入' })).toBeTruthy();
   expect(signIn).not.toHaveBeenCalled();
 });
 
@@ -456,9 +461,9 @@ it('honors an explicit school sign-in for course feedback without offering Googl
   state.params = new URLSearchParams({ returnUrl: destination, reconnect: 'school' });
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('連線學校帳號');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
 });
 it('retains the reconnection form after a rejected school login', async () => {
@@ -466,10 +471,10 @@ it('retains the reconnection form after a rejected school login', async () => {
   state.params.set('reconnect', 'school');
   signIn.mockRejectedValue(new Error('school unavailable'));
   render(<LoginPage />);
-  fireEvent.change(screen.getByLabelText('學號'), { target: { value: '1234567' } });
+  fireEvent.change(screen.getByLabelText('帳號'), { target: { value: '1234567' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
   acceptSchoolConsent();
-  fireEvent.click(screen.getByRole('button', { name: '連線學校帳號' }));
+  fireEvent.click(screen.getByRole('button', { name: '登入並回到原頁面' }));
   expect((await screen.findByRole('alert')).textContent).toBe(SCHOOL_LOGIN_GENERIC_ERROR);
   expect(replace).not.toHaveBeenCalled();
 });
@@ -487,7 +492,7 @@ it('navigates after an 11-second school verification instead of bouncing back to
   );
   render(<LoginPage />);
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   expect(replace).not.toHaveBeenCalled();
   expect(screen.queryByRole('alert')).toBeNull();
   await act(async () => {
@@ -504,11 +509,11 @@ it('shows a school timeout notice and stays on the login form', async () => {
   signIn.mockRejectedValue(new SchoolLoginHttpError(503, '學校系統暫時無法連線'));
   render(<LoginPage />);
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   expect((await screen.findByRole('alert')).textContent).toBe('學校系統暫時連不上，請稍後再試');
   expect(replace).not.toHaveBeenCalled();
-  expect(screen.getByRole('button', { name: '連線學校帳號' })).toBeTruthy();
-  expect(screen.getByLabelText('學號')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '登入' })).toBeTruthy();
+  expect(screen.getByLabelText('帳號')).toBeTruthy();
 });
 
 it.each([
@@ -529,7 +534,7 @@ it.each([
     signIn.mockRejectedValue(new SchoolLoginHttpError(status, serverError));
     render(<LoginPage />);
     fillSchoolLogin();
-    submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+    submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
     const notice = (await screen.findByRole('alert')).textContent;
     expect(notice).toBe(copy);
     expect(notice).not.toContain('<');
@@ -546,7 +551,7 @@ it('shows the E-campus pause notice instead of a credential failure', async () =
   );
   render(<LoginPage />);
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   expect((await screen.findByRole('alert')).textContent).toBe(PU_ECAMPUS_DATA_PAUSED_MESSAGE);
   expect(screen.queryByText(/學號或密碼錯誤|登入失敗/)).toBeNull();
   expect(replace).not.toHaveBeenCalled();
@@ -560,7 +565,7 @@ it('shows the teacher LMS notice from the error code even if the server body is 
   );
   render(<LoginPage />);
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   expect((await screen.findByRole('alert')).textContent).toBe(TEACHER_LMS_UNAVAILABLE_COPY);
 });
 
@@ -568,7 +573,7 @@ it('takes a guest from a private task to the service directory for the selected 
   state.user = null;
   state.selectedSchoolId = 'ntu';
   const view = render(<LoginPage />);
-  const link = screen.getByRole('link', { name: '不登入，繼續瀏覽' });
+  const link = screen.getByRole('link', { name: '先逛逛' });
   const destination = new URL(link.getAttribute('href')!, 'https://campus.local');
   expect(destination.pathname).toBe('/search');
   expect(destination.searchParams.get('schoolId')).toBe('ntu');
@@ -584,7 +589,7 @@ it('keeps an explicit all-campus selection for a guest', () => {
   state.user = null;
   state.params = new URLSearchParams({ returnUrl: '/grades?tab=semester', campus: 'all' });
   render(<LoginPage />);
-  const destination = new URL(screen.getByRole('link', { name: '不登入，繼續瀏覽' }).getAttribute('href')!, 'https://campus.local');
+  const destination = new URL(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')!, 'https://campus.local');
   expect(destination.pathname).toBe('/search');
   expect(destination.searchParams.get('campus')).toBe('all');
 });
@@ -601,11 +606,10 @@ it.each(['pu', null])('keeps browsing campus %s when leaving login without signi
   const expected = schoolId
     ? { schoolId: 'pu', campus: 'pu', school: 'PU' }
     : { campus: 'all' };
+  // The public-service link list left this screen; 先逛逛 carries the campus instead.
+  expect(screen.queryByRole('link', { name: '校園地圖' })).toBeNull();
   for (const [name, pathname] of [
-    [/前往資料匯入/, '/import'],
-    ['校園地圖', '/map'],
-    ['公車資訊', '/bus'],
-    ['職涯', '/career'],
+    ['先逛逛', '/search'],
     ['改用一般登入', '/login'],
     [/返回首頁/, '/'],
   ] as const) {
@@ -620,7 +624,7 @@ it('keeps the requested campus while the directory is loading', () => {
   state.schoolDirectoryLoading = true;
   state.params = new URLSearchParams({ returnUrl: '/grades?tab=semester', schoolId: 'ntu' });
   render(<LoginPage />);
-  const destination = new URL(screen.getByRole('link', { name: '不登入，繼續瀏覽' }).getAttribute('href')!, 'https://campus.local');
+  const destination = new URL(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')!, 'https://campus.local');
   expect(destination.pathname).toBe('/search');
   expect(destination.searchParams.get('schoolId')).toBe('ntu');
 });
@@ -630,7 +634,7 @@ it('keeps an unavailable campus request for the school selector', () => {
   state.requestedUnavailable = true;
   state.params = new URLSearchParams({ returnUrl: '/grades?tab=semester', schoolId: 'unknown-campus' });
   render(<LoginPage />);
-  const destination = new URL(screen.getByRole('link', { name: '不登入，繼續瀏覽' }).getAttribute('href')!, 'https://campus.local');
+  const destination = new URL(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')!, 'https://campus.local');
   expect(destination.searchParams.get('schoolId')).toBe('unknown-campus');
   expect(destination.searchParams.has('campus')).toBe(false);
 });
@@ -640,10 +644,10 @@ it('offers school verification for an academic task without a misleading Google 
   state.studentId = true;
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('連線學校帳號');
-  expect(screen.getByRole('button', { name: '連線學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
+  expect(screen.getByRole('button', { name: '登入' })).toBeTruthy();
   expect(replace).not.toHaveBeenCalled();
-  expect(screen.getByRole('link', { name: '不登入，繼續瀏覽' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')).toBe(
     '/search?campus=all',
   );
 });
@@ -653,12 +657,12 @@ it('keeps a school task school-only when student ID is not available', () => {
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('連線學校帳號');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
   expectSchoolLoginClosed();
   expect(notOpenState()).toBeNull();
-  expect(screen.queryByLabelText('學號')).toBeNull();
+  expect(screen.queryByLabelText('帳號')).toBeNull();
   expect(screen.getByRole('link', { name: '改用一般登入' }).getAttribute('href')).toBe('/login?campus=all');
-  expect(screen.getByRole('link', { name: '不登入，繼續瀏覽' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '先逛逛' })).toBeTruthy();
   expect(replace).not.toHaveBeenCalled();
 });
 
@@ -672,11 +676,9 @@ it.each([
   state.params = new URLSearchParams({ returnUrl: destination });
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('連線學校帳號');
-  expect(
-    screen.getByText('這個頁面要用學校帳號，nuni 帳號無法代替。'),
-  ).toBeTruthy();
-  expect(screen.getByRole('link', { name: '不登入，繼續瀏覽' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
+  expect(screen.queryByText('這個頁面要用學校帳號，nuni 帳號無法代替。')).toBeNull();
+  expect(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')).toBe(
     '/search?campus=all',
   );
   expect(replace).not.toHaveBeenCalled();
@@ -692,8 +694,8 @@ it('keeps an explicit school reconnect channel without auto-return', () => {
   render(<LoginPage />);
   expect(replace).not.toHaveBeenCalled();
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('重新連線學校帳號');
-  expect(screen.getByRole('button', { name: '連線學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('重新登入');
+  expect(screen.getByRole('button', { name: '登入並回到原頁面' })).toBeTruthy();
 });
 
 it('does not repeatedly redirect while school options are still loading', () => {
@@ -704,7 +706,7 @@ it('does not repeatedly redirect while school options are still loading', () => 
   expect(replace).not.toHaveBeenCalled();
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   expect(screen.getByText('正在確認登入方式…')).toBeTruthy();
-  expect(screen.queryByLabelText('學號')).toBeNull();
+  expect(screen.queryByLabelText('帳號')).toBeNull();
 });
 
 it.each([
@@ -723,11 +725,11 @@ it.each([
     state.user = null;
     state.params = new URLSearchParams({ returnUrl: destination });
     render(<LoginPage />);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
     expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(
       destination,
     );
-    expect(screen.getByRole('link', { name: '不登入，繼續瀏覽' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')).toBe(
       destination,
     );
     expect(replace).not.toHaveBeenCalled();
@@ -739,12 +741,8 @@ it('keeps guest services accessible while school identity is loading or unavaila
   state.user = null;
   state.loading = true;
   render(<LoginPage />);
-  expect(screen.getByRole('link', { name: '校園地圖' }).getAttribute('href')).toBe('/map?campus=all');
-  expect(screen.getByRole('link', { name: '公車資訊' }).getAttribute('href')).toBe('/bus?campus=all');
-  expect(screen.getByRole('link', { name: '公開公告' }).getAttribute('href')).toBe(
-    '/announcements?campus=all',
-  );
-  expect(screen.getByRole('link', { name: '不登入，繼續瀏覽' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')).toBe('/search?campus=all');
+  expect(screen.queryByRole('link', { name: '校園地圖' })).toBeNull();
   expect(screen.queryByLabelText('密碼')).toBeNull();
   expect(signIn).not.toHaveBeenCalled();
 });
@@ -756,13 +754,13 @@ it('uses school identity only for the explicit legacy map favorite action and re
   state.params = new URLSearchParams({ returnUrl: destination, reconnect: 'school' });
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('連線學校帳號');
-  expect(screen.getByText('你選擇的個人功能仍使用學校帳號；瀏覽校園資訊不需登入。')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '不登入，繼續瀏覽' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
+  expect(screen.queryByText('你選擇的個人功能仍使用學校帳號；瀏覽校園資訊不需登入。')).toBeNull();
+  expect(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')).toBe(
     destination,
   );
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
   expect(signIn).toHaveBeenCalledOnce();
 });
@@ -774,7 +772,7 @@ it('returns to the original assignment after school sign-in', async () => {
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
   expect(signIn).toHaveBeenCalledOnce();
 });
@@ -793,7 +791,7 @@ it('returns to the assignment once when the course page stacked the hash onto lo
   try {
     render(<LoginPage />);
     fillSchoolLogin();
-    submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+    submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/course/cs101#assignment-hw-3'));
     expect(replace.mock.calls[0][0]).not.toContain('#assignment-hw-3#assignment-hw-3');
     expect(window.location.hash).toBe('');
@@ -808,7 +806,7 @@ it('returns to the same storefront after a platform login', () => {
   state.params = new URLSearchParams({ returnUrl: destination });
   render(<LoginPage />);
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(destination);
-  expect(screen.getByRole('link', { name: '不登入，繼續瀏覽' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')).toBe(
     destination,
   );
 });
@@ -850,10 +848,10 @@ it('retains the full original academic task after school verification', async ()
   state.studentId = true;
   state.params = new URLSearchParams({ returnUrl: '/timetable?school=pu&schoolId=tw-pu#today', reconnect: 'school' });
   render(<LoginPage />);
-  fireEvent.change(screen.getByLabelText('學號'), { target: { value: ' a1234567 ' } });
+  fireEvent.change(screen.getByLabelText('帳號'), { target: { value: ' a1234567 ' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
   acceptSchoolConsent();
-  fireEvent.click(screen.getByRole('button', { name: '連線學校帳號' }));
+  fireEvent.click(screen.getByRole('button', { name: '登入並回到原頁面' }));
   await waitFor(() =>
     expect(replace).toHaveBeenCalledWith('/timetable?school=pu&schoolId=tw-pu#today'),
   );
@@ -867,7 +865,7 @@ it('uses school credentials and returns to WOW Class courses with the selected c
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
   expect(signIn).toHaveBeenCalledWith('A1234567', 'test-only-password', expect.any(AbortSignal), 'pu');
 });
@@ -886,7 +884,7 @@ it('returns a school reconnect to the same explicitly scoped profile', async () 
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
   expect(signIn).toHaveBeenCalledWith('A1234567', 'test-only-password', expect.any(AbortSignal), 'pu');
 });
@@ -904,10 +902,11 @@ it('still offers Google for ordinary platform tasks when student ID is unavailab
   state.user = null;
   state.params = new URLSearchParams('returnUrl=%2Fsocial');
   render(<LoginPage />);
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe('/social');
   const notOpen = notOpenState()!;
-  expect(notOpen.closest('[role="status"]')?.textContent).toBe(STUDENT_ID_PREPARING_COPY.replace('。', ''));
+  // Only the fact is the title; the explanation after it is no longer shown (AGENTS.md).
+  expect(notOpen.closest('[role="status"]')?.textContent).toBe(`${NOT_OPEN_TITLE}匯入課表或成績`);
   expect(notOpen.closest('[data-kind]')?.getAttribute('data-kind')).toBe('unavailable');
   expect(replace).not.toHaveBeenCalled();
 });
@@ -923,9 +922,9 @@ function submitSchoolLogin(form: HTMLElement) {
 }
 
 function fillSchoolLogin() {
-  const school = screen.getByLabelText('學校帳號登入') as HTMLDetailsElement;
-  if (!school.open) fireEvent.click(school.querySelector('summary')!);
-  fireEvent.change(screen.getByLabelText('學號'), { target: { value: 'a1234567' } });
+  // The school account card is always open (no disclosure) in the 2026.12 layout.
+  expect(screen.getByLabelText('學校帳號登入')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('帳號'), { target: { value: 'a1234567' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
 }
 it.each(['none', 'termsAccepted', 'adultConfirmed'])(
@@ -939,7 +938,7 @@ it.each(['none', 'termsAccepted', 'adultConfirmed'])(
     expect(checkboxes.every((checkbox) => !checkbox.checked)).toBe(true);
     const selected = checkboxes.find((checkbox) => checkbox.name === checked);
     if (selected) fireEvent.click(selected);
-    fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+    fireEvent.submit(screen.getByLabelText('帳號').closest('form')!);
     expect(signIn).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
   },
@@ -953,7 +952,7 @@ it('waits for restored school identity before redirecting or accepting credentia
   expect(
     (screen.getByRole('button', { name: '正在確認學校帳號…' }) as HTMLButtonElement).disabled,
   ).toBe(true);
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   expect(signIn).not.toHaveBeenCalled();
   state.loading = false;
   view.rerender(<LoginPage />);
@@ -974,7 +973,7 @@ it.each(['unmount', 'change task'])(
     );
     const view = render(<LoginPage />);
     fillSchoolLogin();
-    submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+    submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
     const signal = signIn.mock.calls[0][2] as AbortSignal;
     if (action === 'unmount') view.unmount();
     else {
@@ -999,7 +998,7 @@ it('admits one school request and waits for its completion before redirecting', 
   );
   const view = render(<LoginPage />);
   fillSchoolLogin();
-  const form = screen.getByLabelText('學號').closest('form')!;
+  const form = screen.getByLabelText('帳號').closest('form')!;
   acceptSchoolConsent();
   fireEvent.submit(form);
   fireEvent.submit(form);
@@ -1023,7 +1022,7 @@ it('blocks Google while school credentials are being checked and permits retry o
   );
   render(<LoginPage />);
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   expect(
     (screen.getByRole('button', { name: '使用 Google 帳號繼續' }) as HTMLButtonElement).disabled,
   ).toBe(true);
@@ -1039,10 +1038,10 @@ it('blocks school submission during Google navigation and unlocks on browser ret
   render(<LoginPage />);
   fillSchoolLogin();
   fireEvent.click(screen.getByRole('button', { name: '使用 Google 帳號繼續' }));
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   expect(signIn).not.toHaveBeenCalled();
   fireEvent(window, new Event('pageshow'));
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   expect(signIn).toHaveBeenCalledOnce();
 });
 
@@ -1051,7 +1050,7 @@ it('can change the campus from the school sign-in form', () => {
   state.user = null;
   state.selectedSchoolId = 'pu';
   render(<LoginPage />);
-  fireEvent.change(screen.getByLabelText('選擇學校'), { target: { value: 'ntu' } });
+  fireEvent.change(screen.getByLabelText('學校'), { target: { value: 'ntu' } });
   expect(state.selectSchool).toHaveBeenCalledWith('ntu');
 });
 
@@ -1060,9 +1059,9 @@ it('offers an import path for a campus without student ID sign-in', () => {
   state.user = null;
   state.selectedSchoolId = 'ntu';
   render(<LoginPage />);
-  expect(screen.queryByLabelText('學號')).toBeNull();
-  expect(screen.getByRole('link', { name: /前往資料匯入/ }).getAttribute('href')).toBe('/import?schoolId=ntu&campus=ntu&school=NTU');
-  expect(screen.getByText(/直接複製網頁表格貼上，或匯入從學校下載的 HTML、PDF、CSV 與截圖/)).toBeTruthy();
+  expect(screen.queryByLabelText('帳號')).toBeNull();
+  expect(screen.getByRole('link', { name: '匯入課表或成績' }).getAttribute('href')).toBe('/import?schoolId=ntu&campus=ntu&school=NTU');
+  expect(screen.queryByText(/直接複製網頁表格貼上，或匯入從學校下載的 HTML、PDF、CSV 與截圖/)).toBeNull();
 });
 
 it('clears the rejected school password while preserving the student ID', async () => {
@@ -1071,17 +1070,17 @@ it('clears the rejected school password while preserving the student ID', async 
   signIn.mockRejectedValueOnce(new SchoolLoginHttpError(401, '學號或密碼錯誤'));
   render(<LoginPage />);
   fillSchoolLogin();
-  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('帳號').closest('form')!);
   await screen.findByText('學號或密碼錯誤');
   expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
-  expect((screen.getByLabelText('學號') as HTMLInputElement).value).toBe('a1234567');
+  expect((screen.getByLabelText('帳號') as HTMLInputElement).value).toBe('a1234567');
 });
 
 it('does not treat another Firebase user as a verified school session', () => {
   state.user = { uid: 'external-google-account' };
   state.studentId = true;
   render(<LoginPage />);
-  expect(screen.getByLabelText('學號')).toBeTruthy();
+  expect(screen.getByLabelText('帳號')).toBeTruthy();
   expect(replace).not.toHaveBeenCalled();
 });
 
@@ -1112,7 +1111,9 @@ it.each(['pu', 'ntu'])('keeps public alternatives on the selected %s campus with
   state.selectedSchoolId = schoolId;
   state.params = new URLSearchParams({ returnUrl: '/calendar#week', session: 'private-marker' });
   render(<LoginPage />);
-  for (const name of ['校園地圖', '公車資訊', '公開公告', '校園活動', '餐廳', '圖書館', '學校資訊']) {
+  // The public-service list left the sign-in screen; 先逛逛 keeps the campus without login data.
+  expect(screen.queryByRole('link', { name: '校園地圖' })).toBeNull();
+  for (const name of ['先逛逛']) {
     const target = new URL(screen.getByRole('link', { name }).getAttribute('href')!, 'https://campus.local');
     expect(target.searchParams.get('schoolId')).toBe(schoolId);
     expect(target.searchParams.get('campus')).toBe(schoolId);
@@ -1128,7 +1129,7 @@ it('preserves an unavailable campus when opening a public alternative from sign-
   state.requestedUnavailable = true;
   state.params = new URLSearchParams({ schoolId: 'unknown-campus', returnUrl: '/grades?tab=semester' });
   render(<LoginPage />);
-  expect(screen.getByRole('link', { name: '校園地圖' }).getAttribute('href')).toBe('/map?schoolId=unknown-campus');
+  expect(screen.getByRole('link', { name: '先逛逛' }).getAttribute('href')).toBe('/search?schoolId=unknown-campus');
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   expect(signIn).not.toHaveBeenCalled();
 });
@@ -1141,23 +1142,22 @@ it.each(['/merchant', '/merchant/apply', '/merchant/workspace'])(
     render(<LoginPage />);
     expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(returnUrl);
     expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
-    expect(screen.queryByLabelText('學號')).toBeNull();
+    expect(screen.queryByLabelText('帳號')).toBeNull();
     expect(screen.queryByLabelText('密碼')).toBeNull();
     expect(replace).not.toHaveBeenCalled();
   },
 );
 
-it('expands the confirmed selected school at general login without removing Google', () => {
+it('shows the confirmed selected school form at general login without removing Google', () => {
   state.params = new URLSearchParams();
   state.user = null;
   state.selectedSchoolId = 'pu';
   state.studentId = true;
   render(<LoginPage />);
-  const school = screen.getByLabelText('學校帳號登入') as HTMLDetailsElement;
+  const school = screen.getByLabelText('學校帳號登入');
   const google = screen.getByTestId('platform-sign-in');
-  expect(school.open).toBe(true);
-  expect(google.compareDocumentPosition(school) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getByRole('button', { name: '連線學校帳號' })).toBeTruthy();
+  expect(school.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByRole('button', { name: '登入' })).toBeTruthy();
   expect(signIn).not.toHaveBeenCalled();
 });
 
@@ -1170,9 +1170,8 @@ it.each(['session', 'loading', 'error', 'pendingLogout'] as const)(
     state.selectedSchoolId = 'pu';
     state.studentId = true;
     const view = render(<LoginPage />);
-    const school = screen.getByLabelText('學校帳號登入') as HTMLDetailsElement;
+    const school = screen.getByLabelText('學校帳號登入');
     const platform = screen.getByTestId('platform-sign-in');
-    expect(school.open).toBe(true);
 
     if (condition === 'session') state.platformSession = { platformAccountId: 'existing-account' };
     if (condition === 'loading') state.platformLoading = true;
@@ -1182,8 +1181,7 @@ it.each(['session', 'loading', 'error', 'pendingLogout'] as const)(
 
     expect(screen.getByTestId('platform-sign-in')).toBe(platform);
     expect(platform.getAttribute('data-return-url')).toBe(destination);
-    expect(platform.compareDocumentPosition(school) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(school.open).toBe(false);
+    expect(school.compareDocumentPosition(platform) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(signIn).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
 
@@ -1192,8 +1190,7 @@ it.each(['session', 'loading', 'error', 'pendingLogout'] as const)(
     state.platformError = '';
     state.platformPendingLogout = false;
     view.rerender(<LoginPage />);
-    expect(school.open).toBe(true);
-    expect(platform.compareDocumentPosition(school) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(school.compareDocumentPosition(platform) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   },
 );
 
@@ -1206,9 +1203,8 @@ it('retries campus availability into a single expanded school entry while keepin
   state.optionsError = true;
   const view = render(<LoginPage />);
   const platform = screen.getByTestId('platform-sign-in');
-  const school = screen.getByLabelText('學校帳號登入') as HTMLDetailsElement;
-  expect(platform.compareDocumentPosition(school) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  fireEvent.click(school.querySelector('summary')!);
+  const school = screen.getByLabelText('學校帳號登入');
+  expect(school.compareDocumentPosition(platform) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '重新確認登入方式' }));
   expect(state.retryOptions).toHaveBeenCalledOnce();
   expect(signIn).not.toHaveBeenCalled();
@@ -1217,19 +1213,17 @@ it('retries campus availability into a single expanded school entry while keepin
   view.rerender(<LoginPage />);
   expect(screen.getByTestId('platform-sign-in')).toBe(platform);
   expect(platform.getAttribute('data-return-url')).toBe(destination);
-  expect(school.open).toBe(true);
-  expect(platform.compareDocumentPosition(school) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getAllByRole('button', { name: '連線學校帳號' })).toHaveLength(1);
+  expect(school.compareDocumentPosition(platform) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: '登入' })).toHaveLength(1);
   expect(screen.getByRole('link', { name: /輔大 TronClass/ }).getAttribute('href')).toBe('https://elearn2.fju.edu.tw/');
-  const importUrl = new URL(screen.getByRole('link', { name: /前往資料匯入/ }).getAttribute('href')!, 'https://campus.local');
-  expect(importUrl.pathname).toBe('/import');
-  expect(Object.fromEntries(importUrl.searchParams)).toEqual({ schoolId: 'fju', campus: 'fju', school: 'FJU' });
+  // Import is offered only when school login is paused or not enabled.
+  expect(screen.queryByRole('link', { name: /前往資料匯入|匯入課表或成績/ })).toBeNull();
   expect(signIn).not.toHaveBeenCalled();
   expect(replace).not.toHaveBeenCalled();
 });
 
 it.each(['loading', 'error', 'unavailable'])(
-  'keeps Google first and removes the old LMS entry while the selected campus is %s',
+  'keeps the school card first and removes the old LMS entry while the selected campus is %s',
   (condition) => {
     state.params = new URLSearchParams();
     state.user = null;
@@ -1237,8 +1231,7 @@ it.each(['loading', 'error', 'unavailable'])(
     state.studentId = true;
     const view = render(<LoginPage />);
     const platform = screen.getByTestId('platform-sign-in');
-    const school = screen.getByLabelText('學校帳號登入') as HTMLDetailsElement;
-    expect(school.open).toBe(true);
+    const school = screen.getByLabelText('學校帳號登入');
 
     if (condition === 'loading') state.schoolDirectoryLoading = true;
     else if (condition === 'error') state.catalogStatus = 'error';
@@ -1246,29 +1239,27 @@ it.each(['loading', 'error', 'unavailable'])(
     view.rerender(<LoginPage />);
 
     expect(screen.getByTestId('platform-sign-in')).toBe(platform);
-    expect(school.open).toBe(false);
-    expect(platform.compareDocumentPosition(school) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(school.compareDocumentPosition(platform) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(view.container.querySelector('a[href="https://elearn2.fju.edu.tw/"]')).toBeNull();
     expect(signIn).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
   },
 );
 
-it.each(['pu', null])('keeps Google first during the PU student pause and blocks student credentials (%s)', (schoolId) => {
+it.each(['pu', null])('keeps the school card first during the PU student pause and blocks student credentials (%s)', (schoolId) => {
   vi.mocked(isPuEcampusDataFetchEnabled).mockReturnValue(false);
   state.studentId = true;
   state.selectedSchoolId = schoolId;
   state.params = new URLSearchParams();
   render(<LoginPage />);
   const platform = screen.getByTestId('platform-sign-in');
-  const school = screen.getByLabelText('學校帳號登入') as HTMLDetailsElement;
-  expect(platform.compareDocumentPosition(school) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(school.open).toBe(false);
-  fireEvent.click(school.querySelector('summary')!);
-  expect(screen.getByText(/靜宜學生的 E 校園登入已暫停/)).toBeTruthy();
+  const school = screen.getByLabelText('學校帳號登入');
+  expect(school.compareDocumentPosition(platform) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByText('靜宜學生 E 校園登入暫停')).toBeTruthy();
+  expect(screen.queryByText(/靜宜學生的 E 校園登入已暫停/)).toBeNull();
   const account = screen.getByLabelText('教師帳號');
   const password = screen.getByLabelText('密碼') as HTMLInputElement;
-  expect(screen.queryByLabelText('學號')).toBeNull();
+  expect(screen.queryByLabelText('帳號')).toBeNull();
   for (const student of ['1110700321', 's1234567', 'S1234567@pu.edu.tw']) {
     fireEvent.change(account, { target: { value: student } });
     expect(password.disabled).toBe(true);
@@ -1284,7 +1275,7 @@ it('keeps teacher verification on the requested school route during the PU stude
   state.selectedSchoolId = 'pu';
   state.params = new URLSearchParams({ reconnect: 'school', returnUrl: '/profile?schoolId=pu' });
   render(<LoginPage />);
-  expect((screen.getByLabelText('學校帳號登入') as HTMLDetailsElement).open).toBe(true);
+  expect(screen.getByLabelText('學校帳號登入')).toBeTruthy();
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   fireEvent.change(screen.getByLabelText('教師帳號'), { target: { value: 'teacher.yang' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
@@ -1300,11 +1291,10 @@ it('does not prioritize a selected school when its sign-in is unavailable', () =
   state.selectedSchoolId = 'pu';
   state.studentId = false;
   render(<LoginPage />);
-  const school = screen.getByLabelText('學校帳號登入') as HTMLDetailsElement;
+  const school = screen.getByLabelText('學校帳號登入');
   const google = screen.getByTestId('platform-sign-in');
-  expect(school.open).toBe(false);
-  expect(google.compareDocumentPosition(school) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.queryByLabelText('學號')).toBeNull();
+  expect(school.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByLabelText('帳號')).toBeNull();
 });
 
 it('opens the external TronClass institution directory without a selected nuni school', () => {
@@ -1317,7 +1307,7 @@ it('opens the external TronClass institution directory without a selected nuni s
   expect(directory.getAttribute('rel')).toContain('noreferrer');
   expect(directory.closest('details')).toBeNull();
   expect(directory.closest('form')).toBeNull();
-  expect(screen.getByText(/在 TronClass 官網搜尋學校或機構/)).toBeTruthy();
+  expect(screen.queryByText(/在 TronClass 官網搜尋學校或機構/)).toBeNull();
   expect(screen.queryByLabelText('密碼')).toBeNull();
   expect(screen.queryByRole('link', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
@@ -1335,8 +1325,8 @@ function expectPuWorkspacePrimary() {
   expect(external.className.split(/\s+/)).not.toContain('primary');
   expect(workspace.compareDocumentPosition(external) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(
-    screen.getByText('登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'),
-  ).toBeTruthy();
+    screen.queryByText('登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'),
+  ).toBeNull();
   expect(
     screen.queryByText('在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'),
   ).toBeNull();
@@ -1405,9 +1395,10 @@ it('hides the in-nuni workspace link when the selected campus is not Providence'
   state.params = loginParamsFromTab('/timetable');
   render(<LoginPage />);
   expect(screen.queryByRole('link', { name: '在 nuni 連接靜宜玩課雲' })).toBeNull();
+  expect(screen.getByRole('link', { name: /大同大學 TronClass/ })).toBeTruthy();
   expect(
-    screen.getByText('在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'),
-  ).toBeTruthy();
+    screen.queryByText('在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'),
+  ).toBeNull();
 });
 
 it('returns an existing school session to the workspace without starting a new login', async () => {
@@ -1426,23 +1417,21 @@ it('offers platform login when the requested destination is the TronClass worksp
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe('/tronclass');
 });
 
-it('keeps Google first and shows the school picker in school sign-in with TronClass entries visible', () => {
+it('shows the school picker inside the school card before Google, with TronClass entries visible', () => {
   state.params = new URLSearchParams();
   state.user = null;
   const view = render(<LoginPage />);
-  const picker = screen.getByRole('combobox', { name: '選擇學校' });
+  const picker = screen.getByRole('combobox', { name: '學校' });
   const google = screen.getByTestId('platform-sign-in');
-  const school = screen.getByLabelText('學校帳號登入') as HTMLDetailsElement;
-  expect(screen.getAllByRole('combobox', { name: '選擇學校' })).toHaveLength(1);
-  expect(picker.closest('details')).toBe(school);
-  expect(google.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  fireEvent.click(school.querySelector('summary')!);
+  const school = screen.getByLabelText('學校帳號登入');
+  expect(screen.getAllByRole('combobox', { name: '學校' })).toHaveLength(1);
+  expect(picker.closest('section')).toBe(school);
+  expect(picker.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.change(picker, { target: { value: 'ttu' } });
   expect(state.selectSchool).toHaveBeenCalledWith('ttu');
   state.selectedSchoolId = 'ttu';
   view.rerender(<LoginPage />);
   // Changing the school inside the panel never collapses it under the person.
-  expect(school.open).toBe(true);
   const portal = screen.getByRole('link', { name: /大同大學 TronClass/ });
   expect(portal.getAttribute('href')).toBe('https://ilearn.ttu.edu.tw/');
   expect(portal.closest('details')).toBeNull();
@@ -1451,39 +1440,26 @@ it('keeps Google first and shows the school picker in school sign-in with TronCl
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
   expect(view.container.querySelector('a[href="/tronclass"]')).toBeNull();
   expect(screen.getByRole('heading', { name: '我的學校課程' })).toBeTruthy();
-  expect(screen.getByText('在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。')).toBeTruthy();
+  expect(screen.queryByText('在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。')).toBeNull();
   expect(signIn).not.toHaveBeenCalled();
 });
 
-it('keeps the one sharing explanation in a single disclosure after the sign-in choices', () => {
+it('drops the sharing disclosure and the guest paragraph, keeping one 先逛逛 link after the sign-in choices', () => {
   state.params = new URLSearchParams();
   state.user = null;
   render(<LoginPage />);
-  const share = screen.getByText('登入會分享什麼？').closest('details')!;
-  expect(share.open).toBe(false);
-  expect(screen.getAllByText('登入會分享什麼？')).toHaveLength(1);
-  expect(share.textContent).toContain('Google 會提供你的名稱、電子郵件與大頭貼');
-  expect(share.textContent).toContain('密碼會透過加密連線送至驗證服務使用');
+  expect(screen.queryByText('登入會分享什麼？')).toBeNull();
+  expect(screen.queryByText(/地圖、公車、公告、餐廳與圖書館不需登入/)).toBeNull();
   const google = screen.getByTestId('platform-sign-in');
-  const browse = screen.getByRole('region', { name: '先逛逛' });
+  const browse = screen.getByRole('link', { name: '先逛逛' });
   expect(google.compareDocumentPosition(browse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(browse.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByRole('link', { name: '返回首頁' }).closest('details')).toBeNull();
-});
-
-it('lists only school facts when the destination is school-only', () => {
-  state.user = null;
-  render(<LoginPage />);
-  const share = screen.getByText('登入會分享什麼？').closest('details')!;
-  expect(share.textContent).not.toContain('Google 會提供你的名稱');
-  expect(share.textContent).toContain('Google 帳號不會自動取得校務權限');
 });
 
 it('offers the selected school’s official LMS even when in-app school login is closed', () => {
   state.params = new URLSearchParams();
   state.selectedSchoolId = 'fju';
   const view = render(<LoginPage />);
-  fireEvent.click(screen.getByLabelText('學校帳號登入').querySelector('summary')!);
   const link = screen.getByRole('link', { name: /輔大 TronClass/ });
   expect(link.getAttribute('href')).toBe('https://elearn2.fju.edu.tw/');
   expect(link.getAttribute('rel')).toContain('noreferrer');

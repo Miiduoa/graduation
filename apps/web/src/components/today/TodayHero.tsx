@@ -59,7 +59,7 @@ export function TodayHero({
       data-testid="next-action"
     >
       <div className={styles.heroHeading}>
-        <h2 id="today-next-title" className={styles.heroEyebrow}>
+        <h2 id="today-next-title" className={styles.srOnly}>
           下一件事
         </h2>
         {focus && (
@@ -162,7 +162,8 @@ function TodoFocus({
       : formatTodoDueLine(item, now);
   return (
     <div className={styles.heroBody}>
-      <Link href={assignmentHref(item)} className={styles.heroMain} transitionTypes={forward}>
+      <div className={styles.heroMain}>
+        <span className={styles.rowDeadline}>{dueLine}</span>
         <span className={styles.heroTitle}>{item.title}</span>
         <span className={styles.heroMeta}>
           {item.courseName}
@@ -170,11 +171,18 @@ function TodoFocus({
             <span className={styles.sourceLabel}>{TODAY_SOURCE_LABELS[item.source]}</span>
           ) : null}
         </span>
-        <span className={styles.rowDeadline}>{dueLine}</span>
-      </Link>
+      </div>
       <div className={styles.heroActions}>
-        <Link className={styles.heroAction} href={assignmentSubmitHref(item)}>
-          {TODAY_COPY.goSubmit}
+        <Link
+          className={styles.heroAction}
+          href={assignmentSubmitHref(item)}
+          aria-label={`繼續準備作業：${item.title}`}
+          transitionTypes={forward}
+        >
+          繼續準備作業
+        </Link>
+        <Link className={styles.heroSecondary} href={assignmentHref(item)} transitionTypes={forward}>
+          查看作業要求
         </Link>
       </div>
     </div>

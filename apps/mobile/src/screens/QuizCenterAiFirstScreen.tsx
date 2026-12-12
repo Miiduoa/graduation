@@ -113,11 +113,6 @@ function QuizNotices({
         </AICard>
       ) : data ? (
         <>
-          <AICard title="應試方式">
-            <Text style={body}>
-              有題目的評量可在 App 內作答；沒有題目時可依教師說明以文字作答。成績以教師發布後的結果為準。
-            </Text>
-          </AICard>
           {!notices.length ? (
             <AICard title={quizId ? '找不到這份測驗通知' : '尚無已發布的測驗通知'}>
               <Text style={secondary}>請確認課程公告，或向授課教師詢問。</Text>

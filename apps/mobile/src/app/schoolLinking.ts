@@ -98,6 +98,7 @@ const assistantLinking: PathConfig<AssistantTabParamList> = {
   initialRouteName: 'AIChat',
   screens: {
     AIChat: 'assistant',
+    AssistantTaskLog: 'assistant/tasks',
   },
 };
 

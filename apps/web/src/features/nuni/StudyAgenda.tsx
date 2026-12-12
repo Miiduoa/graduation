@@ -421,9 +421,6 @@ export function StudyAgenda({
             retry={() => setEpoch((value) => value + 1)}
           />
         )}
-      <p className={styles.agendaNote}>
-        依實際繳交紀錄顯示狀態。超過建議完成時間的項目，只要老師尚未停止收件，仍可開啟處理。
-      </p>
     </section>
   );
 }

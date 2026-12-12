@@ -255,7 +255,7 @@ it('preserves course navigation context but keeps shared material links independ
   await screen.findByRole('heading', { name: material.title });
   for (const [name, pathname] of [
     ['回課程首頁', `/classroom/course/${workspace.id}`],
-    ['此裝置收藏', '/classroom/material-bookmarks'],
+    ['收藏', '/classroom/material-bookmarks'],
   ]) {
     const destination = new URL(screen.getByRole('link', { name }).getAttribute('href')!, window.location.origin);
     expect(destination.pathname).toBe(pathname);

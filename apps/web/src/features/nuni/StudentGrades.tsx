@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { NuniError } from '@campus/shared/src/nuni';
 import { GradesTabs } from '@/components/academic/GradesTabs';
@@ -19,6 +20,7 @@ import {
   type GradeItem,
   type StudentGradebook,
   getGradeReadEpoch,
+  gradeItemKey,
   gradeFilterLabel,
   gradeOwnerForSource,
   gradeStatusLabel,
@@ -29,6 +31,7 @@ import {
 } from '@/lib/lmsStudentGrades';
 import { isNuniSessionError, loadNuniStudentGrades } from '@/lib/nuniStudentGrades';
 import { loadSchoolStudentGrades } from '@/lib/schoolStudentGrades';
+import { GradeFeedbackDetail, gradeFeedbackHref } from './GradeFeedbackDetail';
 import styles from './StudentGrades.module.css';
 import shared from './NuniApp.module.css';
 
@@ -184,7 +187,6 @@ export function StudentGradesBoard({
           {GRADE_COPY.emptyFilter}
         </p>
       ) : null}
-      <p className={styles.note}>{GRADE_COPY.note}</p>
     </>
   );
 }
@@ -216,10 +218,7 @@ function CourseSection({
       <div className={styles.courseHeader}>
         <div>
           <h2 id={`course-${course.source}-${course.courseId}`}>{course.courseName}</h2>
-          <p className={styles.muted}>
-            來源：nuni 課程{course.source === 'school' ? '（學校課程空間）' : ''} · 本次讀取：{course.checkedAt ? formatTaipeiDateTime(course.checkedAt, { seconds: false }) : '尚未確認'}
-            {course.archived ? ' · 已封存' : ''}
-          </p>
+          {course.archived ? <p className={styles.muted}>已封存</p> : null}
         </div>
         <Link href={course.href}>開啟課程</Link>
       </div>
@@ -283,7 +282,7 @@ function GradeRow({
   const when = item.publishedAt || item.submittedAt;
   return (
     <li>
-      <Link href={item.href} className={styles.row} onClick={() => onOpen(item, ownerId)}>
+      <Link href={gradeFeedbackHref(item)} className={styles.row} onClick={() => onOpen(item, ownerId)}>
         <span>
           <strong>{item.title}</strong>
           <span className={styles.meta}>
@@ -415,15 +414,17 @@ export function StudentGradesPage() {
   const openItem = useCallback((item: GradeItem, itemOwner: string) => {
     if (itemOwner) markPublishedGradeRead(itemOwner, item);
   }, []);
+  const selectedKey = useSearchParams()?.get('item') ?? '';
+  const selectedItem = selectedKey
+    ? [...(nuniBook?.courses ?? []), ...(schoolBook?.courses ?? [])]
+        .flatMap((course) => course.items)
+        .find((item) => gradeItemKey(item) === selectedKey) ?? null
+    : null;
 
   return (
     <SiteShell>
       <div className={styles.page}>
         <GradesTabs active="feedback" />
-        <p className={styles.notice}>
-          課程成績與回饋優先顯示 nuni，並保留既有課程資料；學校成績請切換至學期成績。
-          <Link href="/classroom">前往 nuni 課程</Link>
-        </p>
         <div className={styles.heading}>
           <h1>{LMS_GRADES_TITLE}</h1>
           <div className={styles.toolbar}>
@@ -472,6 +473,15 @@ export function StudentGradesPage() {
           <p className={styles.empty} role="status">
             {GRADE_COPY.teacherOnly}
           </p>
+        ) : selectedKey ? (
+          selectedItem ? (
+            <GradeFeedbackDetail item={selectedItem} />
+          ) : (
+            <div className={styles.empty} role="status">
+              <p>找不到這份評分</p>
+              <Link href={LMS_GRADES_HREF}>返回評分列表</Link>
+            </div>
+          )
         ) : (
           <StudentGradesBoard
             nuni={nuniBook}

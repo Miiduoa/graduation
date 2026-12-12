@@ -102,8 +102,8 @@ export function MaterialBookmarkButton({
           failed: !confirmed,
           message: confirmed
             ? saved
-              ? '已從此裝置收藏移除。'
-              : '已收藏在此裝置。'
+              ? '已移除收藏。'
+              : '已加入收藏。'
             : '收藏尚未儲存，請再試一次。',
         });
       }
@@ -121,8 +121,8 @@ export function MaterialBookmarkButton({
             : store.loading
               ? '正在讀取收藏…'
               : saved
-                ? '移除此裝置收藏'
-                : '收藏到此裝置'
+                ? '移除收藏'
+                : '加入收藏'
         }
         accessibilityLabel={
           busy
@@ -130,8 +130,8 @@ export function MaterialBookmarkButton({
             : store.loading
               ? `正在讀取收藏：${title}`
               : saved
-                ? `移除此裝置收藏：${title}`
-                : `收藏到此裝置：${title}`
+                ? `移除收藏：${title}`
+                : `加入收藏：${title}`
         }
         selected={saved}
         disabled={!active || busy || !store.ready}
@@ -260,10 +260,7 @@ export function MaterialBookmarks({
         accessibilityRole="header"
         style={{ ...copy, fontSize: 24, lineHeight: 34, fontWeight: '600' }}
       >
-        此裝置收藏
-      </Text>
-      <Text style={copy}>
-        只保留這個帳號在這台裝置的教材入口，不會同步到其他裝置。開啟教材仍需要網路與課程權限。
+        收藏的教材
       </Text>
       <BookmarkAction
         label={store.items.length ? '返回我的課程' : '回我的課程找教材'}
@@ -271,7 +268,7 @@ export function MaterialBookmarks({
       />
       {store.loading ? (
         <Text accessibilityLiveRegion="polite" style={copy}>
-          正在讀取此裝置收藏…
+          正在讀取收藏…
         </Text>
       ) : null}
       {store.error ? (
@@ -288,12 +285,11 @@ export function MaterialBookmarks({
       ) : null}
       {store.ready && !store.items.length ? (
         <Text style={copy}>
-          還沒有收藏教材。回到課程，在教材卡按「收藏到此裝置」，下次就能從這裡找回。
+          還沒有收藏的教材
         </Text>
       ) : null}
       {store.ready && store.items.length ? (
         <>
-          <Text style={copy}>{store.items.length} 份教材，最近收藏的排在前面。</Text>
           <BookmarkAction label="重新確認教材" onPress={() => setRefresh((value) => value + 1)} />
           {store.items.map((entry) => {
             const id = materialBookmarkId(entry);

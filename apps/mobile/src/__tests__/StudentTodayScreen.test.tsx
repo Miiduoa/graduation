@@ -4,10 +4,7 @@ import { nextTimetableDay, type NextTimetableDay } from '@campus/shared/src/next
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { AppState, LayoutAnimation, RefreshControl } from 'react-native';
 import { askCampusAssistant } from '../features/campusAssistant';
-import StudentTodayScreen, {
-  TodayLoadingScreen,
-  todayGreeting,
-} from '../screens/StudentTodayScreen';
+import StudentTodayScreen, { TodayLoadingScreen } from '../screens/StudentTodayScreen';
 import { loadStudentHome } from '../data/studentHome';
 import type { CourseSpace, InboxTask } from '../data/types';
 import {
@@ -169,108 +166,28 @@ test('opens timetable import from the empty timetable state', async () => {
   expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalImport', { kind: 'timetable' });
 });
 
-test('keeps the four public campus services available while coursework loads and after it resolves', async () => {
-  const first = deferred<ReturnType<typeof result>>();
-  jest.mocked(loadStudentHome).mockReturnValueOnce(first.promise);
+test('Today no longer repeats campus service shortcuts, the composer or a greeting', async () => {
   const view = render(<StudentTodayScreen />);
-  const labels = ['找教室', '查公車', '找餐廳', '查館藏'];
-  for (const label of labels) {
-    expect(view.getByLabelText('校園服務：' + label)).toBeTruthy();
+  await view.findAllByText('繳交期末報告');
+  expect(view.queryByText('校園服務')).toBeNull();
+  for (const label of ['找教室', '查公車', '找餐廳', '查館藏']) {
+    expect(view.queryByLabelText('校園服務：' + label)).toBeNull();
   }
-  fireEvent.press(view.getByLabelText('校園服務：找教室'));
-  expect(mockNavigate).toHaveBeenCalledWith('校園', {
-    initial: false,
-    screen: 'MapV2',
-    params: undefined,
-  });
-  await act(async () => first.resolve(result()));
-  for (const label of labels) {
-    expect(view.getByLabelText('校園服務：' + label)).toBeTruthy();
-  }
+  expect(view.queryByLabelText('說出或輸入想做的事')).toBeNull();
+  expect(view.queryByText(/想先處理什麼/)).toBeNull();
+  expect(view.queryByText('學生證')).toBeNull();
+  expect(view.queryByText(/下一件事/)).toBeNull();
+  expect(view.queryByText(/更新$/)).toBeNull();
+  expect(askCampusAssistant).not.toHaveBeenCalled();
 });
 
-test('offers timetable setup guidance only for a confirmed empty timetable', async () => {
+test('a confirmed empty timetable offers import without a setup caption', async () => {
   mockTimetable.status = 'empty';
   const view = render(<StudentTodayScreen />);
-  const guidance = '匯入課表截圖或檔案，下次打開就能查看上課時間與教室。';
-  expect(await view.findByText(guidance)).toBeTruthy();
+  await view.findByText(TODAY_COPY.noTimetable);
+  expect(view.queryByText('匯入課表截圖或檔案，下次打開就能查看上課時間與教室。')).toBeNull();
   fireEvent.press(view.getByText(TODAY_COPY.importTimetable));
   expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalImport', { kind: 'timetable' });
-  mockTimetable.status = 'error';
-  view.rerender(<StudentTodayScreen />);
-  expect(view.queryByText(guidance)).toBeNull();
-});
-
-test('keeps one inline workspace with supported examples and a separate exploration entry', async () => {
-  const view = render(<StudentTodayScreen />);
-  await view.findAllByText('繳交期末報告');
-  expect(view.getAllByLabelText('說出或輸入想做的事')).toHaveLength(1);
-  expect(view.queryByLabelText('想交給 nuni 的事')).toBeNull();
-  // Starters sit next to the composer, no disclosure needed.
-  expect(view.getAllByRole('button', { name: /^填入需求：/ })).toHaveLength(3);
-  fireEvent.press(view.getByRole('button', { name: '填入需求：這禮拜有哪些待交作業' }));
-  expect(view.getByDisplayValue('這禮拜有哪些待交作業')).toBeTruthy();
-  expect(askCampusAssistant).not.toHaveBeenCalled();
-  fireEvent.press(view.getByRole('button', { name: '探索更多 nuni 用法' }));
-  expect(mockNavigate).toHaveBeenCalledWith('校園', {
-    screen: 'Explore',
-    params: { workContext: 'student' },
-    initial: false,
-  });
-  expect(askCampusAssistant).not.toHaveBeenCalled();
-});
-
-test('keeps the assistant usable during the first course load without dropping the draft', async () => {
-  const first = deferred<ReturnType<typeof result>>();
-  jest.mocked(loadStudentHome).mockReturnValueOnce(first.promise);
-  const view = render(<StudentTodayScreen />);
-  expect(view.getByTestId('today-skeleton')).toBeTruthy();
-  // The task entry is first in both the visual and assistive reading order,
-  // even while coursework is still loading.
-  const loadingOrder = view.root.findAll(() => true);
-  expect(loadingOrder.indexOf(view.getByTestId('today-task-workspace'))).toBeLessThan(
-    loadingOrder.indexOf(view.getByTestId('today-skeleton')),
-  );
-  const input = view.getByLabelText('說出或輸入想做的事');
-  fireEvent.changeText(input, '想找等一下的教室');
-  await act(async () => first.resolve(result()));
-  expect(view.queryByTestId('today-skeleton')).toBeNull();
-  expect(view.getByLabelText('說出或輸入想做的事')).toBe(input);
-  expect(view.getByDisplayValue('想找等一下的教室')).toBeTruthy();
-  const readyOrder = view.root.findAll(() => true);
-  expect(readyOrder.indexOf(view.getByTestId('today-task-workspace'))).toBeLessThan(
-    readyOrder.indexOf(view.getByText('今天課表')),
-  );
-  expect(askCampusAssistant).not.toHaveBeenCalled();
-});
-
-test('keeps an in-flight question and draft while retrying coursework in the same scope', async () => {
-  const answer = deferred<Awaited<ReturnType<typeof askCampusAssistant>>>();
-  const retry = deferred<ReturnType<typeof result>>();
-  jest.mocked(askCampusAssistant).mockReturnValueOnce(answer.promise);
-  const view = render(<StudentTodayScreen />);
-  await view.findAllByText('繳交期末報告');
-  const input = view.getByLabelText('說出或輸入想做的事');
-  fireEvent.changeText(input, '我的下一堂課在哪裡？');
-  fireEvent.press(view.getByLabelText('詢問手機助理'));
-  const request = jest.mocked(askCampusAssistant).mock.lastCall![0];
-  jest.mocked(loadStudentHome).mockRejectedValueOnce(new Error('unavailable'));
-  fireEvent(view.UNSAFE_getByType(RefreshControl), 'refresh');
-  await view.findByText('無法讀取校務課程。請確認登入狀態與網路連線後重試。');
-  jest.mocked(loadStudentHome).mockReturnValueOnce(retry.promise);
-  fireEvent.press(view.getByText(TODAY_COPY.retry));
-  expect(view.getByTestId('today-skeleton')).toBeTruthy();
-  expect(view.getByLabelText('說出或輸入想做的事')).toBe(input);
-  expect(view.getByDisplayValue('我的下一堂課在哪裡？')).toBeTruthy();
-  expect(request.signal?.aborted).toBe(false);
-  await act(async () =>
-    answer.resolve({ content: '下一堂在主顧樓 302。', source: 'device', hasActions: false }),
-  );
-  expect(view.getByText('下一堂在主顧樓 302。')).toBeTruthy();
-  await act(async () => retry.resolve(result()));
-  expect(view.queryByTestId('today-skeleton')).toBeNull();
-  expect(view.getByText('下一堂在主顧樓 302。')).toBeTruthy();
-  expect(askCampusAssistant).toHaveBeenCalledTimes(1);
 });
 
 test.each(['assignment', 'quiz'] as const)('opens the course from a %s todo row', async (kind) => {
@@ -304,12 +221,12 @@ test('a failed refresh hides old records and never turns the failure into an emp
   await view.findAllByText('繳交期末報告');
   jest.mocked(loadStudentHome).mockRejectedValueOnce(new Error('permission-denied'));
   fireEvent(view.UNSAFE_getByType(RefreshControl), 'refresh');
-  await view.findByText('無法讀取校務課程。請確認登入狀態與網路連線後重試。');
+  await view.findByText('暫時讀不到課程資料');
   expect(view.queryByText('繳交期末報告')).toBeNull();
-  expect(view.queryByText(/目前沒有校務待辦/)).toBeNull();
+  expect(view.queryByText(/目前沒有/)).toBeNull();
   expect(view.queryByText(SENSE_EMPTY_TEXT)).toBeNull();
   expect(view.queryByText(SENSE_SECTION_TITLE)).toBeNull();
-  fireEvent.press(view.getByText(TODAY_COPY.retry));
+  fireEvent.press(view.getByText('重新讀取'));
   await view.findAllByText('繳交期末報告');
 });
 
@@ -337,56 +254,23 @@ test.each(['account', 'school'])(
   },
 );
 
-test.each(['account', 'school'])(
-  'drops assistant replies and in-flight dictation when the %s changes',
-  async (change) => {
-    const ask = jest.mocked(askCampusAssistant);
-    const late = deferred<Awaited<ReturnType<typeof askCampusAssistant>>>();
-    ask.mockResolvedValueOnce({ content: '上一個身分的課表', source: 'device', hasActions: false });
-    ask.mockResolvedValueOnce({ content: '上一個身分的教室', source: 'device', hasActions: false });
-    ask.mockReturnValueOnce(late.promise);
-    const view = render(<StudentTodayScreen />);
-    const input = await view.findByLabelText('說出或輸入想做的事');
-    fireEvent.changeText(input, '下一堂是什麼？');
-    await act(async () => fireEvent(input, 'submitEditing'));
-    expect(view.getByText('上一個身分的課表')).toBeTruthy();
-    fireEvent.changeText(input, '在哪裡？');
-    await act(async () => fireEvent(input, 'submitEditing'));
-    fireEvent.press(view.getByRole('button', { name: '查看前 1 組問答' }));
-    expect(view.getByText('上一個身分的課表')).toBeTruthy();
-    fireEvent.changeText(input, '幾點結束？');
-    fireEvent.press(view.getByLabelText('詢問手機助理'));
-    const request = ask.mock.lastCall![0];
-    mockAuth =
-      change === 'account'
-        ? { user: { uid: 'student-b' }, profile: { ...mockAuth.profile!, uid: 'student-b' } }
-        : { ...mockAuth, profile: { ...mockAuth.profile!, schoolId: 'school-b' } };
-    view.rerender(<StudentTodayScreen />);
-    await view.findByLabelText('說出或輸入想做的事');
-    expect(request.signal?.aborted).toBe(true);
-    expect(view.queryByText('上一個身分的課表')).toBeNull();
-    expect(view.queryByText('上一個身分的教室')).toBeNull();
-    expect(view.queryByRole('button', { name: '收合先前問答' })).toBeNull();
-    await act(async () =>
-      late.resolve({ content: '逾期的回答', source: 'device', hasActions: false }),
-    );
-    expect(view.queryByText('逾期的回答')).toBeNull();
-    expect(mockNavigate).not.toHaveBeenCalled();
-  },
-);
-
 test('a profile from the previous account cannot supply the school for coursework', async () => {
   mockAuth = { ...mockAuth, user: { uid: 'student-b' } };
   jest.mocked(loadStudentHome).mockRejectedValueOnce(new Error('school missing'));
   const view = render(<StudentTodayScreen />);
-  await view.findByText('無法讀取校務課程。請確認登入狀態與網路連線後重試。');
+  await view.findByText('暫時讀不到課程資料');
   expect(loadStudentHome).toHaveBeenCalledWith('student-b', undefined, 'today');
 });
 
-test('shows the unsigned sentence when nobody is signed in', async () => {
+test('signed out, Today offers public entries and sign-in instead of a sentence', async () => {
   mockAuth = { user: null, profile: null };
   const view = render(<StudentTodayScreen />);
-  expect((await view.findAllByText(TODAY_COPY.unsigned)).length).toBeGreaterThan(0);
+  expect(await view.findByRole('button', { name: '探索校園' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '我的課表' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '個人行事曆' })).toBeTruthy();
+  expect(view.queryByText(TODAY_COPY.unsigned)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '登入帳號' }));
+  expect(rootNavigateNested).toHaveBeenCalledWith('我的', 'MeHome');
   expect(loadStudentHome).not.toHaveBeenCalled();
 });
 
@@ -509,7 +393,7 @@ test('a malformed deadline stays visible as undated instead of disappearing', as
 test('an empty loaded task list says so instead of leaving a blank section', async () => {
   jest.mocked(loadStudentHome).mockResolvedValue({ courses: [], tasks: [] });
   const view = render(<StudentTodayScreen />);
-  expect(await view.findByText('已載入的課程目前沒有待處理的作業或測驗。')).toBeTruthy();
+  expect(await view.findByText('目前沒有待處理的作業或測驗。')).toBeTruthy();
 });
 
 test('keeps an assignment without a deadline visible and actionable', async () => {
@@ -582,32 +466,12 @@ test('the empty schedule follows OLED mode and keeps the full timetable reachabl
   expect(view.getByTestId('student-today')).toHaveStyle({
     backgroundColor: createDarkTheme().colors.bg,
   });
-  expect(view.getByText('今天沒有排課。')).toHaveStyle({ color: createDarkTheme().colors.muted });
-  fireEvent.press(view.getByText(TODAY_COPY.viewFullTimetable));
+  expect(view.getByText('今天沒有排課。')).toHaveStyle({
+    color: createDarkTheme().colors.textSecondary,
+  });
+  expect(view.getByText('接下來')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '看課表' }));
   expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalTimetable', { term: '115|1' });
-});
-
-test('a homework request uses the real current inbox task instead of a guessed target', async () => {
-  const view = render(<StudentTodayScreen />);
-  await view.findAllByText('繳交期末報告');
-  fireEvent.changeText(view.getByLabelText('說出或輸入想做的事'), '我要交作業');
-  fireEvent.press(view.getByRole('button', { name: /^前往課程與作業，/ }));
-  expect(mockNavigate).toHaveBeenCalledWith('學習', {
-    initial: false,
-    screen: 'HomeworkSubmit',
-    params: expect.objectContaining({ courseId: 'course-a', hwId: 'homework-a' }),
-  });
-});
-
-test('a natural-language location query opens the registered campus map without any write', async () => {
-  const view = render(<StudentTodayScreen />);
-  fireEvent.changeText(await view.findByLabelText('說出或輸入想做的事'), '圖書館怎麼走');
-  fireEvent.press(view.getByRole('button', { name: '前往校園地圖，找地點並開啟導航' }));
-  expect(mockNavigate).toHaveBeenCalledWith('校園', {
-    initial: false,
-    screen: 'MapV2',
-    params: undefined,
-  });
 });
 
 function todayClass(
@@ -681,8 +545,8 @@ test('two makeup classes at the same time keep distinct list keys by original da
   expect(todayClassRowKey(first)).not.toBe(JSON.stringify(['course-a', startAt, endAt]));
   mockTimetable.classes = [first, second];
   const view = render(<StudentTodayScreen />);
-  expect(await view.findByText('補課教室 1')).toBeTruthy();
-  expect(view.getByText('補課教室 2')).toBeTruthy();
+  expect(await view.findByText('補課教室 1・至 09:00')).toBeTruthy();
+  expect(view.getByText('補課教室 2・至 09:00')).toBeTruthy();
 });
 
 test('today class without linkedCourseId opens Classroom with timetable search params', async () => {
@@ -730,7 +594,8 @@ test('today class with blank course name resolves via courseWorkNavForClass to C
     }),
   ];
   const view = render(<StudentTodayScreen />);
-  fireEvent.press(await view.findByText('教室未填'));
+  fireEvent.press(await view.findByText('至 09:50'));
+  expect(view.queryByText('教室未填')).toBeNull();
   expect(mockNavigate).toHaveBeenCalledWith('學習', {
     initial: false,
     screen: 'Classroom',
@@ -742,7 +607,7 @@ test('today class list press without linkedCourseId opens Classroom search', asy
   jest.mocked(loadStudentHome).mockResolvedValue({ courses: [], tasks: [] });
   mockTimetable.classes = [todayClass({ courseCode: 'CS301', title: '資料結構' })];
   const view = render(<StudentTodayScreen />);
-  fireEvent.press(await view.findByText('主顧 303'));
+  fireEvent.press(await view.findByText('主顧 303・至 09:50'));
   expect(mockNavigate).toHaveBeenCalledWith('學習', {
     initial: false,
     screen: 'Classroom',
@@ -760,7 +625,7 @@ test('today class list press with linkedCourseId opens CourseHub', async () => {
     }),
   ];
   const view = render(<StudentTodayScreen />);
-  fireEvent.press(await view.findByText('主顧 303'));
+  fireEvent.press(await view.findByText('主顧 303・至 09:50'));
   expect(mockNavigate).toHaveBeenCalledWith('學習', {
     initial: false,
     screen: 'CourseHub',
@@ -799,7 +664,8 @@ test('after classes end, the work row and its separate submit button retain thei
     }),
   ];
   const view = render(<StudentTodayScreen />);
-  await view.findByText('已結束');
+  await view.findByLabelText('繳交期末報告，資料結構');
+  expect(view.queryByText('已結束')).toBeNull();
   fireEvent.press(view.getByLabelText('繳交期末報告，資料結構'));
   expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
     initial: false,
@@ -917,10 +783,10 @@ test('a class starting soon keeps the urgent quiz visible in the collapsed list 
   mockTimetable.classes = [todayClass({ startAt: Date.now() + 15 * 60 * 1000 })];
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<StudentTodayScreen />);
-  await view.findByText(TODAY_COPY.nextClass);
+  await view.findByRole('button', { name: /^下一堂課，/ });
   expect(view.getByRole('button', { name: '期中考，資料結構' })).toBeVisible();
   const headings = view.getAllByRole('header').map((node) => node.props.children);
-  expect(headings.indexOf('待處理')).toBeLessThan(headings.indexOf('今天課表'));
+  expect(headings.indexOf('接下來')).toBeLessThan(headings.indexOf('待處理'));
   fireEvent.press(view.getByRole('button', { name: '去作答，期中考' }));
   expect(mockNavigate).toHaveBeenCalledWith('學習', {
     initial: false,
@@ -936,15 +802,8 @@ test('a class starting soon keeps the urgent quiz visible in the collapsed list 
   expect(view.queryByLabelText('補交 2，資料結構')).toBeNull();
 });
 
-test('the header opens the student card before the timetable finishes loading', () => {
-  mockTimetable.status = 'loading';
-  const view = render(<StudentTodayScreen />);
-  fireEvent.press(view.getByLabelText('開啟數位學生證'));
-  expect(rootNavigateNested).toHaveBeenCalledWith('我的', 'StudentCard');
-});
-
 test.each(['assignment', 'quiz'] as const)(
-  'surfaces the nearest verified %s right after the composer without a timetable',
+  'surfaces the nearest verified %s as the next-action card above the lists',
   async (kind) => {
     mockTimetable.status = 'empty';
     const data = result();
@@ -959,19 +818,15 @@ test.each(['assignment', 'quiz'] as const)(
     });
     jest.mocked(loadStudentHome).mockResolvedValue(data);
     const view = render(<StudentTodayScreen />);
-    const cue = await view.findByText('下一件事 · 最近到期');
+    const card = await view.findByTestId('today-next-up');
     const order = view.root.findAll(() => true);
-    // Greeting and composer first, then the one next thing, then the lists.
-    expect(order.indexOf(view.getByTestId('today-task-workspace'))).toBeLessThan(
-      order.indexOf(cue),
-    );
-    expect(order.indexOf(cue)).toBeLessThan(order.indexOf(view.getByText('待處理')));
-    expect(view.getByText('先看「實作練習」')).toBeVisible();
-    expect(view.getByText(/資料結構.*11\/4.*07:00 截止/)).toBeVisible();
-    expect(view.getByText('依據課程待辦 · 08:00 更新')).toBeVisible();
-    fireEvent.press(
-      view.getByLabelText(`查看提醒的${kind === 'quiz' ? '測驗' : '作業'}，實作練習`),
-    );
+    expect(order.indexOf(card)).toBeLessThan(order.indexOf(view.getByText('待處理')));
+    expect(within(card).getByText('資料結構\n實作練習')).toBeVisible();
+    expect(within(card).getByText('明天 07:00 截止')).toBeVisible();
+    expect(view.queryByText(/依據課程待辦/)).toBeNull();
+    const label = kind === 'quiz' ? '繼續準備測驗' : '繼續準備作業';
+    expect(within(card).getByText(label)).toBeVisible();
+    fireEvent.press(view.getByRole('button', { name: `${label}：資料結構\n實作練習` }));
     expect(mockNavigate).toHaveBeenCalledWith('學習', {
       initial: false,
       screen: kind === 'quiz' ? 'QuizTaking' : 'HomeworkSubmit',
@@ -1006,7 +861,7 @@ test.each([
     .mockResolvedValue({ ...data, tasksComplete: condition !== 'incomplete' });
   const view = render(<StudentTodayScreen />);
   await view.findAllByText('繳交期末報告');
-  expect(view.queryByText('下一件事 · 最近到期')).toBeNull();
+  expect(view.queryByTestId('today-next-up')).toBeNull();
 });
 
 test('a deadline that passes between renders cannot open the old action', async () => {
@@ -1015,7 +870,7 @@ test('a deadline that passes between renders cannot open the old action', async 
   data.tasks[0].dueAt = new Date(Date.now() + 500);
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<StudentTodayScreen />);
-  const button = await view.findByLabelText('查看提醒的作業，繳交期末報告');
+  const button = await view.findByRole('button', { name: /^繼續準備作業：/ });
   jest.setSystemTime(new Date(Date.now() + 1_000));
   fireEvent.press(button);
   expect(mockNavigate).not.toHaveBeenCalled();
@@ -1032,11 +887,12 @@ test.each(['assignment', 'quiz'] as const)(
     jest.mocked(loadStudentHome).mockResolvedValue(data);
     const view = render(<StudentTodayScreen />);
     const button = await view.findByRole('button', {
-      name: `查看提醒的${kind === 'quiz' ? '測驗' : '作業'}，繳交期末報告`,
+      name: `繼續準備${kind === 'quiz' ? '測驗' : '作業'}：資料結構\n繳交期末報告`,
     });
-    const headers = view.getAllByRole('header').map((node) => node.props.children);
-    expect(headers).toContain('下一件事');
-    expect(headers.indexOf('下一件事')).toBeLessThan(headers.indexOf('待處理'));
+    const order = view.root.findAll(() => true);
+    expect(order.indexOf(view.getByTestId('today-next-up'))).toBeLessThan(
+      order.indexOf(view.getByText('待處理')),
+    );
     expect(view.getByText(/網路概論.*09:00.*09:50.*09:20/)).toBeVisible();
     fireEvent.press(button);
     expect(mockNavigate).toHaveBeenCalledWith('學習', {
@@ -1060,7 +916,7 @@ test.each(['assignment', 'quiz'] as const)(
     });
     jest.mocked(loadStudentHome).mockResolvedValue({ ...data, tasks: [original] });
     fireEvent(view.UNSAFE_getByType(RefreshControl), 'refresh');
-    await waitFor(() => expect(view.queryByText('下一件事')).toBeNull());
+    await waitFor(() => expect(view.queryByTestId('today-next-up')).toBeNull());
   },
 );
 
@@ -1072,7 +928,7 @@ test.each(['account', 'school', 'timetable', 'coursework', 'truncated', 'missing
     mockTimetable.classes = [todayClass()];
     jest.mocked(loadStudentHome).mockResolvedValue(data);
     const view = render(<StudentTodayScreen />);
-    let button = await view.findByRole('button', { name: '查看提醒的作業，繳交期末報告' });
+    let button = await view.findByRole('button', { name: /^繼續準備作業：/ });
     while (button.parent && !button.props.onPress) button = button.parent;
     const stalePress = button.props.onPress;
     expect(typeof stalePress).toBe('function');
@@ -1096,7 +952,7 @@ test.each(['account', 'school', 'timetable', 'coursework', 'truncated', 'missing
       fireEvent(view.UNSAFE_getByType(RefreshControl), 'refresh');
     }
     view.rerender(<StudentTodayScreen />);
-    await waitFor(() => expect(view.queryByText('下一件事')).toBeNull());
+    await waitFor(() => expect(view.queryByText(/上課・09:20 截止/)).toBeNull());
     act(() => stalePress());
     expect(mockNavigate).not.toHaveBeenCalled();
   },
@@ -1112,7 +968,7 @@ test.each(['114|1', '116|1', ''])(
     jest.mocked(loadStudentHome).mockResolvedValue(data);
     const view = render(<StudentTodayScreen />);
     await view.findAllByText('繳交期末報告');
-    expect(view.queryByText('下一件事')).toBeNull();
+    expect(view.queryByText(/上課・09:20 截止/)).toBeNull();
   },
 );
 
@@ -1136,9 +992,9 @@ test('rechecks coursework once on returning to the foreground and withdraws a co
   };
   try {
     const view = render(<StudentTodayScreen />);
-    await view.findByText('下一件事');
+    await view.findByTestId('today-next-up');
     act(() => listeners.forEach((listener) => listener('background')));
-    expect(view.queryByText('下一件事')).toBeNull();
+    expect(view.queryByTestId('today-next-up')).toBeNull();
     act(() => {
       for (const listener of listeners) {
         listener('active');
@@ -1146,9 +1002,9 @@ test('rechecks coursework once on returning to the foreground and withdraws a co
       }
     });
     expect(loadStudentHome).toHaveBeenCalledTimes(2);
-    expect(view.queryByText('下一件事')).toBeNull();
+    expect(view.queryByTestId('today-next-up')).toBeNull();
     await act(async () => pending.resolve({ ...data, tasks: [] }));
-    expect(view.queryByText('下一件事')).toBeNull();
+    expect(view.queryByTestId('today-next-up')).toBeNull();
   } finally {
     AppState.addEventListener = original;
   }
@@ -1174,7 +1030,7 @@ test('rereads both sources once when the Taipei date changes while focused', asy
   }
 });
 
-test('distinguishes a class in progress and shows the timetable before non-urgent work', async () => {
+test('a class in progress keeps its state in the label and the timetable comes before the work', async () => {
   mockTimetable.classes = [
     todayClass({
       startAt: Date.parse('2026-11-03T07:50:00+08:00'),
@@ -1182,42 +1038,29 @@ test('distinguishes a class in progress and shows the timetable before non-urgen
     }),
   ];
   const view = render(<StudentTodayScreen />);
-  expect(await view.findByText('上課中')).toBeVisible();
-  expect(view.queryByText(TODAY_COPY.nextClass)).toBeNull();
   expect(
-    view.getByRole('button', { name: '上課中，資料結構，07:50 至 08:40，主顧 303' }),
+    await view.findByRole('button', { name: '上課中，資料結構，07:50 至 08:40，主顧 303' }),
   ).toBeVisible();
+  expect(view.queryByText(TODAY_COPY.nextClass)).toBeNull();
   expect(view.getAllByText('07:50')).toHaveLength(1);
-  expect(view.getAllByText('08:40')).toHaveLength(1);
+  expect(view.getByText('主顧 303・至 08:40')).toBeVisible();
   const headings = view.getAllByRole('header').map((node) => node.props.children);
-  expect(headings.indexOf('今天課表')).toBeLessThan(headings.indexOf('待處理'));
+  expect(headings.indexOf('接下來')).toBeLessThan(headings.indexOf('待處理'));
 });
 
-test('the personalization entry stays after urgent work and the timetable', async () => {
+test('personal preferences no longer sit on Today', async () => {
   mockPersonalizationScope = { owner: 'firebase:student-a', schoolId: 'school-a' };
-  mockTimetable.classes = [todayClass()];
-  const data = result();
-  data.tasks[0].dueAt = new Date(Date.now() + 60 * 60 * 1000);
-  jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<StudentTodayScreen />);
-  await view.findByText('讓今天更適合你');
-  const headings = view.getAllByRole('header').map((node) => node.props.children);
-  expect(headings.indexOf('待處理')).toBeLessThan(headings.indexOf('今天課表'));
-  expect(headings.indexOf('今天課表')).toBeLessThan(headings.indexOf('讓今天更適合你'));
+  await view.findAllByText('繳交期末報告');
+  expect(view.queryByText('讓今天更適合你')).toBeNull();
 });
 
-test.each(['pending', 'empty', 'error'])('opens the calendar from %s coursework', async (state) => {
-  if (state === 'empty') jest.mocked(loadStudentHome).mockResolvedValue({ courses: [], tasks: [] });
-  if (state === 'error') jest.mocked(loadStudentHome).mockRejectedValue(new Error('offline'));
+test('the 待處理 section opens the full coursework list', async () => {
   const view = render(<StudentTodayScreen />);
-  const calendar = await view.findByRole('button', { name: '查看行事曆' });
-  fireEvent.press(calendar);
-  expect(mockNavigate).toHaveBeenLastCalledWith('Today', {
-    initial: false,
-    screen: 'SmartCalendarScreen',
-    params: undefined,
-  });
-  if (state === 'pending') expect(await view.findByText('繳交期末報告')).toBeTruthy();
+  await view.findAllByText('繳交期末報告');
+  expect(view.queryByRole('button', { name: '查看行事曆' })).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '查看全部課程待辦' }));
+  expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'Classroom');
 });
 
 test('school Today offers the exact event only while the student, school and personal data agree', async () => {
@@ -1259,7 +1102,9 @@ test('school Today offers the exact event only while the student, school and per
   };
   try {
     const screen = render(<StudentTodayScreen />);
-    const action = '查看個人行程「面談」';
+    const action = /^查看個人行程「面談」，09:30–10:30/;
+    expect(await screen.findByText('進行中')).toBeTruthy();
+    expect(screen.queryByText('程式設計')).toBeNull();
     fireEvent.press(await screen.findByRole('button', { name: action }));
     expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalCalendar', {
       eventId: 'meeting',
@@ -1285,7 +1130,7 @@ test('school Today offers the exact event only while the student, school and per
   }
 });
 
-test('keeps the next class and its room action reachable after a busy morning, with inline expansion', async () => {
+test('ended classes leave 接下來 while the next class and its room action stay', async () => {
   mockTimetable.classes = [
     ...[0, 1, 2, 3, 4].map((index) =>
       todayClass({
@@ -1312,10 +1157,7 @@ test('keeps the next class and its room action reachable after a busy morning, w
     },
   });
   expect(view.queryByText('早課 0')).toBeNull();
-  fireEvent.press(view.getByRole('button', { name: '再看 2 堂課' }));
-  expect(view.getByText('早課 0')).toBeVisible();
-  fireEvent.press(view.getByRole('button', { name: '收合課程' }));
-  expect(view.queryByText('早課 0')).toBeNull();
+  expect(view.queryByRole('button', { name: /^再看/ })).toBeNull();
 });
 
 test('an unplaced course does not turn the timetable into a confirmed free day', async () => {
@@ -1325,7 +1167,7 @@ test('an unplaced course does not turn the timetable into a confirmed free day',
   expect(view.queryByText('今天沒有排課。')).toBeNull();
 });
 
-test('the next teaching day stays ahead of ended history when the student expands or collapses it', async () => {
+test('after the last class, 接下來 keeps only the next teaching day', async () => {
   mockTimetable.classes = Array.from({ length: 6 }, (_, index) =>
     todayClass({
       id: String(index),
@@ -1353,20 +1195,9 @@ test('the next teaching day stays ahead of ended history when the student expand
   mockTimetable.nextDay = nextTimetableDay(rows, options, buildPersonalToday(rows, options));
   const view = render(<StudentTodayScreen />);
   await view.findByText('隔天早課');
-  function expectPreviewFirst() {
-    const buttons = view.getAllByRole('button');
-    const preview = view.getByRole('button', { name: /隔天早課/ });
-    const history = view.getAllByRole('button', { name: /^已結束，早課/ });
-    expect(history.length).toBeGreaterThan(0);
-    expect(buttons.indexOf(preview)).toBeLessThan(buttons.indexOf(history[0]));
-    expect(view.getAllByText('隔天早課')).toHaveLength(1);
-  }
-  expectPreviewFirst();
-  fireEvent.press(view.getByRole('button', { name: '再看 2 堂課' }));
-  expect(view.getByText('早課 0')).toBeVisible();
-  expectPreviewFirst();
-  fireEvent.press(view.getByRole('button', { name: '收合課程' }));
-  expectPreviewFirst();
+  expect(view.getAllByText('隔天早課')).toHaveLength(1);
+  expect(view.queryAllByRole('button', { name: /^已結束，早課/ })).toHaveLength(0);
+  expect(view.queryByText('早課 0')).toBeNull();
 });
 
 test('marks the prior day on a current overnight class and still warns of unplaced courses after it ends', async () => {
@@ -1384,29 +1215,12 @@ test('marks the prior day on a current overnight class and still warns of unplac
     }),
   ).toBeVisible();
   expect(view.getByText('昨天 23:30')).toBeVisible();
-  expect(view.getByText('今天 08:30')).toBeVisible();
+  expect(view.getByText('主顧 303・至 08:30')).toBeVisible();
   mockTimetable.classes = [todayClass({ startAt: Date.now() - 3 * 3_600_000 })];
   view.rerender(<StudentTodayScreen />);
   expect(view.getAllByText('部分課程還沒有上課時間，可到完整課表核對。')).toHaveLength(1);
-  expect(view.getByText('已結束')).toBeVisible();
+  expect(view.queryByText('已結束')).toBeNull();
   expect(view.queryByText('今天沒有排課。')).toBeNull();
-});
-
-test('greets by Taipei time above the composer', async () => {
-  expect(todayGreeting(new Date('2026-11-03T08:00:00+08:00'))).toBe('早安，想先處理什麼？');
-  expect(todayGreeting(new Date('2026-11-03T12:30:00+08:00'))).toBe('午安，想先處理什麼？');
-  expect(todayGreeting(new Date('2026-11-03T15:00:00+08:00'))).toBe('下午好，想先處理什麼？');
-  expect(todayGreeting(new Date('2026-11-03T20:00:00+08:00'))).toBe('晚上好，想先處理什麼？');
-  // Device clocks in other zones still greet by campus time.
-  expect(todayGreeting(new Date('2026-11-02T17:30:00Z'))).toBe('夜深了，想先處理什麼？');
-  const view = render(<StudentTodayScreen />);
-  await view.findAllByText('繳交期末報告');
-  const order = view.root.findAll(() => true);
-  const greeting = view.getByText('早安，想先處理什麼？');
-  expect(order.indexOf(greeting)).toBeLessThan(
-    order.indexOf(view.getByLabelText('說出或輸入想做的事')),
-  );
-  expect(view.getByText('手機助理在裝置上回答。')).toBeTruthy();
 });
 
 test('the role check shows the Today header and the same skeleton, not a spinner', () => {
@@ -1423,18 +1237,18 @@ test('holds the next-thing space while re-checking, without repeating unverified
   data.tasks[0].dueAt = new Date('2026-11-03T20:00:00+08:00');
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<StudentTodayScreen />);
-  await view.findByText('下一件事 · 最近到期');
+  await view.findByTestId('today-next-up');
   expect(view.queryByTestId('today-next-up-checking')).toBeNull();
   const pending = deferred<ReturnType<typeof result>>();
   jest.mocked(loadStudentHome).mockReturnValueOnce(pending.promise);
   fireEvent(view.UNSAFE_getByType(RefreshControl), 'refresh');
   expect(view.getByTestId('today-next-up-checking')).toBeTruthy();
   expect(view.getByLabelText('正在重新確認下一件事')).toHaveAccessibilityState({ busy: true });
-  expect(view.queryByText('下一件事 · 最近到期')).toBeNull();
-  expect(view.queryByLabelText('查看提醒的作業，繳交期末報告')).toBeNull();
+  expect(view.queryByTestId('today-next-up')).toBeNull();
+  expect(view.queryByRole('button', { name: /^繼續準備作業：/ })).toBeNull();
   await act(async () => pending.resolve(data));
   expect(view.queryByTestId('today-next-up-checking')).toBeNull();
-  expect(view.getByText('下一件事 · 最近到期')).toBeVisible();
+  expect(view.getByTestId('today-next-up')).toBeVisible();
 });
 
 test('a failed re-check replaces the held space with the error, never an empty card', async () => {
@@ -1443,12 +1257,12 @@ test('a failed re-check replaces the held space with the error, never an empty c
   data.tasks[0].dueAt = new Date('2026-11-03T20:00:00+08:00');
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<StudentTodayScreen />);
-  await view.findByText('下一件事 · 最近到期');
+  await view.findByTestId('today-next-up');
   jest.mocked(loadStudentHome).mockRejectedValueOnce(new Error('offline'));
   fireEvent(view.UNSAFE_getByType(RefreshControl), 'refresh');
-  await view.findByText('無法讀取校務課程。請確認登入狀態與網路連線後重試。');
+  await view.findByText('暫時讀不到課程資料');
   expect(view.queryByTestId('today-next-up-checking')).toBeNull();
-  expect(view.queryByText('下一件事 · 最近到期')).toBeNull();
+  expect(view.queryByTestId('today-next-up')).toBeNull();
 });
 
 describe('motion', () => {
@@ -1512,7 +1326,7 @@ describe('motion', () => {
     );
     const view = render(<StudentTodayScreen />);
     const more = await view.findByRole('button', {
-      name: '再看 2 堂課',
+      name: '再看 3 堂課',
       includeHiddenElements: true,
     });
     configure.mockClear();
@@ -1521,7 +1335,7 @@ describe('motion', () => {
     view.unmount();
     mockReducedMotion = true;
     const reduced = render(<StudentTodayScreen />);
-    const again = await reduced.findByRole('button', { name: '再看 2 堂課' });
+    const again = await reduced.findByRole('button', { name: '再看 3 堂課' });
     configure.mockClear();
     fireEvent.press(again);
     expect(configure).not.toHaveBeenCalled();

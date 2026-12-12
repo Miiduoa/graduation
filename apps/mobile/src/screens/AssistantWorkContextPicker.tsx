@@ -5,6 +5,7 @@ import {
 } from '@campus/shared/src/assistantRoleProfiles';
 import { TEACHING_REVIEW_PLAN_PROMPT } from '@campus/shared/src/assistantRoleWorkflows';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
+import { Ionicons } from '@expo/vector-icons';
 import { AIButton, aiTokens } from '../ui/aiFirst';
 
 // The native planner supports personal working time. Workspace overview reads
@@ -40,33 +41,35 @@ export function AssistantWorkContextPicker({
   const [expanded, setExpanded] = useState(false);
   const profile = getAssistantRoleProfile(profileId)!;
   const choices = ASSISTANT_ROLE_PROFILES.filter((item) => item.id === profileId || profiles.includes(item.id));
-  const note = statusText[status] ?? (choices.length > 1 ? null
-    : `這個 ${ACCOUNT_TERMS.platformAccount}目前沒有其他工作情境；「${ACCOUNT_TERMS.workSection}」確認授課、店家或平台管理後，就能在這裡切換。`);
+  // Only a lookup in progress or a failed lookup is said; an account with one context just lists it.
+  const note = statusText[status];
   const example = profileId === 'student' ? null : personalWork[profileId];
   return <View style={{ marginHorizontal: 16, marginBottom: 8, paddingVertical: 8, gap: 8,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: aiTokens.border }}>
     <Pressable accessibilityRole="button" accessibilityLabel="切換工作情境"
       accessibilityValue={{ text: profile.label }} accessibilityState={{ expanded, disabled }}
+      accessibilityHint={disabled ? '請先完成目前的查詢，或處理待確認的行程' : '切換後會開啟新對話，草稿留在原情境'}
       disabled={disabled} onPress={() => { if (!expanded) onOpen?.(); setExpanded(!expanded); }}
       style={{ minHeight: 44, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
       <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '600', flexGrow: 1 }}>情境：{profile.label}</Text>
       <Text style={{ color: disabled ? aiTokens.muted : aiTokens.ai }}>{expanded ? '收合' : '切換'}</Text>
     </Pressable>
     {expanded && <View accessibilityRole="radiogroup" accessibilityLabel="工作情境" style={{ gap: 4 }}>
-      <Text style={{ color: aiTokens.textSecondary, lineHeight: 22 }}>除了學生與個人，只列出「{ACCOUNT_TERMS.workSection}」已確認的情境。切換後會開啟新對話，草稿留在原情境。服務權限依帳號核對；空檔使用手機已儲存的課表與個人行程。</Text>
       {note ? <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.muted, lineHeight: 22 }}>{note}</Text> : null}
       {choices.map((item) => {
         const selected = item.id === profileId;
         return <Pressable key={item.id} accessibilityRole="radio" accessibilityLabel={item.label}
           accessibilityState={{ checked: selected, disabled }} disabled={disabled}
-          style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 8,
+          style={{ minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16,
+            borderRadius: 16, borderWidth: StyleSheet.hairlineWidth,
+            borderColor: selected ? aiTokens.ai : aiTokens.border,
             backgroundColor: selected ? aiTokens.aiSoft : aiTokens.surface }}
           onPress={() => { setExpanded(false); if (!selected) onChange(item.id); }}>
-          <Text style={{ color: selected ? aiTokens.ai : aiTokens.text }}>{selected ? '✓ ' : ''}{item.label}</Text>
+          <Text style={{ flex: 1, fontSize: 16, lineHeight: 24, fontWeight: '500', color: selected ? aiTokens.ai : aiTokens.text }}>{item.label}</Text>
+          {selected ? <Ionicons name="checkmark" size={20} color={aiTokens.ai} /> : null}
         </Pressable>;
       })}
     </View>}
-    {disabled && <Text style={{ color: aiTokens.muted }}>請先完成目前的查詢，或處理待確認的行程。</Text>}
     {showExamples && !expanded && example && <View style={{ gap: 6 }}>
       {profileId === 'teacher' && <AIButton variant="ghost" label={TEACHING_REVIEW_PLAN_PROMPT}
         onPress={() => onExample(TEACHING_REVIEW_PLAN_PROMPT)} />}

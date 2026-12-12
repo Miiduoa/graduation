@@ -67,7 +67,7 @@ describe('TronClass pending operation ownership across late responses', () => {
       const result = deferred<TronClassSubmissionResult>();
       s.client.reconcile.mockReturnValueOnce(result.promise);
       await ready();
-      fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+      fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
       expect(s.client.reconcile).toHaveBeenCalledWith(operationId, revision);
       sessionStorage.setItem(storageKey, otherOperation);
       await act(async () => {
@@ -76,7 +76,7 @@ describe('TronClass pending operation ownership across late responses', () => {
       });
       expect(sessionStorage.getItem(storageKey)).toBe(otherOperation);
       expect(screen.getByText('瀏覽器的操作紀錄已變更，請重新開啟作業後核對。')).toBeTruthy();
-      expect(screen.getByRole('heading', { name: '繳交結果待確認' })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: '核對繳交結果' })).toBeTruthy();
       expect(screen.queryByRole('heading', { name: 'TronClass 已確認收到' })).toBeNull();
       expect(screen.queryByRole('heading', { name: '已確認校方版本' })).toBeNull();
       expect(s.props.onSubmitted).not.toHaveBeenCalled();
@@ -92,14 +92,14 @@ describe('TronClass pending operation ownership across late responses', () => {
     s.client.submit.mockReturnValueOnce(result.promise);
     await ready();
     preview();
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await waitFor(() => expect(s.client.submit).toHaveBeenCalledTimes(1));
     const sentOperation = s.client.submit.mock.calls[0][0].operationId;
     sessionStorage.setItem(storageKey, otherOperation);
     await act(async () => result.resolve(status === 'confirmed' ? confirmed(sentOperation) : submitted(sentOperation)));
     expect(sessionStorage.getItem(storageKey)).toBe(otherOperation);
     expect(screen.getByText('瀏覽器的操作紀錄已變更，請重新開啟作業後核對。')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: '繳交結果待確認' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '核對繳交結果' })).toBeTruthy();
     expect(s.props.onSubmitted).not.toHaveBeenCalled();
     expect(s.props.onDraftChange).not.toHaveBeenCalledWith(null);
   });
@@ -110,9 +110,9 @@ describe('TronClass pending operation ownership across late responses', () => {
     else s.client.reconcile.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_SUBMISSION_NOT_STARTED', '尚未送出。', 409));
     await ready();
     vi.spyOn(Storage.prototype, 'removeItem').mockImplementationOnce(() => { throw new Error('storage unavailable'); });
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '核對結果' })));
     expect(sessionStorage.getItem(storageKey)).toBe(operationId);
-    expect(screen.getByRole('heading', { name: '繳交結果待確認' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '核對繳交結果' })).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toContain('瀏覽器紀錄尚未更新');
     expect(s.props.onSubmitted).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('作業內容')).toBeNull();
@@ -126,7 +126,7 @@ describe('TronClass pending operation ownership across late responses', () => {
     preview();
     const next = deferred<TronClassPreparation>();
     s.client.prepare.mockReturnValueOnce(next.promise);
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     sessionStorage.setItem(storageKey, otherOperation);
     await act(async () => next.resolve(preparation));
     expect(sessionStorage.getItem(storageKey)).toBe(otherOperation);
@@ -145,7 +145,7 @@ describe('TronClass pending operation ownership across late responses', () => {
     s.client[action].mockReturnValueOnce(result.promise);
     await ready();
     if (action === 'submit') preview();
-    fireEvent.click(screen.getByRole('button', { name: action === 'submit' ? '確認送出到 TronClass' : '查證繳交結果' }));
+    fireEvent.click(screen.getByRole('button', { name: action === 'submit' ? '確認繳交' : '核對結果' }));
     await waitFor(() => expect(s.client[action]).toHaveBeenCalledTimes(1));
     const original = sessionStorage.getItem(storageKey)!;
     const replacementOwner = 'platform:another-student';

@@ -22,7 +22,10 @@ import ShopDockScreen from './ShopDockScreen';
 import { ServiceTicketsScreen } from './ServiceTicketsScreen';
 import { AdminCourseVerifyScreen } from './AdminCourseVerifyScreen';
 import { SSOLoginScreen } from './SSOLoginScreen';
+import { GoogleSignInScreen } from './GoogleSignInScreen';
+import { LoginMethodsScreen } from './LoginMethodsScreen';
 import { NuniWorkspaceScreen } from './NuniWorkspaceScreen';
+import SavedScreen from './SavedScreen';
 import { NuniTimetableAssistantScreen } from './NuniTimetableAssistantScreen';
 import PersonalImportScreen from './PersonalImportScreen';
 import { StackTitledPersonalTimetable } from './PersonalTimetableScreen';
@@ -183,7 +186,18 @@ export function MeStack() {
         component={MySocialProfileScreen}
         options={{ title: '我的社群', headerShown: false }}
       />
-      <Stack.Screen name="SSOLogin" component={SSOLoginScreen} options={{ title: '學校登入' }} />
+      {/* Sign-in screens render their own page title under the shared top bar. */}
+      <Stack.Screen name="SSOLogin" component={SSOLoginScreen} options={{ title: '學校登入', headerShown: false }} />
+      <Stack.Screen
+        name="GoogleSignIn"
+        component={GoogleSignInScreen}
+        options={{ title: '使用 Google 登入', headerShown: false }}
+      />
+      <Stack.Screen
+        name="LoginMethods"
+        component={LoginMethodsScreen}
+        options={{ title: '登入方式', headerShown: false }}
+      />
       <Stack.Screen
         name="NuniTimetableAssistant"
         component={NuniTimetableAssistantScreen}
@@ -216,6 +230,7 @@ export function MeStack() {
             : undefined,
         })}
       />
+      <Stack.Screen name="Saved" component={SavedScreen} options={{ title: '收藏', headerShown: false }} />
       <Stack.Screen
         name="Notifications"
         component={NotificationsAiFirstScreen}

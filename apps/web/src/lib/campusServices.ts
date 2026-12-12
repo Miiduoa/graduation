@@ -119,6 +119,15 @@ export const CAMPUS_SERVICES = [
     category: 'study',
   },
   {
+    name: '作業',
+    text: '依截止時間查看各門課待完成與已繳交的作業',
+    href: '/assignments',
+    access: 'platform',
+    keywords: '作業 待繳 待完成 已繳交 截止 繳交 assignment homework',
+    category: 'study',
+    parentHref: '/classroom',
+  },
+  {
     name: '連接 TronClass',
     text: '在 nuni 連接靜宜玩課雲，查看課程、作業、公告與教材',
     href: '/tronclass',

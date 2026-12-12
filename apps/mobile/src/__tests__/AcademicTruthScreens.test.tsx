@@ -120,18 +120,27 @@ test('grades show source scores and exclude other accounts, schools and unpublis
     ]);
   const view = render(<GradesAiFirstScreen />);
   await view.findByText('已發布的課程');
-  expect(view.getByText('87 分')).toBeTruthy();
-  expect(view.getByText(/來源：nuni 課程/)).toBeTruthy();
+  expect(view.getByText('87')).toBeTruthy();
+  // Rows are name + value only: no source / semester / publish-time caption.
+  expect(view.queryByText(/來源：|公布時間：|本次讀取：/)).toBeNull();
   fireEvent.press(view.getByText('已發布的課程'));
-  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'CourseGradebook', { groupId: 'course-1', groupName: '已發布的課程', sourceSystem: 'workspace' });
+  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'GradeRecordDetail', {
+    grade: expect.objectContaining({ id: 'grade-1', courseName: '已發布的課程' }),
+  });
   expect(
     view.queryByText(/其他人的成績|其他學校成績|學校不明的成績|尚未發布的成績|未來發布成績/),
   ).toBeNull();
   expect(view.queryByText(/GPA|3\.63|61%|15 \/ 89|預測/)).toBeNull();
   expect(firebaseSource.listGrades).toHaveBeenCalledWith('user-a', undefined, 'school-a');
-  expect(view.getByText(/公布時間：2000\/1\/1 上午8:00:00/)).toBeTruthy();
-  fireEvent.press(view.getByText('查看課內成績'));
-  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'LearnHome');
+  expect(view.queryByText('查看課內成績')).toBeNull();
+  fireEvent.press(view.getByText('作業評分與回饋'));
+  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'GradeFeedback');
+  fireEvent.press(view.getByText('學分採計核對'));
+  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'CreditAuditStack', {
+    screen: 'CreditTranscriptReview',
+  });
+  fireEvent.press(view.getByText('提出課務申訴'));
+  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'CourseAppeals');
 });
 
 test('grades ignore an old account response after switching to a new identity', async () => {
@@ -317,8 +326,7 @@ test('official grades identify the source and keep absent scores unknown', async
   jest.mocked(firebaseSource.listGrades).mockResolvedValue([grade({ gradeSource: 'school-official', score: undefined, finalScore: undefined, grade: undefined })]);
   const view = render(<GradesAiFirstScreen />);
   await view.findByText('已發布的課程');
-  expect(view.getByText(/來源：校方正式/)).toBeTruthy();
-  expect(view.getByText('未提供分數')).toBeTruthy();
-  expect(view.queryByText('0 分')).toBeNull();
-  expect(view.getByText(/本次讀取：/)).toBeTruthy();
+  expect(view.getByText('尚未公布')).toBeTruthy();
+  expect(view.queryByText(/^0( 分)?$/)).toBeNull();
+  expect(view.queryByText(/本次讀取：|不換算成零分/)).toBeNull();
 });

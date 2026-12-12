@@ -250,7 +250,7 @@ it.each(['session-error', 'catalog-loading'])(
   },
 );
 
-it('keeps Firebase tasks and published feedback available alongside the nuni entry', async () => {
+it('keeps Firebase tasks on Today without the feedback list or the TronClass caption', async () => {
   vi.mocked(loadHomeData).mockResolvedValue(
     data('Firebase 課程', {
       recentFeedback: [
@@ -270,18 +270,10 @@ it('keeps Firebase tasks and published feedback available alongside the nuni ent
   );
   render(<HomePage />);
   expect((await screen.findAllByText('Firebase 課程 作業')).length).toBeGreaterThan(0);
-  expect(screen.getByRole('link', { name: /分析完整/ }).getAttribute('href')).toBe(
-    '/course/firebase#assignment-reviewed',
-  );
-  expect(await screen.findByText(/E 校園資料擷取暫停。可獨立連接靜宜 TronClass/)).toBeTruthy();
-  expect(screen.queryByText(/E 校園與 TronClass 的學校來源已停用/)).toBeNull();
-  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
-    '/tronclass',
-  );
+  // Feedback lives with grades, and the TronClass note with the 課務 not-connected state.
+  expect(screen.queryByRole('link', { name: /分析完整/ })).toBeNull();
+  expect(screen.queryByText(/E 校園資料擷取暫停/)).toBeNull();
   expect(loadHomeData).toHaveBeenCalledWith('alice');
-  expect(screen.getByRole('link', { name: '前往 nuni 課程' }).getAttribute('href')).toBe(
-    '/classroom',
-  );
 });
 
 it('hides the home TronClass connect entry from guests and when the workspace is off', async () => {
@@ -779,17 +771,15 @@ it('keeps confirmed setup and service links focused while a complete account sna
   render(<HomePage />);
   const join = await screen.findByRole('link', { name: '加入 nuni 課程' });
   const calendar = screen.getByRole('link', { name: '查看行事曆' });
-  const bus = screen.getByRole('link', { name: /查公車/ });
   calendar.focus();
   await act(async () => window.dispatchEvent(new Event('pageshow')));
   expect(screen.getByRole('link', { name: '加入 nuni 課程' })).toBe(join);
   expect(screen.getByRole('link', { name: '查看行事曆' })).toBe(calendar);
-  expect(screen.getByRole('link', { name: /查公車/ })).toBe(bus);
   expect(document.activeElement).toBe(calendar);
   expect(screen.queryByText('目前已讀取的課程中，沒有今日或即將到期的作業。')).toBeNull();
   await act(async () => finish(empty));
   expect(document.activeElement).toBe(calendar);
-  expect(screen.getByRole('link', { name: /查公車/ })).toBe(bus);
+  expect(screen.queryByRole('link', { name: /查公車/ })).toBeNull();
 });
 
 it('keeps Firebase work when nuni is also signed in and hides it on Firebase account change', async () => {
@@ -891,7 +881,8 @@ it('publishes teaching navigation before work finishes and keeps the previous wo
   });
   render(<HomePage />);
   expect(await screen.findByRole('link', { name: /先到的授課/ })).toBeTruthy();
-  expect(screen.getByText(/課程讀取中/)).toBeTruthy();
+  // Loading is not a standing caption; the work area holds its place instead.
+  expect(screen.queryByText(/課程讀取中/)).toBeNull();
   await act(async () => finish(data('完成來源')));
   expect(screen.getAllByText('完成來源 作業').length).toBeGreaterThan(0);
   await act(async () => window.dispatchEvent(new Event('pageshow')));
@@ -942,13 +933,10 @@ it('keeps source containers and main order through delayed loads and background 
   const view = render(<HomePage />);
   const main = view.container.querySelector('main')!;
   const children = Array.from(main.children);
-  const slots = screen.getAllByRole('region', { name: /課程讀取狀態/ });
+  expect(screen.queryAllByRole('region', { name: /課程讀取狀態/ })).toHaveLength(0);
   const verify = () => {
     expect(main.children).toHaveLength(children.length);
     children.forEach((child, index) => expect(main.children[index]).toBe(child));
-    const currentSlots = screen.getAllByRole('region', { name: /課程讀取狀態/ });
-    expect(currentSlots).toHaveLength(slots.length);
-    slots.forEach((slot, index) => expect(currentSlots[index]).toBe(slot));
   };
   await act(async () => finishNuni(data('快速來源')));
   verify();
@@ -1009,7 +997,8 @@ it('does not offer error retry while course callbacks have arrived but work is p
   });
   vi.mocked(loadHomeData).mockImplementation(() => new Promise(() => {}));
   render(<HomePage />);
-  expect(await screen.findByText(/nuni 課程讀取中/)).toBeTruthy();
+  await waitFor(() => expect(loadNuniHomeSections).toHaveBeenCalled());
+  expect(screen.queryByText(/nuni 課程讀取中/)).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.queryByRole('button', { name: /再試一次|重試.*課程/ })).toBeNull();
   await act(async () => finish(data('先到課程')));
@@ -1055,7 +1044,7 @@ it('places long source messages and reachable retry controls after the primary c
   vi.mocked(loadNuniHomeSections).mockRejectedValue(new NuniError(503, 'NETWORK_ERROR'));
   render(<HomePage />);
   const retry = await screen.findByRole('button', { name: /重試 nuni 課程/ });
-  const statuses = screen.getByLabelText('課程來源狀態');
+  const statuses = screen.getByRole('region', { name: '暫時讀不到課程資料' });
   expect(
     screen.getByTestId('student-today').compareDocumentPosition(statuses) &
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1222,8 +1211,6 @@ it.each([
       );
     render(<HomePage />);
     expect((await screen.findAllByText('已撤權課程 作業')).length).toBeGreaterThan(0);
-    expect(screen.getByText('成績：92')).toBeTruthy();
-    expect(screen.getByText('老師評語：撤權評語')).toBeTruthy();
     await act(async () => window.dispatchEvent(new Event('pageshow')));
     await screen.findByRole('button', { name: '重試校園課程' });
     expect(screen.queryByText('已撤權課程 作業')).toBeNull();
@@ -1391,56 +1378,21 @@ it('keeps the active question on screen while a late course load resolves the te
   expect(screen.getByText('打字或語音詢問').closest('details')!.open).toBe(false);
 });
 
-it('gives the homepage agent only platform tasks with original IDs when another course read is partial', async () => {
+it('keeps the platform agent and its tasks off the student Today page', async () => {
   state.session = { context: 'a'.repeat(43), platformAccountId: 'alice-platform' };
-  const platform = data('平台課程', {
-    courses: [{ id: 'platform-course', name: '平台課程', role: 'student', unreadCount: 0 }],
-    tasksError: '部分作業還沒讀到',
-    tasks: [
-      {
-        kind: 'quiz',
-        id: 'source-task-id',
-        courseId: 'platform-course',
-        courseName: '平台課程',
-        title: '平台未完成測驗',
-        dueAt: '2099-01-02T12:00:00+08:00',
-      },
-    ],
-  });
   vi.mocked(loadHomeData).mockResolvedValue(data('學校課程'));
-  vi.mocked(loadNuniHomeSections).mockResolvedValue(platform);
+  vi.mocked(loadNuniHomeSections).mockResolvedValue(data('平台課程'));
   render(<HomePage />);
-  await waitFor(() =>
-    expect(
-      vi
-        .mocked(TodayAgent)
-        .mock.calls.some(([input]) => input.tasks.some((task) => task.id === 'source-task-id')),
-    ).toBe(true),
-  );
-  const input = vi.mocked(TodayAgent).mock.calls.at(-1)![0];
-  expect(input).toMatchObject({
-    context: state.session.context,
-    accountId: 'alice-platform',
-    loading: false,
-    compact: true,
-    partialError: '部分作業還沒讀到',
-  });
-  expect(input.error).toBeUndefined();
-  expect(input.tasks).toEqual(platform.tasks);
-  expect(input.tasks.some((task) => task.courseName === '學校課程')).toBe(false);
+  expect((await screen.findAllByText('平台課程 作業')).length).toBeGreaterThan(0);
+  expect(TodayAgent).not.toHaveBeenCalled();
 });
 
-it('keeps the day and its next action before the student card utility', async () => {
+it('keeps the student card entry off Today; it lives in 我的', async () => {
   vi.mocked(loadHomeData).mockResolvedValue(data('今天的課程'));
   render(<HomePage />);
   await screen.findByText('今天的課程 作業');
-  const today = screen.getByRole('heading', { level: 1, name: '今天' });
-  const card = screen.getByRole('link', { name: /數位學生證.*開啟卡片/ });
-  expect(today.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(
-    screen.getByTestId('today-unified-flow').compareDocumentPosition(card) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1, name: '今天' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /數位學生證.*開啟卡片/ })).toBeNull();
 });
 
 it('removes the platform agent while its session is uncertain even when school auth remains', async () => {

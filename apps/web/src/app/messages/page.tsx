@@ -38,7 +38,8 @@ export default function MessagesPage() {
           );
           return (
             <section className={styles.notice}>
-              <h2>目前帳號未連結這個校園</h2>
+              <h2>通知屬於其他學校</h2>
+              <p>請切換到對應學校後再開啟。</p>
               <Link className={styles.button} href={ownInbox}>
                 查看{findSchoolById(memberSchool)?.name || '所屬校園'}的通知
               </Link>

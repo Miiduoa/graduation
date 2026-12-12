@@ -156,7 +156,9 @@ function Assignment({
             : '未設截止時間'}
         </span>
       </div>
-      <p style={{ whiteSpace: 'pre-wrap' }}>{assignment.description || '教師尚未填寫作業說明。'}</p>
+      {assignment.description ? (
+        <p style={{ whiteSpace: 'pre-wrap' }}>{assignment.description}</p>
+      ) : null}
       {submitted ? (
         <div>
           <p role="status">
@@ -176,13 +178,14 @@ function Assignment({
               aria-label="作業評分"
               style={{ borderTop: '1px solid var(--border)', marginTop: 18, paddingTop: 16 }}
             >
-              <strong>
+              <strong
+                aria-label={assignment.grade.revisionCount > 0
+                  ? `教師已評分：${assignment.grade.score}${assignment.points !== null ? ` / ${assignment.points}` : ''} 分，評分已更正 ${assignment.grade.revisionCount} 次`
+                  : undefined}
+              >
                 教師已評分：{assignment.grade.score}
                 {assignment.points !== null ? ` / ${assignment.points}` : ''} 分
               </strong>
-              {assignment.grade.revisionCount > 0 ? (
-                <p>此筆評分已更正 {assignment.grade.revisionCount} 次，顯示目前已發布的結果。</p>
-              ) : null}
               {assignment.grade.feedback ? (
                 <p style={{ whiteSpace: 'pre-wrap' }}>{assignment.grade.feedback}</p>
               ) : null}
@@ -197,10 +200,8 @@ function Assignment({
             </div>
           ) : null}
         </div>
-      ) : canTeach ? (
-        <p>此為教師檢視。</p>
-      ) : ['quiz', 'exam'].includes(assignment.type) ? (
-        <p>請在 nuni 手機版的課程評量中作答。</p>
+      ) : canTeach ? null : ['quiz', 'exam'].includes(assignment.type) ? (
+        <StatusView kind="unavailable" size="inline" headingLevel={3} title="測驗尚未在網頁開放" />
       ) : closed ? (
         <p>作業已截止。如需補交，請聯絡授課教師。</p>
       ) : (
@@ -289,7 +290,6 @@ export default function CoursePage({ params }: { params: Promise<{ courseId: str
       <SiteShell title="課程內容">
         <CourseSignInPrompt
           title="登入後查看課程"
-          description="使用這門課的學校帳號登入，即可查看教材與繳交作業。"
           action={
             <LoginLink
               className="btn primary"
@@ -465,7 +465,7 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
         <StatusView
           kind="error"
           title="無法讀取課程"
-          description="請確認連線與課程成員資格後重試。"
+          details={[{ label: '錯誤', value: '請確認連線與課程成員資格', tone: 'danger' }]}
           retryLabel="重試"
           onRetry={refresh}
         />
@@ -479,7 +479,6 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
         title={course.name}
         source="學校帳號課程"
         role={course.canTeach ? '教師檢視' : '學生檢視'}
-        description={course.description || undefined}
         actions={
           <>
             {/* A document navigation applies the attendance page's camera policy. */}
@@ -574,7 +573,7 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
                       <h3 id={`material-title-${module.id}`}>{module.title}</h3>
                       <span>
                         {described.kindLabel} · {described.sizeLabel}
-                        {unread ? ' · 未讀' : ''}
+                        {unread ? ' · 新教材' : ''}
                       </span>
                     </div>
                     {module.description && (
@@ -593,9 +592,7 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
                         {module.resourceLabel || described.open.label}
                         <span aria-hidden="true">↗</span>
                       </a>
-                    ) : (
-                      <p>這則單元沒有可開啟的連結。</p>
-                    )}
+                    ) : null}
                   </article>
                 );
               })

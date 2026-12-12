@@ -120,7 +120,7 @@ function Bookmarks({ accountId }: { accountId: string }) {
     <section className={`${shared.panel} ${objects.folder}`} aria-labelledby="material-bookmarks-title">
       <div className={`${styles.heading} ${objects.heading}`}>
         <div>
-          <h1 id="material-bookmarks-title">此裝置收藏</h1>
+          <h1 id="material-bookmarks-title">收藏的教材</h1>
         </div>
         <button
           type="button"
@@ -135,11 +135,8 @@ function Bookmarks({ accountId }: { accountId: string }) {
           {bookmarks.loading ? '讀取收藏中…' : '更新收藏'}
         </button>
       </div>
-      <p className={shared.muted}>
-        這份清單只記在此瀏覽器的目前帳號，換裝置不會同步。教材內容仍需連線讀取，清除瀏覽器資料也會清除收藏。
-      </p>
       <Link className={objects.returnLink} href={courseListHref}>回我的課程</Link>
-      {bookmarks.loading && <p role="status">正在讀取此裝置收藏…</p>}
+      {bookmarks.loading && <p role="status">正在讀取收藏…</p>}
       {bookmarks.error && (
         <p role="alert" className={shared.notice}>
           {bookmarks.error} 請使用「更新收藏」重新讀取；儲存未完成時，原本的收藏會保留。
@@ -149,7 +146,6 @@ function Bookmarks({ accountId }: { accountId: string }) {
       {bookmarks.ready && !bookmarks.loading && !bookmarks.items.length && (
         <div className={`${styles.bookmarkEmpty} ${objects.emptySheet}`}>
           <h2>還沒有收藏的教材</h2>
-          <p>在教材卡按「加入此裝置收藏」，下次就能從這裡接著看。</p>
           <Link className={`${shared.button} ${styles.bookmarkButton}`} href={courseListHref}>
             到我的課程找教材
           </Link>
@@ -169,7 +165,7 @@ function Bookmarks({ accountId }: { accountId: string }) {
                 remove={async () => {
                   setNotice('');
                   const removed = await bookmarks.setBookmark(bookmark.courseId, bookmark.materialId, false);
-                  if (removed && active.current) setNotice('已移除此裝置收藏。');
+                  if (removed && active.current) setNotice('已移除收藏。');
                   return removed;
                 }}
               />
@@ -245,8 +241,8 @@ function BookmarkEntry({
           <>
             <p role={result.status === 'error' ? 'alert' : 'status'}>
               {result.message} {result.status === 'unavailable'
-                ? '可以重新確認權限，或從此裝置收藏移除。'
-                : '請確認連線後重試；也可以移除此裝置收藏。'}
+                ? '可以重新確認權限，或從收藏移除。'
+                : '請確認連線後重試；也可以移除收藏。'}
             </p>
             <p className={styles.note}>教材編號：{bookmark.materialId}</p>
           </>
@@ -267,7 +263,7 @@ function BookmarkEntry({
             className={`${shared.button} ${shared.secondary} ${styles.bookmarkButton}`}
             disabled={removing}
             aria-busy={removing}
-            aria-label={`移除${material ? `「${material.title}」` : '這份教材'}的此裝置收藏`}
+            aria-label={`移除${material ? `「${material.title}」` : '這份教材'}的收藏`}
             onClick={async () => {
               ++request.current;
               setOpening(false);

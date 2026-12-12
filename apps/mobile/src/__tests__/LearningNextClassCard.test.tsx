@@ -105,7 +105,7 @@ test('shows the next verified personal timetable slot, without claiming it came 
   expect(view.getByText('課程 A')).toBeTruthy();
   expect(view.queryByText('課程 B')).toBeNull();
   expect(view.getByText(/主顧324/)).toBeTruthy();
-  expect(view.getByText(/依你自行編輯或匯入的課表顯示/)).toBeTruthy();
+  expect(view.queryByText(/依你自行編輯或匯入的課表顯示|為準/)).toBeNull();
   fireEvent.press(view.getByText('開啟我的課表'));
   expect(openTimetable).toHaveBeenCalledTimes(1);
 });
@@ -115,7 +115,8 @@ test('an import error remains explicit and retryable, rather than falsely report
     status: 'error', classes: [], termKey: '', retry,
   });
   const view = renderCard();
-  expect(view.getByText(/並不代表今天沒有課/)).toBeTruthy();
+  expect(view.getByText('課表暫時無法讀取')).toBeTruthy();
+  expect(view.queryByText(/並不代表今天沒有課/)).toBeNull();
   fireEvent.press(view.getByText('重新讀取課表'));
   expect(retry).toHaveBeenCalledTimes(1);
 });

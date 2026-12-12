@@ -35,6 +35,7 @@ export type PreAuthStackParamList = {
   PlatformLostFound: { id?: string; schoolId?: string } | undefined;
   Career: undefined;
   SSOLogin: undefined;
+  GoogleSignIn: undefined;
   TronClassWorkspace: undefined;
   /** `prompt` only pre-fills the composer; the student still chooses to send it. */
   NuniTimetableAssistant: AssistantDraftParams;

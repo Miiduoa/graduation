@@ -1016,7 +1016,6 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
             {courseIndex || snapshot ? (
               <Text style={copy}>清單更新時間：{tronClassNativeTime(courseIndex?.fetchedAt ?? snapshot!.fetchedAt)}</Text>
             ) : indexLoading ? <ActivityIndicator accessibilityLabel="正在讀取課程清單" /> : null}
-            <Text style={copy}>來源：靜宜玩課雲。依學期與課號選課，再查看作業、公告與教材。</Text>
             {courseIndex?.partial ? <Text style={copy}>部分課程清單尚未取得，可先選擇已顯示的課程。</Text> : null}
             {courses.length > 0 ? <TextInput accessibilityLabel="搜尋課程"
               placeholder="課名、學期、課號或老師" placeholderTextColor={aiTokens.muted}
@@ -1047,11 +1046,11 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
       ) : null}
       {canReadCourses && !selected && courseId !== undefined ? (
         <AICard title={courseId === null ? '跨課程作業總覽' : selectedCourse?.name || '所選課程'}>
-          <Text style={copy}>
-            {selectedCourse
-              ? [tronClassCourseMeta(selectedCourse), tronClassCourseStatusLabel(selectedCourse.status)].filter(Boolean).join(' · ')
-              : '涵蓋校方回傳的課程，可能包含不同學期。個別課程的公告與教材請回到課程清單選課。'}
-          </Text>
+          {selectedCourse ? (
+            <Text style={copy}>
+              {[tronClassCourseMeta(selectedCourse), tronClassCourseStatusLabel(selectedCourse.status)].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
           {snapshot ? <Text style={{ ...copy, color: aiTokens.muted, fontSize: 12 }}>
             課務更新時間：{tronClassNativeTime(snapshot.fetchedAt)}
           </Text> : null}
@@ -1162,7 +1161,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
           {courseId != null && tab === 'announcements' ? (
             <AICard title="校方公告">
               {!announcements.length ? <Text style={copy}>{snapshot.partial
-                ? '這次未取得公告，請重試讀取或到校方確認。' : '這門課目前沒有公告。'}</Text> : null}
+                ? '無法讀取課程公告' : '尚無課程公告'}</Text> : null}
               {announcements
                 .map((row) => (
                   <View key={`${row.courseId}:${row.id}`} style={{ marginBottom: 12 }}>
@@ -1180,7 +1179,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent }: {
           {courseId != null && tab === 'materials' ? (
             <AICard title="校方教材">
               {!materials.length ? <Text style={copy}>{snapshot.partial
-                ? '這次未取得教材，請重試讀取或到校方確認。' : '這門課目前沒有教材。'}</Text> : null}
+                ? '部分教材未能載入' : '尚未發布教材'}</Text> : null}
               {materials
                 .map((row) => (
                   <View key={`${row.courseId}:${row.id}`} style={{ marginBottom: 12 }}>

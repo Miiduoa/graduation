@@ -21,12 +21,12 @@ export function CreditAuditStack() {
       <Stack.Screen
         name="CreditAudit"
         component={CreditSummaryScreen}
-        options={{ title: '學分試算', headerShown: false }}
+        options={{ title: '學分規劃', headerShown: false }}
       />
       <Stack.Screen
         name="CreditAuditLegacy"
         component={CreditAuditScreen}
-        options={{ title: '完整學分試算' }}
+        options={{ title: '各學期明細' }}
       />
       <Stack.Screen
         name="CreditAuditInput"
@@ -36,7 +36,7 @@ export function CreditAuditStack() {
       <Stack.Screen
         name="CreditPlanning"
         component={CreditPlanningScreen}
-        options={{ title: '未來學分規劃', headerShown: false }}
+        options={{ title: '下一學期規劃', headerShown: false }}
       />
       <Stack.Screen
         name="CreditTranscriptReview"

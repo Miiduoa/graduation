@@ -303,9 +303,6 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
           '未設定參考期限'
         )}
       </p>
-      {assignment.dueAt && active && open && (
-        <p className={styles.note}>目前仍開放繳交；實際收件狀態以老師是否停止收件為準。</p>
-      )}
       {fileSubmit ? (
         <AssignmentLateBanner
           dueAt={assignment.dueAt}
@@ -338,7 +335,7 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
               <CourseText text={assignment.mySubmission.teacherFeedback} />
               {assignment.mySubmission.reviewedAt &&
                 needsFeedbackReview(assignment.mySubmission) && (
-                  <p className={styles.note}>這則回饋早於最近一次繳交，請老師確認是否仍適用。</p>
+                  <p className={styles.note}>回饋早於最新繳交</p>
                 )}
               {assignment.mySubmission.reviewedAt && (
                 <p className={shared.muted}>
@@ -792,7 +789,7 @@ function FeedbackRow({
           <h5>目前回饋</h5>
           <CourseText text={entry.teacherFeedback} />
           {entry.reviewedAt && needsFeedbackReview(entry) && (
-            <p className={styles.note}>這則回饋早於最近一次繳交，請老師確認是否仍適用。</p>
+            <p className={styles.note}>回饋早於最新繳交</p>
           )}
         </section>
       )}

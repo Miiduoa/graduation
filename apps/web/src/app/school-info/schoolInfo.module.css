@@ -1,5 +1,8 @@
 .page {
+  display: grid;
+  gap: 16px;
   min-width: 0;
+  max-width: 640px;
 }
 
 /* Field-guide entry: a ruled masthead with the school name on the left and
@@ -92,7 +95,6 @@
 .page :global(.btn) {
   max-width: 100%;
   min-height: 44px;
-  text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -162,4 +164,38 @@
   .copyError {
     color: CanvasText;
   }
+}
+
+/* M66 (2026.12): header card, identity card, 服務資訊 entries. */
+.header {
+  min-width: 0;
+}
+
+.schoolName {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.englishName {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.services {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 700;
 }

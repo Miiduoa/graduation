@@ -1398,8 +1398,10 @@ function SettingsContent({
           </div>
         )}
         <div className={styles.group}>
-          <SettingRow title="登入方式" subtitle={loginMethod}>
-            <span className={styles.value}>{user ? '目前帳號' : '尚未登入'}</span>
+          <SettingRow title="登入方式">
+            <Link className={styles.value} href="/account/sign-in-methods">
+              {user ? loginMethod : '尚未登入'}
+            </Link>
           </SettingRow>
         </div>
         <form

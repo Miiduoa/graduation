@@ -28,6 +28,8 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   // ── Today tab ──────────────────────────────────────────
   TodayHome: 'Today',
   AIChat: '助理',
+  AssistantTaskLog: '助理',
+  AssistantExecutionResult: '助理',
   NuniTimetableAssistant: '我的',
   公告總覽: 'Today',
   公告詳情: 'Today',
@@ -42,7 +44,10 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   // 把它導向學習 tab，safeNavigate 會自動 fallback 到 LearnHome / CoursesHome 而不噴 alert。
   AcademicStack: '學習',
   CourseHub: '學習',
+  CourseAnnouncements: '學習',
   CourseAppeals: '學習',
+  Assignments: '學習',
+  GradeFeedback: '學習',
   CourseModules: '學習',
   CourseCatalog: '學習',
   TronClassWorkspace: '學習',
@@ -151,7 +156,10 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   // ── 我的 tab ───────────────────────────────────────────
   MeHome: '我的',
   SSOLogin: '我的',
+  GoogleSignIn: '我的',
+  LoginMethods: '我的',
   NuniWorkspace: '我的',
+  Saved: '我的',
   ProfileEdit: '我的',
   Settings: '我的',
   AssistantPermissions: '我的',

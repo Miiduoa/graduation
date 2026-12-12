@@ -72,6 +72,8 @@ export type MessagesStackParamList = {
 /** 助理（隱藏分頁）：不在分頁列上，由頂部列「問 nuni」從任何畫面開啟。 */
 export type AssistantTabParamList = {
   AIChat: Record<string, unknown> | undefined;
+  AssistantTaskLog: { tab?: 'active' | 'finished' } | undefined;
+  AssistantExecutionResult: { kind?: 'event' | 'batch'; id?: string } | undefined;
 };
 
 /** 我的分頁：MeHome 為首頁。 */
@@ -88,6 +90,8 @@ export type MeTabParamList = {
   AccountDeletion: Record<string, unknown> | undefined;
   BlockedUsers: Record<string, unknown> | undefined;
   SSOLogin: Record<string, unknown> | undefined;
+  GoogleSignIn: Record<string, unknown> | undefined;
+  LoginMethods: Record<string, unknown> | undefined;
   NuniWorkspace: Record<string, unknown> | undefined;
 };
 

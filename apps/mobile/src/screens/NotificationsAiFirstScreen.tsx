@@ -1,12 +1,21 @@
 import {
   matchesNotificationFilter,
+  matchesNotificationSegment,
   NOTIFICATION_CATEGORIES,
+  NOTIFICATION_SEGMENTS,
   notificationListFilter,
   notificationTypeLabel,
-  notificationCampusLabel,
   type NotificationCategory,
   type NotificationListMode,
+  type NotificationSegment,
 } from '@campus/shared/src/notificationListFilter';
+import {
+  groupNotificationsByDay,
+  notificationCreatedMs,
+  notificationSource,
+  notificationStatusPill,
+  notificationTimeLabel,
+} from '@campus/shared/src/notificationPresentation';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,26 +26,57 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { AIDetailScreen } from '../ui/aiFirst';
+import { rootNavigateNested } from '../app/rootNavigation';
 import { theme } from '../ui/theme';
-import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { useThemeStyleSheet, useThemeVersion } from '../ui/useThemeStyleSheet';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import {
+  ActionButton,
+  EntryRow,
+  PageTitle,
+  SegmentedTabs,
+  StatePanel,
+  StatusPill,
+  kitSize,
+  kitType,
+} from '../ui/kit';
 import { useAuth } from '../state/auth';
 import { useNotifications } from '../state/notifications';
 import { applyNotificationDestination } from '../utils/applyNotificationDestination';
 import { resolveNotificationRow } from '../utils/notificationDestination';
+import { isRouteRegistered } from '../utils/routeRegistry';
 
-function createdLabel(value: unknown): string {
-  if (!value) return '';
-  const stamp = value as { toDate?: () => Date };
-  const date = typeof stamp.toDate === 'function' ? stamp.toDate() : new Date(String(value));
-  return Number.isFinite(date.getTime())
-    ? date.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })
-    : '';
+type ReadIssue = 'syncFailed' | 'markFailed' | 'openFailed' | 'openAndSyncFailed' | 'batchFailed';
+
+/** Figma SV990–SV993 copy for per-notification read / open problems. */
+const READ_ISSUE_COPY: Record<
+  Exclude<ReadIssue, 'batchFailed'>,
+  { title: string; message: string }
+> = {
+  syncFailed: { title: '已讀狀態尚未同步', message: '此通知保留未讀，請重試同步。' },
+  markFailed: { title: '已讀狀態尚未同步', message: '標為已讀失敗，請確認連線後再試。' },
+  openFailed: {
+    title: '通知內容暫時打不開',
+    message: '已讀已同步，內容暫時無法開啟。請稍後重試。',
+  },
+  openAndSyncFailed: {
+    title: '通知內容與已讀都待確認',
+    message: '內容暫時打不開，已讀也尚未同步；此通知保留未讀。',
+  },
+};
+
+/** Figma SV994–SV996 titles for notifications that cannot be opened here. */
+function blockedTitle(code: string | undefined): string {
+  if (code === 'school_mismatch') return '通知屬於其他學校';
+  if (code === 'role_denied') return '此帳號無法開啟通知內容';
+  return '通知缺少目的地資料';
 }
 
 export default function NotificationsAiFirstScreen() {
   const s = useThemeStyleSheet(createStyles);
+  useThemeVersion();
   const navigation = useNavigation<{
     navigate: (route: string, params?: unknown) => void;
     goBack?: () => void;
@@ -47,7 +87,6 @@ export default function NotificationsAiFirstScreen() {
   const {
     notifications,
     unreadCount,
-    unreadScope,
     loading,
     loadingMore,
     hasMore,
@@ -60,11 +99,17 @@ export default function NotificationsAiFirstScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const scrollPositions = useRef({ all: 0, unread: 0 });
   const [filter, setFilter] = useState<NotificationListMode>('all');
+  const [segment, setSegment] = useState<NotificationSegment>('all');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<NotificationCategory>('all');
   const hasSearchFilters = !!query.trim() || category !== 'all';
-  const [blockedNotice, setBlockedNotice] = useState<{ id: string; reason: string } | null>(null);
-  type ReadResult = { pending: boolean; unconfirmed: boolean; error?: string };
+  const [blockedNotice, setBlockedNotice] = useState<{
+    id: string;
+    reason: string;
+    code?: string;
+  } | null>(null);
+  type ReadResult = { pending: boolean; unconfirmed: boolean; error?: ReadIssue };
   const ownerKey = JSON.stringify([uid, schoolId, auth.profile?.role]);
   const currentSession = useRef({
     ownerKey,
@@ -93,7 +138,10 @@ export default function NotificationsAiFirstScreen() {
     notifications,
     filter,
     (row) => !!reads.get(row.id)?.unconfirmed,
-  ).filter((row) => matchesNotificationFilter(row, query, category));
+  ).filter(
+    (row) =>
+      matchesNotificationSegment(row, segment) && matchesNotificationFilter(row, query, category),
+  );
   const update = useCallback((generation: number) => {
     if (mounted.current && currentSession.current.generation === generation)
       refresh((value) => value + 1);
@@ -108,6 +156,8 @@ export default function NotificationsAiFirstScreen() {
   useEffect(() => {
     setBlockedNotice(null);
     setFilter('all');
+    setSegment('all');
+    setFiltersOpen(false);
     setQuery('');
     setCategory('all');
     scrollPositions.current = { all: 0, unread: 0 };
@@ -159,11 +209,7 @@ export default function NotificationsAiFirstScreen() {
     if (currentSession.current !== session) return undefined;
     result.pending = false;
     result.unconfirmed = !marked;
-    result.error = marked
-      ? undefined
-      : explicit
-        ? '標為已讀失敗，請檢查連線後再試。說明與未讀狀態已保留。'
-        : '已讀還沒同步，這則先保留未讀。可以再試一次。';
+    result.error = marked ? undefined : explicit ? 'markFailed' : 'syncFailed';
     update(session.generation);
     return marked;
   };
@@ -179,7 +225,7 @@ export default function NotificationsAiFirstScreen() {
       focusGeneration.current === generation;
     const destination = resolveNotificationRow(row, { uid, schoolId, role: auth.profile?.role });
     if (destination.ok === false) {
-      setBlockedNotice({ id, reason: destination.reason });
+      setBlockedNotice({ id, reason: destination.reason, code: destination.code });
       return;
     }
     setBlockedNotice(null);
@@ -192,9 +238,7 @@ export default function NotificationsAiFirstScreen() {
       opened = false;
     }
     if (!opened && stillHere()) {
-      reads.get(id)!.error = marked
-        ? '內容暫時打不開，請稍後再試。已讀已同步。'
-        : '內容暫時打不開，已讀也還沒同步。這則先保留未讀，可以再試一次。';
+      reads.get(id)!.error = marked ? 'openFailed' : 'openAndSyncFailed';
       update(session.generation);
     }
   };
@@ -221,31 +265,94 @@ export default function NotificationsAiFirstScreen() {
     for (const [, result] of results) {
       result.pending = false;
       result.unconfirmed = !marked;
-      result.error = marked ? undefined : '全部已讀同步失敗，請再試一次。';
+      result.error = marked ? undefined : 'batchFailed';
     }
     session.batchPending = false;
     update(session.generation);
   };
 
   const anyPending = batchPending || [...reads.values()].some((result) => result.pending);
+  const now = Date.now();
+  const groups = groupNotificationsByDay(filteredRows, now);
+  const batchFailed = notifications.some((row) => reads.get(row.id)?.error === 'batchFailed');
+  const rowIssues = focused
+    ? filteredRows.flatMap((row) => {
+        const result = reads.get(row.id);
+        return result?.error && result.error !== 'batchFailed'
+          ? [{ row, result, issue: result.error }]
+          : [];
+      })
+    : [];
+  const blockedRow =
+    blockedNotice && filteredRows.some((row) => row.id === blockedNotice.id) ? blockedNotice : null;
+  const blockedDisabled = !!(blockedRow && reads.get(blockedRow.id)?.pending) || batchPending;
+
+  const selectSegment = (next: NotificationSegment) => {
+    if (next === segment) return;
+    focusGeneration.current += 1;
+    setSegment(next);
+    setBlockedNotice(null);
+  };
+
+  const openSettings = () => {
+    if (isRouteRegistered(navigation as never, 'NotificationSettings')) {
+      navigation.navigate('NotificationSettings');
+    } else {
+      rootNavigateNested('我的', 'NotificationSettings');
+    }
+  };
+
+  const filterPanelOpen = filtersOpen || hasSearchFilters || filter === 'unread';
 
   return (
-    <AIDetailScreen
-      scrollRef={scrollRef}
+    <ScrollView
+      ref={scrollRef}
       onScroll={(event) => {
         scrollPositions.current[filter] = event.nativeEvent.contentOffset.y;
       }}
-      title="通知"
-      subtitle={
-        visibleUnreadCount > 0
-          ? `${visibleUnreadCount} 則未讀（${unreadScope === 'loaded' ? '已載入範圍' : '目前清單'}）`
-          : `顯示這組帳號已載入的通知`
-      }
-      onBack={() => navigation?.goBack?.()}
+      scrollEventThrottle={64}
+      keyboardShouldPersistTaps="handled"
+      style={s.page}
+      contentContainerStyle={s.content}
     >
-      <View style={s.container}>
-        <View style={s.filterBar}>
-          <View accessibilityRole="radiogroup" accessibilityLabel="通知篩選" style={s.filterTabs}>
+      <PageTitle title="通知" />
+
+      <View style={s.segmentRow}>
+        <View style={s.segmentTrack}>
+          <SegmentedTabs
+            tabs={NOTIFICATION_SEGMENTS.map((item) => ({ id: item.value, label: item.label }))}
+            selected={segment}
+            onSelect={selectSegment}
+            accessibilityLabel="通知分類"
+            testID="notifications-segments"
+          />
+        </View>
+        {notifications.length > 0 ? (
+          <ActionPressable
+            accessibilityRole="button"
+            accessibilityLabel="篩選通知"
+            accessibilityState={{ expanded: filterPanelOpen }}
+            onPress={() => setFiltersOpen((open) => !open)}
+            pressScale={1}
+            style={({ pressed }) => [
+              s.filterButton,
+              filterPanelOpen && s.filterButtonActive,
+              pressed && s.pressed,
+            ]}
+          >
+            <Ionicons
+              name="options-outline"
+              size={22}
+              color={filterPanelOpen ? theme.colors.accent : theme.colors.text}
+            />
+          </ActionPressable>
+        ) : null}
+      </View>
+
+      {notifications.length > 0 && filterPanelOpen ? (
+        <View style={s.filterPanel} testID="notifications-filter-panel">
+          <Text style={s.filterLabel}>顯示範圍</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel="通知篩選" style={s.chipRow}>
             {(['all', 'unread'] as const).map((mode) => {
               const active = filter === mode;
               return (
@@ -255,671 +362,396 @@ export default function NotificationsAiFirstScreen() {
                   accessibilityState={{ checked: active }}
                   accessibilityLabel={mode === 'all' ? '顯示全部通知' : '顯示未讀通知'}
                   onPress={() => selectFilter(mode)}
-                  style={({ pressed }) => [
-                    s.filterTab,
-                    active && s.filterTabActive,
-                    pressed && s.rowPressed,
-                  ]}
+                  style={({ pressed }) => [s.chip, active && s.chipSelected, pressed && s.pressed]}
                 >
-                  <Text style={[s.filterTabText, active && s.filterTabTextActive]}>
+                  <Text style={[s.chipText, active && s.chipTextSelected]}>
                     {mode === 'all' ? '全部' : `未讀（${visibleUnreadCount}）`}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
-          {visibleUnreadCount > 0 && !hasSearchFilters ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: anyPending }}
-              disabled={anyPending}
-              onPress={() => void markAllExplicit()}
-              style={({ pressed }) => [
-                s.markAllButton,
-                anyPending && s.disabled,
-                pressed && !anyPending && s.rowPressed,
-              ]}
-            >
-              <Text style={s.markAllText}>全部已讀</Text>
-            </Pressable>
+          <TextInput
+            accessibilityLabel="搜尋通知"
+            placeholder="搜尋通知"
+            placeholderTextColor={theme.colors.muted}
+            returnKeyType="search"
+            autoCapitalize="none"
+            autoCorrect={false}
+            maxLength={200}
+            value={query}
+            onChangeText={(value) => updateSearch(value, category)}
+            style={s.searchInput}
+          />
+          <Text style={s.filterLabel}>通知類型</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel="通知類型" style={s.chipRow}>
+            {NOTIFICATION_CATEGORIES.map((item) => {
+              const selected = item.value === category;
+              return (
+                <Pressable
+                  key={item.value}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  onPress={() => updateSearch(query, item.value)}
+                  style={({ pressed }) => [
+                    s.chip,
+                    selected && s.chipSelected,
+                    pressed && s.pressed,
+                  ]}
+                >
+                  <Text style={[s.chipText, selected && s.chipTextSelected]}>{item.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {hasSearchFilters ? (
+            <ActionButton
+              label="清除搜尋與類型"
+              variant="ghost"
+              onPress={() => updateSearch('', 'all')}
+            />
           ) : null}
         </View>
+      ) : null}
 
-        {notifications.length > 0 ? (
-          <View style={s.searchControls}>
-            <TextInput
-              accessibilityLabel="搜尋通知"
-              placeholder="搜尋標題、內容或通知類型"
-              placeholderTextColor={theme.colors.muted}
-              returnKeyType="search"
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={200}
-              value={query}
-              onChangeText={(value) => updateSearch(value, category)}
-              style={s.searchInput}
-            />
-            <View
-              accessibilityRole="radiogroup"
-              accessibilityLabel="通知類型"
-              style={s.categoryList}
-            >
-              {NOTIFICATION_CATEGORIES.map((item) => {
-                const selected = item.value === category;
-                return (
-                  <Pressable
-                    key={item.value}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: selected }}
-                    onPress={() => updateSearch(query, item.value)}
-                    style={({ pressed }) => [
-                      s.categoryButton,
-                      selected && s.categorySelected,
-                      pressed && s.rowPressed,
-                    ]}
-                  >
-                    <Text style={[s.filterTabText, selected && s.filterTabTextActive]}>
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+      {loading ? (
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="讀取通知"
+          accessibilityState={{ busy: true }}
+          style={s.list}
+        >
+          {[0, 1, 2].map((key) => (
+            <View key={key} style={[s.card, s.skeletonCard]}>
+              <View style={[s.skeletonLine, { width: '70%' }]} />
+              <View style={[s.skeletonLine, { width: '40%' }]} />
             </View>
-            {hasSearchFilters ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => updateSearch('', 'all')}
-                style={({ pressed }) => [
-                  s.compactGhostButton,
-                  s.clearSearch,
-                  pressed && s.rowPressed,
-                ]}
-              >
-                <Text style={s.compactGhostText}>清除搜尋與類型</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-
-        {hasMore ? <Text style={s.scopeNote}>只含已載入的通知，可繼續載入更早的通知。</Text> : null}
-
-        {loading ? (
-          <View style={s.centerState}>
-            <ActivityIndicator color={theme.colors.accent} accessibilityLabel="讀取通知" />
-          </View>
-        ) : error ? (
-          <View style={s.stateBlock}>
-            <Text accessibilityRole="header" style={s.sectionTitle}>
-              通知資料
+          ))}
+        </View>
+      ) : error ? (
+        <StatePanel
+          kind="error"
+          title="通知讀取失敗"
+          message="請確認網路後重新讀取。"
+          primaryAction={{ label: '重新讀取通知', onPress: reload }}
+        />
+      ) : notifications.length === 0 ? (
+        <StatePanel
+          kind="empty"
+          title="目前沒有通知"
+          secondaryAction={{ label: '重新讀取通知', onPress: reload }}
+        />
+      ) : (
+        <View style={s.ledger}>
+          {hasSearchFilters ? (
+            <Text style={s.searchCount} accessibilityLiveRegion="polite">
+              {`符合 ${filteredRows.length} 則，共載入 ${notifications.length} 則`}
             </Text>
-            <View accessibilityRole="alert" style={s.errorNotice}>
-              <Text style={s.errorText}>{error}</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={reload}
-                style={({ pressed }) => [s.primaryButton, pressed && s.primaryButtonPressed]}
-              >
-                <Text style={s.primaryButtonText}>重新讀取</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : notifications.length === 0 ? (
-          <View style={s.emptyBlock}>
-            <Text style={s.emptyTitle}>目前沒有通知</Text>
-            <Text style={s.emptySubtitle}>有新的作業、成績或系統訊息時會顯示在這裡。</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={reload}
-              style={({ pressed }) => [s.secondaryButton, pressed && s.rowPressed]}
-            >
-              <Text style={s.secondaryButtonText}>重新讀取通知</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={s.ledger}>
-            <View style={s.ledgerHeader}>
-              <Text accessibilityRole="header" style={s.sectionTitle}>
-                {filter === 'all' ? '全部' : '未讀通知'}
-              </Text>
-              <Text style={s.loadedCount} accessibilityLiveRegion="polite">
-                {hasSearchFilters
-                  ? `符合 ${filteredRows.length} 則，共載入 ${notifications.length} 則`
-                  : `${notifications.length} 則已載入`}
-              </Text>
-            </View>
+          ) : null}
 
-            {blockedNotice && filteredRows.some((row) => row.id === blockedNotice.id) ? (
-              <View accessibilityRole="alert" style={s.blockedNotice}>
-                <Text style={s.blockedText}>{blockedNotice.reason}</Text>
-                <View style={s.inlineActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{
-                      disabled: !!reads.get(blockedNotice.id)?.pending || batchPending,
-                    }}
-                    disabled={!!reads.get(blockedNotice.id)?.pending || batchPending}
-                    onPress={() => void markOneExplicit(blockedNotice.id)}
-                    style={({ pressed }) => [
-                      s.compactPrimaryButton,
-                      (!!reads.get(blockedNotice.id)?.pending || batchPending) && s.disabled,
-                      pressed && s.primaryButtonPressed,
-                    ]}
-                  >
-                    <Text style={s.compactPrimaryText}>標成已讀</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setBlockedNotice(null)}
-                    style={({ pressed }) => [s.compactGhostButton, pressed && s.rowPressed]}
-                  >
-                    <Text style={s.compactGhostText}>關閉說明</Text>
-                  </Pressable>
+          {blockedRow ? (
+            <View accessibilityRole="alert" style={[s.statusCard, s.statusWarning]}>
+              <Text style={s.statusTitle}>{blockedTitle(blockedRow.code)}</Text>
+              <Text style={s.statusMessage}>{blockedRow.reason}</Text>
+              <View style={s.statusActions}>
+                <ActionButton
+                  label="關閉說明"
+                  variant="ghost"
+                  fullWidth={false}
+                  onPress={() => setBlockedNotice(null)}
+                />
+                <ActionButton
+                  label="標成已讀"
+                  variant="secondary"
+                  fullWidth={false}
+                  disabled={blockedDisabled}
+                  onPress={() => void markOneExplicit(blockedRow.id)}
+                />
+              </View>
+            </View>
+          ) : null}
+
+          {focused && batchFailed ? (
+            <View accessibilityRole="alert" style={[s.statusCard, s.statusDanger]}>
+              <Text style={[s.statusTitle, s.dangerText]}>全部已讀同步失敗</Text>
+              <Text style={s.statusMessage}>已保留未讀狀態，請確認連線後再試。</Text>
+              <ActionButton
+                label="重試全部已讀"
+                variant="secondary"
+                disabled={anyPending}
+                onPress={() => void markAllExplicit()}
+              />
+            </View>
+          ) : null}
+
+          {rowIssues.map(({ row, result, issue }) => {
+            const copy = READ_ISSUE_COPY[issue as Exclude<ReadIssue, 'batchFailed'>];
+            const name = row.title || row.id;
+            const disabled = result.pending || batchPending;
+            return (
+              <View
+                key={`issue-${row.id}`}
+                accessibilityRole="alert"
+                style={[s.statusCard, s.statusDanger]}
+              >
+                <Text style={[s.statusTitle, s.dangerText]}>{copy.title}</Text>
+                <Text style={s.statusMessage}>{`${name}：${copy.message}`}</Text>
+                <View style={s.statusActions}>
+                  {issue === 'openFailed' ? (
+                    <ActionButton
+                      label="重試開啟"
+                      accessibilityLabel={`重試開啟：${name}`}
+                      variant="secondary"
+                      fullWidth={false}
+                      disabled={disabled}
+                      onPress={() => void openNotification(row.id)}
+                    />
+                  ) : null}
+                  {result.unconfirmed ? (
+                    <ActionButton
+                      label="重試已讀同步"
+                      accessibilityLabel={`重試已讀同步：${name}`}
+                      variant="secondary"
+                      fullWidth={false}
+                      disabled={disabled}
+                      onPress={() => void markOneExplicit(row.id)}
+                    />
+                  ) : null}
                 </View>
               </View>
-            ) : null}
+            );
+          })}
 
-            {filteredRows.length === 0 ? (
-              <View style={s.filteredEmpty}>
-                <Text style={s.emptySubtitle}>
-                  {hasSearchFilters
-                    ? '已載入的通知中沒有符合篩選條件的項目。'
-                    : hasMore
-                      ? '已載入的通知都已讀，較早的通知尚未載入。'
-                      : '目前沒有未讀通知。'}
+          {filteredRows.length === 0 ? (
+            <View style={s.filteredEmpty}>
+              {hasSearchFilters || segment !== 'all' ? (
+                <>
+                  <Text style={s.emptyTitle}>已載入通知沒有符合項目</Text>
+                  {segment !== 'all' && !hasSearchFilters ? (
+                    <ActionButton
+                      label="查看全部通知"
+                      variant="secondary"
+                      onPress={() => selectSegment('all')}
+                    />
+                  ) : null}
+                </>
+              ) : hasMore ? (
+                <>
+                  <Text style={s.emptyTitle}>已載入通知都已讀</Text>
+                  <Text style={s.emptyMessage}>較早的通知尚未載入。</Text>
+                </>
+              ) : (
+                <Text style={s.emptyTitle}>目前沒有未讀通知。</Text>
+              )}
+              {filter === 'unread' && !hasSearchFilters ? (
+                <ActionButton
+                  label="查看全部通知"
+                  variant="secondary"
+                  onPress={() => selectFilter('all')}
+                />
+              ) : null}
+            </View>
+          ) : (
+            groups.map((group) => (
+              <View key={group.key} style={s.group}>
+                <Text accessibilityRole="header" style={s.groupTitle}>
+                  {group.label}
                 </Text>
-                {filter === 'unread' && !hasSearchFilters ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => selectFilter('all')}
-                    style={({ pressed }) => [s.secondaryButton, pressed && s.rowPressed]}
-                  >
-                    <Text style={s.secondaryButtonText}>查看全部通知</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : (
-              <View style={s.list}>
-                {filteredRows.map((row, index) => {
-                  const when = createdLabel(row.createdAt);
-                  const campusLabel = notificationCampusLabel({
-                    schoolId: row.data?.schoolId || row.schoolId,
-                  });
-                  const result = reads.get(row.id);
-                  const pending = !!result?.pending;
-                  const isUnread = !row.read || !!result?.unconfirmed;
-                  return (
-                    <View
-                      key={row.id}
-                      accessibilityState={{ busy: pending, disabled: pending || batchPending }}
-                      style={[index > 0 && s.rowDivider]}
-                    >
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={[
-                          row.title || '通知',
-                          notificationTypeLabel(row.type),
-                          campusLabel,
-                          row.body,
-                          when,
-                          isUnread ? '未讀' : '已讀',
-                        ]
-                          .filter(Boolean)
-                          .join('，')}
-                        accessibilityState={{ disabled: pending || batchPending }}
-                        disabled={pending || batchPending}
-                        onPress={() => void openNotification(row.id)}
-                        style={({ pressed }) => [
-                          s.row,
-                          (pending || batchPending) && s.rowMuted,
-                          pressed && !(pending || batchPending) && s.rowPressed,
-                        ]}
-                      >
-                        <View style={s.gutter} accessibilityElementsHidden>
-                          {isUnread ? <View style={s.unreadDot} /> : null}
-                        </View>
-                        <View style={s.rowContent}>
-                          <View style={s.metaLine}>
-                            <Text style={s.metaType}>{notificationTypeLabel(row.type)}</Text>
-                            <Text style={s.metaCampus}>{campusLabel}</Text>
-                            {isUnread ? <Text style={s.metaUnread}>未讀</Text> : null}
-                          </View>
-                          <Text style={[s.rowTitle, !isUnread && s.rowTitleRead]}>
-                            {row.title || '通知'}
-                          </Text>
-                          {row.body ? <Text style={s.rowBody}>{row.body}</Text> : null}
-                          {when ? <Text style={s.rowTime}>{when}</Text> : null}
-                        </View>
-                      </Pressable>
-                      {pending ? (
-                        <View style={s.pendingRow}>
-                          <ActivityIndicator
-                            accessibilityLabel={`正在同步已讀：${row.title || row.id}`}
-                            accessibilityState={{ busy: true, disabled: true }}
-                            color={theme.colors.accent}
-                          />
-                        </View>
-                      ) : null}
-                      {focused && result?.error ? (
-                        <View accessibilityRole="alert" style={s.rowError}>
-                          <Text style={s.rowErrorText}>{result.error}</Text>
-                          {result.unconfirmed ? (
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityState={{ disabled: pending || batchPending }}
-                              disabled={pending || batchPending}
-                              onPress={() => void markOneExplicit(row.id)}
-                              style={({ pressed }) => [
-                                s.secondaryButton,
-                                (pending || batchPending) && s.disabled,
-                                pressed && s.rowPressed,
-                              ]}
+                <View style={s.list}>
+                  {group.rows.map((row) => {
+                    const time = notificationTimeLabel(notificationCreatedMs(row.createdAt), now);
+                    const source = notificationSource({
+                      schoolId: row.schoolId,
+                      data: row.data as Record<string, unknown> | undefined,
+                    });
+                    const result = reads.get(row.id);
+                    const pending = !!result?.pending;
+                    const isUnread = !row.read || !!result?.unconfirmed;
+                    const pill = notificationStatusPill(
+                      { type: row.type, data: row.data as Record<string, unknown> | undefined },
+                      isUnread,
+                    );
+                    const meta = [source, time].filter(Boolean).join(' · ');
+                    const disabled = pending || batchPending;
+                    return (
+                      <View key={row.id} accessibilityState={{ busy: pending, disabled }}>
+                        <ActionPressable
+                          accessibilityRole="button"
+                          accessibilityLabel={[
+                            row.title || '通知',
+                            notificationTypeLabel(row.type),
+                            source,
+                            row.body,
+                            time,
+                            pill && pill.label !== '未讀' ? pill.label : null,
+                            isUnread ? '未讀' : '已讀',
+                          ]
+                            .filter(Boolean)
+                            .join('，')}
+                          accessibilityState={{ disabled }}
+                          disabled={disabled}
+                          pressScale={1}
+                          onPress={() => void openNotification(row.id)}
+                          style={({ pressed }) => [
+                            s.card,
+                            pill ? s.cardWithPill : null,
+                            disabled && s.cardMuted,
+                            pressed && !disabled && s.pressed,
+                          ]}
+                        >
+                          <View style={s.cardTop}>
+                            <Text
+                              numberOfLines={2}
+                              style={[s.cardTitle, !isUnread && s.cardTitleRead]}
                             >
-                              <Text style={s.secondaryButtonText}>
-                                {`重試已讀同步：${row.title || row.id}`}
-                              </Text>
-                            </Pressable>
+                              {row.title || '通知'}
+                            </Text>
+                            {pill ? <StatusPill label={pill.label} tone={pill.tone} /> : null}
+                          </View>
+                          {meta ? (
+                            <Text numberOfLines={1} style={s.cardMeta}>
+                              {meta}
+                            </Text>
                           ) : null}
-                        </View>
-                      ) : null}
-                    </View>
-                  );
-                })}
+                          {pending ? (
+                            <ActivityIndicator
+                              accessibilityLabel={`正在同步已讀：${row.title || row.id}`}
+                              accessibilityState={{ busy: true, disabled: true }}
+                              color={theme.colors.accent}
+                              style={s.pending}
+                            />
+                          ) : null}
+                        </ActionPressable>
+                      </View>
+                    );
+                  })}
+                </View>
               </View>
-            )}
+            ))
+          )}
 
-            {hasMore ? (
-              <View style={s.loadMoreWrap}>
-                {loadingMore ? (
-                  <ActivityIndicator
-                    color={theme.colors.accent}
-                    accessibilityLabel="載入更多通知"
-                  />
-                ) : (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => void loadMore()}
-                    style={({ pressed }) => [s.loadMoreButton, pressed && s.rowPressed]}
-                  >
-                    <Text style={s.secondaryButtonText}>載入更早的通知</Text>
-                  </Pressable>
-                )}
-              </View>
-            ) : null}
-          </View>
-        )}
-      </View>
-    </AIDetailScreen>
+          {visibleUnreadCount > 0 && !hasSearchFilters ? (
+            <ActionButton
+              label="全部標為已讀"
+              variant="ghost"
+              disabled={anyPending}
+              onPress={() => void markAllExplicit()}
+            />
+          ) : null}
+
+          {hasMore ? (
+            <ActionButton
+              label={loadingMore ? '正在載入更早通知' : '載入更早通知'}
+              variant="secondary"
+              loading={loadingMore}
+              disabled={loadingMore}
+              onPress={() => void loadMore()}
+            />
+          ) : null}
+        </View>
+      )}
+
+      <EntryRow name="通知設定" icon="settings-outline" onPress={openSettings} />
+    </ScrollView>
   );
 }
 
 const createStyles = () =>
   StyleSheet.create({
-    container: {
+    page: { flex: 1, backgroundColor: theme.colors.bg },
+    content: {
       width: '100%',
       maxWidth: 680,
       alignSelf: 'center',
-      paddingHorizontal: 22,
-    },
-    filterBar: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
+      paddingHorizontal: theme.layout.screenHorizontalPadding,
       paddingTop: 8,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.border,
-    },
-    filterTabs: {
-      flexDirection: 'row',
-      alignItems: 'center',
+      paddingBottom: 40,
       gap: 16,
     },
-    searchControls: {
-      paddingTop: 12,
-      gap: 8,
+    segmentRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    segmentTrack: { flex: 1 },
+    filterButton: {
+      width: kitSize.segmentTrack,
+      height: kitSize.segmentTrack,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: kitSize.controlRadius,
+      backgroundColor: theme.colors.surface2,
     },
+    filterButtonActive: { backgroundColor: theme.colors.accentSoft },
+    filterPanel: {
+      gap: 10,
+      padding: 16,
+      borderRadius: kitSize.controlRadius,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
+    },
+    filterLabel: { ...kitType.small, color: theme.colors.textSecondary },
+    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: {
+      minHeight: kitSize.touch,
+      justifyContent: 'center',
+      paddingHorizontal: 14,
+      borderRadius: 12,
+      backgroundColor: theme.colors.surface2,
+    },
+    chipSelected: { backgroundColor: theme.colors.accentSoft },
+    chipText: { ...kitType.small, color: theme.colors.textSecondary },
+    chipTextSelected: { color: theme.colors.accent, fontWeight: '600' },
     searchInput: {
-      minHeight: 44,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
+      minHeight: 48,
+      paddingHorizontal: 14,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: theme.colors.border,
-      borderRadius: 8,
       color: theme.colors.text,
       backgroundColor: theme.colors.surface,
-      fontSize: 16,
+      ...kitType.body,
     },
-    categoryList: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
+    ledger: { gap: 16 },
+    searchCount: { ...kitType.small, color: theme.colors.textSecondary },
+    statusCard: {
       gap: 6,
+      padding: 16,
+      borderRadius: kitSize.controlRadius,
     },
-    categoryButton: {
-      minHeight: 44,
+    statusWarning: { backgroundColor: theme.colors.warningSoft },
+    statusDanger: { backgroundColor: theme.colors.dangerSoft },
+    statusTitle: { ...kitType.label, color: theme.colors.text },
+    dangerText: { color: theme.colors.danger },
+    statusMessage: { ...kitType.small, color: theme.colors.text },
+    statusActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
+    filteredEmpty: { gap: 12, paddingVertical: 12 },
+    emptyTitle: { ...kitType.subheading, color: theme.colors.text },
+    emptyMessage: { ...kitType.small, color: theme.colors.textSecondary },
+    group: { gap: 10 },
+    groupTitle: { ...kitType.subheading, color: theme.colors.text },
+    list: { gap: 10 },
+    card: {
+      minHeight: 86,
       justifyContent: 'center',
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: 8,
-    },
-    categorySelected: {
-      borderColor: theme.colors.accent,
-      backgroundColor: theme.colors.surfaceInteractive,
-    },
-    clearSearch: {
-      alignSelf: 'flex-start',
-    },
-    filterTab: {
-      minHeight: 44,
-      justifyContent: 'center',
-      paddingHorizontal: 2,
-      paddingVertical: 10,
-      borderBottomWidth: 2,
-      borderBottomColor: 'transparent',
-    },
-    filterTabActive: {
-      borderBottomColor: theme.colors.accent,
-    },
-    filterTabText: {
-      color: theme.colors.muted,
-      fontSize: 14,
-      lineHeight: 20,
-      fontWeight: '500',
-      fontVariant: ['tabular-nums'],
-    },
-    filterTabTextActive: {
-      color: theme.colors.text,
-      fontWeight: '700',
-    },
-    markAllButton: {
-      minHeight: 44,
-      justifyContent: 'center',
-      paddingHorizontal: 6,
-    },
-    markAllText: {
-      color: theme.colors.accent,
-      fontSize: 13,
-      fontWeight: '600',
-    },
-    scopeNote: {
-      color: theme.colors.muted,
-      fontSize: 12,
-      lineHeight: 19,
-      paddingTop: 10,
-    },
-    centerState: {
-      paddingVertical: 40,
-      alignItems: 'center',
-    },
-    stateBlock: {
-      paddingTop: 22,
-      gap: 12,
-    },
-    errorNotice: {
-      paddingLeft: 14,
-      paddingVertical: 8,
-      borderLeftWidth: 3,
-      borderLeftColor: theme.colors.danger,
-      gap: 12,
-    },
-    errorText: {
-      color: theme.colors.text,
-      fontSize: 14,
-      lineHeight: 22,
-    },
-    emptyBlock: {
-      paddingVertical: 40,
-      alignItems: 'flex-start',
-      gap: 8,
-    },
-    emptyTitle: {
-      color: theme.colors.text,
-      fontSize: 18,
-      lineHeight: 26,
-      fontWeight: '700',
-    },
-    emptySubtitle: {
-      color: theme.colors.muted,
-      fontSize: 14,
-      lineHeight: 22,
-    },
-    ledger: {
-      paddingTop: 18,
-    },
-    ledgerHeader: {
-      flexDirection: 'row',
-      alignItems: 'baseline',
-      justifyContent: 'space-between',
-      gap: 8,
-      paddingBottom: 10,
-    },
-    sectionTitle: {
-      color: theme.colors.textSecondary,
-      fontSize: 13,
-      lineHeight: 19,
-      fontWeight: '600',
-    },
-    loadedCount: {
-      color: theme.colors.muted,
-      fontSize: 12,
-      lineHeight: 18,
-      fontVariant: ['tabular-nums'],
-    },
-    blockedNotice: {
-      marginBottom: 14,
-      paddingVertical: 12,
-      paddingHorizontal: 14,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderLeftWidth: 3,
-      borderLeftColor: theme.colors.warning,
-      borderRadius: 8,
-      backgroundColor: theme.colors.surface,
-      gap: 10,
-    },
-    blockedText: {
-      color: theme.colors.text,
-      fontSize: 14,
-      lineHeight: 21,
-    },
-    inlineActions: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 8,
-    },
-    filteredEmpty: {
-      paddingVertical: 28,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
-      gap: 12,
-      alignItems: 'flex-start',
-    },
-    list: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.border,
-    },
-    rowDivider: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
-    },
-    row: {
-      minHeight: 68,
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: 10,
-      paddingVertical: 14,
-      paddingHorizontal: 2,
-    },
-    rowMuted: {
-      opacity: 0.6,
-    },
-    gutter: {
-      width: 10,
-      paddingTop: 7,
-      alignItems: 'center',
-    },
-    unreadDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: theme.colors.accent,
-    },
-    rowContent: {
-      flex: 1,
-      minWidth: 0,
       gap: 4,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      borderRadius: kitSize.controlRadius,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
     },
-    metaLine: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-      gap: 8,
-    },
-    metaType: {
+    cardWithPill: { minHeight: 92 },
+    cardMuted: { opacity: 0.6 },
+    cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+    cardTitle: { ...kitType.label, color: theme.colors.text, flex: 1 },
+    cardTitleRead: { color: theme.colors.textSecondary },
+    cardMeta: {
+      ...kitType.small,
       color: theme.colors.textSecondary,
-      fontSize: 12,
-      lineHeight: 17,
-      fontWeight: '600',
-      maxWidth: '100%',
-    },
-    metaCampus: {
-      color: theme.colors.muted,
-      fontSize: 12,
-      lineHeight: 17,
-      maxWidth: '100%',
-    },
-    metaUnread: {
-      color: theme.colors.accent,
-      fontSize: 12,
-      lineHeight: 17,
-      fontWeight: '600',
-    },
-    rowTitle: {
-      color: theme.colors.text,
-      fontSize: 16,
-      lineHeight: 23,
-      fontWeight: '600',
-    },
-    rowTitleRead: {
-      fontWeight: '500',
-    },
-    rowBody: {
-      color: theme.colors.textSecondary,
-      fontSize: 14,
-      lineHeight: 21,
-    },
-    rowTime: {
-      color: theme.colors.muted,
-      fontSize: 12,
-      lineHeight: 18,
       fontVariant: ['tabular-nums'],
-      marginTop: 2,
     },
-    pendingRow: {
-      paddingBottom: 12,
-      paddingLeft: 20,
-      alignItems: 'flex-start',
-    },
-    rowError: {
-      marginLeft: 20,
-      marginBottom: 14,
-      paddingLeft: 12,
-      paddingVertical: 6,
-      borderLeftWidth: 3,
-      borderLeftColor: theme.colors.danger,
-      gap: 8,
-      alignItems: 'flex-start',
-    },
-    rowErrorText: {
-      color: theme.colors.danger,
-      fontSize: 13,
-      lineHeight: 20,
-    },
-    primaryButton: {
-      minHeight: 44,
-      alignSelf: 'flex-start',
-      justifyContent: 'center',
-      paddingHorizontal: 16,
-      paddingVertical: 10,
-      borderRadius: 8,
-      backgroundColor: theme.colors.accent,
-    },
-    primaryButtonPressed: {
-      backgroundColor: theme.colors.accentHover,
-    },
-    primaryButtonText: {
-      color: theme.colors.onAccent,
-      fontSize: 14,
-      fontWeight: '600',
-    },
-    secondaryButton: {
-      minHeight: 44,
-      alignSelf: 'flex-start',
-      justifyContent: 'center',
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    secondaryButtonText: {
-      color: theme.colors.accent,
-      fontSize: 14,
-      fontWeight: '600',
-    },
-    compactPrimaryButton: {
-      minHeight: 44,
-      justifyContent: 'center',
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      borderRadius: 8,
-      backgroundColor: theme.colors.accent,
-    },
-    compactPrimaryText: {
-      color: theme.colors.onAccent,
-      fontSize: 13,
-      fontWeight: '600',
-    },
-    compactGhostButton: {
-      minHeight: 44,
-      justifyContent: 'center',
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    compactGhostText: {
-      color: theme.colors.textSecondary,
-      fontSize: 13,
-      fontWeight: '600',
-    },
-    loadMoreWrap: {
-      paddingVertical: 18,
-      alignItems: 'center',
-    },
-    loadMoreButton: {
-      minHeight: 46,
-      alignSelf: 'stretch',
-      justifyContent: 'center',
-      alignItems: 'center',
-      paddingHorizontal: 16,
-      paddingVertical: 11,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    disabled: {
-      opacity: 0.45,
-    },
-    rowPressed: {
-      backgroundColor: theme.colors.surfaceInteractive,
-    },
+    pending: { alignSelf: 'flex-start', marginTop: 4 },
+    skeletonCard: { gap: 10 },
+    skeletonLine: { height: 14, borderRadius: 7, backgroundColor: theme.colors.surface2 },
+    pressed: { backgroundColor: theme.colors.surface2 },
   });

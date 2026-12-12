@@ -232,7 +232,7 @@ export function CreditAuditScreen(props: Props) {
         <Card title="試算依據">
           <Text style={{ color: theme.colors.muted, fontSize: 13, lineHeight: 20 }}>
             {isPu
-              ? '依靜宜參考模型試算；入學年度、學制、重修與抵免規則，請以學校正式審查為準。'
+              ? '依靜宜參考模型試算。'
               : `「${school.name}」尚未設定畢業規則。以下整理你在此校的修課紀錄與參考加總。`}
           </Text>
           <Text style={{ color: theme.colors.muted, fontSize: 13, lineHeight: 20, marginTop: 6 }}>
@@ -433,8 +433,8 @@ export function CreditAuditScreen(props: Props) {
                 {deptIsUnknown
                   ? '系所門檻尚未驗證，數字僅供粗估。'
                   : remaining > 0
-                    ? `粗估還差約 ${remaining} 學分（非正式認定）。`
-                    : '粗估總學分已達參考門檻，正式結果仍以學校審查為準。'}
+                    ? `還差 ${remaining} 學分`
+                    : '總學分已達參考門檻'}
               </Text>
             </>
           ) : (
@@ -925,7 +925,7 @@ export function CreditAuditScreen(props: Props) {
             })()}
             <View style={{ marginTop: 8 }}>
               <Button
-                text="開啟 AI 選課助理"
+                text="選課助理"
                 kind="primary"
                 onPress={() => props.navigation?.getParent?.()?.navigate?.('AICourseAdvisor')}
               />

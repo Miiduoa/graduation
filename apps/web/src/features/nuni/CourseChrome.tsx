@@ -19,6 +19,7 @@ export function CourseHeader({
   description,
   actions,
   status,
+  schedule,
 }: {
   title: string;
   /** Where the course comes from, e.g. 「nuni 課程」 or 「學校帳號課程」. */
@@ -27,8 +28,13 @@ export function CourseHeader({
   role: string;
   /** Extra quiet markers such as 「已封存」. */
   badges?: ReactNode;
-  /** At most one sentence. */
+  /**
+   * @deprecated Not rendered: course pages have no intro sentence (AGENTS.md). Kept so
+   * existing callers still type-check.
+   */
   description?: ReactNode;
+  /** 「五 10:10–12:00・主顧樓 306」 when the timetable has a unique match. */
+  schedule?: string;
   /** One or two actions. */
   actions?: ReactNode;
   /** A short live line, e.g. a background refresh. Space is reserved for it. */
@@ -37,13 +43,14 @@ export function CourseHeader({
   return (
     <header className={styles.header}>
       <div className={styles.identity}>
-        <p className={styles.meta}>
-          <span className={styles.source}>{source}</span>
-          <span className={styles.role}>{role}</span>
-          {badges}
+        {/* Source and viewer role are for screen readers only; 已封存 stays visible. */}
+        <p className={styles.srOnly}>
+          <span>{source}</span>
+          <span>{role}</span>
         </p>
+        {badges ? <p className={styles.meta}>{badges}</p> : null}
         <h1 className={styles.title}>{title}</h1>
-        {description ? <p className={styles.description}>{description}</p> : null}
+        {schedule ? <p className={styles.description}>{schedule}</p> : null}
       </div>
       {actions ? <div className={styles.actions}>{actions}</div> : null}
       <p className={styles.status} role="status">
@@ -60,14 +67,13 @@ export type CourseJumpItem = {
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 };
 
-/** In-page shortcuts with counts; stays at the top while the course scrolls. */
+/** In-page shortcuts; stays at the top while the course scrolls. Counts are not shown. */
 export function CourseJumpNav({ label, items }: { label: string; items: CourseJumpItem[] }) {
   return (
     <nav className={styles.jump} aria-label={label}>
       {items.map((item) => (
         <a key={item.href} href={item.href} onClick={item.onClick}>
           <span>{item.label}</span>
-          <span className={styles.count}>{item.count} 項</span>
         </a>
       ))}
     </nav>
@@ -81,10 +87,6 @@ export function CourseSkeleton({ label }: { label: string }) {
       <span className={styles.srOnly}>{label}</span>
       <div className={styles.header} aria-hidden="true">
         <div className={styles.identity}>
-          <span className={styles.meta}>
-            <Skeleton width="5.5rem" height="1.5rem" borderRadius="var(--radius-pill)" />
-            <Skeleton width="4.5rem" height="1.5rem" borderRadius="var(--radius-pill)" />
-          </span>
           <Skeleton width="min(22rem, 80%)" height="2.25rem" />
           <Skeleton width="min(30rem, 95%)" height="1rem" />
         </div>
@@ -98,7 +100,6 @@ export function CourseSkeleton({ label }: { label: string }) {
         {[0, 1, 2].map((key) => (
           <span key={key}>
             <Skeleton width="5rem" height="1rem" />
-            <Skeleton width="2rem" height="0.875rem" />
           </span>
         ))}
       </div>
@@ -138,7 +139,7 @@ export function CourseSignInPrompt({
   headingLevel = 2,
 }: {
   title: string;
-  description: string;
+  description?: string;
   action: ReactNode;
   headingLevel?: 1 | 2;
 }) {
@@ -150,7 +151,7 @@ export function CourseSignInPrompt({
       </span>
       <div className={styles.signInText}>
         <Heading id="course-sign-in-title">{title}</Heading>
-        <p>{description}</p>
+        {description ? <p>{description}</p> : null}
       </div>
       <div className={styles.signInAction}>{action}</div>
     </section>

@@ -107,7 +107,7 @@ export function HomeStack() {
       <Stack.Screen
         name="CampusEventCalendarDraft"
         component={CampusEventCalendarDraftScreen}
-        options={{ title: '個人行事曆' }}
+        options={{ title: '新增行程', headerShown: false }}
       />
       <Stack.Screen
         name="CampusSocialScreen"

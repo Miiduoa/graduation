@@ -10,7 +10,7 @@
  * - 有原生標題列的畫面：以 AppStackHeader 取代原生標題列，頁面標題放在頂部列下方。
  * - 自繪標題的畫面（headerShown: false）：以 screenLayout 在畫面上方加上頂部列。
  */
-import React, { useMemo, type ReactNode } from 'react';
+import React, { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type {
@@ -33,6 +33,15 @@ import { isRouteRegistered } from '../utils/routeRegistry';
 /** Top bar text grows with the system size up to 1.3× so the bar never covers content. */
 const CHROME_MAX_FONT_SCALE = 1.3;
 export const APP_TOP_BAR_HEIGHT = 56;
+
+/**
+ * 畫面上方已經有共用頂部列（由 screenLayout 加上）時為 true。自繪標題的畫面用它判斷
+ * 是否還需要自己的返回鍵（例如同一個畫面也會在 modal 或未登入流程中出現）。
+ */
+const AppTopBarPresenceContext = createContext(false);
+export function useAppTopBarPresent(): boolean {
+  return useContext(AppTopBarPresenceContext);
+}
 
 /** 本身是子堆疊、由子堆疊自己提供頂部列的 route（避免疊兩條）。 */
 const NESTED_STACK_ROUTES = new Set(['CreditAuditStack']);
@@ -324,7 +333,9 @@ function TopBarScreenLayout({
         leading={topBarLeadingFor(navigation, route)}
       />
       <SafeAreaInsetsContext.Provider value={contentInsets}>
-        <View style={styles.layout}>{children}</View>
+        <AppTopBarPresenceContext.Provider value>
+          <View style={styles.layout}>{children}</View>
+        </AppTopBarPresenceContext.Provider>
       </SafeAreaInsetsContext.Provider>
     </View>
   );

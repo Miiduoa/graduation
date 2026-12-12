@@ -73,7 +73,7 @@ describe('TronClass confirmed rules in the editor', () => {
     expect(screen.queryByText('目前可在 nuni 以文字繳交，附件請至 TronClass 處理。')).toBeNull();
     fill();
     preview();
-    expect((screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '確認繳交' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('我的心得')).toBeTruthy();
     expect(screen.getByText('report.pdf')).toBeTruthy();
     expect(client.upload).not.toHaveBeenCalled();
@@ -89,7 +89,7 @@ describe('TronClass confirmed rules in the editor', () => {
     expect((screen.getByLabelText('作業附件') as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText('nuni 目前未開放這份作業的附件繳交。')).toBeTruthy();
     expect(screen.queryByText(/最多 4 個附件/)).toBeNull();
-    expect(screen.getByText('目前可在 nuni 以文字繳交，附件請至 TronClass 處理。')).toBeTruthy();
+    expect(screen.queryByText('目前可在 nuni 以文字繳交，附件請至 TronClass 處理。')).toBeNull();
   });
 
   it('asks the student to move text into an attachment instead of silently discarding it', async () => {
@@ -143,7 +143,7 @@ describe('TronClass full payload recheck before uploading', () => {
     fill();
     preview();
     client.prepare.mockResolvedValueOnce({ ...preparation, ...change });
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(message));
     expect(client.prepare).toHaveBeenCalledTimes(2);
     expect(client.upload).not.toHaveBeenCalled();
@@ -159,7 +159,7 @@ describe('TronClass full payload recheck before uploading', () => {
     await ready();
     fill();
     preview();
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByText('TronClass 已確認收到');
     expect(client.prepare).toHaveBeenCalledTimes(2);
     expect(client.upload).toHaveBeenCalledTimes(2);
@@ -173,12 +173,12 @@ describe('TronClass full payload recheck before uploading', () => {
     fill();
     preview();
     client.prepare.mockRejectedValueOnce(new Error('school unavailable'));
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByRole('button', { name: '重新確認繳交條件' });
     expect((screen.getByLabelText('作業內容') as HTMLTextAreaElement).value).toBe('我的心得');
     expect(screen.getByText('report.pdf')).toBeTruthy();
     preview();
-    expect((screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '確認繳交' }) as HTMLButtonElement).disabled).toBe(true);
     expect(client.upload).not.toHaveBeenCalled();
     expect(client.submit).not.toHaveBeenCalled();
   });
@@ -196,7 +196,7 @@ describe('TronClass full payload recheck before uploading', () => {
     await act(async () => reject(new Error('read failed')));
     await screen.findByRole('button', { name: '重新確認繳交條件' });
     fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
-    expect((screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '確認繳交' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('我的心得')).toBeTruthy();
     expect(screen.getByText('report.pdf')).toBeTruthy();
     expect(client.upload).not.toHaveBeenCalled();
@@ -228,7 +228,7 @@ describe('TronClass confirmation of the latest school requirements', () => {
     fill();
     preview();
     client.prepare.mockResolvedValueOnce({ ...initial, ...change });
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent)
       .toContain('校方作業條件已變更，請查看最新要求並重新預覽。'));
     expect(client.upload).not.toHaveBeenCalled();
@@ -238,10 +238,10 @@ describe('TronClass confirmation of the latest school requirements', () => {
     expect(screen.getByText('report.pdf')).toBeTruthy();
     expect(screen.getByText('notes.txt')).toBeTruthy();
     expect(screen.getByRole('heading', { name: change.title ?? initial.title })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     expect((screen.getByLabelText('我已確認課程、作業內容與附件正確') as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '確認繳交' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('allows submission after the student previews and confirms the changed requirements', async () => {
@@ -250,13 +250,13 @@ describe('TronClass confirmation of the latest school requirements', () => {
     fill();
     preview();
     client.prepare.mockResolvedValue({ ...initial, title: '最新報告題目', description: '請比較執行時間。' });
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByRole('alert');
     expect(screen.getByRole('heading', { name: '最新報告題目' })).toBeTruthy();
     expect(screen.getByText('請比較執行時間。')).toBeTruthy();
     expect(client.upload).not.toHaveBeenCalled();
     preview();
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByText('TronClass 已確認收到');
     expect(client.upload).toHaveBeenCalledTimes(2);
     expect(client.submit).toHaveBeenCalledTimes(1);
@@ -270,7 +270,7 @@ describe('TronClass confirmation of the latest school requirements', () => {
     preview();
     client.prepare.mockResolvedValueOnce({ ...initial, details: {
       ...details, fetchedAt: '2026-11-18T07:01:00.000Z' } });
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByText('TronClass 已確認收到');
     expect(client.upload).toHaveBeenCalledTimes(2);
     expect(client.submit).toHaveBeenCalledTimes(1);
@@ -289,11 +289,11 @@ describe('TronClass confirmation of the latest school requirements', () => {
     await ready();
     expect(screen.getByRole('heading', { name: '來源詳頁的最新題目' })).toBeTruthy();
     expect((screen.getByLabelText('我已確認課程、作業內容與附件正確') as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '確認繳交' }) as HTMLButtonElement).disabled).toBe(true);
     expect(client.upload).not.toHaveBeenCalled();
     expect(client.submit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByText('TronClass 已確認收到');
     expect(client.submit).toHaveBeenCalledTimes(1);
   });

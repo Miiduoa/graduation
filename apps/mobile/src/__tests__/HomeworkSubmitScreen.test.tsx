@@ -78,8 +78,9 @@ test('loads the assignment from Firestore and submits the same text path as web'
   );
   expect(await view.findByText('期末報告')).toBeTruthy();
   expect(view.getByText('請寫摘要')).toBeTruthy();
-  expect(view.getByText(/無法從 App 傳檔/)).toBeTruthy();
-  expect(view.getByText(/目前只支援文字繳交/)).toBeTruthy();
+  // The capability is a screen-reader hint on the field, not a standing block.
+  expect(view.queryByText('繳交方式')).toBeNull();
+  expect(view.getByLabelText('文字作業內容').props.accessibilityHint).toBe('目前只支援文字繳交，無法從 App 傳檔');
   expect(view.queryByText('+ 加檔案')).toBeNull();
   fireEvent.changeText(view.getByLabelText('文字作業內容'), '  我的答案  ');
   await act(async () => fireEvent.press(view.getByLabelText('繳交作業')));
@@ -127,8 +128,7 @@ test.each([
     });
     const view = render(<HomeworkSubmitScreen route={{ params }} />);
     expect(await view.findByText('期末報告')).toBeTruthy();
-    expect(view.getByText(/目前只支援文字繳交/)).toBeTruthy();
-    expect(view.getByText(/無法從 App 傳檔/)).toBeTruthy();
+    expect(view.getByLabelText('文字作業內容').props.accessibilityHint).toBe('目前只支援文字繳交，無法從 App 傳檔');
     expect(view.getByLabelText('文字作業內容')).toBeTruthy();
     expect(view.queryByText('正在前往可傳檔的作業繳交…')).toBeNull();
     expect(mockSafeNavigate).not.toHaveBeenCalled();

@@ -16,14 +16,12 @@ import { TextAction } from '../ui/interactive/TextAction';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 import { useAssistantContinuation } from '../services/assistantContinuation';
 import {
-  AssistantScopeNote,
   AssistantStateFade,
   AssistantStatusBadge,
   type AssistantActionTone,
 } from './AssistantActionStatus';
 import { AssistantPendingDots } from './AssistantReplyPending';
 
-const SCOPE = '這項操作只處理個人行程；沒有排程手機通知，也沒有提交作業或修改校方期限。';
 
 /** Badge for each state: words and an icon, so the state never depends on colour. */
 export function assistantCalendarTaskStatus(task: AssistantCalendarTask): {
@@ -183,14 +181,14 @@ export function AssistantCalendarAction({
       <AssistantStateFade stateKey={task.state} style={{ gap: 10 }}>
         {task.state === 'review' ? (
           <>
-            <Text style={{ color: aiTokens.textSecondary, lineHeight: 23 }}>
-              {hasAssistantCalendarAvailabilityCheck(task.proposal)
-                ? '確認時會重新核對權限、這台手機已儲存的課表與個人行程。時段仍可用才會存入你的個人行事曆。'
-                : '確認後會加入目前帳號與學校的個人行事曆，並檢查這台手機的個人行程是否重疊。課表與校方排程仍請另外核對。'}
-            </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               <AIButton
                 label="確認加入個人行事曆"
+                accessibilityHint={
+                  hasAssistantCalendarAvailabilityCheck(task.proposal)
+                    ? '確認時會重新核對權限、課表與個人行程，時段仍可用才會加入'
+                    : '加入目前帳號的個人行事曆，並檢查個人行程是否重疊'
+                }
                 disabled={disabled}
                 onPress={() => void execute('confirm')}
               />
@@ -296,7 +294,6 @@ export function AssistantCalendarAction({
           </>
         )}
       </AssistantStateFade>
-      <AssistantScopeNote>{SCOPE}</AssistantScopeNote>
       {error ? (
         <Text accessibilityRole="alert" style={{ color: aiTokens.danger, lineHeight: 22 }}>
           {error}

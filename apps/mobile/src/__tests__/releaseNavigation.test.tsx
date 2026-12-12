@@ -1262,8 +1262,8 @@ test.each(['AIChat', 'AIAgentConsole'])(
   async (route) => {
     const { view, navigation } = await mount(HomeStack);
     act(() => navigation.navigate(route));
-    fireEvent.press(view.getByText('校園工具'));
-    fireEvent.press(view.getByText('校園即時 · 需網路'));
+    fireEvent.press(view.getByRole('button', { name: '工具與設定' }));
+    fireEvent.press(view.getByRole('button', { name: '查詢校園即時資訊' }));
     fireEvent.changeText(view.getByLabelText('詢問校園助理'), '本週有哪些活動？');
     await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
     expect(askCampusAssistant).toHaveBeenCalledTimes(1);
@@ -1336,13 +1336,14 @@ test('Map opens the real selected-school career page and returns to Explore', as
   expect(navigation.getCurrentRoute()?.name).toBe('Explore');
 });
 
-test('Map school information keeps real official housing and career services after retiring old routes', async () => {
+test('Map school information shows the school, identity and service entries (housing and career live in 校園 services)', async () => {
   const { view, navigation } = await mount(MapStack);
   act(() => navigation.navigate('SchoolInfo'));
   expect(navigation.getCurrentRoute()?.name).toBe('SchoolInfo');
-  expect(view.getByText('住宿與職涯資訊')).toBeTruthy();
-  expect(view.getByText('前往靜宜住宿服務組')).toBeTruthy();
-  expect(view.getByText('前往靜宜職涯發展暨產業促進處')).toBeTruthy();
+  expect(view.getByRole('header', { name: '服務資訊' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '學校連線與登入' })).toBeTruthy();
+  expect(view.queryByText('住宿與職涯資訊')).toBeNull();
+  expect(view.queryByText('前往靜宜住宿服務組')).toBeNull();
 });
 test.each([
   ['MerchantHub', '這個帳號尚未獲指派門市'],

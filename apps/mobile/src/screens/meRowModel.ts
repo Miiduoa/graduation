@@ -16,6 +16,7 @@ export type AccountRowId =
   | 'notificationSettings'
   | 'accessibility'
   | 'savedEvents'
+  | 'saved'
   | 'socialProfile'
   | 'publicSocialPage'
   | 'help';
@@ -78,6 +79,7 @@ export const accountRows = {
     screen: '活動總覽',
     params: { saved: '1' },
   },
+  saved: { id: 'saved', title: '收藏', icon: 'ic_library', glyph: 'bookmark-outline', screen: 'Saved' },
   socialProfile: {
     id: 'socialProfile',
     title: '個人社群首頁',
@@ -101,7 +103,7 @@ export const meRowGroups: readonly MeRowGroup[] = [
   {
     id: 'content',
     title: '內容與設定',
-    rows: ['settings', 'savedEvents', 'socialProfile', 'publicSocialPage', 'help'],
+    rows: ['settings', 'saved', 'savedEvents', 'socialProfile', 'publicSocialPage', 'help'],
   },
 ];
 

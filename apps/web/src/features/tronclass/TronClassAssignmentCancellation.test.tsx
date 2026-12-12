@@ -48,7 +48,7 @@ async function stop() {
   });
 }
 function unresolved() {
-  expect(screen.getByRole('heading', { name: '繳交結果待確認' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '核對繳交結果' })).toBeTruthy();
   expect(screen.queryByLabelText('作業內容')).toBeNull();
   expect(sessionStorage.getItem(storageKey)).toBe(operationId);
 }
@@ -74,7 +74,7 @@ describe('TronClass assignment preparation recovery', () => {
     expect(s.client.reconcile).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     expect(screen.getByLabelText('我已確認課程、作業內容與附件正確')).toHaveProperty('checked', false);
-    expect(screen.getByRole('button', { name: '確認送出到 TronClass' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: '確認繳交' })).toHaveProperty('disabled', true);
   });
 
   it.each([
@@ -139,10 +139,10 @@ describe('TronClass assignment preparation recovery', () => {
     await stop();
     const button = screen.getByRole('button', { name: '正在停止準備…' });
     expect(button).toHaveProperty('disabled', true);
-    expect(screen.getByRole('button', { name: '查證繳交結果' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: '核對結果' })).toHaveProperty('disabled', true);
     expect(screen.getByRole('button', { name: '返回作業清單' })).toHaveProperty('disabled', true);
     fireEvent.click(button);
-    fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+    fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
     expect(s.client.cancelPreparation).toHaveBeenCalledTimes(1);
     expect(s.client.reconcile).not.toHaveBeenCalled();
     expect(s.props.onBusy).toHaveBeenLastCalledWith(true);

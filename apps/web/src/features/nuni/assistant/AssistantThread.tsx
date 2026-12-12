@@ -1,4 +1,6 @@
 import { AssistantReplyLink } from '@/components/AssistantReplyLink';
+import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
+
 import {
   useAssistantWorkspaceHandoff,
   useOptionalAssistantWorkspace,
@@ -735,11 +737,8 @@ export function AssistantThread({
       : '');
   const availabilityNotice = !ready ? (
     <div className={styles.notice} role="status">
-      <p>雲端回答暫時無法使用，仍可查已接通的資料與校園服務。</p>
-      <details className={styles.noticeMore}>
-        <summary>了解更多</summary>
-        <p>{unavailableDetail}</p>
-      </details>
+      <p aria-describedby={`${fieldId}-unavailable-detail`}>雲端回答暫時無法使用，仍可查已接通的資料與校園服務。</p>
+      <span id={`${fieldId}-unavailable-detail`} className={styles.srOnly}>{unavailableDetail}</span>
     </div>
   ) : null;
   const inlinePreferences = inline ? (
@@ -818,11 +817,6 @@ export function AssistantThread({
       {phrase}
     </button>
   );
-  const intro = inline
-    ? null
-    : taskProfile === 'student'
-      ? '直接查課程、時間、教室與未交作業，也可查個人行程。連接並授權後，可請助理查詢 TronClass、下載教材與準備作業。安排事情時會先列出內容，確認後再處理。建立個人事件不會發送推播提醒。'
-      : '查詢自己的行程與公開校園資訊，或接續目前的工作。個人時間安排會先預覽，確認後才儲存。';
   const EmptyHeading = companion ? 'h3' : 'h2';
   const emptyState =
     turns.length === 0 && !pending ? (
@@ -830,13 +824,17 @@ export function AssistantThread({
         <EmptyHeading className={styles.greeting}>
           {taskProfile === 'student' ? GREETING : profile.title}
         </EmptyHeading>
-        <p className={styles.emptyNote}>草稿可先修改再送出；安排行程會先顯示確認卡。</p>
         {starters.length > 0 && (
           <div className={styles.starters} role="group" aria-label="可以這樣開始">
             {starters.map(starterButton)}
           </div>
         )}
-        {moreStarters.length > 0 || intro ? (
+        {!inline && (
+          <EntryGroup label="助理入口">
+            <EntryRow name="最近的任務" href="/ai-assistant/tasks" srHint="這個瀏覽器保留、尚未核對的助理操作" />
+          </EntryGroup>
+        )}
+        {moreStarters.length > 0 || !inline ? (
           <details
             className={styles.more}
             open={usesOpen}
@@ -849,7 +847,6 @@ export function AssistantThread({
                   {moreStarters.map(starterButton)}
                 </div>
               )}
-              {intro && <p className={styles.intro}>{intro}</p>}
               {!inline && (
                 <nav className={styles.services} aria-label="校園服務入口">
                   <AssistantReplyLink href={'/map' + schoolQuery}>
@@ -1281,11 +1278,7 @@ export function AssistantThread({
         {showHint && (
           <p
             id={`${fieldId}-hint`}
-            className={
-              pending || cloudUnavailable
-                ? styles.composerHint
-                : `${styles.composerHint} ${styles.composerHintKeys}`
-            }
+            className={pending || cloudUnavailable ? styles.composerHint : styles.srOnly}
           >
             {pending
               ? '正在處理上一個問題，可以先輸入下一句。'
@@ -1295,7 +1288,7 @@ export function AssistantThread({
           </p>
         )}
         {publicCourseIntent && (
-          <p className={styles.muted}>直接查詢校方公開資料；到查課頁核對後再匯入課表。</p>
+          <p className={styles.srOnly}>直接查詢校方公開資料；到查課頁核對後再匯入課表。</p>
         )}
       </div>
       {!fullWorkspace && inlinePreferences}

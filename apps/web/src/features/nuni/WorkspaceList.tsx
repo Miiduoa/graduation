@@ -249,7 +249,6 @@ export function WorkspaceList({
               <h2 id="course-directory-title">課程列表</h2>
               {items && (
                 <span className={styles.resultCount}>
-                  {items.filter((item) => item.state === 'active').length} 門進行中
                   <span id="course-list-refresh" role="status">
                     {reading ? ' · 正在更新…' : ''}
                   </span>
@@ -414,9 +413,8 @@ export function WorkspaceList({
           <section className={styles.sidePanel}>
             <div className={styles.sideTitle}>
               <CampusIcon name="library" size={20} />
-              <h2>此裝置收藏</h2>
+              <h2>收藏</h2>
             </div>
-            <p>僅保存在目前帳號使用的瀏覽器。</p>
             <Link
               className={`${shared.button} ${shared.secondary}`}
               href={classroomDirectoryHref(context, 'bookmarks')}
@@ -508,9 +506,6 @@ export function WorkspaceList({
               </MutationForm>
             </div>
           </section>
-          <p className={styles.scopeNote}>
-            這裡是你在 nuni 加入的課程，與瀏覽中的學校分開管理；校方正式課程與成績仍以學校系統為準。
-          </p>
           {sidebarFooter}
         </aside>
       </div>

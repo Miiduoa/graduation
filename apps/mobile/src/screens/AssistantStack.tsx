@@ -23,6 +23,19 @@ export function AssistantStack() {
         component={CampusAssistantScreen}
         options={{ title: '問 nuni', headerShown: false }}
       />
+      {/* M19 任務紀錄 / M18 執行結果：由「接續上次的任務」「最近的任務」開啟。 */}
+      <Stack.Screen
+        name="AssistantTaskLog"
+        getComponent={() => require('./assistant/AssistantTaskLogScreen').AssistantTaskLogScreen}
+        options={{ title: '任務紀錄', headerShown: false }}
+      />
+      <Stack.Screen
+        name="AssistantExecutionResult"
+        getComponent={() =>
+          require('./assistant/AssistantExecutionResultScreen').AssistantExecutionResultScreen
+        }
+        options={{ title: '執行結果', headerShown: false }}
+      />
     </Stack.Navigator>
   );
 }

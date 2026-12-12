@@ -131,16 +131,12 @@ afterEach(() => {
 });
 
 test('learning lists real memberships and navigates using their group IDs, never a sample course', async () => {
-  const view = render(<LearnAiFirstScreen />);
+  const view = render(<LearnAiFirstScreen initialSegment="courses" />);
   await view.findByText('實際課程');
   expect(loadStudentHome).toHaveBeenCalledWith('student-a', 'school-a', 'learning');
   expect(view.queryByText(/今天 3 堂課|Lab 3|即時運算|週一 · 共 3 堂/)).toBeNull();
-  fireEvent.press(view.getByText('課程成績'));
-  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'CourseGradebook', {
-    groupId: 'group-1',
-    groupName: '實際課程',
-    sourceSystem: 'workspace',
-  });
+  // Grades are reached from inside the course (成績與回饋), not from a hub shortcut.
+  expect(view.queryByText('課程成績')).toBeNull();
   // The course row opens the real course; its posts live inside that course page.
   expect(view.queryByText('課程動態')).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '實際課程，開啟課程' }));
@@ -152,8 +148,8 @@ test('learning lists real memberships and navigates using their group IDs, never
 
 test('learning failures expose retry and do not become a zero-work success', async () => {
   jest.mocked(loadStudentHome).mockRejectedValueOnce(new Error('permission-denied'));
-  const view = render(<LearnAiFirstScreen />);
-  await view.findByText('無法讀取課程與待辦，請確認登入狀態與網路後重試。');
+  const view = render(<LearnAiFirstScreen initialSegment="courses" />);
+  await view.findByText('無法讀取課程');
   expect(view.queryByText(/尚未加入課程|目前沒有可列出/)).toBeNull();
   fireEvent.press(view.getByText('重新讀取'));
   await view.findByText('實際課程');
@@ -163,7 +159,7 @@ test('learning masks old account data synchronously and ignores its pending resp
   const old = deferred<ReturnType<typeof home>>();
   const next = deferred<ReturnType<typeof home>>();
   jest.mocked(loadStudentHome).mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
-  const view = render(<LearnAiFirstScreen />);
+  const view = render(<LearnAiFirstScreen initialSegment="courses" />);
   mockAuth.user = { uid: 'student-b', email: 'student-b@example.edu' };
   mockAuth.profile = {
     uid: 'student-b',
@@ -171,7 +167,7 @@ test('learning masks old account data synchronously and ignores its pending resp
     role: 'student',
     displayName: '新同學',
   };
-  view.rerender(<LearnAiFirstScreen />);
+  view.rerender(<LearnAiFirstScreen initialSegment="courses" />);
   await act(async () => old.resolve(home('舊帳號課程')));
   expect(view.queryByText('舊帳號課程')).toBeNull();
   await act(async () => next.resolve(home('新帳號課程')));
@@ -202,7 +198,7 @@ test('learning excludes tasks outside current memberships and opens a verified s
     },
   ];
   jest.mocked(loadStudentHome).mockResolvedValue(result);
-  const view = render(<LearnAiFirstScreen />);
+  const view = render(<LearnAiFirstScreen initialSegment="work" />);
   await view.findByText('進行中的點名');
   expect(view.queryByText('不可列出的任務')).toBeNull();
   fireEvent.press(view.getByText('進行中的點名'));

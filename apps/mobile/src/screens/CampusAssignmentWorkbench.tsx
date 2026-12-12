@@ -70,9 +70,6 @@ export function CampusAssignmentWorkbench({ snapshot, context, disabled }: {
       <Text accessibilityRole="header" style={{ color: aiTokens.text, fontSize: 17, fontWeight: '700' }}>
         作業工作台
       </Text>
-      <Text style={{ color: aiTokens.muted, fontSize: 12, lineHeight: 20 }}>
-        只搜尋這次已同步的清單，在手機內篩選，不呼叫模型，也不新增校園網路查詢。
-      </Text>
       <TextInput
         accessibilityLabel="搜尋已同步作業"
         placeholder="搜尋作業或課程，例如：資料庫 報告"
@@ -121,12 +118,12 @@ export function CampusAssignmentWorkbench({ snapshot, context, disabled }: {
         符合條件 {result.matched} 筆 · 已同步 {result.loaded} 筆
       </Text>
       {partial ? <Text style={{ color: aiTokens.warning, fontSize: 12, lineHeight: 20 }}>
-        {missing > 0 ? '另有 ' + missing + ' 筆尚未同步，未納入搜尋。' : '目前是部分來源資料。'}沒有搜尋結果不代表沒有其他作業。
+        {missing > 0 ? '另有 ' + missing + ' 筆尚未同步' : '部分來源未讀取'}
       </Text> : null}
       {result.rows.length === 0 ? (
         <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
           {query.trim() || filter !== 'all' ? '已同步清單沒有符合條件的作業。可重設篩選，或到課程頁核對。'
-            : '已接通來源這次未列出待交作業；不代表所有校方系統都沒有作業。'}
+            : '目前沒有待交作業'}
         </Text>
       ) : result.rows.map(({ key, assignment, overdue }) => (
         <View key={key} style={{ backgroundColor: aiTokens.panel, borderRadius: 12,
@@ -157,9 +154,6 @@ export function CampusAssignmentWorkbench({ snapshot, context, disabled }: {
         <AIButton label="到課程總覽核對" variant="ghost" size="sm" disabled={disabled}
           onPress={() => { if (current()) safeNavigate(context.navigation, 'CoursesHome'); }} />
       ) : null}
-      <Text style={{ color: aiTokens.muted, fontSize: 12, lineHeight: 20 }}>
-        期限已過不代表一定未繳交；繳交狀態仍以作業頁重新查詢的結果為準。
-      </Text>
     </View>
   );
 }

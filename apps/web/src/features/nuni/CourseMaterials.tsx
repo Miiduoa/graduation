@@ -302,7 +302,7 @@ function Materials({
       <p className={styles.note}>{materialCapabilities(workspace)}</p>
       <div className={shared.actions}>
         <a href={classroomCourseHref(workspace.id, context)}>回課程首頁</a>
-        <a href={classroomDirectoryHref(context, 'bookmarks')}>此裝置收藏</a>
+        <a href={classroomDirectoryHref(context, 'bookmarks')}>收藏</a>
         <button ref={studyOpenButton} type="button" className={`${shared.button} ${shared.secondary}`}
           disabled={reading || accessDenied || items === null}
           onClick={(event) => {
@@ -314,7 +314,6 @@ function Materials({
             }
           }}>讀講義</button>
       </div>
-      <p className={styles.note}>收藏只記在此瀏覽器的目前帳號，換裝置不會同步；閱讀與收藏分開記錄。</p>
       {study && !accessDenied && selectedMaterialOnOlderPage && (
         <p role="status" className={shared.notice}>
           正在閱讀的「{study.material?.title}」尚未出現在這次載入的教材頁面。教材櫃尚有較早的教材未載入，請使用「載入較早教材」核對；白板中的筆記與練習會先保留。
@@ -433,7 +432,7 @@ function Materials({
                             <button
                               type="button"
                               className={`${shared.button} ${shared.secondary} ${styles.bookmarkButton}`}
-                              aria-label={`${saved ? '移除' : '加入'}「${item.title}」的此裝置收藏`}
+                              aria-label={`${saved ? '移除' : '加入'}「${item.title}」的收藏`}
                               aria-pressed={saved}
                               aria-busy={saving}
                               disabled={!bookmarks.ready || saving}
@@ -441,10 +440,10 @@ function Materials({
                                 setNotice('');
                                 const changed = await bookmarks.setBookmark(workspace.id, item.id, !saved);
                                 if (changed && mounted.current && !denied.current)
-                                  setNotice(saved ? '已移除此裝置收藏。' : '已加入此裝置收藏，可從收藏清單再開啟。');
+                                  setNotice(saved ? '已移除收藏。' : '已加入收藏。');
                               }}
                             >
-                              {saving ? (saved ? '移除中…' : '收藏中…') : saved ? '已加入此裝置收藏' : '加入此裝置收藏'}
+                              {saving ? (saved ? '移除中…' : '收藏中…') : saved ? '已加入收藏' : '加入收藏'}
                             </button>
                             <a href={courseMaterialHref(workspace.id, item.id)}>這份教材的連結</a>
                             <button type="button" className={`${shared.button} ${shared.secondary}`}

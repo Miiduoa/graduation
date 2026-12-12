@@ -280,7 +280,7 @@ describe('TronClass real platform-session refresh', () => {
     fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
     const oldPrepare = deferred<Response>();
     f.preparations.push(oldPrepare.promise);
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await waitFor(() => expect(calls('prepare')).toHaveLength(2));
     const nextSession = deferred<Response>();
     f.sessions.push(nextSession.promise);

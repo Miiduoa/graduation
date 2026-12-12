@@ -252,11 +252,6 @@ function QuizList({
       <div className={quizStyles.heading}>
         <div>
           <h2 id={headingId}>測驗</h2>
-          <p className={styles.muted}>
-            {teacher
-              ? '查看學生作答與回饋。作答份數包含已回饋的內容。'
-              : '選擇待作答的測驗；送出後可查看回答與老師回饋。'}
-          </p>
         </div>
         <button
           className={`${styles.button} ${styles.secondary}`}
@@ -588,7 +583,7 @@ function Quiz({
               <h4>老師回饋</h4>
               <CourseText text={item.myResponse.teacherFeedback} />
               {item.myResponse.reviewedAt && needsFeedbackReview(item.myResponse) && (
-                <p className={styles.note}>這則回饋早於最近一次繳交，請老師確認是否仍適用。</p>
+                <p className={styles.note}>回饋早於最新繳交</p>
               )}
               {item.myResponse.reviewedAt && (
                 <p className={styles.muted}>
@@ -615,7 +610,7 @@ function Quiz({
       {student && writable && item.state === 'open' && (
         <>
           {passedDue && (
-            <p className={styles.note}>已過建議完成時間，老師尚未結束測驗，目前仍可送出作答。</p>
+            <p className={styles.note}>已過建議完成時間</p>
           )}
           <MutationForm
             label={item.myResponse ? '更新回答' : '送出作答'}
@@ -695,7 +690,6 @@ function Quiz({
                 }}
               />
             </label>
-            <p className={styles.muted}>老師結束測驗前，可以更新回答。更新會取代目前儲存的內容。</p>
             <label className={quizStyles.confirmation}>
               <input name="confirm" type="checkbox" value="yes" required />
               <span>我已檢查回答，確認送出這份內容。</span>
@@ -939,7 +933,7 @@ function QuizFeedbackRow({
           <strong>已儲存的回饋</strong>
           <CourseText text={entry.teacherFeedback} />
           {entry.reviewedAt && needsFeedbackReview(entry) && (
-            <p className={styles.note}>這則回饋早於最近一次繳交，請老師確認是否仍適用。</p>
+            <p className={styles.note}>回饋早於最新繳交</p>
           )}
         </div>
       )}

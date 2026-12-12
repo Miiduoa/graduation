@@ -111,9 +111,6 @@ export default function CourseAssignmentDetailV2Screen() {
           <Text style={styles.receipt}>老師已批改這份作業，請先聯絡老師確認重新繳交方式。</Text>
         ) : (
           <>
-            <Text style={styles.draftNote}>
-              「存草稿」僅保存在這台裝置。只有「送出作業」收到伺服器確認後，才算完成繳交。
-            </Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Pressable accessibilityRole="button"
                 style={[styles.btn, { backgroundColor: theme.colors.surface2 }]}

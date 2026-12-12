@@ -25,6 +25,7 @@ import {
   CampusEventDetailScreen,
 } from './CampusContentScreens';
 import { SSOLoginScreen } from './SSOLoginScreen';
+import { GoogleSignInScreen } from './GoogleSignInScreen';
 import { NuniWorkspaceScreen } from './NuniWorkspaceScreen';
 import PersonalImportScreen from './PersonalImportScreen';
 import { PublicPersonalTimetable } from './PersonalTimetableScreen';
@@ -54,6 +55,7 @@ const SCHOOL_INDEPENDENT_ROUTES = new Set<keyof PreAuthStackParamList>([
   'Explore',
   'AIChat',
   'NuniWorkspace',
+  'GoogleSignIn',
   'TronClassWorkspace',
   'OralExamDemo',
   'AgentPerceptionSettings',
@@ -185,7 +187,7 @@ export function PreAuthStack({
       <Stack.Screen
         name="SchoolInfo"
         component={SchoolInfoScreen}
-        options={{ headerShown: false }}
+        options={{ title: '' }}
       />
       <Stack.Screen
         name="BusSchedule"
@@ -233,7 +235,9 @@ export function PreAuthStack({
         component={PlatformLostFoundScreen}
         options={{ title: '失物招領' }}
       />
-      <Stack.Screen name="SSOLogin" component={SSOLoginScreen} options={{ title: '學校登入' }} />
+      {/* The screens carry their own 30/40 page title; the native bar keeps only the back control. */}
+      <Stack.Screen name="SSOLogin" component={SSOLoginScreen} options={{ title: '' }} />
+      <Stack.Screen name="GoogleSignIn" component={GoogleSignInScreen} options={{ title: '' }} />
       <Stack.Screen
         name="TronClassWorkspace"
         getComponent={() => require('./TronClassWorkspaceScreen').TronClassWorkspaceScreen}
@@ -267,7 +271,7 @@ export function PreAuthStack({
       <Stack.Screen
         name="PersonalCalendar"
         component={PublicPersonalCalendar}
-        options={{ title: '個人行事曆' }}
+        options={{ title: '行事曆' }}
       />
       <Stack.Screen
         name="NuniWorkspace"

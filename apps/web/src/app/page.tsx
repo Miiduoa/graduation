@@ -1,25 +1,24 @@
 'use client';
 
 import { useCallback, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { AppHeader } from '@/components/AppHeader';
 import { AppFrame } from '@/components/AppFrame';
-import { StudentCardEntry } from '@/components/StudentCardEntry';
 import { TodayAssistantDisclosure, type TodayAssistantHandle } from '@/components/TodayCampusEntry';
 import { AccountIdentity } from '@/components/AccountIdentity';
 import { AccountWorkspaces } from '@/components/AccountWorkspaces';
 import type { IdentityPart, TeachingIdentity } from '@/lib/accountIdentity';
-import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { HomeCourse } from '@/lib/homeOverview';
-import { ACCOUNT_TERMS, TEACHING_ROLE_LABEL, schoolWorkLinks } from '@campus/shared/src/accountWork';
+import {
+  ACCOUNT_TERMS,
+  TEACHING_ROLE_LABEL,
+  schoolWorkLinks,
+} from '@campus/shared/src/accountWork';
 import { StudentTodayPage } from '@/components/today/StudentToday';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
 import type { TodayWorkItem } from '@/components/today/todayTimeline';
-import { formatUpdatedAt } from '@campus/shared/src/pickNextAction';
 import { todayTodosFromHomeTasks } from '@/lib/todayScreen';
 import { useTodaySnapshot } from '@/lib/useTodaySnapshot';
-import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import styles from './home.module.css';
 
 const teachingRoles = ['owner', 'instructor', 'moderator', 'owner-teacher', 'co-teacher'];
@@ -68,7 +67,6 @@ export default function HomePage() {
     refreshSession,
     logoutSession,
   } = session;
-  const tronClassConnectEnabled = useTronClassConnectEnabled();
 
   const assistantIdentity = JSON.stringify([owner, blocked]);
   const [assistantBoundary, setAssistantBoundary] = useState({
@@ -156,21 +154,6 @@ export default function HomePage() {
     />
   );
 
-  const agent = platformSession ? (
-    <TodayAgent
-      key={JSON.stringify(['agent', owner, assistantCampusId, blocked])}
-      compact
-      context={platformSession.context}
-      accountId={platformSession.accountId}
-      tasks={rows.nuni?.data?.tasks ?? []}
-      now={now}
-      loading={!rows.nuni || rows.nuni.loading}
-      error={rows.nuni?.error ?? undefined}
-      partialError={rows.nuni?.data?.tasksError || undefined}
-      onRetry={() => retrySource('nuni')}
-    />
-  ) : null;
-
   const teachingIdentity: IdentityPart<TeachingIdentity[]> =
     teaching.length || (!busy && !failed)
       ? {
@@ -178,12 +161,11 @@ export default function HomePage() {
           items: teaching.map((course) => ({
             id: course.id,
             name: course.name,
-            role:
-              TEACHING_ROLE_LABEL[
-                course.role === 'co-teacher' || course.role === 'moderator'
-                  ? course.role
-                  : 'owner-teacher'
-              ],
+            role: TEACHING_ROLE_LABEL[
+              course.role === 'co-teacher' || course.role === 'moderator'
+                ? course.role
+                : 'owner-teacher'
+            ],
             href: teachingCourseHref(course),
           })),
         }
@@ -264,7 +246,6 @@ export default function HomePage() {
         <StudentTodayPage
           platformSession={platformSession ?? undefined}
           assistant={assistant}
-          agent={agent}
           workspaces={workspaces}
           schoolCoursework={
             platformSession && schoolCourseworkCampusId ? (
@@ -289,80 +270,41 @@ export default function HomePage() {
         />
       )}
       {blocked && assistant}
-      {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled ? (
-        <p className={styles.todayNotice}>
-          <Link className="btn" href="/tronclass">
-            連接 TronClass
-          </Link>
-        </p>
-      ) : !sessionLoading && uid && !platformSession ? (
-        <p className={styles.todayNotice}>
-          E 校園資料擷取暫停。可獨立連接靜宜 TronClass，查看課程、作業、公告與教材。{' '}
-          <Link href="/tronclass">連接 TronClass</Link> ·{' '}
-          <Link href="/classroom">前往 nuni 課程</Link>
-        </p>
-      ) : null}
-      {data?.recentFeedback?.length ? (
-        <section className={styles.todayFeedback} aria-labelledby="feedback-title">
-          <h2 id="feedback-title">最近公布的成績與回饋</h2>
-          <ul>
-            {data.recentFeedback.map((item) => (
-              <li key={item.href}>
-                <Link href={item.href} transitionTypes={['nav-forward']}>
-                  <span>
-                    {item.courseName} · {item.title}
-                  </span>
-                  {item.score !== null ? <span>成績：{item.score}</span> : null}
-                  {item.feedback ? <span>老師評語：{item.feedback}</span> : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
       {signedIn ? (
-        <div className={styles.personalTools}>
-          <StudentCardEntry />
-        </div>
-      ) : null}
-      {signedIn ? (
-        // One quiet row for every source: when data was updated, what is still
-        // reading, and a retry beside any source that failed.
-        <div className={styles.sourceStatuses} role="group" aria-label="課程來源狀態">
+        // One stable slot: a refresh is announced, and only a failure is shown.
+        <div className={styles.sourceSlot}>
           {refreshing ? (
-            <p className={styles.sourceUpdated} role="status">
+            <p className={styles.srOnly} role="status">
               正在更新課程待辦…
             </p>
-          ) : updatedAt ? (
-            <p className={styles.sourceUpdated}>{formatUpdatedAt(updatedAt)}</p>
           ) : null}
-          {sources.map((source) => {
-            const row = rows[source];
-            const label = source === 'nuni' ? 'nuni 課程' : '校園課程';
-            return (
-              <section
-                key={source}
-                className={styles.sourceStatus}
-                aria-label={source === 'nuni' ? 'nuni 課程讀取狀態' : '校園課程讀取狀態'}
-                aria-busy={row?.loading ?? true}
-              >
-                <div aria-live="polite">
-                  {!row || row.loading ? (
-                    <p className={refreshing ? styles.loadedStatus : undefined}>{label}讀取中…</p>
-                  ) : row.error ? (
-                    <>
-                      <p>{row.error}</p>
-                      <button type="button" onClick={() => retrySource(source)}>
+          {sources.some((source) => rows[source]?.error) ? (
+            // Only a failure is shown; a successful read adds no standing status line.
+            <section className={styles.sourceAlert} aria-labelledby="source-alert-title">
+              <h2 id="source-alert-title">暫時讀不到課程資料</h2>
+              <div className={styles.sourceAlertActions}>
+                {sources.map((source) => {
+                  const row = rows[source];
+                  if (!row?.error) return null;
+                  return (
+                    <span key={source} className={styles.sourceAlertItem}>
+                      <button
+                        type="button"
+                        className={styles.sourceRetry}
+                        onClick={() => retrySource(source)}
+                        aria-describedby={`source-error-${source}`}
+                      >
                         重試{source === 'nuni' ? ' nuni ' : '校園'}課程
                       </button>
-                    </>
-                  ) : (
-                    <p className={styles.loadedStatus}>{label}已更新。</p>
-                  )}
-                </div>
-              </section>
-            );
-          })}
+                      <span id={`source-error-${source}`} className={styles.srOnly}>
+                        {row.error}
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
         </div>
       ) : null}
     </AppFrame>

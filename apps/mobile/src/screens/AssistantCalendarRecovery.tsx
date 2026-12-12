@@ -61,9 +61,6 @@ export function AssistantCalendarRecovery({
         </>
       ) : (
         <>
-          <Text style={{ color: aiTokens.textSecondary, lineHeight: 23 }}>
-            這些是先前已確認的操作。每筆都沿用原本的行程紀錄重新核對，結果顯示在下方。
-          </Text>
           {ordered.slice(0, visible).map((task) => (
             <View
               key={task.proposal.mutationId}

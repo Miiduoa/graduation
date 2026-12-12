@@ -4,21 +4,36 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AIDetailHeader, aiTokens } from '../ui/aiFirst';
+import { Ionicons } from '@expo/vector-icons';
+import { useAppTopBarPresent } from '../components/AppTopBar';
+import { aiTokens } from '../ui/aiFirst';
 import { useHaptics } from '../ui/haptics';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { ActionButton, PageTitle } from '../ui/kit';
+import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
 
 export type AssistantPanel = 'chat' | 'tools';
 
 type Props = {
+  /** In-content page title (Figma M15: 「問 nuni」). The shared AppTopBar sits above it. */
   title: string;
-  subtitle: string;
+  /** @deprecated No longer shown: the page has no subtitle line (AGENTS.md). */
+  subtitle?: string;
+  /**
+   * Draws an in-content back control. Defaults to whether the shared AppTopBar is
+   * absent (pre-auth 課表助理, the global overlay); signed-in stacks show 返回 in the top bar.
+   */
+  showBack?: boolean;
+  /**
+   * Where the 「工具與設定」 control sits: a 44px icon beside the title ('title'), or
+   * nowhere because the screen renders its own entry row ('none').
+   */
+  toolsEntry?: 'title' | 'none';
   panel: AssistantPanel;
   /** Returns false when the screen refuses the change (for example while a plan is saving). */
   onSelect: (panel: AssistantPanel) => boolean | void;
@@ -37,7 +52,7 @@ type Props = {
 
 export function AssistantConversationLayout({
   title,
-  subtitle,
+  subtitle: _subtitle,
   panel,
   onSelect,
   locked,
@@ -45,13 +60,23 @@ export function AssistantConversationLayout({
   chatScroll,
   onChatScrollPosition,
   tools,
-  toolsLabel = '校園工具',
+  toolsLabel = '助理工具',
   composer,
+  showBack,
+  toolsEntry = 'title',
   floating,
   children,
 }: Props) {
+  useThemeVersion();
+  const topBarPresent = useAppTopBarPresent();
+  const backVisible = showBack ?? !topBarPresent;
   const insets = useSafeAreaInsets();
   const haptics = useHaptics();
+  const openPanel = (id: AssistantPanel) => {
+    Keyboard.dismiss();
+    // The haptic marks a change the screen accepted, never a refused tap.
+    if (panel !== id && onSelect(id) !== false) haptics.selection();
+  };
   const tabHeight = useContext(BottomTabBarHeightContext);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   useEffect(() => {
@@ -72,57 +97,17 @@ export function AssistantConversationLayout({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={{ flex: 1, backgroundColor: aiTokens.bg }}
     >
-      <AIDetailHeader title={title} subtitle={subtitle} onBack={onBack} />
-      {tools ? (
-        <View
-          accessibilityRole="tablist"
-          style={{
-            flexDirection: 'row',
-            paddingHorizontal: 16,
-            gap: 24,
-            backgroundColor: aiTokens.bg,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderColor: aiTokens.border,
-          }}
-        >
-          {(['chat', 'tools'] as const).map((id) => {
-            const selected = panel === id;
-            return (
-              <ActionPressable
-                key={id}
-                accessibilityRole="tab"
-                aria-selected={selected}
-                accessibilityState={{ selected, disabled: locked }}
-                disabled={locked}
-                // Tabs do not scale.
-                pressScale={1}
-                onPress={() => {
-                  Keyboard.dismiss();
-                  // The haptic marks a change the screen accepted, never a refused tap.
-                  if (onSelect(id) !== false && !selected) haptics.selection();
-                }}
-                style={({ pressed }) => ({
-                  minHeight: 44,
-                  minWidth: 64,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderBottomWidth: 2,
-                  borderColor: selected ? aiTokens.text : 'transparent',
-                  opacity: pressed && !selected ? 0.6 : 1,
-                })}
-              >
-                <Text
-                  style={{
-                    color: selected ? aiTokens.text : aiTokens.textSecondary,
-                    fontSize: 15,
-                    fontWeight: selected ? '700' : '500',
-                  }}
-                >
-                  {id === 'chat' ? '對話' : toolsLabel}
-                </Text>
-              </ActionPressable>
-            );
-          })}
+      {backVisible ? (
+        <View style={{ paddingTop: insets.top, paddingHorizontal: 12, backgroundColor: aiTokens.bg }}>
+          <ActionPressable
+            accessibilityRole="button"
+            accessibilityLabel="返回"
+            onPress={onBack}
+            pressScale={1}
+            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Ionicons name="chevron-back" size={24} color={theme.colors.text} />
+          </ActionPressable>
         </View>
       ) : null}
       {/* Keep action confirmations and the reading position alive when visiting tools. */}
@@ -146,6 +131,35 @@ export function AssistantConversationLayout({
             style={{ flex: 1 }}
             contentContainerStyle={{ paddingTop: 8, paddingBottom: 24, gap: 4 }}
           >
+            <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+              <PageTitle
+                title={title}
+                trailing={
+                  tools && toolsEntry === 'title' ? (
+                    <ActionPressable
+                      testID="assistant-tools-entry"
+                      accessibilityRole="button"
+                      accessibilityLabel="工具與設定"
+                      accessibilityState={{ disabled: locked }}
+                      disabled={locked}
+                      pressScale={1}
+                      onPress={() => openPanel('tools')}
+                      style={({ pressed }) => ({
+                        width: 44,
+                        height: 44,
+                        borderRadius: 22,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: pressed ? theme.colors.surface2 : 'transparent',
+                        opacity: locked ? 0.5 : 1,
+                      })}
+                    >
+                      <Ionicons name="options-outline" size={24} color={theme.colors.text} />
+                    </ActionPressable>
+                  ) : undefined
+                }
+              />
+            </View>
             {children}
           </ScrollView>
           {floating ? (
@@ -167,7 +181,18 @@ export function AssistantConversationLayout({
           style={{ flex: 1, display: panel === 'tools' ? 'flex' : 'none' }}
           contentContainerStyle={{ paddingTop: 8, paddingBottom: bottomSpace + 12, gap: 4 }}
         >
+          <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+            <PageTitle title={toolsLabel} />
+          </View>
           {tools}
+          <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+            <ActionButton
+              label="返回對話"
+              variant="ghost"
+              disabled={locked}
+              onPress={() => openPanel('chat')}
+            />
+          </View>
         </ScrollView>
       ) : null}
     </KeyboardAvoidingView>

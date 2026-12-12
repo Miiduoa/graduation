@@ -303,7 +303,7 @@ export function TronClassAssignmentPanel({
       return;
     }
     lock.current = true;
-    setWorking('正在準備預覽並重新核對作業…');
+    setWorking('正在準備預覽作業…');
     setError('');
     setNotice('');
     setConfirmed(false);
@@ -640,14 +640,20 @@ export function TronClassAssignmentPanel({
         </AICard>
       ) : null}
       {phase === 'unknown' ? (
-        <AICard title="前次送出結果待確認">
-          <Text style={body}>已保留原操作編號。再次查詢只會核對原紀錄，不會重送作業。</Text>
+        <AICard title="核對繳交結果">
+          <Text accessibilityRole="header" style={{ ...body, fontWeight: '700' }}>已送出，正在確認收件</Text>
+          <Text style={body}>目前還沒取得課程的收件紀錄。</Text>
           <Text selectable style={body}>
             操作編號：{operation.current}
           </Text>
-          <AIButton label="查詢原送出結果" disabled={!!busy} onPress={() => void check()} />
-          <Text style={body}>只有尚未正式送出的準備可以停止；已進入送出的操作仍會保留查證。</Text>
+          <AIButton
+            label="核對結果"
+            accessibilityLabel="核對結果，只核對原紀錄，不會重送作業"
+            disabled={!!busy}
+            onPress={() => void check()}
+          />
           <AIButton label="停止準備並返回編輯" variant="ghost" disabled={!!busy}
+            accessibilityLabel="停止準備並返回編輯，已進入送出的操作仍會保留查證"
             onPress={() => void cancelPreparation()} />
         </AICard>
       ) : null}
@@ -677,23 +683,11 @@ export function TronClassAssignmentPanel({
         </AICard>
       ) : null}
       {phase === 'editing' || phase === 'preview' ? (
-        <AICard title={phase === 'preview' ? '確認這次作業內容' : '整理作業'}>
+        <AICard title={phase === 'preview' ? '確認繳交' : '整理作業'}>
           {!canSubmit ? (
             <Text style={body}>
-              {preparation?.blockedReason || '目前可在 App 整理與預覽，這份作業尚未開放從 nuni 送出。'}
+              {preparation?.blockedReason || (limits.confirmed ? '這份作業需到校方完成' : '無法確認作業設定')}
             </Text>
-          ) : null}
-          <Text style={body}>
-            {limits.confirmed && !canSubmit ? '目前可在本頁整理與預覽；正式繳交請使用 TronClass 原頁。' : limits.confirmed
-              ? `目前 nuni 支援：${limits.allowsText ? '文字繳交' : '尚未開放文字繳交'}，${limits.allowsAttachments ? '附件繳交' : '尚未開放附件繳交'}。`
-              : '尚未確認站內繳交方式；以下僅是本機草稿。'}
-          </Text>
-          <Text style={body}>
-            附件最多 {limits.maxFiles} 個、每個 {nativeTronClassSize(limits.maxFileBytes)}、合計{' '}
-            {nativeTronClassSize(limits.maxTotalBytes)}。
-          </Text>
-          {limits.contentTypes.length ? (
-            <Text style={body}>接受格式：{limits.contentTypes.join('、')}</Text>
           ) : null}
           {phase === 'editing' ? (
             <>
@@ -723,6 +717,7 @@ export function TronClassAssignmentPanel({
               />
               <AIButton
                 label="選擇作業附件"
+                accessibilityLabel={`選擇作業附件，最多 ${limits.maxFiles} 個、每個 ${nativeTronClassSize(limits.maxFileBytes)}、合計 ${nativeTronClassSize(limits.maxTotalBytes)}${limits.contentTypes.length ? `，接受 ${limits.contentTypes.join('、')}` : ''}`}
                 variant="ghost"
                 disabled={
                   !!busy ||
@@ -762,7 +757,7 @@ export function TronClassAssignmentPanel({
           {phase === 'editing' ? (
             <>
               <AIButton
-                label="預覽並重新核對"
+                label="預覽並送出"
                 disabled={!!busy || !journalReady || !!draftToRestore.current}
                 onPress={() => void preview()}
               />
@@ -790,11 +785,12 @@ export function TronClassAssignmentPanel({
             </>
           ) : (
             <>
+              <Text style={body}>將送至此課程的 TronClass 作業。</Text>
               <View
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 12 }}
               >
                 <Switch
-                  accessibilityLabel="我已確認要把這份作業送至校方"
+                  accessibilityLabel="我已確認課程、作業內容與附件正確"
                   value={confirmed}
                   disabled={!!busy || !canSubmit}
                   onValueChange={(value) => {
@@ -802,11 +798,11 @@ export function TronClassAssignmentPanel({
                   }}
                 />
                 <Text style={{ ...body, flex: 1 }}>
-                  我已確認課程、作業、內容與附件，要送至校方。
+                  我已確認課程、作業內容與附件正確
                 </Text>
               </View>
               <AIButton
-                label="確認並繳交至 TronClass"
+                label="確認繳交"
                 disabled={!!busy || !canSubmit || !confirmed}
                 onPress={() => void submit()}
               />
@@ -822,9 +818,6 @@ export function TronClassAssignmentPanel({
               />
             </>
           )}
-          <Text style={{ ...body, marginTop: 12 }}>
-            返回作業清單會保留文字與附件。附件使用 App 暫存副本；移除、丟棄、完成繳交或離開此工作區時會清除。關閉 App 後草稿不會恢復。
-          </Text>
           {content ? (
             <AIButton
               label="複製作業文字"
@@ -855,7 +848,7 @@ export function TronClassAssignmentPanel({
         <AICard title="校方歷次作業紀錄">
           <Text style={body}>
             {preparation.history.state === 'available'
-              ? '歷次紀錄僅供參考，不代表這次草稿已送出。'
+              ? null
               : preparation.history.state === 'group-unsupported'
                 ? '小組作業的個人歷次紀錄目前無法確認。'
                 : '目前無法讀取歷次紀錄。'}

@@ -68,6 +68,11 @@
   --field-font-size: var(--font-h3-size);
   min-height: 52px;
 }
+.xl {
+  min-height: 56px;
+  padding-inline: 16px;
+  border-radius: 16px;
+}
 .textarea {
   min-height: 120px;
   resize: vertical;

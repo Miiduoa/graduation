@@ -1,0 +1,26 @@
+.column {
+  display: grid;
+  gap: 16px;
+  max-width: 540px;
+}
+
+.heading {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-start;
+}

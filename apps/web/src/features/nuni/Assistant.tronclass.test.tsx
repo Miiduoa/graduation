@@ -431,8 +431,8 @@ it('opens the existing preview for Agent preparation without resuming or executi
   fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
   fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
   await screen.findByText('目前僅開放作業準備。');
-  expect((screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.queryByText('繳交結果待確認')).toBeNull();
+  expect((screen.getByRole('button', { name: '確認繳交' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByText('核對繳交結果')).toBeNull();
   expect(fetch.mock.calls.every(([, init]) => ['ask', 'prepare'].includes(String(body(init).action)))).toBe(true);
   expect(fetch.mock.calls.map(([, init]) => body(init))).toContainEqual({ action: 'prepare', courseId: 12, homeworkId: 51, revision });
   expect(sessionStorage.getItem('nuni.tronclass.pending:platform:alice:12:51')).toBe('manual-operation-123456');

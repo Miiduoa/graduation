@@ -1096,7 +1096,7 @@ test.each(['assignment', 'quiz'] as const)(
     await waitFor(() => expect(screen.getByRole('button', { name: '儲存這份計畫' })).toBeEnabled());
     await fireEventAsync.press(screen.getByRole('button', { name: '儲存這份計畫' }));
     await screen.findByText('計畫已儲存');
-    await fireEventAsync.press(screen.getByRole('tab', { name: '已儲存計畫' }));
+    await fireEventAsync.press(screen.getByRole('button', { name: '工具與設定' }));
     await fireEventAsync.press(
       await screen.findByRole('button', { name: /^查看接下來七天的學習行動/ }),
     );
@@ -1136,7 +1136,7 @@ test.each(['assignment', 'quiz'] as const)(
     expect(screen.queryByRole('button', { name: '查看這份測驗' })).toBeNull();
     expect(writes()).toEqual([]);
 
-    await fireEventAsync.press(screen.getByRole('tab', { name: '對話' }));
+    await fireEventAsync.press(screen.getByRole('button', { name: '返回對話' }));
     await fireEventAsync.press(screen.getAllByRole('button', { name: `查看這份${label}` })[0]);
     await screen.findByLabelText(
       `${kind === 'quiz' ? '測驗作答區' : '作業繳交區'}：${target.title}`,
@@ -1161,11 +1161,11 @@ test.each(['assignment', 'quiz'] as const)(
     expect(writes()).toHaveLength(1);
     expect(writes()[0][0]).toBe(submitPath);
     await act(async () => navigation.goBack());
-    await screen.findByRole('tab', { name: '已儲存計畫' });
+    await screen.findByRole('button', { name: '工具與設定' });
     expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
     expect(screen.queryByText(privateContent)).toBeNull();
 
-    await fireEventAsync.press(screen.getByRole('tab', { name: '已儲存計畫' }));
+    await fireEventAsync.press(screen.getByRole('button', { name: '工具與設定' }));
     expect(await AsyncStorage.getItem(storageKey)).toBe(storedBefore);
     const beforeAssignmentReads = mockAssignmentBff.mock.calls.filter(
       ([path]) => path === assignmentPath,
@@ -2014,14 +2014,14 @@ test('the signed-in landing surfaces tomorrow’s conflict after the student res
   );
   await screen.findByText('09:40–10:00，你的「專題討論」和「資料庫管理」上課時間重疊。');
   await fireEventAsync.press(screen.getByRole('button', { name: '查看個人行程「專題討論」' }));
-  await screen.findByText('編輯 專題討論');
+  await screen.findByDisplayValue('專題討論');
   expect(navigation.getCurrentRoute()).toMatchObject({
     name: 'PersonalCalendar',
     params: { eventId: 'overlap-meeting', eventScope: JSON.stringify(scope) },
   });
   expect((await loadPersonalImports(scope)).records).toEqual(records);
-  await fireEventAsync.changeText(screen.getByLabelText('開始時間（HH:MM）'), '10:00');
-  await fireEventAsync.press(screen.getByText('儲存修改'));
+  await fireEventAsync.changeText(screen.getByLabelText('開始'), '10:00');
+  await fireEventAsync.press(screen.getByText('儲存行程'));
   await screen.findByText('個人行程已更新。');
   act(() => navigation.goBack());
   await screen.findByText('資料庫管理');
@@ -2032,7 +2032,7 @@ test('the signed-in landing surfaces tomorrow’s conflict after the student res
   await screen.findByRole('header', { name: 'nuni 發現 2026-11-06 有行程重疊' });
   expect(screen.getByText('11:30–12:00，你的「模擬面試」和「資料分析」上課時間重疊。')).toBeTruthy();
   await fireEventAsync.press(screen.getByRole('button', { name: '查看個人行程「模擬面試」' }));
-  await screen.findByText('編輯 模擬面試');
+  await screen.findByDisplayValue('模擬面試');
   expect(navigation.getCurrentRoute()).toMatchObject({
     name: 'PersonalCalendar', params: { eventId: 'future-meeting', eventScope: JSON.stringify(scope) },
   });
@@ -2086,7 +2086,7 @@ test('asking about class and calendar overlap opens only the matching personal e
   expect(screen.getByText(/09:30.*10:00/)).toBeTruthy();
   expect(screen.queryByText(/別校日程|別人日程/)).toBeNull();
   await fireEventAsync.press(open);
-  await screen.findByText('編輯 讀書會');
+  await screen.findByDisplayValue('讀書會');
   expect(screen.getByDisplayValue('09:30')).toBeTruthy();
   expect(navigation.getCurrentRoute()).toMatchObject({
     name: 'PersonalCalendar',

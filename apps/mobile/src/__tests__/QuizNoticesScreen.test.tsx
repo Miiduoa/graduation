@@ -43,7 +43,7 @@ test('shows only verified announcements and makes the response boundary clear', 
   const view = render(<QuizCenterAiFirstScreen route={route} />);
   await waitFor(() => expect(view.getByText('教師發布的測驗')).toBeTruthy());
   expect(load).toHaveBeenCalledWith('alice', 'pu', 'course');
-  expect(view.getByText(/有題目的評量可在 App 內作答/)).toBeTruthy();
+  expect(view.queryByText(/有題目的評量可在 App 內作答/)).toBeNull();
   expect(view.getByText('前往作答')).toBeTruthy();
   expect(view.queryByText(/開始模擬考|本學期錯題|72%|85|92/)).toBeNull();
 });

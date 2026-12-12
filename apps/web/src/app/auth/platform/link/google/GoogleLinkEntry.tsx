@@ -16,14 +16,15 @@ const methodNames: Record<AccountLoginMethods['currentMethod'], string> = {
   google: 'Google',
   apple: 'Apple',
 };
+// One status line per returned result (LA020–LA025); no disclaimers.
 const notices: Record<string, string> = {
-  acknowledged: '已從 Google 返回，請查看下方核對後的登入方式。',
-  cancelled: '已返回帳號設定。取消授權不會解除先前已連結的登入方式。',
-  unknown: '上次操作的回應尚未確認。請先核對目前狀態，再決定是否重新開始。',
-  reauth: '請先核對目前帳號；需要重新驗證時，請使用原本的登入方式。',
-  conflict: '請先核對目前帳號；另一個 nuni 帳號不會在此自動合併。',
-  unavailable: '請先核對目前登入方式，再確認是否可以繼續綁定。',
-  invalid: '請先核對目前登入方式。過期的授權流程需要重新開始。',
+  acknowledged: '已從 Google 返回',
+  cancelled: '已取消 Google 授權',
+  unknown: 'Google 連結尚未確認',
+  reauth: '需要重新驗證帳號',
+  conflict: '此 Google 登入方式屬於另一個 nuni 帳號',
+  unavailable: '此帳號目前不能新增登入方式',
+  invalid: '這次授權流程已過期',
 };
 function readInventory(raw: unknown, platformAccountId: string, context: string): LoginMethods {
   const value = parseAccountLoginMethods(raw);
@@ -144,7 +145,7 @@ function VerifiedGoogleLinkEntry({
 
   return (
     <>
-      {notice && <p>{notice}</p>}
+      {notice && <p role="status">{notice}</p>}
       {checking ? (
         <p role="status">正在核對登入方式…</p>
       ) : currentInventory?.status === 'error' ? (
@@ -180,11 +181,10 @@ function VerifiedGoogleLinkEntry({
               aria-busy={busy}
             >
               <h2>連結 Google 帳號</h2>
-              <p>目前尚未連結 Google。開始新流程會取代此帳號尚未完成的 Google 綁定。</p>
-              <p>
-                請在 Google 選擇要用來登入此 nuni 帳號的身分。這不會授予學校資格，也不會合併另一個
-                nuni 帳號。
-              </p>
+              <dl className={linkStyles.statusRow}>
+                <dt>狀態</dt>
+                <dd>尚未連結</dd>
+              </dl>
               <input type="hidden" name="context" value={context} />
               <input type="hidden" name="confirm" value="link-google" />
               <label className={linkStyles.consent}>

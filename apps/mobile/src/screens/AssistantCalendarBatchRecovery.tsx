@@ -49,9 +49,6 @@ export function AssistantCalendarBatchRecovery({
         </>
       ) : (
         <>
-          <Text style={{ color: aiTokens.textSecondary, lineHeight: 23 }}>
-            已找回完整安排與各筆操作結果。核對下方進度後，可以確認接續尚未開始的行程。
-          </Text>
           {ordered.slice(0, visible).map((batch) => (
             <View
               key={batch.plan.id}

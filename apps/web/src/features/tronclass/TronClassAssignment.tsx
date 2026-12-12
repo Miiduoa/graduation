@@ -21,6 +21,7 @@ import { TronClassAssignmentDetails } from './TronClassAssignmentDetails';
 import { TronClassSubmissionAvailability } from './TronClassSubmissionAvailability';
 import { sameTronClassDraftScope, type TronClassLocalDraft } from './tronClassLocalDraft';
 import styles from './tronclass.module.css';
+import kit from '@/components/ui/Kit.module.css';
 
 type Attachment = { id: string; file: File; status: 'ready' | 'uploading' | 'uploaded' | 'failed' };
 type Phase = 'editing' | 'preview' | 'uploading' | 'submitting' | 'unknown' | 'submitted' | 'confirmed';
@@ -738,9 +739,8 @@ export function TronClassAssignment({
       {blocked && phase !== 'unknown' && !completed && (
         <div className={styles.notice}>
           <p>{preparation?.blockedReason || (limits.confirmed
-            ? '目前無法確認這份作業是否接受直接繳交。'
-            : '尚未確認這份作業的繳交規則。')}</p>
-          <p>可以先整理內容與附件，再開啟原作業完成繳交。</p>
+            ? '這份作業需到校方完成'
+            : '無法確認作業設定')}</p>
         </div>
       )}
       {previous && !completed && (
@@ -762,7 +762,6 @@ export function TronClassAssignment({
           <p className={styles.muted}>來源紀錄時間：{readbackConfirmation.sourceRecordedAt
             ? tronClassTime(readbackConfirmation.sourceRecordedAt) : '尚無可確認的時間'}</p>
           <p className={styles.muted}>校方版本：{readbackConfirmation.submissionId}</p>
-          <p className={styles.muted}>確認時間是 nuni 完成核對的時間，來源紀錄時間由 TronClass 提供。</p>
         </div>
       ) : phase === 'submitted' && receipt ? (
         <div className={styles.receipt} role="status">
@@ -771,8 +770,9 @@ export function TronClassAssignment({
         </div>
       ) : phase === 'unknown' ? (
         <div className={styles.notice}>
-          <h3>繳交結果待確認</h3>
-          <p>正在保留這次送出紀錄。先查證 TronClass 是否收到，再決定後續處理。</p>
+          <h3>核對繳交結果</h3>
+          <p><strong>已送出，正在確認收件</strong></p>
+          <p>目前還沒取得課程的收件紀錄。</p>
           {content && (
             <details>
               <summary>查看這次準備的文字</summary>
@@ -780,9 +780,15 @@ export function TronClassAssignment({
             </details>
           )}
           <div className={styles.actions}>
-            <button className="btn primary" disabled={checking || cancelling} onClick={() => void reconcile()}>
-              {checking ? '正在查證…' : '查證繳交結果'}
+            <button
+              className="btn primary"
+              disabled={checking || cancelling}
+              aria-describedby={`${fieldId}-reconcile-hint`}
+              onClick={() => void reconcile()}
+            >
+              {checking ? '正在查證…' : '核對結果'}
             </button>
+            <span id={`${fieldId}-reconcile-hint`} className={kit.srOnly}>只核對原紀錄，不會重送作業</span>
             {!prepareOnly && client.cancelPreparation && (
               <button className="btn" disabled={checking || cancelling} onClick={() => void cancelPreparation()}>
                 {cancelling ? '正在停止準備…' : '停止準備並返回編輯'}
@@ -796,11 +802,6 @@ export function TronClassAssignment({
         <>
           {phase === 'editing' ? (
             <div className={styles.form}>
-              {limits.confirmed && <p className={styles.muted}>
-                {!submissionAllowed ? '目前可在本頁整理與預覽；正式繳交請使用 TronClass 原頁。' : limits.allowsText
-                  ? canAddAttachments ? '目前可在 nuni 以文字與附件繳交。' : '目前可在 nuni 以文字繳交，附件請至 TronClass 處理。'
-                  : canAddAttachments ? '目前可在 nuni 以附件繳交，請將作業文字整理在附件內。' : 'nuni 目前未開放這份作業的繳交方式。'}
-              </p>}
               <div className={styles.textField}>
                 <label htmlFor={`${fieldId}-answer`}>作業內容</label>
                 <textarea
@@ -824,6 +825,7 @@ export function TronClassAssignment({
                   id={`${fieldId}-attachments`}
                   type="file"
                   multiple
+                  aria-describedby={`${fieldId}-attachment-limits`}
                   disabled={awaitingDraftRecovery || !canAddAttachments}
                   accept={limits.contentTypes.length ? limits.contentTypes.join(',') : undefined}
                   onChange={(event) => {
@@ -832,7 +834,7 @@ export function TronClassAssignment({
                   }}
                 />
               </label>
-              <p className={styles.muted}>
+              <p id={`${fieldId}-attachment-limits`} className={kit.srOnly}>
                 {canAddAttachments
                   ? `${limits.confirmed ? '本次附件上限' : '本頁整理上限'}：最多 ${limits.maxFiles} 個附件，每個 ${sizeLabel(limits.maxFileBytes)}，合計 ${sizeLabel(limits.maxTotalBytes)}。`
                   : 'nuni 目前未開放這份作業的附件繳交。'}
@@ -845,7 +847,7 @@ export function TronClassAssignment({
                   ? phase === 'submitting'
                     ? '正在送出作業'
                     : '正在準備繳交'
-                  : '確認繳交內容'}
+                  : '確認繳交'}
               </h3>
               <p className={styles.muted}>
                 課程：{homework.courseName}
@@ -857,6 +859,7 @@ export function TronClassAssignment({
               ) : (
                 <p className={styles.muted}>本次僅繳交附件。</p>
               )}
+              <p className={styles.muted}>將送至此課程的 TronClass 作業。</p>
             </div>
           )}
           {files.length > 0 && (
@@ -910,9 +913,6 @@ export function TronClassAssignment({
               我已確認課程、作業內容與附件正確
             </label>
           )}
-          {!prepareOnly && <p className={styles.muted}>
-            返回作業清單會保留本頁的文字與附件。離開或重新整理本頁會清除草稿。
-          </p>}
           <div className={styles.actions}>
             {phase === 'editing' && !prepareOnly && <button className="btn"
               disabled={working || awaitingDraftRecovery || (!content && !files.length)}
@@ -940,7 +940,7 @@ export function TronClassAssignment({
                     ? '準備附件中…'
                     : phase === 'submitting'
                       ? '正在繳交…'
-                      : '確認送出到 TronClass'}
+                      : '確認繳交'}
                 </button>
                 <button className="btn" disabled={working} onClick={() => setPhase('editing')}>
                   返回編輯
