@@ -203,7 +203,7 @@ it('keeps unknown official graduation credits separate from the derived passed-c
   const result = within(await screen.findByRole('region', { name: '學分讀取結果' }));
   expect(result.getByText('0')).toBeTruthy();
   expect(result.getByText('尚未取得')).toBeTruthy();
-  expect(result.getByText(/以 60 分或通過判斷/)).toBeTruthy();
+  expect(result.queryByText(/以 60 分或通過判斷/)).toBeNull();
   expect((screen.getByLabelText('已確認可採計學分（自行填寫）') as HTMLInputElement).value).toBe(
     '',
   );
@@ -330,7 +330,7 @@ it('loads semester scores, school averages and rankings and filters semesters', 
   fireEvent.change(screen.getByLabelText('學期'), { target: { value: '1151' } });
   expect(screen.queryByText('前期科目')).toBeNull();
   expect(screen.queryByText('20/100')).toBeNull();
-  const feedback = new URL(screen.getByRole('link', { name: '課程成績' }).getAttribute('href')!, 'https://test.local');
+  const feedback = new URL(screen.getAllByRole('link', { name: '作業評分與回饋' })[0].getAttribute('href')!, 'https://test.local');
   expect(feedback.searchParams.get('tab')).toBe('feedback');
   expect(feedback.searchParams.get('campus')).toBe('pu');
   expect(feedback.searchParams.get('from')).toBe('profile');
@@ -364,7 +364,8 @@ it('clears private records synchronously when signing out', async () => {
   view.rerender(<GradesPage />);
   expect(screen.queryByText('真實來源科目')).toBeNull();
   expect(screen.getByRole('heading', { name: '這個功能還沒接通' })).toBeTruthy();
-  expect(screen.getByText('成績請先到學校的 e 校園查看。')).toBeTruthy();
+  expect(screen.getByText('成績尚未開通')).toBeTruthy();
+  expect(screen.queryByText('成績請先到學校的 e 校園查看。')).toBeNull();
   expect(screen.queryByRole('link', { name: /學校帳號/ })).toBeNull();
 });
 

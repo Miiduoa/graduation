@@ -947,7 +947,7 @@ it('retains the requested classroom in loading, failure and empty-school states'
   expect(screen.getByText('待確認的教室：教學101')).toBeTruthy();
   await act(async () => source.resolve([]));
   expect(screen.getByText('待確認的教室：教學101')).toBeTruthy();
-  expect(screen.getByText('目前沒有可顯示的校園地點')).toBeTruthy();
+  expect(screen.getByText('尚無這所學校的地點資料')).toBeTruthy();
   vi.mocked(loadMapLocations).mockRejectedValueOnce(new Error('offline'));
   view.rerender(<MapClient school="offline-school" query="新樓202" />);
   expect(await screen.findByText('暫時無法取得校園地點')).toBeTruthy();
@@ -979,7 +979,7 @@ it('uses bundled Providence places when the confirmed source is empty', async ()
   expect(await screen.findByRole('button', { name: '查看主顧樓' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '查看靜宜大學（校門）' })).toBeTruthy();
   expect(screen.getByText(/OpenStreetMap 貢獻者資料/)).toBeTruthy();
-  expect(screen.queryByText('目前沒有可顯示的校園地點')).toBeNull();
+  expect(screen.queryByText('尚無這所學校的地點資料')).toBeNull();
 });
 
 it('links a selected Providence bus stop to the live bus page', async () => {
@@ -1042,8 +1042,8 @@ it('does not apply Providence source warnings to an identically named marker in 
 it('never points an empty non-Providence map back to Providence', async () => {
   vi.mocked(loadMapLocations).mockResolvedValue([]);
   render(<MapClient school="remote-university-12" />);
-  expect(await screen.findByText('目前沒有可顯示的校園地點')).toBeTruthy();
-  expect(screen.getByText(/不會改用其他學校的建築或導航位置/)).toBeTruthy();
+  expect(await screen.findByText('尚無這所學校的地點資料')).toBeTruthy();
+  expect(screen.queryByText(/不會改用其他學校的建築或導航位置/)).toBeNull();
   expect(screen.queryByRole('link', { name: '查看校方校區平面圖' })).toBeNull();
   expect(loadMapLocations).toHaveBeenCalledWith('remote-university-12');
 });
@@ -1293,7 +1293,7 @@ it('clears old account favorites synchronously while the next account loads', as
 it('opens an explicitly labeled map search for the selected university when POIs are unavailable', async () => {
   vi.mocked(loadMapLocations).mockResolvedValue([]);
   render(<MapClient school="nthu" schoolName="國立清華大學" />);
-  expect(await screen.findByText('目前沒有可顯示的校園地點')).toBeTruthy();
+  expect(await screen.findByText('尚無這所學校的地點資料')).toBeTruthy();
   const link = screen.getByRole('link', { name: '在 Google 地圖搜尋國立清華大學 ↗' });
   const url = new URL(link.getAttribute('href')!);
   expect(url.hostname).toBe('www.google.com');
@@ -1310,7 +1310,7 @@ it('opens an explicitly labeled map search for the selected university when POIs
 it('does not produce a public map search for an unresolved campus name', async () => {
   vi.mocked(loadMapLocations).mockResolvedValue([]);
   render(<MapClient school="external-school" schoolName="所選校園（external-school）" />);
-  expect(await screen.findByText('目前沒有可顯示的校園地點')).toBeTruthy();
+  expect(await screen.findByText('尚無這所學校的地點資料')).toBeTruthy();
   expect(screen.queryByRole('link', { name: /在 Google 地圖搜尋/ })).toBeNull();
 });
 

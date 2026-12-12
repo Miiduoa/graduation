@@ -593,6 +593,11 @@ export default function LearnAiFirstScreen({
           onPress={() => safeNavigate(navigation, 'Calendar')}
         />
         <EntryRow
+          icon="book-outline"
+          name="讀書計畫"
+          onPress={() => safeNavigate(navigation, 'StudyPlan')}
+        />
+        <EntryRow
           icon="ribbon-outline"
           name="成績與學分"
           accessibilityHint="學期成績、課程回饋與畢業學分"

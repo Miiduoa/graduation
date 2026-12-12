@@ -41,7 +41,7 @@ export function CreditAuditStack() {
       <Stack.Screen
         name="CreditTranscriptReview"
         component={CreditTranscriptReviewScreen}
-        options={{ title: '已修學分核對', headerShown: false }}
+        options={{ title: '學分採計核對', headerShown: false }}
       />
     </Stack.Navigator>
   );

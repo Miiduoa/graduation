@@ -37,7 +37,6 @@ import {
   filterPersonalEvents,
   personalEventDraftIssues,
   personalEventExportNotice,
-  personalEventPersistenceCopy,
   personalEventRowFromDraft,
   personalEventSaveError,
   personalEventSourceLabel,
@@ -1211,23 +1210,11 @@ function PersonalCalendarWorkspace({
             >
               匯出所選月份
             </button>
+            <Link className="btn" href={importHref}>
+              從截圖或檔案匯入
+            </Link>
           </div>
         </div>
-        <details className={`${styles.source} ${workspaceStyles.storage}`}>
-          <summary>儲存與匯入說明</summary>
-          <p className={styles.note}>
-            這裡是 {context.schoolName}{' '}
-            的個人行程，並與手機版一樣顯示已加入課程的作業截止。個人行程不是學校正式紀錄。
-            {ledger.ready &&
-              (ledger.syncEnabled
-                ? personalEventPersistenceCopy(true)
-                : '裝置同步尚未開啟。在此頁新增、編輯或刪除的行程會先保留於這台裝置；先前已存入帳號的資料仍以帳號紀錄為準。')}
-          </p>
-          <p className={styles.note}>
-            從檔案匯入或匯出行事曆檔，只是整理自己的安排，不會完成報名，也不會自動設定系統提醒。{' '}
-            <Link href={importHref}>從截圖或檔案匯入</Link>
-          </p>
-        </details>
         {exportNotice && <p role="status">{exportNotice}</p>}
         {!paused && ledger.ready && requestedEventId && (
           <p role="status">

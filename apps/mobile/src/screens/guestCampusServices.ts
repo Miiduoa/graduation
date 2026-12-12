@@ -25,6 +25,25 @@ export const exploreCampusServices = [
   keywords: string;
 }[];
 
+/**
+ * 校園分頁（Figma M26）的 10 個服務方塊，依序排列。`routes` 依序取第一個已註冊的路由
+ * （學校殼層與訪客殼層的路由名稱不同）；都沒有註冊時隱藏方塊。
+ */
+export const campusHomeServices = [
+  { id: 'map', title: '地圖', icon: 'map-outline', routes: ['MapV2', 'Map'], keywords: '校園地圖 導航 教室 地點 map' },
+  { id: 'bus', title: '公車', icon: 'bus-outline', routes: ['BusSchedule', 'BusV2'], keywords: '校園公車 交通 站牌 到站 校車 bus' },
+  { id: 'food', title: '附近餐廳', icon: 'restaurant-outline', routes: ['餐廳總覽'], keywords: '餐廳 吃 菜單 點餐 餐飲' },
+  { id: 'library', title: '圖書館', icon: 'library-outline', routes: ['Library'], keywords: '借書 館藏 自習 library' },
+  { id: 'dorm', title: '宿舍', icon: 'home-outline', routes: ['Dormitory'], keywords: '宿舍服務 住宿 報修 入住 外宿 洗衣' },
+  { id: 'lost-found', title: '失物招領', icon: 'bag-handle-outline', routes: ['PlatformLostFound', 'LostFound'], keywords: '遺失 遺失物 拾獲 尋物' },
+  { id: 'events', title: '校園活動', icon: 'calendar-outline', routes: ['活動總覽'], keywords: '活動 講座 活動報名 收藏' },
+  { id: 'clubs', title: '社團', icon: 'people-outline', routes: ['Clubs'], keywords: '社團 學會 招新 社課' },
+  { id: 'career', title: '職涯與實習', icon: 'briefcase-outline', routes: ['Career'], keywords: '職涯資訊 工作 就業 實習 工讀' },
+  { id: 'school-info', title: '學校資訊', icon: 'document-text-outline', routes: ['SchoolInfo'], keywords: '聯絡 總機 地址 官網' },
+] as const;
+
+export type CampusHomeService = (typeof campusHomeServices)[number];
+
 const schoolRouteTitles: Partial<Record<keyof PreAuthStackParamList, string>> = {
   ...Object.fromEntries(exploreCampusServices.map((service) => [service.route, service.title])),
   LibraryCatalog: '館藏查詢',

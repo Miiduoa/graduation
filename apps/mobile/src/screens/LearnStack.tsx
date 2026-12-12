@@ -57,6 +57,10 @@ import CourseNotesScreen from './CourseNotesScreen';
 import AttendanceMultiMethodScreen from './AttendanceMultiMethodScreen';
 import MyQuizScoresScreen from './MyQuizScoresScreen';
 import MyAttendanceHistoryScreen from './MyAttendanceHistoryScreen';
+import ClassCheckInScreen from './attendance/ClassCheckInScreen';
+import AttendanceResultScreen from './attendance/AttendanceResultScreen';
+import LeaveRequestScreen from './attendance/LeaveRequestScreen';
+import RequestProgressScreen from './attendance/RequestProgressScreen';
 import CourseScoresScreen from './CourseScoresScreen';
 import PomodoroSessionScreen from './PomodoroSessionScreen';
 // LMS v2 — 新版課程子頁 (取代舊 Course*Screen 系列)
@@ -88,6 +92,7 @@ import { CampusAssistantScreen } from './CampusAssistantScreen';
 import PersonalTimetableScreen from './PersonalTimetableScreen';
 import PersonalImportScreen from './PersonalImportScreen';
 import PersonalCalendarScreen from './PersonalCalendarScreen';
+import StudyPlanScreen from './StudyPlanScreen';
 import CourseAppealsScreen from './CourseAppealsScreen';
 import AssignmentsScreen from './AssignmentsScreen';
 import GradeFeedbackScreen from './GradeFeedbackScreen';
@@ -317,6 +322,8 @@ function guardCourseView(Component: React.ComponentType<any>) {
 // Keep in-progress coursework mounted when the navigator refreshes its theme or profile.
 const GuardedQuizTaking = guardCourseView(QuizTakingScreen);
 const GuardedHomeworkSubmit = guardCourseView(HomeworkSubmitScreen);
+const GuardedClassCheckIn = guardCourseView(ClassCheckInScreen);
+const GuardedAttendanceResult = guardCourseView(AttendanceResultScreen);
 
 function GuardedTeacherGrading(props: any) {
   return (
@@ -542,6 +549,11 @@ export function LearnStack() {
         options={{ title: '行事曆', headerShown: false }}
       />
       <Stack.Screen
+        name="StudyPlan"
+        component={StudyPlanScreen}
+        options={{ title: '讀書計畫', headerShown: false }}
+      />
+      <Stack.Screen
         name="PersonalImport"
         component={PersonalImportScreen}
         options={{ title: '匯入我的資料', headerShown: false }}
@@ -554,7 +566,7 @@ export function LearnStack() {
       <Stack.Screen
         name="CourseAppeals"
         component={CourseAppealsScreen}
-        options={{ title: '課程申訴', headerShown: false }}
+        options={{ title: '課務申訴', headerShown: false }}
       />
       <Stack.Screen
         name="Assignments"
@@ -661,7 +673,27 @@ export function LearnStack() {
       <Stack.Screen
         name="MyAttendanceHistory"
         component={guardCourseView(MyAttendanceHistoryScreen)}
-        options={{ title: '我的點名紀錄' }}
+        options={{ title: '出席紀錄', headerShown: false }}
+      />
+      <Stack.Screen
+        name="ClassCheckIn"
+        component={GuardedClassCheckIn}
+        options={{ title: '課堂點名', headerShown: false }}
+      />
+      <Stack.Screen
+        name="AttendanceResult"
+        component={GuardedAttendanceResult}
+        options={{ title: '點名結果', headerShown: false }}
+      />
+      <Stack.Screen
+        name="LeaveRequest"
+        component={LeaveRequestScreen}
+        options={{ title: '請假', headerShown: false }}
+      />
+      <Stack.Screen
+        name="RequestProgress"
+        component={RequestProgressScreen}
+        options={{ title: '申請進度', headerShown: false }}
       />
       <Stack.Screen
         name="CourseScores"

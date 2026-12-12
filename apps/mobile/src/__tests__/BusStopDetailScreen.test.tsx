@@ -131,7 +131,7 @@ test('distinguishes a failed station read from no mapping and retries through th
   await view.findByText(/無法讀取學校發布的站牌資料/);
   expect(view.queryByText(/本站尚未對應到可查詢的官方站牌/)).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '重新確認站牌' }));
-  await view.findByText('300 去程 · 約 8 分鐘');
+  await view.findByLabelText(/^300 去程，.*，約 8 分鐘$/);
   expect(loadBusArrivals).toHaveBeenCalledWith({
     schoolId: 'pu',
     stopId: 'cs-gate-main',
@@ -149,12 +149,12 @@ test('an arrival failure has a working retry and an unverified response never be
     .mockResolvedValueOnce({ status: 'unavailable', arrivals: [], fetchedAt: null })
     .mockResolvedValueOnce(ready());
   const view = render(<BusStopDetailScreen />);
-  await view.findByText(/無法連線取得到站資訊/);
-  expect(view.queryByText('300 去程 · 約 8 分鐘')).toBeNull();
-  fireEvent.press(view.getByText('更新到站資訊'));
-  await view.findByText(/目前沒有可確認的即時到站資訊/);
-  fireEvent.press(view.getByText('更新到站資訊'));
-  await view.findByText('300 去程 · 約 8 分鐘');
+  await view.findByText('無法讀取到站資訊');
+  expect(view.queryByLabelText(/^300 去程，.*，約 8 分鐘$/)).toBeNull();
+  fireEvent.press(view.getByText('重新讀取'));
+  await view.findByText('目前沒有到站資訊');
+  fireEvent.press(view.getByText('重新整理'));
+  await view.findByLabelText(/^300 去程，.*，約 8 分鐘$/);
   expect(simulateActiveVehicles).not.toHaveBeenCalled();
   expect(scheduleLocalNotification).not.toHaveBeenCalled();
 });
@@ -195,10 +195,10 @@ test('drops old arrival data on a station change and expires the newly fetched e
     }),
   );
   expect(view.queryByText(/舊站牌/)).toBeNull();
-  expect(view.getByText('300 去程 · 約 8 分鐘')).toBeTruthy();
+  expect(view.getByLabelText(/^300 去程，.*，約 8 分鐘$/)).toBeTruthy();
   await act(async () => jest.advanceTimersByTime(90000));
-  expect(view.queryByText('300 去程 · 約 8 分鐘')).toBeNull();
-  expect(view.getByText(/目前沒有可確認的即時到站資訊/)).toBeTruthy();
+  expect(view.queryByLabelText(/^300 去程，.*，約 8 分鐘$/)).toBeNull();
+  expect(view.getByText('目前沒有到站資訊')).toBeTruthy();
   expect(scheduleLocalNotification).not.toHaveBeenCalled();
   view.unmount();
   jest.useRealTimers();

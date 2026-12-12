@@ -33,6 +33,9 @@ import { PlatformLostFoundScreen } from './PlatformLostFoundScreen';
 import { PaymentScreen } from './PaymentScreen';
 import StorefrontScreen from './StorefrontScreen';
 import HonestOrderScreen from './HonestOrderScreen';
+import EventsListAiFirstScreen from './EventsListAiFirstScreen';
+import EventDetailAiFirstScreen from './EventDetailAiFirstScreen';
+import { CampusEventCalendarDraftScreen } from './PersonalCalendarScreen';
 import { useThemeMode } from '../state/theme';
 import { useAppStackChrome } from '../components/AppTopBar';
 
@@ -47,19 +50,19 @@ export function MapStack() {
       <Stack.Screen
         name="Explore"
         component={ExploreScreen}
-        options={{ title: '探索', headerShown: false }}
+        options={{ title: '校園', headerShown: false }}
       />
       <Stack.Screen
         name="CampusHome"
         component={CampusHubScreen}
-        options={{ title: '全部校園服務', headerShown: false }}
+        options={{ title: '搜尋校園服務', headerShown: false }}
       />
       {/* Map 舊路由與 ARNavigation 已於 2026-12 第二階段下導覽，程式碼保留一個版本後再刪；
           唯一保留的地圖是 MapV2（GoogleMapsLikeScreen）。 */}
       <Stack.Screen
         name="MapV2"
         component={GoogleMapsLikeScreen}
-        options={{ title: '校園地圖', headerShown: false }}
+        options={{ title: '地圖', headerShown: false }}
       />
       <Stack.Screen
         name="PoiDetail"
@@ -74,12 +77,12 @@ export function MapStack() {
       <Stack.Screen
         name="BusSchedule"
         component={BusAiFirstScreen}
-        options={{ title: '校園公車', headerShown: false }}
+        options={{ title: '公車', headerShown: false }}
       />
       <Stack.Screen
         name="BusV2"
         component={BusAiFirstScreen}
-        options={{ title: '校園公車', headerShown: false }}
+        options={{ title: '公車', headerShown: false }}
       />
       <Stack.Screen
         name="OnBusMode"
@@ -158,7 +161,7 @@ export function MapStack() {
       <Stack.Screen
         name="Career"
         component={CareerScreen}
-        options={{ title: '職涯', headerShown: false }}
+        options={{ title: '職涯與實習', headerShown: false }}
       />
       <Stack.Screen name="Clubs" component={GroupsScreen} options={{ title: '社團' }} />
       <Stack.Screen
@@ -201,6 +204,22 @@ export function MapStack() {
         name="LostFoundPost"
         component={LostFoundPostScreen}
         options={{ title: '發布招領' }}
+      />
+      {/* 校園分頁的「校園活動」方塊留在本分頁內開啟（今天分頁也註冊同一組畫面）。 */}
+      <Stack.Screen
+        name="活動總覽"
+        component={EventsListAiFirstScreen}
+        options={{ title: '活動', headerShown: false }}
+      />
+      <Stack.Screen
+        name="活動詳情"
+        component={EventDetailAiFirstScreen}
+        options={{ title: '活動詳情', headerShown: false }}
+      />
+      <Stack.Screen
+        name="CampusEventCalendarDraft"
+        component={CampusEventCalendarDraftScreen}
+        options={{ title: '新增行程', headerShown: false }}
       />
       <Stack.Screen name="Payment" component={PaymentScreen} options={{ title: '校園支付' }} />
     </Stack.Navigator>

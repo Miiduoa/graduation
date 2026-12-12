@@ -398,3 +398,45 @@
     width: 100%;
   }
 }
+
+.receipt {
+  margin-top: 12px;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.codeHeading {
+  margin: 0 0 8px;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 600;
+  color: var(--text);
+}
+.submit {
+  min-height: 52px;
+}
+.inlineLink {
+  color: var(--brand);
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.inlineLink:hover,
+.inlineLink:focus-visible {
+  text-decoration: underline;
+}
+@media (min-width: 900px) {
+  .submit {
+    justify-self: end;
+    min-width: 180px;
+  }
+}

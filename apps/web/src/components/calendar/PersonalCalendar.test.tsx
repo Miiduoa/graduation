@@ -791,8 +791,9 @@ it('does not describe an acknowledged server event as device-only when device sy
     sync: { enabled: false, base: null, acknowledged: [{ record, revision: 1 }] },
   }));
   render(<PersonalCalendar />);
-  await screen.findByText(/裝置同步尚未開啟/);
-  expect(screen.getByText(/先前已存入帳號的資料仍以帳號紀錄為準/)).toBeTruthy();
+  await screen.findByRole('button', { name: '匯出所選月份' });
+  expect(screen.queryByText(/裝置同步尚未開啟/)).toBeNull();
+  expect(screen.queryByText(/先前已存入帳號的資料仍以帳號紀錄為準/)).toBeNull();
   expect(screen.queryByText(/目前只存在這台裝置，換裝置或清除資料就會不見/)).toBeNull();
 });
 

@@ -1792,7 +1792,7 @@ function ImportWorkspace({
             onClick={() => aiImageInput.current?.click()}
             aria-describedby="import-ai-download-note"
           >
-            <strong>AI 讀取截圖</strong>
+            <strong>辨識截圖</strong>
           </button>
           <button
             type="button"
@@ -2122,7 +2122,6 @@ function ImportWorkspace({
           <div className={styles.aiTools}>
             <div>
               <strong>欄位沒有對上？</strong>
-              <p>可用 AI 分段重新整理目前來源，完成後再核對一次。</p>
             </div>
             <div className={styles.actions}>
               {sourceImage && (
@@ -2140,7 +2139,7 @@ function ImportWorkspace({
                     })
                   }
                 >
-                  AI 重新讀取圖片
+                  重新讀取圖片
                 </button>
               )}
               {text.trim() && (
@@ -2150,7 +2149,7 @@ function ImportWorkspace({
                   disabled={reading || saving || removingAiModel || !aiAvailability.available}
                   onClick={() => requestAi({ input: { text }, source })}
                 >
-                  AI 整理這段文字
+                  整理這段文字
                 </button>
               )}
             </div>
@@ -2237,7 +2236,7 @@ function ImportWorkspace({
                 disabled={reading || saving}
                 onClick={() => void processAi(pendingAi)}
               >
-                確認以 AI 重新整理
+                確認重新整理
               </button>
               <button
                 type="button"
@@ -2808,10 +2807,7 @@ function ImportWorkspace({
             </div>
             {aiNeedsReview && (
               <div className={styles.aiReview}>
-                <strong>AI 整理完成，最後由你核對</strong>
-                <p>
-                  請對照原檔確認課名、日期、星期、節次與成績數字。AI 留白或讀錯的欄位，可直接修改。
-                </p>
+                <strong>逐筆核對</strong>
                 <label className={styles.check}>
                   <input
                     type="checkbox"
@@ -2819,7 +2815,7 @@ function ImportWorkspace({
                     disabled={reading || saving}
                     onChange={(event) => setAiReviewed(event.target.checked)}
                   />
-                  <span>我已對照來源，逐筆核對這次 AI 整理的內容</span>
+                  <span>我已對照來源，逐筆核對這次整理的內容</span>
                 </label>
               </div>
             )}

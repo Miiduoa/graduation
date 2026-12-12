@@ -10,7 +10,6 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { AIScreen } from '../ui/aiFirst';
 import { theme } from '../ui/theme';
-import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
@@ -20,7 +19,7 @@ import { useSchool } from '../state/school';
 import { supportsLegacyTransportHub } from '../features/campusTransportScope';
 import { isFeatureEnabled } from '../services/release';
 import { safeNavigate } from '../utils/safeNavigate';
-import { HeaderAvatarButton } from '../components/HeaderAvatarButton';
+import { ActionButton, PageTitle } from '../ui/kit';
 import { OpenOrderCard } from '../components/OpenOrderCard';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { getMobileQuickActions } from '../services/quickCampusActions';
@@ -40,7 +39,7 @@ type ServiceItem = {
 const frequentServices: ServiceItem[] = [
   {
     icon: 'map-outline',
-    label: '校園地圖',
+    label: '地圖',
     description: '找大樓與教室',
     screen: 'MapV2',
     keywords: ['地圖', '導航', '系所', '位置', '路線'],
@@ -54,7 +53,7 @@ const frequentServices: ServiceItem[] = [
   },
   {
     icon: 'bus-outline',
-    label: '校園公車',
+    label: '公車',
     description: '查站牌與到站',
     screen: 'BusV2',
     keywords: ['公車', '校車', '搭車', '到站'],
@@ -139,7 +138,7 @@ const sections: Array<{ title: string; searchOnly?: boolean; items: ServiceItem[
       },
       {
         icon: 'briefcase-outline',
-        label: '職涯',
+        label: '職涯與實習',
         screen: 'Career',
         description: '找實習、工讀與校方職涯資訊',
         keywords: ['職涯', '實習', '工讀', '就業', '工作', '徵才', '履歷', '求職'],
@@ -228,6 +227,34 @@ const sections: Array<{ title: string; searchOnly?: boolean; items: ServiceItem[
   },
 ];
 
+export type CampusDirectoryItem = ServiceItem;
+
+/** 完整服務目錄依關鍵字篩選（校園分頁搜尋與目錄共用）；空字串回傳一般瀏覽的分組。 */
+export function filterCampusDirectory(
+  keyword: string,
+  schoolId: string,
+  paymentsEnabled = isFeatureEnabled('payments'),
+): Array<{ title: string; searchOnly?: boolean; items: ServiceItem[] }> {
+  const isProvidence = supportsLegacyTransportHub(schoolId);
+  const terms = keyword.split(/\s+/).filter(Boolean);
+  return [{ title: FREQUENT_TITLE, searchOnly: false, items: frequentServices }, ...sections]
+    .filter((section) => keyword || !section.searchOnly)
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => {
+        if (!isProvidence && item.screen === 'TransportHub') return false;
+        if (!paymentsEnabled && item.screen === 'Payment') return false;
+        const keywords =
+          !isProvidence && item.screen === 'Library'
+            ? item.keywords.filter((word) => word !== '蓋夏')
+            : item.keywords;
+        const fields = [item.label, item.description, ...keywords];
+        return terms.every((term) => fields.some((value) => value.toLowerCase().includes(term)));
+      }),
+    }))
+    .filter((section) => section.items.length > 0);
+}
+
 type Navigation = Parameters<typeof safeNavigate>[0] & {
   canGoBack?: () => boolean;
   goBack?: () => void;
@@ -257,26 +284,10 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
   const keyword = query.normalize('NFKC').trim().toLowerCase();
   const paymentsEnabled = isFeatureEnabled('payments');
-  const filtered = useMemo(() => {
-    const isProvidence = supportsLegacyTransportHub(schoolId);
-    const terms = keyword.split(/\s+/);
-    return [{ title: FREQUENT_TITLE, searchOnly: false, items: frequentServices }, ...sections]
-      .filter((section) => keyword || !section.searchOnly)
-      .map((section) => ({
-        ...section,
-        items: section.items.filter((item) => {
-          if (!isProvidence && item.screen === 'TransportHub') return false;
-          if (!paymentsEnabled && item.screen === 'Payment') return false;
-          const keywords =
-            !isProvidence && item.screen === 'Library'
-              ? item.keywords.filter((word) => word !== '蓋夏')
-              : item.keywords;
-          const fields = [item.label, item.description, ...keywords];
-          return terms.every((term) => fields.some((value) => value.toLowerCase().includes(term)));
-        }),
-      }))
-      .filter((section) => section.items.length > 0);
-  }, [keyword, schoolId, paymentsEnabled]);
+  const filtered = useMemo(
+    () => filterCampusDirectory(keyword, schoolId, paymentsEnabled),
+    [keyword, schoolId, paymentsEnabled],
+  );
   const matchCount = filtered.reduce((count, section) => count + section.items.length, 0);
   const quickActions = keyword
     ? getMobileQuickActions(query).filter(
@@ -343,25 +354,12 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
       bottomPadding={bottomPadding}
     >
       <View style={s.header}>
-        {canGoBack ? (
-          <ActionPressable
-            accessibilityRole="button"
-            accessibilityLabel="返回"
-            onPress={() => navigation?.goBack?.()}
-            style={({ pressed }) => [s.back, pressed && s.backPressed]}
-          >
-            <Ionicons name="chevron-back" size={24} color={theme.colors.accent} accessible={false} />
-          </ActionPressable>
-        ) : null}
         <View style={s.headerControl}>
           <SchoolBrowsingControl compact />
         </View>
-        <HeaderAvatarButton />
       </View>
       <View style={s.intro}>
-        <Text accessibilityRole="header" style={s.heading}>
-          全部校園服務
-        </Text>
+        <PageTitle title="搜尋校園服務" />
       </View>
       <View style={[s.searchBox, searchFocused && s.searchFocused]}>
         <Ionicons name="search" size={18} color={theme.colors.muted} accessible={false} />
@@ -395,8 +393,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
       </View>
       {keyword ? (
         <Text accessibilityLiveRegion="polite" style={s.searchCaption}>
-          找到 {matchCount} 項清單服務
-          {quickActions.length ? '，另有 ' + quickActions.length + ' 項捷徑' : ''}
+          找到 {matchCount + quickActions.length} 項
         </Text>
       ) : (
         <OpenOrderCard navigation={navigation} />
@@ -455,14 +452,13 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
                     <React.Fragment key={section.title}>
                       <ActionPressable
                         accessibilityRole="button"
-                        accessibilityLabel={`${expanded ? '收合' : '展開'}${section.title}，共 ${section.items.length} 項服務`}
+                        accessibilityLabel={`${expanded ? '收合' : '展開'}${section.title}`}
                         accessibilityState={{ expanded }}
                         onPress={() => toggleSection(section.title)}
                         pressScale={1}
                         style={({ pressed }) => [s.categoryRow, pressed && s.pressed]}
                       >
                         <Text style={s.categoryTitle}>{section.title}</Text>
-                        <Text style={s.categoryCount}>{section.items.length}</Text>
                         <DisclosureChevron expanded={expanded} color={theme.colors.muted} size={18} />
                       </ActionPressable>
                       {/* Expanded, the line starts where the nested service names start. */}
@@ -518,7 +514,7 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
       {matchCount === 0 && quickActions.length === 0 ? (
         <View style={s.emptyState}>
           <Ionicons name="search-outline" size={28} color={theme.colors.muted} accessible={false} />
-          <Text style={s.emptyTitle}>找不到「{query.trim()}」相關的服務</Text>
+          <Text style={s.emptyTitle}>找不到相關服務</Text>
           <Text style={s.subtitle}>試試「圖書館」、「公車」或「公告」。</Text>
           <ActionPressable
             accessibilityRole="button"
@@ -527,6 +523,15 @@ function CampusDirectory({ schoolId, initialQuery, navigation }: { schoolId: str
           >
             <Text style={s.link}>查看所有服務</Text>
           </ActionPressable>
+        </View>
+      ) : null}
+      {canGoBack ? (
+        <View style={s.section}>
+          <ActionButton
+            variant="ghost"
+            label="返回校園"
+            onPress={() => navigation?.goBack?.()}
+          />
         </View>
       ) : null}
     </AIScreen>
@@ -560,24 +565,7 @@ const createStyles = () =>
       paddingTop: 12,
     },
     headerControl: { flex: 1, minWidth: 0 },
-    back: {
-      width: 44,
-      height: 44,
-      marginLeft: -10,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: theme.radius.full,
-    },
-    backPressed: { backgroundColor: theme.colors.surfaceInteractive },
     intro: { paddingTop: 16, paddingBottom: 12 },
-    heading: {
-      fontFamily: pageTitleFont,
-      color: theme.colors.text,
-      fontSize: 32,
-      lineHeight: 40,
-      fontWeight: '700',
-      letterSpacing: 0,
-    },
     subtitle: { color: theme.colors.muted, fontSize: 14, lineHeight: 23 },
     searchBox: {
       minHeight: 48,
@@ -667,11 +655,6 @@ const createStyles = () =>
       fontSize: 17,
       lineHeight: 24,
       fontWeight: '600',
-    },
-    categoryCount: {
-      color: theme.colors.muted,
-      fontSize: 14,
-      fontVariant: ['tabular-nums'],
     },
     serviceRow: {
       minHeight: 52,

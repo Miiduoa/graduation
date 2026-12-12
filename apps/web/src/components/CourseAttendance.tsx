@@ -10,6 +10,9 @@ import { SchoolAccountRequired } from './SchoolAccountRequired';
 import { SiteShell } from './SiteShell';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
+import { SummaryCard } from './ui/Summary';
+import { EntryGroup, EntryRow } from './ui/EntryRow';
+import { StatusPill } from './ui/StatusPill';
 import { AttendanceQrScanner } from './AttendanceQrScanner';
 import { AttendanceQrPresentation } from './AttendanceQrPresentation';
 import { AttendanceCorrectionPanel } from './AttendanceCorrectionPanel';
@@ -45,6 +48,17 @@ import {
 import { AttendanceMissingNotices } from './AttendanceMissingNotices';
 import service from '@/app/servicePages.module.css';
 import styles from './course-attendance.module.css';
+
+function taipeiParts(value: string | null) {
+  const millis = value ? Date.parse(value) : NaN;
+  if (!Number.isFinite(millis)) return null;
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(millis));
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  return { day: `${get('month')}/${get('day')}`, time: `${get('hour')}:${get('minute')}` };
+}
 
 function date(value: string | null) {
   return value
@@ -99,6 +113,11 @@ function Session({
   }, []);
   const confirmed = session.ownStatus === 'absent' || session.ownStatus === 'excused'
     ? null : session.ownRecord?.checkedInAt ?? confirmedAt;
+  const receiptStatusLine = !confirmed
+    ? ''
+    : session.ownRecord?.source === 'manual'
+      ? `${session.ownStatus === 'late' ? '教師已補登遲到' : '教師已補登出席'} · 核定 ${date(session.ownRecord.correctedAt ?? confirmed)}`
+      : `${session.ownStatus === 'late' ? '已記錄遲到' : '已簽到'} · ${date(confirmed)}`;
   useEffect(() => {
     if (!session.ownRecord) setConfirmedAt(null);
   }, [session.ownRecord]);
@@ -225,11 +244,29 @@ function Session({
           {expired ? ' · 期限已過，請由老師重新開啟' : null}
         </p>
       )}
-      {confirmed && (
+      {confirmed && !canReadRoster && (
+        <SummaryCard
+          title={session.ownRecord?.source === 'manual' ? '教師已補登出席' : '簽到完成'}
+          headingLevel={4}
+          className={styles.receipt}
+          items={[
+            { label: '場次', value: taipeiParts(session.startedAt)?.day ?? '—' },
+            { label: '簽到時間', value: taipeiParts(session.ownRecord?.correctedAt ?? confirmed)?.time ?? '—' },
+            { label: '出席狀態', value: session.ownStatus === 'late' ? '已記錄遲到' : '已出席' },
+          ]}
+        >
+          <p role="status" className={styles.srOnly}>
+            {receiptStatusLine}
+          </p>
+          <EntryGroup label="出席">
+            <EntryRow name="回到課程" href={`/course/${encodeURIComponent(courseId)}`} />
+            <EntryRow name="出席紀錄" href="#attendance-history" />
+          </EntryGroup>
+        </SummaryCard>
+      )}
+      {confirmed && canReadRoster && (
         <p role="status" className={styles.confirmed}>
-          {session.ownRecord?.source === 'manual'
-            ? `${session.ownStatus === 'late' ? '教師已補登遲到' : '教師已補登出席'} · 核定 ${date(session.ownRecord.correctedAt ?? confirmed)}`
-            : `${session.ownStatus === 'late' ? '已記錄遲到' : '已簽到'} · ${date(confirmed)}`}
+          {receiptStatusLine}
         </p>
       )}
       {!canReadRoster &&
@@ -239,7 +276,11 @@ function Session({
             教師已登記本次缺席。如需更正，請聯絡授課教師。
           </p>
         ) : session.ownStatus === 'excused' ? (
-          <p role="status" className={styles.detail}>本次課堂已登記請假。</p>
+          <p role="status" className={styles.detail}>
+            <span className={styles.srOnly}>本次課堂已登記請假。</span>
+            <StatusPill label="已登記請假" tone="neutral" />{' '}
+            <Link href="/requests" className={styles.inlineLink}>查看請假進度</Link>
+          </p>
         ) : session.active && checkInEnabled ? (
           <form
             className={styles.form}
@@ -267,6 +308,7 @@ function Session({
             }}
           >
             {pending && <p role="status" className={styles.detail}>待確認 · 尚未收到簽到收據</p>}
+            <h4 className={styles.codeHeading}>輸入點名碼</h4>
             <AttendanceQrScanner
               groupId={courseId}
               sessionId={session.id}
@@ -276,7 +318,7 @@ function Session({
             <Input
               id={`code-${session.id}`}
               label="教師提供的簽到碼"
-              hint="可掃描 QR Code 自動帶入，也可直接輸入老師提供的簽到碼。"
+              placeholder="請輸入教師提供的簽到碼"
               value={token}
               onChange={(event) => { setToken(event.target.value); setPending(false); }}
               required
@@ -286,13 +328,19 @@ function Session({
               maxLength={512}
               disabled={busy}
             />
-            <Button type="submit" variant="primary" disabled={busy || !token.trim()}>
+            <Button type="submit" variant="primary" size="action" className={styles.submit} disabled={busy || !token.trim()}>
               {busy ? '確認中…' : pending ? '再確認簽到' : '確認簽到'}
             </Button>
           </form>
         ) : (
           <p className={styles.detail}>
-            沒有簽到紀錄。若有出席請向老師確認或申請更正。
+            <StatusPill label="尚未簽到" tone="warning" />{' '}
+            <Link
+              href={`/appeals?course=${encodeURIComponent(courseName)}&category=attendance&sessionId=${encodeURIComponent(session.id)}${session.startedAt ? `&sessionDate=${encodeURIComponent(session.startedAt)}` : ''}`}
+              className={styles.inlineLink}
+            >
+              提出出席申訴
+            </Link>
           </p>
         ))}
       <div className={styles.actions}>
@@ -642,12 +690,10 @@ function Workspace({
             <div>
               <span>已保存的點名</span>
               <strong>{data.sessions.length}</strong>
-              <small>最近最多 50 場</small>
             </div>
             <div>
               <span>目前進行中</span>
               <strong>{data.sessions.filter((session) => session.active).length}</strong>
-              <small>由教師開啟的場次</small>
             </div>
             <div>
               <span>{data.canReadRoster ? '已確認簽到筆數' : '我的已確認簽到'}</span>
@@ -656,14 +702,12 @@ function Workspace({
                   ? data.sessions.reduce((sum, session) => sum + session.attendeeCount, 0)
                   : data.sessions.filter((session) => session.ownRecord).length}
               </strong>
-              <small>僅包含可查的紀錄</small>
             </div>
           </section>
           {data.canStart && (
             <section className={styles.startPanel}>
               <div>
                 <h2>開啟這堂課的點名</h2>
-                <p>學生掃碼或輸入簽到碼後，才會列入出席名單。簽到碼有效 10 分鐘。</p>
               </div>
               <Button
                 variant="primary"
@@ -685,8 +729,7 @@ function Workspace({
           )}
           <div className={styles.historyHeading}>
             <div>
-              <h2 className={styles.history}>點名紀錄</h2>
-              <p className={styles.detail}>最近 50 場已保存的點名；未簽到不會自動視為缺席。</p>
+              <h2 id="attendance-history" className={styles.history}>點名紀錄</h2>
             </div>
             <div className={styles.filters} role="group" aria-label="篩選點名紀錄">
               {([
@@ -723,13 +766,6 @@ function Workspace({
           ) : (
             <div className={styles.empty}>
               <h3>{data.sessions.length ? '沒有符合條件的點名' : '還沒有點名紀錄'}</h3>
-              <p>
-                {data.sessions.length
-                  ? '改選「全部」查看其他場次，或更新紀錄確認最新狀態。'
-                  : data.canStart
-                    ? '開啟點名後，學生就能在自己的課程頁簽到。'
-                    : '保持課堂頁開啟；教師開始點名時會自動顯示簽到入口。'}
-              </p>
             </div>
           )}
         </>
@@ -765,7 +801,7 @@ export function CourseAttendance({
     return text ? `?${text}` : '';
   })();
   return (
-    <SiteShell title="點名">
+    <SiteShell title={audience === 'teacher' ? '點名' : '課堂點名'}>
       <nav className={styles.navigation} aria-label="課程導覽">
         <Link href={`${path}${schoolSearch}`}>
           <span aria-hidden="true">←</span>
@@ -787,7 +823,6 @@ export function CourseAttendance({
         ) : (
           <SchoolAccountRequired
             returnUrl={`${path}/attendance${attendanceQuery}`}
-            alternative="出缺席請先在課堂上向老師確認。"
           />
         )}
       </div>

@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../state/theme';
-import { AICard, AIButton } from '../ui/aiFirst';
+import { ActionButton, StatePanel, SummaryCard, kitSize, kitType } from '../ui/kit';
 import {
   BUS_FRESHNESS_MS,
   loadBusArrivals,
+  type BusArrival,
   type CampusBusRoute,
   type BusArrivals,
 } from '../features/campusBus';
@@ -60,59 +62,116 @@ export function CampusBusArrivals({
     );
     return () => clearTimeout(timer);
   }, [data]);
-  const body = { ...theme.typography.body, color: theme.colors.muted };
+  const fetchedTime =
+    data?.status === 'ready'
+      ? new Date(data.fetchedAt).toLocaleTimeString('zh-TW', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        })
+      : null;
   return (
-    <AICard title={`${stop.name} 到站資訊`}>
-      <View style={{ gap: theme.space.md }}>
-        {loading ? (
-          <Text accessibilityRole="progressbar" style={body}>
-            正在查詢到站資訊…
+    <View style={{ gap: 12 }} testID="bus-arrivals">
+      <SummaryCard variant="soft">
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Ionicons name="bus-outline" size={24} color={theme.colors.accent} accessible={false} />
+          <Text accessibilityRole="header" style={{ ...kitType.heading, color: theme.colors.text, flex: 1 }}>
+            {stop.name}
           </Text>
-        ) : null}
-        {data?.status === 'error' ? (
-          <Text accessibilityRole="alert" style={body}>
-            無法連線取得到站資訊，請重新查詢或使用官方公車網站。
-          </Text>
-        ) : null}
-        {data?.status === 'login-required' ? (
-          <Text style={body}>
-            此站點的到站查詢需要登入，或請使用公開站牌與官方公車網站確認班次。
-          </Text>
-        ) : null}
-        {data?.status === 'unavailable' ? (
-          <Text style={body}>目前沒有可確認的即時到站資訊，請使用官方查詢確認班次。</Text>
-        ) : null}
-        {data?.status === 'ready' ? (
-          <>
-            <Text style={body}>
-              交通部 TDX 資料 ·{' '}
-              {new Date(data.fetchedAt).toLocaleTimeString('zh-TW', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}{' '}
-              取得
-            </Text>
-            {data.arrivals.length ? (
-              data.arrivals.map((arrival, index) => (
-                <Text
-                  key={`${arrival.routeName}:${arrival.direction}:${index}`}
-                  style={{ ...theme.typography.body, color: theme.colors.text }}
-                >
-                  {arrival.routeName} {arrival.direction} · {arrival.label}
-                </Text>
-              ))
-            ) : (
-              <Text style={body}>資料服務未提供本站的到站預估，請再向官方查詢。</Text>
-            )}
-          </>
-        ) : null}
-        <AIButton
-          label={loading ? '正在更新…' : '更新到站資訊'}
-          disabled={loading}
-          onPress={() => void refresh()}
-          variant="ghost"
+        </View>
+        <Text style={{ ...kitType.body, color: theme.colors.text }}>{route.name}</Text>
+      </SummaryCard>
+      {loading && !data ? (
+        <StatePanel kind="loading" title="正在讀取到站資訊" />
+      ) : null}
+      {data?.status === 'error' ? (
+        <StatePanel
+          kind="error"
+          title="無法讀取到站資訊"
+          primaryAction={{ label: '重新讀取', onPress: () => void refresh() }}
         />
+      ) : null}
+      {data?.status === 'login-required' ? (
+        <StatePanel kind="unavailable" title="登入以查看學校站點" />
+      ) : null}
+      {data?.status === 'unavailable' ? (
+        <StatePanel
+          kind="empty"
+          title="目前沒有到站資訊"
+          rows={[{ label: '到站時間', value: '未提供' }]}
+          primaryAction={{ label: '重新整理', onPress: () => void refresh() }}
+        />
+      ) : null}
+      {data?.status === 'ready' ? (
+        <>
+          {data.arrivals.length ? (
+            data.arrivals.map((arrival, index) => (
+              <ArrivalRow
+                key={`${arrival.routeName}:${arrival.direction}:${index}`}
+                arrival={arrival}
+                stopName={stop.name}
+              />
+            ))
+          ) : (
+            <StatePanel
+              kind="empty"
+              title="目前沒有到站資訊"
+              rows={[{ label: '到站時間', value: '未提供' }]}
+            />
+          )}
+          <Text style={{ ...kitType.small, color: theme.colors.textSecondary }}>
+            {fetchedTime} 更新
+          </Text>
+          <ActionButton
+            label={loading ? '正在更新…' : '重新整理'}
+            variant="secondary"
+            loading={loading}
+            disabled={loading}
+            onPress={() => void refresh()}
+          />
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/** M28 到站列：路線號碼方塊、方向與站名、到站時間。 */
+export function ArrivalRow({ arrival, stopName }: { arrival: BusArrival; stopName: string }) {
+  const theme = useTheme();
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${arrival.routeName} ${arrival.direction}，${stopName}，${arrival.label}`}
+      style={{
+        minHeight: 82,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 16,
+        padding: 16,
+        borderRadius: kitSize.cardRadius,
+        backgroundColor: theme.colors.surface,
+      }}
+    >
+      <View
+        style={{
+          minWidth: 64,
+          height: 48,
+          paddingHorizontal: 8,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderRadius: 12,
+          backgroundColor: theme.colors.accentSoft,
+        }}
+      >
+        <Text style={{ fontSize: 18, lineHeight: 24, fontWeight: '700', color: theme.colors.accent }}>
+          {arrival.routeName}
+        </Text>
       </View>
-    </AICard>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ ...kitType.body, color: theme.colors.text }}>{arrival.direction}</Text>
+        <Text style={{ ...kitType.small, color: theme.colors.textSecondary }}>{stopName}</Text>
+      </View>
+      <Text style={{ ...kitType.label, color: theme.colors.text }}>{arrival.label}</Text>
+    </View>
   );
 }

@@ -173,18 +173,20 @@ export default function StudyPlanScreen() {
     ? coursework.agenda.tasks.filter((task) => task.state === 'open' && !task.submittedAt)
     : [];
 
-  const openEvent = (event: PersonalImportRecord) =>
+  const openEvent = (event: PersonalImportRecord) => {
     safeNavigate(navigation, 'PersonalCalendar', {
       eventId: event.id,
       eventScope: scope ? JSON.stringify(scope) : undefined,
     });
-  const openTask = (task: NuniStudyTask) =>
+  };
+  const openTask = (task: NuniStudyTask) => {
     safeNavigate(navigation, 'NuniWorkspace', {
       tab: 'courses',
       workspaceId: task.courseId,
       assignmentId: task.id,
       assistantAccountId: accountId,
     });
+  };
 
   const cards: Card[] = [];
   const linkedEventIds = new Set<string>();
@@ -234,7 +236,9 @@ export default function StudyPlanScreen() {
   const todayStudy = weekStudyEvents
     .filter((event) => event.date === today)
     .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''))[0];
-  const openCalendar = () => safeNavigate(navigation, 'PersonalCalendar');
+  const openCalendar = () => {
+    safeNavigate(navigation, 'PersonalCalendar');
+  };
 
   const eventsLoading = !scope || !visibleEvents || visibleEvents.status === 'loading';
   const courseworkLoading = coursework.status === 'loading';

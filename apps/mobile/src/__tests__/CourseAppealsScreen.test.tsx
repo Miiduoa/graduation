@@ -67,33 +67,90 @@ beforeEach(() => {
     } as never);
 });
 
+jest.mock('../utils/safeNavigate', () => ({ safeNavigate: jest.fn() }));
+
 async function submitOne() {
-  fireEvent.press(screen.getByRole('button', { name: '資料庫' }));
+  await waitFor(() => expect(screen.getByTestId('appeal-course')).toBeTruthy());
+  fireEvent.press(screen.getByTestId('appeal-course'));
+  fireEvent.press(screen.getByTestId('appeal-course-sheet-c1'));
+  fireEvent.press(screen.getByTestId('appeal-category'));
+  fireEvent.press(screen.getByTestId('appeal-category-sheet-other'));
   fireEvent.changeText(screen.getByPlaceholderText('主旨'), '出缺席紀錄');
-  fireEvent.changeText(screen.getByPlaceholderText('說明（至少八個字）'), '當天有請假單可以補');
+  fireEvent.changeText(screen.getByPlaceholderText('申訴說明'), '當天有請假單可以補');
   await act(async () => {
-    fireEvent.press(screen.getByText('送出'));
+    fireEvent.press(screen.getByText('確認送出申訴'));
   });
 }
 
-it('沒有對應老師：頂卡、清單、送出後都說只有學校看得到', async () => {
+it('shows the renamed title and no removed captions', async () => {
+  render(<CourseAppealsScreen />);
+  await waitFor(() => expect(screen.getByText('課務申訴')).toBeTruthy());
+  expect(screen.queryByText('課程申訴')).toBeNull();
+  expect(screen.queryByText('選一門課')).toBeNull();
+  expect(screen.queryByText('說明（至少八個字）')).toBeNull();
+  expect(screen.queryByText('請先登入再送出申訴。')).toBeNull();
+  expect(screen.getByText('尚未送出')).toBeTruthy();
+});
+
+it('沒有對應老師：處理對象為學校，送出後說只有學校看得到', async () => {
   jest.mocked(listCourseAppeals).mockResolvedValue([pending] as never);
   jest.mocked(loadAppealTeacherStatus).mockResolvedValue({});
   render(<CourseAppealsScreen />);
-  await waitFor(() => expect(screen.getAllByText(NO_TEACHER)).toHaveLength(2));
-  expect(screen.queryByText('已送出，等老師看。')).toBeNull();
   await submitOne();
-  expect(createCourseAppeal).toHaveBeenCalled();
-  await waitFor(() => expect(screen.getAllByText(NO_TEACHER)).toHaveLength(3));
+  expect(createCourseAppeal).toHaveBeenCalledWith(
+    expect.objectContaining({ courseId: 'c1', title: '出缺席紀錄', body: '當天有請假單可以補' }),
+    expect.any(String),
+    expect.any(Array),
+  );
+  await waitFor(() => expect(screen.getByText(NO_TEACHER)).toBeTruthy());
+  expect(screen.getByText('課務申訴紀錄')).toBeTruthy();
   expect(screen.queryByText(/會通知/)).toBeNull();
 });
 
-it('有對應老師：頂卡、清單、送出後都是「已送出，等老師看。」', async () => {
-  jest.mocked(listCourseAppeals).mockResolvedValue([pending] as never);
+it('有對應老師：處理對象為此課程老師，送出後是「已送出，等老師看。」', async () => {
+  jest.mocked(listCourseAppeals).mockResolvedValue([]);
   jest.mocked(loadAppealTeacherStatus).mockResolvedValue({ '資料庫｜王老師': true });
   render(<CourseAppealsScreen />);
-  await waitFor(() => expect(screen.getAllByText('已送出，等老師看。')).toHaveLength(2));
-  expect(screen.queryByText(NO_TEACHER)).toBeNull();
+  await waitFor(() => expect(screen.getByTestId('appeal-course')).toBeTruthy());
+  fireEvent.press(screen.getByTestId('appeal-course'));
+  fireEvent.press(screen.getByTestId('appeal-course-sheet-c1'));
+  await waitFor(() => expect(screen.getByText('此課程老師')).toBeTruthy());
   await submitOne();
-  await waitFor(() => expect(screen.getAllByText('已送出，等老師看。')).toHaveLength(3));
+  await waitFor(() => expect(screen.getByText('已送出，等老師看。')).toBeTruthy());
+  expect(screen.queryByText(NO_TEACHER)).toBeNull();
+});
+
+it('a pending appeal with the same subject shows the duplicate state without writing', async () => {
+  jest.mocked(listCourseAppeals).mockResolvedValue([{ ...pending, title: '出缺席紀錄' }] as never);
+  render(<CourseAppealsScreen />);
+  await submitOne();
+  expect(createCourseAppeal).not.toHaveBeenCalled();
+  expect(screen.getByText('已有相同申訴')).toBeTruthy();
+});
+
+it('an attendance appeal opened from a session composes the subject and shows the record', async () => {
+  render(
+    <CourseAppealsScreen
+      route={{
+        params: {
+          courseName: '資料庫',
+          category: 'attendance',
+          sessionId: 's1',
+          sessionDate: '2026-12-11T02:00:00Z',
+          recordedStatus: '尚無簽到紀錄',
+        },
+      }}
+    />,
+  );
+  await waitFor(() => expect(screen.getByText('12/11 課堂點名')).toBeTruthy());
+  expect(screen.getByText('尚無簽到紀錄')).toBeTruthy();
+  fireEvent.changeText(screen.getByPlaceholderText('申訴說明'), '當天有掃碼但沒有紀錄');
+  await act(async () => {
+    fireEvent.press(screen.getByText('確認送出申訴'));
+  });
+  expect(createCourseAppeal).toHaveBeenCalledWith(
+    expect.objectContaining({ courseId: 'c1', title: '12/11 出席紀錄核對' }),
+    expect.any(String),
+    expect.any(Array),
+  );
 });

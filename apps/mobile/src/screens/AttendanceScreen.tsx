@@ -15,6 +15,7 @@
  * 4. 教師可審核假單、查看班級出席統計
  */
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import MyAttendanceHistoryScreen from './MyAttendanceHistoryScreen';
 import {
   View,
   Text,
@@ -178,7 +179,20 @@ function getAttendanceRateKind(rate?: number): 'success' | 'default' | 'danger' 
   return 'danger';
 }
 
+/**
+ * Students get the real, server-backed attendance list (LA767) instead of the
+ * local-engine dashboard, whose leave and check-in paths throw in production.
+ * Teacher and admin workspaces stay with the teacher group.
+ */
 export function AttendanceScreen(props: any) {
+  const { isTeacher, isAdmin, isDepartmentHead } = usePermissions();
+  const routeIsTeacher = props?.route?.params?.isTeacher;
+  const staff = routeIsTeacher === true || routeIsTeacher === 'true' || isTeacher || isAdmin || isDepartmentHead;
+  if (!staff) return <MyAttendanceHistoryScreen />;
+  return <AttendanceWorkspace {...props} />;
+}
+
+function AttendanceWorkspace(props: any) {
   useThemeVersion();
   const nav = props?.navigation;
   const insets = useSafeAreaInsets();

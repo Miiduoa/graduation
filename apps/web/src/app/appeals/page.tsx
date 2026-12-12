@@ -2,13 +2,13 @@
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   APPEAL_NEED_COURSE_COPY,
   APPEAL_STATUS_COPY,
   appealStatusDetail,
   appealSubmittedCopy,
   appealTimeValue,
-  appealTopCard,
   courseOfferingId,
   type AppealTeacherMap,
   courseTimeLabel,
@@ -22,6 +22,8 @@ import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { useDemoRole } from '@/lib/demoRole';
+import { Button, StatusPill, SummaryCard, buttonClassName } from '@/components/ui';
+import type { StatusPillTone } from '@/components/ui';
 import {
   appealOfferingId,
   createCourseAppeal,
@@ -31,6 +33,39 @@ import {
   withdrawCourseAppeal,
 } from '@/lib/timetable/store';
 import styles from '@/components/academic/academic.module.css';
+import appealStyles from './appeals.module.css';
+
+type Category = 'attendance' | 'grade' | 'other';
+const CATEGORIES: ReadonlyArray<{ id: Category; label: string }> = [
+  { id: 'attendance', label: '出席紀錄' },
+  { id: 'grade', label: '成績' },
+  { id: 'other', label: '其他' },
+];
+const APPEAL_TONE: Record<AppealStatus, StatusPillTone> = {
+  pending: 'warning',
+  reviewing: 'brand',
+  approved: 'success',
+  rejected: 'danger',
+  withdrawn: 'neutral',
+};
+
+function isCategory(value: string | null | undefined): value is Category {
+  return CATEGORIES.some((item) => item.id === value);
+}
+
+/** M/D in Taipei time, or '' when the value is not a date. */
+function monthDay(value: string | null | undefined): string {
+  if (!value) return '';
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return '';
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric',
+  }).formatToParts(new Date(time));
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  return `${get('month')}/${get('day')}`;
+}
+
+type Preset = { courseName: string; category: Category | null; sessionId: string; sessionDay: string };
 
 function newRequestId() {
   try {
@@ -45,10 +80,18 @@ export default function AppealsPage() {
   const school = useSelectedSchool();
   const [demoRole] = useDemoRole();
   const schoolId = school.selectedSchoolId;
+  const params = useSearchParams();
+  const rawCategory = params?.get('category');
+  const preset: Preset = {
+    courseName: (params?.get('course') || '').slice(0, 120),
+    category: isCategory(rawCategory) ? rawCategory : null,
+    sessionId: (params?.get('sessionId') || '').slice(0, 256),
+    sessionDay: monthDay(params?.get('sessionDate')),
+  };
 
   if (authLoading) {
     return (
-      <SiteShell title="課程申訴">
+      <SiteShell title="課務申訴">
         <p role="status">正在確認登入狀態…</p>
       </SiteShell>
     );
@@ -56,7 +99,7 @@ export default function AppealsPage() {
 
   if (school.loading || !schoolId) {
     return (
-      <SiteShell title="課程申訴">
+      <SiteShell title="課務申訴">
         <SchoolScopePlaceholder />
       </SiteShell>
     );
@@ -64,8 +107,8 @@ export default function AppealsPage() {
 
   if (!user) {
     return (
-      <SiteShell title="課程申訴">
-        <SchoolAccountRequired returnUrl="/appeals" alternative="申訴請先向授課老師或系辦反映。" />
+      <SiteShell title="課務申訴">
+        <SchoolAccountRequired returnUrl="/appeals" />
       </SiteShell>
     );
   }
@@ -75,14 +118,17 @@ export default function AppealsPage() {
       key={`${user.uid}:${schoolId}:${demoRole}`}
       schoolId={schoolId}
       uid={user.uid}
+      preset={preset}
     />
   );
 }
 
-function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
+function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: string; preset: Preset }) {
   const [items, setItems] = useState<CourseAppeal[]>([]);
   const [courses, setCourses] = useState<PersonalCourse[] | null>(null);
   const [courseId, setCourseId] = useState('');
+  const [category, setCategory] = useState<Category | ''>(preset.category ?? '');
+  const presetApplied = useRef(false);
   const [assigned, setAssigned] = useState<AppealTeacherMap>({});
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -115,6 +161,11 @@ function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
       setItems(list);
       setCourses(usable);
       setAssigned(status);
+      if (!presetApplied.current && preset.courseName) {
+        presetApplied.current = true;
+        const match = usable.find((course) => course.name === preset.courseName);
+        if (match) setCourseId((current) => current || match.id);
+      }
       return status;
     } catch {
       if (mounted.current && run === generation.current) {
@@ -122,7 +173,7 @@ function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
       }
       return null;
     }
-  }, [uid, schoolId]);
+  }, [uid, schoolId, preset.courseName]);
 
   useLayoutEffect(() => {
     mounted.current = true;
@@ -143,9 +194,14 @@ function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
     [items],
   );
 
-  const top = appealTopCard(items, assigned);
   const noCourses = courses !== null && courses.length === 0;
   const picked = courses?.find((course) => course.id === courseId);
+  const composedTitle =
+    category === 'other' ? title.trim()
+      : category === 'attendance' ? `${preset.sessionDay ? preset.sessionDay + ' ' : ''}出席紀錄核對`
+        : category === 'grade' ? '成績核對'
+          : '';
+  const teacherBound = picked ? assigned[appealOfferingId(picked)] === true : false;
 
   const submit = async () => {
     if (opLock.current || !mounted.current) return;
@@ -153,18 +209,22 @@ function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
       setNotice(noCourses ? APPEAL_NEED_COURSE_COPY : '請先選要申訴的課。');
       return;
     }
-    if (title.trim().length < 4 || body.trim().length < 8) {
+    if (!category) {
+      setNotice('請選擇申訴項目。');
+      return;
+    }
+    if (composedTitle.length < 4 || body.trim().length < 8) {
       setNotice('主旨至少四個字、說明至少八個字。');
       return;
     }
     const duplicate = items.some(
       (item) =>
         item.courseId === picked.id &&
-        item.title.trim() === title.trim() &&
+        item.title.trim() === composedTitle &&
         (item.status === 'pending' || item.status === 'reviewing'),
     );
     if (duplicate) {
-      setNotice('這門課已經有一樣主旨的申訴還沒處理完。');
+      setNotice('這門課有相同主旨的申訴尚未處理完成。');
       return;
     }
     opLock.current = true;
@@ -178,7 +238,7 @@ function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
           courseId: picked.id,
           courseName: picked.name,
           offeringId,
-          title: title.trim(),
+          title: composedTitle,
           body: body.trim(),
         },
         requestId.current,
@@ -189,6 +249,7 @@ function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
       setTitle('');
       setBody('');
       setCourseId('');
+      setCategory('');
     } catch {
       if (mounted.current) {
         setNotice('這次沒有送出，請稍後再試。');
@@ -224,86 +285,138 @@ function AppealsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
     }
   };
 
+  const showRecord = category === 'attendance' && !!preset.sessionId;
   return (
-    <SiteShell title="課程申訴">
-      <section className={styles.panel} aria-label="目前狀態">
-        <h2>{top.title}</h2>
-        <p className={styles.notice}>{top.body}</p>
-      </section>
+    <SiteShell title="課務申訴">
       {notice && (
         <p className={styles.note} role="status">
           {notice}
         </p>
       )}
-      <section className={styles.panel} aria-label="新增申訴">
-        <h2>新增申訴</h2>
+      <section className={appealStyles.form} aria-label="新增申訴">
         {noCourses ? (
-          <>
-            <p className={styles.notice}>{APPEAL_NEED_COURSE_COPY}</p>
-            <Link href="/timetable" className="btn primary">
+          <div className={appealStyles.empty}>
+            <h2>目前沒有可選的課程</h2>
+            <Link href="/timetable" className={buttonClassName({ variant: 'primary', size: 'action' })}>
               去我的課表
             </Link>
-          </>
+          </div>
         ) : (
           <>
-            <label className={styles.field}>
-              課程
-              <select value={courseId} onChange={(event) => setCourseId(event.target.value)}>
-                <option value="">從我的課表選一門課</option>
-                {(courses || []).map((course) => (
-                  <option key={course.id} value={course.id}>
-                    {course.name}
-                    {course.day ? `（${courseTimeLabel(course)}）` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={styles.field}>
-              主旨
-              <input value={title} onChange={(event) => setTitle(event.target.value)} />
-            </label>
-            <label className={styles.field}>
-              說明
-              <textarea rows={4} value={body} onChange={(event) => setBody(event.target.value)} />
-            </label>
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy || !courseId}
-              onClick={() => void submit()}
+            <label className={styles.field} htmlFor="appeal-course">課程</label>
+            <select
+              id="appeal-course"
+              className={appealStyles.select}
+              value={courseId}
+              onChange={(event) => setCourseId(event.target.value)}
             >
-              {busy ? '送出中…' : '送出'}
-            </button>
+              <option value="">請選擇課程</option>
+              {(courses || []).map((course) => (
+                <option key={course.id} value={course.id}>
+                  {course.name}
+                  {course.day ? `（${courseTimeLabel(course)}）` : ''}
+                </option>
+              ))}
+            </select>
+            <label className={styles.field} htmlFor="appeal-category">申訴項目</label>
+            <select
+              id="appeal-category"
+              className={appealStyles.select}
+              value={category}
+              onChange={(event) => setCategory(isCategory(event.target.value) ? event.target.value : '')}
+            >
+              <option value="">請選擇申訴項目</option>
+              {CATEGORIES.map((item) => (
+                <option key={item.id} value={item.id}>{item.label}</option>
+              ))}
+            </select>
+            {showRecord && (
+              <SummaryCard
+                title={`${preset.sessionDay ? preset.sessionDay + ' ' : ''}課堂點名`}
+                headingLevel={3}
+                items={[{ label: '目前紀錄', value: '尚未確認' }]}
+              />
+            )}
+            {category === 'other' && (
+              <>
+                <label className={styles.field} htmlFor="appeal-title">主旨</label>
+                <input
+                  id="appeal-title"
+                  className={appealStyles.input}
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+              </>
+            )}
+            <label className={styles.field} htmlFor="appeal-body">申訴說明</label>
+            <textarea
+              id="appeal-body"
+              className={appealStyles.textarea}
+              rows={4}
+              value={body}
+              placeholder="申訴說明"
+              onChange={(event) => setBody(event.target.value)}
+            />
+            <SummaryCard
+              headingLevel={3}
+              items={[
+                {
+                  label: '處理對象',
+                  value: picked ? (teacherBound ? '此課程老師' : '學校') : '尚未選擇課程',
+                },
+                { label: '申請狀態', value: '尚未送出' },
+              ]}
+            />
+            <div className={appealStyles.actions}>
+              <Link href="/timetable" className={buttonClassName({ variant: 'secondary', size: 'action' })}>
+                回到課程
+              </Link>
+              <Button
+                type="button"
+                variant="primary"
+                size="action"
+                disabled={busy || !courseId || !category}
+                onClick={() => void submit()}
+              >
+                {busy ? '送出中…' : '確認送出申訴'}
+              </Button>
+            </div>
           </>
         )}
       </section>
-      <ul className={styles.list}>
-        {sorted.map((item) => {
-          const copy = APPEAL_STATUS_COPY[(item.status as AppealStatus) || 'pending'];
-          return (
-            <li key={item.id}>
-              <div>
-                <h3>
-                  {item.courseName} · {copy.label}
-                </h3>
-                <p>{item.title}</p>
-                <p>{appealStatusDetail(item, assigned)}</p>
-                {item.teacherNote ? <p>老師說：{item.teacherNote}</p> : null}
-              </div>
-              {item.status === 'pending' && (
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={busy}
-                  onClick={() => void withdraw(item.id)}
-                >
-                  撤回
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <section aria-labelledby="appeal-history-title" className={appealStyles.history}>
+        <div className={appealStyles.historyHead}>
+          <h2 id="appeal-history-title">申訴紀錄</h2>
+          <Link href="/requests" className={appealStyles.link}>申請進度</Link>
+        </div>
+        <ul className={styles.list}>
+          {sorted.map((item) => {
+            const status = (item.status as AppealStatus) || 'pending';
+            const copy = APPEAL_STATUS_COPY[status] || APPEAL_STATUS_COPY.pending;
+            return (
+              <li key={item.id}>
+                <div>
+                  <h3>{item.courseName}</h3>
+                  <StatusPill label={copy.label} tone={APPEAL_TONE[status] ?? 'neutral'} />
+                  <p>{item.title}</p>
+                  <p>{appealStatusDetail(item, assigned)}</p>
+                  {item.teacherNote ? <p>老師說：{item.teacherNote}</p> : null}
+                </div>
+                {item.status === 'pending' && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => void withdraw(item.id)}
+                  >
+                    撤回
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     </SiteShell>
   );
 }

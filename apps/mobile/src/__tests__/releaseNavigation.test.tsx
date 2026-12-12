@@ -1466,6 +1466,8 @@ test('student grade row reaches its workspace gradebook through the navigator', 
   });
   await view.findByText('測試課程');
   fireEvent.press(view.getByText('測試課程'));
+  expect(navigation.getCurrentRoute()?.name).toBe('GradeRecordDetail');
+  fireEvent.press(await view.findByRole('button', { name: '查看課內成績' }));
   await view.findByText('CourseGradebookScreen:course-1');
   expect(navigation.getCurrentRoute()?.name).toBe('CourseGradebook');
   expect(navigation.getCurrentRoute()?.params).toMatchObject({

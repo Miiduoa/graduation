@@ -97,8 +97,10 @@ export default function GradesAiFirstScreen() {
   );
 
   const semester = useMemo(() => currentSemesterOf(visible?.rows ?? []), [visible]);
-  const semesterRows = (visible?.rows ?? []).filter((row) => showAll || row.semester === semester);
-  const hasOtherSemesters = (visible?.rows ?? []).some((row) => row.semester !== semester);
+  const semesterRows = (visible?.rows ?? []).filter(
+    (row) => showAll || (row.semester ?? null) === semester,
+  );
+  const hasOtherSemesters = (visible?.rows ?? []).some((row) => (row.semester ?? null) !== semester);
 
   const openCreditPlanning = (screen?: string) =>
     safeNavigate(navigation, 'CreditAuditStack', screen ? { screen } : undefined);

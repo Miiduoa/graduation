@@ -77,7 +77,7 @@ export function ServiceBreadcrumbs({ title }: { title?: string }) {
             }}
           >
             {origin?.source === 'explore' ? '返回探索' : origin
-              ? `返回${origin.returnHref.split('?')[0] === '/life' ? '生活' : section.label}目錄` : section.label}
+              ? `返回${origin.returnHref.split('?')[0] === '/life' ? '校園' : section.label}目錄` : section.label}
             <NavigationLinkFeedback label={origin?.source === 'explore' ? '探索' : section.label} />
           </Link>
         </li>

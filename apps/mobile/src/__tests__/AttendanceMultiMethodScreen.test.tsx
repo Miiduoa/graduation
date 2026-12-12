@@ -57,11 +57,12 @@ beforeEach(() => {
   jest.mocked(listAttendanceSessions).mockResolvedValue([session]);
 });
 
-test('a verified workspace session opens the real classroom without submitting a legacy claim', async () => {
+test('a verified workspace session opens the real check-in screen without submitting a legacy claim', async () => {
   const view = render(<AttendanceMultiMethodScreen route={route} />);
-  fireEvent.press(await view.findByText('進入課堂簽到'));
+  expect(await view.findByText('課堂出席')).toBeTruthy();
+  fireEvent.press(await view.findByTestId('attendance-session-live-1'));
   expect(listAttendanceSessions).toHaveBeenCalledWith('student-a', 'course-a', 'school-a');
-  expect(safeNavigate).toHaveBeenCalledWith({}, 'Classroom', {
+  expect(safeNavigate).toHaveBeenCalledWith({}, 'ClassCheckIn', {
     groupId: 'course-a',
     groupName: '正式課程',
     sessionId: 'live-1',
@@ -71,14 +72,22 @@ test('a verified workspace session opens the real classroom without submitting a
   expect(httpsCallable).not.toHaveBeenCalled();
 });
 
+test('removed captions and disclaimers stay absent', async () => {
+  const view = render(<AttendanceMultiMethodScreen route={route} />);
+  await view.findByTestId('attendance-session-live-1');
+  for (const copy of ['只顯示授課教師正式開啟的點名', '以伺服器簽到結果為準', '最近五次點名']) {
+    expect(view.queryByText(copy)).toBeNull();
+  }
+});
+
 test.each(['', 'demo', '71378', 'tc:123'])(
   'unsupported course %s remains explicitly unavailable',
   async (courseId) => {
     const view = render(
       <AttendanceMultiMethodScreen route={{ params: { courseId, sessionId: 'demo-live' } }} />,
     );
-    await view.findByText('目前沒有可用的課堂簽到');
-    expect(view.queryByText('進入課堂簽到')).toBeNull();
+    await view.findByText('這個入口尚未開放簽到');
+    expect(view.queryByTestId('attendance-session-demo-live')).toBeNull();
     expect(listAttendanceSessions).not.toHaveBeenCalled();
     expect(httpsCallable).not.toHaveBeenCalled();
   },
@@ -94,9 +103,11 @@ test.each([
   async (record) => {
     jest.mocked(listAttendanceSessions).mockResolvedValue([record]);
     const view = render(<AttendanceMultiMethodScreen route={route} />);
-    await view.findByText('目前沒有可用的課堂簽到');
-    expect(view.queryByText('進入課堂簽到')).toBeNull();
-    expect(safeNavigate).not.toHaveBeenCalled();
+    await view.findByText('找不到原點名場次');
+    const row = view.queryByTestId(`attendance-session-${record.id}`);
+    if (row) fireEvent.press(row);
+    expect(safeNavigate).not.toHaveBeenCalledWith(expect.anything(), 'ClassCheckIn', expect.anything());
+    expect(safeNavigate).not.toHaveBeenCalledWith(expect.anything(), 'Classroom', expect.anything());
     expect(httpsCallable).not.toHaveBeenCalled();
   },
 );
@@ -113,20 +124,20 @@ test('account and school changes reject the previous pending classroom response'
   mockSchoolId = 'school-b';
   jest.mocked(listAttendanceSessions).mockResolvedValueOnce([]);
   view.rerender(<AttendanceMultiMethodScreen route={route} />);
-  await view.findByText('目前沒有可用的課堂簽到');
+  await view.findByText('找不到原點名場次');
   await act(async () => resolve([session]));
-  expect(view.queryByText('進入課堂簽到')).toBeNull();
-  expect(view.queryByText('正式課程')).toBeNull();
+  expect(view.queryByTestId('attendance-session-live-1')).toBeNull();
+  expect(view.queryByText(/正式課程/)).toBeNull();
   expect(listAttendanceSessions).toHaveBeenLastCalledWith('student-b', 'course-a', 'school-b');
 });
 
 test('a failed refresh removes the prior classroom action instead of reporting an empty successful response', async () => {
   const view = render(<AttendanceMultiMethodScreen route={route} />);
-  await view.findByText('進入課堂簽到');
+  await view.findByTestId('attendance-session-live-1');
   jest.mocked(listAttendanceSessions).mockRejectedValueOnce(new Error('permission-denied'));
   fireEvent(view.UNSAFE_getByType(RefreshControl), 'refresh');
   await view.findByText('無法讀取點名紀錄');
-  expect(view.queryByText('進入課堂簽到')).toBeNull();
-  expect(view.queryByText('目前沒有可用的課堂簽到')).toBeNull();
+  expect(view.queryByTestId('attendance-session-live-1')).toBeNull();
+  expect(view.queryByText('目前沒有進行中的課堂')).toBeNull();
   expect(httpsCallable).not.toHaveBeenCalled();
 });

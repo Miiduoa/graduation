@@ -1706,7 +1706,7 @@ it.each(['pdf', 'xlsx'] as const)(
     expect(readPersonalImports(context)).toHaveLength(0);
     expect(save.hasAttribute('disabled')).toBe(true);
     fireEvent.click(
-      screen.getByRole('checkbox', { name: '我已對照來源，逐筆核對這次 AI 整理的內容' }),
+      screen.getByRole('checkbox', { name: '我已對照來源，逐筆核對這次整理的內容' }),
     );
     fireEvent.click(save);
     await waitFor(() => expect(readPersonalImports(context)).toHaveLength(1));
@@ -1833,7 +1833,7 @@ it('explains unsupported AI while preserving ordinary import paths', async () =>
     reason: '這個瀏覽器不支援 WebGPU。請使用一般檔案讀取。',
   });
   render(<PersonalImportCenter />);
-  expect(screen.getByRole('button', { name: /AI 讀取截圖/ }).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('button', { name: /辨識截圖/ }).hasAttribute('disabled')).toBe(true);
   expect(screen.getByText(/這個瀏覽器不支援 WebGPU/)).toBeTruthy();
   await prepare();
   fireEvent.click(screen.getByRole('button', { name: '確認匯入 1 筆' }));
@@ -1864,7 +1864,7 @@ it('runs actual AI image integration only on request and requires source review 
   expect(readPersonalImports(context)).toHaveLength(0);
   expect(save.hasAttribute('disabled')).toBe(true);
   const reviewed = screen.getByRole('checkbox', {
-    name: '我已對照來源，逐筆核對這次 AI 整理的內容',
+    name: '我已對照來源，逐筆核對這次整理的內容',
   });
   fireEvent.click(reviewed);
   expect(save.hasAttribute('disabled')).toBe(false);
@@ -1882,7 +1882,7 @@ it('restores AI warnings but requires a fresh acknowledgement after returning to
   chooseAiScreenshot();
   await screen.findByRole('button', { name: '確認匯入 1 筆' });
   fireEvent.click(
-    screen.getByRole('checkbox', { name: '我已對照來源，逐筆核對這次 AI 整理的內容' }),
+    screen.getByRole('checkbox', { name: '我已對照來源，逐筆核對這次整理的內容' }),
   );
   view.unmount();
   render(<PersonalImportCenter />);
@@ -1890,7 +1890,7 @@ it('restores AI warnings but requires a fresh acknowledgement after returning to
   expect(
     (
       screen.getByRole('checkbox', {
-        name: '我已對照來源，逐筆核對這次 AI 整理的內容',
+        name: '我已對照來源，逐筆核對這次整理的內容',
       }) as HTMLInputElement
     ).checked,
   ).toBe(false);
@@ -2038,14 +2038,14 @@ it('requires replacement confirmation and preserves existing edits when AI fails
   render(<PersonalImportCenter />);
   await prepare();
   fireEvent.change(screen.getByLabelText('成績'), { target: { value: '88' } });
-  fireEvent.click(screen.getByRole('button', { name: 'AI 整理這段文字' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理這段文字' }));
   expect(runPersonalImportAi).not.toHaveBeenCalled();
   expect(screen.getByRole('alertdialog', { name: '重新整理這份草稿？' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '保留目前草稿' }));
   expect(runPersonalImportAi).not.toHaveBeenCalled();
   expect((screen.getByLabelText('成績') as HTMLInputElement).value).toBe('88');
-  fireEvent.click(screen.getByRole('button', { name: 'AI 整理這段文字' }));
-  fireEvent.click(screen.getByRole('button', { name: '確認以 AI 重新整理' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理這段文字' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認重新整理' }));
   await waitFor(() => expect(runPersonalImportAi).toHaveBeenCalledOnce());
   await waitFor(() => expect(screen.queryByRole('button', { name: '取消讀取' })).toBeNull());
   expect((screen.getByLabelText('成績') as HTMLInputElement).value).toBe('88');
@@ -2097,8 +2097,8 @@ it('keeps the previous draft editable after cancelling a pending AI replacement'
   render(<PersonalImportCenter />);
   await prepare();
   fireEvent.change(screen.getByLabelText('成績'), { target: { value: '88' } });
-  fireEvent.click(screen.getByRole('button', { name: 'AI 整理這段文字' }));
-  fireEvent.click(screen.getByRole('button', { name: '確認以 AI 重新整理' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理這段文字' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認重新整理' }));
   await waitFor(() => expect(runPersonalImportAi).toHaveBeenCalledOnce());
   expect(screen.getByRole('button', { name: '確認匯入 1 筆' }).hasAttribute('disabled')).toBe(true);
   const request = vi.mocked(runPersonalImportAi).mock.calls[0][0];
@@ -2131,8 +2131,8 @@ it.each(['cancel', 'failure'] as const)(
     const view = render(<PersonalImportCenter />);
     await prepare();
     fireEvent.change(screen.getByLabelText('成績'), { target: { value: '88' } });
-    fireEvent.click(screen.getByRole('button', { name: 'AI 整理這段文字' }));
-    fireEvent.click(screen.getByRole('button', { name: '確認以 AI 重新整理' }));
+    fireEvent.click(screen.getByRole('button', { name: '整理這段文字' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認重新整理' }));
     await waitFor(() => expect(runPersonalImportAi).toHaveBeenCalledOnce());
     await act(async () =>
       vi.mocked(runPersonalImportAi).mock.calls[0][0].onPartial?.(aiGradePreview('部分課程')),
@@ -2158,8 +2158,8 @@ it('keeps partial replacement results isolated from a different account or schoo
   const view = render(<PersonalImportCenter />);
   await prepare();
   fireEvent.change(screen.getByLabelText('成績'), { target: { value: '88' } });
-  fireEvent.click(screen.getByRole('button', { name: 'AI 整理這段文字' }));
-  fireEvent.click(screen.getByRole('button', { name: '確認以 AI 重新整理' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理這段文字' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認重新整理' }));
   const request = vi.mocked(runPersonalImportAi).mock.calls[0][0];
   await act(async () => request.onPartial?.(aiGradePreview('原學校的部分結果')));
   context.owner = 'platform:another';
@@ -2185,8 +2185,8 @@ it('retains the edited original if storing a partial replacement fails', async (
     if (key === personalImportPartialDraftKey(context)) throw new Error('storage full');
     write.call(this, key, value);
   });
-  fireEvent.click(screen.getByRole('button', { name: 'AI 整理這段文字' }));
-  fireEvent.click(screen.getByRole('button', { name: '確認以 AI 重新整理' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理這段文字' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認重新整理' }));
   await act(async () =>
     vi.mocked(runPersonalImportAi).mock.calls[0][0].onPartial?.(aiGradePreview()),
   );
@@ -2204,8 +2204,8 @@ it.each(['write', 'cleanup'] as const)(
     render(<PersonalImportCenter />);
     await prepare();
     fireEvent.change(screen.getByLabelText('成績'), { target: { value: '88' } });
-    fireEvent.click(screen.getByRole('button', { name: 'AI 整理這段文字' }));
-    fireEvent.click(screen.getByRole('button', { name: '確認以 AI 重新整理' }));
+    fireEvent.click(screen.getByRole('button', { name: '整理這段文字' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認重新整理' }));
     await act(async () =>
       vi.mocked(runPersonalImportAi).mock.calls[0][0].onPartial?.(aiGradePreview()),
     );
@@ -2281,7 +2281,7 @@ it('releases the previous screenshot when switching to a saved school table', as
   render(<PersonalImportCenter />);
   chooseAiScreenshot();
   await screen.findByRole('button', { name: '確認匯入 1 筆' });
-  expect(screen.getByRole('button', { name: 'AI 重新讀取圖片' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重新讀取圖片' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '取消這份草稿' }));
   const html =
     '<table><tr><th>課程名稱</th><th>學分</th><th>成績</th></tr><tr><td>新來源英文</td><td>2</td><td>90</td></tr></table>';
@@ -2289,7 +2289,7 @@ it('releases the previous screenshot when switching to a saved school table', as
   Object.defineProperty(file, 'text', { value: async () => html });
   fireEvent.change(screen.getByLabelText('選擇截圖或檔案'), { target: { files: [file] } });
   await screen.findByRole('region', { name: '選擇校務網頁表格' });
-  expect(screen.queryByRole('button', { name: 'AI 重新讀取圖片' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新讀取圖片' })).toBeNull();
   expect(screen.queryByRole('img')).toBeNull();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
 });
@@ -2306,7 +2306,7 @@ it('clears a stale screenshot when a new plain text file is read', async () => {
   Object.defineProperty(file, 'text', { value: async () => contents });
   fireEvent.change(screen.getByLabelText('選擇截圖或檔案'), { target: { files: [file] } });
   await screen.findByRole('button', { name: '確認匯入 1 筆' });
-  expect(screen.queryByRole('button', { name: 'AI 重新讀取圖片' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新讀取圖片' })).toBeNull();
   expect(screen.queryByRole('img')).toBeNull();
   expect((screen.getByLabelText('名稱') as HTMLInputElement).value).toBe('英文');
 });

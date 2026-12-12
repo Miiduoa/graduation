@@ -22,16 +22,17 @@ export function GradesTabs({ active }: { active: 'semester' | 'feedback' }) {
   return (
     <nav className={styles.navigation} aria-label="成績分段">
       <Link
-        href={campusServiceHref(GRADES_FEEDBACK_HREF, search.toString())}
-        aria-current={active === 'feedback' ? 'page' : undefined}
-      >
-        課程成績
-      </Link>
-      <Link
         href={campusServiceHref(GRADES_SEMESTER_HREF, search.toString())}
         aria-current={active === 'semester' ? 'page' : undefined}
       >
-        學期成績
+        本學期
+      </Link>
+      <Link href={campusServiceHref('/credit-planner', search.toString())}>學分規劃</Link>
+      <Link
+        href={campusServiceHref(GRADES_FEEDBACK_HREF, search.toString())}
+        aria-current={active === 'feedback' ? 'page' : undefined}
+      >
+        作業評分與回饋
       </Link>
     </nav>
   );
