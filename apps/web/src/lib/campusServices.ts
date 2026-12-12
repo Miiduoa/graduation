@@ -143,7 +143,7 @@ export const CAMPUS_SERVICES = [
     href: '/school-courses',
     access: 'public',
     keywords:
-      'WOW Class TronClass LMS 玩課雲 NTU COOL eLearn eeclass Moodle iLearning E3 iLearn 課程 教材 作業 老師',
+      'WOW Class TronClass LMS 玩課雲 玩課雲課程 NTU COOL eLearn eeclass Moodle iLearning E3 iLearn 課程 教材 作業 老師',
     category: 'study',
     parentHref: '/classroom',
   },

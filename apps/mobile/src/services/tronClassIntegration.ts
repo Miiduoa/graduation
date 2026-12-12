@@ -448,6 +448,26 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       }
       return sameRevision(decodeTronClassCourseExams(value, courseId) ?? invalid(), expectedRevision);
     },
+    /** Read-only exam list and the student's own published scores for one course. */
+    async exams(expectedRevision: string, courseId: number, signal?: AbortSignal) {
+      if (!revision(expectedRevision) || !id(courseId)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+      const value = await request('exams', { courseId, revision: expectedRevision }, signal);
+      // A different binding revision may signal an account change on another device.
+      // Re-read the workspace status rather than retaining other private coursework.
+      if (record(value) && value.kind === 'course-exams' &&
+        revision(value.revision) && value.revision !== expectedRevision) {
+        throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+      }
+      // Course-only scope errors do not establish an account change.
+      if (record(value) && value.kind === 'course-exams' && (
+        (id(value.courseId) && value.courseId !== courseId) ||
+        (Array.isArray(value.exams) && value.exams.length <= 500 &&
+          value.exams.some(row => record(row) && id(row.courseId) && row.courseId !== courseId))
+      )) {
+        throw new NuniError(502, 'TRONCLASS_EXAM_SCOPE_MISMATCH');
+      }
+      return sameRevision(decodeTronClassCourseExams(value, courseId) ?? invalid(), expectedRevision);
+    },
     async sync(expectedRevision: string, courseId?: number) {
       if (!revision(expectedRevision) || (courseId !== undefined && !id(courseId)))
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');

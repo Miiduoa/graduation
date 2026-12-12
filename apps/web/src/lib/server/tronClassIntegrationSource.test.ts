@@ -1041,6 +1041,7 @@ describe('independent TronClass source', () => {
   });
 });
 
+
 describe('merged per-request and final authorization', () => {
   it('checks each direct private feed before dispatching it after a shared course check', async () => {
     const { reader, bindings, source } = setup();
