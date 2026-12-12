@@ -310,7 +310,9 @@ function SettingsContent({
   const schoolReady = !selection || (
     !selection.loading && selection.catalogStatus === 'ready' && Boolean(selection.selectedSchoolId)
   );
-  const schoolLoginReady = useSignInOptions(selection?.selectedSchoolId ?? null, schoolReady, 'school').studentId;
+  const schoolSignIn = useSignInOptions(selection?.selectedSchoolId ?? null, schoolReady, 'school');
+  // 靜宜的 TronClass 登入也是學校帳號。
+  const schoolLoginReady = schoolSignIn.studentId || schoolSignIn.campusAccountLogin;
   const mounted = useRef(true);
   const profileLock = useRef(false);
   const pendingProfile = useRef<ProfileFormState | null>(null);

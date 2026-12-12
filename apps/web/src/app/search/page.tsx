@@ -83,7 +83,10 @@ function ServiceDirectory() {
   );
   const schoolSearch = useCampusNavigationSearch(params);
   const lmsMode = useCampusLmsMode(schoolSearch);
-  const options = useSignInOptions(undefined, true, 'school');
+  const studentIdOptions = useSignInOptions(undefined, true, 'school');
+  // 靜宜的 TronClass 登入也是學校帳號，只在選了靜宜時查詢。
+  const campusLogin = useSignInOptions('pu', selection?.selectedSchoolId === 'pu', 'school').campusAccountLogin;
+  const options = { ...studentIdOptions, campusAccountLogin: campusLogin };
   const queryString = params.toString();
   const schoolParams = new URLSearchParams(schoolSearch);
   const requestedCampus = schoolParams.get('campus') || schoolParams.get('schoolId');

@@ -91,8 +91,9 @@ function compactLayout() {
 const serverLayout = () => false;
 
 function ShareNeedsSchoolAccountNotice({ schoolId }: { schoolId: string }) {
-  const options = useSignInOptions(undefined, true, 'school');
-  if (options.loading || options.error || !options.studentId) {
+  const options = useSignInOptions(schoolId, true, 'school');
+  // 靜宜的 TronClass 登入也是學校帳號。
+  if (options.loading || options.error || !(options.studentId || options.campusAccountLogin)) {
     return <p className={styles.notice}>{SHARE_SCHOOL_LOGIN_UNAVAILABLE_COPY}</p>;
   }
   return (
@@ -114,7 +115,8 @@ function FriendTimetableAccessNotice({
   onViewOwnFree?: () => void;
   busy: boolean;
 }) {
-  const options = useSignInOptions(undefined, true, 'school');
+  const options = useSignInOptions(schoolId, true, 'school');
+  const schoolLogin = options.studentId || options.campusAccountLogin;
   return (
     <>
       <p
@@ -125,7 +127,7 @@ function FriendTimetableAccessNotice({
           ? '正在確認學校帳號登入狀態…'
           : options.error
             ? '暫時無法確認學校帳號登入方式，自己的課表與空堂仍可使用。'
-            : options.studentId
+            : schoolLogin
               ? '登入學校帳號，並與好友互相開放課表後，就能比較共同空堂。'
               : '目前尚未開放學校帳號登入，暫時無法讀取好友課表。'}
       </p>
@@ -134,7 +136,7 @@ function FriendTimetableAccessNotice({
           <button type="button" className="btn" onClick={options.retry}>
             重新確認
           </button>
-        ) : !options.loading && options.studentId ? (
+        ) : !options.loading && schoolLogin ? (
           <Link
             className="btn"
             href={loginHref(`/timetable?campus=${encodeURIComponent(schoolId)}`)}

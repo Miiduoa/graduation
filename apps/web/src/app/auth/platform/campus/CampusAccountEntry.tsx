@@ -7,7 +7,7 @@ import { AccountConsent } from '@/components/legal/AccountConsent';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useNuniSession } from '@/features/nuni/Session';
-import { platformDestination } from '@/lib/accountDestination';
+import { campusLoginDestination } from '@/lib/accountDestination';
 import { POLICY_VERSION } from '@/lib/legal';
 import { ACCOUNT_LOGIN_LOCK as LOGIN_LOCK, ACCOUNT_LOGIN_FLOW_TOKEN as FLOW_TOKEN,
   BrowserCoordinationFailure, readAccountLoginBrowserFlow as readBrowserFlow } from '@/lib/accountLoginCoordination';
@@ -101,7 +101,7 @@ function successfulOutcome(
 ): Extract<Outcome, { status: 'success' }> {
   if (
     typeof value.returnUrl !== 'string' ||
-    platformDestination(value.returnUrl) !== value.returnUrl
+    campusLoginDestination(value.returnUrl) !== value.returnUrl
   ) {
     throw new CampusEntryFailure();
   }
@@ -474,7 +474,7 @@ export function CampusAccountEntry({
   linkExistingOnly?: boolean;
 }) {
   const { session, loading, pendingLogout, error, refresh } = useNuniSession();
-  const destination = platformDestination(returnUrl);
+  const destination = campusLoginDestination(returnUrl);
   const available =
     capability.available === true &&
     capability.schoolId === 'pu' &&

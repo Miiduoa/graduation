@@ -5,7 +5,7 @@ import { useWebLanguage } from '@/lib/useWebLanguage';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
-import { isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
+import { campusLoginDestination, isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
 import { resolveBrowseQuerySchoolId, useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { useSignInOptions } from '@/lib/signInOptions';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
@@ -142,7 +142,7 @@ export function StudentSignIn({ returnUrl, issue }: { returnUrl?: string; issue?
     return google;
   }
   if (!eligible || !options.campusAccountLogin) return google;
-  const campusReturn = returnUrl ? destination : '/tronclass?campus=pu';
+  const campusReturn = returnUrl ? campusLoginDestination(returnUrl) : '/tronclass?campus=pu';
   return (
     <section className={styles.method} aria-label="登入方式">
       <Link className="btn primary" href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: campusReturn })}`}>
@@ -349,7 +349,7 @@ export function NuniSignIn({
       )}
       <fieldset className={styles.slot} disabled={disabled}>
         {campusAvailable && !starting && (
-          <Link className="btn primary" href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: destination })}`}>
+          <Link className="btn primary" href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: campusLoginDestination(returnUrl) })}`}>
             使用靜宜 TronClass 登入 nuni
           </Link>
         )}

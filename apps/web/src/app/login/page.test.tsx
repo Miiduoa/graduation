@@ -1596,3 +1596,51 @@ it.each(['/admin', '/school/admin', '/merchant'])('retains the existing account 
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-campus-login')).not.toBe('true');
   expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(destination);
 });
+
+it('offers TronClass sign-in for a school-only task instead of the paused student form', () => {
+  state.user = null;
+  state.params = new URLSearchParams({ reconnect: 'school', returnUrl: '/friends?schoolId=pu', campus: 'pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  expect(screen.queryByTestId('platform-sign-in')).toBeNull();
+  expect(screen.queryByRole('heading', { name: '學校帳號登入目前未開放' })).toBeNull();
+  expect(notOpenState()).toBeNull();
+  const link = new URL(
+    screen.getByRole('link', { name: '使用靜宜 TronClass 登入' }).getAttribute('href')!,
+    'https://campus.local',
+  );
+  expect(link.pathname).toBe('/auth/platform/campus');
+  expect(link.searchParams.get('returnUrl')).toBe('/friends?schoolId=pu');
+});
+
+it('sends a nuni account without a school identity to connect TronClass for a school task', () => {
+  state.user = null;
+  state.platformSession = { platformAccountId: 'pa_1' };
+  state.params = new URLSearchParams({ reconnect: 'school', returnUrl: '/appeals?schoolId=pu', campus: 'pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe('/tronclass?campus=pu');
+  expect(screen.queryByRole('link', { name: '使用靜宜 TronClass 登入' })).toBeNull();
+});
+
+it('returns a TronClass school identity to a school task without asking again', async () => {
+  state.user = { uid: 'pu-410000001' };
+  state.platformSession = { platformAccountId: 'pa_1' };
+  state.params = new URLSearchParams({ returnUrl: '/friends?schoolId=pu', campus: 'pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  await waitFor(() => expect(replace).toHaveBeenCalledWith('/friends?schoolId=pu'));
+});
+
+it('keeps the paused notice when TronClass sign-in is not offered', () => {
+  state.user = null;
+  state.params = new URLSearchParams({ reconnect: 'school', returnUrl: '/friends?schoolId=pu', campus: 'pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = false;
+  render(<LoginPage />);
+  expect(screen.queryByRole('link', { name: '使用靜宜 TronClass 登入' })).toBeNull();
+  expectSchoolLoginClosed();
+});
