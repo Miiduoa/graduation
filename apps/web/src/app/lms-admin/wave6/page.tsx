@@ -24,6 +24,27 @@ function providerLabel(provider: string): string {
   return MEETING_PROVIDERS.find((p) => p.value === provider)?.label ?? provider;
 }
 
+const LIVESTREAM_STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'danger' }> = {
+  scheduled: { label: '已排程', tone: 'neutral' },
+  live: { label: '直播中', tone: 'success' },
+  ended: { label: '已結束', tone: 'neutral' },
+  cancelled: { label: '已取消', tone: 'danger' },
+};
+
+function livestreamPill(status: string) {
+  const known = LIVESTREAM_STATUS[status];
+  return <StatusPill tone={known?.tone ?? 'neutral'} label={known?.label ?? status} />;
+}
+
+/** A meeting whose start time has passed is no longer "scheduled". */
+function meetingPill(startsAt: string) {
+  return Date.parse(startsAt) > Date.now() ? (
+    <StatusPill status="pending" label="已排程" />
+  ) : (
+    <StatusPill tone="neutral" label="已過開始時間" />
+  );
+}
+
 function taipeiTime(iso: string): string {
   return new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
 }
@@ -298,12 +319,23 @@ export default function Wave6Page() {
             {meetings.length ? (
               <ul className={flowStyles.list} aria-label="課程線上會議">
                 {meetings.map((m) => (
-                  <li key={m.id}>
+                  <li key={m.id} className={flowStyles.item}>
                     <TaskCard
                       title={m.title}
-                      status={<StatusPill status="pending" label="已排程" />}
+                      status={meetingPill(m.starts_at)}
                       meta={`${taipeiTime(m.starts_at)} · ${providerLabel(m.provider)}`}
                     />
+                    {/^https:\/\//i.test(m.meeting_url) ? (
+                      <a
+                        className={flowStyles.link}
+                        href={m.meeting_url}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        aria-label={`開啟會議：${m.title}`}
+                      >
+                        開啟會議
+                      </a>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -320,7 +352,7 @@ export default function Wave6Page() {
                   <li key={ls.id}>
                     <TaskCard
                       title={ls.title}
-                      status={<StatusPill tone="neutral" label={ls.status} />}
+                      status={livestreamPill(ls.status)}
                       meta={taipeiTime(ls.scheduled_at)}
                     />
                   </li>

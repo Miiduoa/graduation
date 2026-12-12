@@ -3,7 +3,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import {
   DORM_PACKAGE_DESK_COPY as C,
   dormCollectOutcome,
+  dormFilterParcels,
   dormOverdueParcels,
+  dormParcelHolder as parcelHolder,
+  dormResidentForParcel as residentForParcel,
   dormPackageRegisterError,
   dormPackageWriteError,
   dormParcelDate,
@@ -43,16 +46,6 @@ function CheckRow({
       {label}
     </label>
   );
-}
-
-function residentForParcel(residents: readonly DormResident[], parcel: DormStaffParcel) {
-  const suffix = String(parcel.studentId || '').slice(-3);
-  return residents.find((r) => suffix && r.studentId.endsWith(suffix));
-}
-
-function parcelHolder(residents: readonly DormResident[], parcel: DormStaffParcel): string {
-  const resident = residentForParcel(residents, parcel);
-  return resident ? `${resident.name} · ${resident.room}` : parcel.studentId;
 }
 
 /** A confirmed server receipt: heading, a done pill and the saved fields. */
@@ -107,6 +100,7 @@ export function DormPackageDesk({
   const [collectId, setCollectId] = useState('');
   const [collectChecked, setCollectChecked] = useState(false);
   const [returnChecked, setReturnChecked] = useState(false);
+  const [listFilter, setListFilter] = useState('');
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -124,7 +118,16 @@ export function DormPackageDesk({
   const overdue = dormOverdueParcels(packages, now);
   const collectParcels = dormParcelsForStudent(packages, collectId);
   const collectResident = collectParcels[0] ? residentForParcel(residents, collectParcels[0]) : undefined;
-  const collectResidentLabel = collectResident ? `${collectResident.name} · ${collectResident.room}` : '—';
+  const collectResidentLabel = collectResident
+    ? `${collectResident.name} · ${collectResident.room}`
+    : collectParcels[0]?.studentId ?? '—';
+  const visibleWaiting = dormFilterParcels(waiting, residents, listFilter);
+  // A changed draft is a new registration: it gets a new idempotency key so the
+  // server cannot answer with an earlier attempt's parcel and show it as this one.
+  const editDraft = (apply: () => void) => {
+    apply();
+    setRegisterKey(dormRequestKey());
+  };
   const collectItems = collectParcels.map((p) => p.description).join('、');
 
   const refreshQuietly = () => void onChanged().catch(() => undefined);
@@ -202,6 +205,7 @@ export function DormPackageDesk({
         outcome: dormCollectOutcome(result ?? {}),
         resident: collectResident ? collectResidentLabel : collectId.trim(),
         items: collectItems,
+        listed: collectParcels.length,
       });
       refreshQuietly();
     } catch (error) {
@@ -215,9 +219,13 @@ export function DormPackageDesk({
     if (busy) return;
     setBusy(true);
     try {
-      await call({ action: 'returnPackage', id: parcel.id });
+      const result = await call<{ success?: boolean; updated?: number }>({
+        action: 'returnPackage',
+        id: parcel.id,
+      });
       if (!mounted.current) return;
-      setPhase({ kind: 'returned', parcel });
+      // The server answers { success: updated > 0 }; a skipped parcel is not a return.
+      setPhase(result?.success === true ? { kind: 'returned', parcel } : { kind: 'returnSkipped', parcel });
       refreshQuietly();
     } catch (error) {
       if (mounted.current) setPhase({ kind: 'return', parcel, failed: dormPackageWriteError(error) });
@@ -291,7 +299,7 @@ export function DormPackageDesk({
                 name={dormResidentLabel(r)}
                 srHint={`${r.building} ${r.room}${r.bed ? ` ${r.bed}` : ''}`}
                 onClick={() => {
-                  setResidentId(r.id);
+                  if (r.id !== residentId) editDraft(() => setResidentId(r.id));
                   setPhase({ kind: 'register' });
                 }}
               />
@@ -311,13 +319,13 @@ export function DormPackageDesk({
       <section className={styles.desk} aria-label={C.registerTitle}>
         <SectionHeading title={phase.failed ? C.registerFailedTitle : C.registerTitle} headingLevel={3} />
         <SummaryCard as="div" items={[{ label: '住宿生', value: selected ? dormResidentLabel(selected) : '—' }]} />
-        <Input label={C.itemLabel} inputSize="xl" value={item} maxLength={200} onChange={(e) => setItem(e.target.value)} />
+        <Input label={C.itemLabel} inputSize="xl" value={item} maxLength={200} onChange={(e) => editDraft(() => setItem(e.target.value))} />
         <Input
           label={C.locationLabel}
           inputSize="xl"
           value={location}
           maxLength={200}
-          onChange={(e) => setLocation(e.target.value)}
+          onChange={(e) => editDraft(() => setLocation(e.target.value))}
         />
         {phase.failed ? failedPanel(C.registerFailedTitle, phase.failed, () => setPhase({ kind: 'register' })) : null}
         <div className={styles.actions}>
@@ -436,7 +444,9 @@ export function DormPackageDesk({
     const { outcome } = phase;
     const items: SummaryItem[] = [
       { label: '住宿生', value: phase.resident },
-      ...(phase.items ? [{ label: '核銷包裹', value: phase.items }] : []),
+      ...(phase.items && outcome.kind === 'done' && outcome.updated === phase.listed
+        ? [{ label: '核銷包裹', value: phase.items }]
+        : []),
       { label: '處理結果', value: outcome.summary, tone: outcome.kind === 'done' ? 'default' : 'warning' },
     ];
     return (
@@ -499,6 +509,29 @@ export function DormPackageDesk({
           </Button>
         </div>
       </section>
+    );
+  }
+
+  if (phase.kind === 'returnSkipped') {
+    const { parcel } = phase;
+    return (
+      <div role="status" className={styles.desk}>
+        <SummaryCard
+          title={C.returnSkippedTitle}
+          headingLevel={3}
+          titleAccessory={<StatusPill tone="warning" label="未變更" />}
+          items={[
+            { label: '住宿生', value: parcelHolder(residents, parcel) },
+            { label: '包裹', value: parcelLine(parcel) },
+            { label: C.status, value: C.returnSkippedStatus, tone: 'warning' },
+          ]}
+        />
+        <div className={styles.actions}>
+          <Button variant="primary" size="action" onClick={backToList}>
+            {C.backToList}
+          </Button>
+        </div>
+      </div>
     );
   }
 
@@ -579,8 +612,25 @@ export function DormPackageDesk({
         </Button>
       </div>
       {waiting.length ? (
+        <Input
+          label={C.listSearchLabel}
+          type="search"
+          inputSize="xl"
+          value={listFilter}
+          onChange={(event) => setListFilter(event.target.value)}
+        />
+      ) : null}
+      {waiting.length && !visibleWaiting.length ? (
+        <StatusView
+          kind="empty"
+          size="compact"
+          headingLevel={3}
+          title={C.noMatchTitle}
+          action={{ label: C.clearFilter, onClick: () => setListFilter('') }}
+        />
+      ) : waiting.length ? (
         <ul className={styles.list} aria-label="待領包裹">
-          {waiting.map((p) => (
+          {visibleWaiting.map((p) => (
             <li key={p.id}>
               <TaskCard
                 title={`${parcelHolder(residents, p)} · ${p.description}`}

@@ -4,7 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   DORM_PACKAGE_DESK_COPY as C,
   dormCollectOutcome,
+  dormFilterParcels,
   dormOverdueParcels,
+  dormParcelHolder as parcelHolder,
+  dormResidentForParcel as residentForParcel,
   dormPackageRegisterError,
   dormPackageWriteError,
   dormParcelDate,
@@ -67,16 +70,6 @@ function CheckRow({
   );
 }
 
-function residentForParcel(residents: readonly DormResident[], parcel: DormStaffParcel) {
-  const suffix = String(parcel.studentId || '').slice(-3);
-  return residents.find((r) => suffix && r.studentId.endsWith(suffix));
-}
-
-function parcelHolder(residents: readonly DormResident[], parcel: DormStaffParcel): string {
-  const resident = residentForParcel(residents, parcel);
-  return resident ? `${resident.name} · ${resident.room}` : parcel.studentId;
-}
-
 /**
  * 輔導員「本棟包裹」：登錄、核對領取、逾期退件（Figma R491–R506、R960）。
  * 每個寫入都要等伺服器回條才顯示完成；失敗保留填寫內容，並可查詢目前狀態。
@@ -107,6 +100,7 @@ export function DormPackageDesk({
   const [collectId, setCollectId] = useState('');
   const [collectChecked, setCollectChecked] = useState(false);
   const [returnChecked, setReturnChecked] = useState(false);
+  const [listFilter, setListFilter] = useState('');
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -125,6 +119,16 @@ export function DormPackageDesk({
   const collectParcels = dormParcelsForStudent(packages, collectId);
   const collectResident = collectParcels[0] ? residentForParcel(residents, collectParcels[0]) : undefined;
   const collectItems = collectParcels.map((p) => p.description).join('、');
+  const collectResidentLabel = collectResident
+    ? `${collectResident.name} · ${collectResident.room}`
+    : collectParcels[0]?.studentId ?? '—';
+  const visibleWaiting = dormFilterParcels(waiting, residents, listFilter);
+  // A changed draft is a new registration: it gets a new idempotency key so the
+  // server cannot answer with an earlier attempt's parcel and show it as this one.
+  const editDraft = (apply: () => void) => {
+    apply();
+    setRegisterKey(dormRequestKey());
+  };
 
   const refreshQuietly = () => void onChanged().catch(() => undefined);
   const backToList = () => {
@@ -200,8 +204,9 @@ export function DormPackageDesk({
       setPhase({
         kind: 'collected',
         outcome: dormCollectOutcome(result ?? {}),
-        resident: collectResident ? `${collectResident.name} · ${collectResident.room}` : collectId.trim(),
+        resident: collectResident ? collectResidentLabel : collectId.trim(),
         items: collectItems,
+        listed: collectParcels.length,
       });
       refreshQuietly();
     } catch (error) {
@@ -215,9 +220,13 @@ export function DormPackageDesk({
     if (busy) return;
     setBusy(true);
     try {
-      await call({ action: 'returnPackage', id: parcel.id });
+      const result = await call<{ success?: boolean; updated?: number }>({
+        action: 'returnPackage',
+        id: parcel.id,
+      });
       if (!mounted.current) return;
-      setPhase({ kind: 'returned', parcel });
+      // The server answers { success: updated > 0 }; a skipped parcel is not a return.
+      setPhase(result?.success === true ? { kind: 'returned', parcel } : { kind: 'returnSkipped', parcel });
       refreshQuietly();
     } catch (error) {
       if (mounted.current) setPhase({ kind: 'return', parcel, failed: dormPackageWriteError(error) });
@@ -282,7 +291,7 @@ export function DormPackageDesk({
                 icon="person-outline"
                 accessibilityHint={`${r.building} ${r.room}${r.bed ? ` ${r.bed}` : ''}`}
                 onPress={() => {
-                  setResidentId(r.id);
+                  if (r.id !== residentId) editDraft(() => setResidentId(r.id));
                   setPhase({ kind: 'register' });
                 }}
               />
@@ -300,8 +309,18 @@ export function DormPackageDesk({
       <View style={gap} testID="dorm-package-register">
         <SectionHeading title={phase.failed ? C.registerFailedTitle : C.registerTitle} />
         <SummaryCard rows={[{ label: '住宿生', value: selected ? dormResidentLabel(selected) : '—' }]} />
-        <FieldInput label={C.itemLabel} value={item} onChangeText={setItem} maxLength={200} />
-        <FieldInput label={C.locationLabel} value={location} onChangeText={setLocation} maxLength={200} />
+        <FieldInput
+          label={C.itemLabel}
+          value={item}
+          onChangeText={(value) => editDraft(() => setItem(value))}
+          maxLength={200}
+        />
+        <FieldInput
+          label={C.locationLabel}
+          value={location}
+          onChangeText={(value) => editDraft(() => setLocation(value))}
+          maxLength={200}
+        />
         {phase.failed
           ? failedPanel(C.registerFailedTitle, phase.failed, () => setPhase({ kind: 'register' }))
           : null}
@@ -361,7 +380,7 @@ export function DormPackageDesk({
         />
         <SummaryCard
           rows={[
-            { label: '住宿生', value: collectResident ? `${collectResident.name} · ${collectResident.room}` : '—' },
+            { label: '住宿生', value: collectResidentLabel },
             { label: '待領包裹', value: collectItems || '—' },
           ]}
         />
@@ -385,7 +404,7 @@ export function DormPackageDesk({
         <SectionHeading title={C.collectConfirmTitle} />
         <SummaryCard
           rows={[
-            { label: '住宿生', value: collectResident ? `${collectResident.name} · ${collectResident.room}` : '—' },
+            { label: '住宿生', value: collectResidentLabel },
             { label: '完整學號', value: collectId.trim() },
             { label: '核銷包裹', value: collectItems || '—' },
           ]}
@@ -402,12 +421,18 @@ export function DormPackageDesk({
     const { outcome } = phase;
     return (
       <StatePanel
-        kind={outcome.kind === 'none' ? 'empty' : 'done'}
+        kind={outcome.kind === 'none' ? 'empty' : outcome.kind === 'partial' ? 'pending' : 'done'}
         title={outcome.title}
         rows={[
           { label: '住宿生', value: phase.resident },
-          ...(phase.items ? [{ label: '核銷包裹', value: phase.items }] : []),
-          { label: '處理結果', value: outcome.summary },
+          ...(phase.items && outcome.kind === 'done' && outcome.updated === phase.listed
+            ? [{ label: '核銷包裹', value: phase.items }]
+            : []),
+          {
+            label: '處理結果',
+            value: outcome.summary,
+            tone: outcome.kind === 'done' ? 'default' : 'warning',
+          },
         ]}
         primaryAction={{ label: C.backToList, onPress: backToList }}
         secondaryAction={
@@ -443,6 +468,23 @@ export function DormPackageDesk({
           />
         </ButtonPair>
       </View>
+    );
+  }
+
+  if (phase.kind === 'returnSkipped') {
+    const { parcel } = phase;
+    return (
+      <StatePanel
+        kind="unavailable"
+        title={C.returnSkippedTitle}
+        rows={[
+          { label: '住宿生', value: parcelHolder(residents, parcel) },
+          { label: '包裹', value: [parcel.description, dormParcelDate(parcel)].filter(Boolean).join(' · ') },
+          { label: C.status, value: C.returnSkippedStatus, tone: 'warning' },
+        ]}
+        primaryAction={{ label: C.backToList, onPress: backToList }}
+        testID="dorm-package-return-skipped"
+      />
     );
   }
 
@@ -508,7 +550,21 @@ export function DormPackageDesk({
         />
       </ButtonPair>
       {waiting.length ? (
-        waiting.map((p) => (
+        <FieldInput
+          label={C.listSearchLabel}
+          value={listFilter}
+          onChangeText={setListFilter}
+          autoCapitalize="none"
+        />
+      ) : null}
+      {waiting.length && !visibleWaiting.length ? (
+        <StatePanel
+          kind="empty"
+          title={C.noMatchTitle}
+          primaryAction={{ label: C.clearFilter, onPress: () => setListFilter('') }}
+        />
+      ) : waiting.length ? (
+        visibleWaiting.map((p) => (
           <TaskCard
             key={p.id}
             title={`${parcelHolder(residents, p)} · ${p.description}`}

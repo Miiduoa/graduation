@@ -119,7 +119,9 @@ test('a partially rejected schedule cancels newly created reminders and keeps th
   const view = render(<MenuSubscriptionScreen />);
   fireEvent.press(await view.findByRole('button', { name: '提醒設定' }));
   fireEvent.press(view.getByText('60 分鐘'));
-  expect(await view.findByText('提醒尚未全部更新')).toBeTruthy();
+  // A rejected schedule never applied the new settings: it is a failure, not a partial update.
+  expect(await view.findByText('菜單提醒設定未套用')).toBeTruthy();
+  expect(view.queryByText('提醒尚未全部更新')).toBeNull();
   expect(view.queryByText('菜單提醒設定已套用')).toBeNull();
   expect(cancelNotification).toHaveBeenCalledWith('temporary');
   expect(cancelNotification).not.toHaveBeenCalledWith('old');
@@ -194,7 +196,7 @@ test('a failed settings save retains the issued IDs for the next attempt after r
   const first = render(<MenuSubscriptionScreen />);
   fireEvent.press(await first.findByRole('button', { name: '提醒設定' }));
   fireEvent.press(first.getByText('15 分鐘'));
-  expect(await first.findByText('提醒尚未全部更新')).toBeTruthy();
+  expect(await first.findByText('菜單提醒設定未套用')).toBeTruthy();
   first.unmount();
 
   const retry = render(<MenuSubscriptionScreen />);

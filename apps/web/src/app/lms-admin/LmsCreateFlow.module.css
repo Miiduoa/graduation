@@ -30,3 +30,19 @@
   padding: 0;
   list-style: none;
 }
+
+.item {
+  display: grid;
+  gap: 8px;
+}
+
+.link {
+  justify-self: start;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--brand);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+}

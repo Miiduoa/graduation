@@ -361,6 +361,7 @@ export function PublicTransitExplorer({
   const search = () => {
     cancelPosition();
     setAccuracyNotice('');
+    setLocationState(null);
     if (!city) { setMessage('請先選擇要查詢的縣市。'); return; }
     const term = keyword.trim();
     if (term.length < 2) { setMessage('請輸入至少兩個字的站牌名稱。'); return; }

@@ -348,7 +348,7 @@ export function GroupOwnershipTransfer({
           kind="empty"
           size="compact"
           headingLevel={4}
-          title={C.emptyTitle}
+          title={query && members.length ? C.noMatchTitle : C.emptyTitle}
           description={query ? undefined : C.emptyMessage}
           action={query ? { label: C.clearFilter, onClick: () => setFilter('') } : undefined}
           secondaryAction={{ label: C.backToGroup, onClick: () => setPhase({ kind: 'closed' }) }}

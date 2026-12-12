@@ -43,6 +43,10 @@ export const DORM_PACKAGE_DESK_COPY = {
   returnAction: '確認標記退件',
   returnedTitle: '包裹已標記退件',
   returnFailedTitle: '標記包裹退件未完成',
+  returnSkippedTitle: '包裹未標記退件',
+  returnSkippedStatus: '伺服器略過這件包裹：已不是待領狀態，或屬於郵局／掛號郵件。',
+  listSearchLabel: '搜尋姓名或學號末三碼',
+  noMatchTitle: '沒有符合的待領包裹',
   writeUnconfirmed: '資料未確認儲存，已保留本次填寫內容。',
   checkStatus: '查詢目前狀態',
   editAgain: '返回修改',
@@ -134,6 +138,7 @@ export type DormCollectOutcome = {
   kind: 'done' | 'partial' | 'none';
   title: string;
   summary: string;
+  updated: number;
 };
 
 /** collectPackages 回條：只依伺服器的 updated / skipped 計數。 */
@@ -142,9 +147,45 @@ export function dormCollectOutcome(result: { updated?: number; skipped?: number 
   const skipped = result.skipped ?? 0;
   const summary = `${updated} 件已更新，${skipped} 件略過`;
   if (updated > 0 && skipped === 0)
-    return { kind: 'done', title: DORM_PACKAGE_DESK_COPY.collectedTitle, summary };
-  if (updated > 0) return { kind: 'partial', title: DORM_PACKAGE_DESK_COPY.collectPartialTitle, summary };
-  return { kind: 'none', title: DORM_PACKAGE_DESK_COPY.collectNoneTitle, summary };
+    return { kind: 'done', title: DORM_PACKAGE_DESK_COPY.collectedTitle, summary, updated };
+  if (updated > 0)
+    return { kind: 'partial', title: DORM_PACKAGE_DESK_COPY.collectPartialTitle, summary, updated };
+  return { kind: 'none', title: DORM_PACKAGE_DESK_COPY.collectNoneTitle, summary, updated };
+}
+
+/**
+ * 包裹只存末三碼遮罩學號；同棟可能有多位住宿生末三碼相同。
+ * 只有唯一相符時才帶出姓名，否則顯示遮罩學號，避免核對身分時看到別人的名字。
+ */
+export function dormResidentForParcel(
+  residents: readonly DormResident[],
+  parcel: Pick<DormStaffParcel, 'studentId'>,
+): DormResident | undefined {
+  const suffix = String(parcel.studentId || '').slice(-3);
+  if (suffix.length < 3) return undefined;
+  const found = residents.filter((r) => r.studentId.endsWith(suffix));
+  return found.length === 1 ? found[0] : undefined;
+}
+
+export function dormParcelHolder(residents: readonly DormResident[], parcel: DormStaffParcel): string {
+  const resident = dormResidentForParcel(residents, parcel);
+  return resident ? `${resident.name} · ${resident.room}` : parcel.studentId;
+}
+
+/** 清單篩選：姓名、房號、品名或學號末三碼。 */
+export function dormFilterParcels(
+  parcels: readonly DormStaffParcel[],
+  residents: readonly DormResident[],
+  query: string,
+): DormStaffParcel[] {
+  const q = query.trim();
+  if (!q) return [...parcels];
+  return parcels.filter((p) => {
+    const resident = dormResidentForParcel(residents, p);
+    return [p.description, String(p.studentId || ''), resident?.name, resident?.room]
+      .filter(Boolean)
+      .some((text) => String(text).includes(q));
+  });
 }
 
 export function dormRegisterReceipt(location: string): { title: string; message?: string; postal: boolean } {
@@ -165,9 +206,18 @@ export type DormPackageDeskPhase =
   | { kind: 'registered'; resident: string; description: string; location: string }
   | { kind: 'collect'; failed?: string }
   | { kind: 'collectConfirm' }
-  | { kind: 'collected'; outcome: DormCollectOutcome; resident: string; items: string }
+  | {
+      kind: 'collected';
+      outcome: DormCollectOutcome;
+      resident: string;
+      /** Parcels listed at confirm time (suffix match); shown only when the server count agrees. */
+      items: string;
+      listed: number;
+    }
   | { kind: 'overdue' }
   | { kind: 'return'; parcel: DormStaffParcel; failed?: string }
+  /** The server answered but updated nothing (already handled, or postal mail). */
+  | { kind: 'returnSkipped'; parcel: DormStaffParcel }
   | { kind: 'returned'; parcel: DormStaffParcel };
 
 /** 錯誤訊息只取伺服器說明的第一行，沒有就用通用的「未完成」說明。 */

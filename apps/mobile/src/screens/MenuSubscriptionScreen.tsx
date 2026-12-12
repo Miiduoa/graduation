@@ -113,7 +113,7 @@ type MenuView =
   | { kind: 'manage'; subId: string }
   | { kind: 'deleteConfirm'; subId: string }
   | { kind: 'mutationError'; sub?: Subscription }
-  | { kind: 'settings'; result?: 'saved' | 'partial' };
+  | { kind: 'settings'; result?: 'saved' | 'partial' | 'failed' };
 
 export function MenuSubscriptionScreen() {
   const uid = useAuth().user?.uid ?? 'guest';
@@ -136,6 +136,8 @@ function MenuSubscriptions({ uid }: { uid: string }) {
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [cafeterias, setCafeterias] = useState<CafeteriaSub[]>(DEFAULT_CAFETERIAS);
+  /** A failed cafeteria read is not the same as a campus with no cafeterias. */
+  const [cafeteriaError, setCafeteriaError] = useState(false);
 
   const [newSubCafeteria, setNewSubCafeteria] = useState<string>('');
   const [newSubDays, setNewSubDays] = useState<SubscriptionDay[]>([]);
@@ -149,6 +151,7 @@ function MenuSubscriptions({ uid }: { uid: string }) {
 
     try {
       const menus = await ds.listMenus(school.id);
+      setCafeteriaError(false);
       if (menus && menus.length > 0) {
         const converted: CafeteriaSub[] = Array.from(
           new Map(
@@ -172,6 +175,7 @@ function MenuSubscriptions({ uid }: { uid: string }) {
     } catch (error) {
       console.warn('Failed to load cafeterias:', error);
       setCafeterias([]);
+      setCafeteriaError(true);
     }
   }, [ds, school?.id]);
 
@@ -399,6 +403,7 @@ function MenuSubscriptions({ uid }: { uid: string }) {
     setSaving(true);
     setLastSettings(settings);
     const staged: string[] = [];
+    let cancellationFailed = false;
     try {
       const updated: (Subscription & { notificationIds: string[] })[] = [];
       for (const sub of subscriptions) {
@@ -417,7 +422,6 @@ function MenuSubscriptions({ uid }: { uid: string }) {
       }));
       await saveSubscriptions(tracked);
       staged.length = 0;
-      let cancellationFailed = false;
       for (const [index, sub] of subscriptions.entries()) {
         const oldIds = sub.notificationIds ?? [];
         const results = await Promise.allSettled(oldIds.map((id) => cancelNotification(id)));
@@ -443,7 +447,9 @@ function MenuSubscriptions({ uid }: { uid: string }) {
     } catch (error) {
       await Promise.allSettled(staged.map((id) => cancelNotification(id)));
       console.warn('Failed to update menu reminders:', error);
-      setView({ kind: 'settings', result: 'partial' });
+      // Only a failed cancellation of old reminders leaves a partial update; any other
+      // failure means the new settings were not applied at all.
+      setView({ kind: 'settings', result: cancellationFailed ? 'partial' : 'failed' });
       return false;
     } finally {
       setSaving(false);
@@ -618,6 +624,17 @@ function MenuSubscriptions({ uid }: { uid: string }) {
             }}
             testID="menu-reminder-settings-partial"
           />
+        ) : result === 'failed' ? (
+          <StatePanel
+            kind="error"
+            title="菜單提醒設定未套用"
+            message="這次變更沒有完成，請重新套用。"
+            primaryAction={{
+              label: '重新套用',
+              onPress: () => void updateSettings(lastSettings ?? { pushEnabled, notifyTime }),
+            }}
+            testID="menu-reminder-settings-failed"
+          />
         ) : null}
         <SummaryCard>
           <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: kitSize.entryRow }}>
@@ -660,6 +677,20 @@ function MenuSubscriptions({ uid }: { uid: string }) {
 
   if (view.kind === 'create') {
     const scopeCafeterias = cafeterias.filter((c) => c.schoolId === school?.id);
+    if (!scopeCafeterias.length && cafeteriaError) {
+      return (
+        <ScrollView {...scrollProps}>
+          <PageTitle title="新增菜單提醒" />
+          <StatePanel
+            kind="error"
+            title="無法讀取餐廳清單"
+            primaryAction={{ label: '重新讀取', onPress: () => void handleRefresh() }}
+            secondaryAction={{ label: '返回我的提醒', onPress: backToList }}
+            testID="menu-reminder-cafeteria-error"
+          />
+        </ScrollView>
+      );
+    }
     if (!scopeCafeterias.length) {
       return (
         <ScrollView {...scrollProps}>

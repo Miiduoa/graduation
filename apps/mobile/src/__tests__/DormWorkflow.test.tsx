@@ -806,3 +806,82 @@ test('a staff workspace connection failure is still a read failure', async () =>
   expect(view.getByText('重新讀取')).toBeTruthy();
   expect(view.queryByText('沒有此棟工作權限')).toBeNull();
 });
+
+it('does not claim a return when the server skipped the parcel', async () => {
+  mockCall.mockImplementation(async (data) => {
+    if (data.action === 'config') return { enabled: true, packages: true };
+    if (data.action === 'returnPackage') return { success: false, updated: 0, skipped: 1 };
+    return {
+      repairs: [],
+      leaves: [],
+      residents: [],
+      packages: [
+        { id: 'p8', studentId: '***301', building: 'A', description: '掛號信', location: '服務台', status: 'waiting', arrivedAt: Date.now() - 4 * 86400000 },
+      ],
+    };
+  });
+  const view = render(<DormWorkflow schoolId="pu" uid="staff" initialStaff />);
+  fireEvent.press(await view.findByText('逾期處理（1）'));
+  fireEvent.press(view.getByRole('button', { name: '標記退件：掛號信' }));
+  fireEvent.press(view.getByRole('checkbox', { name: '已確認此包裹退件' }));
+  fireEvent.press(view.getByRole('button', { name: '確認標記退件' }));
+  expect(await view.findByText('包裹未標記退件')).toBeTruthy();
+  expect(view.queryByText('包裹已標記退件')).toBeNull();
+});
+
+it('uses a new request key once the parcel draft is edited after a failure', async () => {
+  let attempts = 0;
+  mockCall.mockImplementation(async (data) => {
+    if (data.action === 'config') return { enabled: true, packages: true };
+    if (data.action === 'registerPackage') {
+      attempts += 1;
+      if (attempts === 1) throw new Error('連線中斷');
+      return { success: true };
+    }
+    return {
+      repairs: [],
+      leaves: [],
+      packages: [],
+      residents: [{ id: 'dw_r', studentId: '***789', name: '重試同學', building: 'A', room: '102' }],
+    };
+  });
+  const view = render(<DormWorkflow schoolId="pu" uid="staff" initialStaff />);
+  fireEvent.press(await view.findByRole('button', { name: '登錄包裹' }));
+  fireEvent.changeText(view.getByLabelText('學號末三碼或姓名'), '789');
+  fireEvent.press(await view.findByText('重試同學 · ***789 · 102'));
+  fireEvent.changeText(view.getByLabelText('品名'), '文件袋');
+  fireEvent.changeText(view.getByLabelText('領取地點'), '服務台');
+  fireEvent.press(view.getByRole('button', { name: '登錄包裹' }));
+  expect(await view.findAllByText('登錄包裹未完成')).toBeTruthy();
+  fireEvent.changeText(view.getByLabelText('品名'), '紙箱');
+  fireEvent.press(view.getByRole('button', { name: '登錄包裹' }));
+  expect(await view.findByText('包裹已登錄')).toBeTruthy();
+  const keys = mockCall.mock.calls.filter(([d]) => d.action === 'registerPackage').map(([d]) => d.key);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).not.toBe(keys[1]);
+});
+
+it('filters the waiting list and never names a resident when the masked suffix is shared', async () => {
+  mockCall.mockImplementation(async (data) =>
+    data.action === 'config'
+      ? { enabled: true, packages: true }
+      : {
+          repairs: [],
+          leaves: [],
+          residents: [
+            { id: 'r1', studentId: '***123', name: '甲同學', building: 'A', room: '101' },
+            { id: 'r2', studentId: '***123', name: '乙同學', building: 'A', room: '102' },
+          ],
+          packages: [
+            { id: 'p1', studentId: '***123', building: 'A', description: '紙箱', location: '服務台', status: 'waiting', arrivedAt: Date.now() },
+          ],
+        },
+  );
+  const view = render(<DormWorkflow schoolId="pu" uid="staff" initialStaff />);
+  expect(await view.findByText('***123 · 紙箱')).toBeTruthy();
+  expect(view.queryByText(/甲同學/)).toBeNull();
+  fireEvent.changeText(view.getByLabelText('搜尋姓名或學號末三碼'), '不存在');
+  expect(view.getByText('沒有符合的待領包裹')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '清除篩選' }));
+  expect(view.getByText('***123 · 紙箱')).toBeTruthy();
+});

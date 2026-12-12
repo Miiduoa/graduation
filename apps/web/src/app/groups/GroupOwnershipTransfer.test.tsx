@@ -183,3 +183,17 @@ it('shows an empty state when no other active member can take over', async () =>
   expect(await screen.findByRole('heading', { name: '沒有可接任的成員' })).toBeTruthy();
   expect(screen.getByText('目前沒有其他有效群組成員可以接任。')).toBeTruthy();
 });
+
+it('tells a search with no match apart from a group with no eligible member', async () => {
+  vi.mocked(loadEligibleOwnershipMembers).mockResolvedValue({
+    members: [{ uid: 'bob', displayName: '王小明' }] as never,
+    cursor: null,
+    hasMore: false,
+  });
+  render(<GroupOwnershipTransfer uid="alice" schoolId="pu" groupId="g1" groupName="讀書會" />);
+  fireEvent.click(screen.getByRole('button', { name: '轉讓擁有權' }));
+  await screen.findByRole('button', { name: '王小明' });
+  fireEvent.change(screen.getByLabelText('搜尋成員'), { target: { value: '不存在' } });
+  expect(screen.getByRole('heading', { name: '沒有符合搜尋的成員' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '沒有可接任的成員' })).toBeNull();
+});

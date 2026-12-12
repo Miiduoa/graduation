@@ -921,3 +921,55 @@ it('a staff workspace network failure is still a read failure', async () => {
   expect(screen.getByRole('button', { name: '重新讀取' })).toBeTruthy();
   expect(screen.queryByText('沒有此棟工作權限')).toBeNull();
 });
+
+it('does not claim a return when the server skipped the parcel', async () => {
+  api.config.packages = true;
+  api.call.mockImplementation(async (data) => {
+    if (data.action === 'config') return api.config;
+    if (data.action === 'returnPackage') return { success: false, updated: 0, skipped: 1 };
+    return {
+      ...api.rows,
+      packages: [
+        { id: 'p8', studentId: '***301', building: 'A', description: '掛號信', location: '服務台', status: 'waiting', arrivedAt: Date.now() - 4 * 86400000 },
+      ],
+    };
+  });
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  fireEvent.click(await screen.findByRole('button', { name: '逾期處理，1 件' }));
+  fireEvent.click(screen.getByRole('button', { name: '標記退件：掛號信' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '已確認此包裹退件' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認標記退件' }));
+  expect(await screen.findByRole('heading', { name: '包裹未標記退件' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '包裹已標記退件' })).toBeNull();
+});
+
+it('uses a new request key once the parcel draft is edited after a failure', async () => {
+  api.config.packages = true;
+  let attempts = 0;
+  api.call.mockImplementation(async (data) => {
+    if (data.action === 'config') return api.config;
+    if (data.action === 'registerPackage') {
+      attempts += 1;
+      if (attempts === 1) throw new Error('連線中斷');
+      return { success: true };
+    }
+    return {
+      ...api.rows,
+      residents: [{ id: 'dw_r', studentId: '***789', name: '重試同學', building: 'A', room: '102' }],
+    };
+  });
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  fireEvent.click(await screen.findByRole('button', { name: '登錄包裹' }));
+  fireEvent.change(screen.getByLabelText('學號末三碼或姓名'), { target: { value: '789' } });
+  fireEvent.click(await screen.findByText('重試同學 · ***789 · 102'));
+  fireEvent.change(screen.getByLabelText('品名'), { target: { value: '文件袋' } });
+  fireEvent.change(screen.getByLabelText('領取地點'), { target: { value: '服務台' } });
+  fireEvent.click(screen.getByRole('button', { name: '登錄包裹' }));
+  expect((await screen.findAllByText('登錄包裹未完成')).length).toBeGreaterThan(0);
+  fireEvent.change(screen.getByLabelText('品名'), { target: { value: '紙箱' } });
+  fireEvent.click(screen.getByRole('button', { name: '登錄包裹' }));
+  expect(await screen.findByRole('heading', { name: '包裹已登錄' })).toBeTruthy();
+  const keys = api.call.mock.calls.filter(([d]) => d.action === 'registerPackage').map(([d]) => d.key);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).not.toBe(keys[1]);
+});

@@ -23,6 +23,7 @@ export const GROUP_OWNERSHIP_COPY = {
   searchLabel: '搜尋成員',
   emptyTitle: '沒有可接任的成員',
   emptyMessage: '目前沒有其他有效群組成員可以接任。',
+  noMatchTitle: '沒有符合搜尋的成員',
   confirmTitle: '確認轉讓群組擁有權',
   confirmChecked: '已確認接任人與轉讓結果',
   confirmAction: '確認轉讓',

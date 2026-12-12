@@ -239,7 +239,13 @@ export default function Wave5Page() {
                       <li key={e.id}>
                         <TaskCard
                           title={e.title}
-                          status={<StatusPill status="pending" label="已排程" />}
+                          status={
+                            Date.parse(e.starts_at) > Date.now() ? (
+                              <StatusPill status="pending" label="已排程" />
+                            ) : (
+                              <StatusPill tone="neutral" label="已過開始時間" />
+                            )
+                          }
                           meta={[
                             new Date(e.starts_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }),
                             e.source_kind === 'manual' ? '手動建立' : e.source_kind,
