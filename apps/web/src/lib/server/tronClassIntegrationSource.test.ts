@@ -884,16 +884,17 @@ describe('independent TronClass source', () => {
       return [course];
     });
     bindings.assertCurrent.mockImplementation(async () => {
-      // The shared content check passes. Of the three per-feed checks, only
-      // the first observes the new revision; siblings see an older snapshot.
-      if (afterUpcoming && ++checksAfterUpcoming === 2) {
+      // The shared directory and content checks pass. Of the three per-feed
+      // checks, only the first observes the new revision; siblings see an
+      // older snapshot.
+      if (afterUpcoming && ++checksAfterUpcoming === 3) {
         throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
       }
     });
     await expect(reader('platform:pa_fixture', {
       courseId: course.id, include: { announcements: true, materials: true },
     })).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
-    expect(checksAfterUpcoming).toBe(4);
+    expect(checksAfterUpcoming).toBe(5);
     expect(source.fetchActivities).not.toHaveBeenCalled();
     expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
   });
