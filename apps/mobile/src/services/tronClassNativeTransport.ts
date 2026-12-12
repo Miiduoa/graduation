@@ -103,10 +103,11 @@ export async function nativeTronClassFirebaseRequest(
     'bytes' in input && input.bytes instanceof Uint8Array
       ? (input as { scope: TronClassUploadScope; bytes: Uint8Array; contentType: string })
       : null;
-  const action = 'action' in input ? String(input.action) : 'upload';
+  const action = 'action' in input && typeof input.action === 'string' ? input.action : 'upload';
   if (
     !upload &&
-    !['status', 'connect', 'disconnect', 'courses', 'sync', 'prepare', 'submit', 'reconcile', 'cancel-preparation'].includes(action)
+    !['status', 'connect', 'disconnect', 'courses', 'sync', 'prepare', 'submit', 'reconcile', 'cancel-preparation',
+      'exams', 'attendance', 'attendance-check-in'].includes(action)
   )
     throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
   const endpoint = upload
@@ -164,7 +165,9 @@ export async function nativeTronClassFirebaseRequest(
     {
       timeoutMs: ['connect', 'disconnect'].includes(action) ? 90000 : 60000,
       externalSignal: signal,
-      retry: !upload && ['status', 'courses', 'sync', 'prepare', 'reconcile'].includes(action),
+      // The school may have recorded attendance before a reply is lost. Only
+      // its read action can repeat; attendance-check-in must be sent once.
+      retry: !upload && ['status', 'courses', 'sync', 'prepare', 'reconcile', 'exams', 'attendance'].includes(action),
     },
   );
 }

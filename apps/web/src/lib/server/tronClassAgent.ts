@@ -89,10 +89,15 @@ function selectedSnapshot(snapshot: TronClassSnapshot, options: {
 }
 
 function homeworkAnswer(snapshot: TronClassSnapshot, pendingOnly: boolean): string {
+  const prefix = snapshot.partial ? '這次只讀到部分課程資料。' : '';
+  const course = snapshot.courses[0];
+  if (course?.courseRole === 'teacher') return `${prefix}${pendingOnly
+    ? '這門課是你的授課課程，不列入個人待繳作業。可開啟課程查看已發布的作業。'
+    : `已讀取授課課程的 ${snapshot.homework.length} 份作業，這些內容不列入你的個人待繳清單。`}`;
+  if (course?.courseRole !== 'student') return `${prefix}已讀取 ${snapshot.homework.length} 份課程作業，但尚未確認你在這門課的修課身分；個人繳交狀態仍待核對，不能據此判定已繳或未繳。`;
   const pending = snapshot.homework.filter((item) => item.submitted === false).length;
   const unknown = snapshot.homework.filter((item) => item.submitted === null).length;
   const submitted = snapshot.homework.filter((item) => item.submitted === true).length;
-  const prefix = snapshot.partial ? '這次只讀到部分課程資料。' : '';
   if (!snapshot.homework.length) return `${prefix}${snapshot.partial
     ? '目前沒有可確認的作業結果，不能據此判定全部作業已繳交。'
     : pendingOnly ? '這次同步沒有找到未繳交或狀態待確認的作業。' : '這次同步沒有找到作業。'}`;
@@ -288,13 +293,28 @@ export function createTronClassAgentService(dependencies: TronClassAgentDependen
             : snapshot.courses.length ? '請選擇要查詢的課程，我會接著讀取這門課的公告或教材。' : '這次未取得可選的課程，請重新整理 TronClass 連線。' });
       }
       if (query.intent === 'homework') {
-        const homework = snapshot.homework.filter((item) => item.courseId === courseId && (!query.pendingOnly || item.submitted !== true));
+        const courseRole = snapshot.courses.find(course => course.id === courseId)?.courseRole;
+        const isStudent = courseRole === 'student';
+        const homework = snapshot.homework.filter((item) => item.courseId === courseId &&
+          (!query.pendingOnly || (courseRole !== 'teacher' && (!isStudent || item.submitted !== true))));
         const result = selectedSnapshot(snapshot, { courseId, homework });
-        steps.push({ id: 'homework', tool: 'read_homework', status: snapshot.partial ? 'partial' : 'completed', message: '已讀取作業與校方提供的繳交狀態；未回傳狀態的項目保留為待確認。' });
-        const actions: TronClassAgentAction[] = capabilities.prepareHomework ? homework.map((item) => ({ kind: 'prepare_homework', id: `homework:${item.courseId}:${item.id}`, courseId: item.courseId, homeworkId: item.id, title: item.title, revision: grant.revision })) : [];
+        steps.push({ id: 'homework', tool: 'read_homework', status: snapshot.partial || (!isStudent && courseRole !== 'teacher') ? 'partial' : 'completed',
+          message: isStudent ? '已讀取作業與校方提供的繳交狀態；未回傳狀態的項目保留為待確認。'
+            : courseRole === 'teacher' ? '已讀取授課課程的作業內容，未將它們列為個人待繳作業。'
+              : '已讀取課程作業；修課身分尚待核對，個人繳交狀態不作判定。' });
+        const actions: TronClassAgentAction[] = capabilities.prepareHomework && isStudent ? homework.map((item) => ({ kind: 'prepare_homework', id: `homework:${item.courseId}:${item.id}`, courseId: item.courseId, homeworkId: item.id, title: item.title, revision: grant.revision })) : [];
         return finish({ ...base, fetchedAt: snapshot.fetchedAt, snapshot: result, actions, answer: homeworkAnswer(result, query.pendingOnly) });
       }
       if (query.intent === 'prepare') {
+        const courseRole = snapshot.courses.find(course => course.id === courseId)?.courseRole;
+        if (courseRole !== 'student') {
+          const answer = courseRole === 'teacher'
+            ? '這門課是你的授課課程，學生作業準備區不適用。你可以查看已發布的作業，或開啟原課程管理。'
+            : '目前尚未確認你在這門課的修課身分。請先重新整理或到 TronClass 核對身分，再開啟學生作業準備區。';
+          steps.push({ id: 'prepare', tool: 'prepare_homework', status: 'blocked', message: answer });
+          return finish({ ...base, fetchedAt: snapshot.fetchedAt,
+            snapshot: selectedSnapshot(snapshot, { courseId, homework: snapshot.homework.filter(item => item.courseId === courseId) }), answer });
+        }
         const homework = snapshot.homework.filter((item) => item.courseId === courseId && (!query.pendingOnly || item.submitted !== true));
         const matches = input.homeworkId ? homework.filter((item) => item.id === input.homeworkId && item.courseId === input.courseId)
           : homework.filter((item) => containsName(input.question, item.title));

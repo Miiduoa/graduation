@@ -13,12 +13,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AIDetailHeader, aiTokens } from '../ui/aiFirst';
 import { useHaptics } from '../ui/haptics';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
 
 export type AssistantPanel = 'chat' | 'tools';
 
 type Props = {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   panel: AssistantPanel;
   /** Returns false when the screen refuses the change (for example while a plan is saving). */
   onSelect: (panel: AssistantPanel) => boolean | void;
@@ -45,11 +47,12 @@ export function AssistantConversationLayout({
   chatScroll,
   onChatScrollPosition,
   tools,
-  toolsLabel = '校園工具',
+  toolsLabel = '工作工具',
   composer,
   floating,
   children,
 }: Props) {
+  useThemeVersion();
   const insets = useSafeAreaInsets();
   const haptics = useHaptics();
   const tabHeight = useContext(BottomTabBarHeightContext);
@@ -78,11 +81,10 @@ export function AssistantConversationLayout({
           accessibilityRole="tablist"
           style={{
             flexDirection: 'row',
-            paddingHorizontal: 16,
-            gap: 24,
+            paddingHorizontal: theme.layout.screenHorizontalPadding,
+            paddingBottom: 12,
+            gap: 8,
             backgroundColor: aiTokens.bg,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderColor: aiTokens.border,
           }}
         >
           {(['chat', 'tools'] as const).map((id) => {
@@ -103,17 +105,20 @@ export function AssistantConversationLayout({
                 }}
                 style={({ pressed }) => ({
                   minHeight: 44,
-                  minWidth: 64,
+                  flex: 1,
+                  minWidth: 0,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  borderBottomWidth: 2,
-                  borderColor: selected ? aiTokens.text : 'transparent',
+                  borderRadius: theme.radius.md,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: selected ? aiTokens.ai : aiTokens.border,
+                  backgroundColor: selected ? aiTokens.aiSoft : aiTokens.surface,
                   opacity: pressed && !selected ? 0.6 : 1,
                 })}
               >
                 <Text
                   style={{
-                    color: selected ? aiTokens.text : aiTokens.textSecondary,
+                    color: selected ? aiTokens.ai : aiTokens.textSecondary,
                     fontSize: 15,
                     fontWeight: selected ? '700' : '500',
                   }}
@@ -144,7 +149,7 @@ export function AssistantConversationLayout({
               onChatScrollPosition(distance <= 96, { offsetY: contentOffset.y });
             }}
             style={{ flex: 1 }}
-            contentContainerStyle={{ paddingTop: 8, paddingBottom: 24, gap: 4 }}
+            contentContainerStyle={{ paddingTop: 8, paddingBottom: 24, gap: 8 }}
           >
             {children}
           </ScrollView>

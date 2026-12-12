@@ -460,7 +460,7 @@ function LoginForm({
           type="submit"
           fullWidth
           loading={busy}
-          disabled={locked || !acceptsAccount || !studentId.trim() || !password}
+          disabled={locked || !acceptsAccount || !studentId.trim() || !password || !consented}
         >
           {schoolLoading
             ? '正在確認學校帳號…'

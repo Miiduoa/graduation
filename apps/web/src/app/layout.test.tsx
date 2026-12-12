@@ -39,10 +39,10 @@ it('matches the browser chrome color to the page background in both themes', () 
   const document = new DOMParser().parseFromString(html, 'text/html');
   expect(
     document.querySelector('meta[name="msapplication-TileColor"]')?.getAttribute('content'),
-  ).toBe('#ffffff');
+  ).toBe('#f7f8f4');
   expect(viewport.themeColor).toEqual([
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#000000' },
+    { media: '(prefers-color-scheme: light)', color: '#f7f8f4' },
+    { media: '(prefers-color-scheme: dark)', color: '#171f1b' },
   ]);
 });
 

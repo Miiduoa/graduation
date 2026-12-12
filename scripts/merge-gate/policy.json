@@ -46,7 +46,7 @@
     ".github/workflows/transit-runtime-inspect.yml": "8cee71f813c473c4be2918be9d21138f7a7d6910",
     ".github/workflows/transit.yml": "b090f43a691814846d496aac37c76b72a2bcba60",
     ".github/workflows/web-feature.yml": "7fb4e28915bf8f2424f4d3082b96ba28742b1d1f",
-    ".github/workflows/web-release.yml": "bf9caea09c082a76f796b3a6488e0906bae39fa4",
+    ".github/workflows/web-release.yml": "802fbf6adb3659229581fffe83657b0bc4eb6c3a",
     ".github/workflows/zod-tool-compat.yml": "f8bf4c9d70563d768e8a2fd14c2d18e7e298e4f3"
   },
   "pilotFiles": [

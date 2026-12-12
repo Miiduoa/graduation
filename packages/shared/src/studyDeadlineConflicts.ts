@@ -24,7 +24,7 @@ export type StudyDeadlineConflict = {
 
 /** Point deadline intersects [start, end); an event ending at the deadline does not overlap. */
 export function studyDeadlineConflicts(
-  task: NuniStudyTask,
+  task: Pick<NuniStudyTask, 'dueAt'>,
   sources: readonly StudyDeadlineSource[] = [],
 ): StudyDeadlineConflict[] {
   const instant = studyDeadline(task);
@@ -111,7 +111,7 @@ export function studyDeadlineConflicts(
 
 /** Shared preview copy keeps both clients consistent, including known conflicts in partial snapshots. */
 export function studyDeadlineConflictText(
-  task: NuniStudyTask,
+  task: Pick<NuniStudyTask, 'dueAt'>,
   sources?: readonly StudyDeadlineSource[],
 ): string {
   return studyDeadlineConflicts(task, sources)

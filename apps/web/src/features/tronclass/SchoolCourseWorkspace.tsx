@@ -1,0 +1,27 @@
+'use client';
+
+import { useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import { schoolCourseHref, type SchoolCourseDestination } from '@/lib/schoolCourseRoutes';
+import type { TronClassCourseTarget } from '@/lib/tronClassWorkspaceLink';
+import { TronClassWorkspace } from './TronClassWorkspace';
+
+export function SchoolCourseWorkspace({ destination }: { destination: SchoolCourseDestination }) {
+  const router = useRouter();
+  const navigate = useCallback((target: TronClassCourseTarget | null, exitDirectory = false) => {
+    if (!target) {
+      // A permission or session recheck may retire the visible course while retaining
+      // same-owner drafts. Only an explicit directory action leaves the workspace.
+      if (exitDirectory) router.push('/classroom?campus=pu');
+      return;
+    }
+    router.replace(schoolCourseHref(target.courseId, {
+      tab: target.view === 'school' ? 'activities' : target.view ?? 'homework',
+      homeworkId: target.homeworkId,
+    }), { scroll: false });
+  }, [router]);
+  const view = destination.tab === 'homework' ? undefined
+    : destination.tab === 'activities' || destination.tab === 'grades' ? 'school' : destination.tab;
+  return <TronClassWorkspace fixedDestination onNavigate={navigate}
+    destination={{ courseId: destination.courseId, homeworkId: destination.homeworkId, view }} />;
+}

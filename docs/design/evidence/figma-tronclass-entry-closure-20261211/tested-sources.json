@@ -1,0 +1,174 @@
+{
+  "parentHead": "725822acd6561af49524efbfcb7e24c0af0aada6",
+  "base": "9e2d9c65afbdc3585c49f40a2eb097c937ae9ff9",
+  "capturedAtUTC": "2026-12-11T09:42:24.351251+00:00",
+  "scope": "Changed implementation/configuration and exercised test files; full tested tree is the published commit.",
+  "node": "22.23.5",
+  "pnpm": "10.28.2",
+  "files": [
+    {
+      "path": "apps/mobile/.env.example",
+      "sha256": "3f0cf946ac5790b7f9a0490ed9ac40ba568b972f90fab6388e9af10d9bdeaf05"
+    },
+    {
+      "path": "apps/mobile/app.config.ts",
+      "sha256": "7db3295106834c37930e2a19f7cf5bbeb1748a8d8bce29aeb820744e62237e0e"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/GuestLoginScreens.test.tsx",
+      "sha256": "9f54b95d3d5c212a298ead16f19196715e761044ba203535d34094d176a10837"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/LearnAiFirstScreen.test.tsx",
+      "sha256": "2aef2718f496b540f0bbb2a4db1810e0cf953f1c2d01b17a36d4583ad4e0f6e5"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/LoginLandingImportAccess.test.tsx",
+      "sha256": "c5ef26b4473b15655ca810c1a33815314a4ef6708120c51cc18105d6eccc2c16"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/PublicShellNavigation.test.tsx",
+      "sha256": "e4e346ffa7f7aad8477bc0178138611bf0e29d6ee58f8d95137d837a4a92adc2"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/TronClassAttendancePanel.test.tsx",
+      "sha256": "abedace74a633726327e9730be27546233af64c99eed610af9897151b121c7c7"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/TronClassExamList.test.tsx",
+      "sha256": "42d71cc0f708ad7ce449cf723d9c6788d438428311421890b0b15f3e65c03835"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/TronClassSchoolSessionAdmission.test.tsx",
+      "sha256": "f0c9cfabb82bf716a6c1eaefa41402c492f261ff0181bb5572400cc61d82db94"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/TronClassSchoolSessionBridge.test.tsx",
+      "sha256": "f3bf13ea2639362f725e35db90928eee061718ad06ee83ee1c3910fef78ebc67"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/TronClassWorkspaceScreen.test.tsx",
+      "sha256": "ae4a7b3181bd082805b4318004c18c10cc9138049fd5efee1dedc0c0a814d35e"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/appConfigRelease.test.ts",
+      "sha256": "c7a6bc7da53230370a8e9d951705c6e3e2e2b5a6bc09baf468b5a85ee93d657d"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/appConfigTronClass.test.ts",
+      "sha256": "b31fd7ca4430199172d66b7b58633ec5f917894fa496296bc98348352aa47f76"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/features/assistantServiceIntegration.test.ts",
+      "sha256": "2f4e5e73804d42d3583030e1d6216d90f441c92f6e2369f37039ba43721e66a7"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/nuniClient.test.ts",
+      "sha256": "2f68deb38e112b6222e9c5094592a8585bc8ca035ead722d45acd2c50fd5d75a"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/services/assistantServiceNavigation.test.ts",
+      "sha256": "25c20ed40371c9ac12f73797b75a63b28520c23592f95e3535444752e1ce3843"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/services/tronClassDataEnabled.test.ts",
+      "sha256": "a9d40dca167df8a961fbeab5cf2a520b96f55e78b78cd3a266c0a52c69f0f42e"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/tronClassAttendanceClient.test.ts",
+      "sha256": "02640a771b1b1797ed39ef6a4bab3e394aadea58e530b8d3b9022cc5ea52f498"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/tronClassIntegration.test.ts",
+      "sha256": "25f833859b8eeafe06a6f650d5cc0f2a1b38adc43352167591de7b196fffa47f"
+    },
+    {
+      "path": "apps/mobile/src/__tests__/tronClassNativeTransport.test.ts",
+      "sha256": "a9dc8e0dae958841d24c4ddfb624499ca7a2fa1ceb6da0bed2fc42860d8b7987"
+    },
+    {
+      "path": "apps/mobile/src/screens/LearnAiFirstScreen.tsx",
+      "sha256": "abb74e7bafdc14d12c2fbbba01fa8d7a8df447bae33e41e11f1e8834fbd087ce"
+    },
+    {
+      "path": "apps/mobile/src/screens/LoginLandingScreen.tsx",
+      "sha256": "0838dc961107b4b40c9b1abc14fc3cef09d616081812dee82e6a75a3b198b6b3"
+    },
+    {
+      "path": "apps/mobile/src/screens/PublicHomeScreens.tsx",
+      "sha256": "e3e8edde603f792d259153693380cf44d466dfb010075c62253ea70a9998bfbc"
+    },
+    {
+      "path": "apps/mobile/src/services/assistantServiceNavigation.ts",
+      "sha256": "d10810655327aaee2e85307556b97df4cf6ac1aaa63f64aeedceff8e644ed53b"
+    },
+    {
+      "path": "apps/mobile/src/services/nuniClient.ts",
+      "sha256": "dfa98f9a96a6c5699e202829e95e06d12bfe23ad5c2ebbd5815a44a362765ee4"
+    },
+    {
+      "path": "apps/mobile/src/services/tronClassDataEnabled.ts",
+      "sha256": "1c9a58b642c9bdbc8c45b50a89248291e6e435ec316f3d8a06404e2cadd0fccb"
+    },
+    {
+      "path": "apps/mobile/src/services/tronClassNativeTransport.ts",
+      "sha256": "5d3aeb5397d068cb9a6767e716ff81cb8d6bfcf9615226397eca577065b27dd3"
+    },
+    {
+      "path": "apps/web/src/components/ExploreExperiences.test.tsx",
+      "sha256": "a8f165e5881aec5e88d36ddda791d90c1b1aca0f525c322887cd3426333d8b3d"
+    },
+    {
+      "path": "apps/web/src/lib/assistantExperiences.test.ts",
+      "sha256": "6f3e514d2ba4885ba910893d31b4fb6a45c297dd1ea710f1d5ec452577ffafa4"
+    },
+    {
+      "path": "apps/web/src/lib/campusServices.test.ts",
+      "sha256": "cc7830c0efe5ad2cd53b13975161747a867c7b45c648003c0842a934a1f0d8ac"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/runnerServiceFallback.test.ts",
+      "sha256": "d2ba87f1576dd7c729ea279346f7c67c71a589976e505c57f3fbab3a1cb7f108"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/serviceConnections.test.ts",
+      "sha256": "978f43a79446e942b20a1b95f667c18bd60559bea49ffeb7f3e9a3d702e7092b"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAttendance.test.ts",
+      "sha256": "ba1cde96caea23e651a960010dfcf8a87b8c2cd58e7189db787c08b14024f8e9"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAttendanceRoute.test.ts",
+      "sha256": "a7fbee1279d05aa78148752afa46f6d039f8a198b12f7b153bfa098c8ee8df79"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAttendanceTransport.test.ts",
+      "sha256": "f6280a6cbc2baa67d20bb422a9d0e47fb89f0f174b4c4e86eaae1a02378bbcfd"
+    },
+    {
+      "path": "package.json",
+      "sha256": "95ef8a545b954c46912b75b44235cb0414d5ea2a659167a962aa653902a42d28"
+    },
+    {
+      "path": "packages/shared/src/assistantServices.ts",
+      "sha256": "1730b982fef797adada3d30a0ebc5d1f0bb7ca353510fd1dea0220e8dd751fca"
+    },
+    {
+      "path": "packages/shared/src/assistantTaskPlan.ts",
+      "sha256": "af3ffd2c7deb282f3e1fb4cae3beb04a2d2067ac09e3a896ff171021ebdf1b56"
+    },
+    {
+      "path": "packages/shared/tests/assistantServices.test.cjs",
+      "sha256": "84e7e0c00b3bd94b0e6085ce60be17ae6cefb3d016b1aaa1d16b624a4d1ca897"
+    },
+    {
+      "path": "packages/shared/tests/assistantTaskPlan.test.cjs",
+      "sha256": "f674ae6e9635639a737c70f1f5fe02b1be0a9782d90c025d0bd2495397cd59bd"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "aacc8a5581b6ce17fbade9078660f211c4aa9ebc9447cf3d3fabdd9813560317"
+    }
+  ]
+}

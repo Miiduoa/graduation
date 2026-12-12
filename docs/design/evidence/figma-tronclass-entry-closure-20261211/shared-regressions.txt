@@ -1,0 +1,651 @@
+(node:5) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:12) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: the actual request becomes a removable weekly condition; compound or one-off instructions do not
+ok 1 - the actual request becomes a removable weekly condition; compound or one-off instructions do not
+  ---
+  duration_ms: 13.937488
+  type: 'test'
+  ...
+# Subtest: separates publication, deadlines, cancellations and ambiguous times from the actual lecture
+ok 2 - separates publication, deadlines, cancellations and ambiguous times from the actual lecture
+  ---
+  duration_ms: 4.12641
+  type: 'test'
+  ...
+# Subtest: subtracts the union of actual class and calendar occupancy; the entire lecture must fit
+ok 3 - subtracts the union of actual class and calendar occupancy; the entire lecture must fit
+  ---
+  duration_ms: 26.304504
+  type: 'test'
+  ...
+# Subtest: covers cancellations and moved classes, all-day exclusive end, uncertain timetable and damaged events
+ok 4 - covers cancellations and moved classes, all-day exclusive end, uncertain timetable and damaged events
+  ---
+  duration_ms: 46.297597
+  type: 'test'
+  ...
+# Subtest: routes creation, targeted changes, and listing independently
+ok 5 - routes creation, targeted changes, and listing independently
+  ---
+  duration_ms: 3.840712
+  type: 'test'
+  ...
+# Subtest: legacy and additional lecture IDs resolve to their own campus; homework has an independent schema
+ok 6 - legacy and additional lecture IDs resolve to their own campus; homework has an independent schema
+  ---
+  duration_ms: 0.741262
+  type: 'test'
+  ...
+# Subtest: two explicit conditions in a single message retain both proposals and accept no extra action
+ok 7 - two explicit conditions in a single message retain both proposals and accept no extra action
+  ---
+  duration_ms: 0.373133
+  type: 'test'
+  ...
+# Subtest: a spoken source weekday and period selects just that rule and leaves its hours intact
+ok 8 - a spoken source weekday and period selects just that rule and leaves its hours intact
+  ---
+  duration_ms: 0.265506
+  type: 'test'
+  ...
+# Subtest: ongoing school announcement topics
+    # Subtest: routes literal standing requests and leaves lookups and mixed actions to their own flows
+    ok 1 - routes literal standing requests and leaves lookups and mixed actions to their own flows
+      ---
+      duration_ms: 2.611782
+      type: 'test'
+      ...
+    # Subtest: matches literal text within each field and preserves one topic per normalized word
+    ok 2 - matches literal text within each field and preserves one topic per normalized word
+      ---
+      duration_ms: 1.098639
+      type: 'test'
+      ...
+    1..2
+ok 9 - ongoing school announcement topics
+  ---
+  duration_ms: 4.437926
+  type: 'suite'
+  ...
+# Subtest: assistant service destinations
+    # Subtest: each destination has an existing page and every native hint is registered
+    ok 1 - each destination has an existing page and every native hint is registered
+      ---
+      duration_ms: 3.348298
+      type: 'test'
+      ...
+    # Subtest: covers every real Web directory destination including its query without importing the Web app
+    ok 2 - covers every real Web directory destination including its query without importing the Web app
+      ---
+      duration_ms: 5.190203
+      type: 'test'
+      ...
+    # Subtest: keeps school semester records distinct from classroom feedback for every audience
+    ok 3 - keeps school semester records distinct from classroom feedback for every audience
+      ---
+      duration_ms: 1.069791
+      type: 'test'
+      ...
+    # Subtest: opens explicit school attendance without selecting a course or changing generic nuni attendance
+    ok 4 - opens explicit school attendance without selecting a course or changing generic nuni attendance
+      ---
+      duration_ms: 0.377425
+      type: 'test'
+      ...
+    # Subtest: opens the public career directory with its exact Web and registered native destinations
+    ok 5 - opens the public career directory with its exact Web and registered native destinations
+      ---
+      duration_ms: 0.264818
+      type: 'test'
+      ...
+    # Subtest: career navigation does not submit or claim to complete a work-study application
+    ok 6 - career navigation does not submit or claim to complete a work-study application
+      ---
+      duration_ms: 0.220693
+      type: 'test'
+      ...
+    # Subtest: keeps career public and school-scoped while requiring sign-in for authorized applications
+    ok 7 - keeps career public and school-scoped while requiring sign-in for authorized applications
+      ---
+      duration_ms: 0.154714
+      type: 'test'
+      ...
+    # Subtest: missing features do not get invented native screens or completed-action promises
+    ok 8 - missing features do not get invented native screens or completed-action promises
+      ---
+      duration_ms: 0.170361
+      type: 'test'
+      ...
+    # Subtest: catalog entries remain immutable after they are handed to a consumer
+    ok 9 - catalog entries remain immutable after they are handed to a consumer
+      ---
+      duration_ms: 0.34779
+      type: 'test'
+      ...
+    # Subtest: builds a scoped allowlisted URL while preserving the destination section
+    ok 10 - builds a scoped allowlisted URL while preserving the destination section
+      ---
+      duration_ms: 0.084925
+      type: 'test'
+      ...
+    # Subtest: uses the existing account workspace for orders without changing other destinations
+    ok 11 - uses the existing account workspace for orders without changing other destinations
+      ---
+      duration_ms: 0.588017
+      type: 'test'
+      ...
+    # Subtest: audience selection cannot supply a URL or relax canonical ID and scope checks
+    ok 12 - audience selection cannot supply a URL or relax canonical ID and scope checks
+      ---
+      duration_ms: 0.158594
+      type: 'test'
+      ...
+    # Subtest: qualified App orders and material bookmarks keep their explicit sources for every audience
+    ok 13 - qualified App orders and material bookmarks keep their explicit sources for every audience
+      ---
+      duration_ms: 0.23468
+      type: 'test'
+      ...
+    # Subtest: ignores caller supplied URLs and rejects malformed school scope instead of changing it
+    ok 14 - ignores caller supplied URLs and rejects malformed school scope instead of changing it
+      ---
+      duration_ms: 0.112575
+      type: 'test'
+      ...
+    1..14
+ok 10 - assistant service destinations
+  ---
+  duration_ms: 12.785347
+  type: 'suite'
+  ...
+# Subtest: assistant service command routing
+    # Subtest: every displayed label can be used as a direct open request
+    ok 1 - every displayed label can be used as a direct open request
+      ---
+      duration_ms: 0.996789
+      type: 'test'
+      ...
+    # Subtest: opens career resources without replacing credit planning, application or progress requests
+    ok 2 - opens career resources without replacing credit planning, application or progress requests
+      ---
+      duration_ms: 0.240505
+      type: 'test'
+      ...
+    # Subtest: all declared aliases and display labels identify only one service after normalization
+    ok 3 - all declared aliases and display labels identify only one service after normalization
+      ---
+      duration_ms: 3.76511
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 幫我開啟我的課表
+    ok 4 - routes the explicit command: 幫我開啟我的課表
+      ---
+      duration_ms: 0.169796
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 請幫我打開課程與作業
+    ok 5 - routes the explicit command: 請幫我打開課程與作業
+      ---
+      duration_ms: 0.178505
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開教材收藏
+    ok 6 - routes the explicit command: 打開教材收藏
+      ---
+      duration_ms: 0.060607
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 請幫我開啟我的教材收藏頁面
+    ok 7 - routes the explicit command: 請幫我開啟我的教材收藏頁面
+      ---
+      duration_ms: 0.046095
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: open material bookmarks
+    ok 8 - routes the explicit command: open material bookmarks
+      ---
+      duration_ms: 0.048325
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 請幫我開啟我的App訂單頁
+    ok 9 - routes the explicit command: 請幫我開啟我的App訂單頁
+      ---
+      duration_ms: 0.038549
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 可以幫我開啟我的訂單嗎？
+    ok 10 - routes the explicit command: 可以幫我開啟我的訂單嗎？
+      ---
+      duration_ms: 0.038921
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 麻煩你帶我到學分規劃頁面，謝謝
+    ok 11 - routes the explicit command: 麻煩你帶我到學分規劃頁面，謝謝
+      ---
+      duration_ms: 0.042988
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 請你帶我到學分規劃頁面
+    ok 12 - routes the explicit command: 請你帶我到學分規劃頁面
+      ---
+      duration_ms: 0.114158
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 我要進入宿舍服務
+    ok 13 - routes the explicit command: 我要進入宿舍服務
+      ---
+      duration_ms: 0.043318
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 我想打開請假紀錄
+    ok 14 - routes the explicit command: 我想打開請假紀錄
+      ---
+      duration_ms: 0.038117
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 幫我開啟資料匯入入口！
+    ok 15 - routes the explicit command: 幫我開啟資料匯入入口！
+      ---
+      duration_ms: 0.03988
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開首頁
+    ok 16 - routes the explicit command: 打開首頁
+      ---
+      duration_ms: 0.036045
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開我的帳號
+    ok 17 - routes the explicit command: 打開我的帳號
+      ---
+      duration_ms: 0.091873
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開連接 TronClass
+    ok 18 - routes the explicit command: 打開連接 TronClass
+      ---
+      duration_ms: 0.042787
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 開啟 TronClass 點名
+    ok 19 - routes the explicit command: 開啟 TronClass 點名
+      ---
+      duration_ms: 0.039572
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 請幫我打開玩課雲簽到
+    ok 20 - routes the explicit command: 請幫我打開玩課雲簽到
+      ---
+      duration_ms: 0.045487
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 開啟 ＷＯＷ Ｃｌａｓｓ 點名頁面
+    ok 21 - routes the explicit command: 開啟 ＷＯＷ Ｃｌａｓｓ 點名頁面
+      ---
+      duration_ms: 0.043383
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: open tronclass attendance
+    ok 22 - routes the explicit command: open tronclass attendance
+      ---
+      duration_ms: 0.083583
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開TronClass
+    ok 23 - routes the explicit command: 打開TronClass
+      ---
+      duration_ms: 0.062031
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開ＷＯＷ Ｃｌａｓｓ
+    ok 24 - routes the explicit command: 打開ＷＯＷ Ｃｌａｓｓ
+      ---
+      duration_ms: 0.041902
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開玩課雲課程
+    ok 25 - routes the explicit command: 打開玩課雲課程
+      ---
+      duration_ms: 0.038261
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開玩課雲作業
+    ok 26 - routes the explicit command: 打開玩課雲作業
+      ---
+      duration_ms: 0.03503
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 開啟請假核閱
+    ok 27 - routes the explicit command: 開啟請假核閱
+      ---
+      duration_ms: 0.032431
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開課程申訴
+    ok 28 - routes the explicit command: 打開課程申訴
+      ---
+      duration_ms: 0.031722
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開課務申訴審核
+    ok 29 - routes the explicit command: 打開課務申訴審核
+      ---
+      duration_ms: 0.032766
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 開啟點餐與取餐
+    ok 30 - routes the explicit command: 開啟點餐與取餐
+      ---
+      duration_ms: 0.032404
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開學校資格
+    ok 31 - routes the explicit command: 打開學校資格
+      ---
+      duration_ms: 0.031068
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開校園助理
+    ok 32 - routes the explicit command: 打開校園助理
+      ---
+      duration_ms: 0.032739
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 開啟刪除帳號頁
+    ok 33 - routes the explicit command: 開啟刪除帳號頁
+      ---
+      duration_ms: 0.033011
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開刪除帳號說明
+    ok 34 - routes the explicit command: 打開刪除帳號說明
+      ---
+      duration_ms: 0.071677
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: open account deletion page
+    ok 35 - routes the explicit command: open account deletion page
+      ---
+      duration_ms: 0.043333
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: open account deletion guide
+    ok 36 - routes the explicit command: open account deletion guide
+      ---
+      duration_ms: 0.060946
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開店家合作
+    ok 37 - routes the explicit command: 打開店家合作
+      ---
+      duration_ms: 0.053487
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開管理員入口
+    ok 38 - routes the explicit command: 打開管理員入口
+      ---
+      duration_ms: 0.035739
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開私訊
+    ok 39 - routes the explicit command: 打開私訊
+      ---
+      duration_ms: 0.033166
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開通知
+    ok 40 - routes the explicit command: 打開通知
+      ---
+      duration_ms: 0.031212
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 開啟通知頁
+    ok 41 - routes the explicit command: 開啟通知頁
+      ---
+      duration_ms: 0.035299
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 開啟通知中心
+    ok 42 - routes the explicit command: 開啟通知中心
+      ---
+      duration_ms: 0.033407
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 打開助理權限設定
+    ok 43 - routes the explicit command: 打開助理權限設定
+      ---
+      duration_ms: 0.03165
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 前往圖書館頁面
+    ok 44 - routes the explicit command: 前往圖書館頁面
+      ---
+      duration_ms: 0.034092
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 帶我去圖書館服務
+    ok 45 - routes the explicit command: 帶我去圖書館服務
+      ---
+      duration_ms: 0.075586
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: 跳到校園地圖
+    ok 46 - routes the explicit command: 跳到校園地圖
+      ---
+      duration_ms: 0.03444
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: Open my orders
+    ok 47 - routes the explicit command: Open my orders
+      ---
+      duration_ms: 0.038902
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: please open credit planner
+    ok 48 - routes the explicit command: please open credit planner
+      ---
+      duration_ms: 0.045076
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: can you open private messages?
+    ok 49 - routes the explicit command: can you open private messages?
+      ---
+      duration_ms: 0.056417
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: can you open direct messages?
+    ok 50 - routes the explicit command: can you open direct messages?
+      ---
+      duration_ms: 0.038913
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: go to library page
+    ok 51 - routes the explicit command: go to library page
+      ---
+      duration_ms: 0.062879
+      type: 'test'
+      ...
+    # Subtest: routes the explicit command: take me to dormitory screen
+    ok 52 - routes the explicit command: take me to dormitory screen
+      ---
+      duration_ms: 0.038055
+      type: 'test'
+      ...
+    # Subtest: recognizes capability discovery without asking the language model to invent tools
+    ok 53 - recognizes capability discovery without asking the language model to invent tools
+      ---
+      duration_ms: 0.939776
+      type: 'test'
+      ...
+    # Subtest: leaves real data questions and mutations with their existing handlers
+    ok 54 - leaves real data questions and mutations with their existing handlers
+      ---
+      duration_ms: 0.779571
+      type: 'test'
+      ...
+    # Subtest: does not act on negation, quoted instructions, history, other schools or compound requests
+    ok 55 - does not act on negation, quoted instructions, history, other schools or compound requests
+      ---
+      duration_ms: 0.745688
+      type: 'test'
+      ...
+    # Subtest: does not interpret input paths, links, control characters or unknown features as destinations
+    ok 56 - does not interpret input paths, links, control characters or unknown features as destinations
+      ---
+      duration_ms: 0.591276
+      type: 'test'
+      ...
+    1..56
+ok 11 - assistant service command routing
+  ---
+  duration_ms: 13.669635
+  type: 'suite'
+  ...
+# (node:13) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: assistant task evidence contract
+    # Subtest: preserves an ordered cross-service plan without treating a prepared card as a completed action
+    ok 1 - preserves an ordered cross-service plan without treating a prepared card as a completed action
+      ---
+      duration_ms: 5.86071
+      type: 'test'
+      ...
+    # Subtest: copies every mutable part so a caller cannot replace dependencies or card references after parsing
+    ok 2 - copies every mutable part so a caller cannot replace dependencies or card references after parsing
+      ---
+      duration_ms: 0.617686
+      type: 'test'
+      ...
+    # Subtest: accepts each display status, including partial and blocked reads
+    ok 3 - accepts each display status, including partial and blocked reads
+      ---
+      duration_ms: 0.556264
+      type: 'test'
+      ...
+    # Subtest: rejects a malformed plan, unknown fields and unsupported contract versions
+    ok 4 - rejects a malformed plan, unknown fields and unsupported contract versions
+      ---
+      duration_ms: 0.41894
+      type: 'test'
+      ...
+    # Subtest: rejects repeated IDs, unknown and forward dependencies, self references and cycles
+    ok 5 - rejects repeated IDs, unknown and forward dependencies, self references and cycles
+      ---
+      duration_ms: 0.67822
+      type: 'test'
+      ...
+    # Subtest: bounds graph size without silently dropping tasks
+    ok 6 - bounds graph size without silently dropping tasks
+      ---
+      duration_ms: 1.425762
+      type: 'test'
+      ...
+    # Subtest: bounds identifiers and visible text and refuses hidden control characters
+    ok 7 - bounds identifiers and visible text and refuses hidden control characters
+      ---
+      duration_ms: 0.926739
+      type: 'test'
+      ...
+    # Subtest: does not evaluate accessor-backed plan, step or array fields
+    ok 8 - does not evaluate accessor-backed plan, step or array fields
+      ---
+      duration_ms: 0.650412
+      type: 'test'
+      ...
+    # Subtest: rejects prototype objects, symbol fields, sparse arrays and array sidecars
+    ok 9 - rejects prototype objects, symbol fields, sparse arrays and array sidecars
+      ---
+      duration_ms: 1.284452
+      type: 'test'
+      ...
+    # Subtest: requires bounded unique card references without granting them execution authority
+    ok 10 - requires bounded unique card references without granting them execution authority
+      ---
+      duration_ms: 1.578632
+      type: 'test'
+      ...
+    # Subtest: accepts allowlisted internal paths, safe queries and platform order destination
+    ok 11 - accepts allowlisted internal paths, safe queries and platform order destination
+      ---
+      duration_ms: 1.176415
+      type: 'test'
+      ...
+    # Subtest: preserves the TronClass attendance tab and keeps generic attendance on its own page
+    ok 12 - preserves the TronClass attendance tab and keeps generic attendance on its own page
+      ---
+      duration_ms: 1.398466
+      type: 'test'
+      ...
+    # Subtest: rejects unrelated paths for a TronClass attendance handoff and preserves the generic attendance boundary
+    ok 13 - rejects unrelated paths for a TronClass attendance handoff and preserves the generic attendance boundary
+      ---
+      duration_ms: 0.804858
+      type: 'test'
+      ...
+    # Subtest: refuses external, arbitrary internal, traversal and encoded unsafe destinations
+    ok 14 - refuses external, arbitrary internal, traversal and encoded unsafe destinations
+      ---
+      duration_ms: 2.010046
+      type: 'test'
+      ...
+    # Subtest: returns null when an unknown object cannot be inspected
+    ok 15 - returns null when an unknown object cannot be inspected
+      ---
+      duration_ms: 0.196383
+      type: 'test'
+      ...
+    1..15
+ok 12 - assistant task evidence contract
+  ---
+  duration_ms: 22.93538
+  type: 'suite'
+  ...
+# Subtest: assistant connected service capabilities
+    # Subtest: covers each service exactly once and never invents an unknown service
+    ok 1 - covers each service exactly once and never invents an unknown service
+      ---
+      duration_ms: 1.102132
+      type: 'test'
+      ...
+    # Subtest: only lists tools registered by the current Web V2 runtime
+    ok 2 - only lists tools registered by the current Web V2 runtime
+      ---
+      duration_ms: 2.634784
+      type: 'test'
+      ...
+    # Subtest: does not label source links, unconnected private services or school writers as data or execution
+    ok 3 - does not label source links, unconnected private services or school writers as data or execution
+      ---
+      duration_ms: 1.033517
+      type: 'test'
+      ...
+    # Subtest: describes TronClass attendance only as opening a page for the person to complete
+    ok 4 - describes TronClass attendance only as opening a page for the person to complete
+      ---
+      duration_ms: 0.274441
+      type: 'test'
+      ...
+    # Subtest: metadata remains immutable and does not expose an authorization decision
+    ok 5 - metadata remains immutable and does not expose an authorization decision
+      ---
+      duration_ms: 0.888634
+      type: 'test'
+      ...
+    1..5
+ok 13 - assistant connected service capabilities
+  ---
+  duration_ms: 6.617596
+  type: 'suite'
+  ...
+1..13
+# tests 100
+# suites 5
+# pass 100
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1106.528225

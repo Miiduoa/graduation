@@ -51,7 +51,8 @@ it('shows nuni brand mark and wordmark in the header without Campus One', () => 
   expect(brand.textContent).toContain('nuni');
   expect(container.textContent).not.toMatch(/Campus One|CampusOne/);
   const mark = brand.querySelector('img');
-  expect(mark?.getAttribute('src')).toBe('/icons/mark.svg');
+  expect(mark?.getAttribute('data-nuni-design-icon')).toBe('mark');
+  expect(mark?.getAttribute('src')).toMatch(/^\/design\/nuni\/[0-9a-f]+\.svg$/);
 });
 
 it('shows nuni mark and wordmark in the site footer', () => {

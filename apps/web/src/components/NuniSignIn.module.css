@@ -244,3 +244,10 @@
 :global(:root[data-reduced-motion='true']) .more > summary::after {
   transition: none;
 }
+
+/* The consent step follows the approved M173 form surface. */
+.method { padding: 16px; border-radius: 14px; gap: 16px; }
+.heading h2 { font-size: 20px; line-height: 30px; }
+.form :global(.btn) { border-radius: 14px; font-size: 15px; line-height: 24px; }
+.facts { color: var(--text); font-size: 16px; line-height: 26px; }
+.more > summary { font-size: 16px; line-height: 26px; }

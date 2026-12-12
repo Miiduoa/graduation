@@ -126,7 +126,7 @@ it('requires an explicit school read and never treats an unread school source as
 it('restores the same homework read on home after checking the calendar binding without another sync', async () => {
   const home = render(<TodaySchoolCoursework session={{ accountId: state.accountId, context: state.context }} schoolId="pu" />);
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
-  await screen.findByRole('link', { name: '查看原作業：校方報告（另開分頁）' });
+  await screen.findByRole('link', { name: '在 TronClass 查看原作業：校方報告' });
   home.unmount();
   render(<PersonalCalendar />);
   await screen.findByRole('link', { name: '查看原作業：校方報告（另開分頁）' });

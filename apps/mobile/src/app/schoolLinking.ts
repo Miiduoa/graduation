@@ -17,6 +17,8 @@ const assistantLinking: PathConfig<AssistantTabParamList> = {
   initialRouteName: 'AIChat',
   screens: {
     AIChat: 'assistant',
+    AssistantAwareness: 'assistant/awareness',
+    AssistantMemory: 'assistant/memory',
     校園: {
       initialRouteName: 'Explore',
       screens: {
@@ -53,6 +55,7 @@ const meLinking: PathConfig<MeTabParamList> = {
   screens: {
     MeHome: 'profile',
     Settings: 'settings',
+    LanguageSettings: 'settings/language',
     NotificationSettings: 'notification-settings',
     ProfileEdit: 'profile/edit',
     QRCode: 'qrcode',

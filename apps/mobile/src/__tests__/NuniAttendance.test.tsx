@@ -1,7 +1,10 @@
 import React from 'react';
+import { Linking } from 'react-native';
+import { NavigationContext } from '@react-navigation/native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { NuniError, type NuniWorkspace } from '@campus/shared/src/nuni';
 import { NuniCourses } from '../screens/nuni/NuniCourses';
+import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 
 const courseId = 'cw_11111111-1111-4111-8111-111111111111';
 const secondCourseId = 'cw_22222222-2222-4222-8222-222222222222';
@@ -24,6 +27,7 @@ jest.mock('../state/nuniSession', () => ({
 }));
 jest.mock('../state/theme', () => ({ useTheme: () => require('../ui/theme').theme }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'intent-unique-key' }));
+jest.mock('../services/tronClassDataEnabled', () => ({ isTronClassDataFetchEnabled: jest.fn() }));
 
 let course: NuniWorkspace;
 let classroom: Record<string, unknown>;
@@ -67,6 +71,7 @@ async function response(
 }
 
 beforeEach(() => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   mockRequest.mockReset();
   mockBffRequest.mockReset();
   mockSession = { platformAccountId: accountId, isPlatformOperator: false, context: 'first' };
@@ -81,6 +86,30 @@ beforeEach(() => {
   };
   mockRequest.mockImplementation(response);
   mockBffRequest.mockImplementation(response);
+});
+
+it('opens TronClass attendance with only an intent, without forwarding the nuni course or signing in', async () => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  const navigate = jest.fn();
+  const navigation = { navigate, getState: () => ({ routeNames: ['TronClassWorkspace'] }),
+    isFocused: () => true, addListener: () => jest.fn() } as unknown as React.ContextType<typeof NavigationContext>;
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  const view = render(<NavigationContext.Provider value={navigation}>
+    <NuniCourses initialWorkspaceId={courseId} />
+  </NavigationContext.Provider>);
+  fireEvent.press(await view.findByRole('button', { name: '點名' }));
+  await view.findByText('進行中：本週討論');
+  fireEvent.press(view.getByRole('button', { name: 'TronClass 點名' }));
+  expect(navigate).toHaveBeenCalledWith('TronClassWorkspace', { tab: 'attendance' });
+  expect(mockRequest.mock.calls.some(([path]) => path.endsWith('/check-in'))).toBe(false);
+  expect(mockBffRequest.mock.calls.some(([path]) => path === 'tronclass')).toBe(false);
+  expect(openURL).not.toHaveBeenCalled();
+  openURL.mockRestore();
+});
+
+it('does not show the TronClass entry when the workspace flag is disabled', async () => {
+  const view = await openAttendance();
+  expect(view.queryByRole('button', { name: 'TronClass 點名' })).toBeNull();
 });
 
 async function openAttendance() {

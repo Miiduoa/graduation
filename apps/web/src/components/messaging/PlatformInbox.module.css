@@ -1,0 +1,132 @@
+.header {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.header h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 30px;
+  overflow-wrap: anywhere;
+}
+.form {
+  display: grid;
+  gap: 16px;
+}
+.notice {
+  margin: 0;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: 16px;
+  line-height: 26px;
+}
+.notice p {
+  margin: 0;
+}
+.thread {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 12px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: start;
+  font: inherit;
+}
+.thread > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+.thread:hover {
+  background: var(--surface-hover, var(--bg));
+}
+.unread {
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 22px;
+  background: var(--brand-soft, var(--bg));
+  color: var(--brand);
+}
+.code {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 30px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.expiry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 16px;
+  line-height: 26px;
+}
+.expiry dd {
+  margin: 0;
+  font-weight: 500;
+}
+.messages {
+  display: grid;
+  gap: 12px;
+}
+.message {
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.message[data-mine] {
+  border-color: var(--brand);
+}
+.message header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: 15px;
+  line-height: 24px;
+}
+.message p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 12px 0 0;
+  font-size: 16px;
+  line-height: 26px;
+}
+.composer {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.thread:focus-visible,
+.header h2:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 3px;
+}
+@media (max-width: 380px) {
+  .thread {
+    gap: 8px;
+    padding-inline: 8px;
+  }
+}

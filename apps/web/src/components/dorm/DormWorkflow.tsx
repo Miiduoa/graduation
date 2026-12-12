@@ -1,5 +1,8 @@
 'use client';
 import { isDormPostalParcel, projectDormRepair, type DormCloudRepair } from '@campus/shared/src/dormitoryCloud';
+import { Button } from '@/components/ui/Button';
+import { Input, Textarea } from '@/components/ui/Input';
+import styles from './DormWorkflow.module.css';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import {
@@ -33,21 +36,7 @@ function accessDenied(error: unknown): boolean {
 }
 type DormRequest = <T>(data: Record<string, unknown>) => Promise<T>;
 function Box({ children }: { children: React.ReactNode }) {
-  return (
-    <section
-      style={{
-        display: 'grid',
-        gap: 10,
-        padding: 14,
-        marginBlock: 10,
-        border: '1px solid var(--border, #ddd)',
-        borderRadius: 12,
-        minWidth: 0,
-      }}
-    >
-      {children}
-    </section>
-  );
+  return <section className={styles.card}>{children}</section>;
 }
 function Label({
   children,
@@ -67,7 +56,9 @@ function Label({
         whiteSpace: 'pre-wrap',
         overflowWrap: 'anywhere',
         fontWeight: strong ? 700 : 400,
-        color: accent ? 'var(--primary, #355e52)' : undefined,
+        color: accent ? 'var(--brand)' : undefined,
+        fontSize: strong ? 17 : 16,
+        lineHeight: '26px',
       }}
     >
       {children}
@@ -83,16 +74,7 @@ function Btn({
   disabled?: boolean;
   onPress: () => void;
 }) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onPress}
-      style={{ minHeight: 44, padding: 10, cursor: 'pointer' }}
-    >
-      {label}
-    </button>
-  );
+  return <Button type="button" disabled={disabled} onClick={onPress}>{label}</Button>;
 }
 function Field({
   label,
@@ -107,27 +89,9 @@ function Field({
   multiline?: boolean;
   focusRef?: React.RefObject<FocusTarget | null>;
 }) {
-  return (
-    <label style={{ display: 'grid', gap: 4 }}>
-      {label}
-      {multiline ? (
-        <textarea
-          value={value}
-          maxLength={50000}
-          onChange={(e) => onChange(e.target.value)}
-          style={{ minHeight: 88 }}
-        />
-      ) : (
-        <input
-          ref={focusRef}
-          value={value}
-          maxLength={2000}
-          onChange={(e) => onChange(e.target.value)}
-          style={{ minHeight: 44, minWidth: 0 }}
-        />
-      )}
-    </label>
-  );
+  return multiline
+    ? <Textarea label={label} value={value} maxLength={50000} onChange={(event) => onChange(event.target.value)} />
+    : <Input label={label} ref={focusRef} value={value} maxLength={2000} onChange={(event) => onChange(event.target.value)} />;
 }
 function Photo({ url, label }: { url: string; label: string }) {
   return (
@@ -442,6 +406,8 @@ export function DormWorkflow({
     setBusy(true);
     setNotice('');
     const token = generation.current;
+    const changingLeave = data.action === 'withdrawLeave' || data.action === 'decideLeave';
+    let leaveConfirmed = false;
     let publicationConfirmed = false;
     try {
       const send = () => call<DormAnnouncementReceipt & {
@@ -461,6 +427,7 @@ export function DormWorkflow({
           )
         : await send();
       if (!isCurrent()) return;
+      leaveConfirmed = changingLeave;
       if (!result.pendingRecipients) done?.();
       setNotice(
         result.updated !== undefined
@@ -475,9 +442,15 @@ export function DormWorkflow({
       );
       await refresh();
     } catch (error) {
-      if (token === generation.current)
+      if (token !== generation.current) return;
+      if (leaveConfirmed) {
+        setNotice('外宿紀錄已更新，請重新整理以讀取最新狀態。');
+      } else {
         setNotice(publicationConfirmed ? '公告已發布，暫時無法繼續傳送推播。請稍後重試。'
           : error instanceof Error ? error.message : '操作失敗，請重試。');
+        // A resident and reviewer can act on the same pending request from different screens.
+        if (changingLeave) await refresh().catch(() => {});
+      }
     } finally {
       if (token === generation.current) setBusy(false);
     }
@@ -614,6 +587,8 @@ export function DormWorkflow({
           {DORM_LEAVE_LABELS[h.status]} · {formatDormWorkflowTime(h.at)}
         </Label>
       ))}
+      {config.enabled && !staff && r.status === 'pending' &&
+        button('撤回外宿申請', { action: 'withdrawLeave', id: r.id })}
       {staff && r.status === 'pending' && (
         <>
           {button('核可外宿', { action: 'decideLeave', id: r.id, status: 'approved' })}
@@ -816,6 +791,7 @@ export function DormWorkflow({
           <Box>
             <Btn label="包裹" disabled={!config.packages} onPress={() => setTab('packages')} />
             <Btn label="報修" disabled={!config.repairs} onPress={() => setTab('repairs')} />
+            {config.repairs && <Btn label="外宿審核" onPress={() => setTab('leaves')} />}
             <Btn label="住宿生" disabled={!config.packages} onPress={() => setTab('residents')} />
           </Box>
           {tab === 'repairs' && config.repairs && (
@@ -829,9 +805,16 @@ export function DormWorkflow({
                   {rows.repairs.filter((r) => r.dormStatus === status).map((r) => ticket(r, true))}
                 </Box>
               ))}
-              <Label strong>外宿卡審核</Label>
-              {rows.leaves.map((r) => leave(r, true))}
             </>
+          )}
+          {tab === 'leaves' && config.repairs && (
+            <Box>
+              <Label strong>外宿卡審核</Label>
+              {rowsLoaded && !rowsError && rows.leaves.length === 0 && (
+                <Label>{includeHistory ? '目前沒有外宿紀錄。' : '目前沒有待審外宿申請。'}</Label>
+              )}
+              {rows.leaves.map((r) => leave(r, true))}
+            </Box>
           )}
           {tab === 'packages' && config.packages && (
             <>

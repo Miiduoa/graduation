@@ -17,6 +17,7 @@ import { VoiceDictationButton } from './VoiceDictationButton';
 import { CampusIcon } from './CampusIcon';
 import {
   resolveCampusActions,
+  campusInboxHref,
   getQuickCampusActions,
   QUICK_CAMPUS_EXAMPLES,
 } from '@/lib/quickCampusActions';
@@ -134,7 +135,12 @@ export function QuickCampusEntry({
   const publicAnswer = active?.state === 'ready' ? active.publicAnswer : null;
   const semanticActions =
     aiResult?.status === 'understood'
-      ? resolveCampusActions(aiResult.destinations, schoolLmsEnabled, tronClassConnectEnabled)
+      ? resolveCampusActions(
+          aiResult.destinations,
+          schoolLmsEnabled,
+          tronClassConnectEnabled,
+          platformAudience ? 'platform' : 'school',
+        )
       : null;
   const actions =
     semanticActions ||
@@ -160,10 +166,13 @@ export function QuickCampusEntry({
                 : '尚未找到對應服務，可以換個說法。';
   const route = (href: string, serviceId?: AssistantServiceId) =>
     campusServiceHref(
-      serviceId
-        ? (assistantServiceHref(serviceId, undefined, platformAudience ? 'platform' : 'school') ??
-            href)
-        : href,
+      campusInboxHref(
+        serviceId
+          ? (assistantServiceHref(serviceId, undefined, platformAudience ? 'platform' : 'school') ??
+              href)
+          : href,
+        platformAudience ? 'platform' : 'school',
+      ),
       campusSearch,
     );
   const searchHref = route(

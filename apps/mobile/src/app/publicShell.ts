@@ -30,7 +30,7 @@ type PublicTab = {
 /** 順序與學校殼層的分頁列一致：今天｜助理｜課務｜我的。 */
 export const PUBLIC_TABS: readonly PublicTab[] = [
   { name: 'PublicToday', shellTab: 'Today', home: 'PublicTodayHome' },
-  { name: 'PublicExplore', shellTab: '助理', home: 'Explore' },
+  { name: 'PublicExplore', shellTab: '助理', home: 'AIChat' },
   { name: 'PublicLearn', shellTab: '學習', home: 'PublicLearnHome' },
   { name: 'PublicMe', shellTab: '我的', home: 'LoginLanding' },
 ];
