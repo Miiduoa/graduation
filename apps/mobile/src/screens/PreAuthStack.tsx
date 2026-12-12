@@ -50,9 +50,14 @@ const SCHOOL_INDEPENDENT_ROUTES = new Set<keyof PreAuthStackParamList>([
   'PublicTodayHome',
   'PublicLearnHome',
   'PublicConnectHome',
+  'DeviceSettings',
+  'LanguageSettings',
   'SchoolConnection',
   'Explore',
   'AIChat',
+  'AssistantAwareness',
+  'AssistantMemory',
+  'AssistantPermissions',
   'NuniWorkspace',
   'TronClassWorkspace',
   'OralExamDemo',
@@ -151,6 +156,8 @@ export function PreAuthStack({
       <Stack.Screen name="PublicTodayHome" component={PublicTodayHomeScreen} options={{ headerShown: false, title: '今天' }} />
       <Stack.Screen name="PublicLearnHome" component={PublicLearnHomeScreen} options={{ headerShown: false, title: '課務' }} />
       <Stack.Screen name="PublicConnectHome" component={PublicConnectHomeScreen} options={{ headerShown: false, title: '交流' }} />
+      <Stack.Screen name="DeviceSettings" getComponent={() => require('./DeviceSettingsScreen').DeviceSettingsScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="LanguageSettings" getComponent={() => require('./LanguageSettingsScreen').LanguageSettingsScreen} options={{ headerShown: false }} />
       <Stack.Screen name="SchoolConnection" component={SchoolConnectionScreen} options={{ title: '需要學校連線' }} />
       {/* 「探索」分頁的首頁與學校殼層一樣自帶標題；從其他頁面開啟時沿用原生標題列與返回。 */}
       <Stack.Screen
@@ -161,9 +168,18 @@ export function PreAuthStack({
       </Stack.Screen>
       <Stack.Screen
         name="AIChat"
-        getComponent={() => require('./CampusAssistantScreen').CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
+        getComponent={() => require('./AssistantHomeScreen').AssistantHomeScreen}
+        options={{ title: 'nuni', headerShown: false }}
       />
+      <Stack.Screen name="AssistantAwareness"
+        getComponent={() => require('./AssistantAccountScreens').AssistantAwarenessScreen}
+        options={{ headerShown: false }} />
+      <Stack.Screen name="AssistantMemory"
+        getComponent={() => require('./AssistantAccountScreens').AssistantMemoryScreen}
+        options={{ headerShown: false }} />
+      <Stack.Screen name="AssistantPermissions"
+        getComponent={() => require('./AssistantPermissionsScreen').AssistantPermissionsScreen}
+        options={{ headerShown: false }} />
       {/* 未登入訪客的公開地圖：MapV2 的同一元件在登入後堆疊；訪客堆疊保留 Map 路由
           作為唯一公開地圖入口（2026-12 第二階段僅移除登入後堆疊內重複的 Map 舊路由）。 */}
       <Stack.Screen name="Map" component={GoogleMapsLikeScreen} options={{ headerShown: false }} />

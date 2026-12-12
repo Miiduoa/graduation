@@ -1486,6 +1486,15 @@
   gap: 14px;
 }
 
+.workspaceThread .empty > img {
+  margin-block-end: 12px;
+}
+
+.turn:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 6px;
+}
+
 .workspaceThread .greeting {
   font-size: calc(clamp(1.5rem, 3vw, 1.875rem) + var(--font-h2-size, 1.25rem) - 1.25rem);
   line-height: 1.3;

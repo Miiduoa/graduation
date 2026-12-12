@@ -21,7 +21,7 @@ export type TronClassSubmissionHistory = {
   courseId: number;
   homeworkId: number;
   fetchedAt: string;
-  state: 'available' | 'unavailable' | 'group-unsupported';
+  state: 'available' | 'group-available' | 'unavailable' | 'group-unsupported';
   /** Only is_latest_version:true establishes this value. */
   latestId: string | null;
   entries: TronClassSubmissionHistoryEntry[];
@@ -51,11 +51,11 @@ export function isTronClassSubmissionHistory(
   if (!object(value) || !only(value, ['source', 'courseId', 'homeworkId', 'fetchedAt', 'state', 'latestId', 'entries']) ||
     value.source !== 'tronclass' || !id(value.courseId) || !id(value.homeworkId) ||
     value.courseId !== scope.courseId || value.homeworkId !== scope.homeworkId || !time(value.fetchedAt) ||
-    typeof value.state !== 'string' || !['available', 'unavailable', 'group-unsupported'].includes(value.state) ||
+    typeof value.state !== 'string' || !['available', 'group-available', 'unavailable', 'group-unsupported'].includes(value.state) ||
     !Array.isArray(value.entries) || value.entries.length > TRONCLASS_HISTORY_MAX_ENTRIES ||
     !(value.latestId === null || (typeof value.latestId === 'string' && /^[1-9]\d{0,15}$/.test(value.latestId) &&
       Number.isSafeInteger(Number(value.latestId))))) return false;
-  if (value.state !== 'available') return value.entries.length === 0 && value.latestId === null;
+  if (value.state === 'unavailable' || value.state === 'group-unsupported') return value.entries.length === 0 && value.latestId === null;
   const ids = new Set<string>();
   const latest: string[] = [];
   for (const entry of value.entries) {
@@ -75,6 +75,8 @@ export function isTronClassSubmissionHistory(
           !id(file.download.uploadId) || !['submitted', 'draft', 'returned'].includes(entry.state)))) return false;
     }
     if (entry.state === 'teacher-marked' && (entry.content || entry.attachments.length || entry.hasOtherResources)) return false;
+    if (value.state === 'group-available' &&
+      (entry.content || entry.contentTruncated || entry.attachments.length || entry.hasOtherResources)) return false;
     ids.add(entry.id);
     if (entry.isLatest) latest.push(entry.id);
   }

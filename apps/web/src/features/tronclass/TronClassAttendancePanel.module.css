@@ -1,0 +1,10 @@
+.panel { display: grid; gap: 16px; margin-block-start: 24px; min-width: 0; }
+.heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.heading h3, .heading h4, .session p { margin: 0; }
+.sessions { display: grid; gap: 16px; list-style: none; padding: 0; margin: 0; }
+.session { display: grid; gap: 12px; padding-block: 18px; border-block-start: 1px solid var(--border); overflow-wrap: anywhere; }
+.form { display: flex; align-items: flex-end; gap: 12px; max-width: 420px; }
+.form > button { flex-shrink: 0; }
+.error { color: var(--danger); }
+.present { color: var(--success); font-weight: 600; }
+@media (max-width: 420px) { .form { align-items: stretch; flex-direction: column; } }

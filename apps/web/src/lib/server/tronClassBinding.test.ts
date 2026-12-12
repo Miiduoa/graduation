@@ -243,6 +243,24 @@ describe('independent TronClass binding', () => {
     await service.assertCurrent(OWNER, linked.revision!);
   });
 
+  it('rejects a mismatched bound student identity and ignores that session', async () => {
+    const { service, docs } = setup();
+    const linked = await service.connect(OWNER, input());
+    const before = structuredClone(docs.get(bindingPath()));
+    await expect(service.assertCurrent(OWNER, linked.revision!, 999))
+      .rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(docs.get(bindingPath())).toEqual(before);
+    await service.assertCurrent(OWNER, linked.revision!, 123);
+  });
+
+  it('treats a legacy assertCurrent without boundUserId as still connected', async () => {
+    const { service } = setup();
+    const linked = await service.connect(OWNER, input());
+    await expect(service.assertCurrent(OWNER, linked.revision!)).resolves.toBeUndefined();
+    await expect(service.requireBinding(OWNER, linked.revision!))
+      .resolves.toMatchObject({ userId: 123, revision: linked.revision });
+  });
+
   it('keeps the draft identity stable across a new revision and account spelling only for the same verified student', async () => {
     const { service, login } = setup();
     const first = await service.connect(OWNER, input());

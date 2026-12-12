@@ -6,6 +6,7 @@ import { TronClassAgentPermissionRequired } from './tronClassAgentGrants';
 import { authenticateTronClassActor } from './tronClassIntegrationAuth';
 import { createUidRateLimiter } from './uidRateLimit';
 import { isTronClassIntegrationEnabled } from '../tronClassIntegrationEnabled';
+import { preparationForHistoryClient } from './tronClassSubmissionHistory';
 
 export type TronClassAgentRouteDependencies = Omit<TronClassAgentDependencies, 'beforeResult'> & {
   authenticate?: typeof authenticateTronClassActor;
@@ -83,17 +84,20 @@ export async function handleTronClassAgent(request: NextRequest, dependencies: T
         if (compoundQuestion !== undefined && (typeof compoundQuestion !== 'string' ||
           !compoundQuestion.trim() || compoundQuestion.length > 1000)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
         if (!dependencies.rateLimit) readLimiter.check(actor.ownerKey);
-        result = await service.ask(actor.ownerKey, { question: input.question, ...(compoundQuestion === undefined ? {} : { compoundQuestion }),
+        const reply = await service.ask(actor.ownerKey, { question: input.question, ...(compoundQuestion === undefined ? {} : { compoundQuestion }),
           ...(input.courseId === undefined ? {} : { courseId: id(input.courseId) }),
           ...(input.courseId === undefined && input.revision === undefined ? {} : { revision: revision(input.revision) }),
           ...(input.homeworkId === undefined ? {} : { homeworkId: id(input.homeworkId) }),
         });
+        result = reply.preparation ? { ...reply, preparation: preparationForHistoryClient(request, reply.preparation) } : reply;
         break;
       }
       case 'prepare':
         only(input, ['action', 'courseId', 'homeworkId', 'revision']);
         if (!dependencies.rateLimit) readLimiter.check(actor.ownerKey);
-        result = await service.prepare(actor.ownerKey, { courseId: id(input.courseId), homeworkId: id(input.homeworkId), revision: revision(input.revision) });
+        result = preparationForHistoryClient(request, await service.prepare(actor.ownerKey, {
+          courseId: id(input.courseId), homeworkId: id(input.homeworkId), revision: revision(input.revision),
+        }));
         break;
       default: throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
     }

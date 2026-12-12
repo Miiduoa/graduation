@@ -20,12 +20,16 @@ on:
     branches: [main, develop]
 
 concurrency:
-  group: e2e-${{ github.ref }}
+  # Keep non-PR scheduling unchanged; an old PR verdict cannot hold a new run.
+  group: e2e-${{ github.event_name == 'pull_request' && format('pr-run-{0}', github.run_id) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   scope:
     name: Classify maestro PR paths
+    concurrency:
+      group: ${{ github.workflow }}-scope-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
@@ -51,6 +55,9 @@ jobs:
 
   e2e-tests:
     needs: scope
+    concurrency:
+      group: ${{ github.workflow }}-e2e-tests-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ matrix.platform }}-${{ matrix.device }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     if: >-
       always() && !cancelled() && (github.event_name != 'pull_request' ||
       (needs.scope.result == 'success' && needs.scope.outputs.required == 'true'))

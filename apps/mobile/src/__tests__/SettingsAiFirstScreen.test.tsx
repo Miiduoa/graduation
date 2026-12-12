@@ -47,7 +47,7 @@ jest.mock('../services/schoolDirectory', () => ({
   ]),
 }));
 jest.mock('../state/theme', () => ({
-  useThemeMode: () => ({ mode: mockMode, appearanceMode: mockMode, setMode: mockSetMode }),
+  useThemeMode: () => ({ mode: mockMode, appearanceMode: mockMode, setMode: mockSetMode, accent: 'campus', setAccent: jest.fn() }),
 }));
 jest.mock('../services/release', () => ({
   getLegalUrl: (kind: string) => (mockLegalBase ? `${mockLegalBase}/${kind}` : null),

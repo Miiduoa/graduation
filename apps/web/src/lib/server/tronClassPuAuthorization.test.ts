@@ -209,6 +209,39 @@ describe('PU source-backed first individual submission authorization', () => {
     expect(s.source.fetchCoursePage).toHaveBeenCalledTimes(2);
   });
 
+  it.each([true, false])('preserves the real scraper missing-role path and requires positive HTML enrollment: %s', async studentEnrollment => {
+    const { tcFetchCourses, setCampusHttpFetch } = await import('../../../../../backend/functions/tronClassScraper.js');
+    setCampusHttpFetch(async () => Response.json({ courses: [{ id: 101, name: '合成課程' }] }));
+    try {
+      const courses = await tcFetchCourses({ session: 'synthetic-cookie' }, { status: 'ongoing' });
+      expect(courses[0]).not.toHaveProperty('role');
+      const s = setup();
+      vi.mocked(s.source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing' ? courses : []);
+      if (!studentEnrollment) vi.mocked(s.source.fetchCoursePage!).mockResolvedValue({ ok: true,
+        value: COURSE_PAGE.replace('value="True"', 'value="False"') });
+      if (studentEnrollment) {
+        expect((await s.reader(OWNER, SCOPE)).assignment.allowsText).toBe(true);
+        expect(s.source.fetchCoursePage).toHaveBeenCalledTimes(2);
+      } else {
+        await expect(s.reader(OWNER, SCOPE)).rejects.toMatchObject({ code: 'TRONCLASS_COURSE_ACCESS_DENIED' });
+        expect(s.source.fetchStudentSubmissionList).not.toHaveBeenCalled();
+      }
+    } finally {
+      setCampusHttpFetch(null);
+    }
+  });
+
+  it.each([
+    { role: 'student', enroll_role: 'teacher' }, { role: 'teacher', enroll_role: 'student' },
+    { enroll_role: 'teacher' }, { role: 'student', enroll_role: null },
+  ])('does not ignore an explicit non-student enrollment alias: %j', async fields => {
+    const s = setup();
+    vi.mocked(s.source.fetchCourses).mockResolvedValue([{ id: 101, name: '合成課程', ...fields }]);
+    await expect(s.reader(OWNER, SCOPE)).rejects.toMatchObject({ code: 'TRONCLASS_COURSE_ACCESS_DENIED' });
+    expect(s.source.fetchCoursePage).not.toHaveBeenCalled();
+    expect(s.source.fetchStudentSubmissionList).not.toHaveBeenCalled();
+  });
+
   it.each(['missing', 'defaulted'] as const)('does not grant from %s role without positive HTML enrollment', async role => {
     const s = setup();
     vi.mocked(s.source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing'

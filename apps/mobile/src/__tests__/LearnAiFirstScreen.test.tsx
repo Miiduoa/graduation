@@ -1,5 +1,6 @@
 import React from 'react';
 import { Text } from 'react-native';
+import Constants from 'expo-constants';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import LearnAiFirstScreen, { LearnLoadingScreen } from '../screens/LearnAiFirstScreen';
 import { loadStudentHome } from '../data/studentHome';
@@ -99,6 +100,27 @@ test('offers the Providence coursework destination only when enabled', async () 
     screen: 'TronClassWorkspace',
     params: undefined,
   });
+});
+
+test('release coursework remains reachable when the legacy LMS client is disabled', async () => {
+  const originalExtra = Constants.expoConfig?.extra;
+  Object.assign(Constants.expoConfig!, { extra: { ...originalExtra,
+    tronClassDataEnabled: false, tronClassWorkspaceEnabled: true } });
+  const actual = jest.requireActual<typeof import('../services/tronClassDataEnabled')>('../services/tronClassDataEnabled');
+  jest.mocked(isTronClassDataFetchEnabled).mockImplementation(actual.isTronClassDataFetchEnabled);
+  try {
+    const view = render(<LearnAiFirstScreen />);
+    await view.findByText('迴歸分析作業');
+    fireEvent.press(view.getByRole('button', { name: '靜宜玩課雲課程與作業' }));
+    expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
+      initial: false, screen: 'TronClassWorkspace', params: undefined,
+    });
+    expect(jest.mocked(isTronClassDataFetchEnabled).mock.calls.every(([scope]) => scope === 'student-workspace')).toBe(true);
+    expect(actual.isTronClassDataFetchEnabled()).toBe(false);
+  } finally {
+    Object.assign(Constants.expoConfig!, { extra: originalExtra });
+    jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
+  }
 });
 
 test('filters real tasks by course and search term without changing the course membership list', async () => {

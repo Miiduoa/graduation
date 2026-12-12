@@ -31,6 +31,9 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { VoiceDictationButton } from '@/components/VoiceDictationButton';
+import { NuniDesignIcon } from '@/components/NuniDesignIcon';
+import { AssistantConversationLayout } from './AssistantConversationLayout';
+import type { AssistantConversationNavigation } from './conversationNavigation';
 import { SpokenReply } from '@/components/SpokenReply';
 import { AssistantCardStack } from './AssistantCards';
 import { AssistantAssignmentComposer } from './AssistantAssignmentComposer';
@@ -278,6 +281,7 @@ export function AssistantThread({
   allowBatchConfirmation,
   preferredWorkContext,
   workContexts = STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS,
+  conversationNavigation,
 }: {
   inline?: boolean;
   schoolId: string;
@@ -326,6 +330,7 @@ export function AssistantThread({
   preferredWorkContext?: AssistantWorkContext;
   /** 帳號實際擁有的工作情境（依「我的工作」證據）；沒有提供時只有學生與個人。 */
   workContexts?: AssistantWorkContextOptions;
+  conversationNavigation?: AssistantConversationNavigation;
 }) {
   const workspace = useOptionalAssistantWorkspace();
   // Presentation is independent of the engine's inline draft and handoff contract.
@@ -776,6 +781,7 @@ export function AssistantThread({
           <p id={`${fieldId}-data-use`} className={styles.workspaceHint}>
             {consentDescription}
           </p>
+          <p>語音聽寫可能由瀏覽器的語音服務處理。</p>
           <p className={styles.workspaceHint}>
             工作情境只調整任務建議；資料查詢和操作仍依你原有的權限開放。可隨時取消上方同意。
           </p>
@@ -835,10 +841,10 @@ export function AssistantThread({
   const emptyState =
     turns.length === 0 && !pending ? (
       <div className={styles.empty}>
+        {fullWorkspace && <NuniDesignIcon name="markWelcome" />}
         <EmptyHeading className={styles.greeting}>
           {taskProfile === 'student' ? GREETING : profile.title}
         </EmptyHeading>
-        <p className={styles.emptyNote}>草稿可先修改再送出；安排行程會先顯示確認卡。</p>
         {starters.length > 0 && (
           <div className={styles.starters} role="group" aria-label="可以這樣開始">
             {starters.map(starterButton)}
@@ -940,7 +946,7 @@ export function AssistantThread({
       </div>
     </div>
   ) : null;
-  return (
+  const thread = (
     <section
       ref={shell}
       className={
@@ -995,6 +1001,8 @@ export function AssistantThread({
           return (
             <article
               key={i}
+              data-assistant-turn-index={i}
+              tabIndex={-1}
               className={[styles.turn, fresh && styles.turnFresh, continued && styles.turnContinued]
                 .filter(Boolean)
                 .join(' ')}
@@ -1256,6 +1264,7 @@ export function AssistantThread({
           />
           {inline && (
             <VoiceDictationButton
+              designIcon
               disabled={pending || !ready}
               onTranscript={(text) => {
                 setDraft(editComposerDraft(draft));
@@ -1314,5 +1323,10 @@ export function AssistantThread({
       </div>
       {!fullWorkspace && inlinePreferences}
     </section>
+  );
+  return (
+    <AssistantConversationLayout enabled={fullWorkspace} navigation={conversationNavigation} turns={turns} states={states}>
+      {thread}
+    </AssistantConversationLayout>
   );
 }

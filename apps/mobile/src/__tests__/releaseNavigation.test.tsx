@@ -1262,8 +1262,9 @@ test.each(['AIChat', 'AIAgentConsole'])(
   async (route) => {
     const { view, navigation } = await mount(HomeStack);
     act(() => navigation.navigate(route));
-    fireEvent.press(view.getByText('校園工具'));
-    fireEvent.press(view.getByText('校園即時 · 需網路'));
+    fireEvent.press(view.getByText('工作工具'));
+    fireEvent.press(view.getByText('校園模式'));
+  fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
     fireEvent.changeText(view.getByLabelText('詢問校園助理'), '本週有哪些活動？');
     await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
     expect(askCampusAssistant).toHaveBeenCalledTimes(1);
@@ -1372,11 +1373,21 @@ test('message landing reaches live private conversations and its old alias has n
   // The live conversation list is embedded on the landing page, not behind the old button.
   expect(view.getByText('DmsScreen')).toBeTruthy();
   expect(view.getByText('我的群組')).toBeTruthy();
+  expect(view.queryByTestId('messages-back')).toBeNull();
   act(() => navigation.navigate('MessagesHome'));
   await waitFor(() => expect(view.getAllByText('DmsScreen').length).toBeGreaterThan(0));
   expect(view.queryByText('林助教')).toBeNull();
   fireEvent.press(view.getAllByText('我的群組').at(-1)!);
   await waitFor(() => expect(view.getByText('GroupsScreen')).toBeTruthy());
+});
+test('從我的開啟交流後，返回控制會回到 MeHome', async () => {
+  const { view, navigation } = await mount(MeStack);
+  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
+  act(() => navigation.navigate('訊息', { screen: 'Inbox' }));
+  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
+  fireEvent.press(view.getByTestId('messages-back'));
+  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
+  expect(view.queryByTestId('messages-back')).toBeNull();
 });
 test('HomeworkSubmit mounts the live text submission page', async () => {
   const { view, navigation } = await mount(LearnStack);
@@ -1516,6 +1527,7 @@ test.each([
   ['community', 'CampusSocialScreen', '我的', 'Inbox'],
   ['post/shared-post', 'PostDetail', '我的', 'Inbox'],
   ['notifications', 'Notifications', '我的', 'Inbox'],
+  ['inbox', 'Inbox', '我的', 'MeHome'],
   ['career?schoolId=pu', 'Career', '助理', 'Explore'],
   ['settings', 'Settings', '我的', 'MeHome'],
   ['personal-timetable', 'PersonalTimetable', '學習', 'LearnHome'],
@@ -1551,6 +1563,39 @@ test.each([
   expect(navigation.getCurrentRoute()?.name).toBe(home);
   state = navigation.getRootState();
   expect(state.routes[state.index].name).toBe(tab);
+});
+
+test('從我的首頁開啟收件匣深連結後可返回 MeHome', async () => {
+  const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
+  const navigation = createNavigationContainerRef<RootTabParamList>();
+  const inboxState = schoolLinking.getStateFromPath?.('inbox', schoolLinking.config);
+  expect(inboxState).toBeDefined();
+  if (!inboxState) throw new Error('inbox linking must resolve to a navigation state');
+  const inboxAction = getActionFromState(inboxState, schoolLinking.config);
+  expect(inboxAction).toBeDefined();
+  if (!inboxAction) throw new Error('inbox linking must resolve to a navigation action');
+  render(
+    <mockAuthContext.Provider value={mockAuth}>
+      <NavigationContainer ref={navigation}>
+        <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+          <Tabs.Screen name="Today" component={HomeStack} />
+          <Tabs.Screen name="助理" component={AssistantStack} />
+          <Tabs.Screen name="學習" component={LearnStack} />
+          <Tabs.Screen name="我的" component={MeStack} />
+        </Tabs.Navigator>
+      </NavigationContainer>
+    </mockAuthContext.Provider>,
+  );
+  await waitFor(() => expect(navigation.isReady()).toBe(true));
+  act(() => navigation.navigate('我的', { screen: 'MeHome' }));
+  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
+  act(() => navigation.dispatch(inboxAction));
+  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
+  expect(navigation.canGoBack()).toBe(true);
+  act(() => navigation.goBack());
+  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
+  const me = navigation.getRootState().routes.find((route) => route.name === '我的');
+  expect(me?.state?.routes.map((route) => route.name)).toEqual(['MeHome']);
 });
 
 test('explore 深連結後切到我的分頁落在 MeHome，不是訊息巢狀堆疊', async () => {

@@ -1,22 +1,29 @@
+import type { TronClassCourseGradesResult } from '@campus/shared/src/tronClassCourseGrades';
+import { normalizeTronClassOtherActivityType, type TronClassOtherActivity } from '@campus/shared/src/tronClassOtherActivities';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
+import { parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import {
   HOMEWORK_MAX_PAGES,
   HOMEWORK_PAGE_SIZE,
+  TRONCLASS_ORIGIN,
   classifySchoolReadError,
   formatHomeworkDeadlineTaipei,
   homeworkDescriptionText,
   homeworkPageAdvance,
   isAnnouncementActivityType,
   isMaterialActivityType,
+  materialDescriptionText,
   schoolHttpStatus,
   tronClassActivityHref,
   tronClassCourseHref,
   tronClassUploadHref,
 } from '@campus/shared/src/puLmsReadonly';
 import type {
+  TronClassCourseExams,
   TronClassCourseSummary,
+  TronClassExamItem,
   TronClassHomeworkItem,
   TronClassSnapshot,
   TronClassSyncError,
@@ -24,6 +31,8 @@ import type {
 import type { LmsReadOptions, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
 import { tronClassLmsReadonlySource } from './tronClassLmsSource';
 import { createTronClassBindingService, type TronClassBoundSession } from './tronClassBinding';
+import { assertTronClassStudentEnrollment } from './tronClassCourseEnrollment';
+import { parseTronClassCourseGradePublication, parseTronClassOwnCourseScores, releasedCourseGrade } from './tronClassCourseGrades';
 import { isTronClassSourceVisible } from './tronClassSourceVisibility';
 import { isTronClassMaterialDownloadAllowed, tronClassMaterialUploadKey } from './tronClassMaterialFile';
 
@@ -33,7 +42,7 @@ const MAX_FEED_ITEMS = 5_000;
 
 type BindingReader = Pick<ReturnType<typeof createTronClassBindingService>, 'requireBinding' | 'assertCurrent'>;
 type Source = LmsReadonlySource;
-type CourseContents = Pick<TronClassSnapshot, 'announcements' | 'materials' | 'errors'>;
+type CourseContents = Pick<TronClassSnapshot, 'announcements' | 'materials' | 'otherActivities' | 'errors'>;
 type ReadStep = <T>(request: (options: LmsReadOptions) => Promise<T>) => Promise<T>;
 
 function record(value: unknown): Record<string, unknown> {
@@ -57,17 +66,12 @@ function time(value: unknown): string | null {
   return instant === null ? null : new Date(instant).toISOString();
 }
 
-function requireAuthorized(_status: number | null): void {
-  // A single feed 401/403 is recorded as a per-course error. It does not
-  // reject the bound session or hide last-good coursework.
-}
-
 function rethrowSession(error: unknown): void {
   if (error instanceof NuniError && (error.status === 409 || error.code === 'TRONCLASS_READ_TIMEOUT')) throw error;
   if (classifySchoolReadError(error) === 'session') throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
 }
 
-function parseCourses(raw: unknown): TronClassCourseSummary[] {
+function parseCourses(raw: unknown, deniedStudentRoles: Set<number>): TronClassCourseSummary[] {
   if (!Array.isArray(raw) || raw.length > 1000) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
   const seen = new Set<number>();
   return raw.map((value) => {
@@ -76,13 +80,24 @@ function parseCourses(raw: unknown): TronClassCourseSummary[] {
     const name = text(row.name);
     if (!id || !name || seen.has(id)) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
     seen.add(id);
+    const courseRole = parseTronClassCourseRole(row);
+    // Keep denial evidence private to this read. A missing legacy role can be
+    // checked against the course HTML; an explicit unknown/conflicting role cannot.
+    if (courseRole !== 'student' && ['role', 'enroll_role'].some(key => Object.hasOwn(row, key))) {
+      deniedStudentRoles.add(id);
+    }
     const semester = record(row.semester);
+    const schedule = text(row.classroom_schedule, 500) || (Array.isArray(row.classroom_schedule)
+      ? row.classroom_schedule.slice(0, 20).map(part => text(part, 100)).filter(Boolean).join('、').slice(0, 500)
+      : '');
     const teachers = Array.isArray(row.teachers) ? row.teachers : Array.isArray(row.instructors) ? row.instructors : [];
     return {
+      ...(schedule ? { schedule } : {}),
       id, name, code: text(row.course_code, 100),
       teachers: teachers.slice(0, 30).map((person) => text(record(person).name, 100)).filter(Boolean),
       semester: text(row.semester, 100) || text(semester.name, 100) || text(semester.code, 100) || null,
       status: text(row.status, 40), href: tronClassCourseHref(id),
+      courseRole,
     };
   });
 }
@@ -120,7 +135,6 @@ async function readHomework(
       await check();
       const response = await read(options => source.fetchHomeworkPage(cookies, course.id, page, HOMEWORK_PAGE_SIZE, options));
       if (!response.ok) {
-        requireAuthorized(response.status);
         return { homework: [], errors: [courseError(course, 'homework')] };
       }
       const rows = response.value.homework_activities;
@@ -167,6 +181,51 @@ function announcement(raw: unknown, course: TronClassCourseSummary, source: 'cou
   };
 }
 
+/** The fixed school-wide feed can also carry course rows. Those belong to
+ * their verified course feed, even when the directory is temporarily partial. */
+async function readSiteAnnouncements(context: CourseReadContext): Promise<Pick<TronClassSnapshot, 'announcements' | 'errors'>> {
+  const { binding, source, check, read, now } = context;
+  await check();
+  try {
+    const response = await read(options => source.fetchSiteAnnouncements(binding.cookies, {
+      ...options, timeoutMs: Math.min(options.timeoutMs ?? 8_000, 8_000),
+    }));
+    if (!response.ok || !Array.isArray(response.value) || response.value.length > MAX_FEED_ITEMS)
+      throw new Error('Invalid site announcement feed');
+    const ids = new Set<number>();
+    const duplicates = new Set<number>();
+    for (const raw of response.value) {
+      const id = positiveId(record(raw).id);
+      if (id && ids.has(id)) duplicates.add(id);
+      if (id) ids.add(id);
+    }
+    const announcements: TronClassSnapshot['announcements'] = [];
+    const courseFields = ['course_id', 'courseId', 'course', 'course_ids', 'course_name', 'courseName'];
+    for (const raw of response.value) {
+      const row = record(raw);
+      const id = positiveId(row.id);
+      const title = text(row.title || row.name);
+      const data = record(row.data);
+      if (!id || duplicates.has(id) || !title || !isTronClassSourceVisible(raw) ||
+        (row.is_published !== undefined && row.is_published !== true && row.is_published !== 1) ||
+        [row.scope, data.scope].some(scope => scope != null && scope !== 'site' && scope !== 'school') ||
+        courseFields.some(key => row[key] != null || data[key] != null)) continue;
+      const publishTime = row.publish_time ?? data.publish_time;
+      const release = time(publishTime);
+      if (publishTime != null && (!release || Date.parse(release) > now())) continue;
+      announcements.push({
+        id: `site:${id}`, courseId: null, courseName: '全校公告', title,
+        content: homeworkDescriptionText(row.content ?? data.description ?? row.description),
+        publishedAt: release ?? time(row.created_at), source: 'site', href: `${TRONCLASS_ORIGIN}/`,
+      });
+    }
+    return { announcements, errors: [] };
+  } catch (error) {
+    rethrowSession(error);
+    return { announcements: [], errors: [{ courseId: null, area: 'announcements', message: '全校公告暫時無法讀取。' }] };
+  }
+}
+
 function material(raw: unknown, course: TronClassCourseSummary) {
   const row = record(raw);
   if (!isTronClassSourceVisible(row)) return null;
@@ -185,7 +244,11 @@ function material(raw: unknown, course: TronClassCourseSummary) {
     const allowDownload = file.allow_download === true;
     return [{ name, allowDownload, downloadHref: allowDownload && key ? tronClassUploadHref(key) : null }];
   });
-  return { id, courseId: course.id, courseName: course.name, title, type, files, href: tronClassActivityHref(course.id, id) };
+  const content = materialDescriptionText(record(row.data).description ?? row.description);
+  return {
+    id, courseId: course.id, courseName: course.name, title, type, files,
+    ...(content ? { content } : {}), href: tronClassActivityHref(course.id, id),
+  };
 }
 
 function visibleSourceRows(rows: unknown[]): unknown[] {
@@ -199,17 +262,57 @@ function visibleSourceRows(rows: unknown[]): unknown[] {
   return rows.filter((raw) => isTronClassSourceVisible(raw) && !denied.has(positiveId(record(raw).id) ?? 0));
 }
 
+/** The unfiltered feed establishes coverage; another feed may only deny or conflict, never add rows. */
+function otherActivities(
+  rows: unknown[], observedRows: unknown[], course: TronClassCourseSummary,
+): TronClassOtherActivity[] | null {
+  const denied = new Set<number>();
+  const signatures = new Map<number, string>();
+  const conflicting = new Set<number>();
+  for (const raw of observedRows) {
+    const row = record(raw);
+    const id = positiveId(row.id);
+    if (!id) continue;
+    if (!isTronClassSourceVisible(row)) { denied.add(id); continue; }
+    const signature = JSON.stringify([
+      row.course_id === undefined ? course.id : positiveId(row.course_id),
+      text(row.type, 40).toLowerCase(), text(row.title || row.name),
+    ]);
+    if (signatures.has(id) && signatures.get(id) !== signature) conflicting.add(id);
+    signatures.set(id, signature);
+  }
+  const result: TronClassOtherActivity[] = [];
+  const seen = new Set<number>();
+  for (const raw of rows) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const row = record(raw);
+    if (!isTronClassSourceVisible(row)) continue;
+    // An unreadable type could itself be an omitted action, so it cannot prove an empty index.
+    if (typeof row.type !== 'string' || !row.type.trim() || row.type.length > 40) return null;
+    const type = normalizeTronClassOtherActivityType(row.type);
+    if (!type) continue;
+    const id = positiveId(row.id);
+    const title = text(row.title || row.name);
+    if (!id || !title || (row.course_id !== undefined && positiveId(row.course_id) !== course.id)) return null;
+    if (denied.has(id)) continue;
+    if (conflicting.has(id)) return null;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    result.push({ id, courseId: course.id, title, type, href: tronClassCourseHref(course.id) });
+  }
+  return result;
+}
+
 async function readContents(
   source: Source, cookies: Record<string, string>, course: TronClassCourseSummary,
   check: () => Promise<void>, read: ReadStep,
-  include: { announcements?: boolean; materials?: boolean } = { announcements: true, materials: true },
+  include: { announcements?: boolean; materials?: boolean; otherActivities?: boolean } = { announcements: true, materials: true },
 ): Promise<CourseContents> {
   await check();
   const load = async (request: (options: LmsReadOptions) => Promise<LmsReadResult<unknown[]>>) => {
     try {
       const response = await read(request);
-      if (!response.ok) requireAuthorized(response.status);
-      return response;
+      return typeof response?.ok === 'boolean' ? response : { ok: false as const, status: null };
     }
     catch (error) { rethrowSession(error); return { ok: false as const, status: schoolHttpStatus(error) }; }
   };
@@ -224,7 +327,6 @@ async function readContents(
     needAnnouncements ? load(options => source.fetchCourseAnnouncements(cookies, course.id, options)) : skipped,
   ]);
   await check();
-  for (const response of [activities, courseware, notices]) if (!response.ok) requireAuthorized(response.status);
   const errors: TronClassSyncError[] = [];
   if (needMaterials && (!activities.ok || (!courseware.ok && courseware.status !== 404))) errors.push(courseError(course, 'materials'));
   if (needAnnouncements && (!activities.ok || (!notices.ok && notices.status !== 404))) errors.push(courseError(course, 'announcements'));
@@ -243,13 +345,28 @@ async function readContents(
     if (!seenAnnouncements.has(key)) { seenAnnouncements.add(key); announcements.push(item); }
   };
   for (const raw of visibleSourceRows(notices.ok ? notices.value : [])) addAnnouncement(announcement(raw, course, 'course'));
-  const activityRows = visibleSourceRows([...(activities.ok ? activities.value : []), ...(courseware.ok ? courseware.value : [])]);
+  const observedRows = [...(activities.ok ? activities.value : []), ...(courseware.ok ? courseware.value : [])];
+  const activityRows = visibleSourceRows(observedRows);
+  // Conflicting copies must not put a known discussion or school action back into materials.
+  const nonMaterialIds = new Set(activityRows.flatMap(raw => {
+    const row = record(raw);
+    const id = positiveId(row.id);
+    return id && normalizeTronClassOtherActivityType(row.type) ? [id] : [];
+  }));
   for (const raw of activityRows) {
-    const item = needMaterials ? material(raw, course) : null;
+    const item = needMaterials && !nonMaterialIds.has(positiveId(record(raw).id) ?? 0) ? material(raw, course) : null;
     if (item && !seenMaterials.has(item.id)) { seenMaterials.add(item.id); materials.push(item); }
     if (needAnnouncements && isAnnouncementActivityType(record(raw).type)) addAnnouncement(announcement(raw, course, 'activity'));
   }
-  return { announcements, materials, errors };
+  const activityIndex = include.otherActivities && activities.ok
+    ? otherActivities(activities.value, observedRows, course) : null;
+  if (include.otherActivities && activities.ok && activityIndex === null &&
+    !errors.some(error => error.area === 'materials')) {
+    // Keep legacy error areas compatible. Collection presence, not this area,
+    // determines whether the other-activity index was completely read.
+    errors.push({ courseId: course.id, area: 'materials', message: `${course.name}的其他課程活動尚未完整讀取，請重新整理。` });
+  }
+  return { announcements, materials, errors, ...(activityIndex === null ? {} : { otherActivities: activityIndex }) };
 }
 
 export type TronClassReaderDependencies = {
@@ -262,8 +379,10 @@ export type TronClassSnapshotAuthorization = {
 };
 
 type CourseReadContext = {
+  statuses: readonly ('ongoing' | 'upcoming' | 'ended')[];
   binding: Awaited<ReturnType<BindingReader['requireBinding']>>;
   courses: TronClassCourseSummary[];
+  deniedStudentRoles: ReadonlySet<number>;
   errors: TronClassCourseIndexError[];
   check: () => Promise<void>;
   read: ReadStep;
@@ -277,7 +396,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
   const source = dependencies.source ?? tronClassLmsReadonlySource;
   const now = dependencies.now ?? Date.now;
   return async <T>(ownerKey: string, readResult: (context: CourseReadContext) => Promise<T>,
-    signal?: AbortSignal, authorization?: TronClassSnapshotAuthorization, revision?: string): Promise<T> => {
+    signal?: AbortSignal, authorization?: TronClassSnapshotAuthorization, revision?: string, coursePeriod?: 'ended'): Promise<T> => {
     const deadline = now() + (dependencies.budgetMs ?? READ_BUDGET_MS);
     const controller = new AbortController();
     let failure: NuniError | undefined;
@@ -297,18 +416,38 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
       if (controller.signal.aborted) throw failure ?? timeout();
       if (now() >= deadline) throw stop(timeout());
     };
+    // Recheck the captured LMS user on every school call. A legacy snapshot
+    // without userId keeps boundUserId unset so assertCurrent skips that
+    // comparison and an already-connected owner is not kicked off.
+    let boundUserId: number | undefined;
+    let boundRevision: string;
     const checkBinding = async (revision: string) => {
       active();
-      await bindings.assertCurrent(ownerKey, revision);
+      try {
+        await bindings.assertCurrent(ownerKey, revision, boundUserId);
+      } catch (error) {
+        // A failed binding check is never an ordinary partial school-feed error.
+        // Abort siblings even when the session expires or its store is unavailable.
+        throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE'));
+      }
+      active();
+    };
+    const checkGrant = async (grant: TronClassSnapshotAuthorization) => {
+      active();
+      try {
+        await grant.assertGrant();
+      } catch (error) {
+        // A revoked or unverifiable Agent grant is not a partial school-feed
+        // failure. Cancel siblings before another request can use that grant.
+        throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_AGENT_UNAVAILABLE'));
+      }
       active();
     };
     const read: ReadStep = async request => {
       active();
-      if (authorization) {
-        await authorization.assertGrant();
-        await checkBinding(authorization.binding.revision);
-        active();
-      }
+      if (authorization) await checkGrant(authorization);
+      // Direct Web/App reads need the same per-request identity boundary as Agent reads.
+      await checkBinding(boundRevision);
       try {
         const result = await request({ signal: controller.signal, timeoutMs: Math.max(1, Math.ceil(deadline - now())) });
         active();
@@ -325,20 +464,41 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         active();
         const binding = authorization?.binding ?? await bindings.requireBinding(ownerKey, revision);
         if (revision !== undefined && binding.revision !== revision) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
-        const check = () => checkBinding(binding.revision);
-        await check();
-        const courses = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'ongoing' }, readOptions)));
+        // The captured authorization snapshot is checked against the current store below.
+        boundUserId = binding.userId;
+        boundRevision = binding.revision;
+        const check = () => checkBinding(boundRevision);
+        const deniedStudentRoles = new Set<number>();
+        const statuses = coursePeriod === 'ended' ? ['ended'] as const : ['ongoing', 'upcoming'] as const;
+        const courses: TronClassCourseSummary[] = [];
+        const indexed = new Map<number, TronClassCourseSummary>();
         const errors: TronClassCourseIndexError[] = [];
-        await check();
-        try {
-          const upcoming = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'upcoming' }, readOptions)));
-          const seen = new Set(courses.map((item) => item.id));
-          for (const item of upcoming) if (!seen.has(item.id)) { seen.add(item.id); courses.push(item); }
-        } catch (error) {
-          rethrowSession(error);
-          errors.push({ courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' });
+        for (const status of statuses) {
+          await check();
+          try {
+            const rows = parseCourses(await read(options =>
+              source.fetchCourses(binding.cookies, { userId: binding.userId, status }, options)), deniedStudentRoles);
+            for (const item of rows) {
+              const previous = indexed.get(item.id);
+              if (!previous) {
+                indexed.set(item.id, item);
+                courses.push(item);
+              } else if (previous.courseRole !== item.courseRole) {
+                previous.courseRole = 'unknown';
+              }
+            }
+          } catch (error) {
+            if (status !== 'upcoming') throw error;
+            rethrowSession(error);
+            errors.push({ courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' });
+          }
         }
-        const result = await readResult({ binding, courses, errors, check, read, source, now });
+        // Do not classify membership from a directory belonging to a replaced binding.
+        await check();
+        const result = await readResult({ binding, courses, deniedStudentRoles, statuses, errors, check, read, source, now });
+        // Consent can change while the last school response is in flight.
+        // Do not release the assembled snapshot without rechecking the grant.
+        if (authorization) await checkGrant(authorization);
         await check();
         return result;
       } catch (error) {
@@ -366,16 +526,317 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
 /** Read only the verified owner's course picker; never starts a homework request. */
 export function createTronClassCourseIndexReader(dependencies: TronClassReaderDependencies = {}) {
   const operation = createTronClassCourseOperation(dependencies);
-  return (ownerKey: string, signal?: AbortSignal, revision?: string): Promise<TronClassCourseIndex> =>
+  return (ownerKey: string, signal?: AbortSignal, revision?: string, coursePeriod?: 'ended'): Promise<TronClassCourseIndex> =>
     operation(ownerKey, async ({ binding, courses, errors, now }) => ({
       kind: 'course-index' as const, revision: binding.revision,
       fetchedAt: new Date(now()).toISOString(), courses, errors, partial: errors.length > 0,
-    }), signal, undefined, revision);
+    }), signal, undefined, revision, coursePeriod);
+}
+
+const MAX_EXAMS = 500;
+const MAX_EXAM_SCORE_READS = 12;
+
+function examWindow(row: Record<string, unknown>): TronClassExamItem['window'] {
+  // Use the source's own flags. A time comparison alone cannot tell an extended
+  // or individually reopened exam from a closed one.
+  if (row.is_closed === true) return 'closed';
+  if (row.is_started === false) return 'upcoming';
+  if (row.is_started === true && row.is_closed === false) return 'open';
+  return 'unknown';
+}
+
+/** Hidden, unpublished or not-yet-released exams never reach the student list. */
+function isTronClassExamVisible(row: Record<string, unknown>, now: number): boolean {
+  if (!isTronClassSourceVisible(row)) return false;
+  if (row.is_published !== undefined && row.is_published !== true && row.is_published !== 1) return false;
+  const publishTime = row.publish_time;
+  if (publishTime == null || publishTime === '') return true;
+  const visibleFrom = time(publishTime);
+  return !!visibleFrom && Date.parse(visibleFrom) <= now;
+}
+
+function scorePublished(row: Record<string, unknown>): boolean {
+  // Older PU feeds omit both flags and expose released scores on the student's
+  // fixed submissions endpoint. Honor every explicit publication restriction.
+  if (row.is_announce_score_time_passed !== undefined && row.is_announce_score_time_passed !== true) return false;
+  if (row.announce_score_status === 'timed_announce') return row.is_announce_score_time_passed === true;
+  return row.announce_score_status === undefined || row.announce_score_status === 'immediate_announce';
+}
+
+function matchesExamScope(item: Record<string, unknown>, examId: number, courseId: number, studentId: number): boolean {
+  return (item.exam_id === undefined || positiveId(item.exam_id) === examId) &&
+    (item.course_id === undefined || positiveId(item.course_id) === courseId) &&
+    (item.student_id === undefined || positiveId(item.student_id) === studentId) &&
+    (item.user_id === undefined || positiveId(item.user_id) === studentId) &&
+    (item.user === undefined || positiveId(record(item.user).id) === studentId) &&
+    (item.student === undefined || positiveId(record(item.student).id) === studentId);
+}
+
+function parseExam(raw: unknown, course: TronClassCourseSummary, studentId: number): {
+  item: TronClassExamItem; readScore: boolean; invalidAttempts: boolean;
+} | null {
+  const row = record(raw);
+  const id = positiveId(row.id);
+  const title = text(row.title || row.name);
+  if (!id || !title || (row.course_id !== undefined && positiveId(row.course_id) !== course.id)) return null;
+  const attempts = row.exam_submissions;
+  const invalidAttempts = attempts != null && (!Array.isArray(attempts) || !attempts.every(value => {
+    if (positiveId(value)) return true; // The PU list normally contains bare submission IDs.
+    const submission = record(value);
+    return positiveId(submission.id) !== null && matchesExamScope(submission, id, course.id, studentId);
+  }));
+  const submissions = Array.isArray(attempts) && !invalidAttempts ? attempts : null;
+  const attempted = submissions ? submissions.length > 0 : null;
+  const published = scorePublished(row);
+  return {
+    item: {
+      id, courseId: course.id, courseName: course.name, title,
+      kind: row.is_practice_mode === true ? 'practice' : row.is_practice_mode === false ? 'exam' : 'unknown',
+      opensAt: time(row.start_time), closesAt: time(row.end_time),
+      window: examWindow(row), attempted,
+      attempts: submissions ? submissions.length : null,
+      score: null,
+      scoreStatus: attempted === true ? (published ? 'unread' : 'unpublished') : attempted === false ? 'none' : 'unread',
+      href: tronClassCourseHref(course.id),
+    },
+    readScore: attempted === true && published, invalidAttempts,
+  };
+}
+
+/** Only the current session's exam-specific, confirmed submitted records.
+ * Reject malformed envelopes and any explicit conflicting exam/student identity.
+ * A list entry or created_at alone never proves that a test was handed in.
+ */
+function ownExamReceipts(raw: unknown, examId: number, courseId: number, studentId: number): NonNullable<TronClassExamItem['receipts']> | null {
+  const row = record(raw);
+  if (!Array.isArray(row.submissions) || row.submissions.length > 100 ||
+    !matchesExamScope(row, examId, courseId, studentId) ||
+    'error' in row || 'errors' in row || row.success === false ||
+    (typeof row.status === 'number' && row.status >= 400) ||
+    (row.has_next !== undefined && row.has_next !== false) ||
+    (row.has_more !== undefined && row.has_more !== false) ||
+    row.next_page != null || row.next_cursor != null ||
+    (row.total != null && row.total !== row.submissions.length && row.total !== String(row.submissions.length))) return null;
+  const receipts: NonNullable<TronClassExamItem['receipts']> = [];
+  const seen = new Set<number>();
+  for (const rawSubmission of row.submissions) {
+    const item = record(rawSubmission);
+    const id = positiveId(item.id);
+    if (!id || seen.has(id) || positiveId(item.exam_id) !== examId ||
+      !matchesExamScope(item, examId, courseId, studentId)) return null;
+    seen.add(id);
+    if (item.submitted_at == null || item.submitted_at === '') continue;
+    const submittedAt = time(item.submitted_at);
+    if (!submittedAt) return null;
+    receipts.push({ id, submittedAt, method: item.submit_method === 'submitted_by_time_limit' ? 'time-limit' : 'unknown' });
+  }
+  return receipts.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt) || b.id - a.id);
+}
+
+function ownExamScore(raw: unknown, examId: number, courseId: number, studentId: number): string | null | undefined {
+  const row = record(raw);
+  if (!Array.isArray(row.submissions) || !matchesExamScope(row, examId, courseId, studentId) || !scorePublished(row) ||
+    'error' in row || 'errors' in row || row.success === false || (typeof row.status === 'number' && row.status >= 400) ||
+    !row.submissions.every(item => item && typeof item === 'object' && !Array.isArray(item) &&
+      positiveId(item.exam_id) === examId && matchesExamScope(item, examId, courseId, studentId))) return undefined;
+  if (row.submissions.length === 0) return null;
+  for (const value of [row.exam_final_score, row.exam_score]) {
+    const score = typeof value === 'number' ? value
+      : typeof value === 'string' && /^\d{1,6}(?:\.\d{1,4})?$/.test(value) ? Number(value) : NaN;
+    if (Number.isFinite(score) && score >= 0 && score <= 100_000) return String(Math.round(score * 100) / 100);
+  }
+  return null;
+}
+
+/**
+ * Read-only exam list for one of the verified owner's own courses, with the
+ * student's own published scores. It never starts, saves or submits an attempt.
+ */
+export function createTronClassExamReader(dependencies: TronClassReaderDependencies = {}) {
+  const operation = createTronClassCourseOperation(dependencies);
+  return (ownerKey: string, input: { courseId: number; revision?: string; coursePeriod?: 'ended' }, signal?: AbortSignal,
+    authorization?: TronClassSnapshotAuthorization): Promise<TronClassCourseExams> => {
+    if (positiveId(input.courseId) !== input.courseId) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+    return operation(ownerKey, async (context) => {
+      const { binding, courses, errors, check, read, source, now } = context;
+      const course = courses.find((item) => item.id === input.courseId);
+      if (!course) {
+        // An incomplete directory cannot prove that membership was revoked.
+        if (errors.length > 0) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+        throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
+      }
+      const fetchExams = source.fetchExams;
+      if (!fetchExams) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      await check();
+      const response = await read(options => fetchExams(binding.cookies, course.id, options));
+      if (!response.ok) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      if (!Array.isArray(response.value) || response.value.length > MAX_EXAMS) {
+        throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
+      }
+      const denied = new Set<number>();
+      for (const raw of response.value) {
+        const row = record(raw);
+        const id = positiveId(row.id);
+        if (id && !isTronClassExamVisible(row, now())) denied.add(id);
+      }
+      const seen = new Set<number>();
+      const parsed: NonNullable<ReturnType<typeof parseExam>>[] = [];
+      for (const raw of response.value) {
+        const id = positiveId(record(raw).id);
+        if (!id || seen.has(id)) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
+        seen.add(id);
+        if (denied.has(id)) continue;
+        const exam = parseExam(raw, course, binding.userId);
+        if (!exam) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
+        parsed.push(exam);
+      }
+      await check();
+      const finish = (partial: boolean) => ({
+        kind: 'course-exams' as const, revision: binding.revision, fetchedAt: new Date(now()).toISOString(),
+        courseId: course.id,
+        exams: parsed.map((exam) => exam.item).sort((left, right) => left.id - right.id),
+        partial: partial || parsed.some(exam => exam.invalidAttempts),
+      });
+      // A display role alone never grants the bound student's own attempts or
+      // scores: a teacher or assistant view of the same course must not pass
+      // as the student's results.
+      // `partial` marks a role that could not be checked, not one that was refused.
+      const withheld = (partial: boolean) => {
+        for (const exam of parsed) {
+          Object.assign(exam.item, { attempted: null, attempts: null, score: null, scoreStatus: 'unread', receipts: null });
+        }
+        return finish(partial);
+      };
+      // null: a school feed failed, so the role is unconfirmed rather than denied.
+      const studentRole = async (refresh: boolean) => {
+        try { return await isTronClassStudent(context, course.id, refresh); }
+        catch (error) { rethrowSession(error); return null; }
+      };
+      if (context.deniedStudentRoles.has(course.id)) return withheld(false);
+      // Scores are a bounded extra. A failed or skipped score read leaves that
+      // exam as "unread"; it never hides the exam or invents a result.
+      const fetchScore = source.fetchExamSubmissions;
+      const wanted = parsed.filter((exam) => exam.item.attempted === true);
+      // Attempt counts in the list are personal too: confirm the student role
+      // from the course HTML before returning them or reading any score.
+      // An incomplete course directory cannot rule out a conflicting role.
+      const personal = wanted.length > 0 || parsed.some((exam) => exam.item.attempted !== null);
+      if (personal) {
+        if (errors.length > 0) return withheld(true);
+        const role = await studentRole(false);
+        if (role !== true) return withheld(role === null);
+      }
+      for (const exam of wanted) exam.item.receipts = null;
+      const queue = fetchScore ? wanted.slice(0, MAX_EXAM_SCORE_READS) : [];
+      let partial = wanted.length > queue.length;
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < queue.length) {
+          const exam = queue[cursor++];
+          // Revalidate before every private score request, including later worker batches.
+          await check();
+          try {
+            const result = await read(options => fetchScore!(binding.cookies, exam.item.id, options));
+            const receipts = result.ok ? ownExamReceipts(result.value, exam.item.id, course.id, binding.userId) : null;
+            exam.item.receipts = receipts;
+            if (!result.ok || receipts === null) { partial = true; continue; }
+            // A confirmed receipt never releases a withheld score.
+            if (exam.readScore) {
+              const score = ownExamScore(result.value, exam.item.id, course.id, binding.userId);
+              if (score === undefined) partial = true;
+              else if (score === null) exam.item.scoreStatus = 'unpublished';
+              else { exam.item.score = score; exam.item.scoreStatus = 'available'; }
+            }
+          } catch (error) {
+            rethrowSession(error);
+            partial = true;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker));
+      // Recheck the course role after the private reads: a role change while a
+      // score request was pending never returns the earlier results.
+      if (personal) {
+        const role = await studentRole(true);
+        if (role !== true) return withheld(role === null);
+      }
+      return finish(partial);
+    }, signal, authorization, input.revision, input.coursePeriod);
+  };
+}
+
+/** A display role alone never grants access to the bound student's personal results. */
+async function isTronClassStudent(context: CourseReadContext, courseId: number, refreshRoles = false): Promise<boolean> {
+  const { binding, source, read, check } = context;
+  const fetchPage = source.fetchCoursePage;
+  if (!fetchPage || context.deniedStudentRoles.has(courseId)) return false;
+  if (refreshRoles) {
+    const deniedStudentRoles = new Set<number>();
+    let enrolled = false;
+    for (const status of context.statuses) {
+      await check();
+      const courses = parseCourses(await read(options => source.fetchCourses(binding.cookies,
+        { userId: binding.userId, status }, options)), deniedStudentRoles);
+      if (courses.some(course => course.id === courseId)) enrolled = true;
+    }
+    if (!enrolled || deniedStudentRoles.has(courseId)) return false;
+  }
+  await check();
+  const page = await read(options => fetchPage(binding.cookies, courseId, options));
+  if (!page.ok) return false;
+  try { assertTronClassStudentEnrollment(page.value, courseId); return true; }
+  catch { return false; }
+}
+
+/** Only the selected course's own published scalar scores leave the server. */
+export function createTronClassCourseGradesReader(dependencies: TronClassReaderDependencies = {}) {
+  const operation = createTronClassCourseOperation(dependencies);
+  return (ownerKey: string, courseId: number, revision: string, signal?: AbortSignal, coursePeriod?: 'ended'): Promise<TronClassCourseGradesResult> =>
+    operation(ownerKey, async context => {
+      const { binding, source, courses, errors, read, check, now } = context;
+      if (!courses.some(course => course.id === courseId)) {
+        if (errors.length) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+        throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
+      }
+      const target = () => ({ source: 'tronclass' as const, schoolId: 'pu' as const,
+        courseId, revision: binding.revision, fetchedAt: new Date(now()).toISOString() });
+      const unavailable = (): TronClassCourseGradesResult => ({ ...target(),
+        totalScore: { state: 'unavailable', score: null }, rawScore: { state: 'unavailable', score: null } });
+      // A failed second feed leaves contradictory enrollment evidence unresolved.
+      if (errors.length) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      if (!await isTronClassStudent(context, courseId)) return unavailable();
+      const fetchSettings = source.fetchCourseScoreSettings;
+      const fetchScore = source.fetchCourseSelfScore;
+      if (!fetchSettings) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      const settings = async () => {
+        await check();
+        const response = await read(options => fetchSettings(binding.cookies, courseId, options));
+        if (!response.ok) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+        return parseTronClassCourseGradePublication(response.value, courseId, binding.userId);
+      };
+      const before = await settings();
+      if (before.totalScore !== 'published' && before.rawScore !== 'published') return { ...target(),
+        totalScore: { state: before.totalScore, score: null }, rawScore: { state: before.rawScore, score: null } };
+      if (!fetchScore) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      await check();
+      const response = await read(options => fetchScore(binding.cookies, courseId, options));
+      if (!response.ok) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
+      const scores = parseTronClassOwnCourseScores(response.value, courseId, binding.userId);
+      const after = await settings();
+      // Recheck both raw course feeds and the fixed student HTML after the private
+      // read. A role change or a withdrawn release never returns the earlier score.
+      if (!await isTronClassStudent(context, courseId, true)) return unavailable();
+      return { ...target(),
+        totalScore: releasedCourseGrade(before.totalScore, after.totalScore, scores.totalScore),
+        rawScore: releasedCourseGrade(before.rawScore, after.rawScore, scores.rawScore) };
+    }, signal, undefined, revision, coursePeriod);
 }
 
 export type TronClassSnapshotReadOptions = {
+  coursePeriod?: 'ended';
   courseId?: number;
   revision?: string;
+  overviewContents?: boolean;
   requireCompleteCourses?: boolean;
   acceptCourseIndex?: (index: Pick<TronClassSnapshot, 'courses' | 'errors' | 'partial'>) => boolean;
   include?: {
@@ -407,10 +868,12 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
   const operation = createTronClassCourseOperation(dependencies);
   return async (ownerKey: string, options: TronClassSnapshotReadOptions = {}, signal?: AbortSignal,
     authorization?: TronClassSnapshotAuthorization): Promise<TronClassSnapshot> => {
-    if (options.courseId !== undefined && positiveId(options.courseId) !== options.courseId) {
+    if ((options.courseId !== undefined && positiveId(options.courseId) !== options.courseId) ||
+      (options.coursePeriod && (!options.courseId || !options.revision || options.include || options.overviewContents || authorization))) {
       throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
     }
-    return operation(ownerKey, async ({ binding, courses, errors: courseErrors, check, read, source, now }) => {
+    return operation(ownerKey, async context => {
+      const { binding, courses, errors: courseErrors, check, read, source, now } = context;
       // Recheck automatic selection against the index used by this operation.
       const index = { courses, errors: courseErrors, partial: courseErrors.length > 0 };
       if ((options.requireCompleteCourses && courseErrors.some((error) => error.area === 'courses')) ||
@@ -423,6 +886,8 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
       const include = resolveSnapshotInclude(options);
       const errors: TronClassSyncError[] = [...courseErrors];
       if (options.courseId && !courses.some((course) => course.id === options.courseId)) {
+        // An incomplete directory cannot prove that membership was revoked.
+        if (courseErrors.length > 0) throw new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE');
         throw new NuniError(403, 'TRONCLASS_COURSE_NOT_FOUND');
       }
       const selected = options.courseId
@@ -431,6 +896,14 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
         errors.push({ courseId: null, area: 'homework', message: `這次整理前 ${MAX_OVERVIEW_COURSES} 門課的作業；選擇個別課程可讀取該課完整清單。` });
       }
       const homework: TronClassHomeworkItem[] = [];
+      const overview = options.overviewContents === true && !options.courseId && !authorization && options.include === undefined;
+      const contents: CourseContents = { announcements: [], materials: [], errors: [],
+        ...(overview ? { otherActivities: [] } : {}) };
+      if (overview && (courseErrors.length > 0 || courses.length > selected.length)) delete contents.otherActivities;
+      if (overview && courses.length > selected.length) {
+        for (const area of ['announcements', 'materials'] as const)
+          errors.push({ courseId: null, area, message: `本次顯示前 ${selected.length} 門課的公告與教材。` });
+      }
       if (include.homework) {
         let cursor = 0;
         let stopped = false;
@@ -441,23 +914,59 @@ export function createTronClassIntegrationReader(dependencies: TronClassReaderDe
               const result = await readHomework(source, binding.cookies, course, check, read);
               homework.push(...result.homework);
               errors.push(...result.errors);
+              if (overview) {
+                const feed = await readContents(source, binding.cookies, course, check, read,
+                  { announcements: true, materials: true, otherActivities: true });
+                if (contents.otherActivities) {
+                  if (!feed.otherActivities) {
+                    delete contents.otherActivities;
+                  } else {
+                    const remaining = MAX_FEED_ITEMS - contents.otherActivities.length;
+                    if (feed.otherActivities.length > remaining)
+                      errors.push({ courseId: course.id, area: 'materials', message: '此課程的部分活動請進入課程查看。' });
+                    contents.otherActivities.push(...feed.otherActivities.slice(0, remaining));
+                  }
+                }
+                for (const area of ['announcements', 'materials'] as const) {
+                  const remaining = MAX_FEED_ITEMS - contents[area].length;
+                  if (feed[area].length > remaining)
+                    errors.push({ courseId: course.id, area, message: '此課程的部分項目請進入課程查看。' });
+                  if (area === 'announcements') contents.announcements.push(...feed.announcements.slice(0, remaining));
+                  else contents.materials.push(...feed.materials.slice(0, remaining));
+                }
+                errors.push(...feed.errors);
+              }
             }
           } catch (error) { stopped = true; throw error; }
         };
-        await Promise.all(Array.from({ length: Math.min(3, selected.length) }, worker));
+        const [, site] = await Promise.all([
+          Promise.all(Array.from({ length: Math.min(3, selected.length) }, worker)),
+          overview ? readSiteAnnouncements(context) : null,
+        ]);
+        if (site) {
+          const remaining = MAX_FEED_ITEMS - contents.announcements.length;
+          contents.announcements.push(...site.announcements.slice(0, remaining));
+          errors.push(...site.errors);
+          if (site.announcements.length > remaining)
+            errors.push({ courseId: null, area: 'announcements', message: '部分全校公告請至玩課雲查看。' });
+        }
       }
-      const contents = (include.announcements || include.materials) && options.courseId
+      const courseContents = (include.announcements || include.materials) && options.courseId
         ? await readContents(source, binding.cookies, selected[0], check, read, {
           announcements: include.announcements, materials: include.materials,
+          // Explicit include belongs to permission-scoped/Agent reads. Do not
+          // give those callers an extra category they did not authorize.
+          otherActivities: options.include === undefined && authorization === undefined,
         })
-        : { announcements: [], materials: [], errors: [] };
-      errors.push(...contents.errors);
+        : contents;
+      errors.push(...courseContents.errors);
       return {
         revision: binding.revision, fetchedAt: new Date(now()).toISOString(), courses,
         homework: homework.sort((a, b) => a.courseId - b.courseId || a.id - b.id),
-        announcements: contents.announcements, materials: contents.materials,
+        announcements: courseContents.announcements, materials: courseContents.materials,
+        ...(courseContents.otherActivities === undefined ? {} : { otherActivities: courseContents.otherActivities }),
         errors, partial: errors.length > 0,
       };
-    }, signal, authorization, options.revision);
+    }, signal, authorization, options.revision, options.coursePeriod);
   };
 }

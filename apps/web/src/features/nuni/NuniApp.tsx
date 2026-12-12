@@ -26,6 +26,7 @@ import { landOnCourseWork, parseCourseWorkHash } from '@/lib/courseWorkLanding';
 import { AppHeader } from '@/components/AppHeader';
 import { AccountMemberships } from '@/components/AccountMemberships';
 import { NuniSignIn } from '@/components/NuniSignIn';
+import { readLoginIssue } from '@/lib/loginIssue';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
@@ -44,7 +45,7 @@ import { LoginLink } from '@/components/LoginLink';
 import { StatusView } from '@/components/ui/StatusView';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { CourseAssignments } from './CourseAssignments';
-import { WorkspaceList } from './WorkspaceList';
+import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
 import { courseRoleLabels } from './courseTasks';
 import { CourseMaterials } from './CourseMaterials';
 import { MaterialBookmarks } from './MaterialBookmarks';
@@ -126,7 +127,7 @@ function Login() {
   const query = params.toString();
   const currentPath = `${pathname || '/classroom'}${query ? `?${query}` : ''}${hash}`;
   return (
-    <NuniSignIn returnUrl={params.get('returnUrl') || currentPath} issue={params.has('issue')} />
+    <NuniSignIn returnUrl={params.get('returnUrl') || currentPath} issue={readLoginIssue(params)} />
   );
 }
 
@@ -731,8 +732,11 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
     );
   else if (pathname === '/classroom')
     content = (
-      <WorkspaceList
+      <UnifiedWorkspaceList
         key={session.context}
+        session={session}
+        paused={loading || !!error || pendingLogout}
+        refreshSession={refresh}
         sidebarFooter={<TronClassEntry key={session.context} context={session.context} />}
       />
     );

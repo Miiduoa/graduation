@@ -71,6 +71,8 @@ export type MessagesStackParamList = {
 
 /** 助理分頁：AIChat 為首頁，校園服務為巢狀堆疊（MapStack）。 */
 export type AssistantTabParamList = {
+  AssistantAwareness: undefined;
+  AssistantMemory: undefined;
   AIChat: Record<string, unknown> | undefined;
   校園: NavigatorScreenParams<CampusStackParamList>;
 };
@@ -79,6 +81,7 @@ export type AssistantTabParamList = {
 export type MeTabParamList = {
   MeHome: Record<string, unknown> | undefined;
   Settings: Record<string, unknown> | undefined;
+  LanguageSettings: undefined;
   NotificationSettings: Record<string, unknown> | undefined;
   ProfileEdit: Record<string, unknown> | undefined;
   QRCode: Record<string, unknown> | undefined;
