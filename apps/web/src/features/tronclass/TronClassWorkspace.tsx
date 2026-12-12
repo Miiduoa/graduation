@@ -138,6 +138,26 @@ function workspaceAddress(target: TronClassCourseTarget | null) {
   return tronClassWorkspaceHref(target?.courseId, target?.homeworkId, target?.view);
 }
 
+function sameWorkspaceBinding(
+  left: TronClassCourseTarget | null,
+  right: TronClassCourseTarget | null,
+) {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  return left.courseId === right.courseId &&
+    (left.homeworkId ?? undefined) === (right.homeworkId ?? undefined);
+}
+
+function workspaceTabFromIntent(intent: TronClassCourseTarget | null, fallback: WorkspaceTab): WorkspaceTab {
+  const view = intent?.view;
+  if (!view || view === 'school') return fallback;
+  return view;
+}
+
+function intentNeedsFreshCourseRead(intent: TronClassCourseTarget | null) {
+  return intent?.homeworkId !== undefined;
+}
+
 type SchoolDraft = { studentKey: string; draft: TronClassLocalDraft };
 type IncomingDraft = {
   id: string;
@@ -232,7 +252,7 @@ export function TronClassWorkspace({
   const [address, setAddress] = useState({ requested, target, intent: target, entry: 0 });
   if (address.requested !== requested) {
     // An echo of a shallow edit keeps the editor and its active requests.
-    const isNewEntry = currentAddress(address.target) !== requested;
+    const isNewEntry = !sameWorkspaceBinding(address.target, target);
     setAddress({
       requested,
       target,
@@ -1209,13 +1229,16 @@ function ConnectedWorkspace({
     snapshotScope.kind === 'platform';
   const pendingTarget = useRef(navigation.intent);
   const [snapshot, setSnapshot] = useState<TronClassSnapshot | null>(() =>
-    currentLanding || navigation.intent || coursePeriod || navigation.initialView === 'attendance'
+    currentLanding || intentNeedsFreshCourseRead(navigation.intent) || coursePeriod ||
+    navigation.initialView === 'attendance'
       ? null
       : readTronClassSnapshot(snapshotScope, connection, campusOverview),
   );
   // The snapshot includes a full course directory even for a single-course read.
   // Its directory cannot establish which course an empty activity array covers.
-  const [snapshotReadScope, setSnapshotReadScope] = useState<string | null>(currentLanding || navigation.intent ? null : 'all');
+  const [snapshotReadScope, setSnapshotReadScope] = useState<string | null>(
+    currentLanding || intentNeedsFreshCourseRead(navigation.intent) ? null : 'all',
+  );
   const [reading, setReading] = useState<{ source: TronClassSnapshot | null; ids: Set<string> }>(
     { source: snapshot, ids: new Set() },
   );
@@ -1234,7 +1257,7 @@ function ConnectedWorkspace({
     : navigation.intent ? String(navigation.intent.courseId) : 'all';
   const [course, setCourse] = useState(initialCourse);
   const currentCourse = useRef(initialCourse);
-  const [tab, setTab] = useState<WorkspaceTab>(navigation.initialView);
+  const [tab, setTab] = useState<WorkspaceTab>(workspaceTabFromIntent(navigation.intent, navigation.initialView));
   const [query, setQuery] = useState('');
   const usesSnapshot = tab !== 'exams' && tab !== 'school' && tab !== 'attendance' && tab !== 'grades';
   const [courseQuery, setCourseQuery] = useState('');
