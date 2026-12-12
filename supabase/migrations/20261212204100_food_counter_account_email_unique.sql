@@ -24,7 +24,13 @@ drop index if exists public.food_counter_account_emails_email;
 alter table public.food_counter_account_emails
   add constraint food_counter_account_emails_email_key unique (email);
 
+-- bind_email 先 DELETE 再 INSERT，security invoker 需要表 DELETE。
+-- 不授給 anon／authenticated，不加 SECURITY DEFINER，也不動其他表。
+grant delete on table public.food_counter_account_emails to service_role;
+
 -- 同一信箱只綁最新登入的帳號：先移走其他帳號對這封信箱的列，再寫入此帳號。
+-- 已綁定店員（platform_account_id 非空）不因信箱改綁而換人；只綁尚未綁定的邀請。
+-- 要換店員須管理員先移除再邀請。
 create or replace function public.food_counter_bind_email(p_account text, p_email text)
 returns integer language plpgsql set search_path = pg_catalog, public as $$
 declare
