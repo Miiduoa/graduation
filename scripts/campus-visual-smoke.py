@@ -13,6 +13,11 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from playwright.async_api import async_playwright, expect
 
+
+def new_tab(label):
+    """A link that opens a new tab ends its name with （另開分頁）. Chrome adds a space before it when the mark is laid out as a block (flex buttons, visually hidden text)."""
+    return re.compile('^' + re.escape(label) + r' ?（另開分頁）$')
+
 BASE = os.environ.get('CAMPUS_VISUAL_URL', 'http://127.0.0.1:3100')
 if urlparse(BASE).hostname not in ('localhost', '127.0.0.1'):
     raise RuntimeError('Visual checks must run against a local server')
@@ -814,7 +819,7 @@ async def check_unsigned_login_entry(page):
     await expect(picker).to_be_enabled()
 
     async def official_course_link(label, destination):
-        link = course.get_by_role('link', name=f'{label}（另開分頁）', exact=True)
+        link = course.get_by_role('link', name=new_tab(f'{label}'))
         await expect(link).to_be_visible()
         await expect(link).to_have_attribute('href', destination)
         await expect(link).to_have_attribute('target', '_blank')

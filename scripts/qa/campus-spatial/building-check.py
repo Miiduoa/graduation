@@ -19,6 +19,11 @@ from playwright.async_api import async_playwright, expect
 import check as spatial
 
 
+def new_tab(label):
+    """A link that opens a new tab ends its name with （另開分頁）. Chrome adds a space before it when the mark is laid out as a block (flex buttons, visually hidden text)."""
+    return re.compile('^' + re.escape(label) + r' ?（另開分頁）$')
+
+
 OUT = spatial.OUT
 CANVAS = '[data-building-plan-canvas]'
 
@@ -443,7 +448,7 @@ async def building_project_desktop(page, _requests, _resources):
     finally:
         await previous_canvas.dispose()
     await expect(preview(page)).to_contain_text('待核對圖面')
-    await expect(preview(page).get_by_role('link', name='開啟步行導航（另開分頁）')).to_have_count(0)
+    await expect(preview(page).get_by_role('link', name=new_tab('開啟步行導航'))).to_have_count(0)
     await no_overflow(page)
     await page.screenshot(path=str(OUT / 'building-project-preview.png'))
     await preview(page).get_by_role('button', name='返回圖面編輯', exact=True).click()
@@ -549,7 +554,7 @@ async def building_room_search_mobile(page, _requests, _resources):
     await expect(rooms.get_by_role('button', name=f'1F {common_name}', exact=True)).to_have_attribute('aria-pressed', 'true')
     await expect(rooms.get_by_role('button', name=f'2F {common_name}', exact=True)).to_have_count(0)
     await expect(floor_select).to_have_value('search-1')
-    await expect(preview(page).get_by_role('link', name='開啟步行導航（另開分頁）')).to_have_count(0)
+    await expect(preview(page).get_by_role('link', name=new_tab('開啟步行導航'))).to_have_count(0)
     await no_overflow(page)
     await page.screenshot(path=str(OUT / 'building-room-search-cleared.png'))
     touch = await page.evaluate('window.__roomSearchTouches')
@@ -637,7 +642,7 @@ async def building_floor_assembly_mobile(page, _requests, _resources):
             'name': 'fictional-2f.json', 'mimeType': 'application/json', 'buffer': json.dumps(incoming).encode()})
         await expect(importer.get_by_label('加入哪一層', exact=True)).to_have_value('traced-floor')
         await expect(importer.get_by_label('樓底標高（公尺）', exact=True)).to_have_value('')
-        await expect(importer.get_by_role('link', name=f"{upper_source['label']}（另開分頁）", exact=True)).to_have_attribute('href', upper_source['url'])
+        await expect(importer.get_by_role('link', name=new_tab(upper_source['label']))).to_have_attribute('href', upper_source['url'])
         await importer.get_by_label('新增樓層名稱', exact=True).fill('2F')
         await importer.get_by_label('樓底標高（公尺）', exact=True).fill('4')
         await importer.get_by_label('水平位移（公尺）', exact=True).fill('6')
@@ -700,7 +705,7 @@ async def building_floor_assembly_mobile(page, _requests, _resources):
     await expand_details(page, '管理樓層')
     manager = preview(page).get_by_role('region', name='樓層管理', exact=True)
     upper = manager.get_by_role('group', name='2F 樓層設定', exact=True)
-    await expect(upper.get_by_role('link', name=f"{upper_source['label']}（另開分頁）", exact=True)).to_have_attribute('href', upper_source['url'])
+    await expect(upper.get_by_role('link', name=new_tab(upper_source['label']))).to_have_attribute('href', upper_source['url'])
     await upper.get_by_role('button', name='編輯樓層', exact=True).click()
     await upper.get_by_label('樓層名稱', exact=True).fill('2F 教學層')
     await upper.get_by_label('樓底標高（公尺）', exact=True).fill('4.5')
@@ -761,7 +766,7 @@ async def building_floor_assembly_mobile(page, _requests, _resources):
     await no_overflow(page)
     await remaining.scroll_into_view_if_needed()
     await page.screenshot(path=str(OUT / 'building-floor-manager-mobile.png'))
-    await expect(preview(page).get_by_role('link', name='開啟步行導航（另開分頁）')).to_have_count(0)
+    await expect(preview(page).get_by_role('link', name=new_tab('開啟步行導航'))).to_have_count(0)
 
     # A relative drawing remains viewable, but cannot accept another floor:
     # two independent image scales must never silently become the same scale.
@@ -899,7 +904,7 @@ async def building_import(page, _requests, _resources):
     await expect(page.locator(CANVAS)).to_have_count(0)
     imported = await download_plan(page)
     assert imported['name'] == plan['name'] and imported['floors'] == plan['floors'], imported
-    await expect(preview(page).get_by_role('link', name='開啟步行導航（另開分頁）')).to_have_count(0)
+    await expect(preview(page).get_by_role('link', name=new_tab('開啟步行導航'))).to_have_count(0)
     await page.screenshot(path=str(OUT / 'building-import-pending.png'))
     return {'crossSchoolRejected': True, 'rejectedImportPreservesPreview': True, 'localImport': True, 'importStaysUnverified': True}
 
