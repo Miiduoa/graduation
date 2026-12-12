@@ -83,12 +83,15 @@ function CourseworkView({ view, load, integrated, accountId, context }: ReturnTy
           {!automaticallyRead && !view.snapshot && <p className={styles.meta}>按下後讀取進行中與即將開始的課程作業。</p>}
         </div>
       ) : null}
-      {view.snapshot && <CourseworkResults key={view.snapshot.fetchedAt} snapshot={view.snapshot} integrated={integrated} />}
+      {view.snapshot && <CourseworkResults key={view.snapshot.fetchedAt} snapshot={view.snapshot}
+        integrated={integrated} newTabLabel={automaticallyRead} />}
     </section>
   </>);
 }
 
-function CourseworkResults({ snapshot, integrated }: { snapshot: TronClassSnapshot; integrated?: boolean }) {
+function CourseworkResults({ snapshot, integrated, newTabLabel = true }: {
+  snapshot: TronClassSnapshot; integrated?: boolean; newTabLabel?: boolean;
+}) {
   const [now, setNow] = useState(Date.now);
   const courseRoles = new Map(snapshot.courses.map(course => [course.id, course.courseRole]));
   const studyingHomework = snapshot.homework.filter(item => courseRoles.get(item.courseId) === 'student');
@@ -123,18 +126,18 @@ function CourseworkResults({ snapshot, integrated }: { snapshot: TronClassSnapsh
           {snapshot.errors.length > 10 && <p>另有 {snapshot.errors.length - 10} 項資料尚未完整讀取。</p>}
         </details>}
       </div>}
-      {!integrated && <HomeworkList title="已確認待交" items={pending} now={now} revision={snapshot.revision} />}
+      {!integrated && <HomeworkList title="已確認待交" items={pending} now={now} revision={snapshot.revision} newTabLabel={newTabLabel} />}
       {!integrated && pending.length === 0 && <p className={styles.meta}>{incomplete || unconfirmedCourses.length > 0
         ? '待辦仍需核對，請重新讀取課程資料。'
         : overdue.length > 0 ? `另有 ${overdue.length} 份未交作業已過截止，請展開下方清單核對。`
           : teachingCourses.length > 0 ? '已確認的修課課程中，未發現待交作業；授課課程請從下方入口查看。'
             : '這次讀取的課程中，未發現已確認待交的作業。'}</p>}
       {unknown.length > 0 && <><p className={styles.meta}>下列作業的繳交狀態尚未確認，請開啟作業查看紀錄。</p>
-        <HomeworkList title="繳交狀態待確認" items={unknown} now={now} revision={snapshot.revision} /></>}
+        <HomeworkList title="繳交狀態待確認" items={unknown} now={now} revision={snapshot.revision} newTabLabel={newTabLabel} /></>}
       {!integrated && overdue.length > 0 && <details className={styles.overdue}>
         <summary>已過截止 <span>{overdue.length}</span></summary>
         <p className={styles.meta}>以下作業依這次讀取的資料顯示未交，截止時間已過；是否仍可補交，請開啟校方原作業確認。</p>
-        <HomeworkList title="截止已過的未交作業" items={overdue} now={now} revision={snapshot.revision} />
+        <HomeworkList title="截止已過的未交作業" items={overdue} now={now} revision={snapshot.revision} newTabLabel={newTabLabel} />
       </details>}
       {!integrated && submitted > 0 && <p className={styles.meta}>另有 {submitted} 份已繳交，未列入待辦。</p>}
       {teachingCourses.length > 0 && <details className={styles.overdue}>
@@ -155,13 +158,15 @@ function CourseworkResults({ snapshot, integrated }: { snapshot: TronClassSnapsh
           </li>)}</ul>
         </details>
       </div>}
-      {unconfirmedHomework.length > 0 && <HomeworkList title="課程角色待確認的作業" items={unconfirmedHomework} now={now} revision={snapshot.revision} />}
+      {unconfirmedHomework.length > 0 && <HomeworkList title="課程角色待確認的作業" items={unconfirmedHomework} now={now} revision={snapshot.revision} newTabLabel={newTabLabel} />}
       <p className={styles.meta}>涵蓋這次回傳的 {snapshot.courses.length} 門課程；作業要求與最新繳交狀態以校方頁面為準。</p>
     </div>
   );
 }
 
-function HomeworkList({ title, items, now, revision }: { title: string; items: TronClassHomeworkItem[]; now: number; revision: string }) {
+function HomeworkList({ title, items, now, revision, newTabLabel = true }: {
+  title: string; items: TronClassHomeworkItem[]; now: number; revision: string; newTabLabel?: boolean;
+}) {
   const [expanded, setExpanded] = useState(false);
   const sorted = [...items].sort((a, b) => compareTronClassHomework(a, b, now));
   const visible = expanded ? sorted : sorted.slice(0, 4);
@@ -180,7 +185,7 @@ function HomeworkList({ title, items, now, revision }: { title: string; items: T
       <Link className={styles.link} href={schoolCourseHref(item.courseId, { homeworkId: item.id })}
         aria-label={`查看作業：${item.title}`}>查看作業</Link>
       <a className={styles.link} href={tronClassActivityHref(item.courseId, item.id)} target="_blank" rel="noopener noreferrer"
-        aria-label={`在 TronClass 查看原作業：${item.title}${NEW_TAB_LABEL}`}>校方原作業</a>
+        aria-label={`在 TronClass 查看原作業：${item.title}${newTabLabel ? NEW_TAB_LABEL : ''}`}>校方原作業</a>
     </li>)}</ul>}
     {items.length > 4 && <button className={styles.link} type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       {expanded ? '收起作業' : `顯示其餘 ${items.length - 4} 份作業`}
