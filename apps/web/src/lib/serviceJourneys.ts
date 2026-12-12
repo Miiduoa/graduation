@@ -1,16 +1,19 @@
 import { readLifeFilters } from '@/app/life/lifeFilters';
 import type { CampusIconName } from '@/components/CampusIcon';
 import {
+  SERVICE_CATEGORIES,
   presentCampusService,
   searchCampusServices,
   visibleCampusServices,
+  type CampusLmsMode,
   type CampusService,
 } from './campusServices';
 
-export type ServiceJourney = 'life' | 'connect';
+export type ServiceJourney = 'life' | 'connect' | 'all';
 
 /** Only grouping lives here; names, access requirements and feature flags use the service catalog. */
 export const SERVICE_JOURNEY_GROUPS = {
+  all: SERVICE_CATEGORIES,
   life: [
     { id: 'travel', label: '出門與交通' },
     { id: 'daily', label: '吃飯與住宿' },
@@ -30,6 +33,7 @@ export function isDirectlyAvailable(service: CampusService) {
 }
 
 export function serviceJourneyGroup(journey: ServiceJourney, service: CampusService): string {
+  if (journey === 'all') return service.category;
   const href = service.parentHref || service.href;
   if (journey === 'life') {
     if (href === '/map' || href === '/bus') return 'travel';
@@ -37,23 +41,23 @@ export function serviceJourneyGroup(journey: ServiceJourney, service: CampusServ
     return 'resources';
   }
   if (href === '/social' || href === '/community') return 'topics';
-  if (href === '/dms' || href === '/friends') return 'people';
+  if (href.split('?')[0] === '/dms' || href === '/friends') return 'people';
   return 'updates';
 }
 
 export function journeyServices(
   journey: ServiceJourney,
   filters: JourneyFilters,
-  schoolLmsEnabled = false,
+  lmsMode: CampusLmsMode = false,
   tronClassConnectEnabled = false,
 ) {
-  const category = journey === 'life' ? 'campus' : 'connect';
+  const category = journey === 'all' ? 'all' : journey === 'life' ? 'campus' : 'connect';
   const candidates =
     filters.publicOnly && !filters.query.trim()
-      ? visibleCampusServices(schoolLmsEnabled, tronClassConnectEnabled)
-          .filter((service) => service.category === category)
+      ? visibleCampusServices(lmsMode, tronClassConnectEnabled)
+          .filter((service) => category === 'all' || service.category === category)
           .map(presentCampusService)
-      : searchCampusServices(filters.query, category, schoolLmsEnabled, tronClassConnectEnabled);
+      : searchCampusServices(filters.query, category, lmsMode, tronClassConnectEnabled);
   const accessible = filters.publicOnly ? candidates.filter(isDirectlyAvailable) : candidates;
   // A public child such as the cafeteria remains reachable even when its
   // signed-in parent (ordering) is excluded by the visitor's filter.
@@ -76,7 +80,7 @@ export function readJourneyFilters(
   params: URLSearchParams,
   journey: ServiceJourney,
 ): JourneyFilters {
-  const group = params.get('group');
+  const group = params.get('group') ?? (journey === 'all' ? params.get('category') : null);
   return {
     // Remove ASCII control characters from URL search terms.
     query:
@@ -108,7 +112,7 @@ const SERVICE_ICONS: Partial<Record<string, CampusIconName>> = {
   '/food': 'cafeteria',
   '/cafeteria': 'cafeteria',
   '/orders': 'orders',
-  '/dormitory': 'repair',
+  '/dormitory': 'home',
   '/library': 'library',
   '/school-info': 'services',
   '/career': 'calendar',
@@ -117,10 +121,35 @@ const SERVICE_ICONS: Partial<Record<string, CampusIconName>> = {
   '/clubs': 'people',
   '/social': 'social',
   '/community': 'community',
-  '/dms': 'community',
+  // 私訊是對話，不用代表「校園」的房子圖示。
+  '/dms': 'social',
   '/friends': 'friends',
   '/announcements': 'announcements',
   '/messages': 'announcements',
+  // 學習與課務：所有服務目錄（/search）也用同一套圖示，不再全部落到通用方格。
+  '/timetable': 'timetable',
+  '/calendar': 'calendar',
+  '/import': 'import',
+  '/classroom': 'course',
+  '/classroom/material-bookmarks': 'library',
+  '/school-courses': 'course',
+  '/school-lms': 'course',
+  '/teacher': 'course',
+  '/credit-planner': 'course',
+  '/grades?tab=semester': 'course',
+  '/grades?tab=feedback': 'course',
+  '/groups': 'people',
+  '/leave': 'calendar',
+  '/leave/review': 'calendar',
+  '/appeals': 'support',
+  // 帳號與協助
+  '/profile': 'profile',
+  '/student-card': 'profile',
+  '/classroom/account': 'profile',
+  '/account-deletion': 'profile',
+  '/support': 'support',
+  '/ai-assistant': 'social',
+  '/merchant': 'orders',
 };
 
 export function serviceJourneyIcon(href: string): CampusIconName {

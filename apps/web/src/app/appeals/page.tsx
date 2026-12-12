@@ -11,7 +11,7 @@ import {
   appealTimeValue,
   courseOfferingId,
   type AppealTeacherMap,
-  courseTimeLabel,
+  appealHasTeacher,
   type AppealStatus,
   type CourseAppeal,
   type PersonalCourse,
@@ -32,6 +32,7 @@ import {
   loadPersonalTimetable,
   withdrawCourseAppeal,
 } from '@/lib/timetable/store';
+import { courseSchedule } from '../leave/courseSchedule';
 import styles from '@/components/academic/academic.module.css';
 import appealStyles from './appeals.module.css';
 
@@ -108,7 +109,7 @@ export default function AppealsPage() {
   if (!user) {
     return (
       <SiteShell title="課務申訴">
-        <SchoolAccountRequired returnUrl="/appeals" />
+        <SchoolAccountRequired returnUrl={`/appeals?schoolId=${encodeURIComponent(schoolId)}`} />
       </SiteShell>
     );
   }
@@ -134,6 +135,11 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
   const [body, setBody] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'open' | 'ended'>('all');
+  const [search, setSearch] = useState('');
+  const schoolQuery = new URLSearchParams({ schoolId }).toString();
   const requestId = useRef(newRequestId());
   const mounted = useRef(false);
   const generation = useRef(0);
@@ -142,6 +148,8 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
   const load = useCallback(async () => {
     if (!mounted.current) return null;
     const run = ++generation.current;
+    setLoading(true);
+    setFailed(false);
     try {
       const [rows, timetable] = await Promise.all([
         listCourseAppeals(schoolId, uid),
@@ -169,9 +177,14 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
       return status;
     } catch {
       if (mounted.current && run === generation.current) {
-        setNotice('現在讀不到申訴，請稍後再試。');
+        setFailed(true);
+        setCourses(null);
+        setItems([]);
+        setAssigned({});
       }
       return null;
+    } finally {
+      if (mounted.current && run === generation.current) setLoading(false);
     }
   }, [uid, schoolId, preset.courseName]);
 
@@ -194,6 +207,14 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
     [items],
   );
 
+  const query = search.trim().normalize('NFKC').toLocaleLowerCase();
+  const visible = sorted.filter((item) => {
+    const open = item.status === 'pending' || item.status === 'reviewing';
+    if ((filter === 'open' && !open) || (filter === 'ended' && open)) return false;
+    return [item.id, item.title, item.courseName].some((value) =>
+      (value || '').normalize('NFKC').toLocaleLowerCase().includes(query),
+    );
+  });
   const noCourses = courses !== null && courses.length === 0;
   const picked = courses?.find((course) => course.id === courseId);
   const composedTitle =
@@ -201,7 +222,9 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
       : category === 'attendance' ? `${preset.sessionDay ? preset.sessionDay + ' ' : ''}出席紀錄核對`
         : category === 'grade' ? '成績核對'
           : '';
-  const teacherBound = picked ? assigned[appealOfferingId(picked)] === true : false;
+  const teacherBound = picked
+    ? appealHasTeacher({ offeringId: appealOfferingId(picked) }, assigned)
+    : false;
 
   const submit = async () => {
     if (opLock.current || !mounted.current) return;
@@ -250,6 +273,8 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
       setBody('');
       setCourseId('');
       setCategory('');
+      setSearch('');
+      setFilter('all');
     } catch {
       if (mounted.current) {
         setNotice('這次沒有送出，請稍後再試。');
@@ -274,6 +299,7 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
       await withdrawCourseAppeal(id);
       if (!mounted.current) return;
       setNotice('已撤回。');
+      setFilter('ended');
       await load();
     } catch {
       if (mounted.current) setNotice('這次沒有撤回，請稍後再試。');
@@ -288,6 +314,21 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
   const showRecord = category === 'attendance' && !!preset.sessionId;
   return (
     <SiteShell title="課務申訴">
+      <nav className={appealStyles.navigation} aria-label="課務申訴導覽">
+        <Link href={`/leave?${schoolQuery}#leave-history-title`}>請假進度</Link>
+        <Link href={`/timetable?${schoolQuery}`}>核對課表</Link>
+        <Link href={`/grades?${schoolQuery}`}>核對成績</Link>
+        <a href="#appeal-history-title">申訴紀錄</a>
+      </nav>
+      {failed && (
+        <div className={appealStyles.card} role="alert">
+          現在讀不到申訴，請稍後再試。
+          <Button type="button" variant="secondary" onClick={() => void load()}>
+            重新讀取
+          </Button>
+        </div>
+      )}
+      {loading && !courses && <p role="status">正在讀取課表與申訴紀錄…</p>}
       {notice && (
         <p className={styles.note} role="status">
           {notice}
@@ -297,7 +338,7 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
         {noCourses ? (
           <div className={appealStyles.empty}>
             <h2>目前沒有可選的課程</h2>
-            <Link href="/timetable" className={buttonClassName({ variant: 'primary', size: 'action' })}>
+            <Link href={`/timetable?${schoolQuery}`} className={buttonClassName({ variant: 'primary', size: 'action' })}>
               去我的課表
             </Link>
           </div>
@@ -307,6 +348,7 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
             <select
               id="appeal-course"
               className={appealStyles.select}
+              disabled={busy || loading || failed}
               value={courseId}
               onChange={(event) => setCourseId(event.target.value)}
             >
@@ -314,7 +356,7 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
               {(courses || []).map((course) => (
                 <option key={course.id} value={course.id}>
                   {course.name}
-                  {course.day ? `（${courseTimeLabel(course)}）` : ''}
+                  {course.day ? `（${courseSchedule(course, schoolId)}）` : ''}
                 </option>
               ))}
             </select>
@@ -322,6 +364,7 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
             <select
               id="appeal-category"
               className={appealStyles.select}
+              disabled={busy}
               value={category}
               onChange={(event) => setCategory(isCategory(event.target.value) ? event.target.value : '')}
             >
@@ -343,6 +386,7 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
                 <input
                   id="appeal-title"
                   className={appealStyles.input}
+                  disabled={busy}
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                 />
@@ -353,6 +397,7 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
               id="appeal-body"
               className={appealStyles.textarea}
               rows={4}
+              disabled={busy}
               value={body}
               placeholder="申訴說明"
               onChange={(event) => setBody(event.target.value)}
@@ -360,22 +405,31 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
             <SummaryCard
               headingLevel={3}
               items={[
+                ...(picked
+                  ? [
+                      {
+                        label: '上課時間',
+                        value: `${picked.day ? `週${'日一二三四五六'[picked.day]} ` : ''}${courseSchedule(picked, schoolId)}`,
+                      },
+                      ...(picked.room ? [{ label: '教室', value: picked.room }] : []),
+                    ]
+                  : []),
                 {
                   label: '處理對象',
-                  value: picked ? (teacherBound ? '此課程老師' : '學校') : '尚未選擇課程',
+                  value: picked ? (teacherBound ? '此課程老師' : '學校（尚未對應老師）') : '尚未選擇課程',
                 },
-                { label: '申請狀態', value: '尚未送出' },
+                { label: '申請狀態', value: busy ? '處理中' : '尚未送出' },
               ]}
             />
             <div className={appealStyles.actions}>
-              <Link href="/timetable" className={buttonClassName({ variant: 'secondary', size: 'action' })}>
+              <Link href={`/timetable?${schoolQuery}`} className={buttonClassName({ variant: 'secondary', size: 'action' })}>
                 回到課程
               </Link>
               <Button
                 type="button"
                 variant="primary"
                 size="action"
-                disabled={busy || !courseId || !category}
+                disabled={busy || loading || failed || !picked || !category}
                 onClick={() => void submit()}
               >
                 {busy ? '送出中…' : '確認送出申訴'}
@@ -384,39 +438,108 @@ function AppealsContent({ schoolId, uid, preset }: { schoolId: string; uid: stri
           </>
         )}
       </section>
-      <section aria-labelledby="appeal-history-title" className={appealStyles.history}>
-        <div className={appealStyles.historyHead}>
-          <h2 id="appeal-history-title">申訴紀錄</h2>
-          <Link href="/requests" className={appealStyles.link}>申請進度</Link>
-        </div>
-        <ul className={styles.list}>
-          {sorted.map((item) => {
-            const status = (item.status as AppealStatus) || 'pending';
-            const copy = APPEAL_STATUS_COPY[status] || APPEAL_STATUS_COPY.pending;
-            return (
-              <li key={item.id}>
-                <div>
-                  <h3>{item.courseName}</h3>
-                  <StatusPill label={copy.label} tone={APPEAL_TONE[status] ?? 'neutral'} />
-                  <p>{item.title}</p>
-                  <p>{appealStatusDetail(item, assigned)}</p>
-                  {item.teacherNote ? <p>老師說：{item.teacherNote}</p> : null}
-                </div>
-                {item.status === 'pending' && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => void withdraw(item.id)}
-                  >
-                    撤回
-                  </Button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      {courses && (
+        <section aria-labelledby="appeal-history-title" className={appealStyles.history}>
+          <div className={appealStyles.historyHead}>
+            <h2 id="appeal-history-title" tabIndex={-1}>申訴紀錄</h2>
+            <Link href="/requests" className={appealStyles.link}>申請進度</Link>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy || loading}
+              onClick={() => void load()}
+            >
+              {loading ? '更新中…' : '更新紀錄'}
+            </Button>
+          </div>
+          <div className={appealStyles.filters} role="group" aria-label="篩選申訴紀錄">
+            {(
+              [
+                ['all', '全部'],
+                ['open', '進行中'],
+                ['ended', '已結束'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className={styles.field} htmlFor="appeal-search">搜尋申訴</label>
+          <input
+            id="appeal-search"
+            className={appealStyles.input}
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="課程、主旨或申請編號"
+          />
+          {!visible.length && items.length > 0 && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setSearch('');
+                setFilter('all');
+              }}
+            >
+              沒有符合的申訴，顯示全部
+            </Button>
+          )}
+          <ul className={styles.list}>
+            {visible.map((item) => {
+              const status = (item.status as AppealStatus) || 'pending';
+              const copy = APPEAL_STATUS_COPY[status] ?? APPEAL_STATUS_COPY.pending;
+              const updatedAt = appealTimeValue(item.updatedAt || item.createdAt);
+              return (
+                <li key={item.id}>
+                  <div>
+                    <h3>{item.courseName}</h3>
+                    <StatusPill label={copy.label} tone={APPEAL_TONE[status] ?? 'neutral'} />
+                    <p>{item.title}</p>
+                    <p>{appealStatusDetail(item, assigned)}</p>
+                    {item.teacherNote ? <p>老師說：{item.teacherNote}</p> : null}
+                    <details>
+                      <summary>查看明細</summary>
+                      <dl className={appealStyles.review}>
+                        <dt>申請編號</dt>
+                        <dd>{item.id}</dd>
+                        <dt>申訴說明</dt>
+                        <dd>{item.body}</dd>
+                        {updatedAt > 0 && (
+                          <>
+                            <dt>更新時間</dt>
+                            <dd>
+                              {new Date(updatedAt).toLocaleString('zh-TW', {
+                                timeZone: 'Asia/Taipei',
+                              })}
+                            </dd>
+                          </>
+                        )}
+                      </dl>
+                    </details>
+                  </div>
+                  {item.status === 'pending' && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={busy || loading}
+                      onClick={() => void withdraw(item.id)}
+                    >
+                      撤回
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </SiteShell>
   );
 }

@@ -14,7 +14,6 @@ import Link from 'next/link';
 import { NuniError } from '@campus/shared/src/nuni';
 import { merchantWorkspaceStateLabel, type NuniMerchantWorkspace } from '@campus/shared/src/nuniMerchant';
 import {
-  MERCHANT_MENU_CHANGES_UNAVAILABLE,
   isMerchantWorkspaceOperational,
 } from '@campus/shared/src/merchantJourney';
 import {
@@ -29,6 +28,7 @@ import { SummaryList } from '@/components/ui/Summary';
 import { StatusView } from '@/components/ui/StatusView';
 import styles from './MerchantWorkspace.module.css';
 import { MerchantOrderDesk } from './MerchantOrderDesk';
+import { MerchantMenuWorkspace } from './MerchantMenuWorkspace';
 import type { FoodDraftCache } from '@/features/food/foodState';
 import {
   merchantWorkspaceHref,
@@ -239,7 +239,12 @@ export function MerchantOperations({
   const [menuBlocked, setMenuBlocked] = useState(saved?.menuBlocked ?? false);
   const [activationConfirmed, setActivationConfirmed] = useState(false);
   const [showOrders, setShowOrders] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
   const ordersOpen = navigation ? navigation.section === 'orders' : showOrders;
+  const menuOpen = navigation ? navigation.section === 'menu' : showMenu;
+  const overviewOpen = !ordersOpen && !menuOpen;
+  const [menuVisited, setMenuVisited] = useState(false);
+  if (menuOpen && !menuVisited) setMenuVisited(true);
   const [ordersVisited, setOrdersVisited] = useState(false);
   if (ordersOpen && !ordersVisited) setOrdersVisited(true);
   const workspaceHeading = useRef<HTMLHeadingElement>(null);
@@ -679,6 +684,25 @@ export function MerchantOperations({
     });
   }
 
+  function toggleAvailability(detail: Detail) {
+    void mutate('availability', async (current, revision) => {
+      const next = await operations.setAvailability(
+        tenantId,
+        locationId,
+        detail.locationStatus === 'closed',
+      );
+      if (!current()) return;
+      const confirmed = accept(next, revision);
+      if (confirmed)
+        setNotice({
+          value: `門市狀態已更新：${merchantWorkspaceStateLabel(confirmed)}。`,
+          revision,
+          readinessVersion: confirmed.readinessVersion,
+          statusChange: true,
+        });
+    });
+  }
+
   if (!visible) return null;
   if (suspended) return <p role="status">正在重新確認帳號，門市資料暫時隱藏。</p>;
   const summary = detail ?? (!loading && (entryVerified || readUnavailable) ? confirmedListRow : null);
@@ -767,7 +791,7 @@ export function MerchantOperations({
       {visibleNotice && <p role="status">{visibleNotice}</p>}
       {detail && draft && (
         <>
-          <section className={styles.intro} aria-label="門市現況">
+          <section className={`${styles.intro} ${menuOpen ? styles.menuIntro : ''}`} aria-label="門市現況">
             <h2 ref={workspaceHeading} tabIndex={-1}>
               {detail.merchantName}／{detail.locationName}
             </h2>
@@ -782,7 +806,7 @@ export function MerchantOperations({
             <nav className={styles.workspaceNav} aria-label="門市工作">
               <Link
                 href={sectionHref('overview')}
-                aria-current={!ordersOpen ? 'page' : undefined}
+                aria-current={overviewOpen ? 'page' : undefined}
                 onClick={navigation.onNavigate}
               >
                 門市概況
@@ -800,10 +824,15 @@ export function MerchantOperations({
                   訂單與收銀
                 </Link>
               )}
+              {locked || !operational ? (
+                <span aria-disabled="true" aria-current={menuOpen ? 'page' : undefined}>菜單與庫存</span>
+              ) : (
+                <Link href={sectionHref('menu')} aria-current={menuOpen ? 'page' : undefined} onClick={navigation.onNavigate}>菜單與庫存</Link>
+              )}
             </nav>
           )}
 
-          {operational && (!navigation || !ordersOpen) && (
+          {operational && overviewOpen && (
             <section className={styles.panel} aria-labelledby="merchant-daily-work-title">
               <h3 id="merchant-daily-work-title">門市工作台</h3>
               <p>開班、確認收款、準備餐點與核對取餐憑證。暫停新訂單時，仍可處理已收到的訂單。</p>
@@ -821,13 +850,23 @@ export function MerchantOperations({
                   disabled={locked}
                   aria-expanded={showOrders}
                   aria-controls="merchant-order-workspace"
-                  onClick={() => setShowOrders((value) => !value)}
+                  onClick={() => { setShowMenu(false); setShowOrders((value) => !value); }}
                 >
                   {showOrders ? '收起訂單工作台' : '處理訂單與收銀'}
                 </Button>
               )}
+              {navigation && !locked ? (
+                <Link className="btn" href={sectionHref('menu')} onClick={navigation.onNavigate}>菜單與庫存</Link>
+              ) : !navigation && (
+                <Button disabled={locked} onClick={() => { setShowOrders(false); setShowMenu(true); }}>菜單與庫存</Button>
+              )}
             </section>
           )}
+
+          {menuOpen && (!operational || locked) && (
+            <p role="status">{operational ? '正在確認門市，確認後即可管理菜單。' : '請先啟用門市並確認營運權限。'}</p>
+          )}
+          {!navigation && menuOpen && <Button onClick={() => setShowMenu(false)}>返回門市概況</Button>}
 
           {navigation &&
             ordersOpen &&
@@ -857,7 +896,7 @@ export function MerchantOperations({
               </section>
             ))}
 
-          {!ordersOpen && !detail.activated && (
+          {overviewOpen && !detail.activated && (
             <section className={styles.panel} aria-labelledby="merchant-settings-title">
               <h3 id="merchant-settings-title">1. 確認營運方式</h3>
               <form
@@ -965,7 +1004,7 @@ export function MerchantOperations({
             </section>
           )}
 
-          {!ordersOpen && canDowngrade && (
+          {overviewOpen && canDowngrade && (
             <section className={styles.panel}>
               <h3>改用現場付款</h3>
               <p>
@@ -995,19 +1034,15 @@ export function MerchantOperations({
             </section>
           )}
 
-          {!ordersOpen && !detail.activated && (
+          {overviewOpen && !detail.activated && (
             <section className={styles.panel} aria-labelledby="merchant-menu-title">
               <h3 id="merchant-menu-title">2. 建立首次菜單</h3>
               {menuExists ? (
                 <>
                   <p>目前有 {detail.publishedMenuItems} 項有庫存的上架品項。首次菜單只能建立一次。</p>
-                  <p>{MERCHANT_MENU_CHANGES_UNAVAILABLE}</p>
                 </>
               ) : (
                 <>
-                  <p>
-                    填入品項、整數元售價、庫存與過敏原。送出後會建立並上架，無法在這裡修改既有菜單。
-                  </p>
                   {menuBlocked && (
                     <p role="status">
                       這次菜單不能再次送出。若重新讀取後仍無法確認，請向場域管理者確認既有菜單；零個可販售品項不代表尚未建立。
@@ -1146,7 +1181,7 @@ export function MerchantOperations({
             </section>
           )}
 
-          {!ordersOpen && (
+          {overviewOpen && (
             <section className={styles.panel} aria-labelledby="merchant-activate-title">
               <h3 id="merchant-activate-title">
                 {detail.activated ? '接單狀態' : '3. 確認後啟用門市'}
@@ -1171,8 +1206,6 @@ export function MerchantOperations({
                   <dd>{detail.publishedMenuItems} 項</dd>
                 </div>
               </dl>
-              {/* 啟用後沒有菜單或庫存的上游 API；只說明現況，不放會失敗的按鈕。 */}
-              {detail.activated && <p>{MERCHANT_MENU_CHANGES_UNAVAILABLE}</p>}
               {!detail.activated ? (
                 <>
                   {settings && <p>營運設定還有未儲存的草稿，請先儲存或改用目前設定。</p>}
@@ -1215,24 +1248,7 @@ export function MerchantOperations({
                   </p>
                   <Button
                     disabled={writesLocked}
-                    onClick={() =>
-                      void mutate('availability', async (current, revision) => {
-                        const next = await operations.setAvailability(
-                          tenantId,
-                          locationId,
-                          detail.locationStatus === 'closed',
-                        );
-                        if (!current()) return;
-                        const confirmed = accept(next, revision);
-                        if (confirmed)
-                          setNotice({
-                            value: `門市狀態已更新：${merchantWorkspaceStateLabel(confirmed)}。`,
-                            revision,
-                            readinessVersion: confirmed.readinessVersion,
-                            statusChange: true,
-                          });
-                      })
-                    }
+                    onClick={() => toggleAvailability(detail)}
                   >
                     {detail.locationStatus === 'open' ? '暫停接單' : '恢復接單'}
                   </Button>
@@ -1244,6 +1260,23 @@ export function MerchantOperations({
           )}
         </>
       )}
+      <div hidden={!menuOpen || !operational || locked}>
+        {menuVisited && <MerchantMenuWorkspace
+          key={`menu:${context}:${tenantId}:${locationId}`}
+          context={context}
+          tenantId={tenantId}
+          locationId={locationId}
+          cache={foodDrafts ?? localFoodDrafts}
+          canSend={hasCurrentAccess}
+          captureSession={captureSession ?? captureReadSession}
+          accessConfirmed={!writesLocked}
+          suspended={!menuOpen || !operational || locked}
+          onExpired={onExpired}
+          onRevoked={onRevoked}
+          onSaved={() => void read()}
+          showTitle={!navigation}
+        />}
+      </div>
       {/* The workspace owns pending receipts across its sections and access refreshes. */}
       <div id="merchant-order-workspace" hidden={ordersSuspended}>
         {(ordersVisited || readOrdersInOverview) && (
@@ -1255,6 +1288,12 @@ export function MerchantOperations({
             cache={foodDrafts ?? localFoodDrafts}
             canSend={hasCurrentAccess}
             captureSession={captureSession}
+            availability={navigation && detail && operational && ordersOpen ? {
+              open: detail.locationStatus === 'open',
+              revision: detail.readinessVersion,
+              campusId: detail.campusId,
+              onChange: () => toggleAvailability(detail),
+            } : undefined}
             accessConfirmed={!writesLocked}
             suspended={ordersSuspended}
             readWhileSuspended={readOrdersInOverview}

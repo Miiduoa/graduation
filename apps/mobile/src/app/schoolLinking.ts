@@ -11,17 +11,42 @@ import { rewriteLegacyShopsPath } from './legacyShopsPath';
 import { rewriteDeprecatedCampusPath } from './deprecatedCampusPath';
 import { isReservedMaestroHarnessUrl } from './maestroHarnessLink';
 
-/**
- * 校園／交流／我的／助理分頁的連結設定單獨標註型別：堆疊的 initialRouteName
- * 若寫在 schoolLinking 的物件字面值內，會被 React Navigation v7 的
- * PathConfigMap 條件型別推斷為 never（NavigatorScreenParams 聯合型別
- * 的推斷限制），但執行期 getStateFromPath 需要它來補上返回首頁
- *（例如 career 連結返回 Explore）。單獨標註後直接以索引型別檢查，
- * 可正確推斷。
- */
-const campusLinking: PathConfig<CampusStackParamList> = {
-  initialRouteName: 'Explore',
+/** Each stack supplies its own home so a cold deep link can return to the correct section. */
+const assistantLinking: PathConfig<AssistantTabParamList> = {
+  initialRouteName: 'AIChat',
   screens: {
+    AIChat: 'assistant',
+    AssistantAwareness: 'assistant/awareness',
+    AssistantMemory: 'assistant/memory',
+    AssistantTaskLog: 'assistant/tasks',
+  },
+};
+
+const meLinking: PathConfig<MeTabParamList> = {
+  initialRouteName: 'MeHome',
+  screens: {
+    MeHome: 'profile',
+    PrivacySettings: 'settings/privacy',
+    Settings: 'settings',
+    LanguageSettings: 'settings/language',
+    NotificationSettings: 'notification-settings',
+    ProfileEdit: 'profile/edit',
+    QRCode: 'qrcode',
+    StudentCard: 'student-card',
+    GlobalSearch: 'search',
+    Achievements: 'achievements',
+    DataExport: 'data-export',
+    AccountDeletion: 'account-deletion',
+    BlockedUsers: 'blocked-users',
+    SSOLogin: 'sso-login',
+    NuniWorkspace: 'campus-one',
+  },
+};
+
+const campusLinking: PathConfig<CampusStackParamList> = {
+  initialRouteName: 'CampusDirectory',
+  screens: {
+    CampusDirectory: 'campus-directory',
     Explore: 'explore',
     CampusHome: 'campus',
     MapV2: 'map',
@@ -49,8 +74,9 @@ const campusLinking: PathConfig<CampusStackParamList> = {
 };
 
 const messagesLinking: PathConfig<MessagesStackParamList> = {
-  initialRouteName: 'Inbox',
+  initialRouteName: 'ConnectHome',
   screens: {
+    ConnectHome: 'connect',
     CampusSocialScreen: 'community',
     BoardDetail: 'board/:boardId',
     PostCompose: 'post/new',
@@ -71,34 +97,6 @@ const messagesLinking: PathConfig<MessagesStackParamList> = {
     FollowingLists: 'following-lists',
     Chat: 'chat/:peerId',
     AdminCourseVerify: 'messages/course-verify',
-  },
-};
-
-const meLinking: PathConfig<MeTabParamList> = {
-  initialRouteName: 'MeHome',
-  screens: {
-    MeHome: 'profile',
-    Settings: 'settings',
-    NotificationSettings: 'notification-settings',
-    ProfileEdit: 'profile/edit',
-    QRCode: 'qrcode',
-    StudentCard: 'student-card',
-    GlobalSearch: 'search',
-    Achievements: 'achievements',
-    DataExport: 'data-export',
-    AccountDeletion: 'account-deletion',
-    BlockedUsers: 'blocked-users',
-    SSOLogin: 'sso-login',
-    NuniWorkspace: 'campus-one',
-  },
-};
-
-/** 助理不在分頁列上（由頂部列「問 nuni」開啟），但 campus://assistant 仍直接開啟對話。 */
-const assistantLinking: PathConfig<AssistantTabParamList> = {
-  initialRouteName: 'AIChat',
-  screens: {
-    AIChat: 'assistant',
-    AssistantTaskLog: 'assistant/tasks',
   },
 };
 
@@ -152,8 +150,8 @@ export const schoolLinking: LinkingOptions<RootTabParamList> = {
       },
       校園: campusLinking,
       訊息: messagesLinking,
-      我的: meLinking,
       助理: assistantLinking,
+      我的: meLinking,
     },
   },
   getStateFromPath: (path, options) =>

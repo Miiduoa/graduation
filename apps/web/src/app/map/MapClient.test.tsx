@@ -117,14 +117,14 @@ it('requires a new spatial choice when a live map source reuses the focused ID',
     fireEvent.click(screen.getByRole('button', { name: '空間導覽' }));
     const dialog = within(screen.getByRole('dialog', { name: '校園空間導覽' }));
     const appleDestination = () => new URL(dialog.getByRole('link', {
-      name: '開啟 Apple 地圖步行導航',
+      name: '開啟 Apple 地圖步行導航（另開分頁）',
     }).getAttribute('href')!).searchParams.get('daddr');
     expect(appleDestination()).toBe(`${original.lat},${original.lng}`);
 
     await act(async () => source.resolve([replacement]));
     expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected.lat).toBe(replacement.lat);
-    expect(dialog.queryByRole('link', { name: '開啟 Apple 地圖步行導航' })).toBeNull();
-    expect(dialog.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+    expect(dialog.queryByRole('link', { name: '開啟 Apple 地圖步行導航（另開分頁）' })).toBeNull();
+    expect(dialog.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
 
     fireEvent.change(dialog.getByRole('combobox'), { target: { value: original.id } });
     expect(appleDestination()).toBe(`${replacement.lat},${replacement.lng}`);
@@ -145,8 +145,8 @@ it.each(['coordinates', 'building', 'floor', 'unchanged'] as const)('revalidates
   vi.mocked(loadMapLocations).mockReturnValueOnce(source.promise);
   render(<MapClient school="pu" />);
   fireEvent.click(screen.getByRole('button', { name: '查看' + original.name }));
-  const google = () => screen.queryByRole('link', { name: '從目前位置導航' });
-  const apple = () => screen.queryByRole('link', { name: '使用 Apple 地圖從目前位置導航' });
+  const google = () => screen.queryByRole('link', { name: '從目前位置導航（另開分頁）' });
+  const apple = () => screen.queryByRole('link', { name: '使用 Apple 地圖從目前位置導航（另開分頁）' });
   expect(google()).toBeTruthy();
   expect(apple()).toBeTruthy();
   const loginFocus = (name: string) => {
@@ -192,7 +192,7 @@ it('allows a fresh explicit place selection after the old marker was revoked', a
   fireEvent.click(screen.getByRole('button', { name: '查看' + library.name }));
   expect(mapState().selected).toEqual(library);
   expect(screen.queryByText(/已停用地點導航/)).toBeNull();
-  expect(new URL(screen.getByRole('link', { name: '從目前位置導航' }).getAttribute('href')!).searchParams.get('destination'))
+  expect(new URL(screen.getByRole('link', { name: '從目前位置導航（另開分頁）' }).getAttribute('href')!).searchParams.get('destination'))
     .toBe(library.lat + ',' + library.lng);
 });
 
@@ -226,10 +226,10 @@ it('resolves classroom deep links to a unique real building while retaining the 
   const map = JSON.parse(screen.getByLabelText('地圖狀態').textContent!);
   expect(map.selected.id).toBe('pu-zhugu');
   expect(map.locations.map((place: MapLocation) => place.id)).toContain('pu-zhugu');
-  const destination = new URL(screen.getByRole('link', { name: '從目前位置導航' }).getAttribute('href')!);
+  const destination = new URL(screen.getByRole('link', { name: '從目前位置導航（另開分頁）' }).getAttribute('href')!);
   expect(destination.searchParams.get('destination')).toBe(`${map.selected.lat},${map.selected.lng}`);
   const detail = screen.getByRole('region', { name: '地點詳情' });
-  const apple = within(detail).getByRole('link', { name: '使用 Apple 地圖從目前位置導航' });
+  const apple = within(detail).getByRole('link', { name: '使用 Apple 地圖從目前位置導航（另開分頁）' });
   const appleUrl = new URL(apple.getAttribute('href')!);
   expect(appleUrl.hostname).toBe('maps.apple.com');
   expect(appleUrl.searchParams.get('daddr')).toBe(destination.searchParams.get('destination'));
@@ -238,8 +238,8 @@ it('resolves classroom deep links to a unique real building while retaining the 
   expect(document.getElementById(apple.getAttribute('aria-describedby')!)?.textContent).toContain('並非已核實的校舍入口或室內教室');
   expect(screen.queryByText(/樓層：3|三樓教室|3F/)).toBeNull();
   const direct = within(result);
-  const directGoogle = direct.getByRole('link', { name: '使用 Google 地圖前往主顧樓' });
-  const directApple = direct.getByRole('link', { name: '使用 Apple 地圖前往主顧樓' });
+  const directGoogle = direct.getByRole('link', { name: '使用 Google 地圖前往主顧樓（另開分頁）' });
+  const directApple = direct.getByRole('link', { name: '使用 Apple 地圖前往主顧樓（另開分頁）' });
   expect(new URL(directGoogle.getAttribute('href')!).searchParams.get('destination')).toBe(destination.searchParams.get('destination'));
   expect(new URL(directGoogle.getAttribute('href')!).searchParams.has('origin')).toBe(false);
   expect(new URL(directApple.getAttribute('href')!).searchParams.get('daddr')).toBe(destination.searchParams.get('destination'));
@@ -252,7 +252,7 @@ it('resolves classroom deep links to a unique real building while retaining the 
   expect(result.compareDocumentPosition(screen.getByLabelText('地圖狀態')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '關閉地點詳情' }));
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected).toBeNull();
-  expect(direct.getByRole('link', { name: '使用 Google 地圖前往主顧樓' })).toBe(directGoogle);
+  expect(direct.getByRole('link', { name: '使用 Google 地圖前往主顧樓（另開分頁）' })).toBe(directGoogle);
   fireEvent.click(within(result).getByRole('button', { name: '定位主顧樓' }));
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected.id).toBe('pu-zhugu');
   fireEvent.click(screen.getByRole('button', { name: '看整個校園' }));
@@ -270,7 +270,7 @@ it('resolves verified PH303 to the existing PU building without inferring a room
   const map = JSON.parse(screen.getByLabelText('地圖狀態').textContent!);
   expect(map.selected.id).toBe('pu-zhugu');
   expect(screen.queryByText(/PH303 已定位到教室|樓層：3|三樓教室/)).toBeNull();
-  const destination = new URL(screen.getByRole('link', { name: '從目前位置導航' }).getAttribute('href')!);
+  const destination = new URL(screen.getByRole('link', { name: '從目前位置導航（另開分頁）' }).getAttribute('href')!);
   expect(destination.searchParams.get('destination')).toBe(`${map.selected.lat},${map.selected.lng}`);
 });
 
@@ -283,7 +283,7 @@ it.each(['pu', 'tw-pu'] as const)('allows correction and official map verificati
   const originalRoute = map().route.map((place: MapLocation) => place.id);
   expect(originalRoute).toEqual(['pu-library', 'pu-gate-osm']);
   expect(map().selected.id).toBe('pu-zhugu');
-  const official = card().getByRole('link', { name: '核對校方地圖' });
+  const official = card().getByRole('link', { name: '核對校方地圖（另開分頁）' });
   expect(official.getAttribute('href')).toBe('https://gnl.pu.edu.tw/p/426-1007-8.php?Lang=zh-tw');
   expect(official.getAttribute('rel')).toContain('noreferrer');
   fireEvent.click(card().getByRole('button', { name: '修改教室名稱' }));
@@ -300,8 +300,8 @@ it.each(['pu', 'tw-pu'] as const)('allows correction and official map verificati
   fireEvent.click(screen.getByRole('button', { name: '確認教室名稱' }));
   expect(card().getByRole('heading', { name: 'AK303' })).toBeTruthy();
   expect(map().selected.id).toBe('pu-renyuan');
-  expect(card().queryByRole('link', { name: '使用 Google 地圖前往主顧樓' })).toBeNull();
-  expect(card().getByRole('link', { name: '使用 Google 地圖前往任垣樓' })).toBeTruthy();
+  expect(card().queryByRole('link', { name: '使用 Google 地圖前往主顧樓（另開分頁）' })).toBeNull();
+  expect(card().getByRole('link', { name: '使用 Google 地圖前往任垣樓（另開分頁）' })).toBeTruthy();
   expect(map().route.map((place: MapLocation) => place.id)).toEqual(originalRoute);
   expect(loadMapLocations).toHaveBeenCalledWith(school);
 });
@@ -314,7 +314,7 @@ it('does not borrow Providence official links after a different campus matches a
   const result = within(await screen.findByRole('region', { name: '教室定位結果' }));
   expect(await result.findByText(/可對應「教學大樓」的位置/)).toBeTruthy();
   expect(result.getByRole('button', { name: '修改教室名稱' })).toBeTruthy();
-  expect(result.queryByRole('link', { name: '核對校方地圖' })).toBeNull();
+  expect(result.queryByRole('link', { name: '核對校方地圖（另開分頁）' })).toBeNull();
 });
 
 it('requires a choice between ambiguous same-school buildings and never selects the first by default', async () => {
@@ -329,7 +329,7 @@ it('requires a choice between ambiguous same-school buildings and never selects 
   expect(within(result).queryByRole('link', { name: /地圖前往/ })).toBeNull();
   expect(result.compareDocumentPosition(screen.getByLabelText('地圖狀態')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected).toBeNull();
-  expect(screen.queryByRole('link', { name: '從目前位置導航' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '從目前位置導航（另開分頁）' })).toBeNull();
   fireEvent.click(within(result).getByRole('button', { name: '選擇候選 2：教學大樓' }));
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected.id).toBe('west');
   expect(screen.queryByText('主顧樓')).toBeNull();
@@ -351,8 +351,8 @@ it('plans from an explicitly chosen ambiguous classroom candidate without guessi
   fireEvent.click(start);
   expect(screen.getByText(/已設定「教學大樓」為終點/)).toBeTruthy();
   const pending = within(screen.getByRole('region', { name: '已選擇步行終點' }));
-  const providerGoogle = pending.getByRole('link', { name: '在 Google 地圖選擇起點' });
-  const providerApple = pending.getByRole('link', { name: '在 Apple 地圖選擇起點' });
+  const providerGoogle = pending.getByRole('link', { name: '在 Google 地圖選擇起點（另開分頁）' });
+  const providerApple = pending.getByRole('link', { name: '在 Apple 地圖選擇起點（另開分頁）' });
   const googleUrl = new URL(providerGoogle.getAttribute('href')!);
   const appleUrl = new URL(providerApple.getAttribute('href')!);
   expect(googleUrl.searchParams.get('destination')).toBe(`${candidates[1].lat},${candidates[1].lng}`);
@@ -373,7 +373,7 @@ it('plans from an explicitly chosen ambiguous classroom candidate without guessi
   fireEvent.click(screen.getByRole('button', { name: '設為起點' }));
   const route = within(screen.getByRole('region', { name: '步行導航' }));
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).route.map((place: MapLocation) => place.id)).toEqual(['gate', 'west']);
-  expect(new URL(route.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!).searchParams.get('destination')).toBe(`${candidates[1].lat},${candidates[1].lng}`);
+  expect(new URL(route.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!).searchParams.get('destination')).toBe(`${candidates[1].lat},${candidates[1].lng}`);
 });
 
 it('does not replace an existing route when an ambiguous classroom candidate is selected', async () => {
@@ -413,8 +413,8 @@ it.each([true, false])('uses a confirmed ambiguous classroom candidate with an e
   const route = within(screen.getByRole('region', { name: '步行導航' }));
   expect(document.activeElement).toBe(route.getByRole('heading', { name: '正門 → 教學大樓' }));
   expect(map().route.map((place: MapLocation) => place.id)).toEqual(['gate', 'west']);
-  const google = new URL(route.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
-  const apple = new URL(route.getByRole('link', { name: '使用 Apple 地圖規劃路線' }).getAttribute('href')!);
+  const google = new URL(route.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
+  const apple = new URL(route.getByRole('link', { name: '使用 Apple 地圖規劃路線（另開分頁）' }).getAttribute('href')!);
   expect(google.searchParams.get('origin')).toBe(`${gate.lat},${gate.lng}`);
   expect(google.searchParams.get('destination')).toBe(`${candidates[1].lat},${candidates[1].lng}`);
   expect(apple.searchParams.get('saddr')).toBe(google.searchParams.get('origin'));
@@ -428,7 +428,7 @@ it('does not guess unknown building codes and preserves the classroom through an
   await sourceSettled();
   const result = screen.getByRole('region', { name: '教室定位結果' });
   expect(within(result).getByText(/目前地點資料無法確認/)).toBeTruthy();
-  expect(within(result).getByRole('link', { name: '核對校方地圖' }).getAttribute('href')).toMatch(/^https:\/\//);
+  expect(within(result).getByRole('link', { name: '核對校方地圖（另開分頁）' }).getAttribute('href')).toMatch(/^https:\/\//);
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected.id).toBe('pu-library');
   const login = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
   const back = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
@@ -443,7 +443,7 @@ it('puts unknown-room recovery above the map and selects the query to edit', asy
   await sourceSettled();
   const result = screen.getByRole('region', { name: '教室定位結果' });
   expect(result.compareDocumentPosition(screen.getByLabelText('地圖狀態')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '從目前位置導航' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '從目前位置導航（另開分頁）' })).toBeNull();
   fireEvent.click(within(result).getByRole('button', { name: '修改教室名稱' }));
   const input = screen.getByRole('searchbox', { name: '搜尋地點' }) as HTMLInputElement;
   expect(document.activeElement).toBe(input);
@@ -483,7 +483,7 @@ it('cancels an unconfirmed classroom correction and restores the original reques
   expect(search.value).toBe('ZZ303');
   expect(document.activeElement).toBe(search);
   expect(screen.getByRole('heading', { name: 'ZZ303' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '使用 Google 地圖前往主顧樓' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '使用 Google 地圖前往主顧樓（另開分頁）' })).toBeNull();
 });
 
 it('supersedes the previous URL focus when a corrected classroom is confirmed, without changing a shared route', async () => {
@@ -505,7 +505,7 @@ it('supersedes the previous URL focus when a corrected classroom is confirmed, w
   expect(map().selected.id).toBe('pu-zhugu');
   expect(map().route.map((place: MapLocation) => place.id)).toEqual(['pu-library', 'pu-zhugu']);
   const detail = within(screen.getByRole('region', { name: '地點詳情' }));
-  expect(new URL(detail.getByRole('link', { name: '從目前位置導航' }).getAttribute('href')!).searchParams.get('destination'))
+  expect(new URL(detail.getByRole('link', { name: '從目前位置導航（另開分頁）' }).getAttribute('href')!).searchParams.get('destination'))
     .toBe(`${map().selected.lat},${map().selected.lng}`);
   const login = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
   const back = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
@@ -531,7 +531,7 @@ it('clears a prior explicit candidate when a changed classroom is still unresolv
   fireEvent.keyDown(search, { key: 'Enter' });
   expect(screen.getByRole('heading', { name: 'ZZ303' })).toBeTruthy();
   expect(map().selected).toBeNull();
-  expect(screen.queryByRole('link', { name: '從目前位置導航' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '從目前位置導航（另開分頁）' })).toBeNull();
   expect(screen.queryByText(/找不到連結指定的地點/)).toBeNull();
 });
 
@@ -541,8 +541,8 @@ it('honors explicit focus over a resolved classroom and resets the request when 
   await sourceSettled();
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected.id).toBe('pu-library');
   expect(screen.getByRole('button', { name: '定位主顧樓' })).toBeTruthy();
-  const classroomLink = screen.getByRole('link', { name: '使用 Google 地圖前往主顧樓' });
-  const detailLink = screen.getByRole('link', { name: '從目前位置導航' });
+  const classroomLink = screen.getByRole('link', { name: '使用 Google 地圖前往主顧樓（另開分頁）' });
+  const detailLink = screen.getByRole('link', { name: '從目前位置導航（另開分頁）' });
   expect(new URL(classroomLink.getAttribute('href')!).searchParams.get('destination')).not.toBe(
     new URL(detailLink.getAttribute('href')!).searchParams.get('destination'),
   );
@@ -594,8 +594,8 @@ it.each([true, false])('plans a classroom destination using an existing origin (
   fireEvent.click(classroomButton);
   const routeCard = within(screen.getByRole('region', { name: '步行導航' }));
   expect(document.activeElement).toBe(routeCard.getByRole('heading', { name: '正門 → 主顧樓' }));
-  const google = new URL(routeCard.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
-  const apple = new URL(routeCard.getByRole('link', { name: '使用 Apple 地圖規劃路線' }).getAttribute('href')!);
+  const google = new URL(routeCard.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
+  const apple = new URL(routeCard.getByRole('link', { name: '使用 Apple 地圖規劃路線（另開分頁）' }).getAttribute('href')!);
   const map = JSON.parse(screen.getByLabelText('地圖狀態').textContent!);
   expect(map.route.map((place: MapLocation) => place.id)).toEqual(['gate', 'pu-zhugu']);
   expect(google.searchParams.get('origin')).toBe(`${gate.lat},${gate.lng}`);
@@ -627,7 +627,7 @@ it.each(['pu', 'tw-pu'] as const)('lets a classroom-first student choose an expl
   const mapState = () => JSON.parse(screen.getByLabelText('地圖狀態').textContent!);
   expect(mapState().locations.some((place: MapLocation) => place.id === classroom.id)).toBe(true);
   const pending = within(screen.getByRole('region', { name: '已選擇步行終點' }));
-  const pendingGoogle = pending.getByRole('link', { name: '在 Google 地圖選擇起點' });
+  const pendingGoogle = pending.getByRole('link', { name: '在 Google 地圖選擇起點（另開分頁）' });
   const pendingNote = document.getElementById(pendingGoogle.getAttribute('aria-describedby')!);
   expect(pendingNote?.textContent).toContain('並非已核實的入口或室內教室');
   expect(new URL(pendingGoogle.getAttribute('href')!).searchParams.get('destination')).toBe(`${classroom.lat},${classroom.lng}`);
@@ -638,7 +638,7 @@ it.each(['pu', 'tw-pu'] as const)('lets a classroom-first student choose an expl
   const routeCard = within(screen.getByRole('region', { name: '步行導航' }));
   expect(document.activeElement).toBe(routeCard.getByRole('heading', { name: '正門 → 主顧樓' }));
   expect(mapState().route.map((place: MapLocation) => place.id)).toEqual(['gate', classroom.id]);
-  const google = new URL(routeCard.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
+  const google = new URL(routeCard.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
   expect(google.searchParams.get('origin')).toBe(`${gate.lat},${gate.lng}`);
   expect(google.searchParams.get('destination')).toBe(`${classroom.lat},${classroom.lng}`);
 });
@@ -660,10 +660,10 @@ it('delegates the starting point to the provider even when nuni has a previous G
     const map = () => JSON.parse(screen.getByLabelText('地圖狀態').textContent!);
     expect(map().myLocation).toEqual({ lat: gate.lat, lng: gate.lng });
     const direct = within(screen.getByRole('region', { name: '教室定位結果' }));
-    const directGoogle = new URL(direct.getByRole('link', { name: '使用 Google 地圖前往主顧樓' }).getAttribute('href')!);
-    const directApple = new URL(direct.getByRole('link', { name: '使用 Apple 地圖前往主顧樓' }).getAttribute('href')!);
-    const detailGoogle = new URL(screen.getByRole('link', { name: '從目前位置導航' }).getAttribute('href')!);
-    const detailApple = new URL(screen.getByRole('link', { name: '使用 Apple 地圖從目前位置導航' }).getAttribute('href')!);
+    const directGoogle = new URL(direct.getByRole('link', { name: '使用 Google 地圖前往主顧樓（另開分頁）' }).getAttribute('href')!);
+    const directApple = new URL(direct.getByRole('link', { name: '使用 Apple 地圖前往主顧樓（另開分頁）' }).getAttribute('href')!);
+    const detailGoogle = new URL(screen.getByRole('link', { name: '從目前位置導航（另開分頁）' }).getAttribute('href')!);
+    const detailApple = new URL(screen.getByRole('link', { name: '使用 Apple 地圖從目前位置導航（另開分頁）' }).getAttribute('href')!);
     for (const link of [directGoogle, detailGoogle]) {
       expect(link.searchParams.get('destination')).toBe(`${classroom.lat},${classroom.lng}`);
       expect(link.searchParams.get('travelmode')).toBe('walking');
@@ -676,8 +676,8 @@ it('delegates the starting point to the provider even when nuni has a previous G
     }
     fireEvent.click(screen.getByRole('button', { name: '選擇步行起點' }));
     const pending = within(screen.getByRole('region', { name: '已選擇步行終點' }));
-    const google = new URL(pending.getByRole('link', { name: '在 Google 地圖選擇起點' }).getAttribute('href')!);
-    const apple = new URL(pending.getByRole('link', { name: '在 Apple 地圖選擇起點' }).getAttribute('href')!);
+    const google = new URL(pending.getByRole('link', { name: '在 Google 地圖選擇起點（另開分頁）' }).getAttribute('href')!);
+    const apple = new URL(pending.getByRole('link', { name: '在 Apple 地圖選擇起點（另開分頁）' }).getAttribute('href')!);
     expect(google.searchParams.get('destination')).toBe(`${classroom.lat},${classroom.lng}`);
     expect(apple.searchParams.get('daddr')).toBe(google.searchParams.get('destination'));
     expect(google.searchParams.has('origin')).toBe(false);
@@ -699,8 +699,8 @@ it('can cancel a classroom-first destination and return to ordinary origin-first
   expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: '搜尋地點' }));
   expect(screen.queryByText(/已設定「主顧樓」為終點/)).toBeNull();
   expect(screen.queryByRole('region', { name: '已選擇步行終點' })).toBeNull();
-  expect(screen.queryByRole('link', { name: '在 Google 地圖選擇起點' })).toBeNull();
-  expect(screen.queryByRole('link', { name: '在 Apple 地圖選擇起點' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 Google 地圖選擇起點（另開分頁）' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 Apple 地圖選擇起點（另開分頁）' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '查看正門' }));
   fireEvent.click(screen.getByRole('button', { name: '設為起點' }));
   expect(screen.getByText(/已設定「正門」為起點/)).toBeTruthy();
@@ -712,7 +712,7 @@ it('does not restore an origin from an invalid shared route for classroom planni
   render(<MapClient school="pu" query="PH303" route="missing-origin,library" />);
   await sourceSettled();
   const card = within(screen.getByRole('region', { name: '教室定位結果' }));
-  expect(card.getByRole('link', { name: '使用 Google 地圖前往主顧樓' })).toBeTruthy();
+  expect(card.getByRole('link', { name: '使用 Google 地圖前往主顧樓（另開分頁）' })).toBeTruthy();
   expect(card.queryByRole('button', { name: '將主顧樓設為終點' })).toBeNull();
   expect(screen.queryByRole('region', { name: '步行導航' })).toBeNull();
 });
@@ -724,7 +724,7 @@ it('keeps a valid shared route when the live catalogue omits the classroom build
   const card = within(screen.getByRole('region', { name: '教室定位結果' }));
   expect(card.getByText(/目前地點資料無法確認/)).toBeTruthy();
   expect(card.queryByRole('button', { name: '將主顧樓設為終點' })).toBeNull();
-  expect(card.queryByRole('link', { name: '使用 Google 地圖前往主顧樓' })).toBeNull();
+  expect(card.queryByRole('link', { name: '使用 Google 地圖前往主顧樓（另開分頁）' })).toBeNull();
   const map = JSON.parse(screen.getByLabelText('地圖狀態').textContent!);
   expect(map.route.map((place: MapLocation) => place.id)).toEqual(['gate', 'library']);
 });
@@ -746,8 +746,8 @@ it('does not offer a provisional classroom destination while the campus source i
   expect(result.queryByRole('status')).toBeNull();
   expect(result.getByText(/可對應「主顧樓」的位置/)).toBeTruthy();
 
-  expect(result.getByRole('link', { name: '使用 Google 地圖前往主顧樓' })).toBeTruthy();
-  expect(result.getByRole('link', { name: '使用 Apple 地圖前往主顧樓' })).toBeTruthy();
+  expect(result.getByRole('link', { name: '使用 Google 地圖前往主顧樓（另開分頁）' })).toBeTruthy();
+  expect(result.getByRole('link', { name: '使用 Apple 地圖前往主顧樓（另開分頁）' })).toBeTruthy();
 
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected.id).toBe('pu-zhugu');
 });
@@ -766,9 +766,9 @@ it.each(['PH303', 'ZZ303'])('does not confirm classroom %s from bundled data aft
   expect(result.queryByRole('link', { name: /地圖前往/ })).toBeNull();
 
   expect(result.queryByRole('button', { name: '定位主顧樓' })).toBeNull();
-  expect(result.getByRole('link', { name: '核對校方地圖' })).toBeTruthy();
+  expect(result.getByRole('link', { name: '核對校方地圖（另開分頁）' })).toBeTruthy();
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected).toBeNull();
-  expect(screen.queryByRole('link', { name: '從目前位置導航' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '從目前位置導航（另開分頁）' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新讀取地點資料' }));
   expect(result.getByRole('status').textContent).toContain('正在確認地點資料');
   await act(async () => source.resolve([]));
@@ -878,7 +878,7 @@ it('keeps a classroom unconfirmed after source failure and a conflicting retry',
   const result = within(screen.getByRole('region', { name: '教室定位結果' }));
   expect(result.getByRole('status').textContent).toContain('暫時無法確認這間教室的位置');
   expect(mapState().selected).toBeNull();
-  expect(screen.queryByRole('link', { name: '從目前位置導航' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '從目前位置導航（另開分頁）' })).toBeNull();
 
   fireEvent.click(retry);
   expect(result.getByRole('status').textContent).toContain('正在確認地點資料');
@@ -888,7 +888,7 @@ it('keeps a classroom unconfirmed after source failure and a conflicting retry',
   ]));
   expect(mapState().selected).toBeNull();
   expect(screen.getByRole('button', { name: '查看AK303' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '從目前位置導航' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '從目前位置導航（另開分頁）' })).toBeNull();
   expect(loadMapLocations).toHaveBeenCalledTimes(2);
 });
 
@@ -901,7 +901,7 @@ it('never replaces a missing explicit focus with the classroom guess, including 
   await act(async () => source.resolve([{ ...library, id: 'new-zhugu', name: '主顧樓' }]));
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected).toBeNull();
   expect(screen.getByText('找不到連結指定的地點，請搜尋地點名稱。')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '從目前位置導航' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '從目前位置導航（另開分頁）' })).toBeNull();
   const login = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
   const back = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
   expect(back.searchParams.get('focus')).toBe('pu-library');
@@ -923,7 +923,7 @@ it.each(['missing', 'duplicate'] as const)('recovers an unavailable focus link w
   expect(screen.getByText(kind === 'missing'
     ? '找不到連結指定的地點，請搜尋地點名稱。'
     : '連結指定的地點識別碼重複，無法確認位置。')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '從目前位置導航' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '從目前位置導航（另開分頁）' })).toBeNull();
   const loginFocus = () => {
     const login = new URL(screen.getByRole('link', { name: '用 nuni 帳號收藏' }).getAttribute('href')!, window.location.origin);
     return new URL(login.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('focus');
@@ -988,7 +988,7 @@ it('links a selected Providence bus stop to the live bus page', async () => {
   fireEvent.click(await screen.findByRole('button', { name: '查看靜宜大學（校門）' }));
   const live = screen.getByRole('link', { name: '查看即時到站' });
   expect(live.getAttribute('href')).toBe('/bus?schoolId=pu');
-  expect(screen.getByRole('link', { name: '查看地點來源 ↗' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '查看地點來源（另開分頁）' }).getAttribute('href')).toBe(
     'https://data.gov.tw/dataset/81555',
   );
 });
@@ -1014,7 +1014,7 @@ it.each([
   expect(loadMapLocations).toHaveBeenCalledWith(school);
   expect(loadMapFavorites).toHaveBeenCalledWith('alice', school);
   const routeCard = screen.getByRole('region', { name: '步行導航' });
-  for (const name of ['開啟步行導航', '使用 Apple 地圖規劃路線']) {
+  for (const name of ['開啟步行導航（另開分頁）', '使用 Apple 地圖規劃路線（另開分頁）']) {
     const link = within(routeCard).getByRole('link', { name });
     const note = document.getElementById(link.getAttribute('aria-describedby')!);
     expect(note?.textContent).toContain('P1 停車場');
@@ -1022,7 +1022,7 @@ it.each([
     expect(note?.textContent).not.toContain('「蓋夏圖書館」');
   }
   const detail = screen.getByRole('region', { name: '地點詳情' });
-  for (const name of ['從目前位置導航', '使用 Apple 地圖從目前位置導航']) {
+  for (const name of ['從目前位置導航（另開分頁）', '使用 Apple 地圖從目前位置導航（另開分頁）']) {
     const link = within(detail).getByRole('link', { name });
     expect(document.getElementById(link.getAttribute('aria-describedby')!)?.textContent)
       .toContain('只有單一資料來源，位置待再次確認');
@@ -1044,7 +1044,7 @@ it('never points an empty non-Providence map back to Providence', async () => {
   render(<MapClient school="remote-university-12" />);
   expect(await screen.findByText('尚無這所學校的地點資料')).toBeTruthy();
   expect(screen.queryByText(/不會改用其他學校的建築或導航位置/)).toBeNull();
-  expect(screen.queryByRole('link', { name: '查看校方校區平面圖' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看校方校區平面圖（另開分頁）' })).toBeNull();
   expect(loadMapLocations).toHaveBeenCalledWith('remote-university-12');
 });
 
@@ -1052,18 +1052,18 @@ it('resolves deep links from loaded places and hands walking directions to a rea
   const loading = deferred<MapLocation[]>();
   vi.mocked(loadMapLocations).mockReturnValueOnce(loading.promise);
   render(<MapClient school="pu" route="gate,library" focus="library" />);
-  expect(screen.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
   expect(screen.queryByRole('button', { name: '交換起點與終點' })).toBeNull();
   await act(async () => loading.resolve([library, gate]));
   const destination = new URL(
-    screen.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!,
   );
   expect(destination.hostname).toBe('www.google.com');
   expect(destination.searchParams.get('origin')).toBe('24.22495,120.56535');
   expect(destination.searchParams.get('destination')).toBe('24.2275,120.5635');
   expect(destination.searchParams.get('travelmode')).toBe('walking');
   const routeCard = screen.getByRole('region', { name: '步行導航' });
-  const apple = within(routeCard).getByRole('link', { name: '使用 Apple 地圖規劃路線' });
+  const apple = within(routeCard).getByRole('link', { name: '使用 Apple 地圖規劃路線（另開分頁）' });
   const appleUrl = new URL(apple.getAttribute('href')!);
   expect(appleUrl.hostname).toBe('maps.apple.com');
   expect(appleUrl.searchParams.get('saddr')).toBe(destination.searchParams.get('origin'));
@@ -1071,7 +1071,7 @@ it('resolves deep links from loaded places and hands walking directions to a rea
   expect(appleUrl.searchParams.get('dirflg')).toBe('w');
   const routeWarning = document.getElementById(apple.getAttribute('aria-describedby')!);
   expect(routeWarning?.textContent).toContain('不代表已核實的建築入口');
-  expect(within(routeCard).getByRole('link', { name: '開啟步行導航' }).getAttribute('aria-describedby')).toBe(routeWarning?.id);
+  expect(within(routeCard).getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('aria-describedby')).toBe(routeWarning?.id);
   expect(screen.queryByText(/AI 規劃路線|開放中/)).toBeNull();
   expect(screen.getAllByText(/每分鐘 80 公尺/).length).toBeGreaterThan(0);
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).selected.id).toBe('library');
@@ -1098,8 +1098,8 @@ it.each([false, true])('waits for bundled shared-route endpoints and honors canc
     expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).route).toBeNull();
   } else {
     const card = screen.getByRole('region', { name: '步行導航' });
-    const google = new URL(within(card).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
-    const apple = new URL(within(card).getByRole('link', { name: '使用 Apple 地圖規劃路線' }).getAttribute('href')!);
+    const google = new URL(within(card).getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
+    const apple = new URL(within(card).getByRole('link', { name: '使用 Apple 地圖規劃路線（另開分頁）' }).getAttribute('href')!);
     expect(google.searchParams.get('destination')).toBe(updated.lat + ',' + updated.lng);
     expect(apple.searchParams.get('daddr')).toBe(google.searchParams.get('destination'));
   }
@@ -1128,8 +1128,8 @@ it.each([false, true])('keeps a bundled shared route unconfirmed after source fa
     expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).route).toBeNull();
   } else {
     const card = screen.getByRole('region', { name: '步行導航' });
-    const google = new URL(within(card).getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
-    const apple = new URL(within(card).getByRole('link', { name: '使用 Apple 地圖規劃路線' }).getAttribute('href')!);
+    const google = new URL(within(card).getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
+    const apple = new URL(within(card).getByRole('link', { name: '使用 Apple 地圖規劃路線（另開分頁）' }).getAttribute('href')!);
     expect(google.searchParams.get('destination')).toBe(updated.lat + ',' + updated.lng);
     expect(apple.searchParams.get('daddr')).toBe(google.searchParams.get('destination'));
   }
@@ -1146,7 +1146,7 @@ it('provides keyboard-operable search, categories, selection and reset', async (
     ),
   ).toEqual(['library']);
   fireEvent.click(screen.getByRole('button', { name: '查看蓋夏圖書館' }));
-  expect(screen.getByRole('link', { name: '從目前位置導航' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '從目前位置導航（另開分頁）' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '用 nuni 帳號收藏' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '收藏蓋夏圖書館' })).toBeNull();
   fireEvent.change(input, { target: { value: '不存在' } });
@@ -1224,7 +1224,7 @@ it('offers Google favorites and keeps an explicit school flow for existing cloud
   expect(google.searchParams.has('reconnect')).toBe(false);
   expect(google.searchParams.get('returnUrl')).toBe(login.searchParams.get('returnUrl'));
   expect(screen.getByText(/登入 nuni 帳號後可在此裝置收藏地點/)).toBeTruthy();
-  expect(screen.getByRole('link', { name: '從目前位置導航' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '從目前位置導航（另開分頁）' })).toBeTruthy();
   expect(loadMapFavorites).not.toHaveBeenCalled();
   expect(setMapFavorite).not.toHaveBeenCalled();
 });
@@ -1294,7 +1294,7 @@ it('opens an explicitly labeled map search for the selected university when POIs
   vi.mocked(loadMapLocations).mockResolvedValue([]);
   render(<MapClient school="nthu" schoolName="國立清華大學" />);
   expect(await screen.findByText('尚無這所學校的地點資料')).toBeTruthy();
-  const link = screen.getByRole('link', { name: '在 Google 地圖搜尋國立清華大學 ↗' });
+  const link = screen.getByRole('link', { name: '在 Google 地圖搜尋國立清華大學（另開分頁）' });
   const url = new URL(link.getAttribute('href')!);
   expect(url.hostname).toBe('www.google.com');
   expect(url.pathname).toBe('/maps/search/');
@@ -1302,7 +1302,7 @@ it('opens an explicitly labeled map search for the selected university when POIs
   expect(link.getAttribute('target')).toBe('_blank');
   expect(screen.getByText(/第三方地圖搜尋/)).toBeTruthy();
   expect(screen.queryByText('蓋夏圖書館')).toBeNull();
-  expect(screen.getByRole('link', { name: '查看校方校區平面圖' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '查看校方校區平面圖（另開分頁）' }).getAttribute('href')).toBe(
     'https://www.nthu.edu.tw/campusmap',
   );
 });
@@ -1329,22 +1329,22 @@ it.each(['pu', 'tw-pu', 'other-school'])('lets visitors choose a campus route an
   fireEvent.click(destination);
   const routeCard = screen.getByRole('region', { name: '步行導航' });
   expect(document.activeElement).toBe(within(routeCard).getByRole('heading', { name: '蓋夏圖書館 → 正門' }));
-  const route = within(routeCard).getByRole('link', { name: '開啟步行導航' });
+  const route = within(routeCard).getByRole('link', { name: '開啟步行導航（另開分頁）' });
   const url = new URL(route.getAttribute('href')!);
   expect(url.searchParams.get('origin')).toBe('24.2275,120.5635');
   expect(url.searchParams.get('destination')).toBe('24.22495,120.56535');
   expect(screen.getByText(/兩地直線距離約/)).toBeTruthy();
   const markerState = JSON.parse(screen.getByLabelText('地圖狀態').textContent!);
   expect(markerState.route.map((entry: MapLocation) => entry.id)).toEqual(['library', 'gate']);
-  const apple = new URL(screen.getByRole('link', { name: '使用 Apple 地圖規劃路線' }).getAttribute('href')!);
+  const apple = new URL(screen.getByRole('link', { name: '使用 Apple 地圖規劃路線（另開分頁）' }).getAttribute('href')!);
   expect(apple.searchParams.get('saddr')).toBe(url.searchParams.get('origin'));
   expect(apple.searchParams.get('daddr')).toBe(url.searchParams.get('destination'));
   const clear = screen.getByRole('button', { name: '清除路線' });
   clear.focus();
   fireEvent.click(clear);
   expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: '搜尋地點' }));
-  expect(screen.queryByRole('link', { name: '開啟步行導航' })).toBeNull();
-  expect(screen.queryByRole('link', { name: '使用 Apple 地圖規劃路線' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '使用 Apple 地圖規劃路線（另開分頁）' })).toBeNull();
 });
 
 it.each(['origin', 'destination', 'origin-building', 'destination-floor', 'unchanged'] as const)('revalidates manually chosen endpoints after the campus source syncs (%s)', async (changed) => {
@@ -1444,7 +1444,7 @@ it('does not offer a classroom route shortcut from a co-located marker', async (
   const card = within(screen.getByRole('region', { name: '教室定位結果' }));
   expect(card.queryByRole('button', { name: '將主顧樓設為終點' })).toBeNull();
   expect(screen.queryByRole('region', { name: '步行導航' })).toBeNull();
-  expect(card.getByRole('link', { name: '使用 Google 地圖前往主顧樓' })).toBeTruthy();
+  expect(card.getByRole('link', { name: '使用 Google 地圖前往主顧樓（另開分頁）' })).toBeTruthy();
 });
 
 it('does not resolve a shared route with duplicate endpoint IDs', async () => {
@@ -1477,7 +1477,7 @@ it.each([false, true])('does not expose conflicting markers even when filtering 
   expect(screen.queryByRole('button', { name: '查看' + conflicting.name })).toBeNull();
   fireEvent.change(screen.getByRole('searchbox', { name: '搜尋地點' }), { target: { value: gate.name } });
   expect(ids()).toEqual([]);
-  expect(screen.queryByRole('link', { name: '從目前位置導航' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '從目前位置導航（另開分頁）' })).toBeNull();
 });
 
 
@@ -1499,8 +1499,8 @@ it.each(['pu', 'tw-pu'])('keeps both login returns in sync with manually changed
   expect(document.activeElement).toBe(reverse);
   expect(returnRoutes()).toEqual(['library,gate', 'library,gate']);
   expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).route.map((place: MapLocation) => place.id)).toEqual(['library', 'gate']);
-  const google = new URL(screen.getByRole('link', { name: '開啟步行導航' }).getAttribute('href')!);
-  const apple = new URL(screen.getByRole('link', { name: '使用 Apple 地圖規劃路線' }).getAttribute('href')!);
+  const google = new URL(screen.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!);
+  const apple = new URL(screen.getByRole('link', { name: '使用 Apple 地圖規劃路線（另開分頁）' }).getAttribute('href')!);
   expect(google.searchParams.get('origin')).toBe('24.2275,120.5635');
   expect(google.searchParams.get('destination')).toBe('24.22495,120.56535');
   expect(apple.searchParams.get('saddr')).toBe(google.searchParams.get('origin'));
@@ -1638,8 +1638,8 @@ it.each([[91, 120], [-91, 120], [24, 181], [24, -181], [NaN, 120], [24, Infinity
       expect(screen.getByText('定位結果無效，請重新取得位置。')).toBeTruthy();
       expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).myLocation).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '查看蓋夏圖書館' }));
-      const google = new URL(screen.getByRole('link', { name: '從目前位置導航' }).getAttribute('href')!);
-      const apple = new URL(screen.getByRole('link', { name: '使用 Apple 地圖從目前位置導航' }).getAttribute('href')!);
+      const google = new URL(screen.getByRole('link', { name: '從目前位置導航（另開分頁）' }).getAttribute('href')!);
+      const apple = new URL(screen.getByRole('link', { name: '使用 Apple 地圖從目前位置導航（另開分頁）' }).getAttribute('href')!);
       expect(google.searchParams.has('origin')).toBe(false);
       expect(apple.searchParams.has('saddr')).toBe(false);
 
@@ -1676,8 +1676,8 @@ it.each([101, 1000, -1, NaN, Infinity, undefined])(
       expect(JSON.parse(screen.getByLabelText('地圖狀態').textContent!).myLocation).toBeNull();
       expect(screen.getByRole('button', { name: '附近 1 公里' }).hasAttribute('disabled')).toBe(true);
       fireEvent.click(screen.getByRole('button', { name: '查看蓋夏圖書館' }));
-      const google = new URL(screen.getByRole('link', { name: '從目前位置導航' }).getAttribute('href')!);
-      const apple = new URL(screen.getByRole('link', { name: '使用 Apple 地圖從目前位置導航' }).getAttribute('href')!);
+      const google = new URL(screen.getByRole('link', { name: '從目前位置導航（另開分頁）' }).getAttribute('href')!);
+      const apple = new URL(screen.getByRole('link', { name: '使用 Apple 地圖從目前位置導航（另開分頁）' }).getAttribute('href')!);
       expect(google.searchParams.has('origin')).toBe(false);
       expect(apple.searchParams.has('saddr')).toBe(false);
       fireEvent.click(screen.getByRole('button', { name: '查看我的位置' }));
@@ -1717,7 +1717,7 @@ it('lets a student stop waiting for GPS, ignores late callbacks and retries with
     act(() => callbacks[0].success(position));
     expect(map().myLocation).toBeNull();
     expect(map().route.map((place: MapLocation) => place.id)).toEqual(['gate', 'library']);
-    const link = screen.getByRole('link', { name: '從目前位置導航' });
+    const link = screen.getByRole('link', { name: '從目前位置導航（另開分頁）' });
     expect(new URL(link.getAttribute('href')!).searchParams.has('origin')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: '查看我的位置' }));
     act(() => callbacks[0].failure({ code: 1 } as GeolocationPositionError));
@@ -1890,12 +1890,12 @@ it('offers the official floor guide only for the Providence library', async () =
   const view = render(<MapClient school="pu" />);
   await sourceSettled();
   fireEvent.click(await screen.findByRole('button', { name: '查看蓋夏圖書館' }));
-  const link = screen.getByRole('link', { name: '查看校方樓層導覽' });
+  const link = screen.getByRole('link', { name: '查看校方樓層導覽（另開分頁）' });
   expect(link.getAttribute('href')).toBe('https://b028.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw');
   expect(link.getAttribute('target')).toBe('_blank');
   view.rerender(<MapClient school="nthu" />);
   await screen.findByRole('button', { name: '查看蓋夏圖書館' });
-  expect(screen.queryByRole('link', { name: '查看校方樓層導覽' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看校方樓層導覽（另開分頁）' })).toBeNull();
 });
 
 
@@ -1903,7 +1903,7 @@ it('keeps the official campus plan available when published POIs fail to load', 
   vi.mocked(loadMapLocations).mockRejectedValueOnce(new Error('offline'));
   render(<MapClient school="nthu" schoolName="國立清華大學" />);
   expect(await screen.findByText('暫時無法取得校園地點')).toBeTruthy();
-  const link = screen.getByRole('link', { name: '查看校方校區平面圖' });
+  const link = screen.getByRole('link', { name: '查看校方校區平面圖（另開分頁）' });
   expect(link.getAttribute('href')).toBe('https://www.nthu.edu.tw/campusmap');
   expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   expect(screen.queryByRole('button', { name: '查看蓋夏圖書館' })).toBeNull();
@@ -1915,7 +1915,7 @@ it('shows bundled Providence places before the published source answers', async 
   expect(screen.queryByText(/正在載入校園地點/)).toBeNull();
   expect(screen.getByRole('button', { name: '查看文興樓' })).toBeTruthy();
   expect(screen.getByText(/正在同步校方地點資料/)).toBeTruthy();
-  expect(screen.getByRole('link', { name: '校方校區平面圖' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '校方校區平面圖（另開分頁）' })).toBeTruthy();
 });
 
 it('keeps bundled Providence places with a clear retry when the published source fails or times out', async () => {
@@ -1938,13 +1938,13 @@ it('does not report a deep-link place as missing while the published source is s
   render(<MapClient school="pu" route="gate,library" focus="library" />);
   expect(screen.queryByText(/已不在目前地點資料中|找不到連結指定的地點/)).toBeNull();
   await act(async () => loading.resolve([library, gate]));
-  expect(screen.getByRole('link', { name: '開啟步行導航' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '開啟步行導航（另開分頁）' })).toBeTruthy();
 });
 
 it('lets visitors compare mapped Providence points with the official campus plan without selecting a pin', async () => {
   state.user = null;
   render(<MapClient school="pu" schoolName="靜宜大學" />);
-  expect(await screen.findByRole('link', { name: '校方校區平面圖' })).toBeTruthy();
+  expect(await screen.findByRole('link', { name: '校方校區平面圖（另開分頁）' })).toBeTruthy();
 });
 
 it('puts search then the map on the first screen, with source collapsed below', async () => {
@@ -1979,7 +1979,7 @@ it('finds verified dorm and print places without claiming public toilets', async
   expect(screen.queryByRole('button', { name: '查看希嘉學苑' })).toBeNull();
   expect(screen.queryByRole('button', { name: '查看思高學苑' })).toBeNull();
   expect(screen.getByText('沒有符合條件的地點。')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '校方校區平面圖' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '校方校區平面圖（另開分頁）' })).toBeTruthy();
   fireEvent.change(input, { target: { value: '影印' } });
   expect(screen.getByRole('button', { name: '查看蓋夏圖書館' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '查看至善樓' })).toBeTruthy();
@@ -2001,13 +2001,13 @@ it('shows each school its own official map rather than reusing Providence', asyn
   state.user = null;
   const view = render(<MapClient school="nthu" schoolName="國立清華大學" />);
   await screen.findByRole('button', { name: '查看蓋夏圖書館' });
-  expect(screen.getByRole('link', { name: '校方校區平面圖' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '校方校區平面圖（另開分頁）' }).getAttribute('href')).toBe(
     'https://www.nthu.edu.tw/campusmap',
   );
   view.rerender(<MapClient school="tw-demo-uni" schoolName="示範大學" />);
   await screen.findByRole('button', { name: '查看蓋夏圖書館' });
-  expect(screen.queryByRole('link', { name: '校方校區平面圖' })).toBeNull();
-  expect(screen.queryByRole('link', { name: '查看校方校區平面圖' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '校方校區平面圖（另開分頁）' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看校方校區平面圖（另開分頁）' })).toBeNull();
 });
 
 it('does not restore a manually chosen provisional route across login after source failure', async () => {
@@ -2038,4 +2038,21 @@ it('does not restore a manually chosen provisional route across login after sour
   expect(returnRoutes()).toEqual([origin.id + ',' + destination.id, origin.id + ',' + destination.id]);
   expect(returnFocuses()).toEqual([destination.id, destination.id]);
   expect(screen.queryByText(/若登入或重新連結帳號，需重新選擇路線/)).toBeNull();
+});
+
+it('carries the current school into planning and accessibility, then discards the prior trip when school changes', async () => {
+  const view = render(<MapClient school="another-school" />);
+  const entry = await screen.findByRole('link', { name: '規劃行程' });
+  expect(entry.getAttribute('href')).toBe('/map?schoolId=another-school&planner=1');
+  expect(screen.getByRole('link', { name: '無障礙設施' }).getAttribute('href'))
+    .toBe('/map/accessibility?schoolId=another-school');
+  view.rerender(<MapClient school="another-school" planner focus={library.id} />);
+  await screen.findByRole('searchbox', { name: '目的地' });
+  fireEvent.click(screen.getByRole('button', { name: '規劃行程' }));
+  expect(screen.getByRole('heading', { name: '確認行程地點' })).toBeTruthy();
+  vi.mocked(loadMapLocations).mockResolvedValueOnce([]);
+  view.rerender(<MapClient school="empty-campus" planner />);
+  await screen.findByText('尚無可選目的地');
+  expect(screen.queryByRole('button', { name: '在 Google 地圖規劃' })).toBeNull();
+  expect(screen.getByRole('link', { name: '返回校園地圖' }).getAttribute('href')).toBe('/map?schoolId=empty-campus');
 });

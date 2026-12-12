@@ -1,0 +1,100 @@
+.page {
+  color: var(--text);
+  background: var(--bg);
+  min-width: 0;
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: 0;
+}
+
+.panel,
+.card,
+.header {
+  display: grid;
+  min-width: 0;
+}
+
+.panel {
+  gap: 16px;
+}
+.header {
+  gap: 8px;
+  margin-bottom: 28px;
+}
+.header > button {
+  justify-self: start;
+  min-width: 72px;
+}
+.header > button:global(.btn) {
+  background: var(--surface);
+}
+.panel .outline:global(.btn) {
+  border-color: var(--border);
+}
+.panel h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+.card h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.53;
+}
+.card {
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.panel p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.625;
+}
+.panel button:global(.btn) {
+  min-height: 48px;
+  height: auto;
+  border-radius: 14px;
+  padding: 10px 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.durations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.durations > button {
+  flex: 1 1 5.5rem;
+  min-width: 0;
+}
+.choices {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.choices button {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.warning {
+  justify-self: start;
+  padding: 4px 12px;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+}
+.error {
+  color: var(--danger);
+}
+.panel :is(button, input):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}

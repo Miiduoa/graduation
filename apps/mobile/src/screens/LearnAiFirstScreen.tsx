@@ -10,6 +10,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { courseMatchKey, courseScheduleLine } from '@campus/shared/src/courseScheduleMatch';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
+import { CampusTimetable } from './tronclass/CampusTimetable';
 import { AIScreen } from '../ui/aiFirst';
 import { useAuth } from '../state/auth';
 import { useOptionalSchedule, type ScheduleEvent } from '../state/schedule';
@@ -543,7 +545,9 @@ export default function LearnAiFirstScreen({
   const shownCourses = courseSearch
     ? loadedCourses.filter((course) => courseMatchKey(course.name).includes(courseSearch))
     : loadedCourses;
-  const tronClassEnabled = isTronClassDataFetchEnabled();
+  const tronClassEnabled = isTronClassDataFetchEnabled('student-workspace');
+  // Providence accounts with the verified workspace read coursework from TronClass directly.
+  const hasWorkspace = tronClassEnabled && isProvidenceSchoolId(schoolId);
 
   const staleNotice =
     visible?.refreshFailed && visible.loadedAt ? (
@@ -614,6 +618,7 @@ export default function LearnAiFirstScreen({
 
   const coursesPanel = (
     <View style={s.block}>
+      {hasWorkspace ? <CampusTimetable schoolId={schoolId} view="coursework" /> : null}
       {firstLoad ? (
         <CourseCardsSkeleton styles={s} label="正在讀取課程" />
       ) : visible.status === 'error' || !visible.data ? (
@@ -700,7 +705,7 @@ export default function LearnAiFirstScreen({
           onPress={() => safeNavigate(navigation, 'CourseAppeals')}
         />
       </EntryGroup>
-      {schoolId ? (
+      {schoolId && !hasWorkspace ? (
         <View style={s.platform}>
           <SectionHeading title="本校教學平台" />
           <SchoolLearningLinks key={scope} schoolId={schoolId} />
@@ -872,6 +877,17 @@ export default function LearnAiFirstScreen({
               icon="ribbon-outline"
               name="評分與回饋"
               onPress={() => safeNavigate(navigation, 'GradeFeedback')}
+            />
+            <EntryRow
+              icon="timer-outline"
+              name="專注計時"
+              onPress={() =>
+                safeNavigate(navigation, 'PomodoroSession', {
+                  owner: uid,
+                  schoolId,
+                  courseName: selectedCourseName,
+                })
+              }
             />
           </EntryGroup>
         </View>

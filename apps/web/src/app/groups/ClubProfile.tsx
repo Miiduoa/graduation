@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { loadClubProfile } from './clubProfileService';
 import styles from './groups.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export function ClubProfile({
   uid,
@@ -127,7 +128,7 @@ export function ClubProfile({
                 {group.feed.instagram ? (
                   <p>
                     <a href={group.feed.instagram} target="_blank" rel="noopener noreferrer">
-                      IG
+                      IG<ExternalMark glyph={false} />
                     </a>
                   </p>
                 ) : (
@@ -136,7 +137,7 @@ export function ClubProfile({
                 {group.feed.line ? (
                   <p>
                     <a href={group.feed.line} target="_blank" rel="noopener noreferrer">
-                      LINE
+                      LINE<ExternalMark glyph={false} />
                     </a>
                   </p>
                 ) : (

@@ -183,12 +183,12 @@ export function createTronClassPuAuthorizationReader({
         fetchCourses: async (cookies, options) => {
           const rows = await guarded(() => source.fetchCourses(cookies, options, readOptions()));
           // Read access also covers teacher accounts. An explicit non-student
-          // course role must not become first-submission authority. The legacy
-          // source can default an absent role, so this is a denial check only.
+          // course role must not become first-submission authority. An absent
+          // role is not student permission, so this is a denial check only.
           if (Array.isArray(rows) && rows.some(raw => {
             const course = record(raw);
             return course && (course.id === scope.courseId || course.id === String(scope.courseId)) &&
-              own(course, 'role') && course.role !== 'student';
+              ['role', 'enroll_role'].some(key => own(course, key) && course[key] !== 'student');
           })) fail(403, 'TRONCLASS_COURSE_ACCESS_DENIED');
           return rows;
         },

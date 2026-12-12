@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { fetchRecentCampusPosts, listActiveStoriesForSchool, listCourseReviews, listSubscribedBoardIds, markStoryViewed, peersAtPoi } from './firestore';
+import { createBoard, getBoardById, listBoards, fetchRecentCampusPosts, listActiveStoriesForSchool, listCourseReviews, listSubscribedBoardIds, markStoryViewed, peersAtPoi } from './firestore';
 
-const mocks = vi.hoisted(() => ({ getDoc: vi.fn(), setDoc: vi.fn(), getDocs: vi.fn(), query: vi.fn((...parts: unknown[]) => parts), where: vi.fn((...parts: unknown[]) => parts) }));
+const mocks = vi.hoisted(() => ({ addDoc: vi.fn(), getDoc: vi.fn(), setDoc: vi.fn(), getDocs: vi.fn(), query: vi.fn((...parts: unknown[]) => parts), where: vi.fn((...parts: unknown[]) => parts) }));
 vi.mock('@/lib/firebase', () => ({ getDb: () => ({}) }));
 vi.mock('firebase/firestore', () => ({
+  addDoc: mocks.addDoc,
   getDocs: mocks.getDocs,
   doc: (_db: unknown, ...path: string[]) => path.join('/'),
   getDoc: mocks.getDoc,
@@ -116,4 +117,20 @@ it.each(['permission-denied', 'unauthenticated'])('propagates a %s review read w
   mocks.getDocs.mockRejectedValueOnce(failure).mockResolvedValue({ docs: [] });
   await expect(listCourseReviews('pu')).rejects.toBe(failure);
   expect(mocks.getDocs).toHaveBeenCalledOnce();
+});
+
+it.each([undefined, false, true])('persists explicit board signatures and reads legacy anonymous defaults (%s)', async (requiresSignedPosts) => {
+  mocks.addDoc.mockResolvedValue({ id: 'discussion' });
+  await expect(createBoard({ schoolId: 'pu', name: '校務討論', type: 'anon', createdBy: 'editor', defaultAnonymous: true, requiresSignedPosts })).resolves.toBe('discussion');
+  const [path, saved] = mocks.addDoc.mock.calls[0];
+  expect(path).toBe('schools/pu/boards');
+  expect(saved.defaultAnonymous).toBe(requiresSignedPosts !== true);
+  if (requiresSignedPosts) expect(saved.requiresSignedPosts).toBe(true);
+  else expect(saved).not.toHaveProperty('requiresSignedPosts');
+  const doc = { id: 'discussion', data: () => saved, exists: () => true };
+  mocks.getDocs.mockResolvedValue({ docs: [doc] });
+  mocks.getDoc.mockResolvedValue(doc);
+  const expected = { id: doc.id, ...saved };
+  await expect(listBoards('pu')).resolves.toEqual([expected]);
+  await expect(getBoardById('pu', doc.id)).resolves.toEqual(expected);
 });

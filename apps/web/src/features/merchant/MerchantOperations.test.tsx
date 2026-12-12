@@ -840,7 +840,7 @@ it('does not claim pause succeeded when the receipt still says open', async () =
   expect(button('暫停接單').disabled).toBe(true);
 });
 
-it('tells an activated store that menu items and stock cannot be changed here, without a menu button', async () => {
+it('opens live menu management for an active store without reusing the initial-menu form', async () => {
   ready();
   current = {
     ...current,
@@ -850,13 +850,9 @@ it('tells an activated store that menu items and stock cannot be changed here, w
     publicAccess: true,
   };
   await open();
-  expect(
-    screen.getByText(
-      '目前無法在 nuni 新增菜單品項或調整庫存：首次菜單只能在啟用前建立一次，平台尚未提供之後修改菜單或庫存的功能。需要調整時，請向場域管理者確認。',
-    ),
-  ).toBeTruthy();
+  expect(screen.queryByText(/平台尚未提供之後修改菜單/)).toBeNull();
   expect(screen.queryByLabelText('品項 1 名稱')).toBeNull();
-  expect(screen.queryByRole('button', { name: /品項|菜單|庫存/ })).toBeNull();
+  expect(screen.getByRole('button', { name: '菜單與庫存' })).toBeTruthy();
 });
 
 it('cannot resume a store suspended by the administrator', async () => {

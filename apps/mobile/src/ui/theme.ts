@@ -751,6 +751,12 @@ export function createSchoolTheme(
   return getTheme(mode, undefined, schoolId, brand);
 }
 
+let userAccent: string | null = null;
+export function setUserAccent(value: string | null) {
+  userAccent = value;
+  applyTheme(_currentTheme.mode);
+}
+
 let _currentTheme: Theme = lightTheme;
 let _themeVersion = 0;
 let _currentSchoolId: string | undefined;
@@ -801,6 +807,7 @@ export function applyTheme(mode: ThemeMode, schoolId?: string, fallbackAccent?: 
     next = mode === 'light' ? lightTheme : darkTheme;
   }
 
+  if (userAccent) next = getTheme(mode, userAccent, effectiveSchoolId, next.brand);
   const sameCore =
     _currentTheme.mode === next.mode &&
     _currentTheme.schoolId === next.schoolId &&

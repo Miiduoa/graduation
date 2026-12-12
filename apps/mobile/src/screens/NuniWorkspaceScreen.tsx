@@ -29,11 +29,15 @@ import {
   NuniDraftProvider, NuniDraftScopeStore, useNuniDraftScope, useNuniDraftState, type NuniDraftScope,
 } from '../state/nuniDrafts';
 import { clearAllFoodPendingForAccount } from '../state/foodPersistence';
+import { useOptionalSchool } from '../state/school';
+import { isCampusAccountLoginAvailable } from '../services/schoolLoginAvailability';
+import type { NativeCampusCredentials } from '../services/nuniClient';
 import { getGoogleCredentialCapability } from '../services/nuniGoogle';
 import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { Checkbox } from '../ui/FormComponents';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { useHaptics } from '../ui/haptics';
 import type { PreAuthStackParamList } from './preAuthTypes';
@@ -41,6 +45,8 @@ import { NuniCourses } from './nuni/NuniCourses';
 import { NuniMerchant } from './nuni/NuniMerchant';
 import { NuniFood } from './nuni/NuniFood';
 import { safeNavigate } from '../utils/safeNavigate';
+import { CampusGoogleLink } from './tronclass/CampusGoogleLink';
+import { tronClassWorkspaceReturnPath } from '../utils/tronClassWorkspaceEntry';
 
 type Tab = 'courses' | 'food' | 'merchant' | 'account';
 
@@ -64,6 +70,31 @@ function Action({
     >
       <Text style={s.buttonText}>{label}</Text>
     </ActionPressable>
+  );
+}
+
+function CampusCredentials({ submit }: { submit: (input: NativeCampusCredentials) => void }) {
+  const s = useThemeStyleSheet(createStyles);
+  const [account, setAccount] = useState('');
+  const [password, setPassword] = useState('');
+  const [consent, setConsent] = useState(false);
+  const consentLabel = '我同意使用本人的 TronClass 帳號登入 nuni，並連接我的課務資料。';
+  return (
+    <View style={s.panel}>
+      <Text accessibilityRole="header" style={s.title}>靜宜大學 TronClass</Text>
+      <TextInput accessibilityLabel="TronClass 帳號" placeholder="TronClass 帳號" value={account}
+        onChangeText={value => { setAccount(value); setConsent(false); }}
+        autoCapitalize="none" autoCorrect={false} autoComplete="username" maxLength={100} style={s.input} />
+      <TextInput accessibilityLabel="TronClass 密碼" placeholder="密碼" value={password}
+        onChangeText={setPassword} secureTextEntry autoComplete="current-password" maxLength={1024} style={s.input} />
+      <Checkbox checked={consent} onChange={setConsent} label={consentLabel} />
+      <Action label="使用 TronClass 登入" disabled={!account.trim() || !password || !consent}
+        onPress={() => {
+          if (!account.trim() || !password || !consent) return;
+          setPassword('');
+          submit({ account: account.trim(), password, consent: true });
+        }} />
+    </View>
   );
 }
 
@@ -196,6 +227,7 @@ function MembershipRequest({
 }
 
 function Account({ onLogout }: { onLogout: () => void }) {
+  const accountScroll = useRef<ScrollView>(null);
   const auth = useNuniSession();
   const school = useAuth();
   const schoolScope = React.useContext(SchoolSessionOwnerContext);
@@ -249,7 +281,7 @@ function Account({ onLogout }: { onLogout: () => void }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={s.content}>
+    <ScrollView ref={accountScroll} contentContainerStyle={s.content}>
       <Text accessibilityRole="header" style={s.heading}>
         我的帳號
       </Text>
@@ -289,6 +321,7 @@ function Account({ onLogout }: { onLogout: () => void }) {
         )}
         <Action label="在網頁查看學校資格" onPress={() => void openWeb('/classroom/account')} />
       </View>
+      <CampusGoogleLink key={context} onReturnToAccount={() => accountScroll.current?.scrollTo({ y: 0, animated: false })} />
       <MembershipRequest
         disabled={!!error || memberships === null}
         otherSchool={hasLinkedSchool}
@@ -312,7 +345,7 @@ function Account({ onLogout }: { onLogout: () => void }) {
       <Text style={s.note}>
         {hasLinkedSchool ? '登出將結束本次 nuni 與校園登入，不會解除帳號連結。' : '網頁版會另外確認瀏覽器中的登入狀態。'}
       </Text>
-      <Action label={hasLinkedSchool ? '登出帳號' : '登出 Google 帳號'} onPress={onLogout} />
+      <Action label="登出帳號" onPress={onLogout} />
     </ScrollView>
   );
 }
@@ -384,7 +417,7 @@ function SignedInWorkspace({
       ) : null}
       {tab === 'food' ? <NuniFood /> : null}
       {tab === 'courses' && isTronClassDataFetchEnabled('student-workspace') ? <View style={s.courseAction}>
-        <Action label="在 nuni 連接靜宜玩課雲" onPress={() => safeNavigate(navigation, 'TronClassWorkspace')} />
+        <Action label="開啟靜宜玩課雲" onPress={() => safeNavigate(navigation, 'TronClassWorkspace')} />
       </View> : null}
       <View
         style={[s.page, tab !== 'courses' && s.hidden]}
@@ -441,7 +474,30 @@ export function NuniWorkspaceScreen({
     params.assistantAccountId !== auth.session?.platformAccountId;
   const target = courseAccountChanged ? undefined : params;
   const navigation = React.useContext(NavigationContext);
+  const campusCourseLogin = useRef(false);
+  const courseHome = (!target?.tab || target.tab === 'courses') &&
+    !target?.workspaceId && !target?.assignmentId && !target?.materialId;
   const tronClassEntry = target?.returnTo === 'TronClassWorkspace' && isTronClassDataFetchEnabled('student-workspace');
+  const tronClassAttendanceEntry = tronClassEntry && target?.tronClassTab === 'attendance';
+  const selectedSchool = useOptionalSchool();
+  const latestSelection = useRef(selectedSchool);
+  useLayoutEffect(() => { latestSelection.current = selectedSchool; }, [selectedSchool]);
+  const campusEligible = isTronClassDataFetchEnabled('student-workspace') && !auth.session &&
+    (!selectedSchool || (selectedSchool.selectionReady && (!selectedSchool.schoolId || selectedSchool.schoolId === 'pu')));
+  const [campusReady, setCampusReady] = useState(false);
+  const [campusChecked, setCampusChecked] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setCampusReady(false);
+    setCampusChecked(false);
+    if (campusEligible) {
+      void isCampusAccountLoginAvailable().catch(() => false).then(ready => {
+        if (active) { setCampusReady(ready); setCampusChecked(true); }
+      });
+    }
+    return () => { active = false; };
+  }, [campusEligible]);
+  const campusPrimary = campusEligible && campusReady;
   const identity = useRef({ key: '', epoch: 0 });
   const identityKey = auth.session
     ? JSON.stringify([auth.session.platformAccountId, auth.session.context])
@@ -456,22 +512,23 @@ export function NuniWorkspaceScreen({
   const [actionState, setActionState] = useState({ epoch, label: '', error: '' });
   const action = actionState.epoch === epoch ? actionState.label : '';
   const actionError = actionState.epoch === epoch ? actionState.error : '';
-  const resumeTronClass = tronClassEntry && !!auth.session && !auth.loading &&
+  const resumeTronClass = (tronClassEntry || (campusCourseLogin.current && courseHome)) && !!auth.session && !auth.loading &&
     !auth.pendingLogout && !auth.error && !action && !actionError;
   useEffect(() => {
     if (!resumeTronClass || !navigation) return;
     const resume = () => {
+      campusCourseLogin.current = false;
       const { index, routes } = navigation.getState();
       if (routes[index - 1]?.name === 'TronClassWorkspace') {
         navigation.goBack();
       } else {
-        navigation.dispatch(CommonActions.setParams({ returnTo: undefined }));
-        safeNavigate(navigation, 'TronClassWorkspace');
+        navigation.dispatch(CommonActions.setParams({ returnTo: undefined, tronClassTab: undefined }));
+        safeNavigate(navigation, 'TronClassWorkspace', tronClassAttendanceEntry ? { tab: 'attendance' } : undefined);
       }
     };
     if (navigation.isFocused()) resume();
     else return navigation.addListener('focus', resume);
-  }, [navigation, resumeTronClass]);
+  }, [navigation, resumeTronClass, tronClassAttendanceEntry]);
   const active = useRef<{ epoch: number; id: number } | null>(null);
   const nextOperation = useRef(0);
   const mounted = useRef(true);
@@ -547,7 +604,7 @@ export function NuniWorkspaceScreen({
   const accountEntry = target?.tab === 'account';
   const openWeb = () => {
     const path = tronClassEntry
-      ? '/classroom/login?returnUrl=%2Ftronclass'
+      ? `/classroom/login?returnUrl=${encodeURIComponent(tronClassWorkspaceReturnPath(tronClassAttendanceEntry ? 'attendance' : undefined))}`
       : merchantEntry
         ? '/merchant'
         : target?.tab === 'courses'
@@ -565,10 +622,10 @@ export function NuniWorkspaceScreen({
         testID="nuni-workspace"
         style={s.center}
         accessibilityRole="progressbar"
-        accessibilityLabel={action || '正在確認 Google 帳號'}
+        accessibilityLabel={action || '正在確認 nuni 帳號'}
       >
         <ActivityIndicator color={theme.colors.accent} />
-        <Text style={s.body}>{action || '正在確認 Google 帳號…'}</Text>
+        <Text style={s.body}>{action || '正在確認 nuni 帳號…'}</Text>
       </View>
     );
   if (auth.pendingLogout || auth.error || actionError)
@@ -611,17 +668,28 @@ export function NuniWorkspaceScreen({
       <Text accessibilityRole="header" style={s.heading}>
         登入或建立帳號
       </Text>
-      <Text style={s.body}>
-        App 和網頁版使用同一個 Google 帳號。首次使用 Google
-        繼續時會建立帳號；再次登入會回到原本的帳號。
-      </Text>
+      {campusPrimary ? (
+        <CampusCredentials submit={input => void run('正在登入 TronClass…', async () => {
+          campusCourseLogin.current = courseHome;
+          if ((await auth.signIn(input)) !== 'signed-in' || !mounted.current) return;
+          const browsing = latestSelection.current;
+          if (browsing?.selectionReady && !browsing.schoolId) {
+            browsing.setSelection({ schoolId: 'pu', code: 'PU' });
+          }
+          haptics.success();
+        })} />
+      ) : campusEligible && !campusChecked ? (
+        <ActivityIndicator accessibilityLabel="正在確認 TronClass 登入方式" />
+      ) : (
+        <Text style={s.body}>App 和網頁版使用同一個 Google 帳號。首次使用 Google 繼續時會建立帳號；再次登入會回到原本的帳號。</Text>
+      )}
       <View style={s.panel}>
         <Text style={s.title}>
-          {tronClassEntry ? '連接靜宜玩課雲' : merchantEntry ? '店家進駐與門市管理' : foodEntry ? '點餐與訂單' : accountEntry ? '帳號與資格' : '從你的課程開始'}
+          {tronClassEntry ? '靜宜玩課雲' : merchantEntry ? '店家進駐與門市管理' : foodEntry ? '點餐與訂單' : accountEntry ? '帳號與資格' : '從你的課程開始'}
         </Text>
         <Text style={s.body}>
           {tronClassEntry
-            ? '登入 nuni 後會回到靜宜玩課雲，再驗證你的校方帳號。'
+            ? '登入後會回到靜宜玩課雲查看課程。'
             : merchantEntry
               ? '新店家可在登入後申請進駐。門市負責人請用原申請帳號查進度或管理門市。店員請向負責人確認登入方式。'
               : foodEntry
@@ -632,7 +700,7 @@ export function NuniWorkspaceScreen({
         </Text>
         {capability.available ? (
           <Action
-            label="使用 Google 繼續"
+            label={campusPrimary ? '已綁定 Google？使用 Google 登入' : '使用 Google 繼續'}
             onPress={() =>
               void run('正在登入…', async () => {
                 // Success is felt only once the provider has verified and stored the session.
@@ -649,9 +717,6 @@ export function NuniWorkspaceScreen({
           </>
         )}
       </View>
-      <Text style={s.note}>
-        Google 登入不會自動取得學校教師或管理員權限，也不會連線你的校務資料。
-      </Text>
     </ScrollView>
   );
 }

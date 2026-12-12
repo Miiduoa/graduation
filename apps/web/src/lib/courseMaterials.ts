@@ -4,6 +4,7 @@ import type {
   NuniUnit,
   NuniWorkspace,
 } from '@campus/shared/src/nuni';
+import { materialFailureMessage, readMaterialWithDeadline } from '@campus/shared/src/materialAccess';
 import { NuniError, nuniErrorMessage } from '@campus/shared/src/nuni';
 
 export const MATERIAL_NEW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -490,11 +491,13 @@ function windowTypo(token: string, haystack: string): boolean {
   return false;
 }
 
-export function materialSearchHaystack(item: SearchableMaterial): string {
+type MaterialSearchText = Pick<SearchableMaterial, 'title' | 'courseTitle' | 'unitTitle' | 'body'>;
+
+export function materialSearchHaystack(item: MaterialSearchText): string {
   return [item.title, item.courseTitle, item.unitTitle ?? '', item.body].join('\n');
 }
 
-export function materialSearchScore(query: string, item: SearchableMaterial): number {
+export function materialSearchScore(query: string, item: MaterialSearchText): number {
   const raw = query.trim();
   if (!raw) return 0;
   const haystack = materialSearchHaystack(item);
@@ -552,7 +555,7 @@ type MaterialPageClient = {
 };
 
 function isAccessDenied(error: unknown): boolean {
-  return error instanceof NuniError && [403, 404].includes(error.status);
+  return error instanceof NuniError && [401, 403, 404].includes(error.status);
 }
 
 function isInvalidMaterialCursor(error: unknown): boolean {
@@ -584,7 +587,7 @@ async function readMaterialPage(
   fence?: MaterialDiscoveryFence | null,
 ): Promise<NuniMaterialPage | 'cancelled'> {
   if (fenceCancelled(fence)) return 'cancelled';
-  const page = await classes.materialsPage(courseId, cursor);
+  const page = await readMaterialWithDeadline(classes.materialsPage(courseId, cursor));
   if (fenceCancelled(fence)) return 'cancelled';
   return page;
 }
@@ -640,7 +643,13 @@ async function loadCourseFirstSearchPage(
         needsRestart: false,
       };
     }
-    throw error;
+    return {
+      ...emptyCourseMaterialPageProgress<SearchableMaterial>(),
+      courseId: course.id,
+      courseTitle: course.title,
+      error: materialFailureMessage(error),
+      needsRestart: true,
+    };
   }
 }
 
@@ -649,41 +658,43 @@ export async function loadSearchableMaterials(
   workspaces: NuniWorkspace[],
   seed?: MaterialSearchSeed | null,
   fence?: MaterialDiscoveryFence | null,
+  onProgress?: (catalog: SearchableMaterialsCatalog) => void,
 ): Promise<SearchableMaterialsCatalog> {
   const seeded = new Set(seed?.courseIds ?? []);
   const active = workspaces.filter((course) => course.state === 'active');
-  const courses: CourseMaterialCatalogEntry[] = [];
-  let skipped = 0;
+  const courses = active.map((course) => ({
+    courseId: course.id,
+    courseTitle: course.title,
+    ...emptyCourseMaterialPageProgress<SearchableMaterial>(),
+  }));
+  const summarize = () => summarizeCatalog([...courses], courses.filter((course) => course.denied).length);
   for (let start = 0; start < active.length; start += MATERIAL_COURSE_BATCH) {
-    if (fenceCancelled(fence)) {
-      return summarizeCatalog(courses, skipped);
-    }
-    const slice = active.slice(start, start + MATERIAL_COURSE_BATCH);
-    const batch = await Promise.all(
-      slice.map(async (course) => {
-        if (seeded.has(course.id) && seed) {
-          return seededCompleteEntry(course, seed);
-        }
-        return loadCourseFirstSearchPage(classes, course, fence);
-      }),
-    );
-    for (const entry of batch) {
-      if (entry === 'cancelled') return summarizeCatalog(courses, skipped);
-      if (entry.denied) skipped += 1;
-      courses.push(entry);
-    }
+    if (fenceCancelled(fence)) break;
+    await Promise.all(active.slice(start, start + MATERIAL_COURSE_BATCH).map(async (course, offset) => {
+      const entry = seeded.has(course.id) && seed
+        ? seededCompleteEntry(course, seed)
+        : await loadCourseFirstSearchPage(classes, course, fence);
+      if (entry === 'cancelled' || fenceCancelled(fence)) return;
+      courses[start + offset] = entry;
+      onProgress?.(summarize());
+    }));
   }
-  if (fenceCancelled(fence)) return summarizeCatalog(courses, skipped);
-  return summarizeCatalog(courses, skipped);
+  return fenceCancelled(fence) ? summarizeCatalog([], 0) : summarize();
 }
+
+type MaterialSearchRound = MaterialDiscoveryFence & {
+  courseId?: string;
+  onAccessRemoved?: (catalog: SearchableMaterialsCatalog) => void;
+};
 
 export async function continueSearchableMaterials(
   classes: MaterialPageClient,
   catalog: SearchableMaterialsCatalog,
-  fence?: MaterialDiscoveryFence | null,
+  fence?: MaterialSearchRound | null,
 ): Promise<SearchableMaterialsCatalog> {
   const pending = catalog.courses.filter(
     (course) =>
+      (!fence?.courseId || course.courseId === fence.courseId) &&
       !course.denied && !course.complete && !course.needsRestart && !!course.nextCursor,
   );
   if (!pending.length) return catalog;
@@ -739,6 +750,7 @@ export async function continueSearchableMaterials(
               needsRestart: false,
             };
             skipped += 1;
+            fence?.onAccessRemoved?.(summarizeCatalog([...courses], skipped));
             return;
           }
           if (isInvalidMaterialCursor(error)) {
@@ -769,9 +781,11 @@ export async function continueSearchableMaterials(
 export async function restartSearchableMaterials(
   classes: MaterialPageClient,
   catalog: SearchableMaterialsCatalog,
-  fence?: MaterialDiscoveryFence | null,
+  fence?: MaterialSearchRound | null,
 ): Promise<SearchableMaterialsCatalog> {
-  const stalled = catalog.courses.filter((course) => !course.denied && course.needsRestart);
+  const stalled = catalog.courses.filter((course) =>
+    (!fence?.courseId || course.courseId === fence.courseId) && !course.denied && course.needsRestart,
+  );
   if (!stalled.length) return catalog;
   const courses = catalog.courses.map((course) => ({ ...course, items: [...course.items] }));
   let skipped = catalog.skipped;
@@ -818,6 +832,7 @@ export async function restartSearchableMaterials(
               needsRestart: false,
             };
             skipped += 1;
+            fence?.onAccessRemoved?.(summarizeCatalog([...courses], skipped));
             return;
           }
           courses[index] = {

@@ -22,6 +22,7 @@ import {
   markConversationRead,
   togglePrivateMessageReaction,
   markAccountNotificationRead,
+  markLoadedNotificationsRead,
   type PrivateConversation,
   type ConversationContents,
   type NotificationFeed,
@@ -33,6 +34,25 @@ const account = vi.hoisted(() => ({
 vi.mock('next/navigation', async (original) => ({
   ...await original<typeof import('next/navigation')>(),
   useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+const platformAccount = vi.hoisted(() => ({
+  session: null as { context: string } | null,
+}));
+vi.mock('@/features/nuni/Session', async (original) => ({
+  ...await original<typeof import('@/features/nuni/Session')>(),
+  useOptionalNuniSession: () => platformAccount.session
+    ? { session: platformAccount.session, loading: false, pendingLogout: false, error: '' }
+    : null,
+}));
+vi.mock('./PlatformInbox', () => ({
+  PlatformInbox: ({ context, notifications, schoolHref }: { context: string; notifications: boolean; schoolHref: string }) => (
+    <>
+    <div data-testid="platform-inbox" data-context={context}>
+      {notifications ? '平台通知' : '平台訊息'}
+    </div>
+    <a href={schoolHref}>校內私訊</a>
+    </>
+  ),
 }));
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => account }));
 vi.mock('@/lib/firebase', () => ({ getAuth: () => ({ currentUser: account.user }) }));
@@ -54,6 +74,7 @@ vi.mock('@/lib/privateMessages', async (original) => {
     markConversationRead: vi.fn(),
     togglePrivateMessageReaction: vi.fn(),
     markAccountNotificationRead: vi.fn(),
+    markLoadedNotificationsRead: vi.fn(),
   };
 });
 function conversation(patch: Partial<PrivateConversation> = {}): PrivateConversation {
@@ -139,6 +160,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   account.user = { uid: 'alice' };
   account.loading = false;
+  platformAccount.session = null;
   vi.mocked(watchMessagingSession).mockImplementation((uid, receive) => {
     receive({ uid, schoolId: 'pu' });
     return vi.fn();
@@ -165,6 +187,7 @@ beforeEach(() => {
   vi.mocked(markConversationRead).mockResolvedValue();
   vi.mocked(togglePrivateMessageReaction).mockResolvedValue();
   vi.mocked(markAccountNotificationRead).mockResolvedValue();
+  vi.mocked(markLoadedNotificationsRead).mockResolvedValue();
 });
 
 it('uses the authenticated account and real directory content instead of demo role or fake recipients', async () => {
@@ -187,16 +210,93 @@ it('uses the authenticated account and real directory content instead of demo ro
 it('logged-out visitors do not subscribe to private data', async () => {
   account.user = null;
   render(<MessagesPage />);
-  await screen.findByText('登入後查看通知');
+  await screen.findByText('登入後開啟收件匣');
   expect(screen.getByRole('heading', { name: '通知' })).toBeTruthy();
   expect(watchMessagingSession).not.toHaveBeenCalled();
   expect(watchAccountNotifications).not.toHaveBeenCalled();
   expect(screen.getByRole('link', { name: '通知' }).getAttribute('aria-current')).toBe('page');
   expect(screen.getByRole('link', { name: '訊息' }).getAttribute('aria-current')).toBeNull();
-  expect(screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')).toBe(
-    '/login?reconnect=school&returnUrl=%2Fmessages',
+  expect(screen.getByRole('link', { name: '使用校內收件匣' }).getAttribute('href')).toBe(
+    '/login?reconnect=school&returnUrl=%2Fmessages%3Finbox%3Dschool',
   );
   expect(screen.queryByText(/Google 平台登入不會自動連結校內帳號/)).toBeNull();
+  expect(screen.getByRole('link', { name: '登入 nuni' })).toBeTruthy();
+});
+
+it.each([
+  ['/dms', '通知', '/messages', '平台訊息', '平台通知'],
+  ['/messages', '訊息', '/dms', '平台通知', '平台訊息'],
+] as const)('keeps the explicit platform inbox when switching from %s', async (
+  source, tab, destination, initialContent, nextContent,
+) => {
+  const originalUrl = window.location.pathname + window.location.search + window.location.hash;
+  platformAccount.session = { context: 'platform-context' };
+  window.history.replaceState(null, '', source + '?inbox=platform&campus=pu&unrelated=old');
+  try {
+    const view = render(source === '/dms' ? <DmsListPage /> : <MessagesPage />);
+    expect(screen.getByTestId('platform-inbox').textContent).toBe(initialContent);
+    const href = screen.getByRole('link', { name: tab }).getAttribute('href')!;
+    const next = new URL(href, window.location.origin);
+    expect(next.pathname).toBe(destination);
+    expect(next.searchParams.get('inbox')).toBe('platform');
+    expect(next.searchParams.get('campus')).toBe('pu');
+    expect(next.searchParams.has('unrelated')).toBe(false);
+
+    window.history.replaceState(null, '', href);
+    view.rerender(destination === '/dms' ? <DmsListPage /> : <MessagesPage />);
+    expect(screen.getByTestId('platform-inbox').textContent).toBe(nextContent);
+    expect(screen.getByTestId('platform-inbox').getAttribute('data-context')).toBe('platform-context');
+    expect(watchPrivateConversations).not.toHaveBeenCalled();
+    expect(watchAccountNotifications).not.toHaveBeenCalled();
+
+    const schoolHref = screen.getByRole('link', { name: '校內私訊' }).getAttribute('href')!;
+    expect(new URL(schoolHref, window.location.origin).searchParams.get('inbox')).toBe('school');
+    window.history.replaceState(null, '', schoolHref);
+    view.rerender(destination === '/dms' ? <DmsListPage /> : <MessagesPage />);
+    await waitFor(() => expect(screen.queryByTestId('platform-inbox')).toBeNull());
+    const otherTab = screen.getByRole('link', { name: destination === '/dms' ? '通知' : '訊息' });
+    expect(new URL(otherTab.getAttribute('href')!, window.location.origin).searchParams.get('inbox')).toBe('school');
+    await waitFor(() => expect(destination === '/dms' ? watchPrivateConversations : watchAccountNotifications).toHaveBeenCalled());
+  } finally {
+    window.history.replaceState(null, '', originalUrl);
+    platformAccount.session = null;
+  }
+});
+
+it.each([
+  ['/dms', null],
+  ['/messages', 'unread'],
+] as const)('preserves an explicit platform inbox through sign-in from %s', (path, view) => {
+  const originalUrl = window.location.pathname + window.location.search + window.location.hash;
+  const query = new URLSearchParams({ inbox: 'platform', campus: 'pu', unrelated: 'old' });
+  if (view) query.set('view', view);
+  window.history.replaceState(null, '', path + '?' + query.toString());
+  try {
+    const rendered = render(path === '/dms' ? <DmsListPage /> : <MessagesPage />);
+    const platformLogin = new URL(screen.getByRole('link', { name: '登入 nuni' }).getAttribute('href')!, window.location.origin);
+    const platformReturn = new URL(platformLogin.searchParams.get('returnUrl')!, window.location.origin);
+    expect(platformReturn.pathname).toBe(path);
+    expect(platformReturn.searchParams.get('inbox')).toBe('platform');
+    expect(platformReturn.searchParams.get('campus')).toBe('pu');
+    expect(platformReturn.searchParams.get('view')).toBe(view);
+    expect(platformReturn.searchParams.has('unrelated')).toBe(false);
+    const schoolLogin = new URL(screen.getByRole('link', { name: '使用校內收件匣' }).getAttribute('href')!, window.location.origin);
+    const schoolReturn = new URL(schoolLogin.searchParams.get('returnUrl')!, window.location.origin);
+    expect(schoolLogin.searchParams.get('reconnect')).toBe('school');
+    expect(schoolReturn.pathname).toBe(path);
+    expect(schoolReturn.searchParams.get('inbox')).toBe('school');
+    expect(schoolReturn.searchParams.get('campus')).toBe('pu');
+    expect(schoolReturn.searchParams.get('view')).toBe(view);
+    platformAccount.session = { context: 'platform-context' };
+    window.history.replaceState(null, '', platformReturn.pathname + platformReturn.search);
+    rendered.rerender(path === '/dms' ? <DmsListPage /> : <MessagesPage />);
+    expect(screen.getByTestId('platform-inbox').getAttribute('data-context')).toBe('platform-context');
+    expect(watchPrivateConversations).not.toHaveBeenCalled();
+    expect(watchAccountNotifications).not.toHaveBeenCalled();
+  } finally {
+    window.history.replaceState(null, '', originalUrl);
+    platformAccount.session = null;
+  }
 });
 
 it('keeps the current section clear and allows recovery from an empty conversation search', async () => {
@@ -453,6 +553,7 @@ it('offers a recoverable unread empty state without erasing conversations', asyn
 it('filters only the loaded thread messages and can restore them', async () => {
   render(<Chat />);
   await screen.findByText('伺服器的訊息');
+  fireEvent.click(screen.getByText('搜尋最近訊息'));
   const field = screen.getByRole('searchbox', { name: '搜尋此對話' });
   fireEvent.change(field, { target: { value: '不在對話內' } });
   expect(screen.queryByText('伺服器的訊息')).toBeNull();
@@ -490,6 +591,7 @@ it('supports Cmd+Enter to send while preserving the confirmed-send guard', async
 it('sends reactions to the real conversation with the scoped account and leaves server state authoritative', async () => {
   render(<Chat />);
   await screen.findByText('伺服器的訊息');
+  fireEvent.click(screen.getByLabelText(/訊息操作/));
   fireEvent.click(screen.getByRole('button', { name: '讚，目前 0 人回應' }));
   await waitFor(() => expect(togglePrivateMessageReaction).toHaveBeenCalledTimes(1));
   expect(togglePrivateMessageReaction).toHaveBeenCalledWith(
@@ -506,6 +608,7 @@ it('a failed reaction reports the error instead of claiming it succeeded', async
   vi.mocked(togglePrivateMessageReaction).mockRejectedValueOnce(new Error('network'));
   render(<Chat />);
   await screen.findByText('伺服器的訊息');
+  fireEvent.click(screen.getByLabelText(/訊息操作/));
   fireEvent.click(screen.getByRole('button', { name: '愛心，目前 0 人回應' }));
   await screen.findByText('無法更新表情回應，請確認網路後重試。');
   expect(vi.mocked(togglePrivateMessageReaction)).toHaveBeenCalledTimes(1);
@@ -552,6 +655,7 @@ it('copies message text only after clipboard confirmation', async () => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
   render(<Chat />);
   await screen.findByText('伺服器的訊息');
+  fireEvent.click(screen.getByLabelText(/訊息操作/));
   fireEvent.click(screen.getByRole('button', { name: '複製' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('伺服器的訊息'));
   expect(screen.getByRole('button', { name: '已複製' })).toBeTruthy();
@@ -562,6 +666,7 @@ it('does not claim a failed message copy was successful', async () => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
   render(<Chat />);
   await screen.findByText('伺服器的訊息');
+  fireEvent.click(screen.getByLabelText(/訊息操作/));
   fireEvent.click(screen.getByRole('button', { name: '複製' }));
   await screen.findByText('無法自動複製訊息，請選取文字後手動複製。');
   expect(screen.queryByRole('button', { name: '已複製' })).toBeNull();
@@ -602,13 +707,16 @@ it('resets search and copy feedback when switching conversation', async () => {
   });
   const view = render(<Chat id="previous" />);
   await screen.findByText('伺服器的訊息');
+  fireEvent.click(screen.getByLabelText(/訊息操作/));
   fireEvent.click(screen.getByRole('button', { name: '複製' }));
   await screen.findByRole('button', { name: '已複製' });
+  fireEvent.click(screen.getByText('搜尋最近訊息'));
   fireEvent.change(screen.getByRole('searchbox', { name: '搜尋此對話' }), {
     target: { value: '舊對話關鍵字' },
   });
   view.rerender(<Chat id="next" />);
   await screen.findByText('伺服器的訊息');
+  fireEvent.click(screen.getByText('搜尋最近訊息'));
   expect((screen.getByRole('searchbox', { name: '搜尋此對話' }) as HTMLInputElement).value).toBe('');
   expect(screen.queryByRole('button', { name: '已複製' })).toBeNull();
 });
@@ -635,6 +743,7 @@ it('shows source labels and limited coverage without inferring a campus', async 
   expect(screen.queryByText(/每個來源最多 50 則/)).toBeNull();
   expect(screen.getByText(/^靜宜大學/)).toBeTruthy();
   expect(screen.getByText(/^未標示校園/)).toBeTruthy();
+  expect(screen.getByText(/搜尋目前已載入的本校通知/)).toBeTruthy();
 });
 
 it('combines notification text, type and unread filters with recoverable empty results', async () => {
@@ -1113,10 +1222,10 @@ it('opens only the verified campus inbox and preserves unread intent through sch
     account.user = null;
     const page = render(<MessagesPage />);
     const login = new URL(
-      screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')!,
+      screen.getByRole('link', { name: '使用校內收件匣' }).getAttribute('href')!,
       window.location.origin,
     );
-    expect(login.searchParams.get('returnUrl')).toBe('/messages?view=unread&campus=ntu');
+    expect(login.searchParams.get('returnUrl')).toBe('/messages?view=unread&inbox=school&campus=ntu');
     account.user = { uid: 'alice' };
     page.rerender(<MessagesPage />);
     await screen.findByText('通知屬於其他學校');
@@ -1134,4 +1243,165 @@ it('opens only the verified campus inbox and preserves unread intent through sch
   } finally {
     window.history.replaceState(null, '', '/');
   }
+});
+
+it('an explicit school inbox does not fall back to a signed-in platform account or read school data before school login', () => {
+  const originalUrl = window.location.pathname + window.location.search;
+  account.user = null;
+  platformAccount.session = { context: 'platform-only' };
+  window.history.replaceState(null, '', '/dms?inbox=school&campus=pu');
+  try {
+    render(<DmsListPage />);
+    expect(screen.queryByTestId('platform-inbox')).toBeNull();
+    const link = new URL(screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')!, window.location.origin);
+    expect(link.searchParams.get('returnUrl')).toBe('/dms?inbox=school&campus=pu');
+    expect(watchMessagingSession).not.toHaveBeenCalled();
+    expect(watchPrivateConversations).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: '查看平台收件匣' }).getAttribute('href')).toBe('/dms?inbox=platform&campus=pu');
+  } finally { window.history.replaceState(null, '', originalUrl); }
+});
+
+it('opens the current campus for community, new and existing conversations without forwarding private parameters', async () => {
+  window.history.replaceState(null, '', '/dms?campus=pu&peer=secret&token=secret');
+  try {
+    render(<DmsListPage />);
+    await screen.findByText('真實目錄姓名');
+    expect(screen.getByRole('link', { name: '建立對話' }).getAttribute('href')).toBe('/dms/new?campus=pu');
+    expect(screen.getByRole('link', { name: '返回交流' }).getAttribute('href')).toBe('/community?campus=pu');
+    expect(screen.getByRole('link', { name: /真實目錄姓名/ }).getAttribute('href')).toBe(
+      '/dms/opaque_conversation_id_with_underscores?campus=pu',
+    );
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
+it('adds an editable quotation to the current draft without sending or discarding it', async () => {
+  render(<Chat />);
+  await screen.findByText('伺服器的訊息');
+  const text = screen.getByLabelText('訊息內容');
+  fireEvent.change(text, { target: { value: '先前的草稿' } });
+  fireEvent.click(screen.getByLabelText(/訊息操作/));
+  fireEvent.click(screen.getByRole('button', { name: '回覆' }));
+  expect(document.activeElement).toBe(text);
+  expect(text).toHaveProperty('value', '「伺服器的訊息」\n先前的草稿');
+  expect(sendPrivateMessage).not.toHaveBeenCalled();
+  fireEvent.change(text, { target: { value: '文'.repeat(4000) } });
+  fireEvent.click(screen.getByRole('button', { name: '回覆' }));
+  expect(text).toHaveProperty('value', '文'.repeat(4000));
+  expect(screen.getByRole('alert').textContent).toContain('4,000');
+  expect(sendPrivateMessage).not.toHaveBeenCalled();
+});
+
+it('keeps course links scoped and never makes external, injected, or recalled content actionable', async () => {
+  const rows = [
+    '/course/abc#assignment-week2',
+    'https://other.test/course/abc',
+    '/course/abc?redirect=https://other.test',
+    '/course/abc#assignment-..',
+    '/course/abc#assignment-hidden',
+  ];
+  vi.mocked(watchConversationContents).mockImplementationOnce((_session, _id, receive) => {
+    const feed = contents();
+    receive({
+      ...feed,
+      messages: rows.map((content, index) => ({
+        ...feed.messages[0], id: String(index), content, recalled: index === 4,
+      })),
+    });
+    return vi.fn();
+  });
+  window.history.replaceState(null, '', '/dms/chat?campus=pu&peer=private');
+  try {
+    render(<Chat />);
+    const link = await screen.findByRole('link', { name: '查看課程' });
+    expect(link.getAttribute('href')).toBe('/course/abc?campus=pu#assignment-week2');
+    expect(screen.queryByText(rows[4])).toBeNull();
+    expect(screen.getByText('訊息已收回')).toBeTruthy();
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
+it('groups notifications at Taipei midnight and keeps fast and detailed filters in sync', async () => {
+  const now = Date.parse('2026-12-11T16:30:00Z');
+  const mock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  try {
+    vi.mocked(watchAccountNotifications).mockImplementationOnce((_session, receive) => {
+      const data = notifications();
+      data.notifications[0].createdAt = '2026-12-11T16:01:00Z';
+      data.notifications[1].createdAt = '2026-12-11T15:59:00Z';
+      receive(data);
+      return vi.fn();
+    });
+    render(<MessagesPage />);
+    await screen.findByText('今天');
+    expect(screen.getByText('昨天')).toBeTruthy();
+    expect(screen.getByText(/00:01$/)).toBeTruthy();
+    expect(screen.getByText(/23:59$/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: '課務' }));
+    expect(screen.getByText('成績已公布')).toBeTruthy();
+    expect(screen.queryByText('請假待確認')).toBeNull();
+    expect(screen.queryByText('昨天')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: '生活' }));
+    expect(screen.queryByText('成績已公布')).toBeNull();
+    expect(screen.getByText('請假待確認')).toBeTruthy();
+    // The 課務/生活 segments stay independent of the detailed type filter.
+    expect(screen.getByRole('combobox', { name: '通知類型' })).toHaveProperty('value', 'all');
+    fireEvent.click(screen.getByRole('tab', { name: '全部' }));
+    expect(screen.getByText('今天')).toBeTruthy();
+    expect(screen.getByText('昨天')).toBeTruthy();
+  } finally {
+    mock.mockRestore();
+  }
+});
+
+it('only confirms marking a notification as read after the matching feed updates', async () => {
+  render(<MessagesPage />);
+  await screen.findByText('成績已公布');
+  const publish = vi.mocked(watchAccountNotifications).mock.lastCall![1];
+  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: '標記已讀' })[0]); });
+  expect(screen.queryByText('通知已標為已讀')).toBeNull();
+  const updated = notifications();
+  updated.notifications[0].read = true;
+  act(() => publish(updated));
+  expect(screen.getByText('通知已標為已讀')).toBeTruthy();
+});
+
+it('keeps loaded notifications during history loading and clears old results when the account changes', async () => {
+  const expand = vi.fn();
+  vi.mocked(watchAccountNotifications).mockImplementationOnce((_session, receive) => {
+    receive({ ...notifications(), loadEarlier: expand });
+    return () => {};
+  });
+  const page = render(<MessagesPage />);
+  await screen.findByText('成績已公布');
+  const publish = vi.mocked(watchAccountNotifications).mock.lastCall![1];
+  fireEvent.click(screen.getByRole('button', { name: '載入更早通知' }));
+  expect(expand).toHaveBeenCalledTimes(1);
+  act(() => publish({ ...notifications(), loadingEarlier: true }));
+  expect(screen.getByText('正在載入更早通知…')).toBeTruthy();
+  expect(screen.getByText('成績已公布')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '載入更早通知' })).toBeNull();
+  account.user = null;
+  page.rerender(<MessagesPage />);
+  act(() => publish(notifications()));
+  expect(screen.queryByText('成績已公布')).toBeNull();
+});
+
+it('retries only the original loaded unread set without marking a newer arrival or hiding partial success', async () => {
+  vi.mocked(markLoadedNotificationsRead).mockRejectedValueOnce(new Error('unavailable'));
+  render(<MessagesPage />);
+  await screen.findByText('成績已公布');
+  const publish = vi.mocked(watchAccountNotifications).mock.lastCall![1];
+  fireEvent.click(screen.getByRole('button', { name: '將已載入的通知全部標為已讀' }));
+  await screen.findByText('全部已讀同步失敗，請確認連線後重試。');
+  const next = notifications();
+  next.notifications[0].read = true;
+  next.notifications.push({ ...next.notifications[1], id: 'new', title: '新通知' });
+  act(() => publish(next));
+  fireEvent.click(screen.getByRole('button', { name: '重試全部已讀' }));
+  await screen.findByText('已同步這次選取的 1 則通知。');
+  expect(vi.mocked(markLoadedNotificationsRead).mock.lastCall![1].map((row) => row.id)).toEqual(['n-2']);
+  expect(screen.getByText('新通知')).toBeTruthy();
 });

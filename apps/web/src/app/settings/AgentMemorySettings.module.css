@@ -27,3 +27,12 @@
 .notice { display: grid; gap: 9px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; line-height: 1.65; overflow-wrap: anywhere; }
 .editor { display: grid; gap: 12px; }
 .section > summary:focus-visible, .linkButton:focus-visible, .toggle:focus-visible, .field input:focus-visible, .field textarea:focus-visible, .field select:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 3px; }
+
+.section:target {
+  scroll-margin-block-start: 150px;
+}
+
+.section:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}

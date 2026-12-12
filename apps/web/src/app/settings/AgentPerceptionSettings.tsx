@@ -11,6 +11,7 @@ import {
 } from '@campus/shared/src/agentReminders';
 import { describeAgentWatch } from '@campus/shared/src/agentWatch';
 import { useOptionalAgentPerception } from '@/components/agentPerception/AgentPerceptionContext';
+import { useSettingsAnchor } from './useSettingsAnchor';
 import styles from './AgentPerceptionSettings.module.css';
 
 const LEAD_MINUTES = [5, 10, 15, 20, 30, 45, 60];
@@ -26,6 +27,9 @@ export function AgentPerceptionSettings() {
   const perception = useOptionalAgentPerception();
   const [confirmErase, setConfirmErase] = useState(false);
   const [notice, setNotice] = useState('');
+  const available = !!perception?.ready && !!perception.state;
+  const panelAnchor = useSettingsAnchor<HTMLElement>('agent-perception-settings', available);
+  const memoryAnchor = useSettingsAnchor<HTMLDetailsElement>('agent-perception-memory', available);
   if (!perception?.ready || !perception.state) return null;
   const { state, now } = perception;
   const settings = state.settings;
@@ -58,7 +62,7 @@ export function AgentPerceptionSettings() {
   );
 
   return (
-    <section className={styles.panel} aria-labelledby="agent-perception-settings-title">
+    <section id="agent-perception-settings" ref={panelAnchor} tabIndex={-1} className={styles.panel} aria-labelledby="agent-perception-settings-title">
       <div className={styles.heading}>
         <h3 id="agent-perception-settings-title">這台裝置上的持續留意</h3>
         <span className={styles.status}>{off ? '已關閉' : `正在留意 ${perception.coverage.filter((line) => line.status === 'ready' || line.status === 'partial').length} 種資料`}</span>
@@ -217,7 +221,7 @@ export function AgentPerceptionSettings() {
           )}
         </div>
       </details>
-      <details className={styles.section}>
+      <details id="agent-perception-memory" ref={memoryAnchor} tabIndex={-1} className={styles.section}>
         <summary>
           記得的事
           <span>{state.memories.length} 件</span>

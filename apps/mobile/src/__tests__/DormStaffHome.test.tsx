@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 const mockCall = jest.fn();
 let mockUid = 'staff';
 let mockSchoolId = 'pu';
@@ -96,35 +96,17 @@ test.each(['account', 'school'])(
   },
 );
 
-test('一般帳號可看到工作台說明並前往宿舍頁', async () => {
-  mockUid = 'student';
-  mockCall.mockResolvedValue({ data: { enabled: true, repairs: false, packages: false } });
-  const onOpen = jest.fn();
-  const view = render(<DormStaffHome fallback={(children) => <>{children}</>} onOpen={onOpen} />);
-  expect(await view.findByText('沒有此棟工作權限')).toBeTruthy();
-  expect(view.queryByText(/此頁供宿舍輔導員使用/)).toBeNull();
-  fireEvent.press(view.getByText('宿舍服務'));
-  expect(onOpen).toHaveBeenCalledWith('Dormitory');
+test.each(['unassigned', 'denied'])('ordinary staff home keeps its own tasks when dorm duty is %s', async (result) => {
+  if (result === 'denied') mockCall.mockRejectedValueOnce(Object.assign(new Error('Permission denied'), {
+    code: 'functions/permission-denied',
+  }));
+  else mockCall.mockResolvedValueOnce({ data: { enabled: true, repairs: false, packages: false } });
+  const view = render(home());
+  await act(async () => {});
+  expect(mockCall).toHaveBeenCalledTimes(1);
+  expectOriginalEntries(view);
+  expect(view.queryByText(/沒有輔導員工作台|只開放給校方指派/)).toBeNull();
   expect(view.queryByText('實際宿舍工作台')).toBeNull();
-});
-
-test('a refused capability check explains the missing counselor access instead of silently hiding the tool', async () => {
-  mockCall.mockRejectedValueOnce(
-    Object.assign(new Error('User is not an active member of this school'), { code: 'functions/permission-denied' }),
-  );
-  const onOpen = jest.fn();
-  const view = render(<DormStaffHome fallback={(children) => <>{children}</>} onOpen={onOpen} />);
-  expect(await view.findByText('沒有此棟工作權限')).toBeTruthy();
-  expect(view.getByText('此帳號尚未取得此棟宿舍輔導員授權。')).toBeTruthy();
-  expect(view.queryByText(/輔導員工作台只開放給校方指派的宿舍工作人員/)).toBeNull();
-  expect(view.queryByText('無法讀取宿舍紀錄')).toBeNull();
-  fireEvent.press(view.getByText('宿舍服務'));
-  expect(onOpen).toHaveBeenCalledWith('Dormitory');
-  // 校方調整指派後可直接重新確認。
-  mockCall.mockResolvedValueOnce({ data: { enabled: true, repairs: true } });
-  fireEvent.press(view.getByText('重新確認權限'));
-  expect(await view.findByText('實際宿舍工作台')).toBeTruthy();
-  expect(mockCall).toHaveBeenCalledTimes(2);
 });
 
 test('a network failure is reported as temporary with a retry, not as missing access', async () => {

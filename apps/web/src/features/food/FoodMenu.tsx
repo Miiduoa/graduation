@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import type { FoodClient } from './FoodWorkspace';
 import { FoodQuickAdd } from './FoodQuickAdd';
+import { FoodPickupSchedule } from './FoodPickupSchedule';
 import {
   FoodMutationStatus,
   foodKey,
@@ -29,7 +30,6 @@ import {
 } from './foodState';
 import styles from './Food.module.css';
 
-const taipeiInput = (time: number) => new Date(time + 8 * 3600_000).toISOString().slice(0, 16);
 type CartLine = { quantity: number; options: string[]; note: string };
 type Cart = Record<string, CartLine>;
 const emptyLine: CartLine = { quantity: 0, options: [], note: '' };
@@ -62,6 +62,7 @@ export function FoodMenu({
   client,
   cache,
   accountId,
+  schoolId,
   tenantId,
   locationId,
   initialItems = [],
@@ -71,6 +72,7 @@ export function FoodMenu({
   client: FoodClient;
   cache: FoodDraftCache;
   accountId: string;
+  schoolId: string;
   tenantId: string;
   locationId: string;
   initialItems?: { menuItemId: string; quantity: number; selectedOptionIds: string[] }[];
@@ -80,18 +82,20 @@ export function FoodMenu({
   const scope = `food:cart:${tenantId}:${locationId}`;
   const [cart, setCart] = useFoodDraft<Cart>(cache, scope, () =>
     Object.fromEntries(
-      initialItems.map((line) => [line.menuItemId, { quantity: line.quantity, options: line.selectedOptionIds, note: '' }]),
+      initialItems.map((line) => [
+        line.menuItemId,
+        { quantity: line.quantity, options: line.selectedOptionIds, note: '' },
+      ]),
     ),
   );
-  const [pickup, setPickup] = useFoodDraft(cache, `${scope}:time`, () =>
-    taipeiInput(Date.now() + 30 * 60_000),
-  );
+  const [pickup, setPickup] = useFoodDraft(cache, `${scope}:time`, '');
   const [quote, setQuote] = useFoodDraft<NuniFoodQuoteProjection | null>(
     cache,
     `${scope}:quote`,
     null,
   );
   const [confirmed, setConfirmed] = useState(false);
+  const [pickupScheduleOpen, setPickupScheduleOpen] = useState(false);
   const now = useFoodClock();
   const [validation, setValidation] = useState('');
   const sectionPrefix = useId();
@@ -152,6 +156,14 @@ export function FoodMenu({
   function update(id: string, next: Partial<CartLine>) {
     if (locked) return;
     setCart((value) => ({ ...value, [id]: { ...(value[id] ?? emptyLine), ...next } }));
+    setQuote(null);
+    setConfirmed(false);
+    setValidation('');
+  }
+
+  function updatePickup(value: string) {
+    if (locked) return;
+    setPickup(value);
     setQuote(null);
     setConfirmed(false);
     setValidation('');
@@ -240,6 +252,12 @@ export function FoodMenu({
     });
   }
 
+  if (pickupScheduleOpen) return (
+    <FoodPickupSchedule key={JSON.stringify([accountId, schoolId])}
+      accountId={accountId} schoolId={schoolId} pickup={pickup} now={now}
+      disabled={locked || !acceptingOrders} initiallyExpanded onBack={onBack}
+      onSelect={value => { if (!locked) { updatePickup(value); setPickupScheduleOpen(false); } }} />
+  );
   return (
     <section className={styles.stack} aria-label="點餐菜單">
       <div className={styles.menuHeader}>
@@ -556,12 +574,10 @@ export function FoodMenu({
               type="datetime-local"
               value={pickup}
               disabled={locked}
-              onChange={(event) => {
-                setPickup(event.target.value);
-                setQuote(null);
-                setConfirmed(false);
-              }}
+              onChange={(event) => updatePickup(event.target.value)}
             />
+            <Button type="button" disabled={locked || !acceptingOrders}
+              onClick={() => setPickupScheduleOpen(true)}>依課表找取餐時間</Button>
             <Button
               variant="primary"
               fullWidth

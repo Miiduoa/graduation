@@ -1,5 +1,6 @@
 import React from 'react';
 import { Text } from 'react-native';
+import Constants from 'expo-constants';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import LearnAiFirstScreen, { LearnLoadingScreen } from '../screens/LearnAiFirstScreen';
 import { loadStudentHome } from '../data/studentHome';
@@ -16,6 +17,7 @@ jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('../data/studentHome', () => ({ loadStudentHome: jest.fn() }));
 jest.mock('../services/tronClassDataEnabled', () => ({ isTronClassDataFetchEnabled: jest.fn() }));
 jest.mock('../components/LearnWeekSchedule', () => ({ LearnWeekSchedule: () => null }));
+jest.mock('../components/StudyTimetable', () => ({ StudyTimetable: () => null }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigation,
   useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
@@ -90,19 +92,46 @@ test('a course card opens the course with one status pill and no count caption',
   expect(view.queryByText('課程成績')).toBeNull();
 });
 
-test('offers the Providence course directory only when enabled', async () => {
+test('offers the Providence coursework destination only when enabled', async () => {
+  mockAuth.profile.schoolId = 'pu';
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   const view = render(<LearnAiFirstScreen initialSegment="courses" />);
   await view.findByText('資料結構');
-  expect(view.queryByText('靜宜玩課雲課程')).toBeNull();
-  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  expect(view.queryByText(/^靜宜玩課雲課程/)).toBeNull();
+  // Only the student-workspace scope opens the coursework destination.
+  jest.mocked(isTronClassDataFetchEnabled).mockImplementation(scope => scope === 'student-workspace');
   view.rerender(<LearnAiFirstScreen initialSegment="courses" />);
-  fireEvent.press(view.getByText('靜宜玩課雲課程'));
+  expect(view.queryByText('本校教學平台')).toBeNull();
+  fireEvent.press(view.getByText(/^靜宜玩課雲課程/));
   expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
     initial: false,
     screen: 'TronClassWorkspace',
     params: undefined,
   });
+});
+
+test('release coursework remains reachable when the legacy LMS client is disabled', async () => {
+  const originalExtra = Constants.expoConfig?.extra;
+  Object.assign(Constants.expoConfig!, { extra: { ...originalExtra,
+    tronClassDataEnabled: false, tronClassWorkspaceEnabled: true } });
+  const actual = jest.requireActual<typeof import('../services/tronClassDataEnabled')>('../services/tronClassDataEnabled');
+  actual.setTronClassWorkspaceServerEnabled(true);
+  jest.mocked(isTronClassDataFetchEnabled).mockImplementation(actual.isTronClassDataFetchEnabled);
+  mockAuth.profile.schoolId = 'pu';
+  try {
+    const view = render(<LearnAiFirstScreen initialSegment="courses" />);
+    await view.findByText('資料結構');
+    fireEvent.press(view.getByText(/^靜宜玩課雲課程/));
+    expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
+      initial: false, screen: 'TronClassWorkspace', params: undefined,
+    });
+    expect(jest.mocked(isTronClassDataFetchEnabled).mock.calls.every(([scope]) => scope === 'student-workspace')).toBe(true);
+    expect(actual.isTronClassDataFetchEnabled()).toBe(false);
+  } finally {
+    Object.assign(Constants.expoConfig!, { extra: originalExtra });
+    actual.setTronClassWorkspaceServerEnabled(null);
+    jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
+  }
 });
 
 test('filters real tasks by course and search term without changing the course membership list', async () => {
@@ -128,6 +157,11 @@ test('filters real tasks by course and search term without changing the course m
   expect(view.queryByRole('button', { name: '只看：資料庫' })).toBeNull();
   const selected = view.getByRole('button', { name: '依課程篩選：資料結構' });
   expect(selected.props.accessibilityState).toMatchObject({ selected: true, expanded: false });
+  fireEvent.press(view.getByRole('button', { name: '專注計時' }));
+  expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
+    initial: false, screen: 'PomodoroSession',
+    params: { owner: 'student-a', schoolId: 'school-a', courseName: '資料結構' },
+  });
 
   fireEvent.press(selected);
   fireEvent.press(view.getByRole('button', { name: '所有課程' }));

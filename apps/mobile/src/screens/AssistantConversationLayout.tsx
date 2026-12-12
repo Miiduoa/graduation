@@ -60,7 +60,7 @@ export function AssistantConversationLayout({
   chatScroll,
   onChatScrollPosition,
   tools,
-  toolsLabel = '助理工具',
+  toolsLabel = '工作工具',
   composer,
   showBack,
   toolsEntry = 'title',
@@ -129,7 +129,7 @@ export function AssistantConversationLayout({
               onChatScrollPosition(distance <= 96, { offsetY: contentOffset.y });
             }}
             style={{ flex: 1 }}
-            contentContainerStyle={{ paddingTop: 8, paddingBottom: 24, gap: 4 }}
+            contentContainerStyle={{ paddingTop: 8, paddingBottom: 24, gap: 8 }}
           >
             <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
               <PageTitle

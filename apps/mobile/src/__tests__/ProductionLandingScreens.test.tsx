@@ -21,6 +21,12 @@ import type { BusRoute, CourseSpace, InboxTask } from '../data/types';
 
 let mockBottomPadding = 32;
 const mockNavigation = { goBack: jest.fn(), navigate: jest.fn() };
+const mockRootNested = jest.fn((..._args: unknown[]) => true);
+const mockRootNested2 = jest.fn((..._args: unknown[]) => true);
+jest.mock('../app/rootNavigation', () => ({
+  rootNavigateNested: (...args: unknown[]) => mockRootNested(...args),
+  rootNavigateNested2: (...args: unknown[]) => mockRootNested2(...args),
+}));
 let mockRoute = {
   params: { routeId: 'route-1', vehicleId: 'unverified-vehicle', alightStopId: 'stop-2' },
 };
@@ -44,7 +50,7 @@ let mockUnifiedPlatform: { session: { platformAccountId: string; context: string
 jest.mock('../state/nuniSession', () => ({ useNuniSession: () => mockUnifiedPlatform }));
 jest.mock('../hooks/usePermissions', () => ({ usePermissions: () => ({ isStudent: true }) }));
 jest.mock('../data/studentHome', () => ({ loadStudentHome: jest.fn() }));
-jest.mock('../components/LearningNextClassCard', () => ({ LearningNextClassCard: () => null }));
+jest.mock('../components/StudyTimetable', () => ({ StudyTimetable: () => null }));
 jest.mock('../data/firebaseSource', () => ({ firebaseSource: { listBusRoutes: jest.fn() } }));
 jest.mock('../firebase', () => ({ isFirebaseMockMode: jest.fn(() => false) }));
 jest.mock('../utils/safeNavigate', () => ({ safeNavigate: jest.fn() }));

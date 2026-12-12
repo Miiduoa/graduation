@@ -685,7 +685,7 @@ it('opens on one server-backed work table without counts or responsibility essay
   expect(screen.getByRole('heading', { level: 1, name: '平台管理' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '管理範圍與權責' })).toBeNull();
   await screen.findByText('待審學校');
-  const cases = within(screen.getByRole('table', { name: '需要處理的案件' }));
+  const cases = within(screen.getByRole('table', { name: '需要處理' }));
   expect(cases.getByText('待審學校')).toBeTruthy();
   expect(screen.queryByLabelText(/件待處理/)).toBeNull();
   expect(screen.queryByRole('link', { name: '課程系統管理' })).toBeNull();
@@ -710,10 +710,42 @@ it('does not turn failed overview reads into zero pending tasks and retries safe
       return ok({ interest: [], applications: [], catalog: [], honesty: '本次載入' });
     return ok({ schools: [tenant] });
   });
-  fireEvent.click(screen.getByRole('button', { name: '重新讀取需要處理的案件' }));
-  fireEvent.click(screen.getByRole('button', { name: '再試一次' }));
+  // One refresh rereads every overview source, including the school list.
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取需要處理' }));
   await screen.findByText('目前沒有需要處理的案件');
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('opens a school receipt from the completed queue and restores that queue after returning', async () => {
+  const approved = {
+    ...tenant,
+    applicationId: 'application-done',
+    createdAt: '2026-11-01T00:00:00Z',
+    decidedAt: '2026-11-05T00:00:00Z',
+  };
+  fetcher.mockImplementation(async (url: string) => {
+    if (url.endsWith('/schools')) return ok({ schools: [approved] });
+    if (url.includes('/reports?')) return ok({ items: [] });
+    if (url.includes('/school-applications?') || url.endsWith('affiliation-applications'))
+      return ok({ applications: [] });
+    if (url.endsWith('/merchants'))
+      return ok({ interest: [], applications: [], catalog: [], honesty: '本次載入' });
+    return standard(url);
+  });
+  const view = render(<AdminWorkspace />);
+  fireEvent.click(await screen.findByRole('button', { name: '已完成' }));
+  expect(window.location.hash).toBe('#overview?queue=completed');
+  fireEvent.click(await screen.findByRole('button', { name: '查看學校審核結果：第一學校' }));
+  expect(window.location.hash).toBe('#school-review/result%3Aapplication-done');
+  await screen.findByRole('article', { name: '第一學校的審核結果' });
+  view.unmount();
+  render(<AdminWorkspace />);
+  await screen.findByRole('article', { name: '第一學校的審核結果' });
+  expect(screen.queryByRole('button', { name: '核准並建立學校' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '返回已完成的審核' }));
+  expect(window.location.hash).toBe('#overview?queue=completed');
+  await screen.findByRole('button', { name: '查看學校審核結果：第一學校' });
+  expect(posts()).toHaveLength(0);
 });
 
 it('restores the section and selected school from the URL hash after remount', async () => {
@@ -975,7 +1007,9 @@ it('holds a school role for someone who has not signed in only when the service 
   expect(posts()).toHaveLength(0);
   expect(screen.queryByRole('button', { name: '保留身分，等對方登入' })).toBeNull();
 
-  await act(async () => { roster.resolve(undefined); });
+  await act(async () => {
+    roster.resolve(undefined);
+  });
   await waitFor(() => expect(account).toHaveProperty('disabled', false));
   fireEvent.change(account, {
     target: { value: 'dean@school.example' },
@@ -1607,4 +1641,17 @@ it('keeps unsaved school changes when leaving for audit search is cancelled', as
   expect(new URLSearchParams(window.location.hash.split('?')[1]).get('tenantId')).toBe(
     tenant.tenantId,
   );
+});
+
+it('focuses the review queue and opens the requested management section from the overview', async () => {
+  render(<AdminWorkspace />);
+  fireEvent.click(screen.getByRole('button', { name: '查看審核佇列' }));
+  expect(document.activeElement).toBe(screen.getByRole('region', { name: '審核佇列' }));
+  fireEvent.click(
+    within(screen.getByRole('navigation', { name: '營運管理' })).getByRole('button', {
+      name: '店家管理',
+    }),
+  );
+  expect(window.location.hash).toBe('#merchant-directory');
+  expect(await screen.findByRole('heading', { name: '店家目錄', level: 1 })).toBeTruthy();
 });

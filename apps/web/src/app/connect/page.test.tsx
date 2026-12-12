@@ -31,7 +31,7 @@ vi.mock('@/lib/useBrowsingSchoolPageContext', () => ({
   useBrowsingSchoolPageContext: () => ({ schoolId: 'nthu', ready: state.ready }),
 }));
 vi.mock('@/features/connect/ConnectFeed', () => ({
-  ConnectFeed: (props: { mode: string; schoolId: string }) => {
+  ConnectFeed: (props: { mode: string; schoolId: string; uid: string }) => {
     state.feed(props);
     return <p>feed:{props.mode}</p>;
   },
@@ -111,4 +111,23 @@ it('尚未選擇學校時顯示公開入口、登入後開啟訊息與選擇學�
   expect(screen.getByRole('link', { name: '選擇學校' })).toBeTruthy();
   expect(screen.getByText('選擇學校清單')).toBeTruthy();
   expect(screen.queryByRole('link', { name: '發表' })).toBeNull();
+});
+
+it('發表與訊息不轉送網址上的 token／returnUrl，切換使用者時重新讀取動態', () => {
+  state.auth.user = { uid: 'first' };
+  state.query = 'token=hidden&returnUrl=/admin';
+  const page = render(<ConnectPage />);
+  for (const label of ['發表', '訊息']) {
+    const url = new URL(screen.getByRole('link', { name: label }).getAttribute('href')!, 'https://x');
+    expect(url.searchParams.has('token')).toBe(false);
+    expect(url.searchParams.has('returnUrl')).toBe(false);
+  }
+  expect(state.feed).toHaveBeenLastCalledWith(expect.objectContaining({ uid: 'first' }));
+  state.auth.user = { uid: 'next' };
+  page.rerender(<ConnectPage />);
+  expect(state.feed).toHaveBeenLastCalledWith(expect.objectContaining({ uid: 'next' }));
+  state.feed.mockReset();
+  state.auth.loading = true;
+  page.rerender(<ConnectPage />);
+  expect(state.feed).not.toHaveBeenCalled();
 });

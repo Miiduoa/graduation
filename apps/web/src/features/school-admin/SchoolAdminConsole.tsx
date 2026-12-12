@@ -13,12 +13,17 @@ import { SegmentedTabs, tabId, tabPanelId } from '@/components/ui/SegmentedTabs'
 import { StatusView } from '@/components/ui/StatusView';
 import { SummaryList, type SummaryItem } from '@/components/ui/Summary';
 import {
-  AdminSchoolPeople,
+  SchoolPeopleEditor,
   SCHOOL_ADMIN_PATH,
   type SchoolPeopleTransport,
 } from '@/features/admin/AdminSchoolPeople';
-import type { SchoolInvitesDoor } from '@/features/admin/AdminSchoolInvites';
-import { adminError } from '@/features/admin/api';
+import {
+  inviteRoleLabels,
+  useSchoolInvites,
+  type SchoolInvitesDoor,
+} from '@/features/admin/AdminSchoolInvites';
+import { adminError, schoolModuleIds, schoolModuleLabels } from '@/features/admin/api';
+import { DeskTime } from '@/features/admin/ManagementDesk';
 import { useNuniSession } from '@/features/nuni/Session';
 import {
   Workbench,
@@ -37,8 +42,9 @@ import {
   schoolAdminRequest,
   type SchoolAdminWorkspace,
 } from './api';
-import { SchoolAdminSettings } from './SchoolAdminSettings';
-import { SchoolAdminStores } from './SchoolAdminStores';
+import { SchoolAdminSettings, useSchoolSettings } from './SchoolAdminSettings';
+import { SchoolAdminStores, useSchoolStores } from './SchoolAdminStores';
+import desk from '@/features/admin/ManagementDesk.module.css';
 
 /** Pages of the school workbench (Figma D08 / D13 / D14 / D15 and 設定). */
 export type SchoolAdminPage = 'home' | 'members' | 'review' | 'records' | 'settings';
@@ -154,6 +160,7 @@ function Console({
       controller.signal,
     )
       .then((result) => {
+        if (!live) return;
         if (result.status === 401) {
           window.location.replace(signInHref);
           return;
@@ -184,7 +191,10 @@ function Console({
               ),
             ),
           });
-        settle({ status: 'ready', workspace: parseSchoolAdminWorkspace(result.body) });
+        const workspace = parseSchoolAdminWorkspace(result.body);
+        if (tenantId && workspace.school.tenantId !== tenantId)
+          throw new NuniError(502, 'INVALID_RESPONSE');
+        settle({ status: 'ready', workspace });
       })
       .catch((failure) => settle({ status: 'error', message: adminError(failure) }));
     return () => {
@@ -228,7 +238,10 @@ function Console({
     [school, context, signInHref],
   );
   const canHoldRoles =
-    shown.status === 'ready' && shown.workspace.capabilities.includes('school-invites');
+    shown.status === 'ready' &&
+    school?.role === 'school_admin' &&
+    school.tenantId !== 'campus-demo' &&
+    shown.workspace.capabilities.includes('school-invites');
   const invitesTenant = canHoldRoles && school ? school.tenantId : null;
   const invitesDoor = useMemo<SchoolInvitesDoor | undefined>(
     () =>
@@ -285,15 +298,82 @@ function Console({
       </section>
     );
 
-  const { workspace } = shown;
+  return (
+    <SchoolWorkbench
+      key={shown.workspace.school.tenantId}
+      page={page}
+      context={context}
+      workspace={shown.workspace}
+      transport={transport}
+      invitesDoor={invitesDoor}
+      loading={current.status === 'loading'}
+      reload={reload}
+      unsaved={unsaved}
+      setTenantId={setTenantId}
+      setPeopleDirty={setPeopleDirty}
+      setSettingsDirty={setSettingsDirty}
+    />
+  );
+}
+
+type SchoolWork = {
+  title: string;
+  detail: string;
+  deadline?: string;
+  state: string;
+  href: string;
+};
+
+/**
+ * One school's workbench. Mounted per school so every read, draft and saved
+ * answer below belongs to the school on screen.
+ */
+function SchoolWorkbench({
+  page,
+  context,
+  workspace,
+  transport,
+  invitesDoor,
+  loading,
+  reload,
+  unsaved,
+  setTenantId,
+  setPeopleDirty,
+  setSettingsDirty,
+}: {
+  page: SchoolAdminPage;
+  context: string;
+  workspace: SchoolAdminWorkspace;
+  transport: SchoolPeopleTransport | null;
+  invitesDoor?: SchoolInvitesDoor;
+  loading: boolean;
+  reload: () => void;
+  unsaved: boolean;
+  setTenantId: (tenantId: string) => void;
+  setPeopleDirty: (dirty: boolean) => void;
+  setSettingsDirty: (dirty: boolean) => void;
+}) {
+  const { tenantId } = workspace.school;
   const isAdmin = workspace.school.role === 'school_admin';
   const canEditSchool = isAdmin && workspace.capabilities.includes('school-detail');
   const canManageStores = isAdmin && workspace.capabilities.includes('school-merchants');
+  const people = isAdmin ? workspace.people : null;
+  // Only the pages that show a source read it.
+  const showsPeople = page === 'home' || page === 'members';
+  const showsSettings = page === 'home' || page === 'settings';
+  const invites = useSchoolInvites(
+    people && showsPeople ? invitesDoor : undefined,
+    tenantId,
+    context,
+    !!people && showsPeople,
+  );
+  const settings = useSchoolSettings(tenantId, context, canEditSchool && showsSettings);
+  const stores = useSchoolStores(tenantId, context, canManageStores && showsSettings);
+  const [expanded, setExpanded] = useState(false);
+
   // Keep the chosen school when moving between pages of the workbench.
   const suffix =
-    workspace.schools.length > 1
-      ? `?tenantId=${encodeURIComponent(workspace.school.tenantId)}`
-      : '';
+    workspace.schools.length > 1 ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
   const href = (target: SchoolAdminPage) => `${PAGE_PATH[target]}${suffix}`;
   const nav: WorkbenchNavItem[] = [
     { key: 'home', label: '校方工作台', icon: 'home', href: href('home') },
@@ -313,7 +393,7 @@ function Console({
         <div className={styles.filterRow}>
           <Select
             label="切換學校"
-            value={workspace.school.tenantId}
+            value={tenantId}
             onChange={(event) => {
               if (unsaved && !window.confirm('目前有尚未送出的內容。確定要切換學校並捨棄嗎？'))
                 return;
@@ -335,6 +415,8 @@ function Console({
   );
 
   const lifecycle = workspace.people?.tenantState;
+  // Only what the server has confirmed: drafts and unreadable settings never show as on/off.
+  const confirmedModules = canEditSchool && !settings.error ? settings.value?.modules : undefined;
   const serviceRows: SummaryItem[] = [
     ...(lifecycle
       ? [
@@ -346,14 +428,82 @@ function Console({
           },
         ]
       : []),
-    ...(isAdmin
-      ? [
-          { label: '學校資料與服務', value: canEditSchool ? '已啟用' : '未開通' },
-          { label: '校內店家', value: canManageStores ? '已啟用' : '未開通' },
-          { label: '成員邀請', value: canHoldRoles ? '已啟用' : '未開通' },
-        ]
+    ...(confirmedModules
+      ? schoolModuleIds.map((id) => ({
+          label: schoolModuleLabels[id],
+          value: confirmedModules[id] ? '已啟用' : '未啟用',
+        }))
       : []),
   ];
+  const servicesCard = (withLink: boolean) =>
+    serviceRows.length > 0 || (canEditSchool && settings.loading) ? (
+      <WorkbenchCard labelledBy="school-admin-services">
+        <SectionHeading id="school-admin-services" title="服務狀態" />
+        <SummaryList items={serviceRows} />
+        {canEditSchool && settings.loading && <p role="status">正在讀取服務設定…</p>}
+        {withLink && isAdmin && (
+          <Link
+            className={buttonClassName({
+              variant: 'secondary',
+              size: 'action',
+              fullWidth: true,
+            })}
+            href={href('settings')}
+          >
+            查看學校設定
+          </Link>
+        )}
+      </WorkbenchCard>
+    ) : null;
+
+  // Work waiting on this school's administrator, nearest deadline first.
+  const work: SchoolWork[] = [];
+  if (people) {
+    if (!people.hasRoleAdmin)
+      work.push({
+        title: '指定管理員',
+        detail: people.displayName,
+        state: '待指派',
+        href: `${href('members')}#school-people`,
+      });
+    if (invites.readError)
+      work.push({
+        title: '保留身分',
+        detail: '名單讀取失敗',
+        state: '待重試',
+        href: `${href('members')}#school-people`,
+      });
+    if (canEditSchool && settings.error)
+      work.push({
+        title: '學校設定',
+        detail: '資料讀取失敗',
+        state: '待重試',
+        href: `${href('settings')}#school-settings`,
+      });
+    if (canManageStores && stores.resource.error)
+      work.push({
+        title: '店家管理',
+        detail: '清單讀取失敗',
+        state: '待重試',
+        href: `${href('settings')}#school-stores`,
+      });
+    if (!invites.loading && !invites.readError)
+      for (const invite of [...invites.invites].sort(
+        (a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt),
+      ))
+        work.push({
+          title: inviteRoleLabels[invite.role],
+          detail: invite.email,
+          deadline: invite.expiresAt,
+          state: '待登入',
+          href: `${href('members')}#school-invite-${invite.inviteId}`,
+        });
+  }
+  const workLoading =
+    !!people &&
+    (invites.loading ||
+      (canEditSchool && settings.loading) ||
+      (canManageStores && stores.resource.loading));
 
   const notEnabled = (title: string) => (
     <WorkbenchCard>
@@ -387,36 +537,71 @@ function Console({
         />
         <WorkbenchColumns
           main={
-            <WorkbenchCard labelledBy="school-admin-queue">
+            <section
+              id="school-work"
+              tabIndex={-1}
+              className={workbenchStyles.card}
+              aria-labelledby="school-admin-queue"
+            >
               <SectionHeading id="school-admin-queue" title="待處理工作" />
-              <StatusView
-                kind="unavailable"
-                size="compact"
-                headingLevel={3}
-                title="校方審核工作尚未開通"
-              />
-            </WorkbenchCard>
+              {workLoading ? (
+                <StatusView kind="loading" size="compact" title="正在讀取待辦…" />
+              ) : work.length === 0 ? (
+                <StatusView
+                  kind="unavailable"
+                  size="compact"
+                  headingLevel={3}
+                  title="校方審核工作尚未開通"
+                />
+              ) : (
+                <>
+                  <table
+                    id="school-work-list"
+                    className={desk.table}
+                    aria-labelledby="school-admin-queue"
+                  >
+                    <thead>
+                      <tr>
+                        <th scope="col">工作</th>
+                        <th scope="col">對象</th>
+                        <th scope="col">期限</th>
+                        <th scope="col">狀態</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(expanded ? work : work.slice(0, 4)).map((item) => (
+                        <tr key={item.href + item.state}>
+                          <th scope="row">
+                            <Link href={item.href} aria-label={`${item.title}：${item.detail}`}>
+                              {item.title}
+                            </Link>
+                          </th>
+                          <td>{item.detail}</td>
+                          <td>{item.deadline ? <DeskTime value={item.deadline} /> : '—'}</td>
+                          <td>
+                            <span className={desk.warning}>{item.state}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {work.length > 4 && (
+                    <Button
+                      variant="ghost"
+                      aria-controls="school-work-list"
+                      aria-expanded={expanded}
+                      onClick={() => setExpanded(!expanded)}
+                    >
+                      {expanded ? '收合工作' : `查看全部工作（${work.length}）`}
+                    </Button>
+                  )}
+                </>
+              )}
+            </section>
           }
           side={
             <>
-              {serviceRows.length > 0 && (
-                <WorkbenchCard labelledBy="school-admin-services">
-                  <SectionHeading id="school-admin-services" title="服務狀態" />
-                  <SummaryList items={serviceRows} />
-                  {isAdmin && (
-                    <Link
-                      className={buttonClassName({
-                        variant: 'secondary',
-                        size: 'action',
-                        fullWidth: true,
-                      })}
-                      href={href('settings')}
-                    >
-                      查看學校設定
-                    </Link>
-                  )}
-                </WorkbenchCard>
-              )}
+              {servicesCard(true)}
               <WorkbenchCard labelledBy="school-admin-manage">
                 <SectionHeading id="school-admin-manage" title="校務管理" />
                 <EntryGroup label="校務管理">
@@ -455,20 +640,23 @@ function Console({
     content = (
       <>
         <PageTitle title={PAGE_TITLE.members} />
-        {isAdmin && workspace.people && transport ? (
+        {people && transport ? (
           <WorkbenchColumns
             main={
-              <section className={styles.panel} aria-label="校方人員管理">
-                <AdminSchoolPeople
-                  key={workspace.school.tenantId}
+              <section
+                id="school-people"
+                tabIndex={-1}
+                className={styles.panel}
+                aria-label="校方人員管理"
+              >
+                <SchoolPeopleEditor
                   transport={transport}
-                  invitesDoor={invitesDoor}
-                  context={context}
-                  tenantId={workspace.school.tenantId}
+                  invites={invites}
+                  tenantId={tenantId}
                   schoolName={workspace.school.schoolName}
                   people={{
-                    value: workspace.people,
-                    loading: current.status === 'loading',
+                    value: people,
+                    loading,
                     reload,
                   }}
                   canEdit
@@ -519,22 +707,6 @@ function Console({
     content = (
       <>
         <PageTitle title={PAGE_TITLE.settings} />
-        {canEditSchool && (
-          <SchoolAdminSettings
-            key={`settings:${workspace.school.tenantId}`}
-            tenantId={workspace.school.tenantId}
-            context={context}
-            onSaved={reload}
-            onDraftChange={setSettingsDirty}
-          />
-        )}
-        {canManageStores && (
-          <SchoolAdminStores
-            key={`stores:${workspace.school.tenantId}`}
-            tenantId={workspace.school.tenantId}
-            context={context}
-          />
-        )}
         {!isAdmin ? (
           <WorkbenchCard>
             <StatusView
@@ -548,8 +720,26 @@ function Console({
               action={{ label: '返回工作台', href: href('home') }}
             />
           </WorkbenchCard>
+        ) : !canEditSchool && !canManageStores ? (
+          notEnabled('學校設定尚未開通')
         ) : (
-          !canEditSchool && !canManageStores && notEnabled('學校設定尚未開通')
+          <WorkbenchColumns
+            main={
+              <>
+                {canEditSchool && (
+                  <SchoolAdminSettings
+                    tenantId={tenantId}
+                    context={context}
+                    resource={settings}
+                    onSaved={reload}
+                    onDraftChange={setSettingsDirty}
+                  />
+                )}
+                {canManageStores && <SchoolAdminStores stores={stores} />}
+              </>
+            }
+            side={servicesCard(false)}
+          />
         )}
       </>
     );

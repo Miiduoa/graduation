@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Switch, Text, TextInput, View } from 'react-native';
+import { AppState, Text, TextInput, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { AGENT_AWARENESS_SOURCES, parseAgentAwarenessPreferences, type AgentAwarenessCommand,
   type AgentAwarenessPreferences, type AgentAwarenessSnapshot, type AgentMemory, type AgentMemoryKind } from '@campus/shared/src/agentAwareness';
@@ -9,6 +9,10 @@ import { useOptionalNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
 import { AICard, AIButton, aiTokens } from '../ui/aiFirst';
 import { createNativeAgentAwarenessClient, nativeAgentAwarenessError, type NativeAgentAwarenessClient } from '../services/agentAwareness';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { AssistantChoice, AssistantSettingsCard, AssistantToggleField, useAssistantSettingsStyles } from './AssistantSettingsForm';
+
+type AgentAwarenessSection = 'all' | 'awareness' | 'memory';
 
 function mergeEdits(before: AgentAwarenessPreferences, draft: AgentAwarenessPreferences, remote: AgentAwarenessPreferences) {
   const result: AgentAwarenessPreferences = { ...remote, sources: { ...remote.sources }, quietHours: { ...remote.quietHours } };
@@ -22,14 +26,18 @@ function mergeEdits(before: AgentAwarenessPreferences, draft: AgentAwarenessPref
 }
 
 /** Platform-only settings. School-account notification preferences remain in their existing screen. */
-export function AgentAwarenessSettings() {
+export function AgentAwarenessSettings({ initiallyOpen = false, section = 'all' }: {
+  initiallyOpen?: boolean;
+  section?: AgentAwarenessSection;
+} = {}) {
+  useThemeVersion();
   const platform = useOptionalNuniSession();
   const { school, selection, selectionReady } = useSchool();
   const schoolId = selectionReady === false ? '' : selection ? selection.schoolId ?? '' : school.id;
   const session = platform?.loading || platform?.pendingLogout || platform?.error ? null : platform?.session;
   const accountId = session?.platformAccountId, context = session?.context;
   const bffRequest = platform?.bffRequest;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const key = JSON.stringify([session?.platformAccountId, session?.context, schoolId]);
   const identity = useRef({ key });
   if (identity.current.key !== key) identity.current = { key };
@@ -41,14 +49,19 @@ export function AgentAwarenessSettings() {
       !latest.current?.error && !!latest.current?.isSessionCurrent(accountId, context),
   }) : null, [scope, accountId, context, schoolId, bffRequest]);
   return <View style={{ gap: 12 }}>
-    <AIButton label={open ? '收合持續留意與記憶' : '持續留意與跨裝置記憶'} variant="ghost" onPress={() => setOpen(value => !value)} />
-    {open ? client ? <AgentAwarenessEditor key={key} client={client} /> : <AICard title="登入與校園">
+    {!initiallyOpen ? <AIButton label={open ? '收合持續留意與記憶' : '持續留意與跨裝置記憶'} variant="ghost" onPress={() => setOpen(value => !value)} /> : null}
+    {open ? client ? <AgentAwarenessEditor key={key} client={client} section={section} /> : <AICard title="登入與校園">
       <Text style={{ color: aiTokens.muted }}>請先登入 nuni 平台帳號並選擇校園，再查看助理記憶與提醒設定。</Text>
     </AICard> : null}
   </View>;
 }
 
-export function AgentAwarenessEditor({ client }: { client: NativeAgentAwarenessClient }) {
+export function AgentAwarenessEditor({ client, section = 'all' }: {
+  client: NativeAgentAwarenessClient;
+  section?: AgentAwarenessSection;
+}) {
+  useThemeVersion();
+  const s = useAssistantSettingsStyles();
   const [snapshot, setSnapshot] = useState<AgentAwarenessSnapshot | null>(null);
   const [draft, setDraft] = useState<AgentAwarenessPreferences | null>(null);
   const [busy, setBusy] = useState(false);
@@ -104,7 +117,7 @@ export function AgentAwarenessEditor({ client }: { client: NativeAgentAwarenessC
       const next = await client.mutate(previous, command, controller.signal);
       if (!mounted.current || controller.signal.aborted) return false;
       accept(next, command.type !== 'preferences.update');
-      setMessage('已保存到帳號，其他裝置重新讀取後即可同步。');
+      setMessage('已儲存。');
       setConfirmDelete(null);
       return true;
     } catch (failure) {
@@ -122,7 +135,7 @@ export function AgentAwarenessEditor({ client }: { client: NativeAgentAwarenessC
   const savePreferences = () => {
     if (!draft) return;
     try { void save({ type: 'preferences.update', preferences: parseAgentAwarenessPreferences(draft) }); }
-    catch { setError('請填寫完整的 24 小時制免打擾時間；開始與結束不能相同。'); }
+    catch { setError('請核對時區與完整的 24 小時制免打擾時間；開始與結束不能相同。'); }
   };
   const resetMemory = () => { setEditing(null); setKind('note'); setMemoryText(''); pendingMemoryId.current = null; };
   const saveMemory = async () => {
@@ -131,76 +144,101 @@ export function AgentAwarenessEditor({ client }: { client: NativeAgentAwarenessC
     if (await save({ type: 'memory.upsert', memory: { id: editing?.id ?? pendingMemoryId.current,
       kind, text: memoryText.trim(), expiresAt: editing?.expiresAt ?? null } })) resetMemory();
   };
-  const inputStyle = { color: aiTokens.text, borderColor: aiTokens.border, borderWidth: 1, borderRadius: 10, padding: 10 };
-  const toggle = (label: string, value: boolean, onChange: (next: boolean) => void) => <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 }}>
-    <Text style={{ color: aiTokens.text, flex: 1 }}>{label}</Text>
-    <Switch accessibilityLabel={label} value={value} disabled={busy} onValueChange={onChange} />
-  </View>;
+  const inputStyle = s.input;
   const dirty = !!draft && !!snapshot && JSON.stringify(draft) !== JSON.stringify(snapshot.preferences);
-  return <View style={{ gap: 12 }}>
-    <AICard title="持續留意與記憶">
-      <View style={{ gap: 10 }}>
-        <Text style={{ color: aiTokens.muted }}>同一個 nuni 帳號與校園共用這些設定、記憶與觀察紀錄。</Text>
-        <AIButton label={busy ? '正在處理…' : '重新讀取助理資料'} variant="ghost" disabled={busy} onPress={() => void load()} />
-        {error ? <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>{error}</Text> : null}
-        {message ? <Text style={{ color: aiTokens.ai }}>{message}</Text> : null}
-        {!snapshot && !busy ? <Text style={{ color: aiTokens.muted }}>取得伺服器資料後才能修改設定。</Text> : null}
-      </View>
-    </AICard>
+  const status = <>
+    {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
+    {message ? <Text accessibilityLiveRegion="polite" style={s.success}>{message}</Text> : null}
+    {busy ? <Text accessibilityLiveRegion="polite" style={s.status}>正在處理…</Text> : null}
+  </>;
+  return <View>
+    {!snapshot ? <AssistantSettingsCard title={section === 'memory' ? '記憶' : '持續留意'}>
+      {status}
+      <AIButton label={busy ? '正在讀取…' : '重新讀取助理資料'} variant="ghost" disabled={busy} onPress={() => void load()} />
+    </AssistantSettingsCard> : null}
     {snapshot && draft ? <>
-      <AICard title="來源與提醒時機">
-        <View style={{ gap: 8 }}>
-          {toggle('開啟持續留意', draft.enabled, value => change({ ...draft, enabled: value }))}
-          {AGENT_AWARENESS_SOURCES.map(source => <View key={source}>
-            {toggle(`留意${AGENT_AWARENESS_SOURCE_LABELS[source]}`, draft.sources[source], value => change({ ...draft, sources: { ...draft.sources, [source]: value } }))}
-            <Text style={{ color: aiTokens.muted, fontSize: 12 }}>{(() => {
-              const observed = snapshot.sources.find(item => item.source === source)!;
-              const status = agentSourceFreshness(observed, clock);
-              return status === 'current' ? (observed.coverage === 'partial' ? '只讀到部分來源資料' : '已取得目前有效的來源紀錄')
-                : status === 'not_connected' ? '尚未連線' : status === 'disabled' ? '已暫停此來源'
-                  : status === 'stale' ? '資料較舊，等待重新核對' : '暫時讀不到來源';
-            })()}</Text>
-          </View>)}
-          <Text style={{ color: aiTokens.text }}>提醒頻率</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {section !== 'memory' ? <>
+        <AssistantSettingsCard title="來源">
+          <AssistantToggleField label="持續留意" accessibilityLabel="開啟持續留意" value={draft.enabled} disabled={busy}
+            onChange={value => change({ ...draft, enabled: value })} />
+          {AGENT_AWARENESS_SOURCES.map(source => {
+            const observed = snapshot.sources.find(item => item.source === source);
+            const freshness = observed ? agentSourceFreshness(observed, clock) : 'not_connected';
+            const sourceState = freshness === 'current' ? (observed?.coverage === 'partial' ? '部分資料尚待更新' : null)
+              : freshness === 'not_connected' ? '尚未連線' : freshness === 'disabled' ? null
+                : freshness === 'stale' ? '資料較舊，等待重新核對' : '暫時讀不到來源';
+            return <View key={source} style={s.field}>
+              <AssistantToggleField label={AGENT_AWARENESS_SOURCE_LABELS[source]}
+                accessibilityLabel={`留意${AGENT_AWARENESS_SOURCE_LABELS[source]}`}
+                accessibilityHint={sourceState ?? undefined}
+                value={draft.sources[source]} disabled={busy}
+                onChange={value => change({ ...draft, sources: { ...draft.sources, [source]: value } })} />
+              {sourceState ? <Text style={s.status}>{sourceState}</Text> : null}
+            </View>;
+          })}
+        </AssistantSettingsCard>
+        <AssistantSettingsCard title="提醒安排">
+          <Text style={s.label}>提醒頻率</Text>
+          <View style={s.actions} accessibilityRole="radiogroup" accessibilityLabel="提醒頻率">
             {([['immediate', '核對後提醒'], ['hourly', '每小時整理'], ['daily', '每天早上整理']] as const).map(([value, label]) =>
-              <AIButton key={value} label={label} variant={draft.frequency === value ? 'primary' : 'ghost'} disabled={busy}
+              <AssistantChoice key={value} label={label} selected={draft.frequency === value} disabled={busy}
                 onPress={() => change({ ...draft, frequency: value })} />)}
           </View>
-          {toggle('啟用助理免打擾', draft.quietHours.enabled, value => change({ ...draft, quietHours: { ...draft.quietHours, enabled: value } }))}
-          <Text style={{ color: aiTokens.muted }}>時區：{draft.quietHours.timeZone}。每日整理以當地 08:00 為準，仍尊重免打擾與通知管道設定。</Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
+          <AssistantToggleField label="啟用免打擾" accessibilityLabel="啟用助理免打擾" value={draft.quietHours.enabled} disabled={busy}
+            onChange={value => change({ ...draft, quietHours: { ...draft.quietHours, enabled: value } })} />
+          <View style={s.field}>
+            <Text style={s.label}>免打擾開始</Text>
             <TextInput accessibilityLabel="助理免打擾開始" value={draft.quietHours.start} editable={!busy} maxLength={5}
-              placeholder="22:00" style={[inputStyle, { flex: 1 }]} onChangeText={start => change({ ...draft, quietHours: { ...draft.quietHours, start } })} />
-            <TextInput accessibilityLabel="助理免打擾結束" value={draft.quietHours.end} editable={!busy} maxLength={5}
-              placeholder="08:00" style={[inputStyle, { flex: 1 }]} onChangeText={end => change({ ...draft, quietHours: { ...draft.quietHours, end } })} />
+              placeholder="22:00" placeholderTextColor={aiTokens.muted} keyboardType="numbers-and-punctuation" style={inputStyle}
+              onChangeText={start => change({ ...draft, quietHours: { ...draft.quietHours, start } })} />
           </View>
-          {dirty ? <Text style={{ color: aiTokens.muted }}>有尚未儲存的提醒設定。</Text> : null}
-          <AIButton label="儲存助理設定" disabled={busy || !dirty} onPress={savePreferences} />
-        </View>
-      </AICard>
-      <AICard title="最新近況"><Text style={{ color: aiTokens.text, lineHeight: 23 }}>{formatAgentAwarenessBriefing(snapshot, clock)}</Text></AICard>
-      <AICard title="你明確保存的記憶">
+          <View style={s.field}>
+            <Text style={s.label}>免打擾結束</Text>
+            <TextInput accessibilityLabel="助理免打擾結束" value={draft.quietHours.end} editable={!busy} maxLength={5}
+              placeholder="08:00" placeholderTextColor={aiTokens.muted} keyboardType="numbers-and-punctuation" style={inputStyle}
+              onChangeText={end => change({ ...draft, quietHours: { ...draft.quietHours, end } })} />
+          </View>
+          <View style={s.field}>
+            <Text style={s.label}>時區</Text>
+            <TextInput accessibilityLabel="助理提醒時區" value={draft.quietHours.timeZone} editable={!busy} maxLength={100}
+              autoCapitalize="none" autoCorrect={false} placeholder="Asia/Taipei" placeholderTextColor={aiTokens.muted} style={inputStyle}
+              onChangeText={timeZone => change({ ...draft, quietHours: { ...draft.quietHours, timeZone } })} />
+          </View>
+          {dirty ? <Text accessibilityLiveRegion="polite" style={s.status}>尚未儲存</Text> : null}
+          {status}
+          <AIButton label={busy ? '處理中…' : '儲存助理設定'} disabled={busy || !dirty} onPress={savePreferences} />
+        </AssistantSettingsCard>
+        <AssistantSettingsCard title="資料近況">
+          <Text style={{ color: aiTokens.text, fontSize: 16, lineHeight: 26 }}>{formatAgentAwarenessBriefing(snapshot, clock)}</Text>
+          <AIButton label="重新讀取助理資料" variant="ghost" disabled={busy} onPress={() => void load()} />
+        </AssistantSettingsCard>
+      </> : null}
+      {section !== 'awareness' ? (
+      <AssistantSettingsCard title="記憶">
+        {section === 'memory' ? status : null}
         <View style={{ gap: 10 }}>
-          <Text style={{ color: aiTokens.muted }}>只保存你指定的偏好、目標或筆記。來源內容不會自動變成你的記憶。</Text>
           {snapshot.memories.length ? snapshot.memories.map(memory => <View key={memory.id} style={{ gap: 6 }}>
             <Text style={{ color: aiTokens.text }}>{({ preference: '偏好', goal: '目標', note: '筆記' })[memory.kind]}：{memory.text}</Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <AIButton label="編輯" variant="ghost" disabled={busy} onPress={() => { setEditing(memory); setKind(memory.kind); setMemoryText(memory.text); }} />
               <AIButton label="刪除" variant="ghost" disabled={busy} onPress={() => setConfirmDelete(memory.id)} />
             </View>
-            {confirmDelete === memory.id ? <AIButton label="確認刪除這筆記憶" disabled={busy} onPress={() => void save({ type: 'memory.delete', id: memory.id })} /> : null}
+            {confirmDelete === memory.id ? <View style={s.actions}>
+              <AIButton label="確認刪除這筆記憶" disabled={busy} onPress={() => void save({ type: 'memory.delete', id: memory.id })} />
+              <AIButton label="保留這筆記憶" variant="ghost" disabled={busy} onPress={() => setConfirmDelete(null)} />
+            </View> : null}
           </View>) : <Text style={{ color: aiTokens.muted }}>尚未保存記憶。</Text>}
           <Text style={{ color: aiTokens.text }}>{editing ? '修改這筆記憶' : '新增記憶'}</Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={s.actions} accessibilityRole="radiogroup" accessibilityLabel="記憶類型">
             {([['preference', '偏好'], ['goal', '目標'], ['note', '筆記']] as const).map(([value, label]) =>
-              <AIButton key={value} label={label} variant={kind === value ? 'primary' : 'ghost'} disabled={busy} onPress={() => setKind(value)} />)}
+              <AssistantChoice key={value} label={label} selected={kind === value} disabled={busy} onPress={() => setKind(value)} />)}
           </View>
           <TextInput accessibilityLabel="助理記憶內容" multiline value={memoryText} editable={!busy} maxLength={2000}
             placeholder="例如：準備報告時預留一天檢查引用來源" placeholderTextColor={aiTokens.muted}
             style={[inputStyle, { minHeight: 90 }]} onChangeText={setMemoryText} />
           <AIButton label={editing ? '儲存這筆記憶' : '新增這筆記憶'} disabled={busy || !memoryText.trim()} onPress={() => void saveMemory()} />
           {editing ? <AIButton label="取消編輯" variant="ghost" disabled={busy} onPress={resetMemory} /> : null}
+          {section === 'memory' ? <AIButton label="重新讀取助理資料" variant="ghost" disabled={busy} onPress={() => void load()} /> : null}
           {snapshot.memories.length ? <AIButton label="清除全部記憶" variant="ghost" disabled={busy} onPress={() => setConfirmDelete('all')} /> : null}
           {confirmDelete === 'all' ? <View style={{ gap: 8 }}>
             <Text style={{ color: aiTokens.muted }}>將刪除這個帳號在目前校園的全部記憶。</Text>
@@ -208,7 +246,8 @@ export function AgentAwarenessEditor({ client }: { client: NativeAgentAwarenessC
             <AIButton label="保留記憶" variant="ghost" disabled={busy} onPress={() => setConfirmDelete(null)} />
           </View> : null}
         </View>
-      </AICard>
+      </AssistantSettingsCard>
+      ) : null}
     </> : null}
   </View>;
 }

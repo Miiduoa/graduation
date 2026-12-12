@@ -1,17 +1,8 @@
 import React from 'react';
 import { Text } from 'react-native';
-import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
-import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { AppTopBar, useAppStackChrome } from '../components/AppTopBar';
-
-jest.mock('@react-navigation/native', () => jest.requireActual('@react-navigation/native'));
-
-let mockUnread = 0;
-jest.mock('../state/notifications', () => ({
-  useOptionalNotifications: () => ({ unreadCount: mockUnread }),
-}));
+import { fireEvent, render, within } from '@testing-library/react-native';
+import { AppTopBar } from '../components/AppTopBar';
+import { NuniShell } from '../components/NuniShell';
 
 jest.mock('@expo/vector-icons', () => {
   const mockReact = require('react');
@@ -20,10 +11,6 @@ jest.mock('@expo/vector-icons', () => {
     Ionicons: ({ name }: { name: string }) =>
       mockReact.createElement(MockText, { testID: `icon-${name}` }, name),
   };
-});
-
-afterEach(() => {
-  mockUnread = 0;
 });
 
 describe('AppTopBar (Figma Phone chrome)', () => {
@@ -38,7 +25,7 @@ describe('AppTopBar (Figma Phone chrome)', () => {
 
     fireEvent.press(view.getByRole('button', { name: '問 nuni' }));
     expect(onAsk).toHaveBeenCalledTimes(1);
-    fireEvent.press(view.getByRole('button', { name: '通知' }));
+    fireEvent.press(view.getByRole('button', { name: '開啟通知' }));
     expect(onNotifications).toHaveBeenCalledTimes(1);
   });
 
@@ -53,7 +40,7 @@ describe('AppTopBar (Figma Phone chrome)', () => {
   test('without onAsk there is no 問 nuni pill (the assistant screen itself, sign-in)', () => {
     const view = render(<AppTopBar leading="back" onBack={jest.fn()} onNotifications={jest.fn()} />);
     expect(view.queryByRole('button', { name: '問 nuni' })).toBeNull();
-    expect(view.getByRole('button', { name: '通知' })).toBeTruthy();
+    expect(view.getByRole('button', { name: '開啟通知' })).toBeTruthy();
   });
 
   test('the bell names unread notifications and caps the badge at 99+', () => {
@@ -71,97 +58,33 @@ describe('AppTopBar (Figma Phone chrome)', () => {
   });
 });
 
-/* ── Wired into the school stacks ─────────────────────────────── */
-
-const Tabs = createBottomTabNavigator<Record<string, undefined>, undefined>();
-
-function Screen({ route }: { route: { name: string } }) {
-  return <Text>{`screen:${route.name}`}</Text>;
-}
-
-function makeStack(
-  initialRouteName: string,
-  screens: Array<{ name: string; headerShown?: boolean; title?: string }>,
-) {
-  const Stack = createNativeStackNavigator<Record<string, undefined>, undefined>();
-  return function ChromeStack() {
-    const chrome = useAppStackChrome();
-    return (
-      <Stack.Navigator
-        id={undefined}
-        initialRouteName={initialRouteName}
-        screenOptions={chrome.screenOptions}
-        screenLayout={chrome.screenLayout}
-      >
-        {screens.map((screen) => (
-          <Stack.Screen
-            key={screen.name}
-            name={screen.name}
-            component={Screen}
-            options={{ headerShown: screen.headerShown ?? false, title: screen.title }}
-          />
-        ))}
-      </Stack.Navigator>
-    );
-  };
-}
-
-const TodayStack = makeStack('TodayHome', [
-  { name: 'TodayHome' },
-  { name: '公告總覽', headerShown: true, title: '公告' },
-]);
-const MessagesStack = makeStack('Inbox', [{ name: 'Inbox' }, { name: 'Notifications' }]);
-const AssistantStack = makeStack('AIChat', [{ name: 'AIChat' }]);
-
-function mountApp() {
-  const navigation = createNavigationContainerRef<Record<string, undefined>>();
-  const view = render(
-    <NavigationContainer ref={navigation}>
-      <Tabs.Navigator id={undefined} backBehavior="history" screenOptions={{ headerShown: false }}>
-        <Tabs.Screen name="Today" component={TodayStack} />
-        <Tabs.Screen name="訊息" component={MessagesStack} />
-        <Tabs.Screen name="助理" component={AssistantStack} />
-      </Tabs.Navigator>
-    </NavigationContainer>,
+test('school navigation uses a single top bar for notifications and assistant return', () => {
+  const onAsk = jest.fn();
+  const onNotifications = jest.fn();
+  const shell = (asking: boolean) => (
+    <NuniShell {...{ asking, onAsk, onNotifications }} unreadCount={3}>
+      <Text>課務</Text>
+    </NuniShell>
   );
-  return { view, navigation };
-}
-
-test('tab roots show the wordmark; 問 nuni opens the assistant, which has back and no pill', async () => {
-  const { view, navigation } = mountApp();
-  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('TodayHome'));
-  expect(view.getByTestId('top-bar-wordmark')).toBeTruthy();
-  expect(view.queryByRole('button', { name: '返回' })).toBeNull();
-
-  fireEvent.press(view.getByRole('button', { name: '問 nuni' }));
-  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('AIChat'));
+  const view = render(shell(false));
+  expect(view.getAllByTestId('app-top-bar')).toHaveLength(1);
+  fireEvent.press(view.getByTestId('nuni-ask'));
+  expect(onAsk).toHaveBeenCalledTimes(1);
+  view.rerender(shell(true));
   expect(view.queryByRole('button', { name: '問 nuni' })).toBeNull();
-  expect(view.getByRole('button', { name: '通知' })).toBeTruthy();
-
-  fireEvent.press(view.getByRole('button', { name: '返回' }));
-  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('TodayHome'));
-});
-
-test('the bell opens notifications in 交流 when the current stack has none', async () => {
-  mockUnread = 3;
-  const { view, navigation } = mountApp();
-  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('TodayHome'));
+  fireEvent.press(view.getByRole('button', { name: '關閉問 nuni' }));
+  expect(onAsk).toHaveBeenCalledTimes(2);
   fireEvent.press(view.getByRole('button', { name: '通知，3 則未讀' }));
-  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Notifications'));
-  const root = navigation.getRootState();
-  expect(root.routes[root.index].name).toBe('訊息');
-  // Notifications was pushed over the 交流 home, so back returns to Inbox.
-  fireEvent.press(view.getByRole('button', { name: '返回' }));
-  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Inbox'));
+  expect(onNotifications).toHaveBeenCalledTimes(1);
+  expect(view.getByText('課務')).toBeTruthy();
 });
 
-test('a pushed screen with a native title gets back, the top bar and its page title', async () => {
-  const { view, navigation } = mountApp();
-  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('TodayHome'));
-  act(() => navigation.navigate('Today', { screen: '公告總覽' } as never));
-  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('公告總覽'));
-  expect(view.getByRole('header', { name: '公告' })).toBeTruthy();
-  expect(view.getByRole('button', { name: '問 nuni' })).toBeTruthy();
-  fireEvent.press(view.getByRole('button', { name: '返回' }));
-  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('TodayHome'));
+test('a guest never sees a school unread count after switching sessions', () => {
+  const view = render(
+    <NuniShell guest asking={false} onAsk={jest.fn()} onNotifications={jest.fn()} unreadCount={3}>
+      <Text>今天</Text>
+    </NuniShell>,
+  );
+  expect(view.getByTestId('public-nuni-notifications')).toHaveAccessibleName('開啟通知');
+  expect(view.queryByTestId('top-bar-unread', { includeHiddenElements: true })).toBeNull();
 });

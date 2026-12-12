@@ -1,0 +1,2329 @@
+{
+  "sourceHead": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+  "sourceTree": "087c5bc38f5cc5164060554063ac2af3b9a24a5f",
+  "buildId": "8JFms8qVNLZI0ujxsULd4",
+  "reportSha256": "412ffd7a8227ef929d83fd4fa2cb3aba9447d6f620288af8fbb0b6e7eab7c129",
+  "captureCount": 122,
+  "captures": [
+    {
+      "path": "1440-light-guest.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-guest.png",
+      "bytes": 65923,
+      "sha256": "4eb5d9717ec5096598ebd360433752300e2d5ff7dd0c8a7ac34da935a4b387b4",
+      "imageWidth": 1440,
+      "imageHeight": 1000,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-guest",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-connect-form.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-connect-form.png",
+      "bytes": 78317,
+      "sha256": "f9f4f6b12a58246aa9a1010e6fe7ed8a22980f59b3326722dba7b311d52352d1",
+      "imageWidth": 1440,
+      "imageHeight": 1000,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-connect-form",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-connect-workspace.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-connect-workspace.png",
+      "bytes": 106141,
+      "sha256": "ff8fe67f8c5362912ead3142140c1907dc85bbe5b44ff6d29f77188a5d994ea2",
+      "imageWidth": 1440,
+      "imageHeight": 1259,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-connect-workspace",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-connect-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-connect-course.png",
+      "bytes": 126129,
+      "sha256": "e920e9ce6239de87b4a588ef4538783e6d5e04495e9f3f4b52f285478a384662",
+      "imageWidth": 1440,
+      "imageHeight": 1342,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-connect-course",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-connect-materials.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-connect-materials.png",
+      "bytes": 123090,
+      "sha256": "abf1f5b07fb820387e2be7f9ac16f806d39932cb32dd06bf21b8645156da7083",
+      "imageWidth": 1440,
+      "imageHeight": 1356,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-connect-materials",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-connect-editing.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-connect-editing.png",
+      "bytes": 175389,
+      "sha256": "80df518afb7508f26be8032bf27edbdfccf75535e3e31e6d842ce385eb602273",
+      "imageWidth": 1440,
+      "imageHeight": 1999,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-connect-editing",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-connect-preview.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-connect-preview.png",
+      "bytes": 161371,
+      "sha256": "8564c60a29b0c4e4a411244c0ef699f692eaa3cb91f8e18b429c43c7b379fdf8",
+      "imageWidth": 1440,
+      "imageHeight": 1662,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-connect-preview",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-blocked-workspace.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-blocked-workspace.png",
+      "bytes": 100533,
+      "sha256": "c9bd75e65db3afbe2192edd9505dba1ca7fdd682921293cfb0315f8cb0decc55",
+      "imageWidth": 1440,
+      "imageHeight": 1259,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-blocked-workspace",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-blocked-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-blocked-course.png",
+      "bytes": 126129,
+      "sha256": "e920e9ce6239de87b4a588ef4538783e6d5e04495e9f3f4b52f285478a384662",
+      "imageWidth": 1440,
+      "imageHeight": 1342,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-blocked-course",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-blocked-materials.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-blocked-materials.png",
+      "bytes": 123090,
+      "sha256": "abf1f5b07fb820387e2be7f9ac16f806d39932cb32dd06bf21b8645156da7083",
+      "imageWidth": 1440,
+      "imageHeight": 1356,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-blocked-materials",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-blocked-editing.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-blocked-editing.png",
+      "bytes": 175389,
+      "sha256": "80df518afb7508f26be8032bf27edbdfccf75535e3e31e6d842ce385eb602273",
+      "imageWidth": 1440,
+      "imageHeight": 1999,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-blocked-editing",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-blocked-preview.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-blocked-preview.png",
+      "bytes": 161371,
+      "sha256": "8564c60a29b0c4e4a411244c0ef699f692eaa3cb91f8e18b429c43c7b379fdf8",
+      "imageWidth": 1440,
+      "imageHeight": 1662,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-blocked-preview",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-blocked-school-homework-return.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-blocked-school-homework-return.png",
+      "bytes": 181398,
+      "sha256": "264cc6371f70a705676bb177e995e0b222b28305a72486cf54880f416bf5771d",
+      "imageWidth": 1440,
+      "imageHeight": 2010,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-blocked-school-homework-return",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-flow-workspace.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-flow-workspace.png",
+      "bytes": 100533,
+      "sha256": "c9bd75e65db3afbe2192edd9505dba1ca7fdd682921293cfb0315f8cb0decc55",
+      "imageWidth": 1440,
+      "imageHeight": 1259,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-flow-workspace",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-flow-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-flow-course.png",
+      "bytes": 126129,
+      "sha256": "e920e9ce6239de87b4a588ef4538783e6d5e04495e9f3f4b52f285478a384662",
+      "imageWidth": 1440,
+      "imageHeight": 1342,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-flow-course",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-flow-materials.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-flow-materials.png",
+      "bytes": 123090,
+      "sha256": "abf1f5b07fb820387e2be7f9ac16f806d39932cb32dd06bf21b8645156da7083",
+      "imageWidth": 1440,
+      "imageHeight": 1356,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-flow-materials",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-flow-editing.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-flow-editing.png",
+      "bytes": 161741,
+      "sha256": "aac1be1cdd9dea0fa2eb9378d2c7b80123808df6a32c14ab6a0e17f713b04af0",
+      "imageWidth": 1440,
+      "imageHeight": 1931,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-flow-editing",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-flow-preview.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-flow-preview.png",
+      "bytes": 156619,
+      "sha256": "e37ad5f59e8c4a0bb6ced4b4e407f5aa6e224bf4051dd2e7844382b93b7d5fad",
+      "imageWidth": 1440,
+      "imageHeight": 1622,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-flow-preview",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-flow-unknown.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-flow-unknown.png",
+      "bytes": 131401,
+      "sha256": "224a3130f0d403f68fa8ffe050a7a7045b6e0d1dbda49b9aa2da0efb4232ad35",
+      "imageWidth": 1440,
+      "imageHeight": 1366,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-flow-unknown",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-flow-confirmed.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-flow-confirmed.png",
+      "bytes": 120358,
+      "sha256": "0bb62c176dbd65aaafa16ea357e84d803a5f44e20253d7ff8edc05a804933e84",
+      "imageWidth": 1440,
+      "imageHeight": 1356,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-flow-confirmed",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-guest.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-guest.png",
+      "bytes": 66919,
+      "sha256": "31a90ad39a3b2f57ab9f70682f063249623a8cbcfc6ae1496518726326e61207",
+      "imageWidth": 1440,
+      "imageHeight": 1000,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-guest",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-connect-form.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-connect-form.png",
+      "bytes": 79724,
+      "sha256": "e3abcf516cbd280b7a5c9589a4a2f558810f970959c8bdd23ee2ce5d91e9d5be",
+      "imageWidth": 1440,
+      "imageHeight": 1000,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-connect-form",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-connect-workspace.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-connect-workspace.png",
+      "bytes": 107199,
+      "sha256": "8628b05225abdc8824176cc389a7ce5b14d3c562f5aa0b4a9b848dc48b99fe37",
+      "imageWidth": 1440,
+      "imageHeight": 1259,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-connect-workspace",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-connect-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-connect-course.png",
+      "bytes": 128438,
+      "sha256": "dd2c7fd56edf285d7af9496b416de0883074422bc01576acc0e859c3dd30d28c",
+      "imageWidth": 1440,
+      "imageHeight": 1342,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-connect-course",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-connect-materials.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-connect-materials.png",
+      "bytes": 125071,
+      "sha256": "753f23bd2ad5a0de3df0e8c54e6c441ee018d011d3bd0519b9c17f00d6872423",
+      "imageWidth": 1440,
+      "imageHeight": 1356,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-connect-materials",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-connect-editing.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-connect-editing.png",
+      "bytes": 177988,
+      "sha256": "467b5572812d3cbeafa88ee20bff9ffdf74aa8334d246e5dd9f168b66bb3f56b",
+      "imageWidth": 1440,
+      "imageHeight": 1999,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-connect-editing",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-connect-preview.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-connect-preview.png",
+      "bytes": 163856,
+      "sha256": "7ee0fdf6f1dec5cb25b4fb1bc4334020de8bd1e84c069c2000dc7712d52ea88c",
+      "imageWidth": 1440,
+      "imageHeight": 1662,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-connect-preview",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-blocked-workspace.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-blocked-workspace.png",
+      "bytes": 101882,
+      "sha256": "5f9c183be29af170fb6b39464ceca8454c33e8e51f0b97f20cbfa8ff06d7d8d9",
+      "imageWidth": 1440,
+      "imageHeight": 1259,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-blocked-workspace",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-blocked-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-blocked-course.png",
+      "bytes": 128438,
+      "sha256": "dd2c7fd56edf285d7af9496b416de0883074422bc01576acc0e859c3dd30d28c",
+      "imageWidth": 1440,
+      "imageHeight": 1342,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-blocked-course",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-blocked-materials.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-blocked-materials.png",
+      "bytes": 125071,
+      "sha256": "753f23bd2ad5a0de3df0e8c54e6c441ee018d011d3bd0519b9c17f00d6872423",
+      "imageWidth": 1440,
+      "imageHeight": 1356,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-blocked-materials",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-blocked-editing.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-blocked-editing.png",
+      "bytes": 177988,
+      "sha256": "467b5572812d3cbeafa88ee20bff9ffdf74aa8334d246e5dd9f168b66bb3f56b",
+      "imageWidth": 1440,
+      "imageHeight": 1999,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-blocked-editing",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-blocked-preview.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-blocked-preview.png",
+      "bytes": 163856,
+      "sha256": "7ee0fdf6f1dec5cb25b4fb1bc4334020de8bd1e84c069c2000dc7712d52ea88c",
+      "imageWidth": 1440,
+      "imageHeight": 1662,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-blocked-preview",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-blocked-school-homework-return.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-blocked-school-homework-return.png",
+      "bytes": 184027,
+      "sha256": "395c3d05f00f1f27613e60270a4d15e5ae6bccd84f59a00a9c20ed762166c10a",
+      "imageWidth": 1440,
+      "imageHeight": 2010,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-blocked-school-homework-return",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-flow-workspace.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-flow-workspace.png",
+      "bytes": 101882,
+      "sha256": "5f9c183be29af170fb6b39464ceca8454c33e8e51f0b97f20cbfa8ff06d7d8d9",
+      "imageWidth": 1440,
+      "imageHeight": 1259,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-flow-workspace",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-flow-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-flow-course.png",
+      "bytes": 128438,
+      "sha256": "dd2c7fd56edf285d7af9496b416de0883074422bc01576acc0e859c3dd30d28c",
+      "imageWidth": 1440,
+      "imageHeight": 1342,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-flow-course",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-flow-materials.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-flow-materials.png",
+      "bytes": 125071,
+      "sha256": "753f23bd2ad5a0de3df0e8c54e6c441ee018d011d3bd0519b9c17f00d6872423",
+      "imageWidth": 1440,
+      "imageHeight": 1356,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-flow-materials",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-flow-editing.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-flow-editing.png",
+      "bytes": 164026,
+      "sha256": "8f48a63610f7fb6bf56943d24a6e2db2ac5fbebc68f3a89d19e70454332d162e",
+      "imageWidth": 1440,
+      "imageHeight": 1931,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-flow-editing",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-flow-preview.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-flow-preview.png",
+      "bytes": 158811,
+      "sha256": "9a33ac8ebdb7981e1381634b65b3438fcea2aca6389800cf171d5c10ee4a2f0b",
+      "imageWidth": 1440,
+      "imageHeight": 1622,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-flow-preview",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-flow-unknown.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-flow-unknown.png",
+      "bytes": 133055,
+      "sha256": "7bc2635676d2817b0ba1d33eee31dbf1cbd59c2bedf84dc247383462e3448fb8",
+      "imageWidth": 1440,
+      "imageHeight": 1366,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-flow-unknown",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-flow-confirmed.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-flow-confirmed.png",
+      "bytes": 136522,
+      "sha256": "e3c218d3dafd5340a5dfe5cbaa2b4d462f56f00a55d104ab2bbab7e65cbfe226",
+      "imageWidth": 1440,
+      "imageHeight": 1441,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-flow-confirmed",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-guest.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-guest.png",
+      "bytes": 46771,
+      "sha256": "6e8e8e91901ad342c5cf166d963ee93e6525dd2a36a96bd081ed84e3956b9f33",
+      "imageWidth": 390,
+      "imageHeight": 908,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-guest",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-connect-form.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-connect-form.png",
+      "bytes": 60881,
+      "sha256": "ce008d3951a0b1cacf7c82574e0b709f7b86eac3a7bd64cdcc6b137f8c50b4a4",
+      "imageWidth": 390,
+      "imageHeight": 998,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-connect-form",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-connect-workspace.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-connect-workspace.png",
+      "bytes": 84085,
+      "sha256": "fdfdf2d23a218b6c3d40c39dffae4252c0b123faf491423eb91c8a67bd42c8fd",
+      "imageWidth": 390,
+      "imageHeight": 1491,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-connect-workspace",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-connect-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-connect-course.png",
+      "bytes": 87775,
+      "sha256": "dad2b6d10d3c45447e7664a916e84598e3c9bbe391b45ea6afa12679cb1ba328",
+      "imageWidth": 390,
+      "imageHeight": 1318,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-connect-course",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-connect-materials.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-connect-materials.png",
+      "bytes": 95694,
+      "sha256": "5abe8020d3031de88cd5298b42c93f3ec570bd9ee1d42c1981853aa882cc9327",
+      "imageWidth": 390,
+      "imageHeight": 1520,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-connect-materials",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-connect-editing.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-connect-editing.png",
+      "bytes": 142313,
+      "sha256": "dd7aee0508b07b7488e283f978a2269c62830b3ec50656368ef4197acf65d227",
+      "imageWidth": 390,
+      "imageHeight": 2268,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-connect-editing",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-connect-preview.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-connect-preview.png",
+      "bytes": 129891,
+      "sha256": "7ba838895eee6babe4a8eead3d591cdcfd5eebcad1db7dd7e2ed4a8ec0c60297",
+      "imageWidth": 390,
+      "imageHeight": 1920,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-connect-preview",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-blocked-workspace.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-blocked-workspace.png",
+      "bytes": 81906,
+      "sha256": "37755582f229873be3d71ecf4e8e9a6495e4d0212a1a4ad35195b5e88eebaf97",
+      "imageWidth": 390,
+      "imageHeight": 1491,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-blocked-workspace",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-blocked-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-blocked-course.png",
+      "bytes": 87775,
+      "sha256": "dad2b6d10d3c45447e7664a916e84598e3c9bbe391b45ea6afa12679cb1ba328",
+      "imageWidth": 390,
+      "imageHeight": 1318,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-blocked-course",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-blocked-materials.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-blocked-materials.png",
+      "bytes": 95694,
+      "sha256": "5abe8020d3031de88cd5298b42c93f3ec570bd9ee1d42c1981853aa882cc9327",
+      "imageWidth": 390,
+      "imageHeight": 1520,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-blocked-materials",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-blocked-editing.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-blocked-editing.png",
+      "bytes": 142313,
+      "sha256": "dd7aee0508b07b7488e283f978a2269c62830b3ec50656368ef4197acf65d227",
+      "imageWidth": 390,
+      "imageHeight": 2268,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-blocked-editing",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-blocked-preview.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-blocked-preview.png",
+      "bytes": 129891,
+      "sha256": "7ba838895eee6babe4a8eead3d591cdcfd5eebcad1db7dd7e2ed4a8ec0c60297",
+      "imageWidth": 390,
+      "imageHeight": 1920,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-blocked-preview",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-blocked-school-homework-return.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-blocked-school-homework-return.png",
+      "bytes": 148678,
+      "sha256": "0824e5bb3f3a65251159c4a57c16c7698aef94d112e7c87e1205013cb4b6d1cf",
+      "imageWidth": 390,
+      "imageHeight": 2267,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-blocked-school-homework-return",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-flow-workspace.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-flow-workspace.png",
+      "bytes": 81906,
+      "sha256": "37755582f229873be3d71ecf4e8e9a6495e4d0212a1a4ad35195b5e88eebaf97",
+      "imageWidth": 390,
+      "imageHeight": 1491,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-flow-workspace",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-flow-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-flow-course.png",
+      "bytes": 87775,
+      "sha256": "dad2b6d10d3c45447e7664a916e84598e3c9bbe391b45ea6afa12679cb1ba328",
+      "imageWidth": 390,
+      "imageHeight": 1318,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-flow-course",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-flow-materials.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-flow-materials.png",
+      "bytes": 95694,
+      "sha256": "5abe8020d3031de88cd5298b42c93f3ec570bd9ee1d42c1981853aa882cc9327",
+      "imageWidth": 390,
+      "imageHeight": 1520,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-flow-materials",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-flow-editing.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-flow-editing.png",
+      "bytes": 133669,
+      "sha256": "64310897b2c31ff5e7dfbac88cdd6bef18face2d4087029e23608437f2e89ff7",
+      "imageWidth": 390,
+      "imageHeight": 2149,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-flow-editing",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-flow-preview.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-flow-preview.png",
+      "bytes": 124111,
+      "sha256": "322a4d906512b2640e7138c42902801b00d7812d7132c518017e8774e43d4004",
+      "imageWidth": 390,
+      "imageHeight": 1854,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-flow-preview",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-flow-unknown.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-flow-unknown.png",
+      "bytes": 107925,
+      "sha256": "b904f23ad0c89ec917bd3997fac96e1b3e9a663579886932a3bfd2bbdd15835e",
+      "imageWidth": 390,
+      "imageHeight": 1609,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-flow-unknown",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-flow-confirmed.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-flow-confirmed.png",
+      "bytes": 109407,
+      "sha256": "6f349d964f03efa3ee4c14285844bfa96d2a4d54542c6d40db1d3f4b70a60568",
+      "imageWidth": 390,
+      "imageHeight": 1579,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-flow-confirmed",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-guest.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-guest.png",
+      "bytes": 48131,
+      "sha256": "f603c6820c0c2565e9f8adc408499fc8e308449d16f510a7a5e40039eae2846d",
+      "imageWidth": 390,
+      "imageHeight": 908,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-guest",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-connect-form.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-connect-form.png",
+      "bytes": 62592,
+      "sha256": "ce7a722d983aca0770ef8f07de3d53c43110abdc9bab724641e48ba001c894af",
+      "imageWidth": 390,
+      "imageHeight": 998,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-connect-form",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-connect-workspace.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-connect-workspace.png",
+      "bytes": 85735,
+      "sha256": "5d8347e12a40314405621d33670cdaaac5897b390a0d1a9b9154f13e41a6fa3e",
+      "imageWidth": 390,
+      "imageHeight": 1491,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-connect-workspace",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-connect-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-connect-course.png",
+      "bytes": 90548,
+      "sha256": "31c319ba924caf879769edc7eb6c5ef1e621cc83c001b748279324294e168e6b",
+      "imageWidth": 390,
+      "imageHeight": 1318,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-connect-course",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-connect-materials.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-connect-materials.png",
+      "bytes": 98781,
+      "sha256": "f1c2def8fa29de97139f1e35a847c857f8edbfc340d181c6f645af0f6c3f880b",
+      "imageWidth": 390,
+      "imageHeight": 1520,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-connect-materials",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-connect-editing.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-connect-editing.png",
+      "bytes": 146107,
+      "sha256": "c029279981727a26da04570ec355bbba0310d92b70996f3035feb5232290a8f9",
+      "imageWidth": 390,
+      "imageHeight": 2268,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-connect-editing",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-connect-preview.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-connect-preview.png",
+      "bytes": 133630,
+      "sha256": "628f7abee1d817b881b9a90d2daac54aa6191a3937f70c964b7e374be3d45155",
+      "imageWidth": 390,
+      "imageHeight": 1920,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-connect-preview",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-blocked-workspace.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-blocked-workspace.png",
+      "bytes": 83814,
+      "sha256": "8efc349458195ed55b1c084e8363bf459d4f6477df12206e7071bd1ed0c44ba4",
+      "imageWidth": 390,
+      "imageHeight": 1491,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-blocked-workspace",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-blocked-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-blocked-course.png",
+      "bytes": 90548,
+      "sha256": "31c319ba924caf879769edc7eb6c5ef1e621cc83c001b748279324294e168e6b",
+      "imageWidth": 390,
+      "imageHeight": 1318,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-blocked-course",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-blocked-materials.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-blocked-materials.png",
+      "bytes": 98781,
+      "sha256": "f1c2def8fa29de97139f1e35a847c857f8edbfc340d181c6f645af0f6c3f880b",
+      "imageWidth": 390,
+      "imageHeight": 1520,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-blocked-materials",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-blocked-editing.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-blocked-editing.png",
+      "bytes": 146107,
+      "sha256": "c029279981727a26da04570ec355bbba0310d92b70996f3035feb5232290a8f9",
+      "imageWidth": 390,
+      "imageHeight": 2268,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-blocked-editing",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-blocked-preview.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-blocked-preview.png",
+      "bytes": 133630,
+      "sha256": "628f7abee1d817b881b9a90d2daac54aa6191a3937f70c964b7e374be3d45155",
+      "imageWidth": 390,
+      "imageHeight": 1920,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-blocked-preview",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-blocked-school-homework-return.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-blocked-school-homework-return.png",
+      "bytes": 152901,
+      "sha256": "58da75f929725d2c519db183efa90aed25ab9c8ffb245e666ace8ca913692b69",
+      "imageWidth": 390,
+      "imageHeight": 2267,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-blocked-school-homework-return",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-flow-workspace.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-flow-workspace.png",
+      "bytes": 83814,
+      "sha256": "8efc349458195ed55b1c084e8363bf459d4f6477df12206e7071bd1ed0c44ba4",
+      "imageWidth": 390,
+      "imageHeight": 1491,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-flow-workspace",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-flow-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-flow-course.png",
+      "bytes": 90548,
+      "sha256": "31c319ba924caf879769edc7eb6c5ef1e621cc83c001b748279324294e168e6b",
+      "imageWidth": 390,
+      "imageHeight": 1318,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-flow-course",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-flow-materials.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-flow-materials.png",
+      "bytes": 98781,
+      "sha256": "f1c2def8fa29de97139f1e35a847c857f8edbfc340d181c6f645af0f6c3f880b",
+      "imageWidth": 390,
+      "imageHeight": 1520,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-flow-materials",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-flow-editing.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-flow-editing.png",
+      "bytes": 137261,
+      "sha256": "987b295f3bbd26a0773b954abfd497b601de0f6ac4ec817d1d138b061b84e3a4",
+      "imageWidth": 390,
+      "imageHeight": 2149,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-flow-editing",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-flow-preview.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-flow-preview.png",
+      "bytes": 127615,
+      "sha256": "299f22f9d25835625ca594db24e65c92494792316349e1f75c5caa41bfc0ec4d",
+      "imageWidth": 390,
+      "imageHeight": 1854,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-flow-preview",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-flow-unknown.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-flow-unknown.png",
+      "bytes": 110272,
+      "sha256": "44ee47051e53a2ff2b6725d29598a99a51d668b55400bbd40d8e97109cc76844",
+      "imageWidth": 390,
+      "imageHeight": 1609,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-flow-unknown",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-flow-confirmed.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-flow-confirmed.png",
+      "bytes": 112545,
+      "sha256": "ee34c6da01efdf59946323e1d934ba8c61d670be6e0b5d946a390a06b6a9f247",
+      "imageWidth": 390,
+      "imageHeight": 1579,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-flow-confirmed",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "320-light-text200-clarity-directory.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/320-light-text200-clarity-directory.png",
+      "bytes": 98885,
+      "sha256": "91df02de7eb28a9789d610abacbb8582838d41dae47c05e1ad5a057ec831fdd1",
+      "imageWidth": 320,
+      "imageHeight": 2031,
+      "reportedViewportWidth": 320,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "320-light-text200-clarity-directory",
+        "width": 320,
+        "scrollWidth": 320,
+        "theme": "light",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "320-light-text200-clarity-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/320-light-text200-clarity-course.png",
+      "bytes": 143923,
+      "sha256": "4df97e600a8eba8bced3b3418c37031f3ae7cbfc217519ee2290f24221f13917",
+      "imageWidth": 320,
+      "imageHeight": 2646,
+      "reportedViewportWidth": 320,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "320-light-text200-clarity-course",
+        "width": 320,
+        "scrollWidth": 320,
+        "theme": "light",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "320-light-text200-clarity-course-exams.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/320-light-text200-clarity-course-exams.png",
+      "bytes": 118404,
+      "sha256": "8a334dbb518892f1e0a8df0458bf2edc8adf2e26f11fc18460a3e689d703dd3c",
+      "imageWidth": 320,
+      "imageHeight": 2083,
+      "reportedViewportWidth": 320,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "320-light-text200-clarity-course-exams",
+        "width": 320,
+        "scrollWidth": 320,
+        "theme": "light",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "320-light-text200-clarity-school-exam-return.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/320-light-text200-clarity-school-exam-return.png",
+      "bytes": 117968,
+      "sha256": "b798ed8a8276ddb3230d5edf7a69e5132818ba7e0ba4321457405cd61a42d958",
+      "imageWidth": 320,
+      "imageHeight": 2083,
+      "reportedViewportWidth": 320,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "320-light-text200-clarity-school-exam-return",
+        "width": 320,
+        "scrollWidth": 320,
+        "theme": "light",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "320-light-text200-clarity-school-activities.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/320-light-text200-clarity-school-activities.png",
+      "bytes": 173906,
+      "sha256": "72a1b6030a1c08e0a694b588d98c03d69f504f881cd14641dac1d5dc667c2f19",
+      "imageWidth": 320,
+      "imageHeight": 3418,
+      "reportedViewportWidth": 320,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "320-light-text200-clarity-school-activities",
+        "width": 320,
+        "scrollWidth": 320,
+        "theme": "light",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "320-light-text200-clarity-past-deadline.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/320-light-text200-clarity-past-deadline.png",
+      "bytes": 119210,
+      "sha256": "fffec6e950ad97bb3b16185c094cef990580e2d9d0abc98a4200e44f4b657642",
+      "imageWidth": 320,
+      "imageHeight": 2104,
+      "reportedViewportWidth": 320,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "320-light-text200-clarity-past-deadline",
+        "width": 320,
+        "scrollWidth": 320,
+        "theme": "light",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "320-light-text200-clarity-switched-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/320-light-text200-clarity-switched-course.png",
+      "bytes": 107611,
+      "sha256": "7f845f25a2d7517325db579754143d8f4cc110f62fa21c31049c810ec3c1be56",
+      "imageWidth": 320,
+      "imageHeight": 2029,
+      "reportedViewportWidth": 320,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "320-light-text200-clarity-switched-course",
+        "width": 320,
+        "scrollWidth": 320,
+        "theme": "light",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "320-light-text200-clarity-denied-403.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/320-light-text200-clarity-denied-403.png",
+      "bytes": 211534,
+      "sha256": "711dd719ecfccf749548fcc25d87f9679c34678f2ce051e021612f0c95d0da7e",
+      "imageWidth": 320,
+      "imageHeight": 3793,
+      "reportedViewportWidth": 320,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "320-light-text200-clarity-denied-403",
+        "width": 320,
+        "scrollWidth": 320,
+        "theme": "light",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "320-light-text200-clarity-late-read-after-403.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/320-light-text200-clarity-late-read-after-403.png",
+      "bytes": 211534,
+      "sha256": "711dd719ecfccf749548fcc25d87f9679c34678f2ce051e021612f0c95d0da7e",
+      "imageWidth": 320,
+      "imageHeight": 3793,
+      "reportedViewportWidth": 320,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "320-light-text200-clarity-late-read-after-403",
+        "width": 320,
+        "scrollWidth": 320,
+        "theme": "light",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-text200-clarity-directory.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-text200-clarity-directory.png",
+      "bytes": 104258,
+      "sha256": "2b44f8e1527e4ced65c41836328e71b5ae8c99e344e5f345e8388d8ef8156322",
+      "imageWidth": 390,
+      "imageHeight": 1759,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-text200-clarity-directory",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-text200-clarity-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-text200-clarity-course.png",
+      "bytes": 151146,
+      "sha256": "b8713d25f365a3190c4f8cee0a5c19cfaa0a7d4cd22a6e66c0388906fd2304a8",
+      "imageWidth": 390,
+      "imageHeight": 2345,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-text200-clarity-course",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-text200-clarity-course-exams.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-text200-clarity-course-exams.png",
+      "bytes": 124231,
+      "sha256": "72d90b26d173ed0b3b1a1d6353933c6c422ddae38f46450f3fbf87df44e370f9",
+      "imageWidth": 390,
+      "imageHeight": 1689,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-text200-clarity-course-exams",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-text200-clarity-school-exam-return.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-text200-clarity-school-exam-return.png",
+      "bytes": 124428,
+      "sha256": "f7a781c4d6af2835e84c8b8e3e54a10bcc8d88347aa9742fa73aa923a2ebe981",
+      "imageWidth": 390,
+      "imageHeight": 1689,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-text200-clarity-school-exam-return",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-text200-clarity-school-activities.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-text200-clarity-school-activities.png",
+      "bytes": 181035,
+      "sha256": "45ab6b428e36c46120e898391ec04c67155a9fa7fc6c25553b7942625f691767",
+      "imageWidth": 390,
+      "imageHeight": 2876,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-text200-clarity-school-activities",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-text200-clarity-past-deadline.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-text200-clarity-past-deadline.png",
+      "bytes": 125745,
+      "sha256": "30e20a26e29e521bde873946b6604919ef780deb3cd13d0f086c4d3b4d8439e4",
+      "imageWidth": 390,
+      "imageHeight": 1781,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-text200-clarity-past-deadline",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-text200-clarity-switched-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-text200-clarity-switched-course.png",
+      "bytes": 113860,
+      "sha256": "fd95e15bd4fb85c24db0cd30df22d31b2ac591ecb369af0a9cbbeb6813d0a42b",
+      "imageWidth": 390,
+      "imageHeight": 1728,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-text200-clarity-switched-course",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-text200-clarity-denied-401.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-text200-clarity-denied-401.png",
+      "bytes": 217962,
+      "sha256": "0e71d8c9d5e3fa430a69bd24ce6ae231e14007bfadf23b0a0ab38e2b904ac7f7",
+      "imageWidth": 390,
+      "imageHeight": 3267,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-text200-clarity-denied-401",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-text200-clarity-late-read-after-401.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-text200-clarity-late-read-after-401.png",
+      "bytes": 177760,
+      "sha256": "184ef07e91a0dbb9576547a57914ade9a6605b117ae923fbfd25d5c02f998252",
+      "imageWidth": 390,
+      "imageHeight": 2742,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-text200-clarity-late-read-after-401",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 32,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-two-tabs-binding-original-editor.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-two-tabs-binding-original-editor.png",
+      "bytes": 154826,
+      "sha256": "70a60263d68949bd67f7dc699af7b2bdbff53ea244f714f0bc6d174ceb089c8b",
+      "imageWidth": 1440,
+      "imageHeight": 1803,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-two-tabs-binding-original-editor",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-two-tabs-binding-cleared-before-status.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-two-tabs-binding-cleared-before-status.png",
+      "bytes": 72769,
+      "sha256": "8ffa0bcc42627a323baa149d2d6d02b574313d14aa6e2e905e3399b9bedd9514",
+      "imageWidth": 1440,
+      "imageHeight": 1000,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-two-tabs-binding-cleared-before-status",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-two-tabs-binding-replacement-consent.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-two-tabs-binding-replacement-consent.png",
+      "bytes": 73381,
+      "sha256": "deb2555de723ae35ed93101741478519963d78ccdfa0796d9ca273f71cb1fe75",
+      "imageWidth": 1440,
+      "imageHeight": 1000,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-two-tabs-binding-replacement-consent",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-light-two-tabs-binding-confirmed-replacement.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-light-two-tabs-binding-confirmed-replacement.png",
+      "bytes": 116383,
+      "sha256": "ceac244bbb653aaf1547b6ff4930d3e2fef8d5f97781c748c95e418a2ab35d7f",
+      "imageWidth": 1440,
+      "imageHeight": 1342,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-light-two-tabs-binding-confirmed-replacement",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-two-tabs-binding-original-editor.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-two-tabs-binding-original-editor.png",
+      "bytes": 131127,
+      "sha256": "599b5ed8731f6385b24352fb814e877285dfa060d9b8c11ed02bdb20927ba066",
+      "imageWidth": 390,
+      "imageHeight": 2014,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-two-tabs-binding-original-editor",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-two-tabs-binding-cleared-before-status.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-two-tabs-binding-cleared-before-status.png",
+      "bytes": 54244,
+      "sha256": "68f1e51e1204c4cbc42309ebd06c39f5f90537a89eb0376b2bf2cbe77f0fb303",
+      "imageWidth": 390,
+      "imageHeight": 908,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-two-tabs-binding-cleared-before-status",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-two-tabs-binding-replacement-consent.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-two-tabs-binding-replacement-consent.png",
+      "bytes": 55055,
+      "sha256": "16deb467afef877074245d2d00cb6e838708d859c34c05af382d70b28f7272e9",
+      "imageWidth": 390,
+      "imageHeight": 908,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-two-tabs-binding-replacement-consent",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-dark-two-tabs-binding-confirmed-replacement.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-dark-two-tabs-binding-confirmed-replacement.png",
+      "bytes": 80531,
+      "sha256": "74c2ea5befadb4ce1effc980100a2eea3cfcb169068e7cafe64da6a0a754c3f3",
+      "imageWidth": 390,
+      "imageHeight": 1284,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-dark-two-tabs-binding-confirmed-replacement",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-classroom-school-first-collapsed.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-classroom-school-first-collapsed.png",
+      "bytes": 51744,
+      "sha256": "eb6161cf7124739c04d88466d0032210ee485d210ed3826bf6c94af79602145e",
+      "imageWidth": 390,
+      "imageHeight": 908,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-classroom-school-first-collapsed",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-classroom-school-first-native-join.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-classroom-school-first-native-join.png",
+      "bytes": 65280,
+      "sha256": "e39e8f33d443d7ee2e5f39e3fdb22b13754db65d2c35cc3c8846704da2a5f5c7",
+      "imageWidth": 390,
+      "imageHeight": 1117,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-classroom-school-first-native-join",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-classroom-school-first-school-course.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-classroom-school-first-school-course.png",
+      "bytes": 87581,
+      "sha256": "b1d283b051d67419f0fe6a0b13da04090d6a9fe77369644452867c167a89548e",
+      "imageWidth": 390,
+      "imageHeight": 1318,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-classroom-school-first-school-course",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-public-coursework-entry.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-public-coursework-entry.png",
+      "bytes": 49672,
+      "sha256": "a2e0000cfbe17855aa1f6431f2cd88967f69ce17f367b85b6281443fd27acb79",
+      "imageWidth": 390,
+      "imageHeight": 908,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-public-coursework-entry",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-activity-index-available.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-activity-index-available.png",
+      "bytes": 122077,
+      "sha256": "cdd193604351b6b0514213378d0068ef5e82342923f7fa098cc4486f3d5f4f07",
+      "imageWidth": 390,
+      "imageHeight": 2180,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-activity-index-available",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-activity-index-legacy-unavailable.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-activity-index-legacy-unavailable.png",
+      "bytes": 93144,
+      "sha256": "7e4260b9f3c5fbc643de3f20a39a92249755c0131c7c0186376796e9a43f5784",
+      "imageWidth": 390,
+      "imageHeight": 1588,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-activity-index-legacy-unavailable",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-activity-index-known-empty.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-activity-index-known-empty.png",
+      "bytes": 95428,
+      "sha256": "1ea0891196980d4d753d794150990e2f9eee6fb13f19463c359c1a9f42afc8ac",
+      "imageWidth": 390,
+      "imageHeight": 1626,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-activity-index-known-empty",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-activity-index-feed-unavailable.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-activity-index-feed-unavailable.png",
+      "bytes": 100621,
+      "sha256": "eec77a5a43dcc9df90145fc0601b826389090cf1710aace3aac36ba20f573958",
+      "imageWidth": 390,
+      "imageHeight": 1674,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-activity-index-feed-unavailable",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-activity-index-foreign-course-rejected.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-activity-index-foreign-course-rejected.png",
+      "bytes": 93249,
+      "sha256": "7ff9bb9d9c701b552c0a65d063dea071a3671a4b18a49b25bb8e9fc3b9467be9",
+      "imageWidth": 390,
+      "imageHeight": 1608,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-activity-index-foreign-course-rejected",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "390-light-activity-index-late-course-read.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/390-light-activity-index-late-course-read.png",
+      "bytes": 94567,
+      "sha256": "d1065f55682e0c0d2e7ebafc2bb8776eb668bfc1cf0f959cf1601611183818de",
+      "imageWidth": 390,
+      "imageHeight": 1565,
+      "reportedViewportWidth": 390,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "390-light-activity-index-late-course-read",
+        "width": 390,
+        "scrollWidth": 390,
+        "theme": "light",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-activity-index-available.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-activity-index-available.png",
+      "bytes": 154912,
+      "sha256": "578e4acc05b0b3f64732bcba007ad0fdeddcfbeb5f11c77769df194fe3c1dbee",
+      "imageWidth": 1440,
+      "imageHeight": 2003,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-activity-index-available",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-activity-index-legacy-unavailable.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-activity-index-legacy-unavailable.png",
+      "bytes": 121922,
+      "sha256": "cab29048657a98be4bfc0fd6a521a648cfc4e52198bdf150872f4497747d3337",
+      "imageWidth": 1440,
+      "imageHeight": 1382,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-activity-index-legacy-unavailable",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-activity-index-known-empty.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-activity-index-known-empty.png",
+      "bytes": 124707,
+      "sha256": "b4705b545a98c97815954d25156913ea1ea22c746337933871d07c1b20855f9f",
+      "imageWidth": 1440,
+      "imageHeight": 1420,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-activity-index-known-empty",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-activity-index-feed-unavailable.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-activity-index-feed-unavailable.png",
+      "bytes": 125895,
+      "sha256": "9a2a7aca28ac63265acf7279931d0badb4e09f1661b7e0d30ca06d5fb7ddd2c4",
+      "imageWidth": 1440,
+      "imageHeight": 1472,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-activity-index-feed-unavailable",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-activity-index-foreign-course-rejected.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-activity-index-foreign-course-rejected.png",
+      "bytes": 121916,
+      "sha256": "22ea5e5b2ee5e1f17a421b96837f4693551c87acd5ca1c055d6e1b0e3812193b",
+      "imageWidth": 1440,
+      "imageHeight": 1402,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-activity-index-foreign-course-rejected",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    },
+    {
+      "path": "1440-dark-activity-index-late-course-read.png",
+      "originalPath": "/workspace/scratch/30d0447134ca/validation-dec06/activity-index-root/browser/1440-dark-activity-index-late-course-read.png",
+      "bytes": 122225,
+      "sha256": "d9843878667bb55e52d1340419329dd995c869888c88492feb6aa786ece9c8b0",
+      "imageWidth": 1440,
+      "imageHeight": 1359,
+      "reportedViewportWidth": 1440,
+      "reportedHorizontalOverflow": false,
+      "captureMetadata": {
+        "name": "1440-dark-activity-index-late-course-read",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "theme": "dark",
+        "rootFontSize": 16,
+        "horizontalOverflow": false,
+        "overflowingElements": []
+      }
+    }
+  ],
+  "fullCapturePayloadIncluded": false,
+  "note": "逐筆對應正式49ad合成browser原始PNG，完整122張不重複封存；本包只附4張選圖。此清單不代表遠端artifact已上傳。"
+}

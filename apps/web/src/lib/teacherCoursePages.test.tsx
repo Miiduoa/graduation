@@ -25,7 +25,7 @@ beforeEach(() => vi.clearAllMocks());
 it('keeps missing and zero grades distinct without offering a fake publish action', async () => {
   vi.mocked(useTeacherCourse).mockReturnValue({
     state: {
-      scope: 'a',
+      epoch: 0, scope: 'a',
       status: 'ready',
       data: {
         course,
@@ -67,8 +67,8 @@ it('keeps missing and zero grades distinct without offering a fake publish actio
   await act(async () => {
     render(<TeacherGradebookPage params={Promise.resolve({ courseId: 'course-a' })} />);
   });
-  expect(screen.getByText('未登錄')).toBeTruthy();
-  expect(screen.queryByText(/平均/)).toBeNull();
+  expect(screen.getByRole('cell', { name: '未登錄' })).toBeTruthy();
+  expect(screen.getByText('40.0')).toBeTruthy();
   expect(screen.queryByText(/成績以課程儲存的紀錄為準/)).toBeNull();
   expect(screen.getByRole('cell', { name: '0' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /發布|撤回/ })).toBeNull();
@@ -76,7 +76,7 @@ it('keeps missing and zero grades distinct without offering a fake publish actio
 it('shows source course content and working destinations with a dedicated permission-scoped assignment editor', async () => {
   vi.mocked(useTeacherCourse).mockReturnValue({
     state: {
-      scope: 'a',
+      epoch: 0, scope: 'a',
       status: 'ready',
       data: {
         course,
@@ -102,7 +102,7 @@ it('shows source course content and working destinations with a dedicated permis
   await act(async () => {
     render(<TeacherCoursePage params={Promise.resolve({ courseId: 'course-a' })} />);
   });
-  expect(screen.getByRole('link', { name: 'Lecture notes ↗' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: 'Lecture notes（另開分頁）' }).getAttribute('href')).toBe(
     'https://school.test/notes',
   );
   expect(screen.getByRole('link', { name: '課堂點名' }).getAttribute('href')).toContain(
@@ -113,7 +113,7 @@ it('shows source course content and working destinations with a dedicated permis
 });
 it('does not render records or tool links while access is denied', async () => {
   vi.mocked(useTeacherCourse).mockReturnValue({
-    state: { scope: 'a', status: 'error', error: '沒有課程權限' },
+    state: { epoch: 0, scope: 'a', status: 'error', error: '沒有課程權限' },
     refresh,
     authLoading: false,
     signedIn: true,
@@ -128,16 +128,23 @@ it('does not render records or tool links while access is denied', async () => {
 
 it('returns a signed-out teacher to the notified assignment after school sign-in', async () => {
   vi.mocked(useTeacherCourse).mockReturnValue({
-    state: null, refresh, authLoading: false, signedIn: false,
+    state: null,
+    refresh,
+    authLoading: false,
+    signedIn: false,
   });
   await act(async () => {
-    render(<TeacherCoursePage
-      params={Promise.resolve({ courseId: 'course-a' })}
-      searchParams={Promise.resolve({ schoolId: 'pu', assignmentId: 'hw-1' })}
-    />);
+    render(
+      <TeacherCoursePage
+        params={Promise.resolve({ courseId: 'course-a' })}
+        searchParams={Promise.resolve({ schoolId: 'pu', assignmentId: 'hw-1' })}
+      />,
+    );
   });
   const link = screen.getByRole('link', { name: '用學校帳號登入' });
   const login = new URL(link.getAttribute('href')!, 'https://campus.local');
-  expect(login.searchParams.get('returnUrl')).toBe('/teacher/course/course-a?schoolId=pu&assignmentId=hw-1');
+  expect(login.searchParams.get('returnUrl')).toBe(
+    '/teacher/course/course-a?schoolId=pu&assignmentId=hw-1',
+  );
   expect(login.searchParams.get('reconnect')).toBe('school');
 });

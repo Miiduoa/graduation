@@ -245,6 +245,7 @@ test.each([false, true])(
     await waitFor(() =>
       expect(mockCall).toHaveBeenCalledWith({ action: 'workspace', schoolId: 'pu' }),
     );
+    fireEvent.press(view.getByRole('button', { name: '外宿審核' }));
     expect(await view.findByText('其他住宿生返家')).toBeTruthy();
     expect(onTonight).toHaveBeenLastCalledWith(approved);
     fireEvent.press(view.getByText('回學生服務'));
@@ -252,6 +253,25 @@ test.each([false, true])(
     expect(onTonight).toHaveBeenLastCalledWith(approved);
   },
 );
+
+test.each([true, false])('resident withdrawal reads the final decision when the reviewer acts first=%s', async (reviewed) => {
+  let status = 'pending';
+  mockCall.mockImplementation(async (data) => {
+    if (data.action === 'config') return { enabled: true, repairs: false, packages: false };
+    if (data.action === 'withdrawLeave') {
+      expect(data.id).toBe('my-leave');
+      status = reviewed ? 'approved' : 'withdrawn';
+      if (reviewed) throw new Error('這筆申請已審核，無法撤回。');
+      return { success: true };
+    }
+    return { leaves: [{ id: 'my-leave', date: '2099-03-08', building: 'A', room: '101', status, reason: '返家', history: [] }] };
+  });
+  const view = render(<DormWorkflow schoolId="pu" uid="student" />);
+  fireEvent.press(await view.findByRole('button', { name: '撤回這份申請：2099-03-08 外宿' }));
+  expect(await view.findByText(`2099-03-08 · A 101 · ${reviewed ? '已核可' : '已撤回'}`)).toBeTruthy();
+  expect(view.queryByRole('button', { name: /撤回這份申請/ })).toBeNull();
+  expect(mockCall.mock.calls.filter(([input]) => input.action === 'withdrawLeave')).toHaveLength(1);
+});
 
 test('mobile leave reviewers see applicant name and masked student ID', async () => {
   mockCall.mockImplementation(async (data) =>
@@ -277,7 +297,13 @@ test('mobile leave reviewers see applicant name and masked student ID', async ()
         },
   );
   const view = render(<DormWorkflow schoolId="pu" uid="staff" initialStaff />);
+  fireEvent.press(await view.findByRole('button', { name: '外宿審核' }));
   expect(await view.findByText('申請人：王同學 · 學號 ***456')).toBeTruthy();
+  expect(view.queryByText('撤回這份申請')).toBeNull();
+  fireEvent.press(view.getByText('核可外宿'));
+  await waitFor(() => expect(mockCall).toHaveBeenCalledWith(
+    expect.objectContaining({ action: 'decideLeave', id: 'leave', status: 'approved' }),
+  ));
   expect(view.queryByText('123456')).toBeNull();
 });
 test('mobile loads another workspace page using server cursors', async () => {

@@ -1,6 +1,10 @@
 import type { SVGProps } from 'react';
 
 export type CampusIconName =
+  | 'home'
+  | 'bell'
+  | 'chevron'
+  | 'settings'
   | 'map'
   | 'bus'
   | 'announcements'
@@ -22,13 +26,18 @@ export type CampusIconName =
   | 'repair'
   | 'profile'
   | 'services'
-  | 'home'
-  | 'bell'
-  | 'settings'
-  | 'chevron'
   | 'arrow';
 
 const paths: Record<CampusIconName, React.ReactNode> = {
+  home: <path d="m2 11 10-9 10 9M5 9v12h5v-7h4v7h5V9M17 6V3h2v5" />,
+  bell: <path d="M18 9a6 6 0 0 0-5-6V2h-2v1a6 6 0 0 0-5 6c0 6-3 6-3 8a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1c0-2-3-2-3-8ZM9 20a3.25 3.25 0 0 0 6 0" />,
+  chevron: <path d="m9 5 7 7-7 7" />,
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="m10 2-.7 2.5-2.2 1.3-2.5-.6-2 3.6L4.3 11v2l-1.7 2.2 2 3.6 2.5-.6 2.2 1.3L10 22h4l.7-2.5 2.2-1.3 2.5.6 2-3.6-1.7-2.2v-2l1.7-2.2-2-3.6-2.5.6-2.2-1.3L14 2Z" />
+    </>
+  ),
   map: (
     <>
       <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z" />
@@ -150,20 +159,6 @@ const paths: Record<CampusIconName, React.ReactNode> = {
       <rect x="14.5" y="14.5" width="6.5" height="6.5" rx="1.5" />
     </>
   ),
-  home: <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4v-9.5Z" />,
-  bell: (
-    <>
-      <path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5Z" />
-      <path d="M10 20.5a2 2 0 0 0 4 0" />
-    </>
-  ),
-  settings: (
-    <>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" />
-    </>
-  ),
-  chevron: <path d="m8 10 4 4 4-4" />,
   arrow: <path d="M4 12h16m-6-6 6 6-6 6" />,
 };
 

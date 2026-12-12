@@ -186,7 +186,8 @@ export default function ProfilePage() {
 
   let card: ReactNode;
   if (loading) card = <CardSkeleton label="正在確認帳號…" />;
-  else if (user)
+  // A failed account check never shows the retained user's data.
+  else if (user && !error)
     card = <SchoolProfileCard key={user.uid} user={user} schoolName={schoolName} href={href} />;
   else if (error)
     card = (
@@ -266,7 +267,7 @@ export default function ProfilePage() {
     <SiteShell title="我的">
       <div className={styles.page}>
         <section aria-label="個人資料">{card}</section>
-        {user ? (
+        {user && !error ? (
           <EntryRow
             href={href('/student-card')}
             name="學生證"

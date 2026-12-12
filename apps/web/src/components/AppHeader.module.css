@@ -48,8 +48,8 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   overflow: hidden;
   border-radius: 2px;
   line-height: 0;
@@ -57,9 +57,10 @@
 
 .mark img {
   display: block;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
 }
+
 
 .nav {
   grid-area: navigation;
@@ -228,6 +229,57 @@
 .account > .voiceTrigger[aria-expanded='true'] {
   color: var(--brand);
   font-weight: 600;
+}
+
+.brand .wordmark {
+  color: var(--brand);
+}
+
+.account > .notifications {
+  position: relative;
+  color: var(--text);
+}
+
+.account > .voiceTrigger {
+  min-height: 48px;
+  background: var(--bg-soft);
+  color: var(--brand);
+  padding-inline: 14px;
+  border-radius: 16px;
+  font-weight: 600;
+}
+
+.account .voiceTrigger > svg {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .header .account > .voiceTrigger {
+    padding-inline: 9px;
+  }
+  .header .account .voiceTrigger > span {
+    display: inline;
+  }
+  .header .accountMenu > summary > svg {
+    display: block;
+  }
+  .header .accountMenu > summary > span:not(.retryIndicator) {
+    display: none;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1139px), (max-width: 480px) {
+  .header .account .voiceTrigger > svg { display: block; }
+  .header .account .voiceTrigger > span { display: none; }
+}
+
+@media (max-width: 760px) {
+  .account .noticedCount {
+    position: absolute;
+    top: -4px;
+    right: -3px;
+  }
+  .account .voiceTrigger { position: relative; }
 }
 
 /* How many things the assistant noticed and the user has not looked at yet. */
@@ -595,7 +647,7 @@
 
 @media (max-width: 760px) {
   .header {
-    grid-template-columns: auto minmax(0, 1fr) 44px auto;
+    grid-template-columns: auto minmax(44px, 1fr) 44px auto;
     grid-template-areas: 'brand campus search account';
     column-gap: 8px;
     row-gap: 0;
@@ -603,7 +655,12 @@
     padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
   }
 
-  .wordmark,
+  .brand .wordmark {
+    font-size: clamp(20px, 6.5vw, 28px);
+    letter-spacing: -0.04em;
+  }
+
+  .brand .mark,
   .accountMenu > summary > svg {
     display: none;
   }
@@ -643,11 +700,11 @@
        not size this bar, or enlarged labels would create a resize loop. */
     min-height: calc(var(--mobile-nav-height, 72px) + env(safe-area-inset-bottom, 0px));
     height: auto;
-    padding: 0 max(0px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px)
-      max(0px, env(safe-area-inset-left, 0px));
+    padding: 10px max(8px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px))
+      max(8px, env(safe-area-inset-left, 0px));
     overflow: visible;
     border-top: 1px solid var(--border);
-    background: var(--bg);
+    background: var(--surface);
   }
 
   /* Translucent material where the platform supports it; solid otherwise,
@@ -657,7 +714,7 @@
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .nav {
       border-top-color: color-mix(in srgb, var(--border) 70%, transparent);
-      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      background: color-mix(in srgb, var(--surface) 95%, transparent);
       -webkit-backdrop-filter: saturate(180%) blur(20px);
       backdrop-filter: saturate(180%) blur(20px);
     }
@@ -686,17 +743,13 @@
     display: block;
   }
 
+
   .navLabel {
     flex-shrink: 0;
   }
 
   .nav > a::after {
-    top: 0;
-    bottom: auto;
-    inset-inline: 0;
-    width: 24px;
-    height: 2px;
-    margin-inline: auto;
+    display: none;
   }
 
   .nav > a:not([aria-current='page']) > svg {
@@ -704,6 +757,8 @@
   }
 
   .nav > a[aria-current='page'] {
+    border-radius: 16px;
+    background: var(--bg-soft);
     color: var(--brand);
   }
 
@@ -722,6 +777,10 @@
   }
 
   .account > .login {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    text-align: center;
     margin-inline-start: 0;
     padding-inline: 16px;
   }
@@ -790,7 +849,7 @@
 
 @media (max-width: 340px) {
   .header {
-    grid-template-columns: auto minmax(0, 1fr) 44px auto;
+    grid-template-columns: auto minmax(44px, 1fr) 44px auto;
     grid-template-areas: 'brand campus search account';
     row-gap: 0;
     min-height: calc(56px + env(safe-area-inset-top, 0px));
@@ -816,9 +875,12 @@
     gap: 0;
   }
 
-  .accountMenu > summary > span {
-    display: none;
-  }
+  /* Seven 44px targets leave 12px for both edges on a 320px screen. */
+  .header { padding-inline: 6px; column-gap: 0; }
+  .header .account > a, .header .account > button { padding-inline: 4px; }
+  /* At 200% text the label fills the 44px target; padding would push the
+     row past a 320px viewport. */
+  .header .account > a.login { padding-inline: 0; justify-content: center; }
 
   .campus > details > div,
   .accountPanel {
@@ -829,14 +891,15 @@
 /* Desktop shell (Figma D01–D16): a 220px white sidebar with the wordmark, the
    space switcher, that space's destinations and settings at the bottom, beside
    an 80px toolbar with the school, search, 問 nuni and notifications. */
-@media screen and (min-width: 1024px) {
+@media screen and (min-width: 1140px) {
   :global([data-workspace-shell='true']) > .header {
     grid-template-columns: minmax(0, 1fr) minmax(220px, 340px) auto;
     grid-template-areas: 'campus search account';
     column-gap: 20px;
     max-width: none;
     min-height: 80px;
-    padding: 12px 32px;
+    padding-block: 14px;
+    border: 0;
     row-gap: 0;
     background: var(--surface);
   }
@@ -861,6 +924,10 @@
     gap: 10px;
   }
 
+  :global([data-workspace-shell='true']) > .header .mark {
+    display: none;
+  }
+
   :global([data-workspace-shell='true']) > .header .wordmark {
     font-size: 1.875rem;
     letter-spacing: -0.03em;
@@ -870,12 +937,12 @@
   :global([data-workspace-shell='true']) > .header .navigationRail {
     position: fixed;
     z-index: var(--z-nav);
-    inset: 88px auto 0 0;
+    inset: max(80px, calc(36px + 1.875rem), var(--navigation-header-bottom, 80px)) auto 0 0;
     display: flex;
     flex-direction: column;
     gap: 8px;
     width: var(--workspace-navigation-width);
-    padding: 0 24px 24px;
+    padding: 8px 24px 24px;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -901,7 +968,8 @@
     color: var(--text);
     font-size: var(--font-body-sm-size);
     font-weight: 500;
-    line-height: 22px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
     list-style: none;
     cursor: pointer;
   }
@@ -913,11 +981,12 @@
   .workspaceSwitch > summary > svg {
     flex-shrink: 0;
     color: var(--muted);
+    transform: rotate(90deg);
     transition: transform var(--motion-fast) var(--ease-out);
   }
 
   .workspaceSwitch[open] > summary > svg {
-    transform: rotate(180deg);
+    transform: rotate(270deg);
   }
 
   .workspaceChoices {
@@ -936,6 +1005,7 @@
 
   .workspaceChoices a {
     display: flex;
+    overflow-wrap: anywhere;
     align-items: center;
     min-height: 44px;
     padding: 0 12px;
@@ -980,12 +1050,12 @@
     justify-content: flex-start;
     gap: 12px;
     min-height: 48px;
-    padding: 12px;
-    border-radius: 12px;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
     color: var(--muted);
     font-size: var(--font-body-size);
     font-weight: 500;
-    line-height: 24px;
+    line-height: 1.45;
     text-decoration: none;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -1009,6 +1079,7 @@
   :global([data-workspace-shell='true']) .navigationRail .navLabel {
     text-align: start;
   }
+
 
   :global([data-workspace-shell='true']) .navigationRail .nav > a::after {
     display: none;
@@ -1062,7 +1133,7 @@
     display: inline;
   }
 
-  :global([data-workspace-shell='true']) > .header .account > .bell {
+  :global([data-workspace-shell='true']) > .header .account > .notifications {
     padding: 0;
     border-radius: 12px;
     color: var(--text);
@@ -1073,7 +1144,7 @@
   }
 }
 
-@media screen and (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+@media screen and (min-width: 1140px) and (hover: hover) and (pointer: fine) {
   :global([data-workspace-shell='true'])
     .navigationRail
     :is(.nav, .roleNav, .workspaceTools)
@@ -1106,6 +1177,10 @@
 }
 
 @media (forced-colors: active) {
+  .nav > a[aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
   .nav > a[aria-current='page']::after {
     background: Highlight;
   }
@@ -1151,5 +1226,13 @@
   .account,
   .voicePanel {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .header .account > a[aria-label],
+  .header .account > .voiceTrigger {
+    min-width: 44px;
+    padding-inline: 6px;
   }
 }

@@ -15,7 +15,7 @@
  * A test reads those files and checks every name below exists there.
  */
 export type AgentTabName = 'Today' | '學習' | '校園' | '訊息' | '我的' | '助理';
-export type AgentNestName = string;
+export type AgentNestName = '校園' | '訊息';
 
 export type AgentRoute =
   | { nav: 'school'; tab: AgentTabName; nest?: AgentNestName; screen: string; params?: Record<string, unknown> }

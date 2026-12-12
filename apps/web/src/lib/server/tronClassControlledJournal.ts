@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassPreparationCancellation } from '@campus/shared/src/tronClassSubmissionCancellation';
+import type { TronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import {
   TRONCLASS_MAX_FILES, TRONCLASS_MAX_TOTAL_BYTES, TRONCLASS_SUBMISSION_COLLECTION,
   TRONCLASS_SUBMISSION_LOCK_COLLECTION, type TronClassSubmissionBindings,
@@ -36,6 +37,18 @@ type Operation = Scope & {
 };
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+export const tronClassOperationDocumentId = (ownerKey: string, id: string) => hash(JSON.stringify([ownerKey, id]));
+
+/** Return only the canonical digest of a text-only journal entry acknowledged by this exact school submission. */
+export function acknowledgedFirstTextDigest(snapshot: Snapshot, documentId: string, result: TronClassAcknowledgedReadbackResult): string | null {
+  const ownerKey = snapshot.data()?.ownerKey;
+  if (typeof ownerKey !== 'string' || tronClassOperationDocumentId(ownerKey, result.operationId) !== documentId) return null;
+  const op = readOperation(snapshot, ownerKey, result.operationId);
+  const confirmed = result.confirmation;
+  if (!op || op.state !== 'acknowledged' || op.courseId !== confirmed.courseId || op.homeworkId !== confirmed.homeworkId ||
+    op.acknowledgment?.submissionId !== confirmed.submissionId || !op.attempt || op.files.length || op.attempt.uploads.length) return null;
+  return op.attempt.payloadDigest;
+}
 const positiveId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 function fail(status: number, code: string): never { throw new NuniError(status, code); }
 function invalid(): never { return fail(400, 'TRONCLASS_PROTOCOL_INVALID_INPUT'); }
@@ -194,7 +207,7 @@ export function createTronClassControlledJournal({ db, bindings, now = Date.now 
   bindings: TronClassSubmissionBindings;
   now?: () => number;
 }) {
-  const operationRef = (ownerKey: string, id: string) => db.doc(`${TRONCLASS_SUBMISSION_COLLECTION}/${hash(JSON.stringify([ownerKey, id]))}`);
+  const operationRef = (ownerKey: string, id: string) => db.doc(`${TRONCLASS_SUBMISSION_COLLECTION}/${tronClassOperationDocumentId(ownerKey, id)}`);
   const lockRef = (value: Pick<Scope, 'studentId' | 'courseId' | 'homeworkId'>) =>
     db.doc(`${TRONCLASS_SUBMISSION_LOCK_COLLECTION}/${hash(JSON.stringify(['pu', value.studentId, value.courseId, value.homeworkId]))}`);
   async function current<T>(ownerKey: string, expectedRevision: string | undefined,
@@ -377,6 +390,38 @@ export function createTronClassControlledJournal({ db, bindings, now = Date.now 
         tx.set(ref, { ...operation, state: 'acknowledged', acknowledgment: ack,
           updatedAt: Math.max(operation.updatedAt, at), purgeAt: null });
         tx.set(lock, { ...lockData, state: 'acknowledged', updatedAt: at, purgeAt: null });
+      });
+    },
+    async recoverOperationId(ownerKey: string, input: { courseId: number; homeworkId: number; revision: string; hint?: string }) {
+      const { courseId, homeworkId, revision, hint } = input;
+      if (!positiveId(courseId) || !positiveId(homeworkId) || !REVISION.test(revision)) invalid();
+      if (hint !== undefined) operationId(hint);
+      return current(ownerKey, revision, async (tx, binding) => {
+        const matches = (row: Data | undefined) => row?.ownerKey === ownerKey && row.schoolId === 'pu' &&
+          row.studentId === binding.userId && row.courseId === courseId && row.homeworkId === homeworkId;
+        const lockSnapshot = await tx.get(lockRef({ studentId: binding.userId, courseId, homeworkId }));
+        const lock = lockSnapshot.data();
+        // A legacy browser ID may point to a different student. Never transfer or erase it on a miss.
+        const candidate = hint ?? (matches(lock) ? lock?.operationId : null);
+        if (typeof candidate !== 'string' || !TOKEN.test(candidate)) return null;
+        const operationSnapshot = await tx.get(operationRef(ownerKey, candidate));
+        const row = operationSnapshot.data();
+        if (!matches(row) || !row || row.operationId !== candidate || typeof row.revision !== 'string' ||
+          !REVISION.test(row.revision)) return null;
+        if (row.version === VERSION) {
+          const stored = readOperation(operationSnapshot, ownerKey, candidate);
+          if (!stored || stored.state === 'cancelled') return null;
+          if (stored.attempt) matchingLock(lockSnapshot, stored.attempt, stored.state);
+          else if (!hint || lockSnapshot.exists) return null;
+          return candidate;
+        }
+        // The original writer used an unversioned task lock and a version 1 operation.
+        if (row.version !== 1) return null;
+        if (row.state === 'draft') return hint && !lockSnapshot.exists ? candidate : null;
+        if (!['submitting', 'unknown', 'submitted'].includes(String(row.state)) ||
+          !matches(lock) || lock?.operationId !== candidate || lock.revision !== row.revision ||
+          lock.version !== undefined || !['submitting', 'submitted'].includes(String(lock.state))) return null;
+        return candidate;
       });
     },
     async readAttempt(ownerKey: string, id: string, expectedRevision?: string): Promise<TronClassFinalCandidateAttempt | null> {

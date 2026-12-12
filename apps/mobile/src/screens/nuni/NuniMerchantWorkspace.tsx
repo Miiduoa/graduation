@@ -3,7 +3,6 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { NuniError } from '@campus/shared/src/nuni';
 import { merchantWorkspaceStateLabel } from '@campus/shared/src/nuniMerchant';
 import {
-  MERCHANT_MENU_CHANGES_UNAVAILABLE,
   isMerchantWorkspaceOperational,
 } from '@campus/shared/src/merchantJourney';
 import {
@@ -18,7 +17,9 @@ import {
 import { useNuniSession } from '../../state/nuniSession';
 import { useNuniDraftState } from '../../state/nuniDrafts';
 import { useTheme } from '../../state/theme';
+import { MerchantCheck as Check } from './MerchantCheck';
 import { NuniMerchantOrders } from './NuniMerchantOrders';
+import { NuniMerchantMenu } from './NuniMerchantMenu';
 
 type MenuItem = {
   name: string;
@@ -108,34 +109,6 @@ function Action({
     </Pressable>
   );
 }
-function Check({
-  children,
-  checked,
-  disabled,
-  onPress,
-}: {
-  children: string;
-  checked: boolean;
-  disabled: boolean;
-  onPress(): void;
-}) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityLabel={children}
-      accessibilityState={{ checked, disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={{ minHeight: 48, paddingVertical: 12 }}
-    >
-      <Text style={{ color: theme.colors.text, fontSize: 16, lineHeight: 24 }}>
-        {checked ? '☑' : '□'} {children}
-      </Text>
-    </Pressable>
-  );
-}
-
 /** Mounted only under the verified account; each location gets a separate component and draft key. */
 export function NuniMerchantWorkspace({
   tenantId,
@@ -151,6 +124,7 @@ export function NuniMerchantWorkspace({
   const theme = useTheme();
   const { request, refresh, session } = useNuniSession();
   const [showOrders, setShowOrders] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
   const operations = useMemo(
     () => createMerchantOperations((path, input, method) => request(path, context, input, method)),
     [request, context],
@@ -391,6 +365,14 @@ export function NuniMerchantWorkspace({
     </View>
   );
   const section = { borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: 20, gap: 12 };
+  if (showMenu && workspace && !unavailable && isMerchantWorkspaceOperational(workspace))
+    return (
+      <NuniMerchantMenu key={JSON.stringify([session?.platformAccountId, context, tenantId, locationId])}
+        tenantId={tenantId} locationId={locationId} context={context}
+        store={workspace.locationName} campus={workspace.campusName}
+        onBack={() => { setShowMenu(false); void load(); }}
+      />
+    );
   if (showOrders)
     return (
       <NuniMerchantOrders
@@ -433,9 +415,10 @@ export function NuniMerchantWorkspace({
             </Action>
           ) : null}
           <Copy>{`營運設定：${workspace.managerConfirmed ? '已確認' : '待確認'}\n有庫存的上架品項：${workspace.publishedMenuItems} 項`}</Copy>
-          {/* 菜單建立後沒有新增品項或調整庫存的上游 API；只說明現況，不放會失敗的按鈕。 */}
-          {workspace.activated || workspace.publishedMenuItems > 0 ? (
-            <Copy>{MERCHANT_MENU_CHANGES_UNAVAILABLE}</Copy>
+          {isMerchantWorkspaceOperational(workspace) ? (
+            <Action disabled={unavailable} onPress={() => setShowMenu(true)}>菜單與庫存管理</Action>
+          ) : workspace.activated || workspace.publishedMenuItems > 0 ? (
+            <Copy>此門市目前無法修改已發布菜單。</Copy>
           ) : null}
           {reconcile ? <Copy alert>畫面尚未核對這次操作後的狀態，請先重新載入。</Copy> : null}
           {!workspace.activated && setting ? (

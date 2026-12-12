@@ -23,7 +23,8 @@ vi.mock('@/lib/timetable/store', () => ({ loadPersonalTimetable: async () => ({ 
 const campus = vi.hoisted(() => ({ schoolId: 'pu' }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/career',
-  useSearchParams: () => new URLSearchParams(`schoolId=${campus.schoolId}&campus=${campus.schoolId}&token=private`),
+  useSearchParams: () =>
+    new URLSearchParams(`schoolId=${campus.schoolId}&campus=${campus.schoolId}&token=private`),
 }));
 vi.mock('@/components/SiteShell', async () => {
   const { ServiceBreadcrumbs } = await import('@/components/ServiceBreadcrumbs');
@@ -56,14 +57,14 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-it('uses one page title and one campus-preserving route back to explore', async () => {
+it('uses one page title and one campus-preserving route back to campus', async () => {
   render(<CareerPage />);
   await screen.findByText('目前沒有可確認日期的近期截止日或活動。');
   expect(screen.getAllByRole('heading', { name: '職涯與實習', level: 1 })).toHaveLength(1);
-  const links = screen.getAllByRole('link', { name: '探索' });
+  const links = screen.getAllByRole('link', { name: '校園' });
   expect(links).toHaveLength(1);
   const target = new URL(links[0].getAttribute('href')!, 'https://nuni.tw');
-  expect(target.pathname).toBe('/explore');
+  expect(target.pathname).toBe('/life');
   expect([...target.searchParams.entries()]).toEqual([
     ['schoolId', 'pu'],
     ['campus', 'pu'],
@@ -79,8 +80,8 @@ it('opens the public career page with locked empty copy and official link withou
   );
   expect(screen.queryByText(/登入以使用/)).toBeNull();
   expect(screen.queryByText(/新增紀錄/)).toBeNull();
-  expect(screen.getByRole('link', { name: '到 104 找更多' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '到 Cake 找更多' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '到 104 找更多（另開分頁）' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '到 Cake 找更多（另開分頁）' })).toBeTruthy();
 });
 it('renders sourced announcements and calendar confirmation links, not publication dates as deadlines', async () => {
   respond({
@@ -105,7 +106,7 @@ it('renders sourced announcements and calendar confirmation links, not publicati
     ],
   });
   render(<CareerPage />);
-  expect(await screen.findByText('實習公告')).toBeTruthy();
+  expect(await screen.findByRole('link', { name: '實習公告（另開分頁）' })).toBeTruthy();
   const calendar = screen.getByRole('link', { name: /加入行事曆/ });
   expect(new URL(calendar.getAttribute('href')!).searchParams.get('dates')).toBe(
     '20261208/20261209',
@@ -137,7 +138,7 @@ it('labels TaiwanJobs records and links directly to the original job page', asyn
   });
   render(<CareerPage />);
   expect(
-    (await screen.findByRole('link', { name: '開放資料職缺' })).getAttribute('href'),
+    (await screen.findByRole('link', { name: '開放資料職缺（另開分頁）' })).getAttribute('href'),
   ).toContain('job.taiwanjobs.gov.tw');
   expect(screen.getByText('台灣就業通 · 來源公司欄位')).toBeTruthy();
 });
@@ -156,13 +157,11 @@ it.each(['network', 'settings'])(
       'fetch',
       failure === 'network'
         ? vi.fn().mockRejectedValue(Error('offline'))
-        : vi
-            .fn()
-            .mockResolvedValue({
-              ok: false,
-              status: 503,
-              json: async () => ({ error: '設定讀取失敗' }),
-            }),
+        : vi.fn().mockResolvedValue({
+            ok: false,
+            status: 503,
+            json: async () => ({ error: '設定讀取失敗' }),
+          }),
     );
     render(<CareerPage />);
     expect(await screen.findByText(CAREER_FEED_UNAVAILABLE)).toBeTruthy();
@@ -212,7 +211,7 @@ it('mounts authenticated callable hosts, keeping forms hidden while unavailable 
   });
   vi.stubGlobal('fetch', calls);
   render(<CareerPage />);
-  expect(screen.getByText('我的實習')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '我的實習' })).toBeTruthy();
   expect(screen.queryByText('新增系所規則')).toBeNull();
   expect(screen.queryByText('申請名單')).toBeNull();
   expect((await screen.findAllByText('尚未啟用')).length).toBe(2);
@@ -295,4 +294,23 @@ it('mounts the granted workstudy staff and ops workbenches after the student sna
   expect(await screen.findByText('新增機會')).toBeTruthy();
   expect(await screen.findByText('職涯來源與操作紀錄')).toBeTruthy();
   expect(await screen.findByText('實習規則與操作紀錄')).toBeTruthy();
+});
+
+it('switches between public information and school-bound internship sign-in without requesting private records', async () => {
+  render(<CareerPage />);
+  await screen.findByText('目前沒有可確認日期的近期截止日或活動。');
+  fireEvent.click(screen.getByRole('button', { name: '我的實習' }));
+  expect(screen.queryByRole('heading', { name: '接下來' })).toBeNull();
+  expect(screen.getByRole('button', { name: '我的實習' }).getAttribute('aria-pressed')).toBe(
+    'true',
+  );
+  const href = screen.getByRole('link', { name: '登入查看實習' }).getAttribute('href')!;
+  expect(new URL(href, 'https://nuni.tw').searchParams.get('schoolId')).toBe('pu');
+  expect(screen.queryByRole('button', { name: '建立實習紀錄' })).toBeNull();
+  expect(vi.mocked(fetch).mock.calls.every(([url]) => !String(url).startsWith('/api/fn/'))).toBe(
+    true,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '職涯資訊' }));
+  expect(screen.getByRole('heading', { name: '接下來' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '登入查看實習' })).toBeNull();
 });

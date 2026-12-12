@@ -23,6 +23,7 @@ export type SchoolLifecycleFilter =
 
 export type AdminLocation = {
   section: AdminSection;
+  overviewCompleted: boolean;
   schoolId: string | null;
   reportId: string | null;
   reviewId: string | null;
@@ -88,6 +89,7 @@ const lifecycles: SchoolLifecycleFilter[] = [
 export function defaultAdminLocation(): AdminLocation {
   return {
     section: 'overview',
+    overviewCompleted: false,
     schoolId: null,
     reportId: null,
     reviewId: null,
@@ -154,6 +156,7 @@ export function parseAdminHash(hash: string): AdminLocation {
   }
   return {
     section,
+    overviewCompleted: section === 'overview' && readParam(params, 'queue') === 'completed',
     schoolId: section === 'schools' ? selected : null,
     reportId: section === 'reports' ? selected : null,
     reviewId:
@@ -174,7 +177,9 @@ export function parseAdminHash(hash: string): AdminLocation {
 export function serializeAdminHash(location: AdminLocation): string {
   const params = new URLSearchParams();
   let path: string = location.section;
-  if (location.section === 'schools') {
+  if (location.section === 'overview') {
+    if (location.overviewCompleted) params.set('queue', 'completed');
+  } else if (location.section === 'schools') {
     if (location.schoolId) path += `/${encodeURIComponent(location.schoolId)}`;
     if (location.schoolQuery) params.set('q', location.schoolQuery);
     if (location.schoolLifecycle !== 'all') params.set('lifecycle', location.schoolLifecycle);

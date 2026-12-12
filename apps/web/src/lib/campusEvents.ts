@@ -12,6 +12,8 @@ import {
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { campusEventInstant, type CampusEventTime } from '@campus/shared/src/campusEventTime';
+import { getPublicSchoolInfo } from '@campus/shared/src/publicSchoolInfo';
+import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { getDb, isFirebaseConfigured } from './firebase';
 import { guardedPublicCampusRead, type PublicCampusReadGuard } from './publicCampusReadGuard';
 
@@ -30,6 +32,7 @@ export type CampusEvent = {
   capacity?: number;
   registeredCount?: number;
   registrationDeadline?: string;
+  registrationUrl?: string;
   fee?: number;
   appRegistrationConfigured: boolean;
   source: CampusEventSource;
@@ -102,6 +105,20 @@ function nonnegativeNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
+function officialRegistrationUrl(schoolId: string, value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.trim()) return;
+  const site = getPublicSchoolInfo(toPublicSchoolId(schoolId))?.websiteUrl;
+  if (!site) return;
+  try {
+    const domain = new URL(site).hostname.replace(/^www\./, '');
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return;
+    if (url.hostname === domain || url.hostname.endsWith('.' + domain)) return url.href;
+  } catch {
+    // An invalid entry point must not prevent viewing the event.
+  }
+}
+
 function parseEventDocument(
   document: SourceDocument,
   schoolId: string,
@@ -122,6 +139,8 @@ function parseEventDocument(
     throw new Error('Invalid campus content');
   }
   const calendarTime = { startsAt: campusEventInstant(data.startsAt), endsAt: campusEventInstant(data.endsAt) };
+  const policy = source === 'school-club-events' && data.registrationPolicy
+    ? data.registrationPolicy as Record<string, unknown> : null;
   // Preserve legacy display dates while keeping ambiguous source clocks out of agent actions.
   return {
     id: document.id,
@@ -135,10 +154,12 @@ function parseEventDocument(
     organizer: typeof data.organizer === 'string' ? data.organizer : undefined,
     capacity: nonnegativeNumber(data.capacity),
     registeredCount: nonnegativeNumber(data.registeredCount),
-    registrationDeadline: dateString(data.registrationDeadline) || undefined,
+    registrationDeadline: dateString(policy?.closesAt) || dateString(data.registrationDeadline) || undefined,
+    registrationUrl: source === 'school-events' ? officialRegistrationUrl(schoolId, data.registrationUrl) : undefined,
     fee: nonnegativeNumber(data.fee),
     appRegistrationConfigured:
-      (data.registrationPolicy as { version?: unknown } | undefined)?.version === 1 &&
+      policy?.version === 1 && policy.enabled === true && policy.free === true &&
+      policy.eligibility === 'active-school-members' && (data.fee == null || data.fee === 0) &&
       Number.isSafeInteger(data.appRegistrationCount) &&
       (data.appRegistrationCount as number) >= 0,
     source,

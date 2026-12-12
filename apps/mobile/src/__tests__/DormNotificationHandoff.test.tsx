@@ -359,7 +359,7 @@ test('a cold response and duplicate live tap open the verified destination once'
 
 const PublicStack = createNativeStackNavigator<PreAuthStackParamList, undefined>();
 const CampusStack = createNativeStackNavigator<
-  { CampusHome: undefined; Dormitory: { sourceSchoolId: string; dormAnnouncementId: string } },
+  { CampusDirectory: undefined; Dormitory: { sourceSchoolId: string; dormAnnouncementId: string } },
   undefined
 >();
 const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
@@ -379,7 +379,7 @@ function PublicRoutes() {
 function CampusRoutes() {
   return (
     <CampusStack.Navigator id={undefined} screenOptions={{ headerShown: false }}>
-      <CampusStack.Screen name="CampusHome" component={ScreenName} />
+      <CampusStack.Screen name="CampusDirectory" component={ScreenName} />
       <CampusStack.Screen name="Dormitory" component={ScreenName} />
     </CampusStack.Navigator>
   );
@@ -429,6 +429,8 @@ test('the public and authenticated navigation containers hand off from SSOLogin 
     expect(
       rootNavigationRef.getRootState().routes[rootNavigationRef.getRootState().index].name,
     ).toBe('校園');
+    const tab = rootNavigationRef.getRootState().routes.find((route) => route.name === '校園');
+    expect(tab?.state?.routes.map((route) => route.name)).toEqual(['CampusDirectory', 'Dormitory']);
     expect(mockRead).toHaveBeenCalledWith('users/alice/notifications/' + mockReceiptId);
     expect(mockRead).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(mockClear).toHaveBeenCalledTimes(1));

@@ -37,17 +37,19 @@ import { MutationForm, useClasses } from './CourseUI';
 import { CourseUnitSelect } from './CourseUnitSelect';
 import { CourseStudyPanel } from './CourseStudyPanel';
 import { selectCourseUnit } from './courseOutline';
+import { courseWeek } from './courseWeek';
 import { useLocationHash } from '@/lib/useLocationHash';
 import { useNuniSession } from './Session';
 import { classroomCourseHref, classroomDirectoryHref } from './studyNavigation';
 import shared from './NuniApp.module.css';
 import styles from './CourseLearning.module.css';
+import { ExternalMark, NEW_TAB_LABEL } from '@/components/ExternalMark';
 
 export function CourseText({ text }: { text: string }) {
   return (
     <div className={`${shared.prose} ${styles.body}`}>
       {courseMaterialTextParts(text).map((part, index) => part.href ? (
-        <a key={index} href={part.href} target="_blank" rel="noopener noreferrer">
+        <a key={index} href={part.href} target="_blank" rel="noopener noreferrer" aria-label={`${part.text}${NEW_TAB_LABEL}`}>
           {part.text}
         </a>
       ) : part.text)}
@@ -95,6 +97,7 @@ function Materials({
   const [readingMore, setReadingMore] = useState(false);
   const [moreError, setMoreError] = useState('');
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'all' | 'week' | 'saved'>('all');
   const [study, setStudy] = useState<{ material?: NuniMaterial; version: number; selectionSerial: number } | null>(null);
   const studyVersion = useRef(0);
   const studyTrigger = useRef<HTMLButtonElement | null>(null);
@@ -208,8 +211,10 @@ function Materials({
   }, []);
 
   useEffect(() => {
+    revealed.current = '';
     if (!linkedMaterial) return;
     setQuery('');
+    setFilter('all');
   }, [linkedMaterial]);
 
   useEffect(() => {
@@ -249,7 +254,14 @@ function Materials({
           createdAt: item.createdAt,
         })),
       ).flatMap((hit) => items.filter((item) => item.id === hit.id));
-  const visible = filtered ?? [];
+  const thisWeek = courseWeek(now);
+  const visible = (filtered ?? []).filter((item) => {
+    if (filter === 'week') return thisWeek(item.createdAt);
+    if (filter === 'saved') {
+      return savedIds.has(materialBookmarkId({ courseId: workspace.id, materialId: item.id }));
+    }
+    return true;
+  });
   const groups = groupMaterialsByUnit(visible, units);
   const missingLinked =
     items !== null &&
@@ -375,6 +387,29 @@ function Materials({
           />
         </label>
       )}
+      {!!items?.length && (
+        <div className={styles.materialFilters} role="group" aria-label="篩選教材">
+          <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
+            全部
+          </button>
+          <button
+            type="button"
+            aria-pressed={filter === 'week'}
+            disabled={now === null}
+            onClick={() => setFilter('week')}
+          >
+            本週
+          </button>
+          <button
+            type="button"
+            aria-pressed={filter === 'saved'}
+            disabled={!bookmarks.ready}
+            onClick={() => setFilter('saved')}
+          >
+            收藏
+          </button>
+        </div>
+      )}
       {missingLinked ? (
         <p role="status" className={shared.notice}>
           {COURSE_WORK_MISSING_MATERIAL}
@@ -407,73 +442,77 @@ function Materials({
                             aria-labelledby={`material-heading-${item.id}`}
                             className={`${shared.courseWorkTarget} ${styles.cabinetCard}`}
                           >
-                            <div className={styles.metadata}>
-                              {item.unitTitle && <span>{item.unitTitle}</span>}
-                              <span>{described.kindLabel}</span>
-                              <span>{described.sizeLabel}</span>
-                              <time dateTime={item.createdAt}>
-                                發布 {formatTaipeiDateTime(item.createdAt, { seconds: false })}
-                              </time>
-                              {fresh ? <span className={styles.fresh}>新教材</span> : null}
-                              {unread ? <span className={styles.unread}>未讀</span> : null}
+                            <div className={styles.materialSummary}>
+                              <h3 id={`material-heading-${item.id}`}>{item.title}</h3>
+                              <div className={styles.metadata}>
+                                {item.unitTitle && <span>{item.unitTitle}</span>}
+                                <span>{described.kindLabel}</span>
+                                <span>{described.sizeLabel}</span>
+                                <time dateTime={item.createdAt}>
+                                  發布 {formatTaipeiDateTime(item.createdAt, { seconds: false })}
+                                </time>
+                                {fresh ? <span className={styles.fresh}>新教材</span> : null}
+                                {unread ? <span className={styles.unread}>未讀</span> : null}
+                              </div>
                             </div>
-                            <h3 id={`material-heading-${item.id}`}>{item.title}</h3>
                             <CourseText text={item.body} />
-                            <button type="button" className={`${shared.button} ${shared.secondary}`}
-                              aria-label={`陪我讀「${item.title}」`} disabled={reading || accessDenied}
-                              onClick={(event) => {
-                                studyTrigger.current = event.currentTarget;
-                                // Keep the same board instance; it will confirm replacing saved/unsaved work.
-                                const serial = ++studyVersion.current;
-                                setStudy((current) => current
-                                  ? { ...current, material: item, selectionSerial: serial }
-                                  : { material: item, version: serial, selectionSerial: serial });
-                              }}>陪我讀這份教材</button>
-                            <button
-                              type="button"
-                              className={`${shared.button} ${shared.secondary} ${styles.bookmarkButton}`}
-                              aria-label={`${saved ? '移除' : '加入'}「${item.title}」的收藏`}
-                              aria-pressed={saved}
-                              aria-busy={saving}
-                              disabled={!bookmarks.ready || saving}
-                              onClick={async () => {
-                                setNotice('');
-                                const changed = await bookmarks.setBookmark(workspace.id, item.id, !saved);
-                                if (changed && mounted.current && !denied.current)
-                                  setNotice(saved ? '已移除收藏。' : '已加入收藏。');
-                              }}
-                            >
-                              {saving ? (saved ? '移除中…' : '收藏中…') : saved ? '已加入收藏' : '加入收藏'}
-                            </button>
-                            <a href={courseMaterialHref(workspace.id, item.id)}>這份教材的連結</a>
-                            <button type="button" className={`${shared.button} ${shared.secondary}`}
-                              onClick={() => void shareCourseMaterial(item.title, courseMaterialHref(workspace.id, item.id))
-                                .then(setNotice).catch(() => setNotice('分享沒有完成，請使用這份教材的連結。'))}>
-                              分享／另存連結
-                            </button>
-                            {described.open.href ? (
-                              <a
-                                className={`${shared.button} ${styles.openAction}`}
-                                href={described.open.href}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                download={described.open.downloadName || undefined}
-                                onClick={() => rememberRead(item.id)}
-                              >
-                                {described.open.label}
-                              </a>
-                            ) : (
+                            <div className={styles.materialActions}>
+                              <button type="button" className={`${shared.button} ${shared.secondary}`}
+                                aria-label={`陪我讀「${item.title}」`} disabled={reading || accessDenied}
+                                onClick={(event) => {
+                                  studyTrigger.current = event.currentTarget;
+                                  // Keep the same board instance; it will confirm replacing saved/unsaved work.
+                                  const serial = ++studyVersion.current;
+                                  setStudy((current) => current
+                                    ? { ...current, material: item, selectionSerial: serial }
+                                    : { material: item, version: serial, selectionSerial: serial });
+                                }}>陪我讀這份教材</button>
                               <button
                                 type="button"
-                                className={`${shared.button} ${shared.secondary} ${styles.openAction}`}
-                                onClick={() => {
-                                  rememberRead(item.id);
-                                  landOnCourseWork(`material-${item.id}`);
+                                className={`${shared.button} ${shared.secondary} ${styles.bookmarkButton}`}
+                                aria-label={`${saved ? '移除' : '加入'}「${item.title}」的收藏`}
+                                aria-pressed={saved}
+                                aria-busy={saving}
+                                disabled={!bookmarks.ready || saving}
+                                onClick={async () => {
+                                  setNotice('');
+                                  const changed = await bookmarks.setBookmark(workspace.id, item.id, !saved);
+                                  if (changed && mounted.current && !denied.current)
+                                    setNotice(saved ? '已移除收藏。' : '已加入收藏。');
                                 }}
                               >
-                                閱讀
+                                {saving ? (saved ? '移除中…' : '收藏中…') : saved ? '已加入收藏' : '加入收藏'}
                               </button>
-                            )}
+                              <a href={courseMaterialHref(workspace.id, item.id)}>這份教材的連結</a>
+                              <button type="button" className={`${shared.button} ${shared.secondary}`}
+                                onClick={() => void shareCourseMaterial(item.title, courseMaterialHref(workspace.id, item.id))
+                                  .then(setNotice).catch(() => setNotice('分享沒有完成，請使用這份教材的連結。'))}>
+                                分享／另存連結
+                              </button>
+                              {described.open.href ? (
+                                <a
+                                  className={`${shared.button} ${styles.openAction}`}
+                                  href={described.open.href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  download={described.open.downloadName || undefined}
+                                  onClick={() => rememberRead(item.id)}
+                                >
+                                  {described.open.label}<ExternalMark glyph={false} />
+                                </a>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className={`${shared.button} ${shared.secondary} ${styles.openAction}`}
+                                  onClick={() => {
+                                    rememberRead(item.id);
+                                    landOnCourseWork(`material-${item.id}`);
+                                  }}
+                                >
+                                  閱讀
+                                </button>
+                              )}
+                            </div>
                           </article>
                         </li>
                       );
@@ -483,9 +522,29 @@ function Materials({
               ))}
             </div>
           ) : (
-            <p className={shared.muted}>
-              找不到符合「{query.trim()}」的教材。可改打週次、檔名或課文關鍵字。
-            </p>
+            <div className={styles.materialEmpty}>
+              <p role="status">
+                {filter === 'saved' && !bookmarks.ready
+                  ? bookmarks.loading ? '正在讀取收藏…' : '目前無法確認收藏。'
+                  : query.trim()
+                    ? `找不到符合「${query.trim()}」的教材。`
+                    : nextCursor
+                      ? '已載入的教材中沒有符合項目。'
+                      : filter === 'week'
+                        ? '本週還沒有發布教材。'
+                        : '這門課還沒有收藏的教材。'}
+              </p>
+              <button
+                type="button"
+                className={`${shared.button} ${shared.secondary}`}
+                onClick={() => {
+                  setFilter('all');
+                  setQuery('');
+                }}
+              >
+                顯示全部教材
+              </button>
+            </div>
           )
         ) : (
           <p className={shared.muted}>

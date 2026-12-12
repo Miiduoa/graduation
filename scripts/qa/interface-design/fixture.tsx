@@ -14,8 +14,11 @@ import { PageRecovery } from '../../../apps/web/src/components/PageRecovery';
 import { PageLoadingCard } from '../../../apps/web/src/components/PageLoadingCard';
 import { ServiceDirectory } from '../../../apps/web/src/components/ServiceDirectory';
 import { CourseEditing } from './course-editing';
+import { CourseNotes } from '../../../apps/web/src/features/nuni/CourseNotes';
 import { RecordEditing } from './record-editing';
 import SearchPage from '../../../apps/web/src/app/search/page';
+import LifePage from '../../../apps/web/src/app/life/page';
+import CampusServicesPage from '../../../apps/web/src/app/life/services/page';
 import {
   applyWebAppearancePreferences,
   defaultWebPreferences,
@@ -73,6 +76,13 @@ function Controls() {
           onClick={() => navigate('/life?schoolId=pu&campus=pu')}
         >
           查看生活服務
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => navigate('/connect?schoolId=pu&campus=pu')}
+        >
+          查看交流服務
         </Button>
         <Button type="button" variant="ghost" onClick={() => navigate('/')}>
           返回今天
@@ -245,13 +255,20 @@ function ActionFeedback() {
   );
 }
 
+const routePages: Partial<Record<string, typeof SearchPage>> = {
+  '/search': SearchPage,
+  '/life': LifePage,
+  '/life/services': CampusServicesPage,
+};
+
 function Fixture() {
   const pathname = usePathname();
-  if (pathname === '/search') {
+  const RoutePage = routePages[pathname];
+  if (RoutePage) {
     return (
       <SchoolLmsReadonlyProvider enabled>
         <ToastProvider position="bottom-right">
-          <SearchPage />
+          <RoutePage />
           <div className={home.main}>
             <Controls />
           </div>
@@ -341,16 +358,24 @@ function Fixture() {
                 <PageLoadingCard message="正在確認登入狀態…" compact />
                 <PageLoadingCard message="正在讀取跨領域人工智慧實務與應用專題課程的教材與作業資料…" />
               </section>
+            ) : pathname === '/course/interface-notes/notes' ? (
+              <section aria-label="課程筆記驗收">
+                <CourseNotes
+                  scope={{ source: 'school-group', ownerId: 'interface-student', schoolId: 'pu', courseId: 'interface-notes' }}
+                  courseName="資料庫"
+                  onBack={() => navigate('/course/interface-notes')}
+                />
+              </section>
             ) : pathname === '/interface-course-editing' ? (
               <CourseEditing />
             ) : pathname === '/interface-record-editing' ? (
               <RecordEditing />
-            ) : pathname === '/life' || pathname === '/connect' ? (
+            ) : pathname === '/connect' ? (
               <>
                 <div className={home.heading}>
-                  <h1>{pathname === '/life' ? '生活' : '交流'}</h1>
+                  <h1>交流</h1>
                 </div>
-                <ServiceDirectory journey={pathname === '/life' ? 'life' : 'connect'} />
+                <ServiceDirectory journey="connect" />
               </>
             ) : pathname === '/library/fixture-missing' ? (
               <PageRecovery kind="missing" />

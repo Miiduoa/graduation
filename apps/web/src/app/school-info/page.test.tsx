@@ -54,7 +54,8 @@ afterEach(cleanup);
 it('shows the school header, identity card, service entries and official site', () => {
   render(<SchoolInfoPage />);
   expect(screen.getByRole('heading', { name: '靜宜大學' })).toBeTruthy();
-  expect(screen.getByText('尚未連結')).toBeTruthy();
+  // Without a confirmed campus selection the identity rows never claim a membership.
+  expect(screen.getAllByText('尚未確認').length).toBeGreaterThan(0);
   expect(screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')).toBe(
     '/login?schoolId=pu&campus=pu',
   );
@@ -71,7 +72,11 @@ it('shows the school header, identity card, service entries and official site', 
   expect(screen.getByRole('link', { name: /撥打學校總機/ }).getAttribute('href')).toBe(
     'tel:0426328001',
   );
-  const site = screen.getByRole('link', { name: '開啟學校官方網站' });
+  expect(screen.getByRole('link', { name: '服務狀態' }).getAttribute('href')).toBe(
+    '/school-info?campus=pu&section=services',
+  );
+  expect(screen.getByRole('button', { name: '複製學校總機' })).toBeTruthy();
+  const site = screen.getByRole('link', { name: '開啟學校官方網站（另開分頁）' });
   expect(site.getAttribute('href')).toBe('http://www.pu.edu.tw');
   expect(site.getAttribute('rel')).toBe('noopener noreferrer');
   expect(site.getAttribute('target')).toBe('_blank');
@@ -82,6 +87,7 @@ it('does not show removed directory captions, source notes or career blurbs', ()
   expect(screen.queryByText(/學年度名錄/)).toBeNull();
   expect(screen.queryByText(/上述為名錄中的機構地址/)).toBeNull();
   expect(screen.queryByText(/此頁提供公開聯絡方式/)).toBeNull();
+  expect(screen.queryByText(/快照日期/)).toBeNull();
   expect(screen.queryByRole('heading', { name: '資料來源' })).toBeNull();
   expect(screen.queryByRole('heading', { name: '校方職涯資訊' })).toBeNull();
   expect(screen.queryByText(/職缺、實習與諮詢資訊/)).toBeNull();
@@ -91,7 +97,8 @@ it('does not show removed directory captions, source notes or career blurbs', ()
 it('shows the school account as signed in and links to sign-in methods', () => {
   auth.user = { email: '411012345@pu.edu.tw' };
   render(<SchoolInfoPage />);
-  expect(screen.getByText('已登入')).toBeTruthy();
+  // The auth user alone does not confirm a school identity; SchoolServiceStatus reads it.
+  expect(screen.queryByText('已登入')).toBeNull();
   expect(screen.queryByRole('link', { name: '連結學校帳號' })).toBeNull();
   expect(screen.getByRole('link', { name: '學校連線與登入' }).getAttribute('href')).toBe(
     '/account/sign-in-methods',
@@ -135,7 +142,8 @@ it('shows loading, error, and unselected states without foreign school content',
   rerender(<SchoolInfoPage />);
   expect(screen.getByRole('button', { name: '選擇學校' })).toBeTruthy();
   expect(screen.queryByText('選好學校，即可查看該校公開的聯絡與來源資訊。')).toBeNull();
-  expect(screen.queryByRole('link', { name: '開啟學校官方網站' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '開啟學校官方網站（另開分頁）' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '校方職涯資訊' })).toBeNull();
 });
 
 it('keeps unknown or conflicting identities unavailable', () => {
@@ -143,7 +151,7 @@ it('keeps unknown or conflicting identities unavailable', () => {
   context.schoolName = '未知學校';
   const { rerender } = render(<SchoolInfoPage />);
   expect(screen.getByText('學校資料尚未提供')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '開啟學校官方網站' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '開啟學校官方網站（另開分頁）' })).toBeNull();
 
   context.schoolId = 'pu';
   context.schoolName = '國立清華大學';
@@ -173,7 +181,7 @@ it('clears previous school content when the selection switches', () => {
   expect(screen.getByRole('heading', { name: '國立清華大學' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '靜宜大學' })).toBeNull();
   expect(screen.getByTestId('shell-school').textContent).toBe('國立清華大學');
-  expect(screen.getByRole('link', { name: '開啟學校官方網站' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '開啟學校官方網站（另開分頁）' }).getAttribute('href')).toBe(
     'http://www.nthu.edu.tw',
   );
 });

@@ -10,6 +10,7 @@ it.each([
   ['/merchant/apply', 'student'],
   ['/school/admin', 'school'],
   ['/admin/announcements', 'school'],
+  ['/admin/course-verifications', 'school'],
   ['/admin', 'platform'],
   ['/admin/login', 'student'],
   ['/staff/dorm', 'dorm'],
@@ -50,8 +51,11 @@ it('keeps the selected store when switching between orders and the store', () =>
   const search = new URLSearchParams('tenant=pu&location=main&section=orders');
   const links = workspaceLinks('merchant', { pathname: '/merchant/workspace', search });
   expect(links[0].current).toBe(true);
-  expect(links[0].href).toContain('section=orders');
-  expect(links[1].href).not.toContain('section=');
+  expect(links[0].href).toBe('/merchant/workspace?tenant=pu&location=main&section=orders');
+  expect(links[1].href).toBe('/merchant/workspace?tenant=pu&location=main');
+  search.set('section', 'menu');
+  const menu = workspaceLinks('merchant', { pathname: '/merchant/workspace', search });
+  expect(menu.filter((link) => link.current).map((link) => link.id)).toEqual(['store']);
 });
 
 it('only offers role spaces the session confirmed', () => {

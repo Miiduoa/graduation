@@ -6,7 +6,6 @@ import {
   loadGradeRevisions,
   loadEditableTeacherAssignment,
   updateTeacherAssignment,
-  newGradeRevisionId,
   reviseSubmissionGrade,
   newTeacherAssignmentId,
   publishSubmissionGrade,
@@ -144,7 +143,7 @@ it('loads real submissions and publishes grading without changing course totals'
   fireEvent.click(screen.getByRole('button', { name: '發布此筆評分' }));
   await waitFor(() => expect(publishSubmissionGrade).toHaveBeenCalledWith(
     { uid: 'teacher', schoolId: 'pu', courseId: 'course' },
-    'work', 'student', 0, '需訂正',
+    'work', 'student', 0, '需訂正', expect.objectContaining({ uid: 'student', content: '樹的遍歷' }),
   ));
   // After publish, the row leaves the default「尚未評分」queue.
   await waitFor(() => expect(screen.getByRole('button', { name: '已評分' })).toBeTruthy());

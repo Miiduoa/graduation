@@ -15,6 +15,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
+import { NuniDesignIcon } from './NuniDesignIcon';
 import { usePathname, useSearchParams } from 'next/navigation';
 import type { AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
 import { resetGuideSession } from '@/features/guide/session';
@@ -35,6 +36,7 @@ import { AgentNudge } from './agentPerception/AgentNudge';
 import { AssistantLinkNavigation } from './AssistantReplyLink';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useAuth } from './AuthGuard';
+import { CampusIcon } from './CampusIcon';
 import { useAssistantEnabled } from './AssistantEnabledProvider';
 import {
   ASSISTANT_WORKSPACE_ID,
@@ -46,7 +48,6 @@ import {
   type AssistantWorkspaceEntryRequest,
   type AssistantWorkspaceEntryHandler,
 } from './AssistantWorkspaceContext';
-import { CampusIcon } from './CampusIcon';
 import styles from './AssistantWorkspace.module.css';
 
 const TodayCampusEntry = lazy(async () => ({
@@ -622,6 +623,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     () => ({
       open: state.open,
       hasStarted: state.hasStarted,
+      attentionCount: attentionCount + awarenessAttention,
       paused,
       draft: paused ? '' : state.draft,
       setDraft,
@@ -636,6 +638,8 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     [
       state.open,
       state.hasStarted,
+      attentionCount,
+      awarenessAttention,
       state.draft,
       paused,
       setDraft,
@@ -692,12 +696,13 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
                 >
                   <header className={styles.wsHeader}>
                     <div className={styles.wsHeading}>
-                      <span className={styles.wsEyebrow}>{schoolName || 'nuni'}</span>
+                      <NuniDesignIcon name="markHeader" />
                       {pagePresentation ? (
                         <h1 id="campus-assistant-workspace-title">校園助理</h1>
                       ) : (
                         <h2 id="campus-assistant-workspace-title">校園助理</h2>
                       )}
+                      {schoolName && <span className={styles.wsEyebrow}>{schoolName}</span>}
                     </div>
                     <div className={styles.wsHeaderActions}>
                       {pagePresentation ? (

@@ -249,6 +249,18 @@ it('reports a failed school-account check as an error with a way forward, not as
   expect(state.read).not.toHaveBeenCalled();
 });
 
+it('does not expose retained user data or a creator timeline while the account check has failed', () => {
+  state.authError = new Error('auth/network-request-failed');
+  render(<ProfilePage />);
+  expect(screen.getByRole('alert').textContent).toContain('暫時無法確認學校帳號');
+  expect(screen.queryByTestId('my-social-profile')).toBeNull();
+  expect(screen.queryByText('Account A')).toBeNull();
+  expect(screen.queryByText('校園身分已確認')).toBeNull();
+  expect(screen.queryByRole('link', { name: '填寫個人資料' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '學生證' })).toBeNull();
+  expect(state.read).not.toHaveBeenCalled();
+});
+
 it('does not read personal data before authentication resolves', () => {
   state.loading = true;
   render(<ProfilePage />);

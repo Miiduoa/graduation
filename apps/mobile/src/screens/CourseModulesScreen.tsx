@@ -363,7 +363,7 @@ function MaterialCard(props: {
         ) : (
           <Ionicons name="download-outline" size={16} color={theme.colors.accent} />
         )}
-        <Text style={{ color: theme.colors.muted, fontSize: 10 }}>
+        <Text style={{ color: theme.colors.muted, fontSize: 11 }}>
           {isImageFile(upload?.name ?? '') ? '預覽' : '下載'}
         </Text>
       </View>
@@ -955,7 +955,7 @@ function HomeworkCard(props: { hw: HomeworkItem; courseId: number; isFirst?: boo
                     </Text>
                   )}
                   {sub.graded_at && (
-                    <Text style={{ color: theme.colors.muted, fontSize: 10 }}>
+                    <Text style={{ color: theme.colors.muted, fontSize: 11 }}>
                       評分時間：{formatFullDate(sub.graded_at)}
                     </Text>
                   )}
@@ -964,18 +964,8 @@ function HomeworkCard(props: { hw: HomeworkItem; courseId: number; isFirst?: boo
             </View>
           )}
 
-          {/* 在 APP 內查看 */}
-          <Pressable
-            onPress={() =>
-              openPuTronClassMaterialInApp(
-                navigation,
-                `https://tronclass.pu.edu.tw/course/${courseId}/content#/homework/${hw.id}`,
-                {
-                  title: hw.title ?? '作業',
-                  kind: 'homework',
-                },
-              )
-            }
+          {!isDemoCourseId(courseId) ? <Pressable
+            onPress={() => navigation.push('TronClassWorkspace', { courseId, homeworkId: hw.id })}
             accessibilityRole="button"
             style={({ pressed }) => ({
               flexDirection: 'row',
@@ -991,9 +981,9 @@ function HomeworkCard(props: { hw: HomeworkItem; courseId: number; isFirst?: boo
           >
             <Ionicons name="open-outline" size={14} color={theme.colors.accent} />
             <Text style={{ color: theme.colors.accent, fontSize: 13, fontWeight: '600' }}>
-              在 APP 內查看
+              開啟作業與繳交紀錄
             </Text>
-          </Pressable>
+          </Pressable> : null}
         </View>
       )}
     </View>
@@ -1338,10 +1328,13 @@ function ModuleSection(props: {
 export function CourseModulesScreen(props: any) {
   useThemeVersion();
   const nav = props?.navigation;
-  const courseId = Number(props?.route?.params?.groupId ?? 0);
+  const rawCourseId = props?.route?.params?.groupId;
+  const courseId = typeof rawCourseId === 'number' ? rawCourseId
+    : typeof rawCourseId === 'string' && /^[1-9]\d{0,15}$/.test(rawCourseId) ? Number(rawCourseId) : 0;
+  const validCourseId = Number.isSafeInteger(courseId) && courseId > 0;
   const courseName = String(props?.route?.params?.groupName ?? '課程');
   const auth = useAuth();
-  const demoMode = isDemoCourseId(courseId);
+  const demoMode = validCourseId && isDemoCourseId(courseId);
 
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
@@ -1359,7 +1352,7 @@ export function CourseModulesScreen(props: any) {
     refresh,
     refreshing,
   } = useAsyncList<ModuleWithContent>(async () => {
-    if (!courseId || isNaN(courseId)) return [];
+    if (!validCourseId) return [];
 
     // Demo course short-circuit — 不依賴 TronClass session
     const useDemo = isDemoCourseId(courseId);
@@ -1493,7 +1486,7 @@ export function CourseModulesScreen(props: any) {
     );
   }
 
-  if (!courseId || isNaN(courseId)) {
+  if (!validCourseId) {
     return (
       <Screen>
         <ErrorState
@@ -1522,14 +1515,48 @@ export function CourseModulesScreen(props: any) {
     );
   }
 
+  const schoolActivitiesEntry = !demoMode ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="成績與其他活動"
+      accessibilityHint="查看同一門課的成績與校方活動入口"
+      focusable
+      onPress={() => {
+        if (!validCourseId || demoMode) return;
+        const target = { courseId, view: 'school' };
+        if (typeof nav?.push === 'function') nav.push('TronClassWorkspace', target);
+        else if (typeof nav?.navigate === 'function') nav.navigate('TronClassWorkspace', target);
+        else Alert.alert('無法開啟課程活動', '請返回課程清單後再試。');
+      }}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        minHeight: 44,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        marginTop: 12,
+        borderRadius: theme.radius.md,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        backgroundColor: pressed ? theme.colors.surfaceInteractive : theme.colors.surface,
+      })}
+    >
+      <Ionicons name="open-outline" size={14} color={theme.colors.accent} />
+      <Text style={{ color: theme.colors.accent, fontSize: 13, fontWeight: '600' }}>成績與其他活動</Text>
+    </Pressable>
+  ) : null;
+
   if (moduleData.length === 0) {
     return (
       <Screen>
-        <Card title={courseName} subtitle="此課程還沒上傳教材">
-          <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-            老師尚未發布章節內容。你可以先看看課程公告或討論串。
+        <Card title={courseName}>
+          <Text>
+            {demoMode ? '此課程還沒上傳教材' : '這次未取得教材、作業或測驗'}
           </Text>
-          <Pressable
+          {schoolActivitiesEntry}
+          {demoMode ? <Pressable
             onPress={() =>
               nav?.navigate?.('CourseDiscussion', {
                 groupId: String(courseId),
@@ -1554,7 +1581,7 @@ export function CourseModulesScreen(props: any) {
             <Text style={{ color: theme.colors.accent, fontWeight: '600', fontSize: 13 }}>
               到課程討論看看
             </Text>
-          </Pressable>
+          </Pressable> : null}
         </Card>
       </Screen>
     );
@@ -1626,6 +1653,7 @@ export function CourseModulesScreen(props: any) {
               .filter(Boolean)
               .join(' · ')}
           </Text>
+          {schoolActivitiesEntry}
         </View>
 
         {/* 成績概覽 */}

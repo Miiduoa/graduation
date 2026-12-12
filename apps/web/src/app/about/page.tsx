@@ -2,11 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDocument';
 import { SERVICE_OPERATOR, SUPPORT_EMAIL } from '@/lib/legal';
+import { publicPageMetadata } from '@/lib/publicPageMetadata';
 
-export const metadata: Metadata = {
-  title: '營運資訊 | nuni',
+export const metadata: Metadata = publicPageMetadata({
+  title: '營運資訊',
   description: 'nuni 專題團隊、服務聯絡方式與公開的營運資訊。',
-};
+  path: '/about',
+});
+
 const sections: PolicySection[] = [
   {
     id: 'team',
@@ -56,7 +59,5 @@ const sections: PolicySection[] = [
   },
 ];
 export default function AboutPage() {
-  return (
-    <PolicyDocument title="營運資訊" sections={sections} />
-  );
+  return <PolicyDocument title="營運資訊" sections={sections} />;
 }

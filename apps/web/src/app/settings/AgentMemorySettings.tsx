@@ -26,6 +26,7 @@ import {
 } from '@/lib/agentAwarenessClient';
 import { loginHref } from '@/lib/navigation';
 import { agentAwarenessSourceHref } from '@/lib/agentAwarenessView';
+import { useSettingsAnchor } from './useSettingsAnchor';
 import styles from './AgentMemorySettings.module.css';
 
 const SOURCE_LABELS: Record<AgentAwarenessSource, string> = {
@@ -115,6 +116,9 @@ function AgentMemoryEditor({ scope, awareness, isCurrent }: {
   const remoteChanged = !!base && !!snapshot && base.revision !== snapshot.revision;
   const disabled = busy || awareness.loading || !awareness.snapshot || awareness.stale || needsReload;
   const error = failed ? message : awareness.error;
+  const memoryAnchor = useSettingsAnchor<HTMLDetailsElement>(
+    'agent-memory-settings', !!draft && !!snapshot && !authorityLost && !awareness.error,
+  );
 
   async function reload() {
     if (lock.current || !current()) return;
@@ -274,7 +278,7 @@ function AgentMemoryEditor({ scope, awareness, isCurrent }: {
       {dirty && <div className={styles.actions}>
         <button type="button" className="btn primary" disabled={disabled || remoteChanged} onClick={() => void savePreferences()}>{busy ? '儲存中…' : '儲存記憶與提醒設定'}</button>
       </div>}
-      <details className={styles.section}>
+      <details id="agent-memory-settings" ref={memoryAnchor} tabIndex={-1} className={styles.section}>
         <summary>記住的事{snapshot ? ` · ${snapshot.memories.length}` : ''}</summary>
         <div className={styles.content}>
           <div className={styles.actions}>

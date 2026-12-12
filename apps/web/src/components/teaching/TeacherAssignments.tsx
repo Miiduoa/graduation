@@ -37,11 +37,18 @@ import styles from './TeacherAssignments.module.css';
 
 const GRADE_FILTERS: GradeQueueFilter[] = ['all', 'needs_grade', 'graded'];
 
+export type GradeDraftCache = Map<string, { baseline: string; score: string; feedback: string }>;
+
+function draftBaseline(row: ReviewedSubmission, points: number) {
+  return JSON.stringify([row.submittedAt, row.content, row.attachments ?? [], points]);
+}
+
 type Props = {
   schoolId: string;
   courseId: string;
   assignments: { id: string; title: string }[];
   refresh: () => void;
+  continuous?: { assignmentId: string; drafts: GradeDraftCache; next?: () => void };
 };
 
 function timeLabel(value: string | null) {
@@ -54,10 +61,10 @@ function message(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-export function TeacherAssignments({ schoolId, courseId, assignments, refresh }: Props) {
+export function TeacherAssignments({ schoolId, courseId, assignments, refresh, continuous }: Props) {
   const { user } = useAuth();
   const searchParams = useSearchParams();
-  const focusAssignmentId = parseAssignmentFocusId(searchParams.get('assignmentId'));
+  const focusAssignmentId = continuous?.assignmentId ?? parseAssignmentFocusId(searchParams.get('assignmentId'));
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [dueAt, setDueAt] = useState('');
@@ -75,6 +82,12 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
   const [reviewError, setReviewError] = useState('');
   const [loadingReview, setLoadingReview] = useState(false);
   const [gradeValues, setGradeValues] = useState<Record<string, { score: string; feedback: string }>>({});
+  const [student, setStudent] = useState('');
+  const [draftNotice, setDraftNotice] = useState('');
+  const [receipt, setReceipt] = useState('');
+  const receiptHeading = useRef<HTMLParagraphElement>(null);
+  const gradingLock = useRef(false);
+  useEffect(() => { if (receipt) receiptHeading.current?.focus(); }, [receipt]);
   const [gradingUid, setGradingUid] = useState<string | null>(null);
   const [gradeError, setGradeError] = useState('');
   const reviewGeneration = useRef(0);
@@ -97,12 +110,20 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
     assignments.map((row) => row.id),
     focusAssignmentId,
   );
+  const draftKey = (assignment: string, uid: string) => JSON.stringify([courseId, assignment, uid]);
+  useEffect(() => () => {
+    reviewGeneration.current += 1;
+    deepLinkOpened.current = '';
+  }, []);
   const queuedSubmissions = useMemo(() => {
     if (!review) return [];
     return sortGradeQueue(review.submissions).filter((row) =>
       matchesGradeQueueFilter(row, gradeFilter),
     );
   }, [review, gradeFilter]);
+
+  const selectedStudent = queuedSubmissions.find(row => row.uid === student) ?? queuedSubmissions[0];
+  const visibleSubmissions = continuous && selectedStudent ? [selectedStudent] : queuedSubmissions;
 
   async function publish(event: FormEvent) {
     event.preventDefault();
@@ -137,8 +158,8 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
     }
   }
 
-  async function openReview(id: string) {
-    if (reviewId === id) {
+  async function openReview(id: string, reload = false) {
+    if (reviewId === id && !reload) {
       reviewGeneration.current += 1;
       setReviewId(null);
       setReview(null);
@@ -146,6 +167,8 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
     }
     const generation = ++reviewGeneration.current;
     setReviewId(id);
+    setDraftNotice('');
+    setReceipt('');
     setReview(null);
     setReviewError('');
     setGradeError('');
@@ -162,8 +185,22 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
       const data = await loadTeacherSubmissions(scope, id);
       if (reviewGeneration.current === generation) {
         setReview(data);
+        if (continuous) {
+          const restored: typeof gradeValues = {};
+          for (const row of data.submissions) {
+            const key = draftKey(id, row.uid);
+            const saved = continuous.drafts.get(key);
+            if (!saved) continue;
+            if (row.score === null && saved.baseline === draftBaseline(row, data.points)) {
+              restored[row.uid] = { score: saved.score, feedback: saved.feedback };
+            } else {
+              continuous.drafts.delete(key);
+            }
+          }
+          setGradeValues(restored);
+        }
         setGradeFilter(
-          data.submissions.some((row) => row.score === null) ? 'needs_grade' : 'all',
+          continuous || data.submissions.some((row) => row.score === null) ? 'needs_grade' : 'all',
         );
       }
     } catch (error) {
@@ -178,30 +215,54 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
     if (!focusAssignmentId || !assignmentFocus.found) return;
     if (deepLinkOpened.current === focusAssignmentId) return;
     deepLinkOpened.current = focusAssignmentId;
-    void openReview(focusAssignmentId);
+    void openReview(focusAssignmentId, true);
     // Deep-link bootstrap only; avoid reopening when openReview identity changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusAssignmentId, assignmentFocus.found, assignments]);
 
   async function grade(event: FormEvent, studentUid: string) {
     event.preventDefault();
-    if (!reviewId || gradingUid || !user) return;
+    if (!reviewId || gradingLock.current || !user) return;
     const input = gradeValues[studentUid];
     if (!input || !input.score.trim()) {
       setGradeError('請輸入分數。');
       return;
     }
+    gradingLock.current = true;
+    setReceipt('');
     setGradingUid(studentUid);
     setGradeError('');
     const generation = reviewGeneration.current;
     try {
-      await publishSubmissionGrade(scope, reviewId, studentUid, Number(input.score), input.feedback);
+      const submission = review?.submissions.find(row => row.uid === studentUid);
+      if (!submission) return;
+      await publishSubmissionGrade(scope, reviewId, studentUid, Number(input.score), input.feedback, submission);
+      if (generation !== reviewGeneration.current) return;
       const updated = await loadTeacherSubmissions(scope, reviewId);
-      if (generation === reviewGeneration.current) setReview(updated);
+      if (generation === reviewGeneration.current) {
+        setReview(updated);
+        if (continuous) {
+          const recorded = updated.submissions.find(row => row.uid === studentUid);
+          if (!recorded || recorded.score !== Number(input.score) || recorded.feedback !== input.feedback.trim()) {
+            setReview(null);
+            setReviewError('繳交紀錄已變更，請重新讀取並核對這筆評分。');
+            return;
+          }
+          setReceipt(`${studentUid} 的評分已發布：${recorded.score} / ${updated.points} 分`);
+        }
+        continuous?.drafts.delete(draftKey(reviewId, studentUid));
+        setDraftNotice('');
+        setGradeValues(values => {
+          const next = { ...values };
+          delete next[studentUid];
+          return next;
+        });
+      }
     } catch (error) {
       if (generation === reviewGeneration.current)
         setGradeError(message(error, '評分尚未確認，請重新讀取紀錄。'));
     } finally {
+      gradingLock.current = false;
       setGradingUid(null);
     }
   }
@@ -315,6 +376,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
 
   return (
     <section className={styles.panel} aria-label="作業管理">
+      {!continuous && <>
       <header className={styles.heading}>
         <div>
           <h2>作業管理</h2>
@@ -365,11 +427,12 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
           </button>
         </form>
       </details>
+      </>}
       {saveError && <p role="alert" className={styles.error}>{saveError}</p>}
       {saveSuccess && <p role="status" className={styles.success}>{saveSuccess}</p>}
       {editError ? <p role="alert" className={styles.error}>{editError}</p> : null}
       <div className={styles.reviews}>
-        <h3>繳交與評分</h3>
+        <h3>{continuous ? assignments[0]?.title : '繳交與評分'}</h3>
         {assignmentFocus.missing ? (
           <p role="status" className={styles.note}>{ASSIGNMENT_FOCUS_MISSING}</p>
         ) : null}
@@ -382,7 +445,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
             data-assignment-focused={assignment.id === focusAssignmentId ? 'true' : undefined}
             id={`teacher-assignment-${assignment.id}`}
           >
-            <div className={styles.reviewHeading}>
+            {!continuous && <div className={styles.reviewHeading}>
               <span>{assignment.title}</span>
               <button type="button" className={styles.secondary} disabled={editBusy}
                 onClick={() => void openAssignmentEditor(assignment.id)}>
@@ -398,7 +461,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
                 onClick={() => void openReview(assignment.id)}>
                 {reviewId === assignment.id ? '收起' : '查看繳交'}
               </button>
-            </div>
+            </div>}
             {editingAssignment === assignment.id ? (
               <form className={styles.form} onSubmit={(event) => void saveAssignmentEdit(event)}>
                 <label>標題<input required maxLength={120} value={editDraft.title}
@@ -418,7 +481,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
                 {loadingReview ? <p role="status">讀取繳交紀錄…</p> : null}
                 {reviewError ? (
                   <p role="alert">{reviewError} <button type="button" className={styles.secondary}
-                    onClick={() => void openReview(assignment.id)}>收起後重試</button></p>
+                    onClick={() => void openReview(assignment.id, true)}>重新讀取繳交紀錄</button></p>
                 ) : null}
                 {review && !loadingReview ? (
                   review.submissions.length === 0 ? <p>尚無學生繳交。</p> : (
@@ -431,19 +494,29 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
                               type="button"
                               className={styles.secondary}
                               aria-pressed={gradeFilter === value}
-                              onClick={() => setGradeFilter(value)}
+                              onClick={() => { setGradeFilter(value); setDraftNotice(''); }}
                             >
                               {gradeQueueLabel(value)}
                             </button>
                           );
                         })}
                       </div>
+                      {receipt && <p ref={receiptHeading} tabIndex={-1} role="status">{receipt}</p>}
+                      {draftNotice && <p role="status">{draftNotice}</p>}
+                      {continuous && queuedSubmissions.length > 0 && (
+                        <label className={styles.studentChoice}>學生繳交
+                          <select value={selectedStudent.uid} disabled={gradingUid !== null}
+                            onChange={event => { setStudent(event.target.value); setGradeError(''); setDraftNotice(''); }}>
+                            {queuedSubmissions.map(row => <option key={row.uid} value={row.uid}>{row.uid}</option>)}
+                          </select>
+                        </label>
+                      )}
                       {queuedSubmissions.length === 0 ? (
                         <p role="status">
                           「{gradeQueueLabel(gradeFilter)}」目前沒有繳交。可改選「全部」查看其他狀態。
                         </p>
                       ) : null}
-                      {queuedSubmissions.map((submission) => {
+                      {visibleSubmissions.map((submission) => {
                         const input = gradeValues[submission.uid] ?? { score: '', feedback: '' };
                         return (
                           <article key={submission.uid} className={styles.submission}>
@@ -543,7 +616,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
                             ) : review.points <= 0 ? (
                               <p className={styles.note}>此作業未設定有效配分，暫時無法評分。</p>
                             ) : (
-                              <form className={styles.form} onSubmit={(event) => void grade(event, submission.uid)}>
+                              <form className={styles.form} onChange={() => setDraftNotice('')} onSubmit={(event) => void grade(event, submission.uid)}>
                                 <label>
                                   分數（滿分 {review.points} 分）
                                   <input type="number" min={0} max={review.points} step={0.01}
@@ -562,6 +635,14 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
                                       [submission.uid]: { ...input, feedback: event.target.value },
                                     }))} />
                                 </label>
+                                {continuous && <button type="button" className={styles.secondary}
+                                  disabled={gradingUid !== null || (!input.score.trim() && !input.feedback.trim())}
+                                  onClick={() => {
+                                    continuous.drafts.set(draftKey(assignment.id, submission.uid), {
+                                      ...input, baseline: draftBaseline(submission, review.points),
+                                    });
+                                    setDraftNotice('已暫存本次批改草稿');
+                                  }}>暫存本次批改草稿</button>}
                                 <button className={styles.action} type="submit" disabled={gradingUid !== null}>
                                   {gradingUid === submission.uid ? '發布中…' : '發布此筆評分'}
                                 </button>
@@ -573,7 +654,12 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
                     </div>
                   )
                 ) : null}
-                {gradeError ? <p role="alert" className={styles.error}>{gradeError}</p> : null}
+                {gradeError && <div role="alert" className={styles.error}>{gradeError}{' '}
+                  <button type="button" className={styles.secondary} disabled={gradingUid !== null}
+                    onClick={() => void openReview(assignment.id, true)}>重新讀取繳交紀錄</button></div>}
+                {continuous?.next && !gradeError && review && !review.submissions.some(row => row.score === null) && (
+                  <button type="button" className={styles.action} onClick={continuous.next}>下一份待批作業</button>
+                )}
               </div>
             )}
           </div>

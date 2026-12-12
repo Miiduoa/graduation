@@ -1440,7 +1440,7 @@ it.each(['ncnu', 'nthu'] as const)(
     expect(url.pathname).toBe('/api/public-course-catalog');
     expect(url.searchParams.get('schoolId')).toBe(schoolId);
     expect(url.searchParams.get('q')).toBe('資料庫');
-    expect(screen.getByRole('link', { name: '校方資料來源' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: '校方資料來源（另開分頁）' })).toBeTruthy();
     expect(screen.getByText(/115 學年度第 1 學期/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
     fireEvent.change(question, { target: { value: '我的下一堂課' } });

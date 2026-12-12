@@ -15,6 +15,7 @@ type InventoryState =
 const methodNames: Record<AccountLoginMethods['currentMethod'], string> = {
   google: 'Google',
   apple: 'Apple',
+  tronclass: '靜宜校園帳號',
 };
 // One status line per returned result (LA020–LA025); no disclaimers.
 const notices: Record<string, string> = {
@@ -40,12 +41,16 @@ function VerifiedGoogleLinkEntry({
   platformAccountId,
   context,
   result,
+  returnUrl,
   isPlatformOperator,
+  campusLoginAvailable,
 }: {
   platformAccountId: string;
   context: string;
   result: string;
+  returnUrl?: string;
   isPlatformOperator: boolean;
+  campusLoginAvailable: boolean;
 }) {
   const [revision, setRevision] = useState(0);
   const [inventory, setInventory] = useState<InventoryState | null>(null);
@@ -121,6 +126,11 @@ function VerifiedGoogleLinkEntry({
 
   const currentInventory = inventory?.revision === revision ? inventory : null;
   const verified = currentInventory?.status === 'ready' ? currentInventory.value : null;
+  useEffect(() => {
+    if (returnUrl && result === 'acknowledged' && verified?.methods.includes('google')) {
+      window.location.replace(returnUrl);
+    }
+  }, [returnUrl, verified, result]);
   const checking = !currentInventory;
   const canLink = verified?.googleLink === 'available' && !isPlatformOperator;
   const canSubmit = canLink && confirmedRevision === revision && !busy;
@@ -164,6 +174,11 @@ function VerifiedGoogleLinkEntry({
               </li>
             ))}
           </ul>
+          {campusLoginAvailable && !busy && !isPlatformOperator && !verified.methods.includes('tronclass') && (
+            <Link className="btn" href="/auth/platform/campus?mode=link-existing&returnUrl=%2Fclassroom%2Faccount">
+              連結 TronClass 到目前帳號
+            </Link>
+          )}
           {verified.googleLink === 'linked' ? (
             <p role="status">已確認此 nuni 帳號連結了 Google，可以保留目前的登入方式繼續使用。</p>
           ) : isPlatformOperator || verified.googleLink === 'restricted' ? (
@@ -185,6 +200,7 @@ function VerifiedGoogleLinkEntry({
                 <dt>狀態</dt>
                 <dd>尚未連結</dd>
               </dl>
+              {returnUrl && <input type="hidden" name="returnUrl" value={returnUrl} />}
               <input type="hidden" name="context" value={context} />
               <input type="hidden" name="confirm" value="link-google" />
               <label className={linkStyles.consent}>
@@ -216,7 +232,15 @@ function VerifiedGoogleLinkEntry({
   );
 }
 
-export function GoogleLinkEntry({ result }: { result: string }) {
+export function GoogleLinkEntry({
+  result,
+  returnUrl,
+  campusLoginAvailable = false,
+}: {
+  result: string;
+  returnUrl?: string;
+  campusLoginAvailable?: boolean;
+}) {
   const { session, loading, pendingLogout, error, refresh } = useNuniSession();
   return (
     <section
@@ -242,11 +266,14 @@ export function GoogleLinkEntry({ result }: { result: string }) {
           ])}
           platformAccountId={session.platformAccountId}
           context={session.context}
+          returnUrl={returnUrl}
           result={result}
+          campusLoginAvailable={campusLoginAvailable}
           isPlatformOperator={session.isPlatformOperator}
         />
       )}
       <div className={`${styles.actions} ${linkStyles.actions}`}>
+        {returnUrl && <Link href={returnUrl} className="btn">繼續查看課務</Link>}
         <Link href="/classroom/account" className="btn">
           返回帳號設定
         </Link>

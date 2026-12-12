@@ -1,3 +1,4 @@
+import { TronClassTimetableCourses } from '../components/TronClassTimetableCourses';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -9,6 +10,8 @@ import {
   View,
 } from 'react-native';
 import { ClassroomMapButton } from '../components/ClassroomMapButton';
+import { CampusSessionGoogleLink } from './tronclass/CampusAccountEntry';
+import { CampusTimetable } from './tronclass/CampusTimetable';
 import { NextTimetableDayPreview } from '../components/NextTimetableDayPreview';
 import { publishAgentCourseworkReading } from '../services/agentPerception/readings';
 import { usePersonalImportScope } from '../state/personalImportScope';
@@ -133,8 +136,10 @@ export default function StudentTodayScreen() {
   // the same campus by another alias, and a reading under the wrong alias would never be found.
   const agentScope = usePersonalImportScope();
   const readingSchool = useRef<string | undefined>(schoolId);
-  readingSchool.current = agentScope && schoolId &&
-    toPublicSchoolId(agentScope.schoolId) === toPublicSchoolId(schoolId) ? agentScope.schoolId : schoolId;
+  readingSchool.current =
+    agentScope && schoolId && toPublicSchoolId(agentScope.schoolId) === toPublicSchoolId(schoolId)
+      ? agentScope.schoolId
+      : schoolId;
   const [state, setState] = useState<HomeState>({ scope, status: 'loading' });
   const [now, setNow] = useState(() => new Date());
   const [refreshState, setRefreshState] = useState<{ scope: string; request: number } | null>(null);
@@ -277,7 +282,7 @@ export default function StudentTodayScreen() {
   const firstTodo = todos.find(
     (item) => item.id === nextTodo?.id && item.courseId === nextTodo.courseId,
   );
-  const verifiedCoursework =
+  const verifiedStudent =
     uid &&
     schoolId &&
     profile?.role === 'student' &&
@@ -285,7 +290,9 @@ export default function StudentTodayScreen() {
     !auth.profileLoading &&
     !auth.tokenExpired &&
     !auth.tokenError &&
-    !auth.error &&
+    !auth.error;
+  const verifiedCoursework =
+    verifiedStudent &&
     timetableScope?.owner === `firebase:${uid}` &&
     toPublicSchoolId(timetableScope.schoolId) === toPublicSchoolId(schoolId) &&
     data?.tasksComplete &&
@@ -451,7 +458,7 @@ export default function StudentTodayScreen() {
   }, [hasPersonalEvents, now]);
 
   const openPersonalEvent = (eventId: string, endAt: number) => {
-    if (Date.now() >= endAt || !personalSchedule) return;
+    if (Date.now() >= endAt || !personalSchedule || scope !== currentScope.current) return;
     rootNavigateNested('學習', 'PersonalCalendar', {
       eventId,
       eventScope: JSON.stringify(personalSchedule.scope),
@@ -611,6 +618,9 @@ export default function StudentTodayScreen() {
             ) : null}
           </>
         )}
+        <CampusSessionGoogleLink schoolId={schoolId} />
+        <CampusTimetable schoolId={schoolId} />
+        <TronClassTimetableCourses schoolId={timetableScope?.schoolId} />
       </ScrollView>
     </View>
   );

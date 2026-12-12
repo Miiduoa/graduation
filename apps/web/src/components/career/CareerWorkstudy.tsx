@@ -46,7 +46,7 @@ function Button({
 function External({ label, url }: { label: string; url: string }) {
   return (
     <a href={url} target="_blank" rel="noopener noreferrer">
-      {label}
+      {label}<ExternalMark />
     </a>
   );
 }
@@ -103,6 +103,7 @@ import {
   type CareerWorkbenchEvent,
 } from '@campus/shared/src/careerWorkstudy';
 import type { PersonalCourse } from '@campus/shared/src/timetable/course';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export type CareerWorkstudyProps = {
   schoolId: string;

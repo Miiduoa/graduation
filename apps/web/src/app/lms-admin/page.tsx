@@ -2,46 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useAuth } from '@/components/AuthGuard';
 import { RequireAdmin } from '@/components/RequireAdmin';
 import { CampusIcon } from '@/components/CampusIcon';
 import { buttonClassName } from '@/components/ui/Button';
-import { DataTable, type DataTableState } from '@/components/ui/DataTable';
+import { DataTable } from '@/components/ui/DataTable';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 import { SectionHeading } from '@/components/ui/Headings';
 import { StatusView } from '@/components/ui/StatusView';
 import { SummaryCard } from '@/components/ui/Summary';
+import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { isLmsV2Enabled } from '@/lib/lmsV2FeatureFlag';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
 import { readLastImport, type LastImport } from '@/lib/lmsAdminDesk';
-import { LmsAdminTabs } from './LmsAdminTabs';
+import { AdminTable } from './AdminTable';
 import styles from './workbench.module.css';
 
-type CourseRow = { id: string; title: string; teacher: string | null };
 type NoticeRow = { id: string; title: string; status: '待發送' | '發送失敗' };
 type Load<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error' };
-
-async function loadCourses(): Promise<CourseRow[]> {
-  const supabase = getBrowserSupabase();
-  const { data, error } = await supabase
-    .from('courses')
-    .select('id, title, owner_id, created_at')
-    .order('created_at', { ascending: false })
-    .limit(50);
-  if (error) throw error;
-  const rows = (data ?? []) as { id: string; title: string; owner_id: string | null }[];
-  const owners = [...new Set(rows.map((row) => row.owner_id).filter(Boolean))] as string[];
-  const names = new Map<string, string>();
-  if (owners.length) {
-    const profiles = await supabase.from('profiles').select('id, display_name').in('id', owners);
-    for (const profile of (profiles.data ?? []) as { id: string; display_name: string | null }[]) {
-      if (profile.display_name) names.set(profile.id, profile.display_name);
-    }
-  }
-  return rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    teacher: row.owner_id ? (names.get(row.owner_id) ?? null) : null,
-  }));
-}
 
 async function loadNotices(): Promise<NoticeRow[]> {
   const supabase = getBrowserSupabase();
@@ -89,13 +68,21 @@ function useRead<T>(read: () => Promise<T>): [Load<T>, () => void] {
 export default function AdminHomePage() {
   return (
     <RequireAdmin>
-      <TeachingAdminDashboard />
+      <BoundDashboard />
     </RequireAdmin>
   );
 }
 
-function TeachingAdminDashboard() {
-  const [courses, retryCourses] = useRead(loadCourses);
+/** No private read starts unless the LMS is enabled and an account is signed in; switching accounts or campus remounts. */
+function BoundDashboard() {
+  const { user, loading } = useAuth();
+  const campus = useCampusNavigationSearch(useSearchParams());
+  if (!isLmsV2Enabled() || !user || loading) return null;
+  return <TeachingAdminDashboard key={JSON.stringify([user.uid, campus])} campus={campus} />;
+}
+
+function TeachingAdminDashboard({ campus }: { campus: string }) {
+  const href = (path: string) => campusServiceHref(path, campus);
   const [notices, retryNotices] = useRead(loadNotices);
   const [lastImport, setLastImport] = useState<LastImport | null>(null);
 
@@ -114,55 +101,18 @@ function TeachingAdminDashboard() {
     };
   }, []);
 
-  const courseState: DataTableState =
-    courses.status === 'loading'
-      ? { kind: 'loading', label: '正在讀取課程…' }
-      : courses.status === 'error'
-        ? { kind: 'error', title: '無法讀取課程', onRetry: retryCourses }
-        : courses.data.length === 0
-          ? { kind: 'empty', title: '本學期尚無課程' }
-          : { kind: 'ready' };
-
   return (
     <div className={styles.dashboard}>
       <div className={styles.toolbar}>
-        <LmsAdminTabs current="courses" />
         <Link
           className={buttonClassName({ variant: 'primary', size: 'action' })}
-          href="/lms-admin/bulk-import"
+          href={href('/lms-admin/bulk-import')}
         >
           匯入名單
         </Link>
       </div>
 
-      <SummaryCard title="本學期課程">
-        <DataTable
-          caption="本學期課程"
-          state={courseState}
-          rows={courses.status === 'ready' ? courses.data : []}
-          getRowKey={(row) => row.id}
-          columns={[
-            { key: 'title', header: '課程', rowHeader: true, render: (row) => row.title },
-            { key: 'teacher', header: '授課教師', render: (row) => row.teacher ?? '—' },
-            { key: 'term', header: '學期', render: () => '—' },
-            { key: 'status', header: '狀態', render: () => '—' },
-            {
-              key: 'manage',
-              header: '管理',
-              width: '160px',
-              render: (row) => (
-                <Link
-                  className={buttonClassName({ variant: 'secondary', size: 'action' })}
-                  href={`/lms-admin/members?course=${encodeURIComponent(row.id)}`}
-                  aria-label={`開啟：${row.title}`}
-                >
-                  開啟
-                </Link>
-              ),
-            },
-          ]}
-        />
-      </SummaryCard>
+      <AdminTable kind="term" />
 
       <div className={styles.columns}>
         <SummaryCard title="最近匯入">
@@ -192,7 +142,7 @@ function TeachingAdminDashboard() {
               ) : null}
               <Link
                 className={buttonClassName({ variant: 'secondary', size: 'action' })}
-                href="/lms-admin/bulk-import"
+                href={href('/lms-admin/bulk-import')}
               >
                 開啟核對
               </Link>
@@ -202,7 +152,7 @@ function TeachingAdminDashboard() {
               kind="empty"
               size="compact"
               title="尚無匯入紀錄"
-              action={{ label: '匯入名單', href: '/lms-admin/bulk-import' }}
+              action={{ label: '匯入名單', href: href('/lms-admin/bulk-import') }}
             />
           )}
         </SummaryCard>
@@ -239,12 +189,12 @@ function TeachingAdminDashboard() {
             <EntryRow
               name="檢視發送紀錄"
               icon={<CampusIcon name="bell" />}
-              href="/lms-admin/push-logs"
+              href={href('/lms-admin/push-logs')}
             />
             <EntryRow
               name="角色與操作範圍"
               icon={<CampusIcon name="people" />}
-              href="/lms-admin/role-matrix"
+              href={href('/lms-admin/role-matrix')}
             />
           </EntryGroup>
         </SummaryCard>
@@ -255,28 +205,28 @@ function TeachingAdminDashboard() {
           <EntryRow
             name="匯出作業"
             icon={<CampusIcon name="import" />}
-            href="/lms-admin/export-jobs"
+            href={href('/lms-admin/export-jobs')}
           />
           <EntryRow
             name="資料處理與保留設定"
             icon={<CampusIcon name="settings" />}
-            href="/lms-admin/ai-compliance"
+            href={href('/lms-admin/ai-compliance')}
           />
-          <EntryRow name="異動紀錄" icon={<CampusIcon name="orders" />} href="/lms-admin/audit" />
+          <EntryRow name="異動紀錄" icon={<CampusIcon name="orders" />} href={href('/lms-admin/audit')} />
           <EntryRow
             name="學習活動與預警"
             icon={<CampusIcon name="home" />}
-            href="/lms-admin/dashboard"
+            href={href('/lms-admin/dashboard')}
           />
           <EntryRow
             name="行事曆、問卷與小組"
             icon={<CampusIcon name="calendar" />}
-            href="/lms-admin/wave5"
+            href={href('/lms-admin/wave5')}
           />
           <EntryRow
             name="教學工具與直播"
             icon={<CampusIcon name="course" />}
-            href="/lms-admin/wave6"
+            href={href('/lms-admin/wave6')}
           />
         </EntryGroup>
       </SummaryCard>

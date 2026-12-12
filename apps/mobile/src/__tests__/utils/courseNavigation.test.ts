@@ -13,7 +13,7 @@ import {
 } from '../../utils/courseNavigation';
 import { aiOverlay } from '../../app/useAIOverlay';
 
-describe('courseNavigation utilities (4+1 nav)', () => {
+describe('courseNavigation utilities (five primary tabs)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
@@ -95,8 +95,13 @@ describe('courseNavigation utilities (4+1 nav)', () => {
       expect(migrateTabName('管理')).toBe('學習');
     });
 
-    it('maps 收件匣 to 訊息', () => {
-      expect(migrateTabName('收件匣')).toBe('訊息');
+    it.each([
+      ['今天', 'Today'],
+      ['課務', '學習'],
+      ['收件匣', '訊息'],
+      ['交流', '訊息'],
+    ])('maps %s to its tab key %s', (label, key) => {
+      expect(migrateTabName(label)).toBe(key);
     });
 
     it('leaves new tab names untouched', () => {

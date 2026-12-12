@@ -16,11 +16,12 @@ import {
 } from '@/lib/accountIdentity';
 import type { SchoolRole } from '@/lib/schoolRoles';
 import styles from './NuniAccountPanel.module.css';
-import { AccountWorkspaces } from './AccountWorkspaces';
+import { AccountWorkspaces, type WorkSwitcher } from './AccountWorkspaces';
 
 type Props = {
   context: string;
   accountId: string;
+  switcher?: WorkSwitcher;
   variant?: 'account' | 'home';
   isPlatformOperator?: boolean;
   schools?: SchoolRole[];
@@ -37,6 +38,7 @@ export function AccountIdentity(props: Props) {
 function IdentityReader({
   context,
   accountId,
+  switcher,
   variant = 'account',
   isPlatformOperator = false,
   schools,
@@ -101,7 +103,8 @@ function IdentityReader({
               }
             : data
         }
-        loading={loading && attempt > 0}
+        switcher={switcher}
+        loading={loading && (Boolean(switcher) || attempt > 0)}
         isPlatformOperator={isPlatformOperator}
         schools={schools}
         includeTeaching={includeTeaching}

@@ -1,7 +1,11 @@
 'use client';
 
-import { useState } from 'react';
-import { unsubscribeBrowserPush, type BrowserPushUnsubscribeResult } from '@/lib/browserPushSubscription';
+import { useState, useRef } from 'react';
+import { Button } from '@/components/ui/Button';
+import {
+  unsubscribeBrowserPush,
+  type BrowserPushUnsubscribeResult,
+} from '@/lib/browserPushSubscription';
 import styles from './unsubscribe.module.css';
 
 const messages: Record<BrowserPushUnsubscribeResult['status'], string> = {
@@ -14,11 +18,19 @@ const messages: Record<BrowserPushUnsubscribeResult['status'], string> = {
 
 export function BrowserPushUnsubscribe() {
   const [pending, setPending] = useState(false);
+  const running = useRef(false);
   const [result, setResult] = useState<BrowserPushUnsubscribeResult | null>(null);
   return (
     <div className={styles.controls}>
-      <button className="btn" type="button" disabled={pending} aria-busy={pending}
+      <Button
+        variant="primary"
+        fullWidth
+        type="button"
+        disabled={pending}
+        aria-busy={pending}
         onClick={async () => {
+          if (running.current) return;
+          running.current = true;
           setPending(true);
           setResult(null);
           try {
@@ -26,12 +38,20 @@ export function BrowserPushUnsubscribe() {
           } catch {
             setResult({ status: 'failed' });
           } finally {
+            running.current = false;
             setPending(false);
           }
-        }}>
-        {pending ? '正在確認推播訂閱…' : '取消此瀏覽器推播'}
-      </button>
-      <p role="status" aria-live="polite">{pending ? '正在確認，請稍候。' : result ? messages[result.status] : ''}</p>
+        }}
+      >
+        {pending
+          ? '正在確認推播訂閱…'
+          : result?.status === 'timeout' || result?.status === 'failed'
+            ? '重新確認'
+            : '取消此瀏覽器推播'}
+      </Button>
+      <p role="status" aria-live="polite">
+        {pending ? '正在確認，請稍候。' : result ? messages[result.status] : ''}
+      </p>
     </div>
   );
 }

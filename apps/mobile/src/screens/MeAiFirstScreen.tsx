@@ -35,8 +35,11 @@ export default function MeAiFirstScreen() {
   const profile = auth.profile?.uid === uid ? auth.profile : null;
   const workspaces = useWorkspaceRoles(platform, { read: Boolean(uid) || platformReady });
 
+  // An expired school token is not a verified campus identity; it asks to confirm again.
   const identity: IdentityState = uid
-    ? profile
+    ? auth.tokenExpired
+      ? 'unverified'
+      : profile
       ? 'verified'
       : auth.profileLoading
         ? 'loading'

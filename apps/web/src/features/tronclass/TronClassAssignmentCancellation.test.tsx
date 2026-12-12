@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TronClassPreparationCancellation } from '@campus/shared/src/tronClassSubmissionCancellation';
 import { TronClassRequestError, type TronClassClient } from '@/lib/tronClassIntegrationClient';
 import type { TronClassPreparation } from '@/lib/tronClassIntegrationTypes';
+import { pendingOperationKey } from './tronClassPendingOperation';
 import { TronClassAssignment } from './TronClassAssignment';
 
 const owner = 'platform:synthetic-student';
 const revision = 'a'.repeat(32);
 const operationId = 'operation_123456789';
-const storageKey = `nuni.tronclass.pending:${owner}:12:51`;
+const storageKey = pendingOperationKey(owner, null, revision, 12, 51);
 const homework = { id: 51, courseId: 12, courseName: '資訊管理', title: '期中報告',
   deadline: null, deadlineLabel: '未提供截止時間', submitted: false,
   description: '依老師要求繳交。', href: 'https://tronclass.pu.edu.tw/course/12/learning-activity#/51' };

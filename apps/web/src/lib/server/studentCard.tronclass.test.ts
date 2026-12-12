@@ -9,13 +9,14 @@ const revision = 'a'.repeat(32);
 const account = {
   uid: 'pu-410000001', schoolId: 'pu', role: 'student', campusCardStudentId: '410000001',
   firebase: { sign_in_provider: 'custom' }, auth_time: now / 1000,
-  schoolIdentitySource: 'tronclass', tronClassOwnerKey: 'platform:pa_student',
+  schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: 'platform:pa_student',
   tronClassGrantId: grantId, bindingRevision: revision, schoolIdentityExpiresAt: String(now + 86_400_000),
 };
 const verificationId = '12345678-1234-4123-8123-123456789abc';
 
 function setup() {
   const mirror = {
+    authorityVersion: '2',
     ownerKey: account.tronClassOwnerKey, bindingRevision: revision, role: 'student',
     studentId: account.campusCardStudentId, expiresAt: new Date(now + 86_400_000),
   };
@@ -64,7 +65,7 @@ it('issues and verifies the server-proven school number despite an editable prof
   });
 });
 
-it.each(['removed', 'revision', 'owner', 'expired', 'role', 'number'])(
+it.each(['removed', 'revision', 'owner', 'expired', 'role', 'number', 'authority'])(
   'refuses a new presentation when its derived mirror was revoked or changed: %s', async reason => {
     const test = setup();
     if (reason === 'removed') test.user.tronClassSchoolGrants = {};
@@ -73,6 +74,7 @@ it.each(['removed', 'revision', 'owner', 'expired', 'role', 'number'])(
     if (reason === 'expired') test.mirror.expiresAt = new Date(now);
     if (reason === 'role') test.mirror.role = 'teacher';
     if (reason === 'number') test.mirror.studentId = '410009999';
+    if (reason === 'authority') test.mirror.authorityVersion = '1';
     await expect(issueStudentCard(test.db, account, 'pu')).rejects.toThrow('SCHOOL_SIGN_IN_REQUIRED');
     expect(test.tx.set).not.toHaveBeenCalled();
   },
@@ -92,6 +94,23 @@ it('never lets a refreshed grant extend an older token past its signed identity 
   const result = await issueStudentCard(test.db, expiring, 'pu');
   test.mirror.expiresAt = new Date(now + 86_400_000);
   vi.spyOn(Date, 'now').mockReturnValue(now + 1_000);
+  await expect(redeemStudentCard(test.db, result.token, verificationId)).rejects.toThrow('CARD_UNAVAILABLE');
+});
+
+it.each([undefined, '1', 2])('does not issue a card from an old signed authority version even after mirror renewal: %s', async version => {
+  const test = setup();
+  await expect(issueStudentCard(test.db, { ...account, schoolIdentityAuthorityVersion: version }, 'pu'))
+    .rejects.toThrow('SCHOOL_SIGN_IN_REQUIRED');
+  expect(test.tx.set).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('keeps an old QR and its receipt invalid after a version 2 mirror is issued (redeemed=%s)', async redeemed => {
+  const test = setup();
+  const result = await issueStudentCard(test.db, account, 'pu');
+  if (redeemed) await redeemStudentCard(test.db, result.token, verificationId);
+  const oldScope = test.record()!.schoolSession as Record<string, unknown>;
+  delete oldScope.schoolIdentityAuthorityVersion;
+  expect(test.mirror.authorityVersion).toBe('2');
   await expect(redeemStudentCard(test.db, result.token, verificationId)).rejects.toThrow('CARD_UNAVAILABLE');
 });
 

@@ -551,7 +551,7 @@ export function HeaderDrawerHost() {
                 disabled={closing}
                 icon="ic_notifications"
                 label="訊息"
-                onPress={() => requestClose(() => rootNavigate('訊息'))}
+                onPress={() => requestClose(() => rootNavigateNested('訊息', 'Inbox'))}
               />
               <DrawerRow
                 disabled={closing}
@@ -813,7 +813,7 @@ function DrawerRow({
             justifyContent: 'center',
           }}
         >
-          <Text style={{ color: theme.colors.onDanger, fontSize: 10, fontWeight: '700' }}>
+          <Text style={{ color: theme.colors.onDanger, fontSize: 11, fontWeight: '700' }}>
             {badge}
           </Text>
         </View>

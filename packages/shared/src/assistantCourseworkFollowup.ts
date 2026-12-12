@@ -5,6 +5,20 @@ export type AssistantCourseworkFollowupStatus =
   | 'scheduled' | 'in_progress' | 'elapsed' | 'source_changed' | 'submitted' | 'closed'
   | 'conflict' | 'event_changed' | 'event_missing' | 'unavailable' | 'not_coursework';
 
+/** Source identity only. A selected target never authorizes a read or a write. */
+export type AssistantCourseworkIdentity = {
+  source?: undefined;
+  workspaceId: string;
+  taskId: string;
+  kind: 'assignment' | 'quiz';
+} | {
+  source: 'tronclass';
+  courseId: number;
+  homeworkId: number;
+  revision: string;
+  kind: 'assignment';
+};
+
 /** A fresh read of an earlier proposal. This response never grants write authority. */
 export type AssistantCourseworkFollowup = {
   version: 1;
@@ -13,7 +27,7 @@ export type AssistantCourseworkFollowup = {
   mutationId: string;
   checkedAt: string;
   status: AssistantCourseworkFollowupStatus;
-  task: { workspaceId: string; taskId: string; kind: 'assignment' | 'quiz' } | null;
+  task: AssistantCourseworkIdentity | null;
   source: {
     title: string;
     courseName: string;
@@ -68,6 +82,23 @@ function dueAt(raw: unknown): string | null {
   return raw;
 }
 
+export function parseAssistantCourseworkIdentity(raw: unknown): AssistantCourseworkIdentity {
+  const source = raw && typeof raw === 'object'
+    ? Object.getOwnPropertyDescriptor(raw, 'source')?.value : undefined;
+  if (source === 'tronclass') {
+    const item = object(raw, ['source', 'courseId', 'homeworkId', 'revision', 'kind']);
+    if (item.kind !== 'assignment' || typeof item.courseId !== 'number' ||
+        !Number.isSafeInteger(item.courseId) || item.courseId <= 0 ||
+        typeof item.homeworkId !== 'number' || !Number.isSafeInteger(item.homeworkId) || item.homeworkId <= 0 ||
+        typeof item.revision !== 'string' || !/^[a-f0-9]{32}$/.test(item.revision)) return invalid();
+    return { source: 'tronclass', courseId: item.courseId, homeworkId: item.homeworkId,
+      revision: item.revision, kind: 'assignment' };
+  }
+  const item = object(raw, ['workspaceId', 'taskId', 'kind']);
+  if (item.kind !== 'assignment' && item.kind !== 'quiz') return invalid();
+  return { workspaceId: id(item.workspaceId), taskId: id(item.taskId), kind: item.kind };
+}
+
 export function parseAssistantCourseworkFollowup(raw: unknown, expected: {
   schoolId: string;
   mutationId: string;
@@ -90,9 +121,8 @@ export function parseAssistantCourseworkFollowup(raw: unknown, expected: {
     if (event[key] !== original[key]) return invalid();
   let task: AssistantCourseworkFollowup['task'] = null;
   if (value.task !== null) {
-    const item = object(value.task, ['workspaceId', 'taskId', 'kind']);
-    if (item.kind !== 'assignment' && item.kind !== 'quiz') return invalid();
-    task = { workspaceId: id(item.workspaceId), taskId: id(item.taskId), kind: item.kind };
+    task = parseAssistantCourseworkIdentity(value.task);
+    if (task.source === 'tronclass' && target.schoolId !== 'pu') return invalid();
   }
   let source: AssistantCourseworkFollowup['source'] = null;
   if (value.source !== null) {

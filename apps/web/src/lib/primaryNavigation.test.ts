@@ -5,11 +5,14 @@ it.each([
   ['/', 'today'],
   ['/today', 'today'],
   ['/today-v2', 'today'],
-  ['/explore', 'life'],
-  ['/explore/study', 'life'],
+  ['/ai-assistant', 'assistant'],
+  ['/ai-assistant/task', 'assistant'],
+  ['/explore', 'explore'],
+  ['/explore/study', 'explore'],
   ['/timetable', 'study'],
   ['/school-courses', 'study'],
   ['/school-lms', 'study'],
+  ['/tronclass', 'study'],
   ['/school-lms/homework/10001/20001', 'study'],
   ['/course/cs101/assignments', 'study'],
   ['/groups', 'study'],
@@ -46,9 +49,10 @@ it.each([
   ['/student-card', 'me'],
   ['/student-card/verify', 'me'],
   ['/profile', 'me'],
+  ['/services', 'me'],
   ['/auth/account', 'me'],
   ['/auth/platform/class-workspace/cw_123', 'study'],
-  ['/settings', 'me'],
+  ['/settings', 'more'],
   ['/classroom/account', 'me'],
   ['/admin/students/student-1', 'more'],
   ['/search', 'more'],
@@ -78,5 +82,9 @@ it('keeps home aliases in the section they redirect to', () => {
   expect(primaryNavigationSection('/today')).toBe('today');
   expect(primaryNavigationSection('/hub')).toBe('today');
   expect(primaryNavigationSection('/')).toBe('today');
+});
+
+it('keeps 校園生活 off the 探索 destination so only that rail link is current', () => {
   expect(primaryNavigationSection('/life')).toBe('life');
+  expect(primaryNavigationSection('/explore')).toBe('explore');
 });

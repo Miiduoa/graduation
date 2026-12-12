@@ -95,3 +95,27 @@ test('交流首頁提供發表、訊息、分頁與社團／朋友入口，不�
   expect(view.getByTestId('community-friends')).toBeTruthy();
   expect(view.queryByText('動態 · 看板 · 即時 · 學伴')).toBeNull();
 });
+
+test('收件匣只在前一分頁停在我的首頁時顯示跨分頁返回', () => {
+  const goBack = jest.fn();
+  const fromTab = (previous: string, page: string) =>
+    meHomePopFromMessages({
+      getParent: () => ({
+        canGoBack: () => true,
+        goBack,
+        getState: () => ({
+          type: 'tab',
+          history: [{ type: 'route', key: previous }, { type: 'route', key: 'connect' }],
+          routes: [
+            { key: 'campus', name: '校園' },
+            { key: 'me', name: '我的', state: { index: 0, routes: [{ name: page }] } },
+            { key: 'connect', name: '訊息' },
+          ],
+        }),
+      }),
+    });
+  expect(fromTab('campus', 'MeHome')).toBeNull();
+  expect(fromTab('me', 'Settings')).toBeNull();
+  fromTab('me', 'MeHome')?.();
+  expect(goBack).toHaveBeenCalledTimes(1);
+});

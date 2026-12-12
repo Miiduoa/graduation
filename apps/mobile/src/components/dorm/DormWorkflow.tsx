@@ -27,6 +27,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { getAuthInstance } from '../../firebase';
 import { postNuniWebFn } from '../../services/nuniWebFn';
 import { aiTokens } from '../../ui/aiFirst';
+import { theme } from '../../ui/theme';
+import { useThemeVersion } from '../../ui/useThemeStyleSheet';
 type FocusTarget = TextInput;
 const READ_FAILED = '讀取失敗，請重試。';
 const invoke = async <T,>(data: Record<string, unknown>, uid: string | null | undefined): Promise<T> => {
@@ -73,27 +75,34 @@ function Btn({
   label,
   disabled,
   onPress,
+  danger = false,
+  accessibilityLabel,
 }: {
   label: string;
   disabled?: boolean;
   onPress: () => void;
+  danger?: boolean;
+  accessibilityLabel?: string;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
       style={{
-        minHeight: 44,
+        minHeight: danger ? 48 : 44,
         padding: 12,
         opacity: disabled ? 0.5 : 1,
         borderWidth: 1,
-        borderColor: aiTokens.border,
-        borderRadius: 8,
+        borderColor: danger ? theme.colors.dangerSoft : aiTokens.border,
+        borderRadius: danger ? theme.radius.lg : theme.radius.sm,
+        backgroundColor: danger ? theme.colors.dangerSoft : undefined,
       }}
     >
-      <Text style={{ color: aiTokens.text }}>{label}</Text>
+      <Text style={{ color: danger ? theme.colors.danger : aiTokens.text,
+        ...(danger ? { textAlign: 'center', fontSize: 15, lineHeight: 24, fontWeight: '500' } as const : {}) }}>{label}</Text>
     </Pressable>
   );
 }
@@ -228,6 +237,7 @@ export function DormWorkflow({
   room?: string;
   draft?: { title: string; description: string; category: string; location: string };
 }) {
+  useThemeVersion();
   const documentSchoolId = sourceSchoolId ?? toPublicSchoolId(schoolId) ?? schoolId;
   const capabilityKey = JSON.stringify([uid, schoolId, documentSchoolId]);
   const [capability, setCapability] = useState<{ key: string; config: DormWorkflowConfig } | null>(
@@ -438,6 +448,8 @@ export function DormWorkflow({
     setBusy(true);
     setNotice('');
     const token = generation.current;
+    const changingLeave = data.action === 'withdrawLeave' || data.action === 'decideLeave';
+    let leaveConfirmed = false;
     let publicationConfirmed = false;
     try {
       const send = () => call<DormAnnouncementReceipt & {
@@ -456,6 +468,7 @@ export function DormWorkflow({
           )
         : await send();
       if (token !== generation.current) return;
+      leaveConfirmed = changingLeave;
       if (!result.pendingRecipients) done?.();
       setNotice(
         result.updated !== undefined
@@ -470,9 +483,15 @@ export function DormWorkflow({
       );
       await refresh();
     } catch (error) {
-      if (token === generation.current)
+      if (token !== generation.current) return;
+      if (leaveConfirmed) {
+        setNotice('外宿紀錄已更新，請重新整理以讀取最新狀態。');
+      } else {
         setNotice(publicationConfirmed ? '公告已發布，暫時無法繼續傳送推播。請稍後重試。'
           : error instanceof Error ? error.message : '操作失敗，請重試。');
+        // A resident and reviewer can act on the same pending request from different screens.
+        if (changingLeave) await refresh().catch(() => {});
+      }
     } finally {
       if (token === generation.current) setBusy(false);
     }
@@ -599,6 +618,10 @@ export function DormWorkflow({
           {DORM_LEAVE_LABELS[h.status]} · {formatDormWorkflowTime(h.at)}
         </Label>
       ))}
+      {config.enabled && !staff && !residentSection && r.status === 'pending' && (
+        <Btn label="撤回這份申請" accessibilityLabel={`撤回這份申請：${r.date} 外宿`}
+          danger disabled={busy} onPress={() => void act({ action: 'withdrawLeave', id: r.id })} />
+      )}
       {staff && r.status === 'pending' && (
         <>
           {button('核可外宿', { action: 'decideLeave', id: r.id, status: 'approved' })}
@@ -816,6 +839,7 @@ export function DormWorkflow({
           <Box>
             <Btn label="包裹" disabled={!config.packages} onPress={() => setTab('packages')} />
             <Btn label="報修" disabled={!config.repairs} onPress={() => setTab('repairs')} />
+            {config.repairs && <Btn label="外宿審核" onPress={() => setTab('leaves')} />}
             <Btn label="住宿生" disabled={!config.packages} onPress={() => setTab('residents')} />
           </Box>
           {tab === 'repairs' && config.repairs && (
@@ -829,9 +853,16 @@ export function DormWorkflow({
                   {rows.repairs.filter((r) => r.dormStatus === status).map((r) => ticket(r, true))}
                 </Box>
               ))}
-              <Label strong>外宿卡審核</Label>
-              {rows.leaves.map((r) => leave(r, true))}
             </>
+          )}
+          {tab === 'leaves' && config.repairs && (
+            <Box>
+              <Label strong>外宿卡審核</Label>
+              {rowsLoaded && !rowsError && rows.leaves.length === 0 && (
+                <Label>{includeHistory ? '目前沒有外宿紀錄。' : '目前沒有待審外宿申請。'}</Label>
+              )}
+              {rows.leaves.map((r) => leave(r, true))}
+            </Box>
           )}
           {tab === 'packages' && config.packages && (
             <>

@@ -235,10 +235,10 @@ test('呈現真實社內活動與 IG、LINE 官方連結', async () => {
       ),
     ),
   ).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'IG' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: 'IG（另開分頁）' }).getAttribute('href')).toBe(
     'https://www.instagram.com/photo_club',
   );
-  expect(screen.getByRole('link', { name: 'LINE' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: 'LINE（另開分頁）' }).getAttribute('href')).toBe(
     'https://line.me/R/club',
   );
   expect(screen.queryByText('目前沒有排定的活動。')).toBeNull();

@@ -3,6 +3,7 @@
  *
  * 定義所有角色的權限對照表、功能開關、畫面存取規則
  */
+import { PRIMARY_DESTINATIONS } from '@campus/shared/src/primaryDestinations';
 import type { ProfileRole } from '@campus/shared/src/roles';
 
 // All possible permissions in the app
@@ -319,19 +320,20 @@ export type TabConfig = {
   icon: GeneratedButtonIconId;
 };
 
-/**
- * 手機分頁（Figma 2026-12「全產品流程重設計」）：今天｜課務｜校園｜交流｜我的。
- * route key 沿用既有名稱（學習＝課務、訊息＝交流）。助理不是分頁：由每個畫面
- * 頂部列的「問 nuni」開啟（見 components/AppTopBar）。
- * 圖示依 Figma 語意：今天＝房子、課務＝學士帽、校園＝四格、交流＝對話泡泡、我的＝人像。
- */
-export const UNIFIED_TABS: TabConfig[] = [
-  { key: 'Today', label: '今天', icon: 'ic_tab_home' },
-  { key: '學習', label: '課務', icon: 'ic_tab_study' },
-  { key: '校園', label: '校園', icon: 'ic_grid_widgets' },
-  { key: '訊息', label: '交流', icon: 'ic_tab_messages' },
-  { key: '我的', label: '我的', icon: 'ic_profile' },
-];
+/** Labels and order come from the same five destinations as the web app. */
+const tabIcons = {
+  Today: 'ic_tab_today',
+  學習: 'ic_tab_study',
+  校園: 'ic_tab_campus',
+  訊息: 'ic_tab_messages',
+  我的: 'ic_profile',
+} as const satisfies Record<string, GeneratedButtonIconId>;
+
+export const UNIFIED_TABS: TabConfig[] = PRIMARY_DESTINATIONS.map(({ mobileTab, label }) => ({
+  key: mobileTab,
+  label,
+  icon: tabIcons[mobileTab],
+}));
 
 export function getTabsForRole(role: AppRole): TabConfig[] {
   // 五個入口一樣，角色差異在 Tab 內部處理；店家的第二格是店務，不叫課務

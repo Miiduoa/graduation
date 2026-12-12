@@ -32,27 +32,35 @@ afterEach(() => {
   navigation.suspend = false;
 });
 
-it('校園顯示 10 個服務方塊，只有名稱，沒有常駐筆數', () => {
+it('校園只列日常服務，課務、交流與學生證有自己的分類', () => {
   render(<LifePage />);
+  for (const name of ['出門與交通', '吃飯與住宿', '校園資源']) {
+    expect(screen.getByRole('button', { name })).toBeTruthy();
+  }
+  expect(screen.queryByRole('link', { name: '跨校公開交流' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '校園交流' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '課程與作業' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '數位學生證' })).toBeNull();
+  expect(screen.getByRole('link', { name: '宿舍' }).getAttribute('href')).toBe('/dormitory');
+  expect(screen.getByRole('link', { name: '校園活動' }).getAttribute('href')).toBe('/events');
+  expect(screen.getByRole('heading', { name: '服務目錄', level: 2 })).toBeTruthy();
+  const idleCount = screen.getByRole('status');
+  expect(idleCount.textContent).toBe('共 10 項服務');
+  expect(idleCount.className).toMatch(/srOnly/);
+  expect(screen.queryByText(/找到 \d+ 項服務/)).toBeNull();
   const tiles = within(screen.getByRole('navigation', { name: '校園服務' })).getAllByRole('link');
   expect(tiles.map((tile) => tile.textContent)).toEqual([
     '地圖', '公車', '附近餐廳', '圖書館', '宿舍', '失物招領', '校園活動', '社團', '職涯與實習', '學校資訊',
   ]);
   expect(tiles.map((tile) => tile.getAttribute('href'))).toEqual([
-    '/map', '/bus', '/food', '/library', '/dormitory', '/lost-found', '/events', '/clubs', '/career', '/school-info',
+    '/map', '/bus', '/cafeteria', '/library', '/dormitory', '/lost-found', '/events', '/clubs', '/career', '/school-info',
   ]);
-  expect(screen.getByRole('searchbox', { name: '搜尋' }).getAttribute('placeholder')).toBe(
-    '搜尋地點、餐廳與服務',
-  );
-  // No visible standing count; the idle total is screen-reader only.
-  expect(screen.getByRole('status').className).toMatch(/srOnly/);
-  expect(screen.queryByText(/找到 \d+ 項服務/)).toBeNull();
-  expect(screen.queryByRole('link', { name: '數位學生證' })).toBeNull();
-  expect(screen.queryByRole('link', { name: '課程與作業' })).toBeNull();
+  expect(screen.getByPlaceholderText('搜尋地點、餐廳與服務')).toBeTruthy();
 });
 
-it('點餐未開時隱藏訂單；餐廳收在同一主入口內，列上只顯示名稱', () => {
+it('附近餐廳可直接瀏覽，點餐與取餐保留原限制', () => {
   render(<LifePage />);
+  expect(screen.getByRole('link', { name: '附近餐廳' }).getAttribute('href')).toBe('/cafeteria');
   fireEvent.click(screen.getByRole('button', { name: '吃飯與住宿' }));
   const food = screen.getByRole('link', { name: '點餐與取餐' });
   expect(food.getAttribute('href')).toBe('/food');
@@ -62,7 +70,6 @@ it('點餐未開時隱藏訂單；餐廳收在同一主入口內，列上只顯�
   expect(foodAccess?.textContent).toContain('nuni 帳號');
   expect(foodAccess?.className).toMatch(/srOnly/);
   expect(document.querySelector('a[href="/orders"]')).toBeNull();
-  expect(screen.queryByRole('heading', { name: '餐廳' })).toBeNull();
   fireEvent.click(screen.getByLabelText('點餐與取餐的其他入口'));
   expect(screen.getByRole('link', { name: '餐廳' }).getAttribute('href')).toBe('/cafeteria');
 });
@@ -76,7 +83,7 @@ it('點餐開啟後可由同一主入口展開餐廳訂單，搜尋也能直達'
   fireEvent.click(screen.getByLabelText('點餐與取餐的其他入口'));
   expect(secondary?.open).toBe(true);
   expect(screen.getByRole('link', { name: 'App 餐廳訂單' }).getAttribute('href')).toBe('/orders');
-  fireEvent.change(screen.getByRole('searchbox', { name: '搜尋' }), {
+  fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
     target: { value: '訂單紀錄' },
   });
   expect(screen.getAllByRole('link')).toHaveLength(1);
@@ -85,7 +92,7 @@ it('點餐開啟後可由同一主入口展開餐廳訂單，搜尋也能直達'
 
 it('可以用需求找服務，並接受全形英文與前後空白', () => {
   render(<LifePage />);
-  const search = screen.getByRole('searchbox', { name: '搜尋' });
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
   fireEvent.change(search, { target: { value: '借書' } });
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByRole('link', { name: '圖書館' }).getAttribute('href')).toBe('/library');
@@ -97,7 +104,7 @@ it('可以用需求找服務，並接受全形英文與前後空白', () => {
 
 it('分類與搜尋共同篩選，清除搜尋保留分類及輸入焦點', () => {
   render(<LifePage />);
-  const search = screen.getByRole('searchbox', { name: '搜尋' });
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
   fireEvent.click(screen.getByRole('button', { name: '出門與交通' }));
   expect(screen.getAllByRole('link')).toHaveLength(2);
   fireEvent.change(search, { target: { value: '地點' } });
@@ -113,7 +120,7 @@ it('分類與搜尋共同篩選，清除搜尋保留分類及輸入焦點', () =
 
 it('空結果可回完整目錄；中文輸入組字時 Escape 不清掉搜尋', () => {
   render(<LifePage />);
-  const search = screen.getByRole('searchbox', { name: '搜尋' });
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
   fireEvent.change(search, { target: { value: '無此服務xyz' } });
   expect(screen.getByRole('heading', { name: '找不到相關服務' })).toBeTruthy();
   expect(screen.getByText('試試「圖書館」、「公車」或「公告」。')).toBeTruthy();
@@ -132,7 +139,7 @@ it('空結果可回完整目錄；中文輸入組字時 Escape 不清掉搜尋',
 
 it('搜尋不繞過點餐開關，仍可找到菜單與個人宿舍備忘', () => {
   render(<LifePage />);
-  const search = screen.getByRole('searchbox', { name: '搜尋' });
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
   fireEvent.change(search, { target: { value: '訂單紀錄' } });
   expect(document.querySelector('a[href="/orders"]')).toBeNull();
   fireEvent.change(search, { target: { value: '菜單' } });
@@ -148,7 +155,7 @@ it('搜尋不繞過點餐開關，仍可找到菜單與個人宿舍備忘', () =
 
 it('失物招領只顯示名稱，帳號需求交給服務頁處理', () => {
   render(<LifePage />);
-  fireEvent.change(screen.getByRole('searchbox', { name: '搜尋' }), {
+  fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
     target: { value: '失物' },
   });
   const link = screen.getByRole('link', { name: '失物招領' });
@@ -167,7 +174,7 @@ it('搜尋連結保留已選校園，篩選字詞不會傳到目的地', () => {
     catalogStatus: 'ready',
   });
   render(<LifePage />);
-  fireEvent.change(screen.getByRole('searchbox', { name: '搜尋' }), {
+  fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
     target: { value: '講座' },
   });
   const href = new URL(
@@ -275,7 +282,7 @@ it('搜尋與任務分類寫進目前網址，保留校園與錨點', () => {
   navigation.search = 'campus=nthu';
   render(<LifePage />);
   fireEvent.click(screen.getByRole('button', { name: '出門與交通' }));
-  fireEvent.change(screen.getByRole('searchbox', { name: '搜尋' }), {
+  fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
     target: { value: '公車' },
   });
   const url = new URL(window.location.href);
@@ -320,7 +327,7 @@ it('無校園網址的載入路徑不發明預設學校', () => {
   });
   render(<LifePage />);
   for (const link of screen.getAllByRole('link'))
-    expect(link.getAttribute('href')).toMatch(/^\/[a-z-]+$/);
+    expect(link.getAttribute('href')).toMatch(/^\/[a-z-]+(?:\/[a-z-]+)*$/);
 });
 
 it('Suspense 備援沒有錯誤範圍的可互動連結', () => {
@@ -340,7 +347,7 @@ it('校園資源可以找到免登入職涯頁，搜尋保留學校且不轉送�
   navigation.search = 'campus=pu&token=private';
   render(<LifePage />);
   fireEvent.click(screen.getByRole('button', { name: '校園資源' }));
-  fireEvent.change(screen.getByRole('searchbox', { name: '搜尋' }), {
+  fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
     target: { value: '校內工讀' },
   });
   const link = screen.getByRole('link', { name: '職涯' });

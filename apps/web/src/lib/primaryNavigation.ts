@@ -1,31 +1,36 @@
 import { CAMPUS_SERVICES } from './campusServices';
 import { campusServicePathname } from './campusNavigationLinks';
-import { PRIMARY_DESTINATIONS as SHARED_DESTINATIONS } from '@campus/shared/src/primaryDestinations';
+import {
+  PRIMARY_DESTINATIONS as SHARED_DESTINATIONS,
+  SERVICE_DESTINATIONS,
+} from '@campus/shared/src/primaryDestinations';
 
-// Icons follow the Figma tab and sidebar components (home, course, services, social, profile).
 const icons = {
   today: 'home',
+  assistant: 'social',
   study: 'course',
   life: 'services',
   connect: 'social',
   me: 'profile',
 } as const;
-// The tab bar and sidebar name the campus destination the way the mobile app does.
-const navigationLabels: Partial<Record<(typeof SHARED_DESTINATIONS)[number]['id'], string>> = {
-  life: '校園',
-};
 export const PRIMARY_DESTINATIONS = SHARED_DESTINATIONS.map((destination) => ({
   id: destination.id,
   label: destination.label,
-  /** Short name shown in the tab bar and sidebar. */
-  navLabel: navigationLabels[destination.id] ?? destination.label,
   href: destination.webPath,
   icon: icons[destination.id],
 }));
 
-export type PrimaryNavigationSection = (typeof PRIMARY_DESTINATIONS)[number]['id'] | 'more';
+export const SECONDARY_DESTINATIONS = SERVICE_DESTINATIONS.map((destination) => ({
+  id: destination.id,
+  label: destination.label,
+  href: destination.webPath,
+  icon: icons[destination.id],
+}));
+export const ALL_DESTINATIONS = [...PRIMARY_DESTINATIONS, ...SECONDARY_DESTINATIONS];
 
-const standaloneServices = new Set(['/admin', '/merchant', '/ai-assistant', '/support']);
+export type PrimaryNavigationSection = (typeof ALL_DESTINATIONS)[number]['id'] | 'more' | 'explore';
+
+const standaloneServices = new Set(['/admin', '/merchant', '/support']);
 
 function includesRoute(pathname: string, route: string) {
   return pathname === route || pathname.startsWith(`${route}/`);
@@ -37,19 +42,23 @@ export function primaryNavigationSection(
   if (!pathname) return null;
   // Legacy home aliases redirect to /; keep their active destination consistent.
   if (['/', '/today', '/today-v2', '/hub'].includes(pathname)) return 'today';
-  if (pathname === '/life' || includesRoute(pathname, '/explore')) return 'life';
-  if (pathname === '/connect') return 'connect';
+  if (includesRoute(pathname, '/ai-assistant')) return 'assistant';
+  if (includesRoute(pathname, '/explore')) return 'explore';
+  if (includesRoute(pathname, '/life')) return 'life';
+  if (includesRoute(pathname, '/connect')) return 'connect';
   if (
     includesRoute(pathname, '/orders') ||
     includesRoute(pathname, '/food') ||
     pathname === '/shops'
   )
     return 'life';
-  if (pathname === '/me' || includesRoute(pathname, '/auth/account')) return 'me';
+  if (pathname === '/me' || pathname === '/services' || includesRoute(pathname, '/auth/account')) return 'me';
   if (includesRoute(pathname, '/auth/platform/class-workspace')) return 'study';
   // 課務 hub and the cross-app 收藏 page (g03) are not catalogue services.
   if (pathname === '/study') return 'study';
   if (pathname === '/saved') return 'me';
+  if (pathname === '/settings') return 'more';
+  if (includesRoute(pathname, '/tronclass')) return 'study';
   if (pathname === '/search') return 'more';
   if (includesRoute(pathname, '/course') || includesRoute(pathname, '/classroom')) {
     if (pathname === '/classroom/account' || pathname.startsWith('/classroom/account/'))

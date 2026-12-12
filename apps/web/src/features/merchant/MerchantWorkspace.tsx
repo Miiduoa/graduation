@@ -1,5 +1,6 @@
 'use client';
 
+import { ExternalMark } from '@/components/ExternalMark';
 import {
   Suspense,
   useCallback,
@@ -45,6 +46,13 @@ import {
 } from '@campus/shared/src/merchantJourney';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './MerchantWorkspace.module.css';
+import {
+  ApplicationSteps,
+  MerchantApplicationReview,
+  businessKinds,
+  serviceModes,
+  type ApplicationReview,
+} from './MerchantApplicationReview';
 import { MerchantOperations, type MerchantOperationDrafts } from './MerchantOperations';
 import { clearAllFoodPendingForAccount } from '@/features/food/foodPersistence';
 import type { FoodDraftCache } from '@/features/food/foodState';
@@ -176,7 +184,9 @@ function MerchantWorkspaceContent({ view }: { view: MerchantOverviewView }) {
     ) : null;
   return (
     <SiteShell
-      title={navigation.location.status === 'selected' ? '店家工作台' : entry.title}
+      title={navigation.location.status === 'selected'
+        ? navigation.location.section === 'menu' ? '菜單與庫存' : '店家工作台'
+        : entry.title}
       subtitle={
         navigation.location.status === 'selected' ? undefined : entry.subtitle
       }
@@ -274,6 +284,15 @@ function AccountWorkspace({
   const [detailError, setDetailError] = useState('');
   const [invalidSession, setInvalidSession] = useState(false);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [review, setReview] = useState<ApplicationReview | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const applicationHeading = useRef<HTMLHeadingElement>(null);
+  const reviewing = !!review;
+  const previousStep = useRef(reviewing);
+  useEffect(() => {
+    if (previousStep.current !== reviewing) applicationHeading.current?.focus();
+    previousStep.current = reviewing;
+  }, [reviewing]);
   const [applyingAgain, setApplyingAgain] = useState(false);
   const [busy, setBusy] = useState(false);
   const [receivedApplicationId, setReceivedApplicationId] = useState<string | null>(null);
@@ -360,6 +379,9 @@ function AccountWorkspace({
     invalidate();
     clearOverview();
     setInvalidSession(true);
+    setReview(null);
+    setAcknowledged(false);
+    setApplyingAgain(false);
     setDraft(emptyDraft());
     setPending(null);
     setSubmitError('');
@@ -525,30 +547,35 @@ function AccountWorkspace({
     overview?.programs.find((item) => item.tenantId === tenantId)?.note ?? '';
   const update = (field: keyof Draft, value: string) =>
     setDraft((current) => ({ ...current, [field]: value }));
+  const campus = selected?.campuses.find(item => item.id === draft.campusId);
+  const programChanged = !!review && !pending && (
+    review.programName !== selected?.name ||
+    review.programNote !== selected?.note ||
+    review.campusName !== campus?.name
+  );
   const submissionBlocked = loading || (!!loadError && !pending);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!enabled.current || busyRef.current || !overview || submissionBlocked) return;
+    if (!pending && !acknowledged) {
+      setSubmitError('請先核對資料並確認已閱讀服務條款。');
+      return;
+    }
+    if (programChanged) return;
     setSubmitError('');
     setReceivedApplicationId(null);
     let payload: NuniMerchantApplicationInput;
     try {
       payload =
         pending ??
+        review?.payload ??
         validateMerchantApplicationInput({
           ...draft,
           businessRegistrationNumber: draft.businessRegistrationNumber?.trim() || undefined,
           foodBusinessRegistrationNumber: draft.foodBusinessRegistrationNumber?.trim() || undefined,
           idempotencyKey: `merchant-apply-${crypto.randomUUID()}`,
         });
-      if (
-        !pending &&
-        !overview.programs.some(
-          (program) =>
-            program.tenantId === payload.tenantId &&
-            program.campuses.some((campus) => campus.id === payload.campusId),
-        )
-      ) {
+      if (!pending && (!selected || !campus)) {
         setSubmitError('請選擇目前開放的場域與營運區域。');
         return;
       }
@@ -558,7 +585,19 @@ function AccountWorkspace({
         ? undefined
         : findNeedsInformationApplication(overview.applications, payload);
       if (duplicate) {
+        setReview(null);
         setSubmitError(needsInformationDuplicateMessage(duplicate));
+        return;
+      }
+      if (!review) {
+        if (selected && campus) {
+          setReview({
+            payload,
+            programName: selected.name,
+            campusName: campus.name,
+            programNote: selected.note,
+          });
+        }
         return;
       }
     } catch {
@@ -575,10 +614,17 @@ function AccountWorkspace({
         await browserRequest('merchant-applications', context, payload),
       );
       if (!isSameSession()) return;
+      if (
+        application.tenantId !== payload.tenantId ||
+        application.brandName !== payload.brandName ||
+        application.locationName !== payload.locationName
+      ) throw new NuniError(502, 'INVALID_RESPONSE');
       const accepted = confirmed.confirmApplication(application, revision);
       publishOverview();
       setPending(null);
       setDraft(emptyDraft());
+      setReview(null);
+      setAcknowledged(false);
       if (accepted) setReceivedApplicationId(application.applicationId);
     } catch (error) {
       if (!isSameSession()) return;
@@ -589,6 +635,8 @@ function AccountWorkspace({
         [400, 403, 404, 409, 422].includes(error.status)
       ) {
         setPending(null);
+        setReview(null);
+        setAcknowledged(false);
         setSubmitError(
           error.status === 409
             ? '申請資料已有紀錄或狀態已變更，請先重新載入查看申請。'
@@ -690,18 +738,35 @@ function AccountWorkspace({
         </Link>
       </section>,
     );
-  if (view === 'apply' && notice) {
+  const hasApplicationDraft =
+    Object.entries(draft).some(
+      ([field, value]) => field !== 'businessKind' && typeof value === 'string' && value.trim(),
+    ) ||
+    draft.businessKind !== 'company' ||
+    draft.serviceModes.length !== 1 ||
+    draft.serviceModes[0] !== 'pickup';
+  const receipt = overview?.applications.find((row) => row.applicationId === receivedApplicationId);
+  if (view === 'apply' && notice && receipt) {
     return (
       <section className={styles.panel}>
         <h2>已收到進駐申請</h2>
         <p role="status">{notice}</p>
-        <Link href="/merchant/workspace">查看收件進度</Link>
+        <p>{receipt.brandName}／{receipt.locationName} · {merchantApplicationStateLabel(receipt.state)}</p>
+        <p>申請編號：{receipt.applicationId}</p>
+        <time dateTime={receipt.submittedAt}>
+          {new Date(receipt.submittedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}
+        </time>
+        <div className={styles.entryActions}>
+          <Link href={merchantApplicationsHref}>查看收件進度</Link>
+        </div>
       </section>
     );
   }
   if (
     view === 'apply' &&
     !applyingAgain &&
+    !hasApplicationDraft &&
+    !pending &&
     !loading &&
     !loadError &&
     overview?.applications.length
@@ -739,13 +804,6 @@ function AccountWorkspace({
   const hasMerchantRecords = !!(
     listedWorkspaceTenants?.size || overview?.workspaces.length || overview?.applications.length
   );
-  const hasApplicationDraft =
-    Object.entries(draft).some(
-      ([field, value]) => field !== 'businessKind' && typeof value === 'string' && value.trim(),
-    ) ||
-    draft.businessKind !== 'company' ||
-    draft.serviceModes.length !== 1 ||
-    draft.serviceModes[0] !== 'pickup';
   const nextStep =
     overview &&
     (overview.workspaces.length > 0 ||
@@ -754,18 +812,21 @@ function AccountWorkspace({
       : null;
   const list = (
     <div className={styles.stack}>
-      {(view === 'apply' ||
-        (view === 'overview' &&
-          workspaceListEmpty &&
-          applicationsKnown &&
-          !loadError &&
-          !hasMerchantRecords)) && (
+      {view === 'overview' &&
+        workspaceListEmpty &&
+        applicationsKnown &&
+        !loadError &&
+        !hasMerchantRecords && (
         <section className={styles.intro}>
           <Link href="/merchant/workspace">申請進度</Link>
         </section>
       )}
       <div className={styles.toolbar}>
-        <h2>{view === 'apply' ? '店家進駐' : '我的門市'}</h2>
+        {view === 'apply' ? (
+          <Link href={merchantApplicationsHref}>申請進度</Link>
+        ) : (
+          <h2>我的門市</h2>
+        )}
         <Button onClick={() => void load()} disabled={loading || busy}>
           重新載入
         </Button>
@@ -918,12 +979,39 @@ function AccountWorkspace({
             </div>
           ) : loadError && !pending && !hasApplicationDraft ? null : (
             <section className={styles.panel} aria-labelledby="merchant-apply-title">
-              <h3 id="merchant-apply-title">申請進駐</h3>
-              {!pending && overview.programs.length === 0 ? (
+              <h3 id="merchant-apply-title" tabIndex={-1} ref={applicationHeading}>
+                {review ? '核對進駐申請' : '申請進駐'}
+              </h3>
+              {(review || overview.programs.length > 0) && <ApplicationSteps reviewing={reviewing} />}
+              {review ? (
+                <form onSubmit={(event) => void submit(event)} className={styles.form} aria-busy={busy}>
+                  <MerchantApplicationReview review={review} />
+                  {programChanged && <p role="alert">場域或營運區域已變更，請返回修改並重新核對。</p>}
+                  {submitError && <p role="alert">{submitError}</p>}
+                  <div className={styles.entryActions}>
+                    {!pending && (
+                      <Button type="button" onClick={() => {
+                        setReview(null);
+                        if (programChanged) setAcknowledged(false);
+                        setSubmitError('');
+                      }}>返回修改</Button>
+                    )}
+                    <Button type="submit" variant="primary" loading={busy}
+                      disabled={submissionBlocked || programChanged}>
+                      {busy ? '正在確認收件…' : pending ? '重試同一份申請' : '送出進駐申請'}
+                    </Button>
+                  </div>
+                </form>
+              ) : overview.programs.length === 0 ? (
                 <StatusView kind="unavailable" title="目前未開放進駐申請" />
               ) : (
                 <form
                   onSubmit={(event) => void submit(event)}
+                  onChange={(event) => {
+                    if (event.target !== event.currentTarget.elements.namedItem('acknowledged'))
+                      setAcknowledged(false);
+                    setSubmitError('');
+                  }}
                   className={styles.form}
                   aria-busy={busy}
                 >
@@ -968,12 +1056,7 @@ function AccountWorkspace({
                       label="營業型態"
                       value={draft.businessKind}
                       onChange={(event) => update('businessKind', event.target.value)}
-                      options={[
-                        { value: 'company', label: '公司' },
-                        { value: 'sole-proprietor', label: '商號／行號' },
-                        { value: 'campus-stall', label: '校園攤商或餐廳櫃位' },
-                        { value: 'other', label: '其他合作單位' },
-                      ]}
+                      options={Object.entries(businessKinds).map(([value, label]) => ({ value, label }))}
                     />
                     <div className={styles.fields}>
                       <Input
@@ -1076,19 +1159,21 @@ function AccountWorkspace({
                               }))
                             }
                           />
-                          {{ pickup: '外帶自取', 'dine-in': '內用', delivery: '外送' }[mode]}
+                          {serviceModes[mode]}
                         </label>
                       ))}
                     </div>
                   </fieldset>
+                  <label className={styles.confirmation}>
+                    <input type="checkbox" name="acknowledged" required checked={acknowledged}
+                      onChange={(event) => setAcknowledged(event.target.checked)} />
+                    <span>我已核對資料，並閱讀
+                      <Link href="/terms" target="_blank" rel="noopener noreferrer">nuni 服務條款<ExternalMark glyph={false} /></Link>。
+                    </span>
+                  </label>
                   {submitError && <p role="alert">{submitError}</p>}
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    loading={busy}
-                    disabled={submissionBlocked}
-                  >
-                    {busy ? '正在確認收件…' : pending ? '重試同一份申請' : '送出進駐申請'}
+                  <Button type="submit" variant="primary" disabled={submissionBlocked}>
+                    核對進駐申請
                   </Button>
                 </form>
               )}

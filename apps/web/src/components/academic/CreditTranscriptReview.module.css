@@ -57,5 +57,6 @@
 .row { display: grid; gap: 10px; padding: 16px 20px; border: 1px solid var(--border); background: var(--surface); border-radius: 16px; min-width: 0; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-left: 31px; }
 .empty { margin: 0; color: var(--muted); font-size: 14px; line-height: 22px; }
-.pending { margin: 0; padding: 14px 16px; border: 1px solid var(--warning); background: var(--warning-soft); color: var(--text); border-radius: 16px; font-size: 16px; line-height: 24px; font-weight: 600; }
+.pending { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 14px 16px; border: 1px solid var(--warning); background: var(--warning-soft); color: var(--text); border-radius: 16px; font-size: 16px; line-height: 24px; font-weight: 600; }
 .footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+.category select[aria-invalid='true'] { border-color: var(--warning); scroll-margin-block: 10rem; }

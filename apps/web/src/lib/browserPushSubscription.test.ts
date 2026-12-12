@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BROWSER_PUSH_TIMEOUT_MS, unsubscribeBrowserPush, type BrowserServiceWorker } from './browserPushSubscription';
+import {
+  BROWSER_PUSH_TIMEOUT_MS,
+  unsubscribeBrowserPush,
+  type BrowserServiceWorker,
+} from './browserPushSubscription';
 
 afterEach(() => vi.useRealTimers());
 
@@ -10,14 +14,18 @@ function fixture() {
   const getRegistration = vi.fn(async () => registration);
   const serviceWorker = {
     getRegistration,
-    get ready(): never { throw new Error('must not wait for or register a worker'); },
+    get ready(): never {
+      throw new Error('must not wait for or register a worker');
+    },
   };
   return { serviceWorker, registration, getRegistration, getSubscription, unsubscribe };
 }
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
   return { promise, resolve };
 }
 
@@ -33,13 +41,17 @@ describe('browser push withdrawal', () => {
   });
 
   it('does not claim cancellation when push management is unsupported', async () => {
-    expect(await unsubscribeBrowserPush({ getRegistration: async () => ({}) })).toEqual({ status: 'unsupported' });
+    expect(await unsubscribeBrowserPush({ getRegistration: async () => ({}) })).toEqual({
+      status: 'unsupported',
+    });
   });
 
   it('recognizes an existing worker without a subscription', async () => {
-    expect(await unsubscribeBrowserPush({
-      getRegistration: async () => ({ pushManager: { getSubscription: async () => null } }),
-    })).toEqual({ status: 'not-subscribed' });
+    expect(
+      await unsubscribeBrowserPush({
+        getRegistration: async () => ({ pushManager: { getSubscription: async () => null } }),
+      }),
+    ).toEqual({ status: 'not-subscribed' });
   });
 
   it('reports success only when unsubscribe returns true and clears its timeout', async () => {
@@ -56,12 +68,20 @@ describe('browser push withdrawal', () => {
     expect(await unsubscribeBrowserPush(f.serviceWorker)).toEqual({ status: 'failed' });
   });
 
-  it.each(['registration', 'subscription', 'unsubscribe'])('does not expose private exceptions from %s', async (stage) => {
-    const f = fixture();
-    const failed = stage === 'registration' ? f.getRegistration : stage === 'subscription' ? f.getSubscription : f.unsubscribe;
-    failed.mockRejectedValue(new Error('private-push-endpoint'));
-    expect(await unsubscribeBrowserPush(f.serviceWorker)).toEqual({ status: 'failed' });
-  });
+  it.each(['registration', 'subscription', 'unsubscribe'])(
+    'does not expose private exceptions from %s',
+    async (stage) => {
+      const f = fixture();
+      const failed =
+        stage === 'registration'
+          ? f.getRegistration
+          : stage === 'subscription'
+            ? f.getSubscription
+            : f.unsubscribe;
+      failed.mockRejectedValue(new Error('private-push-endpoint'));
+      expect(await unsubscribeBrowserPush(f.serviceWorker)).toEqual({ status: 'failed' });
+    },
+  );
 
   it('times out a registration lookup and does not begin cancellation after that timeout', async () => {
     vi.useFakeTimers();

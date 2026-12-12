@@ -180,7 +180,7 @@ test.each([
   ['通知中心，3 則未讀通知', rootNavigateNested, ['訊息', 'Notifications']],
   ['我的課表', rootNavigateNested, ['學習', 'PersonalTimetable']],
   ['找人', rootNavigateNested, ['訊息', 'FriendSearch']],
-  ['訊息', rootNavigate, ['訊息']],
+  ['訊息', rootNavigateNested, ['訊息', 'Inbox']],
   ['校園社群 · 動態／看板／即時／學伴', rootNavigateCampusCommunity, []],
 ] as const)('keeps the exact destination for %s after closing', (label, navigate, args) => {
   const view = openDrawer();

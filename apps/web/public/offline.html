@@ -18,7 +18,7 @@
         var dark =
           selectedTheme === 'dark' ||
           (selectedTheme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#f5f6f1';
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#171f1b' : '#f5f6f1';
         if (selectedTheme === 'light' || selectedTheme === 'dark') {
           document.documentElement.setAttribute('data-theme', selectedTheme);
         }
@@ -34,7 +34,7 @@
         color-scheme: light dark;
         --light: initial;
         --dark: ;
-        --bg: var(--light, #f5f6f1) var(--dark, #000000);
+        --bg: var(--light, #f5f6f1) var(--dark, #171f1b);
         --text: var(--light, #202124) var(--dark, #f2f0e8);
         --muted: var(--light, #62666c) var(--dark, #b3b4aa);
         --border: var(--light, #e0e3e6) var(--dark, #34362f);

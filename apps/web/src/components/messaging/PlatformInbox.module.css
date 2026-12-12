@@ -1,0 +1,150 @@
+.header {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+.header h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 30px;
+  overflow-wrap: anywhere;
+}
+.form,
+.messages,
+.composer {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.form {
+  display: grid;
+  gap: 16px;
+}
+.notice {
+  margin: 0;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: 16px;
+  line-height: 26px;
+}
+.notice p {
+  margin: 0;
+}
+.thread {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 80px;
+  padding: 16px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  background: var(--surface);
+  cursor: pointer;
+  text-align: start;
+  font: inherit;
+}
+.thread > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+.thread:hover {
+  background: var(--surface-hover, var(--bg));
+}
+.unread {
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 22px;
+  background: var(--brand-soft, var(--bg));
+  color: var(--brand);
+}
+.code {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 30px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.expiry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 16px;
+  line-height: 26px;
+}
+.expiry dd {
+  margin: 0;
+  font-weight: 500;
+}
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 60dvh;
+  overflow-y: auto;
+}
+.day {
+  align-self: center;
+  font-size: var(--font-label-size);
+  color: var(--muted);
+}
+.message {
+  flex-shrink: 0;
+  align-self: flex-start;
+  width: min(80%, 540px);
+  min-width: 0;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.message[data-mine] {
+  align-self: flex-end;
+  background: var(--accent-soft);
+}
+.thread time,
+.message time {
+  font-size: var(--font-label-size);
+  color: var(--muted);
+}
+.message p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0 0 8px;
+  font-size: var(--font-body-size);
+  line-height: 26px;
+}
+.composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+.composer textarea {
+  min-height: 56px;
+  max-height: 32dvh;
+  font-size: var(--font-body-size);
+  field-sizing: content;
+}
+.thread:focus-visible,
+.header h2:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 3px;
+}
+@media (max-width: 380px) {
+  .thread {
+    gap: 8px;
+    padding-inline: 8px;
+  }
+}

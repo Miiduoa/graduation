@@ -5,7 +5,10 @@ import {
   AgentPerceptionContext,
   type AgentPerceptionValue,
 } from './agentPerception/AgentPerceptionContext';
-import { AssistantWorkspaceContext, type AssistantWorkspace } from './AssistantWorkspaceContext';
+import {
+  AssistantWorkspaceContext,
+  type AssistantWorkspace,
+} from './AssistantWorkspaceContext';
 import {
   ASSISTANT_ROLE_WORKFLOWS,
   type AssistantWorkContext,
@@ -124,6 +127,20 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+it.each([null, 'session-a'])('opens the course overview from the primary study entry with platform context %s', (context) => {
+  state.context = context;
+  state.pathname = '/timetable';
+  state.search = 'campus=pu&token=private&q=unrelated';
+  render(<AppHeader />);
+  const study = within(screen.getByRole('navigation', { name: '主要導覽' })).getByRole('link', { name: '課務' });
+  const target = new URL(study.getAttribute('href')!, window.location.origin);
+  expect(target.pathname).toBe('/classroom');
+  expect(target.searchParams.get('campus')).toBe('pu');
+  expect(target.searchParams.has('token')).toBe(false);
+  expect(target.searchParams.has('q')).toBe(false);
+  expect(study.getAttribute('aria-current')).toBe('page');
+});
 
 it.each(['legacy', 'missing matchMedia', 'missing removal'] as const)(
   'mounts and unmounts with %s media support and releases resize listeners',
@@ -332,12 +349,7 @@ it.each(
   const currentUrl = window.location.href;
   expect(link.href === currentUrl).toBe(entry.sameUrl);
 
-  for (const gesture of [
-    { ctrlKey: true },
-    { metaKey: true },
-    { shiftKey: true },
-    { altKey: true },
-  ]) {
+  for (const gesture of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) {
     fireEvent.click(link, gesture);
     expect(screen.getByRole('dialog')).toBeTruthy();
   }
@@ -635,9 +647,7 @@ function sharedAssistantWorkspace(): AssistantWorkspace {
   };
 }
 
-it('gives each global job exactly one entrance in the shell', () => {
-  // The header owns one service menu and one assistant trigger. The contextual
-  // assistant panel links to the full workspace only when no shared workspace exists.
+it('keeps five primary destinations and preserves the service and companion entrances', () => {
   const pathsIn = (element: HTMLElement) =>
     within(element)
       .getAllByRole('link')
@@ -649,19 +659,20 @@ it('gives each global job exactly one entrance in the shell', () => {
 
   expect(header.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
   expect(banner.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
-  expect(all).not.toContain('/ai-assistant');
+  expect(all.filter((path) => path === '/ai-assistant')).toHaveLength(0);
   expect(all).not.toContain('/search');
 
   const primary = pathsIn(header.getByRole('navigation', { name: '主要導覽' }));
   expect(new Set(primary).size).toBe(primary.length);
-  expect(primary).not.toContain('/life');
-  expect(primary).not.toContain('/ai-assistant');
+  expect(primary).toEqual(['/', '/classroom', '/life', '/connect', '/profile']);
+  const tabs = within(header.getByRole('navigation', { name: '主要導覽' })).getAllByRole('link');
+  expect(tabs.map((link) => link.textContent)).toEqual(['今天', '課務', '校園', '交流', '我的']);
+  expect(tabs[2]?.getAttribute('aria-current')).toBe('page');
+  expect(header.getByRole('link', { name: '通知' }).getAttribute('href')).toContain('/messages?');
+  expect(header.getByRole('link', { name: '切換工作' }).getAttribute('href')).toContain('/profile/work?');
 
-  // Figma desktop sidebar: settings at the bottom; 回到個人空間 only inside a role space.
   const tools = header.getByRole('navigation', { name: '工作工具' });
-  expect(pathsIn(tools)).toEqual(['/settings']);
-  expect(within(tools).queryByRole('link', { name: '校園生活' })).toBeNull();
-  expect(within(tools).queryByRole('link', { name: '支援與回饋' })).toBeNull();
+  expect(pathsIn(tools)).toEqual(['/explore', '/settings', '/support']);
   expect(header.getAllByRole('link', { name: '通知' })).toHaveLength(1);
   fireEvent.click(header.getByRole('button', { name: '開啟校園助理' }));
   const panel = within(screen.getByRole('dialog', { name: '校園助理' }));
@@ -677,8 +688,12 @@ it('gives each global job exactly one entrance in the shell', () => {
       <AppHeader />
     </AssistantWorkspaceContext.Provider>,
   );
-  expect(pathsIn(screen.getByRole('banner'))).not.toContain('/ai-assistant');
-  expect(pathsIn(screen.getByRole('navigation', { name: '工作工具' }))).toEqual(['/settings']);
+  expect(pathsIn(screen.getByRole('banner')).filter((path) => path === '/ai-assistant')).toHaveLength(0);
+  expect(pathsIn(screen.getByRole('navigation', { name: '工作工具' }))).toEqual([
+    '/explore',
+    '/settings',
+    '/support',
+  ]);
   fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
   expect(screen.queryByRole('dialog', { name: '校園助理' })).toBeNull();
 });
@@ -777,14 +792,14 @@ describe('desktop workspace sidebar', () => {
       .map((link) => new URL(link.getAttribute('href')!, window.location.origin).pathname);
 
   it('names the five destinations like the tab bar and marks the current one', () => {
-    state.pathname = '/explore';
+    state.pathname = '/life';
     render(<AppHeader />);
     const primary = screen.getByRole('navigation', { name: '主要導覽' });
     expect(
       within(primary)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['今天', '校園', '課務', '交流', '我的']);
+    ).toEqual(['今天', '課務', '校園', '交流', '我的']);
     expect(within(primary).getByRole('link', { name: '校園' }).getAttribute('aria-current')).toBe(
       'page',
     );
@@ -812,8 +827,8 @@ describe('desktop workspace sidebar', () => {
       within(role).getByRole('link', { name: '批改與成績' }).getAttribute('aria-current'),
     ).toBe('page');
     const tools = screen.getByRole('navigation', { name: '工作工具' });
-    expect(paths(tools)).toEqual(['/settings', '/']);
-    expect(screen.getByLabelText('切換工作空間，目前為教師工作台')).toBeTruthy();
+    expect(paths(tools)).toEqual(['/explore', '/settings', '/support', '/']);
+    fireEvent.click(screen.getByLabelText('切換工作空間，目前為教師工作台'));
     const choices = screen.getByRole('list', { name: '工作空間' });
     expect(
       within(choices).getByRole('link', { name: '教師工作台' }).getAttribute('aria-current'),
@@ -821,12 +836,39 @@ describe('desktop workspace sidebar', () => {
     expect(within(choices).getByRole('link', { name: '學生' })).toBeTruthy();
   });
 
+  it('keeps exploration separate from campus and closes the switcher on outside focus', () => {
+    state.pathname = '/explore';
+    render(<AppHeader />);
+    const summary = screen.getByLabelText('切換工作空間，目前為學生');
+    fireEvent.click(summary);
+    expect(summary.closest('details')?.open).toBe(true);
+    const tools = screen.getByRole('navigation', { name: '工作工具' });
+    const explore = within(tools).getByRole('link', { name: '探索' });
+    expect(explore.getAttribute('aria-current')).toBe('page');
+    const primary = screen.getByRole('navigation', { name: '主要導覽' });
+    expect(within(primary).queryByRole('link', { current: 'page' })).toBeNull();
+    act(() => explore.focus());
+    expect(summary.closest('details')?.open).toBe(false);
+    expect(document.activeElement).toBe(explore);
+  });
+
   it('closes the switcher with Escape and returns focus to it', () => {
     render(<AppHeader />);
     const summary = screen.getByLabelText('切換工作空間，目前為學生');
     const details = summary.closest('details')!;
-    details.open = true;
-    fireEvent.keyDown(details, { key: 'Escape' });
+    fireEvent.click(summary);
+    const work = screen.getByRole('link', { name: '切換工作' });
+    expect(work.closest('details')).toBe(details);
+    const destination = new URL(work.getAttribute('href')!, window.location.origin);
+    expect(destination.pathname).toBe('/profile/work');
+    expect(Object.fromEntries(destination.searchParams)).toEqual({
+      schoolId: 'pu',
+      campus: 'pu',
+      school: 'PU',
+    });
+    fireEvent.keyDown(work, { key: 'Escape', isComposing: true });
+    expect(details.open).toBe(true);
+    fireEvent.keyDown(work, { key: 'Escape' });
     expect(details.open).toBe(false);
     expect(document.activeElement).toBe(summary);
   });

@@ -15,6 +15,7 @@ import {
   type CampusBusRoute,
 } from '@/lib/bus';
 import styles from '@/app/home.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 function Arrivals({
   schoolId,
@@ -206,7 +207,7 @@ function SchoolBus({ schoolId }: { schoolId: string }) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              臺中市官方公車查詢 <span aria-hidden="true">↗</span>
+              臺中市官方公車查詢<ExternalMark />
             </a>
           )}
           <button

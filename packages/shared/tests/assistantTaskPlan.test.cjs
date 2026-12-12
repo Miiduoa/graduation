@@ -17,7 +17,7 @@ const {
   ASSISTANT_SERVICE_CAPABILITIES,
   getAssistantServiceCapability,
 } = require('../src/assistantTaskPlan.ts');
-const { ASSISTANT_SERVICES } = require('../src/assistantServices.ts');
+const { ASSISTANT_SERVICES, assistantServiceHref } = require('../src/assistantServices.ts');
 require.extensions['.ts'] = original;
 
 const step = (overrides = {}) => ({
@@ -144,6 +144,33 @@ describe('assistant task evidence contract', () => {
     ]) assert.equal(parseAssistantTaskPlan(plan(step({ serviceId, href }))).steps[0].href, href);
   });
 
+  test('preserves the TronClass attendance tab and keeps generic attendance on its own page', () => {
+    for (const schoolId of [undefined, 'pu']) {
+      const raw = plan(
+        step({ id: 'tronclass-attendance', label: '開啟 TronClass 點名', serviceId: 'tronclass-attendance',
+          status: 'handoff', summary: '請在點名頁選擇本人課程，核對狀態並自行確認簽到。',
+          href: assistantServiceHref('tronclass-attendance', schoolId) }),
+        step({ id: 'nuni-attendance', label: '開啟課程點名', serviceId: 'attendance',
+          status: 'handoff', summary: '請在課程頁核對點名與出席紀錄。',
+          href: assistantServiceHref('attendance', schoolId) }),
+      );
+      const parsed = parseAssistantTaskPlan(raw);
+      assert.deepEqual(parsed, raw);
+      assert.equal(parsed.steps[0].href, `/tronclass?tab=attendance${schoolId ? '&schoolId=pu' : ''}`);
+      assert.equal(parsed.steps[1].href, `/classroom${schoolId ? '?schoolId=pu' : ''}`);
+      assert.ok(parsed.steps.every((entry) => entry.status === 'handoff' && !entry.cardIds));
+    }
+  });
+
+  test('rejects unrelated paths for a TronClass attendance handoff and preserves the generic attendance boundary', () => {
+    for (const href of [
+      '/classroom?schoolId=pu', '/admin?tab=attendance', '/tronclass/attendance?schoolId=pu',
+      '/tronclass/../classroom?tab=attendance',
+    ]) assert.equal(parseAssistantTaskPlan(plan(step({ serviceId: 'tronclass-attendance', status: 'handoff', href }))), null, href);
+    assert.equal(parseAssistantTaskPlan(plan(step({ serviceId: 'attendance', status: 'handoff',
+      href: assistantServiceHref('tronclass-attendance', 'pu') }))), null);
+  });
+
   test('refuses external, arbitrary internal, traversal and encoded unsafe destinations', () => {
     for (const href of [
       'https://external.test', '//external.test', 'javascript:alert(1)', '/\\external.test',
@@ -164,6 +191,13 @@ describe('assistant task evidence contract', () => {
 });
 
 describe('assistant connected service capabilities', () => {
+  test('keeps TronClass attendance navigation separate from checking or submitting attendance', () => {
+    const capability = getAssistantServiceCapability('tronclass-attendance');
+    assert.deepEqual(capability.modes, ['handoff']);
+    assert.deepEqual(capability.tools, ['list_campus_services', 'propose_open_page']);
+    assert.match(capability.summary, /由本人在原頁完成/);
+    assert.match(capability.summary, /不會代查或代送/);
+  });
   test('covers each service exactly once and never invents an unknown service', () => {
     assert.deepEqual(ASSISTANT_SERVICE_CAPABILITIES.map((entry) => entry.serviceId), ASSISTANT_SERVICES.map((entry) => entry.id));
     for (const entry of ASSISTANT_SERVICE_CAPABILITIES) {
@@ -189,7 +223,7 @@ describe('assistant connected service capabilities', () => {
 
   test('does not label source links, unconnected private services or school writers as data or execution', () => {
     for (const id of ['notifications', 'messages', 'community',
-      'school-lms', 'dormitory', 'leave', 'grades', 'app-orders', 'admin', 'career']) {
+      'school-lms', 'attendance', 'tronclass-attendance', 'dormitory', 'leave', 'grades', 'app-orders', 'admin', 'career']) {
       const capability = getAssistantServiceCapability(id);
       assert.deepEqual(capability.modes, ['handoff'], id);
       assert.deepEqual(capability.tools, ['list_campus_services', 'propose_open_page'], id);
@@ -218,6 +252,15 @@ describe('assistant connected service capabilities', () => {
     assert.deepEqual(getAssistantServiceCapability('events').tools, ['get_campus_events', 'propose_personal_event']);
     assert.match(getAssistantServiceCapability('events').summary, /明確選取後重新核對/);
     assert.match(getAssistantServiceCapability('lost-found').summary, /不讀聯絡方式/);
+  });
+
+  test('describes TronClass attendance only as opening a page for the person to complete', () => {
+    const capability = getAssistantServiceCapability('tronclass-attendance');
+    assert.deepEqual(capability.modes, ['handoff']);
+    assert.deepEqual(capability.tools, ['list_campus_services', 'propose_open_page']);
+    assert.match(capability.summary, /可開啟 TronClass 點名頁/);
+    assert.match(capability.summary, /由本人在原頁完成/);
+    assert.match(capability.summary, /不會代查或代送/);
   });
 
   test('metadata remains immutable and does not expose an authorization decision', () => {

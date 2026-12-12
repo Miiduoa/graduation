@@ -6,8 +6,8 @@ tags:
 
 ---
 # Guest access must not depend on a Google or university login.
-# 訪客開啟 App 是與學校相同的五分頁殼層（今天｜課務｜校園｜交流｜我的），從「今天」開始，而不是登入長頁。
-# 分頁 testID 沿用學校殼層的 key：Today、學習、校園、訊息、我的（畫面上「課務」對應 public-tab-學習、「交流」對應 public-tab-訊息）。
+# 訪客與學校使用同一組五分頁（今天｜課務｜校園｜交流｜我的），從「今天」開始。
+# 問 nuni 在頁首，與通知各有獨立識別碼。
 - launchApp:
     clearState: true
     stopApp: true
@@ -29,13 +29,44 @@ tags:
     id: public-tab-訊息
 - assertVisible:
     id: public-tab-我的
+- assertVisible:
+    id: public-nuni-ask
+- assertVisible:
+    id: public-nuni-notifications
+- assertNotVisible:
+    id: public-tab-助理
 - takeScreenshot: guest_public_today
-# 需要學校的課務分頁只說明「連接學校帳號」並提供入口，不顯示學校資料或登入長頁。
+- tapOn:
+    id: public-tab-校園
+- extendedWaitUntil:
+    visible:
+      id: campus-directory
+    timeout: 20000
+- tapOn:
+    id: public-tab-訊息
+- extendedWaitUntil:
+    visible:
+      id: public-connect
+    timeout: 20000
+- tapOn:
+    id: public-nuni-notifications
+- extendedWaitUntil:
+    visible:
+      id: school-connection-required
+    timeout: 20000
+- assertNotVisible:
+    id: tab-Today
+# 連接學校帳號卡片位於公開課務與個人課表入口下方。
 - tapOn:
     id: public-tab-學習
 - extendedWaitUntil:
     visible:
       id: public-learn
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: school-connection-card
+    direction: DOWN
     timeout: 20000
 - assertVisible:
     id: school-connection-card
@@ -80,7 +111,7 @@ tags:
     commands:
       - runFlow:
           when:
-            notVisible: '登入或建立帳號|確認 Google 帳號|處理未完成的登出|查看登入問題'
+            notVisible: '登入或建立帳號|確認 nuni 帳號|處理未完成的登出|查看登入問題'
           commands:
             - swipe:
                 from:
@@ -91,7 +122,7 @@ tags:
           id: '^login-start$'
           enabled: true
       - assertVisible:
-          text: '登入或建立帳號|確認 Google 帳號|處理未完成的登出|查看登入問題'
+          text: '登入或建立帳號|確認 nuni 帳號|處理未完成的登出|查看登入問題'
           enabled: true
 # iOS reports the control visible when only its top edge is on screen. The tap
 # then aims at a point below the window and never leaves the landing page.
@@ -156,20 +187,23 @@ tags:
     when:
       visible: '登入或建立帳號'
     commands:
+      - scrollUntilVisible:
+          element:
+            text: '使用 Google 繼續|已綁定 Google？使用 Google 登入|開啟網頁版登入'
+          direction: DOWN
+          timeout: 20000
       - assertVisible:
-          text: '使用 Google 繼續|開啟網頁版登入'
+          text: '使用 Google 繼續|已綁定 Google？使用 Google 登入|開啟網頁版登入'
           enabled: true
 - takeScreenshot: platform_account_state
 
 # On iOS the navigation header owns the back action.
 - runFlow: ../helpers/return-to-landing.yaml
-# Returning preserves the landing scroll position at the Google account entry.
-# The optional school/import section now follows it farther down the page.
-- scrollUntilVisible:
-    element:
+# 選校按鈕固定於頁首，捲動登入頁無法將它置中。
+- extendedWaitUntil:
+    visible:
       id: school-picker-open
-    direction: DOWN
-    centerElement: true
+    timeout: 20000
 - runFlow: ../helpers/select-nthu.yaml
 # Manual import, staff entries and the demo sit behind the 更多入口 disclosure.
 # Require the whole row on screen (not just its top edge) before tapping, so iOS

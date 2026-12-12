@@ -36,6 +36,7 @@ const { replace, signIn, state } = vi.hoisted(() => ({
     user: { uid: 'one' } as { uid: string } | null,
     studentId: false,
     tronClassWorkspace: false,
+    campusAccountLogin: false,
     loading: false,
     optionsLoading: false,
     optionsError: false,
@@ -69,12 +70,14 @@ vi.mock('@/components/NuniSignIn', async (original) => ({
     returnUrl,
     disabled,
     onStart,
+    campusLoginAvailable,
   }: {
+    campusLoginAvailable?: boolean;
     returnUrl: string;
     disabled: boolean;
     onStart: () => boolean;
   }) => (
-    <section data-testid="platform-sign-in" data-return-url={returnUrl}>
+    <section data-testid="platform-sign-in" data-return-url={returnUrl} data-campus-login={campusLoginAvailable}>
       課程與跨校交流
       <button disabled={disabled} onClick={onStart}>
         使用 Google 帳號繼續
@@ -127,6 +130,7 @@ vi.mock('@/lib/signInOptions', async (original) => ({
     google: true,
     studentId: ready && state.studentId && schoolId !== 'ntu',
     tronClassWorkspace: state.tronClassWorkspace,
+    campusAccountLogin: state.campusAccountLogin,
     loading: state.optionsLoading || !ready,
     error: state.optionsError,
     retry: state.retryOptions,
@@ -139,6 +143,7 @@ beforeEach(() => {
   state.user = { uid: 'one' };
   state.studentId = false;
   state.tronClassWorkspace = false;
+  state.campusAccountLogin = false;
   state.loading = false;
   state.optionsLoading = false;
   state.optionsError = false;
@@ -422,7 +427,10 @@ it('shows optional school sign-in without a disclosure to open first', () => {
   state.params = new URLSearchParams({ returnUrl: '/calendar' });
   render(<LoginPage />);
   const school = screen.getByLabelText('學校帳號登入');
-  expect(school.querySelector('summary')).toBeNull();
+  // The card itself is not a disclosure; only the age/consent note inside the form collapses.
+  expect(school.tagName).toBe('SECTION');
+  expect(school.closest('details')).toBeNull();
+  expect(school.querySelector(':scope > summary, :scope > details')).toBeNull();
   expect(screen.getByRole('button', { name: '登入' })).toBeTruthy();
   expect(signIn).not.toHaveBeenCalled();
 });
@@ -656,7 +664,7 @@ it('keeps a school task school-only when student ID is not available', () => {
   state.user = null;
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
-  expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 TronClass 官網選校（另開分頁）' })).toBeNull();
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('登入 nuni');
   expectSchoolLoginClosed();
   expect(notOpenState()).toBeNull();
@@ -1141,7 +1149,7 @@ it.each(['/merchant', '/merchant/apply', '/merchant/workspace'])(
     state.studentId = true;
     render(<LoginPage />);
     expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(returnUrl);
-    expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '在 TronClass 官網選校（另開分頁）' })).toBeNull();
     expect(screen.queryByLabelText('帳號')).toBeNull();
     expect(screen.queryByLabelText('密碼')).toBeNull();
     expect(replace).not.toHaveBeenCalled();
@@ -1301,7 +1309,7 @@ it('opens the external TronClass institution directory without a selected nuni s
   state.params = new URLSearchParams();
   state.user = null;
   render(<LoginPage />);
-  const directory = screen.getByRole('link', { name: '在 TronClass 官網選校' });
+  const directory = screen.getByRole('link', { name: '在 TronClass 官網選校（另開分頁）' });
   expect(directory.getAttribute('href')).toBe('https://az.tronclass.com/login#/');
   expect(directory.getAttribute('target')).toBe('_blank');
   expect(directory.getAttribute('rel')).toContain('noreferrer');
@@ -1473,7 +1481,7 @@ it('offers the selected school’s official LMS even when in-app school login is
   expect(ntuPortal.getAttribute('href')).toBe('https://cool.ntu.edu.tw/');
   expect(ntuPortal.closest('details')).toBeNull();
   expect(ntuPortal.closest('form')).toBeNull();
-  expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 TronClass 官網選校（另開分頁）' })).toBeNull();
   expect(signIn).not.toHaveBeenCalled();
 });
 
@@ -1516,4 +1524,71 @@ it('keeps the development emulator fixture usable while actual PU student login 
     'S0000001', 'campus-test-1234', expect.any(AbortSignal), 'pu',
   ));
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/tronclass'));
+});
+
+it('offers TronClass as the first login method when campus sign-in is available', () => {
+  state.params = new URLSearchParams({ campus: 'pu', returnUrl: '/student-card?campus=pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  state.user = null;
+  render(<LoginPage />);
+  const entry = screen.getByTestId('platform-sign-in');
+  expect(entry.getAttribute('data-campus-login')).toBe('true');
+  expect(entry.getAttribute('data-return-url')).toBe('/student-card?campus=pu');
+});
+
+it('opens campus login with the home destination when the login URL has no returnUrl', () => {
+  state.params = new URLSearchParams();
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  state.user = null;
+  render(<LoginPage />);
+  const entry = screen.getByTestId('platform-sign-in');
+  expect(entry.getAttribute('data-campus-login')).toBe('true');
+  expect(entry.getAttribute('data-return-url')).toBe('/');
+});
+
+it.each(['all', 'personal'])('does not offer Providence login for an explicitly cleared %s campus even when the capability is available', campus => {
+  state.user = null;
+  state.params = new URLSearchParams({ campus, returnUrl: '/profile' });
+  state.selectedSchoolId = null;
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-campus-login')).not.toBe('true');
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe('/profile');
+});
+
+it('offers TronClass when the confirmed campus uses the internal Providence id', () => {
+  state.params = new URLSearchParams({ returnUrl: '/timetable?campus=tw-pu' });
+  state.selectedSchoolId = 'tw-pu';
+  state.selectedNameOverride = '靜宜大學';
+  state.campusAccountLogin = true;
+  state.user = null;
+  render(<LoginPage />);
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe('/timetable?campus=tw-pu');
+});
+
+it.each([
+  '/classroom/school/41?campus=pu&homework=7',
+  '/classroom/school/41?campus=pu&tab=materials',
+])('offers both platform login methods without losing the school course destination %s', destination => {
+  state.user = null;
+  state.params = new URLSearchParams({ returnUrl: destination, campus: 'pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  const entry = screen.getByTestId('platform-sign-in');
+  expect(entry.getAttribute('data-campus-login')).toBe('true');
+  expect(entry.getAttribute('data-return-url')).toBe(destination);
+  expect(screen.queryByRole('heading', { name: '確認你的學校帳號' })).toBeNull();
+});
+
+it.each(['/admin', '/school/admin', '/merchant'])('retains the existing account entry for %s', (destination) => {
+  state.params = new URLSearchParams({ returnUrl: destination, campus: 'pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  state.user = null;
+  render(<LoginPage />);
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-campus-login')).not.toBe('true');
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(destination);
 });

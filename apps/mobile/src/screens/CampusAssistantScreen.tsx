@@ -139,6 +139,14 @@ import {
 } from '../services/savedCampusPlans';
 import { CampusLocalReadResults } from './CampusLocalReadResults';
 import { PublicCourseAssistantReply } from './PublicCourseAssistantReply';
+import { AssistantPublicCampusReply } from './AssistantPublicCampusReply';
+import { NativeAssistantControls } from './NativeAssistantControls';
+import { NativeAssistantReply } from './NativeAssistantReply';
+import { NativeAssignmentComposer } from './NativeAssignmentComposer';
+import { createNativeAssistantV2, nativeAssistantError, updateNativeAssistantTask, type NativeAssistantAccess, type NativeAssistantTask, type NativeAssistantV2Client } from '../services/nativeAssistantV2';
+import { parseAssistantExecutionFollowup } from '@campus/shared/src/assistantDelegationIntent';
+import { assistantPublicCampusRequest } from '../services/assistantPublicCampusRead';
+import { canNavigateToMobileService } from '../services/assistantServiceNavigation';
 import type { LocalCampusReadResult } from '../services/localCampusToolProtocol';
 import type { CampusEvidencePlan, CampusPlanRoute } from '../services/offlineCampusPlanner';
 import { compareCampusPlans, type CampusPlanComparison } from '../services/campusPlanComparison';
@@ -208,7 +216,8 @@ function isTransientCampusSyncError(error: unknown): boolean {
 }
 
 /**
- * The tools panel separates sections with a rule. Chat replies use a heading.
+ * A single conversation or tools card on the approved native surface.
+ * The tools panel separates sections with a quieter label; chat replies use a heading.
  */
 /** nuni brand mark (28) that opens each reply. Decorative: no "AI" label, hidden from readers. */
 function BrandMark() {
@@ -239,6 +248,7 @@ function AssistantBlock({
   badgeTone = 'muted',
   divider = true,
   mark = false,
+  unframed = false,
   children,
 }: {
   title?: string;
@@ -247,6 +257,7 @@ function AssistantBlock({
   divider?: boolean;
   /** Opens the block with the nuni brand mark (replies and the pending reply). */
   mark?: boolean;
+  unframed?: boolean;
   children: React.ReactNode;
 }) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
@@ -257,7 +268,7 @@ function AssistantBlock({
         marginBottom: 8,
         paddingTop: divider ? 12 : 4,
         gap: 8,
-        ...(divider
+        ...(divider && !unframed
           ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: aiTokens.border }
           : null),
       }}
@@ -324,7 +335,7 @@ function ReplySource({ children }: { children: string }) {
   );
 }
 
-/** The user's turn. The caption 你的問題 is spoken, not shown. */
+/** User and assistant turns share a readable card width at large text sizes. */
 function UserBubble({ content, entrance = false }: { content: string; entrance?: boolean }) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   return (
@@ -445,7 +456,11 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   const { user, loading } = useAuth();
   const platform = useOptionalNuniSession();
-  const platformRoute = route?.name === 'NuniTimetableAssistant';
+  // The global overlay and the ordinary assistant tab use AIChat, too. Bind
+  // every entry to the current account instead of requiring a particular route.
+  const platformReady = !platform?.loading && !platform?.pendingLogout && !platform?.error &&
+    !!platform?.session && !!platform?.isSessionCurrent?.(platform.session.platformAccountId, platform.session.context);
+  const platformRoute = route?.name === 'NuniTimetableAssistant' || platformReady;
   useAssistantSessionExpiry(platformRoute ? platform : null);
   const uid =
     loading ||
@@ -563,6 +578,7 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
       platformTimetable={platformTimetable}
       platformContext={context}
       awareness={awareness}
+      nativeBffRequest={platformTimetable && platform ? platform.bffRequest : undefined}
       platformAccountId={accountId}
       courseworkRequests={
         platformTimetable && context && platform
@@ -603,6 +619,7 @@ type ConversationProps = {
   platformContext?: string;
   courseworkRequests?: CourseworkRequests;
   awareness?: NativeAgentAwarenessClient;
+  nativeBffRequest?: NativeAssistantAccess['bffRequest'];
   /** The nuni session's account, also outside the platform route; whose "nuni 注意到" may show here. */
   platformAccountId?: string;
   schoolId: string;
@@ -719,6 +736,7 @@ function AssistantConversation({
   platformContext,
   courseworkRequests,
   awareness,
+  nativeBffRequest,
   platformAccountId,
   schoolId,
   schoolName,
@@ -746,12 +764,13 @@ function AssistantConversation({
       }
     >
   >([]);
-  const [draft, setDraft] = useState(initialPrompt.slice(0, 1600));
+  const [draft, setDraft] = useState(initialPrompt.slice(0, platformTimetable ? 10000 : 1600));
   const draftRef = useRef(draft);
   const composerInput = useRef<TextInput>(null);
   const [pendingQuestion, setPendingQuestion] = useState('');
   const [recoverableQuestion, setRecoverableQuestion] = useState('');
   const [mode, setMode] = useState<CampusAssistantMode>('device');
+  const [confirmCampusMode, setConfirmCampusMode] = useState(false);
   const [deviceStatus, setDeviceStatus] = useState<OnDeviceAssistantReadiness | null>(null);
   const [sense, setSense] = useState<CampusSenseSnapshot | null>(null);
   const [, refreshSenseAge] = useState(0);
@@ -775,6 +794,11 @@ function AssistantConversation({
   const [activeShortcut, setActiveShortcut] = useState<AssistantShortcut | null>(null);
   const [busy, setBusy] = useState(false);
   const [studyBusy, setStudyBusy] = useState(false);
+  const [cloudConsent, setCloudConsent] = useState(false);
+  const [nativeBusy, setNativeBusy] = useState(false);
+  const [nativeRecovery, setNativeRecovery] = useState<NativeAssistantTask[]>([]);
+  const [nativeRecoveryError, setNativeRecoveryError] = useState('');
+  const nativeFailedAttempt = useRef(false);
   const studyLock = useRef(false);
   const [linkError, setLinkError] = useState('');
   const [moreStarters, setMoreStarters] = useState(false);
@@ -816,9 +840,9 @@ function AssistantConversation({
     (activeShortcut?.kind === 'coursework' ||
       (!activeShortcut && !!classCourseworkQuestion(busy ? pendingQuestion : draft, hasClass)));
   const queryingPublicCourses =
-    !platformTimetable &&
     mode === 'device' &&
     resolvePublicCourseAssistantIntent(busy ? pendingQuestion : draft, schoolId)?.kind === 'search';
+  const queryingPublicCampus = mode === 'device' && Boolean(assistantPublicCampusRequest(busy ? pendingQuestion : draft));
   const quickActions = platformTimetable ? [] : getMobileQuickActions(draft);
   const currentSense = validCampusSenseSnapshot(sense, { uid, schoolId });
   const latestSense = useRef(currentSense);
@@ -871,6 +895,46 @@ function AssistantConversation({
   }, [platformContext, platformTimetable, workContext]);
   const current = () =>
     mounted.current && isScopeCurrent() && (!platformTimetable || platformTimetable.isCurrent());
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  const [nativeBinding, setNativeBinding] = useState<{ scope: string; client: NativeAssistantV2Client }>();
+  const nativeAccountId = platformTimetable?.accountId;
+  const nativeScope = JSON.stringify([nativeAccountId, platformContext, schoolId]);
+  const nativeAssistant = nativeBinding?.scope === nativeScope && nativeBinding.client.isCurrent()
+    ? nativeBinding.client : undefined;
+  const latestNativeClient = useRef(nativeAssistant);
+  latestNativeClient.current = nativeAssistant;
+  useEffect(() => {
+    if (!nativeAccountId || !platformContext || !nativeBffRequest) return;
+    // Each effect lifetime owns its client. StrictMode's setup/cleanup replay
+    // must not reuse an already disposed transport.
+    const client = createNativeAssistantV2({ accountId: nativeAccountId, schoolId, context: platformContext,
+      bffRequest: nativeBffRequest, isCurrent: () => currentRef.current() });
+    setNativeBinding({ scope: nativeScope, client });
+    setCloudConsent(false); setNativeBusy(false); setNativeRecovery([]); setNativeRecoveryError(''); nativeFailedAttempt.current = false;
+    let active = true;
+    void client.restore().then(tasks => {
+      if (active && client.isCurrent()) setNativeRecovery(tasks);
+    }).catch(failure => {
+      if (active && client.isCurrent()) setNativeRecoveryError(nativeAssistantError(failure));
+    });
+    return () => { active = false; client.dispose(); };
+  }, [nativeAccountId, platformContext, nativeBffRequest, schoolId, nativeScope]);
+  const changeNativeTask = (client: NativeAssistantV2Client, task: NativeAssistantTask) => {
+    if (!current() || latestNativeClient.current !== client || !client.isCurrent()) return;
+    if (task.card.schoolId !== schoolId) return;
+    nativeFailedAttempt.current = false;
+    setMessages(previous => previous.map(message => {
+      if (!message.nativeReply) return message;
+      const nativeReply = updateNativeAssistantTask(message.nativeReply, task);
+      return { ...message, nativeReply, ...(nativeReply.executionFollowup ? { content: nativeReply.answer } : {}) };
+    }));
+    setNativeRecovery(previous => previous.map(item => item.card.mutationId === task.card.mutationId &&
+      item.card.token === task.card.token && item.card.conversationId === task.card.conversationId ? task : item));
+  };
+  const changeNativeBusy = (client: NativeAssistantV2Client, value: boolean) => {
+    if (current() && latestNativeClient.current === client && client.isCurrent()) setNativeBusy(value);
+  };
   const openWithContinuation = useAssistantContinuation(navigation, current);
   const openServiceRoute = (route: string, params?: Record<string, unknown>) =>
     openWithContinuation(() => safeNavigate(navigation, route, params));
@@ -988,6 +1052,7 @@ function AssistantConversation({
   const batchIsBusy = (batch?: AssistantCalendarBatchView) =>
     batch?.state === 'running' || batch?.checking;
   const calendarBusy =
+    nativeBusy ||
     studyBusy ||
     calendarRecovery.loading ||
     messages.some(({ calendarTask }) => taskIsBusy(calendarTask)) ||
@@ -1064,7 +1129,13 @@ function AssistantConversation({
     current() && !lock.current && !syncLock.current && !studyLock.current && !calendarBusy;
   // Unsent reviews exist only in this thread. In-flight or uncertain writes must
   // keep their original confirmation/recheck controls until they are reconciled.
-  const pendingProfileAction = messages.some(
+  const nativePending = (task: NativeAssistantTask) =>
+    !['verified', 'submitted', 'revoked'].includes(task.state);
+  const pendingNativeAction = nativeRecovery.some(nativePending) ||
+    messages.some(message => !!message.nativeAssignmentDraft || message.nativeReply?.cards.some(card =>
+      ['propose_personal_event', 'propose_assignment_submission'].includes(card.tool) &&
+      nativePending(message.nativeReply?.tasks?.find(task => task.card.mutationId === card.mutationId) ?? { card, state: 'review' })));
+  const pendingProfileAction = pendingNativeAction || messages.some(
     ({ calendarTask, calendarBatch }) =>
       calendarTask?.state === 'review' ||
       (calendarTask?.state === 'unknown' && calendarTask.reason === 'unavailable') ||
@@ -1156,8 +1227,10 @@ function AssistantConversation({
         (message, index) =>
           message.calendarTask ||
           message.calendarBatch ||
+          message.nativeReply || message.nativeAssignmentDraft ||
           (message.role === 'user' &&
-            (previous[index + 1]?.calendarTask || previous[index + 1]?.calendarBatch)),
+            (previous[index + 1]?.calendarTask || previous[index + 1]?.calendarBatch ||
+              previous[index + 1]?.nativeReply || previous[index + 1]?.nativeAssignmentDraft)),
       ),
     );
     setError('');
@@ -1312,6 +1385,7 @@ function AssistantConversation({
             courseworkList: reply.courseworkList,
             announcementRead: reply.announcementRead,
             publicCourseRead: reply.publicCourseRead,
+            publicCampusRead: reply.publicCampusRead,
             libraryDirectory: reply.libraryDirectory,
           },
         ]);
@@ -1562,6 +1636,10 @@ function AssistantConversation({
               taskProfile,
               courseworkRequests,
               awareness,
+              nativeAssistant,
+              nativeRecovery,
+              nativeContinuationBlocked: nativeFailedAttempt.current,
+              cloudConsent: !shortcut && cloudConsent,
               ...(shortcut?.kind === 'coursework' && { courseworkChoice: shortcut.choice }),
             }
           : { senseSnapshot: currentSense }),
@@ -1588,6 +1666,10 @@ function AssistantConversation({
       }
       if (reply.libraryDirectory && reply.libraryDirectory.schoolId !== schoolId) {
         if (current()) setError('校園已變更，請重新查詢圖書館服務。');
+        return;
+      }
+      if (reply.publicCampusRead && reply.publicCampusRead.schoolId !== schoolId) {
+        if (current()) setError('校園已變更，請重新查詢公告與活動。');
         return;
       }
       if (
@@ -1625,7 +1707,9 @@ function AssistantConversation({
         setError(
           shortcut?.kind === 'gap'
             ? '已取消空堂查詢。'
-            : platformTimetable
+            : queryingPublicCampus
+              ? '已取消公告與活動查詢。'
+              : platformTimetable
               ? '已取消查詢。'
               : queryingPublicCourses
                 ? '已取消公開課程查詢。'
@@ -1634,6 +1718,7 @@ function AssistantConversation({
         return;
       }
       if (current()) {
+        if (nativeAssistant) for (const task of reply.nativeReply?.tasks ?? []) changeNativeTask(nativeAssistant, task);
         if (reply.calendarTask) calendarRecovery.updateTask(reply.calendarTask);
         if (reply.calendarBatch) calendarRecovery.updateBatch(reply.calendarBatch);
         const read = reply.courseworkRead;
@@ -1716,6 +1801,9 @@ function AssistantConversation({
             courseworkStudy: reply.courseworkStudy,
             announcementRead: reply.announcementRead,
             publicCourseRead: reply.publicCourseRead,
+            publicCampusRead: reply.publicCampusRead,
+            nativeReply: reply.nativeReply,
+            nativeAssignmentDraft: reply.nativeAssignmentDraft,
             libraryDirectory: reply.libraryDirectory,
             proposals: reply.proposals,
             ...(agentReply ? { agentReply } : {}),
@@ -1730,9 +1818,11 @@ function AssistantConversation({
           setError(
             controller.signal.aborted ? '已取消空堂查詢。' : '暫時無法讀取手機課表，請再試一次。',
           );
+        } else if (queryingPublicCampus) {
+          setError(controller.signal.aborted ? '已取消公告與活動查詢。' : '這次無法完成公告與活動查詢，請再試一次。');
         } else if (platformTimetable) {
           setError(
-            controller.signal.aborted ? '已取消查詢。' : '暫時無法取得這次查詢，可以再試一次。',
+            controller.signal.aborted ? '已取消查詢。' : nativeAssistant ? nativeAssistantError(failure) : '暫時無法取得這次查詢，可以再試一次。',
           );
         } else if (failure instanceof OnDeviceAssistantError) {
           if (failure.code === 'model-required') {
@@ -1765,6 +1855,8 @@ function AssistantConversation({
       if (inFlight.current === controller) inFlight.current = null;
       lock.current = false;
       if (current()) {
+        if (answered) nativeFailedAttempt.current = false;
+        else if (nativeAssistant && !parseAssistantExecutionFollowup(question)) nativeFailedAttempt.current = true;
         if (!answered && !shortcut) {
           // Errors, cancellations and scope-validation failures all preserve the original question.
           if (draftRef.current.trim()) setRecoverableQuestion(question);
@@ -1861,67 +1953,115 @@ function AssistantConversation({
       onOpenRoute={openPlanRoute}
     />
   ) : null;
+  // Campus mode sends the conversation to the cloud, so switching to it asks for consent once.
+  const modeChoices = !platformTimetable ? (
+    <AssistantBlock title="選擇處理方式">
+      <EntryGroup>
+        <EntryRow
+          name="使用本機模式"
+          icon="phone-portrait-outline"
+          selected={mode === 'device'}
+          disabled={busy || syncBusy || calendarBusy}
+          accessibilityHint="在這支手機上整理回答，不連線到雲端"
+          onPress={() => {
+            if (!canStartPlanAction()) return;
+            setConfirmCampusMode(false);
+            changeMode('device');
+          }}
+        />
+        <EntryRow
+          name="查詢校園即時資訊"
+          icon="globe-outline"
+          selected={mode === 'campus'}
+          disabled={busy || syncBusy || calendarBusy}
+          accessibilityHint="需要網路與學校帳號；不會自動送出申請或付款"
+          onPress={() => {
+            if (!canStartPlanAction()) return;
+            if (mode !== 'campus') setConfirmCampusMode(true);
+          }}
+        />
+      </EntryGroup>
+      {confirmCampusMode ? (
+        <View style={{ gap: 12 }}>
+          {/* Consent is asked at the mode change, rather than as standing page copy. */}
+          <Text style={{ ...kitType.label, color: theme.colors.text }}>
+            對話中的問題與查詢所需的校園資料會送到雲端處理。
+          </Text>
+          <AIButton
+            label="同意並使用校園模式"
+            disabled={busy || syncBusy || calendarBusy}
+            onPress={() => {
+              if (canStartPlanAction()) {
+                setConfirmCampusMode(false);
+                changeMode('campus');
+              }
+            }}
+          />
+          <AIButton label="保留本機模式" variant="ghost" onPress={() => setConfirmCampusMode(false)} />
+        </View>
+      ) : null}
+      {mode === 'device' && !deviceStatus?.ready ? (
+        <View style={{ gap: 8 }}>
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{ ...kitType.small, color: theme.colors.textSecondary }}
+          >
+            {deviceStatus?.reason || '正在檢查本機模型…'}
+          </Text>
+          <AIButton
+            label="重新檢查模型狀態"
+            variant="ghost"
+            disabled={busy || syncBusy}
+            onPress={() => setDeviceCheck((value) => value + 1)}
+          />
+        </View>
+      ) : null}
+    </AssistantBlock>
+  ) : null;
+  const accountTools =
+    uid && typeof navigation?.navigate === 'function' ? (
+      <AssistantBlock title="設定">
+        <EntryGroup>
+          <EntryRow
+            name="代辦授權"
+            icon="shield-checkmark-outline"
+            disabled={busy || syncBusy || calendarBusy}
+            onPress={() => {
+              if (canStartPlanAction()) openServiceRoute('AssistantPermissions');
+            }}
+          />
+          <EntryRow
+            name="持續留意"
+            icon="notifications-outline"
+            disabled={busy || syncBusy || calendarBusy}
+            onPress={() => {
+              if (canStartPlanAction()) openServiceRoute('AssistantAwareness');
+            }}
+          />
+          <EntryRow
+            name="記憶"
+            icon="bookmark-outline"
+            disabled={busy || syncBusy || calendarBusy}
+            onPress={() => {
+              if (canStartPlanAction()) openServiceRoute('AssistantMemory');
+            }}
+          />
+          <EntryRow
+            name="nuni 注意到"
+            icon="eye-outline"
+            disabled={busy || syncBusy}
+            onPress={openAgentSettings}
+          />
+        </EntryGroup>
+      </AssistantBlock>
+    ) : null;
   const campusTools = platformTimetable ? (
     savedPlanTools
   ) : (
     <>
       {savedPlanTools}
-      {uid && typeof navigation?.navigate === 'function' ? (
-        <AssistantBlock title="設定">
-          <EntryGroup>
-            <EntryRow
-              name="代辦授權"
-              icon="shield-checkmark-outline"
-              disabled={busy || syncBusy}
-              onPress={() => {
-                if (current()) openServiceRoute('AssistantPermissions');
-              }}
-            />
-            <EntryRow
-              name="nuni 注意到"
-              icon="eye-outline"
-              disabled={busy || syncBusy}
-              onPress={openAgentSettings}
-            />
-          </EntryGroup>
-        </AssistantBlock>
-      ) : null}
-      <AssistantBlock title="選擇處理方式">
-        <EntryGroup>
-          <EntryRow
-            name="使用本機模式"
-            icon="phone-portrait-outline"
-            selected={mode === 'device'}
-            disabled={busy || syncBusy}
-            accessibilityHint="在這支手機上整理回答，不連線到雲端"
-            onPress={() => changeMode('device')}
-          />
-          <EntryRow
-            name="查詢校園即時資訊"
-            icon="globe-outline"
-            selected={mode === 'campus'}
-            disabled={busy || syncBusy}
-            accessibilityHint="需要網路與學校帳號；不會自動送出申請或付款"
-            onPress={() => changeMode('campus')}
-          />
-        </EntryGroup>
-        {mode === 'device' && !deviceStatus?.ready ? (
-          <View style={{ gap: 8 }}>
-            <Text
-              accessibilityLiveRegion="polite"
-              style={{ ...kitType.small, color: theme.colors.textSecondary }}
-            >
-              {deviceStatus?.reason || '正在檢查本機模型…'}
-            </Text>
-            <AIButton
-              label="重新檢查模型狀態"
-              variant="ghost"
-              disabled={busy || syncBusy}
-              onPress={() => setDeviceCheck((value) => value + 1)}
-            />
-          </View>
-        ) : null}
-      </AssistantBlock>
+      {accountTools}
+      {modeChoices}
       <LegacyAssignmentReminders
         key={`${uid}:${schoolId}`}
         uid={uid}
@@ -2011,6 +2151,10 @@ function AssistantConversation({
                     ? '取消空堂查詢'
                     : queryingPublicCourses
                       ? '取消公開課程查詢'
+                      : queryingPublicCampus
+                        ? '取消公告與活動查詢'
+                      : nativeAssistant && cloudConsent
+                        ? '取消雲端查詢'
                       : '停止本機回答';
   // The short verb shown on the composer control; the full label stays its spoken name.
   const stopVerb = stopLabel?.startsWith('取消') ? '取消' : '停止';
@@ -2022,7 +2166,7 @@ function AssistantConversation({
         ? '正在查詢…'
         : null;
   const retrying = !!error && !activeShortcut;
-  const canSend = !busy && !syncBusy && !!draft.trim();
+  const canSend = !busy && !syncBusy && !calendarBusy && !!draft.trim();
   const pendingTitle = updatingReminder
     ? '正在處理作業提醒…'
     : platformTimetable && activeShortcut?.kind === 'brief'
@@ -2039,6 +2183,8 @@ function AssistantConversation({
                 ? '正在同步校園資料…'
                 : queryingGaps
                   ? '正在查手機課表的空堂…'
+                  : queryingPublicCampus
+                    ? '正在查詢公告與活動…'
                   : mode === 'device'
                     ? '手機正在整理回答…'
                     : '正在查詢校園資料…';
@@ -2279,7 +2425,7 @@ function AssistantConversation({
                 ref={composerInput}
                 accessibilityLabel="詢問校園助理"
                 value={draft}
-                maxLength={1600}
+                maxLength={platformTimetable ? 10000 : 1600}
                 multiline
                 editable={!studyBusy && !calendarBusy}
                 onChangeText={editDraft}
@@ -2386,6 +2532,16 @@ function AssistantConversation({
           showExamples={!messages.length && !draft.trim() && !profileLocked}
         />
       ) : null}
+      {nativeAssistant ? <NativeAssistantControls client={nativeAssistant} consent={cloudConsent}
+        disabled={busy || syncBusy || calendarBusy}
+        onOpenPermissions={() => { if (canStartPlanAction()) openServiceRoute('AssistantPermissions'); }}
+        onConsent={value => { if (current() && latestNativeClient.current === nativeAssistant) setCloudConsent(value); }} /> : null}
+      {nativeAssistant && nativeRecovery.length ? <AssistantBlock title="先前操作">
+        <NativeAssistantReply client={nativeAssistant} recovered={nativeRecovery} disabled={busy || syncBusy || calendarBusy}
+          navigation={navigation} onBusy={value => changeNativeBusy(nativeAssistant, value)}
+          onTaskChange={task => changeNativeTask(nativeAssistant, task)} />
+      </AssistantBlock> : null}
+      {nativeRecoveryError ? <AssistantBlock><Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>{nativeRecoveryError}</Text></AssistantBlock> : null}
       {showResumeRow ? (
         <View style={{ marginHorizontal: 16, marginBottom: 8 }}>
           <EntryRow
@@ -2492,8 +2648,11 @@ function AssistantConversation({
             <AssistantBlock
               divider={false}
               mark
+              unframed={!!message.publicCampusRead}
               title={
-                message.tool === 'agent-device'
+                message.tool === 'native-v2'
+                  ? undefined
+                  : message.tool === 'agent-device'
                   ? 'nuni 注意到'
                   : message.courseworkStudy
                   ? '作業準備行程'
@@ -2517,6 +2676,8 @@ function AssistantConversation({
                                     ? '圖書館服務'
                                     : message.tool === 'public-course-catalog'
                                       ? '公開開課查詢'
+                                      : message.tool === 'public-campus'
+                                        ? undefined
                                       : message.tool === 'school-directory'
                                         ? '學校聯絡資訊'
                                         : message.announcementRead
@@ -2532,7 +2693,27 @@ function AssistantConversation({
                                                   : undefined
               }
             >
-              {message.libraryDirectory ? (
+              {message.nativeReply && nativeAssistant ? (
+                <NativeAssistantReply reply={message.nativeReply} client={nativeAssistant}
+                  disabled={busy || syncBusy || calendarBusy} navigation={navigation}
+                  onBusy={value => changeNativeBusy(nativeAssistant, value)}
+                  onTaskChange={task => changeNativeTask(nativeAssistant, task)} />
+              ) : message.nativeAssignmentDraft && nativeAssistant ? (
+                <NativeAssignmentComposer draft={message.nativeAssignmentDraft} client={nativeAssistant}
+                  disabled={busy || syncBusy || calendarBusy}
+                  onBusy={value => changeNativeBusy(nativeAssistant, value)}
+                  onDismiss={(body, selector) => {
+                    if (!current() || latestNativeClient.current !== nativeAssistant || !nativeAssistant.isCurrent()) return;
+                    const text = `幫我繳交${selector ? `作業「${selector}」` : '這份作業'}${body ? `，內容：${body}` : ''}`;
+                    draftRef.current = text; setDraft(text);
+                    setMessages(previous => previous.filter((_, at) => at !== index));
+                  }}
+                  onReply={reply => {
+                    if (!current() || latestNativeClient.current !== nativeAssistant || !nativeAssistant.isCurrent()) return;
+                    setMessages(previous => previous.map((item, at) => at === index
+                      ? { ...item, content: reply.answer, nativeReply: reply, nativeAssignmentDraft: undefined } : item));
+                  }} />
+              ) : message.libraryDirectory ? (
                 <View style={{ gap: 8 }}>
                   <Text selectable style={{ color: aiTokens.text, fontSize: 16, lineHeight: 26 }}>
                     {message.content}
@@ -2543,16 +2724,36 @@ function AssistantConversation({
                     isCurrent={current}
                   />
                 </View>
-              ) : message.publicCourseRead && !platformTimetable ? (
+              ) : message.publicCampusRead ? (
+                <AssistantPublicCampusReply read={message.publicCampusRead} disabled={busy || syncBusy}
+                  onOpenEvents={canNavigateToMobileService(navigation, '活動總覽') ? () => {
+                    if (!current() || lock.current || syncLock.current || message.publicCampusRead?.schoolId !== schoolId ||
+                        !canNavigateToMobileService(navigation, '活動總覽')) return;
+                    openServiceRoute('活動總覽', { schoolId });
+                  } : undefined}
+                  canOpen={(item) => canNavigateToMobileService(navigation,
+                    item.source === 'school-announcement' ? '公告詳情' : '活動詳情')}
+                  onOpen={navigation?.navigate ? (item) => {
+                    const read = message.publicCampusRead;
+                    if (!current() || lock.current || syncLock.current || !read || read.schoolId !== schoolId ||
+                        item.schoolId !== schoolId || !read.sections.some(section => section.items.includes(item))) return;
+                    const route = item.source === 'school-announcement' ? '公告詳情' : '活動詳情';
+                    if (!canNavigateToMobileService(navigation, route)) return;
+                    openServiceRoute(route, { id: item.id, schoolId,
+                      ...(item.source === 'school-announcement' ? { sourceKind: item.source } : { source: item.source }) });
+                  } : undefined}
+                />
+              ) : message.publicCourseRead ? (
                 <PublicCourseAssistantReply
                   read={message.publicCourseRead}
                   content={message.content}
                   disabled={busy || syncBusy}
                   onOpenCatalog={
-                    typeof navigation?.navigate === 'function'
+                    canNavigateToMobileService(navigation, 'CourseCatalog')
                       ? () => {
                           const read = message.publicCourseRead;
-                          if (!current() || lock.current || syncLock.current || !read) return;
+                          if (!current() || lock.current || syncLock.current || !read ||
+                              !canNavigateToMobileService(navigation, 'CourseCatalog')) return;
                           openServiceRoute('CourseCatalog', {
                             publicSchoolId: read.schoolId,
                             filter: { keyword: read.query, ...read.filters },
@@ -3053,6 +3254,7 @@ function AssistantConversation({
                 message.source === 'device' &&
                 message.tool !== 'school-directory' &&
                 message.tool !== 'public-course-catalog' &&
+                message.tool !== 'public-campus' &&
                 !message.savedClassRead &&
                 !message.serviceSelection &&
                 message.tool !== 'calendar-action' &&

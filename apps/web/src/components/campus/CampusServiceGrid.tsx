@@ -9,7 +9,7 @@ import styles from './CampusServiceGrid.module.css';
 export const CAMPUS_HOME_TILES: ReadonlyArray<{ name: string; href: string; icon: CampusIconName }> = [
   { name: '地圖', href: '/map', icon: 'map' },
   { name: '公車', href: '/bus', icon: 'bus' },
-  { name: '附近餐廳', href: '/food', icon: 'cafeteria' },
+  { name: '附近餐廳', href: '/cafeteria', icon: 'cafeteria' },
   { name: '圖書館', href: '/library', icon: 'library' },
   { name: '宿舍', href: '/dormitory', icon: 'home' },
   { name: '失物招領', href: '/lost-found', icon: 'lost-found' },

@@ -33,8 +33,14 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { VoiceDictationButton } from '@/components/VoiceDictationButton';
+import { NuniDesignIcon } from '@/components/NuniDesignIcon';
+import { AssistantConversationLayout } from './AssistantConversationLayout';
+import type { AssistantConversationNavigation } from './conversationNavigation';
 import { SpokenReply } from '@/components/SpokenReply';
 import { AssistantCardStack } from './AssistantCards';
+import { AssistantAssignmentComposer } from './AssistantAssignmentComposer';
+import { parseAssistantAssignmentIntent } from '@campus/shared/src/assistantAssignmentIntent';
+import type { AssistantAssignmentTarget } from '@campus/shared/src/assistantAssignmentTargets';
 import { AssistantTaskPlan } from './AssistantTaskPlan';
 import { AssistantCampusEvents } from './AssistantCampusEvents';
 import {
@@ -63,11 +69,13 @@ import { parseLocalScheduleIntent } from '@/lib/assistantLocalSchedule';
 import { personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
 import { isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
 import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
+import { parseAssistantExecutionFollowup } from '@campus/shared/src/assistantDelegationIntent';
 import {
   canAnswerTronClassQuestion,
   tronClassExplicitNavigationQuestion,
 } from '@/lib/tronClassAgentIntent';
 import {
+  assistantCourseworkKey,
   courseworkLocationQuestion,
   courseworkStudyFollowup,
   parseAssistantCourseworkTargets,
@@ -257,6 +265,7 @@ export function AssistantThread({
   onRecoverQuestion,
   onAsk,
   onStudyTarget,
+  onAssignmentSubmission,
   onEventTarget,
   eventBlockedReason,
   onTaskRetry,
@@ -275,6 +284,7 @@ export function AssistantThread({
   allowBatchConfirmation,
   preferredWorkContext,
   workContexts = STUDENT_ONLY_ASSISTANT_WORK_CONTEXTS,
+  conversationNavigation,
 }: {
   inline?: boolean;
   schoolId: string;
@@ -299,6 +309,7 @@ export function AssistantThread({
   onRecoverQuestion: () => void;
   onAsk: () => void;
   onStudyTarget?: (target: AssistantCourseworkTarget, date?: string) => void;
+  onAssignmentSubmission?: (turn: V2Turn, target: AssistantAssignmentTarget, body: string) => void;
   onEventTarget?: (turn: V2Turn, target: AssistantCampusEventTarget) => void;
   eventBlockedReason?: string;
   onTaskRetry?: (turn: V2Turn, stepIds: string[]) => void;
@@ -310,7 +321,10 @@ export function AssistantThread({
   demoScope?: AccountDemoAssistantScope;
   renderPlanRevision?: (turn: V2Turn) => ReactNode;
   renderPlanComparison?: (turn: V2Turn) => ReactNode;
-  renderTronClass?: (turn: V2Turn) => ReactNode;
+  renderTronClass?: (
+    turn: V2Turn,
+    composer: { question: string; edit: (value: string) => void; fieldId: string },
+  ) => ReactNode;
   /** Extras of a turn the assistant answered from this device. */
   renderPerception?: (turn: V2Turn) => ReactNode;
   /** Sentences this device can answer or carry out by itself, with no consent or cloud needed. */
@@ -322,6 +336,7 @@ export function AssistantThread({
   preferredWorkContext?: AssistantWorkContext;
   /** 帳號實際擁有的工作情境（依「我的工作」證據）；沒有提供時只有學生與個人。 */
   workContexts?: AssistantWorkContextOptions;
+  conversationNavigation?: AssistantConversationNavigation;
 }) {
   const workspace = useOptionalAssistantWorkspace();
   // Presentation is independent of the engine's inline draft and handoff contract.
@@ -571,6 +586,8 @@ export function AssistantThread({
   // Reads answered without the cloud model. A pickup request is only ever
   // answered by its own planner, so cloud consent cannot unlock it.
   const directRoute =
+    parseAssistantExecutionFollowup(question) !== null ||
+    (!!onAssignmentSubmission && parseAssistantAssignmentIntent(question) !== null) ||
     parseAgentAwarenessIntent(question) !== null ||
     deviceAnswerable?.(question) === true ||
     (taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||
@@ -767,6 +784,7 @@ export function AssistantThread({
           <p id={`${fieldId}-data-use`} className={styles.workspaceHint}>
             {consentDescription}
           </p>
+          <p>語音聽寫可能由瀏覽器的語音服務處理。</p>
           <p className={styles.workspaceHint}>
             工作情境只調整任務建議；資料查詢和操作仍依你原有的權限開放。可隨時取消上方同意。
           </p>
@@ -821,6 +839,7 @@ export function AssistantThread({
   const emptyState =
     turns.length === 0 && !pending ? (
       <div className={styles.empty}>
+        {fullWorkspace && <NuniDesignIcon name="markWelcome" />}
         <EmptyHeading className={styles.greeting}>
           {taskProfile === 'student' ? GREETING : profile.title}
         </EmptyHeading>
@@ -929,7 +948,7 @@ export function AssistantThread({
       </div>
     </div>
   ) : null;
-  return (
+  const thread = (
     <section
       ref={shell}
       className={
@@ -984,6 +1003,8 @@ export function AssistantThread({
           return (
             <article
               key={i}
+              data-assistant-turn-index={i}
+              tabIndex={-1}
               className={[styles.turn, fresh && styles.turnFresh, continued && styles.turnContinued]
                 .filter(Boolean)
                 .join(' ')}
@@ -1017,7 +1038,20 @@ export function AssistantThread({
                   ) : (
                     <ReplyBody reply={turn.reply} />
                   )}
-                  {renderTronClass?.(turn)}
+                  {renderTronClass?.(turn, {
+                    question,
+                    edit: (value) => {
+                      setDraft(editComposerDraft(draft));
+                      onQuestion(value);
+                    },
+                    fieldId,
+                  })}
+                  {onAssignmentSubmission && turn.reply.assignmentDraft && taskProfile === 'student' && (
+                    <AssistantAssignmentComposer targets={turn.reply.assignmentDraft.targets}
+                      initialBody={turn.reply.assignmentDraft.body} selector={turn.reply.assignmentDraft.selector}
+                      expanded pending={pending || !!onStop}
+                      onPrepare={(target, body) => onAssignmentSubmission(turn, target, body)} />
+                  )}
                   {renderPerception?.(turn)}
                   {turn.reply.roleGuide && turn.reply.serviceIds && (
                     <AssistantServiceLinks
@@ -1037,7 +1071,7 @@ export function AssistantThread({
                       {parseAssistantCourseworkTargets(turn.reply.courseworkTargets).map(
                         (target) => (
                           <button
-                            key={target.workspaceId + ':' + target.kind + ':' + target.taskId}
+                            key={assistantCourseworkKey(target)}
                             type="button"
                             className={styles.courseworkChoice}
                             disabled={pending || !!onStop}
@@ -1102,6 +1136,7 @@ export function AssistantThread({
                 allowBatchConfirmation={allowBatchConfirmation?.(turn) ?? true}
                 states={states}
                 pending={pending}
+                confirmationDisabled={turn.reply.courseworkInactive}
                 onConfirm={onConfirm}
                 onCancel={(index) => onCancel(turn, index)}
                 onReconcile={onReconcile}
@@ -1239,6 +1274,7 @@ export function AssistantThread({
           />
           {inline && (
             <VoiceDictationButton
+              designIcon
               disabled={pending || !ready}
               onTranscript={(text) => {
                 setDraft(editComposerDraft(draft));
@@ -1293,5 +1329,10 @@ export function AssistantThread({
       </div>
       {!fullWorkspace && inlinePreferences}
     </section>
+  );
+  return (
+    <AssistantConversationLayout enabled={fullWorkspace} navigation={conversationNavigation} turns={turns} states={states}>
+      {thread}
+    </AssistantConversationLayout>
   );
 }

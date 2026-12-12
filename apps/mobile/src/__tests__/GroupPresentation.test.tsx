@@ -99,7 +99,7 @@ jest.mock('firebase/firestore', () => {
     }),
     getDoc: jest.fn(async ({ path }: { path: string }) => {
       const row = path.includes('/members/')
-        ? { id: 'student-a', role: mockMemberRole }
+        ? { id: 'student-a', role: mockMemberRole, status: 'active' }
         : path.includes('/posts/')
           ? mockPost
           : mockGroup;
@@ -196,6 +196,23 @@ test('the life club route reuses the authorized directory without loading or pre
   expect(navigation.navigate).toHaveBeenCalledWith('ClubDetail', { groupId: 'photo' });
 });
 
+test('the officer entry opens joined clubs directly and selects the club detail route', async () => {
+  (getDocs as jest.Mock).mockResolvedValueOnce({
+    docs: [{ data: () => ({ groupId: 'photo', name: '攝影社', type: 'club' }) }],
+  });
+  const navigation = {
+    navigate: jest.fn(),
+    getState: () => ({ routeNames: ['Clubs', 'ClubDetail'] }),
+  };
+  const view = render(
+    <GroupsScreen navigation={navigation} route={{ name: 'Clubs', params: { initialSegment: 'mine' } }} />,
+  );
+  fireEvent.changeText(await view.findByLabelText('搜尋我的社團'), '攝影');
+  expect(view.queryByLabelText('群組加入碼')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '查看社團：攝影社' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('ClubDetail', { groupId: 'photo' });
+});
+
 test('the life club directory withdraws old-school data while a new browsing school is unresolved', async () => {
   (callClubPortal as jest.Mock)
     .mockResolvedValueOnce({
@@ -275,6 +292,20 @@ test('returning from a club refreshes memberships without resetting the director
   expect(view.queryByText('社團名單尚未更新')).toBeNull();
   expect(view.getByText('還沒有加入社團')).toBeTruthy();
   expect(view.queryByText('還沒加入社團，可以到「找社團」看看。')).toBeNull();
+});
+
+test('links personal notes only from the current campus and active course membership', async () => {
+  const navigation = { navigate: jest.fn() };
+  const props = { navigation, route: { params: { groupId: 'course-actual' } } };
+  const view = render(<GroupDetailScreen {...props} />);
+  fireEvent.press(await view.findByRole('button', { name: '課程筆記' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('學習', {
+    screen: 'CourseNotes', initial: false,
+    params: { source: 'school-group', ownerId: 'student-a', schoolId: 'school-a', courseId: 'course-actual', courseName: '資料結構' },
+  });
+  mockSchool = {id: 'school-b'};
+  view.rerender(<GroupDetailScreen {...props} />);
+  expect(view.queryByRole('button', { name: '課程筆記' })).toBeNull();
 });
 
 test('discussion controls retain contrast across themes and identify automated replies', async () => {

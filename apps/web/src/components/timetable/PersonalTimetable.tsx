@@ -8,6 +8,7 @@ import { manualClassRecords } from '@campus/shared';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { usePersonalImportScope, usePersonalImports } from '@/lib/usePersonalImports';
 import {
   IMPORT_CONFIRM_COPY,
@@ -213,6 +214,8 @@ export function PersonalTimetable() {
 }
 
 function TimetableWorkspace({ schoolId }: { schoolId: string }) {
+  const hasTronClass = useTronClassConnectEnabled();
+  const emptyTitle = hasTronClass ? '新增個人課表' : '還沒有課表';
   const periodProfile = periodProfileForSchool(schoolId);
   const periodTotal = periodProfile ? periodCount(periodProfile) : 0;
   const { user } = useAuth();
@@ -998,8 +1001,8 @@ function TimetableWorkspace({ schoolId }: { schoolId: string }) {
       {imported.loading && <p role="status">正在讀取匯入課表…</p>}
       {schoolRecords.state?.status === 'loading' && <p role="status">正在讀取學校課表…</p>}
       {timetableEmpty ? (
-        <section className={movement.empty} aria-label="還沒有課表">
-          <h2>還沒有課表</h2>
+        <section className={movement.empty} aria-label={emptyTitle}>
+          <h2>{emptyTitle}</h2>
           <p>先匯入截圖或檔案，確認後就能查看上課時間與教室。</p>
           <div className={movement.emptyActions}>
             <Link className="btn primary" href={importHref}>

@@ -16,13 +16,22 @@ import { useThemeMode } from '../state/theme';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { useSignOutFeedback } from './useSignOutFeedback';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
+import { PrivacyDataScreen } from './PrivacyDataScreen';
 
 type Navigation = {
   goBack?: () => void;
   navigate?: (screen: string, params?: Record<string, unknown>) => void;
 };
 
-export default function SettingsAiFirstScreen({ navigation }: { navigation?: Navigation }) {
+type SettingsProps = { navigation?: Navigation; route?: { name?: string } };
+
+/** M47 設定; the legacy PrivacySettings route opens M48 隱私與資料 (one privacy surface). */
+export default function SettingsAiFirstScreen({ navigation, route }: SettingsProps) {
+  if (route?.name === 'PrivacySettings') return <PrivacyDataScreen />;
+  return <SettingsContent navigation={navigation} />;
+}
+
+function SettingsContent({ navigation }: { navigation?: Navigation }) {
   const auth = useAuth();
   const confirmSignedOut = useSignOutFeedback();
   const bottomPadding = useTabBarContentBottomPadding();
@@ -71,7 +80,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
   const busy = Boolean(uid && busyUid === uid);
   const accessibility = useOptionalAccessibility();
   const preferences = useOptionalPreferences();
-  const { language } = useI18n();
+  const { language, t } = useI18n();
   const languageLabel =
     LANGUAGE_OPTIONS.find((option) => option.code === language)?.nativeName ?? '繁體中文';
   const appearanceLabel =
@@ -158,7 +167,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}
       >
-        <PageTitle title="設定" />
+        <PageTitle title={t.settings.title} />
 
         <SectionHeading title="帳號" />
         {!uid ? (

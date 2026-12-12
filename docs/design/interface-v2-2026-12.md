@@ -22,7 +22,7 @@ nuni 只採用外部設計指南的**規則與數值**（Tailwind、motion/react
 
 - 延續既有語意名稱（`--bg`、`--surface`、`--text`、`--muted`、`--border`、`--brand`…），不改名，只整理數值與結構。
 - Web 以 `light-dark()` 一次寫出淺色與深色；`:root` 宣告 `color-scheme: light dark`，`data-theme` 只切換 `color-scheme`。兩份重複的深色區塊合併為一份。
-- 深色維持 OLED 黑底（`#000000`）。淺色依 2026.12 Figma：頁面底 `#f5f6f1`、卡片 `#ffffff`、淡綠選取 `#e9f0e9`、次要文字 `#52615a`、分隔 `#dce3dc`。`theme-color` meta、manifest 與 `offline.html` 與頁面底色一致。
+- 深色模式下，Web 頁面使用深綠底（`#171f1b`），App 維持 OLED 黑底（`#000000`）。2026.12 Figma 的淺色設定採用頁面底 `#f5f6f1`、卡片 `#ffffff`、淡綠選取 `#e9f0e9`、次要文字 `#52615a`、分隔 `#dce3dc`。`theme-color` meta、manifest 與 `offline.html` 與頁面底色一致。
 - 品牌綠只用在主要按鈕、選取狀態與重點標記。文字、圖示與分隔線使用中性色。不使用裝飾性漸層。
 - `--accent-soft`、`--focus-ring`、`::selection` 由 `--brand` 以 `color-mix()` 推導，自訂強調色時一起改變。
 

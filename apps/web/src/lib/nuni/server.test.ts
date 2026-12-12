@@ -6,8 +6,10 @@ import { createNuniClasses, parseNuniWorkspace } from '@campus/shared/src/nuni';
 import { WAKE_REQUEST_TIMEOUT_MS } from '@campus/shared/src/wakeAwareRequest';
 import { handleNuni } from './api';
 import { finishGoogle, startGoogle } from './oauth';
+import { googleLoginPendingCookie } from './googleLoginDelivery';
 import { POLICY_VERSION } from '../legal';
 import {
+  COURSEWORK_SESSION_COOKIE,
   LOGIN_COOKIE,
   SESSION_COOKIE,
   boundedJson,
@@ -29,6 +31,10 @@ const workspace = { id, title: '設計專題', state: 'active', memberRole: 'own
 const response = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 const fetcher = vi.fn();
+const campusLoginCapability = vi.hoisted(() => vi.fn(async () => ({
+  available: false, schoolId: 'pu', provider: 'tronclass',
+})));
+vi.mock('../server/tronClassCampusSignIn', () => ({ getTronClassCampusLoginCapability: campusLoginCapability }));
 
 const consentFields = { policyVersion: POLICY_VERSION, termsAccepted: 'yes', adultConfirmed: 'yes' };
 
@@ -60,6 +66,8 @@ beforeEach(() => {
   vi.stubEnv('NUNI_API_BASE_URL', 'https://api.nuni.tw');
   vi.stubEnv('SCHOOL_STUDENT_ID_LOGIN_ENABLED', '');
   vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', '');
+  vi.stubEnv('NUNI_CAMPUS_LOGIN_ENABLED', '');
+  campusLoginCapability.mockReset().mockResolvedValue({ available: false, schoolId: 'pu', provider: 'tronclass' });
   vi.stubGlobal('fetch', fetcher.mockReset());
 });
 afterEach(() => {
@@ -297,6 +305,29 @@ describe('Nuni additive classroom configuration', () => {
 
 describe('independent school sign-in capability', () => {
   it.each([
+    { schoolId: 'pu', flag: 'true', ready: true, offered: true },
+    { schoolId: 'pu', flag: 'true', ready: false, offered: false },
+    { schoolId: 'pu', flag: 'false', ready: true, offered: false },
+    { schoolId: 'ntu', flag: 'true', ready: true, offered: false },
+    { schoolId: '', flag: 'true', ready: true, offered: false },
+  ])('offers campus login only for a ready provider and explicit school (%j)', async ({ schoolId, flag, ready, offered }) => {
+    vi.stubEnv('NUNI_CAMPUS_LOGIN_ENABLED', flag);
+    vi.stubEnv('PLATFORM_GOOGLE_LOGIN_ENABLED', '');
+    campusLoginCapability.mockResolvedValueOnce({ available: ready, schoolId: 'pu', provider: 'tronclass' });
+    const query = 'scope=school' + (schoolId ? `&schoolId=${schoolId}` : '');
+    const result = await handleNuni(request(`api/nuni/sign-in-options?${query}`), ['sign-in-options']);
+    expect(await result.json()).toEqual({ studentId: false, ...(offered ? { campusAccountLogin: true } : {}) });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('keeps other school options usable when campus account readiness cannot be checked', async () => {
+    vi.stubEnv('NUNI_CAMPUS_LOGIN_ENABLED', 'true');
+    campusLoginCapability.mockRejectedValueOnce(new Error('unavailable'));
+    const result = await handleNuni(request('api/nuni/sign-in-options?scope=school&schoolId=pu'), ['sign-in-options']);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({ studentId: false });
+  });
+  it.each([
     { flag: 'true', schoolId: 'pu', available: true },
     { flag: 'true', schoolId: 'tw-pu', available: true },
     { flag: 'false', schoolId: 'pu', available: false },
@@ -493,6 +524,56 @@ describe('Nuni browser session boundary', () => {
     expect(openCookie(SESSION_COOKIE, sealed)).toMatchObject(value);
     expect(openCookie(LOGIN_COOKIE, sealed)).toBeNull();
     expect(openCookie(SESSION_COOKIE, `${sealed.slice(0, 8)}!${sealed.slice(9)}`)).toBeNull();
+  });
+  it.each([
+    { schoolId: 'ntu' }, { context: 'z'.repeat(43) }, { expiresAt: 0 },
+    { expiresAt: Date.now() + 31 * 86400_000 }, { revision: 'invalid' }, { revision: undefined },
+  ])('ignores coursework metadata outside the original session scope (%j)', change => {
+    const value = { ...session(), courseworkRevision: 'a'.repeat(32) };
+    const coursework = { context: sessionContext(value), schoolId: 'pu', revision: 'b'.repeat(32),
+      expiresAt: value.expiresAt, ...change };
+    expect(readSession(request('api/nuni/session', { cookie:
+      `${SESSION_COOKIE}=${sealCookie(SESSION_COOKIE, value)}; ` +
+      `${COURSEWORK_SESSION_COOKIE}=${sealCookie(COURSEWORK_SESSION_COOKIE, coursework)}` }))).toEqual(value);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it.each(['missing', 'expired', 'pending-logout', 'changed'])('cannot restore or replace a %s login with coursework metadata', kind => {
+    const value = { ...session(), courseworkRevision: 'a'.repeat(32) };
+    const coursework = { context: sessionContext(value), schoolId: 'pu', revision: 'b'.repeat(32), expiresAt: value.expiresAt };
+    const current = { ...value,
+      ...(kind === 'expired' ? { expiresAt: Date.now() - 1 } : {}),
+      ...(kind === 'pending-logout' ? { pendingLogout: true as const } : {}),
+      ...(kind === 'changed' ? { sessionHandle: 'ps_' + 'z'.repeat(43) } : {}),
+    };
+    const actual = readSession(request('api/nuni/session', { cookie:
+      (kind === 'missing' ? '' : `${SESSION_COOKIE}=${sealCookie(SESSION_COOKIE, current)}; `) +
+      `${COURSEWORK_SESSION_COOKIE}=${sealCookie(COURSEWORK_SESSION_COOKIE, coursework)}` }));
+    expect(actual).toEqual(kind === 'missing' || kind === 'expired' ? null : current);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('keeps the original coursework revision when companion metadata is unsealed or tampered', () => {
+    const value = { ...session(), courseworkRevision: 'a'.repeat(32) };
+    const coursework = { context: sessionContext(value), schoolId: 'pu', revision: 'b'.repeat(32), expiresAt: value.expiresAt };
+    const sealed = sealCookie(COURSEWORK_SESSION_COOKIE, coursework);
+    for (const candidate of [JSON.stringify(coursework), sealCookie(SESSION_COOKIE, coursework),
+      `${sealed.slice(0, 8)}!${sealed.slice(9)}`]) {
+      expect(readSession(request('api/nuni/session', { cookie:
+        `${SESSION_COOKIE}=${sealCookie(SESSION_COOKIE, value)}; ${COURSEWORK_SESSION_COOKIE}=${candidate}` }))).toEqual(value);
+    }
+  });
+  it('returns refreshed coursework through the session API without changing its principal, authority or login cookie', async () => {
+    const value = { ...session(), courseworkRevision: 'a'.repeat(32) };
+    const revision = 'b'.repeat(32);
+    const coursework = { context: sessionContext(value), schoolId: 'pu', revision, expiresAt: value.expiresAt };
+    fetcher.mockResolvedValueOnce(response({ authenticated: true, platformAccountId: account, isPlatformOperator: false }));
+    const result = await handleNuni(request('api/nuni/session', { cookie:
+      `${SESSION_COOKIE}=${sealCookie(SESSION_COOKIE, value)}; ` +
+      `${COURSEWORK_SESSION_COOKIE}=${sealCookie(COURSEWORK_SESSION_COOKIE, coursework)}` }), ['session']);
+    expect(await result.json()).toEqual({ authenticated: true, platformAccountId: account,
+      isPlatformOperator: false, context: sessionContext(value), courseworkRevision: revision });
+    expect(result.headers.has('set-cookie')).toBe(false);
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith('https://api.nuni.tw/v1/auth/platform/sessions/current',
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: `Platform ${value.sessionHandle}` }) }));
   });
   it('never uses request Host or forwarded headers to allow an external write', async () => {
     const value = session();
@@ -692,7 +773,7 @@ describe('Nuni Google authorization code flow', () => {
       cookie: `${LOGIN_COOKIE}=${sealCookie(LOGIN_COOKIE, login)}`,
     }));
     expect(result.headers.get('location')).toBe('https://nuni.tw/classroom/login?issue=expired');
-    expect(result.cookies.get(LOGIN_COOKIE)?.value).toBe('');
+    expect(result.cookies.has(LOGIN_COOKIE)).toBe(false);
     expect(fetcher).not.toHaveBeenCalled();
   });
   it.each([
@@ -724,6 +805,7 @@ describe('Nuni Google authorization code flow', () => {
     fetcher.mockResolvedValue(response(tx()));
     const started = await startGoogle(request('auth/platform/start', { post: consentFields }));
     expect(started.status).toBe(303);
+    expect(started.cookies.has(SESSION_COOKIE)).toBe(false);
     const cookie = started.cookies.get(LOGIN_COOKIE)!.value;
     const login = openCookie(LOGIN_COOKIE, cookie)!;
     const destination = new URL(started.headers.get('location')!);
@@ -738,6 +820,18 @@ describe('Nuni Google authorization code flow', () => {
     expect(started.cookies.get(LOGIN_COOKIE)?.httpOnly).toBe(true);
     expect(cookie).not.toContain(String(login.verifier));
     expect(login.consent).toEqual({ version: POLICY_VERSION, audience: 'adult', acceptedAt: expect.any(Number) });
+  });
+  it.each(['active', 'pending-logout'])('preserves the %s account on a stale Google start without implicit logout', async kind => {
+    const current = { ...session(), ...(kind === 'pending-logout' ? { pendingLogout: true } : {}) };
+    const result = await startGoogle(request('auth/platform/start?returnUrl=%2Fmerchant%2Fworkspace', {
+      post: consentFields, cookie: `${SESSION_COOKIE}=${sealCookie(SESSION_COOKIE, current)}`,
+    }));
+    const location = new URL(result.headers.get('location')!);
+    expect(location.pathname).toBe('/login');
+    expect(location.searchParams.get('issue')).toBe('session_changed');
+    expect(location.searchParams.get('returnUrl')).toBe('/merchant/workspace');
+    expect(result.headers.has('set-cookie')).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
   });
   it('rejects a malicious token endpoint returned by the upstream', async () => {
     fetcher.mockResolvedValue(response({ ...tx(), tokenEndpoint: 'https://attacker.example' }));
@@ -805,7 +899,12 @@ describe('Nuni Google authorization code flow', () => {
         cookie: `${LOGIN_COOKIE}=${cookie}`,
       }),
     );
-    expect(result.headers.get('location')).toBe(`https://nuni.tw${returnUrl}`);
+    const next = new URL(result.headers.get('location')!);
+    expect(next.pathname).toBe('/auth/platform/google/complete');
+    expect(next.searchParams.get('returnUrl')).toBe(returnUrl);
+    const pendingCookie = googleLoginPendingCookie(next.searchParams.get('state')!);
+    expect(openCookie(pendingCookie, result.cookies.get(pendingCookie)?.value)?.returnUrl).toBe(returnUrl);
+    expect(result.cookies.has(SESSION_COOKIE)).toBe(false);
   });
   it('preserves a safe merchant destination when starting login is unavailable', async () => {
     vi.stubEnv('PLATFORM_GOOGLE_LOGIN_ENABLED', 'false');
@@ -851,7 +950,7 @@ describe('Nuni Google authorization code flow', () => {
       expect(destination.searchParams.get('returnUrl')).toBe(
         target.startsWith('/') ? target : null,
       );
-      expect(result.cookies.get(LOGIN_COOKIE)?.value).toBe('');
+      expect(result.cookies.has(LOGIN_COOKIE)).toBe(false);
       expect(result.cookies.has(SESSION_COOKIE)).toBe(false);
       expect(fetcher).not.toHaveBeenCalled();
     },
@@ -886,7 +985,7 @@ describe('Nuni Google authorization code flow', () => {
       ...(kind === 'missing transaction' ? {} : { cookie: `${LOGIN_COOKIE}=${sealCookie(LOGIN_COOKIE, login)}` }),
     }));
     expect(new URL(result.headers.get('location')!).searchParams.get('issue')).toBe('expired');
-    expect(result.cookies.get(LOGIN_COOKIE)?.value).toBe('');
+    expect(result.cookies.has(LOGIN_COOKIE)).toBe(false);
     expect(result.cookies.has(SESSION_COOKIE)).toBe(false);
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -919,7 +1018,7 @@ describe('Nuni Google authorization code flow', () => {
       expect(location.searchParams.get('returnUrl')).toBe(login.returnUrl);
       expect(location.searchParams.get('issue')).toBe('unavailable');
       expect(JSON.stringify([...result.headers])).not.toContain('sensitive-provider-details');
-      expect(result.cookies.get(LOGIN_COOKIE)?.value).toBe('');
+      expect(result.cookies.has(LOGIN_COOKIE)).toBe(false);
       expect(result.cookies.has(SESSION_COOKIE)).toBe(false);
       expect(fetcher).toHaveBeenCalledTimes(kind === 'invalid token response' ? 1 : 0);
     },
@@ -946,7 +1045,7 @@ describe('Nuni Google authorization code flow', () => {
       expect(location.pathname).toBe('/login');
       expect(location.searchParams.get('returnUrl')).toBe(login.returnUrl);
       expect(location.searchParams.get('issue')).toBe('unavailable');
-      expect(result.cookies.get(LOGIN_COOKIE)?.value).toBe('');
+      expect(result.cookies.has(LOGIN_COOKIE)).toBe(false);
       expect(result.cookies.has(SESSION_COOKIE)).toBe(false);
       expect(fetcher).toHaveBeenCalledTimes(2);
     },
@@ -983,7 +1082,7 @@ describe('Nuni Google authorization code flow', () => {
     expect(result.headers.get('location')).toBe('https://nuni.tw/classroom/login?issue=expired');
     expect(fetcher).not.toHaveBeenCalled();
   });
-  it('exchanges only at Google and stores only the returned platform handle in an HttpOnly cookie', async () => {
+  it('exchanges only at Google and stages the returned platform handle without activating the login', async () => {
     const login = {
       ...tx(),
       consent: { version: POLICY_VERSION, acceptedAt: Date.now(), audience: 'adult' },
@@ -1002,12 +1101,14 @@ describe('Nuni Google authorization code flow', () => {
         cookie: `${LOGIN_COOKIE}=${sealCookie(LOGIN_COOKIE, login)}`,
       }),
     );
-    expect(result.headers.get('location')).toBe('https://nuni.tw/classroom');
-    expect(
-      openCookie(SESSION_COOKIE, result.cookies.get(SESSION_COOKIE)?.value)?.sessionHandle,
-    ).toBe(session().sessionHandle);
-    expect(result.cookies.get(SESSION_COOKIE)?.httpOnly).toBe(true);
-    expect(result.cookies.get(LOGIN_COOKIE)?.value).toBe('');
+    const next = new URL(result.headers.get('location')!);
+    expect(next.pathname).toBe('/auth/platform/google/complete');
+    const cookieName = googleLoginPendingCookie(next.searchParams.get('state')!);
+    expect(openCookie(cookieName, result.cookies.get(cookieName)?.value)?.session).toMatchObject({ sessionHandle: session().sessionHandle });
+    expect(result.cookies.get(cookieName)?.httpOnly).toBe(true);
+    expect(result.cookies.get(cookieName)?.maxAge).toBeLessThanOrEqual(60);
+    expect(result.cookies.has(SESSION_COOKIE)).toBe(false);
+    expect(result.cookies.has(LOGIN_COOKIE)).toBe(false);
     expect(fetcher.mock.calls[0][0]).toBe('https://oauth2.googleapis.com/token');
     expect(fetcher.mock.calls[1][0]).toBe('https://api.nuni.tw/v1/auth/platform/sessions');
     expect(JSON.stringify([...result.headers])).not.toContain('signed-provider-token');
@@ -1029,7 +1130,96 @@ describe('Nuni Google authorization code flow', () => {
     expect(fetcher).not.toHaveBeenCalled();
     expect(new URL(result.headers.get('location')!).searchParams.get('issue')).toBe('session_changed');
     expect(result.cookies.has(SESSION_COOKIE)).toBe(false);
-    expect(result.cookies.get(LOGIN_COOKIE)?.value).toBe('');
+    expect(result.cookies.has(LOGIN_COOKIE)).toBe(false);
+  });
+  it.each(['success', 'token failure', 'unknown platform result'] as const)(
+    'preserves a newer pending login when an older callback finishes with %s',
+    async (outcome) => {
+      fetcher.mockResolvedValueOnce(response(tx()));
+      const firstStart = await startGoogle(request('auth/platform/start', { post: consentFields }));
+      const firstCookie = firstStart.cookies.get(LOGIN_COOKIE)!.value;
+      const firstLogin = openCookie(LOGIN_COOKIE, firstCookie)!;
+      const waiting = Promise.withResolvers<void>();
+      const lateReply = Promise.withResolvers<Response>();
+      fetcher.mockImplementation((url: string) => {
+        if (url === 'https://api.nuni.tw/v1/auth/platform/login-transactions') {
+          return Promise.resolve(response({
+            ...tx(), transactionId: `pt_${'b'.repeat(43)}`, nonce: 'c'.repeat(43),
+          }));
+        }
+        if (url === 'https://oauth2.googleapis.com/token' && outcome !== 'token failure') {
+          return Promise.resolve(response({ id_token: 'signed-provider-token' }));
+        }
+        if (url === 'https://oauth2.googleapis.com/token' ||
+            url === 'https://api.nuni.tw/v1/auth/platform/sessions') {
+          waiting.resolve();
+          return lateReply.promise;
+        }
+        throw new Error('Unexpected OAuth request in deferred callback test');
+      });
+      const firstFinish = finishGoogle(request(
+        `auth/platform/callback?state=${firstLogin.state}&code=first-code`,
+        { cookie: `${LOGIN_COOKIE}=${firstCookie}` },
+      ));
+      await waiting.promise;
+
+      const newerStart = await startGoogle(request('auth/platform/start', { post: consentFields }));
+      const newerCookie = newerStart.cookies.get(LOGIN_COOKIE)!.value;
+      const newerLogin = openCookie(LOGIN_COOKIE, newerCookie)!;
+      expect(newerLogin.state).not.toBe(firstLogin.state);
+      expect(newerLogin.transactionId).toBe(`pt_${'b'.repeat(43)}`);
+      expect(newerStart.cookies.get(LOGIN_COOKIE)?.maxAge).toBeGreaterThan(0);
+      expect(newerStart.cookies.get(LOGIN_COOKIE)?.maxAge).toBeLessThanOrEqual(600);
+
+      if (outcome === 'success') {
+        lateReply.resolve(response({ sessionHandle: session().sessionHandle, expiresInSeconds: 3600 }));
+      } else {
+        lateReply.reject(new TypeError('Synthetic response was lost'));
+      }
+      const late = await firstFinish;
+      // Applying this late response must leave the newer HttpOnly transaction intact.
+      expect(late.cookies.has(LOGIN_COOKIE)).toBe(false);
+      expect(late.cookies.has(SESSION_COOKIE)).toBe(false);
+      if (outcome === 'success') {
+        const next = new URL(late.headers.get('location')!);
+        expect(next.pathname).toBe('/auth/platform/google/complete');
+        const name = googleLoginPendingCookie(next.searchParams.get('state')!);
+        expect(openCookie(name, late.cookies.get(name)?.value)?.loginState).toBe(firstLogin.state);
+      } else expect(late.headers.get('location')).toBe('https://nuni.tw/classroom/login?issue=expired');
+      expect(fetcher.mock.calls.filter(([url]) => url === 'https://oauth2.googleapis.com/token')).toHaveLength(1);
+      expect(fetcher.mock.calls.filter(([url]) => url === 'https://api.nuni.tw/v1/auth/platform/sessions'))
+        .toHaveLength(outcome === 'token failure' ? 0 : 1);
+    },
+  );
+  it('rejects a replay from an older flow without deleting the newer login cookie', async () => {
+    fetcher.mockImplementation(() => Promise.resolve(response(tx())));
+    const first = await startGoogle(request('auth/platform/start', { post: consentFields }));
+    const firstLogin = openCookie(LOGIN_COOKIE, first.cookies.get(LOGIN_COOKIE)!.value)!;
+    const newer = await startGoogle(request('auth/platform/start', { post: consentFields }));
+    const newerCookie = newer.cookies.get(LOGIN_COOKIE)!.value;
+    fetcher.mockClear();
+
+    const replay = await finishGoogle(request(
+      `auth/platform/callback?state=${firstLogin.state}&code=replayed-code`,
+      { cookie: `${LOGIN_COOKIE}=${newerCookie}` },
+    ));
+    expect(replay.headers.get('location')).toBe('https://nuni.tw/classroom/login?issue=expired');
+    expect(replay.headers.has('set-cookie')).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('still rejects an expired retained login cookie before exchanging any credential', async () => {
+    const login = {
+      ...tx(), consent: { version: POLICY_VERSION, acceptedAt: Date.now(), audience: 'adult' },
+      state: 's'.repeat(43), verifier: 'v'.repeat(43),
+      callback: 'https://nuni.tw/auth/platform/callback', expiresAt: Date.now() - 1,
+    };
+    const expired = await finishGoogle(request(
+      `auth/platform/callback?state=${login.state}&code=expired-code`,
+      { cookie: `${LOGIN_COOKIE}=${sealCookie(LOGIN_COOKIE, login)}` },
+    ));
+    expect(expired.headers.get('location')).toBe('https://nuni.tw/classroom/login?issue=expired');
+    expect(expired.headers.has('set-cookie')).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });
 

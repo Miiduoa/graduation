@@ -754,7 +754,7 @@ test('a quiz due after Taipei midnight shows its actual date while it is still t
   };
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<StudentTodayScreen />);
-  expect(await view.findByText('11/4 週三 00:05 截止')).toBeVisible();
+  expect(within(await view.findByTestId('today-next-up')).getByText('11/4 週三 00:05 截止')).toBeVisible();
   expect(view.queryByText(TODAY_COPY.dueToday)).toBeNull();
   expect(view.getByRole('button', { name: '去作答，排序測驗' })).toBeVisible();
 });
@@ -1106,6 +1106,7 @@ test('school Today offers the exact event only while the student, school and per
     expect(await screen.findByText('進行中')).toBeTruthy();
     expect(screen.queryByText('程式設計')).toBeNull();
     fireEvent.press(await screen.findByRole('button', { name: action }));
+    expect(screen.getByText('已加入')).toBeTruthy();
     expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalCalendar', {
       eventId: 'meeting',
       eventScope: JSON.stringify(scope),
@@ -1117,6 +1118,7 @@ test('school Today offers the exact event only while the student, school and per
       mockTimetable.personalSchedule = { scope: stale, records };
       screen.rerender(<StudentTodayScreen />);
       expect(screen.queryByRole('button', { name: action })).toBeNull();
+      expect(screen.queryByText('已加入')).toBeNull();
     }
     mockTimetable.personalSchedule = { scope, records };
     screen.rerender(<StudentTodayScreen />);

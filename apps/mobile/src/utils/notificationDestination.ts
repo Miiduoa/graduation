@@ -26,7 +26,7 @@ export type NotificationDestination =
       ok: true;
       mode: 'nested';
       tab: RootTabName;
-      /** 巢狀堆疊名稱（例如助理分頁內的「校園」、我的分頁內的「訊息」） */
+      /** 舊版通知目的地的巢狀堆疊名稱 */
       nest?: string;
       screen: string;
       params?: Record<string, unknown>;

@@ -54,6 +54,15 @@ it('keeps public career browsable and food ordering-off plus nuni account togeth
   expect(serviceAccessConditions(food)).toEqual([ONLINE_ORDERING_OFF_TEXT, 'nuni 帳號']);
 });
 
+it('opens the coursework overview publicly while keeping personal nuni services account-bound', () => {
+  const coursework = CAMPUS_SERVICES.find((service) => service.href === '/classroom');
+  expect(coursework).toMatchObject({ access: 'public', name: '課程與作業' });
+  expect(serviceAccessConditions(coursework!)).toEqual([]);
+  const feedback = CAMPUS_SERVICES.find((service) => service.href === '/grades?tab=feedback');
+  expect(feedback?.access).toBe('platform');
+  expect(serviceAccessConditions(feedback!)).toEqual(['nuni 帳號']);
+});
+
 it('keeps student identity and the shared school/Google assistant under the account section', () => {
   const card = CAMPUS_SERVICES.find((service) => service.href === '/student-card');
   const assistant = CAMPUS_SERVICES.find((service) => service.href === '/ai-assistant');
@@ -85,6 +94,17 @@ it.each(['WOW Class', 'TronClass', 'LMS', '玩課雲'])(
   },
 );
 
+it('finds the public course entry for 玩課雲課程 only when the workspace is unavailable', () => {
+  for (const mode of [false, true, 'tronclass'] as const) {
+    for (const connect of [false, true]) {
+      const routes = searchCampusServices('玩課雲課程', 'all', mode, connect)
+        .map((service) => service.href)
+        .filter((href) => href === '/school-courses' || href === '/tronclass');
+      expect(routes).toEqual([connect || mode === 'tronclass' ? '/tronclass' : '/school-courses']);
+    }
+  }
+});
+
 it('hides the nuni TronClass workspace from guests and lists it when the connect entry is enabled', () => {
   expect(searchCampusServices('連接 TronClass').some((item) => item.href === '/tronclass')).toBe(
     false,
@@ -93,10 +113,37 @@ it('hides the nuni TronClass workspace from guests and lists it when the connect
   const service = searchCampusServices('連接 TronClass', 'all', false, true).find(
     (item) => item.href === '/tronclass',
   );
-  expect(service?.name).toBe('連接 TronClass');
+  expect(service?.name).toBe('玩課雲課程');
   expect(service?.access).toBe('platform');
   expect(service?.category).toBe('study');
   expect(service?.parentHref).toBe('/classroom');
+  const named = searchCampusServices('玩課雲課程', 'all', false, true);
+  expect(named.find((item) => item.href === '/tronclass')?.name).toBe('玩課雲課程');
+  expect(named.some((item) => item.href === '/school-courses')).toBe(false);
+});
+
+it.each(['TronClass 點名', '玩課雲 簽到', '數字點名', '自主簽到'])(
+  'finds the direct school attendance entry through %s only when TronClass is enabled',
+  (query) => {
+    const href = '/tronclass?tab=attendance';
+    expect(flattenCampusServices().some((entry) => entry.href === href)).toBe(false);
+    expect(searchCampusServices(query, 'all', true, false).some((entry) => entry.href === href)).toBe(false);
+    const matches = searchCampusServices(query, 'all', false, true).filter((entry) => entry.href === href);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatchObject({
+      name: 'TronClass 點名', access: 'platform', category: 'study', parentHref: '/classroom',
+    });
+    expect(flattenCampusServices(false, true).some((entry) => entry.href === '/classroom')).toBe(true);
+    expect(flattenCampusServices(false, true).some((entry) => entry.href === '/tronclass')).toBe(true);
+  },
+);
+it('replaces the read-only homework surface with the bound workspace in tronclass mode', () => {
+  const service = searchCampusServices('玩課雲課程', 'all', 'tronclass').find(
+    (item) => item.href === '/tronclass',
+  );
+  expect(service?.name).toBe('玩課雲課程');
+  expect(flattenCampusServices('tronclass').some((item) => item.href === '/school-lms')).toBe(false);
+  expect(flattenCampusServices('tronclass', true).filter((item) => item.href === '/tronclass')).toHaveLength(1);
 });
 
 it('lists the read-only homework surface as a searchable secondary', () => {
@@ -189,7 +236,7 @@ it('merges course-work aliases under one directory primary with shared academic 
     CAMPUS_SERVICES.filter((service) => 'parentHref' in service && service.parentHref === '/classroom').map(
       (service) => service.href,
     ),
-  ).toEqual(['/assignments', '/tronclass', '/classroom/material-bookmarks', '/school-courses', '/school-lms', '/groups']);
+  ).toEqual(['/assignments', '/tronclass', '/tronclass?tab=attendance', '/classroom/material-bookmarks', '/school-courses', '/school-lms', '/groups']);
 });
 
 it('merges cafeteria under the food primary while keeping both reachable', () => {

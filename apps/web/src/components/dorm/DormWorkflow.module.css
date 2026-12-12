@@ -1,0 +1,157 @@
+.card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin-block: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  border-radius: 20px;
+  container-type: inline-size;
+  background: var(--surface);
+  color: var(--text);
+}
+.card .card {
+  margin-block: 0;
+}
+.card :is(input, textarea, select, button) {
+  max-width: 100%;
+}
+.card :is(a, button):focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 3px;
+}
+
+.card :global(.btn) {
+  min-height: 48px;
+  border-radius: 14px;
+  font-size: 15px;
+  line-height: 24px;
+}
+
+
+.card :is(h2, h3) {
+  color: var(--text);
+  line-height: 1.4;
+  margin: 0;
+}
+
+.card h2 { font-size: 1.375rem; }
+.card h3 { font-size: 1.125rem; }
+
+.toolbar, .decisions, .tabBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toolbar h2 { margin-inline-end: auto; }
+
+.tabBar {
+  padding: 4px;
+  gap: 4px;
+  border-radius: 16px;
+  background: var(--bg-soft);
+}
+
+.tabBar button {
+  flex: 1 1 7rem;
+  min-height: 44px;
+  border: 0;
+  font: inherit;
+  font-weight: 500;
+  font-size: 0.9375rem;
+  color: var(--muted);
+  background: transparent;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.tabBar button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.tickets {
+  display: grid;
+  gap: 16px;
+  margin-top: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+}
+
+.leaves {
+  width: 100%;
+  table-layout: fixed;
+  text-align: start;
+  border-spacing: 0;
+  line-height: 1.625;
+}
+
+.leaves :is(th, td) {
+  padding: 14px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.leaves thead th {
+  background: var(--bg-soft);
+  font-weight: 500;
+  font-size: 0.9375rem;
+}
+
+.leaves th:first-child { width: 27%; }
+.leaves th:nth-child(3) { width: 7rem; }
+.leaves th:last-child { width: 14rem; }
+.leaves tbody th { font-weight: 600; }
+.leaves summary { cursor: pointer; line-height: 44px; color: var(--brand); }
+
+.state {
+  display: inline-block;
+  font-weight: 600;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: var(--brand);
+  background: var(--accent-soft);
+}
+
+.state[data-status='rejected'] {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.decisions :global(.btn):first-child {
+  color: var(--on-brand);
+  background: var(--brand);
+}
+
+@container (max-width: 44rem) {
+  .leaves, .leaves tbody, .leaves tr { display: grid; gap: 12px; }
+  .leaves thead { display: none; }
+  .leaves tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-top: 1px solid var(--border);
+    padding-block: 12px;
+  }
+  .leaves tr :is(th, td) {
+    display: block;
+    border: 0;
+    padding: 0;
+    width: auto;
+    min-width: 0;
+  }
+  .leaves td:nth-child(2), .leaves td:last-child { grid-column: 1 / -1; }
+  .leaves td:nth-child(3) { grid-row: 1; grid-column: 2; }
+  .decisions :global(.btn) { flex: 1; }
+}
+
+@container (max-width: 28rem) {
+  .toolbar h2 { width: 100%; }
+  .toolbar :global(.btn) { flex: 1 1 auto; }
+}

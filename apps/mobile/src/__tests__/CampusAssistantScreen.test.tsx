@@ -130,6 +130,8 @@ function openMoreStarters(view: ReturnType<typeof render>) {
 function selectCampusMode(view: ReturnType<typeof render>) {
   openCampusTools(view);
   fireEvent.press(view.getByRole('button', { name: '查詢校園即時資訊' }));
+  // Campus mode sends questions to the cloud, so it needs consent at the mode change.
+  fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
 }
 function deferred<T>() {
   let resolve!: (v: T) => void;
@@ -863,6 +865,26 @@ test('opening tools plays the selection haptic only for a change the screen acce
   expect(view.getByText('助理工具')).toBeTruthy();
   pressBackToChat(view);
   expect(mockHaptics.selection).toHaveBeenCalledTimes(2);
+});
+
+test('switching to the campus mode requires consent and preserves the unsent draft', async () => {
+  const view = render(<CampusAssistantScreen />);
+  fireEvent.changeText(view.getByLabelText('詢問校園助理'), '查校方公告');
+  openCampusTools(view);
+  fireEvent.press(view.getByRole('button', { name: '查詢校園即時資訊' }));
+  expect(view.getByRole('button', { name: '使用本機模式' })).toHaveAccessibilityState({ selected: true });
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.press(view.getByRole('button', { name: '保留本機模式' }));
+  expect(view.queryByRole('button', { name: '同意並使用校園模式' })).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '查詢校園即時資訊' }));
+  fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
+  expect(view.getByRole('button', { name: '查詢校園即時資訊' })).toHaveAccessibilityState({ selected: true });
+  pressBackToChat(view);
+  expect(view.getByLabelText('詢問校園助理').props.value).toBe('查校方公告');
+  expect(request).not.toHaveBeenCalled();
+  request.mockResolvedValueOnce({ content: '校方公告已讀取', source: 'campus', hasActions: false });
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
+  expect(request.mock.calls[0][0].mode).toBe('campus');
 });
 
 test('a long on-device answer shows the question, then says it is still working and can be stopped', async () => {
@@ -2070,16 +2092,28 @@ test('a missing nuni timetable opens the public import screen; unrelated questio
   expect(view.queryByText('查看公車')).toBeNull();
 });
 
-test('the general assistant keeps its model status check and masks the Firebase timetable while a nuni account is active', async () => {
+test.each(['CampusAssistant', 'AIChat'])('the %s entry binds a nuni session without exposing the stale Firebase timetable', async name => {
   setPlatformFixture('student-b');
-  const view = render(<CampusAssistantScreen route={{ name: 'CampusAssistant' }} />);
-  expect(view.queryByText('現在有課嗎？')).toBeNull();
-  openCampusTools(view);
-  // 裝置模型管理入口（AIModelManager）已於 2026-12 第二階段下導覽；工具區僅保留狀態檢查。
+  request.mockResolvedValueOnce({ content: '目前沒有可核對的課程。', source: 'device', tool: 'saved-timetable' });
+  const view = render(<CampusAssistantScreen route={{ name }} />);
+  await waitForCalendarRecovery(view);
+  expect(view.queryByRole('button', { name: '接續上次的任務' })).toBeNull();
+  expect(view.getByRole('button', { name: '工具與設定' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '切換工作情境' })).toBeTruthy();
   expect(view.queryByText('下載／管理免費 AI 模型')).toBeNull();
-  expect(view.getByText('重新檢查模型狀態')).toBeTruthy();
-  expect(getOnDeviceAssistantReadiness).toHaveBeenCalled();
-  expect(request).not.toHaveBeenCalled();
+  expect(view.queryByText('重新檢查模型狀態')).toBeNull();
+  expect(getOnDeviceAssistantReadiness).not.toHaveBeenCalled();
+  fireEvent.changeText(view.getByLabelText('詢問校園助理'), '現在有課嗎？');
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
+  const call = request.mock.calls[0][0];
+  expect(call.scope).toEqual({ uid: '', schoolId: 'pu' });
+  expect(call.platformTimetable.accountId).toBe('student-b');
+  expect(call.platformTimetable.isCurrent()).toBe(true);
+  expect(call).not.toHaveProperty('senseSnapshot');
+  expect(refreshCampusSenseSnapshot).not.toHaveBeenCalled();
+  setPlatformFixture('student-b', 'replacement-context');
+  await act(async () => view.rerender(<CampusAssistantScreen route={{ name }} />));
+  expect(call.platformTimetable.isCurrent()).toBe(false);
 });
 
 test('the nuni course action opens a specific assignment and keeps a typed draft intact', async () => {
@@ -3367,6 +3401,7 @@ test('work contexts are explicit on the platform route and isolate professional 
   await waitForCalendarRecovery(view);
   expect(view.queryByRole('button', { name: '查下一堂課' })).toBeNull();
   expect(view.queryByRole('button', { name: '工具與設定' })).toBeNull();
+  expect(view.queryByRole('button', { name: '接續上次的任務' })).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '找明天下午一小時備課' }));
   expect(request).not.toHaveBeenCalled();
   request.mockResolvedValueOnce({ content: '已查到備課空檔', source: 'device', hasActions: false });

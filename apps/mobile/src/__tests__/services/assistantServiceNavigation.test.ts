@@ -8,6 +8,8 @@ import {
 } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import Constants from 'expo-constants';
+import { setTronClassWorkspaceServerEnabled } from '../../services/tronClassDataEnabled';
 import type { RootTabParamList } from '../../app/rootNavigation';
 import {
   mobileAssistantServiceDestination,
@@ -19,6 +21,64 @@ jest.mock('@react-navigation/native', () => jest.requireActual('@react-navigatio
 function navigator(routes: string[]) {
   return { navigate: jest.fn(), getState: () => ({ routeNames: routes }) };
 }
+
+describe('TronClass attendance navigation', () => {
+  const originalExtra = Constants.expoConfig?.extra;
+  beforeEach(() => {
+    Object.assign(Constants.expoConfig!, { extra: { ...originalExtra,
+      tronClassDataEnabled: false, tronClassWorkspaceEnabled: true } });
+    setTronClassWorkspaceServerEnabled(null);
+  });
+  afterEach(() => {
+    Object.assign(Constants.expoConfig!, { extra: originalExtra });
+    setTronClassWorkspaceServerEnabled(null);
+  });
+
+  test.each(['campus', 'platform', 'guest'] as const)(
+    'preserves the explicit school attendance intent for %s and rechecks route availability', (audience) => {
+      const routes = ['TronClassWorkspace', 'NuniWorkspace'];
+      const nav = navigator(routes);
+      expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav)).toEqual({
+        kind: 'native', route: 'TronClassWorkspace', params: { tab: 'attendance' },
+      });
+      expect(navigateMobileAssistantService('tronclass-attendance', audience, nav)).toBe(true);
+      expect(nav.navigate).toHaveBeenCalledWith('TronClassWorkspace', { tab: 'attendance' });
+      nav.navigate.mockClear();
+      routes.splice(0, 1);
+      expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav, undefined, 'pu')).toEqual({
+        kind: 'web', url: 'https://nuni.tw/tronclass?tab=attendance&schoolId=pu',
+      });
+      expect(navigateMobileAssistantService('tronclass-attendance', audience, nav)).toBe(false);
+      expect(nav.navigate).not.toHaveBeenCalled();
+    },
+  );
+
+  test('crosses a registered school learning tab and preserves the source return anchor', () => {
+    const root = navigator(['Today', '助理', '學習', '我的']);
+    const child = { ...navigator(['AIChat']), getParent: () => root };
+    expect(navigateMobileAssistantService('tronclass-attendance', 'campus', child)).toBe(true);
+    expect(child.navigate).toHaveBeenCalledWith('學習', {
+      screen: 'TronClassWorkspace', params: { tab: 'attendance' }, initial: false,
+    });
+    const isolated = navigator(['AIChat']);
+    expect(navigateMobileAssistantService('tronclass-attendance', 'guest', isolated)).toBe(false);
+    expect(isolated.navigate).not.toHaveBeenCalled();
+  });
+
+  test.each(['campus', 'platform', 'guest'] as const)(
+    'uses the fixed website fallback when the native workspace is disabled for %s', (audience) => {
+      Object.assign(Constants.expoConfig!, { extra: { ...originalExtra,
+        tronClassDataEnabled: false, tronClassWorkspaceEnabled: false } });
+      setTronClassWorkspaceServerEnabled(null);
+      const nav = navigator(['TronClassWorkspace', 'NuniWorkspace', '學習']);
+      expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav)).toEqual({
+        kind: 'web', url: 'https://nuni.tw/tronclass?tab=attendance',
+      });
+      expect(navigateMobileAssistantService('tronclass-attendance', audience, nav)).toBe(false);
+      expect(nav.navigate).not.toHaveBeenCalled();
+    },
+  );
+});
 
 test('platform assistant selects the actual public map and bus routes, not school-only aliases', () => {
   const nav = navigator(['MapV2', 'BusSchedule', 'NuniWorkspace']);
@@ -53,7 +113,7 @@ test.each([
 ])(
   'the %s service reaches its registered parent tab with a return anchor',
   (service, tab, screen) => {
-    const root = navigator(['Today', '學習', '校園', '訊息', '我的']);
+    const root = navigator(['Today', '學習', '校園', '訊息', '我的', '助理']);
     const child = { ...navigator(['AIChat']), getParent: () => root };
     expect(navigateMobileAssistantService(service, 'campus', child)).toBe(true);
     expect(child.navigate).toHaveBeenCalledWith(tab, {
@@ -81,7 +141,7 @@ test('opening career from the assistant initializes the actual life tab with a h
   const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
   const Home = createNativeStackNavigator<{ AIChat: undefined }, undefined>();
   const Life = createNativeStackNavigator<
-    { CampusHome: undefined; Career: undefined },
+    { CampusDirectory: undefined; Career: undefined },
     undefined
   >();
   const navigation = createNavigationContainerRef<RootTabParamList>();
@@ -104,12 +164,12 @@ test('opening career from the assistant initializes the actual life tab with a h
   const LifeStack = () =>
     React.createElement(Life.Navigator, {
       id: undefined,
-      initialRouteName: 'CampusHome',
+      initialRouteName: 'CampusDirectory',
       screenOptions: { headerShown: false },
       children: [
         React.createElement(Life.Screen, {
-          key: 'CampusHome',
-          name: 'CampusHome',
+          key: 'CampusDirectory',
+          name: 'CampusDirectory',
           component: Screen,
         }),
         React.createElement(Life.Screen, { key: 'Career', name: 'Career', component: Screen }),
@@ -121,12 +181,13 @@ test('opening career from the assistant initializes the actual life tab with a h
       onUnhandledAction,
       children: React.createElement(Tabs.Navigator, {
         id: undefined,
+        initialRouteName: '助理',
         screenOptions: { headerShown: false },
-        children: (['Today', '學習', '校園', '訊息', '我的'] as const).map((name) =>
+        children: (['Today', '學習', '校園', '訊息', '我的', '助理'] as const).map((name) =>
           React.createElement(Tabs.Screen, {
             key: name,
             name,
-            component: name === '校園' ? LifeStack : name === 'Today' ? HomeStack : Screen,
+            component: name === '校園' ? LifeStack : name === '助理' ? HomeStack : Screen,
           }),
         ),
       }),
@@ -140,11 +201,11 @@ test('opening career from the assistant initializes the actual life tab with a h
   const state = navigation.getRootState();
   expect(state.routes[state.index]).toMatchObject({
     name: '校園',
-    state: { index: 1, routes: [{ name: 'CampusHome' }, { name: 'Career' }] },
+    state: { index: 1, routes: [{ name: 'CampusDirectory' }, { name: 'Career' }] },
   });
   expect(navigation.getCurrentRoute()?.name).toBe('Career');
   act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('CampusHome');
+  expect(navigation.getCurrentRoute()?.name).toBe('CampusDirectory');
   expect(navigation.getRootState().routes[navigation.getRootState().index].name).toBe('校園');
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
@@ -261,7 +322,7 @@ test('an unmounted route gets an explicit fixed website destination instead of a
 });
 
 test('school assistant opens the real life club directory and other account containers retain their web boundary', () => {
-  const nav = navigator(['Today', '學習', '校園', '訊息', '我的']);
+  const nav = navigator(['Today', '學習', '校園', '訊息', '我的', '助理']);
   expect(mobileAssistantServiceDestination('clubs', 'campus', nav)).toEqual({
     kind: 'native',
     route: 'Clubs',

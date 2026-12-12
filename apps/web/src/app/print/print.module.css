@@ -1,0 +1,137 @@
+.page,
+.stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--text);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.page {
+  max-width: 560px;
+}
+
+.page:has(.workspace) {
+  max-width: 1080px;
+}
+
+.page p,
+.file h2,
+.page dl,
+.page dd {
+  margin: 0;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 36%);
+  gap: 24px;
+  align-items: start;
+}
+
+.file,
+.info,
+.preview,
+.error {
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.error {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.file h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.name,
+.file .picker:global(.btn) {
+  display: flex;
+  justify-content: start;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.file svg {
+  flex-shrink: 0;
+  color: var(--brand);
+}
+
+.page dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.file dl {
+  margin-top: 16px;
+}
+
+.page dt {
+  color: var(--muted);
+}
+
+.page .back {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: 600;
+  min-height: 52px;
+  background: var(--accent-soft);
+  color: var(--brand);
+  border-radius: var(--radius-sm);
+}
+
+.manage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.preview {
+  padding: clamp(14px, 4vw, 24px);
+  min-width: 0;
+}
+
+.preview canvas:not([hidden]),
+.preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 68vh;
+  object-fit: contain;
+  border: 1px solid var(--border);
+}
+
+.pages {
+  display: flex;
+  margin-top: 16px;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 740px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .preview canvas:not([hidden]),
+  .preview img {
+    max-height: 44vh;
+  }
+}

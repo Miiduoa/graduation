@@ -6,6 +6,7 @@ import {
   studyCalendarKey,
   studyCalendarTaskUrl,
   studyDeadline,
+  serializeStudyCalendar,
 } from '@campus/shared/src/studyAgendaCalendar';
 
 const task = (overrides: Partial<NuniStudyTask> = {}): NuniStudyTask => ({
@@ -20,6 +21,22 @@ const task = (overrides: Partial<NuniStudyTask> = {}): NuniStudyTask => ({
   feedback: null,
   reviewedAt: null,
   ...overrides,
+});
+
+it('exports only exact revision-bound school homework URLs and rejects credentials or ambiguous selectors', () => {
+  const allowed = `https://nuni.tw/tronclass?campus=pu&courseId=41&homeworkId=1&revision=${'a'.repeat(32)}`;
+  const event = { key: 'school-task', kind: 'assignment' as const, title: '報告', courseTitle: '資料庫',
+    dueAt: '2026-11-02T00:30:00+08:00', taskUrl: allowed };
+  expect(serializeStudyCalendar([event]).replace(/\r\n /g, '')).toContain(`URL:${allowed}`);
+  for (const taskUrl of [
+    allowed.replace('https://nuni.tw', 'https://other.example'),
+    allowed.replace('https://nuni.tw', 'https://user:secret@nuni.tw'),
+    allowed.replace(`&revision=${'a'.repeat(32)}`, ''),
+    `${allowed}&courseId=42`, `${allowed}&token=secret`, `${allowed}#work`,
+    allowed.replace('courseId=41', 'courseId=0'),
+    allowed.replace('homeworkId=1', 'homeworkId=9007199254740993'),
+    'https://nuni.tw/classroom?campus=pu',
+  ]) expect(() => serializeStudyCalendar([{ ...event, taskUrl }])).toThrow('課程連結無法匯出');
 });
 
 describe('未繳期限快照', () => {
@@ -76,5 +93,14 @@ describe('未繳期限快照', () => {
     const url = new URL(studyCalendarTaskUrl(task({ courseId: 'c?token=secret', id: 'a\r\nX:1' })));
     expect([...url.searchParams.keys()]).toEqual(['view']);
     expect(url.hash).toContain('%0D%0A');
+  });
+
+  it('refuses an inexact deadline or non-classroom destination in a read-only export event', () => {
+    const event = { key: 'school:pu:41:homework:1', title: '報告', courseTitle: '資料庫', kind: 'assignment' as const,
+      dueAt: '2026-11-02T00:30:00+08:00', taskUrl: 'https://nuni.tw/classroom/school/41?campus=pu&homework=1' };
+    expect(() => serializeStudyCalendar([{ ...event, dueAt: '2026-11-02' }])).toThrow();
+    for (const taskUrl of ['https://outside.example/classroom/school/41', 'https://nuni.tw@outside.example/classroom/', 'https://token@ nuni.tw/classroom/', 'https://nuni.tw/auth/platform/campus']) {
+      expect(() => serializeStudyCalendar([{ ...event, taskUrl }])).toThrow();
+    }
   });
 });

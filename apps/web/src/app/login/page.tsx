@@ -5,6 +5,7 @@ import { readLoginIssue, type LoginIssue } from '@/lib/loginIssue';
 
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { AccountRoleLinks } from '@/components/AccountRoleLinks';
 import { SiteShell } from '@/components/SiteShell';
 import { Input, Select } from '@/components/ui/Input';
@@ -30,7 +31,7 @@ import {
 import loginStyles from './login.module.css';
 import { NuniSignIn } from '@/components/NuniSignIn';
 import { useNuniSession } from '@/features/nuni/Session';
-import { platformDestination } from '@/lib/accountDestination';
+import { isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
 import { isPublicCampusPath } from '@/lib/publicCampusServices';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { SchoolLoginHttpError, schoolLoginFailureCopy } from '@/lib/schoolLoginErrorCopy';
@@ -41,6 +42,7 @@ import {
   useCampusNavigationSearch,
 } from '@/lib/campusNavigation';
 import { isLoginTronClassWorkspaceAvailable } from '@/lib/tronClassConnectEntry';
+import { ExternalMark } from '@/components/ExternalMark';
 
 function loginDestination(value: string | null): string {
   const safe = collapseInternalPathHash(
@@ -82,6 +84,7 @@ function LoginForm({
   reconnect: boolean;
   issue?: LoginIssue;
 }) {
+  const t = useWebLanguage();
   const { user, loading: schoolLoading } = useAuth();
   const platformAuth = useNuniSession();
   const selection = useOptionalSelectedSchool();
@@ -128,6 +131,10 @@ function LoginForm({
     selection.selectedSchool?.id === selectedSchoolId
       ? selection.selectedSchool
       : null;
+  const campusSignIn = confirmedSchool?.id === 'pu' && options.campusAccountLogin &&
+    !options.loading && !options.error && !platformAuth.loading && !platformAuth.error && !platformAuth.pendingLogout &&
+    !platformAuth.session && platformDestination(destination) === destination &&
+    isStudentLoginDestination(taskPath);
   const generalEntry = !schoolTask && taskPath === '/';
   const guestEntry = generalEntry && !platformAuth.session && !platformAuth.loading &&
     !platformAuth.error && !platformAuth.pendingLogout;
@@ -263,6 +270,7 @@ function LoginForm({
       issue={issue}
       disabled={busy}
       showFacts={false}
+      campusLoginAvailable={selectedSchoolId ? Boolean(campusSignIn) : undefined}
       onStart={() => {
         if (busyRef.current) return false;
         busyRef.current = 'platform';
@@ -294,13 +302,13 @@ function LoginForm({
       rel="noopener noreferrer"
       referrerPolicy="no-referrer"
     >
-      {label} <span aria-hidden="true">↗</span>
+      {label}<ExternalMark />
     </a>
   );
   const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';
   const nuniWorkspaceLink = workspaceAvailable ? (
     <Link className="btn primary" href="/tronclass" transitionTypes={['nav-forward']}>
-      在 nuni 連接靜宜玩課雲
+      {campusSignIn ? '查看靜宜玩課雲' : '在 nuni 連接靜宜玩課雲'}
     </Link>
   ) : null;
   const schoolPortals = officialLms ? (
@@ -406,7 +414,7 @@ function LoginForm({
           type="submit"
           fullWidth
           loading={busy}
-          disabled={locked || !acceptsAccount || !studentId.trim() || !password}
+          disabled={locked || !acceptsAccount || !studentId.trim() || !password || !consented}
         >
           {schoolLoading
             ? '正在確認學校帳號…'
@@ -479,7 +487,13 @@ function LoginForm({
     );
   }
   return (
-    <SiteShell title={reconnect && user && schoolAvailable ? '重新登入' : '登入 nuni'}>
+    <SiteShell
+      title={
+        reconnect && user && schoolAvailable
+          ? '重新登入'
+          : t('登入 nuni', 'Sign in to nuni')
+      }
+    >
       <div className={loginStyles.flow}>
         {localEmulator && (
           <section className={loginStyles.emulator} aria-label="本機測試登入">
@@ -516,7 +530,7 @@ function LoginForm({
           href={guestDestination}
           className={buttonClassName({ variant: 'ghost', size: 'action', fullWidth: true })}
         >
-          先逛逛
+          {t('先逛逛', 'Browse first')}
         </Link>
         <div className={loginStyles.more}>{!schoolTask && <AccountRoleLinks showSchool />}</div>
         <nav className={loginStyles.footerLinks} aria-label="離開登入">

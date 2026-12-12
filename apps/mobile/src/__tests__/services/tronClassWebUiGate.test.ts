@@ -65,6 +65,24 @@ describe('tronClassWebUiGate', () => {
     expect(mockOpenBrowserAsync).toHaveBeenCalledWith('https://tronclass.pu.edu.tw/x');
   });
 
+  test('only the explicit workspace scope may use a workspace-only browser fallback', async () => {
+    mockExpoConfig.extra = { tronClassDataEnabled: false, tronClassWorkspaceEnabled: true };
+    const url = 'https://tronclass.pu.edu.tw/course/10/content#/exam/501';
+    await expect(webBrowserOpenWithPuTronClassGate(url)).resolves.toBe(false);
+    await expect(linkingOpenWithPuTronClassGate(url)).resolves.toBe(false);
+    expect(mockOpenBrowserAsync).not.toHaveBeenCalled();
+    await expect(webBrowserOpenWithPuTronClassGate(url, 'student-workspace')).resolves.toBe(true);
+    expect(mockOpenBrowserAsync).toHaveBeenCalledTimes(1);
+    expect(mockOpenBrowserAsync).toHaveBeenCalledWith(url);
+    expect(mockOpenURL).not.toHaveBeenCalled();
+  });
+
+  test('an explicit workspace scope stays closed when both features are disabled', async () => {
+    mockExpoConfig.extra = { tronClassDataEnabled: false, tronClassWorkspaceEnabled: false };
+    await expect(webBrowserOpenWithPuTronClassGate('https://tronclass.pu.edu.tw/course/10/content#/exam/501', 'student-workspace')).resolves.toBe(false);
+    expect(mockOpenBrowserAsync).not.toHaveBeenCalled();
+  });
+
   test('webViewShouldAllowRequestUrl blocks TronClass when LMS disabled', () => {
     mockExpoConfig.extra = { tronClassDataEnabled: false };
     expect(webViewShouldAllowRequestUrl('https://tronclass.pu.edu.tw/course/1')).toBe(false);

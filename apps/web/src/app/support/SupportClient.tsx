@@ -22,6 +22,8 @@ import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 import { getAuth, getFunctionsInstance } from '@/lib/firebase';
 import { SUPPORT_EMAIL } from '@/lib/legal';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { SupportQuestions } from './SupportQuestions';
+import { SupportRequest } from './SupportRequest';
 import styles from './support.module.css';
 
 export const SUPPORT_ISSUE_TYPES = [
@@ -245,10 +247,21 @@ export function SupportClient() {
           </div>
         </SummaryCard>
 
-        <section aria-labelledby="support-contact" className={styles.page}>
-          <SectionHeading id="support-contact" title="聯絡支援" />
-          {form}
-        </section>
+        <SupportQuestions />
+
+        {!loading && !user ? (
+          // Signed-out visitors can still reach support: an email draft (with attachments) they send
+          // themselves, next to the sign-in route for the tracked request form.
+          <div className={styles.page}>
+            <SupportRequest />
+            {form}
+          </div>
+        ) : (
+          <section id="support-form" aria-labelledby="support-contact" className={styles.page}>
+            <SectionHeading id="support-contact" title="聯絡支援" />
+            {form}
+          </section>
+        )}
 
         <section aria-labelledby="support-docs" className={styles.page}>
           <SectionHeading id="support-docs" title="說明" />

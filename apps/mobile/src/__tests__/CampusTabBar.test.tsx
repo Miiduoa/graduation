@@ -29,9 +29,9 @@ jest.mock('../hooks/useUnreadMessagingCount', () => ({ useUnreadMessagingCount: 
 
 // Figma 2026-12: 今天｜課務｜校園｜交流｜我的 (route keys 學習＝課務, 訊息＝交流).
 const TABS: CampusTabItem[] = [
-  { key: 'Today', label: '今天', icon: 'ic_tab_home' },
+  { key: 'Today', label: '今天', icon: 'ic_tab_today' },
   { key: '學習', label: '課務', icon: 'ic_tab_study' },
-  { key: '校園', label: '校園', icon: 'ic_grid_widgets' },
+  { key: '校園', label: '校園', icon: 'ic_tab_campus' },
   { key: '訊息', label: '交流', icon: 'ic_tab_messages' },
   { key: '我的', label: '我的', icon: 'ic_profile' },
 ];
@@ -97,7 +97,7 @@ test('exposes a tab list with one selected tab and a filled icon for it', () => 
     'grid-outline',
   );
   expect(within(view.getByTestId('tab-訊息')).getByTestId('tab-icon')).toHaveTextContent(
-    'chatbubble-outline',
+    'chatbubble-ellipses-outline',
   );
 
   // Labels keep one weight and grow at most 1.3× so the bar never covers content.
@@ -144,9 +144,9 @@ test('names unread messages on 交流 and caps the badge at 99+', () => {
 test('each tab names its stack home for a first visit', () => {
   expect(homeScreenForTab('Today')).toBe('TodayHome');
   expect(homeScreenForTab('學習')).toBe('LearnHome');
-  expect(homeScreenForTab('校園')).toBe('Explore');
-  expect(homeScreenForTab('訊息')).toBe('Inbox');
   expect(homeScreenForTab('我的')).toBe('MeHome');
+  expect(homeScreenForTab('訊息')).toBe('ConnectHome');
+  expect(homeScreenForTab('校園')).toBe('CampusDirectory');
   expect(homeScreenForTab('助理')).toBe('AIChat');
 });
 
@@ -183,6 +183,16 @@ test('returning to 我的 after MeHome was opened restores the existing stack', 
   expect(navigation.navigate).not.toHaveBeenCalledWith('我的', { screen: 'MeHome' });
 });
 
+test('我的 whose only stack is 訊息 still opens MeHome on the tab press', () => {
+  const { props, navigation } = makeProps(2, {
+    tabState: { 我的: { routes: [{ name: '訊息' }] } },
+  });
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+
+  fireEvent.press(view.getByRole('tab', { name: '我的' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('我的', { screen: 'MeHome' });
+});
+
 test('a deep link that opened only a 校園 child screen does not steal the tab home', () => {
   const { props, navigation } = makeProps(0, {
     tabState: { 校園: { routes: [{ name: 'Dormitory' }] } },
@@ -190,7 +200,7 @@ test('a deep link that opened only a 校園 child screen does not steal the tab 
   const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
 
   fireEvent.press(view.getByRole('tab', { name: '校園' }));
-  expect(navigation.navigate).toHaveBeenCalledWith('校園', { screen: 'Explore' });
+  expect(navigation.navigate).toHaveBeenCalledWith('校園', { screen: 'CampusDirectory' });
 });
 
 test('the selected tab sits on a soft-green pill, not a hairline', () => {

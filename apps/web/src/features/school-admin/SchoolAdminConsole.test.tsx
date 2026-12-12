@@ -610,6 +610,7 @@ it('lets the school’s own administrator list and unlist its stores', async () 
     target: { value: 'info_only' },
   });
   expect(await stores.findByText('已更新「青禾便當」的服務方式。')).toBeTruthy();
+  expect((stores.getByLabelText('青禾便當的服務方式') as HTMLSelectElement).value).toBe('info_only');
   expect(posts()[1][0]).toBe('/api/school-admin/merchants/loc-1/mode');
   expect(JSON.parse(posts()[1][1].body)).toEqual({
     tenantId: 'school-one',
@@ -624,11 +625,13 @@ it('shows staff neither school settings nor stores, whatever the service can do'
       schools: [staffRole],
       school: staffRole,
       people: null,
-      capabilities: ['school-detail', 'school-merchants'],
+      capabilities: ['school-detail', 'school-merchants', 'school-invites'],
     }),
   );
   render(<SchoolAdminConsole page="settings" />);
   await screen.findByRole('heading', { name: '目前帳號沒有學校設定權限' });
+  expect(screen.queryByRole('region', { name: '待處理工作' })).toBeNull();
+  expect(screen.queryByRole('list', { name: '校務管理' })).toBeNull();
   expect(screen.queryByRole('heading', { name: '學校資料與服務' })).toBeNull();
   expect(screen.queryByRole('heading', { name: '校內店家' })).toBeNull();
   expect(reads()).toEqual(['/api/school-admin/workspace']);
@@ -687,6 +690,7 @@ it('holds a role for a colleague who has not signed in yet, through the school�
   fireEvent.click(screen.getByRole('button', { name: '取消保留clerk@school.example' }));
   fireEvent.click(screen.getByRole('button', { name: '確定取消保留' }));
   await screen.findByText('已取消保留 clerk@school.example 的身分。');
+  expect(screen.queryByRole('link', { name: '學校職員：clerk@school.example' })).toBeNull();
   const cancel = fetcher.mock.calls.filter(([, options]) => options?.method === 'POST')[2];
   expect(cancel[0]).toBe('/api/school-admin/invites/inv_1/revoke');
   expect(JSON.parse(cancel[1].body)).toEqual({
@@ -718,4 +722,118 @@ it('does not accept another school’s data or stores from the school door', () 
   expect(parseSchoolAdminStores({ catalog: [storeRow] }, 'school-one')).toHaveLength(1);
   expect(() => parseSchoolAdminStores({ catalog: [storeRow] }, 'school-two')).toThrow();
   expect(() => parseSchoolAdminStores({ stores: [storeRow] }, 'school-one')).toThrow();
+});
+
+it('reads each school source once and keeps shortcuts tied to the nearest expiring invitations', async () => {
+  const invitations = [25, 22, 20, 24, 23].map((day) => ({
+    inviteId: 'pending_' + day,
+    email: 'teacher' + day + '@one.edu.tw',
+    role: 'school_staff',
+    invitedAt: '2026-12-01T12:00:00.000Z',
+    expiresAt: '2026-12-' + day + 'T02:00:00.000Z',
+  }));
+  fetcher.mockImplementation(async (url: string) => {
+    if (url.includes('/invites?')) return ok({ tenantId: one.tenantId, invites: invitations });
+    if (url.includes('/merchants?')) return ok({ catalog: [storeRow] });
+    if (url.includes('/school?')) return ok({ school: schoolRow });
+    return ok({
+      ...workspace(),
+      capabilities: ['school-detail', 'school-merchants', 'school-invites'],
+    });
+  });
+  render(<SchoolAdminConsole />);
+  const table = within(await screen.findByRole('table', { name: '待處理工作' }));
+  const first = within(table.getAllByRole('row')[1]);
+  expect(first.getByText('teacher20@one.edu.tw')).toBeTruthy();
+  expect(first.getByText('12/20 10:00')).toBeTruthy();
+  expect(table.queryByText('teacher25@one.edu.tw')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '查看全部工作（5）' }));
+  expect(table.getByText('teacher25@one.edu.tw')).toBeTruthy();
+  // Each work row opens the workbench page that holds it.
+  expect(
+    table
+      .getByRole('link', { name: '學校職員：teacher20@one.edu.tw' })
+      .getAttribute('href'),
+  ).toBe('/school/admin/members#school-invite-pending_20');
+  const shortcuts = within(screen.getByRole('list', { name: '校務管理' }));
+  expect(shortcuts.getByRole('link', { name: '學校成員' }).getAttribute('href')).toBe(
+    '/school/admin/members',
+  );
+  expect(screen.getByRole('region', { name: '待處理工作' })).toBeTruthy();
+  expect(reads().sort()).toEqual([
+    '/api/school-admin/invites?tenantId=school-one',
+    '/api/school-admin/merchants?tenantId=school-one',
+    '/api/school-admin/school?tenantId=school-one',
+    '/api/school-admin/workspace',
+  ]);
+  expect(posts()).toHaveLength(0);
+});
+
+it('keeps draft changes separate from server-confirmed school service settings', async () => {
+  capableSchool(['school-detail'], () =>
+    ok({ ...schoolRow, modules: { ...schoolRow.modules, identity: true } }),
+  );
+  render(<SchoolAdminConsole page="settings" />);
+  const identity = await screen.findByLabelText('證件');
+  const services = within(screen.getByRole('region', { name: '服務狀態' }));
+  expect(services.getByText('未啟用')).toBeTruthy();
+  fireEvent.click(identity);
+  expect(services.getByText('未啟用')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '儲存服務設定' }));
+  await screen.findByText('服務設定已儲存。');
+  expect(services.queryByText('未啟用')).toBeNull();
+  expect(services.getAllByText('已啟用')).toHaveLength(3);
+});
+
+it('rejects an otherwise valid workspace belonging to a different school than requested', async () => {
+  window.history.replaceState(null, '', '/school/admin?tenantId=school-two');
+  render(<SchoolAdminConsole />);
+  await screen.findByRole('alert');
+  expect(screen.queryByText('王主任')).toBeNull();
+  expect(screen.queryByRole('navigation', { name: '校務管理' })).toBeNull();
+  expect(reads()).toEqual(['/api/school-admin/workspace?tenantId=school-two']);
+});
+
+it('keeps unavailable school services unknown and exposes an actionable retry', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    url.includes('/school?')
+      ? ok({ school: { ...schoolRow, tenantId: 'school-two' } })
+      : ok({ ...workspace(), capabilities: ['school-detail'] }),
+  );
+  const view = render(<SchoolAdminConsole />);
+  const retry = await screen.findByRole('link', { name: '學校設定：資料讀取失敗' });
+  expect(retry.getAttribute('href')).toBe('/school/admin/settings#school-settings');
+  const services = within(screen.getByRole('region', { name: '服務狀態' }));
+  expect(services.queryByText('未啟用')).toBeNull();
+  expect(services.queryByText('已啟用')).toBeNull();
+  view.unmount();
+  render(<SchoolAdminConsole page="settings" />);
+  const retryRead = await screen.findByRole('button', { name: '重新讀取學校資料' });
+  const settingsServices = within(screen.getByRole('region', { name: '服務狀態' }));
+  expect(settingsServices.queryByText('已啟用')).toBeNull();
+  capableSchool(['school-detail']);
+  fireEvent.click(retryRead);
+  await settingsServices.findByText('未啟用');
+  expect(reads().filter((url) => url.endsWith('/workspace'))).toHaveLength(2);
+});
+
+it('filters only this school’s roster without changing permissions or issuing writes', async () => {
+  fetcher.mockImplementation(async () => ok(workspace([admin, teacher])));
+  render(<SchoolAdminConsole page="members" />);
+  fireEvent.click(await screen.findByRole('button', { name: '邀請成員' }));
+  expect(document.activeElement).toBe(screen.getByLabelText('對方的 Google 登入信箱'));
+  fireEvent.change(await screen.findByLabelText('搜尋成員'), {
+    target: { value: ' LIN@one.edu.tw ' },
+  });
+  expect(screen.queryByText(admin.email)).toBeNull();
+  expect(screen.getByText(teacher.email)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '停用林老師' }));
+  fireEvent.change(screen.getByLabelText('成員身分'), { target: { value: 'school_admin' } });
+  expect(screen.getByText('找不到符合條件的成員。')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '清除成員篩選' }));
+  expect(screen.queryByRole('button', { name: '確定停用' })).toBeNull();
+  expect(screen.getByRole('button', { name: '停用王主任' })).toHaveProperty('disabled', true);
+  fireEvent.change(screen.getByLabelText('成員狀態'), { target: { value: 'suspended' } });
+  expect(screen.queryByText(teacher.email)).toBeNull();
+  expect(posts()).toHaveLength(0);
 });

@@ -164,3 +164,41 @@ it('課務申訴頁不再顯示舊標題與說明文字，送出前會先選申�
     expect.anything(),
   );
 });
+
+it('checks the current school offering and recipient, and filters records without wiping the draft', async () => {
+  store.loadAppealTeacherStatus.mockResolvedValue({ '資料庫｜王老師': true });
+  store.listCourseAppeals.mockResolvedValue([
+    pending,
+    { ...pending, id: 'a2', title: '上課點名', status: 'reviewing' },
+    { ...pending, id: 'a3', title: '作業評分', status: 'withdrawn' },
+  ]);
+  render(<AppealsPage />);
+  await screen.findByText('上課點名');
+  fireEvent.change(screen.getByLabelText('課程'), { target: { value: 'c1' } });
+  expect(screen.getByText('週一 10:10–12:00')).toBeTruthy();
+  expect(screen.getByText('此課程老師')).toBeTruthy();
+  expect(screen.getByText('尚未送出')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '核對課表' }).getAttribute('href')).toBe('/timetable?schoolId=pu');
+  fireEvent.change(screen.getByLabelText('申訴說明'), { target: { value: '尚未完成的草稿' } });
+  fireEvent.click(screen.getByRole('button', { name: '進行中' }));
+  expect(screen.queryByText('作業評分')).toBeNull();
+  expect(screen.getByText('上課點名')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '已結束' }));
+  expect(screen.getByText('作業評分')).toBeTruthy();
+  expect(screen.queryByText('上課點名')).toBeNull();
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Ａ２' } });
+  fireEvent.click(screen.getByRole('button', { name: '沒有符合的申訴，顯示全部' }));
+  expect(screen.getByText('上課點名')).toBeTruthy();
+  expect(screen.getByLabelText('申訴說明')).toHaveProperty('value', '尚未完成的草稿');
+  expect(store.createCourseAppeal).not.toHaveBeenCalled();
+});
+
+it('retries a failed source read without claiming an empty history or an assigned teacher', async () => {
+  store.listCourseAppeals.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([pending]);
+  render(<AppealsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: '重新讀取' }));
+  await screen.findByText('期中考成績');
+  fireEvent.change(screen.getByLabelText('課程'), { target: { value: 'c1' } });
+  expect(screen.getByText('學校（尚未對應老師）')).toBeTruthy();
+  expect(screen.queryByText('此課程老師')).toBeNull();
+});

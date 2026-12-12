@@ -2,13 +2,14 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TronClassRequestError, type TronClassClient } from '@/lib/tronClassIntegrationClient';
 import type { TronClassPreparation, TronClassSubmissionResult } from '@/lib/tronClassIntegrationTypes';
+import { pendingOperationKey } from './tronClassPendingOperation';
 import { TronClassAssignment } from './TronClassAssignment';
 
 const owner = 'platform:synthetic-student';
 const revision = 'a'.repeat(32);
 const operationId = 'operation_123456789';
 const otherOperation = 'another_operation_1234';
-const storageKey = `nuni.tronclass.pending:${owner}:12:51`;
+const storageKey = pendingOperationKey(owner, null, revision, 12, 51);
 const homework = { id: 51, courseId: 12, courseName: '資訊管理', title: '期中報告',
   deadline: null, deadlineLabel: '未提供截止時間', submitted: false,
   description: '依老師要求繳交。', href: 'https://tronclass.pu.edu.tw/course/12/learning-activity#/51' };
@@ -149,7 +150,7 @@ describe('TronClass pending operation ownership across late responses', () => {
     await waitFor(() => expect(s.client[action]).toHaveBeenCalledTimes(1));
     const original = sessionStorage.getItem(storageKey)!;
     const replacementOwner = 'platform:another-student';
-    const replacementKey = `nuni.tronclass.pending:${replacementOwner}:12:51`;
+    const replacementKey = pendingOperationKey(replacementOwner, null, revision, 12, 51);
     if (change === 'owner') sessionStorage.setItem(replacementKey, otherOperation);
     const nextRevision = change === 'revision' ? 'b'.repeat(32) : revision;
     const nextClient = change === 'client' || change === 'revision'

@@ -1,12 +1,15 @@
 import Constants from 'expo-constants';
 import * as ecampusPolicy from '@campus/shared/src/puEcampusDataPolicy';
 import {
+  isCampusAccountLoginAvailable,
   isSchoolLoginEntryAvailable,
   isStudentIdLoginAvailable,
   loadSchoolLoginProviderKinds,
+  loadTronClassWorkspaceCapability,
   resetSchoolLoginProviderCache,
   setSchoolLoginProviderKinds,
 } from '../services/schoolLoginAvailability';
+import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import { signInWithStudentId } from '../services/studentIdAuth';
 import { tcLogin } from '../services/tronClassClient';
 
@@ -135,5 +138,61 @@ test('retry refreshes a cached unavailable provider and keeps a usable result', 
   } finally {
     globalThis.fetch = priorFetch;
     source.mockRestore();
+  }
+});
+
+test('the nuni student workspace follows sign-in-options even when school SSO stays closed', async () => {
+  Object.assign(Constants.expoConfig!, {
+    extra: {
+      appEnv: 'production',
+      tronClassDataEnabled: false,
+      tronClassWorkspaceEnabled: false,
+      release: { releasedSchoolIds: [], features: { enabled: false, sso: false } },
+    },
+  });
+  const priorFetch = globalThis.fetch;
+  const request = jest.fn().mockResolvedValue({
+    ok: true,
+    redirected: false,
+    text: async () => JSON.stringify({ studentId: false, tronClassWorkspace: true }),
+  });
+  globalThis.fetch = request;
+  try {
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
+    await expect(loadTronClassWorkspaceCapability()).resolves.toBe(true);
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(true);
+    expect(isTronClassDataFetchEnabled()).toBe(false);
+    expect(request).toHaveBeenCalledWith(
+      'https://nuni.tw/api/nuni/sign-in-options?scope=school&schoolId=pu',
+      expect.objectContaining({ credentials: 'omit', redirect: 'error' }),
+    );
+    request.mockResolvedValueOnce({
+      ok: true,
+      redirected: false,
+      text: async () => JSON.stringify({ studentId: false, campusAccountLogin: true }),
+    });
+    await expect(isCampusAccountLoginAvailable()).resolves.toBe(true);
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
+  } finally {
+    globalThis.fetch = priorFetch;
+  }
+});
+
+test('a missing TronClass workspace flag stays closed', async () => {
+  Object.assign(Constants.expoConfig!.extra!, {
+    tronClassDataEnabled: false,
+    tronClassWorkspaceEnabled: false,
+  });
+  const priorFetch = globalThis.fetch;
+  globalThis.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    redirected: false,
+    text: async () => JSON.stringify({ studentId: false }),
+  }) as typeof fetch;
+  try {
+    await expect(loadTronClassWorkspaceCapability()).resolves.toBe(false);
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
+  } finally {
+    globalThis.fetch = priorFetch;
   }
 });

@@ -55,7 +55,12 @@ export async function readSearchRound(
   onlyCourseId?: string,
   validateOnly = false,
 ): Promise<SearchCourse[]> {
-  const next = courses.map((course) => ({ ...course }));
+  // A return to search requires fresh access and fresh rows. Do not expose the
+  // old first page (or later pages) while another course is being rechecked.
+  const next = courses.map((course) => validateOnly
+    ? { ...course, ...emptyMaterialPageProgress<NuniMaterial>(), complete: false, error: null }
+    : { ...course });
+
   const pending = next.filter(
     (course) => (validateOnly || !course.complete) && (!onlyCourseId || course.id === onlyCourseId),
   );
@@ -72,10 +77,6 @@ export async function readSearchRound(
         try {
           const page = await readMaterialWithDeadline(api.materialsPage(course.id, pageToken));
           if (cancelled()) return;
-          if (validateOnly) {
-            course.error = null;
-            return;
-          }
           const progress = appendMaterialPage(
             restart ? emptyMaterialPageProgress<NuniMaterial>() : course,
             page,

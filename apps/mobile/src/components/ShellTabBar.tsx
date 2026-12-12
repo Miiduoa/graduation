@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { BottomTabBarHeightCallbackContext, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppActionIcon } from '../ui/AppActionIcon';
 import type { GeneratedButtonIconId } from '../ui/generatedButtonIcons';
 import { theme } from '../ui/theme';
+import { useTabLabel } from '../i18n';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 
 export type ShellTab = { key: string; label: string; icon: GeneratedButtonIconId };
@@ -30,7 +31,9 @@ export function ShellTabBar({
   testIDPrefix?: string;
 }) {
   useThemeVersion();
+  const tabLabel = useTabLabel();
   const insets = useSafeAreaInsets();
+  const reportHeight = useContext(BottomTabBarHeightCallbackContext);
 
   const visibleRoutes = state.routes.filter((route) => {
     const key = shellTabOf(route.name);
@@ -55,7 +58,7 @@ export function ShellTabBar({
         accessibilityState={focused ? { selected: true } : {}}
         accessibilityLabel={
           options.tabBarAccessibilityLabel ??
-          `${config?.label ?? route.name}${showUnreadBadge ? `，${unreadMessages} 則未讀訊息` : ''}`
+          `${tabLabel(config?.label ?? route.name)}${showUnreadBadge ? `，${unreadMessages} 則未讀訊息` : ''}`
         }
         onPress={() => {
           const event = navigation.emit({
@@ -108,6 +111,7 @@ export function ShellTabBar({
             ) : null}
           </View>
           <Text
+            maxFontSizeMultiplier={1.3}
             style={{
               fontSize: 12,
               lineHeight: 18,
@@ -116,7 +120,7 @@ export function ShellTabBar({
               letterSpacing: 0,
             }}
           >
-            {config?.label ?? route.name}
+            {tabLabel(config?.label ?? route.name)}
           </Text>
         </View>
       </Pressable>
@@ -125,6 +129,8 @@ export function ShellTabBar({
 
   return (
     <View
+      accessibilityRole="tablist"
+      onLayout={(event) => reportHeight?.(event.nativeEvent.layout.height)}
       style={[
         tabStyles.bar,
         {
@@ -143,10 +149,6 @@ export function ShellTabBar({
 
 const tabStyles = StyleSheet.create({
   bar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
   },

@@ -59,9 +59,18 @@ function config(overrides, skipPlugins) {
   return JSON.parse(result.stdout);
 }
 
+test('an explicit TronClass env opt-in still opens the student workspace', () => {
+  const data = config({ EXPO_PUBLIC_TRONCLASS_DATA_ENABLED: 'true' });
+  assert.equal(data.extra.tronClassDataEnabled, true);
+  const workspace = config({ EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED: 'true' });
+  assert.equal(workspace.extra.tronClassWorkspaceEnabled, true);
+});
+
 test('production resolves with public service configuration and no school account dependency', () => {
   const app = config({}, false);
   assert.equal(profile.environment, 'production');
+  assert.equal(app.extra.tronClassDataEnabled, false);
+  assert.equal(app.extra.tronClassWorkspaceEnabled, false);
   assert.equal(app.android.package, 'com.nuni.app');
   assert.equal(app.ios.bundleIdentifier, 'com.nuni.app');
   assert.equal(app.extra.eas.projectId, '8955b97c-802c-463c-bd1d-d5f02e30a966');
@@ -91,6 +100,14 @@ test('production resolves with public service configuration and no school accoun
   assert.equal(app.extra.enableMockSSO, false);
   assert.equal(app.extra.enableUniversalDevAccounts, false);
   assert.equal(app.extra.allowLocalMockAuth, false);
+});
+
+test('正式版只讀真實資料，失敗時不退回示範資料', () => {
+  assert.equal(profile.env.EXPO_PUBLIC_API_ENV, 'production');
+  assert.equal(profile.env.EXPO_PUBLIC_DATA_SOURCE_MODE, 'firebase');
+  assert.equal(profile.env.EXPO_PUBLIC_FORCE_REAL_DATA, 'true');
+  assert.equal(profile.env.EXPO_PUBLIC_HYBRID_FALLBACK_TO_MOCK, 'false');
+  assert.equal(profile.env.EXPO_PUBLIC_ALLOW_LOCAL_MOCK_AUTH, 'false');
 });
 
 test('each school capability remains gated by an explicit verified-school allowlist', () => {

@@ -16,6 +16,7 @@ import { useHaptics } from '../ui/haptics';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { motionDuration, motionEasing, motionSpring } from '../ui/motion/tokens';
 import { theme } from '../ui/theme';
+import { useTabLabel } from '../i18n';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 
 export type CampusTabItem = { key: string; label: string; icon: GeneratedButtonIconId };
@@ -28,9 +29,9 @@ export function homeScreenForTab(tab: string): string | undefined {
     case '學習':
       return 'LearnHome';
     case '校園':
-      return 'Explore';
+      return 'CampusDirectory';
     case '訊息':
-      return 'Inbox';
+      return 'ConnectHome';
     case '我的':
       return 'MeHome';
     case '助理':
@@ -60,11 +61,11 @@ type TabLayout = { x: number; width: number; height: number };
  * - The selected tab shows a filled icon, the brand colour and the pill; the
  *   label keeps one weight so the row never shifts.
  * - A selection haptic plays only when the selected tab actually changes.
- * - 私訊未讀徽章顯示在「交流」分頁上。
+ * - 私訊未讀數顯示在交流分頁。
  */
 export function CampusTabBar(props: BottomTabBarProps) {
   const permissions = usePermissions();
-  // 「交流」分頁的未讀徽章：即時訂閱自己的私訊未讀數
+  // 「交流」內的訊息未讀徽章：即時訂閱自己的私訊未讀數
   const unreadMessages = useUnreadMessagingCount();
   const tabs = permissions.tabs;
   return <CampusTabBarView {...props} tabs={tabs} unreadMessages={unreadMessages} />;
@@ -78,6 +79,7 @@ export function CampusTabBarView({
   unreadMessages,
 }: BottomTabBarProps & { tabs: CampusTabItem[]; unreadMessages: number }) {
   useThemeVersion();
+  const tabLabel = useTabLabel();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const haptics = useHaptics();
@@ -130,9 +132,9 @@ export function CampusTabBarView({
     const { options } = descriptors[route.key];
     const focused = route.key === focusedKey;
     const config = tabs.find((tab) => tab.key === route.name);
-    const label = config?.label ?? route.name;
-    const isMessages = route.name === '訊息';
-    const showUnreadBadge = isMessages && unreadMessages > 0;
+    const label = tabLabel(config?.label ?? route.name);
+    const isConnect = route.name === '訊息';
+    const showUnreadBadge = isConnect && unreadMessages > 0;
     const color = focused ? theme.colors.accent : theme.colors.textSecondary;
 
     return (
@@ -169,7 +171,17 @@ export function CampusTabBarView({
           navigation.navigate(route.name);
         }}
         onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
-        style={styles.item}
+        style={({ pressed }) => [
+          styles.item,
+          {
+            borderRadius: theme.radius.lg,
+            backgroundColor: focused
+              ? theme.colors.accentSoft
+              : pressed
+                ? theme.colors.surfaceInteractive
+                : 'transparent',
+          },
+        ]}
       >
         <View style={styles.content}>
           <View>
@@ -180,7 +192,7 @@ export function CampusTabBarView({
               active={focused}
               color={color}
             />
-            {isMessages ? (
+            {isConnect ? (
               <UnreadBadge count={unreadMessages} reducedMotion={reducedMotion} />
             ) : null}
           </View>

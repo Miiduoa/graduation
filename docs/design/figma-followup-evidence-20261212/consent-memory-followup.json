@@ -1,0 +1,85 @@
+{
+  "recordedAt": "2026-12-12T06:48:47.594647+00:00",
+  "headAtVerification": "ae65e47997106f3d5731c740dbba513a1bb8770d",
+  "scope": "Related source fingerprints with uncommitted fixes; not a complete Next or React Native runtime dependency graph.",
+  "ciFailure": {
+    "pullRequest": 1142,
+    "head": "3b20cdfd296ce678e4bc9d8da00b767da44ba3f4",
+    "run": 48940683367,
+    "job": 150524631615,
+    "url": "https://github.com/Miiduoa/graduation/actions/runs/48940683367/job/150524631615",
+    "step": "Exercise production guest timetable",
+    "failedAssertion": "Google sign-in expected disabled before consent; actual enabled",
+    "precedingTimetableCasesPassed": 9,
+    "remoteRerun": false
+  },
+  "webTests": {
+    "files": [
+      "src/components/NuniSignIn.test.tsx",
+      "src/app/login/page.test.tsx"
+    ],
+    "suites": 2,
+    "passed": 199,
+    "failed": 0
+  },
+  "loginBrowser": {
+    "mode": "actual Next dev login with synthetic guest API responses; no OAuth submission",
+    "headAtRun": "ae65e47997106f3d5731c740dbba513a1bb8770d",
+    "checks": [
+      {
+        "width": 390,
+        "case": "check_unsigned_login_entry",
+        "passed": true
+      },
+      {
+        "width": 1440,
+        "case": "check_unsigned_login_entry",
+        "passed": true
+      }
+    ],
+    "pageErrors": [],
+    "sourceScope": "Related login sources only; this is not a complete Next runtime dependency graph.",
+    "sourceSha256": {
+      "apps/web/src/components/NuniSignIn.tsx": "5821099188d0f5d33920276205740d24394263a127c21ec9293b9088c3a2354d",
+      "apps/web/src/components/legal/AccountConsent.tsx": "2836f4acdfee61faa91b08795e3a2e8f0da03f15ded7228419c6fd31be2ff4ce",
+      "apps/web/src/app/login/page.tsx": "c4200eb2b4d57efa7c27f9f74eb9ee37f351bc205c74082fcef72b1f1143d22e",
+      "scripts/campus-visual-smoke.py": "b75a636471d83b049ebf1b1994353a88427b6b6e8941b6dcdd15febefafe7ebe",
+      "scripts/qa/login-consent/check.py": "9261c2dfa8bf6180a54849c3e5ef89c076e58dfebe255452d1a5c017bd2d0bb2"
+    }
+  },
+  "nativeTests": {
+    "files": [
+      "src/__tests__/AgentPerceptionSettings.test.tsx"
+    ],
+    "suites": 1,
+    "passed": 32,
+    "failed": 0,
+    "startTimeMs": 1797058026159
+  },
+  "eslint": {
+    "files": 4,
+    "errors": 0,
+    "warnings": 0
+  },
+  "sourceSha256": {
+    "apps/web/src/components/NuniSignIn.tsx": "5821099188d0f5d33920276205740d24394263a127c21ec9293b9088c3a2354d",
+    "apps/web/src/components/NuniSignIn.test.tsx": "c41e0c8f12cf8c043d68a1d746960f387ce2f0634d786e5cf1c8d8eaf8c18899",
+    "apps/web/src/components/legal/AccountConsent.tsx": "2836f4acdfee61faa91b08795e3a2e8f0da03f15ded7228419c6fd31be2ff4ce",
+    "apps/web/src/app/login/page.tsx": "c4200eb2b4d57efa7c27f9f74eb9ee37f351bc205c74082fcef72b1f1143d22e",
+    "apps/web/src/app/login/page.test.tsx": "0eafd327dfd481c3863fb52b15afa59d6d6f3aabb11228a116e6cad68452c89d",
+    "scripts/campus-visual-smoke.py": "b75a636471d83b049ebf1b1994353a88427b6b6e8941b6dcdd15febefafe7ebe",
+    "scripts/qa/login-consent/check.py": "9261c2dfa8bf6180a54849c3e5ef89c076e58dfebe255452d1a5c017bd2d0bb2",
+    "apps/mobile/src/components/agentPerception/AgentPerceptionSettingsSection.tsx": "38ee1892af582047d0ca88085b8febefe9f0a47dc90873f59ab9f6f846d15efd",
+    "apps/mobile/src/__tests__/AgentPerceptionSettings.test.tsx": "3ebb35ba18de23b841521d6e1fe634c99f8f004fb7ede6e6790bfaaba8ac8d5c"
+  },
+  "limits": [
+    "Login browser check uses the actual Next dev page and synthetic guest API responses; no OAuth submission and no full production CI rerun.",
+    "The native forget dialog uses the standard React Native Alert and an existing local forget contract; verified with Jest, not an iOS/Android device.",
+    "N37 high-fidelity design context was unavailable due to the previously observed Figma quota; this change does not claim pixel fidelity."
+  ],
+  "mobileTypecheck": {
+    "command": "pnpm --filter mobile typecheck",
+    "exitCode": 0,
+    "scope": "Full mobile tsconfig with all source changes frozen; NODE_OPTIONS=--max-old-space-size=8192."
+  }
+}

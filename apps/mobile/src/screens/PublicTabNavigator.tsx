@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { UNIFIED_TABS } from '../services/permissions';
 import {
@@ -7,8 +8,8 @@ import {
   type PublicTabParamList,
 } from '../app/publicShell';
 import { useShellTabMemory } from '../app/shellTabMemory';
+import { NuniShell } from '../components/NuniShell';
 import { ShellTabBar } from '../components/ShellTabBar';
-import { TAB_BAR_SCROLL_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
 import { PreAuthStack } from './PreAuthStack';
 
@@ -32,20 +33,23 @@ function PublicTodayStack() {
   return <PreAuthStack initialRouteName="PublicTodayHome" />;
 }
 function PublicExploreStack() {
-  return <PreAuthStack initialRouteName="Explore" />;
-}
-function PublicLearnStack() {
-  return <PreAuthStack initialRouteName="PublicLearnHome" />;
+  return <PreAuthStack initialRouteName="CampusDirectory" />;
 }
 function PublicConnectStack() {
   return <PreAuthStack initialRouteName="PublicConnectHome" />;
+}
+function PublicAssistantStack() {
+  return <PreAuthStack initialRouteName="AIChat" />;
+}
+function PublicLearnStack() {
+  return <PreAuthStack initialRouteName="PublicLearnHome" />;
 }
 function PublicMeStack() {
   return <PreAuthStack initialRouteName="LoginLanding" />;
 }
 
 /**
- * 訪客與只登入 nuni 帳號時的五分頁殼層：今天｜課務｜校園｜交流｜我的（與學校殼層同名同序）。
+ * 訪客與只登入 nuni 帳號時的五分頁殼層：今天｜課務｜校園｜交流｜我的。
  * 學校 session 就緒時 App 改掛學校殼層（SchoolSessionBoundary 守門不變），
  * 兩個殼層之間以 ShellTabMemory 保留目前分頁。
  */
@@ -57,12 +61,39 @@ export function PublicTabNavigator() {
     <Tab.Navigator
       id={undefined}
       initialRouteName={initialTab}
+      backBehavior="history"
+      layout={({ children, state, navigation }) => {
+        const current = state.routes[state.index];
+        const asking =
+          current.name === 'PublicAssistant' &&
+          (getFocusedRouteNameFromRoute(current) ?? 'AIChat') === 'AIChat';
+        return (
+          <NuniShell
+            guest
+            asking={asking}
+            onAsk={() => {
+              if (!asking) navigation.navigate('PublicAssistant', { screen: 'AIChat', pop: true });
+              else if (navigation.canGoBack()) navigation.goBack();
+              else navigation.navigate('PublicToday');
+            }}
+            onNotifications={() =>
+              navigation.navigate('PublicConnect', {
+                screen: 'SchoolConnection',
+                params: { feature: '通知' },
+                initial: false,
+                pop: true,
+              })
+            }
+          >
+            {children}
+          </NuniShell>
+        );
+      }}
       tabBar={(props) => <PublicTabBar {...props} />}
       screenOptions={{
         headerShown: false,
         sceneStyle: {
           backgroundColor: theme.colors.bg,
-          paddingBottom: TAB_BAR_SCROLL_BOTTOM_PADDING,
         },
       }}
     >
@@ -71,6 +102,7 @@ export function PublicTabNavigator() {
       <Tab.Screen name="PublicExplore" component={PublicExploreStack} />
       <Tab.Screen name="PublicConnect" component={PublicConnectStack} />
       <Tab.Screen name="PublicMe" component={PublicMeStack} />
+      <Tab.Screen name="PublicAssistant" component={PublicAssistantStack} />
     </Tab.Navigator>
   );
 }

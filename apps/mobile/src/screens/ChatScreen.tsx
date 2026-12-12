@@ -25,6 +25,7 @@ import { Screen, ErrorState } from '../ui/components';
 import * as Clipboard from 'expo-clipboard';
 import { StatePanel, StatusPill } from '../ui/kit';
 import { ActionSheet, AvatarInitial } from '../ui/social';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useAuth } from '../state/auth';
@@ -1467,7 +1468,13 @@ export function ChatScreen(props: any) {
 
 function TypingDot({ delay }: { delay: number }) {
   const anim = useRef(new RNAnimated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
+    if (reducedMotion) {
+      // Three steady dots still say that someone is typing.
+      anim.setValue(0.6);
+      return;
+    }
     const loop = RNAnimated.loop(
       RNAnimated.sequence([
         RNAnimated.delay(delay),
@@ -1478,7 +1485,7 @@ function TypingDot({ delay }: { delay: number }) {
     );
     loop.start();
     return () => loop.stop();
-  }, [anim, delay]);
+  }, [anim, delay, reducedMotion]);
 
   return (
     <RNAnimated.View

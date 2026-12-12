@@ -26,6 +26,7 @@ import {
   createMerchantOperations,
   validateMerchantAvailabilityInput,
 } from '@campus/shared/src/nuniMerchantOperations';
+import { createMerchantMenuClient } from '@campus/shared/src/nuniMerchantMenu';
 import {
   parseNuniMemberships,
   parseMembershipRequestReceipt,
@@ -84,6 +85,16 @@ function signInOptionsQuery(request: NextRequest): { schoolId: string | null; sc
 function studentIdSignInOption(schoolId: string | null): boolean {
   if (!isSchoolStudentIdLoginEnabled()) return false;
   return isSchoolLoginOffered(schoolId ?? 'pu');
+}
+
+async function campusAccountSignInOption(schoolId: string | null): Promise<boolean> {
+  if (!isProvidenceSchoolId(schoolId) || process.env.NUNI_CAMPUS_LOGIN_ENABLED !== 'true') return false;
+  try {
+    const { getTronClassCampusLoginCapability } = await import('../server/tronClassCampusSignIn');
+    return (await getTronClassCampusLoginCapability()).available;
+  } catch {
+    return false;
+  }
 }
 
 const WORKSPACE = /^cw_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -152,9 +163,11 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
     if (signInQuery?.schoolOnly) {
       const tronClassWorkspace = isProvidenceSchoolId(signInQuery.schoolId) &&
         isTronClassIntegrationEnabled();
+      const campusAccountLogin = await campusAccountSignInOption(signInQuery.schoolId);
       return jsonResponse({
         studentId: studentIdSignInOption(signInQuery.schoolId),
         ...(tronClassWorkspace ? { tronClassWorkspace: true } : {}),
+        ...(campusAccountLogin ? { campusAccountLogin: true } : {}),
       });
     }
     if (!nuniEnabled() && path !== 'session' && path !== 'logout') {
@@ -181,6 +194,7 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
       return await gateway(request, segments[1]);
     }
     if (path === 'assistant-permissions') return await handlePlatformAssistantPermissions(request);
+    if (path === 'assistant-permissions/v2') return await handlePlatformAssistantPermissions(request, 2);
     if (segments[0] === 'agent-awareness' && segments.length <= 2)
       return await handleAgentAwareness(request, segments[1]);
     if (segments[0] === 'assistant') return await handleAssistant(request, segments);
@@ -197,9 +211,9 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
       method === 'PUT' &&
       !fileMutation &&
       !(
-        segments.length === 4 &&
         segments[0] === 'merchant-workspaces' &&
-        segments[3] === 'settings'
+        ((segments.length === 4 && segments[3] === 'settings') ||
+          (segments.length === 6 && segments[3] === 'menu' && segments[4] === 'items'))
       )
     )
       throw new NuniError(405, 'METHOD_NOT_ALLOWED');
@@ -261,6 +275,7 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
         return jsonResponse({
           authenticated: true,
           ...principal,
+          ...(session.courseworkRevision ? { courseworkRevision: session.courseworkRevision } : {}),
           context: sessionContext(session),
           ...(assignmentFileSubmitEnabled() ? { assignmentFileSubmit: true } : {}),
           ...(schoolRoles.length ? { schoolRoles } : {}),
@@ -380,7 +395,10 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
         if (path.endsWith('/reviews') && response.requests.some(item => item.metadata.schoolId !== input.schoolId))
           throw new NuniError(502, 'INVALID_RESPONSE');
         // Never return reviewer-only identity fields on the applicant endpoint.
-        if (path.endsWith('/requests')) response.requests = response.requests.map(({ applicantId: _applicantId, ...item }) => item);
+        if (path.endsWith('/requests')) response.requests = response.requests.map(({ applicantId, ...item }) => {
+          void applicantId;
+          return item;
+        });
         return jsonResponse(response);
       }
       const response = parseCourseRequest(result);
@@ -396,6 +414,18 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
         platformRequest(resource, session, input, undefined, verb),
       );
       const identity = { tenantId: segments[1], locationId: segments[2] };
+      if (segments[3] === 'menu') {
+        const menu = createMerchantMenuClient((resource, input, verb) =>
+          platformRequest(resource, session, input, undefined, verb),
+        );
+        if (method === 'GET' && segments.length === 4)
+          return jsonResponse(await menu.get(identity.tenantId, identity.locationId));
+        if (method === 'POST' && segments.length === 5 && segments[4] === 'items')
+          return jsonResponse(await menu.create(identity.tenantId, identity.locationId, await boundedJson(request, 16 * 1024)), 201);
+        if (method === 'PUT' && segments.length === 6 && segments[4] === 'items')
+          return jsonResponse(await menu.update(identity.tenantId, identity.locationId, segments[5], await boundedJson(request, 16 * 1024)));
+        throw new NuniError(405, 'METHOD_NOT_ALLOWED');
+      }
       if (method === 'GET' && segments.length === 3)
         return jsonResponse(await operations.get(identity.tenantId, identity.locationId));
       if (segments.length !== 4) throw new NuniError(404, 'NOT_FOUND');

@@ -2,7 +2,7 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
-// 「我」入口：個人資料、課表、設定（訊息在「交流」分頁）
+// 「我」入口：個人資料、課表、訊息、設定
 import MeAiFirstScreen from './MeAiFirstScreen';
 import MySocialProfileScreen from './MySocialProfileScreen';
 import ProfileEditAiFirstScreen from './ProfileEditAiFirstScreen';
@@ -46,9 +46,10 @@ import { DataRightsScreen, PrivacyDataScreen, ServicesAuthorizationScreen } from
 import SchoolInfoScreen from './SchoolInfoScreen';
 import { PostLoginDebugScreen } from './PostLoginDebugScreen';
 import { CreditAuditStack } from './CreditAuditStack';
+import { MessagesStack } from './MessagesStack';
 import { useThemeMode } from '../state/theme';
 import { useOptionalNuniSession } from '../state/nuniSession';
-import { useAppStackChrome } from '../components/AppTopBar';
+import { useStackScreenOptions } from '../ui/navigationTheme';
 import { RouteGuard } from '../ui/RouteGuard';
 import { usePermissions } from '../hooks/usePermissions';
 import { AIButton } from '../ui/aiFirst';
@@ -137,8 +138,6 @@ function CreditAuditMeBlockedScreen({
         >
           目前身份為{' '}
           <Text style={{ fontWeight: '700', color: theme.colors.text }}>{roleLabel}</Text>。
-          學分試算是學生個人選課與畢業進度規劃工具 —
-          教師/職員請使用「教學工作台」,系主任/管理員請使用「管理後台」。
         </Text>
         <Pressable
           onPress={() => navigation?.goBack?.()}
@@ -167,15 +166,17 @@ function GuardedAchievementsAiFirst(props: any) {
   );
 }
 
-export function MeStack() {
+export function MeStack({ navigation }: {
+  navigation?: { getState: () => { routeNames: readonly string[] } };
+} = {}) {
   useThemeMode();
-  const { screenOptions, screenLayout } = useAppStackChrome();
+  const screenOptions = useStackScreenOptions();
   const platform = useOptionalNuniSession();
   const platformReady =
     !!platform?.session && !platform.loading && !platform.error && !platform.pendingLogout;
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="MeHome" screenOptions={screenOptions} screenLayout={screenLayout}>
+    <Stack.Navigator id={undefined} initialRouteName="MeHome" screenOptions={screenOptions}>
       {/* landing 換新版 */}
       <Stack.Screen
         name="MeHome"
@@ -312,6 +313,11 @@ export function MeStack() {
         options={{ title: '設定', headerShown: false }}
       />
       <Stack.Screen
+        name="PrivacySettings"
+        component={SettingsAiFirstScreen}
+        options={{ title: '隱私與資料', headerShown: false }}
+      />
+      <Stack.Screen
         name="AgentPerceptionSettings"
         component={AgentPerceptionSettingsScreen}
         options={{ title: 'nuni 注意到', headerShown: false }}
@@ -420,6 +426,14 @@ export function MeStack() {
         component={GuardedAdminCourseVerify}
         options={{ title: '課程認證' }}
       />
+      {/* 新分頁已註冊時，不讓相同名稱的舊堆疊攔截跨分頁導覽。 */}
+      {!navigation?.getState().routeNames.includes('訊息') && (
+        <Stack.Screen
+          name="訊息"
+          component={MessagesStack}
+          options={{ title: '訊息', headerShown: false }}
+        />
+      )}
     </Stack.Navigator>
   );
 }

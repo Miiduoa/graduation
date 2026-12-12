@@ -52,7 +52,7 @@ function limitMaterialReads() {
   });
 }
 
-export function MaterialBookmarks() {
+export function MaterialBookmarks({ embedded = false }: { embedded?: boolean } = {}) {
   const { session, pendingLogout } = useNuniSession();
   if (!session || pendingLogout) return null;
   return (
@@ -63,13 +63,14 @@ export function MaterialBookmarks() {
     >
       <Bookmarks
         key={`${session.platformAccountId}:${session.context}`}
+        embedded={embedded}
         accountId={session.platformAccountId}
       />
     </div>
   );
 }
 
-function Bookmarks({ accountId }: { accountId: string }) {
+function Bookmarks({ accountId, embedded }: { accountId: string; embedded: boolean }) {
   const params = useSearchParams();
   const context = classroomContext(new URLSearchParams(params?.toString() ?? '')).toString();
   const courseListHref = classroomDirectoryHref(context);
@@ -120,7 +121,7 @@ function Bookmarks({ accountId }: { accountId: string }) {
     <section className={`${shared.panel} ${objects.folder}`} aria-labelledby="material-bookmarks-title">
       <div className={`${styles.heading} ${objects.heading}`}>
         <div>
-          <h1 id="material-bookmarks-title">收藏的教材</h1>
+          {embedded ? <h2 id="material-bookmarks-title">教材</h2> : <h1 id="material-bookmarks-title">收藏的教材</h1>}
         </div>
         <button
           type="button"

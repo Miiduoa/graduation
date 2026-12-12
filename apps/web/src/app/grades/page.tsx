@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
+import { useClientNow } from '@/lib/useMaterialClientState';
 import { AcademicPage } from '@/components/academic/AcademicPage';
 import { GRADES_FEEDBACK_HREF, GradesTabs } from '@/components/academic/GradesTabs';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
@@ -16,8 +18,17 @@ import {
 import styles from '@/components/academic/academic.module.css';
 import bookStyles from './grades.module.css';
 
-function Grades({ records }: { records: AcademicGradeResponse }) {
+function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolId: string }) {
   const [semester, setSemester] = useState('');
+  const schoolQuery = schoolId ? `?school=${encodeURIComponent(schoolId)}` : '';
+  const now = useClientNow();
+  const current = now === null ? null : new Date(now);
+  const currentTerm = current
+    ? `${rocSchoolYear(current)}${currentSemesterStartUtc(current).getUTCMonth() === 7 ? '1' : '2'}`
+    : '';
+  const terms = [...records.semesters].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  // A missing current semester must never surface last semester's results as current.
+  if (currentTerm && semester === currentTerm && !terms.includes(currentTerm)) terms.unshift(currentTerm);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('semester');
   const selected = useMemo(
@@ -48,13 +59,23 @@ function Grades({ records }: { records: AcademicGradeResponse }) {
   );
   return (
     <>
+      <div className={bookStyles.shortcuts} role="group" aria-label="成績篩選">
+        <button
+          type="button"
+          disabled={!currentTerm}
+          aria-pressed={!!currentTerm && semester === currentTerm}
+          onClick={() => { setSemester(semester === currentTerm ? '' : currentTerm); setSearch(''); }}
+        >
+          本學期
+        </button>
+      </div>
       <div className={`${styles.toolbar} ${bookStyles.toolbar}`}>
         <h2 id="grade-records-title">你的成績紀錄</h2>
         <label className={styles.field}>
           學期
           <select value={semester} onChange={(event) => setSemester(event.target.value)}>
             <option value="">全部學期</option>
-            {[...records.semesters].sort((a, b) => b.localeCompare(a, undefined, { numeric: true })).map((code) => (
+            {terms.map((code) => (
               <option key={code} value={code}>
                 {formatSemester(code)}
               </option>
@@ -131,7 +152,9 @@ function Grades({ records }: { records: AcademicGradeResponse }) {
             </ul>
           ) : (
             <p className={bookStyles.empty}>
-              {records.grades.length
+              {currentTerm && semester === currentTerm && !selected.length
+                ? '校方這次沒有提供本學期的成績紀錄。'
+                : records.grades.length
                 ? '沒有符合條件的成績。'
                 : '本學期還沒有已公布的成績'}
             </p>
@@ -140,8 +163,8 @@ function Grades({ records }: { records: AcademicGradeResponse }) {
       </section>
       <EntryGroup label="成績相關">
         <EntryRow name="作業評分與回饋" icon={<CampusIcon name="course" />} href={GRADES_FEEDBACK_HREF} />
-        <EntryRow name="學分規劃" icon={<CampusIcon name="course" />} href="/credit-planner" />
-        <EntryRow name="學分採計核對" icon={<CampusIcon name="course" />} href="/credit-planner/review" />
+        <EntryRow name="學分規劃" icon={<CampusIcon name="course" />} href={`/credit-planner${schoolQuery}`} />
+        <EntryRow name="學分採計核對" icon={<CampusIcon name="course" />} href={`/credit-planner/review${schoolQuery}`} />
         <EntryRow name="提出課務申訴" icon={<CampusIcon name="course" />} href="/appeals" />
       </EntryGroup>
     </>
@@ -160,7 +183,7 @@ export default function GradesPage() {
       closedAlternative="成績尚未開通"
       lead={<GradesTabs active="semester" />}
     >
-      {({ records }) => <Grades records={records} />}
+      {({ records, schoolId }) => <Grades records={records} schoolId={schoolId} />}
     </AcademicPage>
   );
 }

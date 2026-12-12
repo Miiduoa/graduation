@@ -19,6 +19,7 @@ import {
 import { AdminAudit } from './AdminAudit';
 import { AdminBoards } from './AdminBoards';
 import { AdminOverview } from './AdminOverview';
+import { AdminSchoolReviewResult } from './AdminSchoolReviewResult';
 import { AdminReports } from './AdminReports';
 import { AdminSchoolReview } from './AdminSchoolReview';
 import { AdminSchools } from './AdminSchools';
@@ -203,6 +204,9 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
     const next: AdminLocation = {
       ...previous,
       ...patch,
+      overviewCompleted:
+        patch.overviewCompleted ??
+        ((patch.section ?? previous.section) === previous.section && previous.overviewCompleted),
       schoolId:
         patch.schoolId !== undefined
           ? patch.schoolId
@@ -360,7 +364,18 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
               <AdminOverview
                 context={context}
                 suspended={suspended}
+                completedView={location.overviewCompleted}
                 onNavigate={(section, patch) => go({ section, ...patch })}
+              />
+            ) : location.section === 'school-review' && location.reviewId?.startsWith('result:') ? (
+              <AdminSchoolReviewResult
+                applicationId={location.reviewId.slice('result:'.length)}
+                context={context}
+                suspended={suspended}
+                onBack={() => go({ section: 'overview', overviewCompleted: true })}
+                onManageSchool={(schoolId) =>
+                  go({ section: 'schools', schoolId, schoolQuery: '', schoolLifecycle: 'all' })
+                }
               />
             ) : location.section === 'school-review' ? (
               <AdminSchoolReview

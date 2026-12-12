@@ -31,7 +31,13 @@ function signInAs(uid: string) {
   api.uid = uid;
   return uid;
 }
+const dialogs = ['showModal', 'close'].map((name) =>
+  [name, Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, name)] as const);
 beforeEach(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+  });
   api.uid = 'fixture';
   vi.stubGlobal('fetch', vi.fn(async (url, init) => {
     expect(url).toBe('/api/fn/dormWorkflow');
@@ -45,11 +51,15 @@ beforeEach(() => {
       ? api.config
       : ['mine', 'workspace'].includes(data.action)
         ? api.rows
-        : { success: true },
+        : { success: true, id: 'new-record' },
   );
 });
 afterEach(() => {
   cleanup();
+  for (const [key, descriptor] of dialogs) {
+    if (descriptor) Object.defineProperty(HTMLDialogElement.prototype, key, descriptor);
+    else Reflect.deleteProperty(HTMLDialogElement.prototype, key);
+  }
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -72,6 +82,9 @@ it('sends the actual draft to the canonical school and submits leave with date/r
     />,
   );
   fireEvent.click(await screen.findByText('送給宿舍輔導員'));
+  expect(screen.getByRole('dialog', { name: '確認送給輔導員' }).textContent).toContain('燈不亮');
+  expect(api.call.mock.calls.some(([row]) => row.action === 'submitRepair')).toBe(false);
+  fireEvent.click(screen.getByText('確認送出報修'));
   await waitFor(() =>
     expect(api.call).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -92,6 +105,8 @@ it('sends the actual draft to the canonical school and submits leave with date/r
   });
   fireEvent.change(screen.getByLabelText('外宿原因'), { target: { value: '返家' } });
   fireEvent.click(screen.getByText('送給輔導員核可'));
+  expect(screen.getByRole('dialog', { name: '確認外宿申請' }).textContent).toContain('返家');
+  fireEvent.click(screen.getByText('確認送出申請'));
   await waitFor(() =>
     expect(api.call).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'requestLeave', date: '2099-01-01', reason: '返家' }),
@@ -279,6 +294,7 @@ it.each([false, true])(
     await waitFor(() =>
       expect(api.call).toHaveBeenCalledWith({ action: 'workspace', schoolId: 'pu' }),
     );
+    fireEvent.click(screen.getByRole('button', { name: '外宿申請' }));
     expect(await screen.findByText('其他住宿生返家')).toBeTruthy();
     expect(onTonight).toHaveBeenLastCalledWith(approved);
     fireEvent.click(screen.getByText('回學生服務'));
@@ -286,6 +302,25 @@ it.each([false, true])(
     expect(onTonight).toHaveBeenLastCalledWith(approved);
   },
 );
+
+it.each([true, false])('resident withdrawal reads the final decision when the reviewer acts first=%s', async (reviewed) => {
+  let status = 'pending';
+  api.call.mockImplementation(async (data) => {
+    if (data.action === 'config') return { enabled: true, repairs: false, packages: false };
+    if (data.action === 'withdrawLeave') {
+      expect(data.id).toBe('my-leave');
+      status = reviewed ? 'approved' : 'withdrawn';
+      if (reviewed) throw new Error('這筆申請已審核，無法撤回。');
+      return { success: true };
+    }
+    return { leaves: [{ id: 'my-leave', date: '2099-03-08', building: 'A', room: '101', status, reason: '返家', history: [] }] };
+  });
+  render(<DormWorkflow schoolId="pu" uid={signInAs('student')} />);
+  fireEvent.click(await screen.findByRole('button', { name: '撤回外宿申請' }));
+  expect(await screen.findByText(`2099-03-08 · A 101 · ${reviewed ? '已核可' : '已撤回'}`)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '撤回外宿申請' })).toBeNull();
+  expect(api.call.mock.calls.filter(([input]) => input.action === 'withdrawLeave')).toHaveLength(1);
+});
 
 it('authorized leave reviewers see applicant name and only masked student ID', async () => {
   api.config.repairs = true;
@@ -303,7 +338,16 @@ it('authorized leave reviewers see applicant name and only masked student ID', a
     },
   ];
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  fireEvent.click(await screen.findByRole('button', { name: '外宿申請' }));
   expect(await screen.findByText('申請人：王同學 · 學號 ***456')).toBeTruthy();
+  expect(screen.queryByText('撤回外宿申請')).toBeNull();
+  fireEvent.click(screen.getByText('核可外宿'));
+  expect(screen.getByRole('dialog', { name: '確認核可外宿申請' }).textContent).toContain('***456');
+  expect(api.call.mock.calls.some(([row]) => row.action === 'decideLeave')).toBe(false);
+  fireEvent.click(screen.getByText('確認核可'));
+  await waitFor(() => expect(api.call).toHaveBeenCalledWith(
+    expect.objectContaining({ action: 'decideLeave', id: 'leave', status: 'approved' }),
+  ));
   expect(screen.queryByText('123456')).toBeNull();
 });
 it('loads the next workspace page with server cursors', async () => {
@@ -457,7 +501,7 @@ it('完整學號查詢可選取遮罩住宿生，並顯示零筆核銷結果', a
           ? { success: false, updated: 0, skipped: 1 }
           : ['mine', 'workspace'].includes(data.action)
             ? api.rows
-            : { success: true },
+            : { success: true, id: 'new-record' },
   );
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
   fireEvent.change(await screen.findByLabelText('學號末三碼或姓名（本棟住宿生）'), {
@@ -476,6 +520,7 @@ it('完整學號查詢可選取遮罩住宿生，並顯示零筆核銷結果', a
   );
   fireEvent.change(screen.getByLabelText('核對學生領取碼上的學號'), { target: { value: 'wrong' } });
   fireEvent.click(screen.getByText('已核對姓名與學號・全部核銷'));
+  fireEvent.click(screen.getByText('確認核銷'));
   expect(await screen.findByText('未核銷任何包裹，跳過 1 件。')).toBeTruthy();
 });
 
@@ -539,12 +584,12 @@ it.each([undefined, 0, 1])('reports only confirmed provider acceptance (%s accep
       ? api.config
       : ['mine', 'workspace'].includes(data.action)
         ? api.rows
-        : pending ? { acceptedRecipients: 0, recipients: 1, pendingRecipients: 1 }
-          : { success: true, delivered: 1, acceptedRecipients, recipients: 1 },
+        : pending ? { success: true, id: 'announcement', acceptedRecipients: 0, recipients: 1, pendingRecipients: 1 }
+          : { success: true, id: 'announcement', delivered: 1, acceptedRecipients, recipients: 1 },
   );
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} />);
   fireEvent.click(await screen.findByText('開啟輔導員工作台'));
-  fireEvent.click(await screen.findByText('住宿生'));
+  fireEvent.click(await screen.findByText('住戶名冊'));
   fireEvent.click(await screen.findByText('預覽公告'));
   expect(screen.getByRole('alert').textContent).toBe('請填寫要發布公告的棟別。');
   expect(screen.queryByText('確認發布本棟公告')).toBeNull();
@@ -608,6 +653,8 @@ it('外宿卡說明使用校方名冊且不送出本機棟別與房間', async (
   fireEvent.change(screen.getByLabelText('外宿日期 YYYY-MM-DD'), { target: { value: '2099-01-01' } });
   fireEvent.change(screen.getByLabelText('外宿原因'), { target: { value: '返家' } });
   fireEvent.click(screen.getByText('送給輔導員核可'));
+  expect(screen.getByRole('dialog', { name: '確認外宿申請' }).textContent).toContain('返家');
+  fireEvent.click(screen.getByText('確認送出申請'));
   await waitFor(() => expect(api.call).toHaveBeenCalledWith(expect.objectContaining({ action: 'requestLeave', date: '2099-01-01', reason: '返家' })));
   const payload = api.call.mock.calls.find(([data]) => data.action === 'requestLeave')![0];
   expect(payload).not.toHaveProperty('building');
@@ -788,7 +835,7 @@ it('drops late staff publication receipts and stops the remaining sends after an
   api.call.mockImplementation((data) => data.action === 'announce'
     ? new Promise((resolve) => { finish = resolve; }) : original(data));
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
-  fireEvent.click(await screen.findByRole('button', { name: '住宿生' }));
+  fireEvent.click(await screen.findByRole('button', { name: '住戶名冊' }));
   fireEvent.change(screen.getByLabelText('公告棟別'), { target: { value: 'A' } });
   fireEvent.change(screen.getByLabelText('公告標題'), { target: { value: '供水' } });
   fireEvent.change(screen.getByLabelText('公告內容'), { target: { value: '住宿公告' } });
@@ -856,4 +903,302 @@ it('a staff workspace network failure is still a read failure', async () => {
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
   expect(await screen.findByText('讀取失敗，請重試。')).toBeTruthy();
   expect(screen.queryByText('沒有此棟工作權限')).toBeNull();
+});
+
+it('reports a confirmed withdrawal separately when the subsequent read fails, then recovers without resubmission', async () => {
+  let withdrawn = false;
+  let readsAfterWrite = 0;
+  api.call.mockImplementation(async (data) => {
+    if (data.action === 'config') return api.config;
+    if (data.action === 'withdrawLeave') { withdrawn = true; return { success: true }; }
+    if (withdrawn && readsAfterWrite++ === 0) throw new Error('connection interrupted');
+    return { ...api.rows, leaves: [{ id: 'my-leave', date: '2099-03-08', building: 'A', room: '101', status: withdrawn ? 'withdrawn' : 'pending', reason: '返家', history: [] }] };
+  });
+  render(<DormWorkflow schoolId="pu" uid={signInAs('student')} />);
+  fireEvent.click(await screen.findByRole('button', { name: '撤回外宿申請' }));
+  expect(await screen.findByText('外宿紀錄已更新，請重新整理以讀取最新狀態。')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+  expect(await screen.findByText('2099-03-08 · A 101 · 已撤回')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '撤回外宿申請' })).toBeNull();
+  expect(api.call.mock.calls.filter(([data]) => data.action === 'withdrawLeave')).toHaveLength(1);
+});
+
+it('filters the staff leave table, allows backing out and blocks review after revocation', async () => {
+  api.config.repairs = true;
+  api.rows.leaves = [
+    { id: 'one', building: 'A', room: '306', date: '2099-11-22', status: 'pending',
+      applicantName: '林同學', maskedStudentId: '***234', reason: '返家', history: [] },
+    { id: 'two', building: 'B', room: '401', date: '2099-11-23', status: 'pending',
+      applicantName: '江同學', maskedStudentId: '***321', reason: '比賽', history: [] },
+  ];
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  fireEvent.click(await screen.findByRole('button', { name: '外宿申請' }));
+  expect((await screen.findByRole('table', { name: '本棟外宿申請' })).textContent).toContain('江同學');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '306' } });
+  expect(screen.queryByText('比賽')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '不核可' }));
+  expect(screen.getByRole('dialog', { name: '確認不核可外宿申請' }).textContent).toContain('林同學');
+  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  respondWith(({ action }) => action === 'workspace'
+    ? { status: 403, code: 'PERMISSION_DENIED', message: 'Denied' } : null);
+  fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+  await screen.findByText('沒有此棟工作權限');
+  expect(screen.queryByText(/林同學/)).toBeNull();
+  expect(screen.queryByRole('button', { name: '核可外宿' })).toBeNull();
+  expect(api.call.mock.calls.some(([row]) => row.action === 'decideLeave')).toBe(false);
+});
+
+it('keeps a stale staff review from crossing account boundaries', async () => {
+  api.config.packages = true;
+  api.rows.residents = [{ id: 's', name: '林同學', studentId: '***234', building: 'A', room: '306' }];
+  const view = render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  fireEvent.click(await screen.findByRole('button', { name: '住戶名冊' }));
+  fireEvent.click(await screen.findByText('移出住宿名冊'));
+  expect(screen.getByRole('dialog').textContent).toContain('林同學');
+  api.rows.residents = [];
+  view.rerender(<DormWorkflow schoolId="pu" uid={signInAs('someone-else')} initialStaff />);
+  await screen.findByText('宿舍服務台');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(api.call.mock.calls.some(([row]) => row.action === 'deactivateResident')).toBe(false);
+});
+
+it('validates the resident import locally and sends only the reviewed rows', async () => {
+  api.config.packages = true;
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  fireEvent.click(await screen.findByRole('button', { name: '住戶名冊' }));
+  const csv = screen.getByLabelText('貼上住宿生 CSV');
+  fireEvent.change(csv, { target: { value: '學號,棟,房,床' } });
+  fireEvent.click(screen.getByText('驗證並匯入住宿生'));
+  expect(screen.getByText('每批請提供 1 至 400 筆住宿名冊。')).toBeTruthy();
+  fireEvent.change(csv, { target: { value: '學號,棟,房,床\n123,A,101,1' } });
+  fireEvent.click(screen.getByText('驗證並匯入住宿生'));
+  expect(screen.getByRole('dialog', { name: '確認匯入住宿名冊' }).textContent).not.toContain('123');
+  expect(api.call.mock.calls.some(([row]) => row.action === 'importResidents')).toBe(false);
+  fireEvent.click(screen.getByText('確認匯入'));
+  await screen.findByText('住宿名冊已匯入。');
+  expect(api.call).toHaveBeenCalledWith({
+    schoolId: 'pu', action: 'importResidents', rows: [{ studentId: '123', building: 'A', room: '101', bed: '1' }],
+  });
+});
+
+it('checks the Taipei date and reason before asking to submit a leave', async () => {
+  render(<DormWorkflow schoolId="pu" uid={signInAs('student')} />);
+  const date = await screen.findByLabelText('外宿日期 YYYY-MM-DD');
+  expect(date.getAttribute('type')).toBe('date');
+  fireEvent.change(date, { target: { value: '2001-12-01' } });
+  fireEvent.click(screen.getByText('送給輔導員核可'));
+  expect(screen.getByText('請選擇今天或之後的有效日期。')).toBeTruthy();
+  fireEvent.change(date, { target: { value: '2099-12-01' } });
+  fireEvent.click(screen.getByText('送給輔導員核可'));
+  expect(screen.getByText('請填寫 500 字以內的外宿原因。')).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(api.call.mock.calls.some(([row]) => row.action === 'requestLeave')).toBe(false);
+});
+
+it.each([undefined, {}, { success: false }, { success: true }, { success: true, id: '  ' }])(
+  'keeps a student leave draft and avoids a false receipt for %j', async (response) => {
+  api.call.mockImplementation(async ({ action }) => action === 'config' ? api.config
+    : action === 'requestLeave' ? response : api.rows);
+  render(<DormWorkflow schoolId="pu" uid={signInAs('student')} />);
+  fireEvent.change(await screen.findByLabelText('外宿日期 YYYY-MM-DD'), { target: { value: '2099-01-01' } });
+  fireEvent.change(screen.getByLabelText('外宿原因'), { target: { value: '返家' } });
+  fireEvent.click(screen.getByText('送給輔導員核可'));
+  fireEvent.click(screen.getByText('確認送出申請'));
+  expect(await screen.findByText('尚未確認操作結果，請重新整理紀錄後再試。')).toBeTruthy();
+  expect(screen.queryByText('外宿申請已送出，待核可。')).toBeNull();
+  expect((screen.getByLabelText('外宿原因') as HTMLTextAreaElement).value).toBe('返家');
+});
+
+it.each(['withdrawLeave', 'decideLeave'])('does not claim an update when %s has no receipt', async (action) => {
+  const reviewer = action === 'decideLeave';
+  api.config.repairs = reviewer;
+  api.rows.leaves = [{ id: 'item', status: 'pending', building: 'A', room: '306',
+    applicantName: '林同學', date: '2099-01-01', reason: '返家', history: [] }];
+  const original = api.call.getMockImplementation()!;
+  api.call.mockImplementation((data) => data.action === action ? undefined : original(data));
+  render(<DormWorkflow schoolId="pu" uid={signInAs('member')} initialStaff={reviewer} />);
+  if (reviewer) {
+    fireEvent.click(await screen.findByText('外宿申請'));
+    fireEvent.click(await screen.findByText('核可外宿'));
+    fireEvent.click(screen.getByText('確認核可'));
+  } else {
+    fireEvent.click(await screen.findByText('撤回外宿申請'));
+  }
+  await screen.findByText('尚未確認操作結果，請重新整理紀錄後再試。');
+  expect(screen.queryByText(/外宿紀錄已更新|外宿申請已核可|外宿申請已撤回/)).toBeNull();
+  expect(api.call.mock.calls.filter(([row]) => row.action === action)).toHaveLength(1);
+});
+
+it('retries the same leave with one key and changes it for edited dates or reasons', async () => {
+  const original = api.call.getMockImplementation()!;
+  api.call.mockImplementation(async (data) => {
+    if (data.action === 'requestLeave') throw new Error('連線逾時');
+    return original(data);
+  });
+  render(<DormWorkflow schoolId="pu" uid={signInAs('resident')} />);
+  const date = await screen.findByLabelText('外宿日期 YYYY-MM-DD');
+  const reason = screen.getByLabelText('外宿原因');
+  async function submit(day: string, text: string) {
+    fireEvent.change(date, { target: { value: day } });
+    fireEvent.change(reason, { target: { value: text } });
+    fireEvent.click(screen.getByText('送給輔導員核可'));
+    fireEvent.click(screen.getByText('確認送出申請'));
+    await screen.findByText('連線逾時');
+  }
+  await submit('2099-12-10', '返家');
+  await submit('2099-12-10', '返家');
+  await submit('2099-12-11', '返家');
+  await submit('2099-12-11', '比賽');
+  await submit('2099-12-10', '返家');
+  const keys = api.call.mock.calls.filter(([row]) => row.action === 'requestLeave').map(([row]) => row.key);
+  expect(keys).toHaveLength(5);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[4]).toBe(keys[0]);
+  expect(new Set(keys).size).toBe(3);
+});
+
+it('binds unresolved package requests to the selected recipient and content', async () => {
+  api.config.packages = true;
+  api.rows.residents = [
+    { id: 'row-A', studentId: '***123', name: '王同學', building: 'A', room: '101' },
+    { id: 'row-B', studentId: '***456', name: '林同學', building: 'B', room: '102' },
+  ];
+  const original = api.call.getMockImplementation()!;
+  api.call.mockImplementation((data) => data.action === 'registerPackage' ? { success: true } : original(data));
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  const search = await screen.findByLabelText('學號末三碼或姓名（本棟住宿生）');
+  const item = screen.getByLabelText('品名（可使用鍵盤語音輸入）');
+  fireEvent.change(screen.getByLabelText('領取地點'), { target: { value: '宿舍大廳' } });
+  async function send(name: string, text: string) {
+    fireEvent.change(search, { target: { value: name } });
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
+    fireEvent.change(item, { target: { value: text } });
+    fireEvent.click(screen.getByText('登錄包裹'));
+    await screen.findByText('尚未確認操作結果，請重新整理紀錄後再試。');
+    expect((item as HTMLInputElement).value).toBe(text);
+    expect(screen.queryByText(/已登錄，學生/)).toBeNull();
+  }
+  await send('王同學', '書籍');
+  await send('王同學', '書籍');
+  await send('林同學', '書籍');
+  await send('林同學', '包裹');
+  const keys = api.call.mock.calls.filter(([row]) => row.action === 'registerPackage').map(([row]) => row.key);
+  expect(keys).toHaveLength(4);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[0]).toBe(keys[1]);
+  expect(new Set(keys).size).toBe(3);
+});
+
+it('keeps the repair draft on a missing ID, retries unchanged work, then retires the confirmed key', async () => {
+  const original = api.call.getMockImplementation()!;
+  let confirmed = false;
+  api.call.mockImplementation((data) => data.action === 'submitRepair'
+    ? { success: true, id: confirmed ? 'record' : undefined } : original(data));
+  render(<DormWorkflow schoolId="pu" uid={signInAs('student')} submitOnly building="A" room="305"
+    draft={{ title: '冷氣異音', category: 'other', description: '運轉時出現噪音', location: '房間' }} />);
+  const submit = await screen.findByText('送給宿舍輔導員');
+  async function send() {
+    fireEvent.click(submit);
+    fireEvent.click(screen.getByText('確認送出報修'));
+    await screen.findByText(confirmed ? '報修已送給輔導員。' : '尚未確認操作結果，請重新整理紀錄後再試。');
+  }
+  await send();
+  await send();
+  fireEvent.change(screen.getByLabelText('房間'), { target: { value: '306' } });
+  confirmed = true;
+  await send();
+  await send();
+  const keys = api.call.mock.calls.filter(([row]) => row.action === 'submitRepair').map(([row]) => row.key);
+  expect(keys).toHaveLength(4);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[0]).toBe(keys[1]);
+  expect(new Set(keys).size).toBe(3);
+});
+
+it('revokes cached and paginated resident data on a denied full-ID lookup even if a refresh arrives late', async () => {
+  api.config.packages = true;
+  api.config.repairs = true;
+  const roster = { id: 'roster', studentId: '***123', name: '名冊學生', building: 'A', room: '102' };
+  const matched = { id: 'match', studentId: '***456', name: '查詢學生', building: 'A', room: '304' };
+  let delayed = false;
+  let releaseWorkspace!: (value: unknown) => void;
+  api.call.mockImplementation((data) => {
+    if (data.action === 'config') return api.config;
+    if (data.action === 'findResident') return { residents: [matched] };
+    if (data.action === 'workspace') {
+      if (delayed) return new Promise((resolve) => { releaseWorkspace = resolve; });
+      if (!api.config.packages) return api.rows;
+      return data.cursors ? { ...api.rows, residents: [roster] }
+        : { ...api.rows, nextCursors: { residents: 'second-page' } };
+    }
+    return api.rows;
+  });
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  fireEvent.click(await screen.findByRole('button', { name: '載入更多紀錄' }));
+  await waitFor(() => expect(screen.queryByText('載入更多紀錄')).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: '住戶名冊' }));
+  expect(screen.getByText(/名冊學生/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '包裹' }));
+  const search = screen.getByLabelText('學號末三碼或姓名（本棟住宿生）');
+  fireEvent.change(search, { target: { value: 'student456' } });
+  fireEvent.click(screen.getByText('以完整學號查詢'));
+  fireEvent.click(await screen.findByText('***456 查詢學生 A 304'));
+  expect((screen.getByText('登錄包裹') as HTMLButtonElement).disabled).toBe(false);
+  delayed = true;
+  fireEvent.click(screen.getByText('重新整理'));
+  await waitFor(() => expect(releaseWorkspace).toBeTypeOf('function'));
+  respondWith(({ action }) => action === 'findResident'
+    ? { status: 403, code: 'PERMISSION_DENIED', message: '需要包裹權限' } : null);
+  fireEvent.click(screen.getByText('以完整學號查詢'));
+  await screen.findByText('沒有此棟工作權限');
+  expect(screen.queryByText(/名冊學生|查詢學生|已選住宿生/)).toBeNull();
+  expect(screen.queryByText('登錄包裹')).toBeNull();
+  api.config = { ...api.config, packages: false };
+  delayed = false;
+  fireEvent.click(screen.getByText('資格更新後重新確認'));
+  await screen.findByText('目前沒有報修工單。');
+  await act(async () => releaseWorkspace({ ...api.rows, residents: [matched, roster] }));
+  expect(screen.queryByRole('button', { name: '包裹' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '住戶名冊' })).toBeNull();
+  expect(screen.queryByText(/名冊學生|查詢學生|已選住宿生/)).toBeNull();
+  expect(screen.getByRole('button', { name: '外宿申請' })).toBeTruthy();
+  expect(api.call.mock.calls.some(([row]) => row.action === 'registerPackage')).toBe(false);
+});
+
+it('ignores an old resident result after a concurrent workspace denial and fresh authorization', async () => {
+  api.config.packages = true;
+  const polling = vi.spyOn(globalThis, 'setInterval');
+  let releaseLookup!: (value: unknown) => void;
+  const original = api.call.getMockImplementation()!;
+  api.call.mockImplementation((data) => data.action === 'findResident'
+    ? new Promise((resolve) => { releaseLookup = resolve; }) : original(data));
+  try {
+    render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+    const label = '學號末三碼或姓名（本棟住宿生）';
+    fireEvent.change(await screen.findByLabelText(label), { target: { value: 'student123' } });
+    fireEvent.click(screen.getByText('以完整學號查詢'));
+    await waitFor(() => expect(releaseLookup).toBeTypeOf('function'));
+    respondWith(({ action }) => action === 'workspace'
+      ? { status: 403, code: 'PERMISSION_DENIED', message: '權限已撤銷' } : null);
+    await act(async () => {
+      for (const [tick, ms] of polling.mock.calls) {
+        if (ms === 60000 && typeof tick === 'function') tick();
+      }
+    });
+    expect(screen.getByText('沒有此棟工作權限')).toBeTruthy();
+    respondWith(() => null);
+    fireEvent.click(screen.getByText('資格更新後重新確認'));
+    const input = await screen.findByLabelText(label);
+    expect((input as HTMLInputElement).value).toBe('');
+    fireEvent.change(input, { target: { value: 'student123' } });
+    await act(async () => releaseLookup({ residents: [
+      { id: 'old', studentId: '***123', name: '過期結果', building: 'A', room: '203' },
+    ] }));
+    expect(screen.queryByText(/過期結果/)).toBeNull();
+    expect((screen.getByText('登錄包裹') as HTMLButtonElement).disabled).toBe(true);
+  } finally {
+    polling.mockRestore();
+  }
 });

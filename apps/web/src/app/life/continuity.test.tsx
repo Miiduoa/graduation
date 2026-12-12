@@ -51,7 +51,7 @@ it('搜尋與分類留在目前網址，保留校園與學期，但不滲入服�
   const replace = vi.spyOn(window.history, 'replaceState');
   const push = vi.spyOn(window.history, 'pushState');
   render(<LifePage />);
-  const search = screen.getByRole('searchbox', { name: '搜尋' });
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
   search.focus();
   fireEvent.change(search, { target: { value: '借書' } });
   fireEvent.click(screen.getByRole('button', { name: '校園資源' }));
@@ -83,7 +83,7 @@ it('搜尋與分類留在目前網址，保留校園與學期，但不滲入服�
 
 it('重新開啟網址即可還原原本搜尋，返回與前進的參數更新也不搶焦點', () => {
   const first = render(<LifePage />);
-  fireEvent.change(screen.getByRole('searchbox', { name: '搜尋' }), {
+  fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
     target: { value: '借書' },
   });
   fireEvent.click(screen.getByRole('button', { name: '校園資源' }));
@@ -92,7 +92,7 @@ it('重新開啟網址即可還原原本搜尋，返回與前進的參數更新�
 
   navigation.search = new URL(savedUrl).search;
   const restored = render(<LifePage />);
-  const search = screen.getByRole('searchbox', { name: '搜尋' });
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
   expect((search as HTMLInputElement).value).toBe('借書');
   expect(screen.getByRole('button', { name: '校園資源' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getAllByRole('link')).toHaveLength(1);
@@ -123,7 +123,7 @@ it('網址中的分類只接受生活頁分類，過長查詢與控制字元會�
   navigation.search = `?q=${encodeURIComponent('\u0000' + '書'.repeat(100))}&category=admin`;
   window.history.replaceState(null, '', `/life${navigation.search}`);
   render(<LifePage />);
-  const search = screen.getByRole('searchbox', { name: '搜尋' });
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
   expect((search as HTMLInputElement).value).toBe('書'.repeat(80));
   expect(screen.getByRole('button', { name: '全部' }).getAttribute('aria-pressed')).toBe('true');
 
@@ -131,13 +131,15 @@ it('網址中的分類只接受生活頁分類，過長查詢與控制字元會�
   const current = new URL(window.location.href);
   expect(current.searchParams.has('q')).toBe(false);
   expect(current.searchParams.has('category')).toBe(false);
+  // The 校園 tab tiles replace the directory entry link while idle.
+  expect(screen.queryByRole('link', { name: '搜尋校園服務' })).toBeNull();
   expect(screen.getAllByRole('link')).toHaveLength(10);
   expect(document.activeElement).toBe(search);
 });
 
 it('組字期間保留輸入與焦點，完成後才更新網址，Escape 不會刪除組字', () => {
   render(<LifePage />);
-  const search = screen.getByRole('searchbox', { name: '搜尋' });
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
   const replace = vi.spyOn(window.history, 'replaceState');
   search.focus();
   fireEvent.compositionStart(search);
@@ -156,7 +158,7 @@ it('組字期間保留輸入與焦點，完成後才更新網址，Escape 不會
 
 it('較早的網址回報晚到時不覆蓋正在組字的草稿，完成後以最後輸入為準', () => {
   const view = render(<LifePage />);
-  const search = screen.getByRole('searchbox', { name: '搜尋' });
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
   search.focus();
   fireEvent.change(search, { target: { value: '借' } });
   const firstUrl = window.location.search;
@@ -189,7 +191,7 @@ it('較早的網址回報晚到時不覆蓋正在組字的草稿，完成後以�
 
 it('真實返回會清除尚未回報的寫入，即使目的網址與待確認查詢相同', () => {
   const view = render(<LifePage />);
-  const search = screen.getByRole('searchbox', { name: '搜尋' });
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
   fireEvent.change(search, { target: { value: '借' } });
   fireEvent.compositionStart(search);
   fireEvent.change(search, { target: { value: '借書' } });
@@ -205,7 +207,7 @@ it('真實返回會清除尚未回報的寫入，即使目的網址與待確認�
 
 it('組字期間收到真正的校園網址切換時，採用新校園的查詢與服務目的地', () => {
   const view = render(<LifePage />);
-  const search = screen.getByRole('searchbox', { name: '搜尋' });
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
   fireEvent.change(search, { target: { value: '借' } });
   fireEvent.compositionStart(search);
   fireEvent.change(search, { target: { value: '借書' } });
@@ -229,11 +231,13 @@ it('瀏覽器拒絕更新網址時仍能搜尋與清除', () => {
   vi.spyOn(window.history, 'replaceState').mockImplementation(() => {
     throw new DOMException('History unavailable', 'SecurityError');
   });
-  const search = screen.getByRole('searchbox', { name: '搜尋' });
+  const search = screen.getByRole('searchbox', { name: '快速找服務' });
   fireEvent.change(search, { target: { value: '借書' } });
   expect((search as HTMLInputElement).value).toBe('借書');
   expect(screen.getAllByRole('link')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
   expect((search as HTMLInputElement).value).toBe('');
+  // The 校園 tab tiles replace the directory entry link while idle.
+  expect(screen.queryByRole('link', { name: '搜尋校園服務' })).toBeNull();
   expect(screen.getAllByRole('link')).toHaveLength(10);
 });

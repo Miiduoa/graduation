@@ -105,6 +105,7 @@ export async function issueStudentCard(
     sourceScope = {
       uid: claims.uid, schoolId: claims.schoolId, role: claims.role,
       schoolIdentitySource: claims.schoolIdentitySource, tronClassOwnerKey: claims.tronClassOwnerKey,
+      schoolIdentityAuthorityVersion: claims.schoolIdentityAuthorityVersion,
       tronClassGrantId: claims.tronClassGrantId, bindingRevision: claims.bindingRevision,
       schoolIdentityExpiresAt: claims.schoolIdentityExpiresAt,
     };
@@ -132,6 +133,7 @@ export async function issueStudentCard(
       ...(sourceScope ? { schoolSession: {
         schoolId: sourceScope.schoolId, role: sourceScope.role,
         schoolIdentitySource: sourceScope.schoolIdentitySource,
+        schoolIdentityAuthorityVersion: sourceScope.schoolIdentityAuthorityVersion,
         tronClassGrantId: sourceScope.tronClassGrantId,
         bindingRevision: sourceScope.bindingRevision,
         schoolIdentityExpiresAt: sourceScope.schoolIdentityExpiresAt,

@@ -101,7 +101,10 @@ it('searches quiz content and keeps an answer draft when a direct link clears th
   render(<CourseQuizzes workspace={workspace()} />);
   const card = await screen.findByRole('article', { name: '測驗：說明研究方法' });
   const editor = within(card).getByLabelText('你的回答') as HTMLTextAreaElement;
+  expect(screen.getByRole('heading', { name: '測驗與結果' })).toBeTruthy();
+  expect(screen.queryByText('作答草稿保留在目前頁面。')).toBeNull();
   fireEvent.change(editor, { target: { value: '保留我的研究回答' } });
+  expect(screen.getByText('作答草稿保留在目前頁面。')).toBeTruthy();
   const search = screen.getByRole('searchbox', { name: '搜尋測驗' });
   fireEvent.change(search, { target: { value: '兩種 模型' } });
   expect(screen.queryByRole('article', { name: '測驗：說明研究方法' })).toBeNull();
@@ -146,6 +149,39 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   document.documentElement.removeAttribute('data-reduced-motion');
+});
+
+it('opens the exact linked quiz recipient even when it is already reviewed and another quiz has the same student', async () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { frames.push(callback); return frames.length; });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+  session(teacherId);
+  window.history.replaceState(null, '', `/classroom/course/${workspaceId}?campus=pu&review=${studentId}#quiz-${quizId2}`);
+  mocks.request.mockImplementation(async path => {
+    if (path === listPath) return { quizzes: [quiz(), quiz({ id: quizId2, title: '第二份測驗' })] };
+    if (path === `${listPath}/${quizId2}/responses`) return { responses: [answer({ quizId: quizId2,
+      teacherFeedback: '已確認', reviewedAt: '2026-10-08T09:00:00.000Z' })] };
+    throw new Error(`Unexpected request ${path}`);
+  });
+  render(<CourseQuizzes workspace={workspace('owner-teacher')} />);
+  const editor = await screen.findByLabelText('給 林同學 的回饋');
+  await waitFor(() => expect(document.activeElement).toBe(editor));
+  // Exercise the ordering that occurs with a fast receipt response and a delayed activity frame.
+  act(() => { frames.forEach(callback => callback(0)); });
+  expect(document.activeElement).toBe(editor);
+  expect(editor.closest('details')?.hasAttribute('open')).toBe(true);
+  expect(editor.closest('li')?.hasAttribute('hidden')).toBe(false);
+  expect(document.getElementById(quizReceiptDomId(workspaceId, quizId, studentId))).toBeNull();
+  expect(mocks.request.mock.calls.filter(([path]) => String(path).endsWith('/responses'))).toHaveLength(1);
+});
+
+it('shows a missing quiz receipt after following a stale workspace link without any feedback write', async () => {
+  session(teacherId);
+  window.history.replaceState(null, '', `/classroom/course/${workspaceId}?review=${studentId}#quiz-${quizId}`);
+  mocks.request.mockResolvedValueOnce({ quizzes: [quiz()] }).mockResolvedValueOnce({ responses: [] });
+  render(<CourseQuizzes workspace={workspace('owner-teacher')} />);
+  expect(await screen.findByText('找不到指定的作答內容，請選擇其他學生。')).toBeTruthy();
+  expect(mocks.request.mock.calls.every(call => call[2] === undefined)).toBe(true);
 });
 
 it('keeps loading, failure and an empty quiz list distinct and offers a real retry', async () => {
@@ -865,11 +901,11 @@ it('lets students open reference links from quiz prompts and feedback', async ()
   render(<CourseQuizzes workspace={workspace()} />);
   const article = await screen.findByRole('article', { name: '測驗：說明研究方法' });
   expect(
-    within(article).getByRole('link', { name: 'https://example.edu/readings' }).getAttribute('rel'),
+    within(article).getByRole('link', { name: 'https://example.edu/readings（另開分頁）' }).getAttribute('rel'),
   ).toBe('noopener noreferrer');
   expect(
     within(article)
-      .getByRole('link', { name: 'https://example.edu/feedback' })
+      .getByRole('link', { name: 'https://example.edu/feedback（另開分頁）' })
       .getAttribute('href'),
   ).toBe('https://example.edu/feedback');
 });

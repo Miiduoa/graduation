@@ -57,6 +57,7 @@ export function TodayHero({
       }
       aria-labelledby="today-next-title"
       data-testid="next-action"
+      data-focus-kind={focus?.kind ?? 'none'}
     >
       <div className={styles.heroHeading}>
         <h2 id="today-next-title" className={styles.srOnly}>
@@ -160,6 +161,19 @@ function TodoFocus({
     !focus.overdue && item.dueAt !== null && !isSameTaipeiDay(item.dueAt, now.getTime())
       ? formatUpcomingDueLine(item)
       : formatTodoDueLine(item, now);
+  const detail = assignmentHref(item);
+  // A quiz opens its own form. Never generate an assignment submit anchor for it,
+  // or promise a late submission when the course hasn't confirmed that option.
+  const quiz = item.kind === 'quiz';
+  const reviewOnly = focus.overdue && !!item.kind && item.acceptsLate !== true;
+  const action = quiz || reviewOnly ? detail : assignmentSubmitHref(item);
+  const label = quiz
+    ? '查看測驗'
+    : reviewOnly
+      ? '查看作業要求'
+      : focus.overdue && item.acceptsLate
+        ? '前往補交'
+        : '繼續準備作業';
   return (
     <div className={styles.heroBody}>
       <div className={styles.heroMain}>
@@ -175,15 +189,17 @@ function TodoFocus({
       <div className={styles.heroActions}>
         <Link
           className={styles.heroAction}
-          href={assignmentSubmitHref(item)}
-          aria-label={`繼續準備作業：${item.title}`}
+          href={action}
+          aria-label={`${label}：${item.title}`}
           transitionTypes={forward}
         >
-          繼續準備作業
+          {label}
         </Link>
-        <Link className={styles.heroSecondary} href={assignmentHref(item)} transitionTypes={forward}>
-          查看作業要求
-        </Link>
+        {detail !== action ? (
+          <Link className={styles.heroSecondary} href={detail} transitionTypes={forward}>
+            查看作業要求
+          </Link>
+        ) : null}
       </div>
     </div>
   );

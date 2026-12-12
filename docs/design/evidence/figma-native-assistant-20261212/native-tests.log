@@ -1,0 +1,1425 @@
+(node:6) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:21) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+FAIL src/__tests__/CampusAssistantScreen.test.tsx (87.064 s)
+  ● the CampusAssistant entry binds a nuni session without exposing the stale Firebase timetable
+
+    Unable to find an element with role: tab, name: 已儲存計畫
+
+    [36m<View>[39m
+      [36m<View>[39m
+        [36m<View>[39m
+          [36m<View[39m
+            [33maccessibilityLabel[39m=[32m"返回"[39m
+            [33maccessibilityRole[39m=[32m"button"[39m
+            [33maccessible[39m=[32m{true}[39m
+          [36m/>[39m
+          [36m<View>[39m
+            [36m<Text[39m
+              [33maccessibilityRole[39m=[32m"header"[39m
+            [36m>[39m
+              [0mnuni[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+          [36m<View />[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<View[39m
+        [33maccessibilityRole[39m=[32m"tablist"[39m
+      [36m>[39m
+        [36m<View[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+              "selected": true,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m對話[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+              "selected": false,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m工作工具[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<View[39m
+        [33maccessibilityElementsHidden[39m=[32m{false}[39m
+        [33mimportantForAccessibility[39m=[32m"auto"[39m
+      [36m>[39m
+        [36m<View>[39m
+          [36m<RCTScrollView[39m
+            [33mtestID[39m=[32m"assistant-conversation-scroll"[39m
+          [36m>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<View[39m
+                  [33maccessibilityLabel[39m=[32m"切換工作情境"[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessibilityState[39m=[32m{
+                    {
+                      "disabled": false,
+                      "expanded": false,
+                    }
+                  }[39m
+                  [33maccessibilityValue[39m=[32m{
+                    {
+                      "text": "學生與個人",
+                    }
+                  }[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<Text>[39m
+                    [0m情境：[0m
+                    [0m學生與個人[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0m切換[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"使用雲端助理"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "disabled": false,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m使用雲端助理[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"助理權限"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "disabled": false,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m助理權限[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<Text[39m
+                    [33maccessibilityRole[39m=[32m"header"[39m
+                  [36m>[39m
+                    [0m這次要處理什麼？[0m
+                  [36m</Text>[39m
+                  [36m<View>[39m
+                    [36m<View>[39m
+                      [36m<View>[39m
+                        [36m<View[39m
+                          [33maccessibilityLabel[39m=[32m"現在有課嗎？"[39m
+                          [33maccessibilityRole[39m=[32m"button"[39m
+                          [33maccessibilityState[39m=[32m{
+                            {
+                              "disabled": false,
+                            }
+                          }[39m
+                          [33maccessible[39m=[32m{true}[39m
+                        [36m>[39m
+                          [36m<Text>[39m
+                            [0m現在有課嗎？[0m
+                          [36m</Text>[39m
+                        [36m</View>[39m
+                        [36m<View[39m
+                          [33maccessibilityLabel[39m=[32m"查下一堂課"[39m
+                          [33maccessibilityRole[39m=[32m"button"[39m
+                          [33maccessibilityState[39m=[32m{
+                            {
+                              "disabled": false,
+                            }
+                          }[39m
+                          [33maccessible[39m=[32m{true}[39m
+                        [36m>[39m
+                          [36m<Text>[39m
+                            [0m查下一堂課[0m
+                          [36m</Text>[39m
+                        [36m</View>[39m
+                        [36m<View[39m
+                          [33maccessibilityLabel[39m=[32m"更多用法"[39m
+                          [33maccessibilityRole[39m=[32m"button"[39m
+                          [33maccessibilityState[39m=[32m{
+                            {
+                              "expanded": false,
+                            }
+                          }[39m
+                          [33maccessible[39m=[32m{true}[39m
+                        [36m>[39m
+                          [36m<Text>[39m
+                            [0m更多用法[0m
+                          [36m</Text>[39m
+                          [36m<View[39m
+                            [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                            [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                          [36m/>[39m
+                        [36m</View>[39m
+                      [36m</View>[39m
+                    [36m</View>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</RCTScrollView>[39m
+        [36m</View>[39m
+        [36m<View>[39m
+          [36m<View>[39m
+            [36m<TextInput[39m
+              [33maccessibilityLabel[39m=[32m"詢問校園助理"[39m
+              [33meditable[39m=[32m{true}[39m
+              [33mplaceholder[39m=[32m"問課表、作業或安排這週…"[39m
+              [33mvalue[39m=[32m""[39m
+            [36m/>[39m
+            [36m<View[39m
+              [33maccessibilityLabel[39m=[32m"送出問題"[39m
+              [33maccessibilityRole[39m=[32m"button"[39m
+              [33maccessibilityState[39m=[32m{
+                {
+                  "disabled": true,
+                }
+              }[39m
+              [33maccessible[39m=[32m{true}[39m
+            [36m/>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<RCTScrollView[39m
+        [33maccessibilityElementsHidden[39m=[32m{true}[39m
+        [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+        [33mstyle[39m=[32m{
+          {
+            "display": "none",
+          }
+        }[39m
+      [36m>[39m
+        [36m<View>[39m
+          [36m<View>[39m
+            [36m<View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"校園服務"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m校園服務[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"持續留意"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m持續留意[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"記憶"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m記憶[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"助理權限"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m助理權限[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+          [36m<View>[39m
+            [36m<View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"已儲存計畫"[39m
+                [33maccessibilityRole[39m=[32m"header"[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text[39m
+                  [33maccessible[39m=[32m{false}[39m
+                [36m>[39m
+                  [0m已儲存計畫[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<Text>[39m
+                  [0m留在這台手機，之後可回來接著處理。登出時會清除。[0m
+                [36m</Text>[39m
+                [36m<Text>[39m
+                  [0m尚未儲存計畫。先在對話取得今日或七日計畫，再點「儲存這份計畫」。[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+      [36m</RCTScrollView>[39m
+    [36m</View>[39m
+
+      2075 |   const view = render(<CampusAssistantScreen route={{ name }} />);
+      2076 |   await waitForCalendarRecovery(view);
+    > 2077 |   expect(view.getByRole('tab', { name: '已儲存計畫' })).toBeTruthy();
+           |               ^
+      2078 |   expect(view.queryByText('下載／管理免費 AI 模型')).toBeNull();
+      2079 |   expect(view.queryByText('重新檢查模型狀態')).toBeNull();
+      2080 |   expect(getOnDeviceAssistantReadiness).not.toHaveBeenCalled();
+
+      at getByRole (src/__tests__/CampusAssistantScreen.test.tsx:2077:15)
+      at asyncGeneratorStep (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● the AIChat entry binds a nuni session without exposing the stale Firebase timetable
+
+    Unable to find an element with role: tab, name: 已儲存計畫
+
+    [36m<View>[39m
+      [36m<View>[39m
+        [36m<View>[39m
+          [36m<View[39m
+            [33maccessibilityLabel[39m=[32m"返回"[39m
+            [33maccessibilityRole[39m=[32m"button"[39m
+            [33maccessible[39m=[32m{true}[39m
+          [36m/>[39m
+          [36m<View>[39m
+            [36m<Text[39m
+              [33maccessibilityRole[39m=[32m"header"[39m
+            [36m>[39m
+              [0mnuni[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+          [36m<View />[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<View[39m
+        [33maccessibilityRole[39m=[32m"tablist"[39m
+      [36m>[39m
+        [36m<View[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+              "selected": true,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m對話[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+              "selected": false,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m工作工具[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<View[39m
+        [33maccessibilityElementsHidden[39m=[32m{false}[39m
+        [33mimportantForAccessibility[39m=[32m"auto"[39m
+      [36m>[39m
+        [36m<View>[39m
+          [36m<RCTScrollView[39m
+            [33mtestID[39m=[32m"assistant-conversation-scroll"[39m
+          [36m>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<View[39m
+                  [33maccessibilityLabel[39m=[32m"切換工作情境"[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessibilityState[39m=[32m{
+                    {
+                      "disabled": false,
+                      "expanded": false,
+                    }
+                  }[39m
+                  [33maccessibilityValue[39m=[32m{
+                    {
+                      "text": "學生與個人",
+                    }
+                  }[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<Text>[39m
+                    [0m情境：[0m
+                    [0m學生與個人[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0m切換[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"使用雲端助理"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "disabled": false,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m使用雲端助理[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"助理權限"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "disabled": false,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m助理權限[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<Text[39m
+                    [33maccessibilityRole[39m=[32m"header"[39m
+                  [36m>[39m
+                    [0m這次要處理什麼？[0m
+                  [36m</Text>[39m
+                  [36m<View>[39m
+                    [36m<View>[39m
+                      [36m<View>[39m
+                        [36m<View[39m
+                          [33maccessibilityLabel[39m=[32m"現在有課嗎？"[39m
+                          [33maccessibilityRole[39m=[32m"button"[39m
+                          [33maccessibilityState[39m=[32m{
+                            {
+                              "disabled": false,
+                            }
+                          }[39m
+                          [33maccessible[39m=[32m{true}[39m
+                        [36m>[39m
+                          [36m<Text>[39m
+                            [0m現在有課嗎？[0m
+                          [36m</Text>[39m
+                        [36m</View>[39m
+                        [36m<View[39m
+                          [33maccessibilityLabel[39m=[32m"查下一堂課"[39m
+                          [33maccessibilityRole[39m=[32m"button"[39m
+                          [33maccessibilityState[39m=[32m{
+                            {
+                              "disabled": false,
+                            }
+                          }[39m
+                          [33maccessible[39m=[32m{true}[39m
+                        [36m>[39m
+                          [36m<Text>[39m
+                            [0m查下一堂課[0m
+                          [36m</Text>[39m
+                        [36m</View>[39m
+                        [36m<View[39m
+                          [33maccessibilityLabel[39m=[32m"更多用法"[39m
+                          [33maccessibilityRole[39m=[32m"button"[39m
+                          [33maccessibilityState[39m=[32m{
+                            {
+                              "expanded": false,
+                            }
+                          }[39m
+                          [33maccessible[39m=[32m{true}[39m
+                        [36m>[39m
+                          [36m<Text>[39m
+                            [0m更多用法[0m
+                          [36m</Text>[39m
+                          [36m<View[39m
+                            [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                            [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                          [36m/>[39m
+                        [36m</View>[39m
+                      [36m</View>[39m
+                    [36m</View>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</RCTScrollView>[39m
+        [36m</View>[39m
+        [36m<View>[39m
+          [36m<View>[39m
+            [36m<TextInput[39m
+              [33maccessibilityLabel[39m=[32m"詢問校園助理"[39m
+              [33meditable[39m=[32m{true}[39m
+              [33mplaceholder[39m=[32m"問課表、作業或安排這週…"[39m
+              [33mvalue[39m=[32m""[39m
+            [36m/>[39m
+            [36m<View[39m
+              [33maccessibilityLabel[39m=[32m"送出問題"[39m
+              [33maccessibilityRole[39m=[32m"button"[39m
+              [33maccessibilityState[39m=[32m{
+                {
+                  "disabled": true,
+                }
+              }[39m
+              [33maccessible[39m=[32m{true}[39m
+            [36m/>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<RCTScrollView[39m
+        [33maccessibilityElementsHidden[39m=[32m{true}[39m
+        [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+        [33mstyle[39m=[32m{
+          {
+            "display": "none",
+          }
+        }[39m
+      [36m>[39m
+        [36m<View>[39m
+          [36m<View>[39m
+            [36m<View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"校園服務"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m校園服務[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"持續留意"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m持續留意[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"記憶"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m記憶[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"助理權限"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m助理權限[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+          [36m<View>[39m
+            [36m<View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"已儲存計畫"[39m
+                [33maccessibilityRole[39m=[32m"header"[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text[39m
+                  [33maccessible[39m=[32m{false}[39m
+                [36m>[39m
+                  [0m已儲存計畫[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<Text>[39m
+                  [0m留在這台手機，之後可回來接著處理。登出時會清除。[0m
+                [36m</Text>[39m
+                [36m<Text>[39m
+                  [0m尚未儲存計畫。先在對話取得今日或七日計畫，再點「儲存這份計畫」。[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+      [36m</RCTScrollView>[39m
+    [36m</View>[39m
+
+      2075 |   const view = render(<CampusAssistantScreen route={{ name }} />);
+      2076 |   await waitForCalendarRecovery(view);
+    > 2077 |   expect(view.getByRole('tab', { name: '已儲存計畫' })).toBeTruthy();
+           |               ^
+      2078 |   expect(view.queryByText('下載／管理免費 AI 模型')).toBeNull();
+      2079 |   expect(view.queryByText('重新檢查模型狀態')).toBeNull();
+      2080 |   expect(getOnDeviceAssistantReadiness).not.toHaveBeenCalled();
+
+      at getByRole (src/__tests__/CampusAssistantScreen.test.tsx:2077:15)
+      at asyncGeneratorStep (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+(node:29) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/features/campusAssistant.test.ts
+PASS src/__tests__/features/campusAssistantAgentDevice.test.ts
+PASS src/__tests__/features/campusAssistantAgentDeviceReview.test.ts
+PASS src/__tests__/features/campusAssistantCalendarBatchIntegration.test.tsx (25.259 s)
+(node:37) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/features/campusAssistantCalendarRecovery.test.tsx (11.766 s)
+(node:45) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/CampusAssistantPublicCourses.test.tsx (5.285 s)
+PASS src/__tests__/features/campusAssistantCalendarIntegration.test.tsx
+PASS src/__tests__/features/campusAssistantSemantic.test.ts
+PASS src/__tests__/CampusAssistantAgentDevice.test.tsx
+(node:53) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/features/campusAssistantPublicCourses.test.ts
+PASS src/__tests__/NativeAssistantSafety.test.tsx
+PASS src/__tests__/features/campusAssistantWorkContext.test.ts
+PASS src/__tests__/features/campusAssistantNativeIntegration.test.tsx
+  ● Console
+
+    console.error
+      findNodeHandle is deprecated in StrictMode. findNodeHandle was passed an instance of View which is inside StrictMode. Instead, add a ref directly to the element you want to reference. Learn more about using refs safely here: https://react.dev/link/strict-mode-find-node
+
+      236 |     return;
+      237 |   }
+    > 238 |   originalError.apply(console, args);
+          |                 ^
+      239 | };
+      240 |
+      241 | // Global test timeout - increased for async operations
+
+      at console.apply (jest.setup.js:238:17)
+      at error (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev.js:13890:25)
+      at callback (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev.js:678:13)
+      at runWithFiberInDEV (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev.js:13888:11)
+      at Object.findHostInstanceWithWarning [as findNodeHandle] (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev.js:2046:27)
+      at findNodeHandle (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/ReactNative/RendererImplementation.js:76:59)
+      at AnimatedProps._connectAnimatedView2 (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedProps.js:267:42)
+      at AnimatedProps.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedProps.js:250:13)
+      at AnimatedStyle.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedWithChildren.js:33:17)
+      at ../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/superPropGet.js:6:14
+      at AnimatedStyle.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedStyle.js:223:5)
+      at AnimatedTransform.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedWithChildren.js:33:17)
+      at ../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/superPropGet.js:6:14
+      at AnimatedTransform.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedTransform.js:87:5)
+      at AnimatedInterpolation.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedWithChildren.js:33:17)
+      at ../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/superPropGet.js:6:14
+      at AnimatedInterpolation.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedInterpolation.js:359:5)
+      at AnimatedValue.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedWithChildren.js:33:17)
+      at ../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/superPropGet.js:6:14
+      at AnimatedValue.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:129:5)
+      at TimingAnimation.__makeNative [as __startAnimationIfNative] (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/animations/Animation.js:137:21)
+      at __startAnimationIfNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/animations/TimingAnimation.js:121:36)
+      at TimingAnimation.start (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/animations/TimingAnimation.js:137:7)
+      at AnimatedValue.start [as animate] (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:322:15)
+      at animate (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/AnimatedImplementation.js:231:19)
+      at Object.start (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/AnimatedImplementation.js:238:9)
+      at start (src/components/DisclosureChevron.tsx:35:15)
+      at Object.react-stack-bottom-frame (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14062:20)
+      at runWithFiberInDEV (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:1574:13)
+      at commitHookEffectListMount (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:8376:29)
+      at commitHookPassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:8463:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9782:13)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+
+PASS src/__tests__/nuniClient.test.ts
+PASS src/__tests__/PlatformAssistantPermissionsScreen.test.tsx
+PASS src/__tests__/platformAssistantPermissions.test.ts
+PASS src/__tests__/CampusAssistantPublicCampus.test.tsx
+PASS src/__tests__/assistantAssignmentSubmission.test.ts
+(node:61) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/nativeAssistantV2.test.ts
+PASS src/__tests__/features/campusAssistantPublicCampus.test.ts
+
+Summary of all failing tests
+FAIL src/__tests__/CampusAssistantScreen.test.tsx (87.064 s)
+  ● the CampusAssistant entry binds a nuni session without exposing the stale Firebase timetable
+
+    Unable to find an element with role: tab, name: 已儲存計畫
+
+    [36m<View>[39m
+      [36m<View>[39m
+        [36m<View>[39m
+          [36m<View[39m
+            [33maccessibilityLabel[39m=[32m"返回"[39m
+            [33maccessibilityRole[39m=[32m"button"[39m
+            [33maccessible[39m=[32m{true}[39m
+          [36m/>[39m
+          [36m<View>[39m
+            [36m<Text[39m
+              [33maccessibilityRole[39m=[32m"header"[39m
+            [36m>[39m
+              [0mnuni[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+          [36m<View />[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<View[39m
+        [33maccessibilityRole[39m=[32m"tablist"[39m
+      [36m>[39m
+        [36m<View[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+              "selected": true,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m對話[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+              "selected": false,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m工作工具[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<View[39m
+        [33maccessibilityElementsHidden[39m=[32m{false}[39m
+        [33mimportantForAccessibility[39m=[32m"auto"[39m
+      [36m>[39m
+        [36m<View>[39m
+          [36m<RCTScrollView[39m
+            [33mtestID[39m=[32m"assistant-conversation-scroll"[39m
+          [36m>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<View[39m
+                  [33maccessibilityLabel[39m=[32m"切換工作情境"[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessibilityState[39m=[32m{
+                    {
+                      "disabled": false,
+                      "expanded": false,
+                    }
+                  }[39m
+                  [33maccessibilityValue[39m=[32m{
+                    {
+                      "text": "學生與個人",
+                    }
+                  }[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<Text>[39m
+                    [0m情境：[0m
+                    [0m學生與個人[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0m切換[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"使用雲端助理"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "disabled": false,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m使用雲端助理[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"助理權限"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "disabled": false,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m助理權限[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<Text[39m
+                    [33maccessibilityRole[39m=[32m"header"[39m
+                  [36m>[39m
+                    [0m這次要處理什麼？[0m
+                  [36m</Text>[39m
+                  [36m<View>[39m
+                    [36m<View>[39m
+                      [36m<View>[39m
+                        [36m<View[39m
+                          [33maccessibilityLabel[39m=[32m"現在有課嗎？"[39m
+                          [33maccessibilityRole[39m=[32m"button"[39m
+                          [33maccessibilityState[39m=[32m{
+                            {
+                              "disabled": false,
+                            }
+                          }[39m
+                          [33maccessible[39m=[32m{true}[39m
+                        [36m>[39m
+                          [36m<Text>[39m
+                            [0m現在有課嗎？[0m
+                          [36m</Text>[39m
+                        [36m</View>[39m
+                        [36m<View[39m
+                          [33maccessibilityLabel[39m=[32m"查下一堂課"[39m
+                          [33maccessibilityRole[39m=[32m"button"[39m
+                          [33maccessibilityState[39m=[32m{
+                            {
+                              "disabled": false,
+                            }
+                          }[39m
+                          [33maccessible[39m=[32m{true}[39m
+                        [36m>[39m
+                          [36m<Text>[39m
+                            [0m查下一堂課[0m
+                          [36m</Text>[39m
+                        [36m</View>[39m
+                        [36m<View[39m
+                          [33maccessibilityLabel[39m=[32m"更多用法"[39m
+                          [33maccessibilityRole[39m=[32m"button"[39m
+                          [33maccessibilityState[39m=[32m{
+                            {
+                              "expanded": false,
+                            }
+                          }[39m
+                          [33maccessible[39m=[32m{true}[39m
+                        [36m>[39m
+                          [36m<Text>[39m
+                            [0m更多用法[0m
+                          [36m</Text>[39m
+                          [36m<View[39m
+                            [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                            [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                          [36m/>[39m
+                        [36m</View>[39m
+                      [36m</View>[39m
+                    [36m</View>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</RCTScrollView>[39m
+        [36m</View>[39m
+        [36m<View>[39m
+          [36m<View>[39m
+            [36m<TextInput[39m
+              [33maccessibilityLabel[39m=[32m"詢問校園助理"[39m
+              [33meditable[39m=[32m{true}[39m
+              [33mplaceholder[39m=[32m"問課表、作業或安排這週…"[39m
+              [33mvalue[39m=[32m""[39m
+            [36m/>[39m
+            [36m<View[39m
+              [33maccessibilityLabel[39m=[32m"送出問題"[39m
+              [33maccessibilityRole[39m=[32m"button"[39m
+              [33maccessibilityState[39m=[32m{
+                {
+                  "disabled": true,
+                }
+              }[39m
+              [33maccessible[39m=[32m{true}[39m
+            [36m/>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<RCTScrollView[39m
+        [33maccessibilityElementsHidden[39m=[32m{true}[39m
+        [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+        [33mstyle[39m=[32m{
+          {
+            "display": "none",
+          }
+        }[39m
+      [36m>[39m
+        [36m<View>[39m
+          [36m<View>[39m
+            [36m<View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"校園服務"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m校園服務[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"持續留意"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m持續留意[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"記憶"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m記憶[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"助理權限"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m助理權限[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+          [36m<View>[39m
+            [36m<View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"已儲存計畫"[39m
+                [33maccessibilityRole[39m=[32m"header"[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text[39m
+                  [33maccessible[39m=[32m{false}[39m
+                [36m>[39m
+                  [0m已儲存計畫[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<Text>[39m
+                  [0m留在這台手機，之後可回來接著處理。登出時會清除。[0m
+                [36m</Text>[39m
+                [36m<Text>[39m
+                  [0m尚未儲存計畫。先在對話取得今日或七日計畫，再點「儲存這份計畫」。[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+      [36m</RCTScrollView>[39m
+    [36m</View>[39m
+
+      2075 |   const view = render(<CampusAssistantScreen route={{ name }} />);
+      2076 |   await waitForCalendarRecovery(view);
+    > 2077 |   expect(view.getByRole('tab', { name: '已儲存計畫' })).toBeTruthy();
+           |               ^
+      2078 |   expect(view.queryByText('下載／管理免費 AI 模型')).toBeNull();
+      2079 |   expect(view.queryByText('重新檢查模型狀態')).toBeNull();
+      2080 |   expect(getOnDeviceAssistantReadiness).not.toHaveBeenCalled();
+
+      at getByRole (src/__tests__/CampusAssistantScreen.test.tsx:2077:15)
+      at asyncGeneratorStep (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● the AIChat entry binds a nuni session without exposing the stale Firebase timetable
+
+    Unable to find an element with role: tab, name: 已儲存計畫
+
+    [36m<View>[39m
+      [36m<View>[39m
+        [36m<View>[39m
+          [36m<View[39m
+            [33maccessibilityLabel[39m=[32m"返回"[39m
+            [33maccessibilityRole[39m=[32m"button"[39m
+            [33maccessible[39m=[32m{true}[39m
+          [36m/>[39m
+          [36m<View>[39m
+            [36m<Text[39m
+              [33maccessibilityRole[39m=[32m"header"[39m
+            [36m>[39m
+              [0mnuni[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+          [36m<View />[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<View[39m
+        [33maccessibilityRole[39m=[32m"tablist"[39m
+      [36m>[39m
+        [36m<View[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+              "selected": true,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m對話[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityRole[39m=[32m"tab"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+              "selected": false,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m工作工具[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<View[39m
+        [33maccessibilityElementsHidden[39m=[32m{false}[39m
+        [33mimportantForAccessibility[39m=[32m"auto"[39m
+      [36m>[39m
+        [36m<View>[39m
+          [36m<RCTScrollView[39m
+            [33mtestID[39m=[32m"assistant-conversation-scroll"[39m
+          [36m>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<View[39m
+                  [33maccessibilityLabel[39m=[32m"切換工作情境"[39m
+                  [33maccessibilityRole[39m=[32m"button"[39m
+                  [33maccessibilityState[39m=[32m{
+                    {
+                      "disabled": false,
+                      "expanded": false,
+                    }
+                  }[39m
+                  [33maccessibilityValue[39m=[32m{
+                    {
+                      "text": "學生與個人",
+                    }
+                  }[39m
+                  [33maccessible[39m=[32m{true}[39m
+                [36m>[39m
+                  [36m<Text>[39m
+                    [0m情境：[0m
+                    [0m學生與個人[0m
+                  [36m</Text>[39m
+                  [36m<Text>[39m
+                    [0m切換[0m
+                  [36m</Text>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"使用雲端助理"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "disabled": false,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m使用雲端助理[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                  [36m<View[39m
+                    [33maccessibilityLabel[39m=[32m"助理權限"[39m
+                    [33maccessibilityRole[39m=[32m"button"[39m
+                    [33maccessibilityState[39m=[32m{
+                      {
+                        "disabled": false,
+                      }
+                    }[39m
+                    [33maccessible[39m=[32m{true}[39m
+                  [36m>[39m
+                    [36m<Text>[39m
+                      [0m助理權限[0m
+                    [36m</Text>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+              [36m<View>[39m
+                [36m<View>[39m
+                  [36m<Text[39m
+                    [33maccessibilityRole[39m=[32m"header"[39m
+                  [36m>[39m
+                    [0m這次要處理什麼？[0m
+                  [36m</Text>[39m
+                  [36m<View>[39m
+                    [36m<View>[39m
+                      [36m<View>[39m
+                        [36m<View[39m
+                          [33maccessibilityLabel[39m=[32m"現在有課嗎？"[39m
+                          [33maccessibilityRole[39m=[32m"button"[39m
+                          [33maccessibilityState[39m=[32m{
+                            {
+                              "disabled": false,
+                            }
+                          }[39m
+                          [33maccessible[39m=[32m{true}[39m
+                        [36m>[39m
+                          [36m<Text>[39m
+                            [0m現在有課嗎？[0m
+                          [36m</Text>[39m
+                        [36m</View>[39m
+                        [36m<View[39m
+                          [33maccessibilityLabel[39m=[32m"查下一堂課"[39m
+                          [33maccessibilityRole[39m=[32m"button"[39m
+                          [33maccessibilityState[39m=[32m{
+                            {
+                              "disabled": false,
+                            }
+                          }[39m
+                          [33maccessible[39m=[32m{true}[39m
+                        [36m>[39m
+                          [36m<Text>[39m
+                            [0m查下一堂課[0m
+                          [36m</Text>[39m
+                        [36m</View>[39m
+                        [36m<View[39m
+                          [33maccessibilityLabel[39m=[32m"更多用法"[39m
+                          [33maccessibilityRole[39m=[32m"button"[39m
+                          [33maccessibilityState[39m=[32m{
+                            {
+                              "expanded": false,
+                            }
+                          }[39m
+                          [33maccessible[39m=[32m{true}[39m
+                        [36m>[39m
+                          [36m<Text>[39m
+                            [0m更多用法[0m
+                          [36m</Text>[39m
+                          [36m<View[39m
+                            [33maccessibilityElementsHidden[39m=[32m{true}[39m
+                            [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+                          [36m/>[39m
+                        [36m</View>[39m
+                      [36m</View>[39m
+                    [36m</View>[39m
+                  [36m</View>[39m
+                [36m</View>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</RCTScrollView>[39m
+        [36m</View>[39m
+        [36m<View>[39m
+          [36m<View>[39m
+            [36m<TextInput[39m
+              [33maccessibilityLabel[39m=[32m"詢問校園助理"[39m
+              [33meditable[39m=[32m{true}[39m
+              [33mplaceholder[39m=[32m"問課表、作業或安排這週…"[39m
+              [33mvalue[39m=[32m""[39m
+            [36m/>[39m
+            [36m<View[39m
+              [33maccessibilityLabel[39m=[32m"送出問題"[39m
+              [33maccessibilityRole[39m=[32m"button"[39m
+              [33maccessibilityState[39m=[32m{
+                {
+                  "disabled": true,
+                }
+              }[39m
+              [33maccessible[39m=[32m{true}[39m
+            [36m/>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<RCTScrollView[39m
+        [33maccessibilityElementsHidden[39m=[32m{true}[39m
+        [33mimportantForAccessibility[39m=[32m"no-hide-descendants"[39m
+        [33mstyle[39m=[32m{
+          {
+            "display": "none",
+          }
+        }[39m
+      [36m>[39m
+        [36m<View>[39m
+          [36m<View>[39m
+            [36m<View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"校園服務"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m校園服務[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"持續留意"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m持續留意[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"記憶"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m記憶[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"助理權限"[39m
+                [33maccessibilityRole[39m=[32m"button"[39m
+                [33maccessibilityState[39m=[32m{
+                  {
+                    "disabled": false,
+                  }
+                }[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text>[39m
+                  [0m助理權限[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+          [36m<View>[39m
+            [36m<View>[39m
+              [36m<View[39m
+                [33maccessibilityLabel[39m=[32m"已儲存計畫"[39m
+                [33maccessibilityRole[39m=[32m"header"[39m
+                [33maccessible[39m=[32m{true}[39m
+              [36m>[39m
+                [36m<Text[39m
+                  [33maccessible[39m=[32m{false}[39m
+                [36m>[39m
+                  [0m已儲存計畫[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+            [36m<View>[39m
+              [36m<View>[39m
+                [36m<Text>[39m
+                  [0m留在這台手機，之後可回來接著處理。登出時會清除。[0m
+                [36m</Text>[39m
+                [36m<Text>[39m
+                  [0m尚未儲存計畫。先在對話取得今日或七日計畫，再點「儲存這份計畫」。[0m
+                [36m</Text>[39m
+              [36m</View>[39m
+            [36m</View>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+      [36m</RCTScrollView>[39m
+    [36m</View>[39m
+
+      2075 |   const view = render(<CampusAssistantScreen route={{ name }} />);
+      2076 |   await waitForCalendarRecovery(view);
+    > 2077 |   expect(view.getByRole('tab', { name: '已儲存計畫' })).toBeTruthy();
+           |               ^
+      2078 |   expect(view.queryByText('下載／管理免費 AI 模型')).toBeNull();
+      2079 |   expect(view.queryByText('重新檢查模型狀態')).toBeNull();
+      2080 |   expect(getOnDeviceAssistantReadiness).not.toHaveBeenCalled();
+
+      at getByRole (src/__tests__/CampusAssistantScreen.test.tsx:2077:15)
+      at asyncGeneratorStep (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+
+Test Suites: 1 failed, 20 passed, 21 total
+Tests:       2 failed, 710 passed, 712 total
+Snapshots:   0 total
+Time:        152.838 s
+Ran all test suites matching /src\/__tests__\/nativeAssistantV2.test.ts|src\/__tests__\/features\/campusAssistantNativeIntegration.test.tsx|src\/__tests__\/NativeAssistantSafety.test.tsx|src\/__tests__\/CampusAssistantPublicCampus.test.tsx|src\/__tests__\/features\/campusAssistantPublicCampus.test.ts|src\/__tests__\/assistantAssignmentSubmission.test.ts|src\/__tests__\/platformAssistantPermissions.test.ts|src\/__tests__\/PlatformAssistantPermissionsScreen.test.tsx|src\/__tests__\/nuniClient.test.ts|src\/__tests__\/CampusAssistantPublicCourses.test.tsx|src\/__tests__\/features\/campusAssistantPublicCourses.test.ts|src\/__tests__\/CampusAssistantAgentDevice.test.tsx|src\/__tests__\/features\/campusAssistantAgentDevice.test.ts|src\/__tests__\/features\/campusAssistantAgentDeviceReview.test.ts|src\/__tests__\/features\/campusAssistantWorkContext.test.ts|src\/__tests__\/features\/campusAssistant.test.ts|src\/__tests__\/CampusAssistantScreen.test.tsx|src\/__tests__\/features\/campusAssistantCalendarBatchIntegration.test.tsx|src\/__tests__\/features\/campusAssistantCalendarIntegration.test.tsx|src\/__tests__\/features\/campusAssistantCalendarRecovery.test.tsx|src\/__tests__\/features\/campusAssistantSemantic.test.ts/i.
+Test results written to: ../../docs/design/evidence/figma-native-assistant-20261212/native-tests.json

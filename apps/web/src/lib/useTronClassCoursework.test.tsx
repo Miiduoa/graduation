@@ -12,7 +12,7 @@ import {
 } from './tronClassSnapshotContinuity';
 import { useTronClassCoursework, type TronClassCourseworkOptions } from './useTronClassCoursework';
 
-const api = vi.hoisted(() => ({ status: vi.fn(), sync: vi.fn() }));
+const api = vi.hoisted(() => ({ status: vi.fn(), courses: vi.fn(), sync: vi.fn() }));
 vi.mock('./tronClassIntegrationClient', async (original) => ({
   ...(await original<typeof import('./tronClassIntegrationClient')>()),
   createTronClassClient: vi.fn(() => api),
@@ -65,6 +65,7 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(now);
   api.status.mockReset().mockResolvedValue(connection());
   api.sync.mockReset().mockResolvedValue(snapshot());
+  api.courses.mockReset();
   vi.mocked(createTronClassClient).mockClear();
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -85,6 +86,25 @@ it.each([
   expect(api.sync).not.toHaveBeenCalled();
 });
 
+it.each(['pu', 'tw-pu'])('reads just the verified %s course directory for a timetable and leaves homework coverage unset', async schoolId => {
+  const directory = { kind: 'course-index', revision, fetchedAt: snapshot().fetchedAt,
+    courses: snapshot().courses, errors: [], partial: false };
+  api.courses.mockResolvedValue(directory);
+  const { result } = renderHook(() => useTronClassCoursework({ ...options, schoolId, loginRevision: revision, timetableOnly: true }));
+  await waitFor(() => expect(result.current.view.courseIndex).toEqual(directory));
+  expect(api.courses).toHaveBeenCalledWith(expect.any(AbortSignal), revision);
+  expect(api.sync).not.toHaveBeenCalled();
+  expect(readTronClassSnapshot(scope, connection())).toBeNull();
+});
+
+it('does not read another binding for a campus-login timetable', async () => {
+  api.status.mockResolvedValue(connection({ revision: 'b'.repeat(32) }));
+  const { result } = renderHook(() => useTronClassCoursework({ ...options, loginRevision: revision, timetableOnly: true }));
+  await waitFor(() => expect(result.current.view.phase).toBe('disconnected'));
+  expect(api.courses).not.toHaveBeenCalled();
+  expect(result.current.view.courseIndex).toBeUndefined();
+});
+
 it('verifies a remembered all-course snapshot without implicitly reading the school on mount or focus', async () => {
   publishTronClassSnapshot(scope, revision, snapshot(), 'all');
   const pending = deferred<TronClassConnection>();
@@ -99,6 +119,32 @@ it('verifies a remembered all-course snapshot without implicitly reading the sch
   await waitFor(() => expect(result.current.view.phase).toBe('ready'));
   expect(result.current.view.snapshot?.homework[0].title).toBe('甲的作業');
   expect(api.status).toHaveBeenCalledTimes(2);
+  expect(api.sync).not.toHaveBeenCalled();
+});
+
+it.each(['status', 'sync'] as const)('retires cached coursework only for an explicit disabled service during %s', async stage => {
+  publishTronClassSnapshot(scope, revision, snapshot(), 'all');
+  const disabled = new TronClassRequestError('TRONCLASS_DISABLED', '學校課務尚未開通。', 503);
+  if (stage === 'status') api.status.mockRejectedValueOnce(disabled);
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  if (stage === 'sync') {
+    await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+    api.sync.mockRejectedValueOnce(disabled);
+    await act(async () => { await result.current.load(true); });
+  }
+  await waitFor(() => expect(result.current.view.phase).toBe('disabled'));
+  expect(result.current.view.snapshot).toBeNull();
+  expect(result.current.view.connection).toBeNull();
+  expect(readTronClassSnapshot(scope, connection())).toBeNull();
+});
+
+it.each([403, 500])('preserves retry for a %s status error that does not disable the service', async status => {
+  api.status.mockRejectedValueOnce(new TronClassRequestError('READ_UNAVAILABLE', '暫時無法讀取。', status));
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await waitFor(() => expect(result.current.view.phase).toBe('error'));
+  expect(result.current.view.message).toContain('暫時無法讀取');
+  await act(async () => { await result.current.load(false); });
+  expect(result.current.view.phase).toBe('ready');
   expect(api.sync).not.toHaveBeenCalled();
 });
 
@@ -778,3 +824,44 @@ it.each([
     expect(api.sync).toHaveBeenCalledTimes(stage === 'sync' ? 1 : 0);
   },
 );
+
+
+it('automatically reads the verified existing binding on the unified course entry', async () => {
+  const pending = deferred<TronClassConnection>();
+  api.status.mockReturnValueOnce(pending.promise);
+  const { result } = renderHook(() => useTronClassCoursework({ ...options, autoRead: true, overviewContents: true }));
+  expect(result.current.view.phase).toBe('checking');
+  expect(api.sync).not.toHaveBeenCalled();
+  await act(async () => pending.resolve(connection()));
+  await waitFor(() => expect(result.current.view.snapshot?.homework[0].title).toBe('甲的作業'));
+  expect(api.sync).toHaveBeenCalledExactlyOnceWith(undefined, expect.any(AbortSignal), revision, true);
+  expect(readTronClassSnapshot(scope, connection(), true)?.revision).toBe(revision);
+});
+
+it('does not automatically read a replacement school binding after focus or a second status check', async () => {
+  const { result } = renderHook(() => useTronClassCoursework({ ...options, autoRead: true }));
+  await waitFor(() => expect(result.current.view.snapshot).not.toBeNull());
+  const replacement = 'b'.repeat(32);
+  api.status.mockResolvedValue(connection({ revision: replacement, account: 'student-two' }));
+  api.sync.mockResolvedValue(snapshot({ revision: replacement }));
+  await act(async () => { await result.current.load(false); });
+  expect(result.current.view.snapshot).toBeNull();
+  expect(api.sync).toHaveBeenCalledTimes(1);
+  await act(async () => { await result.current.load(false); });
+  expect(api.sync).toHaveBeenCalledTimes(1);
+  await act(async () => { await result.current.load(true); });
+  expect(result.current.view.snapshot?.revision).toBe(replacement);
+  expect(api.sync).toHaveBeenCalledTimes(2);
+});
+
+it('does not auto-read an expired binding or turn a status failure into empty coursework', async () => {
+  api.status.mockResolvedValueOnce(connection({ expiresAt: new Date(now - 1).toISOString() }));
+  const { result } = renderHook(() => useTronClassCoursework({ ...options, autoRead: true }));
+  await waitFor(() => expect(result.current.view.phase).toBe('disconnected'));
+  expect(api.sync).not.toHaveBeenCalled();
+  api.status.mockRejectedValueOnce(new TronClassRequestError('TRONCLASS_SOURCE_UNAVAILABLE', '校方暫時無法回應', 503));
+  await act(async () => { await result.current.load(false); });
+  expect(result.current.view.phase).toBe('error');
+  expect(result.current.view.snapshot).toBeNull();
+  expect(api.sync).not.toHaveBeenCalled();
+});

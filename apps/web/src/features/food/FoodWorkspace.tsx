@@ -8,7 +8,7 @@ import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { SiteShell } from '@/components/SiteShell';
 import { AccountDemoDiningPanel } from './AccountDemoDiningPanel';
-import { NuniSignIn } from '@/components/NuniSignIn';
+import { StudentSignIn } from '@/components/NuniSignIn';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import { SectionHeading } from '@/components/ui/Headings';
@@ -129,7 +129,7 @@ export function FoodWorkspace({
             <AccountDemoDiningPanel view="student" fallback={nativeAccount} />
           )
         ) : (
-          <NuniSignIn
+          <StudentSignIn
             returnUrl={campusServiceHref(
               initialTenant && initialOrder
                 ? `/food?tenant=${encodeURIComponent(initialTenant)}&order=${encodeURIComponent(initialOrder)}`
@@ -266,6 +266,7 @@ function FoodAccount({
                 cache={cache}
                 accountId={accountId}
                 tenantId={tenantId}
+                schoolId={schoolId}
                 onOrder={(orderId) => {
                   cache.set(`food:orders:${tenantId}:selected`, orderId);
                   setCreated({ tenantId, orderId });
@@ -309,6 +310,7 @@ function FoodLocations({
   cache,
   accountId,
   tenantId,
+  schoolId,
   onOrder,
 }: {
   initialLocation: string;
@@ -317,6 +319,7 @@ function FoodLocations({
   cache: FoodDraftCache;
   accountId: string;
   tenantId: string;
+  schoolId: string;
   onOrder(orderId: string): void;
 }) {
   const [cursor, setCursor] = useState<string | undefined>();
@@ -340,6 +343,7 @@ function FoodLocations({
         cache={cache}
         accountId={accountId}
         tenantId={tenantId}
+        schoolId={schoolId}
         locationId={selected}
         initialItems={selected === initialLocation ? initialItems : []}
         onBack={() => setSelected('')}

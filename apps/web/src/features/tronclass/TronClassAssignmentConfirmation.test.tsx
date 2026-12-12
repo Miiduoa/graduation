@@ -3,13 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TronClassAcknowledgedReadbackResult } from '@campus/shared/src/tronClassSubmissionConfirmation';
 import type { TronClassClient } from '@/lib/tronClassIntegrationClient';
 import type { TronClassPreparation, TronClassSubmissionResult } from '@/lib/tronClassIntegrationTypes';
+import { pendingOperationKey } from './tronClassPendingOperation';
 import { TronClassAssignment } from './TronClassAssignment';
 import { tronClassTime } from './TronClassSource';
 
 const revision = 'a'.repeat(32);
 const operationId = 'operation_123456789';
 const owner = 'platform:synthetic-student';
-const storageKey = `nuni.tronclass.pending:${owner}:12:51`;
+const storageKey = pendingOperationKey(owner, null, revision, 12, 51);
 const homework = { id: 51, courseId: 12, courseName: '資訊管理', title: '期中報告',
   deadline: null, deadlineLabel: '未提供截止時間', submitted: false,
   description: '依老師要求繳交。', href: 'https://tronclass.pu.edu.tw/course/12/learning-activity#/51' };
@@ -127,12 +128,27 @@ describe('acknowledged school-version result in the assignment view', () => {
     expect(screen.queryByRole('button', { name: '核對結果' })).toBeNull();
     fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '準備文字' } });
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
-    fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
-    const send = screen.getByRole('button', { name: '確認繳交' });
-    expect(send).toHaveProperty('disabled', true);
-    fireEvent.click(send);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
+    expect(screen.getByRole('link', { name: '開啟站內作業（另開分頁）' }).getAttribute('href'))
+      .toBe('/tronclass?campus=pu&courseId=12&homeworkId=51');
     expect(s.client.reconcile).not.toHaveBeenCalled();
     expect(s.client.submit).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(storageKey)).toBe(operationId);
   });
+});
+
+it('reconciles the existing operation once on returning from its school page and focuses the confirmed record', async () => {
+  const s = fixture();
+  fireEvent.click(await screen.findByRole('link', { name: '到 TronClass 核對（另開分頁）' }));
+  fireEvent.blur(window);
+  fireEvent.focus(window);
+  fireEvent.focus(window);
+  const receipt = await screen.findByRole('heading', { name: '已確認校方版本' });
+  // The receipt can render before its focus effect runs under load.
+  await waitFor(() => expect(document.activeElement).toBe(receipt));
+  expect(s.client.reconcile.mock.calls).toEqual([[operationId, revision]]);
+  expect(s.client.submit).not.toHaveBeenCalled();
+  expect(s.client.upload).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(storageKey)).toBeNull();
 });

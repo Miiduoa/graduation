@@ -46,14 +46,15 @@ describe('resolveTabForRoute', () => {
   });
 
   test('校園 tab 的 route', () => {
+    expect(resolveTabForRoute('CampusDirectory')).toBe('校園');
     expect(resolveTabForRoute('餐廳總覽')).toBe('校園');
     expect(resolveTabForRoute('Ordering')).toBe('校園');
     expect(resolveTabForRoute('Career')).toBe('校園');
   });
 
   test('訊息 tab 的 route', () => {
+    expect(resolveTabForRoute('ConnectHome')).toBe('訊息');
     expect(resolveTabForRoute('Inbox')).toBe('訊息');
-    expect(resolveTabForRoute('BlockedUsers')).toBe('我的');
   });
 
   test('助理不是分頁列上的分頁，但仍是 AIChat 的所屬分頁', () => {
@@ -68,6 +69,8 @@ describe('resolveTabForRoute', () => {
   test('我的 tab 的 route', () => {
     expect(resolveTabForRoute('Achievements')).toBe('我的');
     expect(resolveTabForRoute('Settings')).toBe('我的');
+    expect(resolveTabForRoute('PrivacySettings')).toBe('我的');
+    expect(resolveTabForRoute('BlockedUsers')).toBe('我的');
     expect(resolveTabForRoute('StudentCard')).toBe('我的');
   });
 

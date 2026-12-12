@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import LegacyAssistant from './LegacyAssistant';
 import { AssistantEntry } from './AssistantEntry';
@@ -6,6 +7,8 @@ import { Suspense } from 'react';
 import { nuniEnabled } from '@/lib/nuni/server';
 import { isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
 import home from '@/app/home.module.css';
+
+export const metadata: Metadata = { title: '校園助理' };
 
 export const dynamic = 'force-dynamic';
 export default function AssistantPage() {

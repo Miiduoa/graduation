@@ -9,7 +9,10 @@ import styles from './GradebookExport.module.css';
 
 type Step = { courseId: string; kind: 'confirm' | 'done' | 'failed' } | null;
 
-/** 匯出學期成績 (R021D confirm → R022D ready / R023D failed). The CSV is built on this device. */
+/**
+ * 匯出學期成績 (R021D confirm → R022D ready / R023D failed). The CSV is built on this device
+ * from exactly the rows passed in (callers pass the currently visible rows).
+ */
 export function GradebookExport({
   gradebook,
   className,
@@ -19,32 +22,38 @@ export function GradebookExport({
 }) {
   const [step, setStep] = useState<Step>(null);
   const [checked, setChecked] = useState(false);
+  const hasRows = gradebook.rows.length > 0;
   // A step belongs to one course; switching course closes it.
   const current = step && step.courseId === gradebook.course.id ? step.kind : null;
 
   function open() {
+    if (!hasRows) return;
     setChecked(false);
     setStep({ courseId: gradebook.course.id, kind: 'confirm' });
   }
 
   function download() {
+    if (!hasRows) return;
+    let url: string | undefined;
+    let link: HTMLAnchorElement | undefined;
     try {
       const blob = new Blob([teacherGradebookCsv(gradebook)], { type: 'text/csv;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
+      url = URL.createObjectURL(blob);
+      link = document.createElement('a');
       link.href = url;
       link.download = teacherGradebookFilename(gradebook.course.id);
       document.body.appendChild(link);
-      try {
-        link.click();
-      } finally {
-        link.remove();
-        // Keep the object URL alive until the browser has started the download.
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }
+      link.click();
       setStep({ courseId: gradebook.course.id, kind: 'done' });
     } catch {
       setStep({ courseId: gradebook.course.id, kind: 'failed' });
+    } finally {
+      link?.remove();
+      // Keep the object URL alive until the browser has started the download.
+      if (url) {
+        const objectUrl = url;
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      }
     }
   }
 
@@ -89,9 +98,15 @@ export function GradebookExport({
           成績 CSV 已準備完成
         </p>
       ) : null}
-      <button type="button" className={className} onClick={open}>
-        匯出 CSV
-      </button>
+      {className ? (
+        <button type="button" className={className} disabled={!hasRows} onClick={open}>
+          匯出 CSV
+        </button>
+      ) : (
+        <Button variant="outline" disabled={!hasRows} onClick={open}>
+          匯出 CSV
+        </Button>
+      )}
     </div>
   );
 }

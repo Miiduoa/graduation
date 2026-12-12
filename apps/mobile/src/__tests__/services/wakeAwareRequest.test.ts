@@ -95,6 +95,27 @@ describe('shared wake request lifecycle in the mobile test runtime', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+
+  it.each([
+    [NaN, WAKE_REQUEST_TIMEOUT_MS],
+    [Infinity, WAKE_REQUEST_TIMEOUT_MS],
+    [-Infinity, WAKE_REQUEST_TIMEOUT_MS],
+    [-1, WAKE_REQUEST_TIMEOUT_MS],
+    [12_345.9, 12_345],
+    [Number.MAX_SAFE_INTEGER, 2_147_483_647],
+  ])('normalizes fallback timeout %s to %s and releases its timer', async (input, expected) => {
+    const schedule = jest.spyOn(globalThis, 'setTimeout');
+    const run = jest.fn(async (signal: AbortSignal) => {
+      expect(signal.aborted).toBe(false);
+      return 'ready';
+    });
+
+    await expect(withWakeRetry(run, { timeoutMs: input })).resolves.toBe('ready');
+    expect(schedule).toHaveBeenCalledWith(expect.any(Function), expected);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
   it('does not allocate a timer or invoke transport for a pre-cancelled caller', async () => {
     const caller = new AbortController();
     caller.abort();

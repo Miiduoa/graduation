@@ -19,6 +19,11 @@ from urllib.request import urlopen
 from playwright.async_api import async_playwright, expect
 
 
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
+
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / "artifacts" / "merchant-workspace"
 BASE = "/merchant/workspace"
@@ -117,9 +122,10 @@ async def wait_orders(page, codes):
     desk = page.get_by_role("region", name="門市訂單工作台", exact=True)
     await expect(desk).to_be_visible()
     await expect(desk.get_by_role("navigation", name="訂單篩選", exact=True)).to_be_visible()
-    await expect(desk.get_by_role("heading", name=re.compile(r"^取餐 A10"))).to_have_count(len(codes))
+    # Each order is an article labelled by its pickup code (Figma 2026.12 card).
+    await expect(desk.get_by_role("article", name=re.compile(r"^#A10"))).to_have_count(len(codes))
     for code in ("A101", "A102", "A103", "A104"):
-        target = desk.get_by_role("heading", name=re.compile(rf"^取餐 {code} ·"))
+        target = desk.get_by_role("article", name=f"#{code}", exact=True)
         if code in codes:
             await expect(target).to_be_visible()
         else:
@@ -128,9 +134,7 @@ async def wait_orders(page, codes):
 
 
 async def choose_queue(page, label, value, codes):
-    link = page.get_by_role("navigation", name="訂單篩選", exact=True).get_by_role(
-        "link", name=label, exact=True
-    )
+    link = page.get_by_role("navigation", name="訂單篩選", exact=True).get_by_role("link", name=link_name(label))
     await link.click()
     await expect(link).to_have_attribute("aria-current", "page")
     assert workspace_query(page.url).get("queue", ["all"]) == [value]
@@ -139,8 +143,8 @@ async def choose_queue(page, label, value, codes):
 
 async def verify_navigation(page, report):
     await expect(page.get_by_role("heading", name="已授權門市", exact=True)).to_be_visible()
-    first = page.get_by_role("link", name=A_LINK, exact=True)
-    second = page.get_by_role("link", name=B_LINK, exact=True)
+    first = page.get_by_role("link", name=link_name(A_LINK))
+    second = page.get_by_role("link", name=link_name(B_LINK))
     await expect(first).to_have_attribute("href", A)
     await expect(second).to_have_attribute("href", B)
     await capture(page, report, "locations")
@@ -148,9 +152,7 @@ async def verify_navigation(page, report):
     await page.keyboard.press("Enter")
     await wait_store(page)
     assert workspace_query(page.url) == {"tenant": ["campus-one"], "location": ["store-a"]}
-    await expect(page.get_by_role("navigation", name="門市工作").get_by_role(
-        "link", name="門市概況", exact=True
-    )).to_have_attribute("aria-current", "page")
+    await expect(page.get_by_role("navigation", name="門市工作").get_by_role("link", name=link_name("門市概況"))).to_have_attribute("aria-current", "page")
     await capture(page, report, "overview")
     await page.go_back()
     await expect(first).to_be_visible()
@@ -161,9 +163,7 @@ async def verify_navigation(page, report):
     assert workspace_query(page.url).get("location") == ["store-a"]
     report["checks"].append("Distinct store links, keyboard entry and browser Back/Forward preserve the selected location and return focus")
 
-    await page.get_by_role("navigation", name="門市工作").get_by_role(
-        "link", name="訂單與收銀", exact=True
-    ).click()
+    await page.get_by_role("navigation", name="門市工作").get_by_role("link", name=link_name("訂單與收銀")).click()
     await wait_orders(page, ("A101", "A102", "A103", "A104"))
     await layout(page, report, "orders-all")
     await choose_queue(page, "待收款與確認，本頁 2 筆", "incoming", ("A101", "A102"))
@@ -180,16 +180,16 @@ async def verify_navigation(page, report):
     await choose_queue(page, "全部，本頁 4 筆", "all", ("A101", "A102", "A103", "A104"))
     await choose_queue(page, "待收款與確認，本頁 2 筆", "incoming", ("A101", "A102"))
     nav = page.get_by_role("navigation", name="門市工作", exact=True)
-    await nav.get_by_role("link", name="門市概況", exact=True).click()
+    await nav.get_by_role("link", name=link_name("門市概況")).click()
     await expect(page.get_by_role("region", name="門市訂單工作台")).to_have_count(0)
-    await nav.get_by_role("link", name="訂單與收銀", exact=True).click()
+    await nav.get_by_role("link", name=link_name("訂單與收銀")).click()
     await wait_orders(page, ("A101", "A102"))
     assert workspace_query(page.url).get("queue") == ["incoming"]
     report["checks"].append("All/incoming/active filters use real order cards; refresh and overview/orders navigation preserve the URL filter without mutations")
 
     opener_url = page.url
     async with page.context.expect_page() as popup_info:
-        await nav.get_by_role("link", name="門市概況", exact=True).click(modifiers=["ControlOrMeta"])
+        await nav.get_by_role("link", name=link_name("門市概況")).click(modifiers=["ControlOrMeta"])
     popup = await popup_info.value
     try:
         await wait_store(popup)
@@ -205,30 +205,28 @@ async def verify_navigation(page, report):
 
 
 async def verify_drafts_and_access(page, report):
-    await page.get_by_role("link", name="返回我的門市", exact=True).click()
-    await page.get_by_role("link", name=B_LINK, exact=True).click()
+    await page.get_by_role("link", name=link_name("返回我的門市")).click()
+    await page.get_by_role("link", name=link_name(B_LINK)).click()
     await wait_store(page, B_NAME)
     draft = page.get_by_label("品項 1 名稱", exact=True)
     draft_value = "圖書館門市的手作便當草稿"
     await draft.fill(draft_value)
     await capture(page, report, "store-b-draft")
-    await page.get_by_role("link", name="返回我的門市", exact=True).click()
-    await page.get_by_role("link", name=A_LINK, exact=True).click()
+    await page.get_by_role("link", name=link_name("返回我的門市")).click()
+    await page.get_by_role("link", name=link_name(A_LINK)).click()
     await wait_store(page)
     await expect(page.get_by_label("品項 1 名稱", exact=True)).to_have_count(0)
-    await page.get_by_role("link", name="返回我的門市", exact=True).click()
-    await page.get_by_role("link", name=B_LINK, exact=True).click()
+    await page.get_by_role("link", name=link_name("返回我的門市")).click()
+    await page.get_by_role("link", name=link_name(B_LINK)).click()
     await wait_store(page, B_NAME)
     await expect(draft).to_have_value(draft_value)
-    await page.get_by_role("navigation", name="門市工作").get_by_role(
-        "link", name="訂單與收銀", exact=True
-    ).click()
+    await page.get_by_role("navigation", name="門市工作").get_by_role("link", name=link_name("訂單與收銀")).click()
     await expect(page.get_by_role("heading", name="這間門市尚未開放訂單工作台", exact=True)).to_be_visible()
     await expect(page.get_by_role("region", name="門市訂單工作台")).to_have_count(0)
     snapshot = await no_writes(page, report, "unactivated-store")
     assert not any(row["path"].endswith("store-b/orders") for row in snapshot["ledger"]["requests"])
     await layout(page, report, "unactivated-orders")
-    await page.get_by_role("link", name="查看門市概況", exact=True).click()
+    await page.get_by_role("link", name=link_name("查看門市概況")).click()
     await expect(draft).to_have_value(draft_value)
     report["checks"].append("Unsaved menu data stays with its store; another location cannot receive it and an unactivated store cannot load orders")
 

@@ -29,11 +29,13 @@ import {
   suggestedLeaveCourses, taipeiToday, validLeaveDates, withdrawLeaveRequest,
   type LeaveKind, type LeavePeriod, type LeaveRequest,
 } from '@/lib/leaveRequests';
+import { courseSchedule } from './courseSchedule';
 import { LeaveFailurePanel, LeaveStatusPanel } from './LeaveStatusPanel';
 import styles from './leave.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 const EMPTY_COURSES: PersonalCourse[] = [];
-type Filter = 'all' | 'open' | 'completed' | 'withdrawn';
+type Filter = 'all' | 'open' | 'ended' | 'completed' | 'withdrawn';
 type LeaveData = { timetable: PersonalCourse[]; records: LeaveRequest[] };
 
 function newId() {
@@ -150,6 +152,12 @@ export function LeavePageClient({ leaveApiEnabled }: { leaveApiEnabled: boolean 
     return (
       <SiteShell title="請假" schoolName={school.selectedSchool?.name}>
         <SchoolAccountRequired returnUrl={returnUrl} />
+        {(() => {
+          const signedOutGuide = schoolLeaveGuide(school.selectedSchoolId);
+          return signedOutGuide ? (
+            <p><a href={signedOutGuide.url} target="_blank" rel="noopener noreferrer">{signedOutGuide.label}<ExternalMark /></a></p>
+          ) : null;
+        })()}
       </SiteShell>
     );
   }
@@ -248,7 +256,8 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
   const suggested = useMemo(() =>
     suggestedLeaveCourses(timetable, startDate, endDate, period, schoolId),
   [timetable, startDate, endDate, period, schoolId]);
-  const selectedIds = selection ?? suggested.map((item) => item.id);
+  const selectedIds = selection?.filter((id) => timetable.some((course) => course.id === id))
+    ?? suggested.map((item) => item.id);
   const suggestedSet = new Set(suggested.map((item) => item.id));
   const available = useMemo(() => {
     const matching = new Set(suggested.map((course) => course.id));
@@ -258,6 +267,19 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
     );
   }, [timetable, suggested]);
   const datesOk = validLeaveDates(startDate, endDate);
+  const affected: { course: PersonalCourse; day: string }[] = [];
+  if (datesOk) {
+    for (let day = startDate; day <= endDate; day = shiftLeaveDay(day, 1)) {
+      const weekday = new Date(day + 'T00:00:00Z').getUTCDay();
+      for (const course of available) {
+        if (course.day === weekday && selectedIds.includes(course.id) && suggestedSet.has(course.id)) {
+          affected.push({ course, day });
+        }
+      }
+    }
+  }
+  const manual = available.filter((course) => selectedIds.includes(course.id) && !suggestedSet.has(course.id));
+  const schoolQuery = new URLSearchParams({ schoolId }).toString();
   const query = search.trim().normalize('NFKC').toLowerCase();
   const searchHref = leaveRequestHref(search.trim(), schoolId);
   const visible = records.filter((item) => {
@@ -265,6 +287,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
       (value) => value.normalize('NFKC').toLowerCase().includes(query),
     )) return false;
     if (filter === 'open') return item.status === 'pending' || item.status === 'partial';
+    if (filter === 'ended') return item.status === 'completed' || item.status === 'withdrawn';
     if (filter === 'completed') return item.status === 'completed';
     if (filter === 'withdrawn') return item.status === 'withdrawn';
     return true;
@@ -356,6 +379,15 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
   }
 
   const showWorkspace = view.status === 'empty' || view.status === 'ready';
+  const historyShown = useRef(false);
+  useEffect(() => {
+    if (!showWorkspace || historyShown.current || linkedRequestId || window.location.hash !== '#leave-history-title') return;
+    const heading = document.getElementById('leave-history-title');
+    if (!heading) return;
+    historyShown.current = true;
+    heading.focus();
+    heading.scrollIntoView?.({ block: 'start' });
+  }, [showWorkspace, linkedRequestId]);
   const linkedHref = leaveRequestHref(linkedRequestId, linkedSchoolId);
   const loginHref = '/login?returnUrl=' + encodeURIComponent(returnUrl);
   const guide = schoolLeaveGuide(schoolId);
@@ -398,7 +430,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
             <Link href="/requests" className={styles.textLink}>返回申請進度</Link>
             {guide && (
               <a href={guide.url} target="_blank" rel="noopener noreferrer" className={styles.textLink}>
-                {guide.label} ↗
+                {guide.label}<ExternalMark />
               </a>
             )}
           </div>
@@ -427,7 +459,10 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                     <div className={styles.twoColumns}>
                       <label className={styles.field}>開始日期
                         <input type="date" value={startDate} onChange={(event) => {
-                          setStartDate(event.target.value); setSelection(null);
+                          const value = event.target.value;
+                          if (value && startDate === endDate) setEndDate(value);
+                          setStartDate(value);
+                          setSelection(null);
                         }} />
                       </label>
                       <label className={styles.field}>結束日期
@@ -447,7 +482,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                   <fieldset className={styles.fieldset} disabled={busy}>
                     <legend>影響課程</legend>
                     {available.length === 0
-                      ? <div className={styles.emptySmall}><strong>目前沒有可選的課程</strong><Link href="/timetable" className={styles.textLink}>前往我的課表</Link></div>
+                      ? <div className={styles.emptySmall}><strong>目前沒有可選的課程</strong><Link href={`/timetable?${schoolQuery}`} className={styles.textLink}>前往我的課表</Link></div>
                       : <>
                           <div className={styles.selectionSummary}>
                             <span>影響課程 {selectedIds.length} 堂</span>
@@ -477,6 +512,26 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                     </label>
                     <span id="leave-detail-hint" className={styles.srOnly}>請勿在這裡輸入診斷證明、病歷或身分證件等敏感資料。</span>
                   </fieldset>
+                  {datesOk && selectedIds.length > 0 && (
+                    <section className={styles.affected} aria-label="影響課程">
+                      <div className={styles.requestHead}>
+                        <h3>影響課程</h3>
+                        <span>{affected.length} 堂{manual.length ? ` · 另選 ${manual.length} 門` : ''}</span>
+                      </div>
+                      {affected.map(({ course, day }) => (
+                        <div key={`${course.id}:${day}`}>
+                          <time dateTime={day}>{formatLeaveRange(day, day)}　{courseSchedule(course, schoolId)}</time>
+                          <strong>{[course.name, course.room].filter(Boolean).join('・')}</strong>
+                        </div>
+                      ))}
+                      {manual.map((course) => (
+                        <div key={course.id}>
+                          <strong>{course.name}</strong>
+                          <span className={styles.srOnly}>手動選取，請核對上課日期與時段。</span>
+                        </div>
+                      ))}
+                    </section>
+                  )}
                   {confirming && !busy ? (
                     <SummaryCard
                       title="確認建立請假紀錄"
@@ -505,12 +560,16 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
 
               <section className={styles.history} aria-labelledby="leave-history-title">
                 <div className={styles.sectionHead}>
-                  <h2 id="leave-history-title">我的請假紀錄</h2>
+                  <h2 id="leave-history-title" tabIndex={-1}>申請進度</h2>
                   <div className={styles.historyActions}>
                     <a className={styles.textLink} href="#leave-new-title">新增請假</a>
                     <button type="button" className={styles.refresh} disabled={busy} onClick={() => { setLookupVersion((current) => current + 1); void load(); }}>更新</button>
                   </div>
                 </div>
+                <nav className={styles.destinations} aria-label="其他申請">
+                  <Link href={`/dormitory?${schoolQuery}`}>外宿申請</Link>
+                  <Link href={`/appeals?${schoolQuery}`}>課務申訴</Link>
+                </nav>
                 {records.length > 0 && (
                   <label className={styles.field}>搜尋最近 100 筆紀錄
                     <input type="search" placeholder="輸入站內單號或課程名稱" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -519,7 +578,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                 {searchHref && <p className={styles.help}><Link className={styles.textLink} href={searchHref}>依完整單號查詢</Link></p>}
                 <div className={styles.filters} role="group" aria-label="篩選請假紀錄">
                   {([
-                    ['all', '全部'], ['open', '處理中'],
+                    ['all', '全部'], ['open', '進行中'], ['ended', '已結束'],
                     ['completed', '已核閱'], ['withdrawn', '已撤回'],
                   ] as const).map(([id, label]) => (
                     <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
@@ -542,13 +601,14 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                             <span>{createdLabel(record.createdAt)}</span>
                           </div>
                           <h3>{leaveKindLabel(record.kind)} · {formatLeaveRange(record.startDate, record.endDate)}</h3>
+                          <p className={styles.recordCourses}>{record.courses.map((course) => course.courseName).join('、')}</p>
                           <p>{record.courses.length} 門課 · {LEAVE_PERIODS.find((item) => item.id === record.period)?.label || '全天'} · {counts.approved + counts.rejected}/{counts.total} 門已核閱</p>
                           <div className={styles.progress} aria-label={'已核閱 ' + (counts.approved + counts.rejected) + ' / ' + counts.total}>
                             <span style={{ width: (counts.total ? (counts.approved + counts.rejected) / counts.total * 100 : 0) + '%' }} />
                           </div>
                           <div className={styles.requestActions}>
                             <button type="button" aria-expanded={isExpanded} onClick={() => setExpanded(isExpanded ? null : record.id)}>{isExpanded ? '收合明細' : '查看明細'}</button>
-                            {record.status === 'pending' && <button type="button" disabled={busy} onClick={() => void withdraw(record.id)}>撤回</button>}
+                            {record.status === 'pending' && record.courses.every((course) => course.reviewStatus === 'pending') && <button type="button" disabled={busy} onClick={() => void withdraw(record.id)}>撤回</button>}
                           </div>
                           {isExpanded && <LeaveRequestDetails record={record} />}
                         </li>;

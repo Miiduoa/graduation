@@ -22,6 +22,8 @@ export const SESSION_COOKIE =
   process.env.NODE_ENV === 'production'
     ? '__Host-campus-platform-session'
     : 'campus-platform-session';
+export const COURSEWORK_SESSION_COOKIE = process.env.NODE_ENV === 'production'
+  ? '__Host-campus-platform-coursework' : 'campus-platform-coursework';
 export const LOGIN_COOKIE =
   process.env.NODE_ENV === 'production' ? '__Host-campus-one-login' : 'campus-one-login';
 export const HANDLE = /^ps_[A-Za-z0-9_-]{43}$/;
@@ -30,6 +32,7 @@ export type PlatformSession = {
   sessionHandle: string;
   expiresAt: number;
   pendingLogout?: true;
+  courseworkRevision?: string;
   /** Evidence of this browser's explicit entry confirmation, not a durable audit or guardian verification. */
   consent?: AccountConsentReceipt;
   /** Legacy cookie field; ignored on read and removed on update. */
@@ -166,13 +169,25 @@ export function readSession(request: NextRequest): PlatformSession | null {
   )
     return null;
   // Obsolete service restrictions must never invalidate a session or disable a service.
-  return {
+  const session: PlatformSession = {
     sessionHandle: value.sessionHandle,
     expiresAt: value.expiresAt,
+    ...(typeof value.courseworkRevision === 'string' && /^[a-f0-9]{32}$/.test(value.courseworkRevision)
+      ? { courseworkRevision: value.courseworkRevision } : {}),
     ...(value.pendingLogout === true ? { pendingLogout: true } : {}),
     ...(validAccountConsentReceipt(value.consent, Date.now(), 31 * 86400_000)
       ? { consent: value.consent } : {}),
   };
+  // Linking can finish after another tab changes accounts. Update only scoped
+  // coursework metadata, never reinstall the login cookie from that old request.
+  const coursework = openCookie(COURSEWORK_SESSION_COOKIE, request.cookies.get(COURSEWORK_SESSION_COOKIE)?.value);
+  if (!session.pendingLogout && coursework?.schoolId === 'pu' &&
+      coursework.expiresAt === session.expiresAt &&
+      typeof coursework.revision === 'string' && /^[a-f0-9]{32}$/.test(coursework.revision) &&
+      equalSecret(coursework.context, sessionContext(session))) {
+    session.courseworkRevision = coursework.revision;
+  }
+  return session;
 }
 
 export function sessionContext(session: PlatformSession): string {

@@ -62,6 +62,10 @@ export type AppTopBarProps = {
   trailing?: ReactNode;
   /** 頂部安全區；預設讀取裝置安全區。 */
   topInset?: number;
+  askTestID?: string;
+  backTestID?: string;
+  backLabel?: string;
+  notificationsTestID?: string;
 };
 
 export function AppTopBar({
@@ -72,6 +76,10 @@ export function AppTopBar({
   unreadCount = 0,
   trailing,
   topInset,
+  askTestID = 'top-bar-ask',
+  backTestID = 'top-bar-back',
+  backLabel = '返回',
+  notificationsTestID = 'top-bar-notifications',
 }: AppTopBarProps) {
   useThemeVersion();
   const insets = useSafeAreaInsets();
@@ -94,9 +102,9 @@ export function AppTopBar({
       <View style={styles.row}>
         {leading === 'back' ? (
           <ActionPressable
-            testID="top-bar-back"
+            testID={backTestID}
             accessibilityRole="button"
-            accessibilityLabel="返回"
+            accessibilityLabel={backLabel}
             onPress={onBack}
             pressScale={1}
             style={styles.iconButton}
@@ -118,7 +126,7 @@ export function AppTopBar({
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
         {onAsk ? (
           <ActionPressable
-            testID="top-bar-ask"
+            testID={askTestID}
             accessibilityRole="button"
             accessibilityLabel="問 nuni"
             accessibilityHint="開啟對話，請 nuni 幫你查詢或安排"
@@ -137,9 +145,9 @@ export function AppTopBar({
         ) : null}
         {onNotifications ? (
           <ActionPressable
-            testID="top-bar-notifications"
+            testID={notificationsTestID}
             accessibilityRole="button"
-            accessibilityLabel={unreadCount > 0 ? `通知，${unreadCount} 則未讀` : '通知'}
+            accessibilityLabel={unreadCount > 0 ? `通知，${unreadCount} 則未讀` : '開啟通知'}
             onPress={onNotifications}
             pressScale={1}
             style={styles.iconButton}

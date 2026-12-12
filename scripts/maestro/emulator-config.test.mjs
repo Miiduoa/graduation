@@ -52,8 +52,8 @@ test('campus link helper confirms iOS custom-scheme sheets and re-opens only the
   const exact = /^(Open|打開|開啟)$/;
   const title = /^Open in nuni/;
   assert.match(helper, /openLink:/);
-  assert.match(helper, /when:\n      visible: '\^\(Open\|打開\|開啟\)\$'/);
-  assert.match(helper, /when:\n      visible: '\^Open in nuni'/);
+  assert.match(helper, /when:\n {6}visible: '\^\(Open\|打開\|開啟\)\$'/);
+  assert.match(helper, /when:\n {6}visible: '\^Open in nuni'/);
   assert.match(helper, /waitForAnimationToEnd/);
   assert.doesNotMatch(helper, /clearText/);
   for (const label of ['Open', '打開', '開啟']) assert.match(label, exact);
@@ -71,8 +71,11 @@ test('authentication retry asserts the replacement fixture before the second sub
   assert.match(flow, /id: tab-Today/);
   assert.match(
     flow,
-    /retryTapIfNoChange: true\n- extendedWaitUntil:\n    visible:\n      id: tab-Today\n    timeout: 90000/,
+    /retryTapIfNoChange: true\n- extendedWaitUntil:\n {4}visible:\n {6}id: tab-Today\n {4}timeout: 90000/,
   );
+  const profile = flow.slice(flow.indexOf('id: tab-我的'), flow.indexOf('authenticated_seeded_profile'));
+  assert.match(profile, /id: me-home[\s\S]+測試學生甲[\s\S]+id: me-account-status[\s\S]+帳號狀態：學校帳號 已登入[\s\S]+個人資料[\s\S]+基本資訊[\s\S]+測試學生甲/);
+  assert.doesNotMatch(profile, /目前登入帳號|optional:/);
 });
 
 function maestroYamlFiles(dir) {
@@ -88,27 +91,39 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   assert.ok(files.length >= 18, `expected Maestro yaml files, got ${files.length}`);
   for (const file of files) {
     const yaml = readFileSync(file, 'utf8');
-    assert.doesNotMatch(yaml, /id: tab-今天/);
-    assert.doesNotMatch(yaml, /id: tab-交流/);
-    assert.doesNotMatch(yaml, /id: public-tab-探索/);
-    assert.doesNotMatch(yaml, /id: public-tab-助理/);
-    // 助理 is no longer drawn in the tab bar; flows open it from the top bar's 「問 nuni」.
-    assert.doesNotMatch(yaml, /tapOn:\s*\n\s*id: tab-助理/);
+    assert.doesNotMatch(yaml, /id: (?:public-)?tab-(?:今天|課務|交流|探索)/);
+    // The assistant is a toolbar action. Only negative assertions may reference the old tab.
+    const actions = yaml.replace(/- assertNotVisible:\n\s+id: (?:public-)?tab-助理/g, '');
+    assert.doesNotMatch(actions, /id: (?:public-)?tab-助理/);
   }
   const helper = readFileSync('apps/mobile/.maestro/helpers/sign-in-student.yaml', 'utf8');
   const nav = readFileSync('apps/mobile/.maestro/flows/11_navigation_ai_first.yaml', 'utf8');
   assert.match(helper, /id: tab-Today/);
-  assert.match(nav, /id: tab-Today/);
-  assert.match(nav, /id: tab-校園/);
-  assert.match(nav, /id: tab-訊息/);
-  assert.match(nav, /id: tab-我的/);
-  assert.match(nav, /id: top-bar-ask/);
+  for (const key of ['Today', '學習', '校園', '訊息', '我的']) {
+    assert.match(nav, new RegExp(`id: tab-${key}`));
+  }
+  for (const id of ['nuni-ask', 'nuni-notifications', 'campus-directory', 'connect-home']) {
+    assert.match(nav, new RegExp(`id: ${id}`));
+  }
+  assert.match(nav, /- assertNotVisible:\n\s+id: tab-助理/);
+  const shell = readFileSync('apps/mobile/src/components/NuniShell.tsx', 'utf8');
+  const topBar = readFileSync('apps/mobile/src/components/AppTopBar.tsx', 'utf8');
+  assert.match(shell, /askTestID=\{guest \? 'public-nuni-ask' : 'nuni-ask'\}/);
+  assert.match(shell, /notificationsTestID=\{guest \? 'public-nuni-notifications' : 'nuni-notifications'\}/);
+  assert.match(topBar, /testID=\{askTestID\}/);
+  assert.match(topBar, /testID=\{notificationsTestID\}/);
+  assert.doesNotMatch(shell + topBar, /accessibilityRole="tab"/);
   assert.match(nav, /id: me-home/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/explore/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/inbox/);
+  const inbox = nav.slice(nav.indexOf('CAMPUS_LINK: campus://inbox'), nav.indexOf('navigation_profile_tab'));
+  assert.match(inbox, /- tapOn:\n\s+id: messages-back[\s\S]+id: me-home[\s\S]+- assertNotVisible:\n\s+id: messages-back/);
+  assert.doesNotMatch(inbox, /- back\b|id: connect-home|optional:/);
   const sources = [
     readFileSync('apps/mobile/src/app/CampusTabBar.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/screens/CampusDirectoryScreen.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/screens/ConnectHomeScreen.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/ExploreScreen.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/StudentTodayScreen.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/AssistantConversationLayout.tsx', 'utf8'),
@@ -117,7 +132,7 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   ].join('\n');
   assert.match(sources, /testID=\{`tab-\$\{String\(route\.name\)\}`\}/);
   for (const id of [
-    'assistant-conversation-scroll', 'explore-screen', 'student-today',
+    'assistant-conversation-scroll', 'explore-screen', 'student-today', 'campus-directory', 'connect-home',
     'header-avatar-button', 'header-drawer-panel', 'me-home',
   ]) {
     assert.match(sources, new RegExp(`testID=["'\`]${id}\\b`));
@@ -134,28 +149,28 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
     /sign-in-student.yaml/,
   );
   const me = readFileSync('apps/mobile/.maestro/flows/07_me_features.yaml', 'utf8');
-  assert.match(me, /id: tab-校園/);
+  assert.match(me, /id: nuni-ask/);
   assert.match(me, /CAMPUS_LINK: campus:\/\/explore/);
 });
 
-test('guest onboarding uses the five-tab public shell (今天｜課務｜校園｜交流｜我的)', () => {
+test('guest onboarding exposes five tabs, with nuni and notifications in the toolbar', () => {
   const onboarding = readFileSync('apps/mobile/.maestro/flows/01_onboarding.yaml', 'utf8');
   const publicMe = readFileSync('apps/mobile/.maestro/helpers/open-public-me.yaml', 'utf8');
-  for (const id of [
-    'public-tab-Today', 'public-tab-學習', 'public-tab-校園', 'public-tab-訊息', 'public-tab-我的',
-  ]) {
+  for (const id of ['public-tab-Today', 'public-tab-學習', 'public-tab-校園', 'public-tab-訊息', 'public-tab-我的', 'public-nuni-ask', 'public-nuni-notifications']) {
     assert.match(onboarding, new RegExp(`id: ${id}`));
   }
+  assert.match(onboarding, /- assertNotVisible:\n\s+id: public-tab-助理/);
   assert.match(onboarding, /id: public-learn/);
   assert.match(onboarding, /id: school-connection-card/);
   assert.match(onboarding, /id: school-picker-open/);
   assert.match(onboarding, /id: login-google-account/);
   assert.match(onboarding, /id: public-Map/);
-  assert.doesNotMatch(onboarding, /id: public-tab-助理/);
-  assert.doesNotMatch(onboarding, /id: public-connect\b/);
+  assert.match(onboarding, /id: campus-directory/);
+  assert.match(onboarding, /id: public-connect/);
+  assert.match(onboarding, /id: school-connection-required/);
   assert.match(publicMe, /id: public-tab-我的/);
   assert.match(publicMe, /id: public-today/);
-  assert.doesNotMatch(publicMe, /id: public-tab-助理/);
+  assert.doesNotMatch(publicMe, /id: public-tab-校園|id: public-tab-訊息/);
 });
 
 test('profile load retries Firestore offline and Maestro never holds the launch view over the overlay', () => {

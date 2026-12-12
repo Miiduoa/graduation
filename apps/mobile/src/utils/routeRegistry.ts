@@ -30,6 +30,8 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   AIChat: '助理',
   AssistantTaskLog: '助理',
   AssistantExecutionResult: '助理',
+  AssistantAwareness: '助理',
+  AssistantMemory: '助理',
   NuniTimetableAssistant: '我的',
   公告總覽: 'Today',
   公告詳情: 'Today',
@@ -100,6 +102,7 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   CreditAuditStack: '學習',
 
   // ── 校園 tab ───────────────────────────────────────────
+  CampusDirectory: '校園',
   CampusHome: '校園',
   Explore: '校園',
   MapV2: '校園',
@@ -135,6 +138,7 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   AdminCafeteria: '校園',
 
   // ── 訊息 tab（交流）─────────────────────────────────────
+  ConnectHome: '訊息',
   MessagesHome: '訊息',
   Inbox: '訊息',
   Chat: '訊息',
@@ -166,6 +170,7 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   NuniWorkspace: '我的',
   Saved: '我的',
   ProfileEdit: '我的',
+  PrivacySettings: '我的',
   Settings: '我的',
   AssistantPermissions: '我的',
   NotificationSettings: '我的',
@@ -190,7 +195,7 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
 /**
  * 巢狀堆疊對照：某些 route 不在分頁 stack 的第一層，而是掛在分頁內的巢狀 stack，
  * 跨分頁導覽需多帶一層 screen 參數。2026-12 Figma 改版恢復「校園」「交流」為分頁後，
- * 目前沒有任何巢狀 route；保留對照與解析函式供日後使用。
+ * 現行跨分頁導覽直接前往目的分頁。舊導覽請求由 primaryTabRouter 轉接。
  */
 export const ROUTE_NEST: Record<string, string> = {};
 

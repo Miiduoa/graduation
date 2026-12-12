@@ -115,7 +115,11 @@ jest.mock('../components/TodayTimetablePanel', () => ({
 jest.mock('../services/schoolLoginAvailability', () => ({
   getSchoolLoginAvailabilityState: () => 'unavailable',
   isSchoolLoginEntryAvailable: () => false,
+  isCampusAccountLoginAvailable: async () => false,
   loadSchoolLoginProviderKinds: async () => [],
+}));
+jest.mock('../components/TronClassTimetableCourses', () => ({
+  TronClassTimetableCourses: () => null,
 }));
 jest.mock('../firebase', () => ({
   getAuthInstance: jest.fn(() => {
@@ -206,6 +210,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await cleanupAsync();
+  mockSchool.id = 'pu';
+  mockSchool.name = '靜宜大學';
   mockSchoolSelectionReady = true;
   mockRealTimetablePanel = false;
   mockAuthUser = null;
@@ -255,23 +261,31 @@ test('from the signed-in public landing to the exact saved class and back, using
   expect(unhandled).not.toHaveBeenCalled();
 });
 
-test('signed-out landing has no timetable assistant shortcut and a restored private route requires a session', async () => {
-  mockStored = null;
-  const navigation = createNavigationContainerRef<PreAuthStackParamList>();
-  const screen = render(
-    <NuniSessionProvider>
-      <NavigationContainer ref={navigation}>
-        <PreAuthStack />
-      </NavigationContainer>
-    </NuniSessionProvider>,
-  );
-  await screen.findByRole('button', { name: '登入或建立帳號' });
-  expect(screen.queryByRole('button', { name: '開啟課表助理' })).toBeNull();
-  act(() => navigation.navigate('NuniTimetableAssistant'));
-  await screen.findByRole('button', { name: '前往 nuni 帳號' });
-  expect(screen.queryByText('資料庫管理')).toBeNull();
-  expect(mockRequest).not.toHaveBeenCalled();
-});
+test.each([
+  { schoolId: 'pu', schoolName: '靜宜大學', signInLabel: '登入或建立帳號' },
+  { schoolId: 'nthu', schoolName: '國立清華大學', signInLabel: '登入或建立帳號' },
+])(
+  'signed-out $schoolName landing has no timetable assistant shortcut and a restored private route requires a session',
+  async ({ schoolId, schoolName, signInLabel }) => {
+    mockSchool.id = schoolId;
+    mockSchool.name = schoolName;
+    mockStored = null;
+    const navigation = createNavigationContainerRef<PreAuthStackParamList>();
+    const screen = render(
+      <NuniSessionProvider>
+        <NavigationContainer ref={navigation}>
+          <PreAuthStack />
+        </NavigationContainer>
+      </NuniSessionProvider>,
+    );
+    await screen.findByRole('button', { name: signInLabel });
+    expect(screen.queryByRole('button', { name: '開啟課表助理' })).toBeNull();
+    act(() => navigation.navigate('NuniTimetableAssistant'));
+    await screen.findByRole('button', { name: '前往 nuni 帳號' });
+    expect(screen.queryByText('資料庫管理')).toBeNull();
+    expect(mockRequest).not.toHaveBeenCalled();
+  },
+);
 
 test('platform service discovery reaches the real calendar and course workspace without dispatching school tabs', async () => {
   mockRequest.mockImplementation(async (path) => {
@@ -1949,13 +1963,7 @@ test('campus me stack account connection opens the assistant and returns to the 
     name: 'NuniWorkspace',
     params: { tab: 'account' },
   });
-  // headerRight now renders in the shared top bar; the hidden native header config keeps a
-  // second, invisible copy in the test tree, so press the one inside the top bar.
-  const topBarAction = async () =>
-    within((await screen.findAllByTestId('app-top-bar')).at(-1)!).getByRole('button', {
-      name: '問課表',
-    });
-  fireEvent.press(await topBarAction());
+  fireEvent.press(await screen.findByRole('button', { name: '問課表' }));
   expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
   await screen.findByText('資料庫管理');
   act(() => navigation.goBack());
@@ -1963,7 +1971,7 @@ test('campus me stack account connection opens the assistant and returns to the 
     name: 'NuniWorkspace',
     params: { tab: 'account' },
   });
-  expect(await topBarAction()).toBeTruthy();
+  await screen.findByRole('button', { name: '問課表' });
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
   expect(screen.getByRole('button', { name: '設定' })).toBeTruthy();

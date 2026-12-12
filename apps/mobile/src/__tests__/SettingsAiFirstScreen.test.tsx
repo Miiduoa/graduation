@@ -47,7 +47,7 @@ jest.mock('../services/schoolDirectory', () => ({
   ]),
 }));
 jest.mock('../state/theme', () => ({
-  useThemeMode: () => ({ mode: mockMode, appearanceMode: mockMode, setMode: mockSetMode }),
+  useThemeMode: () => ({ mode: mockMode, appearanceMode: mockMode, setMode: mockSetMode, accent: 'campus', setAccent: jest.fn() }),
 }));
 jest.mock('../services/release', () => ({
   getLegalUrl: (kind: string) => (mockLegalBase ? `${mockLegalBase}/${kind}` : null),
@@ -366,4 +366,15 @@ test.each([false, true])('unified logout uses the platform fence only for the cu
   expect(mockPlatform!.logout).toHaveBeenCalledTimes(stale ? 0 : 1);
   expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
   if (!stale) expect(mockUnifiedFoodCleanup).toHaveBeenCalledWith('pa-a');
+});
+
+test('隱私與資料單獨顯示資料權利與權限，操作前不會直接刪除帳號', () => {
+  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
+  // Data rights and assistant permissions live on their own page (PrivacyDataScreen).
+  expect(view.queryByText('匯出我的資料')).toBeNull();
+  expect(view.queryByText('刪除帳號')).toBeNull();
+  fireEvent.press(view.getByLabelText('隱私與資料'));
+  expect(navigation.navigate).toHaveBeenCalledWith('PrivacyData');
+  expect(navigation.navigate).not.toHaveBeenCalledWith('AccountDeletion');
+  expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
 });

@@ -420,3 +420,12 @@ it('renders the M73 Google handoff card for method=google with only the account 
   expect(screen.getByRole('link', { name: '改用學校帳號' }).getAttribute('href')).toBe('/login');
   expect(screen.queryByRole('button', { name: '登入校園帳號' })).toBeNull();
 });
+
+it('offers direct TronClass first on the legacy default account entry', async () => {
+  platform.request.mockResolvedValue({ studentId: false, campusAccountLogin: true });
+  render(<AccountPage />);
+  const link = await screen.findByRole('link', { name: '使用靜宜 TronClass 登入 nuni' });
+  expect(link.getAttribute('href')).toBe('/auth/platform/campus?returnUrl=%2F');
+  const google = await screen.findByRole('button', { name: '用 Google 繼續' });
+  expect(link.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

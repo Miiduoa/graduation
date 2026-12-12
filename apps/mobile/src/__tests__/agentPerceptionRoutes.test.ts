@@ -26,19 +26,13 @@ const TAB_STACKS: Record<AgentTabName, string> = {
   我的: 'src/screens/MeStack.tsx',
   助理: 'src/screens/AssistantStack.tsx',
 };
-/** No target is nested inside a tab today. */
-const NEST_STACKS: Record<string, string> = {};
 const tabs = names(read('App.tsx'), 'Tab\\.Screen');
 const stackScreens = Object.fromEntries(
   Object.entries(TAB_STACKS).map(([tab, file]) => [tab, names(read(file), 'Stack\\.Screen')]),
 ) as Record<AgentTabName, Set<string>>;
-const nestScreens = Object.fromEntries(
-  Object.entries(NEST_STACKS).map(([nest, file]) => [nest, names(read(file), 'Stack\\.Screen')]),
-) as Record<string, Set<string>>;
 const publicScreens = names(read('src/screens/PreAuthStack.tsx'), 'Stack\\.Screen');
 const allSchoolScreens = new Set([
   ...Object.values(stackScreens).flatMap((set) => [...set]),
-  ...Object.values(nestScreens).flatMap((set) => [...set]),
 ]);
 
 const school = { nav: 'school' as const, schoolId: 'pu' };
@@ -46,9 +40,9 @@ const publicNav = { nav: 'public' as const, schoolId: 'pu' };
 
 describe('navigator source', () => {
   it('is read correctly', () => {
-    expect([...tabs].sort()).toEqual(['Today', '學習', '校園', '訊息', '我的', '助理'].sort());
-    expect(stackScreens.助理.has('校園')).toBe(false);
-    expect(stackScreens.我的.has('訊息')).toBe(false);
+    expect([...tabs].sort()).toEqual(['Today', '助理', '學習', '我的', '校園', '訊息'].sort());
+    expect(stackScreens.助理.has('校園')).toBe(true);
+    expect(stackScreens.我的.has('訊息')).toBe(true);
     expect(stackScreens.校園.has('Dormitory')).toBe(true);
     expect(stackScreens.訊息.has('Notifications')).toBe(true);
     expect(stackScreens.Today.has('TodayHome')).toBe(true);
@@ -154,7 +148,7 @@ describe('agentRouteForHref', () => {
       expect(tabs.has(schoolRoute.tab)).toBe(true);
       if (schoolRoute.nest) {
         expect({ href, nest: stackScreens[schoolRoute.tab].has(schoolRoute.nest) }).toEqual({ href, nest: true });
-        expect({ href, ok: nestScreens[schoolRoute.nest].has(schoolRoute.screen) }).toEqual({ href, ok: true });
+        expect({ href, ok: stackScreens[schoolRoute.nest].has(schoolRoute.screen) }).toEqual({ href, ok: true });
       } else {
         expect({ href, ok: stackScreens[schoolRoute.tab].has(schoolRoute.screen) }).toEqual({ href, ok: true });
       }

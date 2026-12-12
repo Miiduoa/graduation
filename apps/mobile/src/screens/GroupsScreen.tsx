@@ -189,6 +189,7 @@ function GroupsContent(props: any) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   const nav = props?.navigation;
   const clubsOnly = props?.route?.name === 'Clubs';
+  const initialSegment = clubsOnly && props.route.params?.initialSegment !== 'mine' ? 'discover' : 'mine';
   const { school, selectionReady } = useSchool();
   const clubScopeReady = selectionReady !== false && !!school.id;
   const auth = useAuth();
@@ -420,9 +421,9 @@ function GroupsContent(props: any) {
           <ClubDirectory
             uid={auth.user?.uid}
             schoolId={school.id}
-            key={JSON.stringify([auth.user?.uid, school.id, clubsOnly])}
+            key={JSON.stringify([auth.user?.uid, school.id, clubsOnly, initialSegment])}
             clubs={isFirebaseMockMode() ? [] : myGroups.filter((group) => group.type === 'club')}
-            initialSegment={clubsOnly ? 'discover' : 'mine'}
+            initialSegment={initialSegment}
             onOpen={(groupId) =>
               clubsOnly
                 ? safeNavigate(nav, 'ClubDetail', { groupId })

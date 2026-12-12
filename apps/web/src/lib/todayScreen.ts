@@ -92,7 +92,7 @@ export function assignmentSubmitHref(todo: TodayTodo): string {
     const url = new URL(href, 'https://campus.local');
     // Platform course cards are addressed by their original assignment/quiz ID.
     // Only the school course view has a separate submission-form anchor.
-    if (url.pathname.startsWith('/classroom/course/')) return href;
+    if (url.pathname.startsWith('/classroom/course/') || url.pathname.startsWith('/classroom/school/') || url.pathname === '/tronclass') return href;
     if (url.hash) return `${url.pathname}${url.search}${url.hash}-submit`;
     return `${href}#submit`;
   } catch {

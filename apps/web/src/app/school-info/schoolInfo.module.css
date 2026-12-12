@@ -5,8 +5,6 @@
   max-width: 640px;
 }
 
-/* Field-guide entry: a ruled masthead with the school name on the left and
-   its listed contact details beside it. No surface, no ornament. */
 .plaque {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
@@ -14,7 +12,7 @@
   min-width: 0;
   padding: clamp(1.25rem, 3vw, 2rem) 0;
   color: var(--text);
-  border-top: 3px solid var(--text);
+  border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border-strong);
 }
 
@@ -24,29 +22,11 @@
   overflow-wrap: anywhere;
 }
 
-.identity :global(.eyebrow) {
-  margin: 0 0 0.75rem;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  letter-spacing: 0.04em;
-}
-
-.identity h2 {
-  margin: 0 0 1.25rem;
-  font-family: var(--font-heading, inherit);
-  font-size: clamp(1.625rem, 3.5vw, 2.5rem);
-  line-height: 1.4;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
 .fieldLabel {
   margin: 0;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 0.8125rem;
-  line-height: 1.6;
+  font-size: 1.125rem;
+  line-height: 1.5;
+  font-weight: 600;
 }
 
 .address {
@@ -198,4 +178,52 @@
   font-size: 18px;
   line-height: 28px;
   font-weight: 700;
+}
+
+/* SchoolServiceStatus: identity facts and the 服務狀態 detail view. */
+.serviceStatus {
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  padding: clamp(16px, 3vw, 28px);
+  max-width: 680px;
+  margin-inline: auto;
+}
+.serviceStatus h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 700;
+}
+.member { min-width: 0; }
+.facts, .facts dd { margin: 0; }
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(6em, auto) minmax(0, 1fr);
+  align-items: center;
+  padding-block: 12px;
+  min-height: 54px;
+  gap: 8px 18px;
+  border-top: 1px solid var(--border);
+}
+.facts > div:first-child { border-top: 0; }
+.facts dt { color: var(--muted); }
+.facts dd {
+  text-align: end;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.recovery {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--danger);
+}
+.serviceStatus h3 { margin: 28px 0 12px; }
+.serviceStatus .actions { margin-top: 20px; }
+.serviceStatus .actions :global(.primary) { color: var(--on-brand); }
+@media (max-width: 760px) {
+  .serviceStatus .actions :global(.btn) { flex: 1 1 160px; justify-content: center; text-align: center; }
 }

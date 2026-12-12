@@ -115,6 +115,7 @@ tags: [smoke, settings]
     timeout: 20000
 - assertVisible:
     id: settings-language
+- assertVisible: '語言'
 - tapOn:
     id: settings-language
 - extendedWaitUntil:

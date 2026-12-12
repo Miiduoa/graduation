@@ -2,24 +2,29 @@ import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 
 const mockNavigate = jest.fn();
-let mockEmit: (orders: unknown[], fromCache?: boolean) => void = () => undefined;
-const mockWatch = jest.fn((_scope: unknown, onChange: (orders: unknown[], fromCache?: boolean) => void) => {
+type Snapshot = (orders: unknown[], fromCache?: boolean, pending?: boolean) => void;
+let mockEmit: Snapshot = () => undefined;
+let mockSchoolId = 'pu';
+const mockWatch = jest.fn((_scope: unknown, onChange: Snapshot) => {
   mockEmit = onChange;
   return () => undefined;
 });
-jest.mock('../state/auth', () => ({ useAuth: () => ({ user: { uid: 'alice' } }) }));
-jest.mock('../state/school', () => ({ useSchool: () => ({ school: { id: 'pu', name: '靜宜大學' } }) }));
+jest.mock('../state/auth', () => ({ useAuth: () => ({ user: { uid: 'alice' }, profile: { uid: 'alice' } }) }));
+jest.mock('../state/school', () => ({ useSchool: () => ({ school: { id: mockSchoolId } }) }));
 jest.mock('../state/theme', () => ({
   useTheme: () => ({ colors: { border: '#ccc', surface: '#fff', text: '#000', muted: '#666' }, radius: { md: 12 } }),
 }));
-jest.mock('../utils/safeNavigate', () => ({ safeNavigate: (_nav: unknown, route: string) => mockNavigate(route) }));
-jest.mock('../features/dining', () => ({ watchMyOrders: (...args: [unknown, (orders: unknown[], fromCache?: boolean) => void]) => mockWatch(...args) }));
+jest.mock('../utils/safeNavigate', () => ({ safeNavigate: (_nav: unknown, route: string, params: unknown) => mockNavigate(route, params) }));
+jest.mock('../features/dining', () => ({ watchMyOrders: (...args: [unknown, Snapshot]) => mockWatch(...args) }));
 
 import { OpenOrderCard, latestOpenOrder } from '../components/OpenOrderCard';
 
 const base = { shop: '校園餐廳', total: 100, createdAt: '2026-10-13T04:05:00.000Z', items: [{ name: '雞腿飯', quantity: 1 }], cancelledBy: null, cancelReason: null };
 
-beforeEach(() => mockNavigate.mockReset());
+beforeEach(() => {
+  mockNavigate.mockReset();
+  mockSchoolId = 'pu';
+});
 
 test('有還沒取餐的單：首頁顯示取餐號碼，點了開我的訂單', () => {
   const view = render(<OpenOrderCard navigation={{}} />);
@@ -30,7 +35,25 @@ test('有還沒取餐的單：首頁顯示取餐號碼，點了開我的訂單',
   expect(view.getByText('校園餐廳')).toBeTruthy();
   expect(view.queryByText(/看我的訂單|訂單末 6 碼/)).toBeNull();
   fireEvent.press(view.getByText('查看訂單'));
-  expect(mockNavigate).toHaveBeenCalledWith('StudentOrders');
+  expect(mockNavigate).toHaveBeenCalledWith('StudentOrders', { orderId: 'co_aaaaaa111111', schoolId: 'pu' });
+});
+
+test('首頁優先顯示已備妥訂單，換校後不接受先前訂閱的回應', () => {
+  const view = render(<OpenOrderCard />);
+  const previous = mockEmit;
+  const orders = [
+    { ...base, id: 'newest', status: 'pending', queueNumber: null },
+    { ...base, id: 'ready-7', status: 'ready', queueNumber: 7 },
+    { ...base, id: 'ready-8', status: 'ready', queueNumber: 8 },
+  ];
+  act(() => previous(orders, false));
+  expect(view.getByText('取餐號碼 7')).toBeTruthy();
+  fireEvent.press(view.getByText('查看訂單'));
+  expect(mockNavigate).toHaveBeenCalledWith('StudentOrders', { orderId: 'ready-7', schoolId: 'pu' });
+  mockSchoolId = 'ntu';
+  view.rerender(<OpenOrderCard />);
+  act(() => previous(orders, false));
+  expect(view.queryByText('取餐號碼 7')).toBeNull();
 });
 
 test('還沒號碼：標題寫訂單尚待店家給號', () => {
@@ -58,4 +81,6 @@ test('未核實的快取不會顯示為目前的取餐號碼', () => {
   expect(view.queryByText('取餐號碼 7')).toBeNull();
   act(() => mockEmit(orders, false));
   expect(view.getByText('取餐號碼 7')).toBeTruthy();
+  act(() => mockEmit(orders, false, true));
+  expect(view.queryByText('取餐號碼 7')).toBeNull();
 });

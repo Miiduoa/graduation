@@ -1,0 +1,161 @@
+{
+  "status": "passed",
+  "scenarios": [
+    {
+      "width": 1280,
+      "theme": "light",
+      "textPercent": 100,
+      "status": "passed",
+      "checks": [
+        "no horizontal overflow",
+        "responsive name column width",
+        "44px controls",
+        "keyboard field order",
+        "missing grades stay unknown",
+        "visible CSV range and formula escaping",
+        "zero and unpublished stay distinct from unknown",
+        "empty filter disables export",
+        "no writes or external requests"
+      ],
+      "rowHeaderMeasurements": [
+        {
+          "name": "=SUM(1,2)",
+          "width": 190.046875,
+          "availableWidth": 1118
+        },
+        {
+          "name": "林同學",
+          "width": 190.046875,
+          "availableWidth": 1118
+        },
+        {
+          "name": "張同學",
+          "width": 190.046875,
+          "availableWidth": 1118
+        },
+        {
+          "name": "陳同學",
+          "width": 190.046875,
+          "availableWidth": 1118
+        }
+      ]
+    },
+    {
+      "width": 320,
+      "theme": "light",
+      "textPercent": 100,
+      "status": "passed",
+      "checks": [
+        "no horizontal overflow",
+        "responsive name column width",
+        "44px controls",
+        "keyboard field order",
+        "missing grades stay unknown",
+        "visible CSV range and formula escaping",
+        "zero and unpublished stay distinct from unknown",
+        "empty filter disables export",
+        "no writes or external requests"
+      ],
+      "rowHeaderMeasurements": [
+        {
+          "name": "=SUM(1,2)",
+          "width": 246,
+          "availableWidth": 246
+        },
+        {
+          "name": "林同學",
+          "width": 246,
+          "availableWidth": 246
+        },
+        {
+          "name": "張同學",
+          "width": 246,
+          "availableWidth": 246
+        },
+        {
+          "name": "陳同學",
+          "width": 246,
+          "availableWidth": 246
+        }
+      ]
+    },
+    {
+      "width": 320,
+      "theme": "dark",
+      "textPercent": 100,
+      "status": "passed",
+      "checks": [
+        "no horizontal overflow",
+        "responsive name column width",
+        "44px controls",
+        "keyboard field order",
+        "missing grades stay unknown",
+        "visible CSV range and formula escaping",
+        "zero and unpublished stay distinct from unknown",
+        "empty filter disables export",
+        "no writes or external requests"
+      ],
+      "rowHeaderMeasurements": [
+        {
+          "name": "=SUM(1,2)",
+          "width": 246,
+          "availableWidth": 246
+        },
+        {
+          "name": "林同學",
+          "width": 246,
+          "availableWidth": 246
+        },
+        {
+          "name": "張同學",
+          "width": 246,
+          "availableWidth": 246
+        },
+        {
+          "name": "陳同學",
+          "width": 246,
+          "availableWidth": 246
+        }
+      ]
+    },
+    {
+      "width": 640,
+      "theme": "light",
+      "textPercent": 200,
+      "status": "passed",
+      "checks": [
+        "no horizontal overflow",
+        "responsive name column width",
+        "44px controls",
+        "keyboard field order",
+        "missing grades stay unknown",
+        "visible CSV range and formula escaping",
+        "zero and unpublished stay distinct from unknown",
+        "empty filter disables export",
+        "no writes or external requests"
+      ],
+      "rowHeaderMeasurements": [
+        {
+          "name": "=SUM(1,2)",
+          "width": 566,
+          "availableWidth": 566
+        },
+        {
+          "name": "林同學",
+          "width": 566,
+          "availableWidth": 566
+        },
+        {
+          "name": "張同學",
+          "width": 566,
+          "availableWidth": 566
+        },
+        {
+          "name": "陳同學",
+          "width": 566,
+          "availableWidth": 566
+        }
+      ]
+    }
+  ]
+}

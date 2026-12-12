@@ -1,9 +1,14 @@
 // @vitest-environment node
+import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createTronClassAgentService } from './tronClassAgent';
 import { createTronClassCourseIndexReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
 import type { LmsHomeworkPage, LmsReadOptions, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
+
+const { normalizeTcCourse } = createRequire(import.meta.url)(
+  '../../../../../backend/functions/tronClassScraper.js',
+) as { normalizeTcCourse: (course: Record<string, unknown>, status: string) => Record<string, unknown> };
 
 vi.mock('./tronClassLmsSource', () => ({ tronClassLmsReadonlySource: {} }));
 
@@ -28,6 +33,136 @@ beforeEach(() => vi.restoreAllMocks());
 afterEach(() => vi.useRealTimers());
 
 describe('independent TronClass source', () => {
+  it('includes school schedules and private feeds for each course in a login overview', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
+      ? [{ ...course, classroom_schedule: '週一 09:00–10:00' }, { ...course, id: 102 }] : []);
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, id, query) => ({
+      ok: true, value: query ? [] : [{ id: 701, course_id: id, type: 'survey', title: '課程問卷' }],
+    }));
+    const result = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
+    expect(result.otherActivities?.map(item => item.courseId).sort()).toEqual([101, 102]);
+    expect(result.courses[0].schedule).toBe('週一 09:00–10:00');
+    expect(result.courses[1].schedule).toBeUndefined();
+    expect(vi.mocked(source.fetchCourseAnnouncements).mock.calls.map(call => call[1]).sort()).toEqual([101, 102]);
+    expect(source.fetchActivities).toHaveBeenCalledTimes(4);
+  });
+
+  it('reads the historical directory without starting feeds and restricts historical work to the selected course', async () => {
+    const { reader, source, bindings } = setup();
+    const owner = 'platform:owner', revision = binding.revision;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, { status }) => status === 'ended'
+      ? [{ ...course, id: 701, status }, { ...course, id: 702, status }] : [course]);
+    const index = await createTronClassCourseIndexReader({ source, bindings })(owner, undefined, revision, 'ended');
+    expect(index.courses.map(item => item.id)).toEqual([701, 702]);
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    const result = await reader(owner, { revision, courseId: 702, coursePeriod: 'ended' });
+    expect(result.courses.map(item => item.id)).toEqual([701, 702]);
+    expect(vi.mocked(source.fetchHomeworkPage).mock.calls.map(args => args[1])).toEqual([702]);
+    expect(vi.mocked(source.fetchActivities).mock.calls.map(args => args[1])).toEqual([702, 702]);
+    expect(source.fetchSiteAnnouncements).not.toHaveBeenCalled();
+    await expect(reader(owner, { revision, courseId: course.id, coursePeriod: 'ended' }))
+      .rejects.toMatchObject({ code: 'TRONCLASS_COURSE_NOT_FOUND' });
+    await expect(reader(owner, { revision, courseId: 702, coursePeriod: 'ended' }, undefined, { binding, assertGrant: vi.fn() }))
+      .rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
+    expect(vi.mocked(source.fetchCourses).mock.calls.map(call => call[1].status)).toEqual(['ended', 'ended', 'ended']);
+  });
+
+  it('shows visible school-wide notices only in the campus overview, including with no courses', async () => {
+    const { reader, bindings, source } = setup();
+    const notice = { id: 45, title: '校園日', content: '<b>下午一點</b>', published: true, href: 'https://untrusted.invalid/' };
+    vi.mocked(source.fetchSiteAnnouncements).mockResolvedValue({ ok: true, value: [
+      notice, { ...notice, id: 46, course_id: 999 }, { ...notice, id: 47, data: { course_id: 101 } },
+      { ...notice, id: 48, is_hidden: true }, { ...notice, id: 49, publish_time: '2099-01-01T00:00:00Z' },
+      { ...notice, id: 50 }, { ...notice, id: 50, hidden: true },
+    ] });
+    await reader('platform:owner', { courseId: 101, revision: binding.revision });
+    await reader('platform:owner', { courseId: 101, include: { announcements: true } });
+    expect(source.fetchSiteAnnouncements).not.toHaveBeenCalled();
+    vi.mocked(source.fetchCourses).mockResolvedValue([]);
+    const result = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
+    expect(result.announcements).toEqual([{ id: 'site:45', title: '校園日', courseId: null, courseName: '全校公告',
+      content: '下午一點', publishedAt: null, source: 'site', href: 'https://tronclass.pu.edu.tw/' }]);
+    expect(bindings.assertCurrent).toHaveBeenLastCalledWith('platform:owner', binding.revision, binding.userId);
+  });
+
+  it('preserves the other verified coursework when only the school-wide announcement feed fails', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchSiteAnnouncements).mockResolvedValue({ ok: false, status: 503 });
+    const result = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
+    expect(result.courses[0].id).toBe(course.id);
+    expect(result).toMatchObject({ partial: true, errors: [{ courseId: null, area: 'announcements' }] });
+  });
+
+  it.each([
+    [{ role: 'student' }, 'student'],
+    [{ role: 'teacher' }, 'teacher'],
+    [{ enroll_role: 'teacher' }, 'teacher'],
+    [{ role: 'teacher', enroll_role: 'teacher' }, 'teacher'],
+    [{ role: 'student', enroll_role: 'teacher' }, 'unknown'],
+    [{ role: null, enroll_role: 'teacher' }, 'unknown'],
+    [{ role: 'ta' }, 'unknown'],
+    [{}, 'unknown'],
+  ])('preserves course-scoped context without granting membership: %j', async (fields, courseRole) => {
+    const { source, bindings, reader } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) =>
+      options.status === 'ongoing' ? [{ ...course, ...fields }] : []);
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses[0]).toMatchObject({ id: course.id, courseRole });
+    expect(index.courses[0]).not.toHaveProperty('enroll_role');
+    const snapshot = await reader('platform:pa_fixture', { include: {} });
+    expect(snapshot.courses[0]).toMatchObject({ id: course.id, courseRole });
+    expect(snapshot.courses[0]).not.toHaveProperty('role');
+  });
+
+  it('does not pick a role when two source feeds disagree about the same course', async () => {
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) =>
+      [{ ...course, role: options.status === 'ongoing' ? 'teacher' : 'student' }]);
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses).toHaveLength(1);
+    expect(index.courses[0]).toMatchObject({ id: course.id, courseRole: 'unknown' });
+  });
+
+  it.each([
+    [{ role: 'student' }, 'student'], [{ enroll_role: 'teacher' }, 'teacher'], [{}, 'unknown'],
+    [{ role: 'student', enroll_role: 'teacher' }, 'unknown'], [{ role: 'assistant' }, 'unknown'],
+  ])('derives the same course context from scraper-normalized rows %j', async (patch, expected) => {
+    const { reader, source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+      ? [normalizeTcCourse({ ...course, ...patch, classroom_schedule: ['每週三下午', '教室另行公告'] }, 'ongoing')] : []);
+    const snapshot = await reader('platform:pa_fixture');
+    expect(snapshot.courses[0]).toMatchObject({ courseRole: expected, schedule: '每週三下午、教室另行公告' });
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses[0]).toEqual(snapshot.courses[0]);
+  });
+
+  it('keeps conflicting ongoing/upcoming course roles unknown', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => [
+      { ...course, role: options.status === 'ongoing' ? 'student' : 'teacher' },
+    ]);
+    expect((await reader('platform:pa_fixture')).courses).toEqual([
+      expect.objectContaining({ id: course.id, courseRole: 'unknown' }),
+    ]);
+  });
+
+  it('rechecks the exact bound school user before the next source request', async () => {
+    const { reader, source, bindings } = setup();
+    let currentUser = binding.userId;
+    bindings.assertCurrent.mockImplementation(async (...args: unknown[]) => {
+      if (args[2] !== currentUser) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    });
+    vi.mocked(source.fetchCourses).mockImplementationOnce(async () => {
+      currentUser = 99;
+      return [{ ...course, role: 'student' }];
+    });
+    await expect(reader('platform:pa_fixture')).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(source.fetchCourses).toHaveBeenCalledTimes(1);
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+  });
+
   describe('reads with an authorized Agent binding snapshot', () => {
     const owner = 'platform:pa_fixture';
     const replacement = { ...binding, revision: 'revision_9876543210', cookies: { session: 'replacement-fixture' } };
@@ -97,6 +232,19 @@ describe('independent TronClass source', () => {
     });
   });
 
+  it('returns available schedule text to timetable clients while preserving the legacy index shape', async () => {
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, query) => query.status === 'ongoing'
+      ? [{ ...course, classroom_schedule: '週二 10:10–12:00 資訊樓' }, { ...course, id: 102, classroom_schedule: null }]
+      : []);
+    const read = createTronClassCourseIndexReader({ source, bindings });
+    const oldIndex = await read('platform:pa_fixture', undefined, binding.revision);
+    expect(oldIndex.courses[0]).not.toHaveProperty('scheduleText');
+    const index = await read('platform:pa_fixture', undefined, binding.revision, true);
+    expect(index.courses[0].scheduleText).toBe('週二 10:10–12:00 資訊樓');
+    expect(index.courses[1]).not.toHaveProperty('scheduleText');
+  });
+
   it('returns a separate course index while an overview homework request is still waiting', async () => {
     const { reader, source, bindings } = setup();
     let finish!: (value: LmsReadResult<LmsHomeworkPage>) => void;
@@ -124,6 +272,53 @@ describe('independent TronClass source', () => {
     expect(index).toMatchObject({ kind: 'course-index', partial: true, courses: [{ id: 101 }],
       errors: [{ courseId: null, area: 'courses' }] });
     expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('classifies a missing scoped course by directory completeness (partial=%s)', async partial => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, query) => {
+      if (query.status === 'ongoing') return [course];
+      if (partial) throw new Error('temporary school failure');
+      return [];
+    });
+    await expect(reader('platform:pa_fixture', { courseId: 102,
+      include: { homework: true, announcements: true, materials: true } })).rejects.toMatchObject({
+      status: partial ? 503 : 403,
+      code: partial ? 'TRONCLASS_SOURCE_UNAVAILABLE' : 'TRONCLASS_COURSE_NOT_FOUND',
+    });
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+    expect(source.fetchSiteAnnouncements).not.toHaveBeenCalled();
+  });
+
+  it('reads only the verified scoped course when its upcoming directory is incomplete', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, query) => {
+      if (query.status === 'upcoming') throw new Error('temporary school failure');
+      return [course];
+    });
+    const result = await reader('platform:pa_fixture', { courseId: 101, include: { homework: true } });
+    expect(result).toMatchObject({ partial: true, homework: [{ id: 201, courseId: 101 }],
+      errors: [{ area: 'courses' }] });
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+  });
+
+  it('can retry the same course link after a temporary failure to list upcoming courses', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses)
+      .mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('temporary school failure'))
+      .mockResolvedValueOnce([]).mockResolvedValueOnce([course])
+      .mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const openCourse = () => reader('platform:pa_fixture', { courseId: course.id });
+    await expect(openCourse()).rejects.toMatchObject({ status: 503, code: 'TRONCLASS_SOURCE_UNAVAILABLE' });
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    await expect(openCourse()).resolves.toMatchObject({ homework: [{ id: assignment.id }] });
+    await expect(openCourse()).rejects.toMatchObject({ status: 403, code: 'TRONCLASS_COURSE_NOT_FOUND' });
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
   });
 
   it('stops a guarded scoped read before contacting any private data feeds when the index becomes partial', async () => {
@@ -222,6 +417,169 @@ describe('independent TronClass source', () => {
       { name: 'private.pdf', allowDownload: false, downloadHref: null },
     ]);
     expect(JSON.stringify(result)).not.toContain('hidden-key');
+  });
+
+  it('keeps known course actions out of materials and indexes their trusted course entry', async () => {
+    const { reader, source } = setup();
+    const types = ['attendance', 'survey', 'forum', 'discussion', 'classroom', 'live'];
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _courseId, query) => ({
+      ok: true, value: query ? [] : [
+        ...types.map((type, index) => ({ id: 701 + index, course_id: 101, title: `活動 ${index + 1}`,
+          type: ` ${type.toUpperCase()} `, submitted: true, href: 'https://untrusted.invalid/action',
+          data: { private_body: 'private-response' } })),
+        { id: 301, course_id: 101, title: '講義', type: 'material' },
+      ],
+    }));
+    const result = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(result.materials.map(row => row.id)).toEqual([301]);
+    expect(result).toMatchObject({ partial: false, errors: [] });
+    expect(result.otherActivities).toEqual(types.map((type, index) => ({
+      id: 701 + index, courseId: 101, title: `活動 ${index + 1}`, type,
+      href: 'https://tronclass.pu.edu.tw/course/101/content',
+    })));
+    expect(JSON.stringify(result)).not.toMatch(/private-response|untrusted\.invalid/);
+  });
+
+  it('only establishes an empty activity index from a successful selected-course feed', async () => {
+    const { reader, source } = setup();
+    expect((await reader('platform:pa_fixture', { courseId: 101 })).otherActivities).toEqual([]);
+    expect(await reader('platform:pa_fixture')).not.toHaveProperty('otherActivities');
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _courseId, query) => ({
+      ok: true, value: query ? [] : [{ id: 701, course_id: 101, title: '來源未知類型', type: 'peer_review' }],
+    }));
+    const result = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(result.otherActivities).toEqual([]);
+    expect(result.materials.map(row => row.id)).toEqual([701]);
+  });
+
+  it.each([{}, { materials: true }, { announcements: true }, { homework: true },
+    { homework: true, announcements: true, materials: true }])(
+    'does not expand an explicit permission-scoped include into school actions %j', async include => {
+      const { reader, source } = setup();
+      vi.mocked(source.fetchActivities).mockResolvedValue({ ok: true, value: [
+        { id: 701, course_id: 101, title: 'private activity index', type: 'attendance' },
+      ] });
+      const result = await reader('platform:pa_fixture', { courseId: 101, include });
+      expect(result).not.toHaveProperty('otherActivities');
+      expect(JSON.stringify(result)).not.toContain('private activity index');
+    },
+  );
+
+  it('does not attach a new category to an Agent grant even if an internal caller omitted include', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchActivities).mockResolvedValue({ ok: true, value: [
+      { id: 701, course_id: 101, title: 'private activity index', type: 'attendance' },
+    ] });
+    const assertGrant = vi.fn().mockResolvedValue(undefined);
+    const result = await reader('platform:pa_fixture', { courseId: 101 }, undefined, { binding, assertGrant });
+    expect(assertGrant).toHaveBeenCalled();
+    expect(result).not.toHaveProperty('otherActivities');
+    expect(JSON.stringify(result)).not.toContain('private activity index');
+  });
+
+  it.each([401, 403, 404, 503])('does not turn an unavailable raw activity feed (%s) into an empty index', async status => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _courseId, query) => query
+      ? { ok: true, value: [{ id: 701, course_id: 101, title: '未驗證補充來源', type: 'survey' }] }
+      : { ok: false, status });
+    const result = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(result).not.toHaveProperty('otherActivities');
+    expect(result.partial).toBe(true);
+    expect(result.errors.map(row => row.area)).toEqual(['materials', 'announcements']);
+  });
+
+  it('keeps a verified activity index when only the separate courseware feed fails', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _courseId, query) => query
+      ? { ok: false, status: 503 }
+      : { ok: true, value: [{ id: 701, course_id: 101, title: '課堂點名', type: 'attendance' }] });
+    const result = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(result.otherActivities).toEqual([{ id: 701, courseId: 101, title: '課堂點名', type: 'attendance',
+      href: 'https://tronclass.pu.edu.tw/course/101/content' }]);
+    expect(result.errors).toEqual([expect.objectContaining({ area: 'materials' })]);
+  });
+
+  it.each([
+    { id: undefined }, { id: 0 }, { title: '' }, { title: {} }, { course_id: 102 },
+    { course_id: null }, { type: '' }, { type: null },
+  ])('omits an incompletely parsed activity index instead of asserting absence %j', async change => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _courseId, query) => ({ ok: true,
+      value: query ? [] : [{ id: 701, course_id: 101, title: '課堂點名', type: 'attendance', ...change }] }));
+    const result = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(result).not.toHaveProperty('otherActivities');
+    expect(result.partial).toBe(true);
+    expect(result.errors).toEqual([expect.objectContaining({ courseId: 101, message: expect.stringContaining('其他課程活動') })]);
+  });
+
+  it.each([null, [], 42])('does not infer an empty action index from a malformed row %j', async row => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _courseId, query) => ({ ok: true, value: query ? [] : [row] }));
+    const result = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(result).not.toHaveProperty('otherActivities');
+    expect(result.partial).toBe(true);
+  });
+
+  it('deduplicates visible actions and keeps denial evidence across both feeds', async () => {
+    const { reader, source } = setup();
+    const visible = { id: 701, course_id: 101, title: '公開問卷', type: 'survey' };
+    const denied = { id: 702, course_id: 101, title: 'restricted-cross-feed', type: 'forum' };
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _courseId, query) => ({ ok: true,
+      value: query ? [visible, { ...denied, is_hidden: true }] : [visible, visible, denied,
+        ...[{ published: false }, { published: 0 }, { is_hidden: 1 }, { hidden: true },
+          { hidden: 'false' }, { published: 'true' }].map((flags, index) => ({
+          id: 710 + index, course_id: 101, title: `restricted-${index}`, type: 'attendance', ...flags,
+        }))],
+    }));
+    const result = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(result.otherActivities).toEqual([{ id: 701, courseId: 101, title: '公開問卷', type: 'survey',
+      href: 'https://tronclass.pu.edu.tw/course/101/content' }]);
+    expect(result.materials).toEqual([]);
+    expect(JSON.stringify(result)).not.toContain('restricted-');
+  });
+
+  it.each([{ title: 'conflicting title' }, { type: 'material' }, { course_id: 102 }])(
+    'does not pick a convenient copy when the same action ID conflicts across feeds %j', async change => {
+      const { reader, source } = setup();
+      const row = { id: 701, course_id: 101, title: '討論', type: 'forum' };
+      vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _courseId, query) => ({
+        ok: true, value: [query ? { ...row, ...change } : row],
+      }));
+      const result = await reader('platform:pa_fixture', { courseId: 101 });
+      expect(result).not.toHaveProperty('otherActivities');
+      expect(result.materials).toEqual([]);
+      expect(result.partial).toBe(true);
+    },
+  );
+
+  it('keeps activity metadata bounded and never publishes it after the binding is replaced', async () => {
+    const { reader, source, bindings } = setup();
+    const rows = [{ id: 701, course_id: 101, title: '字'.repeat(350), type: 'attendance' }];
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, _courseId, query) => ({ ok: true, value: query ? [] : rows }));
+    expect((await reader('platform:pa_fixture', { courseId: 101 })).otherActivities?.[0].title).toBe('字'.repeat(300));
+    vi.mocked(source.fetchActivities).mockImplementation(async () => {
+      bindings.assertCurrent.mockRejectedValue(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
+      return { ok: true, value: rows };
+    });
+    await expect(reader('platform:pa_fixture', { courseId: 101 })).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+  });
+
+  it('returns only the visible course material description as bounded plain text', async () => {
+    const { reader, source } = setup();
+    const base = { id: 301, course_id: 101, title: '線上閱讀', type: 'page', uploads: [] };
+    vi.mocked(source.fetchActivities).mockResolvedValue({ ok: true, value: [
+      { ...base, data: { description: '<p>請閱讀 <strong>第 3 章</strong> &amp; 附錄</p><p>請帶課本</p><script>private-script</script>' } },
+      { ...base, id: 302, description: '舊版文字' },
+      { ...base, id: 303, data: { description: '字'.repeat(8_001) } },
+      { ...base, id: 304 },
+      { ...base, id: 305, is_hidden: true, data: { description: 'hidden-text' } },
+      { ...base, id: 306, course_id: 202, data: { description: 'foreign-text' } },
+    ] });
+    const { materials } = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(materials.map(item => item.content)).toEqual([
+      '請閱讀 第 3 章 & 附錄\n請帶課本', '舊版文字', '字'.repeat(7_999) + '…', undefined,
+    ]);
+    expect(materials[3]).not.toHaveProperty('content');
   });
 
   it('projects official ID-only material files to the numeric blob route without exposing storage keys', async () => {
@@ -621,7 +979,9 @@ describe('independent TronClass source', () => {
     });
     bindings.assertCurrent.mockImplementation(async (_owner, _revision, userId) => {
       expect(userId).toBe(binding.userId);
-      if (afterUpcoming && ++checksAfterUpcoming > 1) {
+      // Membership recheck + shared content check must both pass before any
+      // private feed is dispatched; later per-feed checks then fail closed.
+      if (afterUpcoming && ++checksAfterUpcoming > 2) {
         throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
       }
     });
@@ -644,16 +1004,17 @@ describe('independent TronClass source', () => {
       return [course];
     });
     bindings.assertCurrent.mockImplementation(async () => {
-      // The shared content check passes. Of the three per-feed checks, only
-      // the first observes the new revision; siblings see an older snapshot.
-      if (afterUpcoming && ++checksAfterUpcoming === 2) {
+      // Membership recheck and the shared content check pass. Of the three
+      // per-feed checks, only the first observes the new revision; siblings
+      // see an older snapshot.
+      if (afterUpcoming && ++checksAfterUpcoming === 3) {
         throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
       }
     });
     await expect(reader('platform:pa_fixture', {
       courseId: course.id, include: { announcements: true, materials: true },
     })).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
-    expect(checksAfterUpcoming).toBe(4);
+    expect(checksAfterUpcoming).toBe(5);
     expect(source.fetchActivities).not.toHaveBeenCalled();
     expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
   });
@@ -674,9 +1035,10 @@ describe('independent TronClass source', () => {
       return [course];
     });
     bindings.assertCurrent.mockImplementation(async () => {
-      // The shared check passes, then one of the parallel checks fails.
-      // Other checks appear healthy; they must not dispatch private feeds.
-      if (afterUpcoming && ++checksAfterUpcoming === 2) throw failure;
+      // Membership recheck and the shared content check pass, then one of
+      // the parallel checks fails. Other checks appear healthy; they must
+      // not dispatch private feeds.
+      if (afterUpcoming && ++checksAfterUpcoming === 3) throw failure;
     });
     await expect(reader('platform:pa_fixture', {
       courseId: course.id, include: { announcements: true, materials: true },

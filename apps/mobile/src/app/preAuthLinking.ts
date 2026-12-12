@@ -3,7 +3,7 @@ import * as Linking from 'expo-linking';
 import type { useGuestCampusHandoff } from './guestCampusHandoff';
 import type { PreAuthStackParamList } from '../screens/preAuthTypes';
 import {
-  PUBLIC_TABS,
+  PUBLIC_STACKS,
   publicTabForShellTab,
   publicTabHome,
   type PublicTabName,
@@ -38,9 +38,16 @@ const publicTabScreens: Record<PublicTabName, PublicStackScreens> = {
     活動總覽: 'events',
     活動詳情: 'event/:id',
   },
-  PublicExplore: {
-    Explore: 'explore',
+  PublicAssistant: {
     AIChat: 'assistant',
+    AssistantAwareness: 'assistant/awareness',
+    AssistantMemory: 'assistant/memory',
+    AssistantPermissions: 'assistant/permissions',
+  },
+  PublicConnect: { PublicConnectHome: 'connect' },
+  PublicExplore: {
+    CampusDirectory: 'campus-directory',
+    Explore: 'explore',
     Map: 'map',
     Library: 'library',
     LibraryCatalog: 'library/catalog',
@@ -63,8 +70,9 @@ const publicTabScreens: Record<PublicTabName, PublicStackScreens> = {
       },
     },
   },
-  PublicConnect: {},
   PublicMe: {
+    DeviceSettings: 'settings',
+    LanguageSettings: 'settings/language',
     StudentCard: 'student-card',
     NuniWorkspace: 'campus-one',
     SSOLogin: 'sso-login',
@@ -72,14 +80,14 @@ const publicTabScreens: Record<PublicTabName, PublicStackScreens> = {
 };
 
 const publicShellScreens = Object.fromEntries(
-  PUBLIC_TABS.map((tab) => [
+  PUBLIC_STACKS.map((tab) => [
     tab.name,
     { initialRouteName: tab.home, screens: publicTabScreens[tab.name] },
   ]),
 ) as NonNullable<LinkingOptions<PublicTabParamList>['config']>['screens'];
 
 /** 學校殼層各分頁的首頁；公開殼層改開同一分頁的公開首頁。 */
-const SCHOOL_TAB_HOMES = new Set(['TodayHome', 'LearnHome', 'Explore', 'Inbox', 'MeHome', 'AIChat']);
+const SCHOOL_TAB_HOMES = new Set(['TodayHome', 'LearnHome', 'CampusDirectory', 'ConnectHome', 'MeHome', 'AIChat']);
 
 /** 學校專屬頁面在「連接學校帳號」說明裡的名稱；只用這份固定對照，不採用連結內的任何文字。 */
 const SCHOOL_FEATURE_LABELS: Record<string, string> = {
@@ -137,6 +145,7 @@ const SCHOOL_FEATURE_LABELS: Record<string, string> = {
   FriendsManage: '好友',
   FollowingLists: '追蹤名單',
   Chat: '對話',
+  PrivacySettings: '隱私與資料',
   Settings: '設定',
   NotificationSettings: '通知設定',
   ProfileEdit: '個人資料',

@@ -167,7 +167,7 @@ export function fixtureAdapter(ordering = false) {
   ];
   const writes: Obj[] = [];
   const adapter: Adapter = {
-    permissions: async () => ({ createPersonalEvent: true, prepareFoodOrder: true }),
+    permissions: async () => ({ createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false }),
     simulation: true,
     food: {
       enabled: () => ordering,

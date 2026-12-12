@@ -55,8 +55,7 @@ it('provides one search entry and one assistant entry in the shared header', () 
   expect(container.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
   expect(screen.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
   expect(screen.queryByRole('link', { name: '搜尋服務與語音輸入' })).toBeNull();
-  // The desktop sidebar follows Figma: support lives in the service menu, not the rail.
-  expect(screen.queryByRole('link', { name: '支援與回饋' })).toBeNull();
+  expect(screen.getByRole('link', { name: '支援與回饋' }).getAttribute('href')).toBe('/support');
 });
 
 it('moves through visible results with arrows and returns from the first result to search', () => {
@@ -168,8 +167,8 @@ const originalServices = [
   ['/clubs', '社團活動'],
   ['/community', '校園交流'],
   ['/friends', '找人'],
-  ['/messages', '通知'],
-  ['/dms', '訊息'],
+  ['/messages?inbox=school', '校內通知'],
+  ['/dms?inbox=school', '校內私訊'],
   ['/map', '校園地圖'],
   ['/bus', '公車'],
   ['/cafeteria', '餐廳'],
@@ -208,7 +207,7 @@ it('retains all existing services and search while adding a separate classroom e
   expect(screen.getByRole('link', { name: '成績回饋' }).getAttribute('href')).toBe(
     '/grades?tab=feedback',
   );
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
   expect(screen.getByRole('link', { name: '校方課程' }).getAttribute('href')).toBe(
     '/school-courses',
   );
@@ -241,7 +240,7 @@ it('hides the TronClass connect entry when the workspace is off', () => {
   );
   fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
 });
 
 it('shows the TronClass connect entry for an eligible student', () => {
@@ -252,7 +251,7 @@ it('shows the TronClass connect entry for an eligible student', () => {
   );
   fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
-  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '玩課雲課程' }).getAttribute('href')).toBe(
     '/tronclass',
   );
   expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices(false, true).length + 1);
@@ -300,7 +299,7 @@ it('keeps the account destination stable for a guest who can choose how to sign 
 it('routes the Nuni account to its courses and hides operator links during revalidation', () => {
   auth.session = { platformAccountId: 'a', isPlatformOperator: true };
   const view = render(<AppHeader />);
-  expect(screen.getByRole('link', { name: '課務' }).getAttribute('href')).toBe('/timetable');
+  expect(screen.getByRole('link', { name: '課務' }).getAttribute('href')).toBe('/classroom');
   expect(screen.getByRole('link', { name: '我的' }).getAttribute('href')).toBe('/profile');
   fireEvent.click(screen.getByLabelText('帳號'));
   expect(screen.getByRole('link', { name: '我的帳號' }).getAttribute('href')).toBe('/profile');
@@ -366,7 +365,6 @@ it('keeps the nuni header and original school login around the complete shared m
   render(<AppHeader />);
   fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
-  // The header also has its own 通知 and 設定 links; check the menu's own services.
   const menu = within(screen.getByText('搜尋與所有服務').closest('details')!);
   for (const [, label] of originalServices)
     expect(menu.getByRole('link', { name: label === '成績' ? /^成績$/ : label })).toBeTruthy();
@@ -375,6 +373,9 @@ it('keeps the nuni header and original school login around the complete shared m
     '/login?returnUrl=%2Fmap%3FschoolId%3Dtw-pu&schoolId=tw-pu',
   );
   expect(screen.getByRole('link', { name: '今天' }).getAttribute('href')).toBe('/?schoolId=tw-pu');
+  expect(
+    screen.getAllByRole('link', { name: '設定' }).map((link) => link.getAttribute('href')),
+  ).toContain('/settings?schoolId=tw-pu');
 });
 
 it.each(['/login', '/classroom/login', '/admin/login'])(
@@ -571,7 +572,6 @@ it.each([
   ['/grades', '課務'],
   ['/credit-planner', '課務'],
   ['/classroom/grades', '課務'],
-  ['/settings', '我的'],
   ['/classroom/account', '我的'],
   ['/orders/order-1', '校園'],
   ['/school-info', '校園'],
@@ -585,6 +585,19 @@ it.each([
   expect(screen.getByRole('link', { name: label }).getAttribute('aria-current')).toBe('page');
   const main = screen.getByRole('navigation', { name: '主要導覽' });
   expect(main.querySelectorAll(':scope > a[aria-current="page"]')).toHaveLength(1);
+});
+
+it('marks the header settings control as current without assigning 我的', () => {
+  navigation.pathname = '/settings';
+  render(<AppHeader />);
+  const settings = screen.getAllByRole('link', { name: '設定' }).find((link) => link.getAttribute('title') === '設定');
+  expect(settings?.getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('link', { name: '我的' }).getAttribute('aria-current')).toBeNull();
+  expect(
+    screen
+      .getByRole('navigation', { name: '主要導覽' })
+      .querySelectorAll(':scope > a[aria-current="page"]'),
+  ).toHaveLength(0);
 });
 
 it('marks the service directory as 更多 without assigning it to another section', () => {
@@ -930,19 +943,21 @@ it('continues a filtered menu search in the directory while keeping only the cam
   });
 });
 
-it('keeps exactly five primary destinations and moves service search out of the tab sequence', () => {
+it('keeps five primary destinations and retains exploration, the assistant and service search separately', () => {
   navigation.search = 'schoolId=nthu&session=private';
   render(<AppHeader />);
   const nav = screen.getByRole('navigation', { name: '主要導覽' });
   const links = Array.from(nav.querySelectorAll('a'));
-  expect(links.map((link) => link.textContent)).toEqual(['今天', '校園', '課務', '交流', '我的']);
+  expect(links.map((link) => link.textContent)).toEqual(['今天', '課務', '校園', '交流', '我的']);
   expect(links.map((link) => new URL(link.href).pathname)).toEqual([
     '/',
-    '/explore',
-    '/timetable',
+    '/classroom',
+    '/life',
     '/connect',
     '/profile',
   ]);
+  expect(new URL(screen.getByRole<HTMLAnchorElement>('link', { name: '探索' }).href).pathname).toBe('/explore');
+  expect(new URL(screen.getByRole<HTMLAnchorElement>('link', { name: '交流' }).href).pathname).toBe('/connect');
   for (const link of links) {
     const destination = new URL(link.href);
     expect(destination.searchParams.get('schoolId')).toBe('nthu');
@@ -1270,4 +1285,70 @@ describe('asking nuni from the service search', () => {
     ).toBe('Ctrl K');
     platform.mockRestore();
   });
+});
+
+it('measures the sticky title row into the sheet scroll padding as its height changes', () => {
+  // jsdom has no layout or ResizeObserver, so stub both and drive each measurement by hand.
+  const callbacks: ResizeObserverCallback[] = [];
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  class ResizeObserverStub {
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(callback);
+    }
+    observe = observe;
+    unobserve = vi.fn();
+    disconnect = disconnect;
+  }
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+  try {
+    const { unmount } = render(<CampusServiceMenu />);
+    const head = screen.getByRole('heading', { name: '校園服務' }).parentElement!;
+    const sheet = head.parentElement!;
+    const notify = () => callbacks[callbacks.length - 1]?.([], {} as ResizeObserver);
+
+    head.getBoundingClientRect = () => ({ height: 75.39 }) as DOMRect;
+    act(() => notify());
+    expect(sheet.style.getPropertyValue('--menu-head-height')).toBe('76px');
+    expect(observe).toHaveBeenCalledWith(head, { box: 'border-box' });
+
+    head.getBoundingClientRect = () => ({ height: 118.2 }) as DOMRect;
+    act(() => notify());
+    expect(sheet.style.getPropertyValue('--menu-head-height')).toBe('119px');
+
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('re-measures the title row after navigation remounts the sheet', () => {
+  // The root <details> is keyed by pathname, so a navigation replaces the sheet and head nodes.
+  const callbacks: ResizeObserverCallback[] = [];
+  const observe = vi.fn();
+  class ResizeObserverStub {
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(callback);
+    }
+    observe = observe;
+    unobserve = vi.fn();
+    disconnect = vi.fn();
+  }
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+  try {
+    const { rerender } = render(<CampusServiceMenu />);
+    navigation.pathname = '/lms-admin/members';
+    rerender(<CampusServiceMenu />);
+    const head = screen.getByRole('heading', { name: '校園服務' }).parentElement!;
+    const sheet = head.parentElement!;
+    head.getBoundingClientRect = () => ({ height: 57.2 }) as DOMRect;
+
+    act(() => callbacks[callbacks.length - 1]?.([], {} as ResizeObserver));
+
+    expect(observe).toHaveBeenLastCalledWith(head, { box: 'border-box' });
+    expect(sheet.style.getPropertyValue('--menu-head-height')).toBe('58px');
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

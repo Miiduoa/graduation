@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CampusIcon } from '@/components/CampusIcon';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type DataTableState } from '@/components/ui/DataTable';
@@ -9,11 +9,27 @@ import { SectionHeading } from '@/components/ui/Headings';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { adminLoginHref } from '@/features/platform/constants';
 import { WorkbenchCard, WorkbenchColumns } from '@/features/workbench/Workbench';
-import { parseReports, parseSchools, type AdminSchool } from './api';
-import { isMerchantApplicationReviewable, parseOversightMerchants } from './oversightApi';
-import { parseAffiliationApplications, parseSchoolApplications } from './reviewApi';
+import {
+  parseReports,
+  parseSchools,
+  schoolModuleIds,
+  schoolModuleLabels,
+  type AdminSchool,
+} from './api';
+import {
+  applicationStateLabel,
+  interestStateLabel,
+  isMerchantApplicationReviewable,
+  parseOversightMerchants,
+} from './oversightApi';
+import {
+  adminReviewStateLabels,
+  parseAffiliationApplications,
+  parseSchoolApplications,
+} from './reviewApi';
 import { useAdminResource } from './hooks';
 import type { AdminLocation, AdminSection } from './adminNav';
+import { DeskTime } from './ManagementDesk';
 import styles from './Admin.module.css';
 
 type CaseRow = {
@@ -21,11 +37,10 @@ type CaseRow = {
   /** Spoken action, e.g. 查看學校申請. */
   action: string;
   title: string;
-  /** 案件 type, e.g. 學校接入申請. */
-  kind: string;
-  scope: string;
+  /** 案件 type and scope, e.g. 社群檢舉 · 青禾大學. */
+  detail: string;
+  state: string;
   date: string;
-  status: { label: string; tone: 'warning' | 'neutral' };
   open: () => void;
 };
 
@@ -35,16 +50,6 @@ type QueueResource = {
   error?: string;
   reload: () => void;
 };
-
-function shortDate(value: string): string {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return '—';
-  return date.toLocaleDateString('zh-TW', {
-    timeZone: 'Asia/Taipei',
-    month: 'numeric',
-    day: 'numeric',
-  });
-}
 
 /** A queue that could not be read stays visibly unknown, with its own retry. */
 function QueueFailure({ title, resource }: { title: string; resource: QueueResource }) {
@@ -66,15 +71,24 @@ const lifecycleLabel: Record<AdminSchool['lifecycle'], string> = {
   rejected: '未核准',
 };
 
+const CASE_LIMIT = 4;
+const SCHOOL_LIMIT = 5;
+
 export function AdminOverview({
   context,
   suspended,
   onNavigate,
+  completedView,
 }: {
   context: string;
   suspended: boolean;
   onNavigate: (section: AdminSection, patch?: Partial<AdminLocation>) => void;
+  /** 已完成 view, when the location owns it; otherwise the overview keeps it locally. */
+  completedView?: boolean;
 }) {
+  const [localCompleted, setLocalCompleted] = useState(false);
+  const completed = completedView ?? localCompleted;
+  const [expanded, setExpanded] = useState(false);
   const schools = useAdminResource('schools', context, parseSchools, !suspended);
   const applications = useAdminResource(
     'school-applications?scope=pending',
@@ -90,105 +104,214 @@ export function AdminOverview({
     !suspended,
   );
   const reports = useAdminResource('reports?state=open', context, parseReports, !suspended);
-  const queues: Array<{ title: string; resource: QueueResource }> = [
-    { title: '學校申請', resource: applications },
-    { title: '店家申請', resource: merchants },
-    { title: '課班掛靠', resource: affiliations },
-    { title: '社群檢舉', resource: reports },
+  const hidden = useAdminResource(
+    'reports?state=hidden',
+    context,
+    parseReports,
+    completed && !suspended,
+  );
+  const dismissed = useAdminResource(
+    'reports?state=dismissed',
+    context,
+    parseReports,
+    completed && !suspended,
+  );
+  const archives = [hidden, dismissed];
+  const resources = [
+    schools,
+    applications,
+    merchants,
+    affiliations,
+    reports,
+    ...(completed ? archives : []),
   ];
+  function changeView(next: boolean) {
+    if (completed === next) return;
+    setExpanded(false);
+    if (next) archives.forEach((resource) => resource.reload());
+    if (completedView === undefined) setLocalCompleted(next);
+    else onNavigate('overview', { overviewCompleted: next });
+  }
+  const refreshing = resources.some((resource) => resource.loading);
   const schoolsReady = !schools.loading && !schools.error && !!schools.value;
   const schoolNames = new Map(
     schoolsReady ? schools.value!.map((school) => [school.tenantId, school.displayName]) : [],
   );
-  const pending = { label: '待審核', tone: 'warning' as const };
-  const rows: CaseRow[] = [
-    ...(applications.value ?? [])
-      .filter((row) => row.state === 'pending')
-      .map((row) => ({
-        id: 'school:' + row.id,
-        action: '查看學校申請',
-        title: row.displayName,
-        kind: '學校接入申請',
-        scope: row.proposedEmailDomain,
-        date: row.createdAt,
-        status: pending,
-        open: () => onNavigate('school-review', { reviewId: row.id }),
-      })),
+
+  const pendingSchools: CaseRow[] = (applications.value ?? [])
+    .filter((row) => row.state === 'pending')
+    .map((row) => ({
+      id: row.id,
+      action: '查看學校申請',
+      title: row.displayName,
+      detail: '學校接入申請',
+      state: '待審核',
+      date: row.createdAt,
+      open: () => onNavigate('school-review', { reviewId: row.id }),
+    }));
+  const merchantRows = (history: boolean, action: string): CaseRow[] => [
     ...(merchants.value?.interest ?? [])
-      .filter((row) => row.state === 'submitted')
+      .filter((row) =>
+        history ? row.state === 'approved' || row.state === 'rejected' : row.state === 'submitted',
+      )
       .map((row) => ({
         id: 'interest:' + row.id,
-        action: '查看店家申請',
+        action,
         title: row.brandName,
-        kind: '店家合作意向',
-        scope: row.schoolName,
+        detail: '合作意向 · ' + row.schoolName,
+        state: interestStateLabel(row.state),
         date: row.createdAt,
-        status: pending,
         open: () => onNavigate('merchants', { reviewId: 'interest:' + row.id }),
       })),
     ...(merchants.value?.applications ?? [])
-      .filter((row) => isMerchantApplicationReviewable(row.state))
+      .filter((row) =>
+        history
+          ? row.state === 'approved' || row.state === 'rejected'
+          : isMerchantApplicationReviewable(row.state),
+      )
       .map((row) => ({
         id: 'application:' + row.tenantId + ':' + row.applicationId,
-        action: '查看店家申請',
+        action,
         title: row.brandName + '／' + row.locationName,
-        kind: '店家進駐申請',
-        scope: row.tenantName,
+        detail: '進駐申請 · ' + row.tenantName,
+        state: applicationStateLabel(row.state).label,
         date: row.submittedAt,
-        status:
-          row.state === 'needs-information'
-            ? { label: '待補件', tone: 'warning' as const }
-            : pending,
         open: () =>
           onNavigate('merchants', {
             reviewId: 'application:' + row.tenantId + ':' + row.applicationId,
           }),
       })),
-    ...(affiliations.value ?? [])
-      .filter((row) => row.state === 'pending')
+  ];
+  const affiliationRows = (history: boolean, action: string): CaseRow[] =>
+    (affiliations.value ?? [])
+      .filter((row) => (history ? row.state !== 'pending' : row.state === 'pending'))
       .map((row) => ({
-        id: 'affiliation:' + row.id,
-        action: '查看掛靠申請',
+        id: row.id,
+        action,
         title: row.workspaceTitle,
-        kind: '課班掛靠',
-        scope: schoolNames.get(row.tenantId) || row.tenantId,
+        detail: '課班掛靠 · ' + (schoolNames.get(row.tenantId) || row.tenantId),
+        state: history ? adminReviewStateLabels[row.state] : '待核對',
         date: row.createdAt,
-        status: pending,
         open: () => onNavigate('affiliation', { reviewId: row.id }),
-      })),
-    ...(reports.value ?? []).map((row) => ({
-      id: 'report:' + row.id,
+      }));
+  const pendingReports: CaseRow[] = (reports.value ?? [])
+    .filter((row) => row.state === 'open')
+    .map((row) => ({
+      id: row.id,
       action: '處理社群檢舉',
       title: row.snapshot.communityName,
-      kind: '社群檢舉',
-      scope: row.snapshot.tenantName,
+      detail: '社群檢舉 · ' + row.snapshot.tenantName,
+      state: row.canDecide ? '待檢視' : '僅供查看',
       date: row.createdAt,
-      status: { label: '需處理', tone: 'warning' as const },
       open: () => onNavigate('reports', { reportState: 'open', reportId: row.id }),
-    })),
-  ].sort((left, right) => (Date.parse(right.date) || 0) - (Date.parse(left.date) || 0));
-  const failed = queues.filter((queue) => queue.resource.error);
-  const loading = queues.some((queue) => queue.resource.loading);
-  const caseState: DataTableState =
-    rows.length > 0
-      ? { kind: 'ready' }
-      : loading
-        ? { kind: 'loading', label: '正在讀取待處理案件…' }
-        : { kind: 'empty', title: '目前沒有需要處理的案件' };
+    }));
 
-  const schoolRows = schoolsReady
-    ? [...schools.value!].sort(
-        (left, right) =>
-          Number(right.lifecycle === 'provisioned') - Number(left.lifecycle === 'provisioned'),
-      )
+  const queues = [
+    { title: '學校申請', resource: applications as QueueResource, items: pendingSchools },
+    { title: '店家申請', resource: merchants as QueueResource, items: merchantRows(false, '查看店家申請') },
+    {
+      title: '課班掛靠',
+      resource: affiliations as QueueResource,
+      items: affiliationRows(false, '查看掛靠申請'),
+    },
+    { title: '社群檢舉', resource: reports as QueueResource, items: pendingReports },
+  ].map((queue) => ({
+    ...queue,
+    ready: !queue.resource.loading && !queue.resource.error && !!queue.resource.value,
+  }));
+  // A failed refresh may leave a cached value in the hook. Only current rows are actionable.
+  const pending = queues
+    .flatMap((queue) => (queue.ready ? queue.items : []))
+    .sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+  const failed = queues.filter((queue) => queue.resource.error);
+  const pendingLoading = queues.some((queue) => queue.resource.loading);
+
+  const historySources = [schools, merchants, affiliations, ...archives];
+  const historyLoading = historySources.some((source) => source.loading);
+  const missingSchoolReceipts =
+    schoolsReady &&
+    schools.value!.some(
+      (school) => school.applicationId && school.lifecycle !== 'pending' && !school.review,
+    );
+  const historyFailed = historySources.some((source) => source.error) || missingSchoolReceipts;
+  const history: CaseRow[] = completed
+    ? [
+        ...(schoolsReady
+          ? schools.value!.flatMap((school) =>
+              school.review
+                ? [
+                    {
+                      id: school.review.id,
+                      action: '查看學校審核結果',
+                      title: school.displayName,
+                      detail: '學校接入申請',
+                      state: adminReviewStateLabels[school.review.result],
+                      date: school.review.submittedAt,
+                      open: () =>
+                        onNavigate('school-review', { reviewId: 'result:' + school.review!.id }),
+                    },
+                  ]
+                : [],
+            )
+          : []),
+        ...(!merchants.loading && !merchants.error ? merchantRows(true, '查看店家結果') : []),
+        ...(!affiliations.loading && !affiliations.error
+          ? affiliationRows(true, '查看掛靠結果')
+          : []),
+        ...archives.flatMap((source) =>
+          source.loading || source.error
+            ? []
+            : (source.value ?? [])
+                .filter((row) => row.state === (source === hidden ? 'hidden' : 'dismissed'))
+                .map((row) => ({
+                  id: row.id,
+                  action: '查看檢舉結果',
+                  title: row.snapshot.communityName,
+                  detail: '社群檢舉 · ' + row.snapshot.tenantName,
+                  state: row.state === 'hidden' ? '已隱藏貼文' : '已駁回',
+                  date: row.createdAt,
+                  open: () => onNavigate('reports', { reportState: row.state, reportId: row.id }),
+                })),
+        ),
+      ].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0))
     : [];
+  const visible = completed ? history : pending;
+  const caseTitle = completed ? '已完成的審核' : '需要處理';
+  const caseState: DataTableState =
+    visible.length > 0
+      ? { kind: 'ready' }
+      : completed
+        ? historyLoading
+          ? { kind: 'loading', label: '正在讀取審核結果…' }
+          : { kind: 'empty', title: '目前沒有已完成的案件。' }
+        : pendingLoading
+          ? { kind: 'loading', label: '正在讀取待處理案件…' }
+          : { kind: 'empty', title: '目前沒有需要處理的案件' };
+  // With a source unread and nothing else to show, an empty table would read as "nothing to do".
+  const hideEmptyCases =
+    visible.length === 0 &&
+    (completed ? historyFailed && !historyLoading : !pendingLoading && failed.length > 0);
+
+  // Applications are not schools yet; only tenants have services to manage.
+  const tenants = schoolsReady
+    ? schools.value!.filter((school) => school.kind === 'tenant')
+    : [];
+  const provisioned = tenants.filter((school) => school.lifecycle === 'provisioned');
+  const schoolRows = [
+    ...provisioned,
+    ...tenants.filter((school) => school.lifecycle !== 'provisioned'),
+  ];
   const schoolState: DataTableState = schools.loading
     ? { kind: 'loading', label: '正在讀取學校…' }
     : schools.error
       ? { kind: 'error', title: '學校清單暫時讀不到', onRetry: schools.reload }
       : schoolRows.length === 0
-        ? { kind: 'empty', title: '目前沒有學校' }
+        ? { kind: 'empty', title: '目前沒有已建檔的學校' }
         : { kind: 'ready' };
+  const allSchools = () =>
+    onNavigate('schools', { schoolId: null, schoolQuery: '', schoolLifecycle: 'all' });
+  const openAudit = () =>
+    onNavigate('audit', { auditQuery: '', auditTenantId: '', auditSchoolName: '' });
 
   const caseCell = (row: CaseRow): ReactNode => (
     <button
@@ -204,6 +327,8 @@ export function AdminOverview({
     </button>
   );
 
+  // While the session is being checked, nothing from a previous session stays on screen.
+  if (suspended) return null;
   return (
     <WorkbenchColumns
       main={
@@ -211,61 +336,101 @@ export function AdminOverview({
           <WorkbenchCard labelledBy="admin-overview-cases">
             <SectionHeading
               id="admin-overview-cases"
-              title="需要處理"
+              title={caseTitle}
               trailing={
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label="重新讀取需要處理的案件"
-                  disabled={loading}
-                  onClick={() => queues.forEach((queue) => queue.resource.reload())}
+                  aria-label={'重新讀取' + caseTitle}
+                  disabled={refreshing}
+                  onClick={() => resources.forEach((resource) => resource.reload())}
                 >
-                  {loading ? '讀取中…' : '重新讀取'}
+                  {refreshing ? '讀取中…' : '重新讀取'}
                 </Button>
               }
             />
-            {failed.map((queue) => (
-              <QueueFailure key={queue.title} title={queue.title} resource={queue.resource} />
-            ))}
-            {/* With a queue unread and nothing else to show, an empty table would read as "nothing to do". */}
-            {rows.length === 0 && !loading && failed.length > 0 ? null : (
+            <div role="group" aria-label="審核工作台" className={styles.toolbar}>
+              <div className={styles.actions}>
+                <Button
+                  size="sm"
+                  aria-pressed={!completed}
+                  variant={completed ? 'ghost' : 'primary'}
+                  onClick={() => changeView(false)}
+                >
+                  待處理
+                </Button>
+                <Button
+                  size="sm"
+                  aria-pressed={completed}
+                  variant={completed ? 'primary' : 'ghost'}
+                  onClick={() => changeView(true)}
+                >
+                  已完成
+                </Button>
+              </div>
+              {completed ? (
+                <Button variant="ghost" size="sm" onClick={openAudit}>
+                  查閱操作紀錄
+                </Button>
+              ) : null}
+            </div>
+            {!completed
+              ? failed.map((queue) => (
+                  <QueueFailure key={queue.title} title={queue.title} resource={queue.resource} />
+                ))
+              : null}
+            {completed && historyFailed ? (
+              <p role="alert" className={styles.queueFailure}>
+                部分審核結果讀取失敗，請重新讀取。
+              </p>
+            ) : null}
+            {hideEmptyCases ? null : (
               <DataTable<CaseRow>
-                caption="需要處理的案件"
+                caption={caseTitle}
                 columns={[
                   { key: 'case', header: '案件', rowHeader: true, render: caseCell },
+                  { key: 'scope', header: '範圍', render: (row) => row.detail },
                   {
-                    key: 'scope',
-                    header: '範圍',
-                    render: (row) => `${row.kind}・${row.scope}`,
+                    key: 'date',
+                    header: '送件時間',
+                    render: (row) => <DeskTime value={row.date} />,
                   },
-                  { key: 'date', header: '最近更新', render: (row) => shortDate(row.date) },
                   {
                     key: 'status',
                     header: '狀態',
-                    render: (row) => <StatusPill label={row.status.label} tone={row.status.tone} />,
+                    render: (row) => (
+                      <StatusPill
+                        label={row.state}
+                        tone={completed || row.state === '僅供查看' ? 'neutral' : 'warning'}
+                      />
+                    ),
                   },
                 ]}
-                rows={rows}
-                getRowKey={(row) => row.id}
+                rows={expanded ? visible : visible.slice(0, CASE_LIMIT)}
+                getRowKey={(row) => row.action + row.id}
                 onRowClick={(row) => row.open()}
                 state={caseState}
               />
             )}
+            {visible.length > CASE_LIMIT ? (
+              <Button variant="ghost" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+                {expanded ? '收合案件' : '查看全部案件'}
+              </Button>
+            ) : null}
+            {!completed &&
+            reports.value &&
+            !reports.loading &&
+            !reports.error &&
+            reports.value.length >= 50 ? (
+              <p className={styles.muted}>檢舉僅列出最近 50 件。</p>
+            ) : null}
           </WorkbenchCard>
           <WorkbenchCard labelledBy="admin-overview-schools">
             <div className={styles.toolbar}>
               <SectionHeading
                 id="admin-overview-schools"
                 title="學校服務"
-                action={{
-                  label: '所有學校',
-                  onClick: () =>
-                    onNavigate('schools', {
-                      schoolId: null,
-                      schoolQuery: '',
-                      schoolLifecycle: 'all',
-                    }),
-                }}
+                action={{ label: '所有學校', onClick: allSchools }}
                 actionAriaLabel="所有學校"
               />
               <Button
@@ -285,7 +450,7 @@ export function AdminOverview({
                   render: (school) => school.displayName,
                 },
                 {
-                  key: 'service',
+                  key: 'lifecycle',
                   header: '生活服務',
                   render: (school) =>
                     school.lifecycle === 'open' ? (
@@ -293,6 +458,15 @@ export function AdminOverview({
                     ) : (
                       lifecycleLabel[school.lifecycle]
                     ),
+                },
+                {
+                  key: 'modules',
+                  header: '服務設定',
+                  render: (school) =>
+                    schoolModuleIds
+                      .filter((id) => school.modules[id])
+                      .map((id) => schoolModuleLabels[id])
+                      .join('、') || '未啟用',
                 },
                 {
                   key: 'manage',
@@ -319,10 +493,24 @@ export function AdminOverview({
                   },
                 },
               ]}
-              rows={schoolRows.slice(0, 8)}
+              rows={schoolRows.slice(0, SCHOOL_LIMIT)}
               getRowKey={(school) => school.tenantId ?? school.applicationId ?? school.displayName}
               state={schoolState}
             />
+            {provisioned.length > SCHOOL_LIMIT ? (
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  onNavigate('schools', {
+                    schoolLifecycle: 'provisioned',
+                    schoolId: null,
+                    schoolQuery: '',
+                  })
+                }
+              >
+                查看全部待開通學校
+              </Button>
+            ) : null}
           </WorkbenchCard>
         </>
       }
@@ -335,16 +523,23 @@ export function AdminOverview({
               icon={<CampusIcon name="profile" />}
               href={adminLoginHref('/admin')}
             />
+            <EntryRow name="學校與成員" icon={<CampusIcon name="people" />} onClick={allSchools} />
+            <EntryRow
+              name="店家管理"
+              icon={<CampusIcon name="cafeteria" />}
+              onClick={() => onNavigate('merchant-directory')}
+            />
+            <EntryRow
+              name="公開看板管理"
+              icon={<CampusIcon name="announcements" />}
+              onClick={() => onNavigate('boards')}
+            />
             <EntryRow
               name="內容檢舉"
               icon={<CampusIcon name="announcements" />}
               onClick={() => onNavigate('reports', { reportState: 'open', reportId: null })}
             />
-            <EntryRow
-              name="操作稽核"
-              icon={<CampusIcon name="import" />}
-              onClick={() => onNavigate('audit')}
-            />
+            <EntryRow name="操作稽核" icon={<CampusIcon name="import" />} onClick={openAudit} />
           </EntryGroup>
         </WorkbenchCard>
       }

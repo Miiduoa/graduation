@@ -51,7 +51,8 @@ it('shows nuni brand mark and wordmark in the header without Campus One', () => 
   expect(brand.textContent).toContain('nuni');
   expect(container.textContent).not.toMatch(/Campus One|CampusOne/);
   const mark = brand.querySelector('img');
-  expect(mark?.getAttribute('src')).toBe('/icons/mark.svg');
+  expect(mark?.getAttribute('data-nuni-design-icon')).toBe('mark');
+  expect(mark?.getAttribute('src')).toMatch(/^\/design\/nuni\/[0-9a-f]+\.svg$/);
 });
 
 it('shows nuni mark and wordmark in the site footer', () => {
@@ -75,6 +76,6 @@ it('publishes nuni in root layout metadata and open graph', () => {
   expect(source).toContain("applicationName: 'nuni'");
   expect(source).toContain("title: 'nuni｜課程與校園生活'");
   expect(source).toContain("siteName: 'nuni'");
-  expect(source).toContain("content=\"nuni\"");
+  expect(source).toMatch(/appleWebApp: \{[^}]*title: 'nuni'/);
   expect(source).not.toMatch(/Campus One|CampusOne/);
 });

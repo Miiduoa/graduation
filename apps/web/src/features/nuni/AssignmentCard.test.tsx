@@ -12,7 +12,7 @@ const originalShow = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype
 const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
 
 const state = vi.hoisted(() => ({
-  context: 'session-a',
+  context: 'a'.repeat(43),
   request: vi.fn(),
   upload: vi.fn(),
   refresh: vi.fn(),
@@ -74,7 +74,8 @@ const closed: NuniAssignment = {
 const reload = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
-  state.context = 'session-a';
+  window.history.replaceState(null, '', '/');
+  state.context = 'a'.repeat(43);
   state.fileSubmit = false;
   state.request.mockReset().mockResolvedValue({ submissions: [submission] });
   state.upload.mockReset();
@@ -111,6 +112,29 @@ async function openSubmissions() {
   await screen.findByRole('article', { name: '林同學的繳交' });
   return screen.getByLabelText('給林同學的回饋') as HTMLTextAreaElement;
 }
+
+it('opens and focuses only the linked assignment and recipient, including already-reviewed work', async () => {
+  const other = { ...assignment, id: 'cwa_33333333-3333-4333-8333-333333333333', title: '第二份作業' };
+  window.history.replaceState(null, '', `/classroom/course/${workspace.id}?campus=pu&review=${submission.platformAccountId}#assignment-${other.id}`);
+  state.request.mockResolvedValue({ submissions: [{ ...reviewed(), assignmentId: other.id }] });
+  render(<><AssignmentCard item={assignment} workspace={workspace} reload={reload} />
+    <AssignmentCard item={other} workspace={workspace} reload={reload} /></>);
+  const editor = await screen.findByLabelText('給林同學的回饋');
+  await waitFor(() => expect(document.activeElement).toBe(editor));
+  expect(editor.closest('details')?.hasAttribute('open')).toBe(true);
+  expect(state.request).toHaveBeenCalledTimes(1);
+  expect(state.request.mock.calls[0][0]).toBe(`class-workspaces/${workspace.id}/assignments/${other.id}/submissions`);
+  expect(document.getElementById(assignmentReceiptDomId(workspace.id, assignment.id, submission.platformAccountId))).toBeNull();
+  expect(editor.closest('li')?.hasAttribute('hidden')).toBe(false);
+});
+
+it('reports a removed linked assignment receipt without automatically submitting any feedback', async () => {
+  window.history.replaceState(null, '', `/classroom/course/${workspace.id}?review=${submission.platformAccountId}#assignment-${assignment.id}`);
+  state.request.mockResolvedValue({ submissions: [] });
+  render(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
+  expect(await screen.findByText('找不到指定的繳交內容，請選擇其他學生。')).toBeTruthy();
+  expect(state.request.mock.calls.every(call => call[2] === undefined)).toBe(true);
+});
 
 it.each(['student', 'owner-teacher'] as const)(
   'marks earlier assignment feedback after resubmission for %s',
@@ -200,7 +224,7 @@ it('lets teachers read submissions and displays feedback only after a verified s
   ).toBeTruthy();
   expect(state.request).toHaveBeenCalledWith(
     `class-workspaces/${workspace.id}/assignments/${assignment.id}/submissions/${submission.platformAccountId}/feedback`,
-    'session-a',
+    'a'.repeat(43),
     expect.objectContaining({
       feedback: reviewed().teacherFeedback,
       idempotencyKey: expect.any(String),
@@ -330,7 +354,7 @@ it('hides an old teacher submission read immediately on session change', async (
   );
   const view = render(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   fireEvent.click(screen.getByRole('button', { name: '查看繳交內容' }));
-  state.context = 'session-b';
+  state.context = 'b'.repeat(43);
   view.rerender(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   await act(async () => finish({ submissions: [submission] }));
   expect(screen.queryByText(submission.body)).toBeNull();
@@ -350,7 +374,7 @@ it('ignores a late feedback response after the session changes', async () => {
   fireEvent.change(feedback, { target: { value: reviewed().teacherFeedback } });
   fireEvent.submit(feedback.closest('form')!);
   await waitFor(() => expect(state.request).toHaveBeenCalledTimes(2));
-  state.context = 'session-b';
+  state.context = 'b'.repeat(43);
   view.rerender(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   await act(async () => finish(reviewed()));
   expect(screen.queryByText(/回饋已儲存|另一位老師/)).toBeNull();
@@ -630,7 +654,7 @@ it('does not reconcile or display an old close response in a new session', async
   const view = render(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   confirmClose();
   await waitFor(() => expect(state.request).toHaveBeenCalledTimes(1));
-  state.context = 'session-b';
+  state.context = 'b'.repeat(43);
   view.rerender(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   await act(async () => reject(new NuniError(409, 'REQUEST_FAILED')));
   expect(state.request).toHaveBeenCalledTimes(1);

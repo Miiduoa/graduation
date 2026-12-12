@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import RootLayout, { viewport } from './layout';
+import RootLayout, { metadata, viewport } from './layout';
 
 vi.mock('@/components/CampusProviders', () => ({
   CampusProviders: ({ children }: { children: ReactNode }) => (
@@ -42,7 +42,7 @@ it('matches the browser chrome color to the page background in both themes', () 
   ).toBe('#f5f6f1');
   expect(viewport.themeColor).toEqual([
     { media: '(prefers-color-scheme: light)', color: '#f5f6f1' },
-    { media: '(prefers-color-scheme: dark)', color: '#000000' },
+    { media: '(prefers-color-scheme: dark)', color: '#171f1b' },
   ]);
 });
 
@@ -53,8 +53,23 @@ it('publishes nuni apple web app title without Campus One', () => {
       <main>內容</main>
     </RootLayout>,
   );
-  expect(html).toContain('content="nuni"');
+  expect(metadata.appleWebApp).toMatchObject({ title: 'nuni' });
   expect(html).not.toMatch(/Campus One/i);
+});
+
+it('declares each head tag once, in metadata, and leaves the site name to the template', () => {
+  const html = renderToStaticMarkup(
+    <RootLayout>
+      <main>內容</main>
+    </RootLayout>,
+  );
+  for (const repeated of ['apple-touch-icon', 'apple-mobile-web-app-title', 'apple-mobile-web-app-status-bar-style']) {
+    expect(html, repeated).not.toContain(repeated);
+  }
+  expect(html).not.toContain('name="mobile-web-app-capable"');
+  expect(metadata.title).toEqual({ default: 'nuni｜課程與校園生活', template: '%s｜nuni' });
+  expect(String(metadata.metadataBase)).toBe('https://nuni.tw/');
+  expect(metadata.twitter).toMatchObject({ card: 'summary' });
 });
 
 it.each(['nuni', 'firebase', ''])(

@@ -12,6 +12,7 @@ import { useClientHydrated } from '@/lib/useClientHydrated';
 import { useLocationHash } from '@/lib/useLocationHash';
 import headerStyles from './AppHeader.module.css';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { LoginLink } from './LoginLink';
 import { currentReturnPath } from '@/lib/navigation';
 import { PRIMARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
@@ -23,6 +24,7 @@ import { useOptionalAssistantWorkspace } from './AssistantWorkspaceContext';
 import { useOptionalAgentPerception } from './agentPerception/AgentPerceptionContext';
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 import { TodayCampusEntry } from './TodayCampusEntry';
+import { NuniDesignIcon } from './NuniDesignIcon';
 import { notificationInboxPath } from '@/lib/notificationInboxNavigation';
 import {
   WORKSPACE_LABELS,
@@ -49,6 +51,7 @@ type AssistantPanelState = {
 };
 
 function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
+  const t = useWebLanguage();
   const workspace = useOptionalAssistantWorkspace();
   const noticedCount = useOptionalAgentPerception()?.badgeCount ?? 0;
   const pathname = usePathname();
@@ -228,8 +231,10 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
     hasSchoolRole: !checking && !!nuni.session?.schoolRoles?.length,
     isPlatformOperator: !checking && !!nuni.session?.isPlatformOperator,
   });
-  const closeWorkspaceMenu = () => {
-    if (workspaceMenu.current) workspaceMenu.current.open = false;
+  const onWorkspaceClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (workspaceMenu.current && isCurrentTabNavigationClick(event, event.currentTarget)) {
+      workspaceMenu.current.open = false;
+    }
   };
   const href = (path: string) => campusServiceHref(path, context);
   const currentPage = currentReturnPath(pathname || '/', params?.size ? `?${params}` : '', hash);
@@ -268,8 +273,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
       <header ref={header} className={headerStyles.header} data-campus-navigation="true">
         <Link href={href('/')} className={headerStyles.brand} aria-label="nuni">
           <span className={headerStyles.mark} aria-hidden>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icons/mark.svg" alt="" width={28} height={28} />
+            <NuniDesignIcon name="mark" />
           </span>
           <span className={headerStyles.wordmark}>nuni</span>
         </Link>
@@ -282,11 +286,16 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
           <CampusServiceMenu />
         </div>
         <div className={headerStyles.account}>
+          <Link href={href('/settings')} title={t('設定', 'Settings')} aria-label={t('設定', 'Settings')} aria-current={pathname === '/settings' ? 'page' : undefined}>
+            <CampusIcon name="settings" size={20} />
+          </Link>
           <button
             ref={quickTrigger}
             type="button"
             className={headerStyles.voiceTrigger}
-            aria-label="開啟校園助理"
+            aria-label={workspace?.open ? t('收合校園助理', 'Minimize Nuni') : t('開啟校園助理', 'Ask Nuni')}
+            // ui-gate: allow-helper-copy — screen readers announce the reminder count on the single assistant trigger.
+            aria-description={workspace?.attentionCount ? t(`${workspace.attentionCount} 件事需留意`, `${workspace.attentionCount} assistant reminders`) : undefined}
             aria-describedby={noticedCount > 0 ? 'campus-assistant-noticed-count' : undefined}
             data-assistant-workspace-trigger={workspace ? true : undefined}
             aria-controls={
@@ -310,7 +319,8 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             }}
           >
             <CampusIcon name="social" size={18} />
-            <span>{workspace?.hasStarted ? '接續任務' : '問 nuni'}</span>
+            <span>{workspace?.hasStarted ? t('接續任務', 'Continue') : t('問 nuni', 'Ask Nuni')}</span>
+            {!!workspace?.attentionCount && <sup aria-hidden="true">{workspace.attentionCount}</sup>}
             {noticedCount > 0 && (
               <small id="campus-assistant-noticed-count" className={headerStyles.noticedCount}>
                 <b aria-hidden="true">{noticedCount > 9 ? '9+' : noticedCount}</b>
@@ -320,11 +330,12 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
           </button>
           <Link
             href={href(notificationInboxPath(null))}
-            className={headerStyles.bell}
+            className={headerStyles.notifications}
             aria-label="通知"
             aria-current={pathname === '/messages' ? 'page' : undefined}
           >
-            <CampusIcon name="bell" size={22} />
+            <CampusIcon name="bell" />
+            <NavigationLinkFeedback label="通知" />
           </Link>
           {user || nuni.session || nuni.pendingLogout ? (
             <details
@@ -350,14 +361,14 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 aria-label={nuni.pendingLogout || error ? '帳號，登出尚未完成' : '帳號'}
               >
                 <CampusIcon name="profile" size={17} />
-                <span>帳號</span>
+                <span>{t('帳號', 'Account')}</span>
                 {(nuni.pendingLogout || error) && (
                   <span className={headerStyles.retryIndicator} aria-hidden />
                 )}
               </summary>
               <div className={headerStyles.accountPanel} id={`${id}-account`}>
                 <div className={headerStyles.accountHeading}>
-                  <span>帳號</span>
+                  <span>{t('帳號', 'Account')}</span>
                   <button type="button" onClick={closeAccount} aria-label="關閉帳號選單">
                     <svg
                       viewBox="0 0 24 24"
@@ -389,7 +400,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                     }}
                   >
                     <CampusIcon name="profile" size={18} />
-                    我的帳號
+                    {t('我的帳號', 'My account')}
                     <CampusIcon name="arrow" size={16} />
                   </Link>
                 )}
@@ -465,7 +476,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 )
               }
             >
-              登入
+              {t('登入', 'Sign in')}
             </LoginLink>
           ) : null}
         </div>
@@ -502,16 +513,21 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                   <Link
                     href={choice.id === 'student' ? href(choice.href) : choice.href}
                     aria-current={choice.id === workspaceId ? 'true' : undefined}
-                    onClick={(event) => {
-                      if (isCurrentTabNavigationClick(event, event.currentTarget)) {
-                        closeWorkspaceMenu();
-                      }
-                    }}
+                    onClick={onWorkspaceClick}
                   >
                     {choice.label}
                   </Link>
                 </li>
               ))}
+              <li>
+                <Link
+                  href={href('/profile/work')}
+                  aria-current={pathname === '/profile/work' ? 'page' : undefined}
+                  onClick={onWorkspaceClick}
+                >
+                  {t('切換工作', 'Switch work')}
+                </Link>
+              </li>
             </ul>
           </details>
           <nav ref={primaryNavigation} aria-label="主要導覽" className={headerStyles.nav}>
@@ -521,9 +537,20 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 href={href(destination.href)}
                 aria-current={activeSection === destination.id ? 'page' : undefined}
               >
-                <CampusIcon name={destination.icon} size={20} />
-                <span className={headerStyles.navLabel}>{destination.navLabel}</span>
-                <NavigationLinkFeedback label={destination.navLabel} />
+                <CampusIcon name={destination.icon} />
+                <span className={headerStyles.navLabel}>
+                  {t(destination.label, (
+                    {
+                      today: 'Today',
+                      study: 'Study',
+                      life: 'Campus',
+                      connect: 'Community',
+                      me: 'Profile',
+                      assistant: 'Assistant',
+                    } as Record<string, string>
+                  )[destination.id] ?? destination.label)}
+                </span>
+                <NavigationLinkFeedback label={destination.label} />
               </Link>
             ))}
           </nav>
@@ -547,10 +574,23 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             </nav>
           )}
           <nav className={headerStyles.workspaceTools} aria-label="工作工具">
-            <Link href="/settings" aria-current={pathname === '/settings' ? 'page' : undefined}>
+            <Link href={href('/explore')} aria-current={activeSection === 'explore' ? 'page' : undefined}>
+              <CampusIcon name="search" size={20} />
+              <span>探索</span>
+              <NavigationLinkFeedback label="探索" />
+            </Link>
+            <Link href={href('/settings')} aria-current={pathname === '/settings' ? 'page' : undefined}>
               <CampusIcon name="settings" size={20} />
               <span>設定</span>
               <NavigationLinkFeedback label="設定" />
+            </Link>
+            <Link
+              href={href('/support')}
+              aria-current={pathname === '/support' ? 'page' : undefined}
+            >
+              <CampusIcon name="support" size={18} />
+              <span>支援與回饋</span>
+              <NavigationLinkFeedback label="支援與回饋" />
             </Link>
             {workspaceId !== 'student' && (
               <Link href={href('/')}>
@@ -618,8 +658,7 @@ export function AppHeader(props: HeaderProps) {
         <header className={headerStyles.header} data-campus-navigation="true" aria-busy="true">
           <Link href="/" className={headerStyles.brand} aria-label="nuni">
             <span className={headerStyles.mark} aria-hidden="true">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/icons/mark.svg" alt="" width={28} height={28} />
+              <NuniDesignIcon name="mark" />
             </span>
             <span className={headerStyles.wordmark}>nuni</span>
           </Link>

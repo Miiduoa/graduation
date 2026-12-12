@@ -42,8 +42,8 @@ it('不把資訊需求與私人訊息混成一個入口', () => {
   const updates = journeyServices('connect', { query: '', group: 'updates' }).map(
     (service) => service.href,
   );
-  expect(people).toEqual(['/dms', '/friends']);
-  expect(updates).toEqual(['/announcements', '/messages']);
+  expect(people).toEqual(['/dms?inbox=school', '/friends', '/dms?inbox=platform']);
+  expect(updates).toEqual(['/announcements', '/messages?inbox=school']);
 });
 
 it('返回參數只接受目前目錄的分類，過長搜尋有上限', () => {
@@ -100,4 +100,19 @@ it('免登入搜尋仍遵守服務開關及指定分類，並可由網址恢復�
   ]);
   writeJourneyFilters(params, { query: '', group: 'all' });
   expect(params.toString()).toBe('campus=pu');
+});
+
+it('全部服務保留每個已開通的主要服務，並可搜尋角色與隱私子入口', () => {
+  expect(journeyServices('all', { query: '', group: 'all' }, true, true)).toEqual(
+    directoryCampusServices(true, true).map(presentCampusService),
+  );
+  for (const [query, href] of [
+    ['門市工作區', '/merchant/workspace'], ['宿舍管理', '/staff/dorm'],
+    ['個人資料申請', '/privacy/requests'], ['校內私訊', '/dms?inbox=school'],
+    ['平台私訊', '/dms?inbox=platform'],
+  ]) expect(journeyServices('all', { query, group: 'all' }).some((row) => row.href === href)).toBe(true);
+  expect(readJourneyFilters(new URLSearchParams('category=account&campus=pu'), 'all')).toEqual({ query: '', group: 'account' });
+  const publicRows = journeyServices('all', { query: '', group: 'account', publicOnly: true });
+  expect(publicRows.some((row) => row.href === '/privacy/manage')).toBe(true);
+  expect(publicRows.every((row) => row.access === 'public' || row.access === 'device')).toBe(true);
 });

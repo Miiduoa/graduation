@@ -21,6 +21,7 @@ type NestedStackParams = NavigatorScreenParams<ParamListBase> | undefined;
  * 會被推斷為 never。params 統一放寬為 Record，畫面各自驗證。
  */
 export type CampusStackParamList = {
+  CampusDirectory: undefined;
   Explore: Record<string, unknown> | undefined;
   CampusHome: Record<string, unknown> | undefined;
   MapV2: Record<string, unknown> | undefined;
@@ -47,6 +48,7 @@ export type CampusStackParamList = {
 };
 
 export type MessagesStackParamList = {
+  ConnectHome: undefined;
   CampusSocialScreen: Record<string, unknown> | undefined;
   BoardDetail: Record<string, unknown> | undefined;
   PostCompose: Record<string, unknown> | undefined;
@@ -71,15 +73,21 @@ export type MessagesStackParamList = {
 
 /** 助理（隱藏分頁）：不在分頁列上，由頂部列「問 nuni」從任何畫面開啟。 */
 export type AssistantTabParamList = {
+  AssistantAwareness: undefined;
+  AssistantMemory: undefined;
   AIChat: Record<string, unknown> | undefined;
   AssistantTaskLog: { tab?: 'active' | 'finished' } | undefined;
   AssistantExecutionResult: { kind?: 'event' | 'batch'; id?: string } | undefined;
+  /** 相容仍使用助理 → 校園的舊版導覽容器。 */
+  校園: NavigatorScreenParams<CampusStackParamList>;
 };
 
 /** 我的分頁：MeHome 為首頁。 */
 export type MeTabParamList = {
   MeHome: Record<string, unknown> | undefined;
+  PrivacySettings: undefined;
   Settings: Record<string, unknown> | undefined;
+  LanguageSettings: undefined;
   NotificationSettings: Record<string, unknown> | undefined;
   ProfileEdit: Record<string, unknown> | undefined;
   QRCode: Record<string, unknown> | undefined;
@@ -97,6 +105,8 @@ export type MeTabParamList = {
   Support: Record<string, unknown> | undefined;
   RecordsHome: Record<string, unknown> | undefined;
   WorkspaceSwitch: Record<string, unknown> | undefined;
+  /** 相容仍使用我的 → 訊息的舊版導覽容器。 */
+  訊息: NavigatorScreenParams<MessagesStackParamList>;
 };
 
 /**

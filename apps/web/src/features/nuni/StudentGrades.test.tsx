@@ -46,7 +46,7 @@ vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock('@/components/NuniSignIn', () => ({
-  NuniSignIn: () => <button type="button">使用 Google 帳號繼續</button>,
+  StudentSignIn: () => <button type="button">使用 Google 帳號繼續</button>,
 }));
 vi.mock('next/link', () => ({
   default: ({

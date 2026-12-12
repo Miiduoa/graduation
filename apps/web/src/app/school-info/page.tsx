@@ -1,6 +1,9 @@
 'use client';
 
 import { use, useState } from 'react';
+import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
+import { SchoolServiceStatus } from './SchoolServiceStatus';
+import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
 import {
   getPublicSchoolInfo,
   getPublicSchoolTelHref,
@@ -12,22 +15,31 @@ import { SiteShell } from '@/components/SiteShell';
 import { buttonClassName } from '@/components/ui/Button';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 import { StatusView } from '@/components/ui/StatusView';
-import { SummaryCard, type SummaryItem } from '@/components/ui/Summary';
+import { SummaryCard } from '@/components/ui/Summary';
 import { useCampusBrowseContext, type CampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import styles from './schoolInfo.module.css';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export default function SchoolInfoPage(props: {
-  searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string }>;
+  searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string; section?: string }>;
 }) {
   const searchParams = props.searchParams ? use(props.searchParams) : undefined;
   const context = useCampusBrowseContext(searchParams);
   // Include name so copy status/error remounts cleanly on same-ID identity change.
-  const contentKey = [context.status, context.schoolId ?? '', context.schoolName ?? ''].join('|');
-  return <SchoolInfoContent key={contentKey} {...context} />;
+  const detail = searchParams?.section === 'services';
+  const contentKey = JSON.stringify([context.status, context.schoolId, context.schoolName, detail]);
+  return <SchoolInfoContent key={contentKey} {...context} detail={detail} />;
 }
 
-function SchoolInfoContent({ schoolId, schoolName, schoolSearch, status }: CampusBrowseContext) {
+function SchoolInfoContent({
+  schoolId,
+  schoolName,
+  schoolSearch,
+  status,
+  detail,
+}: CampusBrowseContext & { detail: boolean }) {
+  const selection = useOptionalSelectedSchool();
   const [copyMessage, setCopyMessage] = useState('');
   const [copyError, setCopyError] = useState('');
   const { user, loading: authLoading } = useAuth();
@@ -44,8 +56,8 @@ function SchoolInfoContent({ schoolId, schoolName, schoolSearch, status }: Campu
             kind="error"
             title="目前無法確認學校"
             details={[{ label: '狀態', value: '校園目錄讀取失敗' }]}
-            onRetry={() => window.location.reload()}
-            retryLabel="重新讀取"
+            onRetry={selection?.onRetryCatalog ?? (() => window.location.reload())}
+            retryLabel="重新讀取校園"
             secondaryAction={{ label: '返回', href: '/' }}
           />
         ) : (
@@ -68,11 +80,31 @@ function SchoolInfoContent({ schoolId, schoolName, schoolSearch, status }: Campu
   const telHref = getPublicSchoolTelHref(info.telephone);
   const englishName = schoolEnglishName(schoolId);
   const schoolLinked = Boolean(user);
-  const identityItems: SummaryItem[] = authLoading
-    ? [{ label: '學校帳號', value: '讀取中' }]
-    : schoolLinked
-      ? [{ label: '學校帳號', value: '已登入' }]
-      : [{ label: '學校帳號', value: '尚未連結' }];
+  const services = resolveSchoolPublicServices(schoolId)?.services;
+  const selected = !!selection && !selection.loading && selection.catalogStatus === 'ready' &&
+    !selection.requestedUnavailable && selection.selectedSchoolId === schoolId &&
+    selection.selectedSchool?.id === schoolId && selection.selectedSchool.name === info.name;
+  const availability = selected ? selection?.selectedSchool?.status : undefined;
+  // Identity rows come only from fresh server snapshots of this principal's membership and
+  // profile for this exact campus (SchoolServiceStatus), never from the auth user alone.
+  const identity = (
+    <SchoolServiceStatus
+      schoolId={schoolId}
+      schoolName={info.name}
+      selected={selected}
+      status={availability}
+      detail={detail}
+      website={websiteUrl}
+    />
+  );
+  const campus = '?campus=' + encodeURIComponent(schoolId);
+
+  if (detail)
+    return (
+      <SiteShell title={availability === 'not-open' ? '尚未開通' : '服務資訊'}>
+        <div className={styles.page}>{identity}</div>
+      </SiteShell>
+    );
 
   async function copyTelephone() {
     setCopyMessage('');
@@ -99,7 +131,8 @@ function SchoolInfoContent({ schoolId, schoolName, schoolSearch, status }: Campu
           </div>
         </SummaryCard>
 
-        <SummaryCard title="我的身分" items={identityItems}>
+        <SummaryCard title="我的身分">
+          {identity}
           {!authLoading && !schoolLinked ? (
             <EntryGroup label="學校帳號">
               <EntryRow name="連結學校帳號" href={`/login${schoolSearch}`} />
@@ -110,17 +143,25 @@ function SchoolInfoContent({ schoolId, schoolName, schoolSearch, status }: Campu
         <section aria-labelledby="school-info-services" className={styles.services}>
           <h2 id="school-info-services" className={styles.sectionTitle}>服務資訊</h2>
           <EntryGroup label="服務資訊">
+            <EntryRow
+              name={availability === 'not-open' ? '服務狀態（尚未開通）' : '服務狀態'}
+              href={`/school-info${campus}&section=services`}
+            />
             <EntryRow name="學校課程" href={`/school-courses${schoolSearch}`} />
             <EntryRow name="校園服務" href={`/search${schoolSearch}`} />
             <EntryRow
               name="學校連線與登入"
               href={schoolLinked ? '/account/sign-in-methods' : `/login${schoolSearch}`}
             />
+            {services
+              ? [services.courses, services.dormitory, services.health].map((service) => (
+                  <EntryRow key={service.label} name={service.label} href={service.url} external />
+                ))
+              : null}
             {telHref ? (
               <EntryRow name="撥打學校總機" href={telHref} srHint={info.telephone} />
-            ) : (
-              <EntryRow name="複製學校總機" onClick={() => void copyTelephone()} srHint={info.telephone} />
-            )}
+            ) : null}
+            <EntryRow name="複製學校總機" onClick={() => void copyTelephone()} srHint={info.telephone} />
           </EntryGroup>
           {copyMessage ? <p className={styles.note} role="status">{copyMessage}</p> : null}
           {copyError ? <p role="alert" className={styles.copyError}>{copyError}</p> : null}
@@ -133,7 +174,7 @@ function SchoolInfoContent({ schoolId, schoolName, schoolSearch, status }: Campu
             target="_blank"
             rel="noopener noreferrer"
           >
-            開啟學校官方網站
+            開啟學校官方網站<ExternalMark glyph={false} />
           </a>
         ) : null}
       </div>

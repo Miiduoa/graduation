@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { sessionLost, socialError, socialRequest } from './api';
 
 export function useSocialResource<T>(
@@ -10,13 +11,14 @@ export function useSocialResource<T>(
   enabled: boolean,
   onExpired: () => void,
 ) {
+  const t = useWebLanguage();
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{
     path: string;
     context: string;
     revision: number;
     value?: T;
-    error?: string;
+    error?: { cause: unknown };
   } | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -30,7 +32,7 @@ export function useSocialResource<T>(
       .catch((error) => {
         if (!live) return;
         if (sessionLost(error)) onExpired();
-        setState({ path, context, revision, error: socialError(error) });
+        setState({ path, context, revision, error: { cause: error } });
       });
     return () => {
       live = false;
@@ -43,23 +45,20 @@ export function useSocialResource<T>(
       : null;
   return {
     value: current?.value,
-    error: current?.error,
+    error: current?.error ? socialError(current.error.cause, t) : undefined,
     loading: enabled && current === null,
     reload: useCallback(() => setRevision((value) => value + 1), []),
   };
 }
 
-export function useSocialMutation(
-  context: string,
-  enabled: boolean,
-  onExpired: () => void,
-) {
+export function useSocialMutation(context: string, enabled: boolean, onExpired: () => void) {
+  const t = useWebLanguage();
   const owner = useMemo(() => ({ context, keys: new Map<string, string>() }), [context]);
   const current = useRef<object | null>(null),
     lock = useRef<object | null>(null),
     allowed = useRef(enabled);
   const [busyOwner, setBusyOwner] = useState<object | null>(null);
-  const [failure, setFailure] = useState<{ owner: object; message: string } | null>(null);
+  const [failure, setFailure] = useState<{ owner: object; cause: unknown } | null>(null);
   useLayoutEffect(() => {
     current.current = owner;
     return () => {
@@ -92,7 +91,7 @@ export function useSocialMutation(
     } catch (error) {
       if (current.current === owner && allowed.current) {
         if (sessionLost(error)) onExpired();
-        setFailure({ owner, message: socialError(error) });
+        setFailure({ owner, cause: error });
       }
       return undefined;
     } finally {
@@ -100,5 +99,9 @@ export function useSocialMutation(
       if (current.current === owner) setBusyOwner(null);
     }
   }
-  return { run, busy: busyOwner === owner, error: failure?.owner === owner ? failure.message : '' };
+  return {
+    run,
+    busy: busyOwner === owner,
+    error: failure?.owner === owner ? socialError(failure.cause, t) : '',
+  };
 }

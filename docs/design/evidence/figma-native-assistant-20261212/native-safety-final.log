@@ -1,0 +1,127 @@
+(node:6) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:21) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/features/campusAssistantNativeIntegration.test.tsx
+  ● Console
+
+    console.error
+      findNodeHandle is deprecated in StrictMode. findNodeHandle was passed an instance of View which is inside StrictMode. Instead, add a ref directly to the element you want to reference. Learn more about using refs safely here: https://react.dev/link/strict-mode-find-node
+
+      236 |     return;
+      237 |   }
+    > 238 |   originalError.apply(console, args);
+          |                 ^
+      239 | };
+      240 |
+      241 | // Global test timeout - increased for async operations
+
+      at console.apply (jest.setup.js:238:17)
+      at error (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev.js:13890:25)
+      at callback (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev.js:678:13)
+      at runWithFiberInDEV (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev.js:13888:11)
+      at Object.findHostInstanceWithWarning [as findNodeHandle] (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev.js:2046:27)
+      at findNodeHandle (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/ReactNative/RendererImplementation.js:76:59)
+      at AnimatedProps._connectAnimatedView2 (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedProps.js:267:42)
+      at AnimatedProps.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedProps.js:250:13)
+      at AnimatedStyle.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedWithChildren.js:33:17)
+      at ../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/superPropGet.js:6:14
+      at AnimatedStyle.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedStyle.js:223:5)
+      at AnimatedTransform.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedWithChildren.js:33:17)
+      at ../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/superPropGet.js:6:14
+      at AnimatedTransform.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedTransform.js:87:5)
+      at AnimatedInterpolation.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedWithChildren.js:33:17)
+      at ../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/superPropGet.js:6:14
+      at AnimatedInterpolation.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedInterpolation.js:359:5)
+      at AnimatedValue.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedWithChildren.js:33:17)
+      at ../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/superPropGet.js:6:14
+      at AnimatedValue.__makeNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:129:5)
+      at TimingAnimation.__makeNative [as __startAnimationIfNative] (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/animations/Animation.js:137:21)
+      at __startAnimationIfNative (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/animations/TimingAnimation.js:121:36)
+      at TimingAnimation.start (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/animations/TimingAnimation.js:137:7)
+      at AnimatedValue.start [as animate] (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:322:15)
+      at animate (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/AnimatedImplementation.js:231:19)
+      at Object.start (../../../../57e15d87baa6/graduation/node_modules/react-native/Libraries/Animated/AnimatedImplementation.js:238:9)
+      at start (src/components/DisclosureChevron.tsx:35:15)
+      at Object.react-stack-bottom-frame (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14062:20)
+      at runWithFiberInDEV (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:1574:13)
+      at commitHookEffectListMount (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:8376:29)
+      at commitHookPassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:8463:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9782:13)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9897:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9785:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+      at recursivelyTraversePassiveMountEffects (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9756:11)
+      at commitPassiveMountOnFiber (../../../../57e15d87baa6/graduation/node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9775:11)
+
+PASS src/__tests__/nativeAssistantV2.test.ts
+PASS src/__tests__/CampusAssistantPublicCampus.test.tsx
+PASS src/__tests__/NativeAssistantSafety.test.tsx
+
+Test Suites: 4 passed, 4 total
+Tests:       63 passed, 63 total
+Snapshots:   0 total
+Time:        6.589 s, estimated 7 s
+Ran all test suites matching /src\/__tests__\/nativeAssistantV2.test.ts|src\/__tests__\/NativeAssistantSafety.test.tsx|src\/__tests__\/features\/campusAssistantNativeIntegration.test.tsx|src\/__tests__\/CampusAssistantPublicCampus.test.tsx/i.
+Test results written to: ../../docs/design/evidence/figma-native-assistant-20261212/native-safety-final.json

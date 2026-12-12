@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/components/AuthGuard';
 import { Button, SegmentedTabs, StatusPill, SummaryCard, buttonClassName } from '@/components/ui';
 import { getAuth } from '@/lib/firebase';
@@ -30,6 +30,8 @@ function Review({ snapshot }: Props) {
   const { ownerUid, schoolId, fetchedAt, records } = snapshot;
   const [passMark, setPassMark] = useState<number | null>(null);
   const [selected, setSelected] = useState<TranscriptSelection[]>([]);
+  const [classified, setClassified] = useState<string[]>([]);
+  const courseRows = useRef<HTMLUListElement>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'review' | 'selected'>('all');
   const [limit, setLimit] = useState(25);
@@ -49,6 +51,13 @@ function Review({ snapshot }: Props) {
     } catch (failure) { return { value: null, error: message(failure) }; }
   }, [records, passMark]);
   const review = reviewState.value;
+  const pendingCategories = useMemo(() => {
+    const picked = new Set(selected.map((item) => item.key));
+    const confirmed = new Set(classified);
+    return new Set(review?.rows.filter((row) =>
+      picked.has(row.key) && row.category === 'other' && !confirmed.has(row.key),
+    ).map((row) => row.key));
+  }, [review, selected, classified]);
   const totals = useMemo(() => {
     if (!review || !selected.length) return null;
     try { return reviewedCreditTotals(review, selected); } catch { return null; }
@@ -74,7 +83,7 @@ function Review({ snapshot }: Props) {
     return getAuth()?.currentUser?.uid === ownerUid && isCreditReviewFresh(fetchedAt);
   }
   function preparePreview() {
-    if (!review || !totals || receipt) return;
+    if (!review || !totals || pendingCategories.size || receipt) return;
     setError('');
     try {
       if (!isCurrent()) throw new Error('登入已變更或成績讀取已超過 10 分鐘，請重新讀取後核對。');
@@ -95,7 +104,11 @@ function Review({ snapshot }: Props) {
     if (!review) return;
     const row = review.rows.find((item) => item.key === key);
     if (!row?.eligible) return;
-    if (selected.some((item) => item.key === key)) { setSelected((old) => old.filter((item) => item.key !== key)); return; }
+    if (selected.some((item) => item.key === key)) {
+      setSelected((old) => old.filter((item) => item.key !== key));
+      setClassified((old) => old.filter((item) => item !== key));
+      return;
+    }
     if (selected.some((item) => review.rows.find((other) => other.key === item.key)?.group === row.group)) {
       setError('同名或同課號群組已有選取項目，請先取消原項目，再選取這筆。'); return;
     }
@@ -162,7 +175,10 @@ function Review({ snapshot }: Props) {
       >
         <label className={styles.passMark} htmlFor="credit-pass-mark">及格標準</label>
         <select id="credit-pass-mark" className={styles.select} value={passMark ?? ''}
-          onChange={(event) => { const mark = Number(event.target.value); if (mark === 60 || mark === 70) { setPassMark(mark); setSelected([]); setLimit(25); } }}>
+          onChange={(event) => {
+            const mark = Number(event.target.value);
+            if (mark === 60 || mark === 70) { setPassMark(mark); setSelected([]); setClassified([]); setFilter('all'); setLimit(25); }
+          }}>
           {passMark === null ? <option value="">請選擇</option> : null}
           {[60, 70].map((mark) => <option key={mark} value={mark}>{mark} 分</option>)}
         </select>
@@ -176,10 +192,10 @@ function Review({ snapshot }: Props) {
             onSelect={(value) => { setFilter(value); setLimit(25); }} />
           <div className={styles.actions}>
             <Button type="button" variant="ghost" onClick={() => setSelected((old) => [...old, ...suggestedTranscriptSelection(review).filter((item) => !old.some((entry) => entry.key === item.key))])} aria-description="僅選取明確通過且沒有同名或同課號疑義的校務紀錄">選取建議課程</Button>
-            <Button type="button" variant="ghost" disabled={!selected.length} onClick={() => setSelected([])}>取消全部選取</Button>
+            <Button type="button" variant="ghost" disabled={!selected.length} onClick={() => { setSelected([]); setClassified([]); }}>取消全部選取</Button>
           </div>
         </div>
-        <ul className={styles.rows} role="tabpanel" id="credit-filter-panel" aria-labelledby={`credit-filter-tab-${filter}`}>{visible.slice(0, limit).map((row) => {
+        <ul className={styles.rows} ref={courseRows} role="tabpanel" id="credit-filter-panel" aria-labelledby={`credit-filter-tab-${filter}`}>{visible.slice(0, limit).map((row) => {
           const picked = selected.find((item) => item.key === row.key);
           return <li className={styles.row} key={row.key}>
             <div className={styles.rowHead}><label className={styles.selectCourse}>
@@ -191,18 +207,36 @@ function Review({ snapshot }: Props) {
               {row.duplicateCount > 1 ? <StatusPill label="同名重修" tone="warning" /> : null}
               {!row.eligible ? <StatusPill label="不可採計" tone="neutral" /> : null}
             </div> : null}
-            {picked ? <label className={styles.category}>{row.name}的規劃分類<select aria-label={`${row.name}的規劃分類`} value={picked.category}
-              onChange={(event) => setSelected((old) => old.map((item) => item.key === row.key ? { ...item, category: event.target.value as PlannerCategory } : item))}>
+            {picked ? <label className={styles.category}>{row.name}的規劃分類<select aria-label={`${row.name}的規劃分類`}
+              value={pendingCategories.has(row.key) ? '' : picked.category}
+              aria-invalid={pendingCategories.has(row.key) || undefined}
+              onChange={(event) => {
+                const category = event.target.value as PlannerCategory;
+                if (!PLANNER_CATEGORIES.some((entry) => entry.key === category)) return;
+                setSelected((old) => old.map((item) => item.key === row.key ? { ...item, category } : item));
+                if (row.category === 'other') setClassified((old) => old.includes(row.key) ? old : [...old, row.key]);
+              }}>
+              {pendingCategories.has(row.key) && <option value="" disabled>請確認採計類別</option>}
               {PLANNER_CATEGORIES.map(({ key, label }) => <option value={key} key={key}>{label}</option>)}
             </select></label> : null}
           </li>;
         })}</ul>
         {!visible.length ? <p className={styles.empty}>沒有符合的課程</p> : null}
         {visible.length > limit ? <Button type="button" variant="ghost" onClick={() => setLimit((value) => value + 25)}>顯示更多課程</Button> : null}
-        {ambiguousPicked.map(({ row }) => row ? <p key={row.key} className={styles.pending} role="note">{row.name}的分類待核對</p> : null)}
+        {pendingCategories.size > 0 ? <div className={styles.pending}>
+          <span aria-live="polite">已選課程中有 {pendingCategories.size} 門的分類待核對</span>
+          <Button type="button" variant="secondary" onClick={() => {
+            const first = review.rows.findIndex((row) => pendingCategories.has(row.key));
+            setFilter('review'); setQuery(''); setLimit(Math.max(25, first + 1));
+            requestAnimationFrame(() => {
+              courseRows.current?.querySelector<HTMLSelectElement>('select[aria-invalid="true"]')?.focus();
+            });
+          }}>查看待核對課程</Button>
+        </div> : null}
+        {ambiguousPicked.filter(({ row }) => row && !pendingCategories.has(row.key)).map(({ row }) => row ? <p key={row.key} className={styles.pending} role="note">{row.name}的分類待核對</p> : null)}
         <div className={styles.footer}>
           <Link className={buttonClassName({ variant: 'secondary', size: 'action' })} href={sourceHref}>回到來源資料</Link>
-          <Button type="button" variant="primary" size="action" disabled={!totals} onClick={preparePreview}>
+          <Button type="button" variant="primary" size="action" disabled={!totals || pendingCategories.size > 0} onClick={preparePreview}>
             採計已核對的 {totals ? formatCredits(totals.credits) : '0'} 學分
           </Button>
         </div>

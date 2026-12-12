@@ -26,8 +26,6 @@ export const generatedButtonIcons = {
   ic_restaurant: require('../../assets/generated-icons/ic_restaurant.png'),
   ic_library: require('../../assets/generated-icons/ic_library.png'),
   ic_dorm: require('../../assets/generated-icons/ic_dorm.png'),
-  /** 「今天」分頁：房屋圖示，與宿舍共用點陣圖 */
-  ic_tab_home: require('../../assets/generated-icons/ic_dorm.png'),
   ic_bus: require('../../assets/generated-icons/ic_bus.png'),
   ic_print: require('../../assets/generated-icons/ic_print.png'),
   ic_health_heart: require('../../assets/generated-icons/ic_health_heart.png'),

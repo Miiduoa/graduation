@@ -105,6 +105,7 @@ it('idle heading keeps 服務目錄 without a visible item-count label', () => {
 
 it('service rows show only the service name, without per-row access captions', () => {
   render(<ServiceDirectory journey="life" />);
+  fireEvent.click(screen.getByLabelText('附近餐廳的其他入口'));
   const order = screen.getByRole('link', { name: '點餐與取餐' });
   expect(order.getAttribute('aria-description')).toBeNull();
   const orderAccess = document.getElementById(order.getAttribute('aria-describedby')!);
@@ -462,4 +463,22 @@ it('categories show only their names and stay keyboard accessible while filterin
   fireEvent.click(travel);
   fireEvent.click(resources);
   expect(screen.getByRole('link', { name: '圖書館' })).toBeTruthy();
+});
+
+it('the all-services journey preserves its filter, campus and exact return focus', () => {
+  const url = '/services?campus=pu&group=account&q=個人資料申請';
+  location(url);
+  const view = render(<ServiceDirectory journey="all" />);
+  const row = screen.getByRole('link', { name: '個人資料申請' });
+  expect(row.getAttribute('href')).toBe('/privacy/requests?campus=pu');
+  fireEvent.click(row);
+  const state = window.history.state;
+  expect(JSON.stringify(state)).toContain('"journey":"all"');
+  view.unmount();
+  location('/privacy/requests?campus=pu');
+  pop(url, state);
+  render(<ServiceDirectory journey="all" />);
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: '個人資料申請' }));
+  expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('個人資料申請');
+  expect(screen.getByRole('button', { name: '帳號與協助' }).getAttribute('aria-pressed')).toBe('true');
 });

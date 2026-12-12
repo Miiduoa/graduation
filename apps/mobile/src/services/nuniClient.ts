@@ -1,10 +1,10 @@
-import { NuniError, nuniRecord, parseNuniPrincipal } from '@campus/shared/src/nuni';
+import { NuniError, nuniId, nuniRecord, parseNuniPrincipal } from '@campus/shared/src/nuni';
 import { TronClassSchoolSessionError } from '@campus/shared/src/tronClassSchoolSession';
 import { WAKE_REQUEST_TIMEOUT_MS, withWakeRetry } from '@campus/shared/src/wakeAwareRequest';
 import { canWakeRetryNuniRequest } from '@campus/shared/src/nuniRetryPolicy';
 
 import { PERSONAL_IMPORT_SYNC_BODY_LIMIT } from '@campus/shared/src/imports/sync';
-import { tronClassCredentialFetch } from './tronClassCredentialFetch';
+import { NATIVE_CAMPUS_LOGIN_ENDPOINT, tronClassCredentialFetch } from './tronClassCredentialFetch';
 
 const API = 'https://api.nuni.tw/v1/auth/platform/';
 const PUBLIC_API = 'https://api.nuni.tw/v1/public/';
@@ -29,7 +29,9 @@ export const nuniPlatformRequest: NuniTransport = async (
   method,
   query,
 ) => {
-  if (!/^[a-z0-9-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path) || (handle && !NUNI_HANDLE.test(handle)))
+  const validPath = /^[a-z0-9-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path) ||
+    /^merchant-workspaces\/[a-z0-9][a-z0-9-]*[a-z0-9]\/[A-Za-z0-9_-]+\/menu\/items\/[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(path);
+  if (!validPath || (handle && !NUNI_HANDLE.test(handle)))
     throw new NuniError(400, 'INVALID_REQUEST');
   if (
     query &&
@@ -147,7 +149,7 @@ function nuniBffFailure(value: unknown, status: number, schoolSession: boolean):
     : new NuniError(status, safeCode);
 }
 
-async function parseNuniBffJson(response: Response, schoolSession = false): Promise<unknown> {
+async function parseNuniBffJson(response: Pick<Response, 'ok' | 'status' | 'text'>, schoolSession = false): Promise<unknown> {
   const text = await response.text();
   if (text.length > 2_000_000) throw new NuniError(502, 'INVALID_RESPONSE');
   let value: unknown;
@@ -173,13 +175,18 @@ export async function nuniBffRequest(
       !/^[a-z0-9][a-z0-9-]{0,79}$/.test(query.schoolId ?? '') || query.schoolId === 'personal'))
     throw new NuniError(400, 'INVALID_REQUEST');
   const tronClass = path === 'tronclass';
+  const nativeAssistantAction = /^assistant-native\/(capability|ask|plan|assignment-targets|assignment-preview|confirm|cancel|reconcile)$/.exec(path)?.[1];
+  if (path.startsWith('assistant-native/') && (!nativeAssistantAction || query ||
+      (nativeAssistantAction === 'capability' ? input !== undefined : !input)))
+    throw new NuniError(400, 'INVALID_REQUEST');
   const schoolSession = path === 'tronclass/school-session';
   if (schoolSession && (!input || Object.keys(input).length !== 1 ||
     typeof input.expectedRevision !== 'string' || !/^[a-f0-9]{32}$/.test(input.expectedRevision)))
     throw new NuniError(400, 'INVALID_REQUEST');
   if (
     tronClass &&
-    (!input || !['status', 'connect', 'disconnect', 'courses', 'sync', 'prepare', 'submit', 'reconcile', 'cancel-preparation'].includes(String(input.action)))
+    (!input || typeof input.action !== 'string' || !['status', 'connect', 'disconnect', 'courses', 'sync', 'course-grades',
+      'prepare', 'recover-operation', 'submit', 'reconcile', 'cancel-preparation', 'exams', 'attendance', 'attendance-check-in'].includes(input.action))
   )
     throw new NuniError(400, 'INVALID_REQUEST');
   if (signal?.aborted) throw new NuniError(0, 'REQUEST_CANCELLED');
@@ -204,12 +211,14 @@ export async function nuniBffRequest(
         }
         const response = await fetch(endpoint, {
           method: input ? 'POST' : 'GET',
+          ...(nativeAssistantAction ? { credentials: 'omit' as const } : {}),
           redirect: 'error',
           cache: 'no-store',
           signal: attemptSignal,
           headers: {
             Accept: 'application/json',
             Authorization: `Platform ${handle}`,
+            ...(tronClass && input?.action === 'prepare' ? { 'X-TronClass-Group-History': '1' } : {}),
             ...(input ? { 'Content-Type': 'application/json' } : {}),
           },
           ...(input ? { body: JSON.stringify(input) } : {}),
@@ -221,13 +230,13 @@ export async function nuniBffRequest(
       }
     },
     {
-      timeoutMs: schoolSession ? 30_000 : tronClass
+      timeoutMs: nativeAssistantAction ? (nativeAssistantAction === 'ask' ? 65_000 : 25_000) : schoolSession ? 30_000 : tronClass
         ? (['connect', 'disconnect'].includes(String(input?.action)) ? 90000 : 60000)
         : Math.max(12000, WAKE_REQUEST_TIMEOUT_MS),
       externalSignal: signal,
       // A mutation may have committed before a timeout; only reads can wake-retry.
-      retry: schoolSession ? false : tronClass
-        ? ['status', 'courses', 'sync', 'prepare', 'reconcile'].includes(String(input?.action))
+      retry: nativeAssistantAction ? nativeAssistantAction === 'capability' : schoolSession ? false : tronClass
+        ? ['status', 'courses', 'sync', 'course-grades', 'prepare', 'recover-operation', 'reconcile', 'exams', 'attendance'].includes(String(input?.action))
         : canWakeRetryNuniRequest(input ? 'POST' : 'GET', path),
     },
   );
@@ -285,12 +294,35 @@ export function validTronClassUploadQuery(query: Record<string, string> | undefi
     !Array.from(query.name).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127);
 }
 
-export function parseNuniLoginTransaction(value: unknown) {
+export type NativeCampusCredentials = { account: string; password: string; consent: true };
+
+export async function startNativeCampusLogin(credentials: NativeCampusCredentials, signal: AbortSignal) {
+  const response = await tronClassCredentialFetch(NATIVE_CAMPUS_LOGIN_ENDPOINT, {
+    signal,
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Nuni-Native': '1' },
+    body: JSON.stringify({ schoolId: 'pu', account: credentials.account.trim(),
+      password: credentials.password, consent: credentials.consent }),
+  });
+  const row = nuniRecord(await parseNuniBffJson(response));
+  const receipt = parseNuniSessionReceipt(row);
+  if (receipt.expiresInSeconds > 180) throw new NuniError(502, 'INVALID_RESPONSE');
+  if (!(row.courseworkRevision === undefined || row.courseworkRevision === null
+    || (typeof row.courseworkRevision === 'string' && /^[a-f0-9]{32}$/.test(row.courseworkRevision))))
+    throw new NuniError(502, 'INVALID_RESPONSE');
+  return {
+    ...receipt,
+    platformAccountId: nuniId(row.platformAccountId, 'pa'),
+    campusLogin: true as const,
+    courseworkRevision: typeof row.courseworkRevision === 'string' ? row.courseworkRevision : null,
+  };
+}
+
+export function parseNuniLoginTransaction(value: unknown, purpose: 'login' | 'link' = 'login') {
   const row = nuniRecord(value);
   if (
-    row.kind !== 'google-consumer' ||
+    (purpose === 'login' && row.kind !== 'google-consumer') ||
     typeof row.transactionId !== 'string' ||
-    !/^pt_[A-Za-z0-9_-]{43}$/.test(row.transactionId) ||
+    !(purpose === 'login' ? /^pt_[A-Za-z0-9_-]{43}$/ : /^gl_[A-Za-z0-9_-]{43}$/).test(row.transactionId) ||
     typeof row.nonce !== 'string' ||
     !/^[A-Za-z0-9_-]{43}$/.test(row.nonce) ||
     typeof row.clientId !== 'string' ||
@@ -312,7 +344,7 @@ export function parseNuniLoginTransaction(value: unknown) {
   };
 }
 
-export function parseNuniLoginSession(value: unknown) {
+export function parseNuniSessionReceipt(value: unknown) {
   const row = nuniRecord(value);
   if (
     typeof row.sessionHandle !== 'string' ||
@@ -324,8 +356,12 @@ export function parseNuniLoginSession(value: unknown) {
   )
     throw new NuniError(502, 'INVALID_RESPONSE');
   return {
-    ...parseNuniPrincipal({ ...row, authenticated: true }),
     sessionHandle: row.sessionHandle,
     expiresInSeconds: row.expiresInSeconds,
   };
+}
+
+export function parseNuniLoginSession(value: unknown) {
+  const row = nuniRecord(value);
+  return { ...parseNuniSessionReceipt(row), ...parseNuniPrincipal({ ...row, authenticated: true }) };
 }

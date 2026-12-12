@@ -155,7 +155,10 @@ test.each(['campus', 'dual-login-platform'] as const)('a fresh %s screen restore
   const allowed = new Set([assistantCalendarJournalStorageKey(scopeFor(value)), personalImportStorageKey(scopeFor(value)),
     assistantCalendarBatchStorageKey(scopeFor(value)), savedCampusPlansStorageKey(scopeFor(value))]);
   expect(jest.mocked(AsyncStorage.getItem).mock.calls.length).toBeGreaterThan(0);
-  expect(jest.mocked(AsyncStorage.getItem).mock.calls.every(([key]) => allowed.has(key))).toBe(true);
+  const nativeRecoveryKey = audience === 'dual-login-platform'
+    ? `campus.native-assistant.v2:${encodeURIComponent(mockPlatform!.session.platformAccountId)}:${encodeURIComponent(value.schoolId)}`
+    : null;
+  expect(jest.mocked(AsyncStorage.getItem).mock.calls.every(([key]) => allowed.has(key) || key === nativeRecoveryKey)).toBe(true);
   expect(ledgerWrites()).toHaveLength(0);
   expectNoModelCalls();
 });
@@ -392,8 +395,9 @@ test('restored task records survive a mode switch without becoming cloud convers
   jest.clearAllMocks();
   const view = render(<CampusAssistantScreen />);
   await view.findByText(VERIFIED);
-  fireEvent.press(view.getByRole('tab', { name: '校園工具' }));
-  fireEvent.press(view.getByText('校園即時 · 需網路'));
+  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
+  fireEvent.press(view.getByText('校園模式'));
+  fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
   expect(view.getByText(VERIFIED)).toBeTruthy();
   await send(view, '說明校園助理的使用方式');
   expect(mockCallable).toHaveBeenCalledWith(expect.objectContaining({
