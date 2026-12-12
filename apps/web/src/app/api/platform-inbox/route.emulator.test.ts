@@ -49,17 +49,33 @@ describe.skipIf(!local)('platform mailboxes on Firestore', () => {
     const {
       data: { code },
     } = await request(0, { action: 'invite', name: 'First student' });
-    expect((await request(1, { action: 'accept', code, name: 'Second student' })).status).toBe(200);
+    const accepted = await request(1, { action: 'accept', code, name: 'Second student' });
+    expect(accepted.status).toBe(200);
     expect((await request(2, { action: 'accept', code, name: 'Third student' })).status).toBe(400);
     const {
       data: {
         threads: [thread],
       },
     } = await request(0);
+    expect(accepted.data).toEqual({
+      ok: true,
+      thread: { id: thread.id, name: 'First student', unread: false },
+    });
     const send = { action: 'send', text: 'See you in class', id: randomUUID() };
     expect((await request(0, send, thread.id)).status).toBe(200);
     expect((await request(0, send, thread.id)).status).toBe(200);
     expect((await request(1)).data.threads[0].unread).toBe(true);
+    const newInvite = await request(0, { action: 'invite', name: 'Changed display name' });
+    const repeated = await request(1, {
+      action: 'accept', name: 'Another name', code: newInvite.data.code,
+    });
+    expect(repeated.data).toEqual({
+      ok: true,
+      thread: { id: thread.id, name: 'First student', unread: true },
+    });
+    expect((await request(1)).data.threads).toEqual([
+      { ...repeated.data.thread, lastMessageAt: expect.any(Number) },
+    ]);
     expect((await request(1, undefined, thread.id)).data.messages).toHaveLength(1);
     expect((await request(2, undefined, thread.id)).status).toBe(403);
     expect((await request(2)).data.threads).toEqual([]);

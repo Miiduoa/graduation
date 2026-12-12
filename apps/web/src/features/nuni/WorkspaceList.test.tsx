@@ -504,3 +504,21 @@ it('retains both form drafts across toggles and normalizes only the submitted in
   );
   expect((screen.getByLabelText('課程名稱') as HTMLInputElement).value).toBe('尚未建立的專題');
 });
+
+it('keeps timetable, course and work destinations ordered and preserves the campus', async () => {
+  window.history.replaceState({}, '', '/classroom?campus=tw-pu&workspace=tasks&task=submitted');
+  render(<WorkspaceList />);
+  const nav = screen.getByRole('navigation', { name: '課務工作區' });
+  expect(Array.from(nav.children, (entry) => entry.textContent)).toEqual(['課表', '課程', '作業']);
+  expect(within(nav).getByRole('link', { name: '課表' }).getAttribute('href')).toContain('campus=tw-pu');
+  await screen.findByRole('region', { name: '課業待辦測試' });
+  fireEvent.click(within(nav).getByRole('button', { name: '課程' }));
+  expect(new URLSearchParams(window.location.search).has('workspace')).toBe(false);
+  expect(screen.queryByRole('region', { name: '課業待辦測試' })).toBeNull();
+  fireEvent.click(within(nav).getByRole('button', { name: '作業' }));
+  expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
+    campus: 'tw-pu',
+    workspace: 'tasks',
+    task: 'submitted',
+  });
+});

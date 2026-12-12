@@ -26,31 +26,23 @@ import {
   type FoodDraftCache,
   type FoodIntent,
 } from '@/features/food/foodState';
-import { merchantOrderBucket, merchantOrderNextStep } from '@/features/food/foodOrderGuidance';
+import {
+  actionLabels,
+  stationLabels,
+  MerchantOrderBoard,
+  splitOrderQueue,
+} from './MerchantOrderBoard';
+import { MerchantCashReview, ShiftBalance, cashDifference } from './MerchantCashReview';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import {
   merchantWorkspaceHref,
   type MerchantWorkspaceQueue,
 } from '@/lib/merchantWorkspaceNavigation';
 import styles from '@/features/food/Food.module.css';
+import { MerchantPublishedMenu } from './MerchantPublishedMenu';
 import { PickupScanner } from './PickupScanner';
 import deskStyles from './MerchantOrderDesk.module.css';
 
-const actionLabels: Record<string, string> = {
-  'record-counter-payment': '登記櫃檯收款',
-  accept: '接單',
-  reject: '無法接單',
-  'cancel-accepted': '取消已接訂單',
-  'confirm-counter-refund': '確認已退還款項',
-  'fulfill-pickup': '核對憑證並交付餐點',
-};
-const channelLabels = {
-  cash: '現場現金',
-  'campus-ledger': '校內記帳',
-  counter: '櫃檯收款',
-  online: '線上付款（已收到）',
-  demo: '測試付款（沒有實際入帳）',
-};
 export function MerchantOrderDesk({
   context,
   tenantId,
@@ -66,6 +58,7 @@ export function MerchantOrderDesk({
   queue: controlledQueue,
   onQueueChange,
   queueHref,
+  availability,
 }: {
   context: string;
   tenantId: string;
@@ -80,6 +73,7 @@ export function MerchantOrderDesk({
   readWhileSuspended?: boolean;
   queue?: MerchantWorkspaceQueue;
   onQueueChange?: (event: MouseEvent<HTMLAnchorElement>, queue: MerchantWorkspaceQueue) => void;
+  availability?: { open: boolean; revision: number; campusId: string | null; onChange(): void };
   queueHref?: (queue: MerchantWorkspaceQueue) => string;
 }) {
   const auth = useNuniSession();
@@ -95,8 +89,16 @@ export function MerchantOrderDesk({
   const [cursor, setCursor] = useFoodDraft<string | undefined>(cache, `${scope}:cursor`, undefined);
   const [localQueue, setLocalQueue] = useState<MerchantWorkspaceQueue>('all');
   const currentQueue = controlledQueue ?? localQueue;
-  const previousQueue = useRef(currentQueue);
+  const [previousQueue, setPreviousQueue] = useState(currentQueue);
   const queueHintId = useId();
+  const [view, setView] = useState<'orders' | 'cash' | 'menu'>('orders');
+  const [changing, setChanging] = useState<string | null>(null);
+  const storeVersion = availability
+    ? JSON.stringify([availability.revision, availability.open])
+    : null;
+  const shiftTarget = useRef<HTMLElement>(null);
+  const confirmTarget = useRef<HTMLElement>(null);
+  const returnTarget = useRef<HTMLButtonElement>(null);
   const load = useCallback(async () => {
     const observation = beginRead?.();
     if (observation === null) throw new NuniError(409, 'SESSION_CHANGED');
@@ -138,17 +140,25 @@ export function MerchantOrderDesk({
   const [openNext, setOpenNext] = useFoodDraft(cache, `${scope}:open-next`, false);
   const [nextCash, setNextCash] = useFoodDraft(cache, `${scope}:next-cash`, '0');
   const [handoverNote, setHandoverNote] = useFoodDraft(cache, `${scope}:handover-note`, '');
-  const [confirmedShift, setConfirmedShift] = useState<{ id: string | null } | null>(null);
-  const shiftConfirm =
-    !!confirmedShift && !!data.data && confirmedShift.id === (data.data.shift?.id ?? null);
-  const setShiftConfirm = (confirmed: boolean) => {
-    setConfirmedShift(confirmed ? { id: data.data?.shift?.id ?? null } : null);
-  };
-  const [selected, setSelected] = useState<{ action: string; orderId: string } | null>(null);
+  const shift = data.data?.shift;
+  const shiftVersion = JSON.stringify([
+    shift?.id,
+    shift?.openingCash,
+    shift?.expectedCash,
+    shift?.campusLedgerTotal,
+  ]);
+  const [confirmedShift, setConfirmedShift] = useState<string | null>(null);
+  const shiftConfirm = !!data.data && confirmedShift === shiftVersion;
+  const setShiftConfirm = (value: boolean) => setConfirmedShift(value ? shiftVersion : null);
+  const [selected, setSelected] = useState<{
+    action: string;
+    orderId: string;
+    ticketId?: string;
+  } | null>(null);
   const [fields, setFields] = useFoodDraft<
     Record<string, { token: string; reason: string; detail: string }>
   >(cache, `${scope}:order-fields`, {});
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmation, setConfirmation] = useState<string | null>(null);
   const [receipt, setReceipt] = useState('');
   const [shiftOpen, setShiftOpen] = useState(true);
   const [wasSuspended, setWasSuspended] = useState(suspended);
@@ -156,8 +166,10 @@ export function MerchantOrderDesk({
     setWasSuspended(suspended);
     if (suspended) {
       setSelected(null);
-      setConfirmed(false);
+      setConfirmation(null);
       setConfirmedShift(null);
+      setView('orders');
+      setChanging(null);
     }
   }
   const execute = (intent: FoodIntent) => {
@@ -201,17 +213,31 @@ export function MerchantOrderDesk({
     canSend: hasSubmitAccess,
     execute,
     reload: data.reload,
+    onRejected() {
+      setConfirmation(null);
+      setShiftConfirm(false);
+    },
     onSuccess(result, intent) {
       setSelected(null);
-      setConfirmed(false);
+      setConfirmation(null);
       setShiftConfirm(false);
       if (intent.action === 'open-shift') setReceipt('已開啟收銀班別。');
       else if (intent.action === 'handover') {
         const value = result as NuniFoodHandoverReceipt;
+        const { expectedCash, countedCash } = value.closed;
+        const difference =
+          expectedCash && countedCash && expectedCash.amountMinor !== countedCash.amountMinor
+            ? '待核對差額 ' +
+              cashDifference(expectedCash.amountMinor, countedCash.amountMinor) +
+              '。'
+            : '';
         setReceipt(
-          `交班已完成。應有現金 ${value.closed.expectedCash ? foodMoney(value.closed.expectedCash) : '請查看班別紀錄'}，實點 ${value.closed.countedCash ? foodMoney(value.closed.countedCash) : '已登記'}。${value.next ? '下一班已開啟。' : '目前沒有開啟的班別。'}`,
+          `交班已完成。應有現金 ${value.closed.expectedCash ? foodMoney(value.closed.expectedCash) : '請查看班別紀錄'}，實點 ${value.closed.countedCash ? foodMoney(value.closed.countedCash) : '已登記'}。${difference}${value.next ? '下一班已開啟。' : '目前沒有開啟的班別。'}`,
         );
         setCounted('');
+        setHandoverNote('');
+        setOpenNext(false);
+        setNextCash('0');
       } else {
         const value = result as NuniFoodOrderCommandResult;
         setReceipt(`訂單 ${value.orderId}：${foodStateLabels[value.state] ?? '已更新'}。`);
@@ -227,24 +253,73 @@ export function MerchantOrderDesk({
     void task.send(intent);
   }
   const locked = !canSubmit || task.busy || !!task.pending || task.storageBlocked;
-  const incomingOrders = useMemo(
-    () =>
-      (data.data?.queue.orders ?? []).filter((order) => merchantOrderBucket(order) === 'incoming'),
-    [data.data],
-  );
-  const activeOrders = useMemo(
-    () =>
-      (data.data?.queue.orders ?? []).filter((order) => merchantOrderBucket(order) === 'active'),
-    [data.data],
-  );
+  const { lanes, cashRows } = useMemo(() => {
+    const orders = data.data?.queue.orders ?? [];
+    return {
+      lanes: splitOrderQueue(orders),
+      cashRows: orders.filter((order) => order.viewerScope === 'cash-register'),
+    };
+  }, [data.data]);
+  const activeCount = lanes.preparing.length + lanes.pickup.length;
+  const showReview = view === 'cash' && cashRows.length > 0;
+  const showMenu = view === 'menu' && !!availability;
+  const switchTo = (target: typeof view) => {
+    setView(target);
+    setChanging(null);
+    if (!task.pending && !task.busy) {
+      setSelected(null);
+      setConfirmation(null);
+      setShiftConfirm(false);
+    }
+  };
+  if (changing !== null && (storeVersion !== changing || !data.data)) setChanging(null);
+  const chosen = data.data?.queue.orders.find((order) => order.id === selected?.orderId);
+  // A poll can change the amount, food, payment state or current shift without
+  // changing the order id or its permitted action. Require a fresh check in that case.
+  const orderVersion = chosen ? JSON.stringify([selected, chosen, shift?.id]) : null;
+  const confirmed = !!confirmation && confirmation === orderVersion;
+  const selectOrder = (
+    order: NuniFoodStaffOrderQueueItem,
+    action: string,
+    trigger: HTMLButtonElement,
+    ticketId?: string,
+  ) => {
+    setChanging(null);
+    returnTarget.current = trigger;
+    setSelected({ action, orderId: order.id, ticketId });
+    setConfirmation(null);
+  };
   useEffect(() => {
-    if (previousQueue.current === currentQueue) return;
-    // Already submitted work retains its original confirmation and recovery path.
-    if (task.busy || task.pending) return;
-    previousQueue.current = currentQueue;
-    setSelected(null);
-    setConfirmed(false);
-  }, [currentQueue, task.busy, task.pending]);
+    if (selected) confirmTarget.current?.focus();
+  }, [selected]);
+  if (confirmation && confirmation !== orderVersion) setConfirmation(null);
+  // Invalidate a selection before drawing a different filter or a replaced ticket.
+  // Submitted requests retain the original confirmation and recovery path.
+  const ticket = chosen?.kitchenTickets?.find((item) => item.id === selected?.ticketId);
+  const actionAllowed =
+    !!selected &&
+    !!chosen &&
+    chosen.allowedActions.includes(
+      selected.action as NuniFoodStaffOrderQueueItem['allowedActions'][number],
+    ) &&
+    (selected.action !== 'mark-ready' || !!ticket?.allowedActions.includes('mark-ready'));
+  const actionLabel =
+    selected?.action === 'mark-ready' ? '完成備餐單' : selected && actionLabels[selected.action];
+  if (!task.busy && !task.pending) {
+    if (previousQueue !== currentQueue || (selected && data.data && !actionAllowed)) {
+      setPreviousQueue(currentQueue);
+      setSelected(null);
+      setConfirmation(null);
+    }
+    if (
+      confirmedShift &&
+      (!data.data ||
+        confirmedShift !== shiftVersion ||
+        (shift && !shift.allowedActions.includes('handover')))
+    ) {
+      setConfirmedShift(null);
+    }
+  }
   const hrefForQueue = (value: MerchantWorkspaceQueue) =>
     queueHref?.(value) ??
     merchantWorkspaceHref({ tenantId, locationId, section: 'orders', queue: value });
@@ -259,37 +334,15 @@ export function MerchantOrderDesk({
     setLocalQueue(value);
     if (value !== currentQueue && !task.busy && !task.pending) {
       setSelected(null);
-      setConfirmed(false);
+      setConfirmation(null);
     }
   };
   const visibleOrderCount =
     currentQueue === 'incoming'
-      ? incomingOrders.length
+      ? lanes.incoming.length
       : currentQueue === 'active'
-        ? activeOrders.length
-        : incomingOrders.length + activeOrders.length;
-  useEffect(() => {
-    if (!confirmedShift || !data.data || task.busy || task.pending) return;
-    const shift = data.data.shift;
-    if (
-      confirmedShift.id !== (shift?.id ?? null) ||
-      (shift && !shift.allowedActions.includes('handover'))
-    )
-      setConfirmedShift(null);
-  }, [confirmedShift, data.data, task.busy, task.pending]);
-  const chosen = data.data?.queue.orders.find((order) => order.id === selected?.orderId);
-  useEffect(() => {
-    if (!selected || !data.data || task.busy || task.pending) return;
-    if (
-      !chosen ||
-      !chosen.allowedActions.includes(
-        selected.action as NuniFoodStaffOrderQueueItem['allowedActions'][number],
-      )
-    ) {
-      setSelected(null);
-      setConfirmed(false);
-    }
-  }, [selected, data.data, chosen, task.busy, task.pending]);
+        ? activeCount
+        : lanes.incoming.length + activeCount;
   const form = selected
     ? (fields[selected.orderId] ?? { token: '', reason: 'item-unavailable', detail: '' })
     : null;
@@ -302,21 +355,11 @@ export function MerchantOrderDesk({
         [field]: value,
       },
     }));
-    setConfirmed(false);
+    setConfirmation(null);
   };
   const cashValid = (value: string) => /^\d+$/.test(value) && Number(value) <= 10_000_000;
   function submitOrder() {
-    if (
-      !selected ||
-      !chosen ||
-      !form ||
-      !confirmed ||
-      locked ||
-      !chosen.allowedActions.includes(
-        selected.action as NuniFoodStaffOrderQueueItem['allowedActions'][number],
-      )
-    )
-      return;
+    if (!selected || !actionAllowed || !form || !confirmed || locked) return;
     const reasonRequired = ['reject', 'cancel-accepted'].includes(selected.action);
     if (
       (selected.action === 'fulfill-pickup' &&
@@ -327,6 +370,7 @@ export function MerchantOrderDesk({
     sendOrderIntent({
       action: selected.action,
       orderId: selected.orderId,
+      ...(selected.ticketId ? { ticketId: selected.ticketId } : {}),
       input: {
         idempotencyKey: foodKey(),
         ...(selected.action === 'fulfill-pickup' ? { pickupToken: form.token.trim() } : {}),
@@ -341,22 +385,75 @@ export function MerchantOrderDesk({
   }
   if (suspended) return null;
   return (
-    <section className={styles.panel} aria-label="門市訂單工作台">
+    <section className={deskStyles.desk} aria-label="門市訂單工作台">
       <div className={styles.bar}>
-        <h2>收款、備餐與取餐</h2>
-        <Button
-          disabled={task.busy || data.loading}
-          onClick={() => {
-            setSelected(null);
-            setConfirmed(false);
-            setShiftConfirm(false);
-            void data.reload();
-          }}
-        >
-          更新工作台
-        </Button>
+        <h2>{showMenu ? '菜單與門市' : showReview ? '櫃檯訂單' : '門市接單'}</h2>
+        <div className={deskStyles.actions}>
+          {(showMenu || showReview) && <Button onClick={() => switchTo('orders')}>返回訂單</Button>}
+          {availability && data.data && !showMenu && (
+            <Button variant="primary" onClick={() => switchTo('menu')}>
+              門市設定
+            </Button>
+          )}
+          {cashRows.length > 0 && !showReview && (
+            <Button onClick={() => switchTo('cash')}>收款與對帳</Button>
+          )}
+          {availability && data.data && (
+            <Button
+              disabled={locked}
+              onClick={() => {
+                switchTo(view);
+                setChanging(storeVersion);
+              }}
+            >
+              {availability.open ? '暫停接單' : '恢復接單'}
+            </Button>
+          )}
+          {data.data && (
+            <Button
+              onClick={() => {
+                setShiftOpen(true);
+                shiftTarget.current?.focus();
+              }}
+            >
+              開班與交班
+            </Button>
+          )}
+          <Button
+            disabled={task.busy || data.loading}
+            onClick={() => {
+              setSelected(null);
+              setConfirmation(null);
+              setShiftConfirm(false);
+              void data.reload();
+            }}
+          >
+            更新工作台
+          </Button>
+        </div>
       </div>
-      <p>暫停接單後，已收到的餐點仍會留在這裡。每個動作依目前訂單與你的門市權限提供。</p>
+      {changing && availability && (
+        <section className={deskStyles.confirm} aria-label="確認門市接單狀態">
+          <h3>{availability.open ? '暫停門市接單' : '恢復門市接單'}</h3>
+          <p>
+            {availability.open ? '暫停後，已接訂單仍需繼續處理。' : '恢復後，顧客可送出新訂單。'}
+          </p>
+          <div className={deskStyles.actions}>
+            <Button
+              variant="primary"
+              disabled={locked}
+              onClick={() => {
+                if (changing !== storeVersion || locked) return;
+                setChanging(null);
+                availability.onChange();
+              }}
+            >
+              {availability.open ? '確認暫停門市接單' : '確認恢復門市接單'}
+            </Button>
+            <Button onClick={() => setChanging(null)}>先不變更</Button>
+          </div>
+        </section>
+      )}
       {data.loading && <p role="status">正在核對訂單與班別…</p>}
       {data.error && (
         <div>
@@ -366,7 +463,7 @@ export function MerchantOrderDesk({
               disabled={task.busy}
               onClick={() => {
                 setSelected(null);
-                setConfirmed(false);
+                setConfirmation(null);
                 setShiftConfirm(false);
                 setCursor(undefined);
               }}
@@ -380,284 +477,21 @@ export function MerchantOrderDesk({
       {receipt && <p role="status">{receipt}</p>}
       {data.data && (
         <div className={styles.stack}>
-          {!data.data.shift ? (
-            <section className={styles.row} aria-label="收銀班別">
-              <h3>開始收銀</h3>
-              <div className={styles.fields}>
-                <p>先開啟班別，才可登記櫃檯收到的款項。</p>
-                <Input
-                  label="期初現金（元）"
-                  type="number"
-                  min={0}
-                  max={10000000}
-                  step={1}
-                  disabled={locked}
-                  value={opening}
-                  onChange={(event) => {
-                    setOpening(event.target.value);
-                    setShiftConfirm(false);
-                  }}
-                />
-                <label className={styles.check}>
-                  <input
-                    type="checkbox"
-                    disabled={locked}
-                    checked={shiftConfirm}
-                    onChange={(event) => setShiftConfirm(event.target.checked)}
-                  />
-                  我已清點這一班的期初現金
-                </label>
-                <Button
-                  disabled={locked || !shiftConfirm || !cashValid(opening)}
-                  onClick={() => {
-                    if (!shiftConfirm || locked || !cashValid(opening)) return;
-                    sendOrderIntent({
-                      action: 'open-shift',
-                      input: { openingCashMinor: Number(opening), idempotencyKey: foodKey() },
-                    });
-                  }}
-                >
-                  確認開班
-                </Button>
-              </div>
-            </section>
-          ) : null}
-          <section aria-label="待處理訂單" className={styles.stack}>
-            <div>
-              <h3>待處理訂單</h3>
-            </div>
-            <div className={deskStyles.filters}>
-              <nav aria-label="訂單篩選" aria-describedby={queueHintId}>
-                {(
-                  [
-                    { value: 'all', label: '全部', count: data.data.queue.orders.length },
-                    { value: 'incoming', label: '待收款與確認', count: incomingOrders.length },
-                    { value: 'active', label: '備餐與取餐', count: activeOrders.length },
-                  ] as const
-                ).map(({ value, label, count }) => (
-                  <Link
-                    key={value}
-                    href={hrefForQueue(value)}
-                    prefetch={false}
-                    aria-current={currentQueue === value ? 'page' : undefined}
-                    aria-label={`${label}，本頁 ${count} 筆`}
-                    onClick={(event) => changeQueue(event, value)}
-                  >
-                    <span>{label}</span>
-                    <span className={deskStyles.count} aria-hidden="true">
-                      {count}
-                    </span>
-                  </Link>
-                ))}
-              </nav>
-              <p id={queueHintId} className={deskStyles.hint}>
-                數字只包含目前這一頁已載入的訂單。
-              </p>
-            </div>
-            {visibleOrderCount === 0 && (
-              <div className={deskStyles.empty}>
-                <p>
-                  {currentQueue === 'all'
-                    ? '這一頁沒有待處理的訂單。'
-                    : currentQueue === 'incoming'
-                      ? '這一頁沒有待收款與確認的訂單。'
-                      : '這一頁沒有備餐與取餐的訂單。'}
-                </p>
-                {currentQueue !== 'all' && (
-                  <Link
-                    href={hrefForQueue('all')}
-                    prefetch={false}
-                    onClick={(event) => changeQueue(event, 'all')}
-                  >
-                    清除篩選，查看本頁全部訂單
-                  </Link>
-                )}
-              </div>
-            )}
-            {currentQueue !== 'active' && incomingOrders.length > 0 && (
-              <div className={styles.orderGroup} aria-label="待收款與確認">
-                <h4 className={styles.orderGroupTitle}>
-                  待收款與確認 <span>{incomingOrders.length}</span>
-                </h4>
-                {incomingOrders.map((order) => (
-                  <MerchantOrderCard
-                    key={order.id}
-                    order={order}
-                    locked={locked}
-                    selected={selected}
-                    onSelect={(action) => {
-                      setSelected({ action, orderId: order.id });
-                      setConfirmed(false);
-                    }}
-                    onTicket={(action, ticketId) =>
-                      sendOrderIntent({
-                        action,
-                        orderId: order.id,
-                        ticketId,
-                        input: { idempotencyKey: foodKey() },
-                      })
-                    }
-                  />
-                ))}
-              </div>
-            )}
-            {currentQueue !== 'incoming' && activeOrders.length > 0 && (
-              <div className={styles.orderGroup} aria-label="進行中訂單">
-                <h4 className={styles.orderGroupTitle}>
-                  備餐與取餐 <span>{activeOrders.length}</span>
-                </h4>
-                {activeOrders.map((order) => (
-                  <MerchantOrderCard
-                    key={order.id}
-                    order={order}
-                    locked={locked}
-                    selected={selected}
-                    onSelect={(action) => {
-                      setSelected({ action, orderId: order.id });
-                      setConfirmed(false);
-                    }}
-                    onTicket={(action, ticketId) =>
-                      sendOrderIntent({
-                        action,
-                        orderId: order.id,
-                        ticketId,
-                        input: { idempotencyKey: foodKey() },
-                      })
-                    }
-                  />
-                ))}
-              </div>
-            )}
-            <div className={styles.bar}>
-              {cursor && (
-                <Button disabled={task.busy} onClick={() => setCursor(undefined)}>
-                  回到第一頁待處理訂單
-                </Button>
-              )}
-              {data.data.queue.nextCursor && (
-                <Button disabled={task.busy} onClick={() => setCursor(data.data!.queue.nextCursor)}>
-                  下一頁待處理訂單
-                </Button>
-              )}
-            </div>
-          </section>
-          {data.data.shift ? (
-            <details
-              className={styles.shiftDetails}
-              aria-label="收銀班別"
-              open={shiftOpen}
-              onToggle={(event) => setShiftOpen(event.currentTarget.open)}
-            >
-              <summary>
-                <span className={styles.shiftSummaryTitle}>目前收銀班別</span>
-                <span className={styles.muted}>
-                  開班 {foodTime(data.data.shift.openedAt)} · 期初{' '}
-                  {foodMoney(data.data.shift.openingCash)} · 校內記帳{' '}
-                  {foodMoney(data.data.shift.campusLedgerTotal)}
-                </span>
-              </summary>
-              {data.data.shift.allowedActions.includes('handover') ? (
-                <div className={styles.fields}>
-                  <p>交班會結束這一班的收銀紀錄。未完成餐點仍在原班別，線上付款不計入抽屜現金。</p>
-                  <Input
-                    label="交班實點現金（元）"
-                    type="number"
-                    min={0}
-                    max={10000000}
-                    step={1}
-                    disabled={locked}
-                    value={counted}
-                    onChange={(event) => {
-                      setCounted(event.target.value);
-                      setShiftConfirm(false);
-                    }}
-                  />
-                  <Textarea
-                    label="交班備註（選填）"
-                    maxLength={300}
-                    disabled={locked}
-                    value={handoverNote}
-                    onChange={(event) => {
-                      setHandoverNote(event.target.value);
-                      setShiftConfirm(false);
-                    }}
-                  />
-                  <label className={styles.check}>
-                    <input
-                      type="checkbox"
-                      disabled={locked}
-                      checked={openNext}
-                      onChange={(event) => {
-                        setOpenNext(event.target.checked);
-                        setShiftConfirm(false);
-                      }}
-                    />
-                    交班後開啟下一班
-                  </label>
-                  {openNext && (
-                    <Input
-                      label="下一班期初現金（元）"
-                      type="number"
-                      min={0}
-                      max={10000000}
-                      step={1}
-                      disabled={locked}
-                      value={nextCash}
-                      onChange={(event) => {
-                        setNextCash(event.target.value);
-                        setShiftConfirm(false);
-                      }}
-                    />
-                  )}
-                  <label className={styles.check}>
-                    <input
-                      type="checkbox"
-                      checked={shiftConfirm}
-                      disabled={locked}
-                      onChange={(event) => setShiftConfirm(event.target.checked)}
-                    />
-                    我已清點現金，確認交班內容
-                  </label>
-                  <Button
-                    disabled={
-                      locked ||
-                      !shiftConfirm ||
-                      !cashValid(counted) ||
-                      (openNext && !cashValid(nextCash))
-                    }
-                    onClick={() => {
-                      if (
-                        !shiftConfirm ||
-                        locked ||
-                        !cashValid(counted) ||
-                        (openNext && !cashValid(nextCash))
-                      )
-                        return;
-                      sendOrderIntent({
-                        action: 'handover',
-                        input: {
-                          countedCashMinor: Number(counted),
-                          openNext,
-                          ...(openNext ? { nextOpeningCashMinor: Number(nextCash) } : {}),
-                          ...(handoverNote.trim() ? { note: handoverNote.trim() } : {}),
-                          idempotencyKey: foodKey(),
-                        },
-                      });
-                    }}
-                  >
-                    確認交班
-                  </Button>
-                </div>
-              ) : (
-                <p className={styles.muted}>這一班目前沒有交班操作。</p>
-              )}
-            </details>
-          ) : null}
           {selected && chosen && form && (
-            <section className={styles.row} aria-label="確認訂單操作">
+            <section
+              ref={confirmTarget}
+              tabIndex={-1}
+              className={deskStyles.confirm}
+              aria-label="確認訂單操作"
+            >
               <h3>
-                {actionLabels[selected.action]} · 取餐 {chosen.pickupDisplayCode}
+                {actionLabel} · 取餐 {chosen.pickupDisplayCode}
               </h3>
+              {ticket && (
+                <p>
+                  {stationLabels[ticket.station]}工作單 · {ticket.id}
+                </p>
+              )}
               {chosen.viewerScope === 'cash-register' && <p>金額 {foodMoney(chosen.total)}</p>}
               {selected.action === 'record-counter-payment' && (
                 <p>只在實際收到這筆款項後確認。此操作登記現場收款，不會替顧客刷卡。</p>
@@ -715,15 +549,17 @@ export function MerchantOrderDesk({
                   type="checkbox"
                   checked={confirmed}
                   disabled={locked}
-                  onChange={(event) => setConfirmed(event.target.checked)}
+                  onChange={(event) => setConfirmation(event.target.checked ? orderVersion : null)}
                 />
-                {selected.action === 'record-counter-payment'
-                  ? '我已實際收到這筆訂單的款項'
-                  : selected.action === 'confirm-counter-refund'
-                    ? '我已實際退還這筆款項'
-                    : selected.action === 'fulfill-pickup'
-                      ? '我已核對憑證，準備把這份餐交給顧客'
-                      : '我已確認這筆訂單與處理內容'}
+                {selected.action === 'mark-ready'
+                  ? '我已核對備餐單與餐點'
+                  : selected.action === 'record-counter-payment'
+                    ? '我已實際收到這筆訂單的款項'
+                    : selected.action === 'confirm-counter-refund'
+                      ? '我已實際退還這筆款項'
+                      : selected.action === 'fulfill-pickup'
+                        ? '我已核對憑證，準備把這份餐交給顧客'
+                        : '我已確認這筆訂單與處理內容'}
               </label>
               <div className={styles.bar}>
                 <Button
@@ -738,13 +574,14 @@ export function MerchantOrderDesk({
                   }
                   onClick={submitOrder}
                 >
-                  確認：{actionLabels[selected.action]}
+                  確認：{actionLabel}
                 </Button>
                 <Button
                   disabled={locked}
                   onClick={() => {
+                    returnTarget.current?.focus();
                     setSelected(null);
-                    setConfirmed(false);
+                    setConfirmation(null);
                   }}
                 >
                   先不操作
@@ -752,102 +589,289 @@ export function MerchantOrderDesk({
               </div>
             </section>
           )}
+          {!data.data.shift ? (
+            <section
+              ref={shiftTarget}
+              tabIndex={-1}
+              className={deskStyles.opening}
+              aria-label="收銀班別"
+            >
+              <h3>開始收銀</h3>
+              <div className={styles.fields}>
+                <p>先開啟班別，才可登記櫃檯收到的款項。</p>
+                <Input
+                  label="期初現金（元）"
+                  type="number"
+                  min={0}
+                  max={10000000}
+                  step={1}
+                  disabled={locked}
+                  value={opening}
+                  onChange={(event) => {
+                    setOpening(event.target.value);
+                    setShiftConfirm(false);
+                  }}
+                />
+                <label className={styles.check}>
+                  <input
+                    type="checkbox"
+                    disabled={locked}
+                    checked={shiftConfirm}
+                    onChange={(event) => setShiftConfirm(event.target.checked)}
+                  />
+                  我已清點這一班的期初現金
+                </label>
+                <Button
+                  disabled={locked || !shiftConfirm || !cashValid(opening)}
+                  onClick={() => {
+                    if (!shiftConfirm || locked || !cashValid(opening)) return;
+                    sendOrderIntent({
+                      action: 'open-shift',
+                      input: { openingCashMinor: Number(opening), idempotencyKey: foodKey() },
+                    });
+                  }}
+                >
+                  確認開班
+                </Button>
+              </div>
+            </section>
+          ) : null}
+          {showMenu && availability ? (
+            <MerchantPublishedMenu
+              client={client}
+              tenantId={tenantId}
+              locationId={locationId}
+              campusId={availability.campusId}
+            />
+          ) : (
+            <section aria-label="待處理訂單" className={styles.stack}>
+              {showReview ? (
+                <MerchantCashReview
+                  rows={cashRows}
+                  locked={locked}
+                  onSelect={selectOrder}
+                  onInspect={() => switchTo('cash')}
+                />
+              ) : (
+                <>
+                  <h3 className={deskStyles.srOnly}>待處理訂單</h3>
+                  <div className={deskStyles.filters}>
+                    <nav aria-label="訂單篩選" aria-describedby={queueHintId}>
+                      {(
+                        [
+                          { value: 'all', label: '全部', count: data.data.queue.orders.length },
+                          {
+                            value: 'incoming',
+                            label: '待收款與確認',
+                            count: lanes.incoming.length,
+                          },
+                          { value: 'active', label: '備餐與取餐', count: activeCount },
+                        ] as const
+                      ).map(({ value, label, count }) => (
+                        <Link
+                          key={value}
+                          href={hrefForQueue(value)}
+                          prefetch={false}
+                          aria-current={currentQueue === value ? 'page' : undefined}
+                          aria-label={`${label}，本頁 ${count} 筆`}
+                          onClick={(event) => changeQueue(event, value)}
+                        >
+                          <span>{label}</span>
+                          <span className={deskStyles.count} aria-hidden="true">
+                            {count}
+                          </span>
+                        </Link>
+                      ))}
+                    </nav>
+                    <p id={queueHintId} className={deskStyles.srOnly}>
+                      數字只包含目前這一頁已載入的訂單。
+                    </p>
+                  </div>
+                  {visibleOrderCount === 0 && (
+                    <div className={deskStyles.empty}>
+                      <p>
+                        {currentQueue === 'all'
+                          ? '這一頁沒有待處理的訂單。'
+                          : currentQueue === 'incoming'
+                            ? '這一頁沒有待收款與確認的訂單。'
+                            : '這一頁沒有備餐與取餐的訂單。'}
+                      </p>
+                      {currentQueue !== 'all' && (
+                        <Link
+                          href={hrefForQueue('all')}
+                          prefetch={false}
+                          onClick={(event) => changeQueue(event, 'all')}
+                        >
+                          清除篩選，查看本頁全部訂單
+                        </Link>
+                      )}
+                    </div>
+                  )}
+                  {visibleOrderCount > 0 && (
+                    <MerchantOrderBoard
+                      queue={currentQueue}
+                      lanes={lanes}
+                      locked={locked}
+                      selectedId={selected?.orderId}
+                      onSelect={selectOrder}
+                      onTicket={(order, action, ticketId, trigger) =>
+                        action === 'mark-ready'
+                          ? selectOrder(order, action, trigger, ticketId)
+                          : sendOrderIntent({
+                              action,
+                              orderId: order.id,
+                              ticketId,
+                              input: { idempotencyKey: foodKey() },
+                            })
+                      }
+                    />
+                  )}
+                </>
+              )}
+              <div className={styles.bar} hidden={!cursor && !data.data.queue.nextCursor}>
+                {cursor && (
+                  <Button disabled={task.busy} onClick={() => setCursor(undefined)}>
+                    回到第一頁待處理訂單
+                  </Button>
+                )}
+                {data.data.queue.nextCursor && (
+                  <Button
+                    disabled={task.busy}
+                    onClick={() => setCursor(data.data!.queue.nextCursor)}
+                  >
+                    下一頁待處理訂單
+                  </Button>
+                )}
+              </div>
+            </section>
+          )}
+          {data.data.shift ? (
+            <details
+              ref={(node) => {
+                shiftTarget.current = node;
+              }}
+              tabIndex={-1}
+              className={deskStyles.shift}
+              aria-label="收銀班別"
+              open={shiftOpen}
+              onToggle={(event) => setShiftOpen(event.currentTarget.open)}
+            >
+              <summary>
+                <span className={styles.shiftSummaryTitle}>目前收銀班別</span>
+                <span className={styles.muted}>
+                  開班 {foodTime(data.data.shift.openedAt)} · 期初{' '}
+                  {foodMoney(data.data.shift.openingCash)} · 校內記帳{' '}
+                  {foodMoney(data.data.shift.campusLedgerTotal)}
+                </span>
+              </summary>
+              {data.data.shift.allowedActions.includes('handover') ? (
+                <div className={deskStyles.columns}>
+                  <div className={styles.fields}>
+                    <ShiftBalance
+                      shift={data.data.shift}
+                      counted={cashValid(counted) ? Number(counted) : undefined}
+                    />
+                    <Input
+                      label="交班實點現金（元）"
+                      type="number"
+                      min={0}
+                      max={10000000}
+                      step={1}
+                      disabled={locked}
+                      value={counted}
+                      onChange={(event) => {
+                        setCounted(event.target.value);
+                        setShiftConfirm(false);
+                      }}
+                    />
+                    <Textarea
+                      label="交班備註（選填）"
+                      maxLength={300}
+                      disabled={locked}
+                      value={handoverNote}
+                      onChange={(event) => {
+                        setHandoverNote(event.target.value);
+                        setShiftConfirm(false);
+                      }}
+                    />
+                  </div>
+                  <div className={deskStyles.detail}>
+                    <h3>接續新班</h3>
+                    <label className={styles.check}>
+                      <input
+                        type="checkbox"
+                        disabled={locked}
+                        checked={openNext}
+                        onChange={(event) => {
+                          setOpenNext(event.target.checked);
+                          setShiftConfirm(false);
+                        }}
+                      />
+                      交班後開啟下一班
+                    </label>
+                    {openNext && (
+                      <Input
+                        label="下一班期初現金（元）"
+                        type="number"
+                        min={0}
+                        max={10000000}
+                        step={1}
+                        disabled={locked}
+                        value={nextCash}
+                        onChange={(event) => {
+                          setNextCash(event.target.value);
+                          setShiftConfirm(false);
+                        }}
+                      />
+                    )}
+                    <label className={styles.check}>
+                      <input
+                        type="checkbox"
+                        checked={shiftConfirm}
+                        disabled={locked}
+                        onChange={(event) => setShiftConfirm(event.target.checked)}
+                      />
+                      我已清點現金，確認交班內容
+                    </label>
+                    <Button
+                      variant="primary"
+                      disabled={
+                        locked ||
+                        !shiftConfirm ||
+                        !cashValid(counted) ||
+                        (openNext && !cashValid(nextCash))
+                      }
+                      onClick={() => {
+                        if (
+                          !shiftConfirm ||
+                          locked ||
+                          !cashValid(counted) ||
+                          (openNext && !cashValid(nextCash))
+                        )
+                          return;
+                        sendOrderIntent({
+                          action: 'handover',
+                          input: {
+                            countedCashMinor: Number(counted),
+                            openNext,
+                            ...(openNext ? { nextOpeningCashMinor: Number(nextCash) } : {}),
+                            ...(handoverNote.trim() ? { note: handoverNote.trim() } : {}),
+                            idempotencyKey: foodKey(),
+                          },
+                        });
+                      }}
+                    >
+                      確認交班
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <p role="status">這一班目前沒有交班操作。</p>
+              )}
+            </details>
+          ) : null}
         </div>
       )}
     </section>
-  );
-}
-
-function MerchantOrderCard({
-  order,
-  locked,
-  selected,
-  onSelect,
-  onTicket,
-}: {
-  order: NuniFoodStaffOrderQueueItem;
-  locked: boolean;
-  selected: { action: string; orderId: string } | null;
-  onSelect(action: string): void;
-  onTicket(action: 'start-preparation' | 'mark-ready', ticketId: string): void;
-}) {
-  const next = merchantOrderNextStep(order);
-  const highlighted = selected?.orderId === order.id;
-  return (
-    <article className={styles.row} data-selected={highlighted || undefined}>
-      <h4>
-        取餐 {order.pickupDisplayCode} · {foodStateLabels[order.state]}
-      </h4>
-      <p className={styles.nextStep}>{next}</p>
-      <p>
-        訂單 {order.id} · 預計 {foodTime(order.requestedPickupAt)}
-      </p>
-      {order.lines.map((line, index) => (
-        <p key={index}>
-          {[
-            `${line.nameSnapshot} × ${line.quantity}`,
-            line.selectedOptions.map((option) => option.nameSnapshot).join('、'),
-            line.customerNote,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-      ))}
-      {order.viewerScope === 'cash-register' && (
-        <>
-          <p className={styles.amount}>應付 {foodMoney(order.total)}</p>
-          <p>{order.paymentChannel ? channelLabels[order.paymentChannel] : '尚未登記付款'}</p>
-        </>
-      )}
-      <div className={styles.bar}>
-        {order.allowedActions
-          .filter((action) => action in actionLabels)
-          .map((action) => (
-            <Button
-              key={action}
-              variant={
-                action === 'accept' ||
-                action === 'record-counter-payment' ||
-                action === 'fulfill-pickup'
-                  ? 'primary'
-                  : 'default'
-              }
-              disabled={locked}
-              onClick={() => onSelect(action)}
-            >
-              {actionLabels[action]}：{order.pickupDisplayCode}
-            </Button>
-          ))}
-      </div>
-      {(order.kitchenTickets ?? []).map((ticket) => (
-        <div className={styles.bar} key={ticket.id}>
-          <p>
-            {{ hot: '熱食', cold: '冷食', drinks: '飲品', combo: '組餐' }[ticket.station]}
-            工作單 ·{' '}
-            {
-              {
-                queued: '待準備',
-                preparing: '準備中',
-                ready: '已完成',
-                fulfilled: '已交付',
-                cancelled: '已取消',
-              }[ticket.state]
-            }
-          </p>
-          {ticket.allowedActions.includes('start-preparation') &&
-            order.allowedActions.includes('start-preparation') && (
-              <Button disabled={locked} onClick={() => onTicket('start-preparation', ticket.id)}>
-                開始備餐：{ticket.id}
-              </Button>
-            )}
-          {ticket.allowedActions.includes('mark-ready') &&
-            order.allowedActions.includes('mark-ready') && (
-              <Button disabled={locked} onClick={() => onTicket('mark-ready', ticket.id)}>
-                餐點已備妥：{ticket.id}
-              </Button>
-            )}
-        </div>
-      ))}
-    </article>
   );
 }

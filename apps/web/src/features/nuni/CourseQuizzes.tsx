@@ -251,7 +251,7 @@ function QuizList({
     <section aria-labelledby={headingId}>
       <div className={quizStyles.heading}>
         <div>
-          <h2 id={headingId}>測驗</h2>
+          <h2 id={headingId}>{teacher ? '測驗' : '測驗與結果'}</h2>
           <p className={styles.muted}>
             {teacher
               ? '查看學生作答與回饋。作答份數包含已回饋的內容。'
@@ -695,6 +695,9 @@ function Quiz({
                 }}
               />
             </label>
+            {!answerPristine && !answerChanged && (
+              <p role="status" className={quizStyles.draft}>作答草稿保留在目前頁面。</p>
+            )}
             <p className={styles.muted}>老師結束測驗前，可以更新回答。更新會取代目前儲存的內容。</p>
             <label className={quizStyles.confirmation}>
               <input name="confirm" type="checkbox" value="yes" required />

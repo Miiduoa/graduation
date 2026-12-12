@@ -57,9 +57,9 @@ vi.mock('@/features/nuni/Session', () => ({
     if (path === 'class-workspaces') return { workspaces: [] };
     if (path === 'merchant-applications') return { applications: [] };
     if (path === 'merchant-workspaces') return { workspaces: [] };
-    if (path === 'assistant-permissions') return {
+    if (path === 'assistant-permissions/v2') return {
       scope: 'platform-account', accountId: state.nuni.session?.platformAccountId,
-      revision: 0, permissions: { createPersonalEvent: false, prepareFoodOrder: false },
+      revision: 0, permissions: { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false },
     };
     throw new Error(path);
   }),

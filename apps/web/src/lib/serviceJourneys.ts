@@ -111,7 +111,7 @@ const SERVICE_ICONS: Partial<Record<string, CampusIconName>> = {
   '/food': 'cafeteria',
   '/cafeteria': 'cafeteria',
   '/orders': 'orders',
-  '/dormitory': 'repair',
+  '/dormitory': 'home',
   '/library': 'library',
   '/school-info': 'services',
   '/career': 'calendar',

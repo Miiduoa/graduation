@@ -21,6 +21,7 @@ type NestedStackParams = NavigatorScreenParams<ParamListBase> | undefined;
  * 會被推斷為 never。params 統一放寬為 Record，畫面各自驗證。
  */
 export type CampusStackParamList = {
+  CampusDirectory: undefined;
   Explore: Record<string, unknown> | undefined;
   CampusHome: Record<string, unknown> | undefined;
   MapV2: Record<string, unknown> | undefined;
@@ -47,6 +48,7 @@ export type CampusStackParamList = {
 };
 
 export type MessagesStackParamList = {
+  ConnectHome: undefined;
   CampusSocialScreen: Record<string, unknown> | undefined;
   BoardDetail: Record<string, unknown> | undefined;
   PostCompose: Record<string, unknown> | undefined;
@@ -80,6 +82,7 @@ export type AssistantTabParamList = {
 /** 我的分頁：MeHome 為首頁，訊息為巢狀堆疊（MessagesStack）。 */
 export type MeTabParamList = {
   MeHome: Record<string, unknown> | undefined;
+  PrivacySettings: undefined;
   Settings: Record<string, unknown> | undefined;
   LanguageSettings: undefined;
   NotificationSettings: Record<string, unknown> | undefined;
@@ -100,6 +103,8 @@ export type RootTabParamList = {
   Today: NestedStackParams;
   助理: NavigatorScreenParams<AssistantTabParamList>;
   學習: NestedStackParams;
+  校園: NavigatorScreenParams<CampusStackParamList> | undefined;
+  訊息: NavigatorScreenParams<MessagesStackParamList> | undefined;
   我的: NavigatorScreenParams<MeTabParamList>;
 };
 

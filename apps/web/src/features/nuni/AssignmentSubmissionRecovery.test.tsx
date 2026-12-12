@@ -120,8 +120,8 @@ function save(overrides: Partial<typeof scope> = {}, next = card) {
   );
 }
 async function openAndCheck() {
-  fireEvent.click(screen.getByRole('button', { name: '核對原操作', exact: true }));
-  fireEvent.click(screen.getByRole('button', { name: '重新核對原操作', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: /^核對原操作$/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^重新核對原操作$/ }));
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -154,7 +154,7 @@ it('shows M204 only for an exact original operation and blocks manual submission
   save();
   render(<AssignmentCard {...props} />);
   expect(screen.getByText('有待核對的原操作')).toBeTruthy();
-  expect(screen.getByRole('button', { name: '繳交作業', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^繳交作業$/ })).toHaveProperty(
     'disabled',
     true,
   );
@@ -166,11 +166,11 @@ it('shows M204 only for an exact original operation and blocks manual submission
 it('moves to M203 and back without a write or a read until the explicit readback action', () => {
   save();
   render(<AssignmentCard {...props} />);
-  fireEvent.click(screen.getByRole('button', { name: '核對原操作', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: /^核對原操作$/ }));
   expect(screen.getByRole('region', { name: '核對原繳交操作' })).toBeTruthy();
   expect(screen.getByText('請核對原操作，不要再次送出。')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '查看這份作業紀錄', exact: true }));
-  expect(screen.getByRole('button', { name: '核對原操作', exact: true })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /^查看這份作業紀錄$/ }));
+  expect(screen.getByRole('button', { name: /^核對原操作$/ })).toBeTruthy();
   expect(state.fetch).not.toHaveBeenCalled();
 });
 
@@ -195,7 +195,7 @@ it('reconciles the original proof, separately verifies the exact current submiss
   expect(screen.getByText('已收到')).toBeTruthy();
   expect(state.confirmed).toHaveBeenCalledWith(fresh);
   expect(readAssistantSubmissionJournal(scope)).toEqual([]);
-  expect(screen.getByRole('button', { name: '更新繳交內容', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^更新繳交內容$/ })).toHaveProperty(
     'disabled',
     false,
   );
@@ -210,14 +210,14 @@ it('a verified journal marker remains blocked until a fresh exact readback and c
   save();
   markAssistantSubmissionJournalVerified(scope, card.mutationId, () => true);
   render(<AssignmentCard {...props} item={fresh} />);
-  expect(screen.getByRole('button', { name: '更新繳交內容', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^更新繳交內容$/ })).toHaveProperty(
     'disabled',
     true,
   );
   expect(state.fetch).not.toHaveBeenCalled();
   await openAndCheck();
   await screen.findByRole('region', { name: '原操作核對回執' });
-  expect(screen.getByRole('button', { name: '更新繳交內容', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^更新繳交內容$/ })).toHaveProperty(
     'disabled',
     false,
   );
@@ -245,7 +245,7 @@ it.each(['absent', 'conflict', 'revoked'] as const)(
     await openAndCheck();
     await screen.findByRole('alert');
     expect(readAssistantSubmissionJournal(scope)).toHaveLength(1);
-    expect(screen.getByRole('button', { name: '繳交作業', exact: true })).toHaveProperty(
+    expect(screen.getByRole('button', { name: /^繳交作業$/ })).toHaveProperty(
       'disabled',
       true,
     );
@@ -274,7 +274,7 @@ it('treats a formerly verified operation with a missing current receipt as histo
   render(<AssignmentCard {...props} />);
   await openAndCheck();
   expect(await screen.findByText(/先前曾核對成功，目前紀錄已變更/)).toBeTruthy();
-  expect(screen.getByRole('button', { name: '繳交作業', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^繳交作業$/ })).toHaveProperty(
     'disabled',
     true,
   );
@@ -297,7 +297,7 @@ it.each([
   await screen.findByRole('alert');
   expect(state.request).not.toHaveBeenCalled();
   expect(readAssistantSubmissionJournal(scope)).toHaveLength(1);
-  expect(screen.getByRole('button', { name: '繳交作業', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^繳交作業$/ })).toHaveProperty(
     'disabled',
     true,
   );
@@ -333,7 +333,7 @@ it.each(['body', 'time', 'account', 'files', 'missing'] as const)(
     await screen.findByRole('alert');
     expect(state.confirmed).not.toHaveBeenCalled();
     expect(readAssistantSubmissionJournal(scope)).toHaveLength(1);
-    expect(screen.getByRole('button', { name: '繳交作業', exact: true })).toHaveProperty(
+    expect(screen.getByRole('button', { name: /^繳交作業$/ })).toHaveProperty(
       'disabled',
       true,
     );
@@ -361,7 +361,7 @@ it('keeps newer visible content when it arrives while current-receipt readback i
   expect(
     within(screen.getByRole('region', { name: '我的繳交紀錄' })).getByText('更新後的版本'),
   ).toBeTruthy();
-  expect(screen.getByRole('button', { name: '更新繳交內容', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^更新繳交內容$/ })).toHaveProperty(
     'disabled',
     true,
   );
@@ -375,7 +375,7 @@ it('does not unlock after an unreadable current assignment even when reconciliat
   await openAndCheck();
   await screen.findByRole('alert');
   expect(readAssistantSubmissionJournal(scope)).toHaveLength(1);
-  expect(screen.getByRole('button', { name: '繳交作業', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^繳交作業$/ })).toHaveProperty(
     'disabled',
     true,
   );
@@ -387,7 +387,7 @@ it('keeps the original text draft when an unresolved operation appears during ed
   save();
   fireEvent.focusIn(screen.getByLabelText('作業內容'));
   expect(screen.getByLabelText('作業內容')).toHaveProperty('value', '保留我的草稿');
-  expect(screen.getByRole('button', { name: '繳交作業', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^繳交作業$/ })).toHaveProperty(
     'disabled',
     true,
   );
@@ -397,7 +397,7 @@ it('rechecks storage at submit time even if no display notification has occurred
   render(<AssignmentCard {...props} />);
   fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '草稿' } });
   save();
-  fireEvent.submit(screen.getByRole('button', { name: '繳交作業', exact: true }).closest('form')!);
+  fireEvent.submit(screen.getByRole('button', { name: /^繳交作業$/ }).closest('form')!);
   await screen.findByText('有待核對的原操作');
   expect(state.request).not.toHaveBeenCalled();
   expect(state.upload).not.toHaveBeenCalled();
@@ -407,11 +407,11 @@ it('blocks both file replacement and withdrawal for the exact pending assignment
   save();
   state.fileSubmit = true;
   render(<AssignmentCard {...props} item={fresh} />);
-  expect(screen.getByRole('button', { name: '撤回繳交', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^撤回繳交$/ })).toHaveProperty(
     'disabled',
     true,
   );
-  expect(screen.getByRole('button', { name: '更新繳交內容', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^更新繳交內容$/ })).toHaveProperty(
     'disabled',
     true,
   );
@@ -427,9 +427,9 @@ it.each(['nthu', null])(
     expect(screen.getByRole('link', { name: '回原校園核對' }).getAttribute('href')).toContain(
       '?campus=pu#assignment-',
     );
-    expect(screen.queryByRole('button', { name: '核對原操作', exact: true })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^核對原操作$/ })).toBeNull();
     expect(screen.queryByText(card.args.body)).toBeNull();
-    expect(screen.getByRole('button', { name: '繳交作業', exact: true })).toHaveProperty(
+    expect(screen.getByRole('button', { name: /^繳交作業$/ })).toHaveProperty(
       'disabled',
       true,
     );
@@ -453,7 +453,7 @@ it.each(['account', 'context', 'assignment', 'workspace'] as const)(
     }
     render(<AssignmentCard {...props} item={assignment} workspace={course} />);
     expect(screen.queryByText('有待核對的原操作')).toBeNull();
-    expect(screen.getByRole('button', { name: '繳交作業', exact: true })).toHaveProperty(
+    expect(screen.getByRole('button', { name: /^繳交作業$/ })).toHaveProperty(
       'disabled',
       false,
     );
@@ -475,7 +475,7 @@ it('aborts a late readback and never applies it after A -> B -> A', async () => 
   await act(async () => waiting.resolve(Response.json(receipt)));
   expect(state.confirmed).not.toHaveBeenCalled();
   expect(state.request).not.toHaveBeenCalled();
-  expect(screen.getByRole('button', { name: '繳交作業', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^繳交作業$/ })).toHaveProperty(
     'disabled',
     true,
   );
@@ -488,13 +488,13 @@ it('synchronously fences repeated readback clicks and keeps the manual form lock
   state.fetch.mockReturnValue(waiting.promise);
   render(<AssignmentCard {...props} />);
   await openAndCheck();
-  expect(screen.getByRole('button', { name: '正在核對原操作…', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^正在核對原操作…$/ })).toHaveProperty(
     'disabled',
     true,
   );
-  fireEvent.click(screen.getByRole('button', { name: '正在核對原操作…', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: /^正在核對原操作…$/ }));
   expect(state.fetch).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole('button', { name: '繳交作業', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^繳交作業$/ })).toHaveProperty(
     'disabled',
     true,
   );
@@ -506,7 +506,7 @@ it('fails closed when session storage is corrupt and leaves the original bytes u
   sessionStorage.setItem(key, '{broken');
   render(<AssignmentCard {...props} />);
   expect(screen.getByRole('region', { name: '作業核對紀錄無法讀取' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '繳交作業', exact: true })).toHaveProperty(
+  expect(screen.getByRole('button', { name: /^繳交作業$/ })).toHaveProperty(
     'disabled',
     true,
   );

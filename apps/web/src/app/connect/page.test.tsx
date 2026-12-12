@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ConnectPage from './page';
@@ -16,6 +16,11 @@ const state = vi.hoisted(() => ({
   query: '',
 }));
 
+vi.mock('../community/_components/FeedTab', () => ({
+  FeedTab: ({ schoolId, preview }: { schoolId: string; preview: { view: string; showAll: () => void } }) => (
+    <button onClick={preview.showAll}>動態 {schoolId} {preview.view}</button>
+  ),
+}));
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
@@ -95,11 +100,12 @@ it.each([
   ],
 ] as const)('%s 登入後列表維持相同順序，不另外插入推薦標籤', (_label, signIn) => {
   const guest = render(<ConnectPage />);
-  const guestOrder = screen.getAllByRole('link').map((link) => link.textContent);
+  const directory = () => within(screen.getByRole('region', { name: '服務搜尋結果' }));
+  const guestOrder = directory().getAllByRole('link').map((link) => link.textContent);
   guest.unmount();
   signIn();
   render(<ConnectPage />);
-  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(guestOrder);
+  expect(directory().getAllByRole('link').map((link) => link.textContent)).toEqual(guestOrder);
   expect(screen.queryByText('從這裡開始')).toBeNull();
 });
 
@@ -153,4 +159,28 @@ it('可依需求找到好友，清空分類後能搜尋 Google 公開話題', ()
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Google' } });
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByRole('link', { name: '跨校公開交流' })).toBeTruthy();
+});
+
+it('校園、追蹤沿用學校身分，跨校與發表只帶選校參數，切換使用者重設動態', () => {
+  state.auth.user = { uid: 'first' };
+  state.query = 'token=hidden&returnUrl=/admin';
+  const page = render(<ConnectPage />);
+  expect(screen.getByRole('button', { name: '動態 nthu all' })).toBeTruthy();
+  for (const [label, path] of [['跨校', '/social'], ['發表', '/community/post/new'], ['訊息', '/dms']]) {
+    const url = new URL(screen.getByRole('link', { name: label }).getAttribute('href')!, location.href);
+    expect(url.pathname).toBe(path);
+    expect(url.searchParams.get('campus')).toBe('nthu');
+    expect(url.searchParams.has('token')).toBe(false);
+    expect(url.searchParams.has('returnUrl')).toBe(false);
+  }
+  fireEvent.click(screen.getByRole('button', { name: '追蹤' }));
+  fireEvent.click(screen.getByRole('button', { name: '動態 nthu following' }));
+  expect(screen.getByRole('button', { name: '校園' }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: '追蹤' }));
+  state.auth.user = { uid: 'next' };
+  page.rerender(<ConnectPage />);
+  expect(screen.getByRole('button', { name: '動態 nthu all' })).toBeTruthy();
+  state.auth.loading = true;
+  page.rerender(<ConnectPage />);
+  expect(screen.queryByText(/動態 nthu/)).toBeNull();
 });

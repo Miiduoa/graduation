@@ -45,7 +45,7 @@ let mockUnifiedPlatform: { session: { platformAccountId: string; context: string
 jest.mock('../state/nuniSession', () => ({ useNuniSession: () => mockUnifiedPlatform }));
 jest.mock('../hooks/usePermissions', () => ({ usePermissions: () => ({ isStudent: true }) }));
 jest.mock('../data/studentHome', () => ({ loadStudentHome: jest.fn() }));
-jest.mock('../components/LearningNextClassCard', () => ({ LearningNextClassCard: () => null }));
+jest.mock('../components/StudyTimetable', () => ({ StudyTimetable: () => null }));
 jest.mock('../data/firebaseSource', () => ({ firebaseSource: { listBusRoutes: jest.fn() } }));
 jest.mock('../firebase', () => ({ isFirebaseMockMode: jest.fn(() => false) }));
 jest.mock('../utils/safeNavigate', () => ({ safeNavigate: jest.fn() }));
@@ -132,6 +132,7 @@ afterEach(() => {
 
 test('learning lists real memberships and navigates using their group IDs, never a sample course', async () => {
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
   await view.findByText('實際課程');
   expect(loadStudentHome).toHaveBeenCalledWith('student-a', 'school-a', 'learning');
   expect(view.queryByText(/今天 3 堂課|Lab 3|即時運算|週一 · 共 3 堂/)).toBeNull();
@@ -153,6 +154,7 @@ test('learning lists real memberships and navigates using their group IDs, never
 test('learning failures expose retry and do not become a zero-work success', async () => {
   jest.mocked(loadStudentHome).mockRejectedValueOnce(new Error('permission-denied'));
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
   await view.findByText('無法讀取課程與待辦，請確認登入狀態與網路後重試。');
   expect(view.queryByText(/尚未加入課程|目前沒有可列出/)).toBeNull();
   fireEvent.press(view.getByText('重新讀取'));
@@ -164,6 +166,7 @@ test('learning masks old account data synchronously and ignores its pending resp
   const next = deferred<ReturnType<typeof home>>();
   jest.mocked(loadStudentHome).mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
   mockAuth.user = { uid: 'student-b', email: 'student-b@example.edu' };
   mockAuth.profile = {
     uid: 'student-b',
@@ -172,6 +175,8 @@ test('learning masks old account data synchronously and ignores its pending resp
     displayName: '新同學',
   };
   view.rerender(<LearnAiFirstScreen />);
+  expect(view.getByRole('tab', { name: '課表' })).toHaveAccessibilityState({ selected: true });
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
   await act(async () => old.resolve(home('舊帳號課程')));
   expect(view.queryByText('舊帳號課程')).toBeNull();
   await act(async () => next.resolve(home('新帳號課程')));
@@ -203,6 +208,7 @@ test('learning excludes tasks outside current memberships and opens a verified s
   ];
   jest.mocked(loadStudentHome).mockResolvedValue(result);
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   await view.findByText('進行中的點名');
   expect(view.queryByText('不可列出的任務')).toBeNull();
   fireEvent.press(view.getByText('進行中的點名'));
@@ -280,6 +286,10 @@ test('my account uses the signed-in profile without invented grades, identity or
   expect(view.queryByText('開啟課表助理')).toBeNull();
   expect(view.queryByText(/王小明|3\.63|61%|78|明年 6 月|seed|示範工具|12 場/)).toBeNull();
   expect(view.queryByText('課程與成績')).toBeNull();
+  fireEvent.press(view.getByText('隱私與資料'));
+  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'PrivacySettings');
+  fireEvent.press(view.getByText('NFC 與掃描'));
+  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'StudentCard', { section: 'nfc' });
   fireEvent.press(view.getByText('收藏的活動'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, '活動總覽', { saved: '1' });
   fireEvent.press(view.getByText('使用設定'));

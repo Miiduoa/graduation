@@ -709,7 +709,7 @@ it('does not turn failed overview reads into zero pending tasks and retries safe
     return ok({ schools: [tenant] });
   });
   fireEvent.click(screen.getByRole('button', { name: '更新待辦' }));
-  await screen.findByText('目前沒有待處理的社群檢舉。');
+  await screen.findByText('目前沒有待處理的案件。');
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -971,7 +971,9 @@ it('holds a school role for someone who has not signed in only when the service 
   expect(posts()).toHaveLength(0);
   expect(screen.queryByRole('button', { name: '保留身分，等對方登入' })).toBeNull();
 
-  await act(async () => { roster.resolve(undefined); });
+  await act(async () => {
+    roster.resolve(undefined);
+  });
   await waitFor(() => expect(account).toHaveProperty('disabled', false));
   fireEvent.change(account, {
     target: { value: 'dean@school.example' },
@@ -1597,4 +1599,17 @@ it('keeps unsaved school changes when leaving for audit search is cancelled', as
   expect(new URLSearchParams(window.location.hash.split('?')[1]).get('tenantId')).toBe(
     tenant.tenantId,
   );
+});
+
+it('focuses the review queue and opens the requested management section from the overview', async () => {
+  render(<AdminWorkspace />);
+  fireEvent.click(screen.getByRole('button', { name: '查看審核佇列' }));
+  expect(document.activeElement).toBe(screen.getByRole('region', { name: '審核佇列' }));
+  fireEvent.click(
+    within(screen.getByRole('navigation', { name: '營運管理' })).getByRole('button', {
+      name: '店家管理',
+    }),
+  );
+  expect(window.location.hash).toBe('#merchant-directory');
+  expect(await screen.findByRole('heading', { name: '店家目錄', level: 1 })).toBeTruthy();
 });

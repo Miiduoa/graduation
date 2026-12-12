@@ -161,23 +161,56 @@ function TodoFocus({
     !focus.overdue && item.dueAt !== null && !isSameTaipeiDay(item.dueAt, now.getTime())
       ? formatUpcomingDueLine(item)
       : formatTodoDueLine(item, now);
+  const detail = assignmentHref(item);
+  // A quiz opens its own form. Never generate an assignment submit anchor for it,
+  // or promise a late submission when the course hasn't confirmed that option.
+  const quiz = item.kind === 'quiz';
+  const reviewOnly = focus.overdue && !!item.kind && item.acceptsLate !== true;
+  const action = quiz || reviewOnly ? detail : assignmentSubmitHref(item);
+  const singleLink = !!item.kind && detail === action;
+  const label = quiz
+    ? '查看測驗'
+    : reviewOnly
+      ? '查看作業要求'
+      : focus.overdue && item.acceptsLate
+        ? '前往補交'
+        : singleLink
+          ? '準備作業'
+          : TODAY_COPY.goSubmit;
   return (
-    <div className={styles.heroBody}>
-      <Link href={assignmentHref(item)} className={styles.heroMain} transitionTypes={forward}>
-        <span className={styles.heroTitle}>{item.title}</span>
+    <div className={styles.workFocus}>
+      <Link href={detail} className={styles.heroMain} transitionTypes={forward}>
+        <span className={styles.rowDeadline}>
+          {dueLine}
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M4 12h16M13 5l7 7-7 7" />
+          </svg>
+        </span>
         <span className={styles.heroMeta}>
           {item.courseName}
           {showSource && item.source ? (
             <span className={styles.sourceLabel}>{TODAY_SOURCE_LABELS[item.source]}</span>
           ) : null}
         </span>
-        <span className={styles.rowDeadline}>{dueLine}</span>
+        <span className={styles.heroTitle}>{item.title}</span>
+        {singleLink && <span className={styles.heroAction}>{label}</span>}
+        {detail !== action && <span className={styles.detailLabel}>查看作業要求</span>}
       </Link>
-      <div className={styles.heroActions}>
-        <Link className={styles.heroAction} href={assignmentSubmitHref(item)}>
-          {TODAY_COPY.goSubmit}
+      {!singleLink && (
+        <Link className={styles.heroAction} href={action}>
+          {label}
         </Link>
-      </div>
+      )}
     </div>
   );
 }

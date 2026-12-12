@@ -101,7 +101,10 @@ it('searches quiz content and keeps an answer draft when a direct link clears th
   render(<CourseQuizzes workspace={workspace()} />);
   const card = await screen.findByRole('article', { name: '測驗：說明研究方法' });
   const editor = within(card).getByLabelText('你的回答') as HTMLTextAreaElement;
+  expect(screen.getByRole('heading', { name: '測驗與結果' })).toBeTruthy();
+  expect(screen.queryByText('作答草稿保留在目前頁面。')).toBeNull();
   fireEvent.change(editor, { target: { value: '保留我的研究回答' } });
+  expect(screen.getByText('作答草稿保留在目前頁面。')).toBeTruthy();
   const search = screen.getByRole('searchbox', { name: '搜尋測驗' });
   fireEvent.change(search, { target: { value: '兩種 模型' } });
   expect(screen.queryByRole('article', { name: '測驗：說明研究方法' })).toBeNull();

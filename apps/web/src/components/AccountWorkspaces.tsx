@@ -8,6 +8,7 @@ import {
   type StoreIdentity,
   type TeachingIdentity,
 } from '@/lib/accountIdentity';
+import { campusServiceHref } from '@/lib/campusNavigationLinks';
 import { merchantApplicationsHref } from '@/lib/merchantWorkspaceNavigation';
 import { ADMIN_ANNOUNCEMENTS_HREF } from '@/lib/adminNav';
 import { schoolAdminHref, schoolRoleLabel, type SchoolRole } from '@/lib/schoolRoles';
@@ -18,7 +19,10 @@ import {
 } from '@campus/shared/src/accountWork';
 import styles from './AccountWorkspaces.module.css';
 
+export type WorkSwitcher = { search: string; settled: boolean };
+
 type Props = {
+  switcher?: WorkSwitcher;
   data: AccountIdentity | null;
   loading: boolean;
   isPlatformOperator: boolean;
@@ -46,6 +50,7 @@ export function AccountWorkspaces({
   schoolRole = null,
   appealsAssigned = false,
   onRetry,
+  switcher,
 }: Props) {
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -94,7 +99,7 @@ export function AccountWorkspaces({
 
   // Students with no additional responsibilities keep their daily work first.
   // A failed lookup is an unknown result and must retain a recovery action.
-  if (!hasWork && !failed && !attempted) return null;
+  if (!hasWork && !failed && !attempted && !switcher?.settled) return null;
 
   return (
     <section
@@ -108,11 +113,12 @@ export function AccountWorkspaces({
     >
       <div className={styles.heading}>
         <h2 id={headingId} ref={heading} tabIndex={-1}>
-          {ACCOUNT_TERMS.workSection}
+          {switcher ? '工作區' : ACCOUNT_TERMS.workSection}
         </h2>
       </div>
-      {!loading && !failed && !hasWork && (
-        <p role="status">工作身分已確認，請繼續查看下方今天的安排。</p>
+      {loading && switcher && <p role="status">正在讀取工作區…</p>}
+      {!loading && !failed && !hasWork && (!switcher || switcher.settled) && (
+        <p role="status">{switcher ? '目前沒有其他可切換的工作區。' : '工作身分已確認，請繼續查看下方今天的安排。'}</p>
       )}
       <div
         className={styles.grid}
@@ -167,9 +173,14 @@ export function AccountWorkspaces({
           <section className={styles.group} aria-label="校方工作">
             <h3>校方工作</h3>
             <ul>
+              {switcher && appealsAssigned && (
+                <li><Link href={campusServiceHref('/teacher', switcher.search)}>今天的教學</Link></li>
+              )}
               {school.map((link) => (
                 <li key={link.id}>
-                  <Link href={SCHOOL_WORK_HREF[link.id]}>
+                  <Link href={switcher
+                    ? campusServiceHref(link.id === 'appeals' ? '/teacher/appeals' : SCHOOL_WORK_HREF[link.id], switcher.search)
+                    : SCHOOL_WORK_HREF[link.id]}>
                     <span>{link.label}</span>
                     <span className={styles.meta}>{link.detail}</span>
                   </Link>

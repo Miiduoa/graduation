@@ -12,6 +12,7 @@ import {
   PublicTodayHomeScreen,
   SchoolConnectionScreen,
 } from './PublicHomeScreens';
+import { CampusDirectoryScreen } from './CampusDirectoryScreen';
 import { ExploreScreen } from './ExploreScreen';
 import { GoogleMapsLikeScreen } from './GoogleMapsLikeScreen';
 import BusAiFirstScreen from './BusAiFirstScreen';
@@ -50,6 +51,7 @@ const SCHOOL_INDEPENDENT_ROUTES = new Set<keyof PreAuthStackParamList>([
   'PublicTodayHome',
   'PublicLearnHome',
   'PublicConnectHome',
+  'CampusDirectory',
   'DeviceSettings',
   'LanguageSettings',
   'SchoolConnection',
@@ -155,6 +157,9 @@ export function PreAuthStack({
       />
       <Stack.Screen name="PublicTodayHome" component={PublicTodayHomeScreen} options={{ headerShown: false, title: '今天' }} />
       <Stack.Screen name="PublicLearnHome" component={PublicLearnHomeScreen} options={{ headerShown: false, title: '課務' }} />
+      <Stack.Screen name="CampusDirectory" options={{ headerShown: false, title: '校園' }}>
+        {(props) => <CampusDirectoryScreen {...props} guest />}
+      </Stack.Screen>
       <Stack.Screen name="PublicConnectHome" component={PublicConnectHomeScreen} options={{ headerShown: false, title: '交流' }} />
       <Stack.Screen name="DeviceSettings" getComponent={() => require('./DeviceSettingsScreen').DeviceSettingsScreen} options={{ headerShown: false }} />
       <Stack.Screen name="LanguageSettings" getComponent={() => require('./LanguageSettingsScreen').LanguageSettingsScreen} options={{ headerShown: false }} />

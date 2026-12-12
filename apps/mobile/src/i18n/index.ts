@@ -473,6 +473,6 @@ export function t(key: string, language: Language = 'zh-TW'): string {
 
 export function useTabLabel() {
   const { language } = useI18n();
-  const labels: Record<string, string> = { 今天: 'Today', 助理: 'Assistant', 探索: 'Explore', 課務: 'Study', 交流: 'Community', 我的: 'Profile' };
+  const labels: Record<string, string> = { 今天: 'Today', 助理: 'Assistant', 探索: 'Explore', 校園: 'Campus', 課務: 'Study', 交流: 'Community', 我的: 'Profile' };
   return (label: string) => language === 'en' ? labels[label] ?? label : label;
 }

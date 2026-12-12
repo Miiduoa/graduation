@@ -147,6 +147,8 @@ export function WorkspaceList({
     contextParams.delete('from');
     contextParams.delete('code');
   }
+  if (workspaceView === 'tasks') contextParams.set('workspace', 'tasks');
+  else contextParams.delete('workspace');
   const context = contextParams.toString();
   const open = (workspace: NuniWorkspace) => {
     if (active.current) router.push(classroomCourseHref(workspace.id, context));
@@ -202,6 +204,10 @@ export function WorkspaceList({
     replaceStudyQuery('task', value, 'pending');
     clearTimetableAttribution();
   };
+  const changeView = (view: 'courses' | 'tasks') => {
+    setWorkspaceView(view);
+    replaceStudyQuery('workspace', view, 'courses');
+  };
   const resetDirectory = () => {
     clearSearch();
     changeFilter('all');
@@ -231,13 +237,21 @@ export function WorkspaceList({
         </div>
       </header>
       <nav className={styles.workspaceNavigation} aria-label="課務工作區">
-        <button type="button" aria-pressed={workspaceView === 'courses'} onClick={() => {
-          setWorkspaceView('courses'); replaceStudyQuery('workspace', 'courses', 'courses');
-        }}>課程</button>
-        <button type="button" aria-pressed={workspaceView === 'tasks'} onClick={() => {
-          setWorkspaceView('tasks'); replaceStudyQuery('workspace', 'tasks', 'courses');
-        }}>待辦</button>
         <Link href={campusServiceHref('/timetable', campusSearch)}>課表</Link>
+        <button
+          type="button"
+          aria-pressed={workspaceView === 'courses'}
+          onClick={() => changeView('courses')}
+        >
+          課程
+        </button>
+        <button
+          type="button"
+          aria-pressed={workspaceView === 'tasks'}
+          onClick={() => changeView('tasks')}
+        >
+          作業
+        </button>
       </nav>
       {error && (
         <div className={shared.notice} role="alert">
@@ -288,7 +302,7 @@ export function WorkspaceList({
             !schoolSnapshot?.courses.some(item => item.courseRole === 'student') && (
               <section className={styles.empty} role="status">
                 <h2>尚未取得修課待辦</h2>
-                <button type="button" className={shared.button} onClick={() => setWorkspaceView('courses')}>查看課程</button>
+                <button type="button" className={shared.button} onClick={() => changeView('courses')}>查看課程</button>
               </section>
             )}
           </div>

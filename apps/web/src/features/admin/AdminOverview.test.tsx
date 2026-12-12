@@ -136,6 +136,9 @@ it('opens the selected school, merchant, affiliation or report directly from rea
   });
   fireEvent.click(await screen.findByRole('button', { name: '查看掛靠申請：資訊管理專題' }));
   expect(onNavigate).toHaveBeenLastCalledWith('affiliation', { reviewId: 'affiliation-one' });
+  const expand = await screen.findByRole('button', { name: '查看全部案件（5）' });
+  expect(screen.queryByRole('button', { name: '處理社群檢舉：校園交流' })).toBeNull();
+  fireEvent.click(expand);
   fireEvent.click(await screen.findByRole('button', { name: '處理社群檢舉：校園交流' }));
   expect(onNavigate).toHaveBeenLastCalledWith('reports', {
     reportState: 'open',
@@ -178,14 +181,14 @@ it('offers to add a school straight from the overview', async () => {
   expect(onNavigate).toHaveBeenLastCalledWith('schools', { schoolId: null, schoolsCreate: true });
 });
 
-it('says plainly when every school is already open', async () => {
+it('shows an empty school service list with no setup buttons', async () => {
   fetcher.mockImplementation(async (url: string) =>
     ok(
       url.endsWith('/schools') ? { schools: [] } : payload(url.replace('/api/platform-admin/', '')),
     ),
   );
   render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
-  await screen.findByText('沒有等待開通的學校。');
+  await screen.findByText('目前沒有已建檔的學校。');
   expect(screen.queryByRole('button', { name: /繼續開通/ })).toBeNull();
 });
 
@@ -230,7 +233,8 @@ it('keeps a malformed merchant response unknown and retries only the failed queu
   );
   const calls = fetcher.mock.calls.length;
   fireEvent.click(queue.getByRole('button', { name: '重試店家申請' }));
-  await queue.findByRole('button', { name: '查看店家申請：北門咖啡' });
+  await queue.findByLabelText('2 件待處理');
+  await screen.findByRole('button', { name: '查看店家申請：北門咖啡' });
   expect(fetcher.mock.calls.slice(calls).map(([url]) => url)).toEqual([
     '/api/platform-admin/merchants',
   ]);
@@ -260,7 +264,7 @@ it('does not restore a stale queue when an old session request finishes late', a
   view.rerender(
     <AdminOverview context={'b'.repeat(43)} suspended={false} onNavigate={onNavigate} />,
   );
-  await screen.findByText('目前沒有待審核的店家申請。');
+  await within(screen.getByRole('region', { name: '店家申請' })).findByLabelText('0 件待處理');
   await act(async () => finish(ok(payload('merchants'))));
   expect(screen.queryByRole('button', { name: '查看店家申請：北門咖啡' })).toBeNull();
 });
@@ -268,4 +272,83 @@ it('does not restore a stale queue when an old session request finishes late', a
 it('does not fetch management queues during session revalidation', () => {
   render(<AdminOverview context={context} suspended onNavigate={onNavigate} />);
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('merges queues by Taipei submission time and distinguishes read-only reports', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    ok(
+      url.endsWith('reports?state=open')
+        ? { items: [{ ...report, createdAt: '2026-11-06T17:15:00.000Z', canDecide: false }] }
+        : payload(url.replace('/api/platform-admin/', '')),
+    ),
+  );
+  render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
+  await screen.findByRole('button', { name: '查看全部案件（5）' });
+  const table = within(screen.getByRole('table', { name: '需要處理' }));
+  const newest = within(table.getAllByRole('row')[1]);
+  expect(newest.getByText('11/07 01:15')).toBeTruthy();
+  expect(newest.getByText('僅供查看')).toBeTruthy();
+  fireEvent.click(newest.getByRole('button', { name: '處理社群檢舉：校園交流' }));
+  expect(onNavigate).toHaveBeenCalledWith('reports', {
+    reportId: 'report-one',
+    reportState: 'open',
+  });
+});
+
+it('shows verified school services, skips applications and opens scoped management', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    ok(
+      url.endsWith('/schools')
+        ? {
+            schools: [
+              {
+                ...school,
+                lifecycle: 'open',
+                modules: { leave: true, identity: false, food: true },
+              },
+              {
+                ...school,
+                kind: 'application',
+                tenantId: null,
+                applicationId: 'new',
+                displayName: '未審核學校',
+                lifecycle: 'pending',
+              },
+            ],
+          }
+        : payload(url.replace('/api/platform-admin/', '')),
+    ),
+  );
+  render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
+  const table = within(await screen.findByRole('table', { name: '學校服務' }));
+  expect(table.queryByText('未審核學校')).toBeNull();
+  expect(table.getByText('請假、校園點餐')).toBeTruthy();
+  fireEvent.click(table.getByRole('button', { name: '管理青禾大學' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('schools', {
+    schoolId: 'school-one',
+    schoolQuery: '',
+    schoolLifecycle: 'all',
+  });
+  fireEvent.click(screen.getByRole('button', { name: '操作稽核' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('audit', {
+    auditQuery: '',
+    auditTenantId: '',
+    auditSchoolName: '',
+  });
+});
+
+it('does not expose a previous queue after a failed refresh or during a session check', async () => {
+  const view = render(
+    <AdminOverview context={context} suspended={false} onNavigate={onNavigate} />,
+  );
+  await screen.findByRole('button', { name: '查看學校申請：山川大學' });
+  fetcher.mockImplementation(async (url: string) =>
+    ok(url.includes('school-applications') ? {} : payload(url.replace('/api/platform-admin/', ''))),
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '更新待辦' }));
+  await screen.findByRole('button', { name: '重試學校申請' });
+  expect(screen.queryByText('山川大學')).toBeNull();
+  expect(screen.getByText('北門咖啡')).toBeTruthy();
+  view.rerender(<AdminOverview context={context} suspended onNavigate={onNavigate} />);
+  expect(screen.queryByText('北門咖啡')).toBeNull();
 });

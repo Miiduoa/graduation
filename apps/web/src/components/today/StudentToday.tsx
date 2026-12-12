@@ -45,8 +45,10 @@ import { TodayHero } from './TodayHero';
 import { TodayAssistantContext } from './todayAssistantContext';
 import {
   pickTodayFocus,
+  todayEvents,
   todoViewKey,
   TODAY_SOURCE_LABELS,
+  type TodayEvent,
   type TodayWorkItem,
 } from './todayTimeline';
 import { usePresence } from './usePresence';
@@ -83,6 +85,7 @@ type Props = {
   /** All current-account coursework sources have previously returned a complete response. */
   courseDataResolved?: boolean;
   classes: TodayClass[];
+  events?: TodayEvent[];
   nextDay?: NextTimetableDay | null;
   unplacedCount?: number;
   todos: TodayWorkItem[];
@@ -125,6 +128,7 @@ export function StudentToday(props: Props) {
   const now = props.now ?? new Date();
   const focus = pickTodayFocus(props.classes, props.todos, now, { includeWork: !props.unsigned });
   const classes = sortTodayClasses(props.classes, now);
+  const events = props.unsigned || props.skeleton || !props.now ? [] : (props.events ?? []);
   const todos = useMemo(() => sortTodayTodos(props.todos), [props.todos]);
   const showSource = new Set(props.todos.map((item) => item.source).filter(Boolean)).size > 1;
   // Course loading publishes an empty task list before assignments arrive. Only
@@ -134,6 +138,7 @@ export function StudentToday(props: Props) {
     (!props.refreshing || props.courseDataResolved === true) &&
     !props.todosError &&
     props.classes.length === 0 &&
+    events.length === 0 &&
     props.todos.length === 0 &&
     (props.timetableStatus === 'empty' || props.timetableStatus === 'unsigned-scope');
   const showWelcome =
@@ -166,9 +171,17 @@ export function StudentToday(props: Props) {
   const returnSearch =
     props.campusSearch ??
     buildCampusNavigationSearch(new URL(props.timetableHref, 'https://campus.local').searchParams);
+  const canPlanWeek =
+    !!props.platformSession &&
+    !props.unsigned &&
+    !props.skeleton &&
+    props.todos.some((item) => item.source === 'nuni');
+  // The classroom directory cannot promise to contain another account's school work.
+  const showAllTasks = canPlanWeek && props.todos.every((item) => item.source === 'nuni');
 
   const heroFocus = focus.kind === 'none' ? null : focus;
-  const signedInWithoutFocus = !heroFocus && !props.unsigned && !props.unplacedCount;
+  const signedInWithoutFocus =
+    !heroFocus && !props.unsigned && !props.unplacedCount && !events.length;
   // Until every source has answered once, the card holds its place with a
   // plain "still checking" line instead of a summary that could be wrong.
   const confirming =
@@ -200,19 +213,22 @@ export function StudentToday(props: Props) {
       </TodayHero>
     ) : null;
 
+  const nextDay = props.timetableStatus === 'ready' && props.nextDay && (
+    <NextDayClasses
+      day={props.nextDay}
+      timetableHref={props.timetableHref}
+      timetableSchoolId={props.timetableSchoolId}
+    />
+  );
   const schedule = (
     <div className={styles.schedule} key={'classes:' + (props.scopeKey ?? '')}>
-      {props.timetableStatus === 'ready' && props.nextDay && (
-        <NextDayClasses
-          day={props.nextDay}
-          timetableHref={props.timetableHref}
-          timetableSchoolId={props.timetableSchoolId}
-        />
-      )}
+      {!events.length && nextDay}
       <TodayClassList
         showTimetableLink={!props.nextDay}
+        calendarHref={showAllTasks ? campusServiceHref('/calendar', returnSearch) : undefined}
         unplacedCount={props.unplacedCount ?? 0}
         classes={classes}
+        events={events}
         hiddenId={hero && heroFocus?.kind === 'class' ? heroFocus.item.id : undefined}
         timetableSchoolId={props.timetableStatus === 'ready' ? props.timetableSchoolId : null}
         status={props.timetableStatus}
@@ -221,6 +237,7 @@ export function StudentToday(props: Props) {
         importHref={props.importHref}
         timetableHref={props.timetableHref}
       />
+      {events.length > 0 && nextDay}
     </div>
   );
   const work = (
@@ -234,6 +251,7 @@ export function StudentToday(props: Props) {
       now={now}
       onRetry={props.onRetryTodos}
       campusSearch={returnSearch}
+      showAllTasks={showAllTasks}
       separateSchoolCoursework={!!props.schoolCoursework}
       showSource={showSource}
     />
@@ -261,9 +279,18 @@ export function StudentToday(props: Props) {
           </h1>
           <p className={styles.date}>{props.now ? formatTodayHeaderDate(props.now) : ''}</p>
         </div>
-        <Link className={styles.calendarAction} href={props.timetableHref}>
-          查看課表
-        </Link>
+        {canPlanWeek ? (
+          <Link
+            className={styles.weekAction}
+            href={campusServiceHref('/classroom?workspace=tasks', returnSearch)}
+          >
+            安排這週
+          </Link>
+        ) : (
+          <Link className={styles.calendarAction} href={props.timetableHref}>
+            查看課表
+          </Link>
+        )}
       </header>
       {props.conflict && !props.unsigned && !props.skeleton && props.timetableStatus === 'ready' ? (
         <TodayClassCalendarConflict key={props.scopeKey} conflict={props.conflict} now={now} />
@@ -328,7 +355,9 @@ export function StudentToday(props: Props) {
                 : work
               : props.unsigned
                 ? schedule
-                : [work, schedule]}
+                : events.length
+                  ? [schedule, work]
+                  : [work, schedule]}
           </div>
         </div>
       ) : null}
@@ -457,8 +486,10 @@ function TodayStatus({
 
 function TodayClassList({
   showTimetableLink,
+  calendarHref,
   unplacedCount,
   classes,
+  events,
   hiddenId,
   status,
   now,
@@ -468,8 +499,10 @@ function TodayClassList({
   timetableSchoolId,
 }: {
   showTimetableLink: boolean;
+  calendarHref?: string;
   unplacedCount: number;
   classes: TodayClass[];
+  events: TodayEvent[];
   /** Shown in the 「下一件事」 card instead, so it appears once. */
   hiddenId?: string;
   status: TimetableStatus;
@@ -479,6 +512,8 @@ function TodayClassList({
   timetableHref: string;
   timetableSchoolId?: string | null;
 }) {
+  const hasRows =
+    events.length > 0 || (status === 'ready' && classes.some((item) => item.id !== hiddenId));
   return (
     <section
       className={styles.section}
@@ -488,14 +523,29 @@ function TodayClassList({
     >
       <div className={styles.sectionHeading}>
         <h2 id="today-class-title" className={styles.sectionTitle}>
-          {TODAY_FLOW_CLASS_TITLE}
+          {events.length || calendarHref ? '今天的時間' : TODAY_FLOW_CLASS_TITLE}
         </h2>
         {status === 'ready' && showTimetableLink && (
           <Link className={styles.sectionLink} href={timetableHref}>
             {TODAY_COPY.viewFullTimetable}
           </Link>
         )}
+        {calendarHref && (
+          <Link className={styles.sectionLink} href={calendarHref}>
+            行事曆
+          </Link>
+        )}
       </div>
+      {hasRows && (
+        <TodayClassRows
+          classes={status === 'ready' ? classes : []}
+          events={events}
+          hiddenId={hiddenId}
+          now={now}
+          timetableHref={timetableHref}
+          timetableSchoolId={timetableSchoolId}
+        />
+      )}
       {status === 'loading' ? (
         <SkeletonRows count={2} />
       ) : status === 'error' ? (
@@ -521,18 +571,10 @@ function TodayClassList({
             {TODAY_COPY.importTimetable}
           </Link>
         </div>
-      ) : classes.length === 0 ? (
+      ) : hasRows ? null : classes.length === 0 ? (
         unplacedCount === 0 && <p className={styles.empty}>今天沒有排課。</p>
-      ) : classes.every((item) => item.id === hiddenId) ? (
-        <p className={styles.empty}>今天沒有其他課。</p>
       ) : (
-        <TodayClassRows
-          classes={classes}
-          hiddenId={hiddenId}
-          now={now}
-          timetableHref={timetableHref}
-          timetableSchoolId={timetableSchoolId}
-        />
+        <p className={styles.empty}>今天沒有其他課。</p>
       )}
       {status === 'ready' && unplacedCount > 0 && (
         <p className={styles.empty}>有 {unplacedCount} 門課的上課時間待確認，可在完整課表核對。</p>
@@ -550,6 +592,7 @@ function TodoList({
   now,
   onRetry,
   campusSearch,
+  showAllTasks,
   separateSchoolCoursework,
   showSource,
 }: {
@@ -562,6 +605,7 @@ function TodoList({
   now: Date;
   onRetry: () => void;
   campusSearch: string;
+  showAllTasks: boolean;
   separateSchoolCoursework: boolean;
   showSource: boolean;
 }) {
@@ -599,11 +643,24 @@ function TodoList({
     <section className={styles.section} aria-labelledby="today-todo-title" data-testid="today-work">
       <div className={styles.sectionHeading}>
         <h2 id="today-todo-title" className={styles.sectionTitle}>
-          {separateSchoolCoursework ? 'nuni 課程待辦' : TODAY_FLOW_WORK_TITLE}
+          {separateSchoolCoursework
+            ? 'nuni 課程待辦'
+            : showAllTasks
+              ? '待處理'
+              : TODAY_FLOW_WORK_TITLE}
         </h2>
-        <Link className={styles.sectionLink} href={campusServiceHref('/calendar', campusSearch)}>
-          查看行事曆
-        </Link>
+        {showAllTasks ? (
+          <Link
+            className={styles.sectionLink}
+            href={campusServiceHref('/classroom?workspace=tasks&task=all', campusSearch)}
+          >
+            全部待辦
+          </Link>
+        ) : (
+          <Link className={styles.sectionLink} href={campusServiceHref('/calendar', campusSearch)}>
+            查看行事曆
+          </Link>
+        )}
       </div>
       {error ? (
         <div className={styles.stateRow}>
@@ -638,32 +695,40 @@ function TodoList({
         <p className={styles.empty}>沒有其他待辦。</p>
       ) : null}
       {visible.length > 0 && (
-        <ul id="today-work-items" className={styles.list} data-testid="today-work-list">
-          {visible.map((entry, index) => (
-            <WorkRow
-              key={entry.key}
-              item={entry.value}
-              now={now}
-              index={index}
-              exiting={entry.exiting}
-              showSource={showSource}
-              onExited={() => onExited(entry.key)}
-            />
-          ))}
-          {extra > 0 ? (
-            <li>
-              <button
-                type="button"
-                className={styles.more}
-                aria-expanded={expanded}
-                aria-controls="today-work-items"
-                onClick={() => setExpanded((value) => !value)}
-              >
-                {expanded ? '收起待辦' : TODAY_COPY.moreTodos(extra)}
-              </button>
-            </li>
-          ) : null}
-        </ul>
+        <>
+          <div className={styles.workColumns} aria-hidden="true">
+            <span>{listItems.some((item) => item.kind === 'quiz') ? '待辦' : '作業'}</span>
+            <span>課程</span>
+            <span>截止</span>
+            <span>狀態</span>
+          </div>
+          <ul id="today-work-items" className={styles.list} data-testid="today-work-list">
+            {visible.map((entry, index) => (
+              <WorkRow
+                key={entry.key}
+                item={entry.value}
+                now={now}
+                index={index}
+                exiting={entry.exiting}
+                showSource={showSource}
+                onExited={() => onExited(entry.key)}
+              />
+            ))}
+            {extra > 0 ? (
+              <li>
+                <button
+                  type="button"
+                  className={styles.more}
+                  aria-expanded={expanded}
+                  aria-controls="today-work-items"
+                  onClick={() => setExpanded((value) => !value)}
+                >
+                  {expanded ? '收起待辦' : TODAY_COPY.moreTodos(extra)}
+                </button>
+              </li>
+            ) : null}
+          </ul>
+        </>
       )}
     </section>
   );
@@ -706,6 +771,15 @@ function WorkRow({
           ) : null}
         </span>
         <span className={styles.rowDeadline}>{dueLine}</span>
+        <span className={styles.workStatus}>
+          {overdue
+            ? item.acceptsLate
+              ? '可補交'
+              : '已逾期'
+            : item.kind === 'quiz'
+              ? '待作答'
+              : '待繳交'}
+        </span>
       </span>
       <span className={styles.rowChevron} aria-hidden="true" />
     </Link>
@@ -764,18 +838,19 @@ export function StudentTodayPage(props: BoundProps) {
     now,
     termKey: currentTimetableTermKey(timetableRecords, schoolId, now),
   });
-  const conflictReady =
+  const calendarReady =
     props.signedIn &&
     !props.unsigned &&
     !props.skeleton &&
     !!props.now &&
     scope.canPrepareSchoolDraft &&
     scope.scope.owner !== 'guest' &&
-    timetableStatus === 'ready' &&
+    schoolId === scope.scope.schoolId &&
     records.imported.ready &&
     !records.imported.error;
+  const events = calendarReady ? todayEvents(records.imported.records, schoolId, now) : [];
   let conflict: TodayClassCalendarConflictItem | null = null;
-  if (conflictReady) {
+  if (calendarReady && timetableStatus === 'ready') {
     const overlap = nextClassCalendarOverlap(
       timetableRecords,
       records.imported.records,
@@ -835,6 +910,7 @@ export function StudentTodayPage(props: BoundProps) {
       refreshing={props.refreshing}
       courseDataResolved={props.courseDataResolved}
       classes={classes}
+      events={events}
       nextDay={nextDay}
       unplacedCount={unplacedCount}
       todos={props.todos}

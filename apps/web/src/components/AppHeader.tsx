@@ -22,7 +22,7 @@ import headerStyles from './AppHeader.module.css';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { LoginLink } from './LoginLink';
 import { currentReturnPath } from '@/lib/navigation';
-import { PRIMARY_DESTINATIONS, SECONDARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
+import { PRIMARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { SCHOOL_ADMIN_PATH } from '@/lib/schoolRoles';
@@ -301,6 +301,10 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
               </small>
             )}
           </button>
+          <Link className={headerStyles.notifications} href={href('/messages')} aria-label="通知">
+            <CampusIcon name="bell" />
+            <NavigationLinkFeedback label="通知" />
+          </Link>
           {user || nuni.session || nuni.pendingLogout ? (
             <details
               ref={accountMenu}
@@ -445,6 +449,10 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
           ) : null}
         </div>
         <div className={headerStyles.navigationRail} data-campus-navigation-rail>
+          <Link className={headerStyles.switcher} href={href('/profile/work')} aria-label="切換工作">
+            <span>{pathname === '/profile/work' ? '切換工作' : '個人空間'}</span>
+            <CampusIcon name="chevron" size={18} />
+          </Link>
           <nav ref={primaryNavigation} aria-label="主要導覽" className={headerStyles.nav}>
             {PRIMARY_DESTINATIONS.map((destination) => (
               <Link
@@ -452,30 +460,22 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                 href={href(destination.href)}
                 aria-current={activeSection === destination.id ? 'page' : undefined}
               >
-                <span className={headerStyles.destinationIcon}>
-                  <NuniDesignIcon name={destination.id === 'study' ? 'course' : destination.id === 'me' ? 'profile' : destination.id === 'assistant' ? 'social' : 'calendar'} />
-                </span>
+                <CampusIcon name={destination.icon} />
                 <span className={headerStyles.navLabel}>{destination.label}</span>
                 <NavigationLinkFeedback label={destination.label} />
               </Link>
             ))}
           </nav>
           <nav className={headerStyles.workspaceTools} aria-label="工作工具">
-            {SECONDARY_DESTINATIONS.map((destination) => (
-              <Link
-                key={destination.id}
-                href={href(destination.href)}
-                aria-current={activeSection === destination.id ? 'page' : undefined}
-              >
-                <NuniDesignIcon name={destination.id === 'connect' ? 'social' : 'services'} />
-                <span>{destination.label}</span>
-                <NavigationLinkFeedback label={destination.label} />
-              </Link>
-            ))}
-            <Link href={href('/life')} aria-current={pathname === '/life' ? 'page' : undefined}>
-              <CampusIcon name="map" size={18} />
-              <span>校園生活</span>
-              <NavigationLinkFeedback label="校園生活" />
+            <Link href={href('/explore')} aria-current={activeSection === 'explore' ? 'page' : undefined}>
+              <CampusIcon name="search" size={20} />
+              <span>探索</span>
+              <NavigationLinkFeedback label="探索" />
+            </Link>
+            <Link href={href('/settings')}>
+              <CampusIcon name="settings" size={20} />
+              <span>設定</span>
+              <NavigationLinkFeedback label="設定" />
             </Link>
             <Link
               href={href('/support')}

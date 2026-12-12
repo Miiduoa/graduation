@@ -10,7 +10,7 @@ tags:
     clearState: true
     stopApp: true
 
-# 訪客從四分頁殼層的「今天」開始；地圖捷徑與選校在「我的」分頁的登入頁。
+# 訪客從五分頁殼層的「今天」開始；地圖捷徑與選校在「我的」分頁的登入頁。
 - runFlow: ../helpers/open-public-me.yaml
 
 # Choose this flow's campus independently of onboarding or prior signed-in runs.

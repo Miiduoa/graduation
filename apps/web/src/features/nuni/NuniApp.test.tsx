@@ -607,9 +607,9 @@ it('opens the correct course panel when following an activity from the chapter o
   });
   render(<NuniApp />);
   const outlineLink = await within(
-    await screen.findByRole('tabpanel', { name: '學習路徑' }),
+    await screen.findByRole('tabpanel', { name: '總覽' }),
   ).findByRole('link', { name: /介面設計練習/ });
-  expect(screen.getByRole('tab', { name: '學習路徑' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('tab', { name: '總覽' }).getAttribute('aria-selected')).toBe('true');
   fireEvent.click(outlineLink);
   expect(screen.getByRole('tab', { name: '作業' }).getAttribute('aria-selected')).toBe('true');
 });
@@ -622,7 +622,7 @@ it('never displays or reads a roster for a student, including a teacher-only pan
   expect(screen.queryByRole('tab', { name: '名冊' })).toBeNull();
   expect(screen.getByRole('tab', { name: '作業' }).getAttribute('aria-selected')).toBe('true');
   expect(mocks.platformFetch).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('tab', { name: '點名' }));
+  fireEvent.click(screen.getByRole('tab', { name: '出席' }));
   await screen.findByRole('button', { name: '簽到' });
   expect(mocks.platformFetch.mock.calls.some(([path]) => /\/(members|roster)$/.test(path))).toBe(
     false,
@@ -783,7 +783,7 @@ it('withholds learning metrics and receipt time when only the parent assignment 
   });
   render(<NuniApp />);
   await screen.findByRole('heading', { name: '設計專題' });
-  fireEvent.click(screen.getByRole('tab', { name: '學習路徑' }));
+  fireEvent.click(screen.getByRole('tab', { name: '總覽' }));
   await screen.findByText('已繳交或作答');
   assignmentsFailed = true;
   fireEvent.click(screen.getByRole('button', { name: '更新內容' }));
@@ -873,4 +873,22 @@ it('keeps the way back to the course list usable while a course loads', async ()
   expect(back.getAttribute('href')).toBe('/classroom');
   // The skeleton already has the header's shape; there is no interim title.
   expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+});
+
+it('keeps the student overview out of other panels and preserves the work list destination', async () => {
+  memberRole = 'student';
+  window.history.replaceState({}, '', `${mocks.pathname}?campus=tw-pu&workspace=tasks&task=submitted`);
+  render(<NuniApp />);
+  const overview = await screen.findByRole('tab', { name: '總覽' });
+  expect(screen.getByRole('heading', { name: '待處理' })).toBeTruthy();
+  fireEvent.keyDown(overview, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(screen.getByRole('tab', { name: '教材' }));
+  expect(screen.queryByRole('heading', { name: '待處理' })).toBeNull();
+  const href = screen.getByRole('link', { name: '我的課程' }).getAttribute('href')!;
+  const back = new URL(href, window.location.origin);
+  expect(Object.fromEntries(back.searchParams)).toEqual({
+    campus: 'tw-pu',
+    workspace: 'tasks',
+    task: 'submitted',
+  });
 });

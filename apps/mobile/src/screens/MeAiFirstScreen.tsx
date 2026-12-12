@@ -1,4 +1,5 @@
 import React, { useCallback, useContext, useRef, useState } from 'react';
+import { findSchoolById } from '@campus/shared/src/schools';
 import { hasAdmittedTronClassSchoolSession } from '@campus/shared/src/tronClassSchoolSession';
 import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
 import { clearAllFoodPendingForAccount } from '../state/foodPersistence';
@@ -7,6 +8,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { AIScreen } from '../ui/aiFirst';
+import { ServiceSection } from '../components/ServiceSection';
 import { AppActionIcon } from '../ui/AppActionIcon';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { theme } from '../ui/theme';
@@ -18,7 +20,7 @@ import { useNuniSession } from '../state/nuniSession';
 import { usePermissions } from '../hooks/usePermissions';
 import { safeNavigate } from '../utils/safeNavigate';
 import { loadFailureCopy } from '../utils/loadFailureCopy';
-import { rootNavigateNested, rootNavigateNested2 } from '../app/rootNavigation';
+import { rootNavigateNested2 } from '../app/rootNavigation';
 import { accountRows, isMeRowVisible, meRowGroups, type AccountRow } from './meRowModel';
 import { useSignOutFeedback } from './useSignOutFeedback';
 
@@ -92,7 +94,7 @@ export default function MeAiFirstScreen() {
   const busy = Boolean(uid && busyUid === uid);
   const displayName = profile?.displayName?.trim() || auth.user?.displayName?.trim() || '我的帳號';
   const monogram = displayName.charAt(0) || '帳';
-  const details = [profile?.department, profile?.studentId ? `學號 ${profile.studentId}` : null]
+  const details = [profile?.schoolId ? findSchoolById(profile.schoolId)?.name : null, profile?.department, profile?.studentId ? `學號 ${profile.studentId}` : null]
     .filter(Boolean)
     .join(' · ');
   // Each chip reflects a verified state; nothing is shown for an unknown or missing one.
@@ -157,6 +159,7 @@ export default function MeAiFirstScreen() {
       bottomPadding={bottomPadding}
       delayContentTouches={false}
     >
+      <Text accessibilityRole="header" style={s.title}>我的</Text>
       <View style={s.identityBlock}>
         <View style={s.identityHeader}>
           <View
@@ -175,6 +178,9 @@ export default function MeAiFirstScreen() {
               {displayName}
             </Text>
             {details ? <Text style={s.details}>{details}</Text> : null}
+            {schoolScope && uid && profile?.schoolId && !auth.profileLoading && !auth.tokenExpired && !auth.error ? (
+              <Text style={s.verified}>校園身分已確認</Text>
+            ) : null}
           </View>
         </View>
 
@@ -209,22 +215,56 @@ export default function MeAiFirstScreen() {
         </View>
 
         {isStudent && profile ? (
-          <ActionPressable
-            accessibilityRole="button"
-            accessibilityLabel="數位學生證，查看卡面與出示學號"
-            onPress={go('StudentCard')}
-            pressScale={0.985}
-            style={({ pressed }) => [s.primaryCardAction, pressed && s.primaryCardActionPressed]}
-          >
-            <Ionicons name="id-card-outline" size={20} color={theme.colors.onAccent} />
-            <View style={s.rowCopy}>
-              <Text style={s.primaryCardTitle}>數位學生證</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={theme.colors.onAccent} />
-          </ActionPressable>
+          <>
+            <ActionPressable
+              accessibilityRole="button"
+              accessibilityLabel="數位學生證，查看卡面與出示學號"
+              onPress={go('StudentCard')}
+              pressScale={0.985}
+              style={({ pressed }) => [s.primaryCardAction, pressed && s.primaryCardActionPressed]}
+            >
+              <Ionicons name="id-card-outline" size={20} color={theme.colors.onAccent} />
+              <View style={s.rowCopy}>
+                <Text style={s.primaryCardTitle}>數位學生證</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={theme.colors.onAccent} />
+            </ActionPressable>
+            <ActionPressable
+              accessibilityRole="button"
+              accessibilityLabel="NFC 與掃描"
+              onPress={() => safeNavigate(navigation, 'StudentCard', { section: 'nfc' })}
+              style={({ pressed }) => [s.row, pressed && s.rowPressed]}
+            >
+              <Ionicons name="radio-outline" size={22} color={theme.colors.accent} />
+              <Text style={[s.rowCopy, s.rowTitle]}>NFC 與掃描</Text>
+              <Ionicons name="chevron-forward" size={20} color={theme.colors.muted} />
+            </ActionPressable>
+          </>
         ) : null}
       </View>
 
+      <ServiceSection
+        title="連結"
+        items={[
+          { label: '社群與訊息', icon: 'chatbubbles-outline', onPress: go('Inbox') },
+          { label: '好友與邀約', icon: 'people-outline', onPress: go('FriendsManage') },
+          { label: '宿舍服務', icon: 'bed-outline', onPress: go('Dormitory') },
+        ]}
+      />
+      <ServiceSection
+        title="設定"
+        items={[
+          { label: '通知與裝置', icon: 'notifications-outline', onPress: go('NotificationSettings') },
+          { label: '記憶', icon: 'bookmark-outline', onPress: go('AssistantMemory') },
+          { label: '持續留意', icon: 'eye-outline', onPress: go('AssistantAwareness') },
+          { label: '助理權限', icon: 'options-outline', onPress: go('AssistantPermissions') },
+          {
+            label: '隱私與資料',
+            icon: 'lock-closed-outline',
+            onPress: go('PrivacySettings'),
+          },
+        ]}
+      />
       {meRowGroups.map((group) => {
         const rows = group.rows
           .filter((id) => isMeRowVisible(id, { platformReady, signedIn: !!uid }))
@@ -272,10 +312,12 @@ const createStyles = () =>
       paddingHorizontal: 22,
       paddingTop: 20,
     },
+    title: { marginBottom: 16, fontSize: 30, lineHeight: 38, color: theme.colors.text, fontWeight: '700' },
+    verified: { color: theme.colors.accent, fontSize: 14, lineHeight: 21, fontWeight: '600' },
     identityBlock: {
-      paddingBottom: 20,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.border,
+      padding: 16,
+      borderRadius: 20,
+      backgroundColor: theme.colors.surface,
       gap: 16,
     },
     identityHeader: {

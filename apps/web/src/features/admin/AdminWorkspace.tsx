@@ -32,6 +32,7 @@ import { useAdminResource } from './hooks';
 import { NO_CAPABILITIES, parseCapabilitySet } from './operationsApi';
 import common from '@/app/servicePages.module.css';
 import styles from './Admin.module.css';
+import desk from './ManagementDesk.module.css';
 
 export function AdminWorkspace() {
   const auth = useNuniSession();
@@ -324,11 +325,24 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
           </aside>
 
           <div className={styles.workspace}>
-            <header className={styles.workspaceHeader}>
-              <div className={styles.sectionIntro}>
-                <div className={styles.breadcrumb}>
-                  <span className={styles.eyebrow}>平台管理 / {meta.label}</span>
-                  {location.section !== 'overview' && (
+            {location.section === 'overview' ? (
+              <header className={desk.header}>
+                <h1 ref={headingRef} tabIndex={-1}>
+                  平台管理
+                </h1>
+                <Button
+                  variant="primary"
+                  aria-controls="platform-review"
+                  onClick={() => document.getElementById('platform-review')?.focus()}
+                >
+                  查看審核佇列
+                </Button>
+              </header>
+            ) : (
+              <header className={styles.workspaceHeader}>
+                <div className={styles.sectionIntro}>
+                  <div className={styles.breadcrumb}>
+                    <span className={styles.eyebrow}>平台管理 / {meta.label}</span>
                     <button
                       type="button"
                       className={styles.linkButton}
@@ -336,14 +350,14 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                     >
                       回工作總覽
                     </button>
-                  )}
+                  </div>
+                  <h1 ref={headingRef} tabIndex={-1} className={styles.workspaceTitle}>
+                    {meta.heading}
+                  </h1>
                 </div>
-                <h1 ref={headingRef} tabIndex={-1} className={styles.workspaceTitle}>
-                  {meta.heading}
-                </h1>
-              </div>
-              <p className={styles.sectionDescription}>{meta.description}</p>
-            </header>
+                <p className={styles.sectionDescription}>{meta.description}</p>
+              </header>
+            )}
 
             {location.section === 'overview' ? (
               <AdminOverview

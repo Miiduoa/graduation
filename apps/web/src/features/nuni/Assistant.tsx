@@ -571,7 +571,8 @@ function V2Conversation({
     error: string;
     recoverableQuestion: string;
   };
-  const [conversationKey, setConversationKey] = useState(() => crypto.randomUUID());
+  const [initialTurn, setInitialTurn] = useState<number>();
+  const [conversationKey, setConversationKey] = useState<string>(() => crypto.randomUUID());
   const [savedConversations, setSavedConversations] = useState<ConversationSnapshot[]>([]);
   const retriedTaskSteps = useRef(new WeakMap<V2Turn, Set<string>>());
   const revisionConsent = useRef(false);
@@ -3075,7 +3076,7 @@ function V2Conversation({
     journalReady,
     recoveredDraft: !!(drafts.draft || timeDrafts.draft || shiftDrafts.draft),
   });
-  function switchConversation(id?: string) {
+  function switchConversation(id?: string, turnIndex?: number) {
     if (id === conversationKey || !active()) return;
     const blocked = conversationNavigationBlock(turns, actionStates.current, {
       pending: busy.current || pending,
@@ -3117,6 +3118,7 @@ function V2Conversation({
     setConsent(next?.consent ?? false);
     setError(next?.error ?? '');
     setRecoverableQuestion(next?.recoverableQuestion ?? '');
+    setInitialTurn(turnIndex);
     setConversationKey(next?.id ?? crypto.randomUUID());
   }
   return (
@@ -3152,6 +3154,8 @@ function V2Conversation({
         key={conversationKey}
         conversationNavigation={{
           activeId: conversationKey,
+          initialTurn,
+          taskScope: { accountId, schoolId, previous: savedConversations },
           items: [
             { id: conversationKey, title: conversationTitle(turns, question) },
             ...savedConversations.slice().reverse().map(({ id, title }) => ({ id, title })),

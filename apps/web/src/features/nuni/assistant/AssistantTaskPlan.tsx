@@ -13,7 +13,7 @@ import styles from './AssistantTaskPlan.module.css';
 type DisplayStatus = AssistantTaskStep['status'] | 'working' | 'unknown' | 'stopped';
 type DisplayStep = { step: AssistantTaskStep; status: DisplayStatus; summary: string };
 
-const STATUS_LABELS: Record<DisplayStatus, string> = {
+export const STATUS_LABELS: Record<DisplayStatus, string> = {
   completed: '已完成',
   ready: '待確認',
   partial: '部分完成',
@@ -24,7 +24,7 @@ const STATUS_LABELS: Record<DisplayStatus, string> = {
   stopped: '已停止',
 };
 
-function hasMatchingCalendarReceipt(card: V2Card, state: V2ActionState | undefined): boolean {
+export function hasMatchingCalendarReceipt(card: V2Card, state: V2ActionState | undefined): boolean {
   if (card.tool !== 'propose_personal_event' || state?.status !== 'verified') return false;
   try {
     parseAssistantCalendarReceipt(state.receipt, {
@@ -48,7 +48,7 @@ function actionStatus(card: V2Card, state: V2ActionState | undefined): DisplaySt
   return 'blocked';
 }
 
-function displayStep(step: AssistantTaskStep, cards: V2Card[], states: V2ActionStates): DisplayStep {
+export function displayStep(step: AssistantTaskStep, cards: V2Card[], states: V2ActionStates): DisplayStep {
   const ids = step.cardIds ?? [];
   if (!ids.length) return step.status === 'ready'
     ? { step, status: 'blocked', summary: '確認內容尚未備妥，請重新提出這個任務。' }

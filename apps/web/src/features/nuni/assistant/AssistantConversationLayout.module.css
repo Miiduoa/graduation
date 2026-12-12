@@ -77,3 +77,27 @@
   .historyBody { padding: 0 12px 12px; }
   .history .newConversation { min-width: 112px; width: fit-content; }
 }
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 12px 12px;
+}
+.filters button {
+  display: block;
+  flex: 1 1 auto;
+  width: auto;
+  padding: 8px;
+  text-align: center;
+  font-size: var(--font-body-sm-size);
+}
+.filters button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--brand);
+  font-weight: 650;
+}
+.details button:disabled { opacity: .65; cursor: default; }
+@media (min-width: 1280px) {
+  .details { max-height: 85dvh; overflow-y: auto; }
+}

@@ -4,9 +4,9 @@ import { AssistantAssignmentComposer } from './AssistantAssignmentComposer';
 
 const targets = [
   { workspaceId: 'cw_11111111-1111-4111-8111-111111111111', assignmentId: 'cwa_22222222-2222-4222-8222-222222222222',
-    courseTitle: '資料庫管理', assignmentTitle: '期末報告' },
+    courseTitle: '資料庫管理', assignmentTitle: '期末報告', dueAt: null },
   { workspaceId: 'cw_33333333-3333-4333-8333-333333333333', assignmentId: 'cwa_44444444-4444-4444-8444-444444444444',
-    courseTitle: '網頁程式設計', assignmentTitle: '作業三' },
+    courseTitle: '網頁程式設計', assignmentTitle: '作業三', dueAt: null },
 ];
 
 it('focuses the missing target and keeps the original draft without preparing a submission', () => {

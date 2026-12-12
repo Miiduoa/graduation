@@ -505,7 +505,7 @@ test('a dormitory link opens the selected campus workspace for a signed-in platf
 });
 
 test.each(['cold', 'warm'])(
-  'a %s career link keeps the selected campus, opens public announcements, and returns to the 助理 tab home',
+  'a %s career link keeps the selected campus, opens public announcements, and returns to the 校園 tab home',
   async (start) => {
     mockBrowsingSchoolId = 'nthu';
     const url = 'campus://career?schoolId=pu&role=admin';
@@ -539,9 +539,9 @@ test.each(['cold', 'warm'])(
     act(() => navigation.goBack());
     expect(navigation.getCurrentRoute()?.name).toBe('Career');
     act(() => navigation.goBack());
-    // 與學校殼層同一個連結、同一個分頁：返回「助理」分頁首頁。
+    // 與學校殼層同一個連結、同一個分頁：返回「校園」分頁首頁。
     expect(focusedTab(navigation).name).toBe('PublicExplore');
-    expect(navigation.getCurrentRoute()?.name).toBe('AIChat');
+    expect(navigation.getCurrentRoute()?.name).toBe('CampusDirectory');
     expect(onUnhandledAction).not.toHaveBeenCalled();
   },
 );

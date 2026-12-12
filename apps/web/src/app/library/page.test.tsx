@@ -10,6 +10,9 @@ const context = vi.hoisted(() => ({
 vi.mock('@/lib/useCampusBrowseContext', () => ({
   useCampusBrowseContext: () => context,
 }));
+vi.mock('@/components/AuthGuard', () => ({
+  useAuth: () => ({ user: null, loading: false }),
+}));
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));

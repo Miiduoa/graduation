@@ -7,11 +7,65 @@ import {
   type TodayClass,
   type TodayTodo,
 } from '@campus/shared/src/pickNextAction';
-import { taipeiParts } from '@campus/shared/src/taipeiTime';
+import { taipeiDayKey, taipeiParts } from '@campus/shared/src/taipeiTime';
+import { personalEventsOnDate } from '@campus/shared/src/imports/monthCalendar';
+import {
+  PERSONAL_IMPORT_MAX_ID_LENGTH,
+  type PersonalImportRecord,
+} from '@campus/shared/src/imports/types';
+import { validatePersonalImportRow } from '@campus/shared/src/imports/validation';
 
 /** Where a to-do was read from. Classes always come from the personal timetable. */
 export type TodayWorkSource = 'nuni' | 'school';
-export type TodayWorkItem = TodayTodo & { source?: TodayWorkSource };
+export type TodayWorkItem = TodayTodo & {
+  source?: TodayWorkSource;
+  kind?: 'assignment' | 'quiz';
+  acceptsLate?: boolean;
+};
+
+/** Events share clock ordering with classes, but never feed the class or deadline selectors. */
+export type TodayEvent = Pick<TodayClass, 'id' | 'title' | 'location' | 'startAt' | 'endAt'> & {
+  allDay: boolean;
+  href: string;
+};
+
+export function todayEvents(
+  records: readonly PersonalImportRecord[],
+  schoolId: string,
+  now: Date,
+): TodayEvent[] {
+  const day = taipeiDayKey(now);
+  if (!day) return [];
+  const scoped = records.filter(
+    (row) =>
+      row.kind === 'events' &&
+      row.schoolId === schoolId &&
+      !validatePersonalImportRow(row).some((issue) => issue.severity === 'error') &&
+      row.id.length <= PERSONAL_IMPORT_MAX_ID_LENGTH,
+  );
+  // The calendar handles exclusive all-day end dates and events ending at midnight.
+  return personalEventsOnDate(scoped, day).flatMap((row) => {
+    const allDay = !!row.allDay;
+    const startAt = Date.parse(`${row.date}T${allDay ? '00:00' : row.startTime}:00+08:00`);
+    const endAt =
+      allDay && !row.endDate
+        ? startAt + 86_400_000
+        : Date.parse(`${row.endDate || row.date}T${allDay ? '00:00' : row.endTime}:00+08:00`);
+    if (endAt <= now.getTime()) return [];
+    const query = new URLSearchParams({ campus: schoolId, eventId: row.id });
+    return [
+      {
+        id: row.id,
+        title: row.title,
+        location: row.location?.trim() || '',
+        startAt,
+        endAt,
+        allDay,
+        href: `/calendar?${query}`,
+      },
+    ];
+  });
+}
 
 export const TODAY_SOURCE_LABELS = {
   timetable: '課表',

@@ -16,7 +16,8 @@ import {
   cafeteriaReviewBadge,
   cafeteriaShowsMenuAvailability,
 } from '@campus/shared/src/cafeteriaCatalog';
-import { ONLINE_ORDERING_OFF_TEXT } from '@/lib/onlineOrdering';
+import { useRestaurantOptions } from './useRestaurantOptions';
+import { ONLINE_ORDERING_OFF_TEXT, isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
 import { fetchCafeteriaCatalog, type CatalogCafeteria } from '@/lib/cafeteriaCatalog';
 import { loadServiceFailureCopy, shouldOfferLoadRetry } from '@campus/shared/src/loadFailureCopy';
 import type { MenuItem } from '@/lib/firebase';
@@ -53,7 +54,7 @@ export default function CafeteriaPage(props: {
   const context = useCampusBrowseContext(searchParams);
   if (context.status !== 'ready' || !context.schoolId) {
     return (
-      <SiteShell title="餐廳" compactHeading>
+      <SiteShell title="附近餐廳" compactHeading>
         <section className={styles.empty} role="status">
           <CampusIcon name="cafeteria" size={28} />
           <h2>
@@ -80,6 +81,8 @@ export default function CafeteriaPage(props: {
 
 function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolName: string }) {
   const hydrated = useSyncExternalStore(subscribeToHydration, clientHydrated, serverHydrated);
+  const [scope, setScope] = useState<'全部' | '可取餐' | '收藏'>('全部');
+  const options = useRestaurantOptions(schoolId, scope === '可取餐');
   const [restored, setRestored] = useState(false);
   const [filters, setFilters] = useState<DiningFilters>({ ...DEFAULT_DINING_FILTERS });
   const [catalog, setCatalog] = useState<{
@@ -130,11 +133,23 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
       ).sort((a, b) => a.localeCompare(b, 'zh-TW')),
     [catalog],
   );
-  const sections = useMemo(
+  const matchesFilters = useMemo(
     () => filterDiningSections(allSections, filters),
     [allSections, filters],
   );
-  const filtered = Boolean(filters.search.trim() || filters.category || filters.budget !== 'all');
+  const sections = matchesFilters.filter(({ cafeteria }) => {
+    if (scope === '收藏') return options.favorites.has(cafeteria.id);
+    if (scope === '可取餐')
+      return (
+        cafeteria.reviewStatus === 'verified' &&
+        cafeteria.merchantMode === 'native_order' &&
+        options.pickupInfo?.stores.get(cafeteria.id) === cafeteria.name
+      );
+    return true;
+  });
+  const filtered = Boolean(
+    scope !== '全部' || filters.search.trim() || filters.category || filters.budget !== 'all',
+  );
   const matches = sections.reduce((total, section) => total + section.items.length, 0);
   const online = typeof navigator === 'undefined' ? true : navigator.onLine;
 
@@ -144,16 +159,13 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
     saveDiningFilters(schoolId, next);
   }
   function clearFilters() {
+    setScope('全部');
     setFilters({ ...DEFAULT_DINING_FILTERS });
     saveDiningFilters(schoolId, DEFAULT_DINING_FILTERS);
   }
 
   return (
-    <SiteShell
-      title="餐廳"
-      schoolName={schoolName}
-      compactHeading
-    >
+    <SiteShell title="附近餐廳" schoolName={schoolName} compactHeading>
       <div className={styles.page}>
         <div className={styles.topline}>
           <p>
@@ -182,7 +194,7 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
             <input
               type="search"
               aria-label="搜尋餐點或餐廳"
-              placeholder="想吃什麼？搜尋店名、餐點或位置"
+              placeholder="搜尋餐廳或餐點"
               value={filters.search}
               maxLength={120}
               onChange={(event) => changeFilters({ search: event.target.value })}
@@ -198,6 +210,19 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
               </button>
             ) : null}
           </label>
+          <div className={styles.scopes} role="group" aria-label="餐廳篩選">
+            {(['全部', '可取餐', '收藏'] as const).map((item) => (
+              <button
+                type="button"
+                key={item}
+                aria-pressed={scope === item}
+                onClick={() => setScope(item)}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+          {options.favoriteNotice && <p role="status">{options.favoriteNotice}</p>}
           {categories.length > 0 ? (
             <div className={styles.categories} role="group" aria-label="餐點分類">
               <button
@@ -295,11 +320,28 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
             {sections.length === 0 ? (
               <section className={styles.empty} role="status">
                 <CampusIcon name={filtered ? 'search' : 'cafeteria'} size={28} />
-                <h2>{filtered ? '找不到符合的餐廳或菜單' : CAFETERIA_EMPTY_SCHOOL_TEXT}</h2>
+                <h2>
+                  {scope === '可取餐'
+                    ? options.pickupNotice || '目前沒有符合條件的可取餐店家'
+                    : scope === '收藏' && options.favorites.size === 0
+                      ? '還沒有收藏的餐廳'
+                      : filtered
+                        ? '找不到符合的餐廳或菜單'
+                        : CAFETERIA_EMPTY_SCHOOL_TEXT}
+                </h2>
+                {scope === '可取餐' && options.retry ? (
+                  <button type="button" className="btn" onClick={() => void options.retry?.()}>
+                    重新確認
+                  </button>
+                ) : null}
                 <p>
-                  {filtered
-                    ? '換個關鍵字、放寬預算，或清除篩選看看其他選擇。'
-                    : '店家資料上架後會顯示在這裡。你也可以從上方切換校園。'}
+                  {scope === '可取餐'
+                    ? '只列出已核對且開放站內點餐的店家，實際取餐時間依店家確認為準。'
+                    : scope === '收藏' && options.favorites.size === 0
+                      ? '在全部餐廳中按下書籤，就能在這裡找到喜歡的店家。'
+                      : filtered
+                        ? '換個關鍵字、放寬預算，或清除篩選看看其他選擇。'
+                        : '店家資料上架後會顯示在這裡。你也可以從上方切換校園。'}
                 </p>
               </section>
             ) : (
@@ -310,6 +352,11 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
                     section={section}
                     schoolId={schoolId}
                     filtered={filtered}
+                    favorite={options.favorites.has(section.cafeteria.id)}
+                    toggleFavorite={
+                      options.disabled ? undefined : () => options.toggle(section.cafeteria.id)
+                    }
+                    tenant={scope === '可取餐' ? options.pickupInfo?.tenant : undefined}
                   />
                 ))}
               </div>
@@ -320,7 +367,10 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
         <details className={styles.disclosure}>
           <summary>餐廳資料與訂餐說明</summary>
           <div>
-            <p>{ONLINE_ORDERING_OFF_TEXT}。有提供訂餐網站的店家，可以從店面前往。</p>
+            <p>
+              {!isWebOnlineOrderingEnabled() && ONLINE_ORDERING_OFF_TEXT + '。'}
+              有提供訂餐網站的店家，可以從店面前往。
+            </p>
             <p>
               營業時間與餐點供應依店家資料顯示，出發前請確認。標示「未核對」或「示範」的菜單僅供參考。
             </p>
@@ -336,10 +386,16 @@ function RestaurantCard({
   section,
   schoolId,
   filtered,
+  favorite,
+  toggleFavorite,
+  tenant,
 }: {
   section: DiningSection;
   schoolId: string;
   filtered: boolean;
+  favorite: boolean;
+  toggleFavorite?: () => void;
+  tenant?: string;
 }) {
   const { cafeteria, items, allItems } = section;
   const [expanded, setExpanded] = useState(false);
@@ -376,7 +432,30 @@ function RestaurantCard({
             ) : null}
           </div>
         </div>
-        {review ? <span className={styles.reviewBadge}>{review}</span> : null}
+        <div className={styles.cardTools}>
+          {review ? <span className={styles.reviewBadge}>{review}</span> : null}
+          <button
+            className={styles.bookmark}
+            type="button"
+            disabled={!toggleFavorite}
+            aria-pressed={favorite}
+            aria-label={`${favorite ? '取消收藏' : '收藏'}${cafeteria.name}`}
+            onClick={toggleFavorite}
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill={favorite ? 'currentColor' : 'none'}
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z" />
+            </svg>
+          </button>
+        </div>
       </header>
       <div className={styles.restaurantBody}>
         {cafeteria.intro ? <p className={styles.intro}>{cafeteria.intro}</p> : null}
@@ -446,7 +525,14 @@ function RestaurantCard({
           進入店面
           <CampusIcon name="arrow" size={18} />
         </Link>
-        {action.kind === 'showcase' ? (
+        {tenant ? (
+          <Link
+            className={styles.externalLink}
+            href={`/food?${new URLSearchParams({ campus: schoolId, tenant, location: cafeteria.id })}`}
+          >
+            選餐與取餐
+          </Link>
+        ) : action.kind === 'showcase' ? (
           <Link
             href={`/cafeteria/${encodeURIComponent(cafeteria.id)}/order?schoolId=${encodeURIComponent(schoolId)}`}
             className={styles.externalLink}

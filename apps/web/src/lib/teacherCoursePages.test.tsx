@@ -26,6 +26,7 @@ it('keeps missing and zero grades distinct without offering a fake publish actio
   vi.mocked(useTeacherCourse).mockReturnValue({
     state: {
       scope: 'a',
+      epoch: 0,
       status: 'ready',
       data: {
         course,
@@ -76,6 +77,7 @@ it('shows source course content and working destinations with a dedicated permis
   vi.mocked(useTeacherCourse).mockReturnValue({
     state: {
       scope: 'a',
+      epoch: 0,
       status: 'ready',
       data: {
         course,
@@ -112,7 +114,7 @@ it('shows source course content and working destinations with a dedicated permis
 });
 it('does not render records or tool links while access is denied', async () => {
   vi.mocked(useTeacherCourse).mockReturnValue({
-    state: { scope: 'a', status: 'error', error: '沒有課程權限' },
+    state: { scope: 'a', epoch: 0, status: 'error', error: '沒有課程權限' },
     refresh,
     authLoading: false,
     signedIn: true,

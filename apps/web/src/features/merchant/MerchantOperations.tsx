@@ -677,6 +677,25 @@ export function MerchantOperations({
     });
   }
 
+  function toggleAvailability(detail: Detail) {
+    void mutate('availability', async (current, revision) => {
+      const next = await operations.setAvailability(
+        tenantId,
+        locationId,
+        detail.locationStatus === 'closed',
+      );
+      if (!current()) return;
+      const confirmed = accept(next, revision);
+      if (confirmed)
+        setNotice({
+          value: `門市狀態已更新：${merchantWorkspaceStateLabel(confirmed)}。`,
+          revision,
+          readinessVersion: confirmed.readinessVersion,
+          statusChange: true,
+        });
+    });
+  }
+
   if (!visible) return null;
   if (suspended) return <p role="status">正在重新確認帳號，門市資料暫時隱藏。</p>;
   const summary = detail ?? (!loading && (entryVerified || readUnavailable) ? confirmedListRow : null);
@@ -1214,24 +1233,7 @@ export function MerchantOperations({
                   </p>
                   <Button
                     disabled={writesLocked}
-                    onClick={() =>
-                      void mutate('availability', async (current, revision) => {
-                        const next = await operations.setAvailability(
-                          tenantId,
-                          locationId,
-                          detail.locationStatus === 'closed',
-                        );
-                        if (!current()) return;
-                        const confirmed = accept(next, revision);
-                        if (confirmed)
-                          setNotice({
-                            value: `門市狀態已更新：${merchantWorkspaceStateLabel(confirmed)}。`,
-                            revision,
-                            readinessVersion: confirmed.readinessVersion,
-                            statusChange: true,
-                          });
-                      })
-                    }
+                    onClick={() => toggleAvailability(detail)}
                   >
                     {detail.locationStatus === 'open' ? '暫停接單' : '恢復接單'}
                   </Button>
@@ -1254,6 +1256,12 @@ export function MerchantOperations({
             cache={foodDrafts ?? localFoodDrafts}
             canSend={hasCurrentAccess}
             captureSession={captureSession}
+            availability={navigation && detail && operational && ordersOpen ? {
+              open: detail.locationStatus === 'open',
+              revision: detail.readinessVersion,
+              campusId: detail.campusId,
+              onChange: () => toggleAvailability(detail),
+            } : undefined}
             accessConfirmed={!writesLocked}
             suspended={ordersSuspended}
             readWhileSuspended={readOrdersInOverview}

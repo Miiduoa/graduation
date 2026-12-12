@@ -9,11 +9,7 @@ import { useStackScreenOptions } from '../ui/navigationTheme';
 
 const Stack = createNativeStackNavigator<any, undefined>();
 
-/**
- * 助理分頁（2026-12 分頁收斂：今天｜助理｜課務｜我的）。
- * 首頁是校園助理對話；校園探索以巢狀 MapStack 保留在助理之下，
- * 由助理開啟，route key 與深層連結維持不變。
- */
+/** 問 nuni 的對話與帳號工具。保留校園舊路由供尚未切換的導覽容器使用。 */
 export function AssistantStack() {
   useThemeMode();
   const screenOptions = useStackScreenOptions();

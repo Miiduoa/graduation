@@ -133,6 +133,8 @@ export default function HomePage() {
     return (data?.tasks ?? []).flatMap((task) =>
       todayTodosFromHomeTasks([task]).map((todo) => ({
         ...todo,
+        kind: task.kind ?? 'assignment',
+        acceptsLate: task.acceptsLate,
         source: fromNuni.has(task) ? ('nuni' as const) : ('school' as const),
       })),
     );

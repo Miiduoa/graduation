@@ -23,14 +23,15 @@ jest.mock('@expo/vector-icons', () => {
   };
 });
 
-// The unread-messages badge lives on the 我的 tab; the bar itself is tested in isolation from permissions.
+// The unread-messages badge lives on the 交流 tab; the bar itself is tested in isolation from permissions.
 jest.mock('../hooks/usePermissions', () => ({ usePermissions: () => ({ tabs: [] }) }));
 jest.mock('../hooks/useUnreadMessagingCount', () => ({ useUnreadMessagingCount: () => 0 }));
 
 const TABS: CampusTabItem[] = [
   { key: 'Today', label: '今天', icon: 'ic_tab_today' },
   { key: '學習', label: '課務', icon: 'ic_tab_study' },
-  { key: '助理', label: '助理', icon: 'ic_ai_sparkles' },
+  { key: '校園', label: '校園', icon: 'ic_tab_campus' },
+  { key: '訊息', label: '交流', icon: 'ic_tab_messages' },
   { key: '我的', label: '我的', icon: 'ic_profile' },
 ];
 
@@ -89,7 +90,7 @@ test('exposes a tab list with one selected tab and a filled icon for it', () => 
     /^school$/,
   );
   expect(within(view.getByTestId('tab-Today')).getByTestId('tab-icon')).toHaveTextContent(
-    'calendar-outline',
+    'home-outline',
   );
 
   // Labels keep one weight and grow at most 1.3× so the bar never covers content.
@@ -110,7 +111,7 @@ test('the production Today route keeps testID tab-Today rather than a Chinese la
 test('names unread messages in the tab and caps the badge at 99+', () => {
   const { props } = makeProps(0);
   const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={120} />);
-  expect(view.getByRole('tab', { name: '我的，120 則未讀訊息' })).toBeTruthy();
+  expect(view.getByRole('tab', { name: '交流，120 則未讀訊息' })).toBeTruthy();
   expect(view.getByTestId('tab-unread-badge')).toBeTruthy();
   expect(view.getByText('99+')).toBeTruthy();
 
@@ -124,7 +125,8 @@ test('each tab names its stack home for a first visit', () => {
   expect(homeScreenForTab('助理')).toBe('AIChat');
   expect(homeScreenForTab('學習')).toBe('LearnHome');
   expect(homeScreenForTab('我的')).toBe('MeHome');
-  expect(homeScreenForTab('訊息')).toBeUndefined();
+  expect(homeScreenForTab('訊息')).toBe('ConnectHome');
+  expect(homeScreenForTab('校園')).toBe('CampusDirectory');
 });
 
 test('switching tabs emits tabPress, navigates and plays one selection haptic', () => {
@@ -233,7 +235,7 @@ test('renders only tabs the role can use', () => {
   );
   expect(view.queryByTestId('tab-學習')).toBeNull();
   expect(view.queryByTestId('tab-Today')).toBeTruthy();
-  expect(view.getAllByRole('tab')).toHaveLength(3);
+  expect(view.getAllByRole('tab')).toHaveLength(4);
   expect(view.queryByText('課務', { exact: true })).toBeNull();
 });
 

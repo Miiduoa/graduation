@@ -57,6 +57,7 @@ export function useCoursePanel() {
     const value = current.searchParams.get(key);
     if (value) listParams.set(key, value);
   }
+  if (current.searchParams.get('workspace') === 'tasks') listParams.set('workspace', 'tasks');
   const courseListHref = listParams.size ? `/classroom?${listParams.toString()}` : '/classroom';
 
   function navigate(next: CoursePanel) {
