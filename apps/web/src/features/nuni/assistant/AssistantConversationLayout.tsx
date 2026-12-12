@@ -29,6 +29,8 @@ function actionLabel(state: V2ActionState | undefined): string {
     case 'cancelled': return '已取消';
     case 'superseded': return '已更新提議';
     case 'handoff': return '待接續';
+    case 'historical': return '歷史紀錄';
+    case 'submitted': return '已送出';
     case 'verified': return '已核對';
   }
 }

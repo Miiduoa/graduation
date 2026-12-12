@@ -307,7 +307,7 @@ describe('TronClass plan, confirmation, followup and recovery', () => {
     let permissions = 0;
     f.adapter.permissions = async () => {
       if (++permissions === 2) f.grant.permissions.readCourseData = false;
-      return { createPersonalEvent: true, prepareFoodOrder: false };
+      return { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false };
     };
     await expect(f.save(card)).rejects.toMatchObject({ code: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
     expect(f.writes).toHaveLength(0);
