@@ -452,10 +452,6 @@
   animation: none;
 }
 
-.wsInlinePanel .wsExpand {
-  display: none;
-}
-
 /* Today's「問 nuni」heading already names this region for sighted people. */
 .wsInlinePanel .wsHeading {
   position: absolute;
