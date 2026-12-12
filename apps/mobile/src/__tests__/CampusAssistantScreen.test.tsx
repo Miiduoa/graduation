@@ -878,6 +878,9 @@ test('switching to the campus mode requires consent and preserves the unsent dra
   expect(view.queryByRole('button', { name: '同意並使用校園模式' })).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '查詢校園即時資訊' }));
   fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
+  // Changing the mode returns to the conversation; the tools page shows the new choice.
+  expect(view.queryByRole('button', { name: '返回對話' })).toBeNull();
+  openCampusTools(view);
   expect(view.getByRole('button', { name: '查詢校園即時資訊' })).toHaveAccessibilityState({ selected: true });
   pressBackToChat(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('查校方公告');

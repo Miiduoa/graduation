@@ -23,6 +23,16 @@ jest.mock('../screens/social/CampusFeedSection', () => {
   };
 });
 
+jest.mock('../screens/social/PublicSocialFeed', () => {
+  const React = require('react');
+  const { Text } = require('react-native');
+  return {
+    __esModule: true,
+    openPublicSocial: jest.fn(),
+    PublicSocialFeed: () => React.createElement(Text, null, 'feed:public'),
+  };
+});
+
 test('meHomePopFromMessages 只在父堆疊仍有 MeHome 且可返回時提供 pop', () => {
   const goBack = jest.fn();
   expect(meHomePopFromMessages(undefined)).toBeNull();
@@ -88,7 +98,9 @@ test('交流首頁提供發表、訊息、分頁與社團／朋友入口，不�
   expect(view.getByText('feed:campus')).toBeTruthy();
   expect(view.getByLabelText('訊息，2 則未讀')).toBeTruthy();
   fireEvent.press(view.getByRole('tab', { name: '跨校' }));
-  expect(view.getByText('跨校交流尚未在 App 開放')).toBeTruthy();
+  expect(view.getByText('feed:public')).toBeTruthy();
+  expect(view.queryByText('跨校交流尚未在 App 開放')).toBeNull();
+  expect(view.getByLabelText('跨校發表（網頁）')).toBeTruthy();
   fireEvent.press(view.getByRole('tab', { name: '追蹤' }));
   expect(view.getByText('feed:following')).toBeTruthy();
   expect(view.getByTestId('community-clubs')).toBeTruthy();
