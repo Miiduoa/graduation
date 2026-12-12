@@ -330,7 +330,10 @@ it('keeps the guest account URL, campus query and hash through Google sign-in', 
   expect(form.method).toBe('post');
   expect(new URL(form.action).pathname).toBe('/auth/platform/start');
   expect(new URL(form.action).searchParams.get('returnUrl')).toBe(destination);
-  expect(mocks.request.mock.calls).toEqual([['sign-in-options']]);
+  expect(mocks.request.mock.calls).toEqual([
+    ['sign-in-options'],
+    ['sign-in-options', undefined, undefined, undefined, { scope: 'school', schoolId: 'pu' }],
+  ]);
   expect(screen.queryByRole('region', { name: '學校資格' })).toBeNull();
   act(() => {
     window.history.replaceState({}, '', '/classroom/account?campus=tw-pu#application');
@@ -347,7 +350,7 @@ it('preserves a cancelled login destination and lets unavailable sign-in options
   mocks.search = new URLSearchParams({ returnUrl: destination, issue: 'cancelled' }).toString();
   mocks.request.mockRejectedValueOnce(new NuniError(503, 'UNAVAILABLE'));
   render(<ClassroomAccountPage />);
-  expect(screen.getByText('這次登入沒有完成，請重新登入。')).toBeTruthy();
+  expect(screen.getByText('這次 Google 登入已取消。')).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: '重新確認' }));
   const button = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
   expect(new URL(button.closest('form')!.action).searchParams.get('returnUrl')).toBe(destination);
@@ -375,7 +378,10 @@ it.each(['error', 'pendingLogout'] as const)(
     mocks.loading = false;
     view.rerender(<ClassroomAccountPage />);
     await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
-    expect(mocks.request.mock.calls).toEqual([['sign-in-options']]);
+    expect(mocks.request.mock.calls).toEqual([
+    ['sign-in-options'],
+    ['sign-in-options', undefined, undefined, undefined, { scope: 'school', schoolId: 'pu' }],
+  ]);
   },
 );
 

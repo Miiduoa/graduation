@@ -1,3 +1,4 @@
+import { TronClassTimetableCourses } from '../components/TronClassTimetableCourses';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -543,6 +544,7 @@ export default function StudentTodayScreen() {
               }
             />
           )}
+        <TronClassTimetableCourses schoolId={timetableScope?.schoolId} />
         {firstLoad ? (
           <TodaySkeleton styles={s} />
         ) : (

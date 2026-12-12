@@ -39,6 +39,7 @@ import {
   type AccountWorkRole,
 } from '@campus/shared/src/accountWork';
 import { useAccountWork } from '../hooks/useAccountWork';
+import { useI18n } from '../i18n';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -115,6 +116,7 @@ function LandingRow({
 }
 
 export default function LoginLandingScreen() {
+  const { language } = useI18n();
   const navigation = useNavigation();
   const auth = useNuniSession();
   const { school, selectionReady } = useSchool();
@@ -176,7 +178,7 @@ export default function LoginLandingScreen() {
   const accountActionLabel = platformReady
     ? '回到我的課程'
     : auth.loading
-      ? '確認 Google 帳號'
+      ? '確認 nuni 帳號'
       : auth.pendingLogout
         ? '處理未完成的登出'
         : auth.error
@@ -185,7 +187,7 @@ export default function LoginLandingScreen() {
   const catalogTronClass = hasSchool ? getSchoolTronClassEntry(school.id, school.name) : null;
   const tronClassEntry =
     catalogTronClass && webViewShouldAllowRequestUrl(catalogTronClass.url) ? catalogTronClass : null;
-  const hasWorkspace = !!catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled();
+  const hasWorkspace = !!catalogTronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled('student-workspace');
   // Only a settled guest gets the "sign in to nuni first" wording; recovery states keep theirs.
   const guest = !auth.session && !auth.loading && !auth.error && !auth.pendingLogout;
   // The school's course destination sits with the account actions; a second one waits under 更多入口.
@@ -231,7 +233,7 @@ export default function LoginLandingScreen() {
     </Text>
   ) : null;
   const zoneFootnote = courseAction === 'workspace'
-    ? guest ? '需登入 nuni 並連接靜宜帳號。' : '需連接自己的靜宜帳號。'
+    ? guest ? '使用靜宜 TronClass 帳號登入後查看課程。' : '查看你的 TronClass 課程。'
     : courseAction === 'portal'
       ? portalNote
       : null;
@@ -603,6 +605,16 @@ export default function LoginLandingScreen() {
             </View>
           ) : null}
           {!platformReady && hasSchool ? personalPlanner : null}
+          <View style={s.list}>
+            <LandingRow
+              first
+              styles={s}
+              testID="public-appearance-settings"
+              title={language === 'en' ? 'Appearance and language' : '外觀與語言'}
+              icon="color-palette-outline"
+              onPress={() => safeNavigate(navigation, 'DeviceSettings')}
+            />
+          </View>
         </FadeIn>
 
         {/* Zone 3 — everything else, one tap away. */}
@@ -680,8 +692,8 @@ export default function LoginLandingScreen() {
                   testID="platform-lost-found-start"
                   title="失物招領"
                   accessibilityLabel="開啟平台失物招領"
-                  accessibilityHint="需登入 Google 帳號"
-                  detail="需登入 Google 帳號"
+                  accessibilityHint="需登入 nuni 帳號"
+                  detail="需登入 nuni 帳號"
                   icon="search-outline"
                   onPress={() => safeNavigate(navigation, 'PlatformLostFound')}
                 />

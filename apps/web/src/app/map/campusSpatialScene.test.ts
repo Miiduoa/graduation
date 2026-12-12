@@ -390,6 +390,45 @@ describe('optional spatial canvas lifecycle', () => {
     expect(onCameraChange).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['width', 'height'] as const)('returns marker focus before a zero-%s collapse', (dimension) => {
+    const { container, bounds, onSelect } = setup(buildCampusSpatialModel([locations[0]]));
+    drawFrame();
+    const marker = container.querySelector<HTMLButtonElement>('[data-spatial-marker="library"]')!;
+    expect(marker.hidden).toBe(false);
+    marker.focus();
+    expect(document.activeElement).toBe(marker);
+    const previous = bounds[dimension];
+    bounds[dimension] = 0;
+    window.dispatchEvent(new Event('resize'));
+    expect(document.activeElement).toBe(container);
+    expect(marker.hidden).toBe(true);
+    expect(marker.tabIndex).toBe(-1);
+    expect(frames.size).toBe(0);
+    bounds[dimension] = previous;
+    window.dispatchEvent(new Event('resize'));
+    drawFrame();
+    expect(marker.hidden).toBe(false);
+    expect(marker.tabIndex).toBe(0);
+    expect(document.activeElement).toBe(container);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it.each(['width', 'height'] as const)('does not steal external focus on a zero-%s collapse', (dimension) => {
+    const { bounds } = setup();
+    drawFrame();
+    const external = document.createElement('button');
+    document.body.append(external);
+    external.focus();
+    const previous = bounds[dimension];
+    bounds[dimension] = 0;
+    window.dispatchEvent(new Event('resize'));
+    expect(document.activeElement).toBe(external);
+    bounds[dimension] = previous;
+    window.dispatchEvent(new Event('resize'));
+    drawFrame();
+    expect(document.activeElement).toBe(external);
+  });
+
   it('releases a claimed drag when the map collapses', () => {
     const { scene, bounds, container, captured, onCameraChange } = setupControlled();
     drawFrame();

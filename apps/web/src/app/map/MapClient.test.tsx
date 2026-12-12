@@ -1315,16 +1315,21 @@ it('does not produce a public map search for an unresolved campus name', async (
 });
 
 
-it('lets visitors choose a campus starting point and destination without location permission', async () => {
+it.each(['pu', 'tw-pu', 'other-school'])('lets visitors choose a campus route and reach its heading without location permission (%s)', async (school) => {
   state.user = null;
-  render(<MapClient school="pu" />);
+  render(<MapClient school={school} />);
   await sourceSettled();
   fireEvent.click(await screen.findByRole('button', { name: '查看蓋夏圖書館' }));
   fireEvent.click(screen.getByRole('button', { name: '設為起點' }));
   expect(screen.getByText(/已設定「蓋夏圖書館」為起點/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '查看正門' }));
-  fireEvent.click(screen.getByRole('button', { name: '設為終點' }));
-  const route = screen.getByRole('link', { name: '開啟步行導航' });
+  const destination = screen.getByRole('button', { name: '設為終點' });
+  destination.focus();
+  expect(document.activeElement).toBe(destination);
+  fireEvent.click(destination);
+  const routeCard = screen.getByRole('region', { name: '步行導航' });
+  expect(document.activeElement).toBe(within(routeCard).getByRole('heading', { name: '蓋夏圖書館 → 正門' }));
+  const route = within(routeCard).getByRole('link', { name: '開啟步行導航' });
   const url = new URL(route.getAttribute('href')!);
   expect(url.searchParams.get('origin')).toBe('24.2275,120.5635');
   expect(url.searchParams.get('destination')).toBe('24.22495,120.56535');

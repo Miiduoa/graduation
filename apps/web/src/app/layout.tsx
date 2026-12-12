@@ -12,6 +12,7 @@ import { AppearancePreferences } from '@/components/AppearancePreferences';
 import { appearanceBootstrap } from '@/lib/appearanceBootstrap';
 import { themeChromeColors } from '@/lib/webPreferences';
 import { CampusProviders } from '@/components/CampusProviders';
+import { CookieConsentNotice } from '@/components/privacy/CookiePreferences';
 import './globals.css';
 
 export const dynamic = 'force-dynamic';
@@ -81,6 +82,7 @@ export default function RootLayout({
         <AppearancePreferences />
         <ServiceWorkerRegistration />
         <PWAInstallObserver />
+        <CookieConsentNotice />
         <AuthProvider>
           <ToastProvider position="top-center">
             <SchoolLmsReadonlyProvider

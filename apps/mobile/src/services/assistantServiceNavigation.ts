@@ -6,6 +6,7 @@ import {
   type AssistantServiceId,
 } from '@campus/shared/src/assistantServices';
 import { isRouteRegistered, resolveTabForRoute, safeNavigate } from '../utils/safeNavigate';
+import { isTronClassDataFetchEnabled } from './tronClassDataEnabled';
 
 export type AssistantServiceSelection = {
   kind: 'catalog' | 'open';
@@ -71,7 +72,10 @@ export function mobileAssistantServiceDestination(
       ? { kind: 'native', route, ...(params && { params }) }
       : null;
   let target: NativeDestination | null = null;
-  if (audience === 'campus') {
+  if (service.id === 'tronclass-attendance') {
+    if (isTronClassDataFetchEnabled('student-workspace'))
+      target = native('TronClassWorkspace', { tab: 'attendance' });
+  } else if (audience === 'campus') {
     target = native(campusRouteOverrides[service.id] ?? service.mobileRoute);
   } else if (audience === 'platform') {
     const tab = platformTabs[service.id];

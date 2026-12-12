@@ -35,6 +35,7 @@ const { replace, signIn, state } = vi.hoisted(() => ({
     user: { uid: 'one' } as { uid: string } | null,
     studentId: false,
     tronClassWorkspace: false,
+    campusAccountLogin: false,
     loading: false,
     optionsLoading: false,
     optionsError: false,
@@ -68,12 +69,14 @@ vi.mock('@/components/NuniSignIn', async (original) => ({
     returnUrl,
     disabled,
     onStart,
+    campusLoginAvailable,
   }: {
+    campusLoginAvailable?: boolean;
     returnUrl: string;
     disabled: boolean;
     onStart: () => boolean;
   }) => (
-    <section data-testid="platform-sign-in" data-return-url={returnUrl}>
+    <section data-testid="platform-sign-in" data-return-url={returnUrl} data-campus-login={campusLoginAvailable}>
       課程與跨校交流
       <button disabled={disabled} onClick={onStart}>
         使用 Google 帳號繼續
@@ -126,6 +129,7 @@ vi.mock('@/lib/signInOptions', async (original) => ({
     google: true,
     studentId: ready && state.studentId && schoolId !== 'ntu',
     tronClassWorkspace: state.tronClassWorkspace,
+    campusAccountLogin: state.campusAccountLogin,
     loading: state.optionsLoading || !ready,
     error: state.optionsError,
     retry: state.retryOptions,
@@ -138,6 +142,7 @@ beforeEach(() => {
   state.user = { uid: 'one' };
   state.studentId = false;
   state.tronClassWorkspace = false;
+  state.campusAccountLogin = false;
   state.loading = false;
   state.optionsLoading = false;
   state.optionsError = false;
@@ -251,7 +256,7 @@ it.each(['', 'schoolId=pu'])(
     state.selectedSchoolId = search.includes('pu') ? 'pu' : null;
     render(<LoginPage />);
     fillSchoolLogin();
-    fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+    submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
     expect(replace).toHaveBeenCalledOnce();
   },
@@ -270,7 +275,7 @@ it('still returns home if campus selection rehydrates while school sign-in is fi
   );
   const view = render(<LoginPage />);
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   expect(signIn).toHaveBeenCalledOnce();
   state.schoolDirectoryLoading = true;
   state.selectedSchoolId = null;
@@ -288,7 +293,7 @@ it('returns home instead of honoring an off-site returnUrl after school sign-in'
   state.params = new URLSearchParams({ returnUrl: 'https://evil.test' });
   render(<LoginPage />);
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
   expect(replace.mock.calls.some((call) => String(call[0]).includes('evil.test'))).toBe(false);
 });
@@ -320,6 +325,7 @@ it('allows a signed-in user to reconnect to school before returning', async () =
   expect(replace).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('學號'), { target: { value: 'a1234567' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
+  acceptSchoolConsent();
   fireEvent.click(screen.getByRole('button', { name: '連線學校帳號' }));
   await waitFor(() =>
     expect(signIn).toHaveBeenCalledWith('A1234567', 'test-only-password', expect.any(AbortSignal)),
@@ -457,7 +463,7 @@ it('honors an explicit school sign-in for course feedback without offering Googl
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('連線學校帳號');
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
 });
 it('retains the reconnection form after a rejected school login', async () => {
@@ -467,6 +473,7 @@ it('retains the reconnection form after a rejected school login', async () => {
   render(<LoginPage />);
   fireEvent.change(screen.getByLabelText('學號'), { target: { value: '1234567' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
+  acceptSchoolConsent();
   fireEvent.click(screen.getByRole('button', { name: '連線學校帳號' }));
   expect((await screen.findByRole('alert')).textContent).toBe(SCHOOL_LOGIN_GENERIC_ERROR);
   expect(replace).not.toHaveBeenCalled();
@@ -485,7 +492,7 @@ it('navigates after an 11-second school verification instead of bouncing back to
   );
   render(<LoginPage />);
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   expect(replace).not.toHaveBeenCalled();
   expect(screen.queryByRole('alert')).toBeNull();
   await act(async () => {
@@ -502,7 +509,7 @@ it('shows a school timeout notice and stays on the login form', async () => {
   signIn.mockRejectedValue(new SchoolLoginHttpError(503, '學校系統暫時無法連線'));
   render(<LoginPage />);
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   expect((await screen.findByRole('alert')).textContent).toBe('學校系統暫時連不上，請稍後再試');
   expect(replace).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: '連線學校帳號' })).toBeTruthy();
@@ -527,7 +534,7 @@ it.each([
     signIn.mockRejectedValue(new SchoolLoginHttpError(status, serverError));
     render(<LoginPage />);
     fillSchoolLogin();
-    fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+    submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
     const notice = (await screen.findByRole('alert')).textContent;
     expect(notice).toBe(copy);
     expect(notice).not.toContain('<');
@@ -544,7 +551,7 @@ it('shows the E-campus pause notice instead of a credential failure', async () =
   );
   render(<LoginPage />);
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   expect((await screen.findByRole('alert')).textContent).toBe(PU_ECAMPUS_DATA_PAUSED_MESSAGE);
   expect(screen.queryByText(/學號或密碼錯誤|登入失敗/)).toBeNull();
   expect(replace).not.toHaveBeenCalled();
@@ -558,7 +565,7 @@ it('shows the teacher LMS notice from the error code even if the server body is 
   );
   render(<LoginPage />);
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   expect((await screen.findByRole('alert')).textContent).toBe(TEACHER_LMS_UNAVAILABLE_COPY);
 });
 
@@ -760,7 +767,7 @@ it('uses school identity only for the explicit legacy map favorite action and re
     destination,
   );
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
   expect(signIn).toHaveBeenCalledOnce();
 });
@@ -772,7 +779,7 @@ it('returns to the original assignment after school sign-in', async () => {
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
   expect(signIn).toHaveBeenCalledOnce();
 });
@@ -791,7 +798,7 @@ it('returns to the assignment once when the course page stacked the hash onto lo
   try {
     render(<LoginPage />);
     fillSchoolLogin();
-    fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+    submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/course/cs101#assignment-hw-3'));
     expect(replace.mock.calls[0][0]).not.toContain('#assignment-hw-3#assignment-hw-3');
     expect(window.location.hash).toBe('');
@@ -850,6 +857,7 @@ it('retains the full original academic task after school verification', async ()
   render(<LoginPage />);
   fireEvent.change(screen.getByLabelText('學號'), { target: { value: ' a1234567 ' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
+  acceptSchoolConsent();
   fireEvent.click(screen.getByRole('button', { name: '連線學校帳號' }));
   await waitFor(() =>
     expect(replace).toHaveBeenCalledWith('/timetable?school=pu&schoolId=tw-pu#today'),
@@ -864,7 +872,7 @@ it('uses school credentials and returns to WOW Class courses with the selected c
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
   expect(signIn).toHaveBeenCalledWith('A1234567', 'test-only-password', expect.any(AbortSignal), 'pu');
 });
@@ -883,7 +891,7 @@ it('returns a school reconnect to the same explicitly scoped profile', async () 
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
   expect(signIn).toHaveBeenCalledWith('A1234567', 'test-only-password', expect.any(AbortSignal), 'pu');
 });
@@ -909,12 +917,38 @@ it('still offers Google for ordinary platform tasks when student ID is unavailab
   expect(replace).not.toHaveBeenCalled();
 });
 
+function acceptSchoolConsent() {
+  for (const checkbox of screen.queryAllByRole('checkbox') as HTMLInputElement[]) {
+    if (['termsAccepted', 'adultConfirmed'].includes(checkbox.name) && !checkbox.checked) fireEvent.click(checkbox);
+  }
+}
+function submitSchoolLogin(form: HTMLElement) {
+  acceptSchoolConsent();
+  return fireEvent.submit(form);
+}
+
 function fillSchoolLogin() {
   const school = screen.getByLabelText('學校帳號登入') as HTMLDetailsElement;
   if (!school.open) fireEvent.click(school.querySelector('summary')!);
   fireEvent.change(screen.getByLabelText('學號'), { target: { value: 'a1234567' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
 }
+it.each(['none', 'termsAccepted', 'adultConfirmed'])(
+  'does not send school credentials when only %s is confirmed',
+  (checked) => {
+    state.user = null;
+    state.studentId = true;
+    render(<LoginPage />);
+    fillSchoolLogin();
+    const checkboxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
+    expect(checkboxes.every((checkbox) => !checkbox.checked)).toBe(true);
+    const selected = checkboxes.find((checkbox) => checkbox.name === checked);
+    if (selected) fireEvent.click(selected);
+    fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+    expect(signIn).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  },
+);
 it('waits for restored school identity before redirecting or accepting credentials', () => {
   state.user = { uid: 'pu-one' };
   state.studentId = true;
@@ -924,7 +958,7 @@ it('waits for restored school identity before redirecting or accepting credentia
   expect(
     (screen.getByRole('button', { name: '正在確認學校帳號…' }) as HTMLButtonElement).disabled,
   ).toBe(true);
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   expect(signIn).not.toHaveBeenCalled();
   state.loading = false;
   view.rerender(<LoginPage />);
@@ -945,7 +979,7 @@ it.each(['unmount', 'change task'])(
     );
     const view = render(<LoginPage />);
     fillSchoolLogin();
-    fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+    submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
     const signal = signIn.mock.calls[0][2] as AbortSignal;
     if (action === 'unmount') view.unmount();
     else {
@@ -971,6 +1005,7 @@ it('admits one school request and waits for its completion before redirecting', 
   const view = render(<LoginPage />);
   fillSchoolLogin();
   const form = screen.getByLabelText('學號').closest('form')!;
+  acceptSchoolConsent();
   fireEvent.submit(form);
   fireEvent.submit(form);
   expect(signIn).toHaveBeenCalledOnce();
@@ -993,7 +1028,7 @@ it('blocks Google while school credentials are being checked and permits retry o
   );
   render(<LoginPage />);
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   expect(
     (screen.getByRole('button', { name: '使用 Google 帳號繼續' }) as HTMLButtonElement).disabled,
   ).toBe(true);
@@ -1009,10 +1044,10 @@ it('blocks school submission during Google navigation and unlocks on browser ret
   render(<LoginPage />);
   fillSchoolLogin();
   fireEvent.click(screen.getByRole('button', { name: '使用 Google 帳號繼續' }));
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   expect(signIn).not.toHaveBeenCalled();
   fireEvent(window, new Event('pageshow'));
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   expect(signIn).toHaveBeenCalledOnce();
 });
 
@@ -1041,7 +1076,7 @@ it('clears the rejected school password while preserving the student ID', async 
   signIn.mockRejectedValueOnce(new SchoolLoginHttpError(401, '學號或密碼錯誤'));
   render(<LoginPage />);
   fillSchoolLogin();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  submitSchoolLogin(screen.getByLabelText('學號').closest('form')!);
   await screen.findByText('學號或密碼錯誤');
   expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
   expect((screen.getByLabelText('學號') as HTMLInputElement).value).toBe('a1234567');
@@ -1258,6 +1293,7 @@ it('keeps teacher verification on the requested school route during the PU stude
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
   fireEvent.change(screen.getByLabelText('教師帳號'), { target: { value: 'teacher.yang' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
+  acceptSchoolConsent();
   fireEvent.click(screen.getByRole('button', { name: '使用教師帳號登入' }));
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/profile?schoolId=pu'));
   expect(signIn).toHaveBeenCalledWith('TEACHER.YANG', 'test-only-password', expect.any(AbortSignal), 'pu');
@@ -1509,4 +1545,15 @@ it('keeps the development emulator fixture usable while actual PU student login 
     'S0000001', 'campus-test-1234', expect.any(AbortSignal), 'pu',
   ));
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/tronclass'));
+});
+
+it('offers TronClass as the first login method when campus sign-in is available', () => {
+  state.params = new URLSearchParams({ campus: 'pu', returnUrl: '/student-card?campus=pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  state.user = null;
+  render(<LoginPage />);
+  const entry = screen.getByTestId('platform-sign-in');
+  expect(entry.getAttribute('data-campus-login')).toBe('true');
+  expect(entry.getAttribute('data-return-url')).toBe('/student-card?campus=pu');
 });
