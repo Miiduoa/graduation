@@ -128,6 +128,19 @@ export function refreshAgentAwarenessSources(scope: AgentAwarenessScope, signal?
   return requestAwareness(scope, undefined, signal, true);
 }
 
+/**
+ * The write outcome is unknown and the single bounded readback has already
+ * happened. `latest` is that readback when it returned the same account/campus
+ * scope, or null when the read itself failed or returned another scope.
+ * Callers must not read again to reconcile the same write.
+ */
+export class AgentAwarenessResultUnknownError extends NuniError {
+  constructor(public readonly latest: AgentAwarenessSnapshot | null) {
+    super(502, 'AGENT_AWARENESS_RESULT_UNKNOWN');
+    this.name = 'AgentAwarenessResultUnknownError';
+  }
+}
+
 function confirmsMutation(result: AgentAwarenessSnapshot, mutation: AgentAwarenessMutation): boolean {
   if (result.revision !== mutation.expectedRevision + 1) return false;
   const command = mutation.command;
@@ -170,14 +183,16 @@ export async function updateAgentAwareness(
   }
   // An unchanged read can race the original write; a later revision may belong
   // to another command. Neither proves this mutation failed or succeeded.
+  let latest: AgentAwarenessSnapshot | null = null;
   try {
     const result = await requestAwareness(target, undefined, signal);
     assertCurrent();
     if (confirmsMutation(result, mutation)) return result;
+    latest = result;
   } catch {
     assertCurrent();
   }
-  throw new NuniError(502, 'AGENT_AWARENESS_RESULT_UNKNOWN');
+  throw new AgentAwarenessResultUnknownError(latest);
 }
 
 export function agentAwarenessErrorMessage(error: unknown): string {
