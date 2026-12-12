@@ -20,6 +20,7 @@ export const TOKEN_PATH = '/opt/release/neon-api-token';
 export const REQUEST_PATH = '/opt/release/neon-owner-request.json';
 export const ALLOWED_HOST = 'console.neon.tech';
 export const REQUIRED_ROLE = 'neondb_owner';
+export const FETCH_TIMEOUT_MS = 15_000;
 
 function redact(value) {
   return String(value)
@@ -60,12 +61,15 @@ export function parseOwnerRequest(text) {
   };
 }
 
-export function defaultFetch({ host, path, token }) {
+export function defaultFetch({
+  host, path, token, timeoutMs = FETCH_TIMEOUT_MS, requestImpl = https.request,
+}) {
   return new Promise((resolve, reject) => {
-    const request = https.request({
+    const request = requestImpl({
       hostname: host,
       path,
       method: 'GET',
+      timeout: timeoutMs,
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: 'application/json',
@@ -84,6 +88,10 @@ export function defaultFetch({ host, path, token }) {
           reject(new Error('neon-connection-uri-failed'));
         }
       });
+    });
+    request.on('timeout', () => {
+      request.destroy();
+      reject(new Error('neon-connection-uri-timeout'));
     });
     request.on('error', () => reject(new Error('neon-connection-uri-failed')));
     request.end();

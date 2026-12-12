@@ -105,14 +105,23 @@ Database rollback is a Neon restore of a point taken **before** 288, not this ov
 
 ```sh
 python3 deploy/nuni-api/account-linking/create_restore_point.py --dry-run \
-  --project-id "$NEON_PROJECT_ID" --branch-id "$NEON_BRANCH_ID"
+  --project-id orange-breeze-10512949 --branch-id br-broad-cell-b33p2qst
 # Live (operator machine with NEON_API_KEY; never print it):
 # python3 deploy/nuni-api/account-linking/create_restore_point.py \
 #   --confirm=create-288-restore-point \
-#   --project-id "$NEON_PROJECT_ID" --branch-id "$NEON_BRANCH_ID"
+#   --project-id orange-breeze-10512949 --branch-id br-broad-cell-b33p2qst
 ```
 
-The created name is `pre-288-prod-<Taipei time>` (Asia/Taipei `YYYYMMDD-HHMM`). Restoring that point is a DBA operation on Neon; this script only names and creates the point. Take it after duplicate precheck is clean and before migrate.
+Without `NEON_API_KEY` (OAuth `neonctl` on the operator machine), create a named branch off production instead of calling the restore-points API. Do not echo the result:
+
+```sh
+neonctl branches create \
+  --project-id orange-breeze-10512949 \
+  --parent br-broad-cell-b33p2qst \
+  --name pre-288-prod-<Taipei YYYYMMDD-HHMM>
+```
+
+The created name is `pre-288-prod-<Taipei time>` (Asia/Taipei `YYYYMMDD-HHMM`). Restoring that point is a DBA operation on Neon. Take it after duplicate precheck is clean and before migrate.
 
 ### Fly one-off runner (288)
 
@@ -122,16 +131,27 @@ The created name is `pre-288-prod-<Taipei time>` (Asia/Taipei `YYYYMMDD-HHMM`). 
 
 | Mode | What it does |
 | --- | --- |
-| `precheck` | `apply-288-grants.mjs --precheck` (read-only; must be 0 rows; inherited migrator URL is enough) |
-| `readonly` | `readonly-288.mjs` (read-only; registered? checksum vs `ee03d488…`; inherited migrator URL is enough) |
+| `precheck` | `inject-owner-url.mjs` then `apply-288-grants.mjs --precheck` (read-only; must be 0 rows) |
+| `readonly` | `inject-owner-url.mjs` then `readonly-288.mjs` (read-only; registered? checksum vs `ee03d488…`) |
 | `migrate` | runs precheck then readonly first; applies 288 only if precheck=0 and 288 is unregistered; `inject-owner-url.mjs` then owner preload refuses `nuni_migrator` |
 | `grantsB` | `inject-owner-url.mjs` then `apply-288-grants.mjs --section=B --confirm=apply-288-grants` |
 
+nuni-api has **no** `MIGRATION_DATABASE_URL` secret (285 fetched a per-run URI with `neonctl` and passed it in). Every mode requires `--owner-url-file` or `--neon-token-file` + `--neon-owner-request`. Missing credentials fail closed (`owner-credential-required`). Never fall back to `DATABASE_URL`.
+
 ```sh
 export EXPO_NO_DOTENV=1
-python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=precheck --dry-run
-python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly --dry-run
-# migrate/grantsB need an owner credential file (see below) and the candidate image with 288 SQL:
+# Produce a 0600 owner URI file on the operator machine. Redirect only; do not echo or `cat`.
+umask 077
+neonctl connection-string br-broad-cell-b33p2qst \
+  --role-name neondb_owner \
+  --database-name <db> \
+  --project-id orange-breeze-10512949 \
+  > /path/outside/repo/neondb-owner-url
+chmod 0600 /path/outside/repo/neondb-owner-url
+python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=precheck --dry-run \
+  --owner-url-file /path/outside/repo/neondb-owner-url
+python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly --dry-run \
+  --owner-url-file /path/outside/repo/neondb-owner-url
 python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=migrate --dry-run \
   --image registry.fly.io/nuni-api@sha256:<candidate-with-288> \
   --owner-url-file /path/outside/repo/neondb-owner-url
@@ -139,8 +159,10 @@ python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=grantsB --dry-r
   --neon-token-file /path/outside/repo/neon.token \
   --neon-owner-request /path/outside/repo/neon-owner-request.json
 # Live one-offs:
-# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=precheck --confirm=run-288-oneoff
-# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly --confirm=run-288-oneoff
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=precheck --confirm=run-288-oneoff \
+#   --owner-url-file /path/outside/repo/neondb-owner-url
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly --confirm=run-288-oneoff \
+#   --owner-url-file /path/outside/repo/neondb-owner-url
 # python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=migrate --confirm=run-288-oneoff \
 #   --image registry.fly.io/nuni-api@sha256:<candidate-with-288> \
 #   --owner-url-file /path/outside/repo/neondb-owner-url \
@@ -151,21 +173,21 @@ python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=grantsB --dry-r
 #   --record-dir "$RECORD"
 ```
 
-#### Owner URL for migrate / grantsB
+#### Owner URL (every mode)
 
-The one-off **inherits** the app's already-injected `MIGRATION_DATABASE_URL`. That secret is `nuni_migrator`. 288 DDL and grants B must run as `neondb_owner` (285 showed `nuni_migrator` does not own `platform_account_credentials`). Do not `fly secrets set` / `fly secrets deploy` a replacement URL on nuni-api (app-wide, can restart `8303d0c7191918`). Do not put the URI on fly argv, machine env, or logs.
+Do not `fly secrets set` / `fly secrets deploy` a replacement URL on nuni-api (app-wide, can restart `8303d0c7191918`). Do not put the URI on fly argv, machine env, or logs. Do not use `DATABASE_URL`.
 
-`inject-owner-url.mjs` overwrites `MIGRATION_DATABASE_URL` inside the one-off only. Choose **one**:
+`inject-owner-url.mjs` sets `MIGRATION_DATABASE_URL` inside the one-off only and deletes `DATABASE_URL`. Choose **one**:
 
-1. **`--owner-url-file`** — operator writes the **direct** (non-pooler) `neondb_owner` URI to a `0600` file outside the checkout; `--file-local` copies it to `/opt/release/owner-database-url`. Python never reads the file bytes.
-2. **`--neon-token-file` + `--neon-owner-request`** — token file (`0600`) plus a JSON of ids only (`projectId`, `branchId`, `databaseName`, `roleName: neondb_owner`). The one-off `GET https://console.neon.tech/api/v2/projects/{id}/connection_uri?role_name=neondb_owner&pooled=false`. The request JSON must not contain `uri` / password / token. Needs egress from the one-off to `console.neon.tech`; if that is blocked, use option 1 (fetch the URI on an operator machine that can reach Neon, then inject the file).
+1. **`--owner-url-file`** — operator writes the **direct** (non-pooler) `neondb_owner` URI to a `0600` file outside the checkout (`neonctl connection-string <branch> --role-name neondb_owner --database-name <db> --project-id orange-breeze-10512949 > file`, then `chmod 0600`; never `echo` / `cat`). `--file-local` copies it to `/opt/release/owner-database-url`. Python `lstat`s `0600` and never reads the file bytes.
+2. **`--neon-token-file` + `--neon-owner-request`** — token file (`0600`) plus a JSON of ids only (`projectId`, `branchId`, `databaseName`, `roleName: neondb_owner`). The one-off `GET https://console.neon.tech/api/v2/projects/{id}/connection_uri?role_name=neondb_owner&pooled=false` with a 15s timeout. The request JSON must not contain `uri` / password / token. Needs egress from the one-off to `console.neon.tech`; if that is blocked, use option 1 (fetch the URI on an operator machine that can reach Neon, then inject the file).
 
-`verify-288-owner.mjs` still fails closed if `current_user` is not `neondb_owner`. Inherited `nuni_migrator` is ignored for migrate/grantsB.
+`verify-288-owner.mjs` still fails closed if `current_user` is not `neondb_owner`.
 
 ### Recommended production order
 
 1. Build and keep the compatible rollback image (288 SQL on current digest). Do not enable flags.
-2. Create Neon restore point `pre-288-prod-<Taipei time>` with `create_restore_point.py`.
+2. Create Neon restore point `pre-288-prod-<Taipei time>` with `create_restore_point.py`, or `neonctl branches create --project-id orange-breeze-10512949 --parent br-broad-cell-b33p2qst --name pre-288-prod-<Taipei YYYYMMDD-HHMM>` when `NEON_API_KEY` is absent.
 3. `run_oneoff_288.py --mode=precheck`. If any row exists, stop; reconcile by hand. Do not run 288.
 4. `run_oneoff_288.py --mode=readonly` must show 288 unregistered.
 5. `run_oneoff_288.py --mode=migrate` as `neondb_owner` (not `nuni_migrator`) through `inject-owner-url.mjs` → `fly-migrate-288.mjs` → `dist/migrate.js`. The migrate mode itself re-runs precheck and readonly and refuses unless precheck=0 and 288 is still unregistered. Success is `migration.job.exit` code 0 **and** machine exit 0, not `fly machine wait`.

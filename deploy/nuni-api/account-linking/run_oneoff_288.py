@@ -17,15 +17,17 @@ exit code must be 0. Redacted logs are saved to --record-dir before destroy.
 Live migrate refuses unless this invocation's precheck is 0 rows and readonly
 shows 288 unregistered. Live runs require --confirm=run-288-oneoff.
 
-migrate/grantsB do not use the inherited nuni_migrator MIGRATION_DATABASE_URL.
-Pass --owner-url-file or --neon-token-file plus --neon-owner-request; those
-files are injected via --file-local and resolved inside the one-off.
+nuni-api has no MIGRATION_DATABASE_URL secret. Every mode accepts
+--owner-url-file or --neon-token-file plus --neon-owner-request, injected via
+--file-local. Those files are REQUIRED unless an inherited migrator URL is
+known to exist (it does not on nuni-api). Never fall back to DATABASE_URL.
 """
 import argparse
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -50,7 +52,11 @@ FORBIDDEN_ROLE = 'nuni_migrator'
 LIVE_CONFIRM = 'run-288-oneoff'
 GRANTS_CONFIRM = 'apply-288-grants'
 MODES = ('precheck', 'readonly', 'migrate', 'grantsB')
-OWNER_MODES = ('migrate', 'grantsB')
+OWNER_MODES = MODES
+# nuni-api does not inject MIGRATION_DATABASE_URL (285 passed a URI per run).
+APP_HAS_MIGRATION_DATABASE_URL = False
+NEON_PROJECT_ID = 'orange-breeze-10512949'
+NEON_PRODUCTION_BRANCH = 'br-broad-cell-b33p2qst'
 URL_RE = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*://[^\s\'"]+|postgres(?:ql)?://[^\s\'"]+', re.I)
 OWNER_REQUEST_SECRET_KEYS = ('uri', 'url', 'password', 'token', 'connectionString', 'apiKey')
 
@@ -81,8 +87,14 @@ def parse_args(argv=None):
     parser.add_argument('--name', default=None)
     parser.add_argument('--wait-timeout', default='300s')
     parser.add_argument('--record-dir', default=None)
-    parser.add_argument('--owner-url-file', default=None)
-    parser.add_argument('--neon-token-file', default=None)
+    parser.add_argument(
+        '--owner-url-file', default=None,
+        help='0600 file of a direct neondb_owner URI; required for every mode unless an inherited MIGRATION_DATABASE_URL exists (nuni-api has none). Python stats mode only and never reads the bytes.',
+    )
+    parser.add_argument(
+        '--neon-token-file', default=None,
+        help='0600 Neon API token file; same inject path as --owner-url-file. Mutually exclusive with --owner-url-file.',
+    )
     parser.add_argument('--neon-owner-request', default=None)
     args = parser.parse_args(argv)
     if args.app != APP:
@@ -138,19 +150,49 @@ def machine_env(mode):
     return env
 
 
-def machine_cmd(mode):
+def inner_cmd(mode):
     if mode == 'precheck':
-        return ['node', '/opt/release/apply-288-grants.mjs', '--precheck', f'--confirm={GRANTS_CONFIRM}']
+        return ['/opt/release/apply-288-grants.mjs', '--precheck', f'--confirm={GRANTS_CONFIRM}']
     if mode == 'readonly':
-        return ['node', '/opt/release/readonly-288.mjs']
+        return ['/opt/release/readonly-288.mjs']
     if mode == 'migrate':
-        return ['node', '/opt/release/inject-owner-url.mjs', '/opt/release/fly-migrate-288.mjs']
+        return ['/opt/release/fly-migrate-288.mjs']
     if mode == 'grantsB':
-        return [
-            'node', '/opt/release/inject-owner-url.mjs',
-            '/opt/release/apply-288-grants.mjs', '--section=B', f'--confirm={GRANTS_CONFIRM}',
-        ]
+        return ['/opt/release/apply-288-grants.mjs', '--section=B', f'--confirm={GRANTS_CONFIRM}']
     raise ValueError('unknown-mode')
+
+
+def machine_cmd(mode, inject=True):
+    inner = inner_cmd(mode)
+    if inject:
+        return ['node', '/opt/release/inject-owner-url.mjs', *inner]
+    return ['node', *inner]
+
+
+def neonctl_connection_string_argv(branch=NEON_PRODUCTION_BRANCH, database='<db>'):
+    return [
+        'neonctl', 'connection-string', branch,
+        '--role-name', REQUIRED_ROLE,
+        '--database-name', database,
+        '--project-id', NEON_PROJECT_ID,
+    ]
+
+
+def neonctl_restore_point_argv(name, project_id=NEON_PROJECT_ID, parent=NEON_PRODUCTION_BRANCH):
+    return [
+        'neonctl', 'branches', 'create',
+        '--project-id', project_id,
+        '--parent', parent,
+        '--name', name,
+    ]
+
+
+def require_secret_mode(path, code='owner-url-file-mode'):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError('owner-url-file-missing')
+    if stat.S_IMODE(info.st_mode) != 0o600:
+        raise ValueError(code)
 
 
 def local_file_arg(path):
@@ -189,9 +231,8 @@ def validate_owner_request(path):
         raise ValueError('owner-request-incomplete')
 
 
-def validate_owner_files(mode, files):
-    if mode not in OWNER_MODES:
-        return 'inherit-migrator'
+def validate_owner_files(mode, files, inherited_migration_url=APP_HAS_MIGRATION_DATABASE_URL, env=None):
+    env = os.environ if env is None else env
     has_url = files['url'] is not None
     has_neon = files['token'] is not None and files['request'] is not None
     if has_url and has_neon:
@@ -201,14 +242,20 @@ def validate_owner_files(mode, files):
     if files['request'] is not None and files['token'] is None:
         raise ValueError('owner-credential-required')
     if not has_url and not has_neon:
+        if inherited_migration_url and mode in ('precheck', 'readonly'):
+            return 'inherit-migrator'
+        if env.get('DATABASE_URL'):
+            raise ValueError('database-url-fallback-forbidden')
         raise ValueError('owner-credential-required')
     if has_url:
         path = files['url']
         if not path.is_file():
             raise ValueError('owner-url-file-missing')
+        require_secret_mode(path, 'owner-url-file-mode')
         return 'file'
     if not files['token'].is_file() or not files['request'].is_file():
         raise ValueError('owner-neon-files-missing')
+    require_secret_mode(files['token'], 'neon-token-file-mode')
     validate_owner_request(files['request'])
     return 'neon-api'
 
@@ -219,20 +266,20 @@ def file_locals(mode, files=None):
     readonly = HERE / 'readonly-288.mjs'
     wrapper = HERE / 'fly-migrate-288.mjs'
     owner = HERE / 'verify-288-owner.mjs'
-    inject = HERE / 'inject-owner-url.mjs'
+    inject_js = HERE / 'inject-owner-url.mjs'
     fly_migrate = COMPOSED / 'fly-migrate.mjs'
     verifier = COMPOSED / 'verify-migration-session.mjs'
     files = files or {'url': None, 'token': None, 'request': None}
+    inject = bool(files['url'] or files['token'] or files['request'])
     if mode == 'precheck':
-        return [('/opt/release/apply-288-grants.mjs', grants)]
-    if mode == 'readonly':
-        return [
+        rows = [('/opt/release/apply-288-grants.mjs', grants)]
+    elif mode == 'readonly':
+        rows = [
             ('/opt/release/readonly-288.mjs', readonly),
             ('/opt/release/apply-288-grants.mjs', grants),
         ]
-    if mode == 'migrate':
+    elif mode == 'migrate':
         rows = [
-            ('/opt/release/inject-owner-url.mjs', inject),
             ('/opt/release/fly-migrate-288.mjs', wrapper),
             ('/opt/release/verify-288-owner.mjs', owner),
             ('/opt/release/verify-migration-session.mjs', verifier),
@@ -240,12 +287,13 @@ def file_locals(mode, files=None):
         ]
     elif mode == 'grantsB':
         rows = [
-            ('/opt/release/inject-owner-url.mjs', inject),
             ('/opt/release/apply-288-grants.mjs', grants),
             ('/opt/release/288_runtime_grants.review-only.sql', sql),
         ]
     else:
         raise ValueError('unknown-mode')
+    if inject:
+        rows.insert(0, ('/opt/release/inject-owner-url.mjs', inject_js))
     if files['url'] is not None:
         rows.append(('/opt/release/owner-database-url', files['url']))
     if files['token'] is not None:
@@ -255,9 +303,9 @@ def file_locals(mode, files=None):
     return rows
 
 
-def machine_config(mode):
+def machine_config(mode, inject=True):
     config = {
-        'init': {'cmd': machine_cmd(mode)},
+        'init': {'cmd': machine_cmd(mode, inject=inject)},
         'services': [],
         'mounts': [],
         'restart': {'policy': 'no'},
@@ -286,20 +334,22 @@ def fly_run_argv(mode, image, name, files):
     return argv
 
 
-def planned_jobs(mode, image, name=None, files=None):
+def planned_jobs(mode, image, name=None, files=None, owner_source='file'):
     when = stamp()
     jobs = []
+    inject = owner_source != 'inherit-migrator'
+    empty = {'url': None, 'token': None, 'request': None}
     sequence = ('precheck', 'readonly', 'migrate') if mode == 'migrate' else (mode,)
     for step in sequence:
         step_image = image if step == 'migrate' else (image if mode != 'migrate' else PRODUCTION_IMAGE)
         step_name = name if (name and step == mode) else f'nuni-288-{step}-{when}'
-        step_files = files if step in OWNER_MODES else {'url': None, 'token': None, 'request': None}
+        step_files = files if inject else empty
         jobs.append({
             'mode': step,
             'name': step_name,
             'image': step_image,
             'argv': fly_run_argv(step, step_image, step_name, step_files),
-            'config': machine_config(step),
+            'config': machine_config(step, inject=inject),
             'wait': ['fly', 'machine', 'wait', '<one-off-id>', '-a', APP, '--state', 'stopped',
                      '--wait-timeout', '300s'],
             'status': ['fly', 'machine', 'status', '<one-off-id>', '-a', APP, '--json'],
@@ -443,9 +493,9 @@ def print_plan(jobs, owner_source=None, record_dir=None):
             'argv': job['argv'],
             'init': job['config']['init']['cmd'],
             'envKeys': sorted(job['config']['env']),
-            'requiredRole': REQUIRED_ROLE if job['mode'] in OWNER_MODES else None,
-            'forbiddenRole': FORBIDDEN_ROLE if job['mode'] in OWNER_MODES else None,
-            'ownerSource': owner_source if job['mode'] in OWNER_MODES else 'inherit-migrator',
+            'requiredRole': REQUIRED_ROLE if job['mode'] in ('migrate', 'grantsB') else None,
+            'forbiddenRole': FORBIDDEN_ROLE if job['mode'] in ('migrate', 'grantsB') else None,
+            'ownerSource': owner_source,
             'expectedChecksum': MIGRATION_CHECKSUM if job['mode'] == 'readonly' else None,
             'wait': job['wait'],
             'status': job['status'],
@@ -545,13 +595,14 @@ def default_record_dir(explicit):
     return Path('/tmp') / f'nuni-288-records-{stamp()}'
 
 
-def main(argv=None, runner=default_runner):
+def main(argv=None, runner=default_runner, env=None):
+    env = os.environ if env is None else env
     args = parse_args(argv)
     try:
         image = default_image(args.mode, args.image)
         files = owner_files(args)
-        owner_source = validate_owner_files(args.mode, files)
-        jobs = planned_jobs(args.mode, image, args.name, files)
+        owner_source = validate_owner_files(args.mode, files, env=env)
+        jobs = planned_jobs(args.mode, image, args.name, files, owner_source=owner_source)
         record_dir = str(default_record_dir(args.record_dir))
         if args.dry_run:
             print_plan(jobs, owner_source=owner_source, record_dir=record_dir)

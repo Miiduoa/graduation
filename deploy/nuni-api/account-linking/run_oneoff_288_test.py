@@ -7,6 +7,7 @@ import re
 import tempfile
 from types import SimpleNamespace
 import unittest
+import unittest.mock
 
 HERE = Path(__file__).resolve().parent
 SQL_SHA256 = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a'
@@ -70,11 +71,15 @@ class FakeFly:
 
 
 class Oneoff288Tests(unittest.TestCase):
-    def capture(self, argv, runner=None):
+    def capture(self, argv, runner=None, env=None):
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
-            code = oneoff.main(argv, runner=runner or (lambda argv: SimpleNamespace(
-                returncode=1, stdout='', stderr='no-runner')))
+            code = oneoff.main(
+                argv,
+                runner=runner or (lambda argv: SimpleNamespace(
+                    returncode=1, stdout='', stderr='no-runner')),
+                env={} if env is None else env,
+            )
         return code, buffer.getvalue()
 
     def events(self, output):
@@ -104,24 +109,38 @@ class Oneoff288Tests(unittest.TestCase):
         return token, request
 
     def test_dry_run_precheck_prints_fly_commands_only(self):
-        code, output = self.capture(['--mode=precheck', '--dry-run'])
-        self.assertEqual(code, 0)
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            code, output = self.capture([
+                '--mode=precheck', '--dry-run', f'--owner-url-file={owner}',
+            ])
+        self.assertEqual(code, 0, output)
         self.assertIn('fly', output)
         self.assertIn('machine', output)
         self.assertIn('run', output)
         self.assertIn('--file-local', output)
         self.assertIn('apply-288-grants.mjs', output)
+        self.assertIn('inject-owner-url.mjs', output)
+        self.assertIn('owner-database-url', output)
         self.assertIn('--precheck', output)
         self.assertIn(f'--confirm={oneoff.GRANTS_CONFIRM}', output)
         self.assertNotIn('placeholder', output)
         events = self.events(output)
         self.assertTrue(any(row.get('event') == 'oneoff.288.dry_run' for row in events))
         self.assertTrue(any(row.get('waitIsNotSuccess') for row in events))
+        plan = [row for row in events if row.get('event') == 'oneoff.288.plan'][0]
+        self.assertEqual(plan['ownerSource'], 'file')
+        self.assertEqual(plan['init'][1], '/opt/release/inject-owner-url.mjs')
 
     def test_dry_run_readonly_reports_expected_checksum(self):
-        code, output = self.capture(['--mode=readonly', '--dry-run'])
-        self.assertEqual(code, 0)
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            code, output = self.capture([
+                '--mode=readonly', '--dry-run', f'--owner-url-file={owner}',
+            ])
+        self.assertEqual(code, 0, output)
         self.assertIn('readonly-288.mjs', output)
+        self.assertIn('inject-owner-url.mjs', output)
         self.assertIn(SQL_SHA256, output)
         self.assertIn('ee03d488', output)
         self.assertIn(oneoff.PRODUCTION_IMAGE, output)
@@ -157,9 +176,11 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertNotIn(OWNER_URI, output)
         plan_modes = [row['mode'] for row in self.events(output) if row.get('event') == 'oneoff.288.plan']
         self.assertEqual(plan_modes, ['precheck', 'readonly', 'migrate'])
-        migrate_plan = [row for row in self.events(output)
-                        if row.get('event') == 'oneoff.288.plan' and row.get('mode') == 'migrate'][0]
-        self.assertEqual(migrate_plan['ownerSource'], 'file')
+        plans = [row for row in self.events(output) if row.get('event') == 'oneoff.288.plan']
+        for plan in plans:
+            self.assertEqual(plan['ownerSource'], 'file')
+            self.assertEqual(plan['init'][1], '/opt/release/inject-owner-url.mjs')
+        migrate_plan = [row for row in plans if row.get('mode') == 'migrate'][0]
         self.assertTrue(migrate_plan['waitIsNotSuccess'])
 
     def test_dry_run_grants_b_uses_section_b_confirm_token_and_owner_inject(self):
@@ -182,15 +203,127 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertEqual(grants_plan['ownerSource'], 'neon-api')
 
     def test_dry_run_never_prints_secrets_or_connection_strings(self):
-        code, output = self.capture(['--mode=precheck', '--dry-run'])
-        self.assertEqual(code, 0)
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            code, output = self.capture([
+                '--mode=precheck', '--dry-run', f'--owner-url-file={owner}',
+            ])
+        self.assertEqual(code, 0, output)
         self.assertNotIn('postgresql://', output)
         self.assertNotIn('postgres://', output)
+        self.assertNotIn('placeholder', output)
+        self.assertNotIn(OWNER_URI, output)
         self.assertNotIn('DATABASE_URL', ''.join(
             json.dumps(row.get('config', {})) for row in self.events(output)))
         env_keys = [row.get('envKeys') for row in self.events(output) if row.get('event') == 'oneoff.288.plan'][0]
         self.assertNotIn('DATABASE_URL', env_keys)
         self.assertNotIn('MIGRATION_DATABASE_URL', env_keys)
+
+    def test_precheck_and_readonly_require_owner_credentials_and_never_fall_back_to_database_url(self):
+        empty = {'url': None, 'token': None, 'request': None}
+        self.assertFalse(oneoff.APP_HAS_MIGRATION_DATABASE_URL)
+        for mode in ('precheck', 'readonly', 'migrate', 'grantsB'):
+            with self.assertRaisesRegex(ValueError, 'owner-credential-required'):
+                oneoff.validate_owner_files(mode, empty, inherited_migration_url=False, env={})
+        with self.assertRaisesRegex(ValueError, 'database-url-fallback-forbidden'):
+            oneoff.validate_owner_files(
+                'precheck', empty, inherited_migration_url=False, env={'DATABASE_URL': OWNER_URI})
+        with self.assertRaisesRegex(ValueError, 'owner-credential-required'):
+            oneoff.validate_owner_files('migrate', empty, inherited_migration_url=True, env={})
+        self.assertEqual(
+            oneoff.validate_owner_files('precheck', empty, inherited_migration_url=True, env={}),
+            'inherit-migrator',
+        )
+        self.assertEqual(
+            oneoff.validate_owner_files('readonly', empty, inherited_migration_url=True, env={}),
+            'inherit-migrator',
+        )
+        code, output = self.capture(['--mode=precheck', '--dry-run'])
+        self.assertEqual(code, 1)
+        self.assertIn('owner-credential-required', output)
+        code, output = self.capture(['--mode=readonly', '--dry-run'])
+        self.assertEqual(code, 1)
+        self.assertIn('owner-credential-required', output)
+        code, output = self.capture(
+            ['--mode=precheck', '--dry-run'], env={'DATABASE_URL': OWNER_URI})
+        self.assertEqual(code, 1)
+        self.assertIn('database-url-fallback-forbidden', output)
+        self.assertNotIn('placeholder', output)
+        self.assertNotIn(OWNER_URI, output)
+        with tempfile.TemporaryDirectory() as directory:
+            token, request = self.neon_files(directory)
+            code, output = self.capture([
+                '--mode=precheck', '--dry-run',
+                f'--neon-token-file={token}', f'--neon-owner-request={request}',
+            ])
+        self.assertEqual(code, 0, output)
+        plan = [row for row in self.events(output) if row.get('event') == 'oneoff.288.plan'][0]
+        self.assertEqual(plan['ownerSource'], 'neon-api')
+        self.assertIn('inject-owner-url.mjs', output)
+        self.assertIn('neon-api-token', output)
+
+    def test_owner_url_file_must_be_0600_and_python_does_not_read_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'owner-url'
+            path.write_text(OWNER_URI + '\n')
+            path.chmod(0o600)
+            files = {'url': path, 'token': None, 'request': None}
+            reads = []
+            original = Path.read_text
+
+            def spy(self, *args, **kwargs):
+                reads.append(self)
+                return original(self, *args, **kwargs)
+
+            with unittest.mock.patch.object(Path, 'read_text', spy):
+                self.assertEqual(
+                    oneoff.validate_owner_files('precheck', files, env={}), 'file')
+            self.assertEqual(reads, [])
+            path.chmod(0o644)
+            with self.assertRaisesRegex(ValueError, 'owner-url-file-mode'):
+                oneoff.validate_owner_files('precheck', files, env={})
+            path.chmod(0o600)
+            token = Path(directory) / 'neon.token'
+            token.write_text('neon-token-placeholder\n')
+            token.chmod(0o644)
+            request = Path(directory) / 'neon-owner-request.json'
+            request.write_text(json.dumps({
+                'projectId': 'proj',
+                'branchId': 'br-main',
+                'databaseName': 'nuni_database',
+                'roleName': 'neondb_owner',
+            }))
+            with self.assertRaisesRegex(ValueError, 'neon-token-file-mode'):
+                oneoff.validate_owner_files(
+                    'readonly', {'url': None, 'token': token, 'request': request}, env={})
+            token.chmod(0o600)
+            self.assertEqual(
+                oneoff.validate_owner_files(
+                    'readonly', {'url': None, 'token': token, 'request': request}, env={}),
+                'neon-api',
+            )
+
+    def test_inherit_migrator_skips_inject_when_app_has_secret(self):
+        jobs = oneoff.planned_jobs(
+            'precheck', oneoff.PRODUCTION_IMAGE, owner_source='inherit-migrator')
+        argv = ' '.join(jobs[0]['argv'])
+        self.assertNotIn('inject-owner-url.mjs', argv)
+        self.assertNotIn('owner-database-url', argv)
+        self.assertEqual(jobs[0]['config']['init']['cmd'][1], '/opt/release/apply-288-grants.mjs')
+
+    def test_neonctl_connection_string_and_restore_argv(self):
+        argv = oneoff.neonctl_connection_string_argv('br-broad-cell-b33p2qst', 'nuni_database')
+        self.assertEqual(argv[:2], ['neonctl', 'connection-string'])
+        self.assertIn('br-broad-cell-b33p2qst', argv)
+        self.assertIn('--role-name', argv)
+        self.assertEqual(argv[argv.index('--role-name') + 1], 'neondb_owner')
+        self.assertEqual(argv[argv.index('--project-id') + 1], 'orange-breeze-10512949')
+        restore = oneoff.neonctl_restore_point_argv('pre-288-prod-20261212-1752')
+        self.assertEqual(restore[:3], ['neonctl', 'branches', 'create'])
+        self.assertEqual(restore[restore.index('--parent') + 1], 'br-broad-cell-b33p2qst')
+        self.assertEqual(restore[restore.index('--project-id') + 1], 'orange-breeze-10512949')
+        self.assertEqual(restore[restore.index('--name') + 1], 'pre-288-prod-20261212-1752')
+        self.assertNotIn('postgresql://', ' '.join(argv + restore))
 
     def test_live_run_requires_confirm(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -482,9 +615,11 @@ class Oneoff288Tests(unittest.TestCase):
         }
         fly = FakeFly(logs, wait_ok=False)
         with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
             record = Path(directory) / 'record'
             code, output = self.capture(
-                ['--mode=precheck', f'--confirm={oneoff.LIVE_CONFIRM}', f'--record-dir={record}'],
+                ['--mode=precheck', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
                 runner=fly,
             )
             self.assertEqual(code, 1)
@@ -506,9 +641,11 @@ class Oneoff288Tests(unittest.TestCase):
         }) + '\n'
         fly = FakeFly({'precheck': leaked})
         with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
             record = Path(directory) / 'record'
             code, output = self.capture(
-                ['--mode=precheck', f'--confirm={oneoff.LIVE_CONFIRM}', f'--record-dir={record}'],
+                ['--mode=precheck', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
                 runner=fly,
             )
             self.assertEqual(code, 0, output)
@@ -547,6 +684,15 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('inject-owner-url.mjs', readme)
         self.assertIn('--owner-url-file', readme)
         self.assertIn('--neon-token-file', readme)
+        self.assertIn('neonctl connection-string', readme)
+        self.assertIn('--role-name neondb_owner', readme)
+        self.assertIn('--project-id orange-breeze-10512949', readme)
+        self.assertIn('chmod 0600', readme)
+        self.assertIn('neonctl branches create', readme)
+        self.assertIn('--parent br-broad-cell-b33p2qst', readme)
+        self.assertIn('owner-credential-required', readme)
+        self.assertIn('Never fall back to `DATABASE_URL`', readme)
+        self.assertIn('nuni-api has **no** `MIGRATION_DATABASE_URL`', readme)
         self.assertIn('migration.job.exit', readme)
         self.assertIn('只表示狀態，不能當 runner 退出碼', readme)
         self.assertIn('44963b6d1b9e85219f7b18612c7b75ee7d64c008', readme)
@@ -573,6 +719,8 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('owner-database-url', inject)
         self.assertIn('console.neon.tech', inject)
         self.assertIn('connection_uri', inject)
+        self.assertIn('FETCH_TIMEOUT_MS', inject)
+        self.assertIn('neon-connection-uri-timeout', inject)
         self.assertFalse((HERE.parents[2] / 'apps/web/src/lib/server/tronClassCampusSignIn.ts').exists())
 
 

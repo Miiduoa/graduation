@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ALLOWED_HOST,
+  FETCH_TIMEOUT_MS,
   REQUIRED_ROLE,
+  defaultFetch,
   fetchOwnerUri,
   parseOwnerRequest,
   readOwnerUrlFile,
@@ -112,6 +114,37 @@ test('resolveOwnerUrl prefers the injected URI file and otherwise fetches Neon',
     () => resolveOwnerUrl({ exists: () => false, readFile: () => '', fetchImpl: async () => ({}) }),
     /owner-url-missing/,
   );
+});
+
+test('defaultFetch times out the Neon GET and does not hang', async () => {
+  assert.equal(FETCH_TIMEOUT_MS, 15_000);
+  const seen = [];
+  await assert.rejects(
+    () => defaultFetch({
+      host: ALLOWED_HOST,
+      path: '/api/v2/projects/proj/connection_uri',
+      token: 'neon-token-placeholder',
+      timeoutMs: 5,
+      requestImpl: (options) => {
+        seen.push(options);
+        const fake = {
+          destroyed: false,
+          on(event, handler) {
+            if (event === 'timeout') queueMicrotask(handler);
+            return fake;
+          },
+          destroy() { fake.destroyed = true; },
+          end() {},
+        };
+        return fake;
+      },
+    }),
+    /neon-connection-uri-timeout/,
+  );
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].timeout, 5);
+  assert.equal(seen[0].hostname, ALLOWED_HOST);
+  assert.equal(String(seen[0].headers.Authorization).includes('placeholder'), true);
 });
 
 test('main never prints the URI or token and does not use inherited DATABASE_URL', async () => {
