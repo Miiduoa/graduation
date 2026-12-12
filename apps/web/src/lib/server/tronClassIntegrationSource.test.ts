@@ -884,8 +884,8 @@ describe('independent TronClass source', () => {
       return [course];
     });
     bindings.assertCurrent.mockImplementation(async () => {
-      // The shared content check passes. Of the three per-feed checks, only
-      // the first observes the new revision; siblings see an older snapshot.
+      // The shared directory check passes. The first per-feed check then
+      // observes the new revision and stops its siblings before they check.
       if (afterUpcoming && ++checksAfterUpcoming === 2) {
         throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
       }
@@ -893,7 +893,7 @@ describe('independent TronClass source', () => {
     await expect(reader('platform:pa_fixture', {
       courseId: course.id, include: { announcements: true, materials: true },
     })).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
-    expect(checksAfterUpcoming).toBe(4);
+    expect(checksAfterUpcoming).toBe(2);
     expect(source.fetchActivities).not.toHaveBeenCalled();
     expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
   });
@@ -1062,8 +1062,8 @@ describe('merged per-request and final authorization', () => {
       return [course];
     });
     bindings.assertCurrent.mockImplementation(async () => {
-      // The shared content check passes. Of the three per-feed checks, only
-      // the first observes the new revision; siblings see an older snapshot.
+      // The shared directory check passes. The first per-feed check then
+      // observes the new revision and stops its siblings before they check.
       if (afterUpcoming && ++checksAfterUpcoming === 2) {
         throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
       }
