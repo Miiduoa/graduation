@@ -348,11 +348,11 @@ describe('student check-in states (LA551–LA564)', () => {
     expect(mockRequest).toHaveBeenCalledWith(`${base}/${sessionId}/makeup-requests`, 'first', {});
   });
 
-  it('shows a failed makeup request without claiming it was sent', async () => {
+  it('shows a rejected makeup request without claiming it was sent', async () => {
     classroom = { ...classroom, state: 'closed' };
     mockRequest.mockImplementation((path, context, input) =>
       path.endsWith('/makeup-requests')
-        ? Promise.reject(new NuniError(500, 'SERVER'))
+        ? Promise.reject(new NuniError(409, 'CONFLICT'))
         : response(path, context, input),
     );
     const view = await openAttendance();
@@ -361,6 +361,45 @@ describe('student check-in states (LA551–LA564)', () => {
     expect(await view.findByText('補簽沒有送出')).toBeTruthy();
     expect(view.getByText('補簽請求未完成')).toBeTruthy();
     expect(view.queryByText('等待老師處理')).toBeNull();
+  });
+
+  it('keeps a makeup request with an unknown result as awaiting confirmation, not failed', async () => {
+    classroom = { ...classroom, state: 'closed' };
+    mockRequest.mockImplementation((path, context, input) => {
+      if (path.endsWith('/makeup-requests')) {
+        classroom = { ...classroom, makeupRequestState: 'pending' };
+        return Promise.reject(new NuniError(503, 'UNAVAILABLE'));
+      }
+      return response(path, context, input);
+    });
+    const view = await openAttendance();
+    fireEvent.press(view.getByRole('button', { name: '請老師補簽' }));
+    fireEvent.press(view.getByRole('button', { name: '送出補簽請求' }));
+    expect(await view.findByText('補簽結果待確認')).toBeTruthy();
+    expect(view.queryByText('補簽沒有送出')).toBeNull();
+    expect(view.queryByRole('button', { name: '重新送出補簽請求' })).toBeNull();
+    fireEvent.press(view.getAllByRole('button', { name: '更新狀態' })[0]);
+    expect(await view.findByRole('header', { name: '等待老師處理' })).toBeTruthy();
+    expect(mockRequest.mock.calls.filter(([path]) => path.endsWith('/makeup-requests'))).toHaveLength(1);
+  });
+
+  it('keeps a sent makeup request pending when the confirming read fails', async () => {
+    classroom = { ...classroom, state: 'closed' };
+    let readFails = false;
+    mockRequest.mockImplementation((path, context, input) => {
+      if (path.endsWith('/makeup-requests')) {
+        readFails = true;
+        return Promise.resolve({ accepted: true });
+      }
+      if (path === base && readFails) return Promise.reject(new NuniError(503, 'UNAVAILABLE'));
+      return response(path, context, input);
+    });
+    const view = await openAttendance();
+    fireEvent.press(view.getByRole('button', { name: '請老師補簽' }));
+    fireEvent.press(view.getByRole('button', { name: '送出補簽請求' }));
+    expect(await view.findByText('補簽結果待確認')).toBeTruthy();
+    expect(view.queryByText('目前沒有進行中的課堂')).toBeNull();
+    expect(view.queryByText('補簽沒有送出')).toBeNull();
   });
 
   it.each([

@@ -396,6 +396,25 @@ it('shows a failed makeup request as not sent and keeps a retry', async () => {
   expect(screen.queryByRole('heading', { name: '等待老師處理' })).toBeNull();
 });
 
+it('keeps an accepted makeup POST awaiting confirmation when the read-back fails', async () => {
+  let posted = false;
+  fetcher.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === base)
+      return posted ? ok({ error: 'DOWN' }, 503) : ok({ sessions: [session({ state: 'closed' })] });
+    if (path.endsWith('/makeup-requests') && init?.method === 'POST') {
+      posted = true;
+      return ok(session({ state: 'closed', makeupRequestState: 'pending' }));
+    }
+    throw new Error(`Unexpected endpoint ${path}`);
+  });
+  render(<ClassroomSessions workspaceId={workspaceId} context={context} isTeacher={false} units={[]} />);
+  fireEvent.click(await screen.findByRole('button', { name: '請老師補簽' }));
+  fireEvent.click(screen.getByRole('button', { name: '送出補簽請求' }));
+  expect(await screen.findByRole('heading', { name: '補簽結果待確認' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '補簽沒有送出' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新送出補簽請求' })).toBeNull();
+});
+
 it('separates a failed classroom read from an empty one', async () => {
   let fail = true;
   fetcher.mockImplementation(async (path: string) => {

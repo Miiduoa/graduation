@@ -117,7 +117,9 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
   const [listFailed, setListFailed] = useState(false);
   const [checkInFailed, setCheckInFailed] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
-  const [makeupStep, setMakeupStep] = useState<'idle' | 'review' | 'sending' | 'failed'>('idle');
+  const [makeupStep, setMakeupStep] = useState<MakeupStep>('idle');
+  // Session whose makeup POST may have reached the server but has no confirming read yet.
+  const [makeupUnconfirmed, setMakeupUnconfirmed] = useState<string | null>(null);
   const mounted = useRef(false);
   const blocked = useRef(false);
   const generation = useRef(0);
@@ -169,6 +171,7 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
             );
           }
           if (makeupId) {
+            setMakeupUnconfirmed(null);
             const sent = next.find((session) => session.id === makeupId);
             if (sent && sent.makeupRequestState) setMakeupStep('idle');
             else {
@@ -188,7 +191,11 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
         if (!current(run)) return;
         if (accessDenied(failure)) deny();
         else {
-          if (!confirmationId && !makeupId && mode === 'attendance') setListFailed(true);
+          if (mode === 'attendance') setListFailed(true);
+          if (makeupId) {
+            setMakeupUnconfirmed(makeupId);
+            setMakeupStep('unconfirmed');
+          }
           setError(
             makeupId
               ? '補簽已送出，但目前無法確認結果。請更新狀態。'
@@ -217,9 +224,10 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
 
   const live = sessions.find((session) => session.state === 'open');
   const review = live ?? sessions.find((session) => session.state === 'closed');
-  async function checkIn() {
+  async function checkIn(target: NuniClassroomSession | undefined = live) {
     if (
-      !live ||
+      !target ||
+      target.state !== 'open' ||
       teacher ||
       course.state !== 'active' ||
       loading ||
@@ -229,26 +237,26 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
     )
       return;
     const run = generation.current;
-    setPendingConfirmation(live.id);
+    setPendingConfirmation(target.id);
     setBusy(true);
     setCheckInFailed(false);
     setError('');
     setNotice('');
     try {
-      await classroom.checkIn(course.id, live.id, code.trim() || undefined);
-      setPendingConfirmation(live.id);
+      await classroom.checkIn(course.id, target.id, code.trim() || undefined);
+      setPendingConfirmation(target.id);
       if (!current(run)) return;
       setCode('');
-      setPendingConfirmation(live.id);
-      await reload(live.id);
+      setPendingConfirmation(target.id);
+      await reload(target.id);
     } catch (failure) {
       if (failure instanceof NuniError && failure.status > 0 && failure.status < 500) setPendingConfirmation(null);
       if (!(failure instanceof NuniError) || failure.status === 0 || failure.status >= 500)
-        setPendingConfirmation(live.id);
+        setPendingConfirmation(target.id);
       if (!current(run)) return;
       if (accessDenied(failure)) deny();
       else if (!(failure instanceof NuniError) || failure.status === 0 || failure.status >= 500) {
-        setPendingConfirmation(live.id);
+        setPendingConfirmation(target.id);
         setError('尚未確認簽到結果，請更新簽到狀態。');
       } else {
         setCheckInFailed(true);
@@ -279,7 +287,12 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
     } catch (failure) {
       if (!current(run)) return;
       if (accessDenied(failure)) deny();
-      else setMakeupStep('failed');
+      else if (!(failure instanceof NuniError) || failure.status === 0 || failure.status >= 500) {
+        // The request may have reached the server; only a read can tell.
+        setMakeupUnconfirmed(sessionId);
+        setMakeupStep('unconfirmed');
+        setError('尚未確認補簽結果，請更新狀態。');
+      } else setMakeupStep('failed');
     } finally {
       setBusy(false);
     }
@@ -310,7 +323,7 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
           <Action
             label={mode === 'members' ? '更新名冊' : '更新簽到狀態'}
             disabled={loading || busy}
-            onPress={() => void reload(pendingConfirmation ?? undefined)}
+            onPress={() => void reload(pendingConfirmation ?? undefined, makeupUnconfirmed ?? undefined)}
           />
           {loading ? (
             <Text style={textStyle}>正在讀取{mode === 'members' ? '名冊' : '點名資料'}…</Text>
@@ -331,13 +344,26 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
           ) : null}
           {studentView && !loading ? (
             listFailed ? (
-              <StatePanel
-                kind="error"
-                title="目前無法讀取課堂簽到"
-                message={error || undefined}
-                rows={[{ label: '狀態', value: '課程存取或簽到來源無法核對' }]}
-                primaryAction={{ label: '重新讀取', onPress: () => void reload() }}
-              />
+              pendingConfirmation || makeupUnconfirmed ? (
+                <StatePanel
+                  kind="pending"
+                  title={pendingConfirmation ? '簽到結果待確認' : '補簽結果待確認'}
+                  message={error || undefined}
+                  primaryAction={{
+                    label: '更新狀態',
+                    onPress: () =>
+                      void reload(pendingConfirmation ?? undefined, makeupUnconfirmed ?? undefined),
+                  }}
+                />
+              ) : (
+                <StatePanel
+                  kind="error"
+                  title="目前無法讀取課堂簽到"
+                  message={error || undefined}
+                  rows={[{ label: '狀態', value: '課程存取或簽到來源無法核對' }]}
+                  primaryAction={{ label: '重新讀取', onPress: () => void reload() }}
+                />
+              )
             ) : !focus ? (
               <StatePanel kind="empty" title="目前沒有進行中的課堂" />
             ) : (
@@ -356,7 +382,7 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
                     pendingConfirmation={!!pendingConfirmation}
                     checkInFailed={checkInFailed}
                     makeupStep={makeupStep}
-                    onCheckIn={() => void checkIn()}
+                    onCheckIn={() => void checkIn(focus)}
                     onRetype={() => {
                       setCode('');
                       setCheckInFailed(false);
@@ -365,7 +391,9 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
                     onMakeupReview={() => setMakeupStep('review')}
                     onMakeupCancel={() => setMakeupStep('idle')}
                     onMakeupSend={() => void requestMakeup(focus.id)}
-                    onRefresh={() => void reload(pendingConfirmation ?? undefined)}
+                    onRefresh={() =>
+                      void reload(pendingConfirmation ?? undefined, makeupUnconfirmed ?? undefined)
+                    }
                   />
                 ) : null}
                 {!courseActive || sessions.length > 1 ? (
@@ -386,6 +414,7 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
                           onPress={() => {
                             setFocusId(session.id);
                             setMakeupStep('idle');
+                            setCheckInFailed(false);
                           }}
                           style={{
                             minHeight: 60,
@@ -454,6 +483,8 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
   );
 }
 
+type MakeupStep = 'idle' | 'review' | 'sending' | 'unconfirmed' | 'failed';
+
 type StudentSessionCardProps = {
   session: NuniClassroomSession;
   courseActive: boolean;
@@ -463,7 +494,7 @@ type StudentSessionCardProps = {
   busy: boolean;
   pendingConfirmation: boolean;
   checkInFailed: boolean;
-  makeupStep: 'idle' | 'review' | 'sending' | 'failed';
+  makeupStep: MakeupStep;
   onCheckIn(): void;
   onRetype(): void;
   onMakeupReview(): void;
@@ -480,7 +511,7 @@ function StudentSessionCard(props: StudentSessionCardProps) {
   const classRow = { label: '課堂', value: session.title };
   const scopeRow = { label: '記錄範圍', value: CLASSROOM_RECORD_SCOPE };
 
-  if (state === 'check-in' && props.live) {
+  if (state === 'check-in') {
     const title = busy
       ? '正在簽到'
       : props.checkInFailed
@@ -552,6 +583,16 @@ function StudentSessionCard(props: StudentSessionCardProps) {
     );
 
   if (state !== 'closed-absent') return null;
+
+  if (props.makeupStep === 'unconfirmed')
+    return (
+      <StatePanel
+        kind="pending"
+        title="補簽結果待確認"
+        rows={[classRow, { label: '狀態', value: '尚未查到補簽請求' }]}
+        primaryAction={{ label: '更新狀態', onPress: props.onRefresh }}
+      />
+    );
 
   if (props.makeupStep === 'failed')
     return (

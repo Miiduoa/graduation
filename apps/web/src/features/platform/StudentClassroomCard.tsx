@@ -10,7 +10,7 @@ import {
 import { Button, Input, StatusPill, SummaryCard } from '@/components/ui';
 
 type Session = ClassroomCheckInSession & { id: string; title: string };
-export type MakeupStep = 'idle' | 'review' | 'sending' | 'failed';
+export type MakeupStep = 'idle' | 'review' | 'sending' | 'unconfirmed' | 'failed';
 
 type Props = {
   session: Session;
@@ -37,7 +37,7 @@ export function StudentClassroomCard(props: Props) {
   const classRow = { label: '課堂', value: session.title };
   const scopeRow = { label: '記錄範圍', value: CLASSROOM_RECORD_SCOPE };
 
-  if (state === 'check-in' && props.live) {
+  if (state === 'check-in') {
     const title = busy
       ? '正在簽到'
       : props.checkInFailed
@@ -105,6 +105,19 @@ export function StudentClassroomCard(props: Props) {
     );
 
   if (state !== 'closed-absent') return null;
+
+  if (props.makeupStep === 'unconfirmed')
+    return (
+      <SummaryCard
+        title="補簽結果待確認"
+        headingLevel={3}
+        items={[classRow, { label: '狀態', value: '尚未查到補簽請求', tone: 'warning' }]}
+      >
+        <Button size="action" variant="primary" disabled={busy} onClick={props.onRefresh}>
+          更新狀態
+        </Button>
+      </SummaryCard>
+    );
 
   if (props.makeupStep === 'failed')
     return (

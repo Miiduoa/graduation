@@ -4,6 +4,7 @@ import { useState } from 'react';
 import {
   clubEventDraftErrors,
   clubEventTimeLabel,
+  clubEventTimeRangeLabel,
   clubEventVisibilityLabel,
   emptyClubEventDraft,
   type ClubEventDraft,
@@ -40,7 +41,7 @@ function summaryRows(draft: ClubEventDraft, clubName: string) {
     { label: '活動', value: draft.title.trim() },
     {
       label: '時間地點',
-      value: `${clubEventTimeLabel(draft.startsAt)}–${clubEventTimeLabel(draft.endsAt).slice(6)} · ${draft.location.trim()}`,
+      value: `${clubEventTimeRangeLabel(draft.startsAt, draft.endsAt)} · ${draft.location.trim()}`,
     },
     {
       label: '名額與對象',

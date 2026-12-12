@@ -111,6 +111,13 @@ export function clubEventTimeLabel(value: string): string {
   return `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 
+/** 「12/18 14:00–16:00」; keeps the end date when the event runs past midnight. */
+export function clubEventTimeRangeLabel(startsAt: string, endsAt: string): string {
+  const start = clubEventTimeLabel(startsAt);
+  const end = clubEventTimeLabel(endsAt);
+  return start.slice(0, 5) === end.slice(0, 5) ? `${start}–${end.slice(6)}` : `${start}–${end}`;
+}
+
 export function clubEventVisibilityLabel(visibility: ClubEventDraft['visibility']): string {
   return visibility === 'public' ? '公開給本校學生' : '只限社員';
 }

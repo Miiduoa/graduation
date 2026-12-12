@@ -251,7 +251,8 @@ function ClassroomSessionScope({
 
   async function requestMakeup(target: SessionRow) {
     setMakeupStep('sending');
-    let confirmed = false;
+    let posted = false;
+    let rows: SessionRow[] | null = null;
     const sent = await run(async (send) => {
       if (
         !(await send(
@@ -261,10 +262,16 @@ function ClassroomSessionScope({
         ))
       )
         return;
-      const rows = await reload();
-      confirmed = !!rows?.some((row) => row.id === target.id && row.makeupRequestState);
+      posted = true;
+      rows = await reload();
     }, '補簽沒有送出，請稍後再試。');
-    setMakeupStep(sent && confirmed ? 'idle' : 'failed');
+    const confirmed = !!(rows as SessionRow[] | null)?.some(
+      (row) => row.id === target.id && row.makeupRequestState,
+    );
+    // A POST the server accepted is not a failure; without a confirming read it stays pending.
+    setMakeupStep(
+      sent && confirmed ? 'idle' : posted && rows === null ? 'unconfirmed' : 'failed',
+    );
   }
 
   return (
