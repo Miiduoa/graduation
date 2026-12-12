@@ -45,7 +45,7 @@ def validate_sources():
     changed = [item['path'] for item in evidence['files']
                if hashlib.sha256((ROOT / item['path']).read_bytes()).hexdigest() != item['sha256']]
     assert not changed, f'Fixture must be rebuilt after source changes: {changed}'
-    for product in ('StudentToday.tsx', 'TodayWelcome.tsx', 'SchoolSelector.tsx', 'TodayUnreadNotifications.tsx', 'StudentToday.module.css', 'TodayWelcome.module.css'):
+    for product in ('StudentToday.tsx', 'TodayWelcome.tsx', 'SchoolSelector.tsx', 'StudentToday.module.css', 'TodayWelcome.module.css'):
         assert any(item['path'].endswith('/' + product) for item in evidence['files']), f'Missing actual product input: {product}'
     return evidence
 

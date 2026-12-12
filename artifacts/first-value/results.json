@@ -1,0 +1,25 @@
+{
+  "passed": false,
+  "gitHead": "369af61acfa6c69c4f13631ddb03214d5d687ee9",
+  "sourceHashes": 180,
+  "browserVersion": "158.0.8127.88",
+  "synthetic": true,
+  "scope": "Actual StudentToday, TodayWelcome, TodayClassRows, TodayUnreadNotifications and product CSS; synthetic providers and records. Synthetic assistant prop only measures same-scope child continuity. No backend, auth, import completion, production analytics or cross-account assistant isolation claim.",
+  "scenarios": [
+    {
+      "config": {
+        "name": "320-light",
+        "width": 320,
+        "height": 740,
+        "theme": "light"
+      },
+      "checks": [],
+      "geometry": [],
+      "runtimeErrors": [],
+      "externalRequests": [],
+      "passed": false,
+      "failure": "AssertionError('Locator expected to contain text \\'alpha 的 ntu 合成通知\\'\\nActual value: None\\nError: element(s) not found \\nCall log:\\n  - Expect \"to_contain_text\" with timeout 5000ms\\n  - waiting for get_by_test_id(\"today-notifications\")\\n')"
+    }
+  ],
+  "failure": "AssertionError('Locator expected to contain text \\'alpha 的 ntu 合成通知\\'\\nActual value: None\\nError: element(s) not found \\nCall log:\\n  - Expect \"to_contain_text\" with timeout 5000ms\\n  - waiting for get_by_test_id(\"today-notifications\")\\n')"
+}
