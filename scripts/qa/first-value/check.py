@@ -148,13 +148,6 @@ async def shortcuts(page, campus, report):
     report.setdefault('shortcutDestinations', []).append(observed)
 
 
-async def home_service_shortcuts(page):
-    # Signed-in Today keeps exactly one campus-service shortcut block below
-    # classes and work. Unread notifications stay (see notifications()).
-    product = page.locator('[data-product="first-value"]')
-    await expect(product.get_by_role('navigation', name='常用校園服務', exact=True)).to_have_count(1)
-
-
 async def notifications(page, campus, report, text):
     # The actual TodayUnreadNotifications block: one 「通知」 section with the
     # current account/campus feed (or its permission state) and one 「全部」
@@ -206,12 +199,12 @@ async def check_journey(page, config, report):
     await expect(product.get_by_role('link', name='登入查看作業與通知')).to_have_count(0)
     await expect(page.get_by_test_id('today-classes')).to_have_count(0)
     await expect(page.get_by_test_id('today-work')).to_have_count(0)
-    await home_service_shortcuts(page)
+    await shortcuts(page, 'ntu', report)
     await notifications(page, 'ntu', report, 'alpha 的 ntu 合成通知')
     await calendar_campus(page, 'ntu', report)
     await geometry(page, report, 'signed-in-setup')
     await capture(page, str(OUTPUT / f"{config['name']}-setup.png"))
-    report['checks'].append('Confirmed empty setup gives one primary action, hides duplicate empty sections, retains actual notification UI and keeps one service shortcut block')
+    report['checks'].append('Confirmed empty setup gives one primary action, hides duplicate empty sections, retains actual notification UI and one campus-scoped service shortcut block')
 
     # Native Tab movement verifies order and focus visibility without clicks.
     await starter.focus()
@@ -294,11 +287,11 @@ async def check_journey(page, config, report):
       return !!next && (slot === next || slot?.firstElementChild === next);
     }''')
     await expect(draft).to_have_value('合成草稿：等等再整理明天的安排。')
-    await home_service_shortcuts(page)
+    await shortcuts(page, 'ntu', report)
     await notifications(page, 'ntu', report, 'alpha 的 ntu 合成通知')
     await geometry(page, report, 'known-work-first')
     await capture(page, str(OUTPUT / f"{config['name']}-known-work.png"))
-    report['checks'].append('Known assignment stays first with its actual submission destination, unread notifications after it and one service shortcut block')
+    report['checks'].append('Known assignment stays first with its actual submission destination, unread notifications after it and campus-scoped public services')
 
     await scenario(page, '已有作業背景更新')
     await expect(welcome).to_have_count(0)
@@ -320,7 +313,7 @@ async def check_journey(page, config, report):
     await expect(product.get_by_text('今天沒有課，也沒有要交的作業。', exact=True)).to_have_count(0)
     await expect(product.get_by_role("link", name=link_name('看這週'))).to_have_attribute('href', '/timetable?campus=ntu')
     await expect(starter).to_have_count(0)
-    await home_service_shortcuts(page)
+    await shortcuts(page, 'ntu', report)
     await geometry(page, report, 'known-timetable-on-weekend')
     report['checks'].append('An existing timetable on an empty Sunday opens the week and does not restart setup')
 
@@ -371,18 +364,19 @@ async def check_journey(page, config, report):
     await scenario(page, '課表與瀏覽校園不同')
     await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nchu')
     await expect(product.get_by_role("link", name=link_name('手動建立課表'))).to_have_attribute('href', '/timetable?campus=nchu')
+    await shortcuts(page, 'ntu', report)
     await calendar_campus(page, 'ntu', report)
     report['checks'].append('Personal timetable destinations remain separate from the public browsing campus')
 
     await scenario(page, '有下一堂課')
     await expect(page.get_by_test_id('next-action')).to_contain_text('alpha 的 ntu 合成課程')
     await expect(welcome).to_have_count(0)
-    await home_service_shortcuts(page)
+    await shortcuts(page, 'ntu', report)
     await geometry(page, report, 'known-next-class')
     await scenario(page, '切換中興')
     await expect(product.get_by_text('alpha 的 ntu 合成課程', exact=True)).to_have_count(0)
     await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nchu')
-    await home_service_shortcuts(page)
+    await shortcuts(page, 'nchu', report)
     await notifications(page, 'nchu', report, '請使用已連結這個校園的學校帳號查看通知')
     await expect(product.get_by_text('alpha 的 nchu 合成通知', exact=True)).to_have_count(0)
     await expect(product.get_by_text('alpha 的 ntu 合成通知', exact=True)).to_have_count(0)
@@ -391,7 +385,7 @@ async def check_journey(page, config, report):
     await expect(page.get_by_test_id('next-action')).to_contain_text('alpha 的 nchu 合成作業')
     await scenario(page, '切換帳號')
     await expect(product.get_by_text('alpha 的 nchu 合成作業', exact=True)).to_have_count(0)
-    await home_service_shortcuts(page)
+    await shortcuts(page, 'nchu', report)
     await notifications(page, 'nchu', report, 'beta 的 nchu 合成通知')
     await expect(product.get_by_text('alpha 的 nchu 合成通知', exact=True)).to_have_count(0)
     await calendar_campus(page, 'nchu', report)
@@ -401,7 +395,7 @@ async def check_journey(page, config, report):
     picker = product.get_by_role('region', name='選擇課表所屬校園', exact=True)
     await expect(picker.get_by_role('combobox', name='瀏覽校園', exact=True)).to_have_value('')
     await expect(product.get_by_role('link', name='登入查看作業與通知')).to_have_count(0)
-    await home_service_shortcuts(page)
+    await shortcuts(page, 'all', report)
     await calendar_campus(page, 'all', report)
     await geometry(page, report, 'all-campuses')
 
@@ -417,9 +411,9 @@ async def check_journey(page, config, report):
     await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nchu')
     await expect(product.get_by_role("link", name=link_name('手動建立課表'))).to_have_attribute('href', '/timetable?campus=nchu')
     await calendar_campus(page, 'nchu', report)
-    await home_service_shortcuts(page)
+    await shortcuts(page, 'nchu', report)
     await notifications(page, 'nchu', report, 'beta 的 nchu 合成通知')
-    report['checks'].append('Selecting a school with the keyboard updates timetable, campus calendar and notification links on the home page')
+    report['checks'].append('Selecting a school with the keyboard updates timetable, campus calendar, notification and public service links on the home page')
 
     # Start the separate guest journey on a fresh home document.
     await page.goto(home_url, wait_until='networkidle')

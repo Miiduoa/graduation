@@ -880,15 +880,17 @@ it('keeps confirmed setup and service links focused while a complete account sna
   render(<HomePage />);
   const join = await screen.findByRole('link', { name: '加入 nuni 課程' });
   const calendar = screen.getByRole('link', { name: '查看行事曆' });
+  const bus = screen.getByRole('link', { name: /查公車/ });
   calendar.focus();
   await act(async () => window.dispatchEvent(new Event('pageshow')));
   expect(screen.getByRole('link', { name: '加入 nuni 課程' })).toBe(join);
   expect(screen.getByRole('link', { name: '查看行事曆' })).toBe(calendar);
+  expect(screen.getByRole('link', { name: /查公車/ })).toBe(bus);
   expect(document.activeElement).toBe(calendar);
   expect(screen.queryByText('目前已讀取的課程中，沒有今日或即將到期的作業。')).toBeNull();
   await act(async () => finish(empty));
   expect(document.activeElement).toBe(calendar);
-  expect(screen.getByRole('link', { name: /查公車/ })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /查公車/ })).toBe(bus);
 });
 
 it('keeps Firebase work when nuni is also signed in and hides it on Firebase account change', async () => {

@@ -2,7 +2,8 @@
  * 交流 (Figma M38) — tab root of the 交流 stack.
  * Title, 發表 | 訊息, 校園 / 跨校 / 追蹤 feed, then 看板, 我的社團 and 朋友 entries.
  * Registered as ConnectHome (the 交流 tab home) and MessagesHome.
- * Notifications open from the shared top-bar bell; DMs live on Inbox / Dms.
+ * Notifications open from the shared top-bar bell; DMs live on Dms.
+ * Inbox 深連結與社群入口仍開本畫面（公開交流 landing）。
  */
 import React, { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
