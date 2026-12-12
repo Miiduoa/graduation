@@ -1239,10 +1239,10 @@ async def check_unsigned_today(page, campus='pu'):
         # second copy of them.
         await expect(today.get_by_role('navigation', name='常用校園服務')).to_have_count(1)
         quick_services = welcome.get_by_role('navigation', name='常用校園服務')
-        await expect(quick_services.get_by_role('link')).to_have_count(4)
+        await expect(quick_services.get_by_role('link')).to_have_count(5)
         for link, expected_path in zip(
             await quick_services.get_by_role('link').all(),
-            ['/map', '/bus', '/cafeteria', '/library'],
+            ['/life', '/map', '/bus', '/cafeteria', '/library'],
             strict=True,
         ):
             destination = urlparse(await link.get_attribute('href'))
