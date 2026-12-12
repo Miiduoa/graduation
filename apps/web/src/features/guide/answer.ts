@@ -303,7 +303,9 @@ async function answerDining(question: string, ctx: GuideContext, schoolId: strin
         const hours = !row.hours
           ? '沒有公告營業時間，去之前先確認'
           : meal
-            ? `公告營業時間 ${row.hours.label}，${row.serves ? `${meal.name}時段有開` : `不含${meal.name}時段`}`
+            ? `公告營業時間 ${row.hours.label}，${
+                !row.serves ? `不含${meal.name}時段` : today ? `${meal.name}時段有開` : `涵蓋${meal.name}時段`
+              }`
             : today
               ? `公告營業時間 ${row.hours.label}，現在${row.open ? '在' : '不在'}營業時段內`
               : `公告營業時間 ${row.hours.label}`;

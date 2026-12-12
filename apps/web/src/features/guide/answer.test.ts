@@ -672,6 +672,12 @@ it('answers a named shop for another day or meal without claiming it is open now
   expect(cards(tomorrow)[0].tags).toEqual([]);
   const dinner = await answerGuideQuestion('早安山丘晚餐有開嗎', context());
   expect(texts(dinner)).toContain('不含晚餐時段');
+  const breakfast = await answerGuideQuestion('早安山丘早餐有開嗎', context());
+  expect(texts(breakfast)).toBe('早安山丘在宜園 B1，公告營業時間 06:00–13:30，早餐時段有開。');
+  // Hours carry no weekdays: for another day the answer only says what the published hours cover.
+  const sunday = await answerGuideQuestion('早安山丘週日早餐有開嗎', context());
+  expect(texts(sunday)).toBe('早安山丘在宜園 B1，公告營業時間 06:00–13:30，涵蓋早餐時段。');
+  expect(cards(sunday)[0].tags).toEqual([]);
 });
 
 it('answers where a shop is from the shop list instead of a map that has no shops', async () => {
