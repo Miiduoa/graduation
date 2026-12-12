@@ -13,9 +13,9 @@ import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { HomeCourse } from '@/lib/homeOverview';
 import { ACCOUNT_TERMS, TEACHING_ROLE_LABEL, schoolWorkLinks } from '@campus/shared/src/accountWork';
 import { StudentTodayPage } from '@/components/today/StudentToday';
-import { TronClassCourseList, TronClassTimetable } from '@/components/timetable/TronClassTimetable';
-import { TeacherTodayPage } from '@/components/today/TeacherToday';
+import { LinkedSchoolTimetable } from '@/components/timetable/TronClassTimetable';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
+import { TeacherTodayPage } from '@/components/today/TeacherToday';
 import type { TodayWorkItem } from '@/components/today/todayTimeline';
 import { formatUpdatedAt } from '@campus/shared/src/pickNextAction';
 import { todayTodosFromHomeTasks } from '@/lib/todayScreen';
@@ -105,7 +105,6 @@ export default function HomePage() {
   }
 
   const refreshSchoolSession = useCallback(() => { void refreshSession(); }, [refreshSession]);
-  const schoolCourseworkView = schoolCoursework.view;
   const schoolTasks = useMemo(
     () => platformSession && schoolCourseworkCampusId === 'pu' && !blocked && !sessionLoading
       ? tronClassTodayAgentTasks(schoolCoursework.view, now?.getTime() ?? NaN) : [],
@@ -143,23 +142,23 @@ export default function HomePage() {
   // Each to-do keeps the source it was read from, so Today can label it when
   // sources are mixed. Removed to-dos leave through the list's own exit animation.
   const nuniTasks = rows.nuni?.data?.tasks;
+  const schoolLmsTasks = rows.tronclass?.data?.tasks;
   const todos = useMemo<TodayWorkItem[]>(() => {
-    const existing = sources.flatMap(source =>
-      todayTodosFromHomeTasks(rows[source]?.data?.tasks ?? []).map(todo => ({
+    const fromNuni = new Set(nuniTasks ?? []);
+    // School LMS rows reach the list once, through the verified agent tasks below.
+    const fromSchoolLms = new Set(schoolLmsTasks ?? []);
+    const existing = (data?.tasks ?? []).filter((task) => !fromSchoolLms.has(task)).flatMap((task) =>
+      todayTodosFromHomeTasks([task]).map((todo) => ({
         ...todo,
-        source,
-        id: source === 'tronclass' ? JSON.stringify([source, rows[source]?.revision, todo.id]) : todo.id,
+        kind: task.kind ?? 'assignment',
+        acceptsLate: task.acceptsLate,
+        source: fromNuni.has(task) ? ('nuni' as const) : ('school' as const),
       })),
     );
-    // Student-role school work already arrives through the tronclass source row
-    // (native classroom destination); only add school tasks it does not carry.
-    const carried = new Set((rows.tronclass?.data?.tasks ?? []).map(task => `${task.courseId}:${task.id}`));
-    return [...existing, ...schoolTasks
-      .filter(task => !carried.has(`${task.courseId}:${task.id}`))
-      .flatMap(task => todayTodosFromHomeTasks([task]).map(todo => ({
-        ...todo, id: todayAgentTaskKey(task), href: task.href, source: 'school' as const,
-      })))];
-  }, [sources, rows, schoolTasks]);
+    return [...existing, ...schoolTasks.flatMap(task => todayTodosFromHomeTasks([task]).map(todo => ({
+      ...todo, id: todayAgentTaskKey(task), href: task.href, source: 'school' as const,
+    })))];
+  }, [data, nuniTasks, schoolLmsTasks, schoolTasks]);
   const agentTasks = useMemo(() => [
     ...(!rows.nuni?.loading && !rows.nuni?.error ? nuniTasks ?? [] : []),
     ...schoolTasks,
@@ -190,18 +189,14 @@ export default function HomePage() {
       context={platformSession.context}
       accountId={platformSession.accountId}
       tasks={agentTasks}
-      schoolCoursework={schoolCourseworkCampusId ? { source: 'tronclass', tasks: rows.tronclass?.data?.tasks ?? [],
-        loading: !rows.tronclass || rows.tronclass.loading,
-        error: rows.tronclass?.error || rows.tronclass?.data?.tasksError || undefined } : undefined}
       now={now}
       loading={!agentTasks.length && (!rows.nuni || rows.nuni.loading ||
         schoolCoursework.view.phase === 'checking' || schoolCoursework.view.phase === 'reading')}
       error={!schoolTasks.length ? rows.nuni?.error ?? undefined : undefined}
       partialError={[rows.nuni?.data?.tasksError, schoolTasks.length && rows.nuni?.error,
-        rows.tronclass?.error, rows.tronclass?.data?.tasksError,
         schoolCoursework.view.phase === 'error' && schoolCoursework.view.message,
         schoolCoursework.view.snapshot?.partial && '部分校方作業仍待核對。'].filter(Boolean).join(' ') || undefined}
-      onRetry={() => { retryIncompleteSources(); void schoolCoursework.load(schoolCoursework.view.phase === 'ready'); }}
+      onRetry={() => { retrySource('nuni'); void schoolCoursework.load(schoolCoursework.view.phase === 'ready'); }}
     />
   ) : null;
 
@@ -302,15 +297,15 @@ export default function HomePage() {
           agent={agent}
           workspaces={workspaces}
           schoolTimetable={platformSession?.courseworkRevision && schoolCourseworkCampusId
-            ? <TronClassTimetable connectWhenDisconnected={false} /> : null}
+            ? <LinkedSchoolTimetable connectWhenDisconnected={false} /> : null}
           schoolCoursework={
             platformSession && schoolCourseworkCampusId ? (
               <TodaySchoolCoursework
                 session={platformSession}
                 schoolId={schoolCourseworkCampusId}
-                loginRevision={platformSession.courseworkRevision}
                 coursework={schoolCoursework}
                 integrated
+                loginRevision={platformSession.courseworkRevision}
                 onSessionInvalidated={refreshSchoolSession}
               />
             ) : null

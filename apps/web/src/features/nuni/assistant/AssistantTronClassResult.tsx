@@ -9,11 +9,11 @@ import type { TronClassAgentAction } from '@/lib/tronClassAgentTypes';
 import { tronClassErrorMessage, tronClassUploadKey, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import { createTronClassDraftHandoff, discardTronClassDraftHandoff, readTronClassDraftHandoff,
-  type TronClassDraftHandoffScope } from '@/lib/tronClassDraftHandoff';
+  readTronClassPreparationHandoff, sameTronClassLocalDraft, type TronClassDraftHandoffScope } from '@/lib/tronClassDraftHandoff';
 import { TronClassAgentAccess } from '@/features/tronclass/TronClassAgentAccess';
-import { TronClassAssignment } from '@/features/tronclass/TronClassAssignment';
+import { TronClassAssignment, type AttachmentQuestion } from '@/features/tronclass/TronClassAssignment';
 import type { TronClassLocalDraft } from '@/features/tronclass/tronClassLocalDraft';
-import { SourceLink, tronClassTime } from '@/features/tronclass/TronClassSource';
+import { tronClassTime } from '@/features/tronclass/TronClassSource';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import type { V2Turn } from './types';
 import styles from './AssistantTronClassResult.module.css';
@@ -22,7 +22,7 @@ const noAgentWrite = async (): Promise<never> => {
   throw new TronClassRequestError('TRONCLASS_AGENT_WRITE_UNAVAILABLE', '助理目前可準備與預覽作業，正式繳交尚未開放。');
 };
 
-export function AssistantTronClassResult({ data, question, client, owner, context, pending, onAsk, onGrantRead, onAuthorityChanged }: {
+export function AssistantTronClassResult({ data, question, composer, client, owner, context, pending, onAsk, onGrantRead, onAuthorityChanged }: {
   data: NonNullable<V2Turn['tronClass']>;
   question: string;
   composer?: AttachmentQuestion;
@@ -38,14 +38,6 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
   const pathname = usePathname();
   const search = useSearchParams();
   const pageKey = JSON.stringify([pathname, search?.toString() ?? '']);
-  const handoffFlight = useRef<{ from: string; scope: TronClassDraftHandoffScope; id?: string; href?: string } | null>(null);
-  const [navigationOrigin, setNavigationOrigin] = useState<string | null>(null);
-  const [navigationError, setNavigationError] = useState('');
-  if (navigationOrigin !== null && navigationOrigin !== pageKey) setNavigationOrigin(null);
-  const continuing = navigationOrigin === pageKey;
-  useEffect(() => {
-    if (handoffFlight.current?.from !== pageKey) handoffFlight.current = null;
-  }, [pageKey]);
   const result = data.result;
   const snapshot = result?.snapshot;
   // Only a confirmed student course may open the student editor.
@@ -75,12 +67,16 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
   const selectedCourseRole = selected ? courseworkRoles.get(selected.courseId) : undefined;
   const [changed, setChanged] = useState(false);
   const sourceRevision = result?.revision ?? data.sourceRevision;
-  const scopeKey = JSON.stringify([owner, context, sourceRevision]);
+  const scopeKey = JSON.stringify([owner, context, sourceRevision, result?.requestId]);
   const [sourceScope, setSourceScope] = useState({ key: scopeKey, retired: false });
-  if (!sourceScope.retired && sourceScope.key !== scopeKey)
-    setSourceScope({ ...sourceScope, retired: true });
+  if (!sourceScope.retired && (sourceScope.key !== scopeKey || data.inactive)) setSourceScope({ ...sourceScope, retired: true });
   const inactive = changed || !!data.inactive || sourceScope.retired || sourceScope.key !== scopeKey;
   const showAccess = access !== null;
+  useEffect(() => {
+    if (!handoffFlight.current || (!inactive && selectedCourseRole === 'student')) return;
+    discardTronClassDraftHandoff(handoffFlight.current.id);
+    handoffFlight.current = null;
+  }, [inactive, scopeKey, selectedCourseRole]);
   const retryRevision = inactive || data.unconnected ? undefined : sourceRevision;
   const authorityChanged = useRef(onAuthorityChanged);
   useEffect(() => { authorityChanged.current = onAuthorityChanged; }, [onAuthorityChanged]);
@@ -119,33 +115,33 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
   const showHomework = result && ['homework', 'prepare'].includes(result.intent);
   const showMaterials = result && ['materials', 'download'].includes(result.intent);
   function continueDraft(draft: TronClassLocalDraft) {
-    if (handoffFlight.current !== null) return;
-    if (inactive || pending || !result || !selected || !sourceRevision ||
+    if (handoffFlight.current?.navigating) return;
+    if (inactive || pending || !result || !selected || selectedCourseRole !== 'student' || !sourceRevision ||
         draft.courseId !== selected.courseId || draft.homeworkId !== selected.id)
-      throw new Error('Draft source changed');
+      throw new Error('作業來源已更新，請重新開啟作業準備。');
     const scope = { owner, context, campus: 'pu' as const, revision: sourceRevision,
       courseId: selected.courseId, homeworkId: selected.id };
-    handoffFlight.current = { from: pageKey, scope };
+    if (handoffFlight.current) discardTronClassDraftHandoff(handoffFlight.current.id);
     let handoff: string | undefined;
     try {
-      handoff = createTronClassDraftHandoff(scope, draft);
+      handoff = createTronClassDraftHandoff(scope, draft, result.requestId);
       const href = buildTronClassWorkHref({ ...scope, draftHandoff: handoff });
-      if (!href) throw new Error('Draft target changed');
-      handoffFlight.current = { from: pageKey, scope, id: handoff, href };
+      if (!href) throw new Error('目前無法開啟這份作業，請重新查詢。');
+      handoffFlight.current = { from: pageKey, scope, id: handoff, href, navigating: true };
       setNavigationError('');
       setNavigationOrigin(pageKey);
       router.push(href);
-    } catch (error) {
+    } catch (reason) {
       if (handoff) discardTronClassDraftHandoff(handoff);
       handoffFlight.current = null;
       setNavigationOrigin(null);
-      throw error;
+      throw reason;
     }
   }
   function retryDraftNavigation() {
     const flight = handoffFlight.current;
-    if (!flight?.id || !flight.href || inactive || pending || flight.scope.owner !== owner ||
-        flight.scope.context !== context || flight.scope.revision !== sourceRevision) return;
+    if (!flight || inactive || pending || selectedCourseRole !== 'student' || flight.scope.owner !== owner || flight.scope.context !== context ||
+        flight.scope.revision !== sourceRevision) return;
     if (!readTronClassDraftHandoff(flight.id, flight.scope)) {
       handoffFlight.current = null;
       setNavigationOrigin(null);
@@ -161,7 +157,7 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
   }
   return <div className={styles.result} aria-label="TronClass 查詢結果">
     {data.unconnected && <Link className="btn" href="/classroom?campus=pu">連接學校帳號</Link>}
-    {result && <>
+    {result && !inactive && <>
       <p className={styles.meta}>來源：靜宜大學 TronClass · 查詢時間：{tronClassTime(result.fetchedAt)}</p>
       {result.selection === 'course' || result.intent === 'courses' ? <div className={styles.choices} role="group" aria-label="選擇 TronClass 課程">
         {snapshot?.courses.map(course => result.selection === 'course'
@@ -187,7 +183,7 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
             {!inactive && <Link prefetch={false} aria-label={`查看作業：${homework.title}`}
               href={schoolCourseHref(homework.courseId, snapshot.courses.find(course => course.id === homework.courseId)?.courseRole === 'student'
                 ? { homeworkId: homework.id } : { tab: 'homework' })}>查看作業</Link>}
-            {action && !editing && <button className="btn" disabled={pending || inactive}
+            {action && !editing && courseworkRoles.get(homework.courseId) === 'student' && <button className="btn" disabled={pending || inactive}
               onClick={() => onAsk({ question: '幫我準備 TronClass 作業', courseId: homework.courseId, homeworkId: homework.id, revision: result.revision })}>準備 {homework.title}</button>}
             {workHref && <Link className="btn" href={workHref} aria-label={`繼續處理 ${homework.title}`}>繼續處理</Link>}
           </li>;
@@ -217,12 +213,22 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
       </ul>}
       {snapshot?.partial && <p className={styles.notice}>部分資料尚未查詢完成，這份清單可能不完整。請依下方紀錄重新查詢。</p>}
       {!!snapshot?.errors.length && <ul className={styles.meta}>{snapshot.errors.map((item, index) => <li key={index}>{item.message}</li>)}</ul>}
-      {selected && !inactive && <TronClassAssignment key={`${owner}:${context}:${result.revision}:${selected.courseId}:${selected.id}`}
+      {selected && selectedCourseRole === 'student' && !inactive && <TronClassAssignment key={`${owner}:${context}:${result.revision}:${selected.courseId}:${selected.id}`}
         client={preparationClient} revision={result.revision} owner={owner} homework={selected} prepareOnly
+        attachmentQuestion={composer}
         onContinueDraft={continueDraft} continueDraftDisabled={pending || continuing}
-        onClose={() => setSelected(null)} onBusy={() => undefined} onSubmitted={() => undefined}
+        initialDraft={returnDraft?.draft}
+        canRestoreDraft={returnDraft ? draft => {
+          const current = readTronClassDraftHandoff(returnDraft.id, returnDraft.scope);
+          return !!current && !inactive && sameTronClassLocalDraft(current, draft);
+        } : undefined}
+        onClose={() => {
+          if (handoffFlight.current) discardTronClassDraftHandoff(handoffFlight.current.id);
+          handoffFlight.current = null;
+          setSelected(null);
+        }} onBusy={() => undefined} onSubmitted={() => undefined}
         onConnectionChanged={invalidate} />}
-      {selected && !inactive && continuing && <div className={styles.actions}>
+      {selected && selectedCourseRole === 'student' && !inactive && continuing && <div className={styles.actions}>
         <p role="status" className={styles.meta}>正在開啟這份作業，文字與附件已保留。</p>
         <button className="btn" disabled={pending} onClick={retryDraftNavigation}>重新開啟這份草稿</button>
       </div>}

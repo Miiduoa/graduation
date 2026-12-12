@@ -544,13 +544,35 @@ export function campusLmsServicePath(href: string, mode: CampusLmsMode) {
 }
 
 /** 含主入口與次級選項（供路由判斷、快捷意圖查找）。 */
-export function flattenCampusServices(schoolLmsEnabled = false, tronClassConnectEnabled = false) {
-  return CAMPUS_SERVICES.filter(
-    (service) =>
-      (schoolLmsEnabled || service.href !== '/school-lms') &&
-      (tronClassConnectEnabled || service.href.split('?')[0] !== '/tronclass') &&
-      (service.href !== '/orders' || isWebOnlineOrderingEnabled()),
-  );
+export function flattenCampusServices(
+  lmsMode: CampusLmsMode = false,
+  tronClassConnectEnabled = false,
+) {
+  return CAMPUS_SERVICES.flatMap<CampusService>((service) => {
+    if (service.href === '/school-lms') {
+      if (lmsMode === 'tronclass') return [TRONCLASS_WORKSPACE_SERVICE];
+      if (!lmsMode) return [];
+    }
+    if (service.href.split('?')[0] === '/tronclass') {
+      // In workspace mode the school LMS entry already is /tronclass; its tabs stay reachable.
+      if (service.href === '/tronclass' && lmsMode === 'tronclass') return [];
+      if (!tronClassConnectEnabled && lmsMode !== 'tronclass') return [];
+    }
+    if (service.href === '/orders' && !isWebOnlineOrderingEnabled()) return [];
+    if (lmsMode === 'tronclass' && service.href === '/school-courses') {
+      return [{
+        ...service,
+        name: '校方課程清單',
+        text: '查詢學校帳號的本期、即將開始及已結束課程',
+        keywords: '課程目錄 歷史課程 已結束',
+      }];
+    }
+    // 只有在沒有玩課雲工作區入口時，才將完整搜尋詞指向公開課程頁。
+    if (service.href === '/school-courses' && !tronClassConnectEnabled) {
+      return [{ ...service, keywords: `${service.keywords} 玩課雲課程` }];
+    }
+    return [service];
+  });
 }
 
 export function presentCampusService<T extends { href: string; text: string; name?: string }>(

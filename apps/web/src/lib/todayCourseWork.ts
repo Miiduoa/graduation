@@ -79,7 +79,7 @@ export function courseTaskHref(task: HomeTask): string {
         const values = url.searchParams.getAll(key);
         params[key] = values.length === 1 ? values[0] : values;
       }
-      const destination = parseSchoolCourseDestination(school[1], params);
+      const destination = parseSchoolCourseDestination(schoolCourse[1], params);
       return destination && destination.homeworkId !== undefined && task.schoolId === 'pu' &&
         (task.kind ?? 'assignment') === 'assignment' &&
         String(destination.courseId) === task.courseId && String(destination.homeworkId) === task.id

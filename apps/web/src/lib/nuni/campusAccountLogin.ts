@@ -145,9 +145,10 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
           throw new NuniError(415, 'INVALID_REQUEST');
         const value = record(await boundedJson(request, 4096));
+        readJsonAccountConsent(value.accountConsent, deps.now());
         const enteredAccount = typeof value.account === 'string' ? value.account.trim() : '';
         const account = canonicalizePuCampusAccount(enteredAccount);
-        if (Object.keys(value).sort().join(',') !== 'account,consent,password,schoolId' ||
+        if (Object.keys(value).sort().join(',') !== 'account,accountConsent,consent,password,schoolId' ||
             value.schoolId !== 'pu' || !account || value.consent !== true ||
             typeof value.password !== 'string' || !value.password || value.password.length > 1024)
           throw new NuniError(400, 'INVALID_REQUEST');
@@ -288,6 +289,7 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         const response = jsonResponse({ returnUrl: pending.returnUrl, lms: pending.lms });
         setCookie(response, SESSION_COOKIE, {
           ...delivered,
+          consent: pending.session.consent,
           ...(pending.courseworkRevision ? { courseworkRevision: pending.courseworkRevision } : {}),
         }, delivered.expiresAt);
         // A concurrent start may already have delivered a newer pending cookie.

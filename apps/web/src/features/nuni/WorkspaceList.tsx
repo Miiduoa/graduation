@@ -171,6 +171,7 @@ export function WorkspaceList({
   const schoolMessage = schoolCoursework?.view.message !== '顯示上次讀取的課務，可重新讀取以更新。'
     ? schoolCoursework?.view.message : '';
   const directoryComplete = items !== null && !error && (!schoolEnabled || !!schoolSnapshot && !schoolSnapshot.partial && !schoolSnapshot.errors.length);
+  const hasTeachingCourse = !!items?.some(isTeachingWorkspace);
   const refreshCourses = () => {
     setEpoch(value => value + 1);
     if (schoolCoursework) void schoolCoursework.load(schoolCoursework.view.phase === 'ready');
@@ -297,12 +298,10 @@ export function WorkspaceList({
                 onClick={() => void schoolCoursework.load(schoolCoursework.view.phase === 'ready')}>
                 {schoolCoursework.view.phase === 'error' ? '重新確認學校連接' : schoolSnapshot ? '重試學校課務' : '讀取學校課務'}
               </button>}
-              {schoolCoursework.view.reconnect && (
+              {schoolCoursework.view.reconnect ? <>
                 <Link href="/auth/platform/campus?returnUrl=%2Fclassroom">重新登入學校帳號</Link>
-              )}
-              {(schoolCoursework.view.phase === 'disconnected' || schoolCoursework.view.reconnect) && (
-                <Link href="/tronclass?campus=pu">{schoolCoursework.view.reconnect ? '重新連接玩課雲' : '連接玩課雲'}</Link>
-              )}
+                <Link href="/tronclass?campus=pu">重新連接玩課雲</Link>
+              </> : schoolCoursework.view.phase === 'disconnected' && <Link href="/tronclass?campus=pu">連接玩課雲</Link>}
             </div>
           )}
           <div hidden={workspaceView !== 'tasks'}>

@@ -550,18 +550,6 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                     } as Record<string, string>
                   )[destination.id] ?? destination.label)}
                 </span>
-                <span className={headerStyles.navLabel}>
-                  {t(destination.label, (
-                    {
-                      today: 'Today',
-                      study: 'Study',
-                      life: 'Explore',
-                      connect: 'Community',
-                      me: 'Profile',
-                      assistant: 'Assistant',
-                    } as Record<string, string>
-                  )[destination.id] ?? destination.label)}
-                </span>
                 <NavigationLinkFeedback label={destination.label} />
               </Link>
             ))}
