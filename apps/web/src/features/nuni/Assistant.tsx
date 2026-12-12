@@ -887,12 +887,20 @@ function V2Conversation({
     if (tronClassAskRequest.current !== currentRequest) tronClassAskRequest.current?.abort();
     for (const id of schoolStudyCards.current) retiredSchoolStudyCards.current.add(id);
     setTurns((previous) =>
-      previous.map((item) =>
-        item.tronClass ? { ...item, tronClass: { ...item.tronClass, inactive: true } }
-          : item.reply.local?.schoolCoursework ? { ...item, reply: {
-            answer: '學校課程連線或權限已更新，請重新查詢課程與作業。', steps: [], cards: [], dataRead: true,
-          } } : item,
-      ),
+      previous.map((item) => {
+        if (item.tronClass) return { ...item, tronClass: { ...item.tronClass, inactive: true } };
+        const schoolSource = item.reply.local?.schoolCoursework ||
+          parseAssistantCourseworkTargets(item.reply.courseworkTargets).some(target => target.source === 'tronclass') ||
+          item.reply.cards.some(card => schoolStudyCards.current.has(card.mutationId));
+        if (!schoolSource) return item;
+        // A dispatched operation has its own receipt/journal. Retire new writes,
+        // while leaving the original card available for reconciliation or cancellation.
+        const cards = item.reply.cards.filter(card => actionStates.current[card.mutationId] !== undefined);
+        return { ...item, reply: { answer: cards.length
+          ? '學校課程連線或權限已更新。已送出的行程操作可繼續核對，請重新查詢作業後再安排。'
+          : '學校課程連線或權限已更新，請重新查詢課程與作業。',
+        steps: [], cards, dataRead: true, courseworkInactive: true as const } };
+      }),
     );
   }, []);
   useEffect(() => {
@@ -1857,7 +1865,8 @@ function V2Conversation({
         : Array.isArray(local?.courseworkSources) && local.courseworkSources.length <= 12 ? local.courseworkSources : [];
       const schoolSources = sources.filter(source => source?.source === 'tronclass' &&
         source.revision === local?.schoolCoursework?.revision && assistantCourseworkSourcePath(source));
-      if (isProvidenceSchoolId(schoolId) && schoolSources.length) {
+      const schoolStudyTargets = targets.filter(target => target.source === 'tronclass');
+      if (isProvidenceSchoolId(schoolId) && schoolSources.length && !schoolStudyTargets.length) {
         const content = sources.length === 1
           ? '這份學校作業目前還不能直接建立準備安排。你可以先查看作業，或在行事曆新增讀書時段。'
           : '請先選擇要處理的作業。學校作業可先開啟查看，或在行事曆新增讀書時段。';
@@ -1870,7 +1879,7 @@ function V2Conversation({
         setError('');
         return;
       }
-      if (targets.length !== 1) {
+      if (targets.length !== 1 || contextTurn?.reply.courseworkSelectionRequired) {
         const content = targets.length
           ? '要替哪一份安排？請選下方作業或測驗，我會重新核對來源與時段，再列出確認內容。'
           : '請先查詢未交作業，或從剛才的作業清單選擇一份，再幫你找 30 分鐘的準備空堂。';

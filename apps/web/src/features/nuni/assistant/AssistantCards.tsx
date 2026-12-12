@@ -644,6 +644,7 @@ export function AssistantCardStack({
           cards={cards}
           states={states}
           pending={pending}
+          confirmationDisabled={confirmationDisabled}
           compact={compact}
           onConfirm={onConfirm}
           onCancel={onCancel}

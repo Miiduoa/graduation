@@ -1225,7 +1225,7 @@ export function TronClassAssignment({
                   </button>
                 )}
                 <button className="btn" disabled={working || (prepareOnly && continueDraftDisabled)} onClick={() => setPhase('editing')}>
-                  返回編輯
+                  {handoffEditor ? '返回修改草稿' : '返回編輯'}
                 </button>
               </>
             )}
