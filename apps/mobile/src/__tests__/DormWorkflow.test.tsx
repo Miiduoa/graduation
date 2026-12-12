@@ -487,13 +487,14 @@ test.each([undefined, 0, 1])(
     const view = render(<DormWorkflow schoolId="pu" uid="staff" />);
     fireEvent.press(await view.findByText('開啟輔導員工作台'));
     fireEvent.press(await view.findByText('住宿生'));
-    fireEvent.press(await view.findByText('預覽公告'));
+    fireEvent.press(await view.findByText('確認內容'));
     expect(view.getByText('請填寫要發布公告的棟別。')).toBeTruthy();
     expect(view.queryByText('確認發布本棟公告')).toBeNull();
     fireEvent.changeText(view.getByLabelText('公告棟別'), 'A');
     fireEvent.changeText(view.getByLabelText('公告標題'), '停水');
     fireEvent.changeText(view.getByLabelText('公告內容'), '週三上午施工');
-    fireEvent.press(view.getByText('預覽公告'));
+    fireEvent.press(view.getByText('確認內容'));
+    fireEvent.press(view.getByLabelText('我已核對內容'));
     fireEvent.press(view.getByText('確認發布本棟公告'));
     if (pending) {
       await view.findByText('公告已發布。名冊共 1 人，推播服務已受理 0 人。還有 1 人待處理。');

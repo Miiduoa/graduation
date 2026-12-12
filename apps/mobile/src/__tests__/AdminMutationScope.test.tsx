@@ -177,3 +177,51 @@ test('a canceled announcement save cannot close a newer draft in the same school
   expect(view.getByPlaceholderText('輸入公告標題').props.value).toBe('目前草稿');
   expect(Alert.alert).not.toHaveBeenCalledWith('成功', expect.anything());
 });
+
+describe('cafeteria write states', () => {
+  const openNewCafeteria = async () => {
+    const view = render(<AdminDashboardScreen />);
+    fireEvent.press(view.getByRole('tab', { name: '設定' }));
+    await view.findByText('舊校餐廳');
+    fireEvent.press(view.getByRole('button', { name: '新增餐廳' }));
+    return view;
+  };
+
+  test('an empty name shows an inline error without calling the server', async () => {
+    const view = await openNewCafeteria();
+    await act(async () => fireEvent.press(view.getByText('儲存')));
+    expect(view.getByText('請填寫餐廳名稱')).toBeTruthy();
+    expect(admin.upsertSchoolCafeteriaConfig).not.toHaveBeenCalled();
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  test('success is shown only after the server resolves', async () => {
+    (admin.upsertSchoolCafeteriaConfig as jest.Mock).mockResolvedValueOnce(undefined);
+    const view = await openNewCafeteria();
+    fireEvent.changeText(view.getByPlaceholderText('輸入餐廳名稱'), '新餐廳');
+    await act(async () => fireEvent.press(view.getByText('儲存')));
+    expect(await view.findByText('餐廳設定已儲存')).toBeTruthy();
+  });
+
+  test('a network failure is shown as pending, not saved', async () => {
+    (admin.upsertSchoolCafeteriaConfig as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error('offline'), { code: 'functions/unavailable' }),
+    );
+    const view = await openNewCafeteria();
+    fireEvent.changeText(view.getByPlaceholderText('輸入餐廳名稱'), '新餐廳');
+    await act(async () => fireEvent.press(view.getByText('儲存')));
+    expect(await view.findByText('餐廳設定結果待確認')).toBeTruthy();
+    expect(view.queryByText('餐廳設定已儲存')).toBeNull();
+  });
+
+  test('a rejected write keeps the draft and shows the error', async () => {
+    (admin.upsertSchoolCafeteriaConfig as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error('沒有權限'), { code: 'functions/permission-denied' }),
+    );
+    const view = await openNewCafeteria();
+    fireEvent.changeText(view.getByPlaceholderText('輸入餐廳名稱'), '新餐廳');
+    await act(async () => fireEvent.press(view.getByText('儲存')));
+    expect(await view.findByText('沒有權限')).toBeTruthy();
+    expect(view.getByDisplayValue('新餐廳')).toBeTruthy();
+  });
+});

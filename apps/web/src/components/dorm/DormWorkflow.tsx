@@ -9,7 +9,6 @@ import {
   dormTicketOverdue,
   formatDormWorkflowTime,
   deliverDormAnnouncementBatches,
-  dormAnnouncementDraftError,
   dormAnnouncementPublishedTime,
   dormAnnouncementReceipt,
   dormRequestKey,
@@ -24,6 +23,7 @@ import {
 } from '@campus/shared/src/dormWorkflow';
 import { getAuth } from '@/lib/firebase';
 import { DormWorkflowRequestError, invokeDormWorkflow } from '@/lib/dormWorkflowClient';
+import { DormAnnouncementComposer, type DormAnnounceOutcome } from './DormAnnouncementComposer';
 type FocusTarget = HTMLInputElement;
 const READ_FAILED = '讀取失敗，請重試。';
 /** 伺服器拒絕（403 permission-denied）是資格問題，不是服務中斷；重試不會改變結果。 */
@@ -275,7 +275,7 @@ export function DormWorkflow({
   const [requestKey, setRequestKey] = useState(dormRequestKey);
   const [announcementKey, setAnnouncementKey] = useState(dormRequestKey);
   const [pendingAnnouncementKey, setPendingAnnouncementKey] = useState<string | null>(null);
-  const [preview, setPreview] = useState(false);
+  const [, setPreview] = useState(false);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
@@ -432,15 +432,15 @@ export function DormWorkflow({
           : [],
       );
   }, [scopeReady, rows.repairs, staffMode, onOwnRepairsChange]);
-  async function act(data: Record<string, unknown>, done?: () => void) {
-    if (busy) return;
+  async function act(data: Record<string, unknown>, done?: () => void): Promise<DormAnnounceOutcome> {
+    if (busy) return 'stale';
     if (
       data.action === 'registerPackage' &&
       (!selectedStudentId.current ||
         data.studentId !== selectedStudentId.current ||
         !residentCandidates.some((r) => r.id === selectedStudentId.current))
     )
-      return;
+      return 'stale';
     setBusy(true);
     setNotice('');
     const token = generation.current;
@@ -462,7 +462,7 @@ export function DormWorkflow({
             },
           )
         : await send();
-      if (!isCurrent()) return;
+      if (!isCurrent()) return 'stale';
       if (!result.pendingRecipients) done?.();
       setNotice(
         result.updated !== undefined
@@ -475,11 +475,20 @@ export function DormWorkflow({
                 : '已登錄，學生開啟 nuni 宿舍頁即可看到。'
               : '紀錄已更新。',
       );
-      await refresh();
+      const outcome: DormAnnounceOutcome = result.pendingRecipients ? 'pushPending' : 'done';
+      try {
+        await refresh();
+      } catch (error) {
+        // The write is confirmed; only the follow-up read failed.
+        if (token === generation.current)
+          setNotice(error instanceof Error ? error.message : '操作失敗，請重試。');
+      }
+      return outcome;
     } catch (error) {
-      if (token === generation.current)
-        setNotice(publicationConfirmed ? '公告已發布，暫時無法繼續傳送推播。請稍後重試。'
-          : error instanceof Error ? error.message : '操作失敗，請重試。');
+      if (token !== generation.current) return 'stale';
+      setNotice(publicationConfirmed ? '公告已發布，暫時無法繼續傳送推播。請稍後重試。'
+        : error instanceof Error ? error.message : '操作失敗，請重試。');
+      return publicationConfirmed ? 'pushPending' : 'failed';
     } finally {
       if (token === generation.current) setBusy(false);
     }
@@ -521,9 +530,6 @@ export function DormWorkflow({
     />
   );
   const get = (key: string, fallback = '') => values[key] ?? fallback;
-  const announcementError = preview
-    ? dormAnnouncementDraftError(get('announceBuilding'), get('announceTitle'), get('announceBody'))
-    : null;
   const button = (title: string, data: Record<string, unknown>, done?: () => void) => (
     <Btn
       label={title}
@@ -997,38 +1003,37 @@ export function DormWorkflow({
                   {button('移出住宿名冊', { action: 'deactivateResident', studentId: r.id })}
                 </Box>
               ))}
-              <Label strong>本棟公告</Label>
-              {f('announceBuilding', '公告棟別')}
-              {f('announceTitle', '公告標題')}
-              {f('announceBody', '公告內容', '', true)}
-              <Btn label="預覽公告" disabled={busy} onPress={() => setPreview(true)} />
-              {announcementError && <p role="alert">{announcementError}</p>}
-              {preview && !announcementError && (
-                <Box>
-                  <Label strong>{get('announceTitle')}</Label>
-                  <Label>{get('announceBody')}</Label>
-                  <Label>發布棟別：{get('announceBuilding')}</Label>
-                  {button(
-                    pendingAnnouncementKey === announcementKey ? '繼續傳送待處理的推播' : '確認發布本棟公告',
-                    {
-                      action: 'announce',
-                      key: announcementKey,
-                      building: get('announceBuilding'),
-                      title: get('announceTitle'),
-                      body: get('announceBody'),
-                    },
-                    () => {
-                      setPendingAnnouncementKey(null);
-                      setValues((old) => (
-                        old.announceTitle === get('announceTitle') && old.announceBody === get('announceBody')
-                          && old.announceBuilding === get('announceBuilding')
-                          ? { ...old, announceTitle: '', announceBody: '' } : old
-                      ));
-                      setPreview(false);
-                    },
-                  )}
-                </Box>
-              )}
+              <DormAnnouncementComposer
+                building={get('announceBuilding')}
+                title={get('announceTitle')}
+                body={get('announceBody')}
+                onChange={set}
+                busy={busy}
+                pushPending={pendingAnnouncementKey === announcementKey}
+                onRefresh={() => void refresh().catch(() => setNotice(READ_FAILED))}
+                publish={() => {
+                  const sent = {
+                    announceBuilding: get('announceBuilding'),
+                    announceTitle: get('announceTitle'),
+                    announceBody: get('announceBody'),
+                  };
+                  return act({
+                    action: 'announce',
+                    key: announcementKey,
+                    building: sent.announceBuilding,
+                    title: sent.announceTitle,
+                    body: sent.announceBody,
+                  });
+                }}
+                onFinished={() => {
+                  setPendingAnnouncementKey(null);
+                  setValues((old) => (
+                    old.announceTitle === get('announceTitle') && old.announceBody === get('announceBody')
+                      && old.announceBuilding === get('announceBuilding')
+                      ? { ...old, announceTitle: '', announceBody: '' } : old
+                  ));
+                }}
+              />
             </>
           )}
         </>

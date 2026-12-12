@@ -1,4 +1,5 @@
 import React from 'react';
+import { AccessibilityInfo } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ClubPortal as ClubProfile } from '../screens/ClubPortal';
 import { ClubProfile as ClubProfileScreen } from '../screens/ClubProfile';
@@ -54,6 +55,8 @@ const profile: ClubPortalView = {
 };
 beforeEach(() => {
   jest.resetAllMocks();
+  // resetAllMocks also clears the react-native AccessibilityInfo mock used by the kit buttons.
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   jest.mocked(callClubPortal).mockResolvedValue(profile);
 });
 

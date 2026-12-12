@@ -472,7 +472,7 @@ function CampusMapContent({
       ) : (
         <>
           {sourceFailed && bundled ? (
-            <MapBlock title="校方地點資料暫時讀不到">
+            <MapBlock title="校方地點暫時無法同步">
               <Text accessibilityRole="alert" style={textStyle}>
                 先顯示目前可用的靜宜地點，收藏與部分地點可能缺少。
               </Text>

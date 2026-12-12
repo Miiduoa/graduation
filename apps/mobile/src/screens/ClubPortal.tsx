@@ -1,6 +1,8 @@
 import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
 import { shareClubCsv } from '../services/clubExport';
 import { ClubCheckIn } from './ClubCheckIn';
+import { ClubEventComposer } from '../components/ClubEventComposer';
+import { clubEventPayload } from '@campus/shared/src/clubEventDraft';
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Text, TextInput, View } from 'react-native';
 import { Button, Card } from '../ui/components';
@@ -10,8 +12,6 @@ import { clubRoleLabel } from '../services/clubSummary';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
 import {
   clubProfileFields,
-  clubEventFields,
-  clubEventInput,
 } from '../../../../packages/shared/src/clubForms';
 
 const MEETING_TIME_PLACEHOLDER = '社課時間未提供';
@@ -193,8 +193,8 @@ export function ClubPortal({
       }
     }
   }
-  async function act(input: Record<string, unknown>) {
-    if (lock.current) return;
+  async function act(input: Record<string, unknown>): Promise<'done' | 'failed' | 'stale'> {
+    if (lock.current) return 'stale';
     lock.current = true;
     setBusy(true);
     setError('');
@@ -202,31 +202,39 @@ export function ClubPortal({
     const current = generation.current;
     try {
       await callClubPortal(uid, schoolId, { ...input, groupId: selected });
-      if (generation.current !== current) return;
+      if (generation.current !== current) return 'stale';
       operation.current = null;
       if (['join', 'leave', 'review', 'profile', 'cancelJoin'].includes(String(input.action)))
         onChanged?.();
       if (input.action === 'leave') {
         setNotice('已退出社團');
         setSelected('');
-        return;
+        return 'done';
       }
-      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
-      if (generation.current === current) {
-        setView(next);
-        setConfirmLeave(false);
-        setConfirmCancelJoin(false);
-        setNotice(
-          input.action === 'cancelJoin'
-            ? '已取消入社申請'
-            : next.status === 'pending'
-              ? ''
-              : '社團操作已收到回覆',
-        );
+      try {
+        const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+        if (generation.current === current) {
+          setView(next);
+          setConfirmLeave(false);
+          setConfirmCancelJoin(false);
+          setNotice(
+            input.action === 'cancelJoin'
+              ? '已取消入社申請'
+              : next.status === 'pending'
+                ? ''
+                : '社團操作已收到回覆',
+          );
+        }
+      } catch (err) {
+        // The write was confirmed; only the follow-up read failed.
+        if (generation.current === current)
+          setError(err instanceof Error ? err.message : '伺服器尚未確認，請重試');
       }
+      return 'done';
     } catch (err) {
-      if (generation.current === current)
-        setError(err instanceof Error ? err.message : '伺服器尚未確認，請重試');
+      if (generation.current !== current) return 'stale';
+      setError(err instanceof Error ? err.message : '伺服器尚未確認，請重試');
+      return 'failed';
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -270,9 +278,8 @@ export function ClubPortal({
   const create = (action: string) => {
     operation.current ??= `club-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
     void act({
-      ...(action === 'createEvent'
-        ? clubEventInput(values)
-        : { title: values.announcementTitle, body: values.announcementBody }),
+      title: values.announcementTitle,
+      body: values.announcementBody,
       action,
       operationId: operation.current,
     });
@@ -597,36 +604,19 @@ export function ClubPortal({
               {field('announcementTitle', '公告標題')}
               {field('announcementBody', '公告內容')}
               <Button text="發布公告" disabled={busy} onPress={() => create('announcement')} />
-              <Text style={style}>新增活動</Text>
-              <Text style={style}>
-                時間請填 YYYY-MM-DDTHH:mm，例如 2026-12-01T18:00（本機時區）。
-              </Text>
-              {clubEventFields.map(([key, label]) => field(key, label))}
-              <Button
-                text={
-                  values.visibility === 'public' ? '活動對象：公開給本校學生' : '活動對象：只限社員'
-                }
-                onPress={() =>
-                  setValues((v) => ({
-                    ...v,
-                    visibility: v.visibility === 'public' ? 'members' : 'public',
-                  }))
-                }
-              />
-              <Button
-                text="建立活動"
-                disabled={busy}
-                onPress={() => {
-                  if (!values.visibility) {
-                    void act({
-                      ...clubEventInput(values),
-                      visibility: 'members',
-                      action: 'createEvent',
-                      operationId:
-                        operation.current ??
-                        (operation.current = `club-${Date.now()}-${Math.random().toString(36).slice(2)}`),
-                    });
-                  } else create('createEvent');
+              <ClubEventComposer
+                clubName={club.name}
+                busy={busy}
+                onRefresh={() => setRevision((n) => n + 1)}
+                create={async (draft) => {
+                  operation.current ??= `club-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+                  let payload: Record<string, unknown>;
+                  try {
+                    payload = clubEventPayload(draft);
+                  } catch {
+                    return 'failed';
+                  }
+                  return act({ ...payload, action: 'createEvent', operationId: operation.current });
                 }}
               />
             </>

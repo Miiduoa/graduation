@@ -1921,13 +1921,13 @@ it('shows bundled Providence places before the published source answers', async 
 it('keeps bundled Providence places with a clear retry when the published source fails or times out', async () => {
   vi.mocked(loadMapLocations).mockRejectedValueOnce(new Error('Map source timed out'));
   render(<MapClient school="pu" schoolName="靜宜大學" />);
-  expect(await screen.findByText(/校方地點資料暫時讀不到/)).toBeTruthy();
+  expect(await screen.findByText(/校方地點暫時無法同步/)).toBeTruthy();
   expect(screen.getByRole('button', { name: '查看文興樓' })).toBeTruthy();
   expect(screen.queryByText('暫時無法取得校園地點')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新讀取地點資料' }));
   expect(screen.getByRole('button', { name: '查看文興樓' })).toBeTruthy();
   await sourceSettled();
-  expect(screen.queryByText(/校方地點資料暫時讀不到/)).toBeNull();
+  expect(screen.queryByText(/校方地點暫時無法同步/)).toBeNull();
   expect(await screen.findByRole('button', { name: '查看蓋夏圖書館' })).toBeTruthy();
   expect(loadMapLocations).toHaveBeenCalledTimes(2);
 });

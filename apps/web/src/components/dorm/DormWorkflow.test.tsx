@@ -545,14 +545,15 @@ it.each([undefined, 0, 1])('reports only confirmed provider acceptance (%s accep
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} />);
   fireEvent.click(await screen.findByText('開啟輔導員工作台'));
   fireEvent.click(await screen.findByText('住宿生'));
-  fireEvent.click(await screen.findByText('預覽公告'));
+  fireEvent.click(await screen.findByRole('button', { name: '確認內容' }));
   expect(screen.getByRole('alert').textContent).toBe('請填寫要發布公告的棟別。');
   expect(screen.queryByText('確認發布本棟公告')).toBeNull();
   fireEvent.change(screen.getByLabelText('公告棟別'), { target: { value: 'A' } });
   fireEvent.change(screen.getByLabelText('公告標題'), { target: { value: '停水' } });
   fireEvent.change(screen.getByLabelText('公告內容'), { target: { value: '週三上午施工' } });
-  fireEvent.click(screen.getByText('預覽公告'));
-  fireEvent.click(screen.getByText('確認發布本棟公告'));
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認發布本棟公告' }));
   if (pending) {
     await screen.findByText('公告已發布。名冊共 1 人，推播服務已受理 0 人。還有 1 人待處理。');
     await waitFor(() => expect((screen.getByText('繼續傳送待處理的推播') as HTMLButtonElement).disabled).toBe(false));
@@ -792,8 +793,9 @@ it('drops late staff publication receipts and stops the remaining sends after an
   fireEvent.change(screen.getByLabelText('公告棟別'), { target: { value: 'A' } });
   fireEvent.change(screen.getByLabelText('公告標題'), { target: { value: '供水' } });
   fireEvent.change(screen.getByLabelText('公告內容'), { target: { value: '住宿公告' } });
-  fireEvent.click(screen.getByText('預覽公告'));
-  fireEvent.click(screen.getByText('確認發布本棟公告'));
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認發布本棟公告' }));
   await waitFor(() => expect(finish).toBeTypeOf('function'));
   api.uid = 'bob';
   await act(async () => finish({ recipients: 2, acceptedRecipients: 1, pendingRecipients: 1 }));
