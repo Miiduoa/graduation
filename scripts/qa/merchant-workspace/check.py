@@ -122,9 +122,10 @@ async def wait_orders(page, codes):
     desk = page.get_by_role("region", name="門市訂單工作台", exact=True)
     await expect(desk).to_be_visible()
     await expect(desk.get_by_role("navigation", name="訂單篩選", exact=True)).to_be_visible()
-    await expect(desk.get_by_role("heading", name=re.compile(r"^取餐 A10"))).to_have_count(len(codes))
+    # Each order is an article labelled by its pickup code (Figma 2026.12 card).
+    await expect(desk.get_by_role("article", name=re.compile(r"^#A10"))).to_have_count(len(codes))
     for code in ("A101", "A102", "A103", "A104"):
-        target = desk.get_by_role("heading", name=re.compile(rf"^取餐 {code} ·"))
+        target = desk.get_by_role("article", name=f"#{code}", exact=True)
         if code in codes:
             await expect(target).to_be_visible()
         else:
