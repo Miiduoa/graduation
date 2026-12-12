@@ -555,7 +555,7 @@ it('refuses person proof through a substituted origin', async () => {
 });
 
 it('does not treat a native-login 400 as campus identity when CAS cannot continue', async () => {
-  const fetchMock = vi.fn(async () => jsonResponse(400, { error: 'native login disabled' }));
+  const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse(400, { error: 'native login disabled' }));
   await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, {
     route: 'teacher', requireCampusIdentityEvidence: true, timeoutMs: 25_000, hopTimeoutMs: 10_000,
   })).rejects.toMatchObject({ kind: 'unavailable', code: 'HTTP_400' });
