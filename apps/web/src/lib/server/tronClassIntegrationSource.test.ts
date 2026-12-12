@@ -28,6 +28,68 @@ beforeEach(() => vi.restoreAllMocks());
 afterEach(() => vi.useRealTimers());
 
 describe('independent TronClass source', () => {
+  it('includes school schedules and private feeds for each course in a login overview', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
+      ? [{ ...course, classroom_schedule: '週一 09:00–10:00' }, { ...course, id: 102 }] : []);
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, id, query) => ({
+      ok: true, value: query ? [] : [{ id: 701, course_id: id, type: 'survey', title: '課程問卷' }],
+    }));
+    const result = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
+    expect(result.otherActivities?.map(item => item.courseId).sort()).toEqual([101, 102]);
+    expect(result.courses[0].schedule).toBe('週一 09:00–10:00');
+    expect(result.courses[1].schedule).toBeUndefined();
+    expect(vi.mocked(source.fetchCourseAnnouncements).mock.calls.map(call => call[1]).sort()).toEqual([101, 102]);
+    expect(source.fetchActivities).toHaveBeenCalledTimes(4);
+  });
+
+  it('reads the historical directory without starting feeds and restricts historical work to the selected course', async () => {
+    const { reader, source, bindings } = setup();
+    const owner = 'platform:owner', revision = binding.revision;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, { status }) => status === 'ended'
+      ? [{ ...course, id: 701, status }, { ...course, id: 702, status }] : [course]);
+    const index = await createTronClassCourseIndexReader({ source, bindings })(owner, undefined, revision, 'ended');
+    expect(index.courses.map(item => item.id)).toEqual([701, 702]);
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    const result = await reader(owner, { revision, courseId: 702, coursePeriod: 'ended' });
+    expect(result.courses.map(item => item.id)).toEqual([701, 702]);
+    expect(vi.mocked(source.fetchHomeworkPage).mock.calls.map(args => args[1])).toEqual([702]);
+    expect(vi.mocked(source.fetchActivities).mock.calls.map(args => args[1])).toEqual([702, 702]);
+    expect(source.fetchSiteAnnouncements).not.toHaveBeenCalled();
+    await expect(reader(owner, { revision, courseId: course.id, coursePeriod: 'ended' }))
+      .rejects.toMatchObject({ code: 'TRONCLASS_COURSE_NOT_FOUND' });
+    await expect(reader(owner, { revision, courseId: 702, coursePeriod: 'ended' }, undefined, { binding, assertGrant: vi.fn() }))
+      .rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
+    expect(vi.mocked(source.fetchCourses).mock.calls.map(call => call[1].status)).toEqual(['ended', 'ended', 'ended']);
+  });
+
+  it('shows visible school-wide notices only in the campus overview, including with no courses', async () => {
+    const { reader, bindings, source } = setup();
+    const notice = { id: 45, title: '校園日', content: '<b>下午一點</b>', published: true, href: 'https://untrusted.invalid/' };
+    vi.mocked(source.fetchSiteAnnouncements).mockResolvedValue({ ok: true, value: [
+      notice, { ...notice, id: 46, course_id: 999 }, { ...notice, id: 47, data: { course_id: 101 } },
+      { ...notice, id: 48, is_hidden: true }, { ...notice, id: 49, publish_time: '2099-01-01T00:00:00Z' },
+      { ...notice, id: 50 }, { ...notice, id: 50, hidden: true },
+    ] });
+    await reader('platform:owner', { courseId: 101, revision: binding.revision });
+    await reader('platform:owner', { courseId: 101, include: { announcements: true } });
+    expect(source.fetchSiteAnnouncements).not.toHaveBeenCalled();
+    vi.mocked(source.fetchCourses).mockResolvedValue([]);
+    const result = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
+    expect(result.announcements).toEqual([{ id: 'site:45', title: '校園日', courseId: null, courseName: '全校公告',
+      content: '下午一點', publishedAt: null, source: 'site', href: 'https://tronclass.pu.edu.tw/' }]);
+    expect(bindings.assertCurrent).toHaveBeenLastCalledWith('platform:owner', binding.revision, binding.userId);
+  });
+
+  it('preserves the other verified coursework when only the school-wide announcement feed fails', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchSiteAnnouncements).mockResolvedValue({ ok: false, status: 503 });
+    const result = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
+    expect(result.courses[0].id).toBe(course.id);
+    expect(result).toMatchObject({ partial: true, errors: [{ courseId: null, area: 'announcements' }] });
+  });
+
   it.each([
     [{ role: 'student' }, 'student'],
     [{ role: 'teacher' }, 'teacher'],

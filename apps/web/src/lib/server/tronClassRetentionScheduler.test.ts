@@ -4,6 +4,8 @@ import {
   isTronClassRetentionSchedulerReady, startTronClassRetentionScheduler,
   TRONCLASS_RETENTION_INTERVAL_MS, waitForTronClassRetentionFirstSweep,
 } from './tronClassRetentionScheduler';
+import { createTronClassRetentionWorker, type TronClassRetentionStore } from './tronClassRetention';
+import { CAMPUS_LOGIN_HANDOFF_COLLECTION } from './campusLoginHandoff';
 
 vi.mock('server-only', () => ({}));
 beforeEach(() => vi.stubGlobal('__tronClassRetentionScheduler', undefined));
@@ -50,6 +52,7 @@ it('starts the first sweep asynchronously and schedules later sweeps with jitter
   complete(successful);
   await waiting;
   expect(isTronClassRetentionSchedulerReady()).toBe(true);
+  expect(info).toHaveBeenCalledWith('TronClass retention batch completed', { scanned: 0, deleted: 0, retained: 0 });
   expect(vi.getTimerCount()).toBe(1);
   await vi.advanceTimersByTimeAsync(TRONCLASS_RETENTION_INTERVAL_MS + 29_999);
   expect(run).toHaveBeenCalledTimes(1);
@@ -69,6 +72,40 @@ it('starts from the instrumentation path when process.env.NEXT_RUNTIME is undefi
   await waitForTronClassRetentionFirstSweep();
   expect(run).toHaveBeenCalledTimes(1);
   expect(isTronClassRetentionSchedulerReady()).toBe(true);
+});
+
+it('requires the actual handoff collection batch before readiness and reports only safe aggregate counts', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  let handoffsAvailable = false;
+  const visited: string[] = [];
+  const db = {
+    collection(path: string) {
+      const query = {
+        where: () => query, orderBy: () => query, limit: () => query,
+        async get() {
+          visited.push(path);
+          if (path === CAMPUS_LOGIN_HANDOFF_COLLECTION && !handoffsAvailable)
+            throw new Error('synthetic private source/session values');
+          return { docs: [] };
+        },
+      };
+      return query;
+    },
+  } as unknown as TronClassRetentionStore;
+  startTronClassRetentionScheduler(configured, createTronClassRetentionWorker({ db }));
+  await waitForTronClassRetentionFirstSweep();
+  expect(visited).toContain(CAMPUS_LOGIN_HANDOFF_COLLECTION);
+  expect(isTronClassRetentionSchedulerReady()).toBe(false);
+  expect(warn.mock.calls).toEqual([['TronClass retention failed']]);
+  expect(info.mock.calls).not.toContainEqual(['TronClass retention batch completed', expect.anything()]);
+
+  handoffsAvailable = true;
+  await vi.advanceTimersByTimeAsync(TRONCLASS_RETENTION_INTERVAL_MS);
+  expect(isTronClassRetentionSchedulerReady()).toBe(true);
+  expect(info).toHaveBeenCalledWith('TronClass retention batch completed', { scanned: 0, deleted: 0, retained: 0 });
 });
 
 it('starts even if a leftover NEXT_RUNTIME=edge value is present on env', async () => {

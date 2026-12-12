@@ -25,7 +25,7 @@ import {
 import { landOnCourseWork, parseCourseWorkHash } from '@/lib/courseWorkLanding';
 import { AppHeader } from '@/components/AppHeader';
 import { AccountMemberships } from '@/components/AccountMemberships';
-import { NuniSignIn } from '@/components/NuniSignIn';
+import { StudentSignIn } from '@/components/NuniSignIn';
 import { readLoginIssue } from '@/lib/loginIssue';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
@@ -105,7 +105,6 @@ function ClassroomSignIn() {
     <CourseSignInPrompt
       headingLevel={1}
       title="登入後查看你的課程"
-      description="登入後可查看玩課雲課表、加入 nuni 課程與繳交作業。"
       action={
         <LoginLink
           className="btn primary"
@@ -127,9 +126,8 @@ function Login() {
   const hash = useLocationHash();
   const query = params.toString();
   const currentPath = `${pathname || '/classroom'}${query ? `?${query}` : ''}${hash}`;
-  return (
-    <NuniSignIn returnUrl={params.get('returnUrl') || currentPath} issue={readLoginIssue(params)} />
-  );
+  const returnUrl = params.get('returnUrl') || (pathname === '/classroom/login' ? undefined : currentPath);
+  return <StudentSignIn returnUrl={returnUrl} issue={readLoginIssue(params)} />;
 }
 
 function Workspace({ id }: { id: string }) {
@@ -768,7 +766,7 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
   else if (pathname === '/classroom')
     content = (
       <UnifiedWorkspaceList
-        key={session.context}
+        key={`${session.platformAccountId}:${session.context}`}
         session={session}
         paused={loading || !!error || pendingLogout}
         refreshSession={refresh}

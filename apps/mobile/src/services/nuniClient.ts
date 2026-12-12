@@ -303,7 +303,15 @@ export async function startNativeCampusLogin(credentials: NativeCampusCredential
   const row = nuniRecord(await parseNuniBffJson(response));
   const receipt = parseNuniSessionReceipt(row);
   if (receipt.expiresInSeconds > 180) throw new NuniError(502, 'INVALID_RESPONSE');
-  return { ...receipt, platformAccountId: nuniId(row.platformAccountId, 'pa') };
+  if (!(row.courseworkRevision === undefined || row.courseworkRevision === null
+    || (typeof row.courseworkRevision === 'string' && /^[a-f0-9]{32}$/.test(row.courseworkRevision))))
+    throw new NuniError(502, 'INVALID_RESPONSE');
+  return {
+    ...receipt,
+    platformAccountId: nuniId(row.platformAccountId, 'pa'),
+    campusLogin: true as const,
+    courseworkRevision: typeof row.courseworkRevision === 'string' ? row.courseworkRevision : null,
+  };
 }
 
 export function parseNuniLoginTransaction(value: unknown, purpose: 'login' | 'link' = 'login') {

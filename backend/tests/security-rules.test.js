@@ -7477,6 +7477,23 @@ test('push provider receipts are server-only even for the recipient', async () =
   }
 });
 
+test('campus login handoffs cannot be read or mutated by any client role', async () => {
+  const name = '_campusLoginHandoffs';
+  await seedFirestore(async (db) => db.collection(name).doc('one').set({
+    sessionHash: 'fixture-hash', consumed: false, expiresAt: new Date(Date.now() + 60_000),
+  }));
+  for (const context of [
+    testEnv.unauthenticatedContext(), testEnv.authenticatedContext('student'),
+    testEnv.authenticatedContext('teacher', { role: 'teacher' }),
+    testEnv.authenticatedContext('admin', { role: 'admin', admin: true }),
+  ]) {
+    const ref = context.firestore().collection(name).doc('one');
+    await assertFails(ref.get());
+    await assertFails(ref.set({ consumed: true }));
+    await assertFails(ref.delete());
+  }
+});
+
 test('friends can read a shared personal timetable, strangers cannot', async () => {
   const timetable = {
     schoolId: 'pu',

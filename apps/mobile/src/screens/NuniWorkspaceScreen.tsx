@@ -516,6 +516,9 @@ export function NuniWorkspaceScreen({
     params.assistantAccountId !== auth.session?.platformAccountId;
   const target = courseAccountChanged ? undefined : params;
   const navigation = React.useContext(NavigationContext);
+  const campusCourseLogin = useRef(false);
+  const courseHome = (!target?.tab || target.tab === 'courses') &&
+    !target?.workspaceId && !target?.assignmentId && !target?.materialId;
   const tronClassEntry = target?.returnTo === 'TronClassWorkspace' && isTronClassDataFetchEnabled('student-workspace');
   const tronClassAttendanceEntry = tronClassEntry && target?.tronClassTab === 'attendance';
   const selectedSchool = useOptionalSchool();
@@ -551,11 +554,12 @@ export function NuniWorkspaceScreen({
   const [actionState, setActionState] = useState({ epoch, label: '', error: '' });
   const action = actionState.epoch === epoch ? actionState.label : '';
   const actionError = actionState.epoch === epoch ? actionState.error : '';
-  const resumeTronClass = tronClassEntry && !!auth.session && !auth.loading &&
+  const resumeTronClass = (tronClassEntry || (campusCourseLogin.current && courseHome)) && !!auth.session && !auth.loading &&
     !auth.pendingLogout && !auth.error && !action && !actionError;
   useEffect(() => {
     if (!resumeTronClass || !navigation) return;
     const resume = () => {
+      campusCourseLogin.current = false;
       const { index, routes } = navigation.getState();
       if (routes[index - 1]?.name === 'TronClassWorkspace') {
         navigation.goBack();
@@ -708,6 +712,7 @@ export function NuniWorkspaceScreen({
       </Text>
       {campusPrimary ? (
         <CampusCredentials submit={input => void run('正在登入 TronClass…', async () => {
+          campusCourseLogin.current = courseHome;
           if ((await auth.signIn(input)) !== 'signed-in' || !mounted.current) return;
           const browsing = latestSelection.current;
           if (browsing?.selectionReady && !browsing.schoolId) {

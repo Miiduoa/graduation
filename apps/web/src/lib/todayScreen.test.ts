@@ -32,6 +32,10 @@ describe('today task destinations', () => {
       const href = `/classroom/course/cw_123#${kind}-work`;
       expect(assignmentSubmitHref({ ...row, href })).toBe(href);
     }
+    const schoolHref = '/classroom/school/12?campus=pu&homework=51';
+    const [schoolWork] = todayTodosFromHomeTasks([{ ...task, schoolId: 'pu', courseId: '12', id: '51', href: schoolHref }]);
+    expect(schoolWork.href).toBe(schoolHref);
+    expect(assignmentSubmitHref(schoolWork)).toBe(schoolHref);
   });
 
   it('routes course shells with the same courseWorkLanding path rules', () => {

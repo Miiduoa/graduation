@@ -40,6 +40,15 @@ function fixture(budgetMs?: number) {
 afterEach(() => vi.useRealTimers());
 
 describe('the bound student’s published course grades', () => {
+  it('rechecks the selected historical course and its student enrollment before returning published scores', async () => {
+    const f = fixture();
+    f.courses.mockImplementation(async (_, { status }) => status === 'ended' ? [course] : []);
+    const result = await f.reader(ownerKey, courseId, revision, undefined, 'ended');
+    expect(f.courses.mock.calls.map(call => call[1].status)).toEqual(['ended', 'ended']);
+    expect(f.page).toHaveBeenCalledTimes(2);
+    expect(result.totalScore).toEqual({ state: 'published', score: 0 });
+  });
+
   it('returns the two independently published scores, including zero, without school-private fields', async () => {
     const f = fixture();
     f.scores.mockResolvedValue({ ok: true, value: { ...personal, cookies: 'private',

@@ -41,6 +41,20 @@ def session_fixtures(authenticated, operator=False):
                     'context': 'a' * 43,
                 } if authenticated else {}),
             })
+        elif url.path == '/api/tronclass':
+            # Browser-only: never authenticate or write to a school account.
+            payload = route.request.post_data_json or {}
+            if route.request.method != 'POST' or payload.get('action') != 'status':
+                await route.fulfill(status=403, json={'error': 'TRONCLASS_NOT_CONNECTED'})
+                return
+            await route.fulfill(json={
+                'schoolId': 'pu',
+                'connected': False,
+                'revision': None,
+                'account': None,
+                'userName': None,
+                'expiresAt': None,
+            })
         elif url.path == '/api/nuni/sign-in-options':
             query = parse_qs(url.query)
             school_id = (query.get('schoolId') or [None])[0]

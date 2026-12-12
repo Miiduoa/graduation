@@ -60,7 +60,12 @@ class LoginRecoveryError extends Error {
 }
 
 function loginRecoveryIssue(error: unknown): LoginIssue {
-  return error instanceof LoginRecoveryError ? error.issue : 'unavailable';
+  if (error instanceof LoginRecoveryError) return error.issue;
+  // A started login whose token or session exchange was lost is retryable as
+  // expired; other upstream failures stay unavailable so provider details are
+  // never turned into a more specific local reason.
+  if (error instanceof NuniError && error.code === 'SERVICE_UNAVAILABLE') return 'expired';
+  return 'unavailable';
 }
 
 export async function startGoogle(request: NextRequest): Promise<NextResponse> {
@@ -239,13 +244,14 @@ export async function finishGoogle(request: NextRequest): Promise<NextResponse> 
       platformDestination(typeof tx.returnUrl === 'string' ? tx.returnUrl : null),
     );
     setCookie(response, SESSION_COOKIE, session, session.expiresAt);
-    setCookie(response, LOGIN_COOKIE, null);
+    // A newer start may already have replaced this cookie while the token exchange
+    // was pending. Let its bounded TTL expire; callbacks must not erase another flow.
     return response;
   } catch (error) {
     try {
-      const response = retryLogin(returnUrl, loginRecoveryIssue(error));
-      setCookie(response, LOGIN_COOKIE, null);
-      return response;
+      // Classify the local recovery reason. Do not Set-Cookie LOGIN_COOKIE: an
+      // invalid or cancelled old callback can arrive after a newer login started.
+      return retryLogin(returnUrl, loginRecoveryIssue(error));
     } catch (error) {
       return errorResponse(error);
     }

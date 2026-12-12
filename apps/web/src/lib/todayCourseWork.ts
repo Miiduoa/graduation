@@ -2,6 +2,7 @@ import { taipeiDayKey, taipeiParts } from '@campus/shared/src/taipeiTime';
 import { courseHrefFromData, courseWorkHrefFromData, parseCourseWorkHash } from './courseWorkLanding';
 import type { HomeTask } from './homeOverview';
 import { sanitizeInternalPath } from './navigation';
+import { parseSchoolCourseDestination } from './schoolCourseRoutes';
 
 export const TODAY_WORK_TITLE = '今天要交';
 export const TODAY_WORK_UNSIGNED =
@@ -63,6 +64,17 @@ export function courseTaskHref(task: HomeTask): string {
   if (!safe) return fallback;
   try {
     const url = new URL(safe, 'https://campus.local');
+    const schoolCourse = /^\/classroom\/school\/([^/]+)$/.exec(url.pathname);
+    if (schoolCourse && task.schoolId === 'pu' && (task.kind ?? 'assignment') === 'assignment') {
+      const params: Record<string, string | string[]> = {};
+      for (const key of new Set(url.searchParams.keys())) {
+        const values = url.searchParams.getAll(key);
+        params[key] = values.length === 1 ? values[0] : values;
+      }
+      const destination = parseSchoolCourseDestination(schoolCourse[1], params);
+      return destination && String(destination.courseId) === task.courseId &&
+        String(destination.homeworkId) === task.id ? safe : fallback;
+    }
     const coursePath = /^(?:\/classroom)?\/course\/([^/]+)$/.exec(url.pathname);
     const sameCourse = coursePath && decodeURIComponent(coursePath[1]) === task.courseId;
     const work = parseCourseWorkHash(url.hash);

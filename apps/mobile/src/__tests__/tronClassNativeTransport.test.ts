@@ -570,7 +570,9 @@ it('sends a primary campus password once to the native BFF and accepts only a pe
   const credentials = { account: 'fixture', password: 'fixture-only', consent: true as const };
   const signal = new AbortController().signal;
   mockExpoFetch!.mockResolvedValue({ ok: true, status: 200, text: async () => JSON.stringify(pending) });
-  await expect(startNativeCampusLogin(credentials, signal)).resolves.toEqual(pending);
+  await expect(startNativeCampusLogin(credentials, signal)).resolves.toEqual({
+    ...pending, campusLogin: true, courseworkRevision: null,
+  });
   expect(mockExpoFetch).toHaveBeenCalledWith('https://nuni.tw/api/nuni/native/campus-login', expect.objectContaining({
     method: 'POST', redirect: 'error', credentials: 'omit', signal,
     headers: expect.objectContaining({ 'X-Nuni-Native': '1' }), body: JSON.stringify({ schoolId: 'pu', ...credentials }),
@@ -579,6 +581,19 @@ it('sends a primary campus password once to the native BFF and accepts only a pe
   await expect(startNativeCampusLogin(credentials, signal)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   mockExpoFetch!.mockResolvedValue({ ok: false, status: 307 });
   await expect(startNativeCampusLogin(credentials, signal)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
-  expect(mockExpoFetch).toHaveBeenCalledTimes(3);
+  const revision = 'a'.repeat(32);
+  mockExpoFetch!.mockResolvedValue({
+    ok: true, status: 200,
+    text: async () => JSON.stringify({ ...pending, courseworkRevision: revision }),
+  });
+  await expect(startNativeCampusLogin(credentials, signal)).resolves.toEqual({
+    ...pending, campusLogin: true, courseworkRevision: revision,
+  });
+  mockExpoFetch!.mockResolvedValue({
+    ok: true, status: 200,
+    text: async () => JSON.stringify({ ...pending, courseworkRevision: 'not-a-revision' }),
+  });
+  await expect(startNativeCampusLogin(credentials, signal)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  expect(mockExpoFetch).toHaveBeenCalledTimes(5);
   expect(transport).not.toHaveBeenCalled();
 });

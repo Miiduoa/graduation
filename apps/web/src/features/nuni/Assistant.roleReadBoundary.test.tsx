@@ -176,13 +176,17 @@ it('preserves the student local academic read, including supported whitespace', 
 });
 
 it('preserves the student coursework reader and reports its actual source failure', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => json(url === '/api/tronclass'
+    ? { schoolId: 'pu', connected: false, revision: null, account: null, userName: null, expiresAt: null }
+    : { enabled: true, ready: false, version: 2 })));
   await open('student');
   send('查我的待辦');
-  await screen.findByText(/這次無法讀取課程與作業資料/);
+  const answer = await screen.findByText(/仍有課程未查完整，不能判定全部完成/);
+  expect(answer.textContent).toContain('學校課程尚未連接');
   expect(answerAssistantPersonalQuestion).toHaveBeenCalledOnce();
   expect(browserRequest).toHaveBeenCalledOnce();
   expect(answerAssistantLocally).not.toHaveBeenCalled();
-  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(['/api/nuni/assistant/capability', '/api/tronclass']);
 });
 
 it('keeps unrelated model questions disabled without consent instead of swallowing a submit', async () => {

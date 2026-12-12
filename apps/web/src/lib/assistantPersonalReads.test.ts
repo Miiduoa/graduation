@@ -6,9 +6,12 @@ import { readPersonalTimetableOnDevice } from './timetable/store';
 import { classMeetingKey } from '@campus/shared/src/timetable/classExceptions';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
+import { readAssistantSchoolCoursework } from './assistantSchoolCoursework';
+import { assistantCourseworkSourcePath } from './assistantCoursework';
 
 vi.mock('@/features/nuni/Session', () => ({ browserRequest: vi.fn() }));
 vi.mock('./timetable/store', () => ({ readPersonalTimetableOnDevice: vi.fn() }));
+vi.mock('./assistantSchoolCoursework', () => ({ readAssistantSchoolCoursework: vi.fn() }));
 const accountId = 'pa_22222222-2222-4222-8222-222222222222';
 const workspaceId = 'cw_11111111-1111-4111-8111-111111111111';
 const scope = { owner: 'platform:' + accountId, schoolId: 'pu' };
@@ -26,6 +29,7 @@ const save = (records: PersonalImportRecord[], owner = scope) =>
 beforeEach(() => {
   localStorage.clear();
   vi.mocked(browserRequest).mockReset();
+  vi.mocked(readAssistantSchoolCoursework).mockReset().mockResolvedValue(null);
   vi.mocked(readPersonalTimetableOnDevice).mockReset().mockReturnValue({ found: false, timetable: {
     schoolId: 'pu', courses: [], meta: { school: 'pu', year: '115', semester: '1', className: '', credits: 0, title: '' },
     updatedAt: '2026-11-10T01:00:00Z', shareWithFriends: false,
@@ -240,6 +244,12 @@ describe('direct personal reads', () => {
 });
 
 describe('authenticated coursework reads', () => {
+  const schoolWork = () => ({ courseCount: 1, error: null,
+    binding: { revision: 'a'.repeat(32), grantVersion: 'b'.repeat(32), fetchedAt: now.toISOString() },
+    tasks: [{ source: { source: 'tronclass' as const, schoolId: 'pu' as const, revision: 'a'.repeat(32),
+      workspaceId: '12', taskId: '51', kind: 'assignment' as const, title: '校方期末報告', courseTitle: '校方資料庫' },
+    dueAt: '2026-11-12T09:50:00+08:00', submitted: false }],
+  });
   const assignment = (id: number, submitted = false) => ({
     id: `cwa_00000000-0000-4000-8000-${String(id).padStart(12, '0')}`, workspaceId,
     title: submitted ? '已完成題目' : '資料庫期末實作', instructions: '不應回傳的作業全文',
@@ -260,6 +270,63 @@ describe('authenticated coursework reads', () => {
     if (path.endsWith('/quizzes')) return { quizzes: [] };
     throw new Error('Unexpected read: ' + path);
   };
+
+  it('answers both coursework sources together without promoting school IDs into a writable nuni target', async () => {
+    vi.mocked(browserRequest).mockImplementation(transport);
+    vi.mocked(readAssistantSchoolCoursework).mockResolvedValue(schoolWork());
+    const result = await answer('這週有哪些未交作業？', scope, options());
+    expect(result?.content).toContain('資料庫期末實作');
+    expect(result?.content).toContain('校方期末報告');
+    expect(result?.content).toContain('共 2 項');
+    expect(result?.sourceCoursework).toBeUndefined();
+    expect(result?.courseworkTargets?.map(task => task.workspaceId)).toEqual([workspaceId]);
+    expect(result?.courseworkSources?.map(assistantCourseworkSourcePath)).toEqual([
+      '/classroom/school/12?campus=pu&homework=51',
+      `/classroom/course/${workspaceId}#assignment-${assignment(1).id}`,
+    ]);
+    expect(readAssistantSchoolCoursework).toHaveBeenCalledWith(scope, expect.objectContaining({ context: options().context }));
+  });
+
+  it('prioritizes a verified school deadline against the same saved timetable without creating a nuni plan target', async () => {
+    save([lesson()]);
+    vi.mocked(browserRequest).mockImplementation(transport);
+    vi.mocked(readAssistantSchoolCoursework).mockResolvedValue(schoolWork());
+    const result = await answer('今天先做什麼？', scope, options());
+    expect(result?.content).toContain('校方期末報告');
+    expect(result?.content).toContain('09:50');
+    expect(result?.sourceCoursework).toMatchObject({ source: 'tronclass', workspaceId: '12', taskId: '51' });
+    expect(assistantCourseworkSourcePath(result?.sourceCoursework)).toBe('/classroom/school/12?campus=pu&homework=51');
+    expect(result?.courseworkTargets).toEqual([]);
+  });
+
+  it.each(['我有哪些未交作業？', '今天先做什麼？'])('keeps an unavailable school source unresolved for %s', async question => {
+    vi.mocked(browserRequest).mockResolvedValue({ workspaces: [] });
+    vi.mocked(readAssistantSchoolCoursework).mockResolvedValue({ tasks: [], courseCount: 0,
+      error: '學校課程資料暫時無法核對，這次未能確認校方作業。' });
+    const result = await answer(question, scope, options());
+    expect(result?.content).toContain('未能確認校方作業');
+    expect(result?.schoolCourseworkUnavailable).toBe(true);
+    expect(result?.content).not.toMatch(/這次查詢沒有符合|今天剩餘的課表沒有課|請先加入或連結課程/);
+    expect(result?.courseworkTargets).toEqual([]);
+  });
+
+  it('retains verified school work if the independent nuni read fails', async () => {
+    vi.mocked(browserRequest).mockRejectedValue(new Error('offline'));
+    vi.mocked(readAssistantSchoolCoursework).mockResolvedValue(schoolWork());
+    const result = await answer('我有哪些未交作業？', scope, { ...options(), fallbackOnMissing: true });
+    expect(result?.content).toContain('校方期末報告');
+    expect(result?.content).toContain('部分課程的來源尚未查完整');
+    expect(result?.courseworkTargets).toEqual([]);
+  });
+
+  it('does not treat a confirmed submitted school assignment as pending', async () => {
+    vi.mocked(browserRequest).mockResolvedValue({ workspaces: [] });
+    const school = schoolWork();
+    vi.mocked(readAssistantSchoolCoursework).mockResolvedValue({ ...school,
+      tasks: [{ ...school.tasks[0], submitted: true }] });
+    expect((await answer('我有哪些未交作業？', scope, options()))?.content).not.toContain('校方期末報告');
+    expect((await answer('我交了哪些作業？', scope, options()))?.content).toContain('校方期末報告');
+  });
 
   it('reads verified courses and own receipts and returns due dates instead of opening classroom', async () => {
     vi.mocked(browserRequest).mockImplementation(transport);

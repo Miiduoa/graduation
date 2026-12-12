@@ -120,6 +120,7 @@ it('checks only the platform binding before an explicit read, then opens pending
   expect(api.status).toHaveBeenCalledTimes(2);
   expect(api.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), revision);
   expect(original.getAttribute('href')).toBe(buildTronClassWorkHref({ courseId: 12, homeworkId: 51, revision }));
+  expect(screen.getByRole('link', { name: '在 TronClass 查看原作業：待交報告' })).toBeTruthy();
   expect(original.getAttribute('target')).toBeNull();
   expect(screen.getByRole('heading', { name: '已確認待交 1' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '繳交狀態待確認 1' })).toBeTruthy();
@@ -570,7 +571,7 @@ it('rejects duplicated homework with contradictory submission states', async () 
 it('keeps the official assignment link as a separate action beside the internal detail', async () => {
   render(element());
   const detail = await read();
-  expect(detail.getAttribute('href')).toContain('courseId=12&homeworkId=51');
+  expect(detail.getAttribute('href')).toBe(buildTronClassWorkHref({ courseId: 12, homeworkId: 51, revision }));
   const original = screen.getByRole('link', { name: '在 TronClass 查看原作業：待交報告' });
   expect(original.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content#/activity/51');
   expect(original.getAttribute('target')).toBe('_blank');

@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   tronClassStatus: vi.fn(),
   tronClassCourses: vi.fn(),
+  tronClassSync: vi.fn(),
+  courseworkRevision: undefined as string | undefined,
   platformFetch: vi.fn(),
   refresh: vi.fn(),
   signedIn: true,
@@ -40,7 +42,7 @@ it('opens the independent device bookmark route inside the signed-in course shel
 
 vi.mock('@/lib/tronClassIntegrationClient', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/tronClassIntegrationClient')>()),
-  createTronClassClient: () => ({ status: mocks.tronClassStatus, courses: mocks.tronClassCourses }),
+  createTronClassClient: () => ({ status: mocks.tronClassStatus, courses: mocks.tronClassCourses, sync: mocks.tronClassSync }),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -56,12 +58,16 @@ vi.mock('./Session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./Session')>()),
   NuniSessionProvider: ({ children }: { children: unknown }) => children,
   useOptionalNuniSession: () => ({
-    session: mocks.signedIn ? { platformAccountId: principalId, context: mocks.context } : null,
+    session: mocks.signedIn ? {
+      platformAccountId: principalId,
+      context: mocks.context,
+      ...(mocks.courseworkRevision ? { courseworkRevision: mocks.courseworkRevision } : {}),
+    } : null,
     loading: mocks.loading, pendingLogout: false, error: '', refresh: mocks.refresh,
   }),
   useNuniSession: () => ({
     session: mocks.signedIn
-      ? { platformAccountId: principalId, context: mocks.context, isPlatformOperator: false }
+      ? { platformAccountId: principalId, context: mocks.context, courseworkRevision: mocks.courseworkRevision, isPlatformOperator: false }
       : null,
     loading: mocks.loading,
     error: '',
@@ -110,6 +116,8 @@ beforeEach(() => {
   mocks.refresh.mockReset();
   mocks.tronClassStatus.mockReset().mockResolvedValue({ connected: false });
   mocks.tronClassCourses.mockReset().mockResolvedValue({ courses: [], partial: false, errors: [] });
+  mocks.tronClassSync.mockReset();
+  mocks.courseworkRevision = undefined;
   mocks.platformFetch.mockReset().mockImplementation(async (path: string) => ({
     ok: true,
     status: 200,
@@ -195,6 +203,29 @@ it('offers one compact way in on the signed-out course list and keeps the list a
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
   expect(screen.queryByRole('link', { name: '連接靜宜玩課雲' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'TronClass 點名' })).toBeNull();
+});
+
+it('shows verified school courses in the shared directory before coursework finishes', async () => {
+  mocks.pathname = '/classroom';
+  mocks.courseworkRevision = 'a'.repeat(32);
+  mocks.request.mockResolvedValue({ workspaces: [] });
+  mocks.tronClassStatus.mockResolvedValue({ schoolId: 'pu', connected: true, revision: mocks.courseworkRevision,
+    userName: '測試學生', account: 'student', expiresAt: new Date(Date.now() + 60_000).toISOString() });
+  mocks.tronClassCourses.mockResolvedValue({ kind: 'course-index', revision: mocks.courseworkRevision,
+    fetchedAt: new Date().toISOString(), courses: [{ id: 101, name: '資料庫設計', schedule: '週二 10:00',
+      teachers: [], code: '', status: 'ongoing', semester: null, href: 'https://tronclass.pu.edu.tw/course/101/content' }],
+    partial: false, errors: [] });
+  mocks.tronClassSync.mockReturnValue(new Promise(() => {}));
+
+  renderEligiblePuStudentApp();
+
+  const course = await screen.findByRole('link', { name: '資料庫設計 週二 10:00' });
+  expect(course.getAttribute('href')).toBe('/classroom/school/101?campus=pu');
+  expect(screen.getAllByRole('heading', { name: '課程列表' })).toHaveLength(1);
+  expect(screen.queryByRole('region', { name: 'TronClass 課表' })).toBeNull();
+  expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), mocks.courseworkRevision);
+  expect(mocks.tronClassSync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), mocks.courseworkRevision);
+  expect(screen.getAllByRole('main')).toHaveLength(1);
 });
 
 it('adds the TronClass entry at the end of the side column so it never moves the courses', async () => {
@@ -326,6 +357,28 @@ it.each(
     expect(localStorage.getItem(schoolPreferenceKey(principalId))).toBe(saved);
   },
 );
+
+it.each([
+  ['/classroom/login', '/timetable?campus=pu#today'],
+  [`/classroom/course/${workspaceId}`, `/classroom/course/${workspaceId}?campus=tw-pu#assignments`],
+])('opens TronClass first at %s and retains the requested page', async (path, destination) => {
+  mocks.signedIn = false;
+  mocks.pathname = path;
+  const url = new URL(destination, window.location.origin);
+  mocks.search = path === '/classroom/login' ? new URLSearchParams({ returnUrl: destination }).toString() : url.search.slice(1);
+  window.history.replaceState({}, '', `${path}?${mocks.search}${path === url.pathname ? url.hash : ''}`);
+  mocks.request.mockImplementation(async (service: string, ...args: unknown[]) => {
+    if (service !== 'sign-in-options') throw new Error(`Unexpected request: ${service}`);
+    return (args[3] as { scope?: string } | undefined)?.scope === 'school'
+      ? { studentId: false, campusAccountLogin: true } : { google: true };
+  });
+  render(<NuniApp />);
+  const link = await screen.findByRole('link', { name: '使用靜宜 TronClass 登入' });
+  const target = new URL(link.getAttribute('href')!, window.location.origin);
+  expect(target.pathname).toBe('/auth/platform/campus');
+  expect(target.searchParams.get('returnUrl')).toBe(destination);
+  expect(screen.getByText('使用既有 nuni 帳號').closest('details')?.open).toBe(false);
+});
 
 it('keeps the guest course query and linked assignment through Google sign-in', async () => {
   mocks.signedIn = false;

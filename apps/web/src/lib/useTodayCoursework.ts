@@ -14,11 +14,14 @@ export function useTodayCoursework(options: TronClassCourseworkOptions) {
     if (!scope) { attempted.current = null; return; }
     if (view.snapshot) { attempted.current = null; return; }
     if (view.phase !== 'ready' || !view.connection?.connected || attempted.current === scope) return;
+    // A login-bound revision is already read automatically by useTronClassCoursework;
+    // a second attempt here would retry its failure without the user asking.
+    if (options.loginRevision && view.connection.revision === options.loginRevision) return;
     // Only an already connected, freshly checked account reaches this point.
     // One attempt per missing-snapshot cycle avoids failure loops while allowing
     // a successful snapshot to renew after expiry or a foreground recheck.
     attempted.current = scope;
     void load(true);
-  }, [scope, view.phase, view.connection?.connected, view.snapshot, load]);
+  }, [scope, view.phase, view.connection?.connected, view.connection?.revision, view.snapshot, load, options.loginRevision]);
   return coursework;
 }

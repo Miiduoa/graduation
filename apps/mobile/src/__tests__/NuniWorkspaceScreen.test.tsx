@@ -41,6 +41,8 @@ jest.mock('@react-navigation/native', () => jest.requireActual('@react-navigatio
 const mockClearFoodPending = jest.fn();
 let mockAuth: NativeNuniState & {
   signIn: jest.Mock;
+  signInCampus: jest.Mock;
+  isSessionCurrent: jest.Mock;
   logout: jest.Mock;
   refresh: jest.Mock;
   request: jest.Mock;
@@ -116,6 +118,9 @@ beforeEach(() => {
     error: '',
     pendingLogout: false,
     signIn: jest.fn().mockResolvedValue('cancelled'),
+    signInCampus: jest.fn(),
+    linkGoogle: jest.fn().mockResolvedValue('cancelled'),
+    isSessionCurrent: jest.fn(() => true),
     logout: jest.fn().mockResolvedValue(undefined),
     refresh: jest.fn().mockResolvedValue(undefined),
     request: jest.fn().mockResolvedValue({ memberships: [] }),
@@ -1056,6 +1061,41 @@ test.each(['admitted', 'account-only'])('does not send a second PU verification 
   fireEvent.changeText(view.getByLabelText('學校配發信箱'), 'student@other.edu.tw');
   await act(async () => fireEvent.press(view.getByRole('button', { name: '申請其他學校資格' })));
   expect(mockAuth.request).toHaveBeenCalledWith('memberships', principal.context, { claimedEmail: 'student@other.edu.tw' });
+});
+
+test.each(['courses', 'food'] as const)('school sign-in from the platform %s entry returns to the requested work', async (tab) => {
+  mockBrowsingSchool = { selectionReady: true, schoolId: 'pu', setSelection: mockSetSelection };
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  mockCampusLoginAvailable.mockResolvedValue(true);
+  mockAuth.signIn.mockImplementation(async () => {
+    mockAuth.session = principal;
+    return 'signed-in';
+  });
+  type Routes = Pick<PreAuthStackParamList, 'NuniWorkspace' | 'TronClassWorkspace'>;
+  const Stack = createNativeStackNavigator<Routes>();
+  const navigation = createNavigationContainerRef<Routes>();
+  const view = render(
+    <NavigationContainer ref={navigation}>
+      <Stack.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="NuniWorkspace" component={NuniWorkspaceScreen} initialParams={{ tab }} />
+        <Stack.Screen name="TronClassWorkspace">{() => null}</Stack.Screen>
+      </Stack.Navigator>
+    </NavigationContainer>,
+  );
+  const submit = await view.findByRole('button', { name: '使用 TronClass 登入' });
+  fireEvent.changeText(view.getByLabelText('TronClass 帳號'), 'student');
+  fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'test-password');
+  fireEvent.press(view.getByRole('checkbox'));
+  await act(async () => fireEvent.press(submit));
+  expect(mockAuth.signIn).toHaveBeenCalledWith({ account: 'student', password: 'test-password', consent: true });
+  if (tab === 'courses') {
+    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('TronClassWorkspace'));
+  } else {
+    await view.findByTestId('food-intent');
+    expect(navigation.getCurrentRoute()?.name).toBe('NuniWorkspace');
+    fireEvent.press(view.getByLabelText('帳號'));
+    expect(await view.findByRole('button', { name: '綁定 Google 帳號' })).toBeTruthy();
+  }
 });
 
 test.each([null, 'pu'])('uses primary TronClass login from workspace with selected campus %p', async schoolId => {
