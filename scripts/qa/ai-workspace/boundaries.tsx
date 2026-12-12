@@ -213,6 +213,10 @@ export function useAuth() {
     signOutUser: async () => setGuest(true),
   };
 }
+export const useOptionalAuth = useAuth;
+export function schoolPreferenceKey(ownerKey: string | null) {
+  return `campus.browse-school.v1:${ownerKey === null ? 'guest' : `account:${encodeURIComponent(ownerKey)}`}`;
+}
 export function useNuniSession() {
   const current = useFixture();
   return {

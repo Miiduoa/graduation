@@ -253,3 +253,17 @@ describe('school course activity handoff', () => {
     expect(screen.getByText('已返回課程。')).toBeTruthy();
   });
 });
+
+it('opens the school source only for verified discussion activities in the selected course and distinguishes a missing source', () => {
+  const current = { ...snapshot, courses: [{ ...snapshot.courses[0], courseRole: 'student' as const }], otherActivities: [
+    { id: 1, courseId: 10, title: '本課討論', type: 'forum' as const, href: 'https://tronclass.pu.edu.tw/course/10/content' },
+    { id: 2, courseId: 10, title: '本課問卷', type: 'survey' as const, href: 'https://tronclass.pu.edu.tw/course/10/content' },
+  ] };
+  const v = render(<TronClassCourseActivities {...props} courseRole="student" snapshot={current} />);
+  fireEvent.click(screen.getByRole('button', { name: '課程討論' }));
+  expect(screen.getByRole('link', { name: /本課討論/ })).toHaveProperty('href', current.otherActivities[0].href);
+  expect(screen.queryByText('本課問卷')).toBeNull();
+  v.rerender(<TronClassCourseActivities {...props} courseRole="student" snapshot={null} />);
+  expect(screen.getByText('課程討論尚未連接，請查看校方課程來源。')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /本課討論/ })).toBeNull();
+});

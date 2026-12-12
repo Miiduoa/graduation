@@ -2,20 +2,34 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  COOKIE_CONSENT_KEY, COOKIE_CONSENT_MAX_AGE, COOKIE_CONSENT_VERSION,
-  cookieConsentSnapshot, parseCookieConsent, resetCookieChoice,
+  COOKIE_CONSENT_KEY,
+  COOKIE_CONSENT_MAX_AGE,
+  COOKIE_CONSENT_VERSION,
+  cookieConsentSnapshot,
+  parseCookieConsent,
+  resetCookieChoice,
 } from '@/lib/cookieConsent';
-import { CookieConsentNotice, CookiePreferences, CookiePreferencesButton } from './CookiePreferences';
+import {
+  CookieConsentNotice,
+  CookiePreferences,
+  CookiePreferencesButton,
+} from './CookiePreferences';
 
 const originalShow = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
 const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
 beforeEach(() => {
   resetCookieChoice();
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
-    configurable: true, value: vi.fn(function (this: HTMLDialogElement) { this.setAttribute('open', ''); }),
+    configurable: true,
+    value: vi.fn(function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    }),
   });
   Object.defineProperty(HTMLDialogElement.prototype, 'close', {
-    configurable: true, value: vi.fn(function (this: HTMLDialogElement) { this.removeAttribute('open'); }),
+    configurable: true,
+    value: vi.fn(function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    }),
   });
 });
 afterEach(() => {
@@ -41,11 +55,32 @@ describe('cookie notice and preference controls', () => {
     opener.remove();
   });
 
+  it('keeps a single policy destination in the notice, dialog and standalone settings', () => {
+    const notice = render(<CookieConsentNotice />);
+    const banner = screen.getByRole('complementary', { name: 'Cookie 與裝置儲存' });
+    expect(within(banner).getByRole('link').getAttribute('href')).toBe('/cookies/policy');
+    fireEvent.click(within(banner).getByRole('button', { name: 'Cookie 設定' }));
+    const dialog = screen.getByRole('dialog', { name: 'Cookie 設定' });
+    expect(within(dialog).getByRole('link').getAttribute('href')).toBe('/cookies/policy');
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    notice.unmount();
+    render(<CookiePreferences />);
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/cookies/policy');
+  });
+
   it('records a necessary-only choice and reopens from the persistent control', () => {
-    render(<><CookieConsentNotice /><CookiePreferencesButton>管理 Cookie</CookiePreferencesButton></>);
+    render(
+      <>
+        <CookieConsentNotice />
+        <CookiePreferencesButton>管理 Cookie</CookiePreferencesButton>
+      </>,
+    );
     fireEvent.click(screen.getByRole('button', { name: '僅使用必要項目' }));
     expect(screen.queryByRole('complementary')).toBeNull();
-    expect(parseCookieConsent(cookieConsentSnapshot())).toMatchObject({ analytics: false, advertising: false });
+    expect(parseCookieConsent(cookieConsentSnapshot())).toMatchObject({
+      analytics: false,
+      advertising: false,
+    });
     const opener = screen.getByRole('button', { name: '管理 Cookie' });
     opener.focus();
     fireEvent.click(opener);
@@ -58,18 +93,35 @@ describe('cookie notice and preference controls', () => {
   });
 
   it('returns to main after accepting the first-visit notice from its focused button', () => {
-    render(<><CookieConsentNotice /><main tabIndex={-1}><h1>課程與校園生活</h1></main></>);
+    render(
+      <>
+        <CookieConsentNotice />
+        <main tabIndex={-1}>
+          <h1>課程與校園生活</h1>
+        </main>
+      </>,
+    );
     const accept = screen.getByRole('button', { name: '僅使用必要項目' });
     accept.focus();
     fireEvent.click(accept);
     expect(accept.isConnected).toBe(false);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(parseCookieConsent(cookieConsentSnapshot())).toMatchObject({ analytics: false, advertising: false });
+    expect(parseCookieConsent(cookieConsentSnapshot())).toMatchObject({
+      analytics: false,
+      advertising: false,
+    });
     expect(document.activeElement).toBe(screen.getByRole('main'));
   });
 
   it('keeps an existing input focus when accepting without focusing the notice button', () => {
-    render(<><CookieConsentNotice /><main tabIndex={-1}><input aria-label="搜尋課程" /></main></>);
+    render(
+      <>
+        <CookieConsentNotice />
+        <main tabIndex={-1}>
+          <input aria-label="搜尋課程" />
+        </main>
+      </>,
+    );
     const input = screen.getByRole('textbox', { name: '搜尋課程' });
     input.focus();
     fireEvent.click(screen.getByRole('button', { name: '僅使用必要項目' }));
@@ -77,27 +129,50 @@ describe('cookie notice and preference controls', () => {
     expect(document.activeElement).toBe(input);
   });
 
-  it.each(['input', 'body'] as const)('does not move %s focus after another tab saves the choice', (focus) => {
-    render(<><CookieConsentNotice /><main tabIndex={-1}><input aria-label="搜尋課程" /></main></>);
-    if (focus === 'input') screen.getByRole('textbox', { name: '搜尋課程' }).focus();
-    const previous = document.activeElement;
-    act(() => {
-      const savedAt = Date.now();
-      const raw = JSON.stringify({
-        version: COOKIE_CONSENT_VERSION, necessary: true, analytics: false, advertising: false,
-        savedAt, expiresAt: savedAt + COOKIE_CONSENT_MAX_AGE,
+  it.each(['input', 'body'] as const)(
+    'does not move %s focus after another tab saves the choice',
+    (focus) => {
+      render(
+        <>
+          <CookieConsentNotice />
+          <main tabIndex={-1}>
+            <input aria-label="搜尋課程" />
+          </main>
+        </>,
+      );
+      if (focus === 'input') screen.getByRole('textbox', { name: '搜尋課程' }).focus();
+      const previous = document.activeElement;
+      act(() => {
+        const savedAt = Date.now();
+        const raw = JSON.stringify({
+          version: COOKIE_CONSENT_VERSION,
+          necessary: true,
+          analytics: false,
+          advertising: false,
+          savedAt,
+          expiresAt: savedAt + COOKIE_CONSENT_MAX_AGE,
+        });
+        window.localStorage.setItem(COOKIE_CONSENT_KEY, raw);
+        window.dispatchEvent(
+          new StorageEvent('storage', { key: COOKIE_CONSENT_KEY, newValue: raw }),
+        );
       });
-      window.localStorage.setItem(COOKIE_CONSENT_KEY, raw);
-      window.dispatchEvent(new StorageEvent('storage', { key: COOKIE_CONSENT_KEY, newValue: raw }));
-    });
-    expect(screen.queryByRole('complementary')).toBeNull();
-    expect(document.activeElement).toBe(previous);
-  });
+      expect(screen.queryByRole('complementary')).toBeNull();
+      expect(document.activeElement).toBe(previous);
+    },
+  );
 
   it.each(['cancel', 'close button'] as const)(
     'returns to main content after saving removes the first-visit trigger and closing with %s',
     (closeMethod) => {
-      render(<><CookieConsentNotice /><main tabIndex={-1}><h1>課程與校園生活</h1></main></>);
+      render(
+        <>
+          <CookieConsentNotice />
+          <main tabIndex={-1}>
+            <h1>課程與校園生活</h1>
+          </main>
+        </>,
+      );
       const opener = screen.getByRole('button', { name: 'Cookie 設定' });
       opener.focus();
       fireEvent.click(opener);
@@ -107,7 +182,10 @@ describe('cookie notice and preference controls', () => {
       fireEvent.click(save);
       expect(screen.queryByRole('complementary')).toBeNull();
       expect(opener.isConnected).toBe(false);
-      expect(parseCookieConsent(cookieConsentSnapshot())).toMatchObject({ analytics: false, advertising: false });
+      expect(parseCookieConsent(cookieConsentSnapshot())).toMatchObject({
+        analytics: false,
+        advertising: false,
+      });
       expect(document.activeElement).toBe(save);
       if (closeMethod === 'cancel') fireEvent(dialog, new Event('cancel', { cancelable: true }));
       else fireEvent.click(within(dialog).getByRole('button', { name: '關閉視窗' }));
@@ -117,12 +195,20 @@ describe('cookie notice and preference controls', () => {
   );
 
   it('skips a hidden opener and hidden main content when restoring focus', () => {
-    render(<>
-      <CookieConsentNotice />
-      <div><CookiePreferencesButton>管理 Cookie</CookiePreferencesButton></div>
-      <main tabIndex={-1} hidden>已隱藏的頁面</main>
-      <main tabIndex={-1}><h1>目前的頁面</h1></main>
-    </>);
+    render(
+      <>
+        <CookieConsentNotice />
+        <div>
+          <CookiePreferencesButton>管理 Cookie</CookiePreferencesButton>
+        </div>
+        <main tabIndex={-1} hidden>
+          已隱藏的頁面
+        </main>
+        <main tabIndex={-1}>
+          <h1>目前的頁面</h1>
+        </main>
+      </>,
+    );
     const opener = screen.getByRole('button', { name: '管理 Cookie' });
     opener.focus();
     fireEvent.click(opener);
@@ -151,7 +237,12 @@ describe('cookie notice and preference controls', () => {
 
   it('reset preserves unrelated data and another-tab removal restores the notice', () => {
     window.localStorage.setItem('course-data', 'keep');
-    render(<><CookieConsentNotice /><CookiePreferences /></>);
+    render(
+      <>
+        <CookieConsentNotice />
+        <CookiePreferences />
+      </>,
+    );
     fireEvent.click(screen.getAllByRole('button', { name: '僅使用必要項目' })[0]);
     expect(screen.queryByRole('complementary')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '重設選擇' }));
@@ -167,10 +258,15 @@ describe('cookie notice and preference controls', () => {
 
   it('explains a storage failure instead of claiming a persisted setting', () => {
     render(<CookiePreferences />);
-    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => { throw new Error('denied'); });
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new Error('denied');
+    });
     fireEvent.click(screen.getByRole('button', { name: '僅使用必要項目' }));
     expect(screen.getByRole('status').textContent).toContain('瀏覽器未允許儲存設定');
-    expect(parseCookieConsent(cookieConsentSnapshot())).toMatchObject({ analytics: false, advertising: false });
+    expect(parseCookieConsent(cookieConsentSnapshot())).toMatchObject({
+      analytics: false,
+      advertising: false,
+    });
   });
 
   it('does not render the first-visit notice during server rendering', () => {

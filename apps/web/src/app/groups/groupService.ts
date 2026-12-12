@@ -13,6 +13,8 @@ export type MemberGroup = {
   role: string;
   memberCount: number | null;
 };
+export class GroupJoinRejectedError extends Error {}
+
 type CurrentScope = () => boolean;
 
 function validId(value: unknown): value is string {
@@ -20,7 +22,7 @@ function validId(value: unknown): value is string {
 }
 function assertCurrent(uid: string, current: CurrentScope = () => true) {
   if (!isFirebaseConfigured() || !uid || !current() || getAuth()?.currentUser?.uid !== uid) {
-    throw new Error('Account or connection changed');
+    throw Object.assign(new Error('Account or connection changed'), { code: 'permission-denied' });
   }
 }
 function verifyMirror(data: Record<string, unknown>, id: string, schoolId: string, status: string) {
@@ -46,7 +48,7 @@ export async function readMemberGroup(
   ]);
   assertCurrent(uid);
   if (!group.exists() || !member.exists() || member.data().status !== 'active') {
-    throw new Error('Group membership is no longer active');
+    throw Object.assign(new Error('Group membership is no longer active'), { code: 'permission-denied' });
   }
   const data = group.data();
   const membership = member.data();
@@ -55,7 +57,7 @@ export async function readMemberGroup(
     (membership.uid != null && membership.uid !== uid) ||
     (membership.userId != null && membership.userId !== uid)
   ) {
-    throw new Error('Group does not match this account and school');
+    throw Object.assign(new Error('Group does not match this account and school'), { code: 'permission-denied' });
   }
   return {
     id,
@@ -124,6 +126,14 @@ async function callForUser(
     if (response.status === 503 || /尚未啟用/.test(errorMessage)) {
       throw new FunctionsUnconfiguredError('加入與退出群組尚未啟用');
     }
+    if (
+      name === 'joinGroupByCode' &&
+      [400, 403, 404, 412].includes(response.status) &&
+      ['INVALID_ARGUMENT', 'PERMISSION_DENIED', 'NOT_FOUND', 'FAILED_PRECONDITION'].includes(
+        payload?.error?.status,
+      )
+    )
+      throw new GroupJoinRejectedError('Group invitation rejected');
     if (!response.ok || payload.error) throw new Error('Operation was not confirmed');
     const result = payload.result ?? payload.data;
     if (!result || typeof result !== 'object' || result.success !== true)

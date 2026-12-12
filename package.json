@@ -126,6 +126,7 @@
     "ai:train": "cd backend/ai-server && ./run.sh --train",
     "ai:eval": "cd backend/ai-server && ./run.sh --eval",
     "ai:grow": "cd backend/ai-server && ./run.sh --grow",
+    "eval:assistant": "node scripts/assistant-eval.mjs",
     "live-review:file": "node ./scripts/live-file-review.mjs",
     "test:ai:marathon": "bash ./scripts/ai-app-scenario-marathon.sh",
     "lint": "pnpm lint:mobile && pnpm lint:web && pnpm lint:functions && pnpm lint:shared",

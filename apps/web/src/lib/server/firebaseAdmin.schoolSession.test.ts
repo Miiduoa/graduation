@@ -13,12 +13,13 @@ const OWNER = 'platform:pa_12345678-1234-1234-1234-123456789abc';
 const HASH = createHash('sha256').update(OWNER).digest('hex');
 const REVISION = 'a'.repeat(32);
 const claims = (): TronClassSchoolSessionClaims & Record<string, unknown> => ({
-  uid: 'pu-123456789', schoolIdentitySource: 'tronclass', tronClassOwnerKey: OWNER,
+  uid: 'pu-123456789', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: OWNER,
   tronClassGrantId: HASH, bindingRevision: REVISION, schoolId: 'pu', role: 'student',
   campusCardStudentId: '123456789', schoolIdentityExpiresAt: String(NOW + 60_000),
   firebase: { sign_in_provider: 'custom' },
 });
 const grant = (): Record<string, unknown> => ({
+  authorityVersion: '2',
   uid: 'pu-123456789', ownerKey: OWNER, schoolId: 'pu', sourceUserId: 51,
   role: 'student', studentId: '123456789', bindingRevision: REVISION,
   verifiedAt: new Date(NOW - 1000), expiresAt: new Date(NOW + 60_000), state: 'active',
@@ -95,6 +96,27 @@ describe('derived school session admission', () => {
   it('keeps independent school and ordinary Firebase logins free of bridge reads', async () => {
     const read = reader();
     await assertTronClassSchoolSessionGrant({ uid: 'legacy', schoolId: 'pu', role: 'student' }, read, () => NOW);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, null, '', '1', 2, '3'])('rejects old or invalid signed authority versions without reading grants: %s', async version => {
+    const read = reader();
+    await expect(assertTronClassSchoolSessionGrant({ ...claims(), schoolIdentityAuthorityVersion: version }, read, () => NOW))
+      .rejects.toThrow('SCHOOL_SESSION_REAUTH_REQUIRED');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, null, '', '1', 2, '3'])('rejects grants and mirrors from an unverified authority generation: %s', async version => {
+    const oldGrant = { ...grant(), authorityVersion: version };
+    await expect(assertTronClassSchoolSessionGrant(claims(), reader(oldGrant), () => NOW))
+      .rejects.toThrow('SCHOOL_SESSION_REAUTH_REQUIRED');
+    expect(isTronClassSchoolGrantMirrorValid(claims(), claims().uid, oldGrant, NOW)).toBe(false);
+  });
+
+  it('does not treat the authority version marker alone as independent school authentication', async () => {
+    const read = reader();
+    await expect(assertTronClassSchoolSessionGrant({ uid: 'legacy', schoolIdentityAuthorityVersion: '2' }, read, () => NOW))
+      .rejects.toThrow('SCHOOL_SESSION_REAUTH_REQUIRED');
     expect(read).not.toHaveBeenCalled();
   });
 

@@ -1,0 +1,1284 @@
+{
+  "date": "2026-12-12",
+  "runs": [
+    {
+      "report": "assignment-recovery-dec12.json",
+      "passed": 209,
+      "failed": 31,
+      "success": false,
+      "startTime": 1797038321698,
+      "files": 7
+    },
+    {
+      "report": "assignment-recovery-dec12-r2.json",
+      "passed": 98,
+      "failed": 0,
+      "success": true,
+      "startTime": 1797038456637,
+      "files": 2
+    }
+  ],
+  "latestPerFile": {
+    "files": 7,
+    "passed": 240,
+    "failed": 0
+  },
+  "results": [
+    {
+      "path": "apps/web/src/lib/assistantSubmissionJournal.test.ts",
+      "status": "passed",
+      "startTime": 1797038460967,
+      "endTime": 1797038461074.3523,
+      "tests": [
+        {
+          "name": "locates only exact task locations in this account and context without exposing other-school content",
+          "status": "passed",
+          "duration": 4.651797999999985
+        },
+        {
+          "name": "does not read raw journal values belonging to another account or context during location lookup",
+          "status": "passed",
+          "duration": 3.062163000000055
+        },
+        {
+          "name": "does not block an unrelated workspaceId",
+          "status": "passed",
+          "duration": 0.7083380000000261
+        },
+        {
+          "name": "does not block an unrelated assignmentId",
+          "status": "passed",
+          "duration": 0.3347199999999475
+        },
+        {
+          "name": "treats corrupt same-actor storage as a read failure instead of an empty lookup",
+          "status": "passed",
+          "duration": 1.4097749999999678
+        },
+        {
+          "name": "rejects noncanonical campus keys for the same actor without reading their values",
+          "status": "passed",
+          "duration": 0.5894799999999805
+        },
+        {
+          "name": "bounds the number of matching campus journals",
+          "status": "passed",
+          "duration": 4.651157000000012
+        },
+        {
+          "name": "bounds aggregate data read from the same actor",
+          "status": "passed",
+          "duration": 12.879676000000018
+        },
+        {
+          "name": "retains the exact reviewed text and original card across reload without making a request",
+          "status": "passed",
+          "duration": 2.2885270000000446
+        },
+        {
+          "name": "returns detached copies and never replaces an exact duplicate or changes its saved time",
+          "status": "passed",
+          "duration": 0.6192240000000311
+        },
+        {
+          "name": "refuses to replace the same mutation when token changes",
+          "status": "passed",
+          "duration": 0.4952899999999545
+        },
+        {
+          "name": "refuses to replace the same mutation when args changes",
+          "status": "passed",
+          "duration": 0.3479490000000851
+        },
+        {
+          "name": "refuses to replace the same mutation when conversationId changes",
+          "status": "passed",
+          "duration": 0.2987160000000131
+        },
+        {
+          "name": "accepts only matching UI conversation metadata and does not duplicate it in storage",
+          "status": "passed",
+          "duration": 0.8053120000000717
+        },
+        {
+          "name": "reads only the exact account, school and session without enumerating other namespaces",
+          "status": "passed",
+          "duration": 1.0987210000000687
+        },
+        {
+          "name": "rejects evidence copied into another owner namespace",
+          "status": "passed",
+          "duration": 0.7874760000000833
+        },
+        {
+          "name": "rejects evidence copied into another schoolId namespace",
+          "status": "passed",
+          "duration": 0.4589650000000347
+        },
+        {
+          "name": "rejects evidence copied into another context namespace",
+          "status": "passed",
+          "duration": 0.45214500000008684
+        },
+        {
+          "name": "rejects invalid scope before touching storage: {\"owner\":\"school:account_one\",\"schoolId\":\"pu\",\"context\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}",
+          "status": "passed",
+          "duration": 0.7167099999999209
+        },
+        {
+          "name": "rejects invalid scope before touching storage: {\"owner\":\"platform:\",\"schoolId\":\"pu\",\"context\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}",
+          "status": "passed",
+          "duration": 0.41204500000003463
+        },
+        {
+          "name": "rejects invalid scope before touching storage: {\"owner\":\"platform:one:two\",\"schoolId\":\"pu\",\"context\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}",
+          "status": "passed",
+          "duration": 0.36703799999997955
+        },
+        {
+          "name": "rejects invalid scope before touching storage: {\"owner\":\"platform:account_one\",\"schoolId\":\"pu\",\"context\":\"ps_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+          "status": "passed",
+          "duration": 0.3740189999999757
+        },
+        {
+          "name": "rejects invalid scope before touching storage: {\"owner\":\"platform:account_one\",\"schoolId\":\"pu\",\"context\":\"short\"}",
+          "status": "passed",
+          "duration": 0.28179099999999835
+        },
+        {
+          "name": "rejects invalid scope before touching storage: {\"owner\":\"platform:account_one\",\"schoolId\":\"personal\",\"context\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}",
+          "status": "passed",
+          "duration": 0.3076189999999315
+        },
+        {
+          "name": "rejects invalid scope before touching storage: {\"owner\":\"platform:account_one\",\"schoolId\":\"../pu\",\"context\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}",
+          "status": "passed",
+          "duration": 0.3200080000000298
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"tool\":\"propose_personal_event\"}",
+          "status": "passed",
+          "duration": 0.3228920000000244
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"tool\":\"propose_food_order\"}",
+          "status": "passed",
+          "duration": 0.2102540000000772
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"schoolId\":\"ntu\"}",
+          "status": "passed",
+          "duration": 0.21189700000002176
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"mutationId\":\"short\"}",
+          "status": "passed",
+          "duration": 0.254320000000007
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"mutationId\":\"../mutation\"}",
+          "status": "passed",
+          "duration": 0.2120159999999487
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"token\":\"\"}",
+          "status": "passed",
+          "duration": 0.1911250000000564
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"token\":\"not_signed\"}",
+          "status": "passed",
+          "duration": 0.19754499999999098
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"token\":\"body.signature.extra\"}",
+          "status": "passed",
+          "duration": 0.1866379999999026
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"token\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.s\"}",
+          "status": "passed",
+          "duration": 0.2351210000000492
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"destination\":\"其他目的地\"}",
+          "status": "passed",
+          "duration": 0.20240300000000389
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"args\":{\"workspaceId\":\"cw_11111111-1111-4111-8111-111111111111\",\"assignmentId\":\"cwa_22222222-2222-4222-8222-222222222222\",\"body\":\"第一段：學生提供的文字。\\n第二段包含「引號」、反斜線 \\\\ 與 emoji 📝。\",\"courseTitle\":\"資料庫系統\",\"assignmentTitle\":\"期末作業\",\"bodyHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sourceFingerprint\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"dueAt\":\"2026-12-31T15:59:00.000Z\",\"grade\":\"PRIVATE_GRADE\"}}",
+          "status": "passed",
+          "duration": 0.2998179999999593
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"args\":{\"workspaceId\":\"cw_11111111-1111-4111-8111-111111111111\",\"assignmentId\":\"cwa_22222222-2222-4222-8222-222222222222\",\"body\":\" padded \",\"courseTitle\":\"資料庫系統\",\"assignmentTitle\":\"期末作業\",\"bodyHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sourceFingerprint\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"dueAt\":\"2026-12-31T15:59:00.000Z\"}}",
+          "status": "passed",
+          "duration": 0.22100000000000364
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"args\":{\"workspaceId\":\"cw_11111111-1111-4111-8111-111111111111\",\"assignmentId\":\"cwa_22222222-2222-4222-8222-222222222222\",\"body\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"courseTitle\":\"資料庫系統\",\"assignmentTitle\":\"期末作業\",\"bodyHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sourceFingerprint\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"dueAt\":\"2026-12-31T15:59:00.000Z\"}}",
+          "status": "passed",
+          "duration": 0.2416210000000092
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"args\":{\"workspaceId\":\"cw_11111111-1111-4111-8111-111111111111\",\"assignmentId\":\"cw_11111111-1111-4111-8111-111111111111\",\"body\":\"第一段：學生提供的文字。\\n第二段包含「引號」、反斜線 \\\\ 與 emoji 📝。\",\"courseTitle\":\"資料庫系統\",\"assignmentTitle\":\"期末作業\",\"bodyHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sourceFingerprint\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"dueAt\":\"2026-12-31T15:59:00.000Z\"}}",
+          "status": "passed",
+          "duration": 0.20068900000001122
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"args\":{\"workspaceId\":\"cw_11111111-1111-4111-8111-111111111111\",\"assignmentId\":\"cwa_22222222-2222-4222-8222-222222222222\",\"body\":\"第一段：學生提供的文字。\\n第二段包含「引號」、反斜線 \\\\ 與 emoji 📝。\",\"courseTitle\":\"資料庫系統\",\"assignmentTitle\":\"期末作業\",\"bodyHash\":\"unverified\",\"sourceFingerprint\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"dueAt\":\"2026-12-31T15:59:00.000Z\"}}",
+          "status": "passed",
+          "duration": 0.2035039999999526
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"args\":{\"workspaceId\":\"cw_11111111-1111-4111-8111-111111111111\",\"assignmentId\":\"cwa_22222222-2222-4222-8222-222222222222\",\"body\":\"第一段：學生提供的文字。\\n第二段包含「引號」、反斜線 \\\\ 與 emoji 📝。\",\"courseTitle\":\"資料庫系統\",\"assignmentTitle\":\"期末作業\",\"bodyHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sourceFingerprint\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"dueAt\":\"2026-02-30T00:00:00.000Z\"}}",
+          "status": "passed",
+          "duration": 0.21206699999993361
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"sourceBound\":\"grading-queue\"}",
+          "status": "passed",
+          "duration": 0.19311900000002424
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"coursework\":true}",
+          "status": "passed",
+          "duration": 0.23850600000002942
+        },
+        {
+          "name": "rejects unsupported, malformed or extra card data without changing existing evidence: {\"consent\":true}",
+          "status": "passed",
+          "duration": 0.20066900000006171
+        },
+        {
+          "name": "rejects unknown input fields, missing identity and accessors without invoking getters",
+          "status": "passed",
+          "duration": 0.6042119999999613
+        },
+        {
+          "name": "does not discard old unresolved evidence, corrupt documents or duplicate operations",
+          "status": "passed",
+          "duration": 1.882581000000073
+        },
+        {
+          "name": "caps unresolved cards at 16 without evicting an earlier operation",
+          "status": "passed",
+          "duration": 4.276355999999964
+        },
+        {
+          "name": "enforces 64 KiB in UTF-8 bytes while preserving every previously saved text",
+          "status": "passed",
+          "duration": 5.181067999999982
+        },
+        {
+          "name": "fails closed when storage throws or silently discards writes",
+          "status": "passed",
+          "duration": 1.4528000000000247
+        },
+        {
+          "name": "checks active account, school and session before mutation and again after reading storage",
+          "status": "passed",
+          "duration": 0.8962289999999484
+        },
+        {
+          "name": "does not overwrite a journal changed between the initial read and storage mutation",
+          "status": "passed",
+          "duration": 0.49377800000002026
+        },
+        {
+          "name": "removes only the verified mutation and preserves other operations and sessions",
+          "status": "passed",
+          "duration": 0.8969190000000253
+        },
+        {
+          "name": "retains the original card when cleanup silently fails",
+          "status": "passed",
+          "duration": 0.4234920000000102
+        },
+        {
+          "name": "retains a verified card across reload exclusively for a new read-only receipt check",
+          "status": "passed",
+          "duration": 1.6891729999999825
+        },
+        {
+          "name": "reads old records without a status as pending and never infers that they succeeded",
+          "status": "passed",
+          "duration": 0.4451239999999643
+        },
+        {
+          "name": "preserves invalid stored status null and refuses to mark it verified",
+          "status": "passed",
+          "duration": 0.5107730000000856
+        },
+        {
+          "name": "preserves invalid stored status true and refuses to mark it verified",
+          "status": "passed",
+          "duration": 0.38960199999996803
+        },
+        {
+          "name": "preserves invalid stored status \"complete\" and refuses to mark it verified",
+          "status": "passed",
+          "duration": 0.3279499999999871
+        },
+        {
+          "name": "preserves invalid stored status \"executing\" and refuses to mark it verified",
+          "status": "passed",
+          "duration": 0.36600700000008146
+        },
+        {
+          "name": "at 16 entries evicts only the oldest verified card and preserves every pending card",
+          "status": "passed",
+          "duration": 12.768199000000095
+        },
+        {
+          "name": "makes room at the UTF-8 limit using only verified evidence",
+          "status": "passed",
+          "duration": 2.6062329999999747
+        },
+        {
+          "name": "preserves all evidence when evicting verified cards still cannot fit the next submission",
+          "status": "passed",
+          "duration": 3.0648570000000745
+        },
+        {
+          "name": "requires the original scoped card and an active session before marking verified",
+          "status": "passed",
+          "duration": 0.6016190000000279
+        },
+        {
+          "name": "does not report a verified marker when storage rejects or discards it",
+          "status": "passed",
+          "duration": 0.7127140000000054
+        },
+        {
+          "name": "reserves enough capacity to mark every saved pending card verified even at the byte boundary",
+          "status": "passed",
+          "duration": 24.35226899999998
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/AssignmentCard.drafts.test.tsx",
+      "status": "passed",
+      "startTime": 1797038341261,
+      "endTime": 1797038341758.8135,
+      "tests": [
+        {
+          "name": "未編輯的作業內容跟隨最新繳交，不需要手動重新輸入",
+          "status": "passed",
+          "duration": 138.2949819999999
+        },
+        {
+          "name": "同步發現新繳交時保留草稿，確認前不覆蓋另一個分頁的版本",
+          "status": "passed",
+          "duration": 89.67935899999998
+        },
+        {
+          "name": "確認保留草稿後才送出，成功後以回執更新編輯內容",
+          "status": "passed",
+          "duration": 45.01558799999998
+        },
+        {
+          "name": "只選檔也算未送出草稿，載入最新內容前不丟掉選檔",
+          "status": "passed",
+          "duration": 61.62628399999994
+        },
+        {
+          "name": "同一份繳交只更新老師回饋時不打斷草稿",
+          "status": "passed",
+          "duration": 11.290211
+        },
+        {
+          "name": "檔案內容換新時提醒確認，下載簽章更新則保持草稿",
+          "status": "passed",
+          "duration": 22.073895999999877
+        },
+        {
+          "name": "繳交已撤回時保留未送出草稿，確認後才能重新提交",
+          "status": "passed",
+          "duration": 23.18534600000021
+        },
+        {
+          "name": "斷線後仍以同一筆內容與 key 確認結果，不被同步衝突改成新提交",
+          "status": "passed",
+          "duration": 33.91900600000008
+        },
+        {
+          "name": "已確認送出後到達的舊清單不把新稿誤判成衝突",
+          "status": "passed",
+          "duration": 28.622746000000006
+        },
+        {
+          "name": "送出回應晚到時不以舊回執取代已同步的新繳交",
+          "status": "passed",
+          "duration": 15.008554000000004
+        },
+        {
+          "name": "同步時鐘先前進但內容仍舊時，保留之後確認的新回執與編輯內容",
+          "status": "passed",
+          "duration": 27.81354699999997
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/AssignmentCard.test.tsx",
+      "status": "passed",
+      "startTime": 1797038324197,
+      "endTime": 1797038327015.5254,
+      "tests": [
+        {
+          "name": "marks earlier assignment feedback after resubmission for student",
+          "status": "passed",
+          "duration": 45.913550000000214
+        },
+        {
+          "name": "marks earlier assignment feedback after resubmission for owner-teacher",
+          "status": "passed",
+          "duration": 154.67720400000007
+        },
+        {
+          "name": "does not mark a current mixed-offset review stale for student",
+          "status": "passed",
+          "duration": 7.448703999999907
+        },
+        {
+          "name": "does not mark a current mixed-offset review stale for owner-teacher",
+          "status": "passed",
+          "duration": 57.611381000000165
+        },
+        {
+          "name": "requires a teacher decision when a student updates the answer under a dirty feedback draft",
+          "status": "passed",
+          "duration": 104.85935299999983
+        },
+        {
+          "name": "lets teachers read submissions and displays feedback only after a verified saved response",
+          "status": "passed",
+          "duration": 41.701078999999936
+        },
+        {
+          "name": "keeps an unsaved feedback draft when the teacher switches filters away and back",
+          "status": "passed",
+          "duration": 74.06247900000017
+        },
+        {
+          "name": "does not submit feedback twice after filtering during a pending save",
+          "status": "passed",
+          "duration": 76.03408499999978
+        },
+        {
+          "name": "keeps resubmitted work in the pending-review queue while preserving the older feedback text",
+          "status": "passed",
+          "duration": 41.06128399999989
+        },
+        {
+          "name": "preserves a feedback draft when rejected and does not fabricate a grade or save receipt",
+          "status": "passed",
+          "duration": 41.249479000000065
+        },
+        {
+          "name": "retains the original feedback key on uncertain retry and shows a newer authoritative replay",
+          "status": "passed",
+          "duration": 54.39511700000003
+        },
+        {
+          "name": "hides an old teacher submission read immediately on session change",
+          "status": "passed",
+          "duration": 10.778276999999889
+        },
+        {
+          "name": "ignores a late feedback response after the session changes",
+          "status": "passed",
+          "duration": 30.559690000000046
+        },
+        {
+          "name": "requires an explicit checked acknowledgment before closing",
+          "status": "passed",
+          "duration": 37.113046999999824
+        },
+        {
+          "name": "reconciles a lost close acknowledgment with a fresh verified closed assignment",
+          "status": "passed",
+          "duration": 25.758440000000064
+        },
+        {
+          "name": "does not treat any conflict or an unconfirmed read as a successful close",
+          "status": "passed",
+          "duration": 29.754887999999937
+        },
+        {
+          "name": "shows a students real feedback and allows an open assignment revision without teacher controls",
+          "status": "passed",
+          "duration": 18.723163000000113
+        },
+        {
+          "name": "renders archived assignments read-only and does not offer unsupported teacher reads",
+          "status": "passed",
+          "duration": 2.995633999999882
+        },
+        {
+          "name": "clears loaded submissions and teacher controls after access returns 403",
+          "status": "passed",
+          "duration": 35.52427399999988
+        },
+        {
+          "name": "clears loaded submissions and teacher controls after access returns 404",
+          "status": "passed",
+          "duration": 35.388792000000194
+        },
+        {
+          "name": "keeps a verified feedback result when an older submission refresh fails",
+          "status": "passed",
+          "duration": 40.40313100000003
+        },
+        {
+          "name": "confirms an already-closed conflict only after a fresh server read",
+          "status": "passed",
+          "duration": 30.246572000000015
+        },
+        {
+          "name": "keeps confirmed closure when a late parent snapshot still says open",
+          "status": "passed",
+          "duration": 32.107040000000325
+        },
+        {
+          "name": "keeps a confirmed student revision across stale props and accepts a fresher server revision",
+          "status": "passed",
+          "duration": 18.508581999999933
+        },
+        {
+          "name": "updates an untouched feedback editor when another teacher has saved a newer response",
+          "status": "passed",
+          "duration": 38.2585780000004
+        },
+        {
+          "name": "keeps a dirty feedback draft but requires a decision before overwriting a refreshed version",
+          "status": "passed",
+          "duration": 89.66329799999994
+        },
+        {
+          "name": "lets a teacher discard a conflicting draft and edit the fresh feedback",
+          "status": "passed",
+          "duration": 61.28883300000007
+        },
+        {
+          "name": "preserves an uncertain feedback attempt even if refreshed feedback changes before its retry",
+          "status": "passed",
+          "duration": 80.24614500000007
+        },
+        {
+          "name": "rejects a feedback receipt belonging to another student without showing it as saved",
+          "status": "passed",
+          "duration": 28.261787999999797
+        },
+        {
+          "name": "does not reconcile or display an old close response in a new session",
+          "status": "passed",
+          "duration": 26.400449000000208
+        },
+        {
+          "name": "keeps the text-only form when file submit is off",
+          "status": "passed",
+          "duration": 8.21110200000021
+        },
+        {
+          "name": "previews a photo and shows a late receipt after a confirmed file submit",
+          "status": "passed",
+          "duration": 135.58908800000017
+        },
+        {
+          "name": "requires confirmation of the actual attachment list before form submission (all valid)",
+          "status": "passed",
+          "duration": 47.30714200000011
+        },
+        {
+          "name": "requires confirmation of the actual attachment list before form submission (all rejected)",
+          "status": "passed",
+          "duration": 31.665200000000368
+        },
+        {
+          "name": "requires confirmation of the actual attachment list before form submission (partially rejected)",
+          "status": "passed",
+          "duration": 43.37310699999989
+        },
+        {
+          "name": "requires confirmation of the actual attachment list before form submission (duplicate)",
+          "status": "passed",
+          "duration": 56.08200600000009
+        },
+        {
+          "name": "keeps selected files and does not claim success when the network fails",
+          "status": "passed",
+          "duration": 74.58732299999974
+        },
+        {
+          "name": "lets a student delete or reorder selected photos before submit",
+          "status": "passed",
+          "duration": 156.46947100000034
+        },
+        {
+          "name": "keeps the original assignment submit key when SESSION_CHANGED leaves the result uncertain",
+          "status": "passed",
+          "duration": 23.577022000000397
+        },
+        {
+          "name": "treats a dueAt without offset as Taipei time for display and 遲交",
+          "status": "passed",
+          "duration": 21.341152999999395
+        },
+        {
+          "name": "shows Taipei time, 準時／遲交, and a download link on teacher receipts",
+          "status": "passed",
+          "duration": 32.986203999999816
+        },
+        {
+          "name": "hides the file picker after the teacher stops accepting work",
+          "status": "passed",
+          "duration": 2.6548750000001746
+        },
+        {
+          "name": "saves feedback and opens the next awaiting receipt only after server success (reduced motion: false)",
+          "status": "passed",
+          "duration": 56.90052900000046
+        },
+        {
+          "name": "saves feedback and opens the next awaiting receipt only after server success (reduced motion: true)",
+          "status": "passed",
+          "duration": 54.68691300000046
+        },
+        {
+          "name": "keeps the draft and selected receipt when save-and-next fails",
+          "status": "passed",
+          "duration": 45.44204600000012
+        },
+        {
+          "name": "does not advance save-and-next when an authoritative replay returns different feedback",
+          "status": "passed",
+          "duration": 55.997699999999895
+        },
+        {
+          "name": "reveals the next receipt only inside the activity that saved, not a sibling assignment",
+          "status": "passed",
+          "duration": 54.85662700000012
+        },
+        {
+          "name": "送出中與離線不產生已繳收據，收到伺服器回覆後才確認同一份作業",
+          "status": "passed",
+          "duration": 15.781128999999964
+        },
+        {
+          "name": "withdraws a submission and keeps the cleared receipt visible after confirmation",
+          "status": "passed",
+          "duration": 26.257535000000644
+        },
+        {
+          "name": "keeps a failed withdrawal available for retry",
+          "status": "passed",
+          "duration": 35.089796000000206
+        },
+        {
+          "name": "allows text revision after the deadline without a prohibition notice when file submission is disabled",
+          "status": "passed",
+          "duration": 10.192952999999761
+        },
+        {
+          "name": "shows the deadline state without revision or withdrawal controls",
+          "status": "passed",
+          "duration": 4.475062999999864
+        },
+        {
+          "name": "recovers uploaded revision after deadline and rerender: alignment",
+          "status": "passed",
+          "duration": 119.9766209999998
+        },
+        {
+          "name": "recovers uploaded revision after deadline and rerender: lost-response",
+          "status": "passed",
+          "duration": 117.22381000000041
+        },
+        {
+          "name": "refreshes current receipt after replaced recovery: superseded",
+          "status": "passed",
+          "duration": 85.30113400000027
+        },
+        {
+          "name": "採用新同步的撤回結果並保留尚未送出的草稿",
+          "status": "passed",
+          "duration": 18.48858200000086
+        },
+        {
+          "name": "收件讀取晚到時保留剛儲存的回饋，並在慢讀取完成後才安排下一次",
+          "status": "passed",
+          "duration": 36.40111499999966
+        },
+        {
+          "name": "背景再回前景先丟棄舊收件，不等待主清單更新",
+          "status": "passed",
+          "duration": 31.97583500000019
+        },
+        {
+          "name": "主清單頻繁更新不作廢慢收件，隱藏卡片停止自動讀取",
+          "status": "passed",
+          "duration": 43.525494000000435
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/AssignmentSubmissionRecovery.test.tsx",
+      "status": "passed",
+      "startTime": 1797038458864,
+      "endTime": 1797038460148.99,
+      "tests": [
+        {
+          "name": "shows M204 only for an exact original operation and blocks manual submission without making a request",
+          "status": "passed",
+          "duration": 184.58592399999998
+        },
+        {
+          "name": "moves to M203 and back without a write or a read until the explicit readback action",
+          "status": "passed",
+          "duration": 61.20809199999985
+        },
+        {
+          "name": "reconciles the original proof, separately verifies the exact current submission, then updates the visible receipt before unlock",
+          "status": "passed",
+          "duration": 67.4154739999999
+        },
+        {
+          "name": "a verified journal marker remains blocked until a fresh exact readback and current receipt are both verified",
+          "status": "passed",
+          "duration": 56.501002000000426
+        },
+        {
+          "name": "retains absent original evidence and never retries a write",
+          "status": "passed",
+          "duration": 42.72958499999959
+        },
+        {
+          "name": "retains conflict original evidence and never retries a write",
+          "status": "passed",
+          "duration": 38.11552499999971
+        },
+        {
+          "name": "retains revoked original evidence and never retries a write",
+          "status": "passed",
+          "duration": 37.2488800000001
+        },
+        {
+          "name": "treats a formerly verified operation with a missing current receipt as historical",
+          "status": "passed",
+          "duration": 35.30589800000007
+        },
+        {
+          "name": "rejects a receipt with changed platformAccountId",
+          "status": "passed",
+          "duration": 34.81757000000016
+        },
+        {
+          "name": "rejects a receipt with changed workspaceId",
+          "status": "passed",
+          "duration": 33.55528400000003
+        },
+        {
+          "name": "rejects a receipt with changed assignmentId",
+          "status": "passed",
+          "duration": 33.87676300000021
+        },
+        {
+          "name": "rejects a receipt with changed mutationId",
+          "status": "passed",
+          "duration": 36.12366999999995
+        },
+        {
+          "name": "rejects a receipt with changed body",
+          "status": "passed",
+          "duration": 36.213182999999844
+        },
+        {
+          "name": "rejects a receipt with changed schoolId",
+          "status": "passed",
+          "duration": 33.54287499999964
+        },
+        {
+          "name": "keeps the write lock when the authoritative assignment has a different body",
+          "status": "passed",
+          "duration": 31.601756000000023
+        },
+        {
+          "name": "keeps the write lock when the authoritative assignment has a different time",
+          "status": "passed",
+          "duration": 30.132963000000018
+        },
+        {
+          "name": "keeps the write lock when the authoritative assignment has a different account",
+          "status": "passed",
+          "duration": 31.797387999999955
+        },
+        {
+          "name": "keeps the write lock when the authoritative assignment has a different files",
+          "status": "passed",
+          "duration": 40.22784899999988
+        },
+        {
+          "name": "keeps the write lock when the authoritative assignment has a different missing",
+          "status": "passed",
+          "duration": 38.270074999999906
+        },
+        {
+          "name": "keeps newer visible content when it arrives while current-receipt readback is pending",
+          "status": "passed",
+          "duration": 90.38049000000001
+        },
+        {
+          "name": "does not unlock after an unreadable current assignment even when reconciliation returned verified",
+          "status": "passed",
+          "duration": 31.097623000000112
+        },
+        {
+          "name": "keeps the original text draft when an unresolved operation appears during editing",
+          "status": "passed",
+          "duration": 15.574859999999717
+        },
+        {
+          "name": "rechecks storage at submit time even if no display notification has occurred",
+          "status": "passed",
+          "duration": 16.260255000000143
+        },
+        {
+          "name": "blocks both file replacement and withdrawal for the exact pending assignment",
+          "status": "passed",
+          "duration": 36.470237
+        },
+        {
+          "name": "cannot bypass the same-assignment lock by selecting nthu, and reveals no other-campus body",
+          "status": "passed",
+          "duration": 26.91725899999983
+        },
+        {
+          "name": "cannot bypass the same-assignment lock by selecting null, and reveals no other-campus body",
+          "status": "passed",
+          "duration": 22.089320000000043
+        },
+        {
+          "name": "does not block a different account",
+          "status": "passed",
+          "duration": 11.315258999999969
+        },
+        {
+          "name": "does not block a different context",
+          "status": "passed",
+          "duration": 22.385212000000138
+        },
+        {
+          "name": "does not block a different assignment",
+          "status": "passed",
+          "duration": 12.415542000000187
+        },
+        {
+          "name": "does not block a different workspace",
+          "status": "passed",
+          "duration": 9.98419100000001
+        },
+        {
+          "name": "aborts a late readback and never applies it after A -> B -> A",
+          "status": "passed",
+          "duration": 40.11956700000019
+        },
+        {
+          "name": "synchronously fences repeated readback clicks and keeps the manual form locked during loading",
+          "status": "passed",
+          "duration": 34.04453400000011
+        },
+        {
+          "name": "fails closed when session storage is corrupt and leaves the original bytes untouched",
+          "status": "passed",
+          "duration": 11.98994700000003
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/CourseAssignments.test.tsx",
+      "status": "passed",
+      "startTime": 1797038339357,
+      "endTime": 1797038340300.5825,
+      "tests": [
+        {
+          "name": "scrolls to an incoming assignment link after its data arrives without jumping again on refresh",
+          "status": "passed",
+          "duration": 159.1857809999999
+        },
+        {
+          "name": "explains a deleted or unauthorized assignment instead of leaving a blank landing",
+          "status": "passed",
+          "duration": 28.22083500000008
+        },
+        {
+          "name": "shows the submitted state when a deep link opens an already submitted assignment",
+          "status": "passed",
+          "duration": 52.559663999999884
+        },
+        {
+          "name": "counts a passed reference deadline as pending while excluding closed or submitted work",
+          "status": "passed",
+          "duration": 93.12941100000012
+        },
+        {
+          "name": "preserves a student draft across filters and reveals direct assignment links",
+          "status": "passed",
+          "duration": 72.11947399999985
+        },
+        {
+          "name": "updates task counts only from an acknowledged submission, even before a list refresh",
+          "status": "passed",
+          "duration": 66.7713769999998
+        },
+        {
+          "name": "does not remove work from pending or issue a receipt after a failed submission",
+          "status": "passed",
+          "duration": 58.121669999999995
+        },
+        {
+          "name": "gives co-teachers received-work filters without student submission controls",
+          "status": "passed",
+          "duration": 48.69331999999986
+        },
+        {
+          "name": "does not claim an archived course still has submittable work",
+          "status": "passed",
+          "duration": 18.142703999999867
+        },
+        {
+          "name": "follows another assignment link when the all filter has not changed",
+          "status": "passed",
+          "duration": 42.018642
+        },
+        {
+          "name": "shows a confirmed submission even when the student submitted from the pending filter",
+          "status": "passed",
+          "duration": 63.06033500000012
+        },
+        {
+          "name": "searches titles, descriptions and chapters while retaining drafts and restoring a linked task",
+          "status": "passed",
+          "duration": 87.31814300000019
+        },
+        {
+          "name": "keeps submitted work behind actionable work and sorts Taipei deadlines without mutating the input",
+          "status": "passed",
+          "duration": 1.4566350000000057
+        },
+        {
+          "name": "explains an empty search and clears it without losing a student answer",
+          "status": "passed",
+          "duration": 35.72249799999986
+        },
+        {
+          "name": "separates overdue reference dates from still-open future work without blocking submissions",
+          "status": "passed",
+          "duration": 73.84484199999997
+        },
+        {
+          "name": "多份收件已開啟時只自動讀取最後選取的一份",
+          "status": "passed",
+          "duration": 42.58245399999987
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/NuniApp.test.tsx",
+      "status": "passed",
+      "startTime": 1797038328973,
+      "endTime": 1797038333023.0657,
+      "tests": [
+        {
+          "name": "opens the independent device bookmark route inside the signed-in course shell",
+          "status": "passed",
+          "duration": 260.10930600000006
+        },
+        {
+          "name": "offers the all-course gradebook from the classroom list",
+          "status": "passed",
+          "duration": 69.24884100000008
+        },
+        {
+          "name": "offers one compact way in on the signed-out course list and keeps the list address",
+          "status": "passed",
+          "duration": 43.201480000000174
+        },
+        {
+          "name": "adds the TronClass entry at the end of the side column so it never moves the courses",
+          "status": "passed",
+          "duration": 69.14967100000013
+        },
+        {
+          "name": "shows the TronClass entry according to status error 'TRONCLASS_DISABLED'",
+          "status": "passed",
+          "duration": 55.42395399999987
+        },
+        {
+          "name": "shows the TronClass entry according to status error 'TRONCLASS_STORE_UNAVAILABLE'",
+          "status": "passed",
+          "duration": 56.34896499999968
+        },
+        {
+          "name": "preserves the resolved campus at '/classroom' with scope \"'campus=pu&schoolId=pu&school=PU'\"",
+          "status": "passed",
+          "duration": 61.973133999999845
+        },
+        {
+          "name": "preserves the resolved campus at '/classroom' with scope \"'campus=all&schoolId=pu&school=PU'\"",
+          "status": "passed",
+          "duration": 51.19534799999974
+        },
+        {
+          "name": "preserves the resolved campus at '/classroom' with scope \"''\"",
+          "status": "passed",
+          "duration": 55.59591100000034
+        },
+        {
+          "name": "preserves the resolved campus at '/classroom/account' with scope \"'campus=pu&schoolId=pu&school=PU'\"",
+          "status": "passed",
+          "duration": 26.46077800000012
+        },
+        {
+          "name": "preserves the resolved campus at '/classroom/account' with scope \"'campus=all&schoolId=pu&school=PU'\"",
+          "status": "passed",
+          "duration": 24.069547000000057
+        },
+        {
+          "name": "preserves the resolved campus at '/classroom/account' with scope \"''\"",
+          "status": "passed",
+          "duration": 25.94833299999982
+        },
+        {
+          "name": "preserves the resolved campus at '/classroom/course/invalid' with scope \"'campus=pu&schoolId=pu&school=PU'\"",
+          "status": "passed",
+          "duration": 37.12962099999959
+        },
+        {
+          "name": "preserves the resolved campus at '/classroom/course/invalid' with scope \"'campus=all&schoolId=pu&school=PU'\"",
+          "status": "passed",
+          "duration": 39.703325999999834
+        },
+        {
+          "name": "preserves the resolved campus at '/classroom/course/invalid' with scope \"''\"",
+          "status": "passed",
+          "duration": 37.706792999999834
+        },
+        {
+          "name": "keeps the guest course query and linked assignment through Google sign-in",
+          "status": "passed",
+          "duration": 37.899831999999606
+        },
+        {
+          "name": "preserves the explicit task destination /admin at the shared sign-in page",
+          "status": "passed",
+          "duration": 21.21158800000012
+        },
+        {
+          "name": "preserves the explicit task destination /merchant?application=current#status at the shared sign-in page",
+          "status": "passed",
+          "duration": 22.718778999999813
+        },
+        {
+          "name": "preserves the explicit task destination /tronclass at the shared sign-in page",
+          "status": "passed",
+          "duration": 19.834392000000207
+        },
+        {
+          "name": "ignores an untrusted login issue while preserving the task: issue=unknown",
+          "status": "passed",
+          "duration": 30.483064999999897
+        },
+        {
+          "name": "ignores an untrusted login issue while preserving the task: issue=cancelled&issue=expired",
+          "status": "passed",
+          "duration": 30.48460699999987
+        },
+        {
+          "name": "ignores an untrusted login issue while preserving the task: issue=__proto__",
+          "status": "passed",
+          "duration": 28.342137000000093
+        },
+        {
+          "name": "keeps a draft while moving between course panels with mouse and keyboard",
+          "status": "passed",
+          "duration": 109.82695100000001
+        },
+        {
+          "name": "preserves an unsaved draft after a temporary refresh failure and recovers on retry",
+          "status": "passed",
+          "duration": 133.7974909999998
+        },
+        {
+          "name": "removes course data and drafts when refresh denies access with 401",
+          "status": "passed",
+          "duration": 96.80299100000002
+        },
+        {
+          "name": "removes course data and drafts when refresh denies access with 403",
+          "status": "passed",
+          "duration": 98.32511400000021
+        },
+        {
+          "name": "removes course data and drafts when refresh denies access with 404",
+          "status": "passed",
+          "duration": 92.02183000000014
+        },
+        {
+          "name": "does not restore course data from an earlier refresh after a nested read denies access",
+          "status": "passed",
+          "duration": 145.44288300000017
+        },
+        {
+          "name": "clears course data when a retained child client loses access after a completed parent refresh",
+          "status": "passed",
+          "duration": 137.62862200000018
+        },
+        {
+          "name": "clears course data when the parent invite mutation loses access",
+          "status": "passed",
+          "duration": 94.31257199999982
+        },
+        {
+          "name": "allows a co-teacher to publish work without offering the owner-only invite action",
+          "status": "passed",
+          "duration": 49.657490999999936
+        },
+        {
+          "name": "opens linked quizzes on initial load and follows same-course task history without losing drafts",
+          "status": "passed",
+          "duration": 62.44115300000021
+        },
+        {
+          "name": "hydrates a logged-in course hash against the server loading markup",
+          "status": "passed",
+          "duration": 85.36068300000034
+        },
+        {
+          "name": "restores a named panel from the address and retains the course-list search when returning",
+          "status": "passed",
+          "duration": 79.7310350000007
+        },
+        {
+          "name": "allows an explicit panel change after a task link and restores panels through browser history",
+          "status": "passed",
+          "duration": 85.3172169999998
+        },
+        {
+          "name": "preserves an unrelated fragment while changing a panel and ignores invalid panel values",
+          "status": "passed",
+          "duration": 52.39576599999964
+        },
+        {
+          "name": "retains the selected agenda course when returning from an assignment link",
+          "status": "passed",
+          "duration": 69.39410700000008
+        },
+        {
+          "name": "opens the correct course panel when following an activity from the chapter outline",
+          "status": "passed",
+          "duration": 63.566483999999946
+        },
+        {
+          "name": "never displays or reads a roster for a student, including a teacher-only panel URL",
+          "status": "passed",
+          "duration": 90.32680900000014
+        },
+        {
+          "name": "shows the course roster for owner-teacher",
+          "status": "passed",
+          "duration": 64.95711100000062
+        },
+        {
+          "name": "shows the course roster for co-teacher",
+          "status": "passed",
+          "duration": 54.63791999999921
+        },
+        {
+          "name": "removes the roster when refreshed membership becomes student",
+          "status": "passed",
+          "duration": 126.11686000000009
+        },
+        {
+          "name": "clears the course immediately after the roster endpoint denies access",
+          "status": "passed",
+          "duration": 48.53193999999985
+        },
+        {
+          "name": "ignores a previous account roster response after the account context changes",
+          "status": "passed",
+          "duration": 48.659169999999904
+        },
+        {
+          "name": "retains a newly-created course invite code in the unified course page",
+          "status": "passed",
+          "duration": 36.037499999999454
+        },
+        {
+          "name": "clears the course as soon as affiliation reports a changed session while other reads remain pending",
+          "status": "passed",
+          "duration": 44.94304100000045
+        },
+        {
+          "name": "clears the course as soon as affiliation-applications reports a changed session while other reads remain pending",
+          "status": "passed",
+          "duration": 46.03486200000043
+        },
+        {
+          "name": "ignores an old account invite success after switching accounts",
+          "status": "passed",
+          "duration": 94.24693399999978
+        },
+        {
+          "name": "ignores an old account invite failure after switching accounts",
+          "status": "passed",
+          "duration": 94.19646899999952
+        },
+        {
+          "name": "hides the previous invite code when the owner role is removed",
+          "status": "passed",
+          "duration": 79.22076299999935
+        },
+        {
+          "name": "withholds learning metrics and receipt time when only the parent assignment refresh fails",
+          "status": "passed",
+          "duration": 116.39033300000028
+        },
+        {
+          "name": "離開作業分頁停止自動作業讀取，回作業才補讀",
+          "status": "passed",
+          "duration": 82.21268099999998
+        },
+        {
+          "name": "合成發布經共用寫入與輪詢後約一分鐘內出現在學生畫面",
+          "status": "passed",
+          "duration": 422.14754899999934
+        },
+        {
+          "name": "keeps the way back to the course list usable while a course loads",
+          "status": "passed",
+          "duration": 40.065716000000066
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assignmentLiveAcceptance.test.tsx",
+      "status": "passed",
+      "startTime": 1797038343495,
+      "endTime": 1797038357043.5264,
+      "tests": [
+        {
+          "name": "以完整授權路由驗收十個學生十分鐘合成負載與發布延遲",
+          "status": "passed",
+          "duration": 273.93906600000014
+        },
+        {
+          "name": "發布請求、合成儲存、授權路由、排程與真實學生元件的全鏈路約一分鐘內可見",
+          "status": "passed",
+          "duration": 13274.526256
+        }
+      ]
+    }
+  ]
+}

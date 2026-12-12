@@ -229,7 +229,7 @@ it('does not recheck availability while another credential flow is running', asy
   view.rerender(<NuniSignIn />);
   expect(recheck.matches(':disabled')).toBe(false);
   fireEvent.click(recheck);
-  expect(mocks.request).toHaveBeenCalledTimes(2);
+  expect(mocks.request.mock.calls.filter((args) => args.length === 1)).toHaveLength(2);
 });
 it('uses one Google flow for a first account and a returning account', async () => {
   render(<NuniSignIn />);
@@ -301,6 +301,32 @@ it('does not start OAuth while another credential flow owns the login form', asy
   expect((button as HTMLButtonElement).disabled).toBe(false);
 });
 
+it('offers TronClass first on the ordinary classroom login and preserves the requested page', async () => {
+  mocks.request.mockImplementation(async (...args) => args[4]?.scope === 'school'
+    ? { studentId: false, campusAccountLogin: true } : { google: true });
+  render(<NuniSignIn returnUrl="/classroom" />);
+  const campus = await screen.findByRole('link', { name: '使用靜宜 TronClass 登入 nuni' });
+  expect(campus.getAttribute('href')).toBe('/auth/platform/campus?returnUrl=%2Fclassroom');
+  const google = await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
+  expect(campus.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('can open the student card through TronClass when Google is unavailable', async () => {
+  mocks.request.mockRejectedValue(new Error('google unavailable'));
+  render(<NuniSignIn returnUrl="/student-card?campus=pu" campusLoginAvailable />);
+  const link = await screen.findByRole('link', { name: '使用靜宜 TronClass 登入 nuni' });
+  expect(link.getAttribute('href')).toBe('/auth/platform/campus?returnUrl=%2Fstudent-card%3Fcampus%3Dpu');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('does not offer the PU login for an explicit other campus', async () => {
+  mocks.request.mockResolvedValue({ google: true, studentId: true, campusAccountLogin: true });
+  render(<NuniSignIn returnUrl="/timetable?schoolId=ntu" />);
+  await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
+  expect(screen.queryByRole('link', { name: '使用靜宜 TronClass 登入 nuni' })).toBeNull();
+  expect(mocks.request).toHaveBeenCalledOnce();
+});
+
 it('does not start OAuth until both confirmations are chosen and preserves the native form payload', async () => {
   const onStart = vi.fn(() => true);
   render(<NuniSignIn onStart={onStart} />);
@@ -310,11 +336,20 @@ it('does not start OAuth until both confirmations are chosen and preserves the n
   const adult = screen.getByRole('checkbox', { name: '我已滿 18 歲。' }) as HTMLInputElement;
   expect(terms.checked).toBe(false);
   expect(adult.checked).toBe(false);
+  expect((button as HTMLButtonElement).disabled).toBe(true);
   expect(fireEvent.submit(form)).toBe(false);
   fireEvent.click(terms);
+  expect((button as HTMLButtonElement).disabled).toBe(true);
   expect(fireEvent.submit(form)).toBe(false);
   expect(onStart).not.toHaveBeenCalled();
   fireEvent.click(adult);
+  expect((button as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(terms);
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect(fireEvent.submit(form)).toBe(false);
+  expect(onStart).not.toHaveBeenCalled();
+  fireEvent.click(terms);
+  expect((button as HTMLButtonElement).disabled).toBe(false);
   expect(fireEvent.submit(form)).toBe(true);
   expect(onStart).toHaveBeenCalledOnce();
   // Inputs must not become disabled during onSubmit: the browser serializes after this event.

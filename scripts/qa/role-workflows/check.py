@@ -1,5 +1,6 @@
 """Browser checks of real role components with isolated, synthetic API responses."""
 import asyncio
+import re
 import functools
 import http.server
 import json
@@ -9,6 +10,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
+
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
 
 
 OUTPUT = Path(__file__).resolve().parents[3] / 'artifacts' / 'role-workflows'
@@ -218,20 +224,20 @@ async def account_scenario(browser, origin, width, theme, reports, empty=False):
             await scenario.keyboard_to(more_courses)
             await page.keyboard.press('Enter')
             await expect(teaching.get_by_role('link')).to_have_count(3)
-            await expect(teaching.get_by_role('link', name='服務設計工作坊 負責老師', exact=True)).to_have_attribute(
+            await expect(teaching.get_by_role("link", name=link_name('服務設計工作坊 負責老師'))).to_have_attribute(
                 'href', '/classroom/course/cw_33333333-3333-4333-8333-333333333333')
             scenario.checked('Only two teaching links start visible; keyboard disclosure reveals the remaining exact course destination')
             await expect(page.get_by_text('學生身分的課程', exact=True)).to_have_count(0)
-            await expect(page.get_by_role('link', name='1 筆申請需要補件 →', exact=True)).to_have_attribute(
+            await expect(page.get_by_role("link", name=link_name('1 筆申請需要補件 →'))).to_have_attribute(
                 'href', '/merchant/workspace')
             merchant = page.get_by_role('region', name='門市工作', exact=True)
             await expect(merchant.get_by_role('link').filter(has_text='山城餐坊／北區準備門市')).to_have_attribute(
                 'href', '/merchant/workspace?tenant=qa-campus&location=qa-preparing')
             await expect(merchant.get_by_role('link').filter(has_text='山城餐坊／東區營運門市')).to_have_attribute(
                 'href', '/merchant/workspace?tenant=qa-campus&location=qa-operating')
-            await expect(merchant.get_by_role('link', name='查看申請進度（1）', exact=True)).to_have_attribute(
+            await expect(merchant.get_by_role("link", name=link_name('查看申請進度（1）'))).to_have_attribute(
                 'href', '/merchant/workspace?view=applications#merchant-applications-title')
-            await expect(page.get_by_role('link', name='開啟平台管理 →', exact=True)).to_have_attribute('href', '/admin')
+            await expect(page.get_by_role("link", name=link_name('開啟平台管理 →'))).to_have_attribute('href', '/admin')
             scenario.checked('Teaching/merchant/platform destinations match confirmed synthetic roles and retain exact course IDs')
         await scenario.layout('recovered')
         await scenario.finish()
@@ -286,21 +292,21 @@ async def merchant_scenario(browser, origin, width, theme, reports):
         await expect(page.get_by_label('申請場域', exact=True)).to_have_count(0)
         await expect(page.get_by_role('heading', name='店家如何進駐')).to_have_count(0)
         await scenario.layout('existing-operator')
-        application_link = page.get_by_role('link', name='查看申請進度', exact=True)
+        application_link = page.get_by_role("link", name=link_name('查看申請進度'))
         await scenario.keyboard_to(application_link)
         await page.keyboard.press('Enter')
         await expect(page.get_by_role('heading', name='申請進度', exact=True)).to_be_focused()
         scenario.checked('Existing merchant sees the pending task, not a new application form; keyboard link focuses its destination')
 
-        preparing_link = page.get_by_role('link', name='管理門市：北區準備門市', exact=True)
+        preparing_link = page.get_by_role("link", name=link_name('管理門市：北區準備門市'))
         await expect(preparing_link).to_have_attribute('href', '/merchant/workspace?tenant=qa-campus&location=qa-preparing')
         await preparing_link.click()
         name = page.get_by_label('品項 1 名稱', exact=True)
         await name.fill('保留的蔬菜便當草稿')
         await page.get_by_label('品項 1 售價（元）', exact=True).fill('85')
         await page.get_by_label('品項 1 初始庫存', exact=True).fill('20')
-        await page.get_by_role('link', name='返回我的門市', exact=True).click()
-        await page.get_by_role('link', name='管理門市：北區準備門市', exact=True).click()
+        await page.get_by_role("link", name=link_name('返回我的門市')).click()
+        await page.get_by_role("link", name=link_name('管理門市：北區準備門市')).click()
         await expect(name).to_have_value('保留的蔬菜便當草稿')
         await expect(page.get_by_label('品項 1 售價（元）', exact=True)).to_have_value('85')
         await expect(page.get_by_label('品項 1 初始庫存', exact=True)).to_have_value('20')
@@ -308,29 +314,29 @@ async def merchant_scenario(browser, origin, width, theme, reports):
         scenario.checked('Returning from the selected store preserves its menu draft and does not inherit submission consent')
         await scenario.layout('menu-draft-return')
 
-        await page.get_by_role('link', name='返回我的門市', exact=True).click()
-        await page.get_by_role('link', name='管理門市：東區營運門市', exact=True).click()
+        await page.get_by_role("link", name=link_name('返回我的門市')).click()
+        await page.get_by_role("link", name=link_name('管理門市：東區營運門市')).click()
         daily = page.get_by_role('region', name='門市工作台', exact=True)
         await expect(daily).to_be_visible()
         assert await daily.evaluate('node => !!(node.compareDocumentPosition(document.getElementById("merchant-activate-title")) & Node.DOCUMENT_POSITION_FOLLOWING)')
-        await page.get_by_role('link', name='處理訂單與收銀', exact=True).click()
+        await page.get_by_role("link", name=link_name('處理訂單與收銀')).click()
         assert parse_qs(urlparse(page.url).query) == {
             'tenant': ['qa-campus'], 'location': ['qa-operating'], 'section': ['orders']}
         await expect(page.get_by_text('這一頁沒有待處理的訂單。', exact=True)).to_be_visible()
         await page.get_by_label('期初現金（元）', exact=True).fill('150')
-        await page.get_by_role('navigation', name='門市工作', exact=True).get_by_role('link', name='門市概況', exact=True).click()
+        await page.get_by_role('navigation', name='門市工作', exact=True).get_by_role("link", name=link_name('門市概況')).click()
         await expect(page.get_by_role('region', name='門市訂單工作台', exact=True)).to_have_count(0)
-        await page.get_by_role('navigation', name='門市工作', exact=True).get_by_role('link', name='訂單與收銀', exact=True).click()
+        await page.get_by_role('navigation', name='門市工作', exact=True).get_by_role("link", name=link_name('訂單與收銀')).click()
         await expect(page.get_by_label('期初現金（元）', exact=True)).to_have_value('150')
         await expect(page.get_by_role('button', name='確認開班', exact=True)).to_be_disabled()
         scenario.checked('Daily work is reachable before settings; switching overview/orders preserves the store URL and cash draft without confirming a shift')
         await scenario.layout('daily-orders')
 
-        await page.get_by_role('link', name='返回我的門市', exact=True).click()
-        await page.get_by_role('link', name='申請新門市', exact=True).click()
+        await page.get_by_role("link", name=link_name('返回我的門市')).click()
+        await page.get_by_role("link", name=link_name('申請新門市')).click()
         # 測試帳號有一筆待補件申請：先引導回覆原申請，不直接開新申請表單。
         await expect(page.get_by_role('heading', name='你有 1 筆申請需要補件', exact=True)).to_be_visible()
-        await expect(page.get_by_role('link', name='查看審核說明', exact=True)).to_have_attribute(
+        await expect(page.get_by_role("link", name=link_name('查看審核說明'))).to_have_attribute(
             'href', '/merchant/workspace?view=applications#merchant-applications-title')
         await expect(page.get_by_label('申請場域', exact=True)).to_have_count(0)
         await page.get_by_role('button', name='申請不同地點的門市', exact=True).click()

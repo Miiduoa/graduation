@@ -1,0 +1,30 @@
+{
+  "sourceHead": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+  "sourceTree": "087c5bc38f5cc5164060554063ac2af3b9a24a5f",
+  "buildId": "8JFms8qVNLZI0ujxsULd4",
+  "report": "activity-index-root/browser/report.json",
+  "metadata": "activity-index-root/browser.json",
+  "scenariosPassed": 25,
+  "captures": 122,
+  "pageErrors": 0,
+  "consoleDiagnostics": 33,
+  "consoleClassification": {
+    "fixture_service_worker_unavailable": 25,
+    "synthetic_http_504": 4,
+    "synthetic_http_403": 2,
+    "synthetic_http_401": 2
+  },
+  "unclassifiedConsoleDiagnostics": [],
+  "browserVersion": "143.0.7499.0",
+  "realSchoolRequests": false,
+  "scope": "actual Next standalone; synthetic intercepted API responses",
+  "offlineAvailabilityVerified": false,
+  "wholeCaptureArchiveIncluded": false,
+  "visualReview": "Root已看可用活動、320/200%文字與dark來源失敗畫面；本整理者實看390 known-empty。文字可讀、可換行、未見水平溢出。full-page圖片不證明所有捲動位置沒有fixed nav遮擋；互動可達性由harness實際點擊與其既有檢查支持。",
+  "selectedScreenshots": [
+    "screenshots/390-light-activity-index-available.png",
+    "screenshots/320-light-text200-clarity-school-activities.png",
+    "screenshots/1440-dark-activity-index-feed-unavailable.png",
+    "screenshots/390-light-activity-index-known-empty.png"
+  ]
+}

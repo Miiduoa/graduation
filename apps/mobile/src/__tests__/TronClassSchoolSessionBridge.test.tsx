@@ -3,6 +3,9 @@ import { sha256 } from 'js-sha256';
 import Constants from 'expo-constants';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { TronClassSchoolSessionBridge } from '../components/TronClassSchoolSessionBridge';
+import { TronClassWorkspaceCapabilityProvider } from '../components/TronClassWorkspaceCapabilityProvider';
+import { setTronClassWorkspaceServerEnabled } from '../services/tronClassDataEnabled';
+import { resetSchoolLoginProviderCache } from '../services/schoolLoginAvailability';
 import { readVerifiedTronClassSchoolAccount, TronClassSchoolSessionError } from '@campus/shared/src/tronClassSchoolSession';
 
 let mockAccount: string | null = 'a';
@@ -45,13 +48,15 @@ function receipt(account = 'a') {
 const connection = { schoolId: 'pu', connected: true, revision, account: 'account-a', userName: 'Student', studentKey: null, expiresAt: new Date(expiresAt).toISOString() };
 beforeEach(() => {
   mockAccount = 'a'; mockCurrentUser = null; mockConnection = null;
+  resetSchoolLoginProviderCache();
+  setTronClassWorkspaceServerEnabled(null);
   Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: true, tronClassWorkspaceEnabled: false });
   mockRefresh.mockReset().mockResolvedValue(undefined);
   mockSignOut.mockReset().mockImplementation(async () => { mockCurrentUser = null; });
   mockSignIn.mockReset().mockImplementation(async (_auth: unknown, token: string) => {
     const account = token.startsWith('token-b') ? 'b' : 'a';
     const user = { uid: `school-${account}`, getIdTokenResult: async () => ({ claims: {
-      schoolId: 'pu', role: 'student', schoolIdentitySource: 'tronclass', tronClassOwnerKey: `platform:${account}`,
+      schoolId: 'pu', role: 'student', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: `platform:${account}`,
       tronClassGrantId: sha256(`platform:${account}`),
       bindingRevision: revision, schoolIdentityExpiresAt: String(expiresAt),
     } }) };
@@ -145,6 +150,30 @@ test('permits the release student workspace when the legacy data adapter is disa
   render(<TronClassSchoolSessionBridge />);
   await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
   expect(mockRequest).toHaveBeenCalledWith('tronclass/school-session', 'context-a', { expectedRevision: revision }, undefined, undefined, expect.any(AbortSignal));
+});
+
+test('permits the release student workspace when the build flag and sign-in-options both enable it', async () => {
+  Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: false, tronClassWorkspaceEnabled: true });
+  setTronClassWorkspaceServerEnabled(null);
+  const priorFetch = globalThis.fetch;
+  globalThis.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    redirected: false,
+    text: async () => JSON.stringify({ studentId: false, tronClassWorkspace: true }),
+  }) as typeof fetch;
+  try {
+    render(
+      <TronClassWorkspaceCapabilityProvider>
+        <TronClassSchoolSessionBridge />
+      </TronClassWorkspaceCapabilityProvider>,
+    );
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+    expect(mockRequest).toHaveBeenCalledWith(
+      'tronclass/school-session', 'context-a', { expectedRevision: revision }, undefined, undefined, expect.any(AbortSignal),
+    );
+  } finally {
+    globalThis.fetch = priorFetch;
+  }
 });
 
 test('clears a derived App session and keeps the platform transport idle when the feature is disabled', async () => {

@@ -8,14 +8,19 @@ const https = require('https');
 const {
   tcLogin,
   tcFetchCourses,
+  normalizeTcCourse,
   tcFetchProfile,
   tcFetchIdentityProfile,
   tcFetchHomeworkActivitiesPage,
   tcFetchActivitiesRaw,
+  tcFetchExamsStrict,
+  tcFetchExamSubmissionsStrict,
   tcFetchCourseAnnouncementsStrict,
   tcFetchAnnouncementsStrict,
   tcFetchHomeworkActivityStrict,
   tcFetchStudentHomeworkSubmissionList,
+  tcFetchMyHomeworkGroup,
+  tcFetchGroupHomeworkSubmissionList,
   setCampusHttpFetch,
 } = require('./tronClassScraper');
 
@@ -63,6 +68,31 @@ describe('tronClassScraper', () => {
     jest.restoreAllMocks();
     jest.useRealTimers();
     setCampusHttpFetch(null);
+  });
+
+  test('reads exams only for a numeric course and rejects incomplete school responses', async () => {
+    const cookies = { session: 'fixture' };
+    await expect(tcFetchExamsStrict(cookies, '101')).rejects.toThrow();
+    expect(https.request).not.toHaveBeenCalled();
+    mockHttpsResponse({ body: JSON.stringify({ exams: [{ id: 11 }], total: 1 }) });
+    await expect(tcFetchExamsStrict(cookies, 101)).resolves.toEqual([{ id: 11 }]);
+    expect(https.request.mock.calls[0][0].path).toBe('/api/courses/101/exams');
+    for (const extra of [{ total: 2 }, { has_next: true }, { next_page: 2 }, { error: 'unavailable' }]) {
+      mockHttpsResponse({ body: JSON.stringify({ exams: [], ...extra }) });
+      await expect(tcFetchExamsStrict(cookies, 101)).rejects.toThrow();
+    }
+    mockHttpsResponse({ status: 503 });
+    await expect(tcFetchExamsStrict(cookies, 101)).rejects.toThrow();
+  });
+
+  test('reads the authenticated student submissions for one numeric exam', async () => {
+    await expect(tcFetchExamSubmissionsStrict({}, '../profile')).rejects.toThrow();
+    expect(https.request).not.toHaveBeenCalled();
+    mockHttpsResponse({ body: '{"exam_score":0,"submissions":[]}' });
+    await expect(tcFetchExamSubmissionsStrict({ session: 'fixture' }, 202)).resolves.toMatchObject({ exam_score: 0 });
+    expect(https.request.mock.calls[0][0]).toMatchObject({
+      hostname: 'tronclass.pu.edu.tw', path: '/api/exams/202/submissions', method: 'GET', headers: { Cookie: 'session=fixture' },
+    });
   });
 
   test.each([
@@ -138,6 +168,27 @@ describe('tronClassScraper', () => {
       student_count: 42,
       role: 'student',
     });
+    expect(courses[0]).not.toHaveProperty('enroll_role');
+  });
+
+  test.each([
+    [{}, {}],
+    [{ enroll_role: 'teacher' }, { role: 'teacher', enroll_role: 'teacher' }],
+    [{ role: 'student', enroll_role: 'teacher' }, { role: 'student', enroll_role: 'teacher' }],
+    [{ role: 'student', enroll_role: null }, { role: 'student', enroll_role: null }],
+    [{ role: 'assistant' }, { role: 'assistant' }],
+  ])('preserves raw course role fields without inventing student: %j', async (patch, expected) => {
+    mockHttpsResponse({
+      body: JSON.stringify({
+        courses: [{ id: 9, name: '角色核對課程', ...patch }],
+        paging: { pages: 1 },
+      }),
+    });
+    const [course] = await tcFetchCourses({ session: 'cookie' });
+    expect(course).toMatchObject({ id: 9, name: '角色核對課程', ...expected });
+    if (!Object.hasOwn(expected, 'role')) expect(course).not.toHaveProperty('role');
+    if (!Object.hasOwn(expected, 'enroll_role')) expect(course).not.toHaveProperty('enroll_role');
+    expect(normalizeTcCourse({ id: 9, name: '角色核對課程', ...patch }, 'ongoing')).toEqual(course);
   });
 
   test('treats unauthorized profile responses as expired TronClass sessions', async () => {
@@ -149,6 +200,35 @@ describe('tronClassScraper', () => {
     await expect(tcFetchProfile({ session: 'expired' })).rejects.toThrow(
       'TronClass session 已失效，請重新登入',
     );
+  });
+
+  test('requests the semester and timetable on the bound user course fallback', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockHttpsResponse({ status: 404 });
+    mockHttpsResponse({ body: JSON.stringify({ courses: [{ id: 101, name: '資料庫', classroom_schedule: ['週三 11:00'],
+      semester: { id: 19, name: '113-1' } }] }) });
+    const rows = await tcFetchCourses({ session: 'fixture' }, { userId: 12, status: 'ended' });
+    const url = new URL(https.request.mock.calls[1][0].path, 'https://tronclass.pu.edu.tw/');
+    expect(url.pathname).toBe('/api/users/12/courses');
+    expect(JSON.parse(url.searchParams.get('conditions'))).toEqual({ status: ['ended'] });
+    expect(url.searchParams.get('fields')).toContain('semester(id,name,code)');
+    expect(url.searchParams.get('fields')).toContain('classroom_schedule');
+    expect(rows[0]).toMatchObject({ id: 101, semester: { name: '113-1' }, classroom_schedule: ['週三 11:00'] });
+  });
+
+  test.each([
+    [{}, {}],
+    [{ role: 'student' }, { role: 'student' }],
+    [{ enroll_role: 'teacher' }, { role: 'teacher', enroll_role: 'teacher' }],
+    [{ role: 'teacher', enroll_role: 'student' }, { role: 'teacher', enroll_role: 'student' }],
+    [{ role: null, enroll_role: 'teacher' }, { role: null, enroll_role: 'teacher' }],
+    [{ role: 'ta' }, { role: 'ta' }],
+  ])('preserves role evidence for the course-context parser: %j', async (fields, expected) => {
+    mockHttpsResponse({ body: JSON.stringify({ courses: [{ id: 123, name: '資料結構', ...fields }] }) });
+    const [course] = await tcFetchCourses({ session: 'cookie' });
+    expect(course).toMatchObject(expected);
+    if (!Object.hasOwn(fields, 'role') && !Object.hasOwn(fields, 'enroll_role')) expect(course).not.toHaveProperty('role');
+    if (!Object.hasOwn(fields, 'enroll_role')) expect(course).not.toHaveProperty('enroll_role');
   });
 
   test('reads fresh identity proof and preserves profile cookie rotation for linking', async () => {
@@ -401,6 +481,8 @@ describe('tronClassScraper', () => {
       ['course activities', options => tcFetchActivitiesRaw({}, 10001, '', options)],
       ['course announcements', options => tcFetchCourseAnnouncementsStrict({}, 10001, options)],
       ['site announcements', options => tcFetchAnnouncementsStrict({}, options)],
+      ['course exams', options => tcFetchExamsStrict({}, 10001, options)],
+      ['own exam submissions', options => tcFetchExamSubmissionsStrict({}, 40001, options)],
     ];
 
     test.each(reads)('does not start an already cancelled %s read', async (_name, read) => {
@@ -548,6 +630,28 @@ describe('tronClassScraper', () => {
       await expect(tcFetchHomeworkActivitiesPage({}, 10001, 1, 50, { signal: controller.signal })).rejects.toThrow('synthetic socket creation failure');
       expect(remove).toHaveBeenCalledWith('abort', expect.any(Function));
     });
+  });
+
+  test('reads the course exam list from the fixed read-only endpoint', async () => {
+    mockHttpsResponse({ body: JSON.stringify({ exams: [{ id: 40001, title: '期中考', exam_submissions: [] }] }) });
+    await expect(tcFetchExamsStrict({ session: 'cookie' }, 10001)).resolves.toEqual([
+      { id: 40001, title: '期中考', exam_submissions: [] },
+    ]);
+    expect(https.request.mock.calls[0][0].path).toBe('/api/courses/10001/exams');
+    expect(https.request.mock.calls[0][0].method).toBe('GET');
+  });
+
+  test('rejects an exam list without the exams array instead of reporting no exams', async () => {
+    mockHttpsResponse({ body: JSON.stringify({ message: 'ok' }) });
+    await expect(tcFetchExamsStrict({ session: 'cookie' }, 10001)).rejects.toMatchObject({ code: 'TC_HTTP' });
+  });
+
+  test('reads only the signed-in student\'s own exam submissions', async () => {
+    mockHttpsResponse({ body: JSON.stringify({ exam_score: 80, exam_final_score: null, submissions: [] }) });
+    await expect(tcFetchExamSubmissionsStrict({ session: 'cookie' }, 40001)).resolves.toEqual(
+      { exam_score: 80, exam_final_score: null, submissions: [] });
+    expect(https.request.mock.calls[0][0].path).toBe('/api/exams/40001/submissions');
+    expect(https.request.mock.calls[0][0].method).toBe('GET');
   });
 
   test('reads activities without a courseware_activity-only filter', async () => {
@@ -699,6 +803,15 @@ describe('tronClassScraper', () => {
     jest.useRealTimers();
   });
 
+  test.each([{ errors: [] }, { total: 2 }, { has_next: true }])(
+    'reports an incomplete site announcement response during a campus overview', async extra => {
+      mockHttpsResponse({ body: JSON.stringify({ announcements: [], ...extra }) });
+      await expect(tcFetchAnnouncementsStrict({ session: 'fixture' }, { timeoutMs: 1_000 }))
+        .rejects.toMatchObject({ status: 502 });
+      expect(https.request.mock.calls[0][0].path).toBe('/api/announcement');
+    },
+  );
+
   test('keeps the legacy site announcement read free of the new 8 second deadline', async () => {
     jest.useFakeTimers();
     https.request.mockImplementation(() => {
@@ -751,6 +864,18 @@ describe('tronClassScraper', () => {
       expect(https.request.mock.results[0].value.write).not.toHaveBeenCalled();
     });
 
+    test('uses the bound session to request its group and then the fixed group submission list', async () => {
+      const cookies = { session: 'private-fixture' };
+      mockHttpsResponse({ body: '{"group":{"id":702}}' });
+      mockHttpsResponse({ body: '{"list":[]}' });
+      const membership = await tcFetchMyHomeworkGroup(cookies, 701);
+      await expect(tcFetchGroupHomeworkSubmissionList(cookies, 20001, membership.group.id)).resolves.toEqual({ list: [] });
+      expect(https.request.mock.calls.map(([options]) => [options.method, options.path, options.headers.Cookie])).toEqual([
+        ['GET', '/api/group-sets/701/group', 'session=private-fixture'],
+        ['GET', '/api/activities/20001/groups/702/submission_list', 'session=private-fixture'],
+      ]);
+    });
+
     test('distinguishes an explicit empty list from a missing list', async () => {
       mockHttpsResponse({ body: '{"list":[]}' });
       await expect(tcFetchStudentHomeworkSubmissionList({}, 20001, 123)).resolves.toEqual({ list: [] });
@@ -762,6 +887,8 @@ describe('tronClassScraper', () => {
         await expect(tcFetchHomeworkActivityStrict({}, id)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
         await expect(tcFetchStudentHomeworkSubmissionList({}, id, 123)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
         await expect(tcFetchStudentHomeworkSubmissionList({}, 20001, id)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
+        await expect(tcFetchMyHomeworkGroup({}, id)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
+        await expect(tcFetchGroupHomeworkSubmissionList({}, 20001, id)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
         expect(https.request).not.toHaveBeenCalled();
       },
     );

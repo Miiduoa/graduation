@@ -19,6 +19,13 @@ const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
 export type PickupOrderItem = { name: string; quantity: number };
 
+/** Input is newest first. A meal already waiting for collection takes priority. */
+export function latestOpenOrder<T extends { status: string }>(orders: readonly T[]): T | null {
+  return orders.find((order) => order.status === 'ready') ??
+    orders.find((order) => ['pending', 'confirmed', 'preparing'].includes(order.status)) ??
+    null;
+}
+
 export type PickupNumberView =
   | { state: 'assigned'; number: number; text: string }
   | { state: 'pending'; label: string; text: string; detail: string }

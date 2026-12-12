@@ -105,6 +105,7 @@ it('idle heading keeps 服務目錄 without a visible item-count label', () => {
 
 it('service rows show only the service name, without per-row access captions', () => {
   render(<ServiceDirectory journey="life" />);
+  fireEvent.click(screen.getByLabelText('附近餐廳的其他入口'));
   const order = screen.getByRole('link', { name: '點餐與取餐' });
   expect(order.getAttribute('aria-description')).toBeNull();
   const orderAccess = document.getElementById(order.getAttribute('aria-describedby')!);

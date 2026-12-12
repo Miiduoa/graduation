@@ -197,7 +197,7 @@ function ConfirmedAccountPanel({
                   查看我的課程
                 </Link>
                 <Link className="btn" href="/classroom/account" transitionTypes={['nav-forward']}>
-                  學校資格
+                  帳號與學校資格
                 </Link>
               </div>
             </>

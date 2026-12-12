@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   getBoard: vi.fn(),
   publish: vi.fn(),
+  directory: vi.fn(async () => [{ uid: 'student', displayName: '林同學' }]),
   push: vi.fn(),
   access: { status: 'denied' as 'loading' | 'allowed' | 'denied' | 'error', authorizationEpoch: 1, isAuthorized: vi.fn(), retry: vi.fn() },
 }));
@@ -40,6 +41,7 @@ vi.mock('@/lib/community/firestore', () => ({
   listBoards: mocks.list,
   getBoardById: mocks.getBoard,
   createCampusPost: mocks.publish,
+  fetchSchoolDirectoryProfiles: mocks.directory,
   getOrCreateBoardAlias: vi.fn(),
   CAMPUS_BOARD_TYPE_LABEL: { topic: '主題' },
 }));
@@ -337,4 +339,121 @@ it('still lets the creator explicitly choose anonymity without attributing the p
     anonymous: true,
   })));
   expect(mocks.publish.mock.calls[0][0]).not.toHaveProperty('authorUid');
+});
+
+it('requires a separate byline choice before publishing an old anonymous draft to a signed board', async () => {
+  const { keepPostDraft, postDraftScope } = await import('@campus/shared/src/campusPostDraft');
+  localStorage.clear();
+  await keepPostDraft(localStorage, postDraftScope('student', 'ncku', false), {
+    boardId: 'science', title: '原匿名草稿', content: '資料庫讀書會', tagsRaw: '', anonymous: true,
+  });
+  mocks.search = new URLSearchParams('boardId=science');
+  mocks.list.mockResolvedValue([{ id: 'science', name: '科學討論', requiresSignedPosts: true, defaultAnonymous: false }]);
+  mocks.publish.mockResolvedValue('signed');
+  render(<PostComposePage />);
+  fireEvent.click(await screen.findByRole('button', { name: /繼續上次草稿/ }));
+  expect(await screen.findByText('發表署名：林同學')).toBeTruthy();
+  const toggle = screen.getByRole('checkbox', { name: '匿名貼文' }) as HTMLInputElement;
+  expect(toggle.disabled).toBe(true);
+  expect(toggle.checked).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: '改為署名發表' }));
+  expect(mocks.publish).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue('資料庫讀書會')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '發布' }));
+  await waitFor(() => expect(mocks.publish).toHaveBeenCalledWith(expect.objectContaining({
+    schoolId: 'ncku', boardId: 'science', anonymous: false, authorUid: 'student',
+  })));
+  expect(mocks.publish.mock.calls[0][0]).not.toHaveProperty('aliasSnapshot');
+});
+
+it('keeps the anonymous text if the board starts requiring a byline during composition', async () => {
+  mocks.search = new URLSearchParams('boardId=science');
+  mocks.list.mockResolvedValue([{ id: 'science', name: '科學討論', defaultAnonymous: true }]);
+  mocks.getBoard.mockResolvedValue({ id: 'science', name: '科學討論', requiresSignedPosts: true });
+  mocks.publish.mockRejectedValueOnce({ code: 'permission-denied' });
+  render(<PostComposePage />);
+  await screen.findByRole('combobox');
+  fireEvent.change(screen.getByLabelText('標題'), { target: { value: '匿名提問' } });
+  fireEvent.change(screen.getByLabelText('內文'), { target: { value: '原本的文字' } });
+  fireEvent.click(screen.getByRole('button', { name: '發布' }));
+  expect(await screen.findByRole('button', { name: '改為署名發表' })).toBeTruthy();
+  expect(screen.getByDisplayValue('原本的文字')).toBeTruthy();
+  expect(mocks.publish).toHaveBeenCalledTimes(1);
+  expect(mocks.publish.mock.calls[0][0].anonymous).toBe(true);
+});
+
+it('只在使用者保留時儲存文字，從相同看板接續，可繼續編輯或放棄', async () => {
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true, value(this: HTMLDialogElement) { this.setAttribute('open', ''); },
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true, value(this: HTMLDialogElement) { this.removeAttribute('open'); },
+  });
+  localStorage.clear();
+  mocks.list.mockResolvedValue([{ id: 'science', name: '科學討論', defaultAnonymous: true }]);
+  mocks.search = new URLSearchParams('boardId=science');
+  const view = render(<PostComposePage />);
+  await screen.findByRole('combobox');
+  fireEvent.change(screen.getByPlaceholderText('一句話描述你的貼文'), { target: { value: '下週讀書會' } });
+  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  expect(await screen.findByRole('dialog', { name: '保留這篇貼文草稿' })).toBeTruthy();
+  expect(localStorage.length).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: '繼續編輯' }));
+  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  fireEvent.click(screen.getByRole('button', { name: '離開並保留草稿' }));
+  await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/community?schoolId=ncku'));
+  view.unmount();
+  const second = render(<PostComposePage />);
+  fireEvent.click(await screen.findByRole('button', { name: /繼續上次草稿/ }));
+  expect(screen.getByDisplayValue('下週讀書會')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  fireEvent.click(screen.getByRole('button', { name: '放棄草稿' }));
+  await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(2));
+  second.unmount();
+  render(<PostComposePage />);
+  await screen.findByRole('combobox');
+  expect(screen.queryByRole('button', { name: /繼續上次草稿/ })).toBeNull();
+  expect(mocks.publish).not.toHaveBeenCalled();
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+});
+
+it('keeps media out of retained drafts and isolates account, campus, board and byline contexts', async () => {
+  const { keepPostDraft, postDraftScope, readPostDraft, removePostDraft } = await import('@campus/shared/src/campusPostDraft');
+  localStorage.clear();
+  const scope = postDraftScope('alice', 'pu', false);
+  const original = { boardId: 'science', title: '下週讀書會', content: '討論內容', tagsRaw: '課業', anonymous: true };
+  const extra = { ...original, uploaded: 'https://example.test/private-photo.jpg', files: ['private-photo.jpg'] };
+  await keepPostDraft(localStorage, scope, extra);
+  expect(JSON.stringify(localStorage)).not.toMatch(/private-photo|uploaded|files/);
+  expect(await readPostDraft(localStorage, scope)).toEqual(original);
+  for (const foreign of [postDraftScope('bob', 'pu', false), postDraftScope('alice', 'nthu', false), postDraftScope('alice', 'pu', true)]) {
+    expect(await readPostDraft(localStorage, foreign, 'science')).toBeNull();
+  }
+  expect(await readPostDraft(localStorage, scope, 'arts')).toBeNull();
+  const newer = { ...original, title: '第二版' };
+  await keepPostDraft(localStorage, scope, newer);
+  await removePostDraft(localStorage, scope, original);
+  expect(await readPostDraft(localStorage, scope)).toEqual(newer);
+  localStorage.clear();
+});
+
+it('a late publication from an old account does not open its post in a new account', async () => {
+  mocks.list.mockResolvedValue([{ id: 'science', name: '科學討論' }]);
+  mocks.search = new URLSearchParams('boardId=science&source=profile');
+  let resolve!: (id: string) => void;
+  mocks.publish.mockReturnValueOnce(new Promise<string>(finish => { resolve = finish; }));
+  const view = render(<PostComposePage />);
+  await screen.findByRole('combobox', { name: '發布看板' });
+  fireEvent.change(screen.getByLabelText('標題'), { target: { value: '課堂討論' } });
+  fireEvent.change(screen.getByLabelText('內文'), { target: { value: '明天繼續' } });
+  const publish = screen.getByRole('button', { name: '發布' });
+  fireEvent.click(publish);
+  fireEvent.click(publish);
+  expect(mocks.publish).toHaveBeenCalledTimes(1);
+  mocks.auth.user = { uid: 'another' };
+  view.rerender(<PostComposePage />);
+  expect(screen.queryByDisplayValue('課堂討論')).toBeNull();
+  await act(async () => { resolve('private-id'); });
+  expect(mocks.push).not.toHaveBeenCalled();
 });

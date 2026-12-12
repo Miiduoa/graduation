@@ -48,7 +48,7 @@ it('shows the published card to a peer without editor or private data', async ()
   expect(await screen.findByText('分享校園生活')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /編輯社群簡介/ })).toBeNull();
   expect(screen.queryByText('private')).toBeNull();
-  const link = screen.getByRole('link', { name: '查看作品連結' });
+  const link = screen.getByRole('link', { name: '查看作品連結（另開分頁）' });
   expect(link.getAttribute('href')).toBe('https://example.org/me');
   expect(link.getAttribute('rel')).toMatch(/noopener/);
 });

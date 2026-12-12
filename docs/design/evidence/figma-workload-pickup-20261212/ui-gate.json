@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-12",
+  "basis": "Working tree diff against HEAD plus newly added product files",
+  "files": [
+    "apps/web/src/components/timetable/TronClassTimetable.tsx",
+    "apps/web/src/components/timetable/TronClassTimetable.module.css",
+    "apps/web/src/app/timetable/page.tsx",
+    "apps/web/src/features/nuni/StudyWorkloadPlanner.tsx",
+    "apps/web/src/features/nuni/StudyWorkloadPlanner.module.css",
+    "apps/web/src/features/nuni/StudyWorkloadCards.tsx",
+    "apps/web/src/features/nuni/StudyAgenda.tsx",
+    "apps/web/src/features/nuni/WorkspaceList.tsx",
+    "apps/web/src/features/nuni/TodayAgent.tsx",
+    "apps/web/src/components/today/TodayAgentPanel.tsx",
+    "apps/web/src/features/nuni/assistant/AssistantFollowthrough.tsx",
+    "apps/web/src/features/food/FoodMenu.tsx",
+    "apps/web/src/features/food/FoodWorkspace.tsx",
+    "apps/web/src/features/food/FoodPickupSchedule.tsx",
+    "apps/web/src/features/food/FoodPickupSchedule.module.css"
+  ],
+  "issues": []
+}

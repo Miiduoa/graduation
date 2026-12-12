@@ -1,0 +1,85 @@
+(node:5) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:20) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+FAIL src/__tests__/CampusGoogleLink.test.tsx (20.51 s)
+  ✓ N19 reads real inventory and N20 successful linking stays visible after authoritative read-back (538 ms)
+  ✓ an already linked account displays its actual Google login method without initiating a writer (57 ms)
+  ✓ reauth-required inventory never offers Google credential selection (57 ms)
+  ✓ restricted inventory never offers Google credential selection (58 ms)
+  ✓ unavailable inventory never offers Google credential selection (57 ms)
+  ✓ an unsupported native build keeps the action disabled (58 ms)
+  ✓ missing inventory shows N20 and requires only a new status read (110 ms)
+  ✓ wrong-account inventory shows N20 and requires only a new status read (109 ms)
+  ✓ inconsistent inventory shows N20 and requires only a new status read (110 ms)
+  ✓ network inventory shows N20 and requires only a new status read (110 ms)
+  ✓ an unknown completion cannot re-send; only status can make a manual new attempt available (168 ms)
+  ✓ uncertain completion can reconcile to linked without selecting or completing again (161 ms)
+  ✓ a nominal complete reply without linked inventory cannot display success (108 ms)
+  ✓ provider cancellation cancels only that transaction and reads inventory before another choice (111 ms)
+  ✓ a conflicting Google identity is explained only after fresh inventory (110 ms)
+  ✓ guest session neither reads account inventory nor offers a link (3 ms)
+  ✓ loading session neither reads account inventory nor offers a link (2 ms)
+  ✓ error session neither reads account inventory nor offers a link (2 ms)
+  ✓ logout session neither reads account inventory nor offers a link (2 ms)
+  ✓ expired session neither reads account inventory nor offers a link (2 ms)
+  ✓ obsolete session neither reads account inventory nor offers a link (2 ms)
+  ✓ owner replacement synchronously hides the prior receipt and invalidates captured taps (60 ms)
+  ✕ context replacement synchronously hides the prior receipt and invalidates captured taps (184 ms)
+  ✓ loading replacement synchronously hides the prior receipt and invalidates captured taps (57 ms)
+  ✓ logout replacement synchronously hides the prior receipt and invalidates captured taps (55 ms)
+  ✓ error replacement synchronously hides the prior receipt and invalidates captured taps (57 ms)
+  ✓ expired replacement synchronously hides the prior receipt and invalidates captured taps (56 ms)
+  ✓ background immediately hides inventory and resumes with only a fresh status read (111 ms)
+  ✓ blur immediately hides inventory and resumes with only a fresh status read (110 ms)
+  ✓ the system chooser can return after inactivity, but completion waits for foreground inventory (164 ms)
+  ✓ a chooser still pending after resume cannot complete until its own credential arrives (117 ms)
+  ✓ a route blur abandons the chooser even if the same account and route return before its callback (161 ms)
+  ✓ an account change abandons a provider result and never submits its credential to the new context (162 ms)
+  ✓ a late completion cannot unlock or overwrite a newer foreground read (115 ms)
+  ✓ returning from N20 keeps unresolved state and never initiates another write (59 ms)
+  ✕ expiry hides inventory and invalidates captured account actions without another render from auth (15015 ms)
+  ✓ unmounting the page drops a late credential without cancelling or completing another attempt (109 ms)
+
+  ● context replacement synchronously hides the prior receipt and invalidates captured taps
+
+    expect(received).toHaveLength(expected)
+
+    Expected length: 0
+    Received length: 2
+    Received array:  [{"_fiber": [FiberNode]}, {"_fiber": [FiberNode]}]
+
+      264 |   expect(mockRequest).toHaveBeenCalledTimes(before);
+      265 |   await act(async () => pending.resolve(linked()));
+    > 266 |   expect(view.queryAllByText('已綁定')).toHaveLength(0);
+          |                                      ^
+      267 | });
+      268 |
+      269 | test.each(['background', 'blur'])('%s immediately hides inventory and resumes with only a fresh status read', async reason => {
+
+      at toHaveLength (src/__tests__/CampusGoogleLink.test.tsx:266:38)
+      at asyncGeneratorStep (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● expiry hides inventory and invalidates captured account actions without another render from auth
+
+    thrown: "Exceeded timeout of 15000 ms for a hook.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout."
+
+      2 | import { AppState } from 'react-native';
+      3 | import { NavigationContext } from '@react-navigation/native';
+    > 4 | import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
+        | ^
+      5 | import { NuniError } from '@campus/shared/src/nuni';
+      6 | import { CampusGoogleLink } from '../screens/tronclass/CampusGoogleLink';
+      7 | import { NuniGoogleError } from '../services/nuniGoogle';
+
+      at Object.afterEach (../../../../57e15d87baa6/graduation/node_modules/@testing-library/react-native/src/index.ts:15:5)
+      at Object.require (src/__tests__/CampusGoogleLink.test.tsx:4:1)
+
+Test Suites: 1 failed, 1 total
+Tests:       2 failed, 35 passed, 37 total
+Snapshots:   0 total
+Time:        20.99 s
+Ran all test suites within paths "src/__tests__/CampusGoogleLink.test.tsx".
+Test results written to: ../../docs/design/evidence/figma-native-google-link-20261212/google-link-ui-tests.json

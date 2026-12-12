@@ -42,12 +42,12 @@ describe('one classroom directory', () => {
 describe('one coursework agenda', () => {
   it('uses confirmed student membership and never turns teacher or unknown work into student tasks', () => {
     const data = snapshot([school(1, 'student'), school(2, 'teacher'), school(3)], [homework(1, 1, false), homework(1, 2, false), homework(1, 3, false), homework(1, 999, false)]);
-    expect(classroomTasks([], data).map(item => item.key)).toEqual(['school:pu:1:homework:1']);
+    expect(classroomTasks([], data).map(item => item.key)).toEqual(['school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1:homework:1']);
   });
   it('deduplicates within a source while retaining independent nuni and school task identities', () => {
     const work = homework(1, 1, false);
     const tasks = classroomTasks([nuniTask, nuniTask], snapshot([school(1, 'student')], [work, work]));
-    expect(tasks.map(item => item.key)).toEqual(['nuni:1:assignment:1', 'school:pu:1:homework:1']);
+    expect(tasks.map(item => item.key)).toEqual(['nuni:1:assignment:1', 'school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1:homework:1']);
     expect(tasks[1].task).toBe(work);
   });
   it('preserves unknown and submitted-without-receipt states, without treating deadlines as closure', () => {

@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   ORAL_EXAM_ACCOUNTS,
-  ORAL_EXAM_AI_CONTEXT,
+  oralExamAssistantSummary,
+  ORAL_EXAM_MAINTENANCE_NOTICE,
   ORAL_EXAM_ANNOUNCEMENTS,
   ORAL_EXAM_ASSIGNMENTS,
   ORAL_EXAM_ATTENDANCE,
@@ -35,46 +36,61 @@ import {
 import { SiteShell } from '@/components/SiteShell';
 import styles from './oralExam.module.css';
 
-function readPlayState(): OralExamPlayState {
-  if (typeof window === 'undefined') return emptyOralExamPlayState();
+const localPlayChange = 'oral-exam-play-change';
+
+function subscribeToPlayState(notify: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === ORAL_EXAM_STORAGE_KEY || event.key === null) notify();
+  };
+  window.addEventListener('storage', onStorage);
+  window.addEventListener(localPlayChange, notify);
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener(localPlayChange, notify);
+  };
+}
+
+function readStoredSnapshot(): string | null {
   try {
-    const raw = window.localStorage.getItem(ORAL_EXAM_STORAGE_KEY);
-    if (!raw) return emptyOralExamPlayState();
-    return { ...ORAL_EXAM_PLAY_DEFAULT, ...(JSON.parse(raw) as Partial<OralExamPlayState>) };
+    return window.localStorage.getItem(ORAL_EXAM_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function parsePlayState(snapshot: string | null): OralExamPlayState {
+  if (!snapshot) return emptyOralExamPlayState();
+  try {
+    return { ...ORAL_EXAM_PLAY_DEFAULT, ...JSON.parse(snapshot) };
   } catch {
     return emptyOralExamPlayState();
   }
 }
 
-function writePlayState(next: OralExamPlayState) {
-  window.localStorage.setItem(ORAL_EXAM_STORAGE_KEY, JSON.stringify(next));
-}
+const serverSnapshot = () => null;
 
 export function OralExamPlayground() {
   const params = useSearchParams();
   const role = parseOralExamRole(params.get('role'));
   const account = getOralExamAccount(role);
-  const [play, setPlay] = useState<OralExamPlayState>(readPlayState);
+  const snapshot = useSyncExternalStore(subscribeToPlayState, readStoredSnapshot, serverSnapshot);
+  const play = parsePlayState(snapshot);
+  const [saveError, setSaveError] = useState(false);
 
-  const update = (patch: Partial<OralExamPlayState>) => {
-    setPlay((current) => {
-      const next = { ...current, ...patch };
-      writePlayState(next);
-      return next;
-    });
+  const update = async (patch: Partial<OralExamPlayState>) => {
+    const commit = () => {
+      const current = parsePlayState(window.localStorage.getItem(ORAL_EXAM_STORAGE_KEY));
+      window.localStorage.setItem(ORAL_EXAM_STORAGE_KEY, JSON.stringify({ ...current, ...patch }));
+      window.dispatchEvent(new Event(localPlayChange));
+    };
+    try {
+      if (navigator.locks) await navigator.locks.request(ORAL_EXAM_STORAGE_KEY, commit);
+      else commit();
+      setSaveError(false);
+    } catch {
+      setSaveError(true);
+    }
   };
-
-  const assistantAnswer = useMemo(() => {
-    const base = ORAL_EXAM_AI_CONTEXT[role];
-    const extras = [
-      play.attendanceCheckedIn ? '王小明已完成今日資料結構簽到。' : null,
-      play.assignmentSubmitted ? '鏈結串列作業已繳交，等待教師批改。' : null,
-      play.gradePublished ? '資料庫作業二成績 82 分已發布。' : null,
-      play.leaveApproved ? '11/13 病假已核准。' : play.leaveRequested ? '11/13 病假待審。' : null,
-      play.orderReady ? '咖哩雞腿飯示範訂單可取餐。' : null,
-    ].filter(Boolean);
-    return extras.length ? `${base} ${extras.join(' ')}` : base;
-  }, [play, role]);
 
   return (
     <SiteShell
@@ -108,15 +124,13 @@ export function OralExamPlayground() {
           {account.department} · {account.demoId} · {account.email}
         </p>
       </div>
+      {saveError ? <p role="alert">無法儲存示範進度，請確認瀏覽器儲存設定後重試。</p> : null}
       <RoleWorkspace
         role={role}
         play={play}
         update={update}
-        assistantAnswer={assistantAnswer}
-        onReset={() => {
-          writePlayState(emptyOralExamPlayState());
-          setPlay(emptyOralExamPlayState());
-        }}
+        assistantAnswer={oralExamAssistantSummary(role, play)}
+        onReset={() => update(emptyOralExamPlayState())}
       />
     </SiteShell>
   );
@@ -237,6 +251,7 @@ function StudentPanels({
       <section className={styles.card}>
         <h2>行事曆、社團、限時動態與私訊</h2>
         <ul className={styles.list}>
+          {play.announcementPosted ? <li>{ORAL_EXAM_MAINTENANCE_NOTICE}</li> : null}
           {ORAL_EXAM_CALENDAR.map((item) => (
             <li key={item.id}>
               {item.title} · {item.when}
@@ -318,13 +333,12 @@ function TeacherPanels({
           {ORAL_EXAM_GRADEBOOK.map((row) => (
             <li key={row.demoId}>
               {row.studentName}（{row.demoId}）作業二 {row.hw2} 分
-              {row.studentName === '示範學生王小明'
-                ? play.gradePublished
-                  ? ' · 作業二已發布'
-                  : play.assignmentSubmitted
-                    ? ' · 作業三已繳交待批'
-                    : ' · 作業三未繳'
-                : ` · 作業三 ${row.hw3 ?? '—'} 分`}
+              {row.studentName === '示範學生王小明' ? (
+                <>
+                  {play.gradePublished ? ' · 作業二已發布' : ''}
+                  {play.assignmentSubmitted ? ' · 作業三已繳交待批' : ' · 作業三未繳'}
+                </>
+              ) : ` · 作業三 ${row.hw3 ?? '—'} 分`}
               · {row.attendance}
             </li>
           ))}
@@ -381,7 +395,7 @@ function SchoolAdminPanels({
               {item.title} · {item.source}
             </li>
           ))}
-          {play.announcementPosted ? <li>已發布：【示範】今晚資訊館空調維護延長至 21:00</li> : null}
+          {play.announcementPosted ? <li>已發布：{ORAL_EXAM_MAINTENANCE_NOTICE}</li> : null}
           {ORAL_EXAM_CALENDAR.map((item) => (
             <li key={item.id}>
               {item.title} · {item.when} · {item.place}

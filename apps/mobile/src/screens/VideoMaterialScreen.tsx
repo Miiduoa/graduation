@@ -11,6 +11,7 @@ import { useNavigation } from '@react-navigation/native';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { playbackSessionKey, playbackSeconds, playbackProgressPercent, resolvePlaybackDuration } from '../utils/videoPlaybackState';
+import { legacyVideoPlayer } from '../utils/legacyVideoPlayer';
 import { CourseChipEmpty, CourseChipHeader, courseChipScrollContentStyle } from '../ui/courseChipShell';
 import {
   TRONCLASS_DATA_DISABLED_MESSAGE,
@@ -29,17 +30,6 @@ type RouteProps = {
     };
   };
 };
-
-let Video: any = null;
-let ResizeMode: any = null;
-try {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const av = require('expo-av');
-  Video = av?.Video;
-  ResizeMode = av?.ResizeMode;
-} catch {
-  Video = null;
-}
 
 export default function VideoMaterialScreen(props: RouteProps) {
   const params = props.route?.params;
@@ -144,7 +134,7 @@ function VideoMaterialSession(props: RouteProps) {
     );
   }
 
-  if (!Video || playbackFailed) {
+  if (!legacyVideoPlayer || playbackFailed) {
     return (
       <View
         style={{
@@ -192,6 +182,7 @@ function VideoMaterialSession(props: RouteProps) {
     );
   }
 
+  const { Video, resizeMode } = legacyVideoPlayer;
   const progressPct = playbackProgressPercent(position, duration);
 
   return (
@@ -201,25 +192,32 @@ function VideoMaterialSession(props: RouteProps) {
         <Video
           source={{ uri: url }}
           useNativeControls
-          resizeMode={ResizeMode?.CONTAIN ?? 'contain'}
+          resizeMode={resizeMode}
           shouldPlay
           onError={() => setPlaybackFailed(true)}
-          onLoad={(s: { durationMillis?: number }) => {
-            setNativeDuration((current) => resolvePlaybackDuration(s.durationMillis, current, 0));
+          onLoad={(status) => {
+            // Ignore explicitly unloaded events; a fatal error uses the existing fallback.
+            if (status.isLoaded === false) {
+              if (status.error) setPlaybackFailed(true);
+              return;
+            }
+            // Older load payloads may omit isLoaded; retain their timing behavior.
+            const durationMillis = 'durationMillis' in status ? status.durationMillis : undefined;
+            setNativeDuration((current) => resolvePlaybackDuration(durationMillis, current, 0));
             setLoaded(true);
           }}
-          onPlaybackStatusUpdate={(s: { positionMillis?: number; durationMillis?: number; isLoaded?: boolean; error?: string }) => {
+          onPlaybackStatusUpdate={(status) => {
             // Native playback can report a fatal error through an unloaded status as well as onError.
-            if (s.isLoaded === false && s.error) {
+            if (status.isLoaded === false && status.error) {
               setPlaybackFailed(true);
               return;
             }
-            if (s.isLoaded) {
+            if (status.isLoaded) {
               // A loaded native status is sufficient even if onLoad is delayed or omitted.
               setLoaded(true);
-              const nextPosition = playbackSeconds(s.positionMillis);
+              const nextPosition = playbackSeconds(status.positionMillis);
               if (nextPosition !== undefined) setPosition(nextPosition);
-              setNativeDuration((current) => resolvePlaybackDuration(s.durationMillis, current, 0));
+              setNativeDuration((current) => resolvePlaybackDuration(status.durationMillis, current, 0));
             }
           }}
           style={{ flex: 1 }}

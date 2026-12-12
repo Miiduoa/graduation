@@ -1,0 +1,157 @@
+{
+  "unitRuns": [
+    {
+      "report": "mobile-integration-initial.json",
+      "passed": 284,
+      "failed": 13,
+      "pending": 0,
+      "status": "Historical failed run; not counted except individual passed files explicitly selected by ledger."
+    },
+    {
+      "report": "mobile-integration-settings-fixture.json",
+      "passed": 295,
+      "failed": 2,
+      "pending": 0,
+      "status": "Historical failed run; not counted except individual passed files explicitly selected by ledger."
+    },
+    {
+      "report": "mobile-integration.json",
+      "passed": 295,
+      "failed": 2,
+      "pending": 0,
+      "status": "Historical failed run; not counted except individual passed files explicitly selected by ledger."
+    },
+    {
+      "report": "mobile-native-first-tests.json",
+      "passed": 169,
+      "failed": 2,
+      "pending": 0,
+      "status": "Historical failed run; not counted except individual passed files explicitly selected by ledger."
+    },
+    {
+      "report": "ux-focused-results.json",
+      "passed": 1199,
+      "failed": 4,
+      "pending": 0,
+      "status": "Historical failed run; not counted except individual passed files explicitly selected by ledger."
+    },
+    {
+      "report": "ux-navigation-results.json",
+      "passed": 401,
+      "failed": 2,
+      "pending": 0,
+      "status": "Historical failed run; not counted except individual passed files explicitly selected by ledger."
+    },
+    {
+      "report": "ux-school-context-red-results.json",
+      "passed": 2,
+      "failed": 8,
+      "pending": 37,
+      "status": "Historical failed run; not counted except individual passed files explicitly selected by ledger."
+    }
+  ],
+  "browserAttempts": [
+    {
+      "report": "browser/report.json",
+      "log": "browser-run.log",
+      "sourceHead": "5b1dae682724e5d0f060d5f1cce88d902eaf46c3",
+      "sourceTree": "a1f467b5d8ed25dfc85364240ff5214bdd813bf8",
+      "buildId": "bWwYiWcXn6UdoK6aleqXk",
+      "passed": false,
+      "completedScenarios": 16,
+      "captures": 88,
+      "pageErrors": 0,
+      "consoleErrors": 22,
+      "failure": "Locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for get_by_role(\"button\", name=\"重新讀取課程清單\", exact=True)\n",
+      "failures": null,
+      "countsTowardsFinalBrowserAcceptance": false
+    },
+    {
+      "report": "browser-final/report.json",
+      "log": "browser-final-run.log",
+      "sourceHead": "9e8f2d722ef5f7a66cfe9e771c1e1b12d66cb643",
+      "sourceTree": "b53db028c5cab9ef186fbb04ab9b5463e1c3b3d8",
+      "buildId": "L6Er2eUr2kZahSo3YZRSE",
+      "passed": false,
+      "completedScenarios": 20,
+      "captures": 106,
+      "pageErrors": 0,
+      "consoleErrors": 30,
+      "failure": "Locator expected to have attribute '/classroom?campus=pu'\nActual value: /classroom?schoolId=pu&campus=pu&school=PU \nCall log:\n  - Expect \"to_have_attribute\" with timeout 5000ms\n  - waiting for get_by_role(\"navigation\", name=\"主要導覽\").get_by_role(\"link\", name=\"課務\", exact=True)\n    9 × locator resolved to <a aria-current=\"page\" title=\"課務：課程、作業與課表\" href=\"/classroom?schoolId=pu&campus=pu&school=PU\">…</a>\n      - unexpected value \"/classroom?schoolId=pu&campus=pu&school=PU\"\n",
+      "failures": null,
+      "countsTowardsFinalBrowserAcceptance": false
+    },
+    {
+      "report": "browser-entry-alias/report.json",
+      "log": "browser-entry-alias-run.log",
+      "sourceHead": "9e8f2d722ef5f7a66cfe9e771c1e1b12d66cb643",
+      "sourceTree": "b53db028c5cab9ef186fbb04ab9b5463e1c3b3d8",
+      "buildId": "L6Er2eUr2kZahSo3YZRSE",
+      "passed": false,
+      "completedScenarios": 1,
+      "captures": 2,
+      "pageErrors": 0,
+      "consoleErrors": 1,
+      "failure": null,
+      "failures": [
+        {
+          "name": "390-classroom-school-first",
+          "error": "Locator expected to have attribute '/classroom/material-bookmarks?schoolId=pu&campus=pu&school=PU'\nActual value: /classroom/material-bookmarks?campus=pu \nCall log:\n  - Expect \"to_have_attribute\" with timeout 5000ms\n  - waiting for get_by_role(\"link\", name=\"查看收藏的教材\", exact=True)\n    9 × locator resolved to <a class=\"VYbzCa_quietLink\" href=\"/classroom/material-bookmarks?campus=pu\">查看收藏的教材</a>\n      - unexpected value \"/classroom/material-bookmarks?campus=pu\"\n",
+          "activeScenario": {
+            "name": "390-classroom-school-first",
+            "actions": [
+              {
+                "action": "status"
+              }
+            ],
+            "nativeRequests": [
+              {
+                "path": "/api/nuni/class-workspaces",
+                "method": "GET"
+              },
+              {
+                "path": "/api/nuni/class-workspaces",
+                "method": "GET"
+              }
+            ],
+            "unhandled": []
+          }
+        },
+        {
+          "name": "390-public-coursework-entry",
+          "error": "390-public-coursework-entry: theme was not applied",
+          "activeScenario": {
+            "name": "390-public-coursework-entry",
+            "actions": [],
+            "privateRequests": [],
+            "unhandled": []
+          }
+        }
+      ],
+      "countsTowardsFinalBrowserAcceptance": false
+    },
+    {
+      "report": "browser-release/report.json",
+      "log": "browser-release-run.log",
+      "sourceHead": "e3d0f0b0f71a0419eec35828d03e8d3dd271ce63",
+      "sourceTree": "ab68cc5597823f60fedf803a35d5811708d6a60d",
+      "buildId": "5hyFHw9Atkq4pGSLkTXfw",
+      "passed": true,
+      "completedScenarios": 23,
+      "captures": 110,
+      "pageErrors": 0,
+      "consoleErrors": 31,
+      "failure": null,
+      "failures": null,
+      "countsTowardsFinalBrowserAcceptance": true
+    }
+  ],
+  "additionalRedLogs": [
+    "web-course-grades-mutable-input-repro.log",
+    "browser-entry-scope-red-run.log"
+  ],
+  "prototypeOnly": [
+    "ux-layout-prototype/measurement.json"
+  ],
+  "policy": "Retain original diagnostics; do not sum reruns or call partial/prototype acceptance."
+}

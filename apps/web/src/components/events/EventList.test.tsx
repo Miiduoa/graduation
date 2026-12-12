@@ -39,6 +39,25 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/events?schoolId=nthu');
 });
 
+it('features the next event once with Taipei time, then switches to a searchable list', async () => {
+  loadCampusEventPage.mockResolvedValue(page({ items: [
+    event({ id: 'later', title: '會議', source: 'school-club-events', startsAt: '2099-12-20T05:00:00Z' }),
+    event({ id: 'next', title: '一起做小作品', source: 'school-club-events', organizer: '資訊研究社',
+      startsAt: '2099-12-18T10:30:00Z', endsAt: '2099-12-18T12:30:00Z' }),
+  ] }));
+  render(<EventList schoolId="nthu" schoolSearch="?schoolId=nthu" />);
+  const next = await screen.findByRole('link', { name: /查看活動.*一起做小作品/ });
+  expect(screen.getAllByRole('link')).toHaveLength(2);
+  expect(next.closest('article')?.textContent).toContain('18:30–20:30');
+  expect(screen.getByText('12.18')).toBeTruthy();
+  expect(screen.getByText('需報名').closest('article')?.textContent).toContain('會議');
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '搜尋與篩選' }));
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '會議' } });
+  expect(screen.queryByText('12.18')).toBeNull();
+  expect(screen.getByRole('link', { name: '會議' })).toBeTruthy();
+});
+
 it('restores search and time filters from a detail return URL and keeps the campus on navigation', async () => {
   loadCampusEventPage.mockResolvedValue(page({ items: [
     event({ id: 'talk', title: '未來講座', source: 'school-events', startsAt: '2099-10-25T08:00:00Z' }),
@@ -99,7 +118,8 @@ it('reclassifies an event when returning to the page after its start and end', a
   try {
     loadCampusEventPage.mockResolvedValue(page({ items: [event({ id: 'a', title: '晚間講座', source: 'school-events', startsAt: '2026-10-25T09:00:00Z', endsAt: '2026-10-25T10:00:00Z' })] }));
     render(<EventList schoolId="nthu" schoolSearch="?schoolId=nthu" />);
-    await screen.findByRole('link', { name: '晚間講座' });
+    await screen.findByRole('link', { name: /查看活動.*晚間講座/ });
+    fireEvent.click(screen.getByRole('button', { name: '搜尋與篩選' }));
     fireEvent.click(screen.getByRole('button', { name: '進行中' }));
     expect(screen.queryByRole('link', { name: '晚間講座' })).toBeNull();
     clock.mockReturnValue(Date.parse('2026-10-25T09:30:00Z'));

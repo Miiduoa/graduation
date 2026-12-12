@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import styles from './map.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export type PublicTaskPort = {
   scope: string;
@@ -635,13 +636,13 @@ function Task({ port }: { port: PublicTaskPort }) {
           </p>
           <div className={styles.actions}>
             <a className="btn" href={receipt.url} target="_blank" rel="noopener noreferrer">
-              在 Google 地圖開啟
+              在 Google 地圖開啟<ExternalMark glyph={false} />
             </a>
             <a href={receipt.from.sourceUrl} target="_blank" rel="noopener noreferrer">
-              起點來源
+              起點來源<ExternalMark glyph={false} />
             </a>
             <a href={receipt.to.sourceUrl} target="_blank" rel="noopener noreferrer">
-              終點來源
+              終點來源<ExternalMark glyph={false} />
             </a>
           </div>
           <p>任務編號：{operation?.operationId}</p>

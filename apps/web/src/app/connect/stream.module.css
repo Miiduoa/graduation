@@ -1,0 +1,46 @@
+.stream {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+  width: min(100%, 48rem);
+  margin-inline: auto;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.views {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+}
+.views > :is(button, a) {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.views button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--brand);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--text) 12%, transparent);
+}
+.views > :is(button, a):hover {
+  text-decoration: underline;
+}
+@media (forced-colors: active) {
+  .views button[aria-pressed='true'] {
+    border: 2px solid Highlight;
+  }
+}

@@ -271,7 +271,7 @@ export function GroupDetailScreen(props: any) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   const nav = props?.navigation;
   const groupId: string | undefined = props?.route?.params?.groupId;
-  const { school } = useSchool();
+  const { school, selectionReady } = useSchool();
   const auth = useAuth();
   const db = getDb();
 
@@ -316,6 +316,9 @@ export function GroupDetailScreen(props: any) {
   const group = groupMeta[0];
 
   const { items: myMemberRows, reload: reloadMember } = useAsyncList<{
+    memberUid?: string;
+    memberGroupId?: string;
+    status?: string;
     role?: string;
   }>(async () => {
     if (isFirebaseMockMode()) {
@@ -325,10 +328,17 @@ export function GroupDetailScreen(props: any) {
     if (!auth.user) return [];
     const snap = await getDoc(doc(db, 'groups', groupId, 'members', auth.user.uid));
     if (!snap.exists()) return [];
-    return [snap.data() as any];
+    return [{ ...snap.data(), memberUid: auth.user.uid, memberGroupId: groupId }];
   }, [db, groupId, auth.user?.uid]);
 
-  const myRole = myMemberRows[0]?.role as any;
+  const membership = myMemberRows[0];
+  const notesOwner = auth.user?.uid;
+  const notesScope = group?.type === 'course' && groupId && group.id === groupId &&
+    selectionReady && group.schoolId === school.id && notesOwner && !auth.loading && !auth.tokenExpired &&
+    membership?.status === 'active' && membership.memberUid === notesOwner && membership.memberGroupId === groupId
+    ? { source: 'school-group', ownerId: notesOwner, schoolId: school.id, courseId: groupId, courseName: group.name }
+    : null;
+  const myRole = membership?.role as any;
   const canManageCourse =
     group?.type === 'course' &&
     (myRole === 'owner' || myRole === 'instructor' || myRole === 'moderator');
@@ -769,6 +779,12 @@ export function GroupDetailScreen(props: any) {
               kind="primary"
               onPress={() => nav?.navigate?.('GroupMembers', { groupId })}
             />
+            {notesScope && (
+              <Button
+                text="課程筆記"
+                onPress={() => navigateToCourseScreen(nav, auth.profile?.role, 'CourseNotes', notesScope)}
+              />
+            )}
             {group?.type === 'course' ? (
               <Button
                 text="作業 / 成績"

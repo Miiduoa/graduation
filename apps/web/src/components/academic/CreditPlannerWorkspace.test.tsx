@@ -20,6 +20,24 @@ function renderWorkspace(userId: string | null = 'u1', schoolId: string | null =
 }
 
 describe('personal credit workspace', () => {
+  it('shows confirmed category gaps separately from projected work and opens the chosen category', async () => {
+    const plan = { ...emptyCreditPlan(), recognized: '94', target: '128', extra: '9' };
+    plan.categoryGoals.required = { recognized: '23.5', target: '36' };
+    plan.categoryGoals.general = { recognized: '8', target: '' };
+    localStorage.setItem(creditPlanStorageKey('u1', 'pu'), JSON.stringify(plan));
+    renderWorkspace();
+    const summary = await screen.findByRole('region', { name: '目前學分缺口' });
+    expect(summary.textContent).toContain('94 / 128');
+    expect(summary.textContent).toContain('還需要 34 學分');
+    expect(summary.textContent).toContain('通識 待補資料');
+    fireEvent.click(screen.getByRole('button', { name: '必修 12.5 學分' }));
+    const required = screen.getByLabelText('必修已確認採計學分');
+    expect(document.activeElement).toBe(required);
+    fireEvent.change(required, { target: { value: '90' } });
+    expect(summary.textContent).toContain('請先核對分類');
+    expect(summary.textContent).not.toContain('必修 0 學分');
+  });
+
   it('calculates a manual scenario without claiming unfinished courses as earned credits', async () => {
     renderWorkspace();
     const recognized = await screen.findByLabelText('已確認可採計學分（自行填寫）');

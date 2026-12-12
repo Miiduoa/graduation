@@ -220,6 +220,7 @@ export async function publishSubmissionGrade(
   studentUid: string,
   score: number,
   feedback: string,
+  expected?: Pick<ReviewedSubmission, 'content' | 'submittedAt' | 'attachments'>,
 ): Promise<void> {
   if (!validId(assignmentId) || !validId(studentUid)) {
     throw new TeacherCourseError('無效的作業或學生編號。');
@@ -252,6 +253,11 @@ export async function publishSubmissionGrade(
       throw new TeacherCourseError('這位學生尚未繳交作業。');
     }
     const row = submission.data();
+    if (expected && (
+      (typeof row.content === 'string' ? row.content : '') !== expected.content ||
+      toIso(row.submittedAt) !== expected.submittedAt ||
+      JSON.stringify(privateAttachmentPaths(row.attachments)) !== JSON.stringify(expected.attachments ?? [])
+    )) throw new TeacherCourseError('學生已更新繳交內容，請重新讀取後再評分。');
     if (row.gradePublished === true) {
       if (row.gradePublishedBy === scope.uid &&
           row.gradeScore === score && row.gradeFeedback === comment) return;
@@ -269,6 +275,7 @@ export async function publishSubmissionGrade(
   const confirmed = await getDocFromServer(submissionRef);
   if (!confirmed.exists() || confirmed.data().gradePublished !== true ||
       confirmed.data().gradeScore !== score ||
+      confirmed.data().gradeFeedback !== comment ||
       confirmed.data().gradePublishedBy !== scope.uid) {
     throw new TeacherCourseError('尚未確認評分已發布，請重新讀取繳交紀錄。');
   }

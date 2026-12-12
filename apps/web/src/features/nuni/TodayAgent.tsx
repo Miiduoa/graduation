@@ -9,9 +9,10 @@ import { useOptionalAssistantFollowthrough } from '@/components/AssistantFollowt
 import { parseAssistantCalendarEvent, parseAssistantCalendarExecutionResult } from '@campus/shared/src/assistantExecution';
 import { parseAssistantCourseworkFollowup, type AssistantCourseworkFollowup } from '@campus/shared/src/assistantCourseworkFollowup';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { COURSEWORK_PREVIEW_WINDOW_MS, TodayAgentPanel, todayAgentTaskKey, recoverableTodayArrangement } from '@/components/today/TodayAgentPanel';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
-import type { HomeTask } from '@/lib/homeOverview';
+import { todayAgentFollowupTaskKey, unresolvedTronClassArrangement, validTronClassStudyTask, type TodayAgentTask as HomeTask } from '@/lib/todayAgentTasks';
 import { assertAssistantCalendarLocalReady, mirrorAssistantCalendarReceipt } from '@/lib/assistantCalendarExecution';
 import { needsCourseworkTracking, retainAssistantCourseworkTracking } from '@/lib/assistantCourseworkTracking';
 import {
@@ -31,6 +32,8 @@ type Props = {
   context: string;
   accountId: string;
   tasks: HomeTask[];
+  /** Read-only deadlines from the unified home. These IDs never enter the nuni action contract. */
+  schoolCoursework?: { source: 'tronclass'; tasks: readonly HomeTask[]; loading: boolean; error?: string };
   now: Date | null;
   loading?: boolean;
   error?: string;
@@ -141,7 +144,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
   const followupQueued = useRef(false);
   const trackingWriter = useRef(Symbol('today-arrangement'));
   const selected = state.selectedTask;
-  const sourceCurrent = !props.compact || !selected || props.tasks.some(task =>
+  const sourceCurrent = (!props.compact && !selected?.studyTarget) || !selected || props.tasks.some(task =>
     todayAgentTaskKey(task) === todayAgentTaskKey(selected) && task.dueAt === selected.dueAt && task.title === selected.title);
   const currentSource = useRef(sourceCurrent);
   useLayoutEffect(() => { currentSource.current = sourceCurrent; }, [sourceCurrent]);
@@ -188,7 +191,21 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
   const sendCard = (run: Lifetime, action: 'confirm' | 'cancel' | 'reconcile', card: V2Card) =>
     send(run, action, { conversationId: card.conversationId, token: card.token, args: card.args });
   const trackedTask = (task: HomeTask) => stateRef.current.followups.some(item => item.task &&
-    item.task.workspaceId === task.courseId && item.task.taskId === task.id && item.task.kind === (task.kind ?? 'assignment'));
+    todayAgentFollowupTaskKey(item.task) === todayAgentTaskKey(task));
+  function selectedArrangementConflict(): boolean {
+    const { selectedTask, recoveryMutationId, followups } = stateRef.current;
+    if (!selectedTask) return false;
+    if (unresolvedTronClassArrangement(selectedTask, followups)) return true;
+    if (recoveryMutationId)
+      return recoverableTodayArrangement(selectedTask, followups, Date.now())?.mutationId !== recoveryMutationId;
+    return trackedTask(selectedTask);
+  }
+  function checkSelectedArrangement(run: Lifetime): boolean {
+    if (!selectedArrangementConflict()) return true;
+    if (!discardUnsentPreview(run, '這件課務已有安排，已撤下尚未送出的預覽。請查看原安排的最新狀態。'))
+      update(run, { error: '這件課務已有安排，請先核對原行程，避免重複新增。' });
+    return false;
+  }
   function trackingCurrent(run: Lifetime): boolean {
     const entries = readTodayAgentFollowups(localScope);
     if (!stateRef.current.trackingReady || JSON.stringify(entries) !== trackingSnapshot.current) {
@@ -259,12 +276,9 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     lastFollowup.current = Date.now();
     update(run, { followups: [...results.values()], trackingReady: ready,
       trackingError: ready ? '' : '部分已安排事項暫時無法核對，原紀錄仍保留。請重新核對後再安排，避免重複新增。' });
-    const originalTask = stateRef.current.selectedTask;
-    const selectedTask = originalTask && props.tasks.find(task => todayAgentTaskKey(task) === todayAgentTaskKey(originalTask));
-    const recovery = selectedTask && stateRef.current.recoveryMutationId
-      ? recoverableTodayArrangement(selectedTask, stateRef.current.followups, Date.now()) : null;
-    if (selectedTask && trackedTask(selectedTask) &&
-        (!recovery || recovery.mutationId !== stateRef.current.recoveryMutationId))
+    // Scope-lifetime listeners may have mounted before the home tasks arrived.
+    // Bind duplicate detection to the selected proposal, never that old props array.
+    if (selectedArrangementConflict())
       discardUnsentPreview(run, '這件課務已有安排，已撤下尚未送出的預覽。請查看原安排的最新狀態。');
   }
   function remember(run: Lifetime, card: V2Card) {
@@ -433,6 +447,8 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     try {
       if (!checkJournal(run, true)) return;
       if (!trackingCurrent(run)) return;
+      if (unresolvedTronClassArrangement(task, stateRef.current.followups))
+        throw new Error('這份作業有一筆先前連線的安排，請先查看原行程。');
       let recovery: { issuedContext: string; conversationId: string; token: string; args: unknown } | undefined;
       if (recoveryMutationId) {
         const candidate = recoverableTodayArrangement(task, stateRef.current.followups, Date.now());
@@ -446,7 +462,8 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
       } else if (trackedTask(task)) return;
       assertTodayAgentFollowupCapacity(localScope);
       update(run, { selectedTask: task, recoveryMutationId, reply: null, states: {}, previewExpiresAt: null });
-      const target = { workspaceId: task.courseId, taskId: task.id, kind: task.kind ?? 'assignment' };
+      if (task.studyTarget && !validTronClassStudyTask(task)) throw new Error('這份校方作業需要重新讀取。');
+      const target = task.studyTarget ?? { workspaceId: task.courseId, taskId: task.id, kind: task.kind ?? 'assignment' };
       let binding = route.current;
       let raw = await send(run, 'plan', { conversationId: binding?.conversationId ?? crypto.randomUUID(),
         ...(binding ? { routeToken: binding.token } : {}), task: target, ...(recovery ? { recovery } : {}) });
@@ -480,15 +497,23 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     if (!Number.isFinite(now)) return;
     const candidate = props.tasks
       .map((task) => ({ task, due: task.dueAt ? parseTaipeiInstant(task.dueAt) : null }))
-      .filter((row): row is { task: HomeTask; due: number } => row.due !== null && row.due > now && row.due - now <= COURSEWORK_PREVIEW_WINDOW_MS && !trackedTask(row.task))
+      .filter((row): row is { task: HomeTask; due: number } => row.due !== null && row.due > now && row.due - now <= COURSEWORK_PREVIEW_WINDOW_MS && !trackedTask(row.task) &&
+        !unresolvedTronClassArrangement(row.task, stateRef.current.followups))
       .sort((left, right) => left.due - right.due || todayAgentTaskKey(left.task).localeCompare(todayAgentTaskKey(right.task)))[0];
+    const school = props.schoolCoursework;
+    // Automatic selection must not skip an unread or more urgent school source.
+    // A user may still explicitly choose an independently verified nuni task.
+    if (school && (school.loading || school.error || (candidate && school.tasks.some(task => {
+      const due = task.dueAt ? parseTaipeiInstant(task.dueAt) : null;
+      return due === null || due <= candidate.due;
+    })))) return;
     if (candidate) {
       autoPrepared.current = true;
       if (claimAutomaticPreview(scope)) void plan(candidate.task);
     }
     // Re-entering Today shares a short cooldown; it cannot consume the chat request budget on every navigation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.ready, state.trackingReady, state.pending, state.error, state.trackingError, state.reply, props.loading, props.error, props.partialError, props.tasks, props.now]);
+  }, [state.ready, state.trackingReady, state.pending, state.error, state.trackingError, state.reply, props.loading, props.error, props.partialError, props.tasks, props.schoolCoursework, props.now]);
 
   useEffect(() => {
     const run = lifetime.current;
@@ -509,6 +534,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     try {
       if (!checkJournal(run, false)) return;
       if (!trackingCurrent(run)) return;
+      if (!checkSelectedArrangement(run)) return;
       if (retireExpiredPreview(run)) return;
       for (const card of cards) {
         if (!active(run)) break;
@@ -524,6 +550,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
           if (!currentSource.current && !dispatched.current.has(card.mutationId)) break;
           if (!checkJournal(run, false)) break;
           if (!trackingCurrent(run)) break;
+          if (!checkSelectedArrangement(run)) break;
           if (retireExpiredPreview(run)) break;
           if (card.coursework === true) assertTodayAgentFollowupCapacity(localScope, card.mutationId);
           remember(run, card);
@@ -639,6 +666,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
     ? { ...state.reply, answer: '這筆行事曆操作已送出，可查看原本的處理結果。', steps: [] }
     : state.reply;
   return <TodayAgentPanel compact={props.compact} tasks={state.ready ? props.tasks : []} now={props.now}
+    schoolCoursework={props.schoolCoursework}
     loading={props.loading || (!state.ready && !state.error)} error={[props.error, props.partialError, !hideDraft && state.error, state.trackingError].filter(Boolean).join(' ')}
     selectedTaskId={sourceCurrent && selected ? todayAgentTaskKey(selected) : undefined}
     reply={reply} states={hideDraft ? {} : state.states} pending={state.pending}
@@ -666,7 +694,7 @@ function ReviewedHomeAgent({ scope, ...props }: ScopedProps) {
     if (loading || error) return;
     let current = true;
     const access = createCourseAccess((path, input) => browserRequest(path, scope.context, input));
-    const workspaces = [...new Set(tasks.map(task => task.courseId))];
+    const workspaces = [...new Set(tasks.filter(task => !task.studyTarget).map(task => task.courseId))];
     const allowed = new Set<string>();
     let sessionChanged = false;
     let unavailable = false;
@@ -687,7 +715,9 @@ function ReviewedHomeAgent({ scope, ...props }: ScopedProps) {
       }
       if (current) setReview({
         source: tasks,
-        tasks: sessionChanged ? [] : tasks.filter(task => allowed.has(task.courseId))
+        tasks: sessionChanged ? [] : tasks.filter(task => task.studyTarget
+          ? scope.schoolId === 'pu' && validTronClassStudyTask(task)
+          : allowed.has(task.courseId))
           .map(task => ({ ...task, schoolId: scope.schoolId })),
         error: sessionChanged ? '登入狀態已變更，請重新確認課程權限。' : undefined,
         partialError: !sessionChanged && unavailable ? '部分課程權限暫時無法核對，這裡僅列出已核對的待辦。' : undefined,
@@ -710,5 +740,6 @@ export function TodayAgent(props: Props) {
       !/^[A-Za-z0-9_-]{43}$/.test(props.context) || !/^[A-Za-z0-9_-]{1,128}$/.test(props.accountId)) return null;
   const scope = { context: props.context, accountId: props.accountId, schoolId: campus.schoolId };
   const Agent = props.compact ? ReviewedHomeAgent : ScopedTodayAgent;
-  return <Agent key={JSON.stringify(scope)} scope={scope} {...props} />;
+  return <Agent key={JSON.stringify(scope)} scope={scope} {...props}
+    schoolCoursework={isProvidenceSchoolId(scope.schoolId) ? props.schoolCoursework : undefined} />;
 }

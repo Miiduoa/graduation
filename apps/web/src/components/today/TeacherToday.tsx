@@ -32,6 +32,7 @@ export function isTeachingCourse(course: Pick<HomeCourse, 'role'>): boolean {
 type Props = {
   assistant?: ReactNode;
   workspaces?: ReactNode;
+  schoolCoursework?: ReactNode;
   now: Date;
   unsigned: boolean;
   classes: TodayClass[];
@@ -52,6 +53,7 @@ type Props = {
 export function TeacherToday({
   assistant,
   workspaces,
+  schoolCoursework,
   now,
   unsigned,
   classes,
@@ -149,6 +151,7 @@ export function TeacherToday({
             ) : null}
           </section>
 
+          {schoolCoursework}
           <section
             className={styles.section}
             aria-labelledby="teacher-grading-title"
@@ -242,6 +245,7 @@ export function TeacherToday({
 type BoundProps = {
   assistant?: ReactNode;
   workspaces?: ReactNode;
+  schoolCoursework?: ReactNode;
   now: Date | null;
   unsigned: boolean;
   teachingCourses: readonly HomeCourse[];
@@ -282,6 +286,7 @@ export function TeacherTodayPage(props: BoundProps) {
     <TeacherToday
       assistant={props.assistant}
       workspaces={props.workspaces}
+      schoolCoursework={props.schoolCoursework}
       now={now}
       unsigned={props.unsigned}
       classes={classes}

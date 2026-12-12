@@ -1,0 +1,49 @@
+{
+  "sourceHead": "c127900d1f7fc0b51daf3caad67df2fe4f3afa3b",
+  "runId": "f8f40ec9a27159b331ca954ac256b517",
+  "actualCompilerTrace": [
+    {
+      "module": "apps/web/src/instrumentation.ts",
+      "compiler": "server",
+      "traceEvent": 121,
+      "compilerEvent": 118,
+      "layer": "instrument"
+    },
+    {
+      "module": "apps/web/src/instrumentation-node.ts",
+      "compiler": "server",
+      "traceEvent": 122,
+      "compilerEvent": 118,
+      "layer": "instrument"
+    },
+    {
+      "module": "apps/web/src/lib/server/privateFileCleanupScheduler.ts",
+      "compiler": "server",
+      "traceEvent": 125,
+      "compilerEvent": 118,
+      "layer": "instrument"
+    },
+    {
+      "module": "apps/web/src/lib/server/firebaseAdmin.ts",
+      "compiler": "server",
+      "traceEvent": 132,
+      "compilerEvent": 118,
+      "layer": "instrument"
+    },
+    {
+      "module": "apps/web/src/instrumentation.ts",
+      "compiler": "edge-server",
+      "traceEvent": 236,
+      "compilerEvent": 233,
+      "layer": "instrument"
+    },
+    {
+      "module": "apps/web/src/lib/server/firebaseAdmin.ts",
+      "compiler": "server",
+      "traceEvent": 674,
+      "compilerEvent": 650,
+      "layer": "rsc"
+    }
+  ],
+  "edgeCompiledOnlyInstrumentationEntry": true
+}

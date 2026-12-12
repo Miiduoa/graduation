@@ -44,11 +44,13 @@ function request(
     method?: string;
     query?: string;
     cookie?: boolean;
+    version?: 1 | 2;
   } = {},
 ) {
   const current = options.session ?? session();
   const method = options.method ?? (input === undefined ? 'GET' : 'POST');
-  return new NextRequest('https://nuni.tw/api/nuni/assistant-permissions' + (options.query ?? ''), {
+  return new NextRequest('https://nuni.tw/api/nuni/assistant-permissions' +
+    (options.version === 2 ? '/v2' : '') + (options.query ?? ''), {
     method,
     headers: {
       ...(options.cookie !== false
@@ -62,10 +64,11 @@ function request(
     ...(input !== undefined ? { body: JSON.stringify(input) } : {}),
   });
 }
-const handle = (req: NextRequest) => handleNuni(req, ['assistant-permissions']);
+const handle = (req: NextRequest) => handleNuni(req,
+  req.nextUrl.pathname.endsWith('/v2') ? ['assistant-permissions', 'v2'] : ['assistant-permissions']);
 
-function nativeRequest(input?: unknown, extraHeaders: Record<string, string> = {}) {
-  return new NextRequest('https://nuni.tw/api/nuni/assistant-permissions', {
+function nativeRequest(input?: unknown, extraHeaders: Record<string, string> = {}, version: 1 | 2 = 1) {
+  return new NextRequest('https://nuni.tw/api/nuni/assistant-permissions' + (version === 2 ? '/v2' : ''), {
     method: input === undefined ? 'GET' : 'POST',
     headers: {
       Authorization: `Platform ${session().sessionHandle}`,
@@ -87,12 +90,13 @@ beforeEach(() => {
       json({ authenticated: true, platformAccountId: accountId, isPlatformOperator: false }),
     );
   vi.stubGlobal('fetch', fetcher);
-  read.mockReset().mockImplementation(async (id) => state(id));
+  read.mockReset().mockImplementation(async (id) => ({ ...state(id),
+    permissions: { ...permissions, submitAssignment: false } }));
   save
     .mockReset()
     .mockImplementation(async (id, revision, value) => ({
       ...state(id, revision + 1),
-      permissions: value,
+      permissions: { ...value, submitAssignment: value.submitAssignment ?? false },
     }));
 });
 afterEach(() => {
@@ -251,5 +255,42 @@ it('rejects query-based account selection, unsupported methods and oversized wri
   expect(
     (await handle(request({ expectedRevision: 0, permissions, junk: 'x'.repeat(2048) }))).status,
   ).toBe(413);
+  expect(save).not.toHaveBeenCalled();
+});
+
+it('keeps the exact legacy response shape even after the assignment preference is enabled', async () => {
+  read.mockResolvedValueOnce({ ...state(), permissions: { ...permissions, submitAssignment: true } });
+  save.mockResolvedValueOnce({ ...state(accountId, 2), permissions: { ...permissions, submitAssignment: true } });
+  expect(await (await handle(request())).json()).toEqual(state());
+  expect(await (await handle(request({ expectedRevision: 1, permissions }))).json()).toEqual(state(accountId, 2));
+  expect(save).toHaveBeenCalledExactlyOnceWith(accountId, 1, permissions);
+  expect((await handle(request({ expectedRevision: 2, permissions: { ...permissions, submitAssignment: true } }))).status).toBe(422);
+  expect(save).toHaveBeenCalledTimes(1);
+});
+
+it.each(['web', 'native'] as const)('reads and explicitly saves assignment permission through the versioned %s route', async (client) => {
+  const updated = { ...permissions, submitAssignment: true };
+  const makeRequest = (input?: unknown) => client === 'web' ? request(input, { version: 2 }) : nativeRequest(input, {}, 2);
+  expect(await (await handle(makeRequest())).json()).toEqual({ ...state(),
+    permissions: { ...permissions, submitAssignment: false } });
+  const saved = await handle(makeRequest({ expectedRevision: 1, permissions: updated }));
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toEqual({ ...state(accountId, 2), permissions: updated });
+  expect(save).toHaveBeenCalledExactlyOnceWith(accountId, 1, updated);
+});
+
+it('preserves an omitted assignment key in versioned updates instead of converting it to false', async () => {
+  save.mockResolvedValueOnce({ ...state(accountId, 2), permissions: { ...permissions, submitAssignment: true } });
+  const saved = await handle(request({ expectedRevision: 1, permissions }, { version: 2 }));
+  expect(await saved.json()).toEqual({ ...state(accountId, 2), permissions: { ...permissions, submitAssignment: true } });
+  expect(save).toHaveBeenCalledExactlyOnceWith(accountId, 1, permissions);
+});
+
+it('retains same-origin, exact session and native identity guards on the versioned route', async () => {
+  const input = { expectedRevision: 1, permissions: { ...permissions, submitAssignment: true } };
+  expect((await handle(request(input, { version: 2, origin: 'https://other.example' }))).status).toBe(403);
+  expect((await handle(request(input, { version: 2, context: 'stale' }))).status).toBe(409);
+  expect((await handle(nativeRequest(input, { Authorization: 'Platform invalid' }, 2))).status).toBe(401);
+  expect(read).not.toHaveBeenCalled();
   expect(save).not.toHaveBeenCalled();
 });

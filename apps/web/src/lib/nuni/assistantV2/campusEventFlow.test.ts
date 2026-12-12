@@ -119,7 +119,7 @@ describe('source-selected public event to verified personal calendar', () => {
       { ...binding, session: 'foreign' }, { ...binding, conversationId: 'foreign' }])
       await expect(confirm(forged, proof(card), secret, now + 1000, fixture.adapter, true)).rejects.toThrow();
     await expect(confirm(binding, { ...proof(card), args: { ...card.args, title: '偽造活動' } }, secret, now + 1000, fixture.adapter, true)).rejects.toThrow();
-    fixture.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true });
+    fixture.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
     await expect(confirm(binding, proof(card), secret, now + 1000, fixture.adapter, true))
       .rejects.toMatchObject({ code: 'ASSISTANT_PERMISSION_DENIED' });
     expect(fixture.writes).toHaveLength(0);
@@ -168,7 +168,7 @@ describe('source-selected public event to verified personal calendar', () => {
       const result = await prepareCampusEventRequest(request);
       fixture.adapter.permissions = async () => {
         if (++permissionReads === 2) clock = now + 60000;
-        return { createPersonalEvent: true, prepareFoodOrder: true };
+        return { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false };
       };
       await expect(confirm(binding, proof(result.cards[0]), secret, now, fixture.adapter, true,
         () => clock)).rejects.toMatchObject({ code: 'CAMPUS_EVENT_START_PASSED' });
@@ -186,7 +186,7 @@ describe('source-selected public event to verified personal calendar', () => {
       fixture.adapter.publicEvent = vi.fn(async () => ready(selected));
       fixture.adapter.permissions = async () => {
         if (++permissionReads === 2) clock = now + 60000;
-        return { createPersonalEvent: true, prepareFoodOrder: true };
+        return { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false };
       };
       expect(await prepareCampusEventRequest(request)).toMatchObject({ cards: [], stopReason: 'CAMPUS_EVENT_START_PASSED' });
       expect(permissionReads).toBe(2);

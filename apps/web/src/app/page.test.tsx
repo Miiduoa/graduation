@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import HomePage from './page';
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
+import type { TronClassCourseworkOptions, TronClassCourseworkView } from '@/lib/useTronClassCoursework';
+import { useTodayCoursework } from '@/lib/useTodayCoursework';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { loadHomeData, type HomeData } from '@/lib/homeOverview';
 import { loadNuniHomeSections } from '@/lib/nuniHomeOverview';
@@ -16,6 +18,7 @@ import { SENSE_EMPTY_TEXT, SENSE_SECTION_TITLE } from '@campus/shared/src/todayS
 import { IDENTITY_LOOKUP_FAILED_COPY, IDENTITY_LOOKUP_FAILED_HINT } from '@/lib/accountIdentity';
 
 const state = vi.hoisted(() => ({
+  coursework: { view: { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false } as TronClassCourseworkView, load: vi.fn() },
   uid: 'alice' as string | null,
   selectedSchoolId: 'pu' as string | null,
   campusLoading: false,
@@ -70,6 +73,11 @@ vi.mock('@/components/AppHeader', () => ({
 }));
 vi.mock('@/components/SiteFooter', () => ({ SiteFooter: () => null }));
 vi.mock('@/features/nuni/TodayAgent', () => ({ TodayAgent: vi.fn(() => null) }));
+vi.mock('@/lib/useTodayCoursework', () => ({
+  useTodayCoursework: vi.fn((options: TronClassCourseworkOptions) =>
+    options.session && options.schoolId === 'pu' && !options.paused ? state.coursework
+      : { view: { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false }, load: state.coursework.load }),
+}));
 vi.mock('@/components/today/TodaySchoolCoursework', () => ({
   TodaySchoolCoursework: vi.fn(() => <section aria-label="測試校方作業來源" />),
 }));
@@ -149,8 +157,18 @@ const data = (name: string, extra: Partial<HomeData> = {}): HomeData => ({
   ...extra,
 });
 
+const readyCourseworkView = (): TronClassCourseworkView => ({ phase: 'ready', connection: { schoolId: 'pu', connected: true,
+  revision: 'a'.repeat(32), account: 'school-alice', userName: '學生', expiresAt: null },
+  snapshot: { revision: 'a'.repeat(32), fetchedAt: new Date().toISOString(),
+    courses: [{ id: 12, name: '資料庫', code: '', teachers: [], semester: null, status: 'ongoing',
+      href: 'https://tronclass.pu.edu.tw/course/12/content', courseRole: 'student' }],
+    homework: [{ id: 51, courseId: 12, courseName: '資料庫', title: '校方期末報告',
+      deadline: '2099-01-02T12:00:00Z', deadlineLabel: '', submitted: false, description: '', href: '' }],
+    announcements: [], materials: [], errors: [], partial: false }, message: '', reconnect: false });
+
 beforeEach(() => {
   vi.clearAllMocks();
+  state.coursework.view = { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false };
   vi.mocked(loadHomeData).mockReset().mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
   vi.mocked(loadNuniHomeSections).mockReset();
   window.scrollTo = vi.fn();
@@ -185,21 +203,82 @@ beforeEach(() => {
     return {};
   });
 });
+const mockTodayCoursework = (options: TronClassCourseworkOptions) =>
+  options.session && options.schoolId === 'pu' && !options.paused ? state.coursework
+    : { view: { phase: 'disabled' as const, connection: null, snapshot: null, message: '', reconnect: false }, load: state.coursework.load };
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  // One status test swaps in the real reader; every other test uses the shared mock.
+  vi.mocked(useTodayCoursework).mockImplementation(mockTodayCoursework as unknown as typeof useTodayCoursework);
+});
+
+it.each(['TRONCLASS_DISABLED', 'READ_UNAVAILABLE'] as const)(
+  'settles the real Home status read for %s without confusing disabled service with a retryable failure',
+  async (code) => {
+    const actual = await vi.importActual<typeof import('@/lib/useTodayCoursework')>('@/lib/useTodayCoursework');
+    vi.mocked(useTodayCoursework).mockImplementation(actual.useTodayCoursework);
+    state.uid = null;
+    state.session = { context: 's'.repeat(43), platformAccountId: 'home-status-alice' };
+    state.campusCatalogStatus = 'ready';
+    vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+    let finish!: (response: Response) => void;
+    const response = new Promise<Response>(resolve => { finish = resolve; });
+    const fetchStatus = vi.fn((_url: string, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({ action: 'status' });
+      return response;
+    });
+    vi.stubGlobal('fetch', fetchStatus);
+    render(<HomePage />);
+    await waitFor(() => expect(fetchStatus).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('region', { name: '學校課程讀取狀態' }).getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByText('正在更新課程待辦…')).toBeTruthy();
+    await act(async () => finish(new Response(JSON.stringify({ error: code, message: '校方服務暫時無法讀取。' }),
+      { status: 503, headers: { 'Content-Type': 'application/json' } })));
+    await waitFor(() => expect(screen.queryByText('正在更新課程待辦…')).toBeNull());
+    expect(screen.queryByText('正在確認下一件事…')).toBeNull();
+    expect(screen.getByRole('region', { name: 'nuni 課程讀取狀態' }).getAttribute('aria-busy')).toBe('false');
+    if (code === 'TRONCLASS_DISABLED') {
+      expect(screen.queryByRole('region', { name: '學校課程讀取狀態' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '重試學校課程' })).toBeNull();
+    } else {
+      const source = within(screen.getByRole('region', { name: '學校課程讀取狀態' }));
+      expect(source.getByText('校方服務暫時無法讀取。')).toBeTruthy();
+      fireEvent.click(source.getByRole('button', { name: '重試學校課程' }));
+      await waitFor(() => expect(fetchStatus).toHaveBeenCalledTimes(2));
+    }
+    expect(state.coursework.load).not.toHaveBeenCalled();
+  },
+);
 
 it('connects home coursework only to the confirmed platform account and selected campus', async () => {
   state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
   state.campusCatalogStatus = 'ready';
+  state.coursework.view = readyCourseworkView();
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
   const view = render(<HomePage />);
-  await screen.findByRole('region', { name: '測試校方作業來源' });
-  const props = vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0];
-  expect(props.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
-  expect(props.schoolId).toBe('pu');
-  expect(props.onSessionInvalidated).toBeTypeOf('function');
-  act(() => props.onSessionInvalidated?.());
-  expect(state.refresh).toHaveBeenCalledTimes(1);
+  const work = await screen.findByRole('link', { name: /校方期末報告/ });
+  expect(work.getAttribute('href')).toContain('/tronclass?');
+  expect(screen.getAllByText('校方期末報告')).toHaveLength(1);
+  expect(screen.queryByRole('region', { name: '靜宜玩課雲待辦' })).toBeNull();
+  expect(await screen.findByRole('region', { name: '測試校方作業來源' })).toBeTruthy();
+  const courseworkProps = vi.mocked(useTodayCoursework).mock.calls.at(-1)![0];
+  expect(courseworkProps.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
+  expect(courseworkProps.schoolId).toBe('pu');
+  expect(courseworkProps.onSessionInvalidated).toBeTypeOf('function');
+  expect(vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks).toMatchObject([{ id: '51', courseId: '12', schoolId: 'pu' }]);
+  const schoolCourseworkProps = vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0];
+  expect(schoolCourseworkProps.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
+  expect(schoolCourseworkProps.schoolId).toBe('pu');
+  expect(schoolCourseworkProps.onSessionInvalidated).toBeTypeOf('function');
+  act(() => {
+    courseworkProps.onSessionInvalidated?.();
+    schoolCourseworkProps.onSessionInvalidated?.();
+  });
+  expect(state.refresh).toHaveBeenCalled();
   state.session = null;
   await act(async () => view.rerender(<HomePage />));
+  expect(screen.queryByText('校方期末報告')).toBeNull();
   expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
   expect(state.uid).toBe('alice');
 });
@@ -217,8 +296,10 @@ it.each([
   async (boundary) => {
     state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
     state.campusCatalogStatus = 'ready';
+    state.coursework.view = readyCourseworkView();
     vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
     const view = render(<HomePage />);
+    await screen.findByText('校方期末報告');
     await screen.findByRole('region', { name: '測試校方作業來源' });
     if (boundary === 'campus') state.selectedSchoolId = 'nchu';
     if (boundary === 'selection-loading') state.campusLoading = true;
@@ -228,6 +309,7 @@ it.each([
     if (boundary === 'session-error') state.sessionError = '暫時無法確認帳號';
     if (boundary === 'logout') state.pendingLogout = true;
     await act(async () => view.rerender(<HomePage />));
+    expect(screen.queryByText('校方期末報告')).toBeNull();
     expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
     expect(state.uid).toBe('alice');
   },
@@ -244,7 +326,7 @@ it.each(['session-error', 'catalog-loading'])(
     render(<HomePage />);
     expect(await screen.findByText('目前已讀取的課程中，沒有今日或即將到期的作業。')).toBeTruthy();
     expect(loadHomeData).toHaveBeenCalledWith('alice');
-    expect(screen.queryByRole('region', { name: '測試校方作業來源' })).toBeNull();
+    expect(screen.queryByText('校方期末報告')).toBeNull();
     expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
     expect(screen.queryByText('目前沒有今日或即將到期的作業。')).toBeNull();
   },
@@ -312,7 +394,7 @@ it('shows a TronClass connect entry on the main home shell for a signed-in platf
     </TronClassConnectProvider>,
   );
   expect(await screen.findByRole('link', { name: '加入 nuni 課程' })).toBeTruthy();
-  const entries = screen.getAllByRole('link', { name: '連接 TronClass' });
+  const entries = screen.getAllByRole('link', { name: '開啟玩課雲' });
   expect(entries.some((link) => link.getAttribute('href') === '/tronclass')).toBe(true);
   expect(screen.queryByText(/E 校園資料擷取暫停/)).toBeNull();
 });
@@ -740,6 +822,24 @@ it('offers course joining for a verified empty nuni account', async () => {
   expect((await screen.findByRole('link', { name: '加入 nuni 課程' })).getAttribute('href')).toBe(
     '/classroom',
   );
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('still offers course joining when the school LMS is not connected', async () => {
+  state.session = { context: 'test', platformAccountId: 'student' };
+  state.campusCatalogStatus = 'ready';
+  state.coursework.view = {
+    phase: 'disconnected',
+    connection: null,
+    snapshot: null,
+    message: '連接學校帳號後，可在這裡查看校方作業。',
+    reconnect: false,
+  };
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+  render(<HomePage />);
+  const join = await screen.findByRole('link', { name: '加入 nuni 課程' });
+  expect(join.getAttribute('href')).toMatch(/^\/classroom(?:\?|$)/);
+  expect(screen.queryByText('部分課程資料尚未讀到，請重試。')).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -1391,7 +1491,7 @@ it('keeps the active question on screen while a late course load resolves the te
   expect(screen.getByText('打字或語音詢問').closest('details')!.open).toBe(false);
 });
 
-it('gives the homepage agent only platform tasks with original IDs when another course read is partial', async () => {
+it('does not treat independent Firebase coursework as platform task identities when a read is partial', async () => {
   state.session = { context: 'a'.repeat(43), platformAccountId: 'alice-platform' };
   const platform = data('平台課程', {
     courses: [{ id: 'platform-course', name: '平台課程', role: 'student', unreadCount: 0 }],
@@ -1430,6 +1530,33 @@ it('gives the homepage agent only platform tasks with original IDs when another 
   expect(input.tasks.some((task) => task.courseName === '學校課程')).toBe(false);
 });
 
+it.each([false, true])('keeps school student work in the unified home when platform teaching is %s', async platformTeaching => {
+  state.uid = null;
+  state.campusCatalogStatus = 'ready';
+  state.session = { context: 'a'.repeat(43), platformAccountId: 'alice-platform' };
+  const revision = 'c'.repeat(32);
+  state.coursework.view = { phase: 'ready', reconnect: false, message: '',
+    connection: { schoolId: 'pu', connected: true, revision, account: 'student', userName: '同學', expiresAt: null },
+    snapshot: { revision, fetchedAt: new Date().toISOString(), partial: false, errors: [],
+      courses: [{ id: 12, courseRole: 'student', name: '校方資料庫', code: '', teachers: [], semester: null, status: 'ongoing', href: '' }],
+      homework: [{ id: 51, courseId: 12, courseName: '校方資料庫', title: '校方期末報告',
+        deadline: '2099-01-02T12:00:00+08:00', deadlineLabel: '', submitted: false, description: '', href: '' }],
+      announcements: [], materials: [] } };
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: platformTeaching
+    ? [{ id: 'teach', name: '教學實習', role: 'co-teacher', unreadCount: 0 }] : [], tasks: [], unreadCount: 0 });
+  render(<TronClassConnectProvider enabled={true}><HomePage /></TronClassConnectProvider>);
+  await waitFor(() => expect(vi.mocked(TodayAgent).mock.calls.at(-1)?.[0].tasks).toHaveLength(1));
+  const task = vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks[0];
+  expect(task).toMatchObject({ schoolId: 'pu', id: '51', courseId: '12', title: '校方期末報告',
+    studyTarget: { source: 'tronclass', courseId: 12, homeworkId: 51, revision, kind: 'assignment' } });
+  expect(task.href).toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
+  expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0].coursework).toBe(state.coursework);
+  expect(screen.getByRole('link', { name: /校方期末報告/ }).getAttribute('href')).toContain('/tronclass?');
+  expect(state.coursework.load).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('teacher-today')).toBeNull();
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+});
+
 it('keeps the day and its next action before the student card utility', async () => {
   vi.mocked(loadHomeData).mockResolvedValue(data('今天的課程'));
   render(<HomePage />);
@@ -1451,4 +1578,51 @@ it('removes the platform agent while its session is uncertain even when school a
   render(<HomePage />);
   await screen.findAllByText('學校課程 作業');
   expect(TodayAgent).not.toHaveBeenCalled();
+});
+
+
+it('uses the shared school read once for Today and exact planning targets, then retires its rows on revision loss', async () => {
+  state.session = { context: 'a'.repeat(43), platformAccountId: 'platform-alice' };
+  state.campusCatalogStatus = 'ready';
+  const revision = 'a'.repeat(32);
+  const connection = { schoolId: 'pu' as const, connected: true as const, revision, account: 'student', userName: '同學', expiresAt: null };
+  state.coursework.view = { phase: 'ready', reconnect: false, message: '', connection, snapshot: {
+    revision, fetchedAt: new Date().toISOString(), partial: false, errors: [],
+    courses: [{ id: 12, courseRole: 'student', name: '校方資料庫', code: '', teachers: [], semester: null, status: 'ongoing', href: '' }],
+    homework: [{ id: 51, courseId: 12, courseName: '校方資料庫', title: '校方期末實作',
+      deadline: new Date(Date.now() + 86_400_000).toISOString(), submitted: false,
+      deadlineLabel: '', description: '', href: 'https://untrusted.example' }], announcements: [], materials: [] } };
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+  const view = render(<HomePage />);
+  await screen.findByText('校方期末實作');
+  expect(screen.getAllByText('校方期末實作')).toHaveLength(1);
+  const planned = vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks;
+  expect(planned).toHaveLength(1);
+  expect(planned[0].studyTarget).toEqual({ source: 'tronclass', courseId: 12, homeworkId: 51, revision, kind: 'assignment' });
+  expect(screen.getAllByRole('link').some(link => {
+    const href = link.getAttribute('href') ?? '';
+    return href.startsWith('/tronclass?') && href.includes('homeworkId=51') && href.includes(`revision=${revision}`);
+  })).toBe(true);
+  state.coursework.view = { ...state.coursework.view, phase: 'checking', snapshot: null };
+  await act(async () => view.rerender(<HomePage />));
+  expect(screen.queryByText('校方期末實作')).toBeNull();
+  expect(vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks).toEqual([]);
+});
+
+
+it.each(['ready', 'reading'] as const)('keeps the school connection entry off a connected %s source even without Firebase auth', async phase => {
+  state.uid = null;
+  state.session = { context: 'a'.repeat(43), platformAccountId: 'platform-alice' };
+  state.campusCatalogStatus = 'ready';
+  state.coursework.view = { phase, reconnect: false, message: '', snapshot: null,
+    connection: { schoolId: 'pu', connected: true, revision: 'a'.repeat(32),
+      account: 'student', userName: '同學', expiresAt: null } };
+  vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
+  const element = <TronClassConnectProvider enabled={true}><HomePage /></TronClassConnectProvider>;
+  const view = render(element);
+  await screen.findByRole('region', { name: 'nuni 課程讀取狀態' });
+  expect(screen.queryByRole('link', { name: '開啟玩課雲' })).toBeNull();
+  state.coursework.view = { ...state.coursework.view, phase: 'disconnected', connection: null };
+  await act(async () => view.rerender(<TronClassConnectProvider enabled={true}><HomePage /></TronClassConnectProvider>));
+  expect(screen.getByRole('link', { name: '開啟玩課雲' }).getAttribute('href')).toBe('/tronclass');
 });

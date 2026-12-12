@@ -78,6 +78,7 @@ describe('assistant service destinations', () => {
     assert.equal(getAssistantService('notifications').href, '/messages');
     assert.equal(getAssistantService('classroom').href, '/classroom');
     assert.equal(getAssistantService('tronclass').href, '/tronclass');
+    assert.equal(getAssistantService('tronclass').label, '玩課雲課程');
     assert.equal(getAssistantService('material-bookmarks').href, '/classroom/material-bookmarks');
     assert.equal(getAssistantService('school-courses').href, '/school-courses');
     assert.equal(getAssistantService('account').href, '/profile');
@@ -131,6 +132,16 @@ describe('assistant service destinations', () => {
 
   test('opens explicit school attendance without selecting a course or changing generic nuni attendance', () => {
     for (const audience of [undefined, 'school', 'platform']) {
+      assert.equal(
+        assistantServiceHref({
+          id: 'tronclass-attendance',
+          href: 'https://untrusted.test/check-in?studentId=someone-else',
+          courseId: 'nuni-course',
+          studentId: 'someone-else',
+          revision: 'untrusted-revision',
+        }, 'pu', audience),
+        '/tronclass?tab=attendance&schoolId=pu',
+      );
       assert.equal(assistantServiceHref({ id: 'tronclass-attendance', href: 'https://untrusted.test/check-in',
         courseId: 'someone-else-course', studentId: 'someone-else', revision: 'untrusted' }, 'pu', audience),
       '/tronclass?tab=attendance&schoolId=pu');
@@ -150,9 +161,9 @@ describe('assistant service destinations', () => {
     assert.equal(service.access, 'public');
     assert.equal(service.href, '/career');
     assert.equal(service.mobileRoute, 'Career');
-    // 四分頁後「校園」是助理分頁內的巢狀堆疊，不是頂層 tab。
-    assert.equal(ROUTE_TO_TAB[service.mobileRoute], '助理');
-    assert.equal(ROUTE_NEST[service.mobileRoute], '校園');
+    // 五分頁導覽直接由「校園」開啟職涯頁。
+    assert.equal(ROUTE_TO_TAB[service.mobileRoute], '校園');
+    assert.equal(ROUTE_NEST[service.mobileRoute], undefined);
     for (const question of ['開啟職涯', '打開校內工讀頁', '開啟實習資訊', 'open career page']) {
       const intent = resolveAssistantServiceIntent(question);
       assert.equal(intent?.kind, 'open', question);
@@ -356,7 +367,7 @@ describe('assistant service command routing', () => {
     ['open tronclass attendance', 'tronclass-attendance'],
     ['打開TronClass', 'school-courses'],
     ['打開ＷＯＷ Ｃｌａｓｓ', 'school-courses'],
-    ['打開玩課雲課程', 'school-courses'],
+    ['打開玩課雲課程', 'tronclass'],
     ['打開玩課雲作業', 'school-lms'],
     ['開啟請假核閱', 'leave-review'],
     ['打開課程申訴', 'appeals'],

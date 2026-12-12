@@ -29,7 +29,7 @@ createServer(async (request, response) => {
       '/icons/mark.svg',
       '/source-sha256.json',
       '/bundle-meta.json',
-    ].includes(pathname)
+    ].includes(pathname) || /^\/design\/nuni\/[a-f0-9]+\.svg$/.test(pathname)
       ? pathname.slice(1)
       : 'index.html';
     const content = await readFile(path.join(root, asset));

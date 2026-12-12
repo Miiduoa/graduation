@@ -5,7 +5,7 @@ import { TodayAgent } from '../../../apps/web/src/features/nuni/TodayAgent';
 import { readAssistantExecutionJournal } from '../../../apps/web/src/lib/assistantExecutionJournal';
 import { readPersonalImports } from '../../../apps/web/src/lib/personalImports';
 import { readTodayAgentFollowups } from '../../../apps/web/src/lib/todayAgentFollowups';
-import type { HomeTask } from '../../../apps/web/src/lib/homeOverview';
+import type { TodayAgentTask } from '../../../apps/web/src/lib/todayAgentTasks';
 import '../../../apps/web/src/app/globals.css';
 
 // Only campus/feature hooks, Next's link adapter, source tasks and HTTP are replaced.
@@ -14,16 +14,19 @@ import '../../../apps/web/src/app/globals.css';
 // backend classification/authentication is covered separately by service tests.
 const query = new URLSearchParams(location.search);
 const mode = query.get('mode') === 'lost-response' ? 'lost-response' : 'normal';
+const schoolSource = query.get('source') === 'tronclass';
 document.documentElement.dataset.theme = query.get('theme') === 'dark' ? 'dark' : 'light';
 const context = 'a'.repeat(43);
 const accountId = 'qa-agent';
-const schoolId = 'fixture-campus-a';
+const schoolId = schoolSource ? 'pu' : 'fixture-campus-a';
 const localScope = { owner: 'platform:' + accountId, schoolId };
 const conversationId = 'qa-home-conversation';
 const now = new Date('2026-11-13T13:00:00+08:00');
-const urgent: HomeTask = { id: 'task-urgent', courseId: 'course-a', kind: 'assignment',
-  title: '資料結構作業', courseName: '資料結構', dueAt: '2026-11-14T23:59:00+08:00' };
-const later: HomeTask = { id: 'task-later', courseId: 'course-b', kind: 'quiz',
+const urgent: TodayAgentTask = { id: schoolSource ? '51' : 'task-urgent', courseId: schoolSource ? '12' : 'course-a', kind: 'assignment',
+  title: '資料結構作業', courseName: '資料結構', dueAt: '2026-11-14T23:59:00+08:00',
+  ...(schoolSource ? { schoolId, studyTarget: { source: 'tronclass', courseId: 12, homeworkId: 51,
+    revision: 'a'.repeat(32), kind: 'assignment' } as const } : {}) };
+const later: TodayAgentTask = { id: 'task-later', courseId: 'course-b', kind: 'quiz',
   title: '英文測驗', courseName: '大一英文', dueAt: '2026-11-16T12:00:00+08:00' };
 const card = {
   tool: 'propose_personal_event', token: 'qa-signed-home-calendar-001',
@@ -74,7 +77,7 @@ type ServerState = {
 // This is the synthetic HTTP server's ledger, deliberately separate from the
 // product's localStorage. Keeping it across reloads proves that the real product
 // restores its own proof instead of creating another event after a page reload.
-const SERVER_KEY = 'qa.today-agent.synthetic-server.v2';
+const SERVER_KEY = 'qa.today-agent.synthetic-server.v2' + (schoolSource ? ':tronclass' : '');
 const saved = sessionStorage.getItem(SERVER_KEY);
 const server: ServerState = saved ? JSON.parse(saved) : {
   version: 1, mode, requests: [], records: [], writes: [], violations: [], readbacks: 0,
@@ -100,7 +103,7 @@ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value
   status, headers: { 'Content-Type': 'application/json' },
 });
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
-const target = { workspaceId: urgent.courseId, taskId: urgent.id, kind: urgent.kind };
+const target = urgent.studyTarget ?? { workspaceId: urgent.courseId, taskId: urgent.id, kind: 'assignment' as const };
 
 // Observe real journal removal without replacing storage behavior. The browser
 // assertions require a matching durable proof to exist before recovery is cleared.
@@ -248,11 +251,11 @@ function clearAutomaticCooldown() {
 }
 const root = createRoot(document.getElementById('root')!);
 function render() {
-  const tasks = server.tasks === 'all' ? [later, urgent] : server.tasks === 'urgent' ? [urgent] : [];
+  const tasks = server.tasks === 'all' ? (schoolSource ? [urgent] : [later, urgent]) : server.tasks === 'urgent' ? [urgent] : [];
   root.render(<main className="fixture-main">
     <p className="fixture-banner">合成 API 驗證頁｜受控時間 {server.clock}（畫面顯示台北時間）。使用真正的首頁代辦介面與瀏覽器儲存，未連接正式帳號、校園系統或模型。情境：{mode === 'lost-response' ? '確認送出後回應遺失，再唯讀核對' : '預覽、確認與後續追蹤'}。</p>
     <TodayAgent key={server.generation} context={server.activeContext} accountId={server.activeAccount}
-      now={new Date(server.clock)} tasks={tasks} />
+      compact={schoolSource} now={new Date(server.clock)} tasks={tasks} />
   </main>);
 }
 function switchSession(account: string, session: string, tasks: TaskList) {

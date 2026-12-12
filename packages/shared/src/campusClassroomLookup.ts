@@ -506,6 +506,18 @@ const PROVIDENCE_OFFICIAL_VENUE_NAMES = new Map<string, readonly string[]>([
   ['pu-gelun', [
     'G102', 'G113', 'G127', 'G215', 'G217', 'G219', 'G307', 'G325', 'G327',
     'G402', 'G412', 'G415', 'G417', 'G511', 'G513',
+    // Food & Nutrition teaching-environment directory above (rechecked 2026-12-11).
+    // Exact code + title pairs only; generic titles and other G codes remain unknown.
+    // Reuse the existing outdoor hall, never a floor, entrance or room position.
+    'G113營養教育推廣室', 'G113 營養教育推廣室',
+    'G325生物技術實驗室', 'G325 生物技術實驗室',
+    'G327細胞培養室', 'G327 細胞培養室',
+    'G402碩士班討論室', 'G402 碩士班討論室',
+    'G412教學實驗室', 'G412 教學實驗室',
+    'G415教學實驗室', 'G415 教學實驗室',
+    'G417烹調實習教室', 'G417 烹調實習教室',
+    'G511團膳供餐教室', 'G511 團膳供餐教室',
+    'G513團膳烹調實習教室', 'G513 團膳烹調實習教室',
     '格501', '格502', '格504', '格506', '格512', '格516', '格518',
     '格602', '格603', '格604', '格606', '格608', '格610', '格614', '格616',
   ]],

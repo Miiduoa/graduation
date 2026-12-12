@@ -162,3 +162,26 @@ it('preserves wake retries for HTTP 408 with timeout evidence and HTTP 503', asy
     expect(run).toHaveBeenCalledTimes(2);
   }
 });
+
+it.each([
+  [NaN, WAKE_REQUEST_TIMEOUT_MS],
+  [Infinity, WAKE_REQUEST_TIMEOUT_MS],
+  [-Infinity, WAKE_REQUEST_TIMEOUT_MS],
+  [-1, WAKE_REQUEST_TIMEOUT_MS],
+  [12_345.9, 12_345],
+  [Number.MAX_SAFE_INTEGER, 2_147_483_647],
+])('normalizes native timeout %s to %s', async (input, expected) => {
+  const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout');
+  const signal = new AbortController().signal;
+  const timeout = vi.fn(() => signal);
+  Object.defineProperty(AbortSignal, 'timeout', { configurable: true, value: timeout });
+  try {
+    const run = vi.fn(async () => 'ready');
+    await expect(withWakeRetry(run, { timeoutMs: input })).resolves.toBe('ready');
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(expected);
+    expect(run).toHaveBeenCalledExactlyOnceWith(signal);
+  } finally {
+    if (descriptor) Object.defineProperty(AbortSignal, 'timeout', descriptor);
+    else Reflect.deleteProperty(AbortSignal, 'timeout');
+  }
+});

@@ -921,6 +921,9 @@ export function freeTime(ledger: Ledger, args: Obj, notBefore = -Infinity) {
   const start = Date.parse(`${day}T${from}:00+08:00`),
     end = Date.parse(`${day}T${to}:00+08:00`);
   const classes = schedule(ledger, day, day);
+  // An empty calendar is not proof of a class-free day. All free-time callers,
+  // including model-selected tools, need the same source check as the planners.
+  if (!classes.hasTimetableSource) return fail('SCHEDULE_INCOMPLETE', 409);
   const busy: [number, number][] = classes.classes.map((c) => [c.start, c.end]);
   for (const e of calendar(ledger, addDays(day, -31), day)) {
     try {
@@ -998,7 +1001,7 @@ export function createTools(
   const executionQuestion = taskQuestionOutsidePublicCourses(parseReadScope(question).question, binding.schoolId);
   const cache = new Map<string, Promise<unknown>>();
   let ledger: Promise<Ledger> | undefined;
-  let courses: Promise<{ id: string; title: string }[]> | undefined;
+  const courseSelections = new Map<'catalog' | 'coursework', ReturnType<Adapter['courses']>>();
   let contextCache: Promise<Obj> | undefined;
   const workCache = new Map<string, Promise<Task[]>>();
   let realms: Promise<{ tenantId: string; schoolId?: string }[]> | undefined;
@@ -1041,21 +1044,33 @@ export function createTools(
     }));
   const courseIds: string[] = [],
     tenantIds: string[] = [];
-  let courseCoveragePartial = false;
-  const getCourses = () =>
-    (courses ||= adapter.courses().then(({ courses: rows, partial }) => {
-      courseCoveragePartial = partial;
-      courseIds.push(...rows.map((c) => c.id));
-      return rows;
-    }));
+  const getCourses = (purpose: 'catalog' | 'coursework' = 'coursework') => {
+    if (!courseSelections.has(purpose)) {
+      courseSelections.set(purpose, adapter.courses({ purpose }).then(result => {
+        for (const row of result.courses) if (!courseIds.includes(row.id)) courseIds.push(row.id);
+        return result;
+      }));
+    }
+    return courseSelections.get(purpose)!;
+  };
   const getRealms = () =>
     (realms ||= adapter.realms().then((rows) => {
       tenantIds.push(...rows.filter((r) => r.schoolId === binding.schoolId).map((r) => r.tenantId));
       return rows;
     }));
   async function course(a: Obj) {
-    if (!(await getCourses()).some((c) => c.id === a.workspaceId))
-      return fail('FORBIDDEN_SCOPE', 403);
+    const workspaceId = String(a.workspaceId);
+    if (courseIds.includes(workspaceId)) return;
+    // A summary's budget is not an authorization boundary. A selected course
+    // outside that summary still gets the same fresh, school-scoped membership
+    // check used by the structured coursework planner.
+    if (adapter.course) {
+      const selected = await adapter.course(workspaceId);
+      if (!selected || selected.id !== workspaceId) return fail('FORBIDDEN_SCOPE', 403);
+      courseIds.push(selected.id);
+      return;
+    }
+    if (!(await getCourses()).courses.some((c) => c.id === workspaceId)) return fail('FORBIDDEN_SCOPE', 403);
   }
   async function tenant(a: Obj) {
     const visible = (await getRealms()).filter((r) => r.schoolId === binding.schoolId);
@@ -1081,7 +1096,7 @@ export function createTools(
     const from = date(a.from || taipeiDate(now)),
       to = date(a.to || addDays(from, 6));
     if (to < from || Date.parse(to) - Date.parse(from) > 30 * 86400000) return fail();
-    const list = await getCourses();
+    const { courses: list, partial: courseCoveragePartial, unverifiedCourseCount } = await getCourses();
     const unqueried: { id: string; title: string; reason: string }[] = [];
     const found: (Task & { courseTitle: string })[] = [];
     // Reserve whole assignment/quiz pairs before starting parallel work.
@@ -1127,6 +1142,7 @@ export function createTools(
       overdue: found.filter((t) => !t.submitted && inRange(t) && t.dueAt && Date.parse(t.dueAt) < now),
       partial: courseCoveragePartial || unqueried.length > 0,
       unqueried,
+      ...(unverifiedCourseCount ? { unverifiedCourseCount } : {}),
       source: 'class-workspaces',
     };
   }
@@ -1427,8 +1443,11 @@ export function createTools(
           events: calendar(await getLedger(), String(a.from), String(a.to)),
           source: 'personal-imports',
         };
-      case 'list_courses':
-        return { courses: await getCourses(), truncated: courseCoveragePartial };
+      case 'list_courses': {
+        const found = await getCourses('catalog');
+        return { courses: found.courses, truncated: found.partial,
+          ...(found.unverifiedCourseCount ? { unverifiedCourseCount: found.unverifiedCourseCount } : {}) };
+      }
       case 'get_course_work':
         if (!a.workspaceId) return dueWork({});
         await course(a);
@@ -1439,12 +1458,15 @@ export function createTools(
             t.kind === (a.kind === 'assignments' ? 'assignment' : 'quiz'),
         );
       case 'get_materials':
-        if (!a.workspaceId)
+        if (!a.workspaceId) {
+          const found = await getCourses('catalog');
           return {
-            courses: (await getCourses()).slice(0, 20),
-            partial: courseCoveragePartial,
+            courses: found.courses.slice(0, 20),
+            partial: found.partial || found.courses.length > 20,
+            ...(found.unverifiedCourseCount ? { unverifiedCourseCount: found.unverifiedCourseCount } : {}),
             nextStep: '用上述課程 id 作 workspaceId 呼叫 get_materials',
           };
+        }
         await course(a);
         return adapter.materials(String(a.workspaceId), a.cursor as string | undefined);
       case 'list_food_orders': {
@@ -1538,9 +1560,10 @@ export function createTools(
           const observedOrders = a.page === 'orders'
             ? [...orders].filter((key) => key.endsWith(':' + entity))
             : [];
+          if (a.page === 'classroom') await course({ workspaceId: entity });
           const allowed =
             a.page === 'classroom'
-              ? (await getCourses()).some((c) => c.id === entity)
+              ? true
               : a.page === 'orders'
                 ? observedOrders.length === 1
                 : a.page === 'cafeteria' && diningIds.has(entity);
@@ -1626,7 +1649,7 @@ export function createTools(
       missing.push('personal-imports');
     }
     try {
-      const list = await getCourses();
+      const { courses: list, partial: courseCoveragePartial } = await getCourses();
       result.courses = list.slice(0, 3);
       if (courseCoveragePartial || list.length > 3) missing.push('course_coverage');
       const found: Task[] = [];

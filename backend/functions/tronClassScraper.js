@@ -688,7 +688,7 @@ async function tcFetchCourses(cookies, { userId, status = 'ongoing' } = {}, read
 
     const conditions = JSON.stringify({ status: [status === 'upcoming' ? 'notStarted' : status] });
     const fields =
-      'id,name,course_code,department(id,name),teachers(id,name,avatar_url),cover_image_url,student_count,status,role';
+      'id,name,course_code,department(id,name),teachers(id,name,avatar_url),cover_image_url,student_count,status,role,semester(id,name,code),classroom_schedule';
     items = await tcFetchCoursePages(async (page, pageSize) => {
       const query = new URLSearchParams({ conditions, fields, page: String(page), page_size: String(pageSize) });
       return tcFetchJson(`${TC_BASE}/api/users/${resolvedUserId}/courses?${query}`, cookies, courseRequestLimits(deadline, signal));
@@ -1310,7 +1310,12 @@ async function tcFetchAnnouncementsStrict(cookies, readOptions) {
     readOptions === undefined ? {}
       : { ...checkedReadOptions(readOptions, 8_000), maxResponseBytes: 2 * 1024 * 1024 });
   const items = data?.announcements;
-  if (!Array.isArray(items)) throw httpError(200);
+  if (!Array.isArray(items)) throw httpError(502);
+  if (readOptions !== undefined && ('error' in data || 'errors' in data || data.success === false ||
+    (typeof data.status === 'number' && data.status >= 400) ||
+    (data.has_next !== undefined && data.has_next !== false) || (data.has_more !== undefined && data.has_more !== false) ||
+    data.next_page != null || data.next_cursor != null ||
+    (data.total != null && data.total !== items.length && data.total !== String(items.length)))) throw httpError(502);
   return items;
 }
 
@@ -1362,7 +1367,7 @@ async function tcFetchExamSubmissionsStrict(cookies, examId, readOptions) {
     if (error instanceof SyntaxError) throw httpError(502);
     throw error;
   }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw httpError(200);
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw httpError(502);
   return data;
 }
 
@@ -1720,6 +1725,7 @@ module.exports = {
   setCampusHttpFetch,
   tcLogin,
   tcFetchCourses,
+  normalizeTcCourse,
   tcFetchModules,
   tcFetchActivities,
   tcFetchAttendance,

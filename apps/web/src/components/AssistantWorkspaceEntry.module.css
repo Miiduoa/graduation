@@ -265,3 +265,5 @@
     border: 1px solid ButtonText;
   }
 }
+
+.entryTitle { margin: 0; font-size: var(--font-h2-size); color: var(--text); }

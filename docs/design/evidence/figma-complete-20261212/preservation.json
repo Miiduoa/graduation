@@ -1,0 +1,135 @@
+{
+  "date": "2026-12-12",
+  "codeTip": "618902474889f69fbe73f30e442cbfa0cb61dbcf",
+  "routeAndNativeFiles": [
+    {
+      "baseline": "d3c804c9b39f544d90d68b883d76521ff10cdbe7",
+      "webRoutes": 171,
+      "missingWebRoutes": [],
+      "nativeFiles": 288,
+      "missingNativeFiles": []
+    },
+    {
+      "baseline": "dd242775f3fc5f84f878256777610e7c2d19a81e",
+      "webRoutes": 183,
+      "missingWebRoutes": [],
+      "nativeFiles": 293,
+      "missingNativeFiles": []
+    },
+    {
+      "baseline": "8996b4f750ba0cf1ee4b1851696161823dd327a8",
+      "webRoutes": 171,
+      "missingWebRoutes": [],
+      "nativeFiles": 288,
+      "missingNativeFiles": []
+    }
+  ],
+  "pr1155": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "retainedExactly": true,
+      "sha256": "1ea8fb85621168b4d65162406622374162f7ea99185cb4cc8343e78037e2efba"
+    },
+    {
+      "path": "apps/web/nuni.env.example",
+      "retainedExactly": true,
+      "sha256": "86dc4c4d5e98674a7ab1a59bea0316c1fcc27aec903ae80c78bcee3f93b38263"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/288_duplicate_precheck.sql",
+      "retainedExactly": true,
+      "sha256": "7cc814aad09d1db2d70e10611e4105d8f3b3e31272ec8d5fce7af9cdfc86dd77"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql",
+      "retainedExactly": true,
+      "sha256": "ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/288_runtime_grants.review-only.sql",
+      "retainedExactly": true,
+      "sha256": "69c9512b76be82efb8d618338a65db627d26a94b915a81904bf895fbd85f3294"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/Dockerfile.rollback",
+      "retainedExactly": true,
+      "sha256": "b263f5a51f317c5ea9d854c13fcecdebe81d3bd5776db188a1e9dd8086e3374a"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/README.md",
+      "retainedExactly": true,
+      "sha256": "1d1245ec65615ddfb060a8afa4ae0e38989749e60500830633429cc885602f9d"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/apply-288-grants.mjs",
+      "retainedExactly": true,
+      "sha256": "30cbd37ca1008d6a46972268f80c5d8ee38762cfd5d0c3788d898f8a3ff3292e"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/apply-288-grants.test.mjs",
+      "retainedExactly": true,
+      "sha256": "1a6fa3a58855f10375edb4fc52871efc8e574645edd35fce3c5f1803c1f57f4f"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/platform-entry-host.d.mts",
+      "retainedExactly": true,
+      "sha256": "591d24420bd3eee023100a82aa87c66b96abef8cbc16c1e632a21ebce9cf93e4"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/platform-entry-host.mjs",
+      "retainedExactly": true,
+      "sha256": "ad159df700da8f5cfe2c476cd60150365c07141b49ba318ca889c9b3cb9f5b94"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/platform-entry-host.test.ts",
+      "retainedExactly": true,
+      "sha256": "c786798a7f4cfeef078b57d998aba898f1a176e5608a47ce5c87b42776fac9d9"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/prepare.py",
+      "retainedExactly": true,
+      "sha256": "8304c542a81c1dc17eac97a284ac8c5c14e9bf0e6ee6c49dae7ef35e7f62d413"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/prepare_test.py",
+      "retainedExactly": true,
+      "sha256": "c09866c954312a8e15473dba0d85aee9b5862a57bc0c7ffb26de3f8d8e795751"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/register-host.patch",
+      "retainedExactly": true,
+      "sha256": "12835abfc4340974585587ce17a69eb99cb8ed81d63edceb3c10af5a332c4dff"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/rollback-source.json",
+      "retainedExactly": true,
+      "sha256": "f17c09c39cc5d116a51a2dda7100af16df91ecda2880b84dfb894cde1e712a47"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/source.json",
+      "retainedExactly": true,
+      "sha256": "f6c6e11aa99e0a20eeef470ddce6576e797b15fa224104e4b6b9d55db30288e8"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/testdata/app.b0a10ac.ts",
+      "retainedExactly": true,
+      "sha256": "8babe279634d26429f2e1d745a102f1b26055a08adac4a78164b9dd14a290b31"
+    },
+    {
+      "path": "deploy/nuni-api/account-linking/testdata/register-host.b0a10ac.patch",
+      "retainedExactly": true,
+      "sha256": "31aed5890edf0652ff686a842c8e8575de5593eb487710eacba79690ba112178"
+    },
+    {
+      "path": "deploy/nuni-api/build.py",
+      "retainedExactly": true,
+      "sha256": "8c431eb63825064299083bf1663fbc3b620db633b96e184643b95f457460d93d"
+    },
+    {
+      "path": "scripts/merge-gate/policy.json",
+      "retainedExactly": true,
+      "sha256": "ad78709c78646b67953187466abe1b4d69cdfeced7ea0f5d3e5996674f4833af"
+    }
+  ],
+  "limitations": "Presence and entry retention only; this is not proof that every route or feature has been visually or operationally accepted."
+}

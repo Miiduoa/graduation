@@ -52,13 +52,26 @@ tags: [smoke, auth]
 - tapOn:
     id: tab-我的
 - extendedWaitUntil:
-    visible: '目前登入帳號'
+    visible:
+      id: me-home
     timeout: 15000
-- assertVisible: '測試學生甲'
+- extendedWaitUntil:
+    visible: '測試學生甲'
+    timeout: 15000
+# 新版「我的」把登入狀態放在個人資料列上方的帳號區。
+- scrollUntilVisible:
+    element:
+      id: me-account-status
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    id: me-account-status
+    text: '^帳號狀態：學校帳號 已登入$'
 - scrollUntilVisible:
     element:
       text: '^個人資料$'
     direction: DOWN
+    visibilityPercentage: 100
     timeout: 20000
 - tapOn: '個人資料'
 - extendedWaitUntil:
@@ -67,12 +80,20 @@ tags: [smoke, auth]
 - assertVisible: '測試學生甲'
 - takeScreenshot: authenticated_seeded_profile
 - tapOn: '返回'
+# Sign-out is the last row. Centering cannot succeed once the page is already at its end
+# (returning from 個人資料 can restore that offset), so scroll it into view and then push the
+# content one more step so the button sits clear of the tab bar before the tap.
 - scrollUntilVisible:
     element:
       id: me-school-sign-out
     direction: DOWN
-    centerElement: true
     timeout: 20000
+- swipe:
+    direction: UP
+    duration: 400
+- assertVisible:
+    id: me-school-sign-out
+    enabled: true
 # Target the accessible pressable itself, not its nested text node.
 - tapOn:
     id: me-school-sign-out

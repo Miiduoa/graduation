@@ -28,9 +28,9 @@ import { getAssistantRoleProfile, type AssistantRoleProfileId } from './assistan
 
 /** 兩端一致的帳號用語。畫面上的名稱都從這裡取，不另寫一份。 */
 export const ACCOUNT_TERMS = {
-  /** 以 Google 登入的平台帳號；網頁與 App 共用。 */
+  /** 網頁與 App 共用的平台帳號。 */
   platformAccount: 'nuni 帳號',
-  platformAccountHint: '用 Google 登入，網頁與 App 共用同一個帳號。',
+  platformAccountHint: '網頁與 App 共用同一個 nuni 帳號。',
   platformAccountSignIn: '登入或建立帳號',
   /** 另外連接學校系統，只影響校方資料，不會建立或切換 nuni 帳號。 */
   schoolConnection: '學校連線',

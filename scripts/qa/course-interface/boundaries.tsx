@@ -11,6 +11,7 @@ export const useAuth = () => ({
   error: null,
   signOutUser: async () => {},
 });
+export const useOptionalAuth = useAuth;
 
 export const loadCourseWork = async (courseId: string, uid: string) => {
   reads.push({ courseId, uid });

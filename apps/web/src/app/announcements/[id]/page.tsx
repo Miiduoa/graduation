@@ -18,6 +18,7 @@ import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import type { ServiceListSearchParams } from '@/lib/serviceListNavigation';
 import { announcementListHref, readAnnouncementListState } from '../announcementListState';
 import styles from '../announcements.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type LoadState =
   | { status: 'loading'; schoolId: string; id: string }
@@ -198,7 +199,7 @@ function AnnouncementDetail({ schoolId, id, schoolOnly }: {
           rel="noreferrer"
           target="_blank"
         >
-          看原文
+          看原文<ExternalMark glyph={false} />
         </a>
       )}
       <div className={styles.detailActions}>

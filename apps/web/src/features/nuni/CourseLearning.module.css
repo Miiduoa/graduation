@@ -345,3 +345,79 @@
     justify-self: stretch;
   }
 }
+
+.materialFilters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 32rem;
+  margin: 16px 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+
+.materialFilters button {
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.materialFilters button[aria-pressed='true'] {
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 600;
+}
+
+.materialFilters button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.materialFilters button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.materialSummary,
+.materialActions > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.materialActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  grid-column: 1 / -1;
+}
+
+.materialActions > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.materialEmpty {
+  padding-block: 16px;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 960px) {
+  .cabinetCard {
+    grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr);
+    gap: 16px 24px;
+    align-items: start;
+  }
+
+  .cabinetCard > .body {
+    padding-inline-start: 24px;
+    border-inline-start: 1px solid var(--border);
+  }
+}

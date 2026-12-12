@@ -182,6 +182,23 @@ it('keeps noncanonical sources informational only and never calls registration A
   expect(screen.queryByRole('region', { name: '報名票根' })).toBeNull();
 });
 
+it('opens the school registration site separately and preserves the no-entry fallback', () => {
+  const registrationUrl = 'https://www.nthu.edu.tw/events';
+  const returnPath = '/events/evt-1?schoolId=nthu&source=school-events';
+  const view = render(
+    <EventRegistrationPanel event={{ ...infoEvent, registrationUrl }} returnPath={returnPath} />,
+  );
+  const handoff = screen.getByRole('link', { name: /前往官方活動報名/ });
+  expect(handoff.getAttribute('href')).toBe(registrationUrl);
+  expect(handoff.getAttribute('rel')).toContain('noreferrer');
+  view.rerender(<EventRegistrationPanel
+    event={{ ...infoEvent, registrationDeadline: '2026-12-16T15:59:00Z' }} returnPath={returnPath} />);
+  expect(screen.getByRole('heading', { name: '尚無可開啟的報名入口' })).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(registration.loadEventRegistrationStates).not.toHaveBeenCalled();
+  expect(registration.prepareCampusEventIntent).not.toHaveBeenCalled();
+});
+
 it('keeps informational content usable when the school auth watcher throws', async () => {
   auth.user = { uid: 'alice' };
   membership.watch.mockImplementation(() => {
@@ -356,7 +373,8 @@ it('lets an active selected-school Firebase member read and register', async () 
     />,
   );
   expect(await screen.findByText('本系統報名 1 / 10 人')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '報名' }));
+  fireEvent.click(screen.getByRole('button', { name: '我要報名' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認報名' }));
   await waitFor(() => expect(registration.prepareCampusEventIntent).toHaveBeenCalled());
   expect(registration.prepareCampusEventIntent.mock.calls[0]?.[0]).toEqual({
     uid: 'alice',
@@ -390,7 +408,7 @@ it('restores durable unknown pending with identical payload and ignores ordinary
     />,
   );
   expect(await screen.findByRole('button', { name: '繼續確認這次報名' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '報名' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '我要報名' })).toBeNull();
   expect(screen.queryByRole('region', { name: '報名票根' })).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: '更新報名狀態' }));
@@ -432,8 +450,9 @@ it('does not create a network request when storage prepare fails', async () => {
       returnPath="/events/evt-1?schoolId=nthu&source=school-club-events"
     />,
   );
-  await screen.findByRole('button', { name: '報名' });
-  fireEvent.click(screen.getByRole('button', { name: '報名' }));
+  await screen.findByRole('button', { name: '我要報名' });
+  fireEvent.click(screen.getByRole('button', { name: '我要報名' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認報名' }));
   expect(await screen.findByRole('alert')).toBeTruthy();
   expect(registration.submitCampusEventIntent).not.toHaveBeenCalled();
 });
@@ -452,10 +471,10 @@ it('disables actions while pending ledger read fails and recovers via retry', as
     />,
   );
   expect(await screen.findByRole('button', { name: '重新讀取報名紀錄' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '報名' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '我要報名' })).toBeNull();
   expect(screen.queryByRole('region', { name: '報名票根' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新讀取報名紀錄' }));
-  expect(await screen.findByRole('button', { name: '報名' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: '取消報名' })).toBeTruthy();
   expect(screen.getByRole('region', { name: '報名票根' })).toBeTruthy();
 });
 
@@ -483,22 +502,22 @@ it('requires cancel confirmation before prepare/send and invalidates stale confi
   );
   await screen.findByRole('button', { name: '取消報名' });
   fireEvent.click(screen.getByRole('button', { name: '取消報名' }));
-  expect(await screen.findByRole('heading', { name: '確認取消報名' })).toBeTruthy();
-  expect(screen.getByText(/確定要取消「社團講座」/)).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '取消活動報名' })).toBeTruthy();
+  expect(screen.getByText(/取消後會釋出你的名額/)).toBeTruthy();
   expect(registration.prepareCampusEventIntent).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByRole('button', { name: '返回' }));
-  expect(screen.queryByRole('heading', { name: '確認取消報名' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '保留報名' }));
+  expect(screen.queryByRole('heading', { name: '取消活動報名' })).toBeNull();
   expect(registration.prepareCampusEventIntent).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole('button', { name: '取消報名' }));
-  await screen.findByRole('heading', { name: '確認取消報名' });
+  await screen.findByRole('heading', { name: '取消活動報名' });
 
   await act(async () => {
     failMembership?.('permission');
   });
   await waitFor(() =>
-    expect(screen.queryByRole('heading', { name: '確認取消報名' })).toBeNull(),
+    expect(screen.queryByRole('heading', { name: '取消活動報名' })).toBeNull(),
   );
   expect(registration.prepareCampusEventIntent).not.toHaveBeenCalled();
 });
@@ -569,8 +588,9 @@ it('invalidates authorization synchronously on permission fail before a deferred
       returnPath="/events/evt-1?schoolId=nthu&source=school-club-events"
     />,
   );
-  await screen.findByRole('button', { name: '報名' });
-  fireEvent.click(screen.getByRole('button', { name: '報名' }));
+  await screen.findByRole('button', { name: '我要報名' });
+  fireEvent.click(screen.getByRole('button', { name: '我要報名' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認報名' }));
   await waitFor(() => expect(registration.prepareCampusEventIntent).toHaveBeenCalled());
 
   await act(async () => {
@@ -654,13 +674,15 @@ it('does not apply an old register reply when finalize is false after a newer ca
       returnPath="/events/evt-1?schoolId=nthu&source=school-club-events"
     />,
   );
-  await screen.findByRole('button', { name: '報名' });
-  fireEvent.click(screen.getByRole('button', { name: '報名' }));
+  await screen.findByRole('button', { name: '我要報名' });
+  fireEvent.click(screen.getByRole('button', { name: '我要報名' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認報名' }));
 
   expect(await screen.findByRole('button', { name: '繼續確認這次取消' })).toBeTruthy();
   expect(screen.queryByText('報名已確認。')).toBeNull();
   expect(screen.queryByText(/已報名/)).toBeNull();
-  expect(await screen.findByText(/已取消報名|報名已截止|未開放/)).toBeTruthy();
+  expect(screen.getByText('取消結果待確認')).toBeTruthy();
+  expect(screen.queryByText('活動報名已取消')).toBeNull();
 });
 
 it('ignores storage events for other school ledgers and does not clobber submitting UI', async () => {
@@ -686,8 +708,9 @@ it('ignores storage events for other school ledgers and does not clobber submitt
       returnPath="/events/evt-1?schoolId=nthu&source=school-club-events"
     />,
   );
-  await screen.findByRole('button', { name: '報名' });
-  fireEvent.click(screen.getByRole('button', { name: '報名' }));
+  await screen.findByRole('button', { name: '我要報名' });
+  fireEvent.click(screen.getByRole('button', { name: '我要報名' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認報名' }));
   await waitFor(() => expect(registration.submitCampusEventIntent).toHaveBeenCalled());
   expect(screen.getByText(/正在確認這次操作/)).toBeTruthy();
 
@@ -743,7 +766,7 @@ it('re-authorization at the same uid cannot revive an old captured guard', async
       returnPath="/events/evt-1?schoolId=nthu&source=school-club-events"
     />,
   );
-  await screen.findByRole('button', { name: '報名' });
+  await screen.findByRole('button', { name: '我要報名' });
   expect(guards.length).toBeGreaterThan(0);
   const oldGuard = guards[0]!;
 
@@ -783,7 +806,7 @@ it('keeps a captured guard revoked when membership recovers before React commits
       returnPath="/events/evt-1?schoolId=nthu&source=school-club-events"
     />,
   );
-  await screen.findByRole('button', { name: '報名' });
+  await screen.findByRole('button', { name: '我要報名' });
   const guard = guards[0]!;
   expect(guard()).toBe(true);
   let afterRevoke = true;
@@ -819,8 +842,9 @@ it('does not submit a queued registration after membership is revoked and immedi
       returnPath="/events/evt-1?schoolId=nthu&source=school-club-events"
     />,
   );
-  await screen.findByRole('button', { name: '報名' });
-  fireEvent.click(screen.getByRole('button', { name: '報名' }));
+  await screen.findByRole('button', { name: '我要報名' });
+  fireEvent.click(screen.getByRole('button', { name: '我要報名' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認報名' }));
   await waitFor(() => expect(registration.prepareCampusEventIntent).toHaveBeenCalled());
   await act(async () => {
     fail('permission');
@@ -865,7 +889,8 @@ it('hides a completed registration ticket while rereading and after a read failu
       returnPath="/events/evt-1?schoolId=nthu&source=school-club-events"
     />,
   );
-  fireEvent.click(await screen.findByRole('button', { name: '報名' }));
+  fireEvent.click(await screen.findByRole('button', { name: '我要報名' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認報名' }));
   await screen.findByRole('region', { name: '報名票根' });
 
   let failRead: () => void = () => {};
@@ -935,3 +960,61 @@ it.each(['stale', 'permission'] as const)(
     expect(screen.queryByRole('button', { name: '取消報名' })).toBeNull();
   },
 );
+
+it('shows the reviewed details and only creates the approved form after confirmation', async () => {
+  auth.user = { uid: 'alice' };
+  mockReadyMembership();
+  registration.prepareCampusEventIntent.mockResolvedValue(intent('register'));
+  registration.submitCampusEventIntent.mockResolvedValue({
+    state: registeredState(), reused: false,
+  });
+  registration.finalizeCampusEventIntent.mockResolvedValue(true);
+  render(<EventRegistrationPanel event={{ ...clubEvent, location: '圖書館' }} returnPath="/events/evt-1" />);
+  const open = await screen.findByRole('button', { name: '我要報名' });
+  fireEvent.click(open);
+  expect(screen.getByRole('dialog', { name: '確認活動報名' }).textContent).toContain('圖書館');
+  expect(screen.getByText('免費')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '返回' }));
+  expect(registration.prepareCampusEventIntent).not.toHaveBeenCalled();
+  fireEvent.click(open);
+  expect(registration.prepareCampusEventIntent).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '確認報名' }));
+  expect(await screen.findByRole('region', { name: '報名票根' })).toBeTruthy();
+  expect(registration.prepareCampusEventIntent).toHaveBeenCalledWith(
+    { uid: 'alice', schoolId: 'nthu' },
+    { eventId: 'evt-1', action: 'register' },
+    expect.any(Function),
+  );
+  expect(screen.getByRole('heading', { name: '活動報名票根' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '我要報名' })).toBeNull();
+});
+
+it('does not report a cancelled registration when an old cancellation is replayed after re-registering', async () => {
+  auth.user = { uid: 'alice' };
+  mockReadyMembership();
+  registration.readPendingCampusEventIntent.mockResolvedValue(intent('cancel'));
+  registration.submitCampusEventIntent.mockResolvedValue({ state: registeredState(), reused: true });
+  registration.finalizeCampusEventIntent.mockResolvedValue(true);
+  render(<EventRegistrationPanel event={clubEvent} returnPath="/events/evt-1" />);
+  fireEvent.click(await screen.findByRole('button', { name: '繼續確認這次取消' }));
+  await screen.findByRole('region', { name: '報名票根' });
+  expect(screen.queryByText('取消報名已確認。')).toBeNull();
+  expect(screen.queryByText('報名已取消')).toBeNull();
+});
+
+it('renders cancellation facts from the server and suppresses stale success during refresh', async () => {
+  auth.user = { uid: 'alice' };
+  mockReadyMembership();
+  registration.loadEventRegistrationStates
+    .mockResolvedValueOnce([openState({
+      status: 'cancelled',
+    })])
+    .mockRejectedValueOnce(new Error('offline'));
+  render(<EventRegistrationPanel event={clubEvent} returnPath="/events/evt-1" />);
+  expect(await screen.findByRole('heading', { name: '活動報名已取消' })).toBeTruthy();
+  expect(screen.getByText('已取消')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '重新查看活動' }).getAttribute('href')).toBe('#event-information');
+  fireEvent.click(screen.getByRole('button', { name: '更新報名狀態' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByText('已取消')).toBeNull();
+});

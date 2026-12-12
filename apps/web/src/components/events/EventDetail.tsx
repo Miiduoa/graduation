@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { EventFacts } from './EventFacts';
 import { NuniNextStep } from '@/components/NuniNextStep';
 import { loadCampusEvent, type CampusEvent, type CampusEventSource } from '@/lib/campusEvents';
 import { buildCampusEventCalendar, canExportCampusEvent } from '@/lib/campusEventCalendar';
@@ -17,7 +18,7 @@ import {
   campusEventNextStep,
   EVENT_ARRIVAL_WINDOW_MS,
   campusEventSourceLabel,
-  formatCampusEventDateTime,
+  campusEventMapHref,
   isCampusEventSource,
   userFacingCampusEventError,
   type CampusEventFilters,
@@ -124,8 +125,8 @@ export function EventDetail({
     };
   }, [load]);
 
-  async function copyLink() {
-    if (!source) return;
+  async function shareLink(native = false) {
+    if (!source || !loadedEvent) return;
     const request = generation.current;
     const url = new URL(
       campusEventDetailPath({ id: eventId, schoolId, source }),
@@ -133,11 +134,16 @@ export function EventDetail({
     );
     setNotice('');
     try {
+      if (native && typeof navigator.share === 'function') {
+        await navigator.share({ title: loadedEvent.title, url: url.href });
+        return;
+      }
       await navigator.clipboard.writeText(url.href);
       if (mounted.current && request === generation.current) setNotice('已複製活動連結。');
-    } catch {
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       if (mounted.current && request === generation.current) {
-        setNotice('複製失敗，請從網址列複製連結。');
+        setNotice(native ? '暫時無法分享，請改用複製連結。' : '複製失敗，請從網址列複製連結。');
       }
     }
   }
@@ -237,35 +243,41 @@ export function EventDetail({
   const eventTime = event.calendarTime ?? event;
   const nextStep = campusEventNextStep(event, now);
   const phase = campusEventPhase(eventTime, now);
+  const mapHref = campusEventMapHref(event);
   return (
     <article className={styles.detail}>
+      <header className={styles.detailHeader}>
+        <h2 id="event-information" tabIndex={-1}>{event.title}</h2>
+        {event.organizer && <p>{event.organizer}</p>}
+      </header>
       <div className={styles.meta}>
-        <span className={styles.phase} data-phase={phase}>
-          {campusEventPhaseLabel(phase)}
-        </span>
+        <span className={styles.phase} data-phase={phase}>{campusEventPhaseLabel(phase)}</span>
         <span>{campusEventSourceLabel(event.source)}</span>
-        <time dateTime={event.startsAt || undefined}>
-          {formatCampusEventDateTime(event.startsAt)}
-        </time>
-        {event.endsAt ? (
-          <span>至 {formatCampusEventDateTime(event.endsAt)}</span>
-        ) : null}
-        {event.location ? <span>{event.location}</span> : null}
-        {event.organizer ? <span>{event.organizer}</span> : null}
       </div>
-      <h2>{event.title}</h2>
+      <EventFacts event={event} deadline={event.registrationDeadline} />
+      {event.description && (
+        <section className={styles.about}>
+          <h3 className={styles.srOnly}>活動內容</h3><p className={styles.body}>{event.description}</p>
+        </section>
+      )}
+      <EventRegistrationPanel key={JSON.stringify([event.schoolId, event.source, event.id])} event={event} returnPath={returnPath} />
+      {mapHref && mapHref !== nextStep?.href && <Link href={mapHref} className="btn">查看活動位置</Link>}
       {nextStep && (
         <NuniNextStep reason={nextStep.reason}>
           <Link className="btn" href={nextStep.href}>{nextStep.label}</Link>
         </NuniNextStep>
       )}
-      {event.description ? <p className={styles.body}>{event.description}</p> : null}
       <div className={styles.detailActions}>
         <Link className="btn" href={listHref}>
           {listLabel}
         </Link>
         <CampusEventSaveButton event={event} shortlist={shortlist} showHint />
-        <button type="button" className="btn" onClick={() => void copyLink()}>
+        {typeof navigator.share === 'function' && (
+          <button type="button" className="btn" onClick={() => void shareLink(true)}>
+            分享校園活動
+          </button>
+        )}
+        <button type="button" className="btn" onClick={() => void shareLink()}>
           複製連結
         </button>
         <button type="button" className="btn" disabled={!canExportCampusEvent(event)}
@@ -287,7 +299,6 @@ export function EventDetail({
           {notice}
         </p>
       ) : null}
-      <EventRegistrationPanel key={`${event.schoolId}:${event.source}:${event.id}`} event={event} returnPath={returnPath} />
     </article>
   );
 }

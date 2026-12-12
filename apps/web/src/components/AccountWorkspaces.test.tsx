@@ -36,6 +36,14 @@ describe('AccountWorkspaces', () => {
     ).toBe('/admin/announcements');
     // 伺服器只讓管理員或有授課指派的成員審核申訴。
     expect(within(section).queryByRole('link', { name: /課務申訴審核/ })).toBeNull();
+    expect(within(section).queryByRole('link', { name: /課程認證/ })).toBeNull();
+  });
+
+  it('retains the selected campus when an admin opens course verification', () => {
+    view({ schoolRole: 'admin', switcher: { search: 'campus=pu', settled: true } });
+    expect(screen.getByRole('link', { name: /課程認證/ }).getAttribute('href')).toBe(
+      '/admin/course-verifications?campus=pu',
+    );
   });
 
   it('gives an assigned teacher appeals review without announcement management', () => {

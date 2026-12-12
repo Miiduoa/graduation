@@ -140,12 +140,13 @@ describe('acknowledged school-version result in the assignment view', () => {
 
 it('reconciles the existing operation once on returning from its school page and focuses the confirmed record', async () => {
   const s = fixture();
-  fireEvent.click(await screen.findByRole('link', { name: '到 TronClass 核對' }));
+  fireEvent.click(await screen.findByRole('link', { name: '到 TronClass 核對（另開分頁）' }));
   fireEvent.blur(window);
   fireEvent.focus(window);
   fireEvent.focus(window);
   const receipt = await screen.findByRole('heading', { name: '已確認校方版本' });
-  expect(document.activeElement).toBe(receipt);
+  // The receipt can render before its focus effect runs under load.
+  await waitFor(() => expect(document.activeElement).toBe(receipt));
   expect(s.client.reconcile.mock.calls).toEqual([[operationId, revision]]);
   expect(s.client.submit).not.toHaveBeenCalled();
   expect(s.client.upload).not.toHaveBeenCalled();

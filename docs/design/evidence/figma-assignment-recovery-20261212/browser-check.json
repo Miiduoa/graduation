@@ -1,0 +1,106 @@
+{
+  "date": "2026-12-12",
+  "sourceDigest": "23bb8485d580c442ac0c2a5a3d0264b28fd6f0a551a4cbeda05a74b0e1a12bc2",
+  "checks": [
+    "exact_pending_record_blocks_only_matching_assignment_and_explicit_original_readback_is_read_only",
+    "unknown_reload_keeps_original_proof_and_never_resubmits_or_autoreconciles",
+    "campus_a_b_all_keeps_lock_reveals_only_original_campus_link_and_returns_to_same_assignment",
+    "verified_operation_with_different_current_body_keeps_journal_and_write_lock",
+    "exact_readback_and_fresh_assignment_update_visible_receipt_before_clearing_only_original_journal",
+    "account_a_b_a_aborts_and_ignores_late_reconcile_receipt",
+    "manual_submit_synchronously_rechecks_new_journal_and_keeps_local_draft",
+    "file_replacement_and_withdrawal_share_the_original_operation_lock"
+  ],
+  "layouts": {
+    "390-light-pending-record": {
+      "viewport": 390,
+      "scrollWidth": 390,
+      "recoveryControls": [
+        {
+          "label": "核對原操作",
+          "height": 48
+        }
+      ]
+    },
+    "320-light-pending-record": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "recoveryControls": [
+        {
+          "label": "核對原操作",
+          "height": 48
+        }
+      ]
+    },
+    "320-dark-pending-record": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "recoveryControls": [
+        {
+          "label": "核對原操作",
+          "height": 48
+        }
+      ]
+    },
+    "1280-light-pending-record": {
+      "viewport": 1280,
+      "scrollWidth": 1280,
+      "recoveryControls": [
+        {
+          "label": "核對原操作",
+          "height": 48
+        }
+      ]
+    },
+    "320-dark-pending-record-200percent": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "recoveryControls": [
+        {
+          "label": "核對原操作",
+          "height": 68.390625
+        }
+      ]
+    },
+    "390-light-original-readback": {
+      "viewport": 390,
+      "scrollWidth": 390,
+      "recoveryControls": [
+        {
+          "label": "重新核對原操作",
+          "height": 48
+        },
+        {
+          "label": "查看這份作業紀錄",
+          "height": 48
+        }
+      ]
+    },
+    "390-light-return-original-campus": {
+      "viewport": 390,
+      "scrollWidth": 390,
+      "recoveryControls": []
+    },
+    "390-light-historical-record": {
+      "viewport": 390,
+      "scrollWidth": 390,
+      "recoveryControls": [
+        {
+          "label": "重新核對原操作",
+          "height": 48
+        },
+        {
+          "label": "查看這份作業紀錄",
+          "height": 48
+        }
+      ]
+    },
+    "390-light-exact-receipt-updated": {
+      "viewport": 390,
+      "scrollWidth": 390,
+      "recoveryControls": []
+    }
+  },
+  "pageErrors": [],
+  "boundary": "Actual AssignmentCard, CourseAssignments, client parsers, journal and recovery hooks; synthetic account and transport. No production reads or writes."
+}

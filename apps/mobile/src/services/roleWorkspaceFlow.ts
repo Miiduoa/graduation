@@ -3,6 +3,7 @@ import type { ResolvedDashboardRole } from './dashboardRole';
 export type RoleWorkspaceAction = {
   label: string;
   route: string;
+  params?: { initialSegment: 'mine' };
 };
 
 type RoleWorkspaceFlow = {
@@ -19,13 +20,22 @@ const events: RoleWorkspaceAction = {
   label: '查看校園活動',
   route: '活動總覽',
 };
+const schoolContacts: RoleWorkspaceAction = { label: '校方聯絡窗口', route: 'SchoolInfo' };
+const courseCatalog: RoleWorkspaceAction = { label: '查詢開課與課綱', route: 'CourseCatalog' };
+const schoolManagement: RoleWorkspaceAction = { label: '管理公告與活動', route: 'AdminDashboard' };
+const campusServices: RoleWorkspaceAction = { label: '開啟校園服務', route: 'CampusHome' };
+
 const teaching: RoleWorkspaceAction = {
   label: '查看教學待辦',
   route: 'TeachingHub',
 };
 
 /** Navigation recommendations only. Each destination retains its own authorization. */
-export function roleWorkspaceFlow(role: ResolvedDashboardRole): RoleWorkspaceFlow {
+export function roleWorkspaceFlow(
+  role: ResolvedDashboardRole,
+  profileRole: string | null | undefined,
+  canManageContent: boolean,
+): RoleWorkspaceFlow {
   switch (role) {
     case 'ta':
       return {
@@ -39,29 +49,34 @@ export function roleWorkspaceFlow(role: ResolvedDashboardRole): RoleWorkspaceFlo
     case 'club_officer':
       return {
         title: '社團與課務',
-        primary: { label: '開啟我的群組', route: 'Groups' },
+        primary: { label: '我的社團', route: 'Clubs', params: { initialSegment: 'mine' } },
         next: [
           { label: '處理我的課務', route: 'LearnHome' },
           events,
         ],
       };
-    case 'department':
+    case 'department': {
+      const principal = profileRole === 'principal';
+      const usualTask = principal ? announcements : courseCatalog;
+      const next = principal ? [schoolContacts, events] : [schoolContacts, announcements];
+      if (profileRole === 'department_head') next.push(teaching);
       return {
-        title: '系所工作',
-        primary: teaching,
-        next: [announcements, { label: '校方聯絡窗口', route: 'SchoolInfo' }],
+        title: principal ? '校務工作' : '系所工作',
+        primary: canManageContent ? schoolManagement : usualTask,
+        next: canManageContent ? [usualTask, ...next] : next,
       };
+    }
     case 'admin':
       return {
-        title: '校園管理',
-        primary: { label: '管理公告與活動', route: 'AdminDashboard' },
+        title: canManageContent ? '校園管理' : '校務服務',
+        primary: canManageContent ? schoolManagement : campusServices,
         next: [teaching, announcements],
       };
     case 'staff':
       return {
         title: '校務服務',
-        primary: { label: '開啟校園服務', route: 'CampusHome' },
-        next: [announcements, { label: '校方聯絡窗口', route: 'SchoolInfo' }],
+        primary: canManageContent ? schoolManagement : campusServices,
+        next: [announcements, schoolContacts],
       };
     case 'alumni':
       return {

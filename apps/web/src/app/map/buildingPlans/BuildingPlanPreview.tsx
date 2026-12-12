@@ -12,6 +12,7 @@ import BuildingPlanPngExport from './BuildingPlanPngExport';
 import { exportBuildingPlanSvg } from './buildingPlanSvg';
 import { getBuildingPlanSvgFilename } from './buildingPlanSvgFilename';
 import styles from './BuildingPlanPreview.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type Props = { schoolId: string; buildingId: string; buildingName: string; onClose: () => void };
 const initialView = { floorId: null, roomId: null, exploded: true, overhead: false, bearing: 0, zoom: 1 };
@@ -362,7 +363,7 @@ function PlanWorkspace({ schoolId, buildingId, buildingName, onClose }: Props) {
             ? '未校正比例：使用示意單位，尺寸與樓高僅供預覽。'
             : '圖面單位：公尺（m），比例與樓高仍需與來源核對。'}</p>
           {plan.source && <p className={styles.hint}>來源：{plan.source.url
-            ? <a href={plan.source.url} target="_blank" rel="noreferrer">{plan.source.label} ↗</a>
+            ? <a href={plan.source.url} target="_blank" rel="noreferrer">{plan.source.label}<ExternalMark /></a>
             : plan.source.label}</p>}
           <div className={styles.actions}>
             <button type="button" onClick={() => downloadPlan(plan, 'building-plan.json')}>下載目前圖面</button>

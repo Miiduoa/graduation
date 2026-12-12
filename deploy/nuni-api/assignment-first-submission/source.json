@@ -1,0 +1,20 @@
+{
+  "schema": "campus.assignment-first-submission-source/v1",
+  "securityInputTree": "ce60150ace32def36e1565952e4b63313fb05794",
+  "securityManifestSha256": "7b86a1f5edc979bdcdb89231747da3bc051604e3fa00012b50fe49ee5af126ce",
+  "adapterSha256": "341a8db4058a74a21bb973b2f0319bfda0a260eb48e6e0c4eb9f8d50fa531b88",
+  "sourceFiles": {
+    "apps/api/src/accounts/assignment-first-submission.ts": {
+      "source": "deploy/nuni-api/assignment-first-submission/assignment-first-submission.ts",
+      "sha256": "5103190f2798fd28508fa00afa713d7bdf435964c3427a3bd7f1d7284164b61f"
+    },
+    "apps/api/src/migrations/287_platform_assistant_assignment_permission.sql": {
+      "source": "deploy/nuni-api/assistant-permissions/287_platform_assistant_assignment_permission.sql",
+      "sha256": "b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b05abc83c2cec85aaf"
+    }
+  },
+  "routesSha256": "90a493b14f4c515779e7c11847097982c4ddcbe3c8a469d41dea1f4d516000af",
+  "capability": "GET /v1/auth/platform/class-workspaces/:workspaceId/assignments/:assignmentId/submit-first",
+  "mutation": "POST /v1/auth/platform/class-workspaces/:workspaceId/assignments/:assignmentId/submit-first",
+  "deploymentState": "candidate-only; authenticated runtime capability required"
+}

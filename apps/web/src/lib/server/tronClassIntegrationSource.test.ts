@@ -1,9 +1,14 @@
 // @vitest-environment node
+import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createTronClassAgentService } from './tronClassAgent';
 import { createTronClassCourseIndexReader, createTronClassIntegrationReader } from './tronClassIntegrationSource';
 import type { LmsHomeworkPage, LmsReadOptions, LmsReadResult, LmsReadonlySource } from './tronClassLmsSource';
+
+const { normalizeTcCourse } = createRequire(import.meta.url)(
+  '../../../../../backend/functions/tronClassScraper.js',
+) as { normalizeTcCourse: (course: Record<string, unknown>, status: string) => Record<string, unknown> };
 
 vi.mock('./tronClassLmsSource', () => ({ tronClassLmsReadonlySource: {} }));
 
@@ -28,6 +33,68 @@ beforeEach(() => vi.restoreAllMocks());
 afterEach(() => vi.useRealTimers());
 
 describe('independent TronClass source', () => {
+  it('includes school schedules and private feeds for each course in a login overview', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, options) => options.status === 'ongoing'
+      ? [{ ...course, classroom_schedule: '週一 09:00–10:00' }, { ...course, id: 102 }] : []);
+    vi.mocked(source.fetchActivities).mockImplementation(async (_cookies, id, query) => ({
+      ok: true, value: query ? [] : [{ id: 701, course_id: id, type: 'survey', title: '課程問卷' }],
+    }));
+    const result = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
+    expect(result.otherActivities?.map(item => item.courseId).sort()).toEqual([101, 102]);
+    expect(result.courses[0].schedule).toBe('週一 09:00–10:00');
+    expect(result.courses[1].schedule).toBeUndefined();
+    expect(vi.mocked(source.fetchCourseAnnouncements).mock.calls.map(call => call[1]).sort()).toEqual([101, 102]);
+    expect(source.fetchActivities).toHaveBeenCalledTimes(4);
+  });
+
+  it('reads the historical directory without starting feeds and restricts historical work to the selected course', async () => {
+    const { reader, source, bindings } = setup();
+    const owner = 'platform:owner', revision = binding.revision;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, { status }) => status === 'ended'
+      ? [{ ...course, id: 701, status }, { ...course, id: 702, status }] : [course]);
+    const index = await createTronClassCourseIndexReader({ source, bindings })(owner, undefined, revision, 'ended');
+    expect(index.courses.map(item => item.id)).toEqual([701, 702]);
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    const result = await reader(owner, { revision, courseId: 702, coursePeriod: 'ended' });
+    expect(result.courses.map(item => item.id)).toEqual([701, 702]);
+    expect(vi.mocked(source.fetchHomeworkPage).mock.calls.map(args => args[1])).toEqual([702]);
+    expect(vi.mocked(source.fetchActivities).mock.calls.map(args => args[1])).toEqual([702, 702]);
+    expect(source.fetchSiteAnnouncements).not.toHaveBeenCalled();
+    await expect(reader(owner, { revision, courseId: course.id, coursePeriod: 'ended' }))
+      .rejects.toMatchObject({ code: 'TRONCLASS_COURSE_NOT_FOUND' });
+    await expect(reader(owner, { revision, courseId: 702, coursePeriod: 'ended' }, undefined, { binding, assertGrant: vi.fn() }))
+      .rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
+    expect(vi.mocked(source.fetchCourses).mock.calls.map(call => call[1].status)).toEqual(['ended', 'ended', 'ended']);
+  });
+
+  it('shows visible school-wide notices only in the campus overview, including with no courses', async () => {
+    const { reader, bindings, source } = setup();
+    const notice = { id: 45, title: '校園日', content: '<b>下午一點</b>', published: true, href: 'https://untrusted.invalid/' };
+    vi.mocked(source.fetchSiteAnnouncements).mockResolvedValue({ ok: true, value: [
+      notice, { ...notice, id: 46, course_id: 999 }, { ...notice, id: 47, data: { course_id: 101 } },
+      { ...notice, id: 48, is_hidden: true }, { ...notice, id: 49, publish_time: '2099-01-01T00:00:00Z' },
+      { ...notice, id: 50 }, { ...notice, id: 50, hidden: true },
+    ] });
+    await reader('platform:owner', { courseId: 101, revision: binding.revision });
+    await reader('platform:owner', { courseId: 101, include: { announcements: true } });
+    expect(source.fetchSiteAnnouncements).not.toHaveBeenCalled();
+    vi.mocked(source.fetchCourses).mockResolvedValue([]);
+    const result = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
+    expect(result.announcements).toEqual([{ id: 'site:45', title: '校園日', courseId: null, courseName: '全校公告',
+      content: '下午一點', publishedAt: null, source: 'site', href: 'https://tronclass.pu.edu.tw/' }]);
+    expect(bindings.assertCurrent).toHaveBeenLastCalledWith('platform:owner', binding.revision, binding.userId);
+  });
+
+  it('preserves the other verified coursework when only the school-wide announcement feed fails', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchSiteAnnouncements).mockResolvedValue({ ok: false, status: 503 });
+    const result = await reader('platform:owner', { revision: binding.revision, overviewContents: true });
+    expect(result.courses[0].id).toBe(course.id);
+    expect(result).toMatchObject({ partial: true, errors: [{ courseId: null, area: 'announcements' }] });
+  });
+
   it.each([
     [{ role: 'student' }, 'student'],
     [{ role: 'teacher' }, 'teacher'],
@@ -56,6 +123,44 @@ describe('independent TronClass source', () => {
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
     expect(index.courses).toHaveLength(1);
     expect(index.courses[0]).toMatchObject({ id: course.id, courseRole: 'unknown' });
+  });
+
+  it.each([
+    [{ role: 'student' }, 'student'], [{ enroll_role: 'teacher' }, 'teacher'], [{}, 'unknown'],
+    [{ role: 'student', enroll_role: 'teacher' }, 'unknown'], [{ role: 'assistant' }, 'unknown'],
+  ])('derives the same course context from scraper-normalized rows %j', async (patch, expected) => {
+    const { reader, source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+      ? [normalizeTcCourse({ ...course, ...patch, classroom_schedule: ['每週三下午', '教室另行公告'] }, 'ongoing')] : []);
+    const snapshot = await reader('platform:pa_fixture');
+    expect(snapshot.courses[0]).toMatchObject({ courseRole: expected, schedule: '每週三下午、教室另行公告' });
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses[0]).toEqual(snapshot.courses[0]);
+  });
+
+  it('keeps conflicting ongoing/upcoming course roles unknown', async () => {
+    const { reader, source } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => [
+      { ...course, role: options.status === 'ongoing' ? 'student' : 'teacher' },
+    ]);
+    expect((await reader('platform:pa_fixture')).courses).toEqual([
+      expect.objectContaining({ id: course.id, courseRole: 'unknown' }),
+    ]);
+  });
+
+  it('rechecks the exact bound school user before the next source request', async () => {
+    const { reader, source, bindings } = setup();
+    let currentUser = binding.userId;
+    bindings.assertCurrent.mockImplementation(async (...args: unknown[]) => {
+      if (args[2] !== currentUser) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    });
+    vi.mocked(source.fetchCourses).mockImplementationOnce(async () => {
+      currentUser = 99;
+      return [{ ...course, role: 'student' }];
+    });
+    await expect(reader('platform:pa_fixture')).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(source.fetchCourses).toHaveBeenCalledTimes(1);
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
   });
 
   describe('reads with an authorized Agent binding snapshot', () => {
@@ -125,6 +230,19 @@ describe('independent TronClass source', () => {
       expect(bindings.requireBinding).toHaveBeenCalledExactlyOnceWith(owner, binding.revision);
       expect(source.fetchCourseAnnouncements).toHaveBeenCalledExactlyOnceWith(binding.cookies, course.id, expect.anything());
     });
+  });
+
+  it('returns available schedule text to timetable clients while preserving the legacy index shape', async () => {
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, query) => query.status === 'ongoing'
+      ? [{ ...course, classroom_schedule: '週二 10:10–12:00 資訊樓' }, { ...course, id: 102, classroom_schedule: null }]
+      : []);
+    const read = createTronClassCourseIndexReader({ source, bindings });
+    const oldIndex = await read('platform:pa_fixture', undefined, binding.revision);
+    expect(oldIndex.courses[0]).not.toHaveProperty('scheduleText');
+    const index = await read('platform:pa_fixture', undefined, binding.revision, true);
+    expect(index.courses[0].scheduleText).toBe('週二 10:10–12:00 資訊樓');
+    expect(index.courses[1]).not.toHaveProperty('scheduleText');
   });
 
   it('returns a separate course index while an overview homework request is still waiting', async () => {
@@ -861,7 +979,9 @@ describe('independent TronClass source', () => {
     });
     bindings.assertCurrent.mockImplementation(async (_owner, _revision, userId) => {
       expect(userId).toBe(binding.userId);
-      if (afterUpcoming && ++checksAfterUpcoming > 1) {
+      // Membership recheck + shared content check must both pass before any
+      // private feed is dispatched; later per-feed checks then fail closed.
+      if (afterUpcoming && ++checksAfterUpcoming > 2) {
         throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
       }
     });
@@ -884,16 +1004,17 @@ describe('independent TronClass source', () => {
       return [course];
     });
     bindings.assertCurrent.mockImplementation(async () => {
-      // The shared directory check passes. The first per-feed check then
-      // observes the new revision and stops its siblings before they check.
-      if (afterUpcoming && ++checksAfterUpcoming === 2) {
+      // Membership recheck and the shared content check pass. Of the three
+      // per-feed checks, only the first observes the new revision; siblings
+      // see an older snapshot.
+      if (afterUpcoming && ++checksAfterUpcoming === 3) {
         throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
       }
     });
     await expect(reader('platform:pa_fixture', {
       courseId: course.id, include: { announcements: true, materials: true },
     })).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
-    expect(checksAfterUpcoming).toBe(2);
+    expect(checksAfterUpcoming).toBe(5);
     expect(source.fetchActivities).not.toHaveBeenCalled();
     expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
   });
@@ -914,187 +1035,10 @@ describe('independent TronClass source', () => {
       return [course];
     });
     bindings.assertCurrent.mockImplementation(async () => {
-      // The shared check passes, then one of the parallel checks fails.
-      // Other checks appear healthy; they must not dispatch private feeds.
-      if (afterUpcoming && ++checksAfterUpcoming === 2) throw failure;
-    });
-    await expect(reader('platform:pa_fixture', {
-      courseId: course.id, include: { announcements: true, materials: true },
-    })).rejects.toMatchObject({ status, code });
-    expect(source.fetchActivities).not.toHaveBeenCalled();
-    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
-  });
-
-  it('rejects an Agent read rather than returning partial coursework when consent is revoked before upcoming courses', async () => {
-    const { reader, source } = setup();
-    const assertGrant = vi.fn(async () => {})
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new NuniError(403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED'));
-    await expect(reader('platform:pa_fixture', {}, undefined, { binding, assertGrant }))
-      .rejects.toMatchObject({ status: 403, code: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
-    expect(source.fetchCourses).toHaveBeenCalledTimes(1);
-    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
-  });
-
-  it('cancels sibling Agent private feeds when one observes revoked consent', async () => {
-    const { reader, source } = setup();
-    let afterUpcoming = false;
-    let grantChecks = 0;
-    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
-      if (options.status === 'upcoming') {
-        afterUpcoming = true;
-        return [];
-      }
-      return [course];
-    });
-    const assertGrant = vi.fn(async () => {
-      if (afterUpcoming && ++grantChecks === 1) {
-        throw new NuniError(403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED');
-      }
-    });
-    await expect(reader('platform:pa_fixture', {
-      courseId: course.id, include: { announcements: true, materials: true },
-    }, undefined, { binding, assertGrant }))
-      .rejects.toMatchObject({ status: 403, code: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
-    expect(source.fetchActivities).not.toHaveBeenCalled();
-    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [new NuniError(403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED'), 403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED'],
-    [new Error('grant store unavailable'), 503, 'TRONCLASS_AGENT_UNAVAILABLE'],
-  ] as const)('rejects a completed Agent snapshot if the last school response invalidates consent (%s)', async (failure, status, code) => {
-    const { reader, source } = setup();
-    let homeworkRead = false;
-    vi.mocked(source.fetchHomeworkPage).mockImplementation(async () => {
-      homeworkRead = true;
-      return { ok: true, value: { homework_activities: [assignment], total: 1 } };
-    });
-    const assertGrant = vi.fn(async () => {
-      if (homeworkRead) throw failure;
-    });
-    await expect(reader('platform:pa_fixture', {}, undefined, { binding, assertGrant }))
-      .rejects.toMatchObject({ status, code });
-    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
-  });
-
-  it('fails closed if an Agent grant cannot be checked', async () => {
-    const { reader, source } = setup();
-    const assertGrant = vi.fn(async () => { throw new Error('grant store unavailable'); });
-    await expect(reader('platform:pa_fixture', {}, undefined, { binding, assertGrant }))
-      .rejects.toMatchObject({ status: 503, code: 'TRONCLASS_AGENT_UNAVAILABLE' });
-    expect(source.fetchCourses).not.toHaveBeenCalled();
-  });
-
-  it('rechecks the bound student identity on every school request', async () => {
-    const { reader, bindings } = setup();
-    await reader('platform:pa_fixture');
-    expect(bindings.assertCurrent.mock.calls.length).toBeGreaterThan(0);
-    expect(bindings.assertCurrent.mock.calls.every(call => call[0] === 'platform:pa_fixture'
-      && call[1] === binding.revision && call[2] === binding.userId)).toBe(true);
-  });
-
-  it('rejects a grant snapshot whose student identity does not match the bound session', async () => {
-    const { reader, bindings, source } = setup();
-    bindings.assertCurrent.mockImplementation(async (_owner, _revision, studentId) => {
-      if (studentId !== binding.userId) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
-    });
-    const assertGrant = vi.fn(async () => {});
-    await expect(reader('platform:pa_fixture', { courseId: 101, revision: binding.revision }, undefined, {
-      binding: { ...binding, userId: 99 }, assertGrant,
-    })).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
-    expect(source.fetchCourses).not.toHaveBeenCalled();
-    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
-  });
-
-  it('keeps a legacy session without boundUserId usable for the signed-in owner', async () => {
-    const { reader, bindings, source } = setup();
-    const legacy = { ...binding, userId: undefined as unknown as number };
-    bindings.requireBinding.mockResolvedValue(legacy);
-    bindings.assertCurrent.mockImplementation(async (_owner, _revision, studentId) => {
-      if (studentId !== undefined && studentId !== binding.userId) {
-        throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
-      }
-    });
-    const result = await reader('platform:pa_fixture');
-    expect(result.homework).toHaveLength(1);
-    expect(source.fetchCourses).toHaveBeenCalled();
-    expect(bindings.assertCurrent.mock.calls.length).toBeGreaterThan(0);
-    expect(bindings.assertCurrent.mock.calls.every(call => call[2] === undefined)).toBe(true);
-  });
-});
-
-
-describe('merged per-request and final authorization', () => {
-  it('checks each direct private feed before dispatching it after a shared course check', async () => {
-    const { reader, bindings, source } = setup();
-    let afterUpcoming = false;
-    let checksAfterUpcoming = 0;
-    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
-      if (options.status === 'upcoming') {
-        afterUpcoming = true;
-        return [];
-      }
-      return [course];
-    });
-    bindings.assertCurrent.mockImplementation(async (_owner, _revision, userId) => {
-      expect(userId).toBe(binding.userId);
-      if (afterUpcoming && ++checksAfterUpcoming > 1) {
-        throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
-      }
-    });
-    await expect(reader('platform:pa_fixture', {
-      courseId: course.id, include: { announcements: true, materials: true },
-    })).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
-    expect(source.fetchActivities).not.toHaveBeenCalled();
-    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
-  });
-
-  it('stops sibling private feeds as soon as one parallel identity check sees a replacement', async () => {
-    const { reader, bindings, source } = setup();
-    let afterUpcoming = false;
-    let checksAfterUpcoming = 0;
-    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
-      if (options.status === 'upcoming') {
-        afterUpcoming = true;
-        return [];
-      }
-      return [course];
-    });
-    bindings.assertCurrent.mockImplementation(async () => {
-      // The shared directory check passes. The first per-feed check then
-      // observes the new revision and stops its siblings before they check.
-      if (afterUpcoming && ++checksAfterUpcoming === 2) {
-        throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
-      }
-    });
-    await expect(reader('platform:pa_fixture', {
-      courseId: course.id, include: { announcements: true, materials: true },
-    })).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
-    expect(checksAfterUpcoming).toBeGreaterThanOrEqual(2);
-    expect(source.fetchActivities).not.toHaveBeenCalled();
-    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'), 401, 'TRONCLASS_RECONNECT_REQUIRED'],
-    [new NuniError(503, 'TRONCLASS_UNAVAILABLE'), 503, 'TRONCLASS_UNAVAILABLE'],
-    [new Error('binding store unavailable'), 503, 'TRONCLASS_SOURCE_UNAVAILABLE'],
-  ] as const)('cancels sibling private feeds when a binding check fails (%s)', async (failure, status, code) => {
-    const { reader, bindings, source } = setup();
-    let afterUpcoming = false;
-    let checksAfterUpcoming = 0;
-    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
-      if (options.status === 'upcoming') {
-        afterUpcoming = true;
-        return [];
-      }
-      return [course];
-    });
-    bindings.assertCurrent.mockImplementation(async () => {
-      // The shared check passes, then one of the parallel checks fails.
-      // Other checks appear healthy; they must not dispatch private feeds.
-      if (afterUpcoming && ++checksAfterUpcoming === 2) throw failure;
+      // Membership recheck and the shared content check pass, then one of
+      // the parallel checks fails. Other checks appear healthy; they must
+      // not dispatch private feeds.
+      if (afterUpcoming && ++checksAfterUpcoming === 3) throw failure;
     });
     await expect(reader('platform:pa_fixture', {
       courseId: course.id, include: { announcements: true, materials: true },

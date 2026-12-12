@@ -1,0 +1,43 @@
+node	kind	name	variants	url_actions
+5:80	COMPONENT	nuni / Icon / map	-	0
+5:84	COMPONENT	nuni / Icon / bus	-	0
+5:89	COMPONENT	nuni / Icon / announcements	-	0
+5:92	COMPONENT	nuni / Icon / cafeteria	-	0
+5:95	COMPONENT	nuni / Icon / library	-	0
+5:98	COMPONENT	nuni / Icon / timetable	-	0
+5:102	COMPONENT	nuni / Icon / course	-	0
+5:105	COMPONENT	nuni / Icon / calendar	-	0
+5:109	COMPONENT	nuni / Icon / import	-	0
+5:112	COMPONENT	nuni / Icon / people	-	0
+5:116	COMPONENT	nuni / Icon / search	-	0
+5:120	COMPONENT	nuni / Icon / microphone	-	0
+5:124	COMPONENT	nuni / Icon / lost-found	-	0
+5:128	COMPONENT	nuni / Icon / orders	-	0
+5:131	COMPONENT	nuni / Icon / social	-	0
+5:135	COMPONENT	nuni / Icon / community	-	0
+5:138	COMPONENT	nuni / Icon / friends	-	0
+5:142	COMPONENT	nuni / Icon / support	-	0
+5:146	COMPONENT	nuni / Icon / repair	-	0
+5:149	COMPONENT	nuni / Icon / profile	-	0
+5:153	COMPONENT	nuni / Icon / services	-	0
+5:159	COMPONENT	nuni / Icon / arrow	-	0
+5:162	COMPONENT	nuni / Icon / check	-	0
+5:165	COMPONENT	nuni / Icon / chevron	-	0
+5:168	COMPONENT	nuni / Icon / bell	-	0
+5:172	COMPONENT	nuni / Icon / clock	-	0
+5:176	COMPONENT	nuni / Icon / file	-	0
+5:182	COMPONENT	nuni / Icon / settings	-	0
+5:185	COMPONENT	nuni / Icon / log-out	-	0
+5:190	COMPONENT	nuni / Icon / home	-	0
+5:195	COMPONENT	nuni / Icon / shopping-bag	-	0
+5:199	COMPONENT	nuni / Icon / brand-mark	-	0
+5:212	COMPONENT_SET	nuni / Button	5:202,Style=Primary|5:204,Style=Secondary|5:206,Style=Ghost|5:208,Style=Danger|5:210,Style=Disabled	0
+5:235	COMPONENT_SET	nuni / Entry	5:213,State=Default|5:224,State=Selected	0
+5:250	COMPONENT_SET	nuni / Tab	5:236,State=Default|5:243,State=Selected	0
+17:24	FRAME	C01 · 開始這裡	-	7
+17:235	FRAME	C02 · 五個入口與完整功能分區	-	5
+17:324	FRAME	C03 · 審閱路徑與實作界線	-	12
+26:269	COMPONENT	nuni / Design sample QR	-	0
+39:266	COMPONENT	nuni / Detail field / Summary	-	0
+39:271	COMPONENT	nuni / Detail field / Single input	-	0
+39:280	COMPONENT	nuni / Detail field / Textarea	-	0

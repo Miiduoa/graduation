@@ -218,6 +218,8 @@ export function directReadAnswer(reads: DirectRead[], evidence: Evidence[], now:
     if (result.partial === true) {
       const missing = rows(result.unqueried).map((entry) => label(entry.title, '')).filter(Boolean);
       lines.push('部分課程未能讀取；仍有課程未完成查詢' + (missing.length ? '：' + missing.slice(0, 8).join('、') : '') + '，以上不是完整清單。');
+      if (Number.isSafeInteger(result.unverifiedCourseCount) && Number(result.unverifiedCourseCount) > 0)
+        lines.push('另有 ' + result.unverifiedCourseCount + ' 個課程來源尚未完成校園與資格核對，未納入這次查詢。');
     }
     lines.push('來源：目前可讀取的課程作業與測驗，時間為台灣時間；未連接的課程不包含在內。');
     sections.push(lines.join('\n'));

@@ -64,6 +64,9 @@ export function ThemeProvider(props: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    void readAccent().then(value => {
+      if (active && !accentSelected.current) updateAccent(value);
+    }).catch(error => console.warn('Could not load accent', error));
     readAppearanceMode()
       .then((saved) => {
         if (active && !userSelected.current) setAppearanceMode(saved);
