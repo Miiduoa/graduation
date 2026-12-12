@@ -342,6 +342,7 @@ export function StudentToday(props: Props) {
           />
         </div>
       )}
+      {/* Setup keeps public services next to its actions, in reading and Tab order. */}
       {props.agent && (
         <div className={styles.assistance} data-testid="today-assistance">
           {props.agent}

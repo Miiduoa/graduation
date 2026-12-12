@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { nuniEnabled } from '@/lib/nuni/server';
 import { SiteShell } from '@/components/SiteShell';
@@ -5,6 +6,7 @@ import { StatusView } from '@/components/ui/StatusView';
 import { AssistantTaskLog } from './AssistantTaskLog';
 
 export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { title: '任務紀錄' };
 
 /** 任務紀錄（Figma M19，桌面為 LA3xxD 內容欄）。 */
 export default function AssistantTasksPage() {
