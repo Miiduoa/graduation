@@ -743,7 +743,7 @@ async def open_account_role_links(page):
 
 
 async def check_unsigned_account_entry(page):
-    await expect(page.get_by_role('heading', name='登入 nuni', exact=True)).to_be_visible()
+    await expect(page.get_by_role('heading', name='選擇登入方式', exact=True)).to_be_visible()
     role_links, role_summary = await open_account_role_links(page)
     await expect(role_links.get_by_role('link', name='第一次申請店家進駐')).to_have_attribute('href', '/merchant/apply')
     await expect(role_links.get_by_role('link', name='查看申請或進入門市')).to_have_attribute('href', '/merchant/workspace')
@@ -856,16 +856,20 @@ async def check_unsigned_login_entry(page):
                 });
         }'''), 'Keyboard focus must be visible and uncovered'
 
-    # Methods keep a stable order: Google first, then the school account panel
-    # with the picker. Official course links stay in 我的學校課程 (v297), not
-    # collapsed inside school sign-in.
-    school = page.locator('details[aria-label="學校帳號登入"]')
-    school_summary = school.locator(':scope > summary')
-    picker = school.get_by_role('combobox', name='選擇學校', exact=True)
+    # 2026.12 redesign (Figma M02): the school account section comes first and is
+    # always shown (no disclosure), then the nuni/Google account. Official course
+    # links stay in 我的學校課程 (v297), not inside school sign-in.
+    school = page.get_by_role('region', name='學校帳號登入', exact=True)
+    picker = school.get_by_role('combobox', name='學校', exact=True)
     course = page.get_by_role('region', name='我的學校課程')
-    await expect(school).to_have_js_property('open', False)
-    await expect(school_summary).to_contain_text('靜宜大學')
-    await expect(page.get_by_role('combobox', name='選擇學校', exact=True, include_hidden=True)).to_have_count(1)
+    await expect(page.locator('details[aria-label="學校帳號登入"]')).to_have_count(0)
+    await expect(picker).to_be_visible()
+    await expect(picker).to_have_value('pu')
+    await expect(page.get_by_role('combobox', name='學校', exact=True, include_hidden=True)).to_have_count(1)
+    assert await school.evaluate(
+        '(node, google) => Boolean(node.compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING)',
+        await google.element_handle(),
+    ), 'School sign-in must precede the nuni account (Figma M02)'
 
     consent = page.get_by_role('group', name='登入前確認', exact=True)
     terms = consent.get_by_role('checkbox', name=re.compile('我已閱讀'))
@@ -916,15 +920,15 @@ async def check_unsigned_login_entry(page):
     await page.keyboard.press('Tab')
     await keyboard_focus(google)
 
-    await google.focus()
-    await page.keyboard.press('Tab')
-    await keyboard_focus(school_summary)
-    await school_summary.press('Enter')
-    await expect(school).to_have_js_property('open', True)
-    await keyboard_focus(school_summary)
-    await expect(picker).to_be_visible()
+    # The school picker and its import recovery come before the consent controls.
+    await picker.focus()
+    await keyboard_focus(picker)
     await expect(picker).to_have_value('pu')
     await expect(picker).to_be_enabled()
+    await page.keyboard.press('Tab')
+    await keyboard_focus(school.get_by_role('link', name='匯入課表或成績', exact=True))
+    await page.keyboard.press('Tab')
+    await keyboard_focus(terms)
 
     async def official_course_link(label, destination):
         link = course.get_by_role('link', name=new_tab(f'{label}'))
@@ -942,9 +946,8 @@ async def check_unsigned_login_entry(page):
     assert 'primary' in (await workspace.get_attribute('class') or '').split()
     portal = await official_course_link('前往 玩課雲 WOW Class', 'https://tronclass.pu.edu.tw/')
     assert 'primary' not in (await portal.get_attribute('class') or '').split()
-    await expect(course).to_contain_text(
-        '登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'
-    )
+    # Captions under entries were removed in the redesign.
+    await expect(course).not_to_contain_text('登入 nuni 並連接自己的靜宜帳號後')
     await expect(course).not_to_contain_text('此入口不會將資料同步到 nuni。')
     await expect(school.get_by_role("link", name=link_name('在 nuni 連接靜宜玩課雲'))).to_have_count(0)
     await workspace.focus()
@@ -981,9 +984,9 @@ async def check_unsigned_login_entry(page):
     await expect(page.locator('a[href="https://eeclass.nthu.edu.tw/"]')).to_have_count(0)
     await check_primary_navigation(page, None)
 
-    # Changing the school inside the panel never collapses it under the person.
-    await expect(school).to_have_js_property('open', True)
-    await expect(page.get_by_role('combobox', name='選擇學校', exact=True)).to_have_count(1)
+    # Changing the school keeps the one school picker in place.
+    await expect(school).to_be_visible()
+    await expect(page.get_by_role('combobox', name='學校', exact=True)).to_have_count(1)
     await expect(picker).to_have_value('pu')
     await expect(school.get_by_role('status').get_by_role(
         'heading', name='此校園尚未開放學號直接登入', exact=True
@@ -994,16 +997,12 @@ async def check_unsigned_login_entry(page):
     await expect(school.get_by_label('學號', exact=True)).to_have_count(0)
     await expect(school.get_by_label('密碼', exact=True)).to_have_count(0)
     import_destination = urlparse(await school.get_by_role(
-        'link', name='前往資料匯入'
+        'link', name='匯入課表或成績', exact=True
     ).get_attribute('href'))
     assert import_destination.path == '/import'
     assert parse_qs(import_destination.query) == {
         'school': ['PU'], 'schoolId': ['pu'], 'campus': ['pu'],
     }
-    await school_summary.press('Space')
-    await expect(school).to_have_js_property('open', False)
-    await keyboard_focus(school_summary)
-
     roles, summary = await open_login_role_links(page)
     for label, href in [
         ('第一次申請店家進駐', '/merchant/apply'),
@@ -1070,6 +1069,8 @@ async def check_progressive_service_menu(page):
         '/dms?inbox=platform', '/messages?inbox=platform', '/merchant/apply', '/merchant/workspace',
         '/school/admin', '/staff/dorm', '/privacy/manage', '/privacy/requests', '/cookies',
         '/unsubscribe', '/account-deletion/status',
+        # 2026.12 redesign: 作業 and 申請進度 have their own pages.
+        '/assignments', '/requests',
     }
     links = menu.locator('[data-service-link]')
     await expect(links).to_have_count(len(all_destinations))
@@ -1406,11 +1407,8 @@ async def check_deep_link_login_scope(page, preference, *, student_card=False):
         assert_login_destination(page.url, target, context)
         await check_primary_navigation(page, None, 'pu')
 
-        school = page.locator('details[aria-label="學校帳號登入"]')
-        await expect(school).to_have_js_property('open', False)
-        await school.locator(':scope > summary').focus()
-        await school.locator(':scope > summary').press('Enter')
-        await expect(school.get_by_role('combobox', name='選擇學校', exact=True)).to_have_value('pu')
+        school = page.get_by_role('region', name='學校帳號登入', exact=True)
+        await expect(school.get_by_role('combobox', name='學校', exact=True)).to_have_value('pu')
         await expect(school.get_by_role('status').get_by_role(
             'heading', name='此校園尚未開放學號直接登入', exact=True
         )).to_be_visible()
@@ -1603,13 +1601,16 @@ async def check_directory_child_return(page):
     await page.wait_for_url(lambda value: urlparse(value).path == '/cafeteria')
     await visit_fresh_directory(page, 'life')
     await expect(page.get_by_role('heading', level=1, name='校園', exact=True)).to_be_visible()
-    # A fresh visit promotes the public restaurant catalog to the tile and
-    # nests ordering under it. Neither the old disclosure nor focus carries over.
-    fresh_summary = page.get_by_label('附近餐廳的其他入口', exact=True)
-    await expect(fresh_summary).to_be_visible()
-    await expect(fresh_summary.locator('..')).to_have_js_property('open', False)
+    # A fresh visit shows the 2026.12 campus tile grid (Figma M26): the public
+    # restaurant catalog is a plain tile, with no category, disclosure or focus
+    # carried over from the previous history entry.
+    await expect(page.get_by_role('button', name='全部', exact=True)).to_have_attribute('aria-pressed', 'true')
+    await expect(page.get_by_label('點餐與取餐的其他入口', exact=True)).to_have_count(0)
     await expect(child).to_be_visible()
     await expect(child).not_to_be_focused()
+    await expect(page.get_by_role('navigation', name='校園服務', exact=True).get_by_role(
+        'link', name=link_name('附近餐廳')
+    )).to_have_attribute('href', re.compile(r'^/cafeteria\?'))
 
 
 async def check_career_directory_return(page):
@@ -2626,7 +2627,8 @@ async def main():
                 else:
                     # Both legacy admin URLs now use the unified AdminWorkspace gate.
                     await expect(shot.get_by_role('heading', name='沒有管理權限')).to_be_visible()
-                    await expect(shot.get_by_text('這個帳號不是平台管理員。如果你是學校管理員，請改到學校管理頁。', exact=True)).to_be_visible()
+                    # The redesigned gate states the problem in its heading only (no caption).
+                    await expect(shot.get_by_text('這個帳號不是平台管理員。如果你是學校管理員，請改到學校管理頁。', exact=True)).to_have_count(0)
                     # A school admin who lands here gets a way to their own page instead of a dead end.
                     await expect(shot.get_by_role("link", name=link_name('前往學校管理頁'))).to_have_attribute(
                         'href', '/school/admin',
@@ -2642,18 +2644,29 @@ async def main():
                     await expect(shot.get_by_role('heading', name='學校', exact=True, level=1)).to_be_visible()
                     await expect(shot.get_by_role('heading', name='所有學校', exact=True)).to_be_visible()
                     await expect(shot).to_have_url(BASE + '/admin#schools')
-                    await shot.get_by_role('button', name='回工作總覽', exact=True).click()
+                    # 2026.12 redesign: no 回工作總覽 button; the flat five-item
+                    # sidebar (behind 管理選單 on narrow screens) leads to 營運總覽.
+                    await expect(shot.get_by_role('button', name='回工作總覽', exact=True)).to_have_count(0)
+                    admin_nav = shot.get_by_role('navigation', name='平台管理項目', exact=True)
+                    overview = admin_nav.get_by_role('button', name='營運總覽', exact=True)
+                    if not await overview.is_visible():
+                        await shot.get_by_role('button', name=re.compile('^管理選單')).click()
+                    await overview.click()
                     await expect(shot.get_by_role('heading', level=1, name='平台管理', exact=True)).to_be_visible()
                     await expect(shot).to_have_url(BASE + '/admin#overview')
                     await expect(shot.get_by_role('button', name='查看學校申請：待審學校', exact=True)).to_be_visible()
+                    # 2026.12 redesign: one 需要處理 table replaces the per-queue
+                    # cards. Empty queues add no rows, no errors and no old empty copy.
+                    pending = shot.get_by_role('region', name='需要處理', exact=True)
+                    await expect(pending.get_by_role('table', name='需要處理')).to_be_visible()
+                    await expect(pending.get_by_role('rowheader')).to_have_count(1)
+                    await expect(pending.get_by_role('alert')).to_have_count(0)
                     for label, old_message in [
                         ('店家申請', '目前沒有待審核的店家申請。'),
                         ('課班掛靠', '目前沒有待審核的掛靠申請。'),
                         ('社群檢舉', '目前沒有待處理的社群檢舉。'),
                     ]:
-                        queue = shot.get_by_role('region', name=label, exact=True)
-                        await expect(queue.get_by_label('0 件待處理', exact=True)).to_be_visible()
-                        await expect(queue.get_by_role('alert')).to_have_count(0)
+                        await expect(shot.get_by_role('region', name=label, exact=True)).to_have_count(0)
                         await expect(shot.get_by_text(old_message, exact=True)).to_have_count(0)
                     await expect(shot.get_by_role('button', name='繼續開通待開放學校', exact=True)).to_be_visible()
                 else:

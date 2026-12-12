@@ -18,6 +18,9 @@ def link_name(label):
     """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
     return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
 
+# The next-action card's primary work link reads 「繼續準備作業：<作業名稱>」.
+SUBMIT_LINK = re.compile(r'^繼續準備作業：.+')
+
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / 'artifacts' / 'first-value'
 SCENARIOS = [
@@ -154,14 +157,15 @@ async def no_home_extras(page):
     await expect(product.get_by_role('link', name=link_name('查看全部通知'))).to_have_count(0)
 
 
-async def calendar_campus(page, campus, report):
-    # Calendar links follow the browsing campus, separately from the personal timetable.
-    link = page.locator('[data-product="first-value"]').get_by_role('link', name=link_name('查看行事曆'))
+async def calendar_campus(page, campus, report, name='查看行事曆', path='/calendar'):
+    # Campus links (calendar, course directory) follow the browsing campus,
+    # separately from the personal timetable.
+    link = page.locator('[data-product="first-value"]').get_by_role('link', name=link_name(name))
     await expect(link).to_have_count(1)
     href = await link.get_attribute('href')
     destination = urlparse(href)
     query = parse_qs(destination.query)
-    assert destination.path == '/calendar', href
+    assert destination.path == path, href
     assert query.get('campus') == [campus], href
     assert 'personal' not in href, href
     report.setdefault('calendarDestinations', []).append(href)
@@ -260,10 +264,14 @@ async def check_journey(page, config, report):
     await expect(welcome).to_have_count(0)
     work = page.get_by_test_id('next-action')
     await expect(work).to_contain_text('alpha 的 ntu 合成作業')
-    submit = work.get_by_role("link", name=link_name('去繳交'))
+    submit = work.get_by_role("link", name=SUBMIT_LINK)
     await expect(submit).to_have_attribute('href', '/classroom/course/qa-alpha-ntu#assignment-qa-work')
-    # The known assignment is the 「下一件事」 card, the planner's first block.
-    assert await page.get_by_test_id('today-unified-flow').evaluate("node => node.firstElementChild?.getAttribute('data-testid') === 'next-action'")
+    # The known assignment is the 「下一件事」 card, first in the planner's first (hero) slot.
+    assert await page.get_by_test_id('today-unified-flow').evaluate('''node => {
+      const next = node.querySelector('[data-testid="next-action"]');
+      const slot = node.firstElementChild;
+      return !!next && (slot === next || slot?.firstElementChild === next);
+    }''')
     await expect(draft).to_have_value('合成草稿：等等再整理明天的安排。')
     await no_home_extras(page)
     await geometry(page, report, 'known-work-first')
@@ -273,14 +281,14 @@ async def check_journey(page, config, report):
     await scenario(page, '已有作業背景更新')
     await expect(welcome).to_have_count(0)
     await expect(page.get_by_test_id('next-action')).to_contain_text('alpha 的 ntu 合成作業')
-    await expect(product.get_by_role("link", name=link_name('去繳交'))).to_be_visible()
+    await expect(product.get_by_role("link", name=SUBMIT_LINK)).to_be_visible()
     await expect(product.get_by_text('正在確認作業與期限…', exact=True)).to_have_count(0)
     await geometry(page, report, 'known-work-refresh')
     await scenario(page, '部分作業讀取失敗')
     await expect(welcome).to_have_count(0)
     await expect(page.get_by_test_id('today-work').get_by_role('alert')).to_be_visible()
     await expect(page.get_by_test_id('next-action')).to_contain_text('alpha 的 ntu 合成作業')
-    await expect(product.get_by_role("link", name=link_name('去繳交'))).to_be_visible()
+    await expect(product.get_by_role("link", name=SUBMIT_LINK)).to_be_visible()
     await geometry(page, report, 'known-work-partial-error')
     report['checks'].append('Known work remains actionable during background refresh and partial errors')
 
@@ -328,13 +336,18 @@ async def check_journey(page, config, report):
     await expect(welcome).to_be_visible()
     await expect(product.get_by_role("link", name=link_name('加入 nuni 課程'))).to_have_count(0)
     await expect(page.get_by_test_id('today-work')).to_be_visible()
-    await expect(product.get_by_role("link", name=link_name('查看行事曆'))).to_be_visible()
-    report['checks'].append('Existing-course users retain work/calendar access and are not told to join again')
+    # 2026.12: the work heading links to the course directory; the calendar lives under 課務.
+    all_work = page.get_by_test_id('today-work').get_by_role('link', name='待處理，全部', exact=True)
+    await expect(all_work).to_be_visible()
+    all_work_href = urlparse(await all_work.get_attribute('href'))
+    assert all_work_href.path == '/classroom', all_work_href
+    assert parse_qs(all_work_href.query).get('campus') == ['ntu'], all_work_href
+    report['checks'].append('Existing-course users retain work access and are not told to join again')
 
     await scenario(page, '課表與瀏覽校園不同')
     await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nchu')
     await expect(product.get_by_role("link", name=link_name('手動建立課表'))).to_have_attribute('href', '/timetable?campus=nchu')
-    await calendar_campus(page, 'ntu', report)
+    await calendar_campus(page, 'ntu', report, name='待處理，全部', path='/classroom')
     report['checks'].append('Personal timetable destinations remain separate from the public browsing campus')
 
     await scenario(page, '有下一堂課')
@@ -479,7 +492,7 @@ async def check_coursework_hierarchy(page, home_url, config, report):
     finally:
         await original_draft.dispose()
 
-    submit = page.get_by_test_id('next-action').get_by_role("link", name=link_name('去繳交'))
+    submit = page.get_by_test_id('next-action').get_by_role("link", name=SUBMIT_LINK)
     await submit.focus()
     await page.keyboard.press('Enter')
     await page.wait_for_url('**/classroom/course/qa-alpha-ntu#assignment-qa-work')
