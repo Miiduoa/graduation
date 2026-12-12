@@ -162,6 +162,12 @@ export default ({ config, projectRoot = __dirname }: any) => {
     !isProduction && parseBoolean(process.env.EXPO_PUBLIC_ENABLE_UNIVERSAL_DEV_ACCOUNTS, true);
   const allowLocalMockAuth =
     appEnv === 'development' && process.env.EXPO_PUBLIC_ALLOW_LOCAL_MOCK_AUTH === 'true';
+  const tronClassDataSetting = process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED;
+  const tronClassDataEnabled = parseBoolean(tronClassDataSetting, false);
+  // Preserve an explicit legacy offline setting even when the new workspace opts in.
+  const tronClassExplicitOffline = Boolean(tronClassDataSetting?.trim()) && !tronClassDataEnabled;
+  const tronClassWorkspaceEnabled = !tronClassExplicitOffline &&
+    parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED, false);
 
   const firebase = {
     apiKey: requireReleaseValue(
@@ -376,6 +382,15 @@ export default ({ config, projectRoot = __dirname }: any) => {
       buildNumber,
       infoPlist: {
         ...googleIosInfoPlist(config.ios?.infoPlist ?? {}, googleIosClientId),
+        // No optional analytics in this native runtime. A future consent flow
+        // must be reviewed before removing the build-time deactivation.
+        FIREBASE_ANALYTICS_COLLECTION_ENABLED: false,
+        FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED: true,
+        GOOGLE_ANALYTICS_IDFV_COLLECTION_ENABLED: false,
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_ANALYTICS_STORAGE: false,
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_STORAGE: false,
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_USER_DATA: false,
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS: false,
         NSCameraUsageDescription: '需要相機權限以掃描 QR 碼和拍照',
         NSPhotoLibraryUsageDescription: '需要相簿權限以選擇照片',
         NSLocationWhenInUseUsageDescription: '需要位置權限以提供校園導航',
@@ -458,8 +473,9 @@ export default ({ config, projectRoot = __dirname }: any) => {
       enableMockSSO: !isReleaseLike && process.env.EXPO_PUBLIC_ENABLE_MOCK_SSO === 'true',
       enableUniversalDevAccounts,
       allowLocalMockAuth,
-      /** 僅在 `EXPO_PUBLIC_TRONCLASS_DATA_ENABLED=true` 時對 TronClass 發網路請求；未設定或非 true 則關閉，學校連線預設關閉。 */
-      tronClassDataEnabled: parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED, false),
+      /** 兩條路徑預設關閉；工作區可獨立啟用，明確的 DATA 離線設定則同時停用兩者。 */
+      tronClassDataEnabled,
+      tronClassWorkspaceEnabled,
       assignmentFileSubmit: parseBoolean(
         process.env.EXPO_PUBLIC_ASSIGNMENT_FILE_SUBMIT_ENABLED,
         false,
@@ -490,9 +506,9 @@ export default ({ config, projectRoot = __dirname }: any) => {
           url: `https://u.expo.dev/${easProjectId}`,
         }
       : undefined,
-    // 原生學生證 NFC 需隨新安裝檔發佈，預覽與正式版使用獨立執行版本。
+    // 分析停用旗標需隨新安裝檔發佈；不要將此版本誤當成可單靠 OTA 更新。
     runtimeVersion: isProduction
-      ? 'campus-one-native-photo-pdf-widget-live-nfc-3'
-      : 'campus-preview-native-photo-pdf-widget-live-nfc-3',
+      ? 'campus-one-native-photo-pdf-widget-live-nfc-privacy-4'
+      : 'campus-preview-native-photo-pdf-widget-live-nfc-privacy-4',
   };
 };

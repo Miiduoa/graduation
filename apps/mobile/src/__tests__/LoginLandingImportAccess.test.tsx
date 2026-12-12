@@ -194,10 +194,13 @@ it('leads with the one account action, then guest shortcuts, and keeps school im
   expect(view.getAllByTestId('public-Map')).toHaveLength(1);
   expect(view.getAllByTestId('public-BusSchedule')).toHaveLength(1);
   expect(view.getAllByTestId('public-Library')).toHaveLength(1);
-  expect(view.getAllByTestId(/^public-/)).toHaveLength(12);
+  expect(view.getAllByTestId('public-appearance-settings')).toHaveLength(1);
+  expect(view.getAllByTestId(/^public-/).filter((entry) => entry.props.testID !== 'public-appearance-settings')).toHaveLength(12);
   expect(view.getByTestId('public-StudentCard').props.accessibilityLabel).toBe('數位學生證');
   expect(view.getByTestId('public-活動總覽').props.accessibilityLabel).toBe('校園活動');
   expect(safeNavigate).not.toHaveBeenCalled();
+  await fireEventAsync.press(view.getByTestId('public-appearance-settings'));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'DeviceSettings');
 });
 
 it.each([false, true])('prioritizes the available course entry without moving manual import ahead of Google (LMS enabled: %s)', async (lmsEnabled) => {
@@ -213,7 +216,7 @@ it.each([false, true])('prioritizes the available course entry without moving ma
 });
 
 it.each([
-  { label: '確認 Google 帳號', patch: { loading: true } },
+  { label: '確認 nuni 帳號', patch: { loading: true } },
   { label: '處理未完成的登出', patch: { pendingLogout: true } },
   { label: '查看登入問題', patch: { error: '目前無法連線' } },
 ])('keeps $label above school entry and never starts either login automatically', async ({ label, patch }) => {
@@ -253,7 +256,7 @@ it.each([false, true])('keeps manual import independent of provider availability
 
 it.each([
   { label: '登入或建立帳號', patch: {} },
-  { label: '確認 Google 帳號', patch: { loading: true } },
+  { label: '確認 nuni 帳號', patch: { loading: true } },
   { label: '處理未完成的登出', patch: { pendingLogout: true } },
   { label: '查看登入問題', patch: { error: '目前無法連線' } },
 ])('preserves the account recovery state: $label', async ({ label, patch }) => {
@@ -333,9 +336,9 @@ it.each([false, true])('opens the platform without selecting or verifying a scho
     expect(googleHeading.props.accessibilityLabel).toBe('nuni 帳號');
     expect(view.getByLabelText('nuni 帳號')).toBe(googleHeading);
     expect(view.getByText('nuni 帳號')).toBeTruthy();
-    expect(view.queryByText('用 Google 登入，網頁與 App 共用同一個帳號。')).toBeNull();
+    expect(view.queryByText('網頁與 App 共用同一個 nuni 帳號。')).toBeNull();
     expect(view.getByTestId('login-google-account').props.accessibilityHint).toBe(
-      '用 Google 登入，網頁與 App 共用同一個帳號。',
+      '網頁與 App 共用同一個 nuni 帳號。',
     );
   }
   await fireEventAsync.press(view.getByTestId('login-start'));
@@ -360,7 +363,7 @@ it('a verified Google account resumes named tasks before setup without querying 
   expect(view.getByRole('header', { name: '我的校園' })).toBeTruthy();
   expect(view.getByText('nuni 帳號')).toBeTruthy();
   expect(view.queryByText('Google 帳號')).toBeNull();
-  expect(view.queryByText('用 Google 登入，網頁與 App 共用同一個帳號。')).toBeNull();
+  expect(view.queryByText('網頁與 App 共用同一個 nuni 帳號。')).toBeNull();
   expect(view.getAllByTestId('today-timetable-panel')).toHaveLength(1);
   expect(view.getAllByTestId('public-PersonalCalendar')).toHaveLength(1);
   await openMoreEntries(view);

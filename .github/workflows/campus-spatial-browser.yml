@@ -9,12 +9,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: campus-spatial-browser-${{ github.ref }}
+  # Keep non-PR scheduling unchanged; an old PR verdict cannot hold a new run.
+  group: campus-spatial-browser-${{ github.event_name == 'pull_request' && format('pr-run-{0}', github.run_id) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   scope:
     name: Classify spatial PR paths
+    concurrency:
+      group: ${{ github.workflow }}-scope-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
@@ -40,6 +44,9 @@ jobs:
 
   browser:
     needs: scope
+    concurrency:
+      group: ${{ github.workflow }}-browser-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     if: >-
       always() && !cancelled() && (github.event_name != 'pull_request' ||
       (needs.scope.result == 'success' && needs.scope.outputs.required == 'true'))

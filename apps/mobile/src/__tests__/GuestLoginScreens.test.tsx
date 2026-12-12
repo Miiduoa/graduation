@@ -138,7 +138,7 @@ test('the platform account entry uses the same account destination without signi
   const view = render(<SSOLoginScreen />);
   expect(view.getByText('和網頁版使用同一個帳號')).toBeTruthy();
   expect(view.queryByText(/Firebase|Firestore|Client ID|Demo|TronClass|OAuth/)).toBeNull();
-  fireEvent.press(view.getByText('用 Google 帳號登入'));
+  fireEvent.press(view.getByText('登入 nuni 帳號'));
   expect(mockNavigation.navigate).toHaveBeenCalledWith('NuniWorkspace');
   expect(signInWithCredential).not.toHaveBeenCalled();
   expect(signInWithStudentId).not.toHaveBeenCalled();
@@ -169,7 +169,7 @@ test('school availability failures can be retried without signing in or claiming
   expect(view.queryByTestId('student-password-input')).toBeNull();
   await view.findByText('無法確認學校登入方式');
   expect(view.queryByText('學校連線尚未開放')).toBeNull();
-  expect(view.getByRole('button', { name: '用 Google 帳號登入' })).toBeEnabled();
+  expect(view.getByRole('button', { name: '登入 nuni 帳號' })).toBeEnabled();
   await act(async () => fireEvent.press(view.getByRole('button', { name: '重新確認學校登入' })));
   expect(await view.findByTestId('student-id-input')).toBeTruthy();
   expect(view.queryByText('無法確認學校登入方式')).toBeNull();
@@ -209,7 +209,7 @@ test('a pending school request keeps both the form and platform navigation locke
   fireEvent.press(view.getByText('使用學號登入'));
   expect(view.getByRole('progressbar', { name: '登入處理中，確認學校帳號' })).toBeTruthy();
   expect(view.queryByRole('button', { name: '重新嘗試' })).toBeNull();
-  const platform = view.getByRole('button', { name: '用 Google 帳號登入' });
+  const platform = view.getByRole('button', { name: '登入 nuni 帳號' });
   expect(platform).toBeDisabled();
   fireEvent.press(platform);
   fireEvent.press(view.getByRole('button', { name: '登入中…' }));
@@ -225,7 +225,7 @@ test.each(['school', 'platform'] as const)(
     enterSchoolCredentials(view);
     const buttons = view.UNSAFE_getAllByType(Button);
     const school = buttons.find((button) => button.props.text === '使用學號登入')!.props.onPress;
-    const platform = buttons.find((button) => button.props.text === '用 Google 帳號登入')!.props
+    const platform = buttons.find((button) => button.props.text === '登入 nuni 帳號')!.props
       .onPress;
     act(() => {
       if (first === 'school') {
@@ -247,7 +247,7 @@ test.each(['school', 'platform'] as const)(
 test('returning from the platform account page restores the school form', () => {
   const view = render(<SSOLoginScreen />);
   enterSchoolCredentials(view);
-  fireEvent.press(view.getByText('用 Google 帳號登入'));
+  fireEvent.press(view.getByText('登入 nuni 帳號'));
   expect(view.getByTestId('student-id-input').props.editable).toBe(false);
   act(() => mockFocus?.());
   expect(view.getByTestId('student-id-input').props.editable).toBe(true);
@@ -260,7 +260,7 @@ test('a failed school request unlocks the platform choice and supports a school 
   enterSchoolCredentials(view);
   fireEvent.press(view.getByText('使用學號登入'));
   await view.findByText('學校帳號登入未完成，請確認帳號密碼與網路連線後重試。');
-  expect(view.getByRole('button', { name: '用 Google 帳號登入' })).not.toBeDisabled();
+  expect(view.getByRole('button', { name: '登入 nuni 帳號' })).not.toBeDisabled();
   fireEvent.press(view.getByText('重新嘗試'));
   expect(view.queryByRole('alert')).toBeNull();
   expect(view.getByTestId('student-id-input').props.editable).toBe(true);
@@ -280,7 +280,7 @@ test('school success keeps both flows locked and cancels the automatic continuat
     expect(mockHaptics.success).toHaveBeenCalledTimes(1);
     expect(Alert.alert).not.toHaveBeenCalled();
     expect(view.getByRole('button', { name: '使用學號登入' })).toBeDisabled();
-    expect(view.getByRole('button', { name: '用 Google 帳號登入' })).toBeDisabled();
+    expect(view.getByRole('button', { name: '登入 nuni 帳號' })).toBeDisabled();
     view.unmount();
     act(() => jest.advanceTimersByTime(SCHOOL_LOGIN_CONTINUE_DELAY_INCOMPLETE_MS));
     expect(goBack).not.toHaveBeenCalled();
@@ -644,7 +644,7 @@ test('a release without school SSO keeps public and platform entries, but does n
   expect(direct.getByText('學校連線尚未開放')).toBeTruthy();
   expect(direct.queryByTestId('student-password-input')).toBeNull();
   expect(direct.queryByText('使用學號登入')).toBeNull();
-  fireEvent.press(direct.getByText('用 Google 帳號登入'));
+  fireEvent.press(direct.getByText('登入 nuni 帳號'));
   expect(mockNavigation.navigate).toHaveBeenCalledWith('NuniWorkspace');
   expect(signInWithStudentId).not.toHaveBeenCalled();
 });
@@ -661,7 +661,7 @@ test.each(['production', 'preview'])('paused PU login never displays credential 
   const landing = render(<LoginLandingScreen />);
   expect(landing.queryByTestId('school-login-start')).toBeNull();
   expect(landing.getByTestId('school-tronclass-connect').props.accessibilityHint).toBe(
-    '需登入 nuni 並連接靜宜帳號。',
+    '使用靜宜 TronClass 帳號登入後查看課程。',
   );
   openMoreEntries(landing);
   expect(landing.getByTestId('school-tronclass-open')).toBeTruthy();
@@ -673,7 +673,7 @@ test.each(['production', 'preview'])('paused PU login never displays credential 
   await act(async () => {});
   expect(direct.queryByTestId('student-id-input')).toBeNull();
   expect(direct.queryByTestId('student-password-input')).toBeNull();
-  expect(direct.getByRole('button', { name: '用 Google 帳號登入' })).toBeTruthy();
+  expect(direct.getByRole('button', { name: '登入 nuni 帳號' })).toBeTruthy();
   expect(signInWithStudentId).not.toHaveBeenCalled();
 });
 
@@ -871,7 +871,7 @@ test('a direct school login route cannot show Providence credentials while brows
   expect(view.getByText(SCHOOL_LOGIN_BIND_HINT)).toBeTruthy();
   expect(view.queryByTestId('student-id-input')).toBeNull();
   expect(view.queryByTestId('student-password-input')).toBeNull();
-  expect(view.getByRole('button', { name: '用 Google 帳號登入' })).not.toBeDisabled();
+  expect(view.getByRole('button', { name: '登入 nuni 帳號' })).not.toBeDisabled();
   expect(signInWithStudentId).not.toHaveBeenCalled();
 });
 
@@ -890,7 +890,7 @@ test('changing university cancels the old credential form and drops its late res
   mockSchool = { id: 'nthu', name: '國立清華大學', shortName: '清大' };
   view.rerender(<SSOLoginScreen />);
   expect(view.queryByTestId('student-password-input')).toBeNull();
-  expect(view.getByRole('button', { name: '用 Google 帳號登入' })).not.toBeDisabled();
+  expect(view.getByRole('button', { name: '登入 nuni 帳號' })).not.toBeDisabled();
   await act(async () => {
     resolveSchoolLogin(schoolResult);
   });
@@ -993,7 +993,8 @@ test('the school-account settings shortcut precedes personal content and opens t
   mockAuthUser = { uid: 'firebase-a', displayName: '同學' };
   mockAuthProfile = { uid: 'firebase-a', displayName: '同學' };
   const view = render(<MeAiFirstScreen />);
-  expect(view.getByTestId('me-home').props.accessibilityLabel).toBe('同學');
+  expect(view.getByTestId('me-home')).toBeTruthy();
+  expect(view.getByRole('header', { name: '同學' })).toBeTruthy();
   const settings = view.getByRole('button', { name: '使用設定' });
   expect(settings.props.testID).toBe('me-open-settings');
   expect(view.getAllByRole('button', { name: '使用設定' })).toHaveLength(1);

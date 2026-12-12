@@ -14,6 +14,12 @@ import {
   StudentCardNfcError,
 } from '../services/studentCardNfc';
 
+let mockVerified: { schoolId: string; scopeKey: string } | null = null;
+jest.mock('@campus/shared/src/tronClassSchoolSession', () => ({
+  ...jest.requireActual('@campus/shared/src/tronClassSchoolSession'),
+  readVerifiedTronClassSchoolAccount: () => mockVerified,
+}));
+
 const mockUser = { uid: 'student-a' };
 const student = {
   ...mockUser,
@@ -61,6 +67,7 @@ jest.mock('../services/studentCardNfc', () => ({
 }));
 
 beforeEach(() => {
+  mockVerified = null;
   mockAuth = { user: mockUser, profile: student };
   mockSchoolId = 'pu';
   mockFocused = true;
@@ -111,6 +118,19 @@ function signInPlatform() {
     expiresAt: Date.now() + 3_600_000,
   };
 }
+
+test('shows pending student eligibility only for the verified platform session', async () => {
+  signInPlatform();
+  mockVerified = { schoolId: 'pu', scopeKey: JSON.stringify([demoAccountId, 'native-session-a']) };
+  mockDemoRequest.mockResolvedValue({ demo: null });
+  const view = render(<StudentCardScreen />);
+  await view.findByText('學校帳號已驗證，校方尚未確認學生身分。');
+  expect(view.queryByText('請先登入學校帳號。')).toBeNull();
+  mockPlatform.session!.context = 'other-session';
+  view.rerender(<StudentCardScreen />);
+  await view.findByText('請先登入學校帳號。');
+  expect(requestStudentCardCode).not.toHaveBeenCalled();
+});
 
 test.each(['503', 'network', 'schema', 'revalidation'])(
   'keeps the official card usable after a demo %s failure without restoring demo data',

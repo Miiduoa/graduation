@@ -27,6 +27,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { getAuthInstance } from '../../firebase';
 import { postNuniWebFn } from '../../services/nuniWebFn';
 import { aiTokens } from '../../ui/aiFirst';
+import { theme } from '../../ui/theme';
+import { useThemeVersion } from '../../ui/useThemeStyleSheet';
 type FocusTarget = TextInput;
 const READ_FAILED = '讀取失敗，請重試。';
 const invoke = async <T,>(data: Record<string, unknown>, uid: string | null | undefined): Promise<T> => {
@@ -73,27 +75,34 @@ function Btn({
   label,
   disabled,
   onPress,
+  danger = false,
+  accessibilityLabel,
 }: {
   label: string;
   disabled?: boolean;
   onPress: () => void;
+  danger?: boolean;
+  accessibilityLabel?: string;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
       style={{
-        minHeight: 44,
+        minHeight: danger ? 48 : 44,
         padding: 12,
         opacity: disabled ? 0.5 : 1,
         borderWidth: 1,
-        borderColor: aiTokens.border,
-        borderRadius: 8,
+        borderColor: danger ? theme.colors.dangerSoft : aiTokens.border,
+        borderRadius: danger ? theme.radius.lg : theme.radius.sm,
+        backgroundColor: danger ? theme.colors.dangerSoft : undefined,
       }}
     >
-      <Text style={{ color: aiTokens.text }}>{label}</Text>
+      <Text style={{ color: danger ? theme.colors.danger : aiTokens.text,
+        ...(danger ? { textAlign: 'center', fontSize: 15, lineHeight: 24, fontWeight: '500' } as const : {}) }}>{label}</Text>
     </Pressable>
   );
 }
@@ -228,6 +237,7 @@ export function DormWorkflow({
   room?: string;
   draft?: { title: string; description: string; category: string; location: string };
 }) {
+  useThemeVersion();
   const documentSchoolId = sourceSchoolId ?? toPublicSchoolId(schoolId) ?? schoolId;
   const capabilityKey = JSON.stringify([uid, schoolId, documentSchoolId]);
   const [capability, setCapability] = useState<{ key: string; config: DormWorkflowConfig } | null>(
@@ -608,8 +618,10 @@ export function DormWorkflow({
           {DORM_LEAVE_LABELS[h.status]} · {formatDormWorkflowTime(h.at)}
         </Label>
       ))}
-      {config.enabled && !staff && !residentSection && r.status === 'pending' &&
-        button('撤回外宿申請', { action: 'withdrawLeave', id: r.id })}
+      {config.enabled && !staff && !residentSection && r.status === 'pending' && (
+        <Btn label="撤回這份申請" accessibilityLabel={`撤回這份申請：${r.date} 外宿`}
+          danger disabled={busy} onPress={() => void act({ action: 'withdrawLeave', id: r.id })} />
+      )}
       {staff && r.status === 'pending' && (
         <>
           {button('核可外宿', { action: 'decideLeave', id: r.id, status: 'approved' })}

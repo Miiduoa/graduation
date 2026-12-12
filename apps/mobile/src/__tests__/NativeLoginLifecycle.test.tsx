@@ -162,7 +162,7 @@ it('keeps a reminder through foreground/offline verification and removes its ala
   expect(await AsyncStorage.getItem(registry)).not.toBeNull();
   await act(async () => { mockAppActive?.('active'); });
   fireEvent.press(await view.findByRole('tab', { name: '帳號' }));
-  fireEvent.press(await view.findByRole('button', { name: '登出 Google 帳號' }));
+  fireEvent.press(await view.findByRole('button', { name: '登出帳號' }));
   await waitFor(() => expect(mockAlarmIds.has(identifier)).toBe(false));
   expect(await AsyncStorage.getItem(registry)).toBeNull();
 });

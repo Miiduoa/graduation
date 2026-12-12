@@ -267,9 +267,9 @@ test.each([true, false])('resident withdrawal reads the final decision when the 
     return { leaves: [{ id: 'my-leave', date: '2099-03-08', building: 'A', room: '101', status, reason: '返家', history: [] }] };
   });
   const view = render(<DormWorkflow schoolId="pu" uid="student" />);
-  fireEvent.press(await view.findByRole('button', { name: '撤回外宿申請' }));
+  fireEvent.press(await view.findByRole('button', { name: '撤回這份申請：2099-03-08 外宿' }));
   expect(await view.findByText(`2099-03-08 · A 101 · ${reviewed ? '已核可' : '已撤回'}`)).toBeTruthy();
-  expect(view.queryByRole('button', { name: '撤回外宿申請' })).toBeNull();
+  expect(view.queryByRole('button', { name: /撤回這份申請/ })).toBeNull();
   expect(mockCall.mock.calls.filter(([input]) => input.action === 'withdrawLeave')).toHaveLength(1);
 });
 
@@ -299,7 +299,7 @@ test('mobile leave reviewers see applicant name and masked student ID', async ()
   const view = render(<DormWorkflow schoolId="pu" uid="staff" initialStaff />);
   fireEvent.press(await view.findByRole('button', { name: '外宿審核' }));
   expect(await view.findByText('申請人：王同學 · 學號 ***456')).toBeTruthy();
-  expect(view.queryByText('撤回外宿申請')).toBeNull();
+  expect(view.queryByText('撤回這份申請')).toBeNull();
   fireEvent.press(view.getByText('核可外宿'));
   await waitFor(() => expect(mockCall).toHaveBeenCalledWith(
     expect.objectContaining({ action: 'decideLeave', id: 'leave', status: 'approved' }),

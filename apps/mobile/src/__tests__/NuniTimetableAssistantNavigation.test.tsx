@@ -94,6 +94,12 @@ jest.mock('../state/school', () => ({
     selection: { code: 'PU', schoolId: mockSchool.id },
     selectionReady: mockSchoolSelectionReady,
   }),
+  useOptionalSchool: () => ({
+    school: mockSchool,
+    schoolId: mockSchool.id,
+    selection: { code: 'PU', schoolId: mockSchool.id },
+    selectionReady: mockSchoolSelectionReady,
+  }),
 }));
 jest.mock('../state/theme', () => ({
   useThemeMode: () => ({ mode: 'light' }),
@@ -114,7 +120,11 @@ jest.mock('../components/TodayTimetablePanel', () => ({
 jest.mock('../services/schoolLoginAvailability', () => ({
   getSchoolLoginAvailabilityState: () => 'unavailable',
   isSchoolLoginEntryAvailable: () => false,
+  isCampusAccountLoginAvailable: async () => false,
   loadSchoolLoginProviderKinds: async () => [],
+}));
+jest.mock('../components/TronClassTimetableCourses', () => ({
+  TronClassTimetableCourses: () => null,
 }));
 jest.mock('../firebase', () => ({
   getAuthInstance: jest.fn(() => {
@@ -1096,7 +1106,7 @@ test.each(['assignment', 'quiz'] as const)(
     await waitFor(() => expect(screen.getByRole('button', { name: '儲存這份計畫' })).toBeEnabled());
     await fireEventAsync.press(screen.getByRole('button', { name: '儲存這份計畫' }));
     await screen.findByText('計畫已儲存');
-    await fireEventAsync.press(screen.getByRole('tab', { name: '已儲存計畫' }));
+    await fireEventAsync.press(screen.getByRole('tab', { name: '工作工具' }));
     await fireEventAsync.press(
       await screen.findByRole('button', { name: /^查看接下來七天的學習行動/ }),
     );
@@ -1161,11 +1171,11 @@ test.each(['assignment', 'quiz'] as const)(
     expect(writes()).toHaveLength(1);
     expect(writes()[0][0]).toBe(submitPath);
     await act(async () => navigation.goBack());
-    await screen.findByRole('tab', { name: '已儲存計畫' });
+    await screen.findByRole('tab', { name: '工作工具' });
     expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
     expect(screen.queryByText(privateContent)).toBeNull();
 
-    await fireEventAsync.press(screen.getByRole('tab', { name: '已儲存計畫' }));
+    await fireEventAsync.press(screen.getByRole('tab', { name: '工作工具' }));
     expect(await AsyncStorage.getItem(storageKey)).toBe(storedBefore);
     const beforeAssignmentReads = mockAssignmentBff.mock.calls.filter(
       ([path]) => path === assignmentPath,
