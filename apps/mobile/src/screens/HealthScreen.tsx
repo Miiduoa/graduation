@@ -107,7 +107,10 @@ function HealthDirectory({ schoolId, navigation }: Props & { schoolId: string })
         title="校方網頁無法開啟"
         message="請確認網路連線後再試一次。"
         primaryAction={{ label: '重試', onPress: () => void open(selected) }}
-        secondaryAction={{ label: '返回校園', onPress: backToList }}
+        secondaryAction={{
+          label: directory.kind === 'directory' ? '返回健康服務' : '返回校園',
+          onPress: backToList,
+        }}
       />
     );
   } else if (selected) {

@@ -130,13 +130,14 @@ export function PrintServiceScreen({ navigation }: Props = {}) {
           show({ kind: 'main' });
           return;
         }
-        const known = error instanceof DocumentOperationError;
+        const known = error instanceof DocumentOperationError ? error : null;
         show({
           kind: 'error',
           action,
-          tooLarge: known && (error as DocumentOperationError).reason === 'too-large',
-          message: known ? (error as Error).message : '請確認檔案仍可讀取，稍後再試。',
-          fileName: document?.name,
+          tooLarge: known?.reason === 'too-large',
+          message: known ? known.message : '請確認檔案仍可讀取，稍後再試。',
+          // A rejected pick is about the new file, never the document still selected.
+          fileName: known?.fileName ?? (action === 'pick' ? undefined : document?.name),
         });
       } finally {
         if (actionLock.current === token) actionLock.current = null;
@@ -209,7 +210,9 @@ export function PrintServiceScreen({ navigation }: Props = {}) {
           testID="print-opened"
           kind="pending"
           title={isWeb ? '文件預覽已開啟' : '列印視窗已開啟'}
-          rows={[...fileRows, { label: '列印進度', value: <StatusPill status="unknown" label="請在印表機確認" /> }]}
+          rows={[...fileRows, isWeb
+                ? { label: '列印狀態', value: <StatusPill status="unknown" label="請在瀏覽器確認" /> }
+                : { label: '列印進度', value: <StatusPill status="unknown" label="請在印表機確認" /> }]}
           primaryAction={backToDocument}
         />
       ) : null;

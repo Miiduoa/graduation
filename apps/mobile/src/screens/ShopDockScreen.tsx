@@ -296,7 +296,7 @@ function ShopHoursPanel({ schoolId, cafeteriaId }: { schoolId: string; cafeteria
   const [linkSave, setLinkSave] = useState<
     | { kind: 'idle' }
     | { kind: 'saving' }
-    | { kind: 'saved'; stored: 'cloud' | 'local' }
+    | { kind: 'saved'; stored: 'cloud' | 'local'; websiteUrl: string; orderingUrl: string }
     | { kind: 'failed'; message: string }
   >({ kind: 'idle' });
 
@@ -390,7 +390,12 @@ function ShopHoursPanel({ schoolId, cafeteriaId }: { schoolId: string; cafeteria
             .then((result) => {
               setWebsiteError('');
               setOrderingError('');
-              setLinkSave({ kind: 'saved', stored: result.stored });
+              setLinkSave({
+                kind: 'saved',
+                stored: result.stored,
+                websiteUrl: storefront.websiteUrl.trim(),
+                orderingUrl: storefront.orderingUrl.trim(),
+              });
             })
             .catch((error) =>
               setLinkSave({
@@ -403,14 +408,17 @@ function ShopHoursPanel({ schoolId, cafeteriaId }: { schoolId: string; cafeteria
             );
         }}
       />
-      {linkSave.kind === 'saved' ? (
+      {linkSave.kind === 'saved' &&
+      // A receipt only describes the links it saved; editing them again hides it.
+      linkSave.websiteUrl === storefront.websiteUrl.trim() &&
+      linkSave.orderingUrl === storefront.orderingUrl.trim() ? (
         <StatePanel
           testID="storefront-saved"
           kind={linkSave.stored === 'cloud' ? 'done' : 'pending'}
           title={linkSave.stored === 'cloud' ? '門市連結已儲存' : '門市連結尚未同步'}
           rows={[
-            { label: '官方網站', value: storefront.websiteUrl.trim() || '未填寫' },
-            { label: '外連訂餐網址', value: storefront.orderingUrl.trim() || '未填寫' },
+            { label: '官方網站', value: linkSave.websiteUrl || '未填寫' },
+            { label: '外連訂餐網址', value: linkSave.orderingUrl || '未填寫' },
           ]}
         />
       ) : linkSave.kind === 'failed' ? (

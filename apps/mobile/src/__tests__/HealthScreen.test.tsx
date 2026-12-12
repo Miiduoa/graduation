@@ -54,6 +54,9 @@ test('keeps failed external navigation recoverable', async () => {
   fireEvent.press(view.getByText('特約醫院'));
   await act(async () => fireEvent.press(view.getByText('開啟校方服務')));
   expect(view.getByTestId('health-link-unavailable')).toHaveTextContent(/校方網頁無法開啟/);
+  // In the PU directory the way out goes back to the list, and says so.
+  expect(view.getByText('返回健康服務')).toBeTruthy();
+  expect(view.queryByText('返回校園')).toBeNull();
   await act(async () => fireEvent.press(view.getByText('重試')));
   expect(Linking.openURL).toHaveBeenCalledTimes(2);
   expect(view.queryByTestId('health-link-unavailable')).toBeNull();

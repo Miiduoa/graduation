@@ -126,6 +126,16 @@ test('外連與網站網址先去掉前後空白再存，不報錯', async () =>
   expect(view.queryByText(/貼網址時前後空白會自動去掉/)).toBeNull();
 });
 
+test('editing a saved link again hides the earlier save receipt', async () => {
+  const view = await openHours();
+  fireEvent.changeText(view.getByPlaceholderText('外連訂餐網址（https，選填）'), 'https://shop.example/order');
+  fireEvent.press(view.getByTestId('storefront-save'));
+  await act(async () => {});
+  expect(view.getByTestId('storefront-saved')).toBeTruthy();
+  fireEvent.changeText(view.getByPlaceholderText('外連訂餐網址（https，選填）'), 'https://shop.example/new');
+  expect(view.queryByTestId('storefront-saved')).toBeNull();
+});
+
 test('a failed storefront save is reported as not done', async () => {
   jest.mocked(saveShopStorefront).mockRejectedValueOnce(new Error('權限不足'));
   const view = await openHours();

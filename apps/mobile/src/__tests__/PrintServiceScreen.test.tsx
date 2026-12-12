@@ -23,8 +23,12 @@ jest.mock('../features/printing/documents', () => ({
   documentSizeLabel: () => '1 KB',
   isDocumentActionCancelled: (error: { code?: string }) => error?.code === 'ERR_PRINT_INCOMPLETE',
   DocumentOperationError: class extends Error {
-    constructor(message: string, readonly reason = 'other') {
+    reason: string;
+    fileName: string | undefined;
+    constructor(message: string, reason = 'other', name: string | undefined = undefined) {
       super(message);
+      this.reason = reason;
+      this.fileName = name;
     }
   },
 }));
@@ -202,4 +206,19 @@ test('removing a document asks first and can keep it', async () => {
   fireEvent.press(view.getByTestId('print-remove-confirm'));
   expect(view.queryByText(pdf.name)).toBeNull();
   expect(view.getByText('選擇文件')).toBeTruthy();
+});
+
+test('a rejected replacement names the rejected file, not the document still selected', async () => {
+  const { DocumentOperationError } = jest.requireMock('../features/printing/documents');
+  const view = render(<PrintServiceScreen />);
+  await act(async () => fireEvent.press(view.getByText('選擇文件')));
+  jest
+    .mocked(pickPrintDocument)
+    .mockRejectedValueOnce(new DocumentOperationError('檔案大小超過 25 MB', 'too-large', '專題附件.pdf'));
+  await act(async () => fireEvent.press(view.getByText('更換文件')));
+  expect(view.getByText('文件超過大小限制')).toBeTruthy();
+  expect(view.getByText('專題附件.pdf')).toBeTruthy();
+  expect(view.queryByText(pdf.name)).toBeNull();
+  fireEvent.press(view.getByText('返回文件'));
+  expect(view.getByText(pdf.name)).toBeTruthy();
 });

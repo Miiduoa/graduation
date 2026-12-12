@@ -33,14 +33,24 @@ export class DocumentOperationError extends Error {
   constructor(
     message: string,
     readonly reason: DocumentErrorReason = 'other',
+    /** The file the error is about, when it is not the current selection (e.g. a rejected pick). */
+    readonly fileName?: string,
   ) {
     super(message);
   }
 }
 
-function ensureSize(size: number | undefined | null) {
-  if (size != null && (!Number.isFinite(size) || size < 0 || size > MAX_DOCUMENT_BYTES)) {
-    throw new DocumentOperationError('檔案大小超過 25 MB，請先壓縮檔案或分成較小的文件。', 'too-large');
+function ensureSize(size: number | undefined | null, fileName?: string) {
+  if (size == null) return;
+  if (!Number.isFinite(size) || size < 0) {
+    throw new DocumentOperationError('無法讀取這個檔案的大小，請重新從裝置選取。', 'other', fileName);
+  }
+  if (size > MAX_DOCUMENT_BYTES) {
+    throw new DocumentOperationError(
+      '檔案大小超過 25 MB，請先壓縮檔案或分成較小的文件。',
+      'too-large',
+      fileName,
+    );
   }
 }
 
@@ -68,7 +78,7 @@ export async function pickPrintDocument(): Promise<PrintDocument | null> {
   ) {
     throw new DocumentOperationError('無法讀取這個檔案，請重新從裝置選取。');
   }
-  ensureSize(asset.size ?? asset.file?.size);
+  ensureSize(asset.size ?? asset.file?.size, asset.name);
   const type = mimeType as keyof typeof DOCUMENT_TYPES;
   return {
     name: asset.name,
@@ -83,7 +93,7 @@ export async function pickPrintDocument(): Promise<PrintDocument | null> {
 function localFile(document: PrintDocument) {
   const file = new File(document.uri);
   if (!file.exists) throw new DocumentOperationError('找不到所選文件，請重新選取檔案。');
-  ensureSize(file.size);
+  ensureSize(file.size, document.name);
   return file;
 }
 
