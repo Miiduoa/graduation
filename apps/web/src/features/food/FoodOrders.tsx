@@ -460,7 +460,7 @@ export function FoodOrderDetail({
               (payment.progress === 'authorized-awaiting-settlement' || payment.progress === 'paid')
             ) && (
               <SummaryCard
-                title="等待現場付款"
+                title="付款尚未完成"
                 headingLevel={3}
                 items={[
                   { label: '門市', value: receipt.locationName },

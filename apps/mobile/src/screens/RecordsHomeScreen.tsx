@@ -69,15 +69,7 @@ export function RecordsHomeScreen() {
         safeNavigate(navigation, 'ServiceTickets');
       },
     });
-  if (uid)
-    entries.push({
-      id: 'support',
-      name: '支援請求',
-      icon: 'help-buoy-outline',
-      onPress: () => {
-        safeNavigate(navigation, 'Support');
-      },
-    });
+  // 支援請求 has no history list yet; linking the blank form here would not be a record.
 
   return (
     <ScrollView

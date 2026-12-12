@@ -1590,6 +1590,11 @@ export function AdminDashboardScreen(props: any) {
             kind="unavailable"
             title="目前無法使用校方管理"
             rows={[{ label: '存取狀態', value: '此帳號沒有本校管理或內容編輯權限' }]}
+            primaryAction={{
+              label: '重新確認帳號',
+              accessibilityHint: '請使用具有本校管理員或內容編輯權限的帳號',
+              onPress: () => void auth.refreshProfile?.(),
+            }}
           />
         </ScrollView>
       </Screen>
@@ -1633,9 +1638,9 @@ export function AdminDashboardScreen(props: any) {
                     onPress={() => nav?.navigate?.('AdminCourseVerify')}
                   />
                 </EntryGroup>
-              ) : (
+              ) : auth.isAdmin ? (
                 <StatePanel kind="unavailable" variant="plain" title="校方審核工作尚未開通" />
-              )}
+              ) : null}
               <ButtonPair>
                 <ActionButton
                   label="發布公告"

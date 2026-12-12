@@ -48,10 +48,14 @@ export default function RecordsPage() {
               name="資料刪除進度"
               icon={<CampusIcon name="search" />}
             />
-            <EntryRow href={href('/support')} name="支援請求" icon={<CampusIcon name="support" />} />
           </EntryGroup>
         ) : (
-          <StatusView kind="empty" size="inline" title="目前沒有紀錄" />
+          <StatusView
+            kind="unavailable"
+            size="inline"
+            title="登入後查看紀錄"
+            action={{ label: '登入', href: href('/login?returnUrl=%2Frecords') }}
+          />
         )}
       </div>
     </SiteShell>

@@ -45,7 +45,9 @@ export function CampusFeedSection({
   const [saved, setSaved] = useState<ReadonlySet<string>>(new Set());
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
   const [saveError, setSaveError] = useState('');
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [state, setState] = useState<'loading' | 'ready' | 'error' | 'signedOut' | 'noSchool' | 'unavailable'>(
+    'loading',
+  );
   const [attempt, setAttempt] = useState(0);
   const live = useRef(true);
   useEffect(() => {
@@ -61,7 +63,8 @@ export function CampusFeedSection({
     let active = true;
     if (!uid || !schoolId || isFirebaseMockMode()) {
       setPosts([]);
-      setState('ready');
+      // Never show 「尚無校園貼文」 when the feed simply could not be read.
+      setState(!uid ? 'signedOut' : !schoolId ? 'noSchool' : 'unavailable');
       return;
     }
     setState('loading');
@@ -132,6 +135,15 @@ export function CampusFeedSection({
 
   if (state === 'loading') {
     return <StatePanel kind="loading" title="正在讀取校園貼文" testID="feed-loading" />;
+  }
+  if (state === 'signedOut') {
+    return <StatePanel kind="unavailable" title="登入後查看校園貼文" testID="feed-signed-out" />;
+  }
+  if (state === 'noSchool') {
+    return <StatePanel kind="unavailable" title="確認學校後查看校園貼文" testID="feed-no-school" />;
+  }
+  if (state === 'unavailable') {
+    return <StatePanel kind="unavailable" title="校園貼文暫時無法使用" testID="feed-unavailable" />;
   }
   if (state === 'error') {
     return (

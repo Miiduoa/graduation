@@ -572,6 +572,7 @@ export function GradingWorkspace({
             </form>
           ) : (
             <PublishedPanel
+              studentName={name}
               submission={current}
               points={points}
               published={outcome?.kind === 'published' && outcome.uid === current.uid}
@@ -595,6 +596,7 @@ export function GradingWorkspace({
 }
 
 function PublishedPanel({
+  studentName,
   submission,
   points,
   published,
@@ -607,6 +609,7 @@ function PublishedPanel({
   onHistory,
   onRecheck,
 }: {
+  studentName: string;
   submission: ReviewedSubmission;
   points: number;
   published: boolean;
@@ -668,6 +671,7 @@ function PublishedPanel({
           <h3 className={local.queueHeading}>確認更正已發布評分</h3>
           <SummaryList
             items={[
+              { label: '學生', value: studentName },
               { label: '目前成績', value: scoreText },
               { label: '更正後分數', value: `${revision.score} / ${points}` },
               { label: '更正後評語', value: revision.feedback || '—' },

@@ -611,6 +611,7 @@ it('creates one real public board for a provisioned school and refreshes the lis
   fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   fireEvent.click(screen.getByRole('button', { name: '公開看板' }));
   await screen.findByText('目前沒有公開看板。建立後，使用者即可選擇看板發文。');
+  expect(screen.queryByText(/不會開放校務資料/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '建立公開看板' }));
   await screen.findByLabelText('看板所屬學校');
   expect(screen.queryByRole('option', { name: '已關閉學校' })).toBeNull();
@@ -1465,6 +1466,7 @@ it('keeps a flat five-item sidebar and opens grouped sections as tabs, with old 
   expect(window.location.pathname + window.location.hash).toBe('/admin#affiliation');
   expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
   expect(screen.queryByText('核准只建立課班與學校的關係，不會更改正式選課或學籍。')).toBeNull();
+  expect(screen.queryByText(/不會自動開通/)).toBeNull();
   fireEvent.click(nav.getByRole('button', { name: '學校與成員' }));
   expect(window.location.pathname + window.location.hash).toBe('/admin#schools');
   expect(screen.getByRole('heading', { level: 1, name: '學校' })).toBeTruthy();

@@ -35,7 +35,7 @@ export const campusHomeServices = [
   { id: 'food', title: '附近餐廳', icon: 'restaurant-outline', routes: ['餐廳總覽'], keywords: '餐廳 吃 菜單 點餐 餐飲' },
   { id: 'library', title: '圖書館', icon: 'library-outline', routes: ['Library'], keywords: '借書 館藏 自習 library' },
   { id: 'dorm', title: '宿舍', icon: 'home-outline', routes: ['Dormitory'], keywords: '宿舍服務 住宿 報修 入住 外宿 洗衣' },
-  { id: 'lost-found', title: '失物招領', icon: 'bag-handle-outline', routes: ['PlatformLostFound', 'LostFound'], keywords: '遺失 遺失物 拾獲 尋物' },
+  { id: 'lost-found', title: '失物招領', icon: 'bag-handle-outline', routes: ['LostFound', 'PlatformLostFound'], keywords: '遺失 遺失物 拾獲 尋物' },
   { id: 'events', title: '校園活動', icon: 'calendar-outline', routes: ['活動總覽'], keywords: '活動 講座 活動報名 收藏' },
   { id: 'clubs', title: '社團', icon: 'people-outline', routes: ['Clubs'], keywords: '社團 學會 招新 社課' },
   { id: 'career', title: '職涯與實習', icon: 'briefcase-outline', routes: ['Career'], keywords: '職涯資訊 工作 就業 實習 工讀' },

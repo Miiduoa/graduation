@@ -376,7 +376,7 @@ function DiningContent({
   const renderList = () => (
     <>
       <PageTitle title="附近餐廳" />
-      <OpenOrderCard navigation={navigation} />
+      {receipt ? null : <OpenOrderCard navigation={navigation} />}
       {receiptCard}
       {pendingCard}
       <FieldInput

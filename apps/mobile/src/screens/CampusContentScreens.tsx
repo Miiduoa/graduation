@@ -1360,8 +1360,6 @@ function ScopedCampusEventDetail({ navigation, route, publicBrowse }: Props) {
   );
 }
 
-
-/** M53 主打活動：最近一場即將開始的活動（只用真實資料）。 */
 /** 「12/18 星期五」 in Asia/Taipei. */
 function eventDayLabel(value?: string | null) {
   const date = value ? new Date(value) : null;
@@ -1370,16 +1368,21 @@ function eventDayLabel(value?: string | null) {
   return `${date.toLocaleString('zh-TW', { ...opts, month: 'numeric', day: 'numeric' })} ${date.toLocaleString('zh-TW', { ...opts, weekday: 'long' })}`;
 }
 
-/** 「14:00–16:00」 in Asia/Taipei; only the start when no end is published. */
+/**
+ * 「14:00–16:00」 in Asia/Taipei; only the start when no end is published. An event that ends on
+ * another day keeps the end date so a multi-day event is not shown as a same-day slot.
+ */
 function eventTimeRange(start?: string | null, end?: string | null) {
-  const hm = (value?: string | null) => {
+  const parse = (value?: string | null) => {
     const date = value ? new Date(value) : null;
-    return date && Number.isFinite(date.getTime())
-      ? date.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })
-      : null;
+    return date && Number.isFinite(date.getTime()) ? date : null;
   };
-  const from = hm(start);
+  const hm = (date: Date) =>
+    date.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
+  const day = (date: Date) => date.toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' });
+  const from = parse(start);
   if (!from) return null;
-  const to = hm(end);
-  return to ? `${from}–${to}` : from;
+  const to = parse(end);
+  if (!to) return hm(from);
+  return day(to) === day(from) ? `${hm(from)}–${hm(to)}` : `${hm(from)} 至 ${dateLabel(end ?? undefined)}`;
 }

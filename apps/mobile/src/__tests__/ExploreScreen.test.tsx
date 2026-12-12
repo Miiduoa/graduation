@@ -97,6 +97,16 @@ test('searching lists matches from the full catalog with a count only while sear
   expect(view.queryByText(/找到 \d+ 項/)).toBeNull();
 });
 
+test('the 失物招領 tile opens the school lost-and-found list when the stack has it', () => {
+  const schoolNavigation = {
+    navigate: jest.fn(),
+    getState: () => ({ routeNames: ['Explore', 'LostFound', 'PlatformLostFound'] }),
+  };
+  const view = render(<ExploreScreen navigation={schoolNavigation} />);
+  fireEvent.press(view.getByRole('button', { name: '開啟失物招領' }));
+  expect(schoolNavigation.navigate).toHaveBeenCalledWith('LostFound', undefined);
+});
+
 test('no match shows the not-found state, which leads back to all services', () => {
   const view = render(<ExploreScreen navigation={navigation} />);
   fireEvent.changeText(view.getByLabelText('搜尋'), '沒有這個服務');

@@ -383,15 +383,20 @@ function FoodMenu({
   tenantId,
   locationId,
   onBack,
+  onChooseOther,
   onOrder,
 }: {
   context: string;
   tenantId: string;
   locationId: string;
+  /** Embedded (NuniWorkspace) mode only: an in-page 返回門市列表 button. */
   onBack?(): void;
+  /** Stack mode: 選擇其他餐廳 on a paused/closed store (the top bar owns back). */
+  onChooseOther?(): void;
   onOrder(id: string): void;
 }) {
   const client = useFoodClient(context);
+  const chooseOther = onChooseOther ?? onBack;
   const scope = `food:${tenantId}:${locationId}`;
   const [cart, setCart] = useNuniDraftState<Record<string, CartLine>>(`${scope}:cart`, {});
   const [minutes, setMinutes] = useNuniDraftState(`${scope}:minutes`, '30');
@@ -861,7 +866,7 @@ function FoodMenu({
         <StatePanel
           kind="unavailable"
           title={currentMenu.location.state === 'closed' ? '門市休息中' : '門市暫停接單'}
-          primaryAction={onBack ? { label: '選擇其他餐廳', onPress: onBack } : undefined}
+          primaryAction={chooseOther ? { label: '選擇其他餐廳', onPress: chooseOther } : undefined}
         />
       ) : null}
       {mutation.error ? <FoodText alert>{mutation.error}</FoodText> : null}
@@ -1483,7 +1488,7 @@ export function NuniFoodMenuScreen({
       context={context}
       tenantId={tenantId}
       locationId={locationId}
-      onBack={navigation?.goBack ? () => navigation.goBack?.() : undefined}
+      onChooseOther={navigation?.goBack ? () => navigation.goBack?.() : undefined}
       onOrder={(orderId) => safeNavigate(navigation as never, 'FoodOrder', { tenantId, orderId })}
     />
   );

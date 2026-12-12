@@ -138,7 +138,7 @@ function Ticket({
             label: `${line.nameSnapshot} · ${line.quantity} 份`,
             value: foodMoney(line.lineTotal),
           })),
-          { label: '現場付款', value: foodMoney(data.total) },
+          { label: '合計', value: foodMoney(data.total) },
         ]}
         orderLine={`訂單 ${data.id}`}
       >

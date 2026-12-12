@@ -68,9 +68,7 @@ export function SchoolAdminConsole({ page = 'home' }: { page?: SchoolAdminPage }
   const auth = useNuniSession();
   const signInHref = loginHref(PAGE_PATH[page]);
   return (
-    <SiteShell
-      title={auth.session ? undefined : '學校管理'}
-    >
+    <SiteShell title={auth.session ? undefined : '學校管理'}>
       {auth.session ? (
         <Console
           key={`${auth.session.platformAccountId}:${auth.session.context}`}
@@ -168,7 +166,12 @@ function Console({
           result.status === 403 &&
           result.body.error === 'SCHOOL_ADMIN_TENANT_LOCKED'
         ) {
-          if (live) setTenantId(null);
+          if (live) {
+            setTenantId(null);
+            const url = new URL(window.location.href);
+            url.searchParams.delete('tenantId');
+            window.history.replaceState(window.history.state, '', url);
+          }
           return;
         }
         if (!result.ok)
@@ -254,11 +257,7 @@ function Console({
       <section className={`${common.stateCard} ${styles.gateCard}`}>
         <h2>目前無法使用校方管理</h2>
         <div className={common.actions}>
-          <Button
-            variant="primary"
-            onClick={reload}
-            aria-describedby="school-admin-no-role-hint"
-          >
+          <Button variant="primary" onClick={reload} aria-describedby="school-admin-no-role-hint">
             重新確認帳號
           </Button>
           <span id="school-admin-no-role-hint" hidden>
@@ -292,7 +291,9 @@ function Console({
   const canManageStores = isAdmin && workspace.capabilities.includes('school-merchants');
   // Keep the chosen school when moving between pages of the workbench.
   const suffix =
-    workspace.schools.length > 1 ? `?tenantId=${encodeURIComponent(workspace.school.tenantId)}` : '';
+    workspace.schools.length > 1
+      ? `?tenantId=${encodeURIComponent(workspace.school.tenantId)}`
+      : '';
   const href = (target: SchoolAdminPage) => `${PAGE_PATH[target]}${suffix}`;
   const nav: WorkbenchNavItem[] = [
     { key: 'home', label: '校方工作台', icon: 'home', href: href('home') },
@@ -316,7 +317,12 @@ function Console({
             onChange={(event) => {
               if (unsaved && !window.confirm('目前有尚未送出的內容。確定要切換學校並捨棄嗎？'))
                 return;
-              setTenantId(event.target.value);
+              const next = event.target.value;
+              setTenantId(next);
+              // The site rail reads the school from the address, so keep it there.
+              const url = new URL(window.location.href);
+              url.searchParams.set('tenantId', next);
+              window.history.replaceState(window.history.state, '', url);
             }}
             options={workspace.schools.map((item) => ({
               value: item.tenantId,
@@ -334,7 +340,8 @@ function Console({
       ? [
           {
             label: '學校狀態',
-            value: lifecycle === 'open' ? '已開通' : lifecycle === 'suspended' ? '已關閉' : '尚未開通',
+            value:
+              lifecycle === 'open' ? '已開通' : lifecycle === 'suspended' ? '已關閉' : '尚未開通',
             tone: lifecycle === 'open' ? undefined : ('warning' as const),
           },
         ]

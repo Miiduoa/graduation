@@ -81,9 +81,6 @@ export function AdminBoards({
           <div className={styles.toolbar}>
             <div className={styles.sectionIntro}>
               <h2 id="boards-heading">公開看板</h2>
-              <p className={styles.muted}>
-                公開看板可供不同學校的使用者瀏覽與交流，不會開放校務資料或授予學校身分。
-              </p>
             </div>
             <div className={styles.actions}>
               <Button onClick={boards.reload} disabled={boards.loading}>

@@ -599,7 +599,6 @@ export function FoodMenu({
               { label: '餐點小計', value: foodMoney(quote.subtotal) },
               ...quote.fees.map((fee) => ({ label: fee.label, value: foodMoney(fee.amount) })),
               { label: '取餐時間', value: foodTime(quote.requestedPickupAt) },
-              { label: '付款方式', value: '現場付款' },
               {
                 label: '確認期限',
                 value: foodTime(quote.expiresAt),

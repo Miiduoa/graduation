@@ -104,7 +104,12 @@ export function SupportScreen() {
   };
 
   const submit = async () => {
-    if (lock.current || !uid || !schoolId) return;
+    if (lock.current || !uid) return;
+    if (!schoolId) {
+      // Never a silent no-op: the request needs a campus to route to.
+      setFieldError('請先選擇學校後再送出');
+      return;
+    }
     if (!description.trim()) {
       setFieldError('請描述發生的狀況');
       return;

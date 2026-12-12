@@ -174,9 +174,7 @@ export function AdminOverview({
       ? { kind: 'ready' }
       : loading
         ? { kind: 'loading', label: '正在讀取待處理案件…' }
-        : failed.length > 0
-          ? { kind: 'ready' }
-          : { kind: 'empty', title: '目前沒有需要處理的案件' };
+        : { kind: 'empty', title: '目前沒有需要處理的案件' };
 
   const schoolRows = schoolsReady
     ? [...schools.value!].sort(
@@ -229,27 +227,30 @@ export function AdminOverview({
             {failed.map((queue) => (
               <QueueFailure key={queue.title} title={queue.title} resource={queue.resource} />
             ))}
-            <DataTable<CaseRow>
-              caption="需要處理的案件"
-              columns={[
-                { key: 'case', header: '案件', rowHeader: true, render: caseCell },
-                {
-                  key: 'scope',
-                  header: '範圍',
-                  render: (row) => `${row.kind}・${row.scope}`,
-                },
-                { key: 'date', header: '最近更新', render: (row) => shortDate(row.date) },
-                {
-                  key: 'status',
-                  header: '狀態',
-                  render: (row) => <StatusPill label={row.status.label} tone={row.status.tone} />,
-                },
-              ]}
-              rows={rows}
-              getRowKey={(row) => row.id}
-              onRowClick={(row) => row.open()}
-              state={caseState}
-            />
+            {/* With a queue unread and nothing else to show, an empty table would read as "nothing to do". */}
+            {rows.length === 0 && !loading && failed.length > 0 ? null : (
+              <DataTable<CaseRow>
+                caption="需要處理的案件"
+                columns={[
+                  { key: 'case', header: '案件', rowHeader: true, render: caseCell },
+                  {
+                    key: 'scope',
+                    header: '範圍',
+                    render: (row) => `${row.kind}・${row.scope}`,
+                  },
+                  { key: 'date', header: '最近更新', render: (row) => shortDate(row.date) },
+                  {
+                    key: 'status',
+                    header: '狀態',
+                    render: (row) => <StatusPill label={row.status.label} tone={row.status.tone} />,
+                  },
+                ]}
+                rows={rows}
+                getRowKey={(row) => row.id}
+                onRowClick={(row) => row.open()}
+                state={caseState}
+              />
+            )}
           </WorkbenchCard>
           <WorkbenchCard labelledBy="admin-overview-schools">
             <div className={styles.toolbar}>

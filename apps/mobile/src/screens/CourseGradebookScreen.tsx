@@ -164,11 +164,11 @@ export function CourseGradebookScreen(props: any) {
   if (shouldBlockForNoLogin({ uid: auth.user?.uid ?? null, hasUser: !!auth.user })) {
     return (
       <Screen>
-        <Card title="課內成績簿" subtitle="登入後即可查看課程內評分與總成績">
-          <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-            這裡承接每門課的評分進度、各作業分解與期末總分，不再只有總成績查詢。
-          </Text>
-        </Card>
+        <Card
+          title="課內成績簿"
+          subtitle="請先登入"
+          accessibilityLabel="課內成績簿，登入後可查看課程內評分與總成績"
+        />
       </Screen>
     );
   }
@@ -311,7 +311,7 @@ export function CourseGradebookScreen(props: any) {
             ) : null}
             {gradebook.assignments.length === 0 ? (
               <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-                這門課目前還沒有可計算的評分項目。先在作業或測驗中心建立評量即可開始累積成績。
+                這門課目前還沒有可計算的評分項目。
               </Text>
             ) : (
               gradebook.assignments.map((assignment) => (

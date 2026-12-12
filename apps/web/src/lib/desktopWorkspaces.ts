@@ -5,7 +5,7 @@ import {
   merchantWorkspaceHref,
   readMerchantWorkspaceLocation,
 } from './merchantWorkspaceNavigation';
-import { SCHOOL_ADMIN_PATH } from './schoolRoles';
+import { SCHOOL_ADMIN_PATH, SCHOOL_TENANT } from './schoolRoles';
 
 /**
  * The spaces shown in the desktop sidebar switcher (Figma D01–D16).
@@ -174,27 +174,31 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
         },
       ];
     }
-    case 'school':
+    case 'school': {
       // Figma D08: 校方工作台 · 服務審核 · 成員與權限 · 住宿服務 · 教學管理 · 紀錄與匯出.
+      // Keep the school chosen in the workbench when moving between its pages.
+      const tenant = location.search?.get('tenantId') ?? '';
+      const keep = SCHOOL_TENANT.test(tenant) ? `?tenantId=${encodeURIComponent(tenant)}` : '';
       return [
         {
           id: 'overview',
           label: '校方工作台',
-          href: SCHOOL_ADMIN_PATH,
+          href: SCHOOL_ADMIN_PATH + keep,
           icon: 'home',
-          current: pathname === SCHOOL_ADMIN_PATH || within(pathname, `${SCHOOL_ADMIN_PATH}/settings`),
+          current:
+            pathname === SCHOOL_ADMIN_PATH || within(pathname, `${SCHOOL_ADMIN_PATH}/settings`),
         },
         {
           id: 'review',
           label: '服務審核',
-          href: `${SCHOOL_ADMIN_PATH}/review`,
+          href: `${SCHOOL_ADMIN_PATH}/review` + keep,
           icon: 'services',
           current: within(pathname, `${SCHOOL_ADMIN_PATH}/review`),
         },
         {
           id: 'members',
           label: '成員與權限',
-          href: `${SCHOOL_ADMIN_PATH}/members`,
+          href: `${SCHOOL_ADMIN_PATH}/members` + keep,
           icon: 'people',
           current: within(pathname, `${SCHOOL_ADMIN_PATH}/members`),
         },
@@ -215,7 +219,7 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
         {
           id: 'records',
           label: '紀錄與匯出',
-          href: `${SCHOOL_ADMIN_PATH}/records`,
+          href: `${SCHOOL_ADMIN_PATH}/records` + keep,
           icon: 'import',
           current: within(pathname, `${SCHOOL_ADMIN_PATH}/records`),
         },
@@ -227,6 +231,7 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
           current: within(pathname, '/admin/announcements'),
         },
       ];
+    }
     case 'platform': {
       const section =
         pathname === '/admin'

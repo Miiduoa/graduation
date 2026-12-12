@@ -71,6 +71,8 @@ export function SupportClient() {
     setOutcome(null);
     setDescription('');
     setFieldError('');
+    // A send from the previous scope cannot clear busy (its result is dropped), so release it here.
+    setBusy(false);
   }, [scope]);
 
   const dirty = description.trim().length > 0 && outcome?.kind !== 'done';
@@ -82,7 +84,12 @@ export function SupportClient() {
   }, [dirty, busy]);
 
   const submit = async () => {
-    if (busy || !user || !schoolId) return;
+    if (busy || !user) return;
+    if (!schoolId) {
+      // Never a silent no-op: the request needs a campus to route to.
+      setFieldError('請先選擇學校後再送出');
+      return;
+    }
     if (!description.trim()) {
       setFieldError('請描述發生的狀況');
       return;

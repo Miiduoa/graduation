@@ -227,7 +227,7 @@ function TeacherDeskContent({ uid, schoolId }: { uid: string; schoolId: string }
           details={[{ label: '存取狀態', value: '此帳號目前無法管理這門課。', tone: 'danger' }]}
           onRetry={() => void load()}
           retryLabel="重新確認權限"
-          secondaryAction={{ label: '回到個人空間', href: '/' }}
+          secondaryAction={{ label: '回到個人空間', href: '/today' }}
         />
       </SiteShell>
     );
