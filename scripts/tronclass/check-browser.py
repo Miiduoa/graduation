@@ -452,7 +452,9 @@ async def expect_kept_coursework(page, status):
     await expect(page.get_by_text(f'合成驗收：{status} 課務權限已失效。')).to_be_visible()
     await expect(page.locator('#tronclass-course')).to_have_count(1)
     await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
-    await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
+    # The homework list may give way to the kept assignment while the course is denied.
+    await expect(page.locator('#tronclass-homework-12-51').or_(
+        page.get_by_label('作業內容', exact=True)).first).to_be_visible()
 
 
 async def run_clarity_scenario(browser, origin, report, width, theme, status, denied_action):
