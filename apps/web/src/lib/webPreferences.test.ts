@@ -163,7 +163,7 @@ describe('accent readability', () => {
       const red = resolveAccentPalette('#983F32', dark).bg;
       const blue = resolveAccentPalette('#41646A', dark).bg;
       expect(red).not.toBe(blue);
-      expect(red).not.toBe(dark ? '#171F1B' : '#F5F6F1');
+      expect(red).not.toBe(dark ? '#18191A' : '#F6F6F4');
     }
   });
 

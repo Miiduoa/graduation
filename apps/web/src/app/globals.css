@@ -210,8 +210,8 @@ textarea::placeholder {
 }
 
 /* A custom accent (set inline with the tinted page tones) also colors page
-   titles. :where() keeps module title colors first. */
-:where(:root[data-accent='custom']) main h1 {
+   titles. No page title sits on an accent fill, where this would hide it. */
+:root[data-accent='custom'] main h1 {
   color: var(--brand);
 }
 

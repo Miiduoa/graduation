@@ -156,7 +156,7 @@ export function deriveSecondaryThemeColor(color: string): string {
   return mixHex(color, 0.32);
 }
 
-function luminance(color: string): number {
+function relativeLuminance(color: string): number {
   const { r, g, b } = hexToRgb(color);
   const linear = (channel: number) => {
     const value = channel / 255;
@@ -166,24 +166,25 @@ function luminance(color: string): number {
 }
 
 export function colorContrast(first: string, second: string): number {
-  const a = luminance(first);
-  const b = luminance(second);
+  const a = relativeLuminance(first);
+  const b = relativeLuminance(second);
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
 /**
  * Page tones a custom accent tints, as [token, light base, dark base, light
- * weight, dark weight]. The base is the shared nuni tone; the weight is how far
- * it moves toward the chosen color, so a pick shows on the page background,
+ * weight, dark weight]. The bases are neutral versions of the nuni tones (the
+ * shared ones lean green and would cancel other hues); the weight is how far
+ * each moves toward the chosen color, so a pick shows on the page background,
  * the header and rail, panels, cards and borders, not only on buttons.
  */
 export const accentTones = [
-  ['bg', '#F5F6F1', '#171F1B', 0.1, 0.12],
-  ['bgSoft', '#EEF1EC', '#1C2821', 0.16, 0.18],
-  ['panel', '#EEF1EC', '#181916', 0.16, 0.14],
-  ['panel2', '#E4E9E3', '#24251F', 0.2, 0.2],
-  ['surface', '#FFFFFF', '#202B24', 0.04, 0.08],
-  ['border', '#DCE3DC', '#34362F', 0.3, 0.32],
+  ['bg', '#F6F6F4', '#18191A', 0.1, 0.2],
+  ['bgSoft', '#EFEFEC', '#1E1F21', 0.16, 0.26],
+  ['panel', '#EFEFEC', '#1A1B1C', 0.16, 0.22],
+  ['panel2', '#E6E6E2', '#252628', 0.2, 0.28],
+  ['surface', '#FFFFFF', '#222325', 0.04, 0.14],
+  ['border', '#DDDDD8', '#37383A', 0.3, 0.4],
 ] as const;
 
 /** CSS custom properties a custom accent writes inline, in writing order. */
@@ -232,10 +233,12 @@ export const accentPaletteSource = `function (color, dark) {
     var a = luminance(first), b = luminance(second);
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   }
+  var tint = color;
+  for (var dim = 1; dark && luminance(tint) > 0.2 && dim <= 100; dim++) tint = mix(color, '#000000', dim / 100);
   var palette = {};
-  tones.forEach(function (tone) { palette[tone[0]] = mix(dark ? tone[2] : tone[1], color, dark ? tone[4] : tone[3]); });
+  tones.forEach(function (tone) { palette[tone[0]] = mix(dark ? tone[2] : tone[1], tint, dark ? tone[4] : tone[3]); });
   var backgrounds = [dark ? '#232323' : '#FFFFFF', palette.bg, palette.bgSoft, palette.panel, palette.panel2, palette.surface];
-  var softBase = dark ? '#202B24' : '#FFFFFF';
+  var softBase = dark ? '#222325' : '#FFFFFF';
   var softWeight = dark ? 0.24 : 0.16;
   var target = dark ? 255 : 0;
   var source = rgb(color);
@@ -273,10 +276,16 @@ function mixToward(base: string, toward: string, weight: number): string {
 // selected color scheme.
 export function resolveAccentPalette(color: string, dark: boolean): AccentPalette {
   const source = normalizeHexColor(color);
+  // On a dark page a very bright pick is dimmed (same hue) before it tints the
+  // surfaces, so body text keeps its contrast.
+  let tint = source;
+  for (let dim = 1; dark && relativeLuminance(tint) > 0.2 && dim <= 100; dim++) {
+    tint = mixToward(source, '#000000', dim / 100);
+  }
   const tones = Object.fromEntries(
     accentTones.map(([name, light, darkBase, lightWeight, darkWeight]) => [
       name,
-      mixToward(dark ? darkBase : light, source, dark ? darkWeight : lightWeight),
+      mixToward(dark ? darkBase : light, tint, dark ? darkWeight : lightWeight),
     ]),
   ) as Record<(typeof accentTones)[number][0], string>;
   const backgrounds = [
@@ -287,7 +296,7 @@ export function resolveAccentPalette(color: string, dark: boolean): AccentPalett
     tones.panel2,
     tones.surface,
   ];
-  const softBase = dark ? '#202B24' : '#FFFFFF';
+  const softBase = dark ? '#222325' : '#FFFFFF';
   const softWeight = dark ? 0.24 : 0.16;
   const readable = (value: string) =>
     [...backgrounds, mixToward(softBase, value, softWeight)].every(
