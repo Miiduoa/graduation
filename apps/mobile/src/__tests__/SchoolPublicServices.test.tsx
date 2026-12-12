@@ -34,8 +34,9 @@ function pressHandlerForLabel(view: ReturnType<typeof render>, label: string) {
 test('PU aliases keep detailed health links and open the centre site', async () => {
   mockSchool = { id: 'tw-pu' };
   const view = render(<HealthScreen />);
-  expect(view.getByText('查看諮商申請方式')).toBeTruthy();
-  await act(async () => fireEvent.press(view.getByText('前往中心網站')));
+  expect(view.getByText('諮商申請')).toBeTruthy();
+  fireEvent.press(view.getByText('諮商暨健康中心'));
+  await act(async () => fireEvent.press(view.getByText('開啟中心網站')));
   expect(Linking.openURL).toHaveBeenCalledWith('https://osachc.pu.edu.tw/');
 });
 
@@ -43,22 +44,22 @@ test('NCKU and NTPU health screens open verified offices; NTU uses student porta
   mockSchool = { id: 'ncku' };
   let view = render(<HealthScreen />);
   expect(view.getByText('成大心理健康與諮商輔導組')).toBeTruthy();
-  expect(view.getByText('查看校方諮商服務與聯絡方式，預約請依校方流程辦理。')).toBeTruthy();
-  await act(async () => fireEvent.press(view.getByText('在瀏覽器開啟')));
+  expect(view.queryByText('查看校方諮商服務與聯絡方式，預約請依校方流程辦理。')).toBeNull();
+  await act(async () => fireEvent.press(view.getByText('開啟校方服務')));
   expect(Linking.openURL).toHaveBeenCalledWith('https://counseling-osa.ncku.edu.tw/');
 
   mockSchool = { id: 'ntpu' };
   view.rerender(<HealthScreen />);
   expect(view.getByText('北大學生諮商中心')).toBeTruthy();
-  expect(view.getByText('查看校方諮商服務與聯絡方式，預約請依校方流程辦理。')).toBeTruthy();
-  await act(async () => fireEvent.press(view.getByText('在瀏覽器開啟')));
+  expect(view.queryByText('查看校方諮商服務與聯絡方式，預約請依校方流程辦理。')).toBeNull();
+  await act(async () => fireEvent.press(view.getByText('開啟校方服務')));
   expect(Linking.openURL).toHaveBeenLastCalledWith('https://new.ntpu.edu.tw/osa/counseling');
 
   mockSchool = { id: 'ntu' };
   view.rerender(<HealthScreen />);
   expect(view.getByText('臺大學生專區（諮商資訊入口）')).toBeTruthy();
-  expect(view.getByText('請在臺大學生專區查找諮商相關資訊。')).toBeTruthy();
-  await act(async () => fireEvent.press(view.getByText('在瀏覽器開啟')));
+  expect(view.getByText('學校健康服務')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByText('開啟校方服務')));
   expect(Linking.openURL).toHaveBeenLastCalledWith('https://www.ntu.edu.tw/student.html');
 });
 
@@ -185,7 +186,7 @@ test('late health failure after school switch does not leak an error onto the ne
   );
   mockSchool = { id: 'ncku' };
   const view = render(<HealthScreen />);
-  fireEvent.press(view.getByText('在瀏覽器開啟'));
+  fireEvent.press(view.getByText('開啟校方服務'));
   mockSchool = { id: 'ntpu' };
   view.rerender(<HealthScreen />);
   expect(view.getByText('北大學生諮商中心')).toBeTruthy();

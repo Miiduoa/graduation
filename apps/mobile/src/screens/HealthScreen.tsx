@@ -1,92 +1,185 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Text, View } from 'react-native';
-import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
+import { Linking, ScrollView, View } from 'react-native';
+import {
+  healthEntryHost,
+  resolveSchoolHealthDirectory,
+  type SchoolHealthEntry,
+} from '@campus/shared/src/schoolHealthServices';
+import { AppTopBar, useAppTopBarPresent } from '../components/AppTopBar';
 import { useSchool } from '../state/school';
-import { useTheme } from '../state/theme';
-import { AIDetailScreen, AICard, AIButton } from '../ui/aiFirst';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
+import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import {
+  ActionButton,
+  EntryGroup,
+  EntryRow,
+  PageTitle,
+  StatePanel,
+  SummaryCard,
+  type EntryRowProps,
+} from '../ui/kit';
 
-// Official school service pages, checked 2026-10-08. No personal health record is inferred.
-const PU_SERVICES = [
-  { title: '想找人聊聊', description: '了解個別諮商與初次晤談的申請方式，依校方流程預約。', action: '查看諮商申請方式', url: 'https://osachc.pu.edu.tw/p/412-1067-1754.php?Lang=zh-tw' },
-  { title: '查詢就醫資訊', description: '查看學校公告的特約醫院；看診與掛號請向醫療院所確認。', action: '查看特約醫院', url: 'https://osachc.pu.edu.tw/p/412-1067-1775.php?Lang=zh-tw' },
-  { title: '學生健康檢查', description: '查詢健檢公告與辦理方式。個人檢查結果請向校方或檢查單位查詢。', action: '查看健檢公告', url: 'https://osachc.pu.edu.tw/p/412-1067-1787.php?Lang=zh-tw' },
-  { title: '校園 AED 位置', description: '查看學校公布的 AED 分布圖；實際位置與設備狀態請以現場為準。', action: '開啟校方 AED 分布圖', url: 'https://osachc.pu.edu.tw/p/412-1067-1797.php?Lang=zh-tw' },
-] as const;
+const ICONS: Record<SchoolHealthEntry['id'], EntryRowProps['icon']> = {
+  counselling: 'chatbubbles-outline',
+  hospitals: 'medkit-outline',
+  checkup: 'clipboard-outline',
+  aed: 'heart-outline',
+  centre: 'business-outline',
+};
 
-type Props = { navigation?: { goBack?: () => void } };
+type Props = {
+  navigation?: { goBack?: () => void; navigate?: (route: string) => void };
+};
+
 export function HealthScreen({ navigation }: Props) {
   const { school } = useSchool();
   return <HealthDirectory key={school.id} schoolId={school.id} navigation={navigation} />;
 }
 
+type Phase = 'idle' | 'opening' | 'failed';
+
 function HealthDirectory({ schoolId, navigation }: Props & { schoolId: string }) {
-  const theme = useTheme();
-  const profile = resolveSchoolPublicServices(schoolId);
-  const [error, setError] = useState('');
-  const [opening, setOpening] = useState<string | null>(null);
+  const directory = resolveSchoolHealthDirectory(schoolId);
+  const topBarPresent = useAppTopBarPresent();
+  const bottomPadding = useTabBarContentBottomPadding();
+  useThemeVersion();
+  const [selectedId, setSelectedId] = useState<SchoolHealthEntry['id'] | null>(null);
+  const [phase, setPhase] = useState<Phase>('idle');
   const active = useRef(true);
   const pending = useRef(false);
-  const schoolRef = useRef(schoolId);
-  schoolRef.current = schoolId;
+
   useEffect(() => {
     active.current = true;
-    return () => { active.current = false; };
+    return () => {
+      active.current = false;
+    };
   }, []);
-  const open = async (url: string) => {
-    const expectedSchool = schoolId;
-    if (!active.current || pending.current || schoolRef.current !== expectedSchool) return;
+
+  const goBack = () => navigation?.goBack?.();
+
+  // A school with one verified entry opens straight into its detail.
+  const selected =
+    directory.kind === 'directory'
+      ? (directory.entries.find((entry) => entry.id === selectedId) ?? null)
+      : directory.kind === 'single'
+        ? directory.entry
+        : null;
+
+  const open = async (entry: SchoolHealthEntry) => {
+    if (!active.current || pending.current) return;
     pending.current = true;
-    setOpening(url);
-    setError('');
+    setPhase('opening');
     try {
-      if (!active.current || schoolRef.current !== expectedSchool) return;
-      await Linking.openURL(url);
+      await Linking.openURL(entry.url);
+      // Handing the URL to the browser is not a booking or a record; return to the detail.
+      if (active.current) setPhase('idle');
     } catch {
-      if (active.current && schoolRef.current === expectedSchool) {
-        setError('無法開啟學校網頁，請確認網路連線後再試一次。');
-      }
+      if (active.current) setPhase('failed');
     } finally {
       pending.current = false;
-      if (active.current && schoolRef.current === expectedSchool) setOpening(null);
     }
   };
-  const body = { ...theme.typography.body, color: theme.colors.muted };
-  const health = profile?.services.health;
-  return <AIDetailScreen title="校園健康" onBack={() => navigation?.goBack?.()}>
-    {!profile || !health ? <AICard title="學校健康服務"><Text style={body}>尚未提供這所學校的健康服務入口，請從學校官網查詢。</Text></AICard> : profile.schoolId === 'pu' ? <>
-      {error ? <AICard><Text accessibilityRole="alert" style={{ ...body, color: theme.colors.danger }}>{error}</Text></AICard> : null}
-      {PU_SERVICES.map((service) => <AICard key={service.url} title={service.title}>
-        <View style={{ gap: theme.space.md }}>
-          <Text style={body}>{service.description}</Text>
-          <AIButton label={opening === service.url ? '正在開啟…' : service.action} disabled={opening !== null} onPress={() => void open(service.url)} />
-        </View>
-      </AICard>)}
-      <AICard title="諮商暨健康中心">
-        <View style={{ gap: theme.space.md }}>
-          <Text style={body}>服務時間、聯絡方式與最新消息，請查看中心網站。</Text>
-          <AIButton label="前往中心網站" variant="ghost" disabled={opening !== null} onPress={() => void open(health.url)} />
-          <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>來源：{health.sourceLabel}。預約與個人資料查詢在校方服務辦理。</Text>
-        </View>
-      </AICard>
-    </> : <>
-      {error ? <AICard><Text accessibilityRole="alert" style={{ ...body, color: theme.colors.danger }}>{error}</Text></AICard> : null}
-      <AICard title={health.label}>
-        <View style={{ gap: theme.space.md }}>
-          <Text style={body}>
-            {health.entryKind === 'student-portal-fallback'
-              ? '請在臺大學生專區查找諮商相關資訊。'
-              : '查看校方諮商服務與聯絡方式，預約請依校方流程辦理。'}
-          </Text>
-          <AIButton
-            label={opening === health.url ? '正在開啟…' : '在瀏覽器開啟'}
-            disabled={opening !== null}
-            onPress={() => void open(health.url)}
+
+  const backToList = () => {
+    setPhase('idle');
+    if (directory.kind === 'directory' && selectedId) setSelectedId(null);
+    else goBack();
+  };
+
+  let body: React.ReactNode;
+  if (directory.kind === 'unsupported') {
+    body = (
+      <StatePanel
+        testID="health-unsupported"
+        kind="unavailable"
+        title="學校健康服務尚未提供"
+        message="目前學校未提供健康服務入口。"
+        primaryAction={{ label: '查看學校資訊', onPress: () => navigation?.navigate?.('SchoolInfo') }}
+        secondaryAction={{ label: '返回校園', onPress: goBack }}
+      />
+    );
+  } else if (selected && phase === 'failed') {
+    body = (
+      <StatePanel
+        testID="health-link-unavailable"
+        kind="error"
+        title="校方網頁無法開啟"
+        message="請確認網路連線後再試一次。"
+        primaryAction={{ label: '重試', onPress: () => void open(selected) }}
+        secondaryAction={{ label: '返回校園', onPress: backToList }}
+      />
+    );
+  } else if (selected) {
+    const opening = phase === 'opening';
+    const inDirectory = directory.kind === 'directory';
+    const isCentre = selected.id === 'centre';
+    body = (
+      <>
+        <PageTitle title={opening ? '正在開啟校方服務' : selected.name} />
+        <SummaryCard
+          testID="health-detail"
+          rows={[
+            { label: inDirectory ? '服務學校' : '學校', value: directory.schoolName },
+            directory.kind === 'single'
+              ? { label: '服務入口', value: directory.label }
+              : { label: '開啟位置', value: healthEntryHost(selected.url) },
+          ]}
+        />
+        <View style={{ gap: 12 }}>
+          <ActionButton
+            label={opening ? '正在開啟' : inDirectory && isCentre ? '開啟中心網站' : '開啟校方服務'}
+            loading={opening}
+            disabled={opening}
+            accessibilityHint={selected.hint}
+            onPress={() => void open(selected)}
+            testID="health-open"
           />
-          <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>
-            來源：{health.sourceLabel}
-          </Text>
+          <ActionButton
+            variant="ghost"
+            label={inDirectory ? (isCentre ? '返回健康服務' : '返回') : '返回校園'}
+            disabled={opening}
+            onPress={backToList}
+          />
         </View>
-      </AICard>
-    </>}
-  </AIDetailScreen>;
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <PageTitle title="校園健康" />
+        <EntryGroup testID="health-services">
+          {(directory.kind === 'directory' ? directory.entries : []).map((entry) => (
+            <EntryRow
+              key={entry.id}
+              name={entry.name}
+              icon={ICONS[entry.id]}
+              accessibilityHint={entry.hint}
+              onPress={() => {
+                setPhase('idle');
+                setSelectedId(entry.id);
+              }}
+              testID={`health-service-${entry.id}`}
+            />
+          ))}
+        </EntryGroup>
+      </>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+      {topBarPresent ? null : <AppTopBar leading="back" onBack={goBack} />}
+      <ScrollView
+        contentContainerStyle={{
+          gap: 20,
+          paddingHorizontal: theme.layout.screenHorizontalPadding,
+          paddingTop: 20,
+          paddingBottom: bottomPadding + 20,
+        }}
+      >
+        {body}
+      </ScrollView>
+    </View>
+  );
 }

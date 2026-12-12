@@ -845,3 +845,52 @@ it('a staff workspace network failure is still a read failure', async () => {
   expect(await screen.findByText('讀取失敗，請重試。')).toBeTruthy();
   expect(screen.queryByText('這個帳號目前沒有宿舍輔導員權限')).toBeNull();
 });
+
+const pendingLeave = {
+  id: 'leave',
+  date: '2099-01-01',
+  building: 'A',
+  room: '101',
+  reason: '返家',
+  status: 'pending',
+  history: [],
+  applicantName: '王同學',
+  maskedStudentId: '***456',
+};
+
+it('a leave decision needs review and a checked confirmation before it is sent', async () => {
+  api.config.repairs = true;
+  api.rows.leaves = [pendingLeave];
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  fireEvent.click(await screen.findByRole('button', { name: '核可外宿' }));
+  expect(screen.getByText('核可外宿申請')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  const submit = screen.getByRole('button', { name: '確認核可外宿申請' }) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  expect(api.call.mock.calls.some(([data]) => data.action === 'decideLeave')).toBe(false);
+  fireEvent.click(submit);
+  expect(await screen.findByText('外宿申請已核可')).toBeTruthy();
+  expect(api.call).toHaveBeenCalledWith(
+    expect.objectContaining({ action: 'decideLeave', id: 'leave', status: 'approved' }),
+  );
+});
+
+it('a failed leave decision is reported as unconfirmed, not as decided', async () => {
+  api.config.repairs = true;
+  api.rows.leaves = [pendingLeave];
+  const base = api.call.getMockImplementation()!;
+  api.call.mockImplementation(async (data) => {
+    if (data.action === 'decideLeave') throw new Error('網路中斷');
+    return base(data);
+  });
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
+  fireEvent.click(await screen.findByRole('button', { name: '不核可' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認不核可外宿申請' }));
+  expect(await screen.findByText('外宿審核變更未完成')).toBeTruthy();
+  expect(screen.queryByText('外宿申請未核可')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重新核對目前紀錄' }));
+  expect(await screen.findByRole('button', { name: '核可外宿' })).toBeTruthy();
+});

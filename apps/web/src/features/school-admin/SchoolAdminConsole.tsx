@@ -5,7 +5,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NuniError } from '@campus/shared/src/nuni';
 import { SiteShell } from '@/components/SiteShell';
 import { Button } from '@/components/ui/Button';
-import { Select } from '@/components/ui/Input';
+import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { SummaryCard } from '@/components/ui/Summary';
 import { AdminHeader } from '@/features/admin/AdminHeader';
 import {
   AdminSchoolPeople,
@@ -100,6 +102,8 @@ function Console({
     tenantId: string | null;
     value: Loaded;
   } | null>(null);
+  // Set when a link named a school this account cannot manage (Figma R323).
+  const [lockedFrom, setLockedFrom] = useState(false);
   const [peopleDirty, setPeopleDirty] = useState(false);
   const [settingsDirty, setSettingsDirty] = useState(false);
   const unsaved = peopleDirty || settingsDirty;
@@ -130,7 +134,10 @@ function Console({
           result.status === 403 &&
           result.body.error === 'SCHOOL_ADMIN_TENANT_LOCKED'
         ) {
-          if (live) setTenantId(null);
+          if (live) {
+            setLockedFrom(true);
+            setTenantId(null);
+          }
           return;
         }
         if (!result.ok)
@@ -212,15 +219,23 @@ function Console({
 
   if (shown.status === 'no-role')
     return (
-      <section className={`${common.stateCard} ${styles.gateCard}`}>
-        <p className={styles.eyebrow}>學校管理員</p>
-        <h2>這個帳號還沒有加入任何學校</h2>
-        <p>
-          學校管理員的身分要由平台營運人員，或你們學校現有的管理員，用你的 Google
-          信箱把你加入。加入後回到這一頁重新整理就能開始管理。
-        </p>
+      <section className={`${common.stateCard} ${styles.gateCard}`} aria-labelledby="school-scope-none">
+        <h2 id="school-scope-none">尚未加入學校管理範圍</h2>
+        <SummaryCard
+          as="div"
+          items={[{ label: '存取狀態', value: '目前帳號沒有可管理的學校' }]}
+        />
         <div className={common.actions}>
-          <Button onClick={reload}>重新確認</Button>
+          <Button
+            variant="primary"
+            onClick={reload}
+            aria-describedby="school-scope-none-hint"
+          >
+            重新確認權限
+          </Button>
+          <span id="school-scope-none-hint" hidden>
+            學校管理員的身分要由平台營運人員或學校現有的管理員，用你的 Google 信箱加入
+          </span>
           {operator && (
             <Link className={styles.link} href="/admin">
               前往平台管理
@@ -248,34 +263,77 @@ function Console({
   return (
     <div className={styles.stack}>
       <header className={styles.workspaceHeader}>
-        <div className={styles.sectionIntro}>
-          <span className={styles.eyebrow}>學校管理</span>
-          <h1 className={styles.workspaceTitle}>{workspace.school.schoolName}</h1>
-        </div>
-        <p className={styles.sectionDescription}>
-          你的身分：{isAdmin ? '學校管理員' : '學校職員'}
-          {workspace.people
-            ? `。這所學校目前${workspace.people.tenantState === 'open' ? '已開通，學生可以使用' : workspace.people.tenantState === 'suspended' ? '已關閉' : '尚未開通，學生還看不到'}。`
-            : '。'}
-        </p>
-        {workspace.schools.length > 1 && (
-          <div className={styles.filterRow}>
-            <Select
-              label="切換學校"
-              value={workspace.school.tenantId}
-              onChange={(event) => {
-                if (unsaved && !window.confirm('目前有尚未送出的內容。確定要切換學校並捨棄嗎？'))
-                  return;
-                setTenantId(event.target.value);
-              }}
-              options={workspace.schools.map((item) => ({
-                value: item.tenantId,
-                label: `${item.schoolName}（${item.role === 'school_admin' ? '管理員' : '職員'}）`,
-              }))}
-            />
-          </div>
-        )}
+        <h1 className={styles.workspaceTitle}>{workspace.school.schoolName}</h1>
       </header>
+
+      {lockedFrom && (
+        <SummaryCard
+          title="無法管理其他學校"
+          titleAccessory={<StatusPill status="error" label="未授權" />}
+          items={[
+            {
+              label: '存取狀態',
+              value: `此帳號僅獲授權管理${workspace.schools.map((item) => item.schoolName).join('、')}`,
+            },
+          ]}
+        />
+      )}
+
+      {workspace.schools.length > 1 && (
+        <section className={styles.panel} aria-labelledby="school-scope-list">
+          <h2 id="school-scope-list">我的學校管理範圍</h2>
+          <EntryGroup label="我的學校管理範圍">
+            {workspace.schools.map((item) => (
+              <EntryRow
+                key={item.tenantId}
+                name={item.schoolName}
+                selected={item.tenantId === workspace.school.tenantId}
+                srHint={item.role === 'school_admin' ? '學校管理員' : '學校職員'}
+                trailing={
+                  item.role === 'school_admin' ? (
+                    <StatusPill status="done" label="有效" />
+                  ) : (
+                    <StatusPill label="唯讀" tone="neutral" />
+                  )
+                }
+                onClick={() => {
+                  if (item.tenantId === workspace.school.tenantId) return;
+                  if (unsaved && !window.confirm('目前有尚未送出的內容。確定要切換學校並捨棄嗎？'))
+                    return;
+                  setLockedFrom(false);
+                  setTenantId(item.tenantId);
+                }}
+              />
+            ))}
+          </EntryGroup>
+        </section>
+      )}
+
+      <SummaryCard
+        title={isAdmin ? '我的身分' : '學校職員工作範圍'}
+        items={[
+          { label: '學校', value: workspace.school.schoolName },
+          { label: '學校代號', value: workspace.school.tenantId },
+          { label: '角色', value: isAdmin ? '學校管理員' : '學校職員' },
+          ...(isAdmin
+            ? workspace.people
+              ? [
+                  {
+                    label: '開通狀態',
+                    value:
+                      workspace.people.tenantState === 'open' ? (
+                        <StatusPill status="done" label="已開通" />
+                      ) : workspace.people.tenantState === 'suspended' ? (
+                        <StatusPill status="cancelled" label="已關閉" />
+                      ) : (
+                        <StatusPill status="pending" label="尚未開通" />
+                      ),
+                  },
+                ]
+              : []
+            : [{ label: '人員管理', value: '未授權' }]),
+        ]}
+      />
 
       {isAdmin && workspace.people && transport ? (
         <section className={styles.panel} aria-label="校方人員管理">
@@ -305,16 +363,7 @@ function Console({
             <code>{SCHOOL_ADMIN_PATH}</code>）管理校方人員。
           </p>
         </section>
-      ) : (
-        <section className={styles.panel}>
-          <div className={styles.stack}>
-            <h2>你是這所學校的職員</h2>
-            <p className={styles.muted}>
-              校方人員名單只有學校管理員可以調整。需要管理權限時，請聯絡你們學校的管理員。
-            </p>
-          </div>
-        </section>
-      )}
+      ) : null}
 
       {canEditSchool && (
         <SchoolAdminSettings
@@ -331,32 +380,6 @@ function Console({
           tenantId={workspace.school.tenantId}
           context={context}
         />
-      )}
-
-      <section className={styles.panel} aria-labelledby="school-admin-scope-heading">
-        <div className={styles.stack}>
-          <h2 id="school-admin-scope-heading">這一頁可以做什麼</h2>
-          <p className={styles.muted}>
-            {!isAdmin
-              ? '你目前是學校職員，沒有管理權限。'
-              : [
-                  '你可以在這裡新增、停用或移除校方人員，並指定誰是學校管理員',
-                  canEditSchool ? '修改學校名稱、說明與開放的服務' : '',
-                  canManageStores ? '調整校內店家的服務方式與是否公開' : '',
-                ]
-                  .filter(Boolean)
-                  .join('；') + '。'}
-            {canEditSchool
-              ? '開通或關閉學校由平台營運人員處理；需要時請聯絡平台營運人員。'
-              : '學校名稱、說明、開放的服務，以及開通或關閉學校，目前由平台營運人員處理；需要調整時請聯絡平台營運人員。'}
-          </p>
-        </div>
-      </section>
-
-      {workspace.people?.tenantState === 'provisioned' && (
-        <p className={styles.notice}>
-          學校還沒開通。開通由平台營運人員處理；確認校方人員都加好之後，請通知平台營運人員。
-        </p>
       )}
     </div>
   );

@@ -55,6 +55,7 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
   // publishing a directory entry does not authorize a mutation through speech.
   expect(serviceRoutes.filter(href => !shortcutSet.has(href)).sort()).toEqual([
     '/assignments',
+    '/campus-health',
     '/career',
     '/classroom/material-bookmarks',
     '/leave',

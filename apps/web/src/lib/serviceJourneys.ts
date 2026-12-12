@@ -112,6 +112,7 @@ const SERVICE_ICONS: Partial<Record<string, CampusIconName>> = {
   '/library': 'library',
   '/school-info': 'services',
   '/career': 'calendar',
+  '/campus-health': 'services',
   '/lost-found': 'lost-found',
   '/events': 'calendar',
   '/clubs': 'people',

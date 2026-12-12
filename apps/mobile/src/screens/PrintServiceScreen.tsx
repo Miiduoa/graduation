@@ -1,9 +1,19 @@
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, Image, Platform, Text, View } from 'react-native';
-import { AIScreen, AIHero, AISection, AICard, AIRow, AIButton, aiTokens } from '../ui/aiFirst';
-import { getThemeVersion, subscribeToTheme } from '../ui/theme';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Image, Platform, ScrollView, View } from 'react-native';
+import { AppTopBar, useAppTopBarPresent } from '../components/AppTopBar';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
+import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import {
+  ActionButton,
+  PageTitle,
+  StatePanel,
+  StatusPill,
+  SummaryCard,
+  type SummaryRowProps,
+} from '../ui/kit';
 import {
   pickPrintDocument,
   previewAndPrintDocument,
@@ -18,27 +28,64 @@ import {
 type Selection = { scope: string; document: PrintDocument };
 type Action = 'pick' | 'print' | 'share';
 
-export function PrintServiceScreen() {
-  useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
+/**
+ * Screen states (Figma NX023–NX030, NX204–NX210). Handing a file to the system print
+ * dialog, share sheet or browser download is never reported as printed / sent / saved.
+ */
+type PrintView =
+  | { kind: 'main' }
+  | { kind: 'prepare' }
+  | { kind: 'print-opened' }
+  | { kind: 'share-opened' }
+  | { kind: 'download-handoff' }
+  | { kind: 'confirm-remove' }
+  | { kind: 'error'; action: Action; tooLarge: boolean; message: string; fileName?: string }
+  | { kind: 'cancelled' }
+  | { kind: 'scope-changed' };
+
+const ACCEPTED_HINT = '支援 PDF、PNG、JPEG 與 Word 文件，每個檔案上限 25 MB';
+
+type Props = { navigation?: { goBack?: () => void } };
+
+export function PrintServiceScreen({ navigation }: Props = {}) {
+  useThemeVersion();
   const { user } = useAuth();
   const { school } = useSchool();
+  const topBarPresent = useAppTopBarPresent();
+  const bottomPadding = useTabBarContentBottomPadding();
   const scope = JSON.stringify([user?.uid, school.id]);
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const generation = useRef(0);
   const mounted = useRef(true);
   const actionLock = useRef<symbol | null>(null);
+  const hadDocument = useRef(false);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [operation, setOperation] = useState<{ scope: string; action: Action } | null>(null);
+  const [screen, setScreen] = useState<{ scope: string; view: PrintView }>({
+    scope,
+    view: { kind: 'main' },
+  });
   const document = selection?.scope === scope ? selection.document : null;
   const busy = operation?.scope === scope ? operation.action : null;
+  const view: PrintView = screen.scope === scope ? screen.view : { kind: 'main' };
   const isWeb = Platform.OS === 'web';
+  const goBack = () => navigation?.goBack?.();
+
+  const show = useCallback((next: PrintView) => setScreen({ scope, view: next }), [scope]);
+
+  useEffect(() => {
+    hadDocument.current = Boolean(selection);
+  }, [selection]);
 
   useEffect(() => {
     mounted.current = true;
     actionLock.current = null;
+    const changed = hadDocument.current;
     setSelection(null);
     setOperation(null);
+    // A file picked by the previous account or school is dropped, and the user is told why.
+    setScreen({ scope, view: changed ? { kind: 'scope-changed' } : { kind: 'main' } });
     generation.current += 1;
     return () => {
       mounted.current = false;
@@ -58,150 +105,282 @@ export function PrintServiceScreen() {
       try {
         if (action === 'pick') {
           const next = await pickPrintDocument();
-          if (next && isCurrent()) setSelection({ scope, document: next });
+          if (!isCurrent()) return;
+          if (next) {
+            setSelection({ scope, document: next });
+            show({ kind: 'main' });
+          } else if (!document) {
+            show({ kind: 'cancelled' });
+          } else {
+            // Cancelling a replacement keeps the current document.
+            show({ kind: 'main' });
+          }
         } else if (document) {
-          if (action === 'print') await previewAndPrintDocument(document, isCurrent);
-          else await sharePrintDocument(document, isCurrent);
+          if (action === 'print') {
+            await previewAndPrintDocument(document, isCurrent);
+            if (isCurrent()) show({ kind: 'print-opened' });
+          } else {
+            await sharePrintDocument(document, isCurrent);
+            if (isCurrent()) show({ kind: 'share-opened' });
+          }
         }
       } catch (error) {
-        if (isCurrent() && !isDocumentActionCancelled(error)) {
-          Alert.alert(
-            action === 'pick'
-              ? '無法選取文件'
-              : action === 'print'
-                ? '無法開啟列印'
-                : '無法分享文件',
-            error instanceof DocumentOperationError
-              ? error.message
-              : '請確認檔案仍可讀取，稍後再試。',
-          );
+        if (!isCurrent()) return;
+        if (isDocumentActionCancelled(error)) {
+          show({ kind: 'main' });
+          return;
         }
+        const known = error instanceof DocumentOperationError;
+        show({
+          kind: 'error',
+          action,
+          tooLarge: known && (error as DocumentOperationError).reason === 'too-large',
+          message: known ? (error as Error).message : '請確認檔案仍可讀取，稍後再試。',
+          fileName: document?.name,
+        });
       } finally {
         if (actionLock.current === token) actionLock.current = null;
         if (isCurrent()) setOperation(null);
       }
     },
-    [document, scope],
+    [document, scope, show],
   );
 
   const remove = () => {
     if (busy) return;
     generation.current += 1;
     setSelection(null);
+    show({ kind: 'main' });
   };
 
-  return (
-    <AIScreen>
-      <AIHero
-        title="文件與列印"
-      />
-      <AICard title={document ? '目前文件' : '選擇要處理的文件'}>
-        <View style={{ gap: 14 }}>
-          {document ? (
-            <>
-              <Text style={{ color: aiTokens.text, fontWeight: '600', fontSize: 18 }}>
-                {document.name}
-              </Text>
-              <Text style={{ color: aiTokens.muted }}>
-                {document.kind === 'pdf'
-                  ? 'PDF 文件'
-                  : document.kind === 'image'
-                    ? '圖片'
-                    : 'Word 文件'}{' '}
-                · {documentSizeLabel(document.size)}
-              </Text>
-              {document.kind === 'image' ? (
-                <Image
-                  source={{ uri: document.uri }}
-                  accessibilityLabel={`文件預覽：${document.name}`}
-                  resizeMode="contain"
-                  style={{
-                    width: '100%',
-                    height: 240,
-                    backgroundColor: aiTokens.panel,
-                    borderRadius: 12,
-                  }}
-                />
-              ) : null}
-            </>
-          ) : (
-            <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-              支援 PDF、PNG、JPEG 與 Word 文件，每個檔案上限 25 MB。
-            </Text>
-          )}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <AIButton
-              label={busy === 'pick' ? '開啟檔案選擇器中' : document ? '更換文件' : '選擇文件'}
-              disabled={Boolean(busy)}
-              onPress={() => void run('pick')}
-            />
-            {document ? (
-              <AIButton
-                label="移除文件"
-                variant="ghost"
-                disabled={Boolean(busy)}
-                onPress={remove}
-              />
-            ) : null}
+  const save = () => {
+    if (!document) return;
+    savePrintDocument(document);
+    show({ kind: 'download-handoff' });
+  };
+
+  const fileRows: SummaryRowProps[] = document ? [{ label: '文件', value: document.name }] : [];
+  const backToDocument = { label: '回到文件', onPress: () => show({ kind: 'main' }) };
+
+  let body: React.ReactNode;
+  switch (view.kind) {
+    case 'cancelled':
+      body = (
+        <StatePanel
+          testID="print-cancelled"
+          kind="empty"
+          title="文件選擇已取消"
+          primaryAction={{ label: '重新選擇文件', onPress: () => void run('pick') }}
+          secondaryAction={{ label: '返回校園', onPress: goBack }}
+        />
+      );
+      break;
+    case 'scope-changed':
+      body = (
+        <StatePanel
+          testID="print-scope-changed"
+          kind="unavailable"
+          title="文件範圍已改變"
+          message="登入帳號或學校已變更，請重新選取目前帳號要處理的文件。"
+          primaryAction={{ label: '重新選擇文件', onPress: () => void run('pick') }}
+        />
+      );
+      break;
+    case 'error':
+      body = (
+        <StatePanel
+          testID="print-error"
+          kind="error"
+          title={view.tooLarge ? '文件超過大小限制' : '文件無法處理'}
+          message={view.tooLarge ? '檔案超過 25 MB' : view.message}
+          rows={view.fileName ? [{ label: '文件', value: view.fileName }] : undefined}
+          primaryAction={
+            view.action === 'pick' || view.tooLarge || !document
+              ? { label: '重新選取文件', onPress: () => void run('pick') }
+              : { label: '重試', onPress: () => void run(view.action) }
+          }
+          secondaryAction={document ? { label: '返回文件', onPress: () => show({ kind: 'main' }) } : undefined}
+        />
+      );
+      break;
+    case 'print-opened':
+      body = document ? (
+        <StatePanel
+          testID="print-opened"
+          kind="pending"
+          title={isWeb ? '文件預覽已開啟' : '列印視窗已開啟'}
+          rows={[...fileRows, { label: '列印進度', value: <StatusPill status="unknown" label="請在印表機確認" /> }]}
+          primaryAction={backToDocument}
+        />
+      ) : null;
+      break;
+    case 'share-opened':
+      body = document ? (
+        <StatePanel
+          testID="print-share-opened"
+          kind="pending"
+          title="系統分享選單"
+          rows={[...fileRows, { label: '傳送結果', value: <StatusPill status="unknown" /> }]}
+          primaryAction={backToDocument}
+        />
+      ) : null;
+      break;
+    case 'download-handoff':
+      body = document ? (
+        <StatePanel
+          testID="print-download-handoff"
+          kind="pending"
+          title="檔案已交由瀏覽器下載"
+          message="請在瀏覽器的下載項目確認檔案。"
+          rows={fileRows}
+          primaryAction={backToDocument}
+        />
+      ) : null;
+      break;
+    case 'confirm-remove':
+      body = document ? (
+        <>
+          <PageTitle title="移除目前文件？" />
+          <SummaryCard rows={fileRows} />
+          <View style={{ gap: 12 }}>
+            <ActionButton variant="danger" label="移除文件" onPress={remove} testID="print-remove-confirm" />
+            <ActionButton variant="ghost" label="保留文件" onPress={() => show({ kind: 'main' })} />
           </View>
-          {busy ? <ActivityIndicator accessibilityLabel="處理文件" color={aiTokens.ai} /> : null}
-        </View>
-      </AICard>
-      {document ? (
-        <AISection title="處理文件">
-          <View style={{ padding: 16, gap: 12 }}>
-            {document.kind === 'office' ? (
-              <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-                Word 文件請用其他 App 開啟；若要在這裡列印，請先轉成 PDF。
-              </Text>
+        </>
+      ) : null;
+      break;
+    case 'prepare':
+      body = document ? (
+        <>
+          <PageTitle title={isWeb ? '準備開啟文件預覽' : '準備開啟列印'} />
+          <SummaryCard
+            rows={[...fileRows, { label: '列印位置', value: isWeb ? '瀏覽器新分頁' : '系統列印視窗' }]}
+          />
+          <View style={{ gap: 12 }}>
+            <ActionButton
+              label={isWeb ? '開啟文件預覽' : '開啟系統列印'}
+              loading={busy === 'print'}
+              disabled={Boolean(busy)}
+              accessibilityHint="份數、紙張、彩色與雙面選項由系統及印表機提供"
+              onPress={() => void run('print')}
+              testID="print-open-system"
+            />
+            <ActionButton
+              variant="ghost"
+              label="取消"
+              disabled={Boolean(busy)}
+              onPress={() => show({ kind: 'main' })}
+            />
+          </View>
+        </>
+      ) : null;
+      break;
+    case 'main':
+      break;
+  }
+
+  if (body == null) {
+    if (!document) {
+      body = (
+        <>
+          <PageTitle title="文件與列印" />
+          <SummaryCard rows={[{ label: '文件', value: '尚未選擇' }]} />
+          <ActionButton
+            label="選擇文件"
+            loading={busy === 'pick'}
+            disabled={Boolean(busy)}
+            accessibilityHint={ACCEPTED_HINT}
+            onPress={() => void run('pick')}
+            testID="print-pick"
+          />
+        </>
+      );
+    } else {
+      const office = document.kind === 'office';
+      body = (
+        <>
+          <PageTitle title={office ? '用其他 App 開啟 Word 文件' : '文件預覽'} />
+          {document.kind === 'image' ? (
+            <Image
+              source={{ uri: document.uri }}
+              accessibilityLabel={`文件預覽：${document.name}`}
+              resizeMode="contain"
+              style={{
+                width: '100%',
+                height: 240,
+                backgroundColor: theme.colors.surface2,
+                borderRadius: 20,
+              }}
+            />
+          ) : null}
+          <SummaryCard
+            rows={[
+              { label: '檔案', value: document.name },
+              { label: '大小', value: documentSizeLabel(document.size) },
+            ]}
+          />
+          <View style={{ gap: 12 }}>
+            {office ? (
+              <ActionButton
+                label="開啟系統分享"
+                loading={busy === 'share'}
+                disabled={Boolean(busy)}
+                accessibilityHint="Word 文件請用其他 App 開啟；若要在這裡列印，請先轉成 PDF"
+                onPress={() => void run('share')}
+              />
             ) : (
               <>
-                <AIButton
+                <ActionButton
                   label={isWeb ? '開啟文件預覽' : '預覽並列印'}
                   disabled={Boolean(busy)}
-                  onPress={() => void run('print')}
+                  onPress={() => show({ kind: 'prepare' })}
+                  testID="print-preview"
                 />
-                <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-                  {isWeb
-                    ? '文件會在新分頁開啟，可使用瀏覽器的列印選單。'
-                    : '在系統列印視窗確認頁面，並選擇印表機、份數與支援的列印選項。'}
-                </Text>
+                <ActionButton
+                  variant="secondary"
+                  label="用其他 App 開啟或分享"
+                  loading={busy === 'share'}
+                  disabled={Boolean(busy)}
+                  onPress={() => void run('share')}
+                />
               </>
             )}
-            <AIButton
-              label="用其他 App 開啟或分享"
-              variant="ghost"
-              disabled={Boolean(busy)}
-              onPress={() => void run('share')}
-            />
             {isWeb ? (
-              <AIButton
-                label="儲存檔案"
-                variant="ghost"
-                disabled={Boolean(busy)}
-                onPress={() => savePrintDocument(document)}
-              />
+              <ActionButton variant="ghost" label="儲存檔案" disabled={Boolean(busy)} onPress={save} />
             ) : null}
+            <ActionButton
+              variant="ghost"
+              label="更換文件"
+              loading={busy === 'pick'}
+              disabled={Boolean(busy)}
+              accessibilityHint={ACCEPTED_HINT}
+              onPress={() => void run('pick')}
+            />
+            <ActionButton
+              variant="danger"
+              label="移除文件"
+              disabled={Boolean(busy)}
+              onPress={() => show({ kind: 'confirm-remove' })}
+            />
           </View>
-        </AISection>
-      ) : null}
-      <AISection title="列印前確認">
-        <AIRow
-          title="確認紙張與內容"
-          subtitle="以系統預覽顯示的頁面為準，份數、彩色與雙面選項依印表機支援情況提供。"
-          static
-        />
-        <AIRow
-          title="列印狀態"
-          subtitle="開啟列印視窗不代表文件已印出，請在系統或印表機確認進度。"
-          static
-        />
-        <AIRow
-          title="校內印表機"
-          subtitle="目前尚未連接校內遠端列印服務。校內機器位置、使用方式與費用，請向學校查詢。"
-          static
-        />
-      </AISection>
-    </AIScreen>
+        </>
+      );
+    }
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+      {topBarPresent ? null : <AppTopBar leading="back" onBack={goBack} />}
+      <ScrollView
+        contentContainerStyle={{
+          gap: 20,
+          paddingHorizontal: theme.layout.screenHorizontalPadding,
+          paddingTop: 20,
+          paddingBottom: bottomPadding + 20,
+        }}
+      >
+        {body}
+      </ScrollView>
+    </View>
   );
 }

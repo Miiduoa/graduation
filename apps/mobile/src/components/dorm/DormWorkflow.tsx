@@ -97,6 +97,40 @@ function Btn({
     </Pressable>
   );
 }
+function Check({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked, disabled: !!disabled }}
+      disabled={disabled}
+      onPress={() => onChange(!checked)}
+      style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+    >
+      <View
+        style={{
+          width: 20,
+          height: 20,
+          borderRadius: 4,
+          borderWidth: 2,
+          borderColor: checked ? aiTokens.ai : aiTokens.border,
+          backgroundColor: checked ? aiTokens.ai : 'transparent',
+        }}
+      />
+      <Text style={{ color: aiTokens.text }}>{label}</Text>
+    </Pressable>
+  );
+}
 function Field({
   label,
   value,
@@ -273,6 +307,13 @@ export function DormWorkflow({
       : rows.residents;
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  // Staff leave decision: review → confirm (checked) → server receipt or write-failed (Figma R481–R488).
+  const [leaveReview, setLeaveReview] = useState<{
+    id: string;
+    decision: 'approved' | 'rejected';
+    step: 'review' | 'confirm' | 'submitting' | 'receipt' | 'failed';
+    checked: boolean;
+  } | null>(null);
   const [includeHistory, setIncludeHistory] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const [requestKey, setRequestKey] = useState(dormRequestKey);
@@ -583,7 +624,80 @@ export function DormWorkflow({
       )}
     </Box>
   );
-  const leave = (r: DormLeave, staff: boolean) => (
+  const submitLeaveDecision = async (r: DormLeave, decision: 'approved' | 'rejected') => {
+    let confirmed = false;
+    setLeaveReview({ id: r.id, decision, step: 'submitting', checked: true });
+    await act({ action: 'decideLeave', id: r.id, status: decision }, () => {
+      confirmed = true;
+    });
+    // Only a server answer counts as decided; anything else keeps the review open as unconfirmed.
+    setLeaveReview((current) =>
+      current?.id === r.id ? { ...current, step: confirmed ? 'receipt' : 'failed' } : current,
+    );
+  };
+  const leaveDecision = (r: DormLeave, review: NonNullable<typeof leaveReview>) => {
+    const action = review.decision === 'approved' ? '核可外宿申請' : '不核可外宿申請';
+    const title =
+      review.step === 'review'
+        ? action
+        : review.step === 'receipt'
+          ? review.decision === 'approved' ? '外宿申請已核可' : '外宿申請未核可'
+          : review.step === 'failed'
+            ? '外宿審核變更未完成'
+            : `確認${action}`;
+    return (
+      <Box key={r.id}>
+        <Label strong live={review.step === 'receipt' || review.step === 'failed'}>{title}</Label>
+        <Label>管理棟別：{r.building}</Label>
+        <Label>申請人：{r.applicantName || '姓名待確認'} · {r.room}</Label>
+        <Label>外宿日期：{r.date}</Label>
+        <Label>外宿原因：{r.reason}</Label>
+        {review.step === 'receipt' && <Label>處理狀態：{DORM_LEAVE_LABELS[review.decision]}</Label>}
+        {review.step === 'failed' && <Label>處理狀態：資料未確認儲存</Label>}
+        {review.step === 'review' && (
+          <>
+            <Btn label="確認內容" onPress={() => setLeaveReview({ ...review, step: 'confirm' })} />
+            <Btn label="取消" onPress={() => setLeaveReview(null)} />
+          </>
+        )}
+        {(review.step === 'confirm' || review.step === 'submitting') && (
+          <>
+            <Check
+              label="我已核對內容"
+              checked={review.checked}
+              disabled={review.step === 'submitting'}
+              onChange={(checked) => setLeaveReview({ ...review, checked })}
+            />
+            <Btn
+              label={`確認${action}`}
+              disabled={busy || !review.checked || review.step === 'submitting'}
+              onPress={() => void submitLeaveDecision(r, review.decision)}
+            />
+            <Btn
+              label="返回修改"
+              disabled={review.step === 'submitting'}
+              onPress={() => setLeaveReview({ ...review, step: 'review', checked: false })}
+            />
+          </>
+        )}
+        {review.step === 'failed' && (
+          <Btn
+            label="重新核對目前紀錄"
+            disabled={busy}
+            onPress={() => {
+              setLeaveReview(null);
+              void refresh().catch(() => {});
+            }}
+          />
+        )}
+        {(review.step === 'receipt' || review.step === 'failed') && (
+          <Btn label="返回工作台" onPress={() => setLeaveReview(null)} />
+        )}
+      </Box>
+    );
+  };
+  const leave = (r: DormLeave, staff: boolean) =>
+    staff && leaveReview?.id === r.id ? leaveDecision(r, leaveReview) : (
     <Box key={r.id}>
       <Label strong>
         {r.date} · {r.building} {r.room} · {DORM_LEAVE_LABELS[r.status]}
@@ -601,8 +715,16 @@ export function DormWorkflow({
       ))}
       {staff && r.status === 'pending' && (
         <>
-          {button('核可外宿', { action: 'decideLeave', id: r.id, status: 'approved' })}
-          {button('不核可', { action: 'decideLeave', id: r.id, status: 'rejected' })}
+          <Btn
+            label="核可外宿"
+            disabled={busy}
+            onPress={() => setLeaveReview({ id: r.id, decision: 'approved', step: 'review', checked: false })}
+          />
+          <Btn
+            label="不核可"
+            disabled={busy}
+            onPress={() => setLeaveReview({ id: r.id, decision: 'rejected', step: 'review', checked: false })}
+          />
         </>
       )}
     </Box>

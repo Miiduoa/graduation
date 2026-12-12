@@ -336,6 +336,14 @@ export const CAMPUS_SERVICES = [
     category: 'campus',
   },
   {
+    name: '校園健康',
+    text: '開啟校方諮商、特約醫院、健康檢查與 AED 位置頁面',
+    href: '/campus-health',
+    access: 'public',
+    keywords: '健康 諮商 輔導 醫院 看診 健檢 AED 衛保 health counseling',
+    category: 'campus',
+  },
+  {
     name: '學校資訊',
     text: '查看官方聯絡電話、網站與名錄地址',
     href: '/school-info',

@@ -118,7 +118,9 @@ it('reads nothing while the sign-in state is still being confirmed', () => {
 it("opens the administrator's own school with its staff, using only the browser session", async () => {
   render(<SchoolAdminConsole />);
   expect(await screen.findByRole('heading', { level: 1, name: '第一學校' })).toBeTruthy();
-  expect(screen.getByText('你的身分：學校管理員。這所學校目前已開通，學生可以使用。')).toBeTruthy();
+  expect(screen.getAllByText('學校管理員').length).toBeGreaterThan(0);
+  expect(screen.getByText('已開通')).toBeTruthy();
+  expect(screen.queryByText(/你的身分：/)).toBeNull();
   const row = within(screen.getByText('wang@one.edu.tw').closest('tr')!);
   expect(row.getByText('王主任')).toBeTruthy();
   expect(screen.getByRole('form', { name: '新增校方人員' })).toBeTruthy();
@@ -209,8 +211,10 @@ it('tells staff who can change the list instead of showing controls that would f
   fetcher.mockResolvedValue(ok({ schools: [staffRole], school: staffRole, people: null }));
   render(<SchoolAdminConsole />);
   await screen.findByRole('heading', { level: 1, name: '第一學校' });
-  expect(screen.getByText('你的身分：學校職員。')).toBeTruthy();
-  expect(screen.getByRole('heading', { name: '你是這所學校的職員' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '學校職員工作範圍' })).toBeTruthy();
+  expect(screen.getByText('學校職員')).toBeTruthy();
+  expect(screen.getByText('未授權')).toBeTruthy();
+  expect(screen.queryByText(/你的身分：/)).toBeNull();
   expect(screen.queryByRole('form', { name: '新增校方人員' })).toBeNull();
   expect(screen.queryByRole('table')).toBeNull();
 });
@@ -218,11 +222,12 @@ it('tells staff who can change the list instead of showing controls that would f
 it('says how to get access when the account belongs to no school, and checks again on request', async () => {
   fetcher.mockResolvedValueOnce(ok({ error: 'SCHOOL_ROLE_REQUIRED' }, 403));
   render(<SchoolAdminConsole />);
-  await screen.findByRole('heading', { name: '這個帳號還沒有加入任何學校' });
-  expect(screen.getByText(/用你的 Google\s*信箱把你加入/)).toBeTruthy();
+  await screen.findByRole('heading', { name: '尚未加入學校管理範圍' });
+  expect(screen.getByText('目前帳號沒有可管理的學校')).toBeTruthy();
+  expect(screen.queryByText(/用你的 Google\s*信箱把你加入/)).toBeNull();
   expect(screen.queryByRole('link', { name: '前往平台管理' })).toBeNull();
   // Once someone has added them, one click is enough.
-  fireEvent.click(screen.getByRole('button', { name: '重新確認' }));
+  fireEvent.click(screen.getByRole('button', { name: '重新確認權限' }));
   await screen.findByRole('heading', { level: 1, name: '第一學校' });
   expect(reads()).toHaveLength(2);
 });
@@ -288,13 +293,12 @@ it('switches between schools without showing one school under the other’s name
     return ok({ schools: [one, two], school: one, people: roster() });
   });
   render(<SchoolAdminConsole />);
-  const switcher = (await screen.findByLabelText('切換學校')) as HTMLSelectElement;
-  expect(
-    within(switcher)
-      .getAllByRole('option')
-      .map((option) => option.textContent),
-  ).toEqual(['第一學校（管理員）', '第二學校（管理員）']);
-  fireEvent.change(switcher, { target: { value: 'school-two' } });
+  const scopeList = within(
+    (await screen.findByRole('heading', { name: '我的學校管理範圍' })).closest('section')!,
+  );
+  expect(scopeList.getAllByText('有效')).toHaveLength(2);
+  expect(scopeList.getByRole('button', { name: /第一學校/ }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(scopeList.getByRole('button', { name: /第二學校/ }));
   await waitFor(() => expect(reads()).toContain('/api/school-admin/workspace?tenantId=school-two'));
   expect(screen.queryByText('王主任')).toBeNull();
   expect(screen.getByText('正在讀取你的學校…')).toBeTruthy();
@@ -321,7 +325,7 @@ it('asks before switching away from a half-typed address', async () => {
     target: { value: 'half@one' },
   });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  fireEvent.change(screen.getByLabelText('切換學校'), { target: { value: 'school-two' } });
+  fireEvent.click(screen.getByRole('button', { name: /第二學校/ }));
   expect(confirm).toHaveBeenCalledOnce();
   expect(reads()).toEqual(['/api/school-admin/workspace']);
   expect((screen.getByLabelText('對方的 Google 登入信箱') as HTMLInputElement).value).toBe(
@@ -332,12 +336,8 @@ it('asks before switching away from a half-typed address', async () => {
 it('says who opens the school when it is not open yet', async () => {
   fetcher.mockResolvedValue(ok(workspace([admin], 'provisioned')));
   render(<SchoolAdminConsole />);
-  await screen.findByText('你的身分：學校管理員。這所學校目前尚未開通，學生還看不到。');
-  expect(
-    screen.getByText(
-      '學校還沒開通。開通由平台營運人員處理；確認校方人員都加好之後，請通知平台營運人員。',
-    ),
-  ).toBeTruthy();
+  expect(await screen.findByText('尚未開通')).toBeTruthy();
+  expect(screen.queryByText(/學校還沒開通。開通由平台營運人員處理/)).toBeNull();
 });
 
 it('hides the page and reads nothing while a sign-out is pending', () => {
@@ -358,7 +358,7 @@ it('never shows one account’s school to the next account on the same browser',
   };
   view.rerender(<SchoolAdminConsole />);
   expect(screen.queryByText('王主任')).toBeNull();
-  await screen.findByRole('heading', { name: '這個帳號還沒有加入任何學校' });
+  await screen.findByRole('heading', { name: '尚未加入學校管理範圍' });
   expect(fetcher.mock.calls.at(-1)?.[1].headers['X-Campus-Session']).toBe('b'.repeat(43));
 });
 
@@ -388,6 +388,8 @@ it('falls back to the account’s own school when a link names one it does not w
     '/api/school-admin/workspace',
   ]);
   expect(screen.queryByText('目前讀不到學校資料')).toBeNull();
+  expect(screen.getByRole('heading', { name: '無法管理其他學校' })).toBeTruthy();
+  expect(screen.getByText('此帳號僅獲授權管理第一學校')).toBeTruthy();
 });
 
 it('ignores a school code in the link that could not be a real one', async () => {
@@ -397,19 +399,20 @@ it('ignores a school code in the link that could not be a real one', async () =>
   expect(reads()).toEqual(['/api/school-admin/workspace']);
 });
 
-it('says what this page covers and what the platform operator still handles', async () => {
+it('shows the account’s scope as rows instead of an explanatory paragraph', async () => {
   const view = render(<SchoolAdminConsole />);
-  const scope = within(await screen.findByRole('region', { name: '這一頁可以做什麼' }));
-  expect(scope.getByText(/你可以在這裡新增、停用或移除校方人員/)).toBeTruthy();
-  expect(scope.getByText(/開通或關閉學校，目前由平台營運人員處理/)).toBeTruthy();
+  await screen.findByRole('heading', { level: 1, name: '第一學校' });
+  expect(screen.queryByRole('region', { name: '這一頁可以做什麼' })).toBeNull();
+  expect(screen.queryByText(/你可以在這裡新增、停用或移除校方人員/)).toBeNull();
+  expect(screen.getByText('school-one')).toBeTruthy();
   view.unmount();
   const staffRole = { ...one, role: 'school_staff' };
   fetcher.mockImplementation(async () =>
     ok({ schools: [staffRole], school: staffRole, people: null }),
   );
   render(<SchoolAdminConsole />);
-  const staffScope = within(await screen.findByRole('region', { name: '這一頁可以做什麼' }));
-  expect(staffScope.getByText(/你目前是學校職員，沒有管理權限。/)).toBeTruthy();
+  await screen.findByRole('heading', { name: '學校職員工作範圍' });
+  expect(screen.queryByText(/你目前是學校職員，沒有管理權限。/)).toBeNull();
 });
 
 const schoolRow = {
@@ -500,12 +503,7 @@ it('lets the school’s own administrator change what students see about the sch
     identity: true,
     food: true,
   });
-  // The page says what the administrator can now do here.
-  expect(
-    within(screen.getByRole('heading', { name: '這一頁可以做什麼' }).closest('section')!).getByText(
-      /修改學校名稱、說明與開放的服務。開通或關閉學校由平台營運人員處理/,
-    ),
-  ).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '這一頁可以做什麼' })).toBeNull();
 });
 
 it('keeps unsaved school settings from being lost by accident, and can discard them', async () => {
@@ -584,7 +582,7 @@ it('shows staff neither school settings nor stores, whatever the service can do'
     }),
   );
   render(<SchoolAdminConsole />);
-  await screen.findByRole('heading', { name: '你是這所學校的職員' });
+  await screen.findByRole('heading', { name: '學校職員工作範圍' });
   expect(screen.queryByRole('heading', { name: '學校資料與服務' })).toBeNull();
   expect(screen.queryByRole('heading', { name: '校內店家' })).toBeNull();
   expect(reads()).toEqual(['/api/school-admin/workspace']);

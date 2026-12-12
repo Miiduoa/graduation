@@ -165,7 +165,7 @@ it('combines category filters with keyword search and restores all services afte
   fireEvent.click(screen.getByRole('button', { name: '校園生活' }));
   expect(screen.queryByRole('link', { name: /^課表/ })).toBeNull();
   expandDirectory();
-  expect(screen.getAllByRole('link')).toHaveLength(11);
+  expect(screen.getAllByRole('link')).toHaveLength(12);
   expect(screen.queryByRole('link', { name: /^數位學生證/ })).toBeNull();
   fireEvent.change(screen.getByRole('searchbox', { name: '想找什麼？' }), {
     target: { value: '借書' },

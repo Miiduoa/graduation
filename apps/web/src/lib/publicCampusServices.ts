@@ -15,6 +15,7 @@ export function isPublicCampusPath(path: string): boolean {
     path === '/life' ||
     path === '/connect' ||
     path === '/search' ||
+    path === '/campus-health' ||
     publicCampusServices.some((service) => service.href === path) ||
     /^\/announcements\/[^/]+$/.test(path) ||
     /^\/events\/[^/]+$/.test(path) ||

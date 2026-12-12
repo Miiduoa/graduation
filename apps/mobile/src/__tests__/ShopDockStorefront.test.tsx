@@ -115,20 +115,31 @@ async function openHours() {
 test('外連與網站網址先去掉前後空白再存，不報錯', async () => {
   const view = await openHours();
   fireEvent.changeText(view.getByPlaceholderText('外連訂餐網址（https，選填）'), '  https://shop.example/order  ');
-  fireEvent.press(view.getByText('儲存店面'));
+  fireEvent.press(view.getByTestId('storefront-save'));
   await act(async () => {});
   expect(saveShopStorefront).toHaveBeenCalledWith(
     expect.objectContaining({
       storefront: expect.objectContaining({ orderingUrl: '  https://shop.example/order  ' }),
     }),
   );
-  expect(view.getByText('店面資料已更新。')).toBeTruthy();
+  expect(view.getByTestId('storefront-saved')).toHaveTextContent(/門市連結已儲存|門市連結尚未同步/);
+  expect(view.queryByText(/貼網址時前後空白會自動去掉/)).toBeNull();
+});
+
+test('a failed storefront save is reported as not done', async () => {
+  jest.mocked(saveShopStorefront).mockRejectedValueOnce(new Error('權限不足'));
+  const view = await openHours();
+  fireEvent.press(view.getByTestId('storefront-save'));
+  await act(async () => {});
+  expect(view.getByText('門市外部連結未完成')).toBeTruthy();
+  expect(view.getByText('權限不足')).toBeTruthy();
+  expect(view.queryByText('門市連結已儲存')).toBeNull();
 });
 
 test('不是 https 的網址不能存，錯誤出現在店家網站欄位下', async () => {
   const view = await openHours();
   fireEvent.changeText(view.getByPlaceholderText('店家網站（https）'), 'http://shop.example');
-  fireEvent.press(view.getByText('儲存店面'));
+  fireEvent.press(view.getByTestId('storefront-save'));
   expect(saveShopStorefront).not.toHaveBeenCalled();
   expect(within(view.getByTestId('website-field')).getByText('請貼 https:// 開頭的網址')).toBeTruthy();
   expect(within(view.getByTestId('ordering-field')).queryByText('請貼 https:// 開頭的網址')).toBeNull();
@@ -140,7 +151,7 @@ test('帶帳密的網址不能存，錯誤出現在外連欄位下', async () =>
     view.getByPlaceholderText('外連訂餐網址（https，選填）'),
     'https://user:pass@shop.example/order',
   );
-  fireEvent.press(view.getByText('儲存店面'));
+  fireEvent.press(view.getByTestId('storefront-save'));
   expect(saveShopStorefront).not.toHaveBeenCalled();
   expect(within(view.getByTestId('ordering-field')).getByText('網址裡不能有帳號或密碼')).toBeTruthy();
   expect(within(view.getByTestId('website-field')).queryByText('網址裡不能有帳號或密碼')).toBeNull();
@@ -149,15 +160,15 @@ test('帶帳密的網址不能存，錯誤出現在外連欄位下', async () =>
 test('javascript、帳號網址和 data 都不能存，錯誤在店家網站欄位下', async () => {
   const view = await openHours();
   fireEvent.changeText(view.getByPlaceholderText('店家網站（https）'), 'javascript:alert(1)');
-  fireEvent.press(view.getByText('儲存店面'));
+  fireEvent.press(view.getByTestId('storefront-save'));
   expect(saveShopStorefront).not.toHaveBeenCalled();
   expect(within(view.getByTestId('website-field')).getByText('請貼 https:// 開頭的網址')).toBeTruthy();
   fireEvent.changeText(view.getByPlaceholderText('店家網站（https）'), 'https://a@evil.com');
-  fireEvent.press(view.getByText('儲存店面'));
+  fireEvent.press(view.getByTestId('storefront-save'));
   expect(saveShopStorefront).not.toHaveBeenCalled();
   expect(within(view.getByTestId('website-field')).getByText('網址裡不能有帳號或密碼')).toBeTruthy();
   fireEvent.changeText(view.getByPlaceholderText('店家網站（https）'), 'data:text/html,hi');
-  fireEvent.press(view.getByText('儲存店面'));
+  fireEvent.press(view.getByTestId('storefront-save'));
   expect(saveShopStorefront).not.toHaveBeenCalled();
   expect(within(view.getByTestId('website-field')).getByText('請貼 https:// 開頭的網址')).toBeTruthy();
 });
@@ -168,7 +179,7 @@ test('太長的網址不能存，錯誤出現在店家網站欄位下', async ()
     view.getByPlaceholderText('店家網站（https）'),
     `https://shop.example/${'a'.repeat(2048)}`,
   );
-  fireEvent.press(view.getByText('儲存店面'));
+  fireEvent.press(view.getByTestId('storefront-save'));
   expect(saveShopStorefront).not.toHaveBeenCalled();
   expect(
     within(view.getByTestId('website-field')).getByText('網址太長，請改用店家網站首頁或訂餐頁的網址'),
@@ -178,12 +189,13 @@ test('太長的網址不能存，錯誤出現在店家網站欄位下', async ()
 test('大寫 HTTPS 可以存，NUL 的錯誤在該欄位下', async () => {
   const view = await openHours();
   fireEvent.changeText(view.getByPlaceholderText('店家網站（https）'), 'HTTPS://shop.example');
-  fireEvent.press(view.getByText('儲存店面'));
+  fireEvent.press(view.getByTestId('storefront-save'));
+  await act(async () => {});
   expect(saveShopStorefront).toHaveBeenCalled();
   expect(within(view.getByTestId('website-field')).queryByText('請貼 https:// 開頭的網址')).toBeNull();
   jest.mocked(saveShopStorefront).mockClear();
   fireEvent.changeText(view.getByPlaceholderText('店家網站（https）'), 'https://shop.example/\u0000');
-  fireEvent.press(view.getByText('儲存店面'));
+  fireEvent.press(view.getByTestId('storefront-save'));
   expect(saveShopStorefront).not.toHaveBeenCalled();
   expect(
     within(view.getByTestId('website-field')).getByText('請貼 https:// 開頭的網址'),

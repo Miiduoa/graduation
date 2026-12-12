@@ -28,11 +28,19 @@ export type PrintDocument = {
   kind: 'pdf' | 'image' | 'office';
   browserFile?: globalThis.File;
 };
-export class DocumentOperationError extends Error {}
+export type DocumentErrorReason = 'too-large' | 'other';
+export class DocumentOperationError extends Error {
+  constructor(
+    message: string,
+    readonly reason: DocumentErrorReason = 'other',
+  ) {
+    super(message);
+  }
+}
 
 function ensureSize(size: number | undefined | null) {
   if (size != null && (!Number.isFinite(size) || size < 0 || size > MAX_DOCUMENT_BYTES)) {
-    throw new DocumentOperationError('檔案大小超過 25 MB，請先壓縮檔案或分成較小的文件。');
+    throw new DocumentOperationError('檔案大小超過 25 MB，請先壓縮檔案或分成較小的文件。', 'too-large');
   }
 }
 

@@ -695,3 +695,35 @@ test('a staff workspace connection failure is still a read failure', async () =>
   expect(await view.findByText('讀取失敗，請重試。')).toBeTruthy();
   expect(view.queryByText('這個帳號目前沒有宿舍輔導員權限')).toBeNull();
 });
+
+test('mobile leave decisions are reviewed, confirmed and only shown as decided after the server answers', async () => {
+  let fail = true;
+  mockCall.mockImplementation(async (data) => {
+    if (data.action === 'config') return { enabled: true, repairs: true };
+    if (data.action === 'decideLeave') {
+      if (fail) throw new Error('offline');
+      return { success: true };
+    }
+    return {
+      repairs: [],
+      packages: [],
+      residents: [],
+      leaves: [{ id: 'leave', date: '2099-01-01', building: 'A', room: '101', reason: '返家', status: 'pending', history: [], applicantName: '王同學' }],
+    };
+  });
+  const view = render(<DormWorkflow schoolId="pu" uid="staff" initialStaff />);
+  fireEvent.press(await view.findByText('核可外宿'));
+  fireEvent.press(view.getByText('確認內容'));
+  fireEvent.press(view.getByRole('checkbox', { name: '我已核對內容' }));
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '確認核可外宿申請' })));
+  expect(await view.findByText('外宿審核變更未完成')).toBeTruthy();
+  expect(view.queryByText('外宿申請已核可')).toBeNull();
+  fireEvent.press(view.getByText('重新核對目前紀錄'));
+  fail = false;
+  fireEvent.press(await view.findByText('核可外宿'));
+  fireEvent.press(view.getByText('確認內容'));
+  fireEvent.press(view.getByRole('checkbox', { name: '我已核對內容' }));
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '確認核可外宿申請' })));
+  expect(await view.findByText('外宿申請已核可')).toBeTruthy();
+  expect(mockCall).toHaveBeenCalledWith(expect.objectContaining({ action: 'decideLeave', id: 'leave', status: 'approved' }));
+});
