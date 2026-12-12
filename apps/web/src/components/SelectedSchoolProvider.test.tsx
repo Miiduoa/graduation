@@ -113,6 +113,35 @@ it('updates schoolId when switching campus and keeps the current route, extra qu
   expect(options).toEqual({ scroll: false });
 });
 
+it.each([
+  ['/life/services', 'pickup', 'group', 'daily'],
+  ['/map/accessibility', 'facility', 'type', 'elevator'],
+])('leaves the scoped detail on %s before applying the new campus preference', (path, detail, filter, value) => {
+  const key = schoolPreferenceKey(defaults.ownerKey);
+  localStorage.setItem(key, JSON.stringify({ schoolId: 'school-a' }));
+  navigation.pathname = path;
+  navigation.search = `?${detail}=shared-id&${filter}=${value}`;
+  navigation.replace.mockImplementation(() => {});
+  window.history.replaceState({}, '', path + '#detail');
+  const view = render(<View />);
+  act(() => capturedSelection.selectSchool('school-a'));
+  expect(navigation.replace).not.toHaveBeenCalled();
+  act(() => capturedSelection.selectSchool('school-b'));
+  const [href] = navigation.replace.mock.calls[0];
+  const target = new URL(href, 'https://campus.test');
+  expect(target.pathname).toBe(path);
+  expect(target.hash).toBe('');
+  expect(target.searchParams.get(detail)).toBeNull();
+  expect(target.searchParams.get(filter)).toBe(value);
+  expect(target.searchParams.get('campus')).toBe('school-b');
+  expect(capturedSelection.selectedSchoolId).toBe('school-a');
+  expect(localStorage.getItem(key)).toBe(JSON.stringify({ schoolId: 'school-a' }));
+  navigation.search = target.search;
+  view.rerender(<View />);
+  expect(capturedSelection.selectedSchoolId).toBe('school-b');
+  expect(localStorage.getItem(key)).toBe(JSON.stringify({ schoolId: 'school-b' }));
+});
+
 it('opens the new campus event list instead of reusing the old event identity', () => {
   navigation.pathname = '/events/shared-id';
   navigation.search = '?schoolId=school-a&campus=school-a&source=school-events&q=講座&view=upcoming&page=3';

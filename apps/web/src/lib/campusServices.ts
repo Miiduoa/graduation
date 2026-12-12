@@ -15,6 +15,7 @@ export const SERVICE_ACCESS = {
   public: '可直接瀏覽',
   device: '儲存在此裝置',
   platform: ACCOUNT_TERMS.platformAccount,
+  tronclass: '需連接靜宜玩課雲帳號',
   school: '學校帳號',
   account: '依帳號查看',
   operator: '需平台管理權限',
@@ -25,6 +26,26 @@ const academicLabel = (path: (typeof ACADEMIC_SECTIONS)[number]['path']) =>
 
 const lmsLabel = (path: (typeof ACADEMIC_LMS_SECTIONS)[number]['path']) =>
   ACADEMIC_LMS_SECTIONS.find((section) => section.path === path)!.label;
+
+export const TRONCLASS_WORKSPACE_SERVICE = {
+  name: '玩課雲課程',
+  text: '查看本人課程、作業與繳交紀錄，閱讀公告、下載教材',
+  href: '/tronclass',
+  access: 'tronclass',
+  keywords: 'TronClass WOW Class 玩課雲作業 玩課雲課程 LMS 校方作業與教材 截止 草稿',
+  category: 'study',
+} as const;
+
+export type CampusService = {
+  name: string;
+  text: string;
+  href: string;
+  keywords: string;
+  category: ServiceCategory;
+  access: keyof typeof SERVICE_ACCESS;
+  parentHref?: string;
+  note?: string;
+};
 
 export const CAMPUS_SERVICES = [
   {
@@ -112,18 +133,27 @@ export const CAMPUS_SERVICES = [
   },
   {
     name: academicLabel('/classroom'),
-    text: '閱讀教材、繳交作業、回答測驗，查看老師回饋；玩課雲與課程群組見次級入口',
+    text: '選擇學校課程或 nuni 課程，閱讀教材、處理作業與測驗',
     href: '/classroom',
-    access: 'platform',
+    access: 'public',
     keywords: 'nuni 課程 教材 作業 測驗 繳交 作答 老師 回饋 邀請 classroom 課程空間 課務',
     category: 'study',
   },
   {
-    name: '連接 TronClass',
-    text: '在 nuni 連接靜宜玩課雲，查看課程、作業、公告與教材',
+    name: '玩課雲課程',
+    text: '查看靜宜玩課雲課程、作業、公告與教材',
     href: '/tronclass',
     access: 'platform',
     keywords: '連接 TronClass 玩課雲 WOW Class 綁定 靜宜 LMS',
+    category: 'study',
+    parentHref: '/classroom',
+  },
+  {
+    name: 'TronClass 點名',
+    text: '選擇校方課程並查看本人點名',
+    href: '/tronclass?tab=attendance',
+    access: 'platform',
+    keywords: '點名 簽到 出席 數字點名 自主簽到 TronClass 玩課雲 WOW Class attendance',
     category: 'study',
     parentHref: '/classroom',
   },
@@ -143,7 +173,7 @@ export const CAMPUS_SERVICES = [
     href: '/school-courses',
     access: 'public',
     keywords:
-      'WOW Class TronClass LMS 玩課雲課程 NTU COOL eLearn eeclass Moodle iLearning E3 iLearn 課程 教材 作業 老師',
+      'WOW Class TronClass LMS 玩課雲 NTU COOL eLearn eeclass Moodle iLearning E3 iLearn 課程 教材 作業 老師',
     category: 'study',
     parentHref: '/classroom',
   },
@@ -479,22 +509,11 @@ export const CAMPUS_SERVICES = [
     category: 'account',
     parentHref: '/privacy/manage',
   },
-] satisfies readonly {
-  name: string;
-  text: string;
-  href: string;
-  keywords: string;
-  category: ServiceCategory;
-  access: keyof typeof SERVICE_ACCESS;
-  parentHref?: string;
-  note?: string;
-}[];
-
-export type CampusService = (typeof CAMPUS_SERVICES)[number];
+] satisfies readonly CampusService[];
 
 /** Stable everyday entry points, shared by the compact menu and full directory. */
 export const EVERYDAY_SERVICE_HREFS: Record<ServiceCategory, readonly string[]> = {
-  study: ['/timetable', '/classroom', '/calendar', '/import'],
+  study: ['/timetable', '/classroom', '/tronclass', '/calendar', '/import'],
   campus: ['/map', '/bus', '/food', '/dormitory'],
   connect: ['/announcements', '/messages?inbox=school', '/dms?inbox=school', '/social'],
   account: ['/profile', '/settings', '/ai-assistant', '/support'],
@@ -517,14 +536,43 @@ function isSecondary(service: CampusService) {
   return typeof service.parentHref === 'string' && service.parentHref.length > 0;
 }
 
+export type CampusLmsMode = boolean | 'tronclass';
+
+/** Both legacy shortcuts referred to the school platform before direct integration. */
+export function campusLmsServicePath(href: string, mode: CampusLmsMode) {
+  return mode === 'tronclass' && (href === '/school-lms' || href === '/school-courses') ? '/tronclass' : href;
+}
+
 /** 含主入口與次級選項（供路由判斷、快捷意圖查找）。 */
-export function flattenCampusServices(schoolLmsEnabled = false, tronClassConnectEnabled = false) {
-  return CAMPUS_SERVICES.filter(
-    (service) =>
-      (schoolLmsEnabled || service.href !== '/school-lms') &&
-      (tronClassConnectEnabled || service.href !== '/tronclass') &&
-      (service.href !== '/orders' || isWebOnlineOrderingEnabled()),
-  );
+export function flattenCampusServices(
+  lmsMode: CampusLmsMode = false,
+  tronClassConnectEnabled = false,
+) {
+  return CAMPUS_SERVICES.flatMap<CampusService>((service) => {
+    if (service.href === '/school-lms') {
+      if (lmsMode === 'tronclass') return [TRONCLASS_WORKSPACE_SERVICE];
+      if (!lmsMode) return [];
+    }
+    if (service.href.split('?')[0] === '/tronclass') {
+      // In workspace mode the school LMS entry already is /tronclass; its tabs stay reachable.
+      if (service.href === '/tronclass' && lmsMode === 'tronclass') return [];
+      if (!tronClassConnectEnabled && lmsMode !== 'tronclass') return [];
+    }
+    if (service.href === '/orders' && !isWebOnlineOrderingEnabled()) return [];
+    if (lmsMode === 'tronclass' && service.href === '/school-courses') {
+      return [{
+        ...service,
+        name: '校方課程清單',
+        text: '查詢學校帳號的本期、即將開始及已結束課程',
+        keywords: '課程目錄 歷史課程 已結束',
+      }];
+    }
+    // 只有在沒有玩課雲工作區入口時，才將完整搜尋詞指向公開課程頁。
+    if (service.href === '/school-courses' && !tronClassConnectEnabled) {
+      return [{ ...service, keywords: `${service.keywords} 玩課雲課程` }];
+    }
+    return [service];
+  });
 }
 
 export function presentCampusService<T extends { href: string; text: string; name?: string }>(
@@ -553,13 +601,19 @@ export function directoryServiceStatus(service: {
   return { access, notes };
 }
 
-export function visibleCampusServices(schoolLmsEnabled = false, tronClassConnectEnabled = false) {
-  return flattenCampusServices(schoolLmsEnabled, tronClassConnectEnabled);
+export function visibleCampusServices(
+  lmsMode: CampusLmsMode = false,
+  tronClassConnectEnabled = false,
+) {
+  return flattenCampusServices(lmsMode, tronClassConnectEnabled);
 }
 
 /** 目錄預設只列主入口；有搜尋詞時才展開命中的次級選項。 */
-export function directoryCampusServices(schoolLmsEnabled = false, tronClassConnectEnabled = false) {
-  return flattenCampusServices(schoolLmsEnabled, tronClassConnectEnabled).filter(
+export function directoryCampusServices(
+  lmsMode: CampusLmsMode = false,
+  tronClassConnectEnabled = false,
+) {
+  return flattenCampusServices(lmsMode, tronClassConnectEnabled).filter(
     (service) => !isSecondary(service),
   );
 }
@@ -567,10 +621,10 @@ export function directoryCampusServices(schoolLmsEnabled = false, tronClassConne
 /** 主入口底下的次級服務（瀏覽目錄時展開用）。 */
 export function secondaryCampusServices(
   parentHref: string,
-  schoolLmsEnabled = false,
+  lmsMode: CampusLmsMode = false,
   tronClassConnectEnabled = false,
 ) {
-  return flattenCampusServices(schoolLmsEnabled, tronClassConnectEnabled)
+  return flattenCampusServices(lmsMode, tronClassConnectEnabled)
     .filter((service) => isSecondary(service) && service.parentHref === parentHref)
     .map(presentCampusService);
 }
@@ -599,7 +653,7 @@ export function writeCampusServiceFilters(
 export function countCampusSearchResults(
   matches: readonly CampusService[],
   browsing: boolean,
-  schoolLmsEnabled: boolean,
+  lmsMode: CampusLmsMode,
   tronClassConnectEnabled = false,
 ) {
   if (!browsing) return matches.length;
@@ -607,7 +661,7 @@ export function countCampusSearchResults(
     (count, service) =>
       count +
       1 +
-      secondaryCampusServices(service.href, schoolLmsEnabled, tronClassConnectEnabled).length,
+      secondaryCampusServices(service.href, lmsMode, tronClassConnectEnabled).length,
     0,
   );
 }
@@ -615,7 +669,7 @@ export function countCampusSearchResults(
 export function searchCampusServices(
   query: string,
   category: ServiceCategory | 'all' = 'all',
-  schoolLmsEnabled = false,
+  lmsMode: CampusLmsMode = false,
   tronClassConnectEnabled = false,
   localizedTerms?: (service: CampusService) => string,
 ) {
@@ -625,10 +679,8 @@ export function searchCampusServices(
     .toLocaleLowerCase('zh-TW')
     .split(/\s+/)
     .filter(Boolean);
-  const all = flattenCampusServices(schoolLmsEnabled, tronClassConnectEnabled);
-  const pool = terms.length
-    ? all
-    : directoryCampusServices(schoolLmsEnabled, tronClassConnectEnabled);
+  const all = flattenCampusServices(lmsMode, tronClassConnectEnabled);
+  const pool = terms.length ? all : directoryCampusServices(lmsMode, tronClassConnectEnabled);
   return pool.map(presentCampusService).filter((service) => {
     const childText = terms.length
       ? ''

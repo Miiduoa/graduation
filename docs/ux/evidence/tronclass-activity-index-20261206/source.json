@@ -1,0 +1,293 @@
+{
+  "sourceHead": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+  "sourceTree": "087c5bc38f5cc5164060554063ac2af3b9a24a5f",
+  "integratedMain": "75913d1f8dcac811f4d844cdbda0d97c2c472c92",
+  "note": "這是固定49ad候選及當時已整合main759，未宣稱它是後來最新main。e79/main5a只有兩個Map graph檔的增量證據另列。",
+  "fingerprints": [
+    {
+      "path": "apps/mobile/src/__tests__/CourseModulesScreen.test.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "dc663cb48aba8ac5b8dbe4b42509ed3fcc3feef2",
+      "sha256": "47233f1a227043aaabe90702c34fc09ec7e2e6a4566fb9edb4614d7ea60ba031",
+      "bytes": 12936
+    },
+    {
+      "path": "apps/mobile/src/__tests__/TronClassOtherActivities.test.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "9aeac30173bdd179c7c133d34da6fb5b90a35dd5",
+      "sha256": "54fa9ceee2046ee0e9e5cd68425af7cb7e061c33da5b8129f5707d7d5432eda3",
+      "bytes": 8697
+    },
+    {
+      "path": "apps/mobile/src/__tests__/TronClassWorkspaceScreen.test.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "4f4efc2e7bd168521b92c348d847735a12f0e3d8",
+      "sha256": "2991585703aa71e762f8957f39d7234dc52ca59a60151fe2e293a6d19d0968ba",
+      "bytes": 175879
+    },
+    {
+      "path": "apps/mobile/src/__tests__/services/tronClassMaterialClassification.test.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "86af3ffd2b7ac98b0ce479a0d68870fe9405be6d",
+      "sha256": "8e0d347396bdcebc356ed449d63ce011d86e319c3bf7db45585793d9093671d9",
+      "bytes": 8639
+    },
+    {
+      "path": "apps/mobile/src/__tests__/tronClassIntegration.test.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "2488f7b49de3021275eecca812422edce8f0cb68",
+      "sha256": "a350d97b8aedf904e5793e6317880f31eeb387674519e0855238ed7592f8e8e6",
+      "bytes": 35437
+    },
+    {
+      "path": "apps/mobile/src/screens/CourseModulesScreen.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "f2657b2e9b9c789c1d3db008c7c01c4cfd6961bd",
+      "sha256": "49b627b2eef5d9583ab3b79ae07d84415a01425e523a64642d7549c7d38c1e42",
+      "bytes": 59689
+    },
+    {
+      "path": "apps/mobile/src/screens/TronClassWorkspaceScreen.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "eb8739b9ed3cddd169eda6a312d51a09d88e29f1",
+      "sha256": "15fec8e6b0623cf14c7034aeefbcade2ea127dd4c0fddeddd81f42faaaf36a67",
+      "bytes": 68035
+    },
+    {
+      "path": "apps/mobile/src/screens/tronclass/TronClassOtherActivities.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "8f012270e78093a8132fe337c9010eb16d0d2d53",
+      "sha256": "4a56e54331e1d05a9d83a80cdc1cef17d72b904ba52d563215a6354cce928a36",
+      "bytes": 4874
+    },
+    {
+      "path": "apps/mobile/src/services/tronClassClient.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "7697d5fa63d0b4551c7897c1b16490b87ac5d868",
+      "sha256": "cc4b4c7f3389d8213dc7a33153df5ea06d69f0c54c158febfdebbb57e7616dcf",
+      "bytes": 92075
+    },
+    {
+      "path": "apps/mobile/src/services/tronClassIntegration.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "16864d3adfac4a486628343fa3b1a4e02a339e4c",
+      "sha256": "ba73a6c7c46fa1361afb2dfe80e11cc37b65880d1dae9ee932b08a0a2254d02f",
+      "bytes": 29763
+    },
+    {
+      "path": "apps/mobile/src/services/tronClassIntegrationTypes.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "d0a590e6c1c0ea5cc560f8318dca853b56eb7c32",
+      "sha256": "0d5fb504d816c20766d19855a18229db339712a19d6aa0b1561d22ecc610c80b",
+      "bytes": 4515
+    },
+    {
+      "path": "apps/web/src/app/map/campusWalkingEntrance.test.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "537e1b8f4812d3551c20086189c59c88f1338acb",
+      "sha256": "f408cc9c6d039d5b4aec6bfe738cc7339f6e9ab8e8549a91a81ff7a719eead58",
+      "bytes": 13242
+    },
+    {
+      "path": "apps/web/src/app/map/campusWalkingEntrance.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "4c1efa4a681e615af1f9eb1a4d6c507f53268980",
+      "sha256": "7aa6410df158a0739782f463b7a74286c723028308f82edbceff1889c242c715",
+      "bytes": 8837
+    },
+    {
+      "path": "apps/web/src/app/map/campusWalkingOsm.test.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "266ee87b4320ae5d30bd76d517d8f96a66ab4c06",
+      "sha256": "c06c1c16ddcaef64f8c788e0aebd12d27f2a236cd08ee221e3347da57c020351",
+      "bytes": 16650
+    },
+    {
+      "path": "apps/web/src/app/map/campusWalkingOsm.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "353477bf5c00caf56eb81f3e133625af6eea7cf5",
+      "sha256": "0950b6b7a83aeeb3fde743034b4122775dea2f4f51b61aa16ee2b9732e029c2f",
+      "bytes": 13534
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassCourseActivities.test.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "09df4334a6e38bd660e439482c7ec3e683103fbe",
+      "sha256": "01ef967d67cd53fb5bed8d0de23fbd532c81cc0f116290a31e3f484825ca9619",
+      "bytes": 15235
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassCourseActivities.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "552bdc7de43bdaba0ee9120c32f7fff423fbb27c",
+      "sha256": "2dba16e614dfa94356329a3887bbceef10a5bd55b008a126b50a40135ec39375",
+      "bytes": 5958
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassCourseGrades.test.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "3d8b73cef01c14fe40d6b0fc3218a81810c769f4",
+      "sha256": "ae08891ca9b89262126fd5bf21b2ad0db947c7e34119d02ed00763039bd20714",
+      "bytes": 9186
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassCourseGrades.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "c1e272232e6fa2b5a0783d5f4ef9bd72ab1229cc",
+      "sha256": "b06317c9ae1abfd41526044c7044cf279162fc9a18151a1463d6d3065d7ef48e",
+      "bytes": 3917
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassWorkspace.test.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "6364896320105dc4debb7ddb3815e8cd3da6a19b",
+      "sha256": "814a970453ef28a93206e3f0ef9dcbf0c373eee200befafaff700a1ae6209fcb",
+      "bytes": 148387
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassWorkspace.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "ec9ce7a252b15cc90c05ab72e244b68a09158e45",
+      "sha256": "5699a24f9acbea1e667045ea82026281377a380e07a67322f5265269e6efe8e3",
+      "bytes": 78752
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassWorkspaceDestination.test.tsx",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "ff41667a5de15c52713ce4175790324c984e09ac",
+      "sha256": "9cb7baea5b433090bcb77fd18d1549332576cc05c7568301b291dd77d90c2c61",
+      "bytes": 37818
+    },
+    {
+      "path": "apps/web/src/features/tronclass/tronclass.module.css",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "633fd0ca38f275b40f1dcfc67ddecc7487aad941",
+      "sha256": "3ad6bcdb7ea69340ca3b657829149265f0822595ee969643a51289a1b7ee82b6",
+      "bytes": 14682
+    },
+    {
+      "path": "apps/web/src/lib/puLmsReadonly.test.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "e6660a5467f9c73574b8db90a80cca52bf9b42b1",
+      "sha256": "0679af9676e3ffefe99a2301c9ac3785af3554f85893b654c318ee11f7d0f12f",
+      "bytes": 7225
+    },
+    {
+      "path": "apps/web/src/lib/server/schoolLmsReadonly.test.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "ade2ed8d2e1b26bf1669c489e6c9b2b32691ea19",
+      "sha256": "ff804aa721f3304233d106578d7976d88ebc4ba91c5d91a9af1167528fbcd279",
+      "bytes": 1648
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAgent.test.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "051fbf5796b13506e273c5e3e426069e5c0a038e",
+      "sha256": "3401ab209122052026a3789b18df6800b3e8b1207173948a854dd80442a44493",
+      "bytes": 42712
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassIntegrationRoute.test.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "ddb37352a16778c3d0f0b20d0a9db2d7bd1f25e8",
+      "sha256": "60b21226707c4b386b4b3b9a664e416dc092abc9357c774a79c0989d848222a3",
+      "bytes": 34817
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassIntegrationSource.test.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "a794503326399304d544738e91933124230eae79",
+      "sha256": "e4cbdd108b7db73c2e38b89ed0f776167120f4fa6e4bfe8652a1d11cb5140faa",
+      "bytes": 65432
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassIntegrationSource.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "e08c7fa7c372c4f22847bb628d2d0a6964078eae",
+      "sha256": "6b419e0373ed474b9930b4ca15187ba6a55eeb6c49ccab64b1638f77d98b5387",
+      "bytes": 37663
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassMaterialDownload.test.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "fb1c653cdfbd31c47329b90dde9de3920f3a52e1",
+      "sha256": "702de4b0ae4d8e12ead7337d8e0ae34ef60be94d1c84ff44892e7b1808e39777",
+      "bytes": 22404
+    },
+    {
+      "path": "apps/web/src/lib/tronClassIntegrationClient.test.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "e4990ea5a2d54e4cf2f6069007fae0d14977232f",
+      "sha256": "916581fed56707ae0199112ba6d9dd45127a8130df1c1dbfd007b33859258828",
+      "bytes": 38095
+    },
+    {
+      "path": "apps/web/src/lib/tronClassIntegrationClient.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "3b72eed4bda33b0c2e4d6c203b286592b5ea5cc8",
+      "sha256": "729ce176b72c65e0ecf2d2b50db46acdf09f9b2ff0bbeb432e25808c398aef22",
+      "bytes": 27333
+    },
+    {
+      "path": "apps/web/src/lib/tronClassIntegrationTypes.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "a70ffcab00aef04052e5df329b5018acf299286c",
+      "sha256": "fbeec53ed9b30a966f8528ed9fc153599e1588b6230cba24ea270b90ca2c409a",
+      "bytes": 4812
+    },
+    {
+      "path": "docs/nuni/tronclass-other-activities-2026-12-06.md",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "afa08fd907ccbddf78b849e161d8044862db143e",
+      "sha256": "eae27e5cb80e34e3cded36b70af65a343ce87e7d251739c7d1a1a29b01477153",
+      "bytes": 5977
+    },
+    {
+      "path": "docs/ux/2026-12-06-coursework-recovery.md",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "8d9c0e48b6c2bcc363270b1f0fc2e342bd004321",
+      "sha256": "26f133bfdd591fc418bb4a3e8e35e060a55b97e3028572ba7e9d9f9f49ada876",
+      "bytes": 10861
+    },
+    {
+      "path": "packages/shared/src/puLmsReadonly.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "ed6eddef07781ff78cad96f854f48a24ec884ba8",
+      "sha256": "c934c292808f205bcecc588ad78f08e77911b8bb357e30d59ea837af46d0ea8b",
+      "bytes": 13918
+    },
+    {
+      "path": "packages/shared/src/tronClassOtherActivities.ts",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "4ac018710cad5c5b3b2f247599a4118e27fee061",
+      "sha256": "43b13509223d5eec737778634aead8e3938f15dcf72017028b9ff19f8959a127",
+      "bytes": 2990
+    },
+    {
+      "path": "packages/shared/tests/tronClassOtherActivities.test.cjs",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "df8df8f6ff0f672d88a846b049126801e499c550",
+      "sha256": "0e1b4d5520034b99f5780d43b14d27b15a74569a050f30c33e3193d6ced9b169",
+      "bytes": 3879
+    },
+    {
+      "path": "scripts/tronclass/README.md",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "7150ed3eefb15857cf5d75ee30d84d1d0459101f",
+      "sha256": "e33b5bbef30b6c53edcb78c7ee3929d4869aa68e0d1660fa445255d1d38c9991",
+      "bytes": 15633
+    },
+    {
+      "path": "scripts/tronclass/check-browser.py",
+      "commit": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "gitBlob": "d5f89621a41036ce8ff1db9541f53d4bf7e80fb1",
+      "sha256": "3c6e34f4d85cb6e43c57da08278b08e96ca268490ffd40df4119c4af958b000f",
+      "bytes": 97335
+    }
+  ],
+  "laterCompatibility": "compatibility-main5a.json",
+  "buildSourceHead": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+  "buildId": "8JFms8qVNLZI0ujxsULd4",
+  "harnessSha256": "3c6e34f4d85cb6e43c57da08278b08e96ca268490ffd40df4119c4af958b000f",
+  "trackedWorkingTreeModifiedAtBuildAndBrowser": false
+}

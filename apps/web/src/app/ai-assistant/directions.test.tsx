@@ -32,7 +32,7 @@ it('renders the actual backend card through the conversation adapter as a clicka
   render(<AssistantPage />);
   fireEvent.change(screen.getByLabelText('你的問題'), { target: { value: '從校門走到圖書館' } });
   fireEvent.submit(screen.getByRole('form', { name: '傳送問題' }));
-  const link = await screen.findByRole('link', { name: '開啟 Google 步行導航 ↗' });
+  const link = await screen.findByRole('link', { name: '開啟 Google 步行導航（另開分頁）' });
   expect(link.getAttribute('href')).toBe(navigationUrl);
   expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   expect(screen.getByText('正式校門 → 正式圖書館')).toBeTruthy();

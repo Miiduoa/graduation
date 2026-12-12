@@ -1,12 +1,18 @@
 import { operationSignal } from './operation';
 import { cartArgs, foodCardArgs, priceCart } from './food';
 import { parseGradingGuard, verifyGradingGuard, type GradingGuard } from './gradingQueueGuard';
-import { courseworkStudyGuard, verifyCourseworkStudyGuard } from './courseworkStudy';
+import { assertCourseworkSourceCurrent, courseworkStudyGuard, verifyCourseworkStudyGuard } from './courseworkStudy';
 import { courseworkRecoveryGuard, courseworkRecoveryId, verifyCourseworkRecoveryCalendar,
   type CourseworkRecoveryGuard } from './courseworkRecovery';
 import { parsePublicEventGuard, type PublicEventGuard } from './publicEvent';
 import { verifyPublicEventGuard } from './campusEventGuard';
 import { foodPickupGuard, verifyFoodPickupGuard } from './foodPickup';
+import {
+  assignmentSubmissionAdapter, assignmentSubmissionArgs, assignmentSubmissionCheck,
+  assignmentSubmissionFingerprint, assertAssignmentSubmissionScope, assertFirstAssignmentSubmission,
+  requireAssignmentSubmissionPermission,
+} from './assignmentSubmission';
+import type { AssistantAssignmentSubmissionResult } from '@campus/shared/src/assistantAssignmentSubmission';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { validatePersonalImportSyncRecords } from '@campus/shared/src/imports/sync';
 import { ASSISTANT_SERVICES, assistantServiceHref } from '@campus/shared/src/assistantServices';
@@ -160,7 +166,9 @@ export function signCard(
   if (pickupGuard && (tool !== 'propose_personal_event' || studyGuard || publicEventGuard || recoveryGuard))
     return fail('CONFIRMATION_INVALID', 409);
   const args =
-    tool === 'propose_food_order'
+    tool === 'propose_assignment_submission'
+      ? { ...assignmentSubmissionArgs(raw) }
+      : tool === 'propose_food_order'
       ? foodCardArgs(raw)
       : tool === 'propose_personal_event'
         ? { ...eventArgs(raw) }
@@ -202,7 +210,9 @@ export function signCard(
     ...(pickupGuard ? { sourceBound: 'food-pickup' as const } : {}),
     ...(tool === 'propose_personal_event' ? { coursework: Boolean(studyGuard) } : {}),
     destination:
-      tool === 'propose_food_order'
+      tool === 'propose_assignment_submission'
+        ? '課程作業'
+        : tool === 'propose_food_order'
         ? String(args.reason)
         : tool === 'propose_personal_event'
           ? '個人行事曆（無推播提醒）'
@@ -260,7 +270,7 @@ function authenticatedCard(binding: Binding, raw: unknown, secret: string, now: 
       (typeof p.previousEventHash !== 'string' || !/^[a-f0-9]{64}$/.test(p.previousEventHash))) ||
     !Number.isSafeInteger(p.revision) ||
     Number(p.revision) < 0 ||
-    !['propose_personal_event', 'propose_open_page', 'propose_food_order'].includes(String(p.tool))
+    !['propose_personal_event', 'propose_open_page', 'propose_food_order', 'propose_assignment_submission'].includes(String(p.tool))
   )
     return fail('CONFIRMATION_INVALID', 409);
   if (p.issuer !== undefined) machineId(p.issuer);
@@ -280,7 +290,9 @@ function authenticatedCard(binding: Binding, raw: unknown, secret: string, now: 
   if (gradingGuard && (p.tool !== 'propose_personal_event' || studyGuard || publicEventGuard || recoveryGuard || pickupGuard))
     return fail('CONFIRMATION_INVALID', 409);
   const args =
-    p.tool === 'propose_food_order'
+    p.tool === 'propose_assignment_submission'
+      ? { ...assignmentSubmissionArgs(v.args) }
+      : p.tool === 'propose_food_order'
       ? foodCardArgs(v.args)
       : p.tool === 'propose_personal_event'
         ? { ...eventArgs(v.args) }
@@ -501,8 +513,19 @@ function calendarCheck(
 export async function reconcile(
   binding: Binding, raw: unknown, secret: string, now: number, adapter: Adapter,
   writes = false, clock?: () => number,
-): Promise<AssistantCalendarExecutionResult> {
+): Promise<AssistantCalendarExecutionResult | AssistantAssignmentSubmissionResult> {
   const authenticated = authenticatedCard(binding, raw, secret, now), p = authenticated.card;
+  if (p.tool === 'propose_assignment_submission') {
+    const args = assignmentSubmissionArgs(p.args), currentTime = elapsedClock(now, clock);
+    return calendarOperation(binding, authenticated, async (state) => {
+      const source = await assignmentSubmissionAdapter(adapter).read(args, p.mutationId);
+      const checkedAt = currentTime();
+      const result = assignmentSubmissionCheck(binding, args, p.mutationId, source, checkedAt, true,
+        false, knownRevoked(binding, authenticated) && !state.uncertain && source.operation === 'none');
+      if (result.status === 'verified') state.uncertain = false;
+      return result;
+    });
+  }
   if (p.tool !== 'propose_personal_event') return fail('INVALID_INPUT', 422);
   const currentTime = elapsedClock(now, clock);
   return calendarOperation(binding, authenticated, async (state) => {
@@ -538,6 +561,20 @@ export async function revoke(
 ) {
   const authenticated = authenticatedCard(binding, raw, secret, now), p = authenticated.card;
   const currentTime = elapsedClock(now, clock);
+  if (p.tool === 'propose_assignment_submission') {
+    const args = assignmentSubmissionArgs(p.args);
+    return calendarOperation(binding, authenticated, async (state) => {
+      const source = await assignmentSubmissionAdapter(adapter).read(args, p.mutationId);
+      const observed = assignmentSubmissionCheck(binding, args, p.mutationId, source, currentTime(), true);
+      if (observed.status === 'verified') { state.uncertain = false; return observed; }
+      if (state.uncertain || source.operation !== 'none') return fail('EXECUTION_UNKNOWN', 503);
+      const current = Number(authenticated.payload.exp) <= currentTime()
+        ? expiredRevocationAuthorization(binding, authenticated, state)
+        : liveAuthorization(binding, authenticated.payload, currentTime(), true);
+      current.revoked.add(p.mutationId);
+      return assignmentSubmissionCheck(binding, args, p.mutationId, source, currentTime(), true, false, true);
+    });
+  }
   if (p.tool !== 'propose_personal_event') {
     const current = liveAuthorization(binding, authenticated.payload, currentTime(), true);
     const alreadyRevoked = current.revoked.has(p.mutationId);
@@ -589,6 +626,42 @@ export async function confirm(
 ) {
   const currentTime = elapsedClock(now, clock);
   const p = verifyCard(binding, raw, secret, now);
+  if (p.tool === 'propose_assignment_submission') {
+    if (!writes) return fail('ASSISTANT_WRITE_UNAVAILABLE', 403);
+    await requireAssignmentSubmissionPermission(adapter);
+    const args = assignmentSubmissionArgs(p.args), authenticated = authenticatedCard(binding, raw, secret, now);
+    return calendarOperation(binding, authenticated, async (state) => {
+      verifyCard(binding, raw, secret, currentTime());
+      const execution = assignmentSubmissionAdapter(adapter);
+      const source = await execution.read(args, p.mutationId);
+      assertAssignmentSubmissionScope(source, binding, args);
+      const observed = assignmentSubmissionCheck(binding, args, p.mutationId, source, currentTime(), true);
+      if (observed.status === 'verified') { state.uncertain = false; return observed; }
+      if (observed.status === 'conflict') return fail('ASSIGNMENT_ALREADY_SUBMITTED', 409);
+      // A durable prepared operation can outlive this issuer. Reconciliation is read-only.
+      if (state.uncertain || source.operation !== 'none') return fail('EXECUTION_UNKNOWN', 503);
+      assertFirstAssignmentSubmission(source, currentTime());
+      if (assignmentSubmissionFingerprint(source) !== args.sourceFingerprint)
+        return fail('ASSIGNMENT_SUBMISSION_CHANGED', 409);
+      await requireAssignmentSubmissionPermission(adapter);
+      verifyCard(binding, raw, secret, currentTime());
+      assertFirstAssignmentSubmission(source, currentTime());
+      operationSignal()?.throwIfAborted();
+      state.uncertain = true;
+      const proposal = proposals.get(hash(binding));
+      if (proposal && proposal.seq === authenticated.payload.proposalSeq) proposal.dispatched.add(p.mutationId);
+      const verified = await execution.submit(args, p.mutationId, async () => {
+        await requireAssignmentSubmissionPermission(adapter);
+        verifyCard(binding, raw, secret, currentTime());
+        assertFirstAssignmentSubmission(source, currentTime());
+        operationSignal()?.throwIfAborted();
+      });
+      const result = assignmentSubmissionCheck(binding, args, p.mutationId, verified, currentTime(), false);
+      if (result.status !== 'verified') return fail('EXECUTION_UNKNOWN', 503);
+      state.uncertain = false;
+      return result;
+    });
+  }
   if (p.tool === 'propose_food_order') {
     await requireAssistantPermission(adapter, 'prepareFoodOrder');
     const cart = cartArgs(p.args.cart);
@@ -649,6 +722,7 @@ export async function confirm(
     if (p.pickupGuard)
       await verifyFoodPickupGuard(adapter, binding, p.pickupGuard, event, currentTime());
     await requireAssistantPermission(adapter, 'createPersonalEvent');
+    if (p.studyGuard) await assertCourseworkSourceCurrent(adapter, p.studyGuard);
     const writeTime = currentTime();
     verifyCard(binding, raw, secret, writeTime);
     const [start] = eventInterval(event);

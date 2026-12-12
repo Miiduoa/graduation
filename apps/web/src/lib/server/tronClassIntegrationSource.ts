@@ -71,7 +71,7 @@ function rethrowSession(error: unknown): void {
   if (classifySchoolReadError(error) === 'session') throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
 }
 
-function parseCourses(raw: unknown, deniedStudentRoles: Set<number>): TronClassCourseSummary[] {
+function parseCourses(raw: unknown, deniedStudentRoles: Set<number>, includeSchedule = false): TronClassCourseSummary[] {
   if (!Array.isArray(raw) || raw.length > 1000) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
   const seen = new Set<number>();
   return raw.map((value) => {
@@ -90,9 +90,11 @@ function parseCourses(raw: unknown, deniedStudentRoles: Set<number>): TronClassC
     const schedule = text(row.classroom_schedule, 500) || (Array.isArray(row.classroom_schedule)
       ? row.classroom_schedule.slice(0, 20).map(part => text(part, 100)).filter(Boolean).join('、').slice(0, 500)
       : '');
+    const scheduleText = includeSchedule ? text(row.classroom_schedule) : '';
     const teachers = Array.isArray(row.teachers) ? row.teachers : Array.isArray(row.instructors) ? row.instructors : [];
     return {
       ...(schedule ? { schedule } : {}),
+      ...(scheduleText ? { scheduleText } : {}),
       id, name, code: text(row.course_code, 100),
       teachers: teachers.slice(0, 30).map((person) => text(record(person).name, 100)).filter(Boolean),
       semester: text(row.semester, 100) || text(semester.name, 100) || text(semester.code, 100) || null,
@@ -396,7 +398,10 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
   const source = dependencies.source ?? tronClassLmsReadonlySource;
   const now = dependencies.now ?? Date.now;
   return async <T>(ownerKey: string, readResult: (context: CourseReadContext) => Promise<T>,
-    signal?: AbortSignal, authorization?: TronClassSnapshotAuthorization, revision?: string, coursePeriod?: 'ended'): Promise<T> => {
+    signal?: AbortSignal, authorization?: TronClassSnapshotAuthorization, revision?: string,
+    extra?: boolean | 'ended'): Promise<T> => {
+    const includeSchedule = extra === true;
+    const coursePeriod = extra === 'ended' ? 'ended' as const : undefined;
     const deadline = now() + (dependencies.budgetMs ?? READ_BUDGET_MS);
     const controller = new AbortController();
     let failure: NuniError | undefined;
@@ -428,6 +433,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
       } catch (error) {
         // A failed binding check is never an ordinary partial school-feed error.
         // Abort siblings even when the session expires or its store is unavailable.
+        // Revoke sibling reads before any stale identity can publish a partial result.
         throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE'));
       }
       active();
@@ -446,7 +452,8 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
     const read: ReadStep = async request => {
       active();
       if (authorization) await checkGrant(authorization);
-      // Direct Web/App reads need the same per-request identity boundary as Agent reads.
+      // Direct Web/App and course reads need the same per-request identity
+      // boundary as Agent reads: recheck the exact bound student every time.
       await checkBinding(boundRevision);
       try {
         const result = await request({ signal: controller.signal, timeoutMs: Math.max(1, Math.ceil(deadline - now())) });
@@ -477,7 +484,7 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
           await check();
           try {
             const rows = parseCourses(await read(options =>
-              source.fetchCourses(binding.cookies, { userId: binding.userId, status }, options)), deniedStudentRoles);
+              source.fetchCourses(binding.cookies, { userId: binding.userId, status }, options)), deniedStudentRoles, includeSchedule);
             for (const item of rows) {
               const previous = indexed.get(item.id);
               if (!previous) {
@@ -526,11 +533,11 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
 /** Read only the verified owner's course picker; never starts a homework request. */
 export function createTronClassCourseIndexReader(dependencies: TronClassReaderDependencies = {}) {
   const operation = createTronClassCourseOperation(dependencies);
-  return (ownerKey: string, signal?: AbortSignal, revision?: string, coursePeriod?: 'ended'): Promise<TronClassCourseIndex> =>
+  return (ownerKey: string, signal?: AbortSignal, revision?: string, extra?: boolean | 'ended'): Promise<TronClassCourseIndex> =>
     operation(ownerKey, async ({ binding, courses, errors, now }) => ({
       kind: 'course-index' as const, revision: binding.revision,
       fetchedAt: new Date(now()).toISOString(), courses, errors, partial: errors.length > 0,
-    }), signal, undefined, revision, coursePeriod);
+    }), signal, undefined, revision, extra);
 }
 
 const MAX_EXAMS = 500;

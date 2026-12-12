@@ -38,7 +38,7 @@ beforeEach(() => {
 
 it('shows the selected school career resource and switches immediately', () => {
   const view = render(<SchoolPublicServiceLinks service="career" />);
-  expect(screen.getByRole('link', { name: '靜宜職涯發展暨產業促進處' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '靜宜職涯發展暨產業促進處（另開分頁）' }).getAttribute('href')).toBe(
     'https://cdif.pu.edu.tw/',
   );
   expect(screen.getByText(/來源：靜宜大學職涯發展暨產業促進處公開網站/)).toBeTruthy();
@@ -46,8 +46,8 @@ it('shows the selected school career resource and switches immediately', () => {
   browsing.id = 'ncku';
   browsing.name = '國立成功大學';
   view.rerender(<SchoolPublicServiceLinks service="career" />);
-  expect(screen.queryByRole('link', { name: '靜宜職涯發展暨產業促進處' })).toBeNull();
-  expect(screen.getByRole('link', { name: '成大生涯發展與就業輔導組' }).getAttribute('href')).toBe(
+  expect(screen.queryByRole('link', { name: '靜宜職涯發展暨產業促進處（另開分頁）' })).toBeNull();
+  expect(screen.getByRole('link', { name: '成大生涯發展與就業輔導組（另開分頁）' }).getAttribute('href')).toBe(
     'https://grad-osa.ncku.edu.tw/',
   );
 });
@@ -56,10 +56,10 @@ it('lets an explicit URL school override the header selection', () => {
   browsing.id = 'pu';
   navigation.search = 'schoolId=ntpu';
   render(<SchoolPublicServiceLinks service="career" />);
-  expect(screen.getByRole('link', { name: '北大職涯發展中心' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '北大職涯發展中心（另開分頁）' }).getAttribute('href')).toBe(
     'https://career.ntpu.edu.tw/cht/index.php',
   );
-  expect(screen.queryByRole('link', { name: '靜宜職涯發展暨產業促進處' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '靜宜職涯發展暨產業促進處（另開分頁）' })).toBeNull();
 });
 
 it('does not default to Providence when provider is missing without an explicit URL', () => {
@@ -98,7 +98,7 @@ it('offers the selected school website when a dedicated career link is unavailab
   browsing.id = 'nthu';
   browsing.name = '國立清華大學';
   render(<SchoolPublicServiceLinks service="career" />);
-  const link = screen.getByRole('link', { name: '前往國立清華大學官網' });
+  const link = screen.getByRole('link', { name: '前往國立清華大學官網（另開分頁）' });
   expect(new URL(link.getAttribute('href')!).hostname).toBe('www.nthu.edu.tw');
 });
 
@@ -117,7 +117,7 @@ it('describes NTU career entry as a student portal fallback with provenance', ()
   browsing.name = '國立臺灣大學';
   render(<SchoolPublicServiceLinks service="career" />);
   expect(
-    screen.getByRole('link', { name: '臺大學生專區（職涯資訊入口）' }).getAttribute('href'),
+    screen.getByRole('link', { name: '臺大學生專區（職涯資訊入口）（另開分頁）' }).getAttribute('href'),
   ).toBe('https://www.ntu.edu.tw/student.html');
   expect(screen.getByText('請在臺大學生專區查找職涯與實習資訊。')).toBeTruthy();
   expect(screen.getByText(/來源：國立臺灣大學學生專區公開網頁/)).toBeTruthy();
@@ -144,7 +144,7 @@ it('resolves a valid legacy school=NTU code', () => {
   navigation.search = 'school=NTU';
   render(<SchoolPublicServiceLinks service="career" />);
   expect(
-    screen.getByRole('link', { name: '臺大學生專區（職涯資訊入口）' }).getAttribute('href'),
+    screen.getByRole('link', { name: '臺大學生專區（職涯資訊入口）（另開分頁）' }).getAttribute('href'),
   ).toBe('https://www.ntu.edu.tw/student.html');
 });
 
@@ -152,7 +152,7 @@ it('shows an explicit school URL without a provider', () => {
   browsing.missingProvider = true;
   navigation.search = 'schoolId=ncku';
   render(<SchoolPublicServiceLinks service="career" />);
-  expect(screen.getByRole('link', { name: '成大生涯發展與就業輔導組' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '成大生涯發展與就業輔導組（另開分頁）' }).getAttribute('href')).toBe(
     'https://grad-osa.ncku.edu.tw/',
   );
 });
@@ -161,7 +161,7 @@ it('lets campus=ncku win over stale schoolId=all or school=PU', () => {
   browsing.id = 'pu';
   navigation.search = 'campus=ncku&schoolId=all&school=PU';
   render(<SchoolPublicServiceLinks service="career" />);
-  expect(screen.getByRole('link', { name: '成大生涯發展與就業輔導組' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '成大生涯發展與就業輔導組（另開分頁）' }).getAttribute('href')).toBe(
     'https://grad-osa.ncku.edu.tw/',
   );
   expect(screen.queryByRole('link', { name: /靜宜/ })).toBeNull();

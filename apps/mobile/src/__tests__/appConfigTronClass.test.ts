@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import createAppConfig from '../../app.config';
-import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
+import { isTronClassDataFetchEnabled, setTronClassWorkspaceServerEnabled } from '../services/tronClassDataEnabled';
 
 // This bridge supplies only Expo's build output; the runtime gate stays real.
 // eslint-disable-next-line no-var
@@ -81,6 +81,7 @@ describe.each(['development', 'preview', 'production'])('TronClass build-to-runt
     for (const key of clearedKeys) delete process.env[key];
     projectRoot = mkdtempSync(join(tmpdir(), 'campus-tronclass-config-'));
     mockBuildExtras = {};
+    setTronClassWorkspaceServerEnabled(null);
   });
 
   afterEach(() => {

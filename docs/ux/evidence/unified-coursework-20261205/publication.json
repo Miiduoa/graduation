@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 2,
+  "initial": {
+    "localProductCommit": "c127900d1f7fc0b51daf3caad67df2fe4f3afa3b",
+    "githubProductCommit": "507389b3e9b393ac55dd5eb562ceec94d411e88f",
+    "tree": "6848f47d803cadbf63efbf5efeb28b78d16be915",
+    "evidenceCommit": "7e74d035fb9985696ffad60bd1c0757fabffdf99"
+  },
+  "latestRuntime": {
+    "localCommit": "81fe1c18a20567b54b6a66d2c88af218e176c662",
+    "githubCommit": "497cd02b3a0d8234446674be25a051719ffaa360",
+    "localTree": "a5a26cb1a2b77d6ad74e9450ae786a319d8cdad1",
+    "githubTree": "a5a26cb1a2b77d6ad74e9450ae786a319d8cdad1",
+    "treeEqualityVerified": true,
+    "mainParent": "9b4a3f15399a70fbdc22199ac41d66c9ef087171",
+    "buildId": "vGRPL1l-NMYbKjn82WgTC",
+    "scope": "Web standalone build, browser checks and the original Mobile product snapshot"
+  },
+  "latestCode": {
+    "localCommit": "9dad8402fdb99acabbff1c1cb7ca2e287f96abc0",
+    "githubCommit": "f2b9614b354127a15c81c5f8be2c4152471dce32",
+    "localTree": "276889bb84321a6e6065cf4dd1d8c4d14d8ada6a",
+    "githubTree": "276889bb84321a6e6065cf4dd1d8c4d14d8ada6a",
+    "treeEqualityVerified": true,
+    "changesAfterRuntime": [
+      "Three Mobile test-boundary fixes",
+      "Four exact historical source-digest verification files",
+      "One Mobile CourseHub subtitle condition and two assertions in its existing test",
+      "Exact missing historical Git object retrieval in two verification files",
+      "One Web binding cancellation response fix and its regression, restored from PR #1014"
+    ],
+    "applicationSourcesUnchangedFromRuntime": false,
+    "webSharedBackendBuildSourcesUnchangedFromRuntime": false,
+    "mobileFinalVerification": "ci-followup/evidence.zip:final-main-label/",
+    "note": "Restores the two exact binding runtime/test blobs from stacked PR #1014. One Web server source and its test changed; previous browser/build results remain historical. Five focused suites pass 208 cases; new remote CI is required.",
+    "parent": "9ae7264a90247ba0ee4d200e4ce53acb4b509fd3",
+    "mainBaseline": "56941bfbda527e482d722502c1a9dc2918076a9e",
+    "historyFetchVerification": "ci-history-fetch/evidence.zip",
+    "applicationSourcesUnchangedFromBeforeHistoryFetchCode": false,
+    "cancellationVerification": "binding-cancellation/evidence.zip",
+    "sourcePullRequest": 1014
+  },
+  "note": "The connected GitHub Git Data API preserves identical file bytes and modes; only commit metadata and integration parent arrangement differ. The following evidence commit changes documents and artifacts only. No production release or school write is implied.",
+  "previousCode": {
+    "localCommit": "c5644cc6a17ad651a9c5b0eeaadf3d281bc1e54e",
+    "githubCommit": "cac453126e02afa41286463da2eaa98089f764e6",
+    "localTree": "ae5fa76f0e23c5d507e7a0f8cf220c2ccfae9f66",
+    "githubTree": "ae5fa76f0e23c5d507e7a0f8cf220c2ccfae9f66",
+    "treeEqualityVerified": true,
+    "changesAfterRuntime": [
+      "Three Mobile test-boundary fixes",
+      "Four exact historical source-digest verification files"
+    ],
+    "applicationSourcesUnchangedFromRuntime": true
+  },
+  "beforeHistoryFetchCode": {
+    "localCommit": "aafefc5a9a4611467aad8d3cb07e2d0c85a8a4e5",
+    "githubCommit": "01e999af95d8abf6e47a0d5d5f828f33b1050847",
+    "localTree": "dd6224cdbc87f89dd9ed053c8787f0525faffa04",
+    "githubTree": "dd6224cdbc87f89dd9ed053c8787f0525faffa04",
+    "treeEqualityVerified": true,
+    "mainParent": "56941bfbda527e482d722502c1a9dc2918076a9e",
+    "changesAfterRuntime": [
+      "Three Mobile test-boundary fixes",
+      "Four exact historical source-digest verification files",
+      "One Mobile CourseHub subtitle condition and two assertions in its existing test"
+    ],
+    "applicationSourcesUnchangedFromRuntime": false,
+    "webSharedBackendBuildSourcesUnchangedFromRuntime": true,
+    "mobileFinalVerification": "ci-followup/evidence.zip:final-main-label/",
+    "note": "All other latest-main UI changes were already present. The final merge did not change Web, shared or backend source bytes."
+  },
+  "beforeCancellationCode": {
+    "localCommit": "2fbf6ef9d00d1d11ea8dc5eef4e97a1108c0b705",
+    "githubCommit": "c90fb119dd24c26ae879ae191cba8a3278a8c6d2",
+    "localTree": "bb4dd7424509345884019250c2941607518c11dd",
+    "githubTree": "bb4dd7424509345884019250c2941607518c11dd",
+    "treeEqualityVerified": true,
+    "changesAfterRuntime": [
+      "Three Mobile test-boundary fixes",
+      "Four exact historical source-digest verification files",
+      "One Mobile CourseHub subtitle condition and two assertions in its existing test",
+      "Exact missing historical Git object retrieval in two verification files"
+    ],
+    "applicationSourcesUnchangedFromRuntime": false,
+    "webSharedBackendBuildSourcesUnchangedFromRuntime": true,
+    "mobileFinalVerification": "ci-followup/evidence.zip:final-main-label/",
+    "note": "Only two verification files changed after the previous publication; application bytes are unchanged. Both full code trees were compared exactly.",
+    "parent": "bb6cf18b236322f034074a5ae1a6f3e1e25f522f",
+    "mainBaseline": "56941bfbda527e482d722502c1a9dc2918076a9e",
+    "historyFetchVerification": "ci-history-fetch/evidence.zip",
+    "applicationSourcesUnchangedFromBeforeHistoryFetchCode": true
+  }
+}

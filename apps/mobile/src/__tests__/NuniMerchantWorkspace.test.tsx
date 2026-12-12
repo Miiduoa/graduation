@@ -412,7 +412,7 @@ test('a suspended active location cannot restore itself or edit activated settin
   expect(writes()).toHaveLength(0);
 });
 
-test('an activated store explains that menu items and stock cannot be changed, without a menu button', async () => {
+test('an operational store opens its scoped published menu without re-publishing an initial menu', async () => {
   workspace = {
     ...workspace,
     activated: true,
@@ -426,12 +426,12 @@ test('an activated store explains that menu items and stock cannot be changed, w
   };
   const view = render(ui());
   fireEvent.press(await view.findByRole('button', { name: '管理門市：第一門市' }));
-  await view.findByText(
-    '目前無法在 nuni 新增菜單品項或調整庫存：首次菜單只能在啟用前建立一次，平台尚未提供之後修改菜單或庫存的功能。需要調整時，請向場域管理者確認。',
-  );
+  const menu = await view.findByRole('button', { name: '菜單與庫存管理' });
   expect(view.getByRole('button', { name: '暫停接單' })).toBeTruthy();
-  expect(view.queryByRole('button', { name: /品項|菜單|庫存/ })).toBeNull();
   expect(view.queryByLabelText('品項 1 名稱')).toBeNull();
+  fireEvent.press(menu);
+  await view.findByRole('button', { name: '返回工作台' });
+  await waitFor(() => expect(mockRequest.mock.calls.some(([path]) => path.endsWith('/menu'))).toBe(true));
   expect(writes()).toHaveLength(0);
 });
 

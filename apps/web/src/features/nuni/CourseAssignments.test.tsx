@@ -10,7 +10,7 @@ const request = vi.hoisted(() => vi.fn());
 vi.mock('./Session', () => ({
   browserRequest: request,
   useNuniSession: () => ({
-    session: { context: 'session', platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' },
+    session: { context: 'a'.repeat(43), platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' },
     pendingLogout: false,
     refresh: vi.fn(),
   }),
@@ -54,6 +54,25 @@ const submitted: NuniAssignment = {
 beforeEach(() => {
   request.mockReset();
   window.history.replaceState(null, '', '/');
+});
+
+it('keeps the linked student editor focused when the assignment landing frame arrives later', async () => {
+  const frames: FrameRequestCallback[] = [];
+  const requestFrame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { frames.push(callback); return frames.length; });
+  const cancelFrame = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+  const account = 'pa_22222222-2222-4222-8222-222222222222';
+  window.history.replaceState(null, '', `?review=${account}#assignment-${task.id}`);
+  request.mockResolvedValue({ submissions: [{ ...submitted.mySubmission!, assignmentId: task.id, platformAccountId: account }] });
+  try {
+    render(<CourseAssignments assignments={[task]} workspace={{ ...workspace, memberRole: 'owner-teacher' }} reload={vi.fn()} onConfirmed={vi.fn()} />);
+    const editor = await screen.findByLabelText('給同學的回饋');
+    await waitFor(() => expect(document.activeElement).toBe(editor));
+    act(() => { frames.forEach(callback => callback(0)); });
+    expect(document.activeElement).toBe(editor);
+  } finally {
+    requestFrame.mockRestore();
+    cancelFrame.mockRestore();
+  }
 });
 
 it('scrolls to an incoming assignment link after its data arrives without jumping again on refresh', async () => {

@@ -64,6 +64,13 @@ test('board detail finishes an offline initial load and can retry without reopen
   expect(fetchRecentCampusPosts).toHaveBeenLastCalledWith('pu', 'board', 45);
 });
 
+test('signed-only boards open the composer with the required byline visible on the action', async () => {
+  jest.mocked(getBoardById).mockResolvedValue({ ...board, requiresSignedPosts: true, defaultAnonymous: true });
+  const view = render(<BoardDetailScreen route={route} />);
+  fireEvent.press(await view.findByText('發表署名貼文'));
+  expect(mockNavigate).toHaveBeenCalledWith('PostCompose', { boardId: 'board', defaultAnonymous: false });
+});
+
 test('board detail preserves readable posts on a temporary refresh failure', async () => {
   const view = render(<BoardDetailScreen route={route} />);
   expect(await view.findByText(post.title)).toBeTruthy();

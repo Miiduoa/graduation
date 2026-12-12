@@ -5,7 +5,7 @@ service firebase.storage {
 
     function hasTronClassSchoolClaims() {
       return request.auth.token.keys().hasAny([
-        'schoolIdentitySource', 'tronClassOwnerKey', 'tronClassGrantId',
+        'schoolIdentitySource', 'schoolIdentityAuthorityVersion', 'tronClassOwnerKey', 'tronClassGrantId',
         'bindingRevision', 'schoolIdentityExpiresAt'
       ]);
     }
@@ -13,6 +13,7 @@ service firebase.storage {
     function validTronClassSchoolClaims() {
       let token = request.auth.token;
       return token.get('schoolIdentitySource', '') == 'tronclass'
+        && token.get('schoolIdentityAuthorityVersion', '') == '2'
         && token.get('firebase', {}).get('sign_in_provider', '') == 'custom'
         && token.get('tronClassGrantId', '') is string
         && token.tronClassGrantId.matches('[0-9a-f]{64}')
@@ -40,6 +41,7 @@ service firebase.storage {
       let token = request.auth.token;
       let mirror = data.get('tronClassSchoolGrants', {}).get(token.get('tronClassGrantId', ''), {});
       return !hasTronClassSchoolClaims() || (validTronClassSchoolClaims()
+        && mirror.get('authorityVersion', '') == '2'
         && mirror.get('ownerKey', '') == token.tronClassOwnerKey
         && mirror.get('bindingRevision', '') == token.bindingRevision
         && mirror.get('role', '') == token.role

@@ -1,0 +1,10 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"mode\":\"detail\",\"rootNodeId\":\"79:6273\",\"sources\":[{\"id\":\"79:6276\",\"name\":\"action / 返回\",\"path\":[\"M204 · nuni 作業繳交紀錄 · 分支保留補稿\",\"header\",\"action / 返回\"],\"topLevelNode\":{\"id\":\"79:6273\",\"name\":\"M204 · nuni 作業繳交紀錄 · 分支保留補稿\"},\"interactions\":[{\"id\":\"81:7628\",\"trigger\":{\"type\":\"ON_CLICK\"},\"actions\":[{\"type\":\"NAVIGATE_TO\",\"destinationId\":\"30:1986\",\"transition\":{\"type\":\"INSTANT\"},\"resetScrollPosition\":false}]}]},{\"id\":\"79:6285\",\"name\":\"action / 核對原操作\",\"path\":[\"M204 · nuni 作業繳交紀錄 · 分支保留補稿\",\"scroll viewport\",\"scroll content\",\"section / 網頁程式設計 · 作業三\",\"action / 核對原操作\"],\"topLevelNode\":{\"id\":\"79:6273\",\"name\":\"M204 · nuni 作業繳交紀錄 · 分支保留補稿\"},\"interactions\":[{\"id\":\"81:7629\",\"trigger\":{\"type\":\"ON_CLICK\"},\"actions\":[{\"type\":\"NAVIGATE_TO\",\"destinationId\":\"79:6256\",\"transition\":{\"type\":\"INSTANT\"},\"resetScrollPosition\":false}]}]}],\"total\":2,\"emitted\":2,\"truncated\":false}"
+    }
+  ],
+  "structuredContent": null,
+  "isError": false
+}

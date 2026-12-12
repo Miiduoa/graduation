@@ -12,9 +12,9 @@ const snapshot: PlatformAssistantPermissionState = {
   scope: 'platform-account',
   accountId,
   revision: 0,
-  permissions: { createPersonalEvent: false, prepareFoodOrder: false },
+  permissions: { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false },
 };
-const enabled = { createPersonalEvent: true, prepareFoodOrder: false };
+const enabled = { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false };
 
 function scope(request = jest.fn()): PlatformAssistantPermissionScope {
   return { accountId, context: 'session-a', isCurrent: () => true, request };
@@ -29,8 +29,8 @@ test('loads and saves the verified account through its BFF session context', asy
     receipt,
   );
   expect(request.mock.calls).toEqual([
-    ['assistant-permissions', 'session-a'],
-    ['assistant-permissions', 'session-a', { expectedRevision: 0, permissions: enabled }],
+    ['assistant-permissions/v2', 'session-a'],
+    ['assistant-permissions/v2', 'session-a', { expectedRevision: 0, permissions: enabled }],
   ]);
 });
 
@@ -116,4 +116,11 @@ test('cannot apply an account A snapshot to account B or turn failures into gran
     status: 503,
   });
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+test('a legacy read defaults assignment submission off and a mismatched third saved grant is not accepted', async () => {
+  const legacy = { ...snapshot, permissions: { createPersonalEvent: false, prepareFoodOrder: false } };
+  await expect(loadPlatformAssistantPermissions(scope(jest.fn().mockResolvedValue(legacy)))).resolves.toEqual(snapshot);
+  await expect(savePlatformAssistantPermissions(scope(jest.fn().mockResolvedValue({ ...snapshot, revision: 1 })),
+    snapshot, { ...snapshot.permissions, submitAssignment: true })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
 });

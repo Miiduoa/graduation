@@ -103,13 +103,16 @@ export function StudentCardCheck() {
         clear();
         return;
       }
-      if (!isStudentCardVerification(receipt)) {
+      const receivedAt = Date.now();
+      if (document.hidden || receivedAt >= expiresAt ||
+          !isStudentCardVerification(receipt, receivedAt) ||
+          receipt.verifiedAt + STUDENT_CARD_TTL_MS <= receivedAt) {
         clear();
         return;
       }
       token.current = '';
       verificationId.current = '';
-      setExpiresAt(Math.min(receipt.verifiedAt, Date.now()) + STUDENT_CARD_TTL_MS);
+      setExpiresAt(Math.min(receipt.verifiedAt, receivedAt) + STUDENT_CARD_TTL_MS);
       setCheck(receipt);
     } catch {
       if (!request.signal.aborted) setCheck('retry');
@@ -147,6 +150,7 @@ export function StudentCardCheck() {
                 <dd>
                   <time dateTime={new Date(check.verifiedAt).toISOString()}>
                     {new Date(check.verifiedAt).toLocaleTimeString('zh-TW', {
+                      timeZone: 'Asia/Taipei',
                       hour: '2-digit',
                       minute: '2-digit',
                       second: '2-digit',

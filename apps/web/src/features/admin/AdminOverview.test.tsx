@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AdminOverview } from './AdminOverview';
+import { AdminSchoolReviewResult } from './AdminSchoolReviewResult';
 
 const createdAt = '2026-11-06T08:00:00.000Z';
 const school = {
@@ -136,6 +137,9 @@ it('opens the selected school, merchant, affiliation or report directly from rea
   });
   fireEvent.click(await screen.findByRole('button', { name: '查看掛靠申請：資訊管理專題' }));
   expect(onNavigate).toHaveBeenLastCalledWith('affiliation', { reviewId: 'affiliation-one' });
+  const expand = await screen.findByRole('button', { name: '查看全部案件（5）' });
+  expect(screen.queryByRole('button', { name: '處理社群檢舉：校園交流' })).toBeNull();
+  fireEvent.click(expand);
   fireEvent.click(await screen.findByRole('button', { name: '處理社群檢舉：校園交流' }));
   expect(onNavigate).toHaveBeenLastCalledWith('reports', {
     reportState: 'open',
@@ -178,14 +182,14 @@ it('offers to add a school straight from the overview', async () => {
   expect(onNavigate).toHaveBeenLastCalledWith('schools', { schoolId: null, schoolsCreate: true });
 });
 
-it('says plainly when every school is already open', async () => {
+it('shows an empty school service list with no setup buttons', async () => {
   fetcher.mockImplementation(async (url: string) =>
     ok(
       url.endsWith('/schools') ? { schools: [] } : payload(url.replace('/api/platform-admin/', '')),
     ),
   );
   render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
-  await screen.findByText('沒有等待開通的學校。');
+  await screen.findByText('目前沒有已建檔的學校。');
   expect(screen.queryByRole('button', { name: /繼續開通/ })).toBeNull();
 });
 
@@ -230,7 +234,8 @@ it('keeps a malformed merchant response unknown and retries only the failed queu
   );
   const calls = fetcher.mock.calls.length;
   fireEvent.click(queue.getByRole('button', { name: '重試店家申請' }));
-  await queue.findByRole('button', { name: '查看店家申請：北門咖啡' });
+  await queue.findByLabelText('2 件待處理');
+  await screen.findByRole('button', { name: '查看店家申請：北門咖啡' });
   expect(fetcher.mock.calls.slice(calls).map(([url]) => url)).toEqual([
     '/api/platform-admin/merchants',
   ]);
@@ -260,7 +265,7 @@ it('does not restore a stale queue when an old session request finishes late', a
   view.rerender(
     <AdminOverview context={'b'.repeat(43)} suspended={false} onNavigate={onNavigate} />,
   );
-  await screen.findByText('目前沒有待審核的店家申請。');
+  await within(screen.getByRole('region', { name: '店家申請' })).findByLabelText('0 件待處理');
   await act(async () => finish(ok(payload('merchants'))));
   expect(screen.queryByRole('button', { name: '查看店家申請：北門咖啡' })).toBeNull();
 });
@@ -268,4 +273,188 @@ it('does not restore a stale queue when an old session request finishes late', a
 it('does not fetch management queues during session revalidation', () => {
   render(<AdminOverview context={context} suspended onNavigate={onNavigate} />);
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('merges queues by Taipei submission time and distinguishes read-only reports', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    ok(
+      url.endsWith('reports?state=open')
+        ? { items: [{ ...report, createdAt: '2026-11-06T17:15:00.000Z', canDecide: false }] }
+        : payload(url.replace('/api/platform-admin/', '')),
+    ),
+  );
+  render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
+  await screen.findByRole('button', { name: '查看全部案件（5）' });
+  const table = within(screen.getByRole('table', { name: '需要處理' }));
+  const newest = within(table.getAllByRole('row')[1]);
+  expect(newest.getByText('11/07 01:15')).toBeTruthy();
+  expect(newest.getByText('僅供查看')).toBeTruthy();
+  fireEvent.click(newest.getByRole('button', { name: '處理社群檢舉：校園交流' }));
+  expect(onNavigate).toHaveBeenCalledWith('reports', {
+    reportId: 'report-one',
+    reportState: 'open',
+  });
+});
+
+it('shows verified school services, skips applications and opens scoped management', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    ok(
+      url.endsWith('/schools')
+        ? {
+            schools: [
+              {
+                ...school,
+                lifecycle: 'open',
+                modules: { leave: true, identity: false, food: true },
+              },
+              {
+                ...school,
+                kind: 'application',
+                tenantId: null,
+                applicationId: 'new',
+                displayName: '未審核學校',
+                lifecycle: 'pending',
+              },
+            ],
+          }
+        : payload(url.replace('/api/platform-admin/', '')),
+    ),
+  );
+  render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
+  const table = within(await screen.findByRole('table', { name: '學校服務' }));
+  expect(table.queryByText('未審核學校')).toBeNull();
+  expect(table.getByText('請假、校園點餐')).toBeTruthy();
+  fireEvent.click(table.getByRole('button', { name: '管理青禾大學' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('schools', {
+    schoolId: 'school-one',
+    schoolQuery: '',
+    schoolLifecycle: 'all',
+  });
+  fireEvent.click(screen.getByRole('button', { name: '操作稽核' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('audit', {
+    auditQuery: '',
+    auditTenantId: '',
+    auditSchoolName: '',
+  });
+});
+
+it('does not expose a previous queue after a failed refresh or during a session check', async () => {
+  const view = render(
+    <AdminOverview context={context} suspended={false} onNavigate={onNavigate} />,
+  );
+  await screen.findByRole('button', { name: '查看學校申請：山川大學' });
+  fetcher.mockImplementation(async (url: string) =>
+    ok(url.includes('school-applications') ? {} : payload(url.replace('/api/platform-admin/', ''))),
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '更新待辦' }));
+  await screen.findByRole('button', { name: '重試學校申請' });
+  expect(screen.queryByText('山川大學')).toBeNull();
+  expect(screen.getByText('北門咖啡')).toBeTruthy();
+  view.rerender(<AdminOverview context={context} suspended onNavigate={onNavigate} />);
+  expect(screen.queryByText('北門咖啡')).toBeNull();
+});
+
+it('opens verified decisions with their source filters and keeps pending counts separate', async () => {
+  fetcher.mockImplementation(async (url: string) => {
+    if (url.endsWith('reports?state=hidden'))
+      return ok({
+        items: [{ ...report, state: 'hidden', canDecide: false, decisionReason: '重複刊登' }],
+      });
+    if (url.endsWith('reports?state=dismissed')) return ok({ items: [] });
+    if (url.endsWith('merchants'))
+      return ok({
+        interest: [{ ...interest, state: 'approved', decidedAt: createdAt }],
+        applications: [{ ...merchantApplication, state: 'unknown' }],
+        catalog: [],
+        honesty: '本次載入',
+      });
+    return ok(payload(url.replace('/api/platform-admin/', '')));
+  });
+  render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
+  await screen.findByText('山川大學');
+  fireEvent.click(screen.getByRole('button', { name: '已完成' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看檢舉結果：校園交流' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('reports', {
+    reportState: 'hidden',
+    reportId: report.id,
+  });
+  expect(screen.queryByText('南風食堂／生活館')).toBeNull();
+  expect(screen.queryByText('山川大學')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '查看店家結果：北門咖啡' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('merchants', { reviewId: 'interest:interest-one' });
+  fireEvent.click(screen.getByRole('button', { name: '待處理' }));
+  expect(screen.getByText('山川大學')).toBeTruthy();
+  expect(screen.queryByText('北門咖啡')).toBeNull();
+});
+
+it('does not count an unavailable history as empty', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    ok(url.includes('reports?state=') ? {} : payload(url.replace('/api/platform-admin/', ''))),
+  );
+  render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
+  fireEvent.click(screen.getByRole('button', { name: '已完成' }));
+  await screen.findByText('部分審核結果讀取失敗，請更新案件。');
+  expect(screen.queryByText('目前沒有已完成的案件。')).toBeNull();
+});
+
+it('opens confirmed school decisions without treating opening a manually created school as an approval', async () => {
+  const decidedAt = '2026-11-09T08:00:00Z';
+  const approved = { ...school, applicationId: 'approved-a', createdAt, decidedAt };
+  const denied = {
+    ...approved,
+    kind: 'application',
+    lifecycle: 'rejected',
+    applicationId: 'rejected-b',
+    tenantId: null,
+    displayName: '安和大學',
+    justification: '申請接入教務服務',
+  };
+  fetcher.mockImplementation(async (url: string) => {
+    if (url.endsWith('/schools'))
+      return ok({
+        schools: [approved, denied, { ...school, lifecycle: 'open', displayName: '手動建校' }],
+      });
+    if (url.endsWith('state=hidden') || url.endsWith('state=dismissed')) return ok({ items: [] });
+    return ok(payload(url.replace('/api/platform-admin/', '')));
+  });
+  const queue = render(
+    <AdminOverview context={context} suspended={false} onNavigate={onNavigate} />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '已完成' }));
+  const table = within(await screen.findByRole('table', { name: '已完成的審核' }));
+  expect(table.getByRole('button', { name: '查看學校審核結果：青禾大學' })).toBeTruthy();
+  expect(table.queryByText('手動建校')).toBeNull();
+  expect(table.queryByText('山川大學')).toBeNull();
+  fireEvent.click(table.getByRole('button', { name: '查看學校審核結果：安和大學' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('school-review', { reviewId: 'result:rejected-b' });
+  queue.unmount();
+  const result = (
+    <AdminSchoolReviewResult
+      applicationId="rejected-b"
+      context={context}
+      suspended={false}
+      onBack={vi.fn()}
+      onManageSchool={vi.fn()}
+    />
+  );
+  const view = render(result);
+  const receipt = within(await screen.findByRole('article', { name: '安和大學的審核結果' }));
+  expect(receipt.getByText('未通過')).toBeTruthy();
+  expect(receipt.getByText('申請接入教務服務')).toBeTruthy();
+  expect(receipt.queryByRole('button')).toBeNull();
+  fetcher.mockResolvedValue(new Response('{}', { status: 403 }));
+  fireEvent.click(screen.getByRole('button', { name: '更新結果' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByText('安和大學')).toBeNull();
+  view.rerender(
+    <AdminSchoolReviewResult
+      applicationId="rejected-b"
+      context={context}
+      suspended
+      onBack={vi.fn()}
+      onManageSchool={vi.fn()}
+    />,
+  );
+  expect(screen.queryByText('申請接入教務服務')).toBeNull();
+  expect(fetcher.mock.calls.every(([, options]) => options.method === 'GET')).toBe(true);
 });

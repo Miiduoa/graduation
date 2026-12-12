@@ -1,0 +1,2449 @@
+{
+  "sourceHead": "81fe1c18a20567b54b6a66d2c88af218e176c662",
+  "sourceTree": "a5a26cb1a2b77d6ad74e9450ae786a319d8cdad1",
+  "sourceParents": [
+    "1b47365dc515556cd16e458e44b5aec7973d2400",
+    "9b4a3f15399a70fbdc22199ac41d66c9ef087171"
+  ],
+  "prHead": null,
+  "buildId": "vGRPL1l-NMYbKjn82WgTC",
+  "kind": "actual Next standalone; synthetic intercepted API responses",
+  "realSchoolRequests": false,
+  "syntheticClock": "2026-11-18T06:30:00.000Z",
+  "captures": [
+    {
+      "name": "1440-light-guest",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-connect-form",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-connect-workspace",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-connect-materials",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-connect-editing",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-connect-preview",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-blocked-workspace",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-blocked-materials",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-blocked-editing",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-blocked-preview",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-blocked-school-homework-return",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-flow-workspace",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-flow-materials",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-flow-editing",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-flow-preview",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-flow-unknown",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-flow-confirmed",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-guest",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-connect-form",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-connect-workspace",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-connect-materials",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-connect-editing",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-connect-preview",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-blocked-workspace",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-blocked-materials",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-blocked-editing",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-blocked-preview",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-blocked-school-homework-return",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-flow-workspace",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-flow-materials",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-flow-editing",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-flow-preview",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-flow-unknown",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-dark-flow-confirmed",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-guest",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-connect-form",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-connect-workspace",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-connect-materials",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-connect-editing",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-connect-preview",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-blocked-workspace",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-blocked-materials",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-blocked-editing",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-blocked-preview",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-blocked-school-homework-return",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-flow-workspace",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-flow-materials",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-flow-editing",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-flow-preview",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-flow-unknown",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-light-flow-confirmed",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-guest",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-connect-form",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-connect-workspace",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-connect-materials",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-connect-editing",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-connect-preview",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-blocked-workspace",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-blocked-materials",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-blocked-editing",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-blocked-preview",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-blocked-school-homework-return",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-flow-workspace",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-flow-materials",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-flow-editing",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-flow-preview",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-flow-unknown",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-flow-confirmed",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "320-light-text200-clarity-directory",
+      "width": 320,
+      "scrollWidth": 320,
+      "theme": "light",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "320-light-text200-clarity-course",
+      "width": 320,
+      "scrollWidth": 320,
+      "theme": "light",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "320-light-text200-clarity-course-exams",
+      "width": 320,
+      "scrollWidth": 320,
+      "theme": "light",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "320-light-text200-clarity-school-exam-return",
+      "width": 320,
+      "scrollWidth": 320,
+      "theme": "light",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "320-light-text200-clarity-school-activities",
+      "width": 320,
+      "scrollWidth": 320,
+      "theme": "light",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "320-light-text200-clarity-past-deadline",
+      "width": 320,
+      "scrollWidth": 320,
+      "theme": "light",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "320-light-text200-clarity-switched-course",
+      "width": 320,
+      "scrollWidth": 320,
+      "theme": "light",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "320-light-text200-clarity-denied-403",
+      "width": 320,
+      "scrollWidth": 320,
+      "theme": "light",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "320-light-text200-clarity-late-read-after-403",
+      "width": 320,
+      "scrollWidth": 320,
+      "theme": "light",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-text200-clarity-directory",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-text200-clarity-course",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-text200-clarity-course-exams",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-text200-clarity-school-exam-return",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-text200-clarity-school-activities",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-text200-clarity-past-deadline",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-text200-clarity-switched-course",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-text200-clarity-denied-401",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-text200-clarity-late-read-after-401",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 32,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-two-tabs-binding-original-editor",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-two-tabs-binding-cleared-before-status",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-two-tabs-binding-replacement-consent",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "1440-light-two-tabs-binding-confirmed-replacement",
+      "width": 1440,
+      "scrollWidth": 1440,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-two-tabs-binding-original-editor",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-two-tabs-binding-cleared-before-status",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-two-tabs-binding-replacement-consent",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-dark-two-tabs-binding-confirmed-replacement",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "dark",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-classroom-school-first-collapsed",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-classroom-school-first-native-join",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    },
+    {
+      "name": "390-classroom-school-first-school-course",
+      "width": 390,
+      "scrollWidth": 390,
+      "theme": "light",
+      "rootFontSize": 16,
+      "horizontalOverflow": false,
+      "overflowingElements": []
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "1440-light-guest",
+      "actions": [],
+      "sessionReads": [
+        {
+          "at": 17401.434258289,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "1440-light-connect",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "connect"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "302"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17403.52469265,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "1440-light-blocked",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "302"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17410.603996347,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "1440-light-flow",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "302"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "upload",
+          "operationId": "0a6689b1-3269-4cb9-8288-8ebd0e7e9268",
+          "fileId": "9847a9d1-4f0c-4b93-97ef-f6ad743d5d1c"
+        },
+        {
+          "action": "submit",
+          "courseId": 12,
+          "homeworkId": 51,
+          "operationId": "0a6689b1-3269-4cb9-8288-8ebd0e7e9268"
+        },
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "recover-operation",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "reconcile",
+          "operationId": "0a6689b1-3269-4cb9-8288-8ebd0e7e9268"
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17419.674397455,
+          "method": "GET"
+        },
+        {
+          "at": 17426.487539812,
+          "method": "GET"
+        },
+        {
+          "at": 17427.166017608,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "1440-dark-guest",
+      "actions": [],
+      "sessionReads": [
+        {
+          "at": 17428.557343902,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "1440-dark-connect",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "connect"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "302"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17430.312378526,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "1440-dark-blocked",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "302"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17437.368279306,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "1440-dark-flow",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "302"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "upload",
+          "operationId": "516f95e1-fc75-4c62-96ec-9c37f2a4b59e",
+          "fileId": "6511bdb6-2638-41a1-a80e-beba6944c630"
+        },
+        {
+          "action": "submit",
+          "courseId": 12,
+          "homeworkId": 51,
+          "operationId": "516f95e1-fc75-4c62-96ec-9c37f2a4b59e"
+        },
+        {
+          "action": "reconcile",
+          "operationId": "516f95e1-fc75-4c62-96ec-9c37f2a4b59e"
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17443.777886715,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "390-light-guest",
+      "actions": [],
+      "sessionReads": [
+        {
+          "at": 17448.630182107,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "390-light-connect",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "connect"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "302"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17449.969823314,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "390-light-blocked",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "302"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17454.245385251,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "390-light-flow",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "302"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "upload",
+          "operationId": "293961a2-03a1-42dc-899c-07d69ce3c1a5",
+          "fileId": "54945d73-b970-433a-bd21-4bdb02699832"
+        },
+        {
+          "action": "submit",
+          "courseId": 12,
+          "homeworkId": 51,
+          "operationId": "293961a2-03a1-42dc-899c-07d69ce3c1a5"
+        },
+        {
+          "action": "reconcile",
+          "operationId": "293961a2-03a1-42dc-899c-07d69ce3c1a5"
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17458.89256171,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "390-dark-guest",
+      "actions": [],
+      "sessionReads": [
+        {
+          "at": 17463.272971244,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "390-dark-connect",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "connect"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "302"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17464.563540519,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "390-dark-blocked",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "302"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17468.640644911,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "390-dark-flow",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "302"
+        },
+        {
+          "action": "downloadMaterial",
+          "uploadKey": "301"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "upload",
+          "operationId": "b4fa92a7-4385-4866-99d4-953969b900dd",
+          "fileId": "e2f94fea-1d26-4e2c-8738-85047783039d"
+        },
+        {
+          "action": "submit",
+          "courseId": 12,
+          "homeworkId": 51,
+          "operationId": "b4fa92a7-4385-4866-99d4-953969b900dd"
+        },
+        {
+          "action": "reconcile",
+          "operationId": "b4fa92a7-4385-4866-99d4-953969b900dd"
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17473.679825812,
+          "method": "GET"
+        }
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "320-light-text200-clarity",
+      "textScale": "200% root text",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 13
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "exams",
+          "courseId": 12
+        },
+        {
+          "action": "exam-score",
+          "courseId": 12
+        },
+        {
+          "action": "exam-score",
+          "courseId": 12
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "sync",
+          "courseId": 13
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17478.809345298,
+          "method": "GET"
+        }
+      ],
+      "readOutcomes": [
+        {
+          "action": "sync",
+          "status": 403,
+          "released": true
+        },
+        {
+          "action": "sync",
+          "status": 403,
+          "released": true
+        },
+        {
+          "action": "courses",
+          "tag": "late-directory",
+          "status": 200,
+          "released": true
+        }
+      ],
+      "checks": [
+        "same-name courses expose semester and code",
+        "directory is replaced by the selected course and restored on return",
+        "course and tab changes reset task search and submission filters",
+        "past deadlines remain distinct from unknown and submitted states",
+        "403 keeps the last-good list and the original draft on reopening",
+        "late successful reads can restore content after a sync denial"
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "390-dark-text200-clarity",
+      "textScale": "200% root text",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 13
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "exams",
+          "courseId": 12
+        },
+        {
+          "action": "exam-score",
+          "courseId": 12
+        },
+        {
+          "action": "exam-score",
+          "courseId": 12
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "sync",
+          "courseId": 13
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        }
+      ],
+      "sessionReads": [
+        {
+          "at": 17483.801651212,
+          "method": "GET"
+        }
+      ],
+      "readOutcomes": [
+        {
+          "action": "sync",
+          "status": 401,
+          "released": true
+        },
+        {
+          "action": "courses",
+          "tag": "denied-directory",
+          "status": 401,
+          "released": true
+        },
+        {
+          "action": "sync",
+          "tag": "late-course",
+          "status": 200,
+          "released": true
+        }
+      ],
+      "checks": [
+        "same-name courses expose semester and code",
+        "directory is replaced by the selected course and restored on return",
+        "course and tab changes reset task search and submission filters",
+        "past deadlines remain distinct from unknown and submitted states",
+        "401 keeps the last-good list and the original draft on reopening",
+        "late successful reads can restore content after a courses denial"
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "1440-light-two-tabs-binding",
+      "tabs": 2,
+      "distinctPlatformSessionContexts": true,
+      "actions": [
+        {
+          "action": "status",
+          "tab": "mutator",
+          "revision": null
+        },
+        {
+          "action": "courses",
+          "tab": "mutator",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "action": "sync",
+          "courseId": 12,
+          "tab": "mutator",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "action": "status",
+          "tab": "observer",
+          "revision": null
+        },
+        {
+          "action": "courses",
+          "tab": "observer",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "action": "sync",
+          "courseId": 12,
+          "tab": "observer",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51,
+          "tab": "observer",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "action": "disconnect",
+          "tab": "mutator",
+          "revision": null
+        },
+        {
+          "action": "status",
+          "tab": "observer",
+          "revision": null
+        },
+        {
+          "action": "connect",
+          "tab": "mutator",
+          "revision": null
+        },
+        {
+          "action": "status",
+          "tab": "observer",
+          "revision": null
+        },
+        {
+          "action": "courses",
+          "tab": "mutator",
+          "revision": "cccccccccccccccccccccccccccccccc"
+        },
+        {
+          "action": "courses",
+          "tab": "observer",
+          "revision": "cccccccccccccccccccccccccccccccc"
+        },
+        {
+          "action": "sync",
+          "courseId": 12,
+          "tab": "observer",
+          "revision": "cccccccccccccccccccccccccccccccc"
+        }
+      ],
+      "readOutcomes": [
+        {
+          "action": "status",
+          "tag": "remote-disconnect",
+          "status": 200,
+          "released": true
+        },
+        {
+          "action": "status",
+          "tag": "remote-reconnect",
+          "status": 200,
+          "released": true
+        }
+      ],
+      "broadcastCount": 2,
+      "checks": [
+        "native cross-tab messages trigger a fresh server status read",
+        "old coursework and editor clear before the receiving status resolves",
+        "replacement binding requires explicit confirmation before courses or homework are read",
+        "replacement rows cannot retain the original account draft",
+        "channel contains only owner and school; payload is a literal signal"
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "390-dark-two-tabs-binding",
+      "tabs": 2,
+      "distinctPlatformSessionContexts": true,
+      "actions": [
+        {
+          "action": "status",
+          "tab": "mutator",
+          "revision": null
+        },
+        {
+          "action": "courses",
+          "tab": "mutator",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "action": "sync",
+          "courseId": 12,
+          "tab": "mutator",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "action": "status",
+          "tab": "observer",
+          "revision": null
+        },
+        {
+          "action": "courses",
+          "tab": "observer",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "action": "sync",
+          "courseId": 12,
+          "tab": "observer",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51,
+          "tab": "observer",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "action": "disconnect",
+          "tab": "mutator",
+          "revision": null
+        },
+        {
+          "action": "status",
+          "tab": "observer",
+          "revision": null
+        },
+        {
+          "action": "connect",
+          "tab": "mutator",
+          "revision": null
+        },
+        {
+          "action": "courses",
+          "tab": "mutator",
+          "revision": "cccccccccccccccccccccccccccccccc"
+        },
+        {
+          "action": "status",
+          "tab": "observer",
+          "revision": null
+        },
+        {
+          "action": "courses",
+          "tab": "observer",
+          "revision": "cccccccccccccccccccccccccccccccc"
+        },
+        {
+          "action": "sync",
+          "courseId": 12,
+          "tab": "observer",
+          "revision": "cccccccccccccccccccccccccccccccc"
+        }
+      ],
+      "readOutcomes": [
+        {
+          "action": "status",
+          "tag": "remote-disconnect",
+          "status": 200,
+          "released": true
+        },
+        {
+          "action": "status",
+          "tag": "remote-reconnect",
+          "status": 200,
+          "released": true
+        }
+      ],
+      "broadcastCount": 2,
+      "checks": [
+        "native cross-tab messages trigger a fresh server status read",
+        "old coursework and editor clear before the receiving status resolves",
+        "replacement binding requires explicit confirmation before courses or homework are read",
+        "replacement rows cannot retain the original account draft",
+        "channel contains only owner and school; payload is a literal signal"
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    },
+    {
+      "name": "390-today-to-homework",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "status"
+        },
+        {
+          "action": "sync"
+        },
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "prepare",
+          "courseId": 12,
+          "homeworkId": 51
+        },
+        {
+          "action": "status"
+        },
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "action": "sync",
+          "courseId": 13
+        },
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 13
+        },
+        {
+          "action": "status"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "name": "390-classroom-school-first",
+      "actions": [
+        {
+          "action": "status"
+        },
+        {
+          "action": "status"
+        },
+        {
+          "action": "courses"
+        },
+        {
+          "action": "sync",
+          "courseId": 12
+        }
+      ],
+      "nativeRequests": [
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        }
+      ],
+      "assertions": [
+        "school entry stays primary while school status resolves",
+        "one page title; no false first-course invitation",
+        "native join/create defaults closed and works from the keyboard",
+        "native invitation draft survives explicit disclosure toggles",
+        "school course opens in the same tab with connection settings collapsed",
+        "no actual school requests or native-course writes"
+      ],
+      "externalRequestAttemptsBlocked": [],
+      "passed": true
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "Failed to load resource: the server responded with a status of 504 (Gateway Timeout)",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "Failed to load resource: the server responded with a status of 504 (Gateway Timeout)",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "Failed to load resource: the server responded with a status of 504 (Gateway Timeout)",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "Failed to load resource: the server responded with a status of 504 (Gateway Timeout)",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778",
+    "無法啟用離線頁面。 TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at http://127.0.0.1:36413/_next/static/chunks/29ckp56kiqzwb.js:1:32175\n    at http://127.0.0.1:36413/_next/static/chunks/1wik173zqyaow.js:1:15778"
+  ],
+  "passed": true,
+  "browserVersion": "141.0.7390.37",
+  "directoryLayouts": [
+    {
+      "name": "1440-light-connect",
+      "firstCourse": {
+        "x": 324.1875,
+        "y": 635.734375,
+        "width": 504,
+        "height": 153.375
+      },
+      "navigation": {
+        "x": 14,
+        "y": 94,
+        "width": 202.390625,
+        "height": 228
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "name": "1440-light-blocked",
+      "firstCourse": {
+        "x": 324.1875,
+        "y": 635.734375,
+        "width": 504,
+        "height": 153.375
+      },
+      "navigation": {
+        "x": 14,
+        "y": 94,
+        "width": 202.390625,
+        "height": 228
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "name": "1440-light-flow",
+      "firstCourse": {
+        "x": 324.1875,
+        "y": 635.734375,
+        "width": 504,
+        "height": 153.375
+      },
+      "navigation": {
+        "x": 14,
+        "y": 94,
+        "width": 202.390625,
+        "height": 228
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "name": "1440-dark-connect",
+      "firstCourse": {
+        "x": 324.1875,
+        "y": 635.734375,
+        "width": 504,
+        "height": 153.375
+      },
+      "navigation": {
+        "x": 14,
+        "y": 94,
+        "width": 202.390625,
+        "height": 228
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "name": "1440-dark-blocked",
+      "firstCourse": {
+        "x": 324.1875,
+        "y": 635.734375,
+        "width": 504,
+        "height": 153.375
+      },
+      "navigation": {
+        "x": 14,
+        "y": 94,
+        "width": 202.390625,
+        "height": 228
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "name": "1440-dark-flow",
+      "firstCourse": {
+        "x": 324.1875,
+        "y": 635.734375,
+        "width": 504,
+        "height": 153.375
+      },
+      "navigation": {
+        "x": 14,
+        "y": 94,
+        "width": 202.390625,
+        "height": 228
+      },
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "name": "390-light-connect",
+      "firstCourse": {
+        "x": 37,
+        "y": 527.71875,
+        "width": 316,
+        "height": 168.5625
+      },
+      "navigation": {
+        "x": 0,
+        "y": 780,
+        "width": 390,
+        "height": 64
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "name": "390-light-blocked",
+      "firstCourse": {
+        "x": 37,
+        "y": 601.71875,
+        "width": 316,
+        "height": 168.5625
+      },
+      "navigation": {
+        "x": 0,
+        "y": 780,
+        "width": 390,
+        "height": 64
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "name": "390-light-flow",
+      "firstCourse": {
+        "x": 37,
+        "y": 601.71875,
+        "width": 316,
+        "height": 168.5625
+      },
+      "navigation": {
+        "x": 0,
+        "y": 780,
+        "width": 390,
+        "height": 64
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "name": "390-dark-connect",
+      "firstCourse": {
+        "x": 37,
+        "y": 527.71875,
+        "width": 316,
+        "height": 168.5625
+      },
+      "navigation": {
+        "x": 0,
+        "y": 780,
+        "width": 390,
+        "height": 64
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "name": "390-dark-blocked",
+      "firstCourse": {
+        "x": 37,
+        "y": 601.71875,
+        "width": 316,
+        "height": 168.5625
+      },
+      "navigation": {
+        "x": 0,
+        "y": 780,
+        "width": 390,
+        "height": 64
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "name": "390-dark-flow",
+      "firstCourse": {
+        "x": 37,
+        "y": 601.71875,
+        "width": 316,
+        "height": 168.5625
+      },
+      "navigation": {
+        "x": 0,
+        "y": 780,
+        "width": 390,
+        "height": 64
+      },
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    }
+  ]
+}

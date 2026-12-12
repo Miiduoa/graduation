@@ -2,7 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import ProfileEditAiFirstScreen from '../screens/ProfileEditAiFirstScreen';
-import { firebaseSource } from '../data/firebaseSource';
+import { firebaseSource, readCurrentProfileFromServer } from '../data/firebaseSource';
 import type { User } from '../data/types';
 import type { UserProfile } from '../state/auth';
 
@@ -15,7 +15,7 @@ let mockAuth: {
   refreshProfile: jest.Mock;
 };
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
-jest.mock('../data/firebaseSource', () => ({ firebaseSource: { updateUser: jest.fn() } }));
+jest.mock('../data/firebaseSource', () => ({ firebaseSource: { updateUser: jest.fn() }, readCurrentProfileFromServer: jest.fn() }));
 jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('@react-navigation/native', () => ({
@@ -62,6 +62,7 @@ beforeEach(() => {
       phone: '0911111111',
       department: '真實系所',
       studentId: 'S123',
+      grade: '四年級',
     },
     profileLoading: false,
     error: null,
@@ -76,6 +77,7 @@ test('profile fields come from the current account and a save sends only editabl
   const view = render(<ProfileEditAiFirstScreen />);
   expect(view.getByDisplayValue('原本名字')).toBeTruthy();
   expect(view.getByText('真實系所')).toBeTruthy();
+  expect(view.getByText('四年級')).toBeTruthy();
   expect(view.getByText('a@example.edu')).toBeTruthy();
   expect(view.queryByText(/王小明|1099502|GPA 衝|用 AI 生成/)).toBeNull();
   fill(view);
@@ -98,12 +100,41 @@ test('a failed write keeps the edits available and never displays a saved result
   await waitFor(() =>
     expect(Alert.alert).toHaveBeenCalledWith(
       '無法確認儲存結果',
-      '未收到資料更新的確認，請檢查網路後重試。',
+      '請重新讀取個人資料。',
     ),
   );
   expect(view.getByDisplayValue('  新的名字  ')).toBeTruthy();
   expect(Alert.alert).not.toHaveBeenCalledWith('已儲存', expect.anything());
   expect(mockAuth.refreshProfile).not.toHaveBeenCalled();
+});
+
+test('an unknown save can be verified without repeating the write or losing the draft', async () => {
+  jest.mocked(firebaseSource.updateUser).mockRejectedValueOnce(new Error('timeout'));
+  jest.mocked(readCurrentProfileFromServer)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(saved());
+  const view = render(<ProfileEditAiFirstScreen />);
+  fill(view);
+  fireEvent.press(view.getByText('儲存'));
+  fireEvent.press(await view.findByText('重新確認'));
+  expect((await view.findByText('重新確認'))).toBeTruthy();
+  expect(view.getByLabelText('顯示名稱').props.editable).toBe(false);
+  fireEvent.press(view.getByText('重新確認'));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('已儲存', '個人資料已更新。'));
+  expect(readCurrentProfileFromServer).toHaveBeenCalledTimes(2);
+  expect(firebaseSource.updateUser).toHaveBeenCalledTimes(1);
+});
+
+test('a different confirmed value retains the draft for explicit editing', async () => {
+  jest.mocked(firebaseSource.updateUser).mockRejectedValueOnce(new Error('timeout'));
+  jest.mocked(readCurrentProfileFromServer).mockResolvedValueOnce(saved({ displayName: '另一個名字' }));
+  const view = render(<ProfileEditAiFirstScreen />);
+  fill(view);
+  fireEvent.press(view.getByText('儲存'));
+  fireEvent.press(await view.findByText('重新確認'));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('個人資料尚未儲存', expect.any(String)));
+  expect(view.getByDisplayValue('  新的名字  ').props.editable).toBe(true);
+  expect(firebaseSource.updateUser).toHaveBeenCalledTimes(1);
 });
 
 test('the pending save prevents double writes and waits for the server response', async () => {

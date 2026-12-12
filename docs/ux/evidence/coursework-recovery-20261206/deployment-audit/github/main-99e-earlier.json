@@ -1,0 +1,99 @@
+{
+  "name": "main",
+  "commit": {
+    "sha": "99e4718141ad9a4874f0fa836cef9778366dc23d",
+    "node_id": "C_kwDORvCyI9oAKDk5ZTQ3MTgxNDFhZDlhNDg3NGYwZmE4MzZjZWY5Nzc4MzY2ZGMyM2Q",
+    "commit": {
+      "author": {
+        "name": "Miiduoa",
+        "email": "107848266+Miiduoa@users.noreply.github.com",
+        "date": "2026-12-06T02:07:56Z"
+      },
+      "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-06T02:07:56Z"
+      },
+      "message": "fix(today): 核對首頁與行事曆課務連結的課程識別",
+      "tree": {
+        "sha": "77b1184e68407b8f4de3afb9e9a3b10e371e0aa1",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/git/trees/77b1184e68407b8f4de3afb9e9a3b10e371e0aa1"
+      },
+      "url": "https://api.github.com/repos/Miiduoa/graduation/git/commits/99e4718141ad9a4874f0fa836cef9778366dc23d",
+      "comment_count": 0,
+      "verification": {
+        "verified": true,
+        "reason": "valid",
+        "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrFMN8CRC1aQ7uu5UhlAAA1+sQADNBcJPL0FQDcsfzqrQfAnOJ\nvXBx5C4jier5tuCDdbpyWz0FBV+rZqPRXBxnScHN2EjlOxSCcTsWjC0v7BH8Jmpa\nOdEFiXjWSNCKlQr/QgI51Eq0UO/zE8RL6SdQvBcIgeWo23Vlu75cNFlZaR7x6ipC\nQug0a897I3oAnNW2qqOcmEWGJotxOmtMiKQbfW8v4tTwx8fVp7DSPJLro5wEeWuN\nwj4JayqUWNt2j1wjYede/DdvdKl8GmIg9lIz5C+XU3gjxB28oR4ndlmO0YlkorGU\n98whizTDiMkpV/cQ3znAmnHGXynO6y3H5wOqYfJu82FkifYdub9pFnFR1Jlz1tcp\nK57ORe5iuzTs+7KrU4tcpXkg2yrYSBA9lxQr6Q6AAAhtxzKiHxO4yjSaA7prqAZa\ndL3S3O/XyfA8X8IsArgQDbwkd9JzSOkg6VpWONsbZ7I3nx0rlRrvjpQwP3jBh3Ky\nJKhJUqFFtEVL1H2PGENyMVRYtKxCeCIVH9EEV8RTkpu/RdMX4Y+iZehMfjUncRdO\n22LEUkAIHEkyFvKe7Za4VlUYL64N5s9kx2xOtN23dQY3+oCwB0UYwPWHOg9e+K8C\nHefYTjTVzj55oGIuGJ45QnRpYSSKX773JYZvpp/SgArLFVr+S5WcuyrL8odpGvFx\nvqCFsG7YHFBsqHQOkLqa\n=clDG\n-----END PGP SIGNATURE-----\n",
+        "payload": "tree 77b1184e68407b8f4de3afb9e9a3b10e371e0aa1\nparent 1087c3180b64826dd5fffe2913123ca10a8105b8\nauthor Miiduoa <107848266+Miiduoa@users.noreply.github.com> 1796522876 +0800\ncommitter GitHub <noreply@github.com> 1796522876 +0800\n\nfix(today): 核對首頁與行事曆課務連結的課程識別",
+        "verified_at": "2026-12-06T02:07:57Z"
+      }
+    },
+    "url": "https://api.github.com/repos/Miiduoa/graduation/commits/99e4718141ad9a4874f0fa836cef9778366dc23d",
+    "html_url": "https://github.com/Miiduoa/graduation/commit/99e4718141ad9a4874f0fa836cef9778366dc23d",
+    "comments_url": "https://api.github.com/repos/Miiduoa/graduation/commits/99e4718141ad9a4874f0fa836cef9778366dc23d/comments",
+    "author": {
+      "login": "Miiduoa",
+      "id": 107848266,
+      "node_id": "U_kgDOBm2iSg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/107848266?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/Miiduoa",
+      "html_url": "https://github.com/Miiduoa",
+      "followers_url": "https://api.github.com/users/Miiduoa/followers",
+      "following_url": "https://api.github.com/users/Miiduoa/following{/other_user}",
+      "gists_url": "https://api.github.com/users/Miiduoa/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/Miiduoa/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/Miiduoa/subscriptions",
+      "organizations_url": "https://api.github.com/users/Miiduoa/orgs",
+      "repos_url": "https://api.github.com/users/Miiduoa/repos",
+      "events_url": "https://api.github.com/users/Miiduoa/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/Miiduoa/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "web-flow",
+      "id": 19864447,
+      "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/web-flow",
+      "html_url": "https://github.com/web-flow",
+      "followers_url": "https://api.github.com/users/web-flow/followers",
+      "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+      "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+      "organizations_url": "https://api.github.com/users/web-flow/orgs",
+      "repos_url": "https://api.github.com/users/web-flow/repos",
+      "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/web-flow/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "1087c3180b64826dd5fffe2913123ca10a8105b8",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/commits/1087c3180b64826dd5fffe2913123ca10a8105b8",
+        "html_url": "https://github.com/Miiduoa/graduation/commit/1087c3180b64826dd5fffe2913123ca10a8105b8"
+      }
+    ]
+  },
+  "_links": {
+    "self": "https://api.github.com/repos/Miiduoa/graduation/branches/main",
+    "html": "https://github.com/Miiduoa/graduation/tree/main"
+  },
+  "protected": true,
+  "protection": {
+    "enabled": false,
+    "required_status_checks": {
+      "enforcement_level": "off",
+      "contexts": [],
+      "checks": []
+    }
+  },
+  "protection_url": "https://api.github.com/repos/Miiduoa/graduation/branches/main/protection"
+}

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDocument';
 
 export const metadata: Metadata = {
-  title: 'Cookie 政策與儲存設定 | nuni',
+  title: 'Cookie 政策與儲存設定',
   description: '網站使用的必要儲存、告知紀錄及你的控制方式。',
 };
 const sections: PolicySection[] = [

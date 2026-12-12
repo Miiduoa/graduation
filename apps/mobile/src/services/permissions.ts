@@ -3,6 +3,7 @@
  *
  * 定義所有角色的權限對照表、功能開關、畫面存取規則
  */
+import { PRIMARY_DESTINATIONS } from '@campus/shared/src/primaryDestinations';
 import type { ProfileRole } from '@campus/shared/src/roles';
 
 // All possible permissions in the app
@@ -319,20 +320,23 @@ export type TabConfig = {
   icon: GeneratedButtonIconId;
 };
 
-/**
- * 手機分頁（2026-12 收斂：今天｜助理｜課務｜我的）。
- * 校園探索由助理開啟、訊息收進「我的」，兩者以巢狀堆疊保留，不再是分頁。
- * 與網頁共用的 PRIMARY_DESTINATIONS 保持不動，網頁導覽另行定義。
- */
-export const UNIFIED_TABS: TabConfig[] = [
-  { key: 'Today', label: '今天', icon: 'ic_tab_today' },
-  { key: '助理', label: '助理', icon: 'ic_ai_sparkles' },
-  { key: '學習', label: '課務', icon: 'ic_tab_study' },
-  { key: '我的', label: '我的', icon: 'ic_profile' },
-];
+/** Labels and order come from the same five destinations as the web app. */
+const tabIcons = {
+  Today: 'ic_tab_today',
+  學習: 'ic_tab_study',
+  校園: 'ic_tab_campus',
+  訊息: 'ic_tab_messages',
+  我的: 'ic_profile',
+} as const satisfies Record<string, GeneratedButtonIconId>;
+
+export const UNIFIED_TABS: TabConfig[] = PRIMARY_DESTINATIONS.map(({ mobileTab, label }) => ({
+  key: mobileTab,
+  label,
+  icon: tabIcons[mobileTab],
+}));
 
 export function getTabsForRole(role: AppRole): TabConfig[] {
-  // 四個入口一樣，角色差異在 Tab 內部處理；店家的第二格是店務，不叫課務
+  // 五個入口一樣，角色差異在 Tab 內部處理；店家的第二格是店務，不叫課務
   if (role === 'vendor') {
     return UNIFIED_TABS.map((tab) => (tab.key === '學習' ? { ...tab, label: '店家' } : tab));
   }

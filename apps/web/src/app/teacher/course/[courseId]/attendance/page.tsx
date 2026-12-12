@@ -1,5 +1,8 @@
+import type { Metadata } from 'next';
 import { CourseAttendance } from '@/components/CourseAttendance';
 import type { SchoolSearchParams } from '@/lib/pageContext';
+
+export const metadata: Metadata = { title: '點名' };
 
 export default async function AttendancePage({
   params,

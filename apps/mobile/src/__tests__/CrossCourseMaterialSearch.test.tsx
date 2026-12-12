@@ -235,3 +235,43 @@ it('offers joining for no searchable courses and retries only the failed course'
   await waitFor(() => expect(view.getByText('複習 乙')).toBeTruthy());
   expect(api.materialsPage.mock.calls.map(([id]) => id)).toEqual(['甲', '乙', '丙', '乙']);
 });
+
+it('hides previous materials immediately on return and discards a delayed recheck when the query is cleared', async () => {
+  const pending = deferred<{ materials: NuniMaterial[]; nextCursor: null }>();
+  const api = {
+    list: async () => [courses[0]],
+    materialsPage: jest.fn()
+      .mockResolvedValueOnce({ materials: [material('saved')], nextCursor: null })
+      .mockReturnValueOnce(pending.promise),
+  };
+  const open = jest.fn();
+  const view = render(<CrossCourseMaterialSearch classes={api} open={open} active />);
+  fireEvent.changeText(view.getByLabelText('跨課教材關鍵字'), '複習');
+  fireEvent.press(view.getByText('搜尋教材'));
+  await view.findByText('複習 saved');
+  view.rerender(<CrossCourseMaterialSearch classes={api} open={open} active={false} />);
+  view.rerender(<CrossCourseMaterialSearch classes={api} open={open} active />);
+  expect(view.queryByText('複習 saved')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '清除關鍵字' }));
+  await act(async () => pending.resolve({ materials: [material('late')], nextCursor: null }));
+  expect(view.queryByText('複習 late')).toBeNull();
+  expect(view.getByLabelText('跨課教材關鍵字').props.value).toBe('');
+});
+
+it('replaces rows removed from a course after returning to a saved search', async () => {
+  const api = {
+    list: async () => [courses[0]],
+    materialsPage: jest.fn()
+      .mockResolvedValueOnce({ materials: [material('removed')], nextCursor: null })
+      .mockResolvedValueOnce({ materials: [material('current')], nextCursor: null }),
+  };
+  const open = jest.fn();
+  const view = render(<CrossCourseMaterialSearch classes={api} open={open} active />);
+  fireEvent.changeText(view.getByLabelText('跨課教材關鍵字'), '複習');
+  fireEvent.press(view.getByText('搜尋教材'));
+  await view.findByText('複習 removed');
+  view.rerender(<CrossCourseMaterialSearch classes={api} open={open} active={false} />);
+  view.rerender(<CrossCourseMaterialSearch classes={api} open={open} active />);
+  await view.findByText('複習 current');
+  expect(view.queryByText('複習 removed')).toBeNull();
+});

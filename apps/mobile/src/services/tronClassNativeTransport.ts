@@ -106,7 +106,7 @@ export async function nativeTronClassFirebaseRequest(
   const action = 'action' in input && typeof input.action === 'string' ? input.action : 'upload';
   if (
     !upload &&
-    !['status', 'connect', 'disconnect', 'courses', 'sync', 'prepare', 'submit', 'reconcile', 'cancel-preparation',
+    !['status', 'connect', 'disconnect', 'courses', 'sync', 'course-grades', 'prepare', 'recover-operation', 'submit', 'reconcile', 'cancel-preparation',
       'exams', 'attendance', 'attendance-check-in'].includes(action)
   )
     throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
@@ -121,6 +121,7 @@ export async function nativeTronClassFirebaseRequest(
           Accept: 'application/json',
           Authorization: `Bearer ${token}`,
           'Content-Type': upload?.contentType ?? 'application/json',
+          ...(!upload && action === 'prepare' ? { 'X-TronClass-Group-History': '1' } : {}),
         };
         // The school password leaves the device only through the redirect-safe native transport.
         const response = !upload && action === 'connect'
@@ -167,7 +168,7 @@ export async function nativeTronClassFirebaseRequest(
       externalSignal: signal,
       // The school may have recorded attendance before a reply is lost. Only
       // its read action can repeat; attendance-check-in must be sent once.
-      retry: !upload && ['status', 'courses', 'sync', 'prepare', 'reconcile', 'exams', 'attendance'].includes(action),
+      retry: !upload && ['status', 'courses', 'sync', 'course-grades', 'prepare', 'recover-operation', 'reconcile', 'exams', 'attendance'].includes(action),
     },
   );
 }

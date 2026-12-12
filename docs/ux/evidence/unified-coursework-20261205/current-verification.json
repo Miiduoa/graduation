@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 2,
+  "pullRequest": "https://github.com/Miiduoa/graduation/pull/1012",
+  "mainBaseline": "56941bfbda527e482d722502c1a9dc2918076a9e",
+  "verifiedRuntimeCommit": "497cd02b3a0d8234446674be25a051719ffaa360",
+  "verifiedRuntimeTree": "a5a26cb1a2b77d6ad74e9450ae786a319d8cdad1",
+  "finalCodeCommit": "f2b9614b354127a15c81c5f8be2c4152471dce32",
+  "finalCodeTree": "276889bb84321a6e6065cf4dd1d8c4d14d8ada6a",
+  "buildId": "vGRPL1l-NMYbKjn82WgTC",
+  "applicationSourcesUnchangedAfterRuntimeVerification": false,
+  "web": {
+    "uniqueFiles": 140,
+    "cases": 15422,
+    "counts": {
+      "passed": 15380,
+      "failed": 0,
+      "skipped": 42,
+      "todo": 0
+    },
+    "allSelectedTestBytesMatchFinalHead": true,
+    "staleTestSourcesWithoutNewResults": [],
+    "latestReplacementEvidence": "binding-cancellation/evidence.zip:selected-web-ledger.json"
+  },
+  "mobile": {
+    "uniqueFiles": 49,
+    "cases": 1543,
+    "counts": {
+      "passed": 1543,
+      "failed": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "allSelectedTestBytesMatchFinalHead": true,
+    "staleTestSourcesWithoutNewResults": []
+  },
+  "countingMethod": "Latest result per unique test file across recorded source snapshots; not a single full-suite final-head rerun. Early batches use Node 24, final affected checks/build/typechecks use Node 22.23.5. Unknown original execution heads remain null in the detailed ledger.",
+  "latestMainAffectedWeb": {
+    "files": 10,
+    "passed": 403,
+    "node": "22.23.5"
+  },
+  "latestMainAffectedMobile": {
+    "files": 8,
+    "passed": 178,
+    "node": "22.23.5"
+  },
+  "mobileBoundaryFixes": {
+    "files": 3,
+    "passed": 24,
+    "node": "22.23.5"
+  },
+  "typechecks": {
+    "web": "passed Node 22.23.5 at exact local code 9dad8402 with 6144 MiB heap, full noEmit/incremental=false; original default-heap OOM retained; 0 diagnostics",
+    "mobile": "passed Node 22.23.5; final source aafefc5a, 0 diagnostics, source fingerprint unchanged during execution"
+  },
+  "browser": {
+    "courseworkScenarios": 22,
+    "courseworkCaptures": 97,
+    "campusChecks": 63,
+    "campusCaptures": 61,
+    "pageErrors": 0,
+    "data": "synthetic intercepted local APIs",
+    "schoolLoginPerformed": false,
+    "schoolWritesPerformed": false,
+    "buildSource": "81fe1c18a20567b54b6a66d2c88af218e176c662"
+  },
+  "assistantBrowser": {
+    "savedPlanScenarios": 14,
+    "revisionScenarios": 55,
+    "allPassed": true
+  },
+  "security": {
+    "provenHistoricalDigests": 102,
+    "verifierTestsPassed": 47,
+    "newCommitScannerControlsDetected": 110,
+    "scanner": "8.24.3",
+    "fullHistoryScanSource": "9ae7264a90247ba0ee4d200e4ce53acb4b509fd3",
+    "fullHistoryCommits": 2129,
+    "fullHistoryFindings": 0,
+    "independentHumanReviewStillRequired": true,
+    "historicalObjectFetchTestsAdded": 4,
+    "finalChildScanEvidence": "See current PR body; it is recorded after the immutable evidence commit is created.",
+    "remoteRun": 47492338594,
+    "remoteJob": 145587682941
+  },
+  "originalEmulatorAcceptance": {
+    "verified": true,
+    "localSource": "c127900d1f7fc0b51daf3caad67df2fe4f3afa3b",
+    "verifierExitCode": 0,
+    "schoolLoginPerformed": false,
+    "schoolWritesPerformed": false,
+    "evidence": "emulator/acceptance.json"
+  },
+  "oldRemoteCI": {
+    "head": "7e74d035fb9985696ffad60bd1c0757fabffdf99",
+    "webPassed": 41911,
+    "webSkipped": 148,
+    "mobileOriginalFailed": 8,
+    "status": "Historical results; identified failures repaired and locally reverified. New PR head requires its own remote CI."
+  },
+  "notVerified": [
+    "4 local Maestro native-device flows",
+    "42 separately gated Web cases in selected local results",
+    "Live school submission/quiz/grading/attendance",
+    "Final remote CI, genuine App approval, independent human review, merge and deployment"
+  ],
+  "evidenceArchive": "ci-followup/evidence.zip",
+  "webSharedBackendBuildSourcesUnchangedAfterRuntimeVerification": false,
+  "mobileFinalMainLabel": {
+    "source": "aafefc5a9a4611467aad8d3cb07e2d0c85a8a4e5",
+    "githubEquivalent": "01e999af95d8abf6e47a0d5d5f828f33b1050847",
+    "files": 1,
+    "passed": 22,
+    "failed": 0,
+    "node": "22.23.5",
+    "sourceStableDuringCheck": true,
+    "changes": "One conditional subtitle and two regression assertions; counts replace the existing CourseHub result, not an additional 22 cases.",
+    "typecheckExitCode": 0,
+    "typecheckDiagnosticLines": 0,
+    "typecheckSeconds": 31.836,
+    "lintExitCode": 0,
+    "typecheckSourceStable": true
+  },
+  "historyFetchRepair": {
+    "localCode": "2fbf6ef9d00d1d11ea8dc5eef4e97a1108c0b705",
+    "githubCode": "c90fb119dd24c26ae879ae191cba8a3278a8c6d2",
+    "applicationSourcesUnchangedFromParent": true,
+    "historicalPinsAndRulesUnchanged": true,
+    "evidenceArchive": "ci-history-fetch/evidence.zip",
+    "originalFailureRun": 47490223088,
+    "originalFailureJob": 145581018122,
+    "parentCiHead": "bb6cf18b236322f034074a5ae1a6f3e1e25f522f",
+    "parentBrowserWorkflowsPassed": 5,
+    "parentMobileAgentSuites": 76,
+    "parentMobileAgentCasesPassed": 3235
+  },
+  "cancellationFix": {
+    "localCode": "9dad8402fdb99acabbff1c1cb7ca2e287f96abc0",
+    "githubCode": "f2b9614b354127a15c81c5f8be2c4152471dce32",
+    "sourcePullRequest": 1014,
+    "sourceHead": "b54ce877ce91d2803ede1be2a0dd0b055202909f",
+    "red": {
+      "failed": 1,
+      "filteredOut": 71
+    },
+    "green": {
+      "files": 5,
+      "passed": 208,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typecheckExitCode": 0,
+    "lintExitCode": 0,
+    "onlyTwoProductOrTestFilesChanged": true,
+    "previousBindingUnchangedDuringCancellationTest": true,
+    "nativeSchoolWritesPerformed": false,
+    "evidenceArchive": "binding-cancellation/evidence.zip",
+    "note": "Five existing selected suite results are replaced, not added twice. The new regression adds one selected Web case. Historical standalone browser/build and emulator evidence is not relabeled as this new server snapshot."
+  }
+}

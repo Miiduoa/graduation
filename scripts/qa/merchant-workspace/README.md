@@ -59,3 +59,13 @@ reduced motion. Check Back/Forward, refresh, normal versus new-tab links, keyboa
 focus, authorization recovery, unknown targets, local write confirmations and
 no horizontal overflow. Camera scanning and real OAuth/device permissions need
 separate device validation.
+
+## Menu and stock continuation
+
+`node scripts/qa/merchant-workspace/build.mjs` also bundles the real
+`MerchantMenuWorkspace`. Run `python3 scripts/qa/merchant-workspace/check-menu.py`
+with Playwright Chromium available. It exercises edit, restock, add, pause,
+reserved quantities, account isolation, focus, whole-TWD values and viewport
+overflow at 1440px, 390px dark and 320px/200% text. `menu-checks.json` and the
+three screenshots are synthetic browser evidence only; the separately versioned
+upstream API candidate still needs deployment and real-store acceptance.

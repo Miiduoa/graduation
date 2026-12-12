@@ -170,6 +170,9 @@ test('help uses actual version and feedback route, with searchable answers and n
   await act(async () => {});
   expect(view.getByText('2.4.6')).toBeTruthy();
   expect(view.queryByText(/support@|MVP|2024 年|影片和圖文/)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '如何設定通知？' }));
+  fireEvent.press(view.getByRole('button', { name: '前往通知設定' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('NotificationSettings');
   fireEvent.changeText(view.getByLabelText('搜尋常見問題'), '深色');
   fireEvent.press(view.getByRole('button', { name: '如何切換深色模式？' }));
   expect(view.getByText(/選擇後立即套用/)).toBeTruthy();
@@ -182,30 +185,48 @@ test('help uses actual version and feedback route, with searchable answers and n
   expect(navigation.navigate).toHaveBeenCalledWith('Feedback');
 });
 
-test('accessibility displays live system state and cleans up both subscriptions', async () => {
+test('accessibility shares a single native motion observer and cleans up every subscription', async () => {
   const initialReader = deferred<boolean>();
+  const initialMotion = deferred<boolean>();
   jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockReturnValue(initialReader.promise);
-  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
-  const listeners: Record<string, (enabled: boolean) => void> = {};
-  const removals: jest.Mock[] = [];
+  const readMotion = jest
+    .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
+    .mockReturnValue(initialMotion.promise);
+  const listeners: Record<string, Set<(enabled: boolean) => void>> = {};
+  const subscriptions: { event: string; remove: jest.Mock }[] = [];
   jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation((event, listener) => {
-    listeners[event] = listener as (enabled: boolean) => void;
-    const remove = jest.fn();
-    removals.push(remove);
+    const callback = listener as (enabled: boolean) => void;
+    const observers = (listeners[event] ??= new Set());
+    observers.add(callback);
+    const remove = jest.fn(() => observers.delete(callback));
+    subscriptions.push({ event, remove });
     return { remove };
   });
   const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
   const view = render(wrap(<AccessibilitySettingsScreen navigation={navigation} />));
-  await waitFor(() => expect(view.getByText('未開啟')).toBeTruthy());
-  act(() => listeners.screenReaderChanged(true));
+  await waitFor(() => expect(readMotion).toHaveBeenCalledTimes(1));
+  expect(view.getAllByText('正在讀取…')).toHaveLength(2);
+  act(() => listeners.screenReaderChanged.forEach((notify) => notify(true)));
   await act(async () => initialReader.resolve(false));
+  expect(view.getByText('已開啟')).toBeTruthy();
+  act(() => listeners.reduceMotionChanged.forEach((notify) => notify(true)));
+  await act(async () => initialMotion.resolve(false));
+  expect(view.getAllByText('已開啟')).toHaveLength(2);
+  act(() => listeners.reduceMotionChanged.forEach((notify) => notify(false)));
+  expect(view.getByText('未開啟')).toBeTruthy();
   expect(view.getByText('已開啟')).toBeTruthy();
   expect(view.queryAllByRole('switch')).toHaveLength(0);
   fireEvent.press(view.getByRole('button', { name: '開啟 App 系統設定' }));
   expect(openSettings).toHaveBeenCalledTimes(1);
+  // The settings row and animated controls must share the same native observer.
+  expect(readMotion).toHaveBeenCalledTimes(1);
+  expect(subscriptions.map(({ event }) => event).sort()).toEqual([
+    'reduceMotionChanged',
+    'screenReaderChanged',
+  ]);
   view.unmount();
-  expect(removals).toHaveLength(2);
-  for (const remove of removals) expect(remove).toHaveBeenCalledTimes(1);
+  for (const { remove } of subscriptions) expect(remove).toHaveBeenCalledTimes(1);
+  for (const observers of Object.values(listeners)) expect(observers.size).toBe(0);
 });
 
 test('in-app motion and haptic switches change what the motion primitives and haptics read, and persist', async () => {
@@ -317,5 +338,6 @@ test('language choices use the actual saved language without standing translatio
   expect(AsyncStorage.setItem).toHaveBeenCalledWith('@app_language', 'en');
   expect(view.getByText('Language')).toBeTruthy();
   expect(view.queryByText(/尚未翻譯的頁面仍會顯示繁體中文|翻譯範圍/)).toBeNull();
+  expect(view.queryByText(/language chosen by their authors/)).toBeNull();
   expect(view.queryByText(/志工翻譯|翻譯貢獻者/)).toBeNull();
 });

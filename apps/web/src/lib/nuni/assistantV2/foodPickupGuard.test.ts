@@ -231,7 +231,7 @@ describe('source-bound pickup calendar confirmation', () => {
     expect(f.writes).toHaveLength(0);
     const second = await prepare();
     second.f.adapter.order = async () => {
-      second.f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true });
+      second.f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
       return second.f.detail;
     };
     await expect(confirm(binding, raw(second.card), secret, now, second.f.adapter, true, () => now))

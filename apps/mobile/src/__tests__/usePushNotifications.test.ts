@@ -1,7 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 const mockRootNavigateNested = jest.fn(() => true);
-const mockRootNavigateNested2 = jest.fn(() => true);
 const mockApply = jest.fn(() => true);
 const mockResolve = jest.fn();
 const mockReady = jest.fn(() => true);
@@ -10,7 +9,6 @@ const listeners: Array<(response: unknown) => void> = [];
 
 jest.mock('../app/rootNavigation', () => ({
   rootNavigateNested: (...args: unknown[]) => mockRootNavigateNested(...args),
-  rootNavigateNested2: (...args: unknown[]) => mockRootNavigateNested2(...args),
   rootNavigationRef: { isReady: () => mockReady() },
   isSchoolNavigationReady: () => mockReady(),
   subscribeSchoolNavigationReady: (listener: () => void) => {
@@ -72,7 +70,7 @@ test('navigateFromNotificationData threads schoolId so cross-school grades are r
     { data: payload },
     { role: 'student', schoolId: 'pu' },
   );
-  expect(mockRootNavigateNested2).toHaveBeenCalledWith('我的', '訊息', 'Notifications');
+  expect(mockRootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications');
   expect(mockApply).not.toHaveBeenCalled();
 });
 
@@ -112,7 +110,7 @@ test('hook handleResponse passes the live schoolId from SchoolNavigation args', 
     },
     { role: 'student', schoolId: 'pu', uid: 'alice' },
   );
-  expect(mockRootNavigateNested2).toHaveBeenCalledWith('我的', '訊息', 'Notifications');
+  expect(mockRootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications');
 
   // 切校後 listener 以新 schoolId 重新掛載；同校成績可開。
   rerender({ schoolId: 'nthu' });
@@ -164,7 +162,7 @@ test.each([
   const real = jest.requireActual('../utils/notificationDestination') as typeof import('../utils/notificationDestination');
   mockResolve.mockImplementation(real.resolveNotificationDestination);
   expect(navigateFromNotificationData({ ...data, schoolId: 'nthu' }, 'student', 'pu')).toBe(false);
-  expect(mockRootNavigateNested2).toHaveBeenCalledWith('我的', '訊息', 'Notifications');
+  expect(mockRootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications');
   expect(mockApply).not.toHaveBeenCalled();
 });
 
@@ -192,8 +190,7 @@ test('a menu push opens the current subscription list and sends other accounts t
       {
         ok: true,
         mode: 'nested',
-        tab: '助理',
-        nest: '校園',
+        tab: '校園',
         screen: 'MenuSubscription',
         summary: '查看我的菜單訂閱',
       },
@@ -213,7 +210,7 @@ test('a menu push opens the current subscription list and sends other accounts t
       },
     }),
   );
-  expect(mockRootNavigateNested2).toHaveBeenCalledWith('我的', '訊息', 'Notifications');
+  expect(mockRootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications');
   expect(mockApply).not.toHaveBeenCalled();
   view.unmount();
 });
@@ -418,8 +415,8 @@ test('cold private assignment reminder push restores only the signed-in inbox wi
   expect(mockRootNavigateNested).not.toHaveBeenCalled();
   mockReady.mockReturnValue(true);
   await act(async () => mockReadyListeners.forEach(listener => listener()));
-  expect(mockRootNavigateNested2).toHaveBeenCalledTimes(1);
-  expect(mockRootNavigateNested2).toHaveBeenCalledWith('我的', '訊息', 'Notifications', undefined);
+  expect(mockRootNavigateNested).toHaveBeenCalledTimes(1);
+  expect(mockRootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications', undefined);
   expect(notices.clearLastNotificationResponseAsync).toHaveBeenCalledTimes(1);
   view.unmount();
 });

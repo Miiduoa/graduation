@@ -33,13 +33,7 @@ import {
   type AssistantWritePermissions,
   type QuietHoursTimeKey,
 } from '@campus/shared/src';
-import {
-  AGENT_DELETE_MODEL_ACTION,
-  AGENT_MODEL_EVENT,
-  listAcceptedAgentConsentKeys,
-  notifyAgentModelChanged,
-} from '@campus/shared/src/todaySenseAgent';
-import { deleteTodaySenseModelCache } from '@/lib/todaySenseAgentRuntime';
+import { DeviceModelSettings } from './DeviceModelSettings';
 
 import { AccountDemoSettings } from '@/components/AccountDemoSettings';
 import { PWAInstallSettings } from '@/components/PWAInstallSettings';
@@ -74,6 +68,7 @@ import {
   type StoredWebPreferences,
   type ThemePreference,
 } from '@/lib/webPreferences';
+import { useWebLanguage, languageChanged } from '@/lib/useWebLanguage';
 import { PlatformServiceControls } from './PlatformServiceControls';
 import {
   PlatformAssistantPermissions,
@@ -126,6 +121,8 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'appearance', label: '外觀' },
   { id: 'privacy', label: '隱私' },
 ];
+
+const englishSections: Record<Section, string> = { general: 'General', account: 'Account', notifications: 'Notifications', assistant: 'Assistant permissions', platform: 'Platform permissions', appearance: 'Appearance', privacy: 'Privacy' };
 
 const THEME_COLORS = [
   { value: '#314D40', label: '森林綠' },
@@ -275,12 +272,13 @@ function saveLocalPreferences(prefs: StoredWebPreferences) {
 export default function SettingsPage(props: {
   searchParams?: Promise<{ school?: string; schoolId?: string; section?: string }>;
 }) {
+  const t = useWebLanguage();
   const searchParams = props.searchParams ? use(props.searchParams) : undefined;
   const { schoolSearch } = useBrowsingSchoolPageContext(searchParams);
   const { user, loading } = useAuth();
   if (loading)
     return (
-      <SiteShell title="設定">
+      <SiteShell title={t('設定', 'Settings')}>
         <StatusView kind="loading" size="inline" title="正在確認帳號…" />
       </SiteShell>
     );
@@ -315,6 +313,7 @@ function SettingsContent({
   const schoolLoginReady = useSignInOptions(selection?.selectedSchoolId ?? null, schoolReady, 'school').studentId;
   const mounted = useRef(true);
   const profileLock = useRef(false);
+  const pendingProfile = useRef<ProfileFormState | null>(null);
   const notificationLock = useRef(false);
   const signOutLock = useRef(false);
   const [profileLoadError, setProfileLoadError] = useState('');
@@ -356,6 +355,7 @@ function SettingsContent({
   }
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [checkingProfile, setCheckingProfile] = useState(false);
   const [savingNotifications, setSavingNotifications] = useState(false);
   const [savingAssistantPermissions, setSavingAssistantPermissions] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -372,6 +372,7 @@ function SettingsContent({
     assistant: createDefaultAssistantWritePermissions(),
   }));
   const [generalPrefs, setGeneralPrefs] = useState(defaultWebPreferences.general);
+  const t = useWebLanguage();
   const [appearancePrefs, setAppearancePrefs] = useState(defaultWebPreferences.appearance);
   const [privacyPrefs, setPrivacyPrefs] = useState(defaultWebPreferences.privacy);
   const [notificationPrefs, setNotificationPrefs] = useState<NotificationPreferences>(
@@ -388,27 +389,6 @@ function SettingsContent({
   );
   const [localPrefsReady, setLocalPrefsReady] = useState(false);
   const [localPrefsSaved, setLocalPrefsSaved] = useState(true);
-  const [agentModelInstalled, setAgentModelInstalled] = useState(false);
-  const [agentModelMessage, setAgentModelMessage] = useState('');
-  const [deletingAgentModel, setDeletingAgentModel] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    const refreshAgentModel = () => {
-      setAgentModelInstalled(listAcceptedAgentConsentKeys(window.localStorage).length > 0);
-    };
-    refreshAgentModel();
-    window.addEventListener('storage', refreshAgentModel);
-    window.addEventListener(AGENT_MODEL_EVENT, refreshAgentModel);
-    return () => {
-      window.removeEventListener('storage', refreshAgentModel);
-      window.removeEventListener(AGENT_MODEL_EVENT, refreshAgentModel);
-    };
-  }, []);
-
   useEffect(() => {
     if (typeof window === 'undefined') {
       return;
@@ -454,6 +434,7 @@ function SettingsContent({
         privacy: privacyPrefs,
       }),
     );
+    window.dispatchEvent(new Event(languageChanged));
   }, [appearancePrefs, generalPrefs, localPrefsReady, privacyPrefs]);
 
   useEffect(() => {
@@ -558,6 +539,7 @@ function SettingsContent({
     account: dirty.profile,
     notifications: dirty.notifications,
     assistant: dirty.assistant || platformDraftPending,
+    platform: platformDraftPending,
   };
   const anyDirty = Object.values(sectionDirty).some(Boolean);
   const saveState = (scope: SaveScope, saving: boolean) =>
@@ -574,7 +556,47 @@ function SettingsContent({
     setUnconfirmedScope(scope);
     setSavedScopes((previous) => ({ ...previous, [scope]: false }));
   };
-  const reloadAccountSettings = () => setLoadAttempt((value) => value + 1);
+  async function readProfileReceipt(owner: User, expected: ProfileFormState) {
+    const snapshot = await getDocFromServer(doc(getDb(), 'users', owner.uid));
+    if (!snapshot.exists() || snapshot.metadata?.fromCache || snapshot.metadata?.hasPendingWrites) {
+      throw new Error('Profile is unavailable on the server');
+    }
+    const data = snapshot.data();
+    return {
+      stored: emptyProfileForm(owner, data as UserProfile),
+      matches: Object.entries(expected).every(([key, value]) => data[key] === value),
+    };
+  }
+
+  const reloadAccountSettings = async () => {
+    const expected = pendingProfile.current;
+    if (!expected) {
+      setLoadAttempt((value) => value + 1);
+      return;
+    }
+    if (!user || !isCurrent() || profileLock.current || signOutLock.current) return;
+    profileLock.current = true;
+    setCheckingProfile(true);
+    try {
+      const { stored, matches } = await readProfileReceipt(user, expected);
+      if (!isCurrent()) return;
+      setBaselines((current) => ({ ...current, profile: stored }));
+      if (matches) {
+        setProfileForm(stored);
+        markSaved('profile');
+      } else {
+        info('伺服器上的個人資料與這次修改不同。你可以繼續編輯。');
+      }
+      pendingProfile.current = null;
+      setUnconfirmedScope(null);
+      setProfileLoadError('');
+    } catch {
+      if (isCurrent()) markUnconfirmed('profile', '暫時無法確認儲存結果，請重新讀取個人資料。');
+    } finally {
+      profileLock.current = false;
+      if (isCurrent()) setCheckingProfile(false);
+    }
+  };
   // Unsaved drafts survive switching sections; warn before leaving the page.
   useEffect(() => {
     if (!anyDirty) return;
@@ -742,20 +764,16 @@ function SettingsContent({
         throw new Error(result.error ?? 'Unknown profile update error');
       }
 
-      const saved = await getDocFromServer(doc(getDb(), 'users', user.uid));
+      const { stored: savedProfile, matches } = await readProfileReceipt(user, expected);
       if (!isCurrent()) return;
-      if (
-        !saved.exists() ||
-        Object.entries(expected).some(([key, value]) => saved.data()[key] !== value)
-      )
-        throw new Error('Profile changes were not confirmed');
-      const savedProfile = emptyProfileForm(user, saved.data() as UserProfile);
+      if (!matches) throw new Error('Profile changes were not confirmed');
       setBaselines((current) => ({ ...current, profile: savedProfile }));
       setProfileForm(savedProfile);
       markSaved('profile');
     } catch (saveError) {
       console.error('Failed to save profile:', saveError);
       if (isCurrent()) {
+        pendingProfile.current = expected;
         markUnconfirmed('profile', '個人資料的儲存結果尚未確認。請重新讀取後檢查。');
       }
     } finally {
@@ -769,6 +787,7 @@ function SettingsContent({
       signOutLock.current ||
       nuni.loading ||
       savingProfile ||
+      checkingProfile ||
       savingNotifications ||
       (user && !isCurrent()) ||
       (!user && !nuni.session && !nuni.pendingLogout)
@@ -798,21 +817,24 @@ function SettingsContent({
   function renderGeneral() {
     return (
       <div className={styles.stack}>
-        <SectionHeading title="一般設定" />
+        <SectionHeading title={t('一般設定', 'General settings')} />
         <section className={styles.group} aria-label="語言與外觀">
-          <SettingRow title="介面語言">
-            <span className={styles.value}>繁體中文</span>
+          <SettingRow title={t('介面語言', 'Language')}>
+            <select aria-label="介面語言 / Language" value={generalPrefs.language} onChange={(event) => setGeneralPrefs({ ...generalPrefs, language: event.target.value === 'en-US' ? 'en-US' : 'zh-TW' })}>
+              <option value="zh-TW">繁體中文</option>
+              <option value="en-US">English</option>
+            </select>
           </SettingRow>
-          <SettingRow title="此瀏覽器的外觀">
+          <SettingRow title={t('此瀏覽器的外觀', 'Browser appearance')}>
             <button type="button" className="btn" onClick={() => openSection('appearance')}>
-              調整外觀
+              {t('調整外觀', 'Customize appearance')}
             </button>
           </SettingRow>
         </section>
         <PWAInstallSettings />
         <section aria-labelledby="service-information">
           <h3 className={styles.groupHeading} id="service-information">
-            服務資訊
+            {t('服務資訊', 'Service information')}
           </h3>
           <div className={styles.group}>
             <Link
@@ -1122,7 +1144,7 @@ function SettingsContent({
   function renderAppearance() {
     return (
       <div className={styles.stack}>
-        <SectionHeading title="外觀設定" />
+        <SectionHeading title={t('外觀設定', 'Appearance settings')} />
         <div className={styles.savedNotice} role="status">
           <span>
             {!localPrefsReady
@@ -1136,17 +1158,17 @@ function SettingsContent({
             className="btn"
             onClick={() => setAppearancePrefs(defaultWebPreferences.appearance)}
           >
-            還原預設
+            {t('還原預設', 'Restore defaults')}
           </button>
         </div>
         <div className={styles.group}>
-          <SettingRow title="色彩模式">
+          <SettingRow title={t('色彩模式', 'Color mode')}>
             <div className={styles.segmented} role="group" aria-label="色彩模式">
               {(
                 [
-                  { value: 'system', label: '系統' },
-                  { value: 'light', label: '淺色' },
-                  { value: 'dark', label: '深色' },
+                  { value: 'system', label: t('系統', 'System') },
+                  { value: 'light', label: t('淺色', 'Light') },
+                  { value: 'dark', label: t('深色', 'Dark') },
                 ] as Array<{ value: ThemePreference; label: string }>
               ).map((option) => (
                 <button
@@ -1160,13 +1182,13 @@ function SettingsContent({
               ))}
             </div>
           </SettingRow>
-          <SettingRow title="字級">
+          <SettingRow title={t('字級', 'Text size')}>
             <div className={styles.segmented} role="group" aria-label="字級">
               {(
                 [
-                  { value: 'small', label: '小' },
-                  { value: 'medium', label: '中' },
-                  { value: 'large', label: '大' },
+                  { value: 'small', label: t('小', 'Small') },
+                  { value: 'medium', label: t('中', 'Medium') },
+                  { value: 'large', label: t('大', 'Large') },
                 ] as Array<{ value: FontSizePreference; label: string }>
               ).map((option) => (
                 <button
@@ -1180,14 +1202,14 @@ function SettingsContent({
               ))}
             </div>
           </SettingRow>
-          <SettingRow title="緊湊模式">
+          <SettingRow title={t('緊湊模式', 'Compact mode')}>
             <Toggle
               label="緊湊模式"
               value={appearancePrefs.compactMode}
               onChange={(value) => updateAppearance('compactMode', value)}
             />
           </SettingRow>
-          <SettingRow title="動畫效果">
+          <SettingRow title={t('動畫效果', 'Animation effects')}>
             <Toggle
               label="動畫效果"
               value={appearancePrefs.animations}
@@ -1197,7 +1219,7 @@ function SettingsContent({
         </div>
         <section aria-labelledby="accent-color">
           <h3 className={styles.groupHeading} id="accent-color">
-            重點色彩
+            {t('重點色彩', 'Accent color')}
           </h3>
           <div className={styles.colorPanel}>
             <div className={styles.swatches} role="group" aria-label="重點色彩">
@@ -1216,9 +1238,10 @@ function SettingsContent({
                 </button>
               ))}
               <label className={styles.customColor}>
-                <span>自訂色彩</span>
+                <span>{t('自訂色彩', 'Custom color')} · {appearancePrefs.themeColor}</span>
                 <input
                   type="color"
+                  aria-label={t('自訂色彩', 'Custom color')}
                   value={appearancePrefs.themeColor}
                   onChange={(event) =>
                     updateAppearance('themeColor', event.target.value.toUpperCase())
@@ -1227,7 +1250,7 @@ function SettingsContent({
               </label>
             </div>
             <div className={styles.preview}>
-              <span className={styles.previewLabel}>色彩預覽</span>
+              <span className={styles.previewLabel}>{t('色彩預覽', 'Color preview')}</span>
               <strong>nuni</strong>
               <span className={styles.previewAccent}>你的校園日常</span>
             </div>
@@ -1268,37 +1291,8 @@ function SettingsContent({
           <SettingRow title="取消通知訂閱">
             <Link className="btn" href="/unsubscribe">取消通知訂閱</Link>
           </SettingRow>
-          {agentModelInstalled ? (
-            <SettingRow
-              title="裝置端模型"
-              subtitle="刪除後將改用規則排序。"
-            >
-              <button
-                type="button"
-                className="btn"
-                disabled={deletingAgentModel}
-                onClick={async () => {
-                  if (deletingAgentModel) return;
-                  setDeletingAgentModel(true);
-                  try {
-                    for (const key of listAcceptedAgentConsentKeys(window.localStorage)) {
-                      window.localStorage.removeItem(key);
-                    }
-                    const result = await deleteTodaySenseModelCache();
-                    notifyAgentModelChanged();
-                    setAgentModelInstalled(false);
-                    setAgentModelMessage(result.message);
-                  } finally {
-                    setDeletingAgentModel(false);
-                  }
-                }}
-              >
-                {AGENT_DELETE_MODEL_ACTION}
-              </button>
-            </SettingRow>
-          ) : null}
+          <DeviceModelSettings />
         </div>
-        {agentModelMessage ? <p role="status">{agentModelMessage}</p> : null}
         <div>
           <Link className="btn" href={`/privacy${schoolSearch}`}>
             查看隱私政策
@@ -1327,7 +1321,7 @@ function SettingsContent({
           type="button"
           className={`btn ${styles.signOutButton}`}
           onClick={() => void handleSignOut()}
-          disabled={nuni.loading || savingProfile || savingNotifications}
+          disabled={nuni.loading || savingProfile || checkingProfile || savingNotifications}
         >
           登出帳號
         </button>
@@ -1489,7 +1483,11 @@ function SettingsContent({
             id="profile-save-status"
             state={saveState('profile', savingProfile)}
             detail="請重新讀取後檢查，不會自動重送。"
-            verify={{ label: '重新讀取帳號設定', onClick: reloadAccountSettings, disabled: loadingProfile }}
+            verify={{
+              label: checkingProfile ? '讀取中…' : '重新讀取帳號設定',
+              onClick: reloadAccountSettings,
+              disabled: loadingProfile || checkingProfile,
+            }}
           >
             <button
               type="submit"
@@ -1510,14 +1508,14 @@ function SettingsContent({
     general: renderGeneral,
     notifications: renderNotifications,
     assistant: renderAssistant,
-    platform: () => <PlatformServiceControls onManageAssistant={() => openSection('assistant')} />,
+    platform: () => <PlatformServiceControls returnUrl={settingsReturn} />,
     appearance: renderAppearance,
     privacy: renderPrivacy,
     account: renderAccount,
   };
 
   return (
-    <SiteShell title="設定">
+    <SiteShell title={t('設定', 'Settings')}>
       <div className={styles.layout}>
         <aside className={styles.sidebar}>
           <nav
@@ -1553,13 +1551,13 @@ function SettingsContent({
                 id={`settings-nav-${section.id}`}
                 data-section={section.id}
                 type="button"
-                aria-label={section.label}
+                aria-label={t(section.label, englishSections[section.id])}
                 aria-describedby={sectionDirty[section.id] ? 'settings-unsaved-note' : undefined}
                 aria-current={activeSection === section.id ? 'page' : undefined}
                 aria-controls="settings-section"
                 onClick={() => navigateSettingsSection(section.id)}
               >
-                <strong>{section.label}</strong>
+                <strong>{t(section.label, englishSections[section.id])}</strong>
                 {sectionDirty[section.id] && (
                   <span className={styles.navDirty} aria-hidden="true" title="有未儲存的變更" />
                 )}
@@ -1597,8 +1595,8 @@ function SettingsContent({
             !(unconfirmedScope && SAVE_SCOPE_SECTION[unconfirmedScope] === activeSection) && (
               <section className={styles.notice} role="alert">
                 <p>{profileLoadError}</p>
-                <button className="btn" onClick={reloadAccountSettings}>
-                  重新讀取帳號設定
+                <button className="btn" onClick={reloadAccountSettings} disabled={checkingProfile}>
+                  {checkingProfile ? '讀取中…' : '重新讀取帳號設定'}
                 </button>
               </section>
             )}

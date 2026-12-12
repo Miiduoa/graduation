@@ -10,7 +10,7 @@ const {
 } = require('../lib/assistantFetchers');
 const { getLastUserMessage, normalizeAssistantText, isDormRepairStatusQueryMessage } = require('../lib/assistantFormat');
 const { writeReviewAiSuggestionQueueItem } = require('../lib/assistantQueue');
-const { classifyIntent } = require('./classifyIntent');
+const { resolveIntent } = require('./modelIntent');
 const { evaluateAnswer } = require('./evaluateAnswer');
 const { executeCampusAssistantCore } = require('./executeCampusAssistantCore');
 const { runTool } = require('./tools/registry');
@@ -202,7 +202,8 @@ async function runCampusAssistantWithAgentRuntime(request) {
     return buildWellbeingEnvelope(runId, rawLastUserMessage);
   }
   const lastUserMessage = redactSensitiveText(rawLastUserMessage);
-  let intentMeta = classifyIntent(lastUserMessage);
+  // Model extraction when enabled; rules otherwise. Both pass the read/write guard.
+  let intentMeta = await resolveIntent(lastUserMessage);
   if (intentMeta.name === 'submit_repair_request' && isDormRepairStatusQueryMessage(lastUserMessage)) {
     intentMeta = {
       ...intentMeta,

@@ -246,3 +246,55 @@ test('newer shift data does not discard an already submitted uncertain handover'
     1,
   );
 });
+
+test('counts a drawer discrepancy, confirms an optional next shift and displays the verified receipt', async () => {
+  shift = { ...shift!, expectedCash: money(1200) };
+  mockRequest.mockImplementation(async (path, context, input) => {
+    if (!path.endsWith('/shift/handover')) return respond(path, context, input);
+    const closed = { ...shift!, state: 'closed', closedAt: now(), countedCash: money(1180) };
+    shift = { ...shift!, id: 'shift-two', openingCash: money(0) };
+    return { closed, next: shift };
+  });
+  const view = mount();
+  const cash = await view.findByLabelText('交班實點現金（元）');
+  const check = view.getByRole('button', { name: '檢查交班' });
+  await waitFor(() => expect(check).not.toBeDisabled());
+  fireEvent.changeText(cash, '1180');
+  fireEvent.press(view.getByRole('checkbox', { name: '交班後開啟下一班' }));
+  fireEvent.press(check);
+  expect(view.getByText('請輸入下一班期初現金（0–10,000,000 元）。')).toBeTruthy();
+  fireEvent.changeText(view.getByLabelText('下一班期初現金（元）'), '0');
+  fireEvent.press(check);
+  expect(view.getByText('交班差額：短少 20 元')).toBeTruthy();
+  expect(view.getByRole('button', { name: '確認含差額交班' })).toBeDisabled();
+  fireEvent.press(view.getByRole('button', { name: '重新清點' }));
+  expect(cash.props.value).toBe('1180');
+  fireEvent.press(check);
+  fireEvent.press(view.getByRole('checkbox', { name: '已重新清點並確認差額' }));
+  fireEvent.press(view.getByRole('button', { name: '確認含差額交班' }));
+  await view.findByText('本班已交班');
+  expect(view.getByText('下一班已開啟，期初現金 0 元')).toBeTruthy();
+  expect(
+    mockRequest.mock.calls.filter(([p]) => p.endsWith('/shift/handover')).map(([, , body]) => body),
+  ).toEqual([
+    expect.objectContaining({ countedCashMinor: 1180, openNext: true, nextOpeningCashMinor: 0 }),
+  ]);
+});
+
+test('requires a new review when the expected drawer cash changes within the same shift', async () => {
+  shift = { ...shift!, expectedCash: money(1185) };
+  const view = mount();
+  const cash = await view.findByLabelText('交班實點現金（元）');
+  const check = view.getByRole('button', { name: '檢查交班' });
+  await waitFor(() => expect(check).not.toBeDisabled());
+  fireEvent.changeText(cash, '1180');
+  fireEvent.press(check);
+  fireEvent.press(view.getByRole('checkbox', { name: '已重新清點並確認差額' }));
+  shift = { ...shift!, expectedCash: money(1175) };
+  await refresh();
+  await waitFor(() => expect(view.queryByText('交班現金有差額')).toBeNull());
+  fireEvent.press(check);
+  expect(view.getByText('交班差額：多出 5 元')).toBeTruthy();
+  expect(view.getByRole('button', { name: '確認含差額交班' })).toBeDisabled();
+  expect(mockRequest.mock.calls.filter(([, , input]) => input)).toHaveLength(0);
+});

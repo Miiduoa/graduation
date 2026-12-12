@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { publicSourceStatus, publicSourceUrl } from '@/lib/publicSourceStatus';
 import styles from './PublicSourceNotice.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type Props = {
   sourceLabel?: string | undefined;
@@ -81,7 +82,7 @@ export function PublicSourceNotice({
       {url ? (
         <>
           <a className="btn" href={url} target="_blank" rel="noopener noreferrer">
-            {officialLabel} ↗
+            {officialLabel}<ExternalMark />
           </a>
           <p>在新分頁開啟。</p>
           <details>

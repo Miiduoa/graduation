@@ -12,6 +12,7 @@ import {
 export const fixtureOptions = new URLSearchParams(location.search);
 const tronClassMode = fixtureOptions.get('tronclass') === '1';
 let tronClassPartial = false;
+let tronClassConnected = true;
 const schools = [
   { id: 'pu', code: 'PU', name: '靜宜大學', shortName: '靜宜', status: 'open' },
   { id: 'nchu', code: 'NCHU', name: '國立中興大學', shortName: '中興', status: 'open' },
@@ -192,6 +193,10 @@ export function useAuth() {
   const current = useFixture();
   return { user: tronClassMode ? null : { uid: current.uid }, loading: false, error: null };
 }
+export const useOptionalAuth = useAuth;
+export function schoolPreferenceKey(ownerKey: string | null) {
+  return `campus.browse-school.v1:${ownerKey === null ? 'guest' : `account:${encodeURIComponent(ownerKey)}`}`;
+}
 export function useNuniSession() {
   const current = useFixture();
   return {
@@ -274,7 +279,7 @@ export const browserRequest = async (path: string) => {
 };
 window.fetch = async (input, init) => {
   if (tronClassMode && String(input) === '/api/tronclass' && init?.method === 'POST') {
-    const { action, revision: expected } = JSON.parse(String(init.body));
+    const { action, revision: expected, courseContextVersion } = JSON.parse(String(init.body));
     const context = new Headers(init.headers).get('X-Campus-Session') ?? '';
     ledger.tronClassRequests.push({ action, context });
     if (context !== `fixture-${state.uid}` || !['status', 'sync'].includes(action)) {
@@ -283,12 +288,14 @@ window.fetch = async (input, init) => {
     const revision = (state.uid === 'synthetic-calendar-one' ? 'a' : 'b').repeat(32);
     if (action === 'sync' && expected !== revision) throw new Error('Unexpected binding revision');
     const value = action === 'status' ? {
-      schoolId: 'pu', connected: true, revision, account: state.uid,
-      userName: '合成玩課雲帳號', expiresAt: '2028-01-02T00:00:00Z',
+      schoolId: 'pu', connected: tronClassConnected, revision: tronClassConnected ? revision : null,
+      account: tronClassConnected ? state.uid : null,
+      userName: tronClassConnected ? '合成玩課雲帳號' : null, expiresAt: tronClassConnected ? '2028-01-02T00:00:00Z' : null,
     } : {
       revision, fetchedAt: new Date().toISOString(), partial: tronClassPartial,
       courses: [{ id: 81, name: '合成資料庫課程', code: 'QA-81', teachers: [],
-        semester: '合成學期', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/81' }],
+        semester: '合成學期', status: 'ongoing', courseRole: 'student',
+        href: 'https://tronclass.pu.edu.tw/course/81' }],
       homework: tronClassPartial ? [] : [{ id: 91, courseId: 81, courseName: '合成資料庫課程',
         title: `${state.uid} 的合成校方作業`, deadline: '2028-01-18T15:59:00Z',
         deadlineLabel: '2028/1/18 23:59', submitted: false, description: '明示合成資料',
@@ -304,6 +311,7 @@ window.fetch = async (input, init) => {
 Object.assign(window, {
   __calendarQA: {
     setTronClassPartial: (partial: boolean) => { tronClassPartial = partial; },
+      setTronClassConnected: (connected: boolean) => { tronClassConnected = connected; },
     snapshot: () => ({
       ...ledger,
       state,

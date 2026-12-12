@@ -1,6 +1,8 @@
 import { useMemo, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
+export { resolveBrowseQuerySchoolId } from '../../../apps/web/src/components/SelectedSchoolProvider.tsx';
 import { NuniError } from '../../../packages/shared/src/nuni';
 import type { NuniMerchantWorkspaceDetail } from '../../../packages/shared/src/nuniMerchantOperations';
+import type { MerchantMenuItem } from '../../../packages/shared/src/nuniMerchantMenu';
 import type {
   NuniFoodOrderState,
   NuniFoodShiftProjection,
@@ -134,6 +136,10 @@ export const useAuth = () => ({
   error: null,
   signOutUser: async () => {},
 });
+export const useOptionalAuth = useAuth;
+export function schoolPreferenceKey(ownerKey: string | null) {
+  return `campus.browse-school.v1:${ownerKey === null ? 'guest' : `account:${encodeURIComponent(ownerKey)}`}`;
+}
 const refresh = async () => update({ revision: state.revision + 1 });
 const logout = async () => switchFixtureAccount('guest');
 export const useNuniSession = () => {
@@ -278,6 +284,11 @@ let shift: NuniFoodShiftProjection | null = {
   allowedActions: ['handover', 'view'],
 };
 const writeReceipts = new Map<string, unknown>();
+let menuItems: MerchantMenuItem[] = [
+  { id: 'food-item-chicken', name: '香煎雞腿飯', description: '雞腿、時蔬與白飯', priceMinor: 85, remainingStock: 24, reservedStock: 3, allergens: ['大豆'], available: true, revision: 'a'.repeat(64) },
+  { id: 'food-item-noodles', name: '鮮蔬烏龍麵', description: '烏龍麵與當季蔬菜', priceMinor: 75, remainingStock: 0, reservedStock: 0, allergens: ['小麥'], available: true, revision: 'b'.repeat(64) },
+  { id: 'food-item-vegetable', name: '日常蔬食飯', description: '豆腐、時蔬與白飯', priceMinor: 70, remainingStock: 16, reservedStock: 1, allergens: ['大豆'], available: false, revision: 'c'.repeat(64) },
+];
 function requireStore(context: string, locationId: string) {
   if (context !== 'synthetic-account-a' || (state.revoked && locationId === 'store-a')) {
     throw new NuniError(403, 'FORBIDDEN');
@@ -300,9 +311,10 @@ function readResponse(path: string, context: string): unknown {
             )
           : [],
     };
-  const match = /^merchant-workspaces\/campus-one\/([^/]+)(?:\/(orders|shift))?$/.exec(path);
+  const match = /^merchant-workspaces\/campus-one\/([^/]+)(?:\/(orders|shift|menu))?$/.exec(path);
   if (match) {
     const store = requireStore(context, match[1]);
+    if (match[2] === 'menu') return { tenantId: 'campus-one', locationId: store.locationId, menuVersionId: 'food-menu-main-v1', currency: 'TWD', items: menuItems };
     if (match[2] === 'orders') return { orders: store.locationId === 'store-a' ? orders : [] };
     if (match[2] === 'shift') {
       if (!shift || store.locationId !== 'store-a')
@@ -318,6 +330,21 @@ function mutationResponse(path: string, context: string, input: Record<string, u
   if (!match) throw new Error(`Unhandled synthetic mutation: ${path}`);
   let store = requireStore(context, match[1]);
   const action = match[2];
+  if (action === 'menu/items' || action.startsWith('menu/items/')) {
+    const previous = action === 'menu/items' ? null : menuItems.find(item => item.id === action.slice('menu/items/'.length));
+    if (action !== 'menu/items' && (!previous || previous.revision !== input.expectedRevision))
+      throw new NuniError(409, 'FOOD_MENU_REVISION_CONFLICT');
+    const item: MerchantMenuItem = {
+      id: previous?.id ?? `food-item_${crypto.randomUUID()}`,
+      name: input.name as string, description: input.description as string,
+      priceMinor: input.priceMinor as number, remainingStock: input.remainingStock as number,
+      reservedStock: previous?.reservedStock ?? 0, allergens: input.allergens as string[],
+      available: input.available as boolean,
+      revision: crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', ''),
+    };
+    menuItems = previous ? menuItems.map(old => old.id === item.id ? item : old) : [...menuItems, item];
+    return { tenantId: 'campus-one', locationId: store.locationId, menuVersionId: 'food-menu-main-v1', idempotencyKey: input.idempotencyKey, item };
+  }
   if (action === 'settings') {
     store = {
       ...store,

@@ -148,9 +148,7 @@ function BoardDetailContent(props: any) {
   };
 
   const defaultAnon =
-    props?.route?.params?.defaultAnonymous === true || props?.route?.params?.defaultAnonymous === false
-      ? (props.route.params.defaultAnonymous as boolean)
-      : !!meta?.defaultAnonymous;
+    meta ? meta.requiresSignedPosts !== true && !!meta.defaultAnonymous : props?.route?.params?.defaultAnonymous === true;
 
   if (!boardId) {
     return (
@@ -193,7 +191,7 @@ function BoardDetailContent(props: any) {
             }
           >
             <Ionicons name="add-circle" size={20} color={theme.colors.onAccent} />
-            <Text style={styles.composeText}>發文</Text>
+            <Text style={styles.composeText}>{meta?.requiresSignedPosts ? '發表署名貼文' : '發文'}</Text>
           </Pressable>
         </View>
         {(meta?.rules || meta?.type) ? (

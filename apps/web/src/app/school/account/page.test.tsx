@@ -156,7 +156,7 @@ it('offers a nuni account and the school connection to a school account without 
 });
 
 it.each([
-  ['admin', false, ['課務申訴審核', '校園公告管理']],
+  ['admin', false, ['課程認證', '課務申訴審核', '校園公告管理']],
   ['editor', false, ['校園公告管理']],
   ['teacher', true, ['課務申訴審核']],
 ] as const)('shows confirmed %s school work from the school connection (appeals assigned: %s)', async (role, assigned, labels) => {

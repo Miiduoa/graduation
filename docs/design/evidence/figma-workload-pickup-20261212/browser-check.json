@@ -1,0 +1,1521 @@
+{
+  "date": "2026-12-12",
+  "sourceDigest": "d2ef4f6a1a1fdf7e2eb4055012e7e593ac2f86dd5e77a911fd5497bddd7655c7",
+  "checks": [
+    "mixed_source_ids_and_links_with_no_preview_write",
+    "workload_responsive_theme_assets_and_200percent_text",
+    "saved_estimate_reload_never_restores_selection_or_dispatches",
+    "another_tab_tracking_disables_single_and_batch_before_click",
+    "late_preview_rejected_after_source_change",
+    "account_a_b_a_never_revives_old_preview",
+    "unknown_batch_stops_and_reload_only_reads_original_result",
+    "write_disabled_still_shows_slots_and_exact_source_links",
+    "pickup_date_duration_refresh_and_keyboard_choice_only_fill_field",
+    "pickup_still_requires_official_quote_and_no_automatic_order",
+    "live_schedule_conflict_reselect_clears_old_quote",
+    "pickup_return_uses_restaurant_list_callback",
+    "school_timetable_exact_course_scope_semester_unknown_time_and_responsive_assets",
+    "school_timetable_source_error_clears_rows_and_retry_rechecks_binding",
+    "school_timetable_account_switch_resets_filter_and_share_reaches_existing_workspace"
+  ],
+  "layouts": {
+    "390-light-workload-preview": {
+      "viewport": 390,
+      "scrollWidth": 390,
+      "controls": [
+        {
+          "label": "安排讀書時間",
+          "height": 48,
+          "width": 154.015625,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 152,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 152,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 152,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 152,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 152,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 152,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 152,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 152,
+          "targetHeight": 48
+        },
+        {
+          "label": "依序確認 4 筆個人行程",
+          "height": 48,
+          "width": 316,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消剩餘安排",
+          "height": 48,
+          "width": 316,
+          "targetHeight": 48
+        },
+        {
+          "label": "修改剩餘時間",
+          "height": 50,
+          "width": 316,
+          "targetHeight": 50
+        },
+        {
+          "label": "核對未完成的操作",
+          "height": 50,
+          "width": 316,
+          "targetHeight": 50
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    "320-light-workload-preview": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "controls": [
+        {
+          "label": "安排讀書時間",
+          "height": 48,
+          "width": 154.015625,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "依序確認 4 筆個人行程",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消剩餘安排",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        },
+        {
+          "label": "修改剩餘時間",
+          "height": 50,
+          "width": 246,
+          "targetHeight": 50
+        },
+        {
+          "label": "核對未完成的操作",
+          "height": 50,
+          "width": 246,
+          "targetHeight": 50
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    "320-dark-workload-preview": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "controls": [
+        {
+          "label": "安排讀書時間",
+          "height": 48,
+          "width": 154.015625,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 117,
+          "targetHeight": 48
+        },
+        {
+          "label": "依序確認 4 筆個人行程",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消剩餘安排",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        },
+        {
+          "label": "修改剩餘時間",
+          "height": 50,
+          "width": 246,
+          "targetHeight": 50
+        },
+        {
+          "label": "核對未完成的操作",
+          "height": 50,
+          "width": 246,
+          "targetHeight": 50
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    "1280-light-workload-preview": {
+      "viewport": 1280,
+      "scrollWidth": 1280,
+      "controls": [
+        {
+          "label": "安排讀書時間",
+          "height": 48,
+          "width": 154.015625,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 339.1875,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 339.203125,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 339.1875,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 339.203125,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 339.1875,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 339.203125,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 339.1875,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 339.203125,
+          "targetHeight": 48
+        },
+        {
+          "label": "依序確認 4 筆個人行程",
+          "height": 48,
+          "width": 690.390625,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消剩餘安排",
+          "height": 48,
+          "width": 690.390625,
+          "targetHeight": 48
+        },
+        {
+          "label": "修改剩餘時間",
+          "height": 50,
+          "width": 377.609375,
+          "targetHeight": 50
+        },
+        {
+          "label": "核對未完成的操作",
+          "height": 50,
+          "width": 377.609375,
+          "targetHeight": 50
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    "1280-dark-workload-preview": {
+      "viewport": 1280,
+      "scrollWidth": 1280,
+      "controls": [
+        {
+          "label": "安排讀書時間",
+          "height": 48,
+          "width": 154.015625,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 339.1875,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 339.203125,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 339.1875,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 339.203125,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 339.1875,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 339.203125,
+          "targetHeight": 48
+        },
+        {
+          "label": "確認",
+          "height": 48,
+          "width": 339.1875,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消",
+          "height": 48,
+          "width": 339.203125,
+          "targetHeight": 48
+        },
+        {
+          "label": "依序確認 4 筆個人行程",
+          "height": 48,
+          "width": 690.390625,
+          "targetHeight": 48
+        },
+        {
+          "label": "取消剩餘安排",
+          "height": 48,
+          "width": 690.390625,
+          "targetHeight": 48
+        },
+        {
+          "label": "修改剩餘時間",
+          "height": 50,
+          "width": 377.609375,
+          "targetHeight": 50
+        },
+        {
+          "label": "核對未完成的操作",
+          "height": 50,
+          "width": 377.609375,
+          "targetHeight": 50
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    "320-dark-workload-200percent": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "controls": [
+        {
+          "label": "安排讀書時間",
+          "height": 60.390625,
+          "width": 250.015625,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "確認",
+          "height": 60.390625,
+          "width": 246,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "取消",
+          "height": 60.390625,
+          "width": 246,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "確認",
+          "height": 60.390625,
+          "width": 246,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "取消",
+          "height": 60.390625,
+          "width": 246,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "確認",
+          "height": 60.390625,
+          "width": 246,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "取消",
+          "height": 60.390625,
+          "width": 246,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "確認",
+          "height": 60.390625,
+          "width": 246,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "取消",
+          "height": 60.390625,
+          "width": 246,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "依序確認 4 筆個人行程",
+          "height": 106.78125,
+          "width": 246,
+          "targetHeight": 106.78125
+        },
+        {
+          "label": "取消剩餘安排",
+          "height": 60.390625,
+          "width": 246,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "修改剩餘時間",
+          "height": 118.78125,
+          "width": 246,
+          "targetHeight": 118.78125
+        },
+        {
+          "label": "核對未完成的操作",
+          "height": 118.78125,
+          "width": 246,
+          "targetHeight": 118.78125
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    "320-dark-workload-settings-200percent": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "controls": [
+        {
+          "label": "安排讀書時間",
+          "height": 60.390625,
+          "width": 250.015625,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "更新校方作業",
+          "height": 60.390625,
+          "width": 226.015625,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "安排資料庫・期末報告",
+          "height": 40,
+          "width": 40,
+          "targetHeight": 236.765625
+        },
+        {
+          "label": "資料庫・期末報告還需要幾分鐘",
+          "height": 73.1875,
+          "width": 246,
+          "targetHeight": 73.1875
+        },
+        {
+          "label": "安排玩課雲・資料庫・校方期末報告",
+          "height": 40,
+          "width": 40,
+          "targetHeight": 287.953125
+        },
+        {
+          "label": "玩課雲・資料庫・校方期末報告還需要幾分鐘",
+          "height": 73.1875,
+          "width": 246,
+          "targetHeight": 73.1875
+        },
+        {
+          "label": "time",
+          "height": 75.1875,
+          "width": 246,
+          "targetHeight": 75.1875
+        },
+        {
+          "label": "time",
+          "height": 75.1875,
+          "width": 246,
+          "targetHeight": 75.1875
+        },
+        {
+          "label": "number",
+          "height": 73.1875,
+          "width": 246,
+          "targetHeight": 73.1875
+        },
+        {
+          "label": "number",
+          "height": 73.1875,
+          "width": 246,
+          "targetHeight": 73.1875
+        },
+        {
+          "label": "預覽安排",
+          "height": 60.390625,
+          "width": 246,
+          "targetHeight": 60.390625
+        },
+        {
+          "label": "修改剩餘時間",
+          "height": 118.78125,
+          "width": 246,
+          "targetHeight": 118.78125
+        },
+        {
+          "label": "核對未完成的操作",
+          "height": 118.78125,
+          "width": 246,
+          "targetHeight": 118.78125
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    "390-light-workload-recovery": {
+      "viewport": 390,
+      "scrollWidth": 390,
+      "controls": [
+        {
+          "label": "安排讀書時間",
+          "height": 48,
+          "width": 154.015625,
+          "targetHeight": 48
+        },
+        {
+          "label": "重新核對結果",
+          "height": 48,
+          "width": 316,
+          "targetHeight": 48
+        },
+        {
+          "label": "修改剩餘時間",
+          "height": 50,
+          "width": 316,
+          "targetHeight": 50
+        },
+        {
+          "label": "核對未完成的操作",
+          "height": 50,
+          "width": 316,
+          "targetHeight": 50
+        },
+        {
+          "label": "載入已保存設定",
+          "height": 48,
+          "width": 316,
+          "targetHeight": 48
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    "390-light-pickup": {
+      "viewport": 390,
+      "scrollWidth": 390,
+      "controls": [
+        {
+          "label": "返回",
+          "height": 48,
+          "width": 66.015625,
+          "targetHeight": 48
+        },
+        {
+          "label": "date",
+          "height": 49.59375,
+          "width": 316,
+          "targetHeight": 49.59375
+        },
+        {
+          "label": "15 分鐘",
+          "height": 48,
+          "width": 100,
+          "targetHeight": 48
+        },
+        {
+          "label": "30 分鐘",
+          "height": 48,
+          "width": 100,
+          "targetHeight": 48
+        },
+        {
+          "label": "45 分鐘",
+          "height": 48,
+          "width": 100,
+          "targetHeight": 48
+        },
+        {
+          "label": "12:10–12:25",
+          "height": 48,
+          "width": 316,
+          "targetHeight": 48
+        },
+        {
+          "label": "12:40–12:55",
+          "height": 48,
+          "width": 316,
+          "targetHeight": 48
+        },
+        {
+          "label": "13:10–13:25",
+          "height": 48,
+          "width": 316,
+          "targetHeight": 48
+        },
+        {
+          "label": "重新讀取課表與行程",
+          "height": 48,
+          "width": 316,
+          "targetHeight": 48
+        }
+      ],
+      "assets": []
+    },
+    "320-light-pickup": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "controls": [
+        {
+          "label": "返回",
+          "height": 48,
+          "width": 66.015625,
+          "targetHeight": 48
+        },
+        {
+          "label": "date",
+          "height": 49.59375,
+          "width": 246,
+          "targetHeight": 49.59375
+        },
+        {
+          "label": "15 分鐘",
+          "height": 48,
+          "width": 119,
+          "targetHeight": 48
+        },
+        {
+          "label": "30 分鐘",
+          "height": 48,
+          "width": 119,
+          "targetHeight": 48
+        },
+        {
+          "label": "45 分鐘",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        },
+        {
+          "label": "12:10–12:25",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        },
+        {
+          "label": "12:40–12:55",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        },
+        {
+          "label": "13:10–13:25",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        },
+        {
+          "label": "重新讀取課表與行程",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        }
+      ],
+      "assets": []
+    },
+    "320-dark-pickup": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "controls": [
+        {
+          "label": "返回",
+          "height": 48,
+          "width": 66.015625,
+          "targetHeight": 48
+        },
+        {
+          "label": "date",
+          "height": 49.59375,
+          "width": 246,
+          "targetHeight": 49.59375
+        },
+        {
+          "label": "15 分鐘",
+          "height": 48,
+          "width": 119,
+          "targetHeight": 48
+        },
+        {
+          "label": "30 分鐘",
+          "height": 48,
+          "width": 119,
+          "targetHeight": 48
+        },
+        {
+          "label": "45 分鐘",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        },
+        {
+          "label": "12:10–12:25",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        },
+        {
+          "label": "12:40–12:55",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        },
+        {
+          "label": "13:10–13:25",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        },
+        {
+          "label": "重新讀取課表與行程",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        }
+      ],
+      "assets": []
+    },
+    "1280-light-pickup": {
+      "viewport": 1280,
+      "scrollWidth": 1280,
+      "controls": [
+        {
+          "label": "返回",
+          "height": 48,
+          "width": 66.015625,
+          "targetHeight": 48
+        },
+        {
+          "label": "date",
+          "height": 49.59375,
+          "width": 670,
+          "targetHeight": 49.59375
+        },
+        {
+          "label": "15 分鐘",
+          "height": 48,
+          "width": 218,
+          "targetHeight": 48
+        },
+        {
+          "label": "30 分鐘",
+          "height": 48,
+          "width": 218,
+          "targetHeight": 48
+        },
+        {
+          "label": "45 分鐘",
+          "height": 48,
+          "width": 218,
+          "targetHeight": 48
+        },
+        {
+          "label": "12:10–12:25",
+          "height": 48,
+          "width": 670,
+          "targetHeight": 48
+        },
+        {
+          "label": "12:40–12:55",
+          "height": 48,
+          "width": 670,
+          "targetHeight": 48
+        },
+        {
+          "label": "13:10–13:25",
+          "height": 48,
+          "width": 670,
+          "targetHeight": 48
+        },
+        {
+          "label": "重新讀取課表與行程",
+          "height": 48,
+          "width": 670,
+          "targetHeight": 48
+        }
+      ],
+      "assets": []
+    },
+    "320-dark-pickup-200percent": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "controls": [
+        {
+          "label": "返回",
+          "height": 68.390625,
+          "width": 98.015625,
+          "targetHeight": 68.390625
+        },
+        {
+          "label": "date",
+          "height": 75.1875,
+          "width": 246,
+          "targetHeight": 75.1875
+        },
+        {
+          "label": "15 分鐘",
+          "height": 68.390625,
+          "width": 246,
+          "targetHeight": 68.390625
+        },
+        {
+          "label": "30 分鐘",
+          "height": 68.390625,
+          "width": 246,
+          "targetHeight": 68.390625
+        },
+        {
+          "label": "45 分鐘",
+          "height": 68.390625,
+          "width": 246,
+          "targetHeight": 68.390625
+        },
+        {
+          "label": "12:10–12:25",
+          "height": 68.390625,
+          "width": 246,
+          "targetHeight": 68.390625
+        },
+        {
+          "label": "12:40–12:55",
+          "height": 68.390625,
+          "width": 246,
+          "targetHeight": 68.390625
+        },
+        {
+          "label": "13:10–13:25",
+          "height": 68.390625,
+          "width": 246,
+          "targetHeight": 68.390625
+        },
+        {
+          "label": "重新讀取課表與行程",
+          "height": 114.78125,
+          "width": 246,
+          "targetHeight": 114.78125
+        }
+      ],
+      "assets": []
+    },
+    "390-light-pickup-conflict": {
+      "viewport": 390,
+      "scrollWidth": 390,
+      "controls": [
+        {
+          "label": "返回",
+          "height": 48,
+          "width": 66.015625,
+          "targetHeight": 48
+        },
+        {
+          "label": "重新讀取課表與行程",
+          "height": 48,
+          "width": 316,
+          "targetHeight": 48
+        }
+      ],
+      "assets": []
+    },
+    "390-light-school-timetable": {
+      "viewport": 390,
+      "scrollWidth": 390,
+      "controls": [
+        {
+          "label": "全部學期115-1114-2",
+          "height": 48,
+          "width": 350,
+          "targetHeight": 48
+        },
+        {
+          "label": "重新讀取課表",
+          "height": 48,
+          "width": 316,
+          "targetHeight": 48
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    "320-light-school-timetable": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "controls": [
+        {
+          "label": "全部學期115-1114-2",
+          "height": 48,
+          "width": 280,
+          "targetHeight": 48
+        },
+        {
+          "label": "重新讀取課表",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    "320-dark-school-timetable": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "controls": [
+        {
+          "label": "全部學期115-1114-2",
+          "height": 48,
+          "width": 280,
+          "targetHeight": 48
+        },
+        {
+          "label": "重新讀取課表",
+          "height": 48,
+          "width": 246,
+          "targetHeight": 48
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    "1280-light-school-timetable": {
+      "viewport": 1280,
+      "scrollWidth": 1280,
+      "controls": [
+        {
+          "label": "全部學期115-1114-2",
+          "height": 48,
+          "width": 1160,
+          "targetHeight": 48
+        },
+        {
+          "label": "重新讀取課表",
+          "height": 48,
+          "width": 1126,
+          "targetHeight": 48
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    },
+    "320-dark-school-timetable-200percent": {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "controls": [
+        {
+          "label": "全部學期115-1114-2",
+          "height": 70,
+          "width": 280,
+          "targetHeight": 70
+        },
+        {
+          "label": "重新讀取課表",
+          "height": 68.390625,
+          "width": 246,
+          "targetHeight": 68.390625
+        }
+      ],
+      "assets": [
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/services/services.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        },
+        {
+          "src": "/design/workload/arrow.svg",
+          "loaded": true,
+          "width": 24,
+          "height": 24
+        }
+      ]
+    }
+  },
+  "pageErrors": [],
+  "boundary": "Actual product components, CSS, parsing, preferences and journals; synthetic account/source/transport. No production mutation."
+}

@@ -1,0 +1,1 @@
+{"passed": 2, "checks": [{"width": 390, "case": "check_unsigned_login_entry", "passed": true}, {"width": 1440, "case": "check_unsigned_login_entry", "passed": true}]}

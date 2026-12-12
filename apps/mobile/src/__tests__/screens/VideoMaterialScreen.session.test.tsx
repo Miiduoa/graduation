@@ -122,6 +122,40 @@ describe('VideoMaterialScreen playback session', () => {
     expect(view.queryByText('影片無法播放')).toBeNull();
   });
 
+  it('keeps loading on an explicitly unloaded load event until playback is confirmed', () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    const video = view.getByTestId('mock-video');
+    fireEvent(video, 'load', { isLoaded: false });
+    expect(view.getByTestId('video-loading-indicator')).toBeTruthy();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+
+    fireEvent(video, 'playbackStatusUpdate', {
+      isLoaded: true, positionMillis: 25000, durationMillis: 100000,
+    });
+    expect(view.queryByTestId('video-loading-indicator')).toBeNull();
+    expect(view.getByText('進度 25%')).toBeTruthy();
+    fireEvent(video, 'load', { isLoaded: false });
+    expect(view.getByText('進度 25%')).toBeTruthy();
+    expect(view.queryByTestId('video-loading-indicator')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+  });
+
+  it('falls back on a fatal unloaded load event without exposing native error details', () => {
+    const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
+    fireEvent(view.getByTestId('mock-video'), 'load', {
+      isLoaded: false, error: 'private native error details',
+    });
+    expect(view.queryByTestId('mock-video')).toBeNull();
+    expect(view.getByText('影片無法播放')).toBeTruthy();
+    expect(view.getByLabelText('用一般檢視器開啟')).toBeTruthy();
+    expect(view.queryByText('private native error details')).toBeNull();
+    expect(onMaterialRead).not.toHaveBeenCalled();
+
+    view.rerender(<VideoMaterialScreen route={{ params: params('second') }} />);
+    expect(view.getByTestId('mock-video')).toBeTruthy();
+    expect(view.getByTestId('video-loading-indicator')).toBeTruthy();
+  });
+
   it('isolates native playback failures and delayed error callbacks by material session', () => {
     const view = render(<VideoMaterialScreen route={{ params: params('first') }} />);
     const staleError = view.getByTestId('mock-video').props.onError;

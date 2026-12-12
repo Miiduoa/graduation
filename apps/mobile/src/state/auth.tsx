@@ -75,6 +75,7 @@ export type UserProfile = {
   schoolMembershipSchoolId?: string | null;
   displayName?: string | null;
   department?: string | null;
+  grade?: string | null;
   studentId?: string | null;
   bio?: string | null;
   phone?: string | null;
@@ -334,6 +335,8 @@ async function loadCoreProfile(u: User | null): Promise<UserProfile | null> {
         u.displayName ??
         null,
       department: (data.department as string) ?? null,
+      grade: typeof data.grade === 'string' || (typeof data.grade === 'number' && Number.isFinite(data.grade))
+        ? String(data.grade) : null,
       studentId: (data.studentId as string) ?? null,
       bio: (data.bio as string) ?? null,
       phone: (data.phone as string) ?? null,

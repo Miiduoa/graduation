@@ -44,12 +44,19 @@ test('a wrong-school adapter result is rejected', async () => {
   await expect(hybridSource.getCourse('shared', 'ntu')).resolves.toBeNull();
 });
 
-test('the existing no-adapter fallback receives the explicit school instead of PU defaults', async () => {
+test('an explicitly enabled no-adapter fallback receives the explicit school instead of PU defaults', async () => {
+  configureHybridSource({ fallbackToMock: true });
   mockHasAdapter.mockReturnValue(false);
   mockFallbackGetCourse.mockResolvedValue({ id: 'shared', name: 'A course', schoolId: 'pu' });
   await expect(hybridSource.getCourse('shared', 'ntu')).resolves.toBeNull();
   expect(mockFallbackGetCourse).toHaveBeenCalledWith('shared', 'ntu');
   expect(mockGetAdapter).not.toHaveBeenCalled();
+});
+
+test('missing real adapter never substitutes a demo course in real-only mode', async () => {
+  mockHasAdapter.mockReturnValue(false);
+  await expect(hybridSource.getCourse('shared', 'ntu')).rejects.toThrow('adapter unavailable');
+  expect(mockFallbackGetCourse).not.toHaveBeenCalled();
 });
 
 test('an empty selection never derives a tenant from a course ID, cached user ID, or adapter default', async () => {
@@ -63,7 +70,8 @@ test('an empty selection never derives a tenant from a course ID, cached user ID
   expect(mockFallbackGetCourse).not.toHaveBeenCalled();
 });
 
-test('a selected campus is used consistently when the real adapter is missing', async () => {
+test('a selected campus is used consistently when an explicitly enabled fallback is needed', async () => {
+  configureHybridSource({ fallbackToMock: true });
   setHybridSourceSchoolContext('nthu');
   mockHasAdapter.mockReturnValue(false);
   mockFallbackGetCourse.mockResolvedValue({ id: 'c', schoolId: 'nthu' });

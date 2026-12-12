@@ -1,0 +1,65 @@
+// Pinned upstream method from Miiduoa/nuni-prod 9de47b4b3492325e430562c37bcad552867162db.
+  async submitAssignment(
+    actor: PlatformActor,
+    workspaceId: string,
+    assignmentId: string,
+    input: SubmitClassWorkspaceAssignmentInput,
+  ): Promise<ClassWorkspaceAssignmentProjection> {
+    await this.requireActivePlatformAccount(actor.platformAccountId);
+    const body = input.body.trim();
+    if (body.length < 1 || body.length > 8000) {
+      throw new DomainError("CLASS_WORKSPACE_SUBMISSION_BODY_INVALID", "繳交內容請介於 1 到 8000 字。", 422);
+    }
+    const idempotencyKey = input.idempotencyKey.trim();
+    if (idempotencyKey.length < 8 || idempotencyKey.length > 100) {
+      throw new DomainError("CLASS_WORKSPACE_IDEMPOTENCY_INVALID", "重試識別碼格式不正確。", 422);
+    }
+
+    return this.db.transaction(async (tx) => {
+      const membership = await this.loadMemberWorkspace(tx, actor.platformAccountId, workspaceId);
+      if (membership.member_role !== "student") {
+        throw new DomainError(
+          "CLASS_WORKSPACE_SUBMISSION_ROLE_INVALID",
+          "老師請用批改名單查看；繳交只給課班學生。",
+          403,
+        );
+      }
+      const assignment = await tx.query<{ state: string }>(
+        `SELECT state FROM class_workspace_assignments
+          WHERE id = $1 AND workspace_id = $2
+          FOR UPDATE`,
+        [assignmentId, workspaceId],
+      );
+      if (!assignment.rows[0]) {
+        throw new DomainError("CLASS_WORKSPACE_ASSIGNMENT_NOT_FOUND", "找不到這份作業。", 404);
+      }
+      if (assignment.rows[0].state !== "open") {
+        throw new DomainError("CLASS_WORKSPACE_ASSIGNMENT_CLOSED", "這份作業已經截止了。", 409);
+      }
+
+      const existingIdem = await tx.query(
+        `SELECT 1 FROM class_workspace_submission_idempotency
+          WHERE platform_account_id = $1 AND assignment_id = $2 AND idempotency_key = $3`,
+        [actor.platformAccountId, assignmentId, idempotencyKey],
+      );
+      if (existingIdem.rows.length === 0) {
+        await tx.query(
+          `INSERT INTO class_workspace_assignment_submissions
+             (assignment_id, platform_account_id, body)
+           VALUES ($1,$2,$3)
+           ON CONFLICT (assignment_id, platform_account_id) DO UPDATE
+             SET body = EXCLUDED.body,
+                 updated_at = now(),
+                 submitted_at = now()`,
+          [assignmentId, actor.platformAccountId, body],
+        );
+        await tx.query(
+          `INSERT INTO class_workspace_submission_idempotency
+             (platform_account_id, assignment_id, idempotency_key)
+           VALUES ($1,$2,$3)`,
+          [actor.platformAccountId, assignmentId, idempotencyKey],
+        );
+      }
+      return this.loadAssignment(tx, assignmentId, actor.platformAccountId);
+    });
+  }

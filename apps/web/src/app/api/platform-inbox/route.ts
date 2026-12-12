@@ -73,6 +73,7 @@ async function handle(request: NextRequest) {
           id: doc.id,
           name: doc.get('name'),
           unread: doc.get('unread') === true,
+          ...(doc.get('lastMessage') ? { lastMessageAt: doc.get('updated')?.toMillis() } : {}),
         })),
       });
     }
@@ -99,7 +100,7 @@ async function handle(request: NextRequest) {
       }
       if (typeof data.code !== 'string' || !/^[a-f0-9]{32}$/.test(data.code)) throw invalid();
       const invitation = invites.doc(hash(data.code));
-      await admin.db.runTransaction(async (tx) => {
+      const accepted = await admin.db.runTransaction(async (tx) => {
         const invite = await tx.get(invitation);
         if (
           !invite.exists ||
@@ -110,7 +111,22 @@ async function handle(request: NextRequest) {
         const peer: string = invite.get('actor');
         const members = [actor, peer].sort();
         const conversation = threads.doc(hash(JSON.stringify(members)));
-        if (!(await tx.get(conversation)).exists) {
+        const existing = await tx.get(conversation);
+        let nameForActor: string = invite.get('name');
+        let unread = false;
+        if (existing.exists) {
+          const previousMembers = existing.get('members');
+          if (
+            !Array.isArray(previousMembers) ||
+            previousMembers.length !== members.length ||
+            !members.every((member) => previousMembers.includes(member))
+          ) throw denied();
+          // A second invite reopens the same thread without renaming the peer or clearing unread mail.
+          const prior = await tx.get(index.doc(conversation.id));
+          if (!prior.exists) throw denied();
+          nameForActor = prior.get('name');
+          unread = prior.get('unread') === true;
+        } else {
           tx.create(conversation, { members });
           const defaults = { updated: FieldValue.serverTimestamp(), unread: false };
           tx.create(index.doc(conversation.id), { ...defaults, name: invite.get('name') });
@@ -121,8 +137,9 @@ async function handle(request: NextRequest) {
         }
         tx.delete(invitation);
         tx.set(boxes.doc(peer), { invitation: FieldValue.delete() }, { merge: true });
+        return { id: conversation.id, name: nameForActor, unread };
       });
-      return jsonResponse({ ok: true });
+      return jsonResponse({ ok: true, thread: accepted });
     }
     if (!thread) throw invalid();
     await admin.db.runTransaction(async (tx) => {

@@ -301,3 +301,42 @@ test('native map keeps a sourced bus stop beside a same-name non-transit marker'
   expect(merged.some((place) => place.id === stop.id)).toBe(true);
   expect(mergeCampusMapPlaces('nthu', [nonStop])).toEqual([expect.objectContaining({ id: nonStop.id })]);
 });
+
+
+test('walking preview frames both endpoints without GPS updates stealing the viewport', () => {
+  const html = buildCampusMapHtml(
+    { background: '#fff', accent: '#314D40', surface: '#fff', text: '#000' },
+    false, { lat: 24.2, lng: 120.5 },
+  );
+  const script = html.match(/<script>\s*if\(typeof L!==[\s\S]*?<\/script>/)?.[0];
+  expect(script).toBeDefined();
+  const fitBounds = jest.fn();
+  const setView = jest.fn().mockReturnThis();
+  const removeLayer = jest.fn();
+  const map = { fitBounds, setView, removeLayer };
+  const layer = () => ({
+    addTo: jest.fn().mockReturnThis(),
+    on: jest.fn().mockReturnThis(),
+    bindTooltip: jest.fn().mockReturnThis(),
+    getBounds: () => 'preview-bounds',
+  });
+  const leaflet = {
+    latLng: () => ({ distanceTo: () => 100 }),
+    map: () => map, tileLayer: layer, layerGroup: layer,
+    circleMarker: layer, polyline: layer,
+  };
+  let receive: ((event: { data: string }) => void) | undefined;
+  const doc = { addEventListener: (_name: string, handler: typeof receive) => { receive = handler; } };
+  // Execute only our generated static map script against a minimal Leaflet stub.
+  const run = new Function('L', 'document', 'send', script!.slice(8, -9));
+  run(leaflet, doc, jest.fn());
+  const post = (data: object) => receive!({ data: JSON.stringify(data) });
+  setView.mockClear();
+  post({ type: 'route', start: { lat: 24.2, lng: 120.5 }, end: { lat: 24.21, lng: 120.51 } });
+  expect(fitBounds).toHaveBeenCalledWith('preview-bounds', { padding: [28, 28], maxZoom: 18 });
+  post({ type: 'location', lat: 24.2, lng: 120.5 });
+  expect(setView).not.toHaveBeenCalled();
+  post({ type: 'clearRoute' });
+  post({ type: 'location', lat: 24.2, lng: 120.5 });
+  expect(setView).toHaveBeenCalledWith([24.2, 120.5], 17);
+});

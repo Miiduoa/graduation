@@ -1,0 +1,120 @@
+.page {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  max-width: 760px;
+  color: var(--text);
+}
+.page h1 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2vw, 1.8rem);
+}
+.page h1:focus {
+  outline: none;
+}
+.page > button {
+  width: 100%;
+  min-height: 44px;
+}
+.card,
+.item {
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  padding: clamp(14px, 2.4vw, 24px);
+  overflow-wrap: anywhere;
+}
+.card,
+.items,
+.card label,
+.card fieldset {
+  display: grid;
+  gap: 12px;
+}
+.card p,
+.record p {
+  margin: 0;
+}
+dl.card {
+  grid-template-columns: minmax(7em, 1fr) minmax(0, 2fr);
+  margin: 0;
+}
+.card dt,
+.item small {
+  color: var(--muted);
+}
+.card dd {
+  margin: 0;
+}
+.card fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.card legend {
+  margin-bottom: 8px;
+}
+.card input[type='search'],
+.card textarea,
+.option {
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  width: 100%;
+}
+.card textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+.card label.option {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.option:has(input:checked) {
+  background: var(--accent-soft);
+  border-color: var(--brand);
+}
+.page input[type='radio'],
+.page input[type='checkbox'] {
+  accent-color: var(--brand);
+}
+.record,
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.record p,
+.item small {
+  grid-column: 1 / -1;
+}
+.item {
+  width: 100%;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.item:has(input) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+.item:focus-visible,
+.item:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.badge {
+  padding: 3px 8px;
+  align-self: start;
+  background: var(--accent-soft);
+  color: var(--text);
+  border-radius: 8px;
+  font-size: 0.82rem;
+}

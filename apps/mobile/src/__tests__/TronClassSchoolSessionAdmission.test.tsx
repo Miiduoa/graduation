@@ -7,6 +7,8 @@ import type { User } from 'firebase/auth';
 import { AuthProvider, useAuth } from '../state/auth';
 import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
 import { TronClassSchoolSessionBridge } from '../components/TronClassSchoolSessionBridge';
+import { setTronClassWorkspaceServerEnabled } from '../services/tronClassDataEnabled';
+import { resetSchoolLoginProviderCache } from '../services/schoolLoginAvailability';
 
 let mockAccount: string | null = 'pa_a';
 let mockCurrentUser: User | null = null;
@@ -74,7 +76,7 @@ const renders: { owner: string | null; uid: string | null; profileUid: string | 
 const reads: { owner: string | null; uid: string }[] = [];
 function makeUser(account = 'pa_a') {
   return { uid: `school-${account}`, isAnonymous: false, email: 'student@gm.pu.edu.tw', getIdTokenResult: async () => ({ claims: {
-    schoolId: 'pu', role: 'student', schoolIdentitySource: 'tronclass', tronClassOwnerKey: `platform:${account}`,
+    schoolId: 'pu', role: 'student', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: `platform:${account}`,
     tronClassGrantId: sha256(`platform:${account}`), bindingRevision: revision, schoolIdentityExpiresAt: String(expiresAt),
   } }) } as User;
 }
@@ -98,6 +100,8 @@ function View() {
 }
 beforeEach(() => {
   mockAccount = 'pa_a'; mockCurrentUser = null; renders.length = 0; reads.length = 0;
+  resetSchoolLoginProviderCache();
+  setTronClassWorkspaceServerEnabled(null);
   Object.assign(Constants.expoConfig!.extra!, { tronClassDataEnabled: true, tronClassWorkspaceEnabled: false });
   mockProfile.mockReset().mockImplementation(async (ref: { path: string }) => ({
     exists: () => true,
@@ -233,7 +237,7 @@ test('retains a server-verified App identity after expired binding retention wit
   mockCurrentUser = makeUser();
   mockRequest.mockResolvedValue({ connected: false, revision: null, account: null, expiresAt: null });
   mockServerProfile.mockResolvedValue({ data: () => ({ tronClassSchoolGrants: {
-    [sha256('platform:pa_a')]: { ownerKey: 'platform:pa_a', bindingRevision: revision, role: 'student', expiresAt: new Date(expiresAt) },
+    [sha256('platform:pa_a')]: { authorityVersion: '2', ownerKey: 'platform:pa_a', bindingRevision: revision, role: 'student', expiresAt: new Date(expiresAt) },
   } }) });
   const view = render(<View />);
   await view.findByText('school-pa_a');

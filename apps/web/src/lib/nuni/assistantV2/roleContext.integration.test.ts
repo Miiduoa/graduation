@@ -178,7 +178,7 @@ describe('role context in the actual runner and tool dispatcher', () => {
 
   it('changing context never replaces revoked personal-event permission', async () => {
     const fixture = observedFixture();
-    fixture.reads.permissions.mockResolvedValue({ createPersonalEvent: false, prepareFoodOrder: false });
+    fixture.reads.permissions.mockResolvedValue({ createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false });
     const result = await answer('platform', '幫我新增行程明天19:00到20:00維護檢查', fixture);
     expect(result.cards).toEqual([]);
     expect(result.stopReason).toBe('ASSISTANT_PERMISSION_DENIED');

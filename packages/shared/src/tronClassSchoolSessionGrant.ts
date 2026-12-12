@@ -1,10 +1,13 @@
 /** Server-side admission for school sessions derived from a verified TronClass account. */
 export const TRONCLASS_SCHOOL_GRANTS = '_tronClassSchoolGrants';
+// Older grants did not prove the canonical platform owner. Never let a renewed
+// mirror make an old signed token or saved student-card presentation valid again.
+export const TRONCLASS_SCHOOL_AUTHORITY_VERSION = '2';
 export const TRONCLASS_SCHOOL_IDENTITY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const TRONCLASS_SCHOOL_SESSION_REAUTH_REQUIRED = 'SCHOOL_SESSION_REAUTH_REQUIRED';
 
 type Data = Record<string, unknown>;
-const OWNED_CLAIMS = ['schoolIdentitySource', 'tronClassOwnerKey', 'tronClassGrantId', 'bindingRevision', 'schoolIdentityExpiresAt'];
+const OWNED_CLAIMS = ['schoolIdentitySource', 'schoolIdentityAuthorityVersion', 'tronClassOwnerKey', 'tronClassGrantId', 'bindingRevision', 'schoolIdentityExpiresAt'];
 
 function record(value: unknown): Data | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -24,6 +27,7 @@ export function hasTronClassSchoolSessionClaims(value: unknown): boolean {
 export type TronClassSchoolSessionClaims = {
   uid: string;
   schoolIdentitySource: 'tronclass';
+  schoolIdentityAuthorityVersion: typeof TRONCLASS_SCHOOL_AUTHORITY_VERSION;
   tronClassOwnerKey: string;
   tronClassGrantId: string;
   bindingRevision: string;
@@ -38,6 +42,7 @@ export type TronClassSchoolSessionScope = Omit<TronClassSchoolSessionClaims, 'ca
 function readScope(value: unknown): TronClassSchoolSessionScope | null {
   const data = record(value);
   if (!data || data.schoolIdentitySource !== 'tronclass' ||
+      data.schoolIdentityAuthorityVersion !== TRONCLASS_SCHOOL_AUTHORITY_VERSION ||
       typeof data.uid !== 'string' || !/^[^\s/]{1,128}$/.test(data.uid) || hasControlCharacter(data.uid) ||
       typeof data.tronClassOwnerKey !== 'string' || data.tronClassOwnerKey.length > 200 ||
       !/^(?:platform:pa_[A-Za-z0-9_-]+|firebase:[^\s/]{1,128})$/.test(data.tronClassOwnerKey) || hasControlCharacter(data.tronClassOwnerKey) ||
@@ -84,7 +89,8 @@ export function isTronClassSchoolGrantMirrorValid(
   if (!scope || scope.uid !== expectedUid || !mirror || !Number.isFinite(now)) return false;
   const expiresAt = milliseconds(mirror.expiresAt);
   const tokenExpiresAt = Number(scope.schoolIdentityExpiresAt);
-  return mirror.ownerKey === scope.tronClassOwnerKey && mirror.bindingRevision === scope.bindingRevision &&
+  return mirror.authorityVersion === TRONCLASS_SCHOOL_AUTHORITY_VERSION &&
+    mirror.ownerKey === scope.tronClassOwnerKey && mirror.bindingRevision === scope.bindingRevision &&
     mirror.role === scope.role && Number.isFinite(expiresAt) && now < expiresAt &&
     now < tokenExpiresAt && tokenExpiresAt <= expiresAt;
 }
@@ -101,7 +107,8 @@ export function isTronClassSchoolSessionGrantCurrent(
   const verifiedAt = milliseconds(grant.verifiedAt);
   const expiresAt = milliseconds(grant.expiresAt);
   const tokenExpiresAt = Number(identity.schoolIdentityExpiresAt);
-  return grant.state === 'active' && grant.uid === identity.uid &&
+  return identity.schoolIdentityAuthorityVersion === TRONCLASS_SCHOOL_AUTHORITY_VERSION &&
+    grant.authorityVersion === TRONCLASS_SCHOOL_AUTHORITY_VERSION && grant.state === 'active' && grant.uid === identity.uid &&
     grant.ownerKey === identity.tronClassOwnerKey && grant.schoolId === identity.schoolId &&
     grant.role === identity.role && grant.bindingRevision === identity.bindingRevision &&
     Number.isSafeInteger(grant.sourceUserId) && Number(grant.sourceUserId) > 0 &&

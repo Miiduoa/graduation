@@ -1,0 +1,30 @@
+(node:6) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:21) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+FAIL src/__tests__/TronClassTimetableCourses.test.tsx (17.781 s)
+  ● the school expiry removes all rows while the platform session is still valid
+
+    thrown: "Exceeded timeout of 15000 ms for a hook.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout."
+
+      1 | import React from 'react';
+      2 | import { AppState } from 'react-native';
+    > 3 | import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+        | ^
+      4 | import { TronClassTimetableCourses } from '../screens/tronclass/TronClassTimetableCourses';
+      5 | import { readNativeTronClassTimetableEntry } from '../services/tronClassTimetableEntry';
+      6 | import { safeNavigate } from '../utils/safeNavigate';
+
+      at Object.afterEach (../../../../57e15d87baa6/graduation/node_modules/@testing-library/react-native/src/index.ts:15:5)
+      at Object.require (src/__tests__/TronClassTimetableCourses.test.tsx:3:1)
+
+PASS src/__tests__/PersonalTimetableScreen.test.tsx
+PASS src/__tests__/tronClassTimetableEntry.test.ts
+
+Test Suites: 1 failed, 2 passed, 3 total
+Tests:       1 failed, 70 passed, 71 total
+Snapshots:   0 total
+Time:        22.671 s, estimated 25 s
+Ran all test suites matching /src\/__tests__\/TronClassTimetableCourses.test.tsx|src\/__tests__\/tronClassTimetableEntry.test.ts|src\/__tests__\/PersonalTimetableScreen.test.tsx/i.
+Test results written to: ../../docs/design/evidence/figma-native-timetable-20261212/timetable-final.json

@@ -15,7 +15,8 @@ export type BrowserPushUnsubscribeResult = {
 
 function currentServiceWorker(): BrowserServiceWorker | null {
   try {
-    return typeof navigator !== 'undefined' && typeof navigator.serviceWorker?.getRegistration === 'function'
+    return typeof navigator !== 'undefined' &&
+      typeof navigator.serviceWorker?.getRegistration === 'function'
       ? navigator.serviceWorker
       : null;
   } catch {
@@ -29,7 +30,8 @@ export async function unsubscribeBrowserPush(
   timeoutMs = BROWSER_PUSH_TIMEOUT_MS,
 ): Promise<BrowserPushUnsubscribeResult> {
   if (!serviceWorker) return { status: 'unsupported' };
-  const duration = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : BROWSER_PUSH_TIMEOUT_MS;
+  const duration =
+    Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : BROWSER_PUSH_TIMEOUT_MS;
   let expired = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 

@@ -100,3 +100,23 @@
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
+.switcher {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  margin-top: 16px;
+}
+.switcher button {
+  background: transparent;
+  border: 0;
+  font: inherit;
+  min-height: 48px;
+  border-radius: 12px;
+}
+.switcher button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--brand);
+  font-weight: 650;
+}

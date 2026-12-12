@@ -1,3 +1,4 @@
+import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AcademicConnectionError, loadAcademicRecords, type AcademicSnapshot } from '@/lib/academicClient';
@@ -39,13 +40,13 @@ async function start() {
 }
 
 it('等使用者主動核對才讀取本人課表，不在開頁或搜尋時重登', async () => {
-  render(<SchoolCourseReconciliation {...props()} />);
+  render(<SchoolLmsReadonlyProvider enabled integrationEnabled><SchoolCourseReconciliation {...props()} /></SchoolLmsReadonlyProvider>);
   expect(loadAcademicRecords).not.toHaveBeenCalled();
   await start();
   expect(loadAcademicRecords).toHaveBeenCalledWith('courses', 'one', 'pu');
   expect(screen.getByText('三 2–4 · 1655')).toBeTruthy();
   expect(screen.getByText('1 / 1 門')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '前往 資料庫管理 的對應課堂' }).getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/100/content');
+  expect(screen.getByRole('link', { name: /開啟課程：資料庫管理/ }).getAttribute('href')).toBe('/tronclass?campus=pu&courseId=100');
   fireEvent.change(screen.getByLabelText('搜尋校方課程'), { target: { value: '１２３４' } });
   expect(screen.getByRole('heading', { name: '資料庫管理' })).toBeTruthy();
   expect(loadAcademicRecords).toHaveBeenCalledTimes(1);
@@ -99,7 +100,7 @@ it('登入功能關閉時不提供無效的重新登入按鈕', async () => {
   fireEvent.click(screen.getByRole('button', { name: '核對校方課表' }));
   await screen.findByRole('alert');
   expect(screen.queryByRole('link', { name: '重新連線 e 校園' })).toBeNull();
-  expect(screen.getByRole('link', { name: '前往 e 校園 ↗' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '前往 e 校園（另開分頁）' })).toBeTruthy();
 });
 
 it('帳號切換立即移除資料，A→B→A 不恢復舊對照', async () => {
@@ -172,7 +173,7 @@ it('多時段不重複學分，模糊配對不生成直接關聯', async () => {
   expect(screen.getByText('三 2–4 · 1655')).toBeTruthy();
   expect(screen.getByText('五 2 · 1655')).toBeTruthy();
   expect(screen.getByText('0 / 1 門')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '前往 資料庫管理 的對應課堂' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /開啟課程：資料庫管理/ })).toBeNull();
   expect(screen.getByText('同課號有多筆資料，需核對')).toBeTruthy();
 });
 
@@ -192,7 +193,7 @@ it('WOW Class 失敗時仍可讀取 e 校園，不把另一來源偽裝成空清
   expect(screen.getByText('三 2–4 · 1655')).toBeTruthy();
   expect(screen.getByText('尚未對照')).toBeTruthy();
   expect(screen.getByText('WOW Class 未連線，尚未對照')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '前往 資料庫管理 的對應課堂' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /開啟課程：資料庫管理/ })).toBeNull();
   expect(screen.queryByText('0 / 1 門')).toBeNull();
 });
 

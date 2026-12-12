@@ -14,6 +14,11 @@ from urllib.parse import parse_qs, urlparse
 from playwright.async_api import async_playwright, expect
 from importlib.util import module_from_spec, spec_from_file_location
 
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
 _spec = spec_from_file_location('announcement_smoke', Path(__file__).with_name('announcement-browser-smoke.py'))
 _helpers = module_from_spec(_spec)
 _spec.loader.exec_module(_helpers)
@@ -69,7 +74,7 @@ async def main():
         page.on('pageerror', lambda error: errors.append(str(error)))
         try:
             await goto(page, '/events?schoolId=nthu&campus=nthu')
-            await expect(page.get_by_role('link', name='校園攝影散步', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('校園攝影散步'))).to_be_visible()
             await expect(page.get_by_role('article')).to_have_count(25)
             await expect(page.get_by_role('article').first.get_by_role('heading')).to_have_text('在地文化導覽')
             await no_overflow(page)
@@ -79,15 +84,15 @@ async def main():
             time_filters = page.get_by_role('group', name='活動時間', exact=True)
             await time_filters.get_by_role('button', name='進行中', exact=True).click()
             await expect(page.get_by_role('article')).to_have_count(1)
-            await expect(page.get_by_role('link', name='在地文化導覽', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('在地文化導覽'))).to_be_visible()
             await time_filters.get_by_role('button', name='已開始／過往', exact=True).click()
             await expect(page.get_by_role('article')).to_have_count(2)
-            unknown_end = page.get_by_role('article').filter(has=page.get_by_role('link', name='開始時間已過的展覽', exact=True))
+            unknown_end = page.get_by_role('article').filter(has=page.get_by_role("link", name=link_name('開始時間已過的展覽')))
             await expect(unknown_end.get_by_text('已開始', exact=True)).to_be_visible()
             await expect(unknown_end.get_by_text('已結束', exact=True)).to_have_count(0)
             await time_filters.get_by_role('button', name='時間待公告', exact=True).click()
             await expect(page.get_by_role('article')).to_have_count(1)
-            await expect(page.get_by_role('link', name='時間待公布的學生交流會', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('時間待公布的學生交流會'))).to_be_visible()
             checks.append('time filters distinguish ongoing, ended, unknown end time and unannounced time')
 
             await time_filters.get_by_role('button', name='全部活動', exact=True).click()
@@ -95,27 +100,27 @@ async def main():
             await search.fill('天文')
             await expect(page.get_by_role('heading', name='已載入的活動中沒有符合的結果')).to_be_visible()
             await page.get_by_role('button', name='載入更多', exact=True).click()
-            await expect(page.get_by_role('link', name='第二頁的天文觀測活動', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('第二頁的天文觀測活動'))).to_be_visible()
             await expect(search).to_have_value('天文')
             assert query(page.url).get('page') == ['2'], page.url
-            await page.get_by_role('link', name='第二頁的天文觀測活動', exact=True).click()
+            await page.get_by_role("link", name=link_name('第二頁的天文觀測活動')).click()
             await detail_ready(page, 'event-026', '第二頁的天文觀測活動')
             await page.go_back(wait_until='load')
             await page.wait_for_url(lambda value: urlparse(value).path == '/events')
             await expect(page.get_by_role('searchbox')).to_have_value('天文')
-            await expect(page.get_by_role('link', name='第二頁的天文觀測活動', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('第二頁的天文觀測活動'))).to_be_visible()
             checks.append('search can find a later page and browser Back restores both the query and loaded depth')
 
-            await page.get_by_role('link', name='第二頁的天文觀測活動', exact=True).click()
+            await page.get_by_role("link", name=link_name('第二頁的天文觀測活動')).click()
             await detail_ready(page, 'event-026', '第二頁的天文觀測活動')
-            await page.get_by_role('link', name='回到活動列表', exact=True).click()
+            await page.get_by_role("link", name=link_name('回到活動列表')).click()
             await page.wait_for_url(lambda value: urlparse(value).path == '/events')
             await expect(page.get_by_role('searchbox')).to_have_value('天文')
-            await expect(page.get_by_role('link', name='第二頁的天文觀測活動', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('第二頁的天文觀測活動'))).to_be_visible()
             await page.reload(wait_until='load')
-            await expect(page.get_by_role('link', name='第二頁的天文觀測活動', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('第二頁的天文觀測活動'))).to_be_visible()
             await page.get_by_role('button', name='更新活動', exact=True).click()
-            await expect(page.get_by_role('link', name='第二頁的天文觀測活動', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('第二頁的天文觀測活動'))).to_be_visible()
             await expect(page.get_by_role('button', name='更新活動', exact=True)).to_be_enabled()
             checks.append('detail return, reload and refresh retain the later-page search result')
 
@@ -126,17 +131,17 @@ async def main():
             checks.append('empty filters reset without losing loaded events and restore keyboard focus')
 
             later_title = '第二頁的天文觀測活動'
-            later_card = page.get_by_role('article').filter(has=page.get_by_role('link', name=later_title, exact=True))
+            later_card = page.get_by_role('article').filter(has=page.get_by_role("link", name=link_name(later_title)))
             await later_card.get_by_role('button', name=re.compile('^收藏')).click()
             await expect(later_card.get_by_role('button', name=re.compile('^取消收藏'))).to_be_visible()
             await goto(page, '/events?campus=nthu&schoolId=nthu&saved=1')
             saved = page.get_by_role('region', name='我的收藏活動')
-            await saved.get_by_role('link', name=later_title, exact=True).click()
+            await saved.get_by_role("link", name=link_name(later_title)).click()
             await detail_ready(page, 'event-026', later_title)
             assert query(page.url).get('source') == ['school-club-events']
             assert query(page.url).get('schoolId') == ['nthu']
-            await page.get_by_role('link', name='回到收藏活動', exact=True).click()
-            await expect(saved.get_by_role('link', name=later_title, exact=True)).to_be_visible()
+            await page.get_by_role("link", name=link_name('回到收藏活動')).click()
+            await expect(saved.get_by_role("link", name=link_name(later_title))).to_be_visible()
             assert query(page.url).get('saved') == ['1']
             await saved.get_by_role('button', name=re.compile('^取消收藏')).click()
             empty_shortlist = saved.get_by_role('heading', name='還沒有收藏的活動')
@@ -146,7 +151,7 @@ async def main():
             await saved.get_by_role('button', name='瀏覽活動', exact=True).click()
             checks.append('saved event from page two survives a fresh visit, opens the exact live detail, returns and stays removed after reload')
 
-            await page.get_by_role('link', name='校園攝影散步', exact=True).click()
+            await page.get_by_role("link", name=link_name('校園攝影散步')).click()
             await detail_ready(page, 'event-001', '校園攝影散步')
             async with page.expect_download() as pending:
                 await page.get_by_role('button', name='加入行事曆', exact=True).click()
@@ -194,7 +199,7 @@ async def main():
                     if width == 320:
                         await page.screenshot(path=str(OUT / f'events-{theme}-large.png'), full_page=True, animations='disabled')
                     await page.locator('html').evaluate('el => el.style.fontSize = ""')
-                    await page.get_by_role('link', name='在地文化導覽', exact=True).click()
+                    await page.get_by_role("link", name=link_name('在地文化導覽')).click()
                     await detail_ready(page, 'event-003', '在地文化導覽')
                     await no_overflow(page)
                     if width == 390:
@@ -203,7 +208,7 @@ async def main():
 
             await goto(page, '/events?schoolId=nthu&campus=pu')
             await expect(page.get_by_role('article')).to_have_count(5)
-            await expect(page.get_by_role('link', name='第二頁的天文觀測活動', exact=True)).to_have_count(0)
+            await expect(page.get_by_role("link", name=link_name('第二頁的天文觀測活動'))).to_have_count(0)
             for link in await page.get_by_role('article').get_by_role('heading').get_by_role('link').all():
                 assert query(await link.get_attribute('href')).get('schoolId') == ['pu']
             checks.append('campus selection supersedes a stale schoolId for all displayed activities and detail links')

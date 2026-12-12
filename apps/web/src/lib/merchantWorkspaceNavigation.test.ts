@@ -40,7 +40,7 @@ describe('merchant workspace locations', () => {
   });
 
   it.each(
-    (['overview', 'orders'] as MerchantWorkspaceSection[]).flatMap((section) =>
+    (['overview', 'orders', 'menu'] as MerchantWorkspaceSection[]).flatMap((section) =>
       (['all', 'incoming', 'active'] as MerchantWorkspaceQueue[]).map((queue) => ({
         section,
         queue,
