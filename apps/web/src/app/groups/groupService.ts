@@ -22,7 +22,7 @@ function validId(value: unknown): value is string {
 }
 function assertCurrent(uid: string, current: CurrentScope = () => true) {
   if (!isFirebaseConfigured() || !uid || !current() || getAuth()?.currentUser?.uid !== uid) {
-    throw new Error('Account or connection changed');
+    throw Object.assign(new Error('Account or connection changed'), { code: 'permission-denied' });
   }
 }
 function verifyMirror(data: Record<string, unknown>, id: string, schoolId: string, status: string) {
@@ -48,7 +48,7 @@ export async function readMemberGroup(
   ]);
   assertCurrent(uid);
   if (!group.exists() || !member.exists() || member.data().status !== 'active') {
-    throw new Error('Group membership is no longer active');
+    throw Object.assign(new Error('Group membership is no longer active'), { code: 'permission-denied' });
   }
   const data = group.data();
   const membership = member.data();
@@ -57,7 +57,7 @@ export async function readMemberGroup(
     (membership.uid != null && membership.uid !== uid) ||
     (membership.userId != null && membership.userId !== uid)
   ) {
-    throw new Error('Group does not match this account and school');
+    throw Object.assign(new Error('Group does not match this account and school'), { code: 'permission-denied' });
   }
   return {
     id,

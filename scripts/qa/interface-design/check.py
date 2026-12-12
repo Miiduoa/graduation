@@ -908,6 +908,11 @@ async def main():
         server.shutdown()
         (OUTPUT / 'checks.json').write_text(json.dumps(reports, ensure_ascii=False, indent=2), encoding='utf-8')
         write_workspace_reports(workspace_reports)
+    for report in reports:
+        if report['status'] == 'failed':
+            for phase, result in [('interface', report), ('nativeNotification', report['nativeNotification'])]:
+                if result.get('error'):
+                    print(f"{report['name']} / {phase}: {result['error'][:1200]}", flush=True)
     assert len(reports) == len(SCENARIOS) and all(row['status'] == 'passed' for row in reports), 'Interface browser checks failed; see checks.json and failure screenshots'
     assert_workspace_passed(workspace_reports)
     print(json.dumps({

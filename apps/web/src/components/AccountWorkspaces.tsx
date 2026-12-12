@@ -173,6 +173,11 @@ export function AccountWorkspaces({
           <section className={styles.group} aria-label="校方工作">
             <h3>校方工作</h3>
             <ul>
+              {schoolRole === 'admin' && (
+                <li><Link href={campusServiceHref('/admin/course-verifications', switcher?.search ?? '')}>
+                  <span>課程認證</span><span className={styles.meta}>審核本校課程群組</span>
+                </Link></li>
+              )}
               {switcher && appealsAssigned && (
                 <li><Link href={campusServiceHref('/teacher', switcher.search)}>今天的教學</Link></li>
               )}

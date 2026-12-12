@@ -153,7 +153,10 @@ LA642	blocked	apps/web/src/features/nuni/assistant/AssistantAssignmentComposer.t
 LA660-661,667,688-689	partial	apps/mobile/src/screens/AssistantCalendarAction.tsx apps/mobile/src/screens/NativeAssistantReply.tsx apps/mobile/src/services/personalEventReminders.ts	區分雲端行程與裝置提醒
 LA656-659,662,690	partial	apps/web/src/features/nuni/assistant/AssistantCards.tsx apps/web/src/features/nuni/StudyWorkloadCards.tsx apps/mobile/src/screens/AssistantCalendarAction.tsx apps/mobile/src/screens/NativeAssistantReply.tsx apps/mobile/src/services/personalEventReminders.ts	Web 可確認個人行程並讀回核對，不含原生裝置提醒衝突與修復
 LA678-679	partial	apps/web/src/features/food/FoodPickupAgent.tsx apps/web/src/features/food/FoodPickupSchedule.tsx	預約空檔與訂單取餐行程分流
-LA701-711	partial	apps/mobile/src/screens/CourseDiscussionScreen.tsx apps/mobile/src/screens/DiscussionThreadDetailScreen.tsx	討論實際讀寫與未連線情境
+LA701,709-710	partial	apps/web/src/app/course/[courseId]/discussion/CourseDiscussion.tsx apps/web/src/lib/courseDiscussion.ts apps/web/src/app/groups/groupDiscussionService.ts apps/mobile/src/screens/CourseDiscussionScreen.tsx	Web 從本課群組依建立時間分頁，區分空清單、讀取失敗與重新整理；原生示範資料不作正式讀寫證據。
+LA702-706	partial	apps/web/src/app/course/[courseId]/discussion/CourseDiscussion.tsx apps/web/src/lib/courseDiscussion.ts apps/mobile/src/screens/CourseDiscussionScreen.tsx	Web 可保留草稿、驗證標題並核對後發文；結果不明時核對同一發文意圖。正式群組登入與內容回條待驗。
+LA707-708	partial	apps/web/src/app/course/[courseId]/discussion/CourseDiscussion.tsx apps/web/src/lib/courseDiscussion.ts apps/mobile/src/screens/DiscussionThreadDetailScreen.tsx	Web 可讀本文、時間與回覆，鎖定討論仍可閱讀並禁止新增回覆；校方 TronClass 討論另由校方來源提供。
+LA711	blocked	apps/web/src/features/nuni/UnconnectedCourseDiscussion.tsx apps/web/src/features/tronclass/TronClassCourseActivities.tsx apps/mobile/src/screens/CourseDiscussionScreen.tsx apps/mobile/src/screens/DiscussionThreadDetailScreen.tsx	平台課程未接通討論時只保留本分頁的帳號及課程草稿；TronClass 僅在有校方來源網址時交接，尚無校方討論寫入回條。
 LA712	demo	apps/mobile/src/screens/CourseDiscussionScreen.tsx	討論示範資料
 LA713-721	partial	apps/mobile/src/screens/CourseNotesScreen.tsx	課程筆記儲存與分享
 LA722-727	partial	apps/mobile/src/screens/SurveyScreen.tsx	正式問卷需核對回條
@@ -192,7 +195,11 @@ LA1171-1178	partial	apps/web/src/features/tronclass/TronClassCourseActivities.ts
 LA1181-1187	demo	apps/mobile/src/screens/DataFlowDebugScreen.tsx apps/mobile/src/screens/PostLoginDebugScreen.tsx apps/mobile/src/screens/ThemePreviewScreen.tsx apps/mobile/src/services/performance.ts	開發診斷及預覽範圍
 LA1201-1202,1204-1211,1214-1218	partial	apps/mobile/src/screens/AcademicInsightsScreen.tsx	學期趨勢與分析資料品質
 LA1203,1212-1213	partial	apps/web/src/app/grades/page.tsx apps/web/src/components/academic/SchoolSemesterSummary.tsx apps/mobile/src/screens/AcademicInsightsScreen.tsx	Web 能切換學期並查看校方平均與排名，未涵蓋 GPA 趨勢、難度排序或風險分析
-LA1221-1243	partial	apps/mobile/src/screens/LearningAnalyticsScreen.tsx	週報、手動成績和課程負載
+LA1221-1224,1243	partial	apps/web/src/app/learning-analytics/page.tsx apps/web/src/app/learning-analytics/AnalyticsWorkspace.tsx apps/web/src/app/learning-analytics/data.ts apps/mobile/src/screens/LearningAnalyticsScreen.tsx	Web 分辨登入、讀取中、沒有個人紀錄、部分來源失敗及重讀；正式校園帳號與原生各狀態待逐頁驗收。
+LA1225-1226	partial	apps/web/src/app/learning-analytics/AnalyticsWorkspace.tsx apps/web/src/app/learning-analytics/data.ts apps/mobile/src/screens/LearningAnalyticsScreen.tsx	讀取已生成的本人本校週報；舊報告缺少校別核對時只顯示週次，尚無報告與讀取失敗分開。實際排程產出待驗。
+LA1227-1230,1239-1240	partial	apps/web/src/app/learning-analytics/AnalyticsWorkspace.tsx apps/web/src/app/learning-analytics/data.ts apps/mobile/src/screens/LearningAnalyticsScreen.tsx	Web 依本人繳交紀錄顯示準時率與活動時段；以可用學分換算個人 4.3 制參考 GPA，至少兩學期顯示趨勢，至少三科顯示分布。正式成績另行核對。
+LA1231-1238	partial	apps/web/src/app/learning-analytics/AnalyticsWorkspace.tsx apps/web/src/app/learning-analytics/GradeEditor.tsx apps/web/src/app/learning-analytics/data.ts apps/mobile/src/screens/LearningAnalyticsScreen.tsx	Web 手動輸入個人成績，分辨學期衝突、保存失敗、待查及分析尚未讀回；提交後核對本人紀錄與分析清單。正式寫入未操作。
+LA1241-1242	partial	apps/web/src/app/learning-analytics/AnalyticsWorkspace.tsx apps/web/src/app/learning-analytics/data.ts apps/mobile/src/screens/LearningAnalyticsScreen.tsx	依本學期個人課表與匯入資料顯示課數、學分與空課表；缺少學分則標示待確認。
 LA1251-1264	partial	apps/web/src/app/school-lms/LmsPageClient.tsx apps/mobile/src/screens/TronClassWorkspaceScreen.tsx	跨課課務來源、失敗與時效
 LA1271-1274	partial	apps/web/src/components/legal/AccountConsent.tsx apps/web/src/app/login/page.tsx	登入同意與年齡選擇
 LA1281-1290	partial	apps/web/src/features/nuni/CourseMaterialSearch.tsx apps/web/src/lib/courseMaterials.ts apps/web/src/features/nuni/WorkspaceList.tsx apps/mobile/src/screens/LearnAiFirstScreen.tsx apps/mobile/src/screens/nuni/CrossCourseMaterialSearch.tsx apps/mobile/src/screens/nuni/crossCourseMaterials.ts	依已加入且有權限的課程搜尋教材，逐課顯示結果與讀取失敗，可重試及續頁。權限撤回時移除先前資料。正式課程及教材權限待驗。
@@ -283,7 +290,12 @@ R715-716,718-721	partial	apps/web/src/app/teacher/course/[courseId]/gradebook/pa
 R722-724,959	partial	apps/web/src/features/nuni/AssignmentCard.tsx apps/web/src/features/nuni/AssignmentFileFields.tsx apps/mobile/src/screens/GroupSubmissionAttachments.tsx	批閱 nuni 作業可查看及下載學生附件，未涵蓋 App 群組作業的獨立附件清單與下載回條
 R726-727	partial	apps/mobile/src/screens/AcademicOverviewAiFirstScreen.tsx apps/mobile/src/screens/CourseScoresScreen.tsx	個人課內成績與角色
 R725	partial	apps/web/src/features/nuni/StudentGrades.tsx apps/web/src/app/grades/page.tsx apps/mobile/src/screens/AcademicOverviewAiFirstScreen.tsx apps/mobile/src/screens/CourseScoresScreen.tsx	登入後可查個人課程成績、回饋及學期成績，未涵蓋 App 學業總覽的完整角色分流
-R728-751	partial	apps/mobile/src/screens/AdminCourseVerifyScreen.tsx	課程認證、拒絕和批次查回
+R728-730	partial	apps/web/src/app/admin/course-verifications/CourseVerificationAdmin.tsx apps/web/src/app/admin/course-verifications/verification.ts apps/mobile/src/screens/AdminCourseVerifyScreen.tsx	Web 與 App 可依本校課程和建立者搜尋、按認證狀態篩選。名錄與清單按所選學校及有效管理員核對。
+R731-738	partial	apps/web/src/app/admin/course-verifications/CourseVerificationAdmin.tsx apps/web/src/app/admin/course-verifications/verification.ts apps/web/src/lib/server/courseVerificationHandlers.ts apps/mobile/src/screens/AdminCourseVerifyScreen.tsx apps/mobile/src/services/courseVerification.ts	Web 核准、拒絕、拒絕理由與重新認證均先核對；伺服器按預期狀態回覆，先前已處理時保留原決定。原生流程與桌面逐頁視覺仍待驗。
+R739-743	partial	apps/web/src/app/admin/course-verifications/CourseVerificationAdmin.tsx apps/web/src/app/admin/course-verifications/verification.ts apps/web/src/lib/server/courseVerificationHandlers.ts apps/mobile/src/screens/AdminCourseVerifyScreen.tsx apps/mobile/src/services/courseVerification.ts	服務核對自審、課程成員、擁有者及建立者資格與競爭更新；Web 顯示原因並能重新查詢。未對正式課程執行審核。
+R744,746	partial	apps/web/src/app/admin/course-verifications/CourseVerificationAdmin.tsx apps/web/src/app/admin/course-verifications/verification.ts apps/mobile/src/screens/AdminCourseVerifyScreen.tsx apps/mobile/src/services/courseVerification.ts	讀取失敗可重試；Web 的寫入結果未確認時，先重新讀取目前狀態，再由管理員決定是否送出。
+R745	blocked	apps/web/src/app/admin/course-verifications/CourseVerificationAdmin.tsx apps/web/src/lib/useSchoolRole.ts apps/web/src/lib/server/courseVerificationHandlers.ts apps/mobile/src/screens/AdminCourseVerifyScreen.tsx apps/mobile/src/services/courseVerification.ts	限本校有效管理員，編輯及他校管理員無權操作。Web 撤權時關閉清單；正式帳號狀態待驗。
+R747-751	partial	apps/web/src/app/admin/course-verifications/CourseVerificationAdmin.tsx apps/web/src/app/admin/course-verifications/verification.ts apps/web/src/lib/server/courseVerificationHandlers.ts apps/mobile/src/screens/AdminCourseVerifyScreen.tsx apps/mobile/src/services/courseVerification.ts	已載入清單上限 200 門，搜尋只涵蓋這批資料。Web 依選取逐筆認證、保留成功結果並列出各筆失敗或未送出狀態；正式交易待驗。
 R752,754-775,785	partial	apps/mobile/src/screens/ClassroomScreen.tsx	課堂互動、提問、投票、理解及出席
 R753,786-795	partial	apps/web/src/components/CourseAttendance.tsx apps/web/src/components/AttendanceQrScanner.tsx apps/mobile/src/screens/ClassroomScreen.tsx	可開啟及結束點名、掃描簽到與查核紀錄，未涵蓋匿名問答、即時投票與理解度回報
 R776,779	blocked	apps/mobile/src/screens/ClassroomScreen.tsx	搶答及即時小測仍受限
@@ -412,7 +424,9 @@ SV931,933,938	partial	apps/web/src/app/support/SupportRequest.tsx apps/mobile/sr
 SV942-943	partial	apps/web/src/app/support/page.tsx apps/web/src/app/support/SupportQuestions.tsx apps/mobile/src/screens/HelpScreen.tsx	Web 與 App 提供通知設定說明及無符合結果時的搜尋重設。不同裝置的系統通知介面待驗。
 SV941	partial	apps/web/src/app/support/page.tsx apps/web/src/app/support/SupportQuestions.tsx apps/mobile/src/screens/HelpScreen.tsx	幫助頁可搜尋、展開與收合主題並前往文件。正式環境聯絡及支援管道待驗。
 SV944-945	partial	apps/web/src/app/support/page.tsx apps/mobile/src/screens/HelpScreen.tsx	Web 提供帳號、訂單、校務說明及文件連結。瀏覽器與原生外部文件交接待驗。
-SV946-960	partial	apps/mobile/src/screens/MenuSubscriptionScreen.tsx	訂閱餐廳及提醒排程
+SV946-952,956-959	partial	apps/web/src/app/cafeteria/reminders/page.tsx apps/web/src/app/cafeteria/reminders/menuReminders.ts apps/mobile/src/screens/MenuSubscriptionScreen.tsx	Web 核對本校餐廳與時段，可新增、停用、刪除及處理空清單或儲存失敗；偏好依帳號與校園保存在本瀏覽器。
+SV953-954,960	partial	apps/web/src/app/cafeteria/reminders/page.tsx apps/web/src/app/cafeteria/reminders/menuReminders.ts apps/web/src/app/cafeteria/reminders/MenuReminderDelivery.tsx apps/mobile/src/screens/MenuSubscriptionScreen.tsx apps/mobile/src/services/notifications.ts	Web 只在提醒頁開啟時檢查時間，顯示系統通知須有瀏覽器權限；App 使用裝置排程。匯出行事曆後仍須在行事曆匯入並管理提醒，送達待實機驗證。
+SV955	partial	apps/web/src/app/cafeteria/reminders/page.tsx apps/web/src/app/cafeteria/reminders/MenuReminderDelivery.tsx apps/mobile/src/screens/MenuSubscriptionScreen.tsx apps/mobile/src/services/notifications.ts	原生須辨別裝置提醒未完全更新；Web 有儲存失敗與權限提示，外部行事曆排程的部分撤銷無法由網頁核實。
 SV961-967,970	partial	apps/web/src/app/library/ProvidenceCatalog.tsx apps/mobile/src/screens/LibraryCatalogScreen.tsx apps/mobile/src/screens/LibraryOpacPanel.tsx	館藏查詢、書目和MARC
 SV968-969	handoff	apps/web/src/app/library/ProvidenceCatalog.tsx apps/mobile/src/screens/LibraryOpacPanel.tsx apps/mobile/src/screens/LibraryWebsiteFallback.tsx	複本與預約交回館方
 SV971-975	partial	apps/web/src/app/library/LibraryLoans.tsx apps/mobile/src/screens/LibraryLoanNotice.tsx	站內借閱與館方借閱帳戶分離

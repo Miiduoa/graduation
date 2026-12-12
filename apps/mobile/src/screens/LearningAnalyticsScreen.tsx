@@ -55,7 +55,7 @@ type WeeklyReport = {
   weekId: string;
   summary: string;
   stats: {
-    onTimeRate: number;
+    onTimeRate: number | null;
     totalSubmissions: number;
     newAchievements: number;
   };
@@ -588,7 +588,7 @@ export function LearningAnalyticsScreen(props: any) {
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 <View style={{ alignItems: 'center' }}>
                   <Text style={{ color: theme.colors.accent, fontWeight: '700', fontSize: 22 }}>
-                    {weeklyReports[0].stats.onTimeRate}%
+                    {weeklyReports[0].stats.onTimeRate == null ? '尚無資料' : `${weeklyReports[0].stats.onTimeRate}%`}
                   </Text>
                   <Text style={{ color: theme.colors.muted, fontSize: 11 }}>準時率</Text>
                 </View>

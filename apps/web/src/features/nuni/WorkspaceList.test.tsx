@@ -72,6 +72,7 @@ it('opens teacher feedback from the directory and does not show student empty co
   render(<WorkspaceList />);
   expect(await screen.findByRole('heading', { name: '授課待辦' })).toBeTruthy();
   expect(screen.queryByText('尚未取得修課待辦')).toBeNull();
+  expect(screen.getByRole('link', { name: '個人學習分析' }).getAttribute('href')).toMatch(/^\/learning-analytics(?:\?|$)/);
   const nav = screen.getByRole('navigation', { name: '課務工作區' });
   expect(within(nav).getByRole('link', { name: '批閱工作台' })).toBeTruthy();
   expect(within(nav).getByRole('button', { name: '作業' }).getAttribute('aria-pressed')).toBe('true');

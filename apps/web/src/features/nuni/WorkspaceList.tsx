@@ -228,6 +228,9 @@ export function WorkspaceList({
       <header className={styles.pageHeading}>
         <h1>課務</h1>
         <div className={shared.actions}>
+          <Link href={campusServiceHref('/learning-analytics', campusSearch)} className={styles.quietLink}>
+            個人學習分析
+          </Link>
           <Link
             href={campusServiceHref('/grades?tab=feedback', campusSearch)}
             className={styles.quietLink}

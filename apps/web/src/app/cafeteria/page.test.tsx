@@ -472,3 +472,10 @@ it('only offers pickup for live, open and verified native locations in the selec
     vi.unstubAllEnvs();
   }
 });
+
+it('opens menu reminders in the current school from the restaurant directory', async () => {
+  await receive();
+  expect(screen.getByRole('link', { name: '我的菜單提醒' }).getAttribute('href')).toBe(
+    '/cafeteria/reminders?schoolId=pu',
+  );
+});
