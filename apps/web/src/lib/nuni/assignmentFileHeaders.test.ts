@@ -44,7 +44,6 @@ it('only opens classroom camera when ASSIGNMENT_FILE_SUBMIT_ENABLED is the liter
   expect(dockerfile).toContain('ARG ASSIGNMENT_FILE_SUBMIT_ENABLED=false');
   expect(dockerfile).toContain('ENV ASSIGNMENT_FILE_SUBMIT_ENABLED=$ASSIGNMENT_FILE_SUBMIT_ENABLED');
   expect(workflow).toContain('assignment_file_submit_enabled');
-  expect(workflow).toMatch(/assignment_file_submit_enabled:[\s\S]{0,400}?default: 'true'/);
-  expect(workflow).toContain("inputs.assignment_file_submit_enabled != 'false'");
+  expect(workflow).toContain("default: 'false'");
   expect(workflow).toContain('--build-arg ASSIGNMENT_FILE_SUBMIT_ENABLED');
 });

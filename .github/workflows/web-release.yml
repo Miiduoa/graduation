@@ -21,10 +21,10 @@ on:
           - static-catalog
           - official-links-only
       assignment_file_submit_enabled:
-        description: 'Bake ASSIGNMENT_FILE_SUBMIT_ENABLED into the Web image so /classroom gets camera=(self) and the assistant can prepare a nuni text submission. Default true (production enabled since 2026-10-22); choose false to build without it.'
+        description: 'Bake ASSIGNMENT_FILE_SUBMIT_ENABLED into the Web image so /classroom gets camera=(self). Default false; repo variable ASSIGNMENT_FILE_SUBMIT_ENABLED=true also enables it.'
         required: false
         type: choice
-        default: 'true'
+        default: 'false'
         options:
           - 'false'
           - 'true'
@@ -93,7 +93,7 @@ jobs:
       NEXT_PUBLIC_SITE_URL: https://nuni.tw
       NEXT_PUBLIC_FUNCTIONS_BASE_URL: ${{ vars.NEXT_PUBLIC_FUNCTIONS_BASE_URL }}
       NEXT_PUBLIC_FILE_STORAGE_BACKEND: ${{ vars.NEXT_PUBLIC_FILE_STORAGE_BACKEND }}
-      ASSIGNMENT_FILE_SUBMIT_ENABLED: ${{ inputs.assignment_file_submit_enabled != 'false' && 'true' || 'false' }}
+      ASSIGNMENT_FILE_SUBMIT_ENABLED: ${{ inputs.assignment_file_submit_enabled == 'true' && 'true' || vars.ASSIGNMENT_FILE_SUBMIT_ENABLED == 'true' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
