@@ -378,3 +378,29 @@ test('隱私與資料單獨顯示資料權利與權限，操作前不會直接�
   expect(navigation.navigate).not.toHaveBeenCalledWith('AccountDeletion');
   expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
 });
+
+test('the signed-in account stays named on settings, with its status for screen readers only', () => {
+  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
+  const account = view.getByTestId('settings-current-account');
+  expect(account.props.accessible).toBe(true);
+  expect(account.props.collapsable).toBe(false);
+  expect(account.props.accessibilityRole).toBe('header');
+  expect(account.props.accessibilityLabel).toBe('陳同學，帳號狀態：學校帳號 已登入');
+  expect(view.getByText('陳同學')).toBeTruthy();
+  expect(view.queryByText('學校帳號 已登入')).toBeNull();
+  expect(view.queryByText('目前登入帳號')).toBeNull();
+  expect(view.queryByText('student-a@example.edu')).toBeNull();
+
+  mockAuth.user = null;
+  mockAuth.profile = null;
+  mockPlatform = { session: { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' } };
+  view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
+  expect(view.getByTestId('settings-current-account').props.accessibilityLabel).toBe(
+    'nuni 帳號，帳號狀態：nuni 帳號 已登入',
+  );
+
+  mockPlatform = { session: null };
+  view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
+  expect(view.queryByTestId('settings-current-account')).toBeNull();
+  expect(view.getByTestId('settings-sign-in')).toBeTruthy();
+});

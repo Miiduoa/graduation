@@ -4,10 +4,11 @@
  * Everything on the card comes from the signed-in profile and the selected school.
  */
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../ui/theme';
+import { AIScreen } from '../ui/aiFirst';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { useAuth } from '../state/auth';
@@ -66,12 +67,13 @@ export default function MeAiFirstScreen() {
   const settingsRow = accountRows.settings;
 
   return (
-    // me-home must sit on the ScrollView: a plain View wrapper is not an iOS
-    // accessibility element, so Maestro cannot see it.
-    <ScrollView
+    // me-home must sit on the AIScreen ScrollView: a plain View wrapper is not an
+    // iOS accessibility element, so Maestro cannot see it.
+    <AIScreen
       testID="me-home"
       style={s.page}
-      contentContainerStyle={[s.content, { paddingBottom: bottomPadding }]}
+      contentContainerStyle={s.content}
+      bottomPadding={bottomPadding}
     >
       <PageTitle title="我的" />
 
@@ -170,7 +172,7 @@ export default function MeAiFirstScreen() {
           onPress={go(settingsRow.screen)}
         />
       </EntryGroup>
-    </ScrollView>
+    </AIScreen>
   );
 }
 
