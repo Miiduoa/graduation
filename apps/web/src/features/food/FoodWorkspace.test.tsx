@@ -49,7 +49,7 @@ vi.mock('@/components/SiteShell', () => ({
   ),
 }));
 vi.mock('@/components/NuniSignIn', () => ({
-  NuniSignIn: ({ returnUrl }: { returnUrl: string }) => <a href={returnUrl}>登入後點餐</a>,
+  StudentSignIn: ({ returnUrl }: { returnUrl: string }) => <a href={returnUrl}>登入後點餐</a>,
 }));
 vi.mock('qrcode', () => ({
   default: { toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,AA==') },
@@ -102,6 +102,7 @@ async function choose() {
   if (store) fireEvent.click(store);
   await screen.findByLabelText('蔬菜便當 數量');
   fireEvent.change(screen.getByLabelText('蔬菜便當 數量'), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText('預計取餐時間（台灣時間）'), { target: { value: '2099-10-13T20:00' } });
 }
 
 it.each([
@@ -324,6 +325,7 @@ it('uses the current menu to preview a phrase locally, then requires options and
   expect(screen.getByRole('alert').textContent).toContain('必選項目');
   expect(mocks.request.mock.calls).toHaveLength(requestsBeforeTyping);
   fireEvent.click(screen.getByLabelText('加飯（+NT$20）'));
+  fireEvent.change(screen.getByLabelText('預計取餐時間（台灣時間）'), { target: { value: '2099-10-13T20:00' } });
   fireEvent.click(button('計算金額與確認庫存'));
   await screen.findByText('應付 NT$120');
   await waitFor(() => expect(screen.queryByText('正在讀取菜單…')).toBeNull());

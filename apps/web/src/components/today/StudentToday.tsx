@@ -62,9 +62,11 @@ export type TimetableStatus = 'loading' | 'ready' | 'error' | 'empty' | 'unsigne
 
 type Props = {
   platformSession?: ReminderSession;
+  courseworkScopeKey?: string;
   assistant?: ReactNode;
   workspaces?: ReactNode;
   agent?: ReactNode;
+  schoolTimetable?: ReactNode;
   schoolCoursework?: ReactNode;
   personalization?: ReactNode;
   /** Only passed once the signed-in account's current campus data is fully confirmed. */
@@ -101,9 +103,11 @@ type Props = {
 
 type BoundProps = {
   platformSession?: ReminderSession;
+  courseworkScopeKey?: string;
   assistant?: ReactNode;
   workspaces?: ReactNode;
   agent?: ReactNode;
+  schoolTimetable?: ReactNode;
   schoolCoursework?: ReactNode;
   now: Date | null;
   updatedAt?: Date | null;
@@ -133,6 +137,7 @@ export function StudentToday(props: Props) {
   // offer setup after both sources have settled, without displacing known work.
   const showSignedInSetup =
     !props.unsigned &&
+    !props.schoolTimetable &&
     (!props.refreshing || props.courseDataResolved === true) &&
     !props.todosError &&
     props.classes.length === 0 &&
@@ -140,7 +145,7 @@ export function StudentToday(props: Props) {
     (props.timetableStatus === 'empty' || props.timetableStatus === 'unsigned-scope');
   const showWelcome =
     !props.skeleton &&
-    (showSignedInSetup ||
+    ((showSignedInSetup && !props.schoolTimetable) ||
       (props.unsigned &&
         (props.timetableStatus === 'empty' ||
           props.timetableStatus === 'unsigned-scope' ||
@@ -170,7 +175,7 @@ export function StudentToday(props: Props) {
     buildCampusNavigationSearch(new URL(props.timetableHref, 'https://campus.local').searchParams);
 
   const heroFocus = focus.kind === 'none' ? null : focus;
-  const signedInWithoutFocus = !heroFocus && !props.unsigned && !props.unplacedCount;
+  const signedInWithoutFocus = !heroFocus && !props.unsigned && !props.unplacedCount && !props.schoolTimetable;
   // Until every source has answered once, the card holds its place with a
   // plain "still checking" line instead of a summary that could be wrong.
   const confirming =
@@ -194,7 +199,6 @@ export function StudentToday(props: Props) {
             todosError={props.todosError}
             timetableStatus={props.timetableStatus}
             lmsUnconnected={props.lmsUnconnected}
-            separateSchoolCoursework={!!props.schoolCoursework}
             weekHref={props.weekHref}
             classroomHref={campusServiceHref('/classroom', returnSearch)}
           />
@@ -212,6 +216,7 @@ export function StudentToday(props: Props) {
         />
       )}
       <TodayClassList
+        schoolTimetable={props.schoolTimetable}
         showTimetableLink={!props.nextDay}
         unplacedCount={props.unplacedCount ?? 0}
         classes={classes}
@@ -227,7 +232,7 @@ export function StudentToday(props: Props) {
   );
   const work = (
     <TodoList
-      key={'todos:' + (props.scopeKey ?? '')}
+      key={JSON.stringify(['todos', props.scopeKey, props.courseworkScopeKey])}
       todos={todos}
       hiddenKey={hero && heroFocus?.kind === 'todo' ? heroFocus.key : undefined}
       error={props.todosError}
@@ -236,7 +241,6 @@ export function StudentToday(props: Props) {
       now={now}
       onRetry={props.onRetryTodos}
       campusSearch={returnSearch}
-      separateSchoolCoursework={!!props.schoolCoursework}
       showSource={showSource}
     />
   );
@@ -299,6 +303,9 @@ export function StudentToday(props: Props) {
       {showWelcome && !guestFirstUse ? (
         <TodayServiceShortcuts campusSearch={returnSearch} standalone />
       ) : null}
+      {props.agent && <div className={styles.assistance} data-testid="today-assistance">
+        {props.agent}
+      </div>}
       {props.skeleton ? (
         <TodaySkeleton />
       ) : showPlanner ? (
@@ -338,11 +345,8 @@ export function StudentToday(props: Props) {
       {!props.skeleton && showPlanner && !props.unsigned && (
         <TodayUnreadNotifications unsigned={false} />
       )}
-      {(props.agent || props.workspaces) && (
+      {props.workspaces && (
         <section className={styles.continuation} aria-label="安排與工作區">
-          <div className={styles.assistance} data-testid="today-assistance">
-            {props.agent}
-          </div>
           {props.workspaces}
         </section>
       )}
@@ -412,7 +416,6 @@ function TodayStatus({
   todosError,
   timetableStatus,
   lmsUnconnected,
-  separateSchoolCoursework,
   weekHref,
   classroomHref,
 }: {
@@ -420,14 +423,13 @@ function TodayStatus({
   todosError: string;
   timetableStatus: TimetableStatus;
   lmsUnconnected: boolean;
-  separateSchoolCoursework: boolean;
   weekHref: string;
   classroomHref: string;
 }) {
-  if (finished) return <p>{TODAY_COPY.allClassesDone}</p>;
   if (todosError || timetableStatus === 'error') {
     return <p>部分資料還沒讀到，暫時無法確認下一件事。</p>;
   }
+  if (finished) return <p>{TODAY_COPY.allClassesDone}</p>;
   if (timetableStatus === 'loading') {
     return <p role="status">正在確認今天的課表…</p>;
   }
@@ -441,23 +443,20 @@ function TodayStatus({
     return (
       <>
         <p>今天沒有排課。</p>
-        {separateSchoolCoursework ? null : <Link href={classroomHref}>查看我的課程</Link>}
+        <Link href={classroomHref}>查看我的課程</Link>
       </>
     );
   }
   return (
     <>
-      <p>
-        {separateSchoolCoursework
-          ? '目前已讀取的課表與 nuni 課程中，沒有今天的排課或待交作業。'
-          : '目前已讀取的課表與課程中，沒有今天的排課或待交作業。'}
-      </p>
+      <p>目前已讀取的課表與課程中，沒有今天的排課或待交作業。</p>
       <Link href={weekHref}>{TODAY_COPY.viewWeek}</Link>
     </>
   );
 }
 
 function TodayClassList({
+  schoolTimetable,
   showTimetableLink,
   unplacedCount,
   classes,
@@ -469,6 +468,7 @@ function TodayClassList({
   timetableHref,
   timetableSchoolId,
 }: {
+  schoolTimetable?: ReactNode;
   showTimetableLink: boolean;
   unplacedCount: number;
   classes: TodayClass[];
@@ -481,6 +481,8 @@ function TodayClassList({
   timetableHref: string;
   timetableSchoolId?: string | null;
 }) {
+  // Free-form school times stay as supplied; they do not establish today's meetings.
+  const schoolOnly = !!schoolTimetable && (status !== 'ready' || classes.length === 0);
   return (
     <section
       className={styles.section}
@@ -490,7 +492,7 @@ function TodayClassList({
     >
       <div className={styles.sectionHeading}>
         <h2 id="today-class-title" className={styles.sectionTitle}>
-          {TODAY_FLOW_CLASS_TITLE}
+          {schoolOnly ? '課表' : TODAY_FLOW_CLASS_TITLE}
         </h2>
         {status === 'ready' && showTimetableLink && (
           <Link className={styles.sectionLink} href={timetableHref}>
@@ -498,7 +500,7 @@ function TodayClassList({
           </Link>
         )}
       </div>
-      {status === 'loading' ? (
+      {schoolOnly ? schoolTimetable : status === 'loading' ? (
         <SkeletonRows count={2} />
       ) : status === 'error' ? (
         <div className={styles.stateRow}>
@@ -536,8 +538,20 @@ function TodayClassList({
           timetableSchoolId={timetableSchoolId}
         />
       )}
+      {schoolOnly && status === 'error' && (
+        <div className={styles.stateRow}>
+          <p role="alert">個人課表暫時無法讀取。</p>
+          <button type="button" className={styles.retry} onClick={onRetry}>重新讀取個人課表</button>
+        </div>
+      )}
       {status === 'ready' && unplacedCount > 0 && (
         <p className={styles.empty}>有 {unplacedCount} 門課的上課時間待確認，可在完整課表核對。</p>
+      )}
+      {schoolTimetable && !schoolOnly && (
+        <details>
+          <summary>本學期課程</summary>
+          {schoolTimetable}
+        </details>
       )}
     </section>
   );
@@ -552,7 +566,6 @@ function TodoList({
   now,
   onRetry,
   campusSearch,
-  separateSchoolCoursework,
   showSource,
 }: {
   todos: TodayWorkItem[];
@@ -564,7 +577,6 @@ function TodoList({
   now: Date;
   onRetry: () => void;
   campusSearch: string;
-  separateSchoolCoursework: boolean;
   showSource: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -601,7 +613,7 @@ function TodoList({
     <section className={styles.section} aria-labelledby="today-todo-title" data-testid="today-work">
       <div className={styles.sectionHeading}>
         <h2 id="today-todo-title" className={styles.sectionTitle}>
-          {separateSchoolCoursework ? 'nuni 課程待辦' : TODAY_FLOW_WORK_TITLE}
+          {TODAY_FLOW_WORK_TITLE}
         </h2>
         <Link className={styles.sectionLink} href={campusServiceHref('/calendar', campusSearch)}>
           查看行事曆
@@ -623,16 +635,11 @@ function TodoList({
         </p>
       ) : !error && lmsUnconnected && todos.length === 0 ? (
         <p className={styles.empty}>
-          還沒有 nuni 課程資料。
-          {separateSchoolCoursework ? null : (
-            <Link href={campusServiceHref('/classroom', campusSearch)}>加入課程</Link>
-          )}
+          尚未取得課程資料。
         </p>
       ) : !error && !lmsUnconnected && todos.length === 0 ? (
         <p className={styles.empty}>
-          {separateSchoolCoursework
-            ? '目前 nuni 課程沒有今日或即將到期的作業。'
-            : '目前已讀取的課程中，沒有今日或即將到期的作業。'}
+          目前已讀取的課程中，沒有今日或即將到期的作業。
         </p>
       ) : null}
       {/* Only a complete read can say nothing else is due. */}
@@ -808,9 +815,11 @@ export function StudentTodayPage(props: BoundProps) {
   return (
     <StudentToday
       platformSession={props.platformSession}
+      courseworkScopeKey={props.courseworkScopeKey}
       assistant={props.assistant}
       workspaces={props.workspaces}
       agent={props.agent}
+      schoolTimetable={props.schoolTimetable}
       schoolCoursework={props.schoolCoursework}
       personalization={
         // Home preferences belong to a chosen campus; before that they are noise.

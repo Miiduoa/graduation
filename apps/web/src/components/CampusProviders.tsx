@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
-import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
+import { isProvidenceSchoolId, toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { getDb } from '@/lib/firebase';
 import { nuniRecord } from '@campus/shared/src/nuni';
 import { NuniSessionProvider, useNuniSession } from '@/features/nuni/Session';
@@ -91,13 +91,14 @@ function SchoolPreferences({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const nuni = useNuniSession();
   const uid = auth.user?.uid;
+  const campusLogin = !!nuni.session?.courseworkRevision && !nuni.error && !nuni.pendingLogout;
   const accountScope = useMemo(() => ({ uid, loading: auth.loading }), [uid, auth.loading]);
   const [accountSchool, setAccountSchool] = useState<{
     scope: typeof accountScope;
     schoolId: string | null;
   } | null>(null);
   useEffect(() => {
-    if (auth.loading || !uid) return;
+    if (auth.loading || !uid || campusLogin) return;
     let active = true;
     const timeout = setTimeout(() => {
       if (!active) return;
@@ -127,7 +128,7 @@ function SchoolPreferences({ children }: { children: ReactNode }) {
       active = false;
       clearTimeout(timeout);
     };
-  }, [auth.loading, uid, accountScope]);
+  }, [auth.loading, uid, accountScope, campusLogin]);
   const accountSchoolReady = !uid || accountSchool?.scope === accountScope;
   const [catalog, setCatalog] = useState<Catalog>({ schools: [], status: 'loading' });
   const generation = useRef(0);
@@ -167,9 +168,11 @@ function SchoolPreferences({ children }: { children: ReactNode }) {
   return (
     <SelectedSchoolProvider
       ownerKey={owner}
-      accountSchoolId={uid && accountSchool?.scope === accountScope ? accountSchool.schoolId : null}
+      accountSchoolId={campusLogin
+        ? catalog.schools.find(({ id }) => isProvidenceSchoolId(id))?.id
+        : uid && accountSchool?.scope === accountScope ? accountSchool.schoolId : null}
       loading={auth.loading || nuni.loading}
-      accountSchoolPending={!accountSchoolReady}
+      accountSchoolPending={!campusLogin && !accountSchoolReady}
       identityReady={!auth.loading && !nuni.loading && !nuni.error && !nuni.pendingLogout}
       schools={catalog.schools}
       catalogStatus={catalog.status}

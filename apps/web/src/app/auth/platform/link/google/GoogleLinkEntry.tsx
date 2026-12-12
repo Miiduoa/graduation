@@ -40,12 +40,14 @@ function VerifiedGoogleLinkEntry({
   platformAccountId,
   context,
   result,
+  returnUrl,
   isPlatformOperator,
   campusLoginAvailable,
 }: {
   platformAccountId: string;
   context: string;
   result: string;
+  returnUrl?: string;
   isPlatformOperator: boolean;
   campusLoginAvailable: boolean;
 }) {
@@ -123,6 +125,11 @@ function VerifiedGoogleLinkEntry({
 
   const currentInventory = inventory?.revision === revision ? inventory : null;
   const verified = currentInventory?.status === 'ready' ? currentInventory.value : null;
+  useEffect(() => {
+    if (returnUrl && result === 'acknowledged' && verified?.methods.includes('google')) {
+      window.location.replace(returnUrl);
+    }
+  }, [returnUrl, verified, result]);
   const checking = !currentInventory;
   const canLink = verified?.googleLink === 'available' && !isPlatformOperator;
   const canSubmit = canLink && confirmedRevision === revision && !busy;
@@ -193,6 +200,7 @@ function VerifiedGoogleLinkEntry({
                 請在 Google 選擇要用來登入此 nuni 帳號的身分。這不會授予學校資格，也不會合併另一個
                 nuni 帳號。
               </p>
+              {returnUrl && <input type="hidden" name="returnUrl" value={returnUrl} />}
               <input type="hidden" name="context" value={context} />
               <input type="hidden" name="confirm" value="link-google" />
               <label className={linkStyles.consent}>
@@ -224,7 +232,15 @@ function VerifiedGoogleLinkEntry({
   );
 }
 
-export function GoogleLinkEntry({ result, campusLoginAvailable = false }: { result: string; campusLoginAvailable?: boolean }) {
+export function GoogleLinkEntry({
+  result,
+  returnUrl,
+  campusLoginAvailable = false,
+}: {
+  result: string;
+  returnUrl?: string;
+  campusLoginAvailable?: boolean;
+}) {
   const { session, loading, pendingLogout, error, refresh } = useNuniSession();
   return (
     <section
@@ -250,12 +266,14 @@ export function GoogleLinkEntry({ result, campusLoginAvailable = false }: { resu
           ])}
           platformAccountId={session.platformAccountId}
           context={session.context}
+          returnUrl={returnUrl}
           result={result}
           campusLoginAvailable={campusLoginAvailable}
           isPlatformOperator={session.isPlatformOperator}
         />
       )}
       <div className={`${styles.actions} ${linkStyles.actions}`}>
+        {returnUrl && <Link href={returnUrl} className="btn">繼續查看課務</Link>}
         <Link href="/classroom/account" className="btn">
           返回帳號設定
         </Link>

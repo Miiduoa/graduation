@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { platformDestination } from '@/lib/accountDestination';
+import { notFound, redirect } from 'next/navigation';
 import { SiteShell } from '@/components/SiteShell';
 import { getTronClassCampusLoginCapability } from '@/lib/server/tronClassCampusSignIn';
 import { googleAccountManagementEnabled } from '@/lib/nuni/googleAccountLink';
@@ -15,13 +16,22 @@ export const metadata: Metadata = {
 export default async function GoogleLinkPage({
   searchParams,
 }: {
-  searchParams: Promise<{ result?: string | string[] }>;
+  searchParams: Promise<{ result?: string | string[]; returnUrl?: string | string[] }>;
 }) {
-  if (!googleAccountManagementEnabled()) notFound();
-  const [params, campus] = await Promise.all([searchParams, getTronClassCampusLoginCapability()]);
+  const params = await searchParams;
+  const returnUrl = typeof params.returnUrl === 'string' ? platformDestination(params.returnUrl) : undefined;
+  if (!googleAccountManagementEnabled()) {
+    if (!returnUrl) notFound();
+    redirect(returnUrl);
+  }
+  const campus = await getTronClassCampusLoginCapability();
   return (
     <SiteShell title="管理登入方式">
-      <GoogleLinkEntry campusLoginAvailable={campus.available} result={typeof params.result === 'string' ? params.result : ''} />
+      <GoogleLinkEntry
+        campusLoginAvailable={campus.available}
+        returnUrl={returnUrl}
+        result={typeof params.result === 'string' ? params.result : ''}
+      />
     </SiteShell>
   );
 }

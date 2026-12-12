@@ -128,7 +128,7 @@ it('shows each school qualification from the authenticated account without grant
   expect(screen.getByRole('link', { name: '查看我的課程' }).getAttribute('href')).toBe(
     '/classroom',
   );
-  expect(screen.getByRole('link', { name: '學校資格' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '帳號與學校資格' }).getAttribute('href')).toBe(
     '/classroom/account',
   );
   expect(screen.queryByRole('link', { name: '店家合作' })).toBeNull();

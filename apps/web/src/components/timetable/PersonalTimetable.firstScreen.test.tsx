@@ -112,7 +112,7 @@ it('puts the weekly courses before optional export and adjustment forms', async 
   const classroom = screen.getByRole('link', { name: '課程教材與作業' });
   expect(new URL(classroom.getAttribute('href')!, 'https://campus.local').searchParams.get('campus')).toBe('pu');
   expect(week.compareDocumentPosition(classroom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'TronClass 課務' })).toBeNull();
 });
 
 it('hides the TronClass connect entry when the workspace is off', async () => {
@@ -122,7 +122,7 @@ it('hides the TronClass connect entry when the workspace is off', async () => {
     </TronClassConnectProvider>,
   );
   await screen.findByRole('region', { name: '一週課程' });
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'TronClass 課務' })).toBeNull();
 });
 
 it('displays the verified TronClass course list ahead of the personal week without a second action', async () => {
@@ -140,6 +140,10 @@ it('displays the verified TronClass course list ahead of the personal week witho
   expect(screen.getByRole('link', { name: /專題研究 玩課雲未提供上課時間/ })).toBeTruthy();
   expect(state.courses).toHaveBeenCalledWith(expect.any(AbortSignal), 'a'.repeat(32), true);
   expect(heading.compareDocumentPosition(week) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const tronClass = screen.getByRole('link', { name: 'TronClass 課務' });
+  expect(new URL(tronClass.getAttribute('href')!, 'https://campus.local').pathname).toBe('/tronclass');
+  expect(new URL(tronClass.getAttribute('href')!, 'https://campus.local').searchParams.get('campus')).toBe('pu');
+  expect(week.compareDocumentPosition(tronClass) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('offers importing as the first clear action when there are no courses', async () => {
