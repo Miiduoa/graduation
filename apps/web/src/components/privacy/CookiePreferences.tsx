@@ -11,7 +11,6 @@ import {
 } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
-import { ServiceLink } from '@/components/services/ServiceWorkspace';
 import {
   COOKIE_PREFERENCES_OPEN_EVENT,
   cookieConsentSnapshot,
@@ -136,7 +135,6 @@ export function CookiePreferences() {
           重設選擇
         </Button>
       </div>
-      <ServiceLink href="/cookies/policy">完整 Cookie 政策</ServiceLink>
       <p className={styles.notice} role="status">
         {notice}
       </p>
@@ -193,7 +191,6 @@ export function CookieConsentNotice() {
             <p>
               網站目前僅使用登入、安全與功能所需的儲存；分析和廣告追蹤未啟用。
               <a href="/cookies">閱讀 Cookie 政策</a>
-              <a href="/cookies/policy">閱讀完整 Cookie 政策</a>
             </p>
           </div>
           <div className={styles.actions}>
@@ -211,9 +208,6 @@ export function CookieConsentNotice() {
         <CookiePreferences />
         <a className={styles.policyLink} href="/cookies" onClick={() => setOpen(false)}>
           閱讀完整 Cookie 政策
-        </a>
-        <a className={styles.policyLink} href="/cookies/policy" onClick={() => setOpen(false)}>
-          完整 Cookie 政策
         </a>
       </Modal>
     </>

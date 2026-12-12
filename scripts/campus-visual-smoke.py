@@ -767,12 +767,6 @@ async def check_unsigned_login_entry(page):
     await expect(page.get_by_role('heading', name='登入', exact=True)).to_be_visible()
     google = page.get_by_role('button', name='使用 Google 帳號繼續', exact=True)
     await expect(google).to_be_disabled()
-    await accept_account_consent(page)
-    await expect(google).to_be_enabled()
-    action = urlparse(await google.evaluate('button => button.form.action'))
-    assert action.path == '/auth/platform/start'
-    assert parse_qs(action.query) == {'returnUrl': ['/']}
-    await check_primary_navigation(page, None)
 
     # Consent controls precede the Google submit control. Check every stop and
     # use Space to confirm; never skip them by focusing Google directly.
@@ -821,6 +815,7 @@ async def check_unsigned_login_entry(page):
     await page.keyboard.press('Space')
     await expect(terms).to_be_checked()
     await expect(adult).not_to_be_checked()
+    await expect(google).to_be_disabled()
     for label, destination in [
         ('隱私權政策（另開分頁）', '/privacy'),
         ('服務條款（另開分頁）', '/terms'),
@@ -844,6 +839,12 @@ async def check_unsigned_login_entry(page):
     assert parse_qs(contact_url.query).get('subject') == ['未成年人使用 nuni 的同意確認']
     await page.keyboard.press('Tab')
     await keyboard_focus(google)
+
+    await expect(google).to_be_enabled()
+    action = urlparse(await google.evaluate('button => button.form.action'))
+    assert action.path == '/auth/platform/start'
+    assert parse_qs(action.query) == {'returnUrl': ['/']}
+    await check_primary_navigation(page, None)
 
     await google.focus()
     await page.keyboard.press('Tab')

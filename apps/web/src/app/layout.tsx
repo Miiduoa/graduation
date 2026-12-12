@@ -92,10 +92,7 @@ export default function RootLayout({
               <AssistantEnabledProvider
                 enabled={nuniEnabled() && process.env.CAMPUS_ASSISTANT_ENABLED === 'true'}
               >
-                <CampusProviders>
-                  {children}
-                  <CookieConsentNotice />
-                </CampusProviders>
+                <CampusProviders>{children}</CampusProviders>
               </AssistantEnabledProvider>
             </SchoolLmsReadonlyProvider>
           </ToastProvider>
