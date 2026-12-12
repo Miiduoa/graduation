@@ -5,7 +5,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import HomePage from './page';
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { TodayAgent } from '@/features/nuni/TodayAgent';
-import type { TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { useTronClassCoursework, type TronClassCourseworkOptions, type TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 import { loadHomeData, type HomeData } from '@/lib/homeOverview';
@@ -18,7 +17,10 @@ import { SENSE_EMPTY_TEXT, SENSE_SECTION_TITLE } from '@campus/shared/src/todayS
 import { IDENTITY_LOOKUP_FAILED_COPY, IDENTITY_LOOKUP_FAILED_HINT } from '@/lib/accountIdentity';
 
 const state = vi.hoisted(() => ({
-  coursework: { view: { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false } as TronClassCourseworkView, load: vi.fn() },
+  coursework: {
+    view: { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false } as TronClassCourseworkView,
+    load: vi.fn(),
+  },
   uid: 'alice' as string | null,
   selectedSchoolId: 'pu' as string | null,
   campusLoading: false,
@@ -34,8 +36,6 @@ const state = vi.hoisted(() => ({
   sessionLoading: false,
   sessionError: '',
   pendingLogout: false,
-  coursework: { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false } as TronClassCourseworkView,
-  courseworkLoad: vi.fn(),
   refresh: vi.fn(),
   request: vi.fn(async (path: string) => {
     if (path === 'class-workspaces') return { workspaces: [] };
@@ -81,9 +81,9 @@ vi.mock('@/components/today/TodaySchoolCoursework', () => ({
 }));
 vi.mock('@/lib/useTronClassCoursework', () => ({
   useTronClassCoursework: vi.fn((options: TronClassCourseworkOptions) => ({
-    view: options.session && options.schoolId === 'pu' && !options.paused ? state.coursework
+    view: options.session && options.schoolId === 'pu' && !options.paused ? state.coursework.view
       : { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false },
-    load: state.courseworkLoad,
+    load: state.coursework.load,
   })),
 }));
 vi.mock('@/lib/usePersonalTodayRecords', () => ({
@@ -147,6 +147,16 @@ vi.mock('@/lib/nuniHomeOverview', async (original) => {
   return { ...actual, loadNuniHomeSections: vi.fn(), loadNuniHomeMaterials: vi.fn() };
 });
 
+function disconnectSchoolCoursework() {
+  state.coursework.view = {
+    phase: 'disconnected',
+    connection: null,
+    snapshot: null,
+    message: '',
+    reconnect: false,
+  };
+}
+
 const data = (name: string, extra: Partial<HomeData> = {}): HomeData => ({
   courses: [{ id: name, name, role: 'member', unreadCount: 0 }],
   tasks: extra.tasks ?? [
@@ -164,7 +174,7 @@ const data = (name: string, extra: Partial<HomeData> = {}): HomeData => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  state.coursework.view = { phase: 'disabled', connection: null, snapshot: null, message: '', reconnect: false };
+  state.coursework.load.mockReset();
   vi.mocked(loadHomeData).mockReset().mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
   vi.mocked(loadNuniHomeSections).mockReset();
   window.scrollTo = vi.fn();
@@ -179,7 +189,7 @@ beforeEach(() => {
   state.sessionLoading = false;
   state.sessionError = '';
   state.pendingLogout = false;
-  state.coursework = { phase: 'ready', connection: { schoolId: 'pu', connected: true,
+  state.coursework.view = { phase: 'ready', connection: { schoolId: 'pu', connected: true,
     revision: 'a'.repeat(32), account: 'school-alice', userName: '學生', expiresAt: null },
     snapshot: { revision: 'a'.repeat(32), fetchedAt: new Date().toISOString(),
       courses: [{ id: 12, name: '資料庫', code: '', teachers: [], semester: null, status: 'ongoing',
@@ -323,6 +333,7 @@ it('keeps Firebase tasks and published feedback available alongside the nuni ent
 });
 
 it('hides the home TronClass connect entry from guests and when the workspace is off', async () => {
+  disconnectSchoolCoursework();
   state.uid = null;
   state.session = null;
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
@@ -342,6 +353,7 @@ it('hides the home TronClass connect entry from guests and when the workspace is
 });
 
 it('shows a TronClass connect entry on the main home shell for a signed-in platform student', async () => {
+  disconnectSchoolCoursework();
   state.session = { context: 'platform-context', platformAccountId: 'platform-alice' };
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
   render(
@@ -691,6 +703,7 @@ it('looks up the school role from the selected school instead of always using pu
 });
 
 it('offers a starting point for confirmed empty course data without claiming there is no homework', async () => {
+  disconnectSchoolCoursework();
   vi.mocked(loadHomeData).mockResolvedValue({
     courses: [],
     tasks: [],
@@ -772,6 +785,7 @@ it('shows confirmed work and retry together when another source failed', async (
 });
 
 it('offers course joining for a verified empty nuni account', async () => {
+  disconnectSchoolCoursework();
   state.session = { context: 'test', platformAccountId: 'student' };
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
   render(<HomePage />);
@@ -784,7 +798,7 @@ it('offers course joining for a verified empty nuni account', async () => {
 it('still offers course joining when the school LMS is not connected', async () => {
   state.session = { context: 'test', platformAccountId: 'student' };
   state.campusCatalogStatus = 'ready';
-  state.coursework = {
+  state.coursework.view = {
     phase: 'disconnected',
     connection: null,
     snapshot: null,
@@ -800,6 +814,7 @@ it('still offers course joining when the school LMS is not connected', async () 
 });
 
 it('waits for the assignment response after courses arrive before choosing an empty-state action', async () => {
+  disconnectSchoolCoursework();
   state.uid = null;
   state.session = { context: 'test', platformAccountId: 'student' };
   let finish!: (value: HomeData) => void;
@@ -820,6 +835,7 @@ it('waits for the assignment response after courses arrive before choosing an em
 });
 
 it('keeps confirmed setup and service links focused while a complete account snapshot refreshes', async () => {
+  disconnectSchoolCoursework();
   state.uid = null;
   state.session = { context: 'test', platformAccountId: 'student' };
   let finish!: (value: HomeData) => void;
