@@ -129,6 +129,8 @@ The created name is `pre-288-prod-<Taipei time>` (Asia/Taipei `YYYYMMDD-HHMM`). 
 
 `fly machine wait` 只表示狀態，不能當 runner 退出碼（同 `composed/RUNBOOK.md` 與 285 grants runbook）。成功必須同時有：stopped machine 的 exit code 0，以及日誌事件 `migration.job.exit` code 0（migrate）或 `grants.completed` 且沒有 `grants.failed`（grantsB）。缺事件、非零、wait 失敗都不發 `*_completed`。redacted 日誌先寫入 `--record-dir`，然後才 `fly machine destroy`。
 
+flyctl v0.4.118 的 `fly machine status` **沒有** `--json`（unknown flag）。runner 用 `fly machines list -a nuni-api --json` 依本次 one-off id 過濾，讀最後一次 exit event 的 `exit_code`（fly-go `omitempty` 時 0 會省略，視為 0）。讀不到再解析 `fly machine status <id>` 的 Event Logs 表（`exit_code=N`）。`status -d` 只印 config、沒有 exit。無法判定則 fail closed（`machine-exit-unconfirmed`）。若 flyctl 回 unknown flag，事件為 `oneoff.288.fly_unknown_flag`／`fly-unknown-flag`。
+
 | Mode | What it does |
 | --- | --- |
 | `precheck` | `inject-owner-url.mjs` then `apply-288-grants.mjs --precheck` (read-only; must be 0 rows) |

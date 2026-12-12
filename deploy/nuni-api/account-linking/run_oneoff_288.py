@@ -12,7 +12,8 @@ machines. --dry-run prints the planned fly commands only.
 
 `fly machine wait` is not success. Logs must show migration.job.exit code 0
 (migrate) or grants.completed without grants.failed (grantsB), and the machine
-exit code must be 0. Redacted logs are saved to --record-dir before destroy.
+exit code must be 0 (from `fly machines list --json` on flyctl v0.4.118, which
+has no `machine status --json`). Redacted logs are saved to --record-dir before destroy.
 
 Live migrate refuses unless this invocation's precheck is 0 rows and readonly
 shows 288 unregistered. Live runs require --confirm=run-288-oneoff.
@@ -59,6 +60,11 @@ NEON_PROJECT_ID = 'orange-breeze-10512949'
 NEON_PRODUCTION_BRANCH = 'br-broad-cell-b33p2qst'
 URL_RE = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*://[^\s\'"]+|postgres(?:ql)?://[^\s\'"]+', re.I)
 OWNER_REQUEST_SECRET_KEYS = ('uri', 'url', 'password', 'token', 'connectionString', 'apiKey')
+UNKNOWN_FLAG_RE = re.compile(
+    r'(?i)unknown (?:shorthand )?flag(?:\s*:\s*(\S+))?|flag provided but not defined(?:\s*:\s*(\S+))?'
+)
+EXIT_CODE_FIELD_RE = re.compile(r'exit_code=(-?\d+)')
+EXIT_CODE_LABEL_RE = re.compile(r'(?im)^Exit Code:\s*(-?\d+)\s*$')
 
 
 def redact(value):
@@ -352,7 +358,7 @@ def planned_jobs(mode, image, name=None, files=None, owner_source='file'):
             'config': machine_config(step, inject=inject),
             'wait': ['fly', 'machine', 'wait', '<one-off-id>', '-a', APP, '--state', 'stopped',
                      '--wait-timeout', '300s'],
-            'status': ['fly', 'machine', 'status', '<one-off-id>', '-a', APP, '--json'],
+            'status': ['fly', 'machines', 'list', '-a', APP, '--json'],
             'logs': ['fly', 'logs', '-a', APP, '--machine', '<one-off-id>', '--no-tail'],
             'destroy': ['fly', 'machine', 'destroy', '<one-off-id>', '-a', APP, '--force'],
         })
@@ -437,28 +443,114 @@ def parse_grants_logs(text):
     return {'completed': True}
 
 
-def parse_machine_exit(text):
+def unknown_flag_error(text):
     text = redact(text)
+    match = UNKNOWN_FLAG_RE.search(text)
+    if not match:
+        return None
+    return (match.group(1) or match.group(2) or '').strip('.,\'"') or True
+
+
+def exit_code_from_event(event):
+    if not isinstance(event, dict):
+        return None
+    request = event.get('request') or {}
+    monitor = request.get('MonitorEvent') or {}
+    exit_event = None
+    if isinstance(monitor, dict) and isinstance(monitor.get('exit_event'), dict):
+        exit_event = monitor['exit_event']
+    elif isinstance(request.get('exit_event'), dict):
+        exit_event = request['exit_event']
+    elif isinstance(event.get('exit_event'), dict):
+        exit_event = event['exit_event']
+    if exit_event is not None:
+        if 'exit_code' in exit_event:
+            return int(exit_event['exit_code'])
+        return 0
+    if event.get('type') == 'exit' and 'exit_code' in event:
+        return int(event['exit_code'])
+    return None
+
+
+def latest_exit_code(events):
+    found = []
+    for index, event in enumerate(events or []):
+        code = exit_code_from_event(event)
+        if code is None:
+            continue
+        timestamp = event.get('timestamp') if isinstance(event, dict) else None
+        found.append((timestamp, index, code))
+    if not found:
+        return None
+    numbered = [row for row in found if isinstance(row[0], (int, float))]
+    if numbered:
+        numbered.sort(key=lambda row: (row[0], row[1]))
+        return numbered[-1][2]
+    return found[-1][2]
+
+
+def machine_from_list(data, machine_id):
+    if isinstance(data, dict):
+        machines = data.get('machines') or data.get('Machines') or [data]
+    elif isinstance(data, list):
+        machines = data
+    else:
+        return None
+    wanted = str(machine_id) if machine_id else None
+    if wanted:
+        for row in machines:
+            if isinstance(row, dict) and str(row.get('id') or row.get('ID') or '') == wanted:
+                return row
+        return None
+    if len(machines) == 1 and isinstance(machines[0], dict):
+        return machines[0]
+    return None
+
+
+def parse_machine_exit(text, machine_id=None):
+    text = redact(text)
+    flag = unknown_flag_error(text)
+    if flag:
+        raise ValueError('fly-unknown-flag')
+    data = None
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
-        data = None
-    if isinstance(data, dict):
-        events = data.get('events') or []
-        for event in reversed(events):
-            if not isinstance(event, dict):
-                continue
-            request = event.get('request') or {}
-            exit_event = request.get('exit_event') or event.get('exit_event') or {}
-            if isinstance(exit_event, dict) and 'exit_code' in exit_event:
-                return int(exit_event['exit_code'])
-            if 'exit_code' in event:
-                return int(event['exit_code'])
-        if 'exit_code' in data:
-            return int(data['exit_code'])
-    match = re.search(r'(?im)^Exit Code:\s*(-?\d+)\s*$', text)
-    if match:
-        return int(match.group(1))
+        start = text.find('[')
+        end = text.rfind(']')
+        if start != -1 and end > start:
+            try:
+                data = json.loads(text[start:end + 1])
+            except json.JSONDecodeError:
+                data = None
+        if data is None:
+            start = text.find('{')
+            end = text.rfind('}')
+            if start != -1 and end > start:
+                try:
+                    data = json.loads(text[start:end + 1])
+                except json.JSONDecodeError:
+                    data = None
+    if data is not None:
+        machine = machine_from_list(data, machine_id)
+        if isinstance(machine, dict):
+            code = latest_exit_code(machine.get('events') or machine.get('Events'))
+            if code is not None:
+                return code
+            if 'exit_code' in machine:
+                return int(machine['exit_code'])
+        elif isinstance(data, dict):
+            code = latest_exit_code(data.get('events') or data.get('Events'))
+            if code is not None:
+                return code
+            if 'exit_code' in data:
+                return int(data['exit_code'])
+    matches = EXIT_CODE_FIELD_RE.findall(text)
+    if matches:
+        return int(matches[0])
+    labeled = EXIT_CODE_LABEL_RE.search(text)
+    if labeled:
+        return int(labeled.group(1))
     raise ValueError('machine-exit-unconfirmed')
 
 
@@ -517,6 +609,13 @@ def run_fly(argv, runner, allow_failure=False):
     result = runner(argv)
     stdout = redact(getattr(result, 'stdout', '') or '')
     stderr = redact(getattr(result, 'stderr', '') or '')
+    flag = unknown_flag_error(stdout + '\n' + stderr)
+    if flag:
+        log_event('oneoff.288.fly_unknown_flag', {
+            'flag': flag if flag is not True else 'unknown',
+            'command': rendered[:4],
+        })
+        raise ValueError('fly-unknown-flag')
     code = result.returncode
     if code != 0 and not allow_failure:
         log_event('oneoff.288.fly_failed', {'code': code})
@@ -551,6 +650,27 @@ def save_record(record_dir, mode, machine, create_out, status_out, logs):
     return str(record_dir)
 
 
+def machine_list_argv():
+    return ['fly', 'machines', 'list', '-a', APP, '--json']
+
+
+def machine_status_argv(machine):
+    return ['fly', 'machine', 'status', machine, '-a', APP]
+
+
+def read_machine_status(machine, runner):
+    listed_out, listed_err = run_fly(machine_list_argv(), runner, allow_failure=True)
+    listed = listed_out + '\n' + listed_err
+    try:
+        parse_machine_exit(listed, machine_id=machine)
+        return listed_out, listed_err
+    except ValueError as error:
+        if str(error) == 'fly-unknown-flag':
+            raise
+    human_out, human_err = run_fly(machine_status_argv(machine), runner, allow_failure=True)
+    return listed_out + '\n' + human_out, listed_err + '\n' + human_err
+
+
 def execute_job(job, runner, wait_timeout, record_dir):
     config_path = Path(f"/tmp/nuni-288-{job['mode']}-machine.json")
     write_config(config_path, job['config'])
@@ -564,8 +684,7 @@ def execute_job(job, runner, wait_timeout, record_dir):
     except ValueError:
         wait_ok = False
         log_event('oneoff.288.wait_unsuccessful', {'mode': job['mode']})
-    status_argv = ['fly', 'machine', 'status', machine, '-a', APP, '--json']
-    status_out, status_err = run_fly(status_argv, runner, allow_failure=True)
+    status_out, status_err = read_machine_status(machine, runner)
     logs_argv = ['fly', 'logs', '-a', APP, '--machine', machine, '--no-tail']
     logs, _logs_err = run_fly(logs_argv, runner, allow_failure=True)
     save_record(record_dir, job['mode'], machine, stdout + stderr, status_out + status_err, logs)
@@ -573,7 +692,7 @@ def execute_job(job, runner, wait_timeout, record_dir):
     run_fly(destroy, runner, allow_failure=True)
     if not wait_ok:
         raise ValueError('wait-unsuccessful')
-    machine_exit = parse_machine_exit(status_out)
+    machine_exit = parse_machine_exit(status_out + '\n' + status_err, machine_id=machine)
     evaluation = evaluate_job(job['mode'], logs, machine_exit)
     return {
         'id': machine,

@@ -24,14 +24,106 @@ def load():
 oneoff = load()
 
 
+SERVING_ID = '857656ef1e7798'
+DO_NOT_TOUCH_ID = '8303d0c7191918'
+
+
+def flyctl_v04118_unknown_json_flag():
+    return "Error: unknown flag: --json\n"
+
+
+def flyctl_v04118_exit_event(exit_code, timestamp=1734000000000):
+    payload = {
+        'oom_killed': False,
+        'requested_stop': False,
+        'restarting': False,
+        'exited_at': '2026-12-12T18:40:00Z',
+    }
+    if exit_code != 0:
+        payload['exit_code'] = exit_code
+    return {
+        'type': 'exit',
+        'status': 'stopped',
+        'source': 'flyd',
+        'timestamp': timestamp,
+        'request': {'exit_event': payload, 'restart_count': 0},
+    }
+
+
+def flyctl_v04118_list_json(machine_id, exit_code=0, extra=None):
+    oneoff = {
+        'id': machine_id,
+        'name': 'nuni-288-precheck-20261212T104000Z',
+        'state': 'stopped',
+        'region': 'nrt',
+        'instance_id': '01KFLYONEOFFINSTANCE',
+        'private_ip': 'fdaa:0:1:a7b:1:2:3:4',
+        'created_at': '2026-12-12T10:39:50Z',
+        'updated_at': '2026-12-12T10:40:00Z',
+        'events': [
+            flyctl_v04118_exit_event(exit_code, 1734000000000),
+            {
+                'type': 'start',
+                'status': 'started',
+                'source': 'flyd',
+                'timestamp': 1733999940000,
+            },
+        ],
+        'config': {'init': {'cmd': ['node', '/opt/release/inject-owner-url.mjs']}, 'restart': {'policy': 'no'}},
+    }
+    serving = {
+        'id': SERVING_ID,
+        'name': 'nuni-api',
+        'state': 'started',
+        'region': 'nrt',
+        'events': [{'type': 'start', 'status': 'started', 'source': 'flyd', 'timestamp': 1700000000000}],
+    }
+    parked = {
+        'id': DO_NOT_TOUCH_ID,
+        'name': 'nuni-api-parked',
+        'state': 'stopped',
+        'region': 'nrt',
+        'events': [flyctl_v04118_exit_event(1, 1600000000000)],
+    }
+    rows = [oneoff, serving, parked]
+    if extra:
+        rows.extend(extra)
+    return json.dumps(rows)
+
+
+def flyctl_v04118_status_table(machine_id, exit_code=0):
+    return (
+        f'Machine ID: {machine_id}\n'
+        'Version: 01\n'
+        'State: stopped\n'
+        'HostStatus: ok\n'
+        '\n'
+        f'Event Logs\n'
+        f'stopped  exit   flyd  2026-12-12T10:40:00.000Z  '
+        f'exit_code={exit_code},oom_killed=false,requested_stop=false\n'
+        'started  start  flyd  2026-12-12T10:39:50.000Z  \n'
+    )
+
+
+def flyctl_v04118_status_display_config(machine_id):
+    return json.dumps({
+        'init': {'cmd': ['node', '/opt/release/inject-owner-url.mjs']},
+        'restart': {'policy': 'no'},
+        'guest': {'cpu_kind': 'shared', 'cpus': 1, 'memory_mb': 256},
+        'metadata': {'fly_machine_id': machine_id},
+    }, indent=1) + '\n'
+
+
 class FakeFly:
-    def __init__(self, logs_by_mode, exit_code=0, wait_ok=True, status_payload=None):
+    def __init__(self, logs_by_mode, exit_code=0, wait_ok=True, status_payload=None, list_payload=None):
         self.logs_by_mode = logs_by_mode
         self.exit_code = exit_code
         self.wait_ok = wait_ok
         self.status_payload = status_payload
+        self.list_payload = list_payload
         self.calls = []
         self._next_id = 0
+        self._last_machine = None
 
     def _mode_from_last_run(self):
         mode = 'precheck'
@@ -54,14 +146,31 @@ class FakeFly:
         if argv[:3] == ['fly', 'machine', 'run']:
             self._next_id += 1
             machine = f'{self._next_id:014x}'
+            self._last_machine = machine
             return SimpleNamespace(returncode=0, stdout=f'Machine {machine} started\n', stderr='')
         if argv[:3] == ['fly', 'machine', 'wait']:
             return SimpleNamespace(returncode=0 if self.wait_ok else 1, stdout='', stderr='')
+        if argv[:3] in (['fly', 'machines', 'list'], ['fly', 'machine', 'list']):
+            if self.list_payload is not None:
+                return SimpleNamespace(returncode=0, stdout=self.list_payload, stderr='')
+            machine = self._last_machine or f'{self._next_id:014x}'
+            return SimpleNamespace(
+                returncode=0,
+                stdout=flyctl_v04118_list_json(machine, self.exit_code),
+                stderr='',
+            )
         if argv[:3] == ['fly', 'machine', 'status']:
-            payload = self.status_payload or {
-                'events': [{'type': 'exit', 'request': {'exit_event': {'exit_code': self.exit_code}}}],
-            }
-            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr='')
+            if '--json' in argv:
+                return SimpleNamespace(
+                    returncode=1, stdout='', stderr=flyctl_v04118_unknown_json_flag())
+            machine = argv[3] if len(argv) > 3 else (self._last_machine or '0' * 14)
+            if self.status_payload is not None:
+                return SimpleNamespace(returncode=0, stdout=self.status_payload, stderr='')
+            return SimpleNamespace(
+                returncode=0,
+                stdout=flyctl_v04118_status_table(machine, self.exit_code),
+                stderr='',
+            )
         if argv[:2] == ['fly', 'logs']:
             mode = self._mode_from_last_run()
             return SimpleNamespace(returncode=0, stdout=self.logs_by_mode[mode], stderr='')
@@ -131,6 +240,8 @@ class Oneoff288Tests(unittest.TestCase):
         plan = [row for row in events if row.get('event') == 'oneoff.288.plan'][0]
         self.assertEqual(plan['ownerSource'], 'file')
         self.assertEqual(plan['init'][1], '/opt/release/inject-owner-url.mjs')
+        self.assertEqual(plan['status'], ['fly', 'machines', 'list', '-a', oneoff.APP, '--json'])
+        self.assertNotIn('--json', ' '.join(plan['wait']))
 
     def test_dry_run_readonly_reports_expected_checksum(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -399,6 +510,94 @@ class Oneoff288Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'machine-exit-nonzero'):
             oneoff.evaluate_job('migrate', json.dumps({'event': 'migration.job.exit', 'code': 0}), 1)
 
+    def test_parse_machine_exit_reads_v04118_list_json_last_exit_and_ignores_other_machines(self):
+        oneoff_id = 'aaaaaaaaaaaa01'
+        listed = flyctl_v04118_list_json(oneoff_id, exit_code=0)
+        oneoff_event = json.loads(listed)[0]['events'][0]['request']['exit_event']
+        self.assertNotIn('exit_code', oneoff_event)
+        self.assertEqual(oneoff.parse_machine_exit(listed, machine_id=oneoff_id), 0)
+        listed_fail = flyctl_v04118_list_json(oneoff_id, exit_code=1)
+        self.assertIn('"exit_code": 1', listed_fail)
+        self.assertEqual(oneoff.parse_machine_exit(listed_fail, machine_id=oneoff_id), 1)
+        older = flyctl_v04118_exit_event(3, 1733000000000)
+        newer = flyctl_v04118_exit_event(0, 1734000000000)
+        payload = json.loads(flyctl_v04118_list_json(oneoff_id, exit_code=1))
+        payload[0]['events'] = [older, newer, {'type': 'start', 'timestamp': 1733990000000}]
+        self.assertEqual(oneoff.parse_machine_exit(json.dumps(payload), machine_id=oneoff_id), 0)
+        with self.assertRaisesRegex(ValueError, 'machine-exit-unconfirmed'):
+            oneoff.parse_machine_exit(listed, machine_id='bbbbbbbbbbbb02')
+        missing_events = json.dumps([{'id': oneoff_id, 'state': 'stopped', 'events': []}])
+        with self.assertRaisesRegex(ValueError, 'machine-exit-unconfirmed'):
+            oneoff.parse_machine_exit(missing_events, machine_id=oneoff_id)
+        with self.assertRaisesRegex(ValueError, 'machine-exit-unconfirmed'):
+            oneoff.parse_machine_exit(json.dumps([]), machine_id=oneoff_id)
+        table = flyctl_v04118_status_table(oneoff_id, exit_code=0)
+        self.assertEqual(oneoff.parse_machine_exit(table, machine_id=oneoff_id), 0)
+        with self.assertRaisesRegex(ValueError, 'machine-exit-unconfirmed'):
+            oneoff.parse_machine_exit(flyctl_v04118_status_display_config(oneoff_id), machine_id=oneoff_id)
+        self.assertTrue(oneoff.unknown_flag_error(flyctl_v04118_unknown_json_flag()))
+        self.assertEqual(oneoff.unknown_flag_error(flyctl_v04118_unknown_json_flag()), '--json')
+        with self.assertRaisesRegex(ValueError, 'fly-unknown-flag'):
+            oneoff.parse_machine_exit(flyctl_v04118_unknown_json_flag(), machine_id=oneoff_id)
+
+    def test_run_fly_detects_v04118_unknown_json_flag_on_machine_status(self):
+        def runner(argv):
+            self.assertEqual(argv[:3], ['fly', 'machine', 'status'])
+            self.assertIn('--json', argv)
+            return SimpleNamespace(returncode=1, stdout='', stderr=flyctl_v04118_unknown_json_flag())
+        with self.assertRaisesRegex(ValueError, 'fly-unknown-flag'):
+            oneoff.run_fly(
+                ['fly', 'machine', 'status', 'aaaaaaaaaaaa01', '-a', 'nuni-api', '--json'],
+                runner, allow_failure=True,
+            )
+
+    def test_live_precheck_confirms_exit_from_machines_list_json_not_status_json(self):
+        logs = {
+            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
+        }
+        fly = FakeFly(logs)
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=precheck', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+            self.assertEqual(code, 0, output)
+            self.assertIn('oneoff.288.precheck', output)
+            self.assertNotIn('machine-exit-unconfirmed', output)
+            self.assertNotIn('fly-unknown-flag', output)
+            self.assertTrue(any(call[:3] == ['fly', 'machines', 'list'] and '--json' in call for call in fly.calls))
+            self.assertFalse(any(call[:3] == ['fly', 'machine', 'status'] and '--json' in call for call in fly.calls))
+            saved = (record / 'precheck-machine-status.txt').read_text()
+            self.assertIn(fly._last_machine, saved)
+            self.assertIn(SERVING_ID, saved)
+            self.assertNotIn('placeholder', saved)
+
+    def test_falls_back_to_human_status_table_when_list_omits_the_oneoff(self):
+        logs = {
+            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
+        }
+        fly = FakeFly(logs, list_payload=json.dumps([
+            {'id': SERVING_ID, 'state': 'started', 'events': []},
+        ]))
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=precheck', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+            self.assertEqual(code, 0, output)
+            self.assertTrue(any(
+                call[:3] == ['fly', 'machine', 'status'] and '--json' not in call
+                for call in fly.calls))
+            self.assertFalse(any(
+                call[:3] == ['fly', 'machine', 'status'] and '--json' in call
+                for call in fly.calls))
+
     def test_live_migrate_refuses_when_precheck_finds_duplicates(self):
         logs = {
             'precheck': json.dumps({'event': 'grants.duplicate_precheck', 'duplicateAccounts': 2}) + '\n'
@@ -491,9 +690,11 @@ class Oneoff288Tests(unittest.TestCase):
                              and call[:3] == ['fly', 'machine', 'destroy'])
         logs_index = next(i for i, call in enumerate(fly.calls) if i > wait_index and call[:2] == ['fly', 'logs'])
         status_index = next(i for i, call in enumerate(fly.calls)
-                            if i > wait_index and call[:3] == ['fly', 'machine', 'status'])
+                            if i > wait_index and call[:3] == ['fly', 'machines', 'list'])
         self.assertLess(status_index, logs_index)
         self.assertLess(logs_index, destroy_index)
+        self.assertTrue(any(call[:3] == ['fly', 'machines', 'list'] and '--json' in call for call in fly.calls))
+        self.assertFalse(any('--json' in call and call[:3] == ['fly', 'machine', 'status'] for call in fly.calls))
 
     def test_live_migrate_fails_when_job_exit_nonzero_even_if_wait_succeeds(self):
         logs = {
@@ -626,14 +827,13 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertIn('wait-unsuccessful', output)
             self.assertTrue((record / 'precheck.log').is_file())
             self.assertTrue(any(call[:3] == ['fly', 'machine', 'destroy'] for call in fly.calls))
-            kinds = [tuple(call[:3]) if call[1:2] == ['machine'] else tuple(call[:2]) for call in fly.calls]
-            self.assertEqual(kinds, [
-                ('fly', 'machine', 'run'),
-                ('fly', 'machine', 'wait'),
-                ('fly', 'machine', 'status'),
-                ('fly', 'logs'),
-                ('fly', 'machine', 'destroy'),
-            ])
+            prefixes = [tuple(call[:3]) for call in fly.calls]
+            self.assertEqual(prefixes[0], ('fly', 'machine', 'run'))
+            self.assertEqual(prefixes[1], ('fly', 'machine', 'wait'))
+            self.assertEqual(fly.calls[2], ['fly', 'machines', 'list', '-a', oneoff.APP, '--json'])
+            self.assertEqual(prefixes[3][:2], ('fly', 'logs'))
+            self.assertEqual(prefixes[4], ('fly', 'machine', 'destroy'))
+            self.assertFalse(any(call[:3] == ['fly', 'machine', 'status'] for call in fly.calls))
 
     def test_record_dir_redacts_urls_before_destroy(self):
         leaked = 'connect ' + OWNER_URI + '\n' + json.dumps({
@@ -695,6 +895,10 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('nuni-api has **no** `MIGRATION_DATABASE_URL`', readme)
         self.assertIn('migration.job.exit', readme)
         self.assertIn('只表示狀態，不能當 runner 退出碼', readme)
+        self.assertIn('fly machines list', readme)
+        self.assertIn('v0.4.118', readme)
+        self.assertIn('unknown flag', readme)
+        self.assertIn('fly-unknown-flag', readme)
         self.assertIn('44963b6d1b9e85219f7b18612c7b75ee7d64c008', readme)
         self.assertIn('apps/web/src/lib/server/tronClassCampusSignIn.ts', readme)
         self.assertIn('1–64', readme)
