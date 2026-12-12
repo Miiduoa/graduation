@@ -126,6 +126,30 @@ describe('independent TronClass source', () => {
   });
 
   it.each([
+    [{}, 'teacher'],
+    [{ role: 'teacher' }, 'teacher'],
+    [{ role: 'student' }, 'unknown'],
+    [{ role: 'ta' }, 'unknown'],
+  ])('marks a course as teaching when the bound TronClass user is one of its instructors: %j', async (fields, courseRole) => {
+    const { source, bindings, reader } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+      ? [{ ...course, ...fields, teachers: [{ id: binding.userId, name: '林老師' }] },
+        { ...course, id: 102, teachers: [{ id: 999, name: '另一位老師' }] }] : []);
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses.map(item => item.courseRole)).toEqual([courseRole, 'unknown']);
+    const snapshot = await reader('platform:pa_fixture', { include: {} });
+    expect(snapshot.courses.map(item => item.courseRole)).toEqual([courseRole, 'unknown']);
+  });
+
+  it('never treats a teacher name match as teaching', async () => {
+    const { source, bindings } = setup();
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+      ? [{ ...course, teachers: [{ name: binding.userName }] }] : []);
+    const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
+    expect(index.courses[0].courseRole).toBe('unknown');
+  });
+
+  it.each([
     [{ role: 'student' }, 'student'], [{ enroll_role: 'teacher' }, 'teacher'], [{}, 'unknown'],
     [{ role: 'student', enroll_role: 'teacher' }, 'unknown'], [{ role: 'assistant' }, 'unknown'],
   ])('derives the same course context from scraper-normalized rows %j', async (patch, expected) => {

@@ -608,6 +608,43 @@ describe('TronClass verified school session', () => {
     expect(test.store.docs.size).toBe(1);
   });
 
+  it('matches TronClass courses after the response with the verified session, and never blocks sign-in on it', async () => {
+    const test = setup();
+    const scheduled: Array<() => Promise<void>> = [];
+    const matchCourses = vi.fn(async () => { throw new Error('cookie=server-only-cookie'); });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    Object.assign(test.dependencies, { matchCourses, afterResponse: (task: () => Promise<void>) => { scheduled.push(task); } });
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(matchCourses).not.toHaveBeenCalled();
+    expect(scheduled).toHaveLength(1);
+    await scheduled[0]();
+    expect(matchCourses).toHaveBeenCalledWith({
+      bound: test.bound, uid: UID, displayName: '同學甲', signal: expect.any(AbortSignal),
+    });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('server-only-cookie');
+  });
+
+  it('matches courses with the rotated cookie jar the school exchange just verified', async () => {
+    const test = setup();
+    const scheduled: Array<() => Promise<void>> = [];
+    const matchCourses = vi.fn(async (_input: { bound: TronClassBoundSession }) => {});
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, updatedCookies: { session: 'rotated-cookie' } });
+    Object.assign(test.dependencies, { matchCourses, afterResponse: (task: () => Promise<void>) => { scheduled.push(task); } });
+    expect((await test.request()).status).toBe(200);
+    await scheduled[0]();
+    expect(matchCourses.mock.calls[0][0]).toMatchObject({ bound: { userId: 44, cookies: { session: 'rotated-cookie' } } });
+  });
+
+  it('does not match courses when sign-in is refused', async () => {
+    const test = setup();
+    const scheduled: Array<() => Promise<void>> = [];
+    test.verifyIdentity.mockResolvedValue({ ...test.identity, role: 'unknown', studentId: null });
+    Object.assign(test.dependencies, { matchCourses: vi.fn(), afterResponse: (task: () => Promise<void>) => { scheduled.push(task); } });
+    expect((await test.request()).status).toBe(403);
+    expect(scheduled).toHaveLength(0);
+  });
+
   it('does not call the school when integration is disabled', async () => {
     const test = setup();
     vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'false');

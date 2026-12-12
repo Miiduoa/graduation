@@ -1717,7 +1717,10 @@ service cloud.firestore {
           'campusStoryBindingHaltAt',
           'campusStoryBindingHaltKind',
           'notificationDeliveryDisabled',
-          'accountDeletionInProgress'
+          'accountDeletionInProgress',
+          'tronClassTeachingCourseIds',
+          'tronClassStudyingCourseIds',
+          'tronClassCoursesMatchedAt'
         ]);
       // Update: denylist authority/security keys via affectedKeys so insert/change/remove
       // are all blocked even when the existing doc lacks those optional fields.
@@ -1742,7 +1745,10 @@ service cloud.firestore {
           'campusStoryBindingHaltKind',
           'notificationDeliveryDisabled',
           'accountDeletionInProgress',
-          'createdAt'
+          'createdAt',
+          'tronClassTeachingCourseIds',
+          'tronClassStudyingCourseIds',
+          'tronClassCoursesMatchedAt'
         ]);
       allow delete: if false;
 
@@ -2244,6 +2250,12 @@ service cloud.firestore {
       allow delete: if isSignedIn()
         && resource.data.creatorUid == request.auth.uid
         && resource.data.status == 'pending';
+    }
+
+    // TronClass course membership matched at sign-in (who teaches and who takes each course).
+    // Written only by the server from each user's own verified course list; clients never read rosters directly.
+    match /schools/{schoolId}/tronClassCourses/{courseId} {
+      allow read, write: if false;
     }
 
     // 哪位老師教哪一門開課（代號＝課名｜老師）：學校管理者設定，老師只看得到自己有教的那幾筆

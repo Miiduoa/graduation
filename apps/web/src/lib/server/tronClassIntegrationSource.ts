@@ -71,7 +71,12 @@ function rethrowSession(error: unknown): void {
   if (classifySchoolReadError(error) === 'session') throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
 }
 
-function parseCourses(raw: unknown, deniedStudentRoles: Set<number>, includeSchedule = false): TronClassCourseSummary[] {
+function parseCourses(
+  raw: unknown,
+  deniedStudentRoles: Set<number>,
+  includeSchedule = false,
+  boundUserId?: number,
+): TronClassCourseSummary[] {
   if (!Array.isArray(raw) || raw.length > 1000) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
   const seen = new Set<number>();
   return raw.map((value) => {
@@ -80,18 +85,27 @@ function parseCourses(raw: unknown, deniedStudentRoles: Set<number>, includeSche
     const name = text(row.name);
     if (!id || !name || seen.has(id)) throw new NuniError(502, 'TRONCLASS_INVALID_SOURCE');
     seen.add(id);
-    const courseRole = parseTronClassCourseRole(row);
+    let courseRole = parseTronClassCourseRole(row);
+    const explicitRole = ['role', 'enroll_role'].some(key => Object.hasOwn(row, key));
     // Keep denial evidence private to this read. A missing legacy role can be
     // checked against the course HTML; an explicit unknown/conflicting role cannot.
-    if (courseRole !== 'student' && ['role', 'enroll_role'].some(key => Object.hasOwn(row, key))) {
+    if (courseRole !== 'student' && explicitRole) {
       deniedStudentRoles.add(id);
+    }
+    const teachers = Array.isArray(row.teachers) ? row.teachers : Array.isArray(row.instructors) ? row.instructors : [];
+    // Some schools (PU) send no role field. The bound, verified TronClass user id in the
+    // course's own instructor list marks a teaching course. A teacher is never treated as
+    // the student of that course, and a conflict with an explicit student role stays unknown.
+    if (boundUserId !== undefined && teachers.slice(0, 30).some(person => positiveId(record(person).id) === boundUserId)) {
+      deniedStudentRoles.add(id);
+      if (courseRole === 'student') courseRole = 'unknown';
+      else if (!explicitRole) courseRole = 'teacher';
     }
     const semester = record(row.semester);
     const schedule = text(row.classroom_schedule, 500) || (Array.isArray(row.classroom_schedule)
       ? row.classroom_schedule.slice(0, 20).map(part => text(part, 100)).filter(Boolean).join('、').slice(0, 500)
       : '');
     const scheduleText = includeSchedule ? text(row.classroom_schedule) : '';
-    const teachers = Array.isArray(row.teachers) ? row.teachers : Array.isArray(row.instructors) ? row.instructors : [];
     return {
       ...(schedule ? { schedule } : {}),
       ...(scheduleText ? { scheduleText } : {}),
@@ -484,7 +498,8 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
           await check();
           try {
             const rows = parseCourses(await read(options =>
-              source.fetchCourses(binding.cookies, { userId: binding.userId, status }, options)), deniedStudentRoles, includeSchedule);
+              source.fetchCourses(binding.cookies, { userId: binding.userId, status }, options)),
+            deniedStudentRoles, includeSchedule, binding.userId);
             for (const item of rows) {
               const previous = indexed.get(item.id);
               if (!previous) {
@@ -783,7 +798,7 @@ async function isTronClassStudent(context: CourseReadContext, courseId: number, 
     for (const status of context.statuses) {
       await check();
       const courses = parseCourses(await read(options => source.fetchCourses(binding.cookies,
-        { userId: binding.userId, status }, options)), deniedStudentRoles);
+        { userId: binding.userId, status }, options)), deniedStudentRoles, false, binding.userId);
       if (courses.some(course => course.id === courseId)) enrolled = true;
     }
     if (!enrolled || deniedStudentRoles.has(courseId)) return false;
