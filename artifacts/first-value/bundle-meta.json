@@ -1,0 +1,4297 @@
+{
+  "inputs": {
+    "<define:process.env>": {
+      "bytes": 2,
+      "imports": []
+    },
+    "node_modules/react/cjs/react.production.js": {
+      "bytes": 17075,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/react/index.js": {
+      "bytes": 186,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/cjs/react.production.js",
+          "kind": "require-call",
+          "original": "./cjs/react.production.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/scheduler/cjs/scheduler.production.js": {
+      "bytes": 10181,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/scheduler/index.js": {
+      "bytes": 194,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/scheduler/cjs/scheduler.production.js",
+          "kind": "require-call",
+          "original": "./cjs/scheduler.production.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/react-dom/cjs/react-dom.production.js": {
+      "bytes": 6655,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "require-call",
+          "original": "react"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/react-dom/index.js": {
+      "bytes": 1359,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react-dom/cjs/react-dom.production.js",
+          "kind": "require-call",
+          "original": "./cjs/react-dom.production.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/react-dom/cjs/react-dom-client.production.js": {
+      "bytes": 515019,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/scheduler/index.js",
+          "kind": "require-call",
+          "original": "scheduler"
+        },
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "require-call",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/react-dom/index.js",
+          "kind": "require-call",
+          "original": "react-dom"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/react-dom/client.js": {
+      "bytes": 1373,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react-dom/cjs/react-dom-client.production.js",
+          "kind": "require-call",
+          "original": "./cjs/react-dom-client.production.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "apps/web/src/lib/webPreferences.ts": {
+      "bytes": 11366,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/useWebLanguage.ts": {
+      "bytes": 910,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "apps/web/src/lib/webPreferences.ts",
+          "kind": "import-statement",
+          "original": "./webPreferences"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/react/cjs/react-jsx-runtime.production.js": {
+      "bytes": 976,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/react/jsx-runtime.js": {
+      "bytes": 210,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/cjs/react-jsx-runtime.production.js",
+          "kind": "require-call",
+          "original": "./cjs/react-jsx-runtime.production.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "scripts/qa/first-value/boundaries.tsx": {
+      "bytes": 6182,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/auth.ts": {
+      "bytes": 13210,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/schoolLogin.ts": {
+      "bytes": 2058,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/devUniversalAccounts.ts": {
+      "bytes": 1641,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/notifications.ts": {
+      "bytes": 4343,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/assistantPermissions.ts": {
+      "bytes": 7163,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/schoolEnglishNames.ts": {
+      "bytes": 10757,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/schools.ts": {
+      "bytes": 10547,
+      "imports": [
+        {
+          "path": "packages/shared/src/schoolEnglishNames.ts",
+          "kind": "import-statement",
+          "original": "./schoolEnglishNames"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/campusGeo.ts": {
+      "bytes": 1475,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/release.ts": {
+      "bytes": 4155,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/creditAudit.ts": {
+      "bytes": 12812,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/puGradRequirements.ts": {
+      "bytes": 15639,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/tenant.ts": {
+      "bytes": 2895,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/puAuth.ts": {
+      "bytes": 7493,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/schoolIds.ts": {
+      "bytes": 875,
+      "imports": [
+        {
+          "path": "packages/shared/src/puAuth.ts",
+          "kind": "import-statement",
+          "original": "./puAuth"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/schoolPublicServices.ts": {
+      "bytes": 8682,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/courseCatalogCapability.ts": {
+      "bytes": 5551,
+      "imports": [
+        {
+          "path": "packages/shared/src/schools.ts",
+          "kind": "import-statement",
+          "original": "./schools"
+        },
+        {
+          "path": "packages/shared/src/schoolIds.ts",
+          "kind": "import-statement",
+          "original": "./schoolIds"
+        },
+        {
+          "path": "packages/shared/src/schoolPublicServices.ts",
+          "kind": "import-statement",
+          "original": "./schoolPublicServices"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/officialLibraries.ts": {
+      "bytes": 13349,
+      "imports": [
+        {
+          "path": "packages/shared/src/schools.ts",
+          "kind": "import-statement",
+          "original": "./schools"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/schoolAssistantIdentity.ts": {
+      "bytes": 2734,
+      "imports": [
+        {
+          "path": "packages/shared/src/schools.ts",
+          "kind": "import-statement",
+          "original": "./schools"
+        },
+        {
+          "path": "packages/shared/src/officialLibraries.ts",
+          "kind": "import-statement",
+          "original": "./officialLibraries"
+        },
+        {
+          "path": "packages/shared/src/schoolIds.ts",
+          "kind": "import-statement",
+          "original": "./schoolIds"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/postLoginRoles.ts": {
+      "bytes": 7544,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/roles.ts": {
+      "bytes": 13684,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/quizScoring.ts": {
+      "bytes": 10747,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/gradebookCompute.ts": {
+      "bytes": 7839,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/gradePredictor.ts": {
+      "bytes": 11014,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/studyPlanner.ts": {
+      "bytes": 18975,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/notificationPlanner.ts": {
+      "bytes": 21293,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/mistakeRepertoire.ts": {
+      "bytes": 7696,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/socraticCoach.ts": {
+      "bytes": 8861,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/feedbackDrafter.ts": {
+      "bytes": 10260,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/taipeiTime.ts": {
+      "bytes": 3109,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lmsReviewQueue.ts": {
+      "bytes": 4707,
+      "imports": [
+        {
+          "path": "packages/shared/src/taipeiTime.ts",
+          "kind": "import-statement",
+          "original": "./taipeiTime"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/companion/spriteEngine.ts": {
+      "bytes": 15413,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/companion/gardenEngine.ts": {
+      "bytes": 7253,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/companion/achievements.ts": {
+      "bytes": 12748,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/companion/signalAggregator.ts": {
+      "bytes": 11783,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/rubricScoring.ts": {
+      "bytes": 3408,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/riskRadar.ts": {
+      "bytes": 4545,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/discussionEngine.ts": {
+      "bytes": 3739,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/questionBank.ts": {
+      "bytes": 4673,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/tronclassAdapter.ts": {
+      "bytes": 14954,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/actionGraph.ts": {
+      "bytes": 14261,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/lms/attendanceEngine.ts": {
+      "bytes": 14867,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/schoolPeriods.ts": {
+      "bytes": 6697,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/periods.ts": {
+      "bytes": 1712,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/schoolPeriods.ts",
+          "kind": "import-statement",
+          "original": "./schoolPeriods"
+        },
+        {
+          "path": "packages/shared/src/timetable/schoolPeriods.ts",
+          "kind": "import-statement",
+          "original": "./schoolPeriods"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/course.ts": {
+      "bytes": 6010,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/periods.ts",
+          "kind": "import-statement",
+          "original": "./periods"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/importDraft.ts": {
+      "bytes": 2122,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/course.ts",
+          "kind": "import-statement",
+          "original": "./course"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/planner.ts": {
+      "bytes": 15334,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/periods.ts",
+          "kind": "import-statement",
+          "original": "./periods"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/shareCodec.ts": {
+      "bytes": 2874,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/course.ts",
+          "kind": "import-statement",
+          "original": "./course"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/textImport.ts": {
+      "bytes": 2271,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/course.ts",
+          "kind": "import-statement",
+          "original": "./course"
+        },
+        {
+          "path": "packages/shared/src/timetable/periods.ts",
+          "kind": "import-statement",
+          "original": "./periods"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/appeals.ts": {
+      "bytes": 3808,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/friendResend.ts": {
+      "bytes": 923,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/shareCopy.ts": {
+      "bytes": 922,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/friendResend.ts",
+          "kind": "import-statement",
+          "original": "./friendResend"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/meetup.ts": {
+      "bytes": 5075,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/periods.ts",
+          "kind": "import-statement",
+          "original": "./periods"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/classExceptions.ts": {
+      "bytes": 9091,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/schoolPeriods.ts",
+          "kind": "import-statement",
+          "original": "./schoolPeriods"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/classroomCourseQuery.ts": {
+      "bytes": 3743,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/timetable/index.ts": {
+      "bytes": 360,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/periods.ts",
+          "kind": "import-statement",
+          "original": "./periods"
+        },
+        {
+          "path": "packages/shared/src/timetable/course.ts",
+          "kind": "import-statement",
+          "original": "./course"
+        },
+        {
+          "path": "packages/shared/src/timetable/importDraft.ts",
+          "kind": "import-statement",
+          "original": "./importDraft"
+        },
+        {
+          "path": "packages/shared/src/timetable/planner.ts",
+          "kind": "import-statement",
+          "original": "./planner"
+        },
+        {
+          "path": "packages/shared/src/timetable/shareCodec.ts",
+          "kind": "import-statement",
+          "original": "./shareCodec"
+        },
+        {
+          "path": "packages/shared/src/timetable/textImport.ts",
+          "kind": "import-statement",
+          "original": "./textImport"
+        },
+        {
+          "path": "packages/shared/src/timetable/appeals.ts",
+          "kind": "import-statement",
+          "original": "./appeals"
+        },
+        {
+          "path": "packages/shared/src/timetable/friendResend.ts",
+          "kind": "import-statement",
+          "original": "./friendResend"
+        },
+        {
+          "path": "packages/shared/src/timetable/shareCopy.ts",
+          "kind": "import-statement",
+          "original": "./shareCopy"
+        },
+        {
+          "path": "packages/shared/src/timetable/meetup.ts",
+          "kind": "import-statement",
+          "original": "./meetup"
+        },
+        {
+          "path": "packages/shared/src/timetable/classExceptions.ts",
+          "kind": "import-statement",
+          "original": "./classExceptions"
+        },
+        {
+          "path": "packages/shared/src/timetable/classroomCourseQuery.ts",
+          "kind": "import-statement",
+          "original": "./classroomCourseQuery"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/merchantMode.ts": {
+      "bytes": 7307,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/cafeteriaCatalog.ts": {
+      "bytes": 10469,
+      "imports": [
+        {
+          "path": "packages/shared/src/merchantMode.ts",
+          "kind": "import-statement",
+          "original": "./merchantMode"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/publicDiningCatalog.ts": {
+      "bytes": 8063,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/campusAnnouncementCatalog.ts": {
+      "bytes": 5897,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/campusAnnouncementQuality.ts": {
+      "bytes": 12364,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/campusAnnouncements.ts": {
+      "bytes": 12003,
+      "imports": [
+        {
+          "path": "packages/shared/src/campusAnnouncementCatalog.ts",
+          "kind": "import-statement",
+          "original": "./campusAnnouncementCatalog"
+        },
+        {
+          "path": "packages/shared/src/campusAnnouncementQuality.ts",
+          "kind": "import-statement",
+          "original": "./campusAnnouncementQuality"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/loadFailureCopy.ts": {
+      "bytes": 4253,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/todaySense.ts": {
+      "bytes": 11757,
+      "imports": [
+        {
+          "path": "packages/shared/src/tenant.ts",
+          "kind": "import-statement",
+          "original": "./tenant"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/todaySenseAgent.ts": {
+      "bytes": 13496,
+      "imports": [
+        {
+          "path": "packages/shared/src/tenant.ts",
+          "kind": "import-statement",
+          "original": "./tenant"
+        },
+        {
+          "path": "packages/shared/src/todaySense.ts",
+          "kind": "import-statement",
+          "original": "./todaySense"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/pickNextAction.ts": {
+      "bytes": 9327,
+      "imports": [
+        {
+          "path": "packages/shared/src/taipeiTime.ts",
+          "kind": "import-statement",
+          "original": "./taipeiTime"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/wakeAwareRequest.ts": {
+      "bytes": 5059,
+      "imports": [
+        {
+          "path": "packages/shared/src/loadFailureCopy.ts",
+          "kind": "import-statement",
+          "original": "./loadFailureCopy"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/foodPageCopy.ts": {
+      "bytes": 759,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/signedInSocialReads.ts": {
+      "bytes": 2460,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/types.ts": {
+      "bytes": 2648,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/validation.ts": {
+      "bytes": 9692,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/periods.ts",
+          "kind": "import-statement",
+          "original": "../timetable/periods"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/nameFields.ts": {
+      "bytes": 601,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/records.ts": {
+      "bytes": 7065,
+      "imports": [
+        {
+          "path": "packages/shared/src/imports/validation.ts",
+          "kind": "import-statement",
+          "original": "./validation"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/icalendar.ts": {
+      "bytes": 10195,
+      "imports": [
+        {
+          "path": "packages/shared/src/imports/records.ts",
+          "kind": "import-statement",
+          "original": "./records"
+        },
+        {
+          "path": "packages/shared/src/imports/validation.ts",
+          "kind": "import-statement",
+          "original": "./validation"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/parser.ts": {
+      "bytes": 20335,
+      "imports": [
+        {
+          "path": "packages/shared/src/imports/nameFields.ts",
+          "kind": "import-statement",
+          "original": "./nameFields"
+        },
+        {
+          "path": "packages/shared/src/timetable/periods.ts",
+          "kind": "import-statement",
+          "original": "../timetable/periods"
+        },
+        {
+          "path": "packages/shared/src/imports/types.ts",
+          "kind": "import-statement",
+          "original": "./types"
+        },
+        {
+          "path": "packages/shared/src/imports/validation.ts",
+          "kind": "import-statement",
+          "original": "./validation"
+        },
+        {
+          "path": "packages/shared/src/imports/records.ts",
+          "kind": "import-statement",
+          "original": "./records"
+        },
+        {
+          "path": "packages/shared/src/imports/icalendar.ts",
+          "kind": "import-statement",
+          "original": "./icalendar"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/csv.ts": {
+      "bytes": 1365,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/copy.ts": {
+      "bytes": 2828,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/backup.ts": {
+      "bytes": 11633,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/periods.ts",
+          "kind": "import-statement",
+          "original": "../timetable/periods"
+        },
+        {
+          "path": "packages/shared/src/imports/records.ts",
+          "kind": "import-statement",
+          "original": "./records"
+        },
+        {
+          "path": "packages/shared/src/imports/types.ts",
+          "kind": "import-statement",
+          "original": "./types"
+        },
+        {
+          "path": "packages/shared/src/imports/validation.ts",
+          "kind": "import-statement",
+          "original": "./validation"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/documents.ts": {
+      "bytes": 8413,
+      "imports": [
+        {
+          "path": "packages/shared/src/imports/parser.ts",
+          "kind": "import-statement",
+          "original": "./parser"
+        },
+        {
+          "path": "packages/shared/src/imports/types.ts",
+          "kind": "import-statement",
+          "original": "./types"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/today.ts": {
+      "bytes": 5858,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/classExceptions.ts",
+          "kind": "import-statement",
+          "original": "../timetable/classExceptions"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/icalendarSerialization.ts": {
+      "bytes": 1155,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/eventCalendar.ts": {
+      "bytes": 3402,
+      "imports": [
+        {
+          "path": "packages/shared/src/imports/validation.ts",
+          "kind": "import-statement",
+          "original": "./validation"
+        },
+        {
+          "path": "packages/shared/src/imports/icalendarSerialization.ts",
+          "kind": "import-statement",
+          "original": "./icalendarSerialization"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/eventDraft.ts": {
+      "bytes": 3980,
+      "imports": [
+        {
+          "path": "packages/shared/src/imports/records.ts",
+          "kind": "import-statement",
+          "original": "./records"
+        },
+        {
+          "path": "packages/shared/src/imports/copy.ts",
+          "kind": "import-statement",
+          "original": "./copy"
+        },
+        {
+          "path": "packages/shared/src/imports/validation.ts",
+          "kind": "import-statement",
+          "original": "./validation"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/schoolPageTables.ts": {
+      "bytes": 15956,
+      "imports": [
+        {
+          "path": "packages/shared/src/imports/parser.ts",
+          "kind": "import-statement",
+          "original": "./parser"
+        },
+        {
+          "path": "packages/shared/src/timetable/periods.ts",
+          "kind": "import-statement",
+          "original": "../timetable/periods"
+        },
+        {
+          "path": "packages/shared/src/imports/types.ts",
+          "kind": "import-statement",
+          "original": "./types"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/aiDelimitedText.ts": {
+      "bytes": 1904,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/aiTableAudit.ts": {
+      "bytes": 12883,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/schoolPeriods.ts",
+          "kind": "import-statement",
+          "original": "../timetable/schoolPeriods"
+        },
+        {
+          "path": "packages/shared/src/imports/parser.ts",
+          "kind": "import-statement",
+          "original": "./parser"
+        },
+        {
+          "path": "packages/shared/src/imports/aiDelimitedText.ts",
+          "kind": "import-statement",
+          "original": "./aiDelimitedText"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/numericEvidence.ts": {
+      "bytes": 3886,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/aiRecognition.ts": {
+      "bytes": 22288,
+      "imports": [
+        {
+          "path": "packages/shared/src/timetable/schoolPeriods.ts",
+          "kind": "import-statement",
+          "original": "../timetable/schoolPeriods"
+        },
+        {
+          "path": "packages/shared/src/imports/aiTableAudit.ts",
+          "kind": "import-statement",
+          "original": "./aiTableAudit"
+        },
+        {
+          "path": "packages/shared/src/imports/records.ts",
+          "kind": "import-statement",
+          "original": "./records"
+        },
+        {
+          "path": "packages/shared/src/imports/numericEvidence.ts",
+          "kind": "import-statement",
+          "original": "./numericEvidence"
+        },
+        {
+          "path": "packages/shared/src/imports/documents.ts",
+          "kind": "import-statement",
+          "original": "./documents"
+        },
+        {
+          "path": "packages/shared/src/imports/validation.ts",
+          "kind": "import-statement",
+          "original": "./validation"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/monthCalendar.ts": {
+      "bytes": 3053,
+      "imports": [
+        {
+          "path": "packages/shared/src/imports/eventDraft.ts",
+          "kind": "import-statement",
+          "original": "./eventDraft"
+        },
+        {
+          "path": "packages/shared/src/imports/validation.ts",
+          "kind": "import-statement",
+          "original": "./validation"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/index.ts": {
+      "bytes": 400,
+      "imports": [
+        {
+          "path": "packages/shared/src/imports/types.ts",
+          "kind": "import-statement",
+          "original": "./types"
+        },
+        {
+          "path": "packages/shared/src/imports/validation.ts",
+          "kind": "import-statement",
+          "original": "./validation"
+        },
+        {
+          "path": "packages/shared/src/imports/parser.ts",
+          "kind": "import-statement",
+          "original": "./parser"
+        },
+        {
+          "path": "packages/shared/src/imports/records.ts",
+          "kind": "import-statement",
+          "original": "./records"
+        },
+        {
+          "path": "packages/shared/src/imports/csv.ts",
+          "kind": "import-statement",
+          "original": "./csv"
+        },
+        {
+          "path": "packages/shared/src/imports/copy.ts",
+          "kind": "import-statement",
+          "original": "./copy"
+        },
+        {
+          "path": "packages/shared/src/imports/backup.ts",
+          "kind": "import-statement",
+          "original": "./backup"
+        },
+        {
+          "path": "packages/shared/src/imports/documents.ts",
+          "kind": "import-statement",
+          "original": "./documents"
+        },
+        {
+          "path": "packages/shared/src/imports/today.ts",
+          "kind": "import-statement",
+          "original": "./today"
+        },
+        {
+          "path": "packages/shared/src/imports/eventCalendar.ts",
+          "kind": "import-statement",
+          "original": "./eventCalendar"
+        },
+        {
+          "path": "packages/shared/src/imports/eventDraft.ts",
+          "kind": "import-statement",
+          "original": "./eventDraft"
+        },
+        {
+          "path": "packages/shared/src/imports/schoolPageTables.ts",
+          "kind": "import-statement",
+          "original": "./schoolPageTables"
+        },
+        {
+          "path": "packages/shared/src/imports/aiRecognition.ts",
+          "kind": "import-statement",
+          "original": "./aiRecognition"
+        },
+        {
+          "path": "packages/shared/src/imports/monthCalendar.ts",
+          "kind": "import-statement",
+          "original": "./monthCalendar"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/providenceCampus.ts": {
+      "bytes": 18663,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/providenceCampusMap.ts": {
+      "bytes": 15511,
+      "imports": [
+        {
+          "path": "packages/shared/src/providenceCampus.ts",
+          "kind": "import-statement",
+          "original": "./providenceCampus"
+        },
+        {
+          "path": "packages/shared/src/providenceCampus.ts",
+          "kind": "import-statement",
+          "original": "./providenceCampus"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/puLmsReadonly.ts": {
+      "bytes": 13918,
+      "imports": [
+        {
+          "path": "packages/shared/src/taipeiTime.ts",
+          "kind": "import-statement",
+          "original": "./taipeiTime"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/academicSections.ts": {
+      "bytes": 2365,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/privateFileAccess.ts": {
+      "bytes": 29900,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/oralExamDemo.ts": {
+      "bytes": 16453,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/index.ts": {
+      "bytes": 3162,
+      "imports": [
+        {
+          "path": "packages/shared/src/auth.ts",
+          "kind": "import-statement",
+          "original": "./auth"
+        },
+        {
+          "path": "packages/shared/src/schoolLogin.ts",
+          "kind": "import-statement",
+          "original": "./schoolLogin"
+        },
+        {
+          "path": "packages/shared/src/devUniversalAccounts.ts",
+          "kind": "import-statement",
+          "original": "./devUniversalAccounts"
+        },
+        {
+          "path": "packages/shared/src/notifications.ts",
+          "kind": "import-statement",
+          "original": "./notifications"
+        },
+        {
+          "path": "packages/shared/src/assistantPermissions.ts",
+          "kind": "import-statement",
+          "original": "./assistantPermissions"
+        },
+        {
+          "path": "packages/shared/src/schools.ts",
+          "kind": "import-statement",
+          "original": "./schools"
+        },
+        {
+          "path": "packages/shared/src/campusGeo.ts",
+          "kind": "import-statement",
+          "original": "./campusGeo"
+        },
+        {
+          "path": "packages/shared/src/release.ts",
+          "kind": "import-statement",
+          "original": "./release"
+        },
+        {
+          "path": "packages/shared/src/creditAudit.ts",
+          "kind": "import-statement",
+          "original": "./creditAudit"
+        },
+        {
+          "path": "packages/shared/src/puGradRequirements.ts",
+          "kind": "import-statement",
+          "original": "./puGradRequirements"
+        },
+        {
+          "path": "packages/shared/src/tenant.ts",
+          "kind": "import-statement",
+          "original": "./tenant"
+        },
+        {
+          "path": "packages/shared/src/puAuth.ts",
+          "kind": "import-statement",
+          "original": "./puAuth"
+        },
+        {
+          "path": "packages/shared/src/schoolIds.ts",
+          "kind": "import-statement",
+          "original": "./schoolIds"
+        },
+        {
+          "path": "packages/shared/src/courseCatalogCapability.ts",
+          "kind": "import-statement",
+          "original": "./courseCatalogCapability"
+        },
+        {
+          "path": "packages/shared/src/schoolAssistantIdentity.ts",
+          "kind": "import-statement",
+          "original": "./schoolAssistantIdentity"
+        },
+        {
+          "path": "packages/shared/src/officialLibraries.ts",
+          "kind": "import-statement",
+          "original": "./officialLibraries"
+        },
+        {
+          "path": "packages/shared/src/schoolPublicServices.ts",
+          "kind": "import-statement",
+          "original": "./schoolPublicServices"
+        },
+        {
+          "path": "packages/shared/src/postLoginRoles.ts",
+          "kind": "import-statement",
+          "original": "./postLoginRoles"
+        },
+        {
+          "path": "packages/shared/src/roles.ts",
+          "kind": "import-statement",
+          "original": "./roles"
+        },
+        {
+          "path": "packages/shared/src/lms/quizScoring.ts",
+          "kind": "import-statement",
+          "original": "./lms/quizScoring"
+        },
+        {
+          "path": "packages/shared/src/lms/gradebookCompute.ts",
+          "kind": "import-statement",
+          "original": "./lms/gradebookCompute"
+        },
+        {
+          "path": "packages/shared/src/lms/gradePredictor.ts",
+          "kind": "import-statement",
+          "original": "./lms/gradePredictor"
+        },
+        {
+          "path": "packages/shared/src/lms/studyPlanner.ts",
+          "kind": "import-statement",
+          "original": "./lms/studyPlanner"
+        },
+        {
+          "path": "packages/shared/src/lms/notificationPlanner.ts",
+          "kind": "import-statement",
+          "original": "./lms/notificationPlanner"
+        },
+        {
+          "path": "packages/shared/src/lms/mistakeRepertoire.ts",
+          "kind": "import-statement",
+          "original": "./lms/mistakeRepertoire"
+        },
+        {
+          "path": "packages/shared/src/lms/socraticCoach.ts",
+          "kind": "import-statement",
+          "original": "./lms/socraticCoach"
+        },
+        {
+          "path": "packages/shared/src/lms/feedbackDrafter.ts",
+          "kind": "import-statement",
+          "original": "./lms/feedbackDrafter"
+        },
+        {
+          "path": "packages/shared/src/lmsReviewQueue.ts",
+          "kind": "import-statement",
+          "original": "./lmsReviewQueue"
+        },
+        {
+          "path": "packages/shared/src/companion/spriteEngine.ts",
+          "kind": "import-statement",
+          "original": "./companion/spriteEngine"
+        },
+        {
+          "path": "packages/shared/src/companion/gardenEngine.ts",
+          "kind": "import-statement",
+          "original": "./companion/gardenEngine"
+        },
+        {
+          "path": "packages/shared/src/companion/achievements.ts",
+          "kind": "import-statement",
+          "original": "./companion/achievements"
+        },
+        {
+          "path": "packages/shared/src/companion/signalAggregator.ts",
+          "kind": "import-statement",
+          "original": "./companion/signalAggregator"
+        },
+        {
+          "path": "packages/shared/src/lms/rubricScoring.ts",
+          "kind": "import-statement",
+          "original": "./lms/rubricScoring"
+        },
+        {
+          "path": "packages/shared/src/lms/riskRadar.ts",
+          "kind": "import-statement",
+          "original": "./lms/riskRadar"
+        },
+        {
+          "path": "packages/shared/src/lms/discussionEngine.ts",
+          "kind": "import-statement",
+          "original": "./lms/discussionEngine"
+        },
+        {
+          "path": "packages/shared/src/lms/questionBank.ts",
+          "kind": "import-statement",
+          "original": "./lms/questionBank"
+        },
+        {
+          "path": "packages/shared/src/lms/tronclassAdapter.ts",
+          "kind": "import-statement",
+          "original": "./lms/tronclassAdapter"
+        },
+        {
+          "path": "packages/shared/src/lms/actionGraph.ts",
+          "kind": "import-statement",
+          "original": "./lms/actionGraph"
+        },
+        {
+          "path": "packages/shared/src/lms/attendanceEngine.ts",
+          "kind": "import-statement",
+          "original": "./lms/attendanceEngine"
+        },
+        {
+          "path": "packages/shared/src/timetable/index.ts",
+          "kind": "import-statement",
+          "original": "./timetable"
+        },
+        {
+          "path": "packages/shared/src/merchantMode.ts",
+          "kind": "import-statement",
+          "original": "./merchantMode"
+        },
+        {
+          "path": "packages/shared/src/cafeteriaCatalog.ts",
+          "kind": "import-statement",
+          "original": "./cafeteriaCatalog"
+        },
+        {
+          "path": "packages/shared/src/publicDiningCatalog.ts",
+          "kind": "import-statement",
+          "original": "./publicDiningCatalog"
+        },
+        {
+          "path": "packages/shared/src/campusAnnouncements.ts",
+          "kind": "import-statement",
+          "original": "./campusAnnouncements"
+        },
+        {
+          "path": "packages/shared/src/loadFailureCopy.ts",
+          "kind": "import-statement",
+          "original": "./loadFailureCopy"
+        },
+        {
+          "path": "packages/shared/src/todaySense.ts",
+          "kind": "import-statement",
+          "original": "./todaySense"
+        },
+        {
+          "path": "packages/shared/src/todaySenseAgent.ts",
+          "kind": "import-statement",
+          "original": "./todaySenseAgent"
+        },
+        {
+          "path": "packages/shared/src/pickNextAction.ts",
+          "kind": "import-statement",
+          "original": "./pickNextAction"
+        },
+        {
+          "path": "packages/shared/src/wakeAwareRequest.ts",
+          "kind": "import-statement",
+          "original": "./wakeAwareRequest"
+        },
+        {
+          "path": "packages/shared/src/foodPageCopy.ts",
+          "kind": "import-statement",
+          "original": "./foodPageCopy"
+        },
+        {
+          "path": "packages/shared/src/signedInSocialReads.ts",
+          "kind": "import-statement",
+          "original": "./signedInSocialReads"
+        },
+        {
+          "path": "packages/shared/src/imports/index.ts",
+          "kind": "import-statement",
+          "original": "./imports"
+        },
+        {
+          "path": "packages/shared/src/providenceCampusMap.ts",
+          "kind": "import-statement",
+          "original": "./providenceCampusMap"
+        },
+        {
+          "path": "packages/shared/src/puLmsReadonly.ts",
+          "kind": "import-statement",
+          "original": "./puLmsReadonly"
+        },
+        {
+          "path": "packages/shared/src/academicSections.ts",
+          "kind": "import-statement",
+          "original": "./academicSections"
+        },
+        {
+          "path": "packages/shared/src/privateFileAccess.ts",
+          "kind": "import-statement",
+          "original": "./privateFileAccess"
+        },
+        {
+          "path": "packages/shared/src/oralExamDemo.ts",
+          "kind": "import-statement",
+          "original": "./oralExamDemo"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/courseAccess.ts": {
+      "bytes": 10722,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/todayPriority.ts": {
+      "bytes": 4637,
+      "imports": [
+        {
+          "path": "packages/shared/src/campusAnnouncementQuality.ts",
+          "kind": "import-statement",
+          "original": "./campusAnnouncementQuality"
+        },
+        {
+          "path": "packages/shared/src/courseAccess.ts",
+          "kind": "import-statement",
+          "original": "./courseAccess"
+        },
+        {
+          "path": "packages/shared/src/imports/today.ts",
+          "kind": "import-statement",
+          "original": "./imports/today"
+        },
+        {
+          "path": "packages/shared/src/pickNextAction.ts",
+          "kind": "import-statement",
+          "original": "./pickNextAction"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/nextTimetableDay.ts": {
+      "bytes": 1960,
+      "imports": [
+        {
+          "path": "packages/shared/src/imports/today.ts",
+          "kind": "import-statement",
+          "original": "./imports/today"
+        },
+        {
+          "path": "packages/shared/src/timetable/classExceptions.ts",
+          "kind": "import-statement",
+          "original": "./timetable/classExceptions"
+        },
+        {
+          "path": "packages/shared/src/todayPriority.ts",
+          "kind": "import-statement",
+          "original": "./todayPriority"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/courseAccessClient.ts": {
+      "bytes": 8166,
+      "imports": [
+        {
+          "path": "packages/shared/src/courseAccess.ts",
+          "kind": "import-statement",
+          "original": "./courseAccess"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/campusNavigationLinks.ts": {
+      "bytes": 2604,
+      "imports": [
+        {
+          "path": "packages/shared/src/schools.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/schools"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/navigation.ts": {
+      "bytes": 6044,
+      "imports": [
+        {
+          "path": "packages/shared/src/signedInSocialReads.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/signedInSocialReads"
+        },
+        {
+          "path": "packages/shared/src/schools.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/schools"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/courseWorkLanding.ts": {
+      "bytes": 7151,
+      "imports": [
+        {
+          "path": "apps/web/src/lib/navigation.ts",
+          "kind": "import-statement",
+          "original": "./navigation"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/today/StudentToday.module.css": {
+      "bytes": 26123,
+      "imports": []
+    },
+    "apps/web/src/components/today/TodayDeadlineReminder.tsx": {
+      "bytes": 4922,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "next/link"
+        },
+        {
+          "path": "packages/shared/src/courseAccessClient.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/courseAccessClient"
+        },
+        {
+          "path": "packages/shared/src/pickNextAction.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/pickNextAction"
+        },
+        {
+          "path": "packages/shared/src/todayPriority.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/todayPriority"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "@/features/nuni/Session"
+        },
+        {
+          "path": "apps/web/src/lib/campusNavigationLinks.ts",
+          "kind": "import-statement",
+          "original": "@/lib/campusNavigationLinks"
+        },
+        {
+          "path": "apps/web/src/lib/courseWorkLanding.ts",
+          "kind": "import-statement",
+          "original": "@/lib/courseWorkLanding"
+        },
+        {
+          "path": "apps/web/src/components/today/StudentToday.module.css",
+          "kind": "import-statement",
+          "original": "./StudentToday.module.css"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/imports/sync.ts": {
+      "bytes": 11339,
+      "imports": [
+        {
+          "path": "packages/shared/src/imports/backup.ts",
+          "kind": "import-statement",
+          "original": "./backup"
+        },
+        {
+          "path": "packages/shared/src/imports/copy.ts",
+          "kind": "import-statement",
+          "original": "./copy"
+        },
+        {
+          "path": "packages/shared/src/imports/records.ts",
+          "kind": "import-statement",
+          "original": "./records"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "(disabled):crypto": {
+      "bytes": 0,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ]
+    },
+    "(disabled):node_modules/buffer/index.js": {
+      "bytes": 0,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ]
+    },
+    "node_modules/js-sha256/src/sha256.js": {
+      "bytes": 18769,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "(disabled):crypto",
+          "kind": "require-call",
+          "original": "crypto"
+        },
+        {
+          "path": "(disabled):node_modules/buffer/index.js",
+          "kind": "require-call",
+          "original": "buffer"
+        }
+      ],
+      "format": "cjs"
+    },
+    "packages/shared/src/imports/browserRecovery.ts": {
+      "bytes": 12203,
+      "imports": [
+        {
+          "path": "node_modules/js-sha256/src/sha256.js",
+          "kind": "import-statement",
+          "original": "js-sha256"
+        },
+        {
+          "path": "packages/shared/src/timetable/periods.ts",
+          "kind": "import-statement",
+          "original": "../timetable/periods"
+        },
+        {
+          "path": "packages/shared/src/imports/sync.ts",
+          "kind": "import-statement",
+          "original": "./sync"
+        },
+        {
+          "path": "packages/shared/src/imports/validation.ts",
+          "kind": "import-statement",
+          "original": "./validation"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/personalImports.ts": {
+      "bytes": 12063,
+      "imports": [
+        {
+          "path": "packages/shared/src/index.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared"
+        },
+        {
+          "path": "packages/shared/src/imports/sync.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/imports/sync"
+        },
+        {
+          "path": "packages/shared/src/imports/browserRecovery.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/imports/browserRecovery"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/usePersonalImports.ts": {
+      "bytes": 3144,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "@/components/AuthGuard"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "@/components/SelectedSchoolProvider"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "@/features/nuni/Session"
+        },
+        {
+          "path": "apps/web/src/lib/personalImports.ts",
+          "kind": "import-statement",
+          "original": "./personalImports"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/campusNavigation.ts": {
+      "bytes": 664,
+      "imports": [
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "@/components/SelectedSchoolProvider"
+        },
+        {
+          "path": "apps/web/src/lib/campusNavigationLinks.ts",
+          "kind": "import-statement",
+          "original": "./campusNavigationLinks"
+        },
+        {
+          "path": "apps/web/src/lib/campusNavigationLinks.ts",
+          "kind": "import-statement",
+          "original": "./campusNavigationLinks"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/tronClassWorkspacePresentation.ts": {
+      "bytes": 5495,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/tronClassWorkLanding.ts": {
+      "bytes": 2801,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/schoolCourseRoutes.ts": {
+      "bytes": 4806,
+      "imports": [
+        {
+          "path": "packages/shared/src/tronClassWorkspacePresentation.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/tronClassWorkspacePresentation"
+        },
+        {
+          "path": "apps/web/src/lib/tronClassWorkLanding.ts",
+          "kind": "import-statement",
+          "original": "./tronClassWorkLanding"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/todayCourseWork.ts": {
+      "bytes": 7274,
+      "imports": [
+        {
+          "path": "packages/shared/src/taipeiTime.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/taipeiTime"
+        },
+        {
+          "path": "apps/web/src/lib/courseWorkLanding.ts",
+          "kind": "import-statement",
+          "original": "./courseWorkLanding"
+        },
+        {
+          "path": "apps/web/src/lib/navigation.ts",
+          "kind": "import-statement",
+          "original": "./navigation"
+        },
+        {
+          "path": "apps/web/src/lib/schoolCourseRoutes.ts",
+          "kind": "import-statement",
+          "original": "./schoolCourseRoutes"
+        },
+        {
+          "path": "apps/web/src/lib/tronClassWorkLanding.ts",
+          "kind": "import-statement",
+          "original": "./tronClassWorkLanding"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/todayScreen.ts": {
+      "bytes": 3840,
+      "imports": [
+        {
+          "path": "packages/shared/src/taipeiTime.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/taipeiTime"
+        },
+        {
+          "path": "@campus/shared/src/pickNextAction",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "apps/web/src/lib/courseWorkLanding.ts",
+          "kind": "import-statement",
+          "original": "./courseWorkLanding"
+        },
+        {
+          "path": "apps/web/src/lib/todayCourseWork.ts",
+          "kind": "import-statement",
+          "original": "./todayCourseWork"
+        },
+        {
+          "path": "apps/web/src/lib/navigation.ts",
+          "kind": "import-statement",
+          "original": "./navigation"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/ui/Skeleton.module.css": {
+      "bytes": 1496,
+      "imports": []
+    },
+    "apps/web/src/components/ui/Skeleton.tsx": {
+      "bytes": 2981,
+      "imports": [
+        {
+          "path": "apps/web/src/components/ui/Skeleton.module.css",
+          "kind": "import-statement",
+          "original": "./Skeleton.module.css"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/campusClassroomLookup.ts": {
+      "bytes": 43488,
+      "imports": [
+        {
+          "path": "packages/shared/src/schoolIds.ts",
+          "kind": "import-statement",
+          "original": "./schoolIds"
+        },
+        {
+          "path": "packages/shared/src/providenceCampusMap.ts",
+          "kind": "import-statement",
+          "original": "./providenceCampusMap"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/today/todayTimeline.ts": {
+      "bytes": 5040,
+      "imports": [
+        {
+          "path": "packages/shared/src/pickNextAction.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/pickNextAction"
+        },
+        {
+          "path": "packages/shared/src/taipeiTime.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/taipeiTime"
+        },
+        {
+          "path": "packages/shared/src/imports/monthCalendar.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/imports/monthCalendar"
+        },
+        {
+          "path": "packages/shared/src/imports/types.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/imports/types"
+        },
+        {
+          "path": "packages/shared/src/imports/validation.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/imports/validation"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/today/useFirstAppearance.ts": {
+      "bytes": 772,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/today/TodayClassRows.tsx": {
+      "bytes": 7434,
+      "imports": [
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "next/link"
+        },
+        {
+          "path": "packages/shared/src/campusClassroomLookup.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/campusClassroomLookup"
+        },
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "packages/shared/src/pickNextAction.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/pickNextAction"
+        },
+        {
+          "path": "apps/web/src/lib/todayScreen.ts",
+          "kind": "import-statement",
+          "original": "@/lib/todayScreen"
+        },
+        {
+          "path": "packages/shared/src/taipeiTime.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/taipeiTime"
+        },
+        {
+          "path": "apps/web/src/components/today/todayTimeline.ts",
+          "kind": "import-statement",
+          "original": "./todayTimeline"
+        },
+        {
+          "path": "apps/web/src/components/today/useFirstAppearance.ts",
+          "kind": "import-statement",
+          "original": "./useFirstAppearance"
+        },
+        {
+          "path": "apps/web/src/components/today/StudentToday.module.css",
+          "kind": "import-statement",
+          "original": "./StudentToday.module.css"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/imeSafeEnter.ts": {
+      "bytes": 2017,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/next/dist/shared/lib/router/utils/parse-path.js": {
+      "bytes": 1041,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/next/dist/shared/lib/router/utils/add-path-prefix.js": {
+      "bytes": 536,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/next/dist/shared/lib/router/utils/parse-path.js",
+          "kind": "require-call",
+          "original": "./parse-path"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/next/dist/shared/lib/router/utils/remove-trailing-slash.js": {
+      "bytes": 708,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/next/dist/client/normalize-trailing-slash.js": {
+      "bytes": 1489,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/next/dist/shared/lib/router/utils/remove-trailing-slash.js",
+          "kind": "require-call",
+          "original": "../shared/lib/router/utils/remove-trailing-slash"
+        },
+        {
+          "path": "node_modules/next/dist/shared/lib/router/utils/parse-path.js",
+          "kind": "require-call",
+          "original": "../shared/lib/router/utils/parse-path"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/next/dist/client/add-base-path.js": {
+      "bytes": 1010,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/next/dist/shared/lib/router/utils/add-path-prefix.js",
+          "kind": "require-call",
+          "original": "../shared/lib/router/utils/add-path-prefix"
+        },
+        {
+          "path": "node_modules/next/dist/client/normalize-trailing-slash.js",
+          "kind": "require-call",
+          "original": "./normalize-trailing-slash"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@swc/helpers/cjs/_interop_require_default.cjs": {
+      "bytes": 155,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/next/dist/shared/lib/router-context.shared-runtime.js": {
+      "bytes": 587,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/@swc/helpers/cjs/_interop_require_default.cjs",
+          "kind": "require-call",
+          "original": "@swc/helpers/_/_interop_require_default"
+        },
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "require-call",
+          "original": "react"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/next/dist/client/form-shared.js": {
+      "bytes": 6965,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/next/dist/client/form.js": {
+      "bytes": 5767,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "require-call",
+          "original": "react/jsx-runtime"
+        },
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "require-call",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/next/dist/client/add-base-path.js",
+          "kind": "require-call",
+          "original": "./add-base-path"
+        },
+        {
+          "path": "node_modules/next/dist/shared/lib/router-context.shared-runtime.js",
+          "kind": "require-call",
+          "original": "../shared/lib/router-context.shared-runtime"
+        },
+        {
+          "path": "node_modules/next/dist/client/form-shared.js",
+          "kind": "require-call",
+          "original": "./form-shared"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/next/form.js": {
+      "bytes": 47,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/next/dist/client/form.js",
+          "kind": "require-call",
+          "original": "./dist/client/form"
+        }
+      ],
+      "format": "cjs"
+    },
+    "apps/web/src/components/CampusIcon.tsx": {
+      "bytes": 4379,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/SchoolSelector.search.ts": {
+      "bytes": 981,
+      "imports": [
+        {
+          "path": "packages/shared/src/schools.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/schools"
+        },
+        {
+          "path": "packages/shared/src/schoolIds.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/schoolIds"
+        },
+        {
+          "path": "packages/shared/src/schools.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/schools"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/ui/Button.module.css": {
+      "bytes": 6028,
+      "imports": []
+    },
+    "apps/web/src/components/ui/Button.tsx": {
+      "bytes": 3115,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "apps/web/src/components/ui/Button.module.css",
+          "kind": "import-statement",
+          "original": "./Button.module.css"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/ui/Field.module.css": {
+      "bytes": 3755,
+      "imports": []
+    },
+    "apps/web/src/components/ui/Input.tsx": {
+      "bytes": 5960,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "apps/web/src/components/ui/Field.module.css",
+          "kind": "import-statement",
+          "original": "./Field.module.css"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/SchoolSelector.module.css": {
+      "bytes": 8097,
+      "imports": []
+    },
+    "apps/web/src/components/SchoolSelector.tsx": {
+      "bytes": 12251,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "./SelectedSchoolProvider"
+        },
+        {
+          "path": "apps/web/src/components/CampusIcon.tsx",
+          "kind": "import-statement",
+          "original": "./CampusIcon"
+        },
+        {
+          "path": "apps/web/src/components/SchoolSelector.search.ts",
+          "kind": "import-statement",
+          "original": "./SchoolSelector.search"
+        },
+        {
+          "path": "packages/shared/src/schools.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/schools"
+        },
+        {
+          "path": "apps/web/src/components/ui/Button.tsx",
+          "kind": "import-statement",
+          "original": "./ui/Button"
+        },
+        {
+          "path": "apps/web/src/components/ui/Input.tsx",
+          "kind": "import-statement",
+          "original": "./ui/Input"
+        },
+        {
+          "path": "apps/web/src/components/SchoolSelector.module.css",
+          "kind": "import-statement",
+          "original": "./SchoolSelector.module.css"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/todayServiceShortcuts.ts": {
+      "bytes": 752,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/publicSchoolInfoData.ts": {
+      "bytes": 49732,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/publicSchoolInfo.ts": {
+      "bytes": 3903,
+      "imports": [
+        {
+          "path": "packages/shared/src/publicSchoolInfoData.ts",
+          "kind": "import-statement",
+          "original": "./publicSchoolInfoData"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/schoolLearningPlatforms.ts": {
+      "bytes": 4176,
+      "imports": [
+        {
+          "path": "packages/shared/src/schoolIds.ts",
+          "kind": "import-statement",
+          "original": "./schoolIds"
+        },
+        {
+          "path": "packages/shared/src/publicSchoolInfo.ts",
+          "kind": "import-statement",
+          "original": "./publicSchoolInfo"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/signInOptions.ts": {
+      "bytes": 3387,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "@/features/nuni/Session"
+        },
+        {
+          "path": "packages/shared/src/schoolLogin.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/schoolLogin"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/lib/tronClassConnectEntry.ts": {
+      "bytes": 6523,
+      "imports": [
+        {
+          "path": "packages/shared/src/schoolLearningPlatforms.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/schoolLearningPlatforms"
+        },
+        {
+          "path": "packages/shared/src/schoolIds.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/schoolIds"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "@/components/AuthGuard"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "@/components/SelectedSchoolProvider"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "@/features/nuni/Session"
+        },
+        {
+          "path": "apps/web/src/lib/signInOptions.ts",
+          "kind": "import-statement",
+          "original": "@/lib/signInOptions"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/TronClassConnectProvider.tsx": {
+      "bytes": 913,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "apps/web/src/lib/tronClassConnectEntry.ts",
+          "kind": "import-statement",
+          "original": "@/lib/tronClassConnectEntry"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/today/TodayWelcome.module.css": {
+      "bytes": 7887,
+      "imports": []
+    },
+    "apps/web/src/components/today/TodayWelcome.tsx": {
+      "bytes": 7345,
+      "imports": [
+        {
+          "path": "apps/web/src/lib/imeSafeEnter.ts",
+          "kind": "import-statement",
+          "original": "@/lib/imeSafeEnter"
+        },
+        {
+          "path": "node_modules/next/form.js",
+          "kind": "import-statement",
+          "original": "next/form"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "next/link"
+        },
+        {
+          "path": "apps/web/src/components/CampusIcon.tsx",
+          "kind": "import-statement",
+          "original": "@/components/CampusIcon"
+        },
+        {
+          "path": "apps/web/src/components/SchoolSelector.tsx",
+          "kind": "import-statement",
+          "original": "@/components/SchoolSelector"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "@/components/SelectedSchoolProvider"
+        },
+        {
+          "path": "packages/shared/src/todayServiceShortcuts.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/todayServiceShortcuts"
+        },
+        {
+          "path": "apps/web/src/lib/campusNavigationLinks.ts",
+          "kind": "import-statement",
+          "original": "@/lib/campusNavigationLinks"
+        },
+        {
+          "path": "apps/web/src/lib/navigation.ts",
+          "kind": "import-statement",
+          "original": "@/lib/navigation"
+        },
+        {
+          "path": "apps/web/src/components/TronClassConnectProvider.tsx",
+          "kind": "import-statement",
+          "original": "@/components/TronClassConnectProvider"
+        },
+        {
+          "path": "apps/web/src/components/today/TodayWelcome.module.css",
+          "kind": "import-statement",
+          "original": "./TodayWelcome.module.css"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/today/TodayHero.tsx": {
+      "bytes": 6566,
+      "imports": [
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "next/link"
+        },
+        {
+          "path": "packages/shared/src/campusClassroomLookup.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/campusClassroomLookup"
+        },
+        {
+          "path": "packages/shared/src/pickNextAction.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/pickNextAction"
+        },
+        {
+          "path": "packages/shared/src/pickNextAction.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/pickNextAction"
+        },
+        {
+          "path": "apps/web/src/lib/todayScreen.ts",
+          "kind": "import-statement",
+          "original": "@/lib/todayScreen"
+        },
+        {
+          "path": "apps/web/src/components/today/todayTimeline.ts",
+          "kind": "import-statement",
+          "original": "./todayTimeline"
+        },
+        {
+          "path": "apps/web/src/components/today/useFirstAppearance.ts",
+          "kind": "import-statement",
+          "original": "./useFirstAppearance"
+        },
+        {
+          "path": "apps/web/src/components/today/StudentToday.module.css",
+          "kind": "import-statement",
+          "original": "./StudentToday.module.css"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/today/todayAssistantContext.ts": {
+      "bytes": 614,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/motion/reducedMotion.ts": {
+      "bytes": 965,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/today/usePresence.ts": {
+      "bytes": 2682,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "apps/web/src/components/motion/reducedMotion.ts",
+          "kind": "import-statement",
+          "original": "@/components/motion/reducedMotion"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/statusPill.ts": {
+      "bytes": 1342,
+      "imports": [
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/ui/Kit.module.css": {
+      "bytes": 10875,
+      "imports": []
+    },
+    "apps/web/src/components/ui/StatusPill.tsx": {
+      "bytes": 2718,
+      "imports": [
+        {
+          "path": "packages/shared/src/statusPill.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/statusPill"
+        },
+        {
+          "path": "apps/web/src/components/ui/Kit.module.css",
+          "kind": "import-statement",
+          "original": "./Kit.module.css"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "packages/shared/src/todayFormat.ts": {
+      "bytes": 4992,
+      "imports": [
+        {
+          "path": "packages/shared/src/pickNextAction.ts",
+          "kind": "import-statement",
+          "original": "./pickNextAction"
+        },
+        {
+          "path": "packages/shared/src/taipeiTime.ts",
+          "kind": "import-statement",
+          "original": "./taipeiTime"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/components/today/StudentToday.tsx": {
+      "bytes": 34652,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "apps/web/src/lib/useWebLanguage.ts",
+          "kind": "import-statement",
+          "original": "@/lib/useWebLanguage"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "next/link"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "next/navigation"
+        },
+        {
+          "path": "packages/shared/src/index.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared"
+        },
+        {
+          "path": "packages/shared/src/nextTimetableDay.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/nextTimetableDay"
+        },
+        {
+          "path": "packages/shared/src/pickNextAction.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/pickNextAction"
+        },
+        {
+          "path": "packages/shared/src/taipeiTime.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/taipeiTime"
+        },
+        {
+          "path": "apps/web/src/components/today/TodayDeadlineReminder.tsx",
+          "kind": "import-statement",
+          "original": "./TodayDeadlineReminder"
+        },
+        {
+          "path": "packages/shared/src/todayPriority.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/todayPriority"
+        },
+        {
+          "path": "apps/web/src/lib/usePersonalImports.ts",
+          "kind": "import-statement",
+          "original": "@/lib/usePersonalImports"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "@/lib/usePersonalTodayRecords"
+        },
+        {
+          "path": "apps/web/src/lib/campusNavigationLinks.ts",
+          "kind": "import-statement",
+          "original": "@/lib/campusNavigationLinks"
+        },
+        {
+          "path": "apps/web/src/lib/campusNavigation.ts",
+          "kind": "import-statement",
+          "original": "@/lib/campusNavigation"
+        },
+        {
+          "path": "apps/web/src/lib/navigation.ts",
+          "kind": "import-statement",
+          "original": "@/lib/navigation"
+        },
+        {
+          "path": "apps/web/src/lib/todayScreen.ts",
+          "kind": "import-statement",
+          "original": "@/lib/todayScreen"
+        },
+        {
+          "path": "apps/web/src/components/ui/Skeleton.tsx",
+          "kind": "import-statement",
+          "original": "@/components/ui/Skeleton"
+        },
+        {
+          "path": "apps/web/src/components/today/StudentToday.module.css",
+          "kind": "import-statement",
+          "original": "./StudentToday.module.css"
+        },
+        {
+          "path": "apps/web/src/components/today/TodayClassRows.tsx",
+          "kind": "import-statement",
+          "original": "./TodayClassRows"
+        },
+        {
+          "path": "apps/web/src/components/today/TodayWelcome.tsx",
+          "kind": "import-statement",
+          "original": "./TodayWelcome"
+        },
+        {
+          "path": "apps/web/src/components/today/TodayHero.tsx",
+          "kind": "import-statement",
+          "original": "./TodayHero"
+        },
+        {
+          "path": "apps/web/src/components/today/todayAssistantContext.ts",
+          "kind": "import-statement",
+          "original": "./todayAssistantContext"
+        },
+        {
+          "path": "apps/web/src/components/today/todayTimeline.ts",
+          "kind": "import-statement",
+          "original": "./todayTimeline"
+        },
+        {
+          "path": "apps/web/src/components/today/usePresence.ts",
+          "kind": "import-statement",
+          "original": "./usePresence"
+        },
+        {
+          "path": "apps/web/src/components/today/useFirstAppearance.ts",
+          "kind": "import-statement",
+          "original": "./useFirstAppearance"
+        },
+        {
+          "path": "apps/web/src/components/ui/Button.tsx",
+          "kind": "import-statement",
+          "original": "@/components/ui/Button"
+        },
+        {
+          "path": "apps/web/src/components/ui/StatusPill.tsx",
+          "kind": "import-statement",
+          "original": "@/components/ui/StatusPill"
+        },
+        {
+          "path": "packages/shared/src/todayFormat.ts",
+          "kind": "import-statement",
+          "original": "@campus/shared/src/todayFormat"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    },
+    "apps/web/src/app/home.module.css": {
+      "bytes": 26730,
+      "imports": []
+    },
+    "node_modules/leaflet/dist/images/layers.png": {
+      "bytes": 696,
+      "imports": []
+    },
+    "node_modules/leaflet/dist/images/layers-2x.png": {
+      "bytes": 1259,
+      "imports": []
+    },
+    "node_modules/leaflet/dist/images/marker-icon.png": {
+      "bytes": 1466,
+      "imports": []
+    },
+    "node_modules/leaflet/dist/leaflet.css": {
+      "bytes": 14806,
+      "imports": [
+        {
+          "path": "#default#VML",
+          "kind": "url-token",
+          "external": true
+        },
+        {
+          "path": "node_modules/leaflet/dist/images/layers.png",
+          "kind": "url-token",
+          "original": "images/layers.png"
+        },
+        {
+          "path": "node_modules/leaflet/dist/images/layers-2x.png",
+          "kind": "url-token",
+          "original": "images/layers-2x.png"
+        },
+        {
+          "path": "node_modules/leaflet/dist/images/marker-icon.png",
+          "kind": "url-token",
+          "original": "images/marker-icon.png"
+        }
+      ]
+    },
+    "apps/web/src/app/globals.css": {
+      "bytes": 19931,
+      "imports": [
+        {
+          "path": "node_modules/leaflet/dist/leaflet.css",
+          "kind": "import-rule",
+          "original": "leaflet/dist/leaflet.css"
+        },
+        {
+          "path": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238E8E93' stroke-width='2'%3E%3Cpolyline points='6,9 12,15 18,9'%3E%3C/polyline%3E%3C/svg%3E",
+          "kind": "url-token",
+          "external": true
+        }
+      ]
+    },
+    "scripts/qa/first-value/fixture.tsx": {
+      "bytes": 5619,
+      "imports": [
+        {
+          "path": "node_modules/react/index.js",
+          "kind": "import-statement",
+          "original": "react"
+        },
+        {
+          "path": "node_modules/react-dom/client.js",
+          "kind": "import-statement",
+          "original": "react-dom/client"
+        },
+        {
+          "path": "apps/web/src/components/today/StudentToday.tsx",
+          "kind": "import-statement",
+          "original": "../../../apps/web/src/components/today/StudentToday"
+        },
+        {
+          "path": "apps/web/src/app/home.module.css",
+          "kind": "import-statement",
+          "original": "../../../apps/web/src/app/home.module.css"
+        },
+        {
+          "path": "apps/web/src/app/globals.css",
+          "kind": "import-statement",
+          "original": "../../../apps/web/src/app/globals.css"
+        },
+        {
+          "path": "scripts/qa/first-value/boundaries.tsx",
+          "kind": "import-statement",
+          "original": "./boundaries"
+        },
+        {
+          "path": "<define:process.env>",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/react/jsx-runtime.js",
+          "kind": "import-statement",
+          "original": "react/jsx-runtime"
+        }
+      ],
+      "format": "esm"
+    }
+  },
+  "outputs": {
+    "artifacts/first-value/fixture.js": {
+      "imports": [],
+      "exports": [],
+      "entryPoint": "scripts/qa/first-value/fixture.tsx",
+      "cssBundle": "artifacts/first-value/fixture.css",
+      "inputs": {
+        "<define:process.env>": {
+          "bytesInOutput": 120
+        },
+        "node_modules/react/cjs/react.production.js": {
+          "bytesInOutput": 12854
+        },
+        "node_modules/react/index.js": {
+          "bytesInOutput": 160
+        },
+        "node_modules/scheduler/cjs/scheduler.production.js": {
+          "bytesInOutput": 7349
+        },
+        "node_modules/scheduler/index.js": {
+          "bytesInOutput": 172
+        },
+        "node_modules/react-dom/cjs/react-dom.production.js": {
+          "bytesInOutput": 4777
+        },
+        "node_modules/react-dom/index.js": {
+          "bytesInOutput": 396
+        },
+        "node_modules/react-dom/cjs/react-dom-client.production.js": {
+          "bytesInOutput": 369909
+        },
+        "node_modules/react-dom/client.js": {
+          "bytesInOutput": 401
+        },
+        "node_modules/react/cjs/react-jsx-runtime.production.js": {
+          "bytesInOutput": 730
+        },
+        "node_modules/react/jsx-runtime.js": {
+          "bytesInOutput": 184
+        },
+        "(disabled):crypto": {
+          "bytesInOutput": 95
+        },
+        "(disabled):node_modules/buffer/index.js": {
+          "bytesInOutput": 117
+        },
+        "node_modules/js-sha256/src/sha256.js": {
+          "bytesInOutput": 12278
+        },
+        "node_modules/next/dist/shared/lib/router/utils/parse-path.js": {
+          "bytesInOutput": 683
+        },
+        "node_modules/next/dist/shared/lib/router/utils/add-path-prefix.js": {
+          "bytesInOutput": 533
+        },
+        "node_modules/next/dist/shared/lib/router/utils/remove-trailing-slash.js": {
+          "bytesInOutput": 460
+        },
+        "node_modules/next/dist/client/normalize-trailing-slash.js": {
+          "bytesInOutput": 1211
+        },
+        "node_modules/next/dist/client/add-base-path.js": {
+          "bytesInOutput": 953
+        },
+        "node_modules/@swc/helpers/cjs/_interop_require_default.cjs": {
+          "bytesInOutput": 279
+        },
+        "node_modules/next/dist/shared/lib/router-context.shared-runtime.js": {
+          "bytesInOutput": 492
+        },
+        "node_modules/next/dist/client/form-shared.js": {
+          "bytesInOutput": 2897
+        },
+        "node_modules/next/dist/client/form.js": {
+          "bytesInOutput": 2100
+        },
+        "node_modules/next/form.js": {
+          "bytesInOutput": 146
+        },
+        "scripts/qa/first-value/fixture.tsx": {
+          "bytesInOutput": 5647
+        },
+        "apps/web/src/components/today/StudentToday.tsx": {
+          "bytesInOutput": 21032
+        },
+        "apps/web/src/lib/useWebLanguage.ts": {
+          "bytesInOutput": 675
+        },
+        "apps/web/src/lib/webPreferences.ts": {
+          "bytesInOutput": 2289
+        },
+        "scripts/qa/first-value/boundaries.tsx": {
+          "bytesInOutput": 2785
+        },
+        "packages/shared/src/index.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/auth.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/schoolLogin.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/devUniversalAccounts.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/notifications.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/assistantPermissions.ts": {
+          "bytesInOutput": 521
+        },
+        "packages/shared/src/schools.ts": {
+          "bytesInOutput": 6058
+        },
+        "packages/shared/src/schoolEnglishNames.ts": {
+          "bytesInOutput": 12058
+        },
+        "packages/shared/src/campusGeo.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/release.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/creditAudit.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/puGradRequirements.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/tenant.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/puAuth.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/schoolIds.ts": {
+          "bytesInOutput": 297
+        },
+        "packages/shared/src/courseCatalogCapability.ts": {
+          "bytesInOutput": 775
+        },
+        "packages/shared/src/schoolPublicServices.ts": {
+          "bytesInOutput": 7188
+        },
+        "packages/shared/src/schoolAssistantIdentity.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/officialLibraries.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/postLoginRoles.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/roles.ts": {
+          "bytesInOutput": 313
+        },
+        "packages/shared/src/lms/quizScoring.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/gradebookCompute.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/gradePredictor.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/studyPlanner.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/notificationPlanner.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/mistakeRepertoire.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/socraticCoach.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/feedbackDrafter.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lmsReviewQueue.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/taipeiTime.ts": {
+          "bytesInOutput": 1463
+        },
+        "packages/shared/src/companion/spriteEngine.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/companion/gardenEngine.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/companion/achievements.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/companion/signalAggregator.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/rubricScoring.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/riskRadar.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/discussionEngine.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/questionBank.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/tronclassAdapter.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/actionGraph.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/lms/attendanceEngine.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/timetable/index.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/timetable/periods.ts": {
+          "bytesInOutput": 218
+        },
+        "packages/shared/src/timetable/schoolPeriods.ts": {
+          "bytesInOutput": 1414
+        },
+        "packages/shared/src/timetable/course.ts": {
+          "bytesInOutput": 136
+        },
+        "packages/shared/src/timetable/importDraft.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/timetable/planner.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/timetable/shareCodec.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/timetable/textImport.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/timetable/appeals.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/timetable/friendResend.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/timetable/shareCopy.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/timetable/meetup.ts": {
+          "bytesInOutput": 159
+        },
+        "packages/shared/src/timetable/classExceptions.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/timetable/classroomCourseQuery.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/merchantMode.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/cafeteriaCatalog.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/publicDiningCatalog.ts": {
+          "bytesInOutput": 8377
+        },
+        "packages/shared/src/campusAnnouncements.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/campusAnnouncementCatalog.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/campusAnnouncementQuality.ts": {
+          "bytesInOutput": 605
+        },
+        "packages/shared/src/loadFailureCopy.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/todaySense.ts": {
+          "bytesInOutput": 73
+        },
+        "packages/shared/src/todaySenseAgent.ts": {
+          "bytesInOutput": 573
+        },
+        "packages/shared/src/pickNextAction.ts": {
+          "bytesInOutput": 6084
+        },
+        "packages/shared/src/wakeAwareRequest.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/foodPageCopy.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/signedInSocialReads.ts": {
+          "bytesInOutput": 506
+        },
+        "packages/shared/src/imports/index.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/types.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/validation.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/parser.ts": {
+          "bytesInOutput": 2105
+        },
+        "packages/shared/src/imports/nameFields.ts": {
+          "bytesInOutput": 500
+        },
+        "packages/shared/src/imports/records.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/icalendar.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/csv.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/copy.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/backup.ts": {
+          "bytesInOutput": 75
+        },
+        "packages/shared/src/imports/documents.ts": {
+          "bytesInOutput": 216
+        },
+        "packages/shared/src/imports/today.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/eventCalendar.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/icalendarSerialization.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/eventDraft.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/schoolPageTables.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/aiRecognition.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/aiTableAudit.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/aiDelimitedText.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/numericEvidence.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/monthCalendar.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/providenceCampusMap.ts": {
+          "bytesInOutput": 5586
+        },
+        "packages/shared/src/providenceCampus.ts": {
+          "bytesInOutput": 12951
+        },
+        "packages/shared/src/puLmsReadonly.ts": {
+          "bytesInOutput": 58
+        },
+        "packages/shared/src/academicSections.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/privateFileAccess.ts": {
+          "bytesInOutput": 185
+        },
+        "packages/shared/src/oralExamDemo.ts": {
+          "bytesInOutput": 3358
+        },
+        "packages/shared/src/nextTimetableDay.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/todayPriority.ts": {
+          "bytesInOutput": 2657
+        },
+        "packages/shared/src/courseAccess.ts": {
+          "bytesInOutput": 4477
+        },
+        "apps/web/src/components/today/TodayDeadlineReminder.tsx": {
+          "bytesInOutput": 3349
+        },
+        "packages/shared/src/courseAccessClient.ts": {
+          "bytesInOutput": 5513
+        },
+        "apps/web/src/lib/campusNavigationLinks.ts": {
+          "bytesInOutput": 1045
+        },
+        "apps/web/src/lib/courseWorkLanding.ts": {
+          "bytesInOutput": 1360
+        },
+        "apps/web/src/lib/navigation.ts": {
+          "bytesInOutput": 1117
+        },
+        "apps/web/src/components/today/StudentToday.module.css": {
+          "bytesInOutput": 3597
+        },
+        "apps/web/src/lib/usePersonalImports.ts": {
+          "bytesInOutput": 69
+        },
+        "apps/web/src/lib/personalImports.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/imports/sync.ts": {
+          "bytesInOutput": 82
+        },
+        "packages/shared/src/imports/browserRecovery.ts": {
+          "bytesInOutput": 75
+        },
+        "apps/web/src/lib/campusNavigation.ts": {
+          "bytesInOutput": 26
+        },
+        "apps/web/src/lib/todayScreen.ts": {
+          "bytesInOutput": 1161
+        },
+        "apps/web/src/lib/todayCourseWork.ts": {
+          "bytesInOutput": 26
+        },
+        "apps/web/src/lib/schoolCourseRoutes.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/tronClassWorkspacePresentation.ts": {
+          "bytesInOutput": 26
+        },
+        "apps/web/src/lib/tronClassWorkLanding.ts": {
+          "bytesInOutput": 26
+        },
+        "apps/web/src/components/ui/Skeleton.tsx": {
+          "bytesInOutput": 340
+        },
+        "apps/web/src/components/ui/Skeleton.module.css": {
+          "bytesInOutput": 289
+        },
+        "apps/web/src/components/today/TodayClassRows.tsx": {
+          "bytesInOutput": 5968
+        },
+        "packages/shared/src/campusClassroomLookup.ts": {
+          "bytesInOutput": 1029
+        },
+        "apps/web/src/components/today/todayTimeline.ts": {
+          "bytesInOutput": 1261
+        },
+        "apps/web/src/components/today/useFirstAppearance.ts": {
+          "bytesInOutput": 252
+        },
+        "apps/web/src/components/today/TodayWelcome.tsx": {
+          "bytesInOutput": 6115
+        },
+        "apps/web/src/lib/imeSafeEnter.ts": {
+          "bytesInOutput": 215
+        },
+        "apps/web/src/components/CampusIcon.tsx": {
+          "bytesInOutput": 5809
+        },
+        "apps/web/src/components/SchoolSelector.tsx": {
+          "bytesInOutput": 10250
+        },
+        "apps/web/src/components/SchoolSelector.search.ts": {
+          "bytesInOutput": 413
+        },
+        "apps/web/src/components/ui/Button.tsx": {
+          "bytesInOutput": 1049
+        },
+        "apps/web/src/components/ui/Button.module.css": {
+          "bytesInOutput": 420
+        },
+        "apps/web/src/components/ui/Input.tsx": {
+          "bytesInOutput": 3715
+        },
+        "apps/web/src/components/ui/Field.module.css": {
+          "bytesInOutput": 362
+        },
+        "apps/web/src/components/SchoolSelector.module.css": {
+          "bytesInOutput": 702
+        },
+        "packages/shared/src/todayServiceShortcuts.ts": {
+          "bytesInOutput": 448
+        },
+        "apps/web/src/components/TronClassConnectProvider.tsx": {
+          "bytesInOutput": 285
+        },
+        "apps/web/src/lib/tronClassConnectEntry.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/schoolLearningPlatforms.ts": {
+          "bytesInOutput": 26
+        },
+        "packages/shared/src/publicSchoolInfo.ts": {
+          "bytesInOutput": 94
+        },
+        "packages/shared/src/publicSchoolInfoData.ts": {
+          "bytesInOutput": 49265
+        },
+        "apps/web/src/lib/signInOptions.ts": {
+          "bytesInOutput": 70
+        },
+        "apps/web/src/components/today/TodayWelcome.module.css": {
+          "bytesInOutput": 652
+        },
+        "apps/web/src/components/today/TodayHero.tsx": {
+          "bytesInOutput": 4692
+        },
+        "apps/web/src/components/today/todayAssistantContext.ts": {
+          "bytesInOutput": 131
+        },
+        "apps/web/src/components/today/usePresence.ts": {
+          "bytesInOutput": 1193
+        },
+        "apps/web/src/components/motion/reducedMotion.ts": {
+          "bytesInOutput": 245
+        },
+        "apps/web/src/components/ui/StatusPill.tsx": {
+          "bytesInOutput": 1564
+        },
+        "packages/shared/src/statusPill.ts": {
+          "bytesInOutput": 26
+        },
+        "apps/web/src/components/ui/Kit.module.css": {
+          "bytesInOutput": 0
+        },
+        "packages/shared/src/todayFormat.ts": {
+          "bytesInOutput": 413
+        },
+        "apps/web/src/app/home.module.css": {
+          "bytesInOutput": 2635
+        },
+        "apps/web/src/app/globals.css": {
+          "bytesInOutput": 0
+        }
+      },
+      "bytes": 652811
+    },
+    "artifacts/first-value/fixture.css": {
+      "imports": [
+        {
+          "path": "#default#VML",
+          "kind": "url-token",
+          "external": true
+        },
+        {
+          "path": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABoAAAAaCAQAAAADQ4RFAAACf0lEQVR4AY1UM3gkARTePdvdoTxXKc+qTl3aU5U6b2Kbkz3Gtq3Zw6ziLGNPzrYx7946Tr6/ee/XeCQ4D3ykPtL5tHno4n0d/h3+xfuWHGLX81cn7r0iTNzjr7LrlxCqPtkbTQEHeqOrTy4Yyt3VCi/IOB0v7rVC7q45Q3Gr5K6jt+3Gl5nCoDD4MtO+j96Wu8atmhGqcNGHObuf8OM/x3AMx38+4Z2sPqzCxRFK2aF2e5Jol56XTLyggAMTL56XOMoS1W4pOyjUcGGQdZxU6qRh7B9Zp+PfpOFlqt0zyDZckPi1ttmIp03jX8gyJ8a/PG2yutpS/Vol7peZIbZcKBAEEheEIAgFbDkz5H6Zrkm2hVWGiXKiF4Ycw0RWKdtC16Q7qe3X4iOMxruonzegJzWaXFrU9utOSsLUmrc0YjeWYjCW4PDMADElpJSSQ0vQvA1Tm6/JlKnqFs1EGyZiFCqnRZTEJJJiKRYzVYzJck2Rm6P4iH+cmSY0YzimYa8l0EtTODFWhcMIMVqdsI2uiTvKmTisIDHJ3od5GILVhBCarCfVRmo4uTjkhrhzkiBV7SsaqS+TzrzM1qpGGUFt28pIySQHR6h7F6KSwGWm97ay+Z+ZqMcEjEWebE7wxCSQwpkhJqoZA5ivCdZDjJepuJ9IQjGGUmuXJdBFUygxVqVsxFsLMbDe8ZbDYVCGKxs+W080max1hFCarCfV+C1KATwcnvE9gRRuMP2prdbWGowm1KB1y+zwMMENkM755cJ2yPDtqhTI6ED1M/82yIDtC/4j4BijjeObflpO9I9MwXTCsSX8jWAFeHr05WoLTJ5G8IQVS/7vwR6ohirYM7f6HzYpogfS3R2OAAAAAElFTkSuQmCC",
+          "kind": "url-token"
+        },
+        {
+          "path": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADQAAAA0CAQAAABvcdNgAAAEsklEQVR4AWL4TydIhpZK1kpWOlg0w3ZXP6D2soBtG42jeI6ZmQTHzAxiTbSJsYLjO9HhP+WOmcuhciVnmHVQcJnp7DFvScowZorad/+V/fVzMdMT2g9Cv9guXGv/7pYOrXh2U+RRR3dSd9JRx6bIFc/ekqHI29JC6pJ5ZEh1yWkhkbcFeSjxgx3L2m1cb1C7bceyxA+CNjT/Ifff+/kDk2u/w/33/IeCMOSaWZ4glosqT3DNnNZQ7Cs58/3Ce5HL78iZH/vKVIaYlqzfdLu8Vi7dnvUbEza5Idt36tquZFldl6N5Z/POLof0XLK61mZCmJSWjVF9tEjUluu74IUXvgttuVIHE7YxSkaYhJZam7yiM9Pv82JYfl9nptxZaxMJE4YSPty+vF0+Y2up9d3wwijfjZbabqm/3bZ9ecKHsiGmRflnn1MW4pjHf9oLufyn2z3y1D6n8g8TZhxyzipLNPnAUpsOiuWimg52psrTZYnOWYNDTMuWBWa0tJb4rgq1UvmutpaYEbZlwU3CLJm/ayYjHW5/h7xWLn9Hh1vepDkyf7dE7MtT5LR4e7yYpHrkhOUpEfssBLq2pPhAqoSWKUkk7EDqkmK6RrCEzqDjhNDWNE+XSMvkJRDWlZTmCW0l0PHQGRZY5t1L83kT0Y3l2SItk5JAWHl2dCOBm+fPu3fo5/3v61RMCO9Jx2EEYYhb0rmNQMX/vm7gqOEJLcXTGw3CAuRNeyaPWwjR8PRqKQ1PDA/dpv+on9Shox52WFnx0KY8onHayrJzm87i5h9xGw/tfkev0jGsQizqezUKjk12hBMKJ4kbCqGPVNXudyyrShovGw5CgxsRICxF6aRmSjlBnHRzg7Gx8fKqEubI2rahQYdR1YgDIRQO7JvQyD52hoIQx0mxa0ODtW2Iozn1le2iIRdzwWewedyZzewidueOGqlsn1MvcnQpuVwLGG3/IR1hIKxCjelIDZ8ldqWz25jWAsnldEnK0Zxro19TGVb2ffIZEsIO89EIEDvKMPrzmBOQcKQ+rroye6NgRRxqR4U8EAkz0CL6uSGOm6KQCdWjvjRiSP1BPalCRS5iQYiEIvxuBMJEWgzSoHADcVMuN7IuqqTeyUPq22qFimFtxDyBBJEwNyt6TM88blFHao/6tWWhuuOM4SAK4EI4QmFHA+SEyWlp4EQoJ13cYGzMu7yszEIBOm2rVmHUNqwAIQabISNMRstmdhNWcFLsSm+0tjJH1MdRxO5Nx0WDMhCtgD6OKgZeljJqJKc9po8juskR9XN0Y1lZ3mWjLR9JCO1jRDMd0fpYC2VnvjBSEFg7wBENc0R9HFlb0xvF1+TBEpF68d+DHR6IOWVv2BECtxo46hOFUBd/APU57WIoEwJhIi2CdpyZX0m93BZicktMj1AS9dClteUFAUNUIEygRZCtik5zSxI9MubTBH1GOiHsiLJ3OCoSZkILa9PxiN0EbvhsAo8tdAf9Seepd36lGWHmtNANTv5Jd0z4QYyeo/UEJqxKRpg5LZx6btLPsOaEmdMyxYdlc8LMaJnikDlhclqmPiQnTEpLUIZEwkRagjYkEibQErwhkTAKCLQEbUgkzJQWc/0PstHHcfEdQ+UAAAAASUVORK5CYII=",
+          "kind": "url-token"
+        },
+        {
+          "path": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABkAAAApCAYAAADAk4LOAAAFgUlEQVR4Aa1XA5BjWRTN2oW17d3YaZtr2962HUzbDNpjszW24mRt28p47v7zq/bXZtrp/lWnXr337j3nPCe85NcypgSFdugCpW5YoDAMRaIMqRi6aKq5E3YqDQO3qAwjVWrD8Ncq/RBpykd8oZUb/kaJutow8r1aP9II0WmLKLIsJyv1w/kqw9Ch2MYdB++12Onxee/QMwvf4/Dk/Lfp/i4nxTXtOoQ4pW5Aj7wpici1A9erdAN2OH64x8OSP9j3Ft3b7aWkTg/Fm91siTra0f9on5sQr9INejH6CUUUpavjFNq1B+Oadhxmnfa8RfEmN8VNAsQhPqF55xHkMzz3jSmChWU6f7/XZKNH+9+hBLOHYozuKQPxyMPUKkrX/K0uWnfFaJGS1QPRtZsOPtr3NsW0uyh6NNCOkU3Yz+bXbT3I8G3xE5EXLXtCXbbqwCO9zPQYPRTZ5vIDXD7U+w7rFDEoUUf7ibHIR4y6bLVPXrz8JVZEql13trxwue/uDivd3fkWRbS6/IA2bID4uk0UpF1N8qLlbBlXs4Ee7HLTfV1j54APvODnSfOWBqtKVvjgLKzF5YdEk5ewRkGlK0i33Eofffc7HT56jD7/6U+qH3Cx7SBLNntH5YIPvODnyfIXZYRVDPqgHtLs5ABHD3YzLuespb7t79FY34DjMwrVrcTuwlT55YMPvOBnRrJ4VXTdNnYug5ucHLBjEpt30701A3Ts+HEa73u6dT3FNWwflY86eMHPk+Yu+i6pzUpRrW7SNDg5JHR4KapmM5Wv2E8Tfcb1HoqqHMHU+uWDD7zg54mz5/2BSnizi9T1Dg4QQXLToGNCkb6tb1NU+QAlGr1++eADrzhn/u8Q2YZhQVlZ5+CAOtqfbhmaUCS1ezNFVm2imDbPmPng5wmz+gwh+oHDce0eUtQ6OGDIyR0uUhUsoO3vfDmmgOezH0mZN59x7MBi++WDL1g/eEiU3avlidO671bkLfwbw5XV2P8Pzo0ydy4t2/0eu33xYSOMOD8hTf4CrBtGMSoXfPLchX+J0ruSePw3LZeK0juPJbYzrhkH0io7B3k164hiGvawhOKMLkrQLyVpZg8rHFW7E2uHOL888IBPlNZ1FPzstSJM694fWr6RwpvcJK60+0HCILTBzZLFNdtAzJaohze60T8qBzyh5ZuOg5e7uwQppofEmf2++DYvmySqGBuKaicF1blQjhuHdvCIMvp8whTTfZzI7RldpwtSzL+F1+wkdZ2TBOW2gIF88PBTzD/gpeREAMEbxnJcaJHNHrpzji0gQCS6hdkEeYt9DF/2qPcEC8RM28Hwmr3sdNyht00byAut2k3gufWNtgtOEOFGUwcXWNDbdNbpgBGxEvKkOQsxivJx33iow0Vw5S6SVTrpVq11ysA2Rp7gTfPfktc6zhtXBBC+adRLshf6sG2RfHPZ5EAc4sVZ83yCN00Fk/4kggu40ZTvIEm5g24qtU4KjBrx/BTTH8ifVASAG7gKrnWxJDcU7x8X6Ecczhm3o6YicvsLXWfh3Ch1W0k8x0nXF+0fFxgt4phz8QvypiwCCFKMqXCnqXExjq10beH+UUA7+nG6mdG/Pu0f3LgFcGrl2s0kNNjpmoJ9o4B29CMO8dMT4Q5ox8uitF6fqsrJOr8qnwNbRzv6hSnG5wP+64C7h9lp30hKNtKdWjtdkbuPA19nJ7Tz3zR/ibgARbhb4AlhavcBebmTHcFl2fvYEnW0ox9xMxKBS8btJ+KiEbq9zA4RthQXDhPa0T9TEe69gWupwc6uBUphquXgf+/FrIjweHQS4/pduMe5ERUMHUd9xv8ZR98CxkS4F2n3EUrUZ10EYNw7BWm9x1GiPssi3GgiGRDKWRYZfXlON+dfNbM+GgIwYdwAAAAASUVORK5CYII=",
+          "kind": "url-token"
+        },
+        {
+          "path": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238E8E93' stroke-width='2'%3E%3Cpolyline points='6,9 12,15 18,9'%3E%3C/polyline%3E%3C/svg%3E",
+          "kind": "url-token",
+          "external": true
+        }
+      ],
+      "inputs": {
+        "apps/web/src/components/today/StudentToday.module.css": {
+          "bytesInOutput": 23941
+        },
+        "apps/web/src/components/ui/Skeleton.module.css": {
+          "bytesInOutput": 1087
+        },
+        "apps/web/src/components/ui/Button.module.css": {
+          "bytesInOutput": 4928
+        },
+        "apps/web/src/components/ui/Field.module.css": {
+          "bytesInOutput": 3359
+        },
+        "apps/web/src/components/SchoolSelector.module.css": {
+          "bytesInOutput": 7715
+        },
+        "apps/web/src/components/today/TodayWelcome.module.css": {
+          "bytesInOutput": 7388
+        },
+        "apps/web/src/components/ui/Kit.module.css": {
+          "bytesInOutput": 8804
+        },
+        "apps/web/src/app/home.module.css": {
+          "bytesInOutput": 22883
+        },
+        "node_modules/leaflet/dist/leaflet.css": {
+          "bytesInOutput": 15606
+        },
+        "apps/web/src/app/globals.css": {
+          "bytesInOutput": 13145
+        }
+      },
+      "bytes": 108857
+    }
+  }
+}

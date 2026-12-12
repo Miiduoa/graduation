@@ -127,9 +127,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The sidebar destination (the overview's 營運管理 list also has a 學校與成員 row). */
+function schoolsNavButton() {
+  const nav = screen.queryByRole('navigation', { name: '平台管理項目' });
+  return nav ? within(nav).queryByRole('button', { name: '學校與成員' }) : null;
+}
+
 function renderSchools() {
   const view = render(<AdminWorkspace />);
-  const button = screen.queryByRole('button', { name: '學校與成員' });
+  const button = schoolsNavButton();
   if (button) fireEvent.click(button);
   return view;
 }
@@ -253,7 +259,7 @@ it('masks previous account data and rejects a late response after account change
     context: 'b'.repeat(43),
   };
   view.rerender(<AdminWorkspace />);
-  fireEvent.click(screen.getByRole('button', { name: '學校與成員' }));
+  fireEvent.click(schoolsNavButton()!);
   await screen.findByRole('button', { name: '管理第二帳號學校' });
   await act(async () => first.resolve(ok({ schools: [tenant] })));
   expect(screen.queryByText('第一學校')).toBeNull();
@@ -758,7 +764,7 @@ it('restores the section and selected school from the URL hash after remount', a
 
 it('keeps section navigation recoverable through history back', async () => {
   render(<AdminWorkspace />);
-  fireEvent.click(screen.getByRole('button', { name: '學校與成員' }));
+  fireEvent.click(schoolsNavButton()!);
   await waitFor(() => expect(window.location.hash).toBe('#schools'));
   fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   await waitFor(() => expect(window.location.hash).toBe('#reports'));
@@ -1172,7 +1178,7 @@ it('warns before discarding changes and supports a clean reset', async () => {
 it('masks an operator workbench while a logout is pending', () => {
   mocks.auth.pendingLogout = true;
   render(<AdminWorkspace />);
-  expect(screen.queryByRole('button', { name: '學校與成員' })).toBeNull();
+  expect(screen.queryAllByRole('button', { name: '學校與成員' })).toHaveLength(0);
   expect(fetcher).not.toHaveBeenCalled();
 });
 
@@ -1386,7 +1392,7 @@ it('preserves an unfinished report decision when leaving or refreshing is cancel
     target: { value: '尚未完成核對的處理理由' },
   });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  fireEvent.click(screen.getByRole('button', { name: '學校與成員' }));
+  fireEvent.click(schoolsNavButton()!);
   expect(confirm).toHaveBeenCalledOnce();
   expect(window.location.hash).toBe('#reports/report-1');
   expect((screen.getByLabelText('處理原因') as HTMLTextAreaElement).value).toBe(
@@ -1645,13 +1651,17 @@ it('keeps unsaved school changes when leaving for audit search is cancelled', as
 
 it('focuses the review queue and opens the requested management section from the overview', async () => {
   render(<AdminWorkspace />);
-  fireEvent.click(screen.getByRole('button', { name: '查看審核佇列' }));
-  expect(document.activeElement).toBe(screen.getByRole('region', { name: '審核佇列' }));
+  // 營運管理 (the overview's side list) opens its section directly.
   fireEvent.click(
-    within(screen.getByRole('navigation', { name: '營運管理' })).getByRole('button', {
+    within(screen.getByRole('list', { name: '營運管理' })).getByRole('button', {
       name: '店家管理',
     }),
   );
   expect(window.location.hash).toBe('#merchant-directory');
   expect(await screen.findByRole('heading', { name: '店家目錄', level: 1 })).toBeTruthy();
+  // 查看審核佇列 opens the review section and moves focus to its heading.
+  fireEvent.click(within(screen.getByRole('navigation', { name: '平台管理項目' })).getByRole('button', { name: '營運總覽' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看審核佇列' }));
+  expect(window.location.hash).toBe('#school-review');
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
 });

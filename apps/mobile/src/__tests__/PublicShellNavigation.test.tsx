@@ -238,10 +238,10 @@ test('問 nuni 不佔分頁，關閉後回到校園及保留搜尋，公開通�
   const { view, navigation, onUnhandledAction } = renderShell();
   await view.findByTestId('public-today');
   fireEvent.press(view.getByTestId('public-tab-校園'));
-  const search = await view.findByLabelText('搜尋地點、餐廳與服務');
+  const search = await view.findByTestId('campus-search');
   fireEvent.changeText(search, '借書');
-  expect(view.getByRole('button', { name: '圖書館' })).toBeTruthy();
-  expect(view.queryByRole('button', { name: '公車' })).toBeNull();
+  expect(view.getByRole('button', { name: '開啟圖書館' })).toBeTruthy();
+  expect(view.queryByRole('button', { name: '開啟公車' })).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '問 nuni' }));
   await view.findByTestId('assistant-conversation-home');
   fireEvent.press(view.getByRole('button', { name: '關閉問 nuni' }));

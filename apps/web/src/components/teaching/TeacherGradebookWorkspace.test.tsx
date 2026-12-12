@@ -56,7 +56,13 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-const download = () => screen.getByRole('button', { name: '匯出可見列 CSV' });
+/** 匯出 CSV opens the confirm step (R021D); the file is built only after 下載 CSV. */
+const exportButton = () => screen.getByRole('button', { name: '匯出 CSV' });
+function download() {
+  fireEvent.click(exportButton());
+  fireEvent.click(screen.getByRole('checkbox', { name: '已核對課程與學期' }));
+  fireEvent.click(screen.getByRole('button', { name: '下載 CSV' }));
+}
 function text(blob: Blob) {
   return new Promise<string>((resolve) => {
     const reader = new FileReader();
@@ -73,7 +79,7 @@ it('filters actual rows and exports exactly the visible data with formula protec
   });
   expect(screen.queryByRole('rowheader', { name: '林同學' })).toBeNull();
   expect(screen.getByRole('rowheader', { name: '=SUM(1,2)' })).toBeTruthy();
-  fireEvent.click(download());
+  download();
   const csv = await text(blobs[0]);
   expect(csv).toContain('"\'=SUM(1,2)"');
   expect(csv).toContain('"\'=SECRET()"');
@@ -93,7 +99,7 @@ it('keeps unknown publication separate, restores filters and updates through the
   expect(screen.getByRole('cell', { name: '0' })).toBeTruthy();
   fireEvent.change(screen.getByRole('textbox', { name: '搜尋學生' }), { target: { value: '陳' } });
   expect(screen.getByText('沒有符合篩選的成績紀錄。')).toBeTruthy();
-  expect((download() as HTMLButtonElement).disabled).toBe(true);
+  expect((exportButton() as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: '清除篩選' }));
   expect(within(screen.getByRole('table')).getAllByRole('rowheader')).toHaveLength(3);
   fireEvent.click(screen.getByRole('button', { name: '更新資料' }));
@@ -111,7 +117,7 @@ it('exports only the current page and moves back to the first page after changin
   expect(within(screen.getByRole('table')).getAllByRole('rowheader')).toHaveLength(50);
   fireEvent.click(screen.getByRole('button', { name: '下一頁' }));
   expect(screen.getByText('第 2／2 頁')).toBeTruthy();
-  fireEvent.click(download());
+  download();
   const csv = await text(blobs[0]);
   expect(csv).toContain('"學生51"');
   expect(csv).toContain('"學生52"');
@@ -128,9 +134,11 @@ it('reports a failed download and permits a retry without claiming completion', 
     throw new Error('unavailable');
   });
   render(<TeacherGradebookWorkspace gradebook={{ course, rows }} onRefresh={refresh} />);
-  fireEvent.click(download());
-  expect(screen.getByRole('alert').textContent).toBe('無法建立 CSV 檔案，請再試一次。');
-  fireEvent.click(download());
+  download();
+  expect(screen.getByRole('alert').textContent).toBe('無法產生檔案，成績資料未變更。');
+  expect(screen.queryByText('成績 CSV 已準備完成')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '下載 CSV' }));
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('成績 CSV 已準備完成')).toBeTruthy();
   expect(blobs).toHaveLength(1);
 });

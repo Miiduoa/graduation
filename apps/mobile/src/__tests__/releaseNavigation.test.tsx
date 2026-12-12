@@ -1426,9 +1426,8 @@ test('message landing reaches live private conversations and its old alias has n
   fireEvent.press(view.getByRole('button', { name: '回到校園' }));
   fireEvent.press(view.getByRole('tab', { name: '追蹤' }));
   expect(view.getByRole('tab', { name: '追蹤' })).toHaveAccessibilityState({ selected: true });
-  fireEvent.press(view.getByRole('button', { name: '訊息' }));
-  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
-  // 交流首頁以發表／訊息為主要動作；對話清單在「訊息」頁，不再嵌在首頁。
+  // 交流首頁（ConnectHome）以發表／訊息為主要動作；對話清單在「訊息」頁，不再嵌在首頁。
+  expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
   expect(view.getByTestId('community-messages')).toBeTruthy();
   expect(view.queryByText('DmsScreen')).toBeNull();
   expect(view.queryByTestId('messages-back')).toBeNull();
@@ -1446,9 +1445,10 @@ test('從我的開啟交流後，返回控制會回到 MeHome', async () => {
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
   act(() => navigation.navigate('訊息', { screen: 'Inbox' }));
   expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
-  fireEvent.press(view.getByTestId('messages-back'));
-  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
+  // Inside 我的 the shared top bar offers 返回, so the page draws no second back control.
   expect(view.queryByTestId('messages-back')).toBeNull();
+  fireEvent.press(view.getAllByTestId('top-bar-back').at(-1)!);
+  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
 });
 test('HomeworkSubmit mounts the live text submission page', async () => {
   const { view, navigation } = await mount(LearnStack);
@@ -1560,7 +1560,6 @@ test.each([HomeStack, MessagesStack])(
 test('交流首頁開啟社群與貼文後，返回仍在原來的交流堆疊', async () => {
   const { view, navigation } = await mount(MessagesStack);
   expect(view.getByText('交流')).toBeTruthy();
-  fireEvent.press(view.getByRole('button', { name: '訊息' }));
   expect(view.queryByRole('button', { name: '前往校園社群' })).toBeNull();
   act(() => navigation.navigate('CampusSocialScreen'));
   expect(navigation.getCurrentRoute()?.name).toBe('CampusSocialScreen');
@@ -1574,19 +1573,18 @@ test('交流首頁開啟社群與貼文後，返回仍在原來的交流堆疊',
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('CampusSocialScreen');
   act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
+  expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
   expect(view.getByTestId('community-compose')).toBeTruthy();
 });
 
 test('交流的通知入口留在同一堆疊，返回仍保有對話入口', async () => {
   const { view, navigation } = await mount(MessagesStack);
-  fireEvent.press(view.getByRole('button', { name: '訊息' }));
   expect(view.queryByRole('button', { name: '前往通知' })).toBeNull();
   act(() => navigation.navigate('Notifications'));
   expect(navigation.getCurrentRoute()?.name).toBe('Notifications');
   expect(view.getByText('NotificationsAiFirstScreen')).toBeTruthy();
   act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
+  expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
   expect(view.getByTestId('community-messages')).toBeTruthy();
 });
 
