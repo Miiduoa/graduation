@@ -1348,7 +1348,7 @@ function ImportWorkspace({
         }
         pendingPreview = url;
         setPreview(url);
-        input = await recognizePersonalImportImage(file, controller.signal, setProgress, kind);
+        input = await recognizePersonalImportImage(file, controller.signal, setProgress, kind, periodProfile);
       } else {
         if (!/\.(csv|tsv|txt|ics)$/i.test(file.name))
           throw new Error(
