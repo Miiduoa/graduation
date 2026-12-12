@@ -13,9 +13,10 @@ machines. --dry-run prints the planned fly commands only.
 `fly machine wait` is not success. Logs must show migration.job.exit code 0
 (migrate) or grants.completed without grants.failed (grantsB), and the machine
 exit code must be 0 (from `fly machines list --json` on flyctl v0.4.118, which
-has no `machine status --json`). `fly logs` lines may be prefixed and ANSI-colored;
-events are parsed from the first `{` or from `--json` `message`, and only from the
-one-off machine id. Redacted logs are saved to --record-dir before destroy.
+has no `machine status --json`). `fly logs --json` on v0.4.118 is pretty-printed
+concatenated JSON, not NDJSON; events come from each record's `message`, filtered
+by instance / meta.Instance. Prefixed text logs remain a fallback. Only the
+one-off machine id counts. Redacted logs are saved to --record-dir before destroy.
 
 Live migrate refuses unless this invocation's precheck is 0 rows and readonly
 shows 288 unregistered. Live runs require --confirm=run-288-oneoff.
@@ -385,44 +386,105 @@ def decode_json_object(text):
     return data if isinstance(data, dict) else None
 
 
+def first_present(record, keys):
+    if not isinstance(record, dict):
+        return None
+    for key in keys:
+        value = record.get(key)
+        if value:
+            return str(value)
+    lowered = {str(key).lower(): value for key, value in record.items()}
+    for key in keys:
+        value = lowered.get(str(key).lower())
+        if value:
+            return str(value)
+    return None
+
+
 def record_instance(record, line=''):
     if isinstance(record, dict):
-        for key in ('instance', 'machine', 'machine_id'):
-            value = record.get(key)
-            if value:
-                return str(value)
-        meta = record.get('meta') or {}
-        if isinstance(meta, dict) and meta.get('instance'):
-            return str(meta['instance'])
-        fly = record.get('fly') or {}
+        found = first_present(record, ('instance', 'Instance', 'machine', 'machine_id'))
+        if found:
+            return found
+        meta = record.get('meta') or record.get('Meta') or {}
+        found = first_present(meta, ('instance', 'Instance'))
+        if found:
+            return found
+        fly = record.get('fly') or record.get('Fly') or {}
         app = fly.get('app') if isinstance(fly, dict) else None
-        if isinstance(app, dict) and app.get('instance'):
-            return str(app['instance'])
+        if not isinstance(app, dict) and isinstance(fly, dict):
+            app = fly.get('App')
+        found = first_present(app if isinstance(app, dict) else {}, ('instance', 'Instance'))
+        if found:
+            return found
     match = LOG_INSTANCE_RE.search(strip_ansi(line))
     if match:
         return match.group(1)
     return None
 
 
-def payload_from_record(record):
-    if not isinstance(record, dict):
+def is_fly_log_record(record):
+    if not isinstance(record, dict) or 'message' not in record:
+        return False
+    return any(key in record for key in (
+        'instance', 'Instance', 'level', 'timestamp', 'region', 'meta', 'Meta',
+    ))
+
+
+def payload_from_message(message):
+    if isinstance(message, dict):
+        if isinstance(message.get('event'), str):
+            return message
+        return payload_from_record(message)
+    if not isinstance(message, str):
         return None
-    if record.get('event'):
-        return record
-    message = record.get('message')
-    if isinstance(message, dict) and message.get('event'):
-        return message
-    if isinstance(message, str):
-        inner = decode_json_object(message)
-        if isinstance(inner, dict) and inner.get('event'):
-            return inner
-        nested = payload_from_record(inner) if isinstance(inner, dict) else None
-        if nested:
-            return nested
+    inner = decode_json_object(message)
+    if isinstance(inner, dict) and isinstance(inner.get('event'), str):
+        return inner
+    if isinstance(inner, dict):
+        return payload_from_record(inner)
     return None
 
 
-def iter_events(text, machine_id=None):
+def payload_from_record(record):
+    if not isinstance(record, dict):
+        return None
+    if is_fly_log_record(record):
+        return payload_from_message(record.get('message'))
+    if isinstance(record.get('event'), str):
+        return record
+    return payload_from_message(record.get('message'))
+
+
+def iter_concatenated_json(text):
+    decoder = json.JSONDecoder()
+    blob = redact(text)
+    index = 0
+    length = len(blob)
+    while index < length:
+        while index < length and blob[index] in ' \t\r\n':
+            index += 1
+        if index >= length:
+            break
+        try:
+            value, end = decoder.raw_decode(blob, index)
+        except json.JSONDecodeError:
+            brace = blob.find('{', index)
+            if brace == -1:
+                break
+            if brace == index:
+                index += 1
+            else:
+                index = brace
+            continue
+        if end <= index:
+            break
+        if isinstance(value, dict):
+            yield value
+        index = end
+
+
+def iter_prefixed_line_events(text, machine_id=None):
     wanted = str(machine_id) if machine_id else None
     for line in redact(text).splitlines():
         cleaned = strip_ansi(line).strip()
@@ -431,14 +493,36 @@ def iter_events(text, machine_id=None):
         envelope = decode_json_object(cleaned)
         instance = record_instance(envelope, cleaned)
         payload = payload_from_record(envelope) if envelope else decode_json_object(cleaned)
-        if isinstance(payload, dict) and payload is envelope and not payload.get('event'):
-            payload = None
-        if not isinstance(payload, dict) or not payload.get('event'):
+        if not isinstance(payload, dict) or not isinstance(payload.get('event'), str):
             continue
-        if wanted:
-            if instance != wanted:
-                continue
+        if wanted and instance != wanted:
+            continue
         yield payload
+
+
+def iter_events(text, machine_id=None):
+    wanted = str(machine_id) if machine_id else None
+    fly_records = []
+    other_records = []
+    for record in iter_concatenated_json(text):
+        if is_fly_log_record(record):
+            fly_records.append(record)
+        else:
+            other_records.append(record)
+    records = fly_records or other_records
+    yielded = False
+    for record in records:
+        payload = payload_from_record(record)
+        instance = record_instance(record)
+        if not isinstance(payload, dict) or not isinstance(payload.get('event'), str):
+            continue
+        if wanted and instance != wanted:
+            continue
+        yielded = True
+        yield payload
+    if fly_records or yielded or (other_records and not wanted):
+        return
+    yield from iter_prefixed_line_events(text, machine_id=machine_id)
 
 
 def parse_precheck_logs(text, machine_id=None):

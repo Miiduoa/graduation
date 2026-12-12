@@ -125,6 +125,28 @@ def flyctl_v04118_log_json(machine_id, payload, timestamp='2026-12-12T10:54:52Z'
     }, separators=(',', ':'))
 
 
+def flyctl_v04118_log_json_pretty(machine_id, payload, timestamp='2026-12-12T10:54:52Z'):
+    record = {
+        'timestamp': timestamp,
+        'message': json.dumps(payload, separators=(',', ':')),
+        'level': 'info',
+        'instance': machine_id,
+        'region': 'nrt',
+        'meta': {
+            'Instance': machine_id,
+            'Region': 'nrt',
+            'Event': {'Provider': 'app'},
+            'HTTP': {
+                'Request': {'ID': '', 'Method': '', 'Version': ''},
+                'Response': {'status_code': 0},
+            },
+            'Error': {'Code': 0, 'Message': ''},
+            'URL': {'Full': ''},
+        },
+    }
+    return json.dumps(record, indent=1, ensure_ascii=False)
+
+
 def wrap_logs_for_flyctl(text, machine_id, json_output=False):
     lines = []
     for line in text.splitlines():
@@ -143,7 +165,7 @@ def wrap_logs_for_flyctl(text, machine_id, json_output=False):
             lines.append(line)
             continue
         rendered = (
-            flyctl_v04118_log_json(machine_id, payload)
+            flyctl_v04118_log_json_pretty(machine_id, payload)
             if json_output else flyctl_v04118_log_line(machine_id, payload)
         )
         lines.append(rendered)
@@ -634,6 +656,130 @@ class Oneoff288Tests(unittest.TestCase):
             {'completed': True},
         )
 
+    def test_pretty_printed_fly_logs_json_is_a_stream_not_ndjson(self):
+        oneoff_id = 'aaaaaaaaaaaa01'
+        other = SERVING_ID
+        checksum = oneoff.MIGRATION_CHECKSUM
+        precheck_noise = {
+            'event': 'grants.failed', 'code': 'tronclass-credential-duplicates',
+        }
+        precheck_dup = {
+            'event': 'grants.duplicate_precheck',
+            'role': 'neondb_owner', 'duplicateAccounts': 0,
+        }
+        precheck_ok = {
+            'event': 'grants.precheck_completed',
+            'role': 'neondb_owner', 'duplicateAccounts': 0,
+        }
+        readonly_ok = {
+            'event': 'migration.288.readonly',
+            'role': 'neondb_owner',
+            'registered': False,
+            'checksum': None,
+            'expectedChecksum': checksum,
+            'matchesExpected': False,
+            'unregistered': True,
+        }
+        readonly_done = {
+            'event': 'migration.288.readonly_completed',
+            'role': 'neondb_owner',
+            'registered': False,
+            'checksum': None,
+            'matchesExpected': False,
+        }
+        readonly_noise = {
+            'event': 'migration.288.readonly',
+            'role': 'nuni_migrator',
+            'registered': True,
+            'checksum': checksum,
+            'expectedChecksum': checksum,
+            'matchesExpected': True,
+            'unregistered': False,
+        }
+        migrate_ok = {'event': 'migration.job.exit', 'code': 0}
+        migrate_fail = {'event': 'migration.job.exit', 'code': 1}
+        grants_ok = {
+            'event': 'grants.completed',
+            'section': 'B',
+            'role': 'neondb_owner',
+            'statements': 1,
+            'alreadyHeld': 0,
+            'requiredRole': 'neondb_owner',
+        }
+        grants_fail = {'event': 'grants.failed', 'code': 'section-b-owner-required'}
+
+        precheck_blob = 'connect [redacted]\n' + '\n'.join((
+            flyctl_v04118_log_json_pretty(other, precheck_noise),
+            flyctl_v04118_log_json_pretty(oneoff_id, precheck_dup),
+            flyctl_v04118_log_json_pretty(oneoff_id, precheck_ok),
+        )) + '\n'
+        self.assertTrue(precheck_blob.lstrip().startswith('connect'))
+        self.assertIn('\n{\n', precheck_blob)
+        self.assertIn('\n "timestamp":', precheck_blob)
+        self.assertIn('\n "message":', precheck_blob)
+        self.assertIn('\n "instance":', precheck_blob)
+        self.assertIn('"Instance": "%s"' % oneoff_id, precheck_blob)
+        self.assertGreater(precheck_blob.count('\n{'), 0)
+        line_hits = 0
+        for line in precheck_blob.splitlines():
+            try:
+                parsed = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(parsed, dict) and parsed.get('event') == 'grants.precheck_completed':
+                line_hits += 1
+        self.assertEqual(line_hits, 0)
+        self.assertEqual(
+            oneoff.parse_precheck_logs(precheck_blob, machine_id=oneoff_id)['duplicateAccounts'],
+            0,
+        )
+        with self.assertRaisesRegex(ValueError, 'precheck-unconfirmed'):
+            oneoff.parse_precheck_logs(
+                flyctl_v04118_log_json_pretty(other, precheck_ok) + '\n',
+                machine_id=oneoff_id,
+            )
+
+        readonly_blob = '\n'.join((
+            flyctl_v04118_log_json_pretty(other, readonly_noise),
+            flyctl_v04118_log_json_pretty(oneoff_id, readonly_ok),
+            flyctl_v04118_log_json_pretty(oneoff_id, readonly_done),
+        )) + '\n'
+        readonly = oneoff.parse_readonly_logs(readonly_blob, machine_id=oneoff_id)
+        self.assertEqual(readonly['registered'], False)
+        with self.assertRaisesRegex(ValueError, 'readonly-unconfirmed'):
+            oneoff.parse_readonly_logs(
+                flyctl_v04118_log_json_pretty(other, readonly_ok) + '\n',
+                machine_id=oneoff_id,
+            )
+
+        migrate_blob = '\n'.join((
+            flyctl_v04118_log_json_pretty(other, migrate_fail),
+            flyctl_v04118_log_json_pretty(oneoff_id, migrate_ok),
+        )) + '\n'
+        self.assertEqual(
+            oneoff.parse_migrate_logs(migrate_blob, machine_id=oneoff_id),
+            {'jobExit': 0},
+        )
+        with self.assertRaisesRegex(ValueError, 'migrate-exit-unconfirmed'):
+            oneoff.parse_migrate_logs(
+                flyctl_v04118_log_json_pretty(other, migrate_ok) + '\n',
+                machine_id=oneoff_id,
+            )
+
+        grants_blob = '\n'.join((
+            flyctl_v04118_log_json_pretty(other, grants_fail),
+            flyctl_v04118_log_json_pretty(oneoff_id, grants_ok),
+        )) + '\n'
+        self.assertEqual(
+            oneoff.parse_grants_logs(grants_blob, machine_id=oneoff_id),
+            {'completed': True},
+        )
+        with self.assertRaisesRegex(ValueError, 'grants-unconfirmed'):
+            oneoff.parse_grants_logs(
+                flyctl_v04118_log_json_pretty(other, grants_ok) + '\n',
+                machine_id=oneoff_id,
+            )
+
     def test_parse_machine_exit_reads_v04118_list_json_last_exit_and_ignores_other_machines(self):
         oneoff_id = 'aaaaaaaaaaaa01'
         listed = flyctl_v04118_list_json(oneoff_id, exit_code=0)
@@ -1029,6 +1175,9 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('app[<id>]', readme)
         self.assertIn('fly logs --no-tail', readme)
         self.assertIn('precheck-unconfirmed', readme)
+        self.assertIn('不是** NDJSON', readme)
+        self.assertIn('raw_decode', readme)
+        self.assertIn('meta.Instance', readme)
         self.assertIn('44963b6d1b9e85219f7b18612c7b75ee7d64c008', readme)
         self.assertIn('apps/web/src/lib/server/tronClassCampusSignIn.ts', readme)
         self.assertIn('1–64', readme)
