@@ -8,15 +8,17 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: '玩課雲課務 · nuni' };
 
 export default async function TronClassPage({ searchParams }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const values = await searchParams;
+  const values = searchParams ? await searchParams : {};
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(values)) {
     if (typeof value === 'string') search.append(name, value);
     else if (Array.isArray(value)) for (const item of value) search.append(name, item);
   }
   const fromStudentCard = values.from === 'student-card';
+  // A navigation hint never supplies a school course, student or binding identity.
+  const initialTab = values.tab === 'attendance' ? 'attendance' : 'homework';
   const { available } = await getTronClassCampusLoginCapability();
   return <TronClassWorkspace
     campusLoginAvailable={available}
@@ -24,5 +26,6 @@ export default async function TronClassPage({ searchParams }: {
     fromStudentCard={fromStudentCard}
     workLanding={parseTronClassWorkLanding(search)}
     destination={parseTronClassWorkspaceDestination(values)}
+    initialTab={initialTab}
   />;
 }

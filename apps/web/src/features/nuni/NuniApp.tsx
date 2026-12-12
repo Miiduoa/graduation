@@ -486,6 +486,7 @@ function Workspace({ id }: { id: string }) {
       <CourseAccessBoundary beginRequest={beginCourseRequest}>
         {tab === 'attendance' && session && (
           <section role="tabpanel" id="panel-attendance" aria-labelledby="tab-attendance">
+            <TronClassAttendanceEntry context={session.context} />
             <ClassroomSessions
               workspaceId={id}
               context={session.context}
@@ -655,6 +656,34 @@ function AccountMembershipEntry({
   ) : null;
 }
 
+function useTronClassEntryVisible(context: string) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void createTronClassClient({ kind: 'platform', context }).status(controller.signal).then(
+      () => { if (!controller.signal.aborted) setVisible(true); },
+      (reason: unknown) => {
+        if (controller.signal.aborted) return;
+        setVisible(!(reason instanceof TronClassRequestError && reason.status === 503 && reason.code === 'TRONCLASS_DISABLED'));
+      },
+    );
+    return () => controller.abort();
+  }, [context]);
+  return visible;
+}
+
+function TronClassAttendanceLink() {
+  return <Link className={styles.row} href="/tronclass?tab=attendance">
+    <span>TronClass 點名</span>
+    <CampusIcon name="arrow" size={20} />
+  </Link>;
+}
+
+function TronClassAttendanceEntry({ context }: { context: string }) {
+  const visible = useTronClassEntryVisible(context);
+  return visible ? <TronClassAttendanceLink /> : null;
+}
+
 function TronClassEntry({ context }: { context: string }) {
   const [mode, setMode] = useState<'hidden' | 'connect' | 'open'>('hidden');
   useEffect(() => {
@@ -673,6 +702,8 @@ function TronClassEntry({ context }: { context: string }) {
     return () => controller.abort();
   }, [context]);
 
+  // Rendered last in the course list's side column, so its late arrival
+  // never moves the courses or the panels above it.
   if (mode === 'hidden') return null;
   return (
     <section className={studyStyles.sidePanel}>
@@ -683,6 +714,7 @@ function TronClassEntry({ context }: { context: string }) {
       <Link className={`${styles.button} ${styles.secondary}`} href="/tronclass">
         {mode === 'open' ? '玩課雲課程' : '連接靜宜玩課雲'} <span aria-hidden="true">→</span>
       </Link>
+      <TronClassAttendanceLink />
     </section>
   );
 }

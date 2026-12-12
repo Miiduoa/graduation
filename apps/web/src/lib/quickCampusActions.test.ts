@@ -79,6 +79,7 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
     '/staff/dorm',
     '/student-card',
     '/tronclass',
+    '/tronclass?tab=attendance',
     '/unsubscribe',
   ]);
 });

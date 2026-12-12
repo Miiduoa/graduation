@@ -146,6 +146,7 @@ export function TronClassWorkspace({
   workLanding = null,
   fixedDestination = false,
   onNavigate,
+  initialTab,
 }: {
   campusLoginAvailable?: boolean;
   googleManagementEnabled?: boolean;
@@ -154,6 +155,8 @@ export function TronClassWorkspace({
   workLanding?: TronClassWorkLanding | null;
   fixedDestination?: boolean;
   onNavigate?: (target: TronClassCourseTarget | null, exitDirectory?: boolean) => void;
+  /** Direct attendance entry from /tronclass?tab=attendance; does not name a course or student. */
+  initialTab?: 'homework' | 'attendance';
 }) {
   const search = useSearchParams();
   const campusSearch = useCampusNavigationSearch(search);
@@ -167,7 +170,12 @@ export function TronClassWorkspace({
     }
     return parseTronClassWorkspaceDestination(params);
   }, [destination, fixedDestination, search]);
-  const initialView = search?.getAll('tab').length === 1 && search.get('tab') === 'attendance' ? 'attendance' : 'homework';
+  const searchTabs = search?.getAll('tab') ?? [];
+  const initialView = (
+    searchTabs.length > 0
+      ? searchTabs.length === 1 && searchTabs[0] === 'attendance'
+      : initialTab === 'attendance'
+  ) ? 'attendance' : 'homework';
   const directoryAddress = initialView === 'attendance' ? '/tronclass?campus=pu&tab=attendance' : tronClassWorkspaceHref();
   const currentAddress = (value: TronClassCourseTarget | null) => value ? workspaceAddress(value) : directoryAddress;
   const target = typeof visibleDestination === 'object' ? visibleDestination : null;
@@ -800,6 +808,7 @@ function AccountWorkspace({
             connection.revision,
             navigation.entry,
             coursePeriod ?? 'current',
+            navigation.initialView,
             workLanding ? buildTronClassWorkHref(workLanding) : '',
           ])}
           navigation={navigation}
@@ -1069,6 +1078,7 @@ function ConnectedWorkspace({
     ? '這個作業入口的學校連接已更新，請從目前課程重新選擇作業。' : '');
   const [landingRetry, setLandingRetry] = useState(false);
   const [course, setCourse] = useState(currentLanding ? String(currentLanding.courseId) : 'all');
+  const currentCourse = useRef(currentLanding ? String(currentLanding.courseId) : 'all');
   const [tab, setTab] = useState<'homework' | TronClassCourseView>(navigation.initialView);
   const [query, setQuery] = useState('');
   const usesSnapshot = tab !== 'exams' && tab !== 'school' && tab !== 'attendance';
@@ -1272,6 +1282,7 @@ function ConnectedWorkspace({
       if (requested && scope === String(requested.courseId)) {
         if (!value.courses.some((item) => item.id === requested.courseId)) {
           setSnapshot(null);
+          currentCourse.current = 'all';
           setCourse('all');
           setDirectoryNotice('這次未取得連結指定的課程，請重新讀取課程清單。');
           return;
@@ -1386,8 +1397,8 @@ function ConnectedWorkspace({
         );
         // An older directory cannot revoke membership confirmed by a newer
         // coursework read. Partial coverage cannot establish removal either.
-        const hasNewerRead = retained.some(
-          (item) => Date.parse(item.fetchedAt) > Date.parse(value.fetchedAt),
+        const hasNewerRead = [courseIndex, ...retained].some(
+          (item) => item !== null && Date.parse(item.fetchedAt) > Date.parse(value.fetchedAt),
         );
         if (hasNewerRead && !pendingTarget.current) return;
         if (!hasNewerRead && !value.partial && value.errors.length === 0) {
@@ -1395,7 +1406,7 @@ function ConnectedWorkspace({
             value.courses.map((item) => [item.id, item.courseRole ?? 'unknown']),
           );
           if (
-            (course !== 'all' && !availableCourses.has(Number(course))) ||
+            (currentCourse.current !== 'all' && !availableCourses.has(Number(currentCourse.current))) ||
             retained.some((item) =>
               item.courses.some(
                 (entry) =>
@@ -1414,12 +1425,13 @@ function ConnectedWorkspace({
             setDraftChoice(null);
             setSelectedHandoff(null);
             setLandingRetry(false);
+            currentCourse.current = 'all';
             setCourse('all');
             setQuery('');
             setCourseQuery('');
             setSemester('all');
             setHomeworkFilter('all');
-            setTab('homework');
+            setTab((current) => (current === 'attendance' ? 'attendance' : 'homework'));
             setLoading(false);
             setSyncError('');
             setDraftError('');
@@ -1442,6 +1454,7 @@ function ConnectedWorkspace({
         const requested = pendingTarget.current;
         if (requested) {
           if (value.courses.some((item) => item.id === requested.courseId)) {
+            currentCourse.current = String(requested.courseId);
             setCourse(String(requested.courseId));
             setTab(requested.view ?? 'homework');
             focusCourseHeading.current = true;
@@ -1451,6 +1464,7 @@ function ConnectedWorkspace({
           } else {
             ++generation.current;
             syncController.current?.abort();
+            currentCourse.current = 'all';
             setCourse('all');
             setSnapshot(null);
             setLoading(false);
@@ -1513,7 +1527,7 @@ function ConnectedWorkspace({
 
   const courses = courseIndex?.courses ?? snapshot?.courses ?? [];
   const selectedCourse = courses.find((item) => String(item.id) === course);
-  const showingDirectory = course === 'all' && !snapshot && !loading;
+  const showingDirectory = course === 'all' && (tab === 'attendance' || (!snapshot && !loading));
   const semesters = [
     ...new Set(courses.map((item) => item.semester).filter((value): value is string => !!value)),
   ];
@@ -1589,6 +1603,7 @@ function ConnectedWorkspace({
     setHomeworkFilter('all');
     setTab(nextTab);
     setNow(Date.now());
+    currentCourse.current = value;
     setCourse(value);
     navigation.replace(target, value === 'all');
     if (value !== 'all') {
