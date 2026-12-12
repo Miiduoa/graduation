@@ -544,7 +544,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
                       today: 'Today',
                       study: 'Study',
                       life: 'Campus',
-                      connect: 'Community',
+                      connect: 'Social',
                       me: 'Profile',
                       assistant: 'Assistant',
                     } as Record<string, string>
