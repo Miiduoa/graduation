@@ -3,6 +3,11 @@ from urllib.parse import parse_qs, urlparse
 from playwright.async_api import expect
 
 
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
+
 ACTION_NAMES = {
     'feedback-plain': '儲存提醒',
     'feedback-left': '加入行程',
@@ -211,8 +216,8 @@ async def check_action_feedback(page, config, report, capture):
     missing = page.get_by_role('region', name='找不到這個頁面', exact=True)
     await expect(missing.get_by_role('heading', name='找不到這個頁面', exact=True)).to_have_count(1)
     await expect(missing.get_by_role('button', name='重新載入', exact=True)).to_have_count(0)
-    return_explore = missing.get_by_role('link', name='返回探索', exact=True)
-    all_services = missing.get_by_role('link', name='查看全部校園服務', exact=True)
+    return_explore = missing.get_by_role("link", name=link_name('返回探索'))
+    all_services = missing.get_by_role("link", name=link_name('查看全部校園服務'))
     explore_href = await campus_href(return_explore, '/explore')
     await campus_href(all_services, '/search')
     missing_geometry = await recovery_layout(page, missing)
@@ -231,8 +236,8 @@ async def check_action_feedback(page, config, report, capture):
     failed = page.get_by_role('region', name='這個頁面暫時打不開', exact=True)
     await expect(failed.get_by_role('heading', name='這個頁面暫時打不開', exact=True)).to_have_count(1)
     retry = failed.get_by_role('button', name='重新載入', exact=True)
-    return_connect = failed.get_by_role('link', name='返回交流', exact=True)
-    all_services = failed.get_by_role('link', name='查看全部校園服務', exact=True)
+    return_connect = failed.get_by_role("link", name=link_name('返回交流'))
+    all_services = failed.get_by_role("link", name=link_name('查看全部校園服務'))
     await campus_href(return_connect, '/connect')
     await campus_href(all_services, '/search')
     error_geometry = await recovery_layout(page, failed)

@@ -13,6 +13,11 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from playwright.async_api import async_playwright, expect
 
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / 'artifacts' / 'first-value'
 SCENARIOS = [
@@ -148,7 +153,7 @@ async def check_journey(page, config, report):
     home_url = page.url
     product = page.locator('[data-product="first-value"]')
     welcome = product.get_by_role('heading', name='建立第一份課表', exact=True)
-    starter = product.get_by_role('link', name='匯入我的課表', exact=True)
+    starter = product.get_by_role("link", name=link_name('匯入我的課表'))
     await expect(welcome).to_be_visible()
     await expect(starter).to_have_count(1)
     await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=ntu')
@@ -156,7 +161,7 @@ async def check_journey(page, config, report):
     await expect(page.get_by_test_id('today-classes')).to_have_count(0)
     await expect(page.get_by_test_id('today-work')).to_have_count(0)
     await expect(page.get_by_test_id('today-notifications')).to_contain_text('alpha 的 ntu 合成通知')
-    inbox = product.get_by_role('link', name='查看全部通知', exact=True)
+    inbox = product.get_by_role("link", name=link_name('查看全部通知'))
     destination = urlparse(await inbox.get_attribute('href'))
     assert destination.path == '/messages'
     assert parse_qs(destination.query)['view'] == ['all']
@@ -169,15 +174,15 @@ async def check_journey(page, config, report):
     # Native Tab movement verifies order and focus visibility without clicks.
     await starter.focus()
     keyboard_targets = [
-        product.get_by_role('link', name='手動建立課表', exact=True),
-        product.get_by_role('link', name='加入 nuni 課程', exact=True),
-        product.get_by_role('link', name='查看行事曆', exact=True),
+        product.get_by_role("link", name=link_name('手動建立課表')),
+        product.get_by_role("link", name=link_name('加入 nuni 課程')),
+        product.get_by_role("link", name=link_name('查看行事曆')),
         product.get_by_role('searchbox', name='搜尋校園服務', exact=True),
         product.get_by_role('button', name='搜尋', exact=True),
-        product.get_by_role('link', name='找教室，校園地圖', exact=True),
-        product.get_by_role('link', name='查公車，路線與到站時間', exact=True),
-        product.get_by_role('link', name='找餐廳，菜單與營業資訊', exact=True),
-        product.get_by_role('link', name='查館藏，借閱與續借入口', exact=True),
+        product.get_by_role("link", name=link_name('找教室，校園地圖')),
+        product.get_by_role("link", name=link_name('查公車，路線與到站時間')),
+        product.get_by_role("link", name=link_name('找餐廳，菜單與營業資訊')),
+        product.get_by_role("link", name=link_name('查館藏，借閱與續借入口')),
     ]
     for target in keyboard_targets:
         await page.keyboard.press('Tab')
@@ -211,8 +216,8 @@ async def check_journey(page, config, report):
     draft = page.get_by_label('合成助理草稿（僅驗證同範圍更新）', exact=True)
     await draft.fill('合成草稿：等等再整理明天的安排。')
     for focus_target in (
-        product.get_by_role('link', name='查看行事曆', exact=True),
-        product.get_by_role('link', name='查公車，路線與到站時間', exact=True),
+        product.get_by_role("link", name=link_name('查看行事曆')),
+        product.get_by_role("link", name=link_name('查公車，路線與到站時間')),
     ):
         await page.evaluate("window.__firstValueQA.selectScenario('setup')")
         await expect(welcome).to_be_visible()
@@ -244,7 +249,7 @@ async def check_journey(page, config, report):
     await expect(welcome).to_have_count(0)
     work = page.get_by_test_id('next-action')
     await expect(work).to_contain_text('alpha 的 ntu 合成作業')
-    submit = work.get_by_role('link', name='去繳交', exact=True)
+    submit = work.get_by_role("link", name=link_name('去繳交'))
     await expect(submit).to_have_attribute('href', '/classroom/course/qa-alpha-ntu#assignment-qa-work')
     # The known assignment is the 「下一件事」 card, the planner's first block.
     assert await page.get_by_test_id('today-unified-flow').evaluate("node => node.firstElementChild?.getAttribute('data-testid') === 'next-action'")
@@ -257,14 +262,14 @@ async def check_journey(page, config, report):
     await scenario(page, '已有作業背景更新')
     await expect(welcome).to_have_count(0)
     await expect(page.get_by_test_id('next-action')).to_contain_text('alpha 的 ntu 合成作業')
-    await expect(product.get_by_role('link', name='去繳交', exact=True)).to_be_visible()
+    await expect(product.get_by_role("link", name=link_name('去繳交'))).to_be_visible()
     await expect(product.get_by_text('正在確認作業與期限…', exact=True)).to_have_count(0)
     await geometry(page, report, 'known-work-refresh')
     await scenario(page, '部分作業讀取失敗')
     await expect(welcome).to_have_count(0)
     await expect(page.get_by_test_id('today-work').get_by_role('alert')).to_be_visible()
     await expect(page.get_by_test_id('next-action')).to_contain_text('alpha 的 ntu 合成作業')
-    await expect(product.get_by_role('link', name='去繳交', exact=True)).to_be_visible()
+    await expect(product.get_by_role("link", name=link_name('去繳交'))).to_be_visible()
     await geometry(page, report, 'known-work-partial-error')
     report['checks'].append('Known work remains actionable during background refresh and partial errors')
 
@@ -272,7 +277,7 @@ async def check_journey(page, config, report):
     await expect(welcome).to_have_count(0)
     await expect(product.get_by_text('目前已讀取的課表與課程中，沒有今天的排課或待交作業。', exact=True)).to_be_visible()
     await expect(product.get_by_text('今天沒有課，也沒有要交的作業。', exact=True)).to_have_count(0)
-    await expect(product.get_by_role('link', name='看這週', exact=True)).to_have_attribute('href', '/timetable?campus=ntu')
+    await expect(product.get_by_role("link", name=link_name('看這週'))).to_have_attribute('href', '/timetable?campus=ntu')
     await expect(starter).to_have_count(0)
     await shortcuts(page, 'ntu', report)
     await geometry(page, report, 'known-timetable-on-weekend')
@@ -310,14 +315,14 @@ async def check_journey(page, config, report):
 
     await scenario(page, '已有 nuni 課程')
     await expect(welcome).to_be_visible()
-    await expect(product.get_by_role('link', name='加入 nuni 課程', exact=True)).to_have_count(0)
+    await expect(product.get_by_role("link", name=link_name('加入 nuni 課程'))).to_have_count(0)
     await expect(page.get_by_test_id('today-work')).to_be_visible()
-    await expect(product.get_by_role('link', name='查看行事曆', exact=True)).to_be_visible()
+    await expect(product.get_by_role("link", name=link_name('查看行事曆'))).to_be_visible()
     report['checks'].append('Existing-course users retain work/calendar access and are not told to join again')
 
     await scenario(page, '課表與瀏覽校園不同')
     await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nchu')
-    await expect(product.get_by_role('link', name='手動建立課表', exact=True)).to_have_attribute('href', '/timetable?campus=nchu')
+    await expect(product.get_by_role("link", name=link_name('手動建立課表'))).to_have_attribute('href', '/timetable?campus=nchu')
     await shortcuts(page, 'ntu', report)
     report['checks'].append('Personal timetable destinations remain separate from the public browsing campus')
 
@@ -359,7 +364,7 @@ async def check_journey(page, config, report):
     assert urlparse(page.url).path == '/', page.url
     await expect(starter).to_be_focused()
     await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nchu')
-    await expect(product.get_by_role('link', name='手動建立課表', exact=True)).to_have_attribute('href', '/timetable?campus=nchu')
+    await expect(product.get_by_role("link", name=link_name('手動建立課表'))).to_have_attribute('href', '/timetable?campus=nchu')
     await shortcuts(page, 'nchu', report)
     await expect(page.get_by_test_id('today-notifications')).to_contain_text('beta 的 nchu 合成通知')
     report['checks'].append('Selecting a school with the keyboard updates both timetable and public service links on the home page')
@@ -379,7 +384,7 @@ async def check_journey(page, config, report):
     await page.goto(home_url, wait_until='networkidle')
     await scenario(page, '訪客')
     await expect(starter).to_have_count(1)
-    login = product.get_by_role('link', name='登入查看作業與通知', exact=True)
+    login = product.get_by_role("link", name=link_name('登入查看作業與通知'))
     await expect(login).to_have_count(1)
     login_href = await login.get_attribute('href')
     assert urlparse(login_href).path == '/login', login_href
@@ -392,7 +397,7 @@ async def check_journey(page, config, report):
 
     # Exercise a real anchor using the explicit Next routing boundary, and
     # compare its href with the resulting browser URL and navigation ledger.
-    bus = product.get_by_role('link', name='查公車，路線與到站時間', exact=True)
+    bus = product.get_by_role("link", name=link_name('查公車，路線與到站時間'))
     href = await bus.get_attribute('href')
     await bus.focus()
     await page.keyboard.press('Enter')
@@ -461,7 +466,7 @@ async def check_coursework_hierarchy(page, home_url, config, report):
     finally:
         await original_draft.dispose()
 
-    submit = page.get_by_test_id('next-action').get_by_role('link', name='去繳交', exact=True)
+    submit = page.get_by_test_id('next-action').get_by_role("link", name=link_name('去繳交'))
     await submit.focus()
     await page.keyboard.press('Enter')
     await page.wait_for_url('**/classroom/course/qa-alpha-ntu#assignment-qa-work')

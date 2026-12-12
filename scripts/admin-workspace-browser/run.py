@@ -21,6 +21,11 @@ from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
 
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(os.environ.get("ADMIN_BROWSER_OUTPUT", ROOT / "tmp/admin-workspace-browser")).resolve()
 DIST = OUT / "dist"
@@ -884,7 +889,7 @@ async def scenarios(browser, report):
     await audit.focus()
     await page.keyboard.press("Enter")
     await expect(audit).to_have_attribute("aria-current", "page")
-    skip = page.get_by_role("link", name="跳到主要內容", exact=True)
+    skip = page.get_by_role("link", name=link_name("跳到主要內容"))
     await skip.focus()
     await page.keyboard.press("Enter")
     await expect(page.locator("#page-content")).to_be_focused()
@@ -914,7 +919,7 @@ async def scenarios(browser, report):
         await page.goto(f"{ORIGIN}/admin?role={role}#merchants")
         await expect(page.get_by_text("請先登入管理員帳號" if role == "guest" else "沒有管理權限", exact=True)).to_be_visible()
         if role == "member":
-            await expect(page.get_by_role("link", name="前往學校管理頁", exact=True)).to_have_attribute("href", "/school/admin")
+            await expect(page.get_by_role("link", name=link_name("前往學校管理頁"))).to_have_attribute("href", "/school/admin")
         assert not fixture.requests
         report["checks"].append(f"{role} never requests management data")
         await page.close()
@@ -1036,7 +1041,7 @@ async def scenarios(browser, report):
     fixtures.append(fixture)
     page = await new_page(browser, fixture, report, 390, 844)
     await page.goto(f"{ORIGIN}/school/admin?role=guest")
-    await expect(page.get_by_role("link", name="用 Google 帳號登入", exact=True)).to_be_visible()
+    await expect(page.get_by_role("link", name=link_name("用 Google 帳號登入"))).to_be_visible()
     assert not fixture.requests
     await page.close()
     fixture = Fixture("member")

@@ -13,6 +13,11 @@ from urllib.parse import urlencode, urlsplit
 from playwright.async_api import async_playwright, expect
 
 
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
+
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / 'artifacts' / 'calendar-workspace'
 SCENARIOS = [
@@ -367,7 +372,7 @@ async def check_tronclass(page, report, capture):
     await expect(row).to_contain_text('靜宜玩課雲')
     await expect(row).to_contain_text('2028-01-18 23:59（台灣時間）')
     await expect(source.locator('time')).to_have_attribute('datetime', '2028-01-01T04:00:00.000Z')
-    await expect(row.get_by_role('link', name=f'查看原作業：{title}', exact=True)).to_have_attribute(
+    await expect(row.get_by_role("link", name=link_name(f'查看原作業：{title}'))).to_have_attribute(
         'href', 'https://tronclass.pu.edu.tw/course/81/content#/activity/91')
     report['checks'].append('The production client decoder, hook and calendar show the school deadline, pending state, source read time and canonical original-assignment URL')
     await capture('school-deadline')

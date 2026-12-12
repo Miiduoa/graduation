@@ -1,6 +1,11 @@
 from playwright.async_api import expect
 
 
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
+
 async def document_url(page):
     """The address the document holds right now.
 
@@ -80,7 +85,7 @@ async def check_directory_submit(page, config, report, capture):
         if destination == '生活':
             await page.get_by_role('button', name='查看生活服務', exact=True).click()
         else:
-            await page.get_by_role('navigation', name='主要導覽', exact=True).get_by_role('link', name=destination, exact=True).click()
+            await page.get_by_role('navigation', name='主要導覽', exact=True).get_by_role("link", name=link_name(destination)).click()
         form = page.get_by_role('search', name=name, exact=True)
         field = form.get_by_role('searchbox', name='快速找服務', exact=True)
         results = page.locator('[id="' + await field.get_attribute('aria-controls') + '"]')
@@ -330,7 +335,7 @@ async def check_search_return(page, config, report, capture):
 
     if config['role'] != 'guest':
         await field.fill('幫我整理今天的事情')
-        assistant = form.get_by_role('link', name='交給校園助理', exact=True)
+        assistant = form.get_by_role("link", name=link_name('交給校園助理'))
         destination = await assistant.evaluate('link => link.href')
         await assistant.click()
         await page.wait_for_url(destination)

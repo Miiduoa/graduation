@@ -4,6 +4,7 @@ Run after `pnpm --filter web build`. This never authenticates a real account,
 contacts a school or enables the production writer. See README.md for setup.
 """
 import asyncio
+import re
 import hashlib
 import json
 import os
@@ -17,6 +18,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
+
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / 'apps/web/.next/standalone/apps/web'
@@ -788,12 +794,12 @@ async def run_today_homework_scenario(browser, origin, report):
         # A verified connection is the consent to read: Today loads the school's tasks without a press.
         await expect(page.get_by_role('button', name='重新讀取校方待辦', exact=True)).to_be_enabled()
         await expect(page.get_by_role('button', name='讀取校方待辦', exact=True)).to_have_count(0)
-        link = page.get_by_role('link', name='查看作業：' + HOMEWORK[0]['title'], exact=True)
+        link = page.get_by_role('link', name=link_name('查看作業：' + HOMEWORK[0]['title']))
         await expect(link).to_have_attribute('href', target)
         await link.focus()
         await link.press('Enter')
         await expect(page).to_have_url(origin + target)
-        workspace_link = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
+        workspace_link = page.get_by_role('navigation', name='主要導覽').get_by_role("link", name=link_name('課務'))
         await expect(workspace_link).to_have_attribute('href', '/timetable?schoolId=pu&campus=pu&school=PU')
         await expect(workspace_link).to_have_attribute('aria-current', 'page')
         await expect_tronclass_academic_navigation(page)
@@ -879,13 +885,13 @@ async def expect_tronclass_academic_navigation(page):
     # strip itself (課表 is always present; 連接 TronClass depends on sign-in options).
     academic = page.get_by_role('navigation', name='課務導覽')
     await expect(academic).to_have_count(1)
-    await expect(academic.get_by_role('link', name='課表', exact=True)).to_be_visible()
+    await expect(academic.get_by_role("link", name=link_name('課表'))).to_be_visible()
     return academic
 
 
 async def expect_course_tasks_first(page, prefix, report):
     await expect_tronclass_academic_navigation(page)
-    study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
+    study = page.get_by_role('navigation', name='主要導覽').get_by_role("link", name=link_name('課務'))
     await expect(study).to_have_attribute('aria-current', 'page')
     # Primary 課務 is the study pillar home (/timetable). /tronclass stays in
     # that section; coursework itself remains the /classroom subsection.
@@ -987,14 +993,14 @@ async def run_public_classroom_scenario(browser, origin, report):
         await page.clock.set_fixed_time(datetime.fromisoformat(STAMP.replace('Z', '+00:00')))
         await page.goto(origin + '/classroom?campus=pu', wait_until='networkidle')
         await expect(page.get_by_role('heading', name='課程與作業', level=1, exact=True)).to_be_visible()
-        school = page.get_by_role('link', name='開啟玩課雲課程與作業', exact=True)
+        school = page.get_by_role("link", name=link_name('開啟玩課雲課程與作業'))
         await expect(school).to_have_attribute('href', '/tronclass?schoolId=pu&campus=pu&school=PU')
-        await expect(page.get_by_role('link', name='開啟課表', exact=True)).to_have_attribute(
+        await expect(page.get_by_role("link", name=link_name('開啟課表'))).to_have_attribute(
             'href', '/timetable?schoolId=pu&campus=pu&school=PU')
         await expect(page.get_by_role('button', name='使用 Google 帳號繼續', exact=True)).to_have_count(0)
         await expect(page.get_by_text('先加入你的第一門課', exact=True)).to_have_count(0)
         await expect(page.get_by_label('邀請碼', exact=True)).to_have_count(0)
-        login = page.get_by_role('link', name='登入 nuni 課程', exact=True)
+        login = page.get_by_role("link", name=link_name('登入 nuni 課程'))
         target = urlparse(await login.get_attribute('href'))
         assert not target.scheme and not target.netloc and not target.fragment
         assert target.path == '/classroom/login'
@@ -1013,10 +1019,10 @@ async def run_public_classroom_scenario(browser, origin, report):
         await school.press('Enter')
         await expect(page).to_have_url(origin + '/tronclass?schoolId=pu&campus=pu&school=PU')
         await expect(page.get_by_role('heading', name='連接你的學校課程', exact=True)).to_be_visible()
-        await expect(page.get_by_role('link', name='登入 nuni', exact=True)).to_have_attribute(
+        await expect(page.get_by_role("link", name=link_name('登入 nuni'))).to_have_attribute(
             'href', '/classroom/login?returnUrl=%2Ftronclass%3Fcampus%3Dpu')
         # Academic strip and the workspace-local return coexist on current main.
-        await expect(page.get_by_role('link', name='返回課程空間', exact=True)).to_have_attribute(
+        await expect(page.get_by_role("link", name=link_name('返回課程空間'))).to_have_attribute(
             'href', '/classroom')
         await page.go_back()
         await expect(page).to_have_url(origin + '/classroom?campus=pu')
@@ -1039,10 +1045,10 @@ async def expect_classroom_navigation(page, *, selection_ready):
     # 課務 in the primary rail is PRIMARY_DESTINATIONS.study (/timetable);
     # 課表 in the academic strip is that same pillar home with the same campus.
     search = 'schoolId=pu&campus=pu&school=PU' if selection_ready else 'campus=pu'
-    study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
+    study = page.get_by_role('navigation', name='主要導覽').get_by_role("link", name=link_name('課務'))
     await expect(study).to_have_attribute('href', '/timetable?' + search)
     await expect(study).to_have_attribute('aria-current', 'page')
-    await expect(page.get_by_role('navigation', name='課務導覽').get_by_role('link', name='課表', exact=True)).to_have_attribute(
+    await expect(page.get_by_role('navigation', name='課務導覽').get_by_role("link", name=link_name('課表'))).to_have_attribute(
         'href', '/timetable?' + search)
     return study
 
@@ -1121,7 +1127,7 @@ async def run_classroom_entry_scenario(browser, origin, report):
 
         report['activeScenario']['stage'] = 'connected'
         await fixture.release_read('classroom-school-status')
-        school = page.get_by_role('link', name='開啟玩課雲課務', exact=True)
+        school = page.get_by_role("link", name=link_name('開啟玩課雲課務'))
         await expect(school).to_be_visible()
         await expect(school).to_have_attribute('href', '/tronclass?campus=pu')
         await expect(page.get_by_text('正在確認校方課程連線…', exact=True)).to_have_count(0)
@@ -1147,7 +1153,7 @@ async def run_classroom_entry_scenario(browser, origin, report):
         await invitation.fill('ABCDEF')
         await expect(invitation).to_be_focused()
         await expect(page.get_by_role('button', name='確認加入', exact=True)).to_be_enabled()
-        await expect(page.get_by_role('link', name='查看收藏的教材', exact=True)).to_have_attribute(
+        await expect(page.get_by_role("link", name=link_name('查看收藏的教材'))).to_have_attribute(
             'href', '/classroom/material-bookmarks?campus=pu')
         await capture(page, name + '-native-join', report, theme)
         await native_summary.focus()

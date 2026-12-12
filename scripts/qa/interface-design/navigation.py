@@ -3,6 +3,11 @@ import re
 from playwright.async_api import expect
 
 
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
+
 async def check_navigation_geometry(page, config, report):
     await page.evaluate('''async () => {
       await document.fonts.ready;
@@ -159,7 +164,7 @@ async def check_service_navigation(page, config, report, capture):
     await capture('services-adaptive')
 
     await field.fill('圖書館')
-    library = menu.get_by_role('link', name='圖書館', exact=True)
+    library = menu.get_by_role("link", name=link_name('圖書館'))
     await expect(library).to_be_visible()
     text = library.locator('span').first
     before = await text.bounding_box()
@@ -194,7 +199,7 @@ async def check_service_navigation(page, config, report, capture):
         await expect(composer).to_be_focused()
         await composer.fill('圖書館')
         await composer.press('Enter')
-        same_service = assistant.get_by_role('link', name='圖書館頁面', exact=True)
+        same_service = assistant.get_by_role("link", name=link_name('圖書館頁面'))
         assert await same_service.evaluate('link => link.href') == page.url
         await same_service.click()
         await expect(assistant).to_have_count(0)
