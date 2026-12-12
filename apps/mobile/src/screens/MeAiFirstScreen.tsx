@@ -149,13 +149,14 @@ export default function MeAiFirstScreen() {
   }, [uid, currentLogoutScope, unified, platform, signOutWithWarning, confirmSignedOut]);
 
   return (
-    <View
+    // me-home must sit on the ScrollView (like explore-screen): a plain View
+    // wrapper is not an iOS accessibility element, so Maestro cannot see it.
+    <AIScreen
       testID="me-home"
-      collapsable={false}
-      accessibilityLabel={displayName}
-      style={s.screen}
+      contentContainerStyle={s.content}
+      bottomPadding={bottomPadding}
+      delayContentTouches={false}
     >
-    <AIScreen contentContainerStyle={s.content} bottomPadding={bottomPadding} delayContentTouches={false}>
       <View style={s.identityBlock}>
         <View style={s.identityHeader}>
           <View
@@ -259,13 +260,11 @@ export default function MeAiFirstScreen() {
         </ActionPressable>
       </View>
     </AIScreen>
-    </View>
   );
 }
 
 const createStyles = () =>
   StyleSheet.create({
-    screen: { flex: 1 },
     content: {
       width: '100%',
       maxWidth: 680,
