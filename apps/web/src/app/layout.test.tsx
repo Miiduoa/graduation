@@ -27,6 +27,9 @@ vi.mock('@/features/nuni/NuniApp', () => ({
     throw new Error('A course integration must not replace the full application');
   },
 }));
+vi.mock('@/components/privacy/CookiePreferences', () => ({
+  CookieConsentNotice: () => <div data-cookie-consent-host="true" />,
+}));
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -55,6 +58,19 @@ it('publishes nuni apple web app title without Campus One', () => {
   );
   expect(html).toContain('content="nuni"');
   expect(html).not.toMatch(/Campus One/i);
+});
+
+it('mounts a single cookie consent host outside auth and campus providers', () => {
+  const html = renderToStaticMarkup(
+    <RootLayout>
+      <main>內容</main>
+    </RootLayout>,
+  );
+  const document = new DOMParser().parseFromString(html, 'text/html');
+  const hosts = document.querySelectorAll('[data-cookie-consent-host]');
+  expect(hosts).toHaveLength(1);
+  expect(hosts[0]?.closest('[data-provider="campus-auth"]')).toBeNull();
+  expect(hosts[0]?.closest('[data-provider="campus-platform"]')).toBeNull();
 });
 
 it.each(['nuni', 'firebase', ''])(

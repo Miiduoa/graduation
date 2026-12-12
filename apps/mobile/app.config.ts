@@ -382,6 +382,15 @@ export default ({ config, projectRoot = __dirname }: any) => {
       buildNumber,
       infoPlist: {
         ...googleIosInfoPlist(config.ios?.infoPlist ?? {}, googleIosClientId),
+        // No optional analytics in this native runtime. A future consent flow
+        // must be reviewed before removing the build-time deactivation.
+        FIREBASE_ANALYTICS_COLLECTION_ENABLED: false,
+        FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED: true,
+        GOOGLE_ANALYTICS_IDFV_COLLECTION_ENABLED: false,
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_ANALYTICS_STORAGE: false,
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_STORAGE: false,
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_USER_DATA: false,
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS: false,
         NSCameraUsageDescription: '需要相機權限以掃描 QR 碼和拍照',
         NSPhotoLibraryUsageDescription: '需要相簿權限以選擇照片',
         NSLocationWhenInUseUsageDescription: '需要位置權限以提供校園導航',
@@ -497,9 +506,9 @@ export default ({ config, projectRoot = __dirname }: any) => {
           url: `https://u.expo.dev/${easProjectId}`,
         }
       : undefined,
-    // 原生學生證 NFC 需隨新安裝檔發佈，預覽與正式版使用獨立執行版本。
+    // 分析停用旗標需隨新安裝檔發佈；不要將此版本誤當成可單靠 OTA 更新。
     runtimeVersion: isProduction
-      ? 'campus-one-native-photo-pdf-widget-live-nfc-3'
-      : 'campus-preview-native-photo-pdf-widget-live-nfc-3',
+      ? 'campus-one-native-photo-pdf-widget-live-nfc-privacy-4'
+      : 'campus-preview-native-photo-pdf-widget-live-nfc-privacy-4',
   };
 };

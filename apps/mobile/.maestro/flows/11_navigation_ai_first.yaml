@@ -101,7 +101,10 @@ tags: [smoke, navigation]
     id: explore-screen
 - assertVisible:
     id: tab-Today
-- back
+# iOS Maestro `back` does not pop native stacks. The 交流頁在 MeHome 之上時
+# 提供 messages-back，與使用者從「我的」進入收件匣後返回同一條路。
+- tapOn:
+    id: messages-back
 - extendedWaitUntil:
     visible:
       id: me-home

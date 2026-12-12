@@ -903,10 +903,7 @@ describe('independent TronClass source', () => {
     expect(result.materials).toEqual([]);
     expect(result.courses).toHaveLength(1);
   });
-});
 
-
-describe('merged per-request and final authorization', () => {
   it('checks each direct private feed before dispatching it after a shared course check', async () => {
     const { reader, bindings, source } = setup();
     let afterUpcoming = false;
@@ -920,7 +917,9 @@ describe('merged per-request and final authorization', () => {
     });
     bindings.assertCurrent.mockImplementation(async (_owner, _revision, userId) => {
       expect(userId).toBe(binding.userId);
-      if (afterUpcoming && ++checksAfterUpcoming > 1) {
+      // Membership recheck + shared content check must both pass before any
+      // private feed is dispatched; later per-feed checks then fail closed.
+      if (afterUpcoming && ++checksAfterUpcoming > 2) {
         throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
       }
     });
@@ -943,16 +942,17 @@ describe('merged per-request and final authorization', () => {
       return [course];
     });
     bindings.assertCurrent.mockImplementation(async () => {
-      // The shared content check passes. Of the three per-feed checks, only
-      // the first observes the new revision; siblings see an older snapshot.
-      if (afterUpcoming && ++checksAfterUpcoming === 2) {
+      // Membership recheck and the shared content check pass. Of the three
+      // per-feed checks, only the first observes the new revision; siblings
+      // see an older snapshot.
+      if (afterUpcoming && ++checksAfterUpcoming === 3) {
         throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
       }
     });
     await expect(reader('platform:pa_fixture', {
       courseId: course.id, include: { announcements: true, materials: true },
     })).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
-    expect(checksAfterUpcoming).toBeGreaterThanOrEqual(2);
+    expect(checksAfterUpcoming).toBe(5);
     expect(source.fetchActivities).not.toHaveBeenCalled();
     expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
   });
@@ -973,9 +973,10 @@ describe('merged per-request and final authorization', () => {
       return [course];
     });
     bindings.assertCurrent.mockImplementation(async () => {
-      // The shared check passes, then one of the parallel checks fails.
-      // Other checks appear healthy; they must not dispatch private feeds.
-      if (afterUpcoming && ++checksAfterUpcoming === 2) throw failure;
+      // Membership recheck and the shared content check pass, then one of
+      // the parallel checks fails. Other checks appear healthy; they must
+      // not dispatch private feeds.
+      if (afterUpcoming && ++checksAfterUpcoming === 3) throw failure;
     });
     await expect(reader('platform:pa_fixture', {
       courseId: course.id, include: { announcements: true, materials: true },
