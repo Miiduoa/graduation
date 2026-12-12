@@ -7,7 +7,7 @@ export const APP = 'nuni-web';
 export const ORIGIN = 'https://nuni.tw';
 export const REPOSITORY = 'Miiduoa/graduation';
 export const EXPECTED_MACHINES = ['683e513be2d358', '80e447b6140178'];
-export const PUBLIC_RELEASE_PAGES = ['/', '/bus', '/login', '/life', '/connect', '/privacy'];
+export const PUBLIC_RELEASE_PAGES = ['/', '/bus', '/login', '/life', '/connect', '/privacy', '/ai-assistant'];
 const SHA = /^[a-f0-9]{40}$/;
 const IMAGE = /^registry\.fly\.io\/nuni-web@sha256:[a-f0-9]{64}$/;
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -49,7 +49,10 @@ export function summarizeMachines(rows) {
         `registry.fly.io/${APP}@${row.image_ref.digest}` : '';
     if (!IMAGE.test(image)) fail('Cannot establish an immutable rollback image.');
     // Allowlist only: raw machine config may contain private values and is never an artifact.
-    return { id: row.id, region: row.region, state: row.state, image,
+    const env = row.config?.env;
+    const assistant = { reads: env?.CAMPUS_ASSISTANT_ENABLED === 'true' &&
+      env?.CAMPUS_ASSISTANT_V2_ENABLED === 'true', writes: env?.CAMPUS_ASSISTANT_V2_WRITES_ENABLED === 'true' };
+    return { id: row.id, assistant, region: row.region, state: row.state, image,
       size: { cpu_kind: guest.cpu_kind, cpus: guest.cpus, memory_mb: guest.memory_mb } };
   }).sort((a, b) => a.id.localeCompare(b.id));
   if (new Set(summary.map((row) => row.id)).size !== EXPECTED_MACHINES.length) fail('Duplicate machine identifiers.');
@@ -90,6 +93,17 @@ export async function getJson(url, { fetcher = fetch, headers = {}, query } = {}
   return { status: response.status, body: await response.json() };
 }
 
+// Without a session the live V2 route must challenge for sign-in, not return
+// disabled (404), expose readiness (200), or answer an anonymous request.
+export async function inspectAssistantEntry(origin, fetcher = fetch) {
+  try {
+    const { status, body } = await getJson(`${origin}/api/nuni/assistant/capability`, { fetcher });
+    return status === 401 && body?.error === 'SIGN_IN_REQUIRED';
+  } catch {
+    return false;
+  }
+}
+
 export async function inspectPublic(expected, fetcher = fetch, profile = 'live-tdx') {
   validateProfile(profile);
   if (!SHA.test(expected ?? '')) fail('A full expected revision is required.');
@@ -116,9 +130,10 @@ export async function inspectPublic(expected, fetcher = fetch, profile = 'live-t
       transit.status = body?.status === 'unavailable' && known.includes(body.reason) ? body.reason : 'invalid-response';
     }
   } catch { /* Preserve web outcome separately from a provider outage. */ }
-  return { checkedAt: new Date().toISOString(), profile, origin: ORIGIN, expectedRevision: expected,
+  const assistantSignInRequired = await inspectAssistantEntry(ORIGIN, fetcher);
+  return { assistantSignInRequired, checkedAt: new Date().toISOString(), profile, origin: ORIGIN, expectedRevision: expected,
     revision: SHA.test(health.body?.revision ?? '') ? health.body.revision : null,
-    webDeployed: webReady && pages.every((page) => page.status === 200 && page.html && page.geolocationAllowed && page.newBusPage),
+    webDeployed: webReady && assistantSignInRequired && pages.every((page) => page.status === 200 && page.html && page.geolocationAllowed && page.newBusPage),
     pages, transit, browserControlsVerified: false, liveArrivalsVerified: false };
 }
 
@@ -172,14 +187,15 @@ async function main() {
   if (command === 'stable') return requireStable(await json(input), await json(output));
   if (command === 'smoke') {
     await inspectLocalPages(input);
-    console.log('Verified local release pages on loopback; production was not contacted.');
+    if (!await inspectAssistantEntry(input)) fail('Local assistant route did not require sign-in.');
+    console.log('Verified local release pages and assistant sign-in boundary on loopback.');
     return;
   }
   if (command === 'verify') {
     const report = await inspectPublic(env.EXPECTED_RELEASE_SHA, fetch, validateProfile(env.TRANSIT_RELEASE_PROFILE));
     await save('release-evidence/public-check.json', report);
     if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY,
-      `## Campus One Web release\n\nExpected: ${report.expectedRevision}\n\nObserved: ${report.revision ?? 'unknown'}\n\nTransit release profile: ${report.profile}\n\nWeb deployment verified: ${report.webDeployed}\n\nTransit station query: ${report.transit.status}\n\nLive arrivals and device geolocation require separate verification.\n`);
+      `## Campus One Web release\n\nExpected: ${report.expectedRevision}\n\nObserved: ${report.revision ?? 'unknown'}\n\nTransit release profile: ${report.profile}\n\nWeb deployment verified: ${report.webDeployed}\n\nAssistant sign-in boundary: ${report.assistantSignInRequired}\n\nTransit station query: ${report.transit.status}\n\nLive arrivals and device geolocation require separate verification.\n`);
     if (!report.webDeployed) fail('Public Web verification did not pass. Inspect the evidence before any rollback.');
     return;
   }

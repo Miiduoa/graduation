@@ -1,0 +1,14 @@
+[
+  {
+    "width": 390,
+    "checks": "layout, 48px touch targets, light/dark, accent, English, persisted reload, 5 retained languages",
+    "pageErrors": [],
+    "blockedRequests": []
+  },
+  {
+    "width": 320,
+    "checks": "layout, 48px touch targets, light/dark, accent, English, persisted reload, 5 retained languages",
+    "pageErrors": [],
+    "blockedRequests": []
+  }
+]

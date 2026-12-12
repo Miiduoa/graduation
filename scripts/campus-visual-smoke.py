@@ -127,22 +127,52 @@ async def no_overflow(page):
     ), 'Page overflows horizontally'
 
 
+PRIMARY_DESTINATIONS = [
+    ('今天', '/'), ('助理', '/ai-assistant'), ('課務', '/classroom'), ('我的', '/profile'),
+]
+TOOL_DESTINATIONS = [
+    ('探索', '/explore'), ('交流', '/connect'), ('校園生活', '/life'), ('支援與回饋', '/support'),
+]
+PRIMARY_LABELS = {label for label, _ in PRIMARY_DESTINATIONS}
+TOOL_LABELS = {label for label, _ in TOOL_DESTINATIONS}
+
+
 async def check_primary_navigation(page, active, campus='pu'):
     navigation = page.get_by_role('navigation', name='主要導覽')
-    destinations = [
-        ('今天', '/'), ('探索', '/explore'), ('課務', '/timetable'),
-        ('交流', '/connect'), ('我的', '/profile'),
-    ]
-    await expect(navigation.get_by_role('link')).to_have_count(len(destinations))
-    for label, path in destinations:
+    await expect(navigation.get_by_role('link')).to_have_count(len(PRIMARY_DESTINATIONS))
+    for label, path in PRIMARY_DESTINATIONS:
         link = navigation.get_by_role('link', name=label, exact=True)
         await expect(link).to_be_visible()
         destination = urlparse(await link.get_attribute('href'))
         assert destination.path == path, destination
         assert parse_qs(destination.query).get('campus') == [campus], destination
-    await expect(navigation.locator('[aria-current="page"]')).to_have_count(0 if active is None else 1)
-    if active is not None:
+    tools = page.get_by_role('navigation', name='工作工具')
+    tools_visible = await tools.is_visible()
+    if tools_visible:
+        for label, path in TOOL_DESTINATIONS:
+            link = tools.get_by_role('link', name=label, exact=True)
+            await expect(link).to_be_visible()
+            destination = urlparse(await link.get_attribute('href'))
+            assert destination.path == path, destination
+            assert parse_qs(destination.query).get('campus') == [campus], destination
+    if active is None:
+        await expect(navigation.locator('[aria-current="page"]')).to_have_count(0)
+        if tools_visible:
+            await expect(tools.locator('[aria-current="page"]')).to_have_count(0)
+        return
+    if active in PRIMARY_LABELS:
+        await expect(navigation.locator('[aria-current="page"]')).to_have_count(1)
         await expect(navigation.get_by_role('link', name=active, exact=True)).to_have_attribute(
+            'aria-current', 'page'
+        )
+        if tools_visible:
+            await expect(tools.locator('[aria-current="page"]')).to_have_count(0)
+        return
+    assert active in TOOL_LABELS, active
+    await expect(navigation.locator('[aria-current="page"]')).to_have_count(0)
+    if tools_visible:
+        await expect(tools.locator('[aria-current="page"]')).to_have_count(1)
+        await expect(tools.get_by_role('link', name=active, exact=True)).to_have_attribute(
             'aria-current', 'page'
         )
 
@@ -184,7 +214,7 @@ async def check_mobile_navigation(page, site_footer=True):
     information = page.locator('details').filter(has=site_information)
     if await information.count() and not await information.evaluate('el => el.open'):
         await information.locator('summary').click()
-    footer = page.get_by_role('navigation', name='網站資訊').get_by_role('link', name='設定')
+    footer = page.get_by_role('navigation', name='網站資訊').get_by_role('link', name='設定', exact=True)
     await footer.scroll_into_view_if_needed()
     assert await footer.evaluate('''el => {
         const navigation = document.querySelector('nav[aria-label="主要導覽"]');
@@ -722,27 +752,40 @@ async def open_login_role_links(page):
     return await open_account_role_links(page)
 
 
+async def accept_account_consent(page):
+    """Google and school sign-in stay disabled until both login confirmations are checked."""
+    terms = page.get_by_role('checkbox', name=re.compile('我已閱讀'))
+    adult = page.get_by_role('checkbox', name='我已滿 18 歲。', exact=True)
+    await expect(terms).not_to_be_checked()
+    await expect(adult).not_to_be_checked()
+    await terms.check()
+    await adult.check()
+
+
 async def check_unsigned_login_entry(page):
     """Google stays first; 我的學校課程 holds the in-nuni connect entry and official portal."""
     await expect(page.get_by_role('heading', name='登入', exact=True)).to_be_visible()
     google = page.get_by_role('button', name='使用 Google 帳號繼續', exact=True)
-    await expect(google).to_be_enabled()
-    action = urlparse(await google.evaluate('button => button.form.action'))
-    assert action.path == '/auth/platform/start'
-    assert parse_qs(action.query) == {'returnUrl': ['/']}
-    await check_primary_navigation(page, None)
+    await expect(google).to_be_disabled()
+
+    # Consent controls precede the Google submit control. Check every stop and
+    # use Space to confirm; never skip them by focusing Google directly.
 
     async def keyboard_focus(target):
         await expect(target).to_be_focused()
         await expect(target).to_be_in_viewport(ratio=1)
         assert await target.evaluate('''node => {
             const style = getComputedStyle(node);
-            const rect = node.getBoundingClientRect();
-            const visible = document.elementFromPoint(
-                rect.left + rect.width / 2, rect.top + rect.height / 2
-            );
+            // Inline policy links can wrap: check every rendered fragment,
+            // rather than the empty space inside their combined bounding box.
+            const rects = [...node.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0);
             return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2
-                && (visible === node || node.contains(visible));
+                && rects.length > 0 && rects.every(rect => {
+                    const visible = document.elementFromPoint(
+                        rect.left + rect.width / 2, rect.top + rect.height / 2
+                    );
+                    return visible === node || node.contains(visible);
+                });
         }'''), 'Keyboard focus must be visible and uncovered'
 
     # Methods keep a stable order: Google first, then the school account panel
@@ -755,6 +798,54 @@ async def check_unsigned_login_entry(page):
     await expect(school).to_have_js_property('open', False)
     await expect(school_summary).to_contain_text('靜宜大學')
     await expect(page.get_by_role('combobox', name='選擇學校', exact=True, include_hidden=True)).to_have_count(1)
+
+    consent = page.get_by_role('group', name='登入前確認', exact=True)
+    terms = consent.get_by_role('checkbox', name=re.compile('我已閱讀'))
+    adult = consent.get_by_role('checkbox', name='我已滿 18 歲。', exact=True)
+    await expect(consent.get_by_role('checkbox')).to_have_count(2)
+    await expect(terms).not_to_be_checked()
+    await expect(adult).not_to_be_checked()
+    await expect(terms).to_have_attribute('name', 'termsAccepted')
+    await expect(adult).to_have_attribute('name', 'adultConfirmed')
+    await expect(terms).to_have_js_property('required', True)
+    await expect(adult).to_have_js_property('required', True)
+
+    await terms.focus()
+    await keyboard_focus(terms)
+    await page.keyboard.press('Space')
+    await expect(terms).to_be_checked()
+    await expect(adult).not_to_be_checked()
+    await expect(google).to_be_disabled()
+    for label, destination in [
+        ('隱私權政策（另開分頁）', '/privacy'),
+        ('服務條款（另開分頁）', '/terms'),
+    ]:
+        policy = consent.get_by_role('link', name=label, exact=True)
+        await page.keyboard.press('Tab')
+        await keyboard_focus(policy)
+        await expect(policy).to_have_attribute('href', destination)
+        await expect(policy).to_have_attribute('target', '_blank')
+        assert {'noopener', 'noreferrer'} <= set((await policy.get_attribute('rel')).split())
+    await page.keyboard.press('Tab')
+    await keyboard_focus(adult)
+    await page.keyboard.press('Space')
+    await expect(adult).to_be_checked()
+    contact = consent.locator('a[href^="mailto:"]')
+    await expect(contact).to_have_count(1)
+    await page.keyboard.press('Tab')
+    await keyboard_focus(contact)
+    contact_url = urlparse(await contact.get_attribute('href'))
+    assert contact_url.path
+    assert parse_qs(contact_url.query).get('subject') == ['未成年人使用 nuni 的同意確認']
+    await page.keyboard.press('Tab')
+    await keyboard_focus(google)
+
+    await expect(google).to_be_enabled()
+    action = urlparse(await google.evaluate('button => button.form.action'))
+    assert action.path == '/auth/platform/start'
+    assert parse_qs(action.query) == {'returnUrl': ['/']}
+    await check_primary_navigation(page, None)
+
     await google.focus()
     await page.keyboard.press('Tab')
     await keyboard_focus(school_summary)
@@ -901,13 +992,17 @@ async def check_progressive_service_menu(page):
         '/student-card', '/calendar', '/import', '/timetable', '/leave', '/leave/review',
         '/appeals', '/teacher', '/grades?tab=semester', '/grades?tab=feedback',
         '/classroom', '/classroom/material-bookmarks', '/school-courses', '/credit-planner',
-        '/groups', '/announcements', '/events', '/clubs', '/messages', '/dms', '/social',
+        '/groups', '/announcements', '/events', '/clubs',
+        '/messages?inbox=school', '/dms?inbox=school', '/social',
         '/community', '/friends', '/map', '/bus', '/food', '/cafeteria', '/dormitory',
         '/lost-found', '/merchant', '/library', '/career', '/school-info', '/ai-assistant',
         '/support', '/account-deletion', '/profile', '/settings', '/classroom/account', '/admin',
+        '/dms?inbox=platform', '/messages?inbox=platform', '/merchant/apply', '/merchant/workspace',
+        '/school/admin', '/staff/dorm', '/privacy/manage', '/privacy/requests', '/cookies',
+        '/unsubscribe', '/account-deletion/status',
     }
     links = menu.locator('[data-service-link]')
-    await expect(links).to_have_count(40)
+    await expect(links).to_have_count(len(all_destinations))
     await expect(menu.locator('[data-service-link]:visible')).to_have_count(16)
     for name, expected in primary.items():
         section = menu.get_by_role('region', name=name, exact=True)
@@ -920,19 +1015,23 @@ async def check_progressive_service_menu(page):
         href = urlparse(await link.get_attribute('href'))
         query = parse_qs(href.query)
         expected_scope = {'school': ['PU'], 'schoolId': ['pu'], 'campus': ['pu']}
+        extra = []
         if href.path == '/grades':
             assert query.get('tab') in [['semester'], ['feedback']], href
             expected_scope['tab'] = query['tab']
+            extra.append('tab=' + query['tab'][0])
+        if href.path in ('/messages', '/dms'):
+            assert query.get('inbox') in [['school'], ['platform']], href
+            expected_scope['inbox'] = query['inbox']
+            extra.append('inbox=' + query['inbox'][0])
         assert query == expected_scope, href
         assert not href.fragment, href
-        actual_destinations.append(
-            href.path + ('?tab=' + query['tab'][0] if href.path == '/grades' else '')
-        )
+        actual_destinations.append(href.path + (('?' + '&'.join(extra)) if extra else ''))
     assert len(actual_destinations) == len(set(actual_destinations)), actual_destinations
     assert set(actual_destinations) == all_destinations, actual_destinations
 
     disclosures = menu.locator('details[data-directory-section]')
-    await expect(disclosures).to_have_count(7)
+    await expect(disclosures).to_have_count(11)
     for disclosure in await disclosures.all():
         await expect(disclosure).to_have_js_property('open', False)
         summary = disclosure.locator(':scope > summary')
@@ -940,7 +1039,7 @@ async def check_progressive_service_menu(page):
         await summary.press('Enter')
         await expect(disclosure).to_have_js_property('open', True)
         await no_overflow(page)
-    await expect(menu.locator('[data-service-link]:visible')).to_have_count(40)
+    await expect(menu.locator('[data-service-link]:visible')).to_have_count(len(all_destinations))
     for disclosure in reversed(await disclosures.all()):
         summary = disclosure.locator(':scope > summary')
         await summary.focus()
@@ -1329,8 +1428,20 @@ async def visit_fresh_directory(page, journey):
             await page.set_viewport_size(viewport)
     else:
         assert journey == 'connect', journey
-        await navigation.get_by_role('link', name='交流', exact=True).click()
-        await page.wait_for_url(lambda value: urlparse(value).path == '/connect')
+        viewport = page.viewport_size
+        try:
+            await page.set_viewport_size({'width': 1440, 'height': 1000})
+            link = page.get_by_role('navigation', name='工作工具', exact=True).get_by_role(
+                'link', name='交流', exact=True
+            )
+            await expect(link).to_be_visible()
+            destination = urlparse(await link.get_attribute('href'))
+            assert destination.path == '/connect'
+            assert parse_qs(destination.query).get('campus') == ['pu']
+            await link.click()
+            await page.wait_for_url(lambda value: urlparse(value).path == '/connect')
+        finally:
+            await page.set_viewport_size(viewport)
     assert await page.evaluate('performance.timeOrigin') == document_start, \
         'A fresh directory visit must retain the document and its existing history state'
 
@@ -1357,7 +1468,7 @@ async def check_directory_keyboard_return(page, journey, group, query, service_p
         await expect(search).to_have_value(query)
         await expect(page.get_by_role('button', name=group, exact=True)).to_have_attribute('aria-pressed', 'true')
         await expect(link).to_be_focused()
-        await check_primary_navigation(page, '探索' if journey == 'life' else label)
+        await check_primary_navigation(page, '校園生活' if journey == 'life' else label)
         if attempt == 0:
             await page.screenshot(
                 path=str(OUT / f'{journey}-directory-history-mobile.png'),
@@ -1465,7 +1576,7 @@ async def check_career_directory_return(page):
         assert parse_qs(restored.query) == filtered_scope
         await expect(results.get_by_role('link')).to_have_count(1)
         await expect(career).to_be_focused()
-        await check_primary_navigation(page, '探索')
+        await check_primary_navigation(page, '校園生活')
         await no_overflow(page)
 
     # A shared career link belongs to the campus, without a previous visitor's filters.
@@ -1544,12 +1655,12 @@ async def check_home_personalization(page):
 
 async def check_oled(page):
     assert await page.evaluate('''() => {
-        return getComputedStyle(document.body).backgroundColor === 'rgb(0, 0, 0)'
-            && getComputedStyle(document.documentElement).backgroundColor === 'rgb(0, 0, 0)';
-    }'''), 'Dark page background must be OLED black'
+        return getComputedStyle(document.body).backgroundColor === 'rgb(23, 31, 27)'
+            && getComputedStyle(document.documentElement).backgroundColor === 'rgb(23, 31, 27)';
+    }'''), 'Dark page background must match the nuni dark canvas'
     assert await page.locator('meta[name="theme-color"]').evaluate_all(
-        'metas => metas.length > 0 && metas.every(meta => meta.content === "#000000")'
-    ), 'Browser chrome does not match the OLED theme'
+        'metas => metas.length > 0 && metas.every(meta => meta.content === "#171f1b")'
+    ), 'Browser chrome does not match the dark page background'
 
 
 async def check_home_font_preference(page):
@@ -1673,7 +1784,7 @@ async def check_task_text_scaling(page):
                     assert measurements['deadlineScrollWidth'] <= measurements['deadlineWidth'] + 1, scenario
                     if theme == 'dark':
                         assert await page.locator('body').evaluate(
-                            'el => getComputedStyle(el).backgroundColor === "rgb(0, 0, 0)"'
+                            'el => getComputedStyle(el).backgroundColor === "rgb(23, 31, 27)"'
                         ), scenario
     finally:
         await page.evaluate('''previous => {
@@ -1843,10 +1954,10 @@ async def main():
                 await expect(page.get_by_role('heading', name='交流', exact=True)).to_be_visible()
                 await expect(page.get_by_role('heading', name='找人與聊天', exact=True)).to_be_visible()
                 await expect(page.locator('#connect-service-results').get_by_role(
-                    'link', name='訊息', exact=True
+                    'link', name='校內私訊', exact=True
                 )).to_have_attribute('href', re.compile(r'^/dms\?'))
                 await expect(page.locator('#connect-service-results').get_by_role(
-                    'link', name='通知', exact=True
+                    'link', name='校內通知', exact=True
                 )).to_have_attribute('href', re.compile(r'^/messages\?'))
                 await check_primary_navigation(page, '交流')
                 await no_overflow(page)
@@ -1858,7 +1969,7 @@ async def main():
                 await goto_path(page, '/life?campus=pu')
                 await expect(page.get_by_role('heading', name='生活', exact=True)).to_be_visible()
                 await expect(page.get_by_role('heading', name='出門與交通', exact=True)).to_be_visible()
-                await check_primary_navigation(page, '探索')
+                await check_primary_navigation(page, '校園生活')
                 await no_overflow(page)
                 await page.screenshot(path=str(OUT / f'life-{label}.png'), full_page=True, animations='disabled')
                 if width <= 760:
@@ -1889,8 +2000,9 @@ async def main():
             await expect(page.locator('#life-service-results a[href^="/orders"]')).to_have_count(0)
             await page.get_by_role('button', name='全部', exact=True).click()
             await search.fill('報修')
-            await expect(page.locator('#life-service-results a')).to_have_count(1)
+            await expect(page.locator('#life-service-results a')).to_have_count(2)
             await expect(page.locator('#life-service-results a[href^="/dormitory"]')).to_be_visible()
+            await expect(page.locator('#life-service-results a[href^="/staff/dorm"]')).to_be_visible()
             await search.fill('')
             results.append('service search, empty recovery and category filtering work on mobile')
             await check_life_public_filter(page)
@@ -1987,7 +2099,7 @@ async def main():
             services = page.locator('header summary[aria-label="搜尋與所有服務"]')
             await services.click()
             await check_progressive_service_menu(page)
-            results.append('global menu keeps 16 everyday entries, expands all 40 available services and restores secondary work on Back')
+            results.append('global menu keeps 16 everyday entries, expands all available services and restores secondary work on Back')
             await expect(page.get_by_role('link', name='尋找校園服務')).to_be_visible()
             await expect(page.get_by_role('button', name='關閉所有服務')).to_be_in_viewport()
             await no_overflow(page)
@@ -2015,9 +2127,7 @@ async def main():
             library_scope = parse_qs(urlparse(page.url).query)
             assert library_scope.get('campus') == ['pu']
             assert library_scope.get('schoolId') == ['pu']
-            await expect(page.get_by_role('navigation', name='主要導覽').get_by_role(
-                'link', name='探索', exact=True
-            )).to_have_attribute('aria-current', 'page')
+            await check_primary_navigation(page, '探索')
             back_to_explore = page.get_by_role('navigation', name='目前位置').get_by_role(
                 'link', name='探索', exact=True
             )
@@ -2089,7 +2199,7 @@ async def main():
                 name = 'home' if route == '/' else route.lstrip('/')
                 await page.screenshot(path=str(OUT / f'{name}-dark.png'), full_page=True, animations='disabled')
                 await page.screenshot(path=str(OUT / f'{name}-oled-mobile.png'), animations='disabled')
-            results.append('home, life and connect use OLED black with matching browser chrome')
+            results.append('home, life and connect use the dark canvas with matching browser chrome')
 
             await page.set_viewport_size({'width': 1440, 'height': 1000})
             await goto_path(page, '/?campus=pu')
@@ -2110,10 +2220,10 @@ async def main():
             for route in ['/bus?campus=pu', '/offline.html']:
                 await page.goto(BASE + route, wait_until='load')
                 assert await page.locator('body').evaluate(
-                    'el => getComputedStyle(el).backgroundColor === "rgb(0, 0, 0)"'
-                ), f'{route} does not preserve the OLED background'
+                    'el => getComputedStyle(el).backgroundColor === "rgb(23, 31, 27)"'
+                ), f'{route} does not preserve the dark canvas'
                 await no_overflow(page)
-            results.append('explicit dark preference stays black in light system mode, transit and offline pages')
+            results.append('explicit dark preference stays on the dark canvas in light system mode, transit and offline pages')
 
             await page.emulate_media(color_scheme='dark')
             await page.evaluate('''() => localStorage.setItem('campus-web-preferences', JSON.stringify({
@@ -2125,7 +2235,7 @@ async def main():
             results.append('home titles, copy and actions grow with the large-text preference at 320/768/1440px')
             await expect(page.locator('html')).to_have_attribute('data-reduced-motion', 'true')
             assert await page.locator('body').evaluate(
-                'el => getComputedStyle(el).backgroundColor === "rgb(255, 255, 255)"'
+                'el => getComputedStyle(el).backgroundColor === "rgb(247, 248, 244)"'
             ), 'Explicit light theme must remain light'
             await no_overflow(page)
             await page.screenshot(path=str(OUT / 'home-large-text.png'), full_page=True, animations='disabled')
@@ -2167,7 +2277,11 @@ async def main():
                     full_page=True,
                     animations='disabled',
                 )
-                results.append(f'login keeps Google first, shows the in-nuni Providence connect entry above the official portal, preserves scoped navigation, and reveals credential and work entries by keyboard at {width}px')
+                results.append(
+                    f'login keeps Google first, shows the in-nuni Providence connect entry above the official portal, '
+                    f'preserves scoped navigation, reaches every consent control before Google, '
+                    f'and reveals credential and work entries by keyboard at {width}px'
+                )
                 await check_merchant_entry_links(page)
                 results.append(f'merchant registration and returning sign-in preserve their destination at {width}px')
             await page.set_viewport_size({'width': 390, 'height': 844})

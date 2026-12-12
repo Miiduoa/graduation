@@ -110,6 +110,7 @@ test('unchanged earlier approval remains valid without a new key or check write'
 
 for (const [reason, invalidate] of [
   ['failed CI rerun', state => state.runs.push({ ...state.runs[0], run_attempt: 2, conclusion: 'failure' })],
+  ['queued replacement CI', state => state.runs.push({ ...state.runs[0], id: 200, status: 'queued', conclusion: null })],
   ['running CI rerun', state => state.runs.push({ ...state.runs[0], run_attempt: 2, status: 'in_progress', conclusion: null })],
   ['new unresolved discussion', state => { state.threads.nodes[0].isResolved = false; }],
   ['dismissed review', state => { state.review.state = 'DISMISSED'; }],
@@ -138,6 +139,22 @@ test('evidence is read again after protected-environment waiting', async t => {
   state.threads.nodes[0].isResolved = true;
   assert.equal(await revokeIfStillInvalid(readToken, appToken, candidate), false);
   assert.equal(state.writes.length, 0);
+});
+
+test('an invalid withdrawal candidate remains actionable after repeat inspection', async t => {
+  const state = fixture(t);
+  state.runs.push({ ...state.runs[0], run_attempt: 2, status: 'in_progress', conclusion: null });
+  const [waitingCandidate] = await invalidPublishedChecks(readToken, [head]);
+  assert.equal(waitingCandidate.id, 777);
+
+  // Repeating the read-only inspection must not mutate the earlier candidate.
+  // Recheck it against live evidence later; this does not simulate GitHub scheduling.
+  assert.deepEqual((await invalidPublishedChecks(readToken, [head])).map(check => check.id), [777]);
+  state.runs.at(-1).status = 'completed';
+  state.runs.at(-1).conclusion = 'failure';
+  assert.equal(await revokeIfStillInvalid(readToken, appToken, waitingCandidate), true);
+  assert.equal(state.writes.length, 1);
+  assert.equal(state.writes[0].body.conclusion, 'failure');
 });
 
 test('changed audit identity cannot be overwritten by an older revocation plan', async t => {
@@ -191,14 +208,23 @@ test('trusted events limit revalidation to actual heads; schedule scans current 
     { repository: event.repository, schedule: '7,22,37,52 * * * *' }), [head]);
 });
 
-test('the review relay has no source or credentials and withdrawal retains the protected publisher lock', () => {
+test('the review relay has no source or credentials and only inspection can be superseded', () => {
   const relay = readFileSync(new URL('../../.github/workflows/nuni-merge-gate-review-events.yml', import.meta.url), 'utf8');
   assert.match(relay, /permissions: \{\}/);
   assert.doesNotMatch(relay, /uses:|secrets\.|github\.token|checkout --|git fetch/);
   const withdrawal = readFileSync(new URL('../../.github/workflows/nuni-merge-gate-revalidate.yml', import.meta.url), 'utf8');
   assert.match(withdrawal, /types: \[requested, in_progress, completed\]/);
-  assert.match(withdrawal, /environment: nuni-merge-gate/);
-  assert.match(withdrawal, /group: nuni-merge-gate-publisher/);
+  assert.doesNotMatch(withdrawal, /^concurrency:/m, 'Workflow cancellation could discard an approved or waiting withdrawal');
+  const inspection = withdrawal.split('\n  inspect:\n')[1].split('\n  revoke:\n')[0];
+  const revocation = withdrawal.split('\n  revoke:\n')[1];
+  assert.match(inspection, /\n    concurrency:\n      group: .*?-inspect-.*\n      cancel-in-progress: true\n/);
+  assert.match(inspection, /pull_requests\[0\]\.head\.sha \|\| github\.event\.workflow_run\.head_commit\.id/,
+    'Different heads must not share a cancelable inspection group');
+  assert.match(inspection, /github\.event\.issue\.number \|\| github\.run_id/,
+    'Comment inspections and full polls retain their own scope');
+  assert.match(revocation, /environment: nuni-merge-gate/);
+  assert.match(revocation, /\n    concurrency:\n      group: nuni-merge-gate-publisher\n      cancel-in-progress: false\n/);
+  assert.doesNotMatch(revocation, /cancel-in-progress: true/);
   assert.doesNotMatch(withdrawal, /github\.event\.workflow_run\.head_sha/);
   assert.equal(policy.publicationEnabled, false);
 });

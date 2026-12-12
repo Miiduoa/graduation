@@ -37,8 +37,12 @@ const services = [
     summary: '從已加入的課班查看教材、作業、測驗與繳交紀錄。', mobileRoute: 'CoursesHome',
   },
   {
-    id: 'tronclass', label: '連接 TronClass', href: '/tronclass', category: 'study', access: 'personal',
+    id: 'tronclass', label: '玩課雲課程', href: '/tronclass', category: 'study', access: 'personal',
     summary: '登入 nuni 並連接自己的靜宜玩課雲帳號後，可從課程清單選擇要讀取的資料。',
+  },
+  {
+    id: 'tronclass-attendance', label: 'TronClass 點名', href: '/tronclass?tab=attendance', category: 'study', access: 'personal',
+    summary: '選擇本人校方課程，查看點名狀態並手動完成開放中的數字點名或自主簽到。',
   },
   {
     id: 'material-bookmarks', label: '教材收藏', href: '/classroom/material-bookmarks', category: 'study', access: 'personal',
@@ -232,6 +236,58 @@ const services = [
     id: 'support', label: '使用說明與支援', href: '/support', category: 'account', access: 'public',
     summary: '查看服務範圍、帳號與隱私問題的聯絡方式。', mobileRoute: 'Help',
   },
+  {
+    id: 'school-notifications', label: '校內通知', href: '/messages?inbox=school', category: 'community', access: 'school',
+    summary: '查看學校帳號收到的服務通知與原事件入口。',
+  },
+  {
+    id: 'school-messages', label: '校內私訊', href: '/dms?inbox=school', category: 'community', access: 'school',
+    summary: '接續已建立的學校帳號對話；訊息送出前仍須確認收件人與內容。',
+  },
+  {
+    id: 'platform-messages', label: '平台私訊', href: '/dms?inbox=platform', category: 'community', access: 'personal',
+    summary: '以單次邀請碼建立對話，接續 nuni 帳號的訊息。',
+  },
+  {
+    id: 'platform-notifications', label: '平台新訊息通知', href: '/messages?inbox=platform', category: 'community', access: 'personal',
+    summary: '查看 nuni 帳號的未讀對話通知。',
+  },
+  {
+    id: 'merchant-apply', label: '店家申請', href: '/merchant/apply', category: 'account', access: 'merchant',
+    summary: '填寫進駐資料與追蹤申請進度；審核結果在原頁確認。',
+  },
+  {
+    id: 'merchant-workspace', label: '門市工作區', href: '/merchant/workspace', category: 'account', access: 'merchant',
+    summary: '依授權門市管理菜單、營業時間與接單；操作前仍須核對該店授權。',
+  },
+  {
+    id: 'school-admin', label: '校方管理', href: '/school/admin', category: 'account', access: 'school',
+    summary: '依校方授權核對學校資格與管理服務；權限由原頁重新確認。',
+  },
+  {
+    id: 'dorm-admin', label: '宿舍管理', href: '/staff/dorm', category: 'life', access: 'school',
+    summary: '依宿舍管理資格處理報修、外宿與住戶資料。',
+  },
+  {
+    id: 'privacy-manage', label: '隱私與資料管理', href: '/privacy/manage', category: 'account', access: 'public',
+    summary: '管理個人資料申請、必要儲存、通知與公開政策。',
+  },
+  {
+    id: 'privacy-requests', label: '個人資料申請', href: '/privacy/requests', category: 'account', access: 'public',
+    summary: '準備查詢、複製、更正、停止利用或刪除申請信。',
+  },
+  {
+    id: 'cookies', label: 'Cookie 設定', href: '/cookies', category: 'account', access: 'public',
+    summary: '查看必要儲存並重設告知紀錄。',
+  },
+  {
+    id: 'unsubscribe', label: '通知與退訂', href: '/unsubscribe', category: 'account', access: 'public',
+    summary: '取消此瀏覽器推播與準備行銷退訂信。',
+  },
+  {
+    id: 'account-deletion-status', label: '刪除進度', href: '/account-deletion/status', category: 'account', access: 'public',
+    summary: '使用既有帳號刪除查詢碼查看進度；此入口不會提出或執行刪帳。',
+  },
 ] as const satisfies readonly ServiceDefinition[];
 
 export type AssistantServiceId = (typeof services)[number]['id'];
@@ -287,14 +343,15 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   today: ['今天', '今日', '今天首頁', '今日首頁', '首頁', 'today', 'home'],
   timetable: ['課表', '我的課表', '個人課表', 'timetable', 'my timetable', 'schedule'],
   classroom: ['課程', '我的課程', '課程與作業', '課程作業', '作業', '教材', '測驗', 'classroom', 'courses', 'assignments', 'quizzes', 'materials'],
-  tronclass: ['連接 TronClass', '連接靜宜玩課雲', '在 nuni 連接靜宜玩課雲', 'connect tronclass'],
+  tronclass: ['玩課雲課程', '連接 TronClass', '連接靜宜玩課雲', '在 nuni 連接靜宜玩課雲', 'connect tronclass'],
+  'tronclass-attendance': ['TronClass 點名', 'TronClass 簽到', '玩課雲點名', '玩課雲簽到', 'WOW Class 點名', 'WOW Class 簽到', 'tronclass attendance', 'tronclass check-in'],
   'material-bookmarks': ['教材收藏', '我的教材收藏', '課程教材收藏', '教材書籤', '收藏教材', 'material bookmarks', 'saved materials'],
   calendar: ['行事曆', '日曆', '我的行事曆', '個人行事曆', 'calendar', 'my calendar'],
   grades: ['成績', '我的成績', '成績紀錄', '成績單', '學期成績', '校方成績', 'grades', 'my grades', 'transcript', 'semester grades'],
   'grade-feedback': ['成績回饋', '課程成績回饋', '作業回饋', '測驗回饋', '老師評語', 'grade feedback', 'assignment feedback'],
   credits: ['學分', '我的學分', '學分規劃', '我的學分規劃', '修課規劃', '畢業學分', 'credits', 'credit planner'],
   import: ['匯入', '資料匯入', '個人資料匯入', '匯入我的資料', '匯入中心', 'import', 'data import'],
-  'school-courses': ['校方課程', '校務課程', '學校課程', '玩課雲課程', 'TronClass', 'WOW Class', 'school courses'],
+  'school-courses': ['校方課程', '校務課程', '學校課程', 'TronClass', 'WOW Class', 'school courses'],
   'school-lms': ['玩課雲作業', '玩課雲作業與教材', '校方作業與教材', 'WOW Class 作業', 'TronClass 作業', 'school lms'],
   attendance: ['點名', '出席', '點名與出席', '出席紀錄', '點名紀錄', 'attendance'],
   announcements: ['公告', '校園公告', '學校公告', '公告總覽', 'announcements'],
@@ -333,9 +390,22 @@ const aliases: Readonly<Record<AssistantServiceId, readonly string[]>> = {
   'library-due-watch': ['借閱到期提醒設定', '借書提醒設定', '還書提醒設定'],
   'assistant-permissions': ['助理權限', 'AI 助理權限', '助理權限設定', 'assistant permissions'],
   assistant: ['校園助理', 'AI 助理', '人工智慧助理', 'assistant', 'AI assistant'],
-  merchant: ['店家工作區', '店家後台', '門市工作區', '商家工作區', '店家合作', 'merchant'],
+  merchant: ['店家工作區', '店家後台', '商家工作區', '店家合作', 'merchant'],
   admin: ['平台管理', '平台管理後台', '平台管理員工作區', '管理員入口', 'admin'],
   support: ['使用說明', '支援', '服務支援', '使用說明與支援', 'support'],
+  'school-notifications': ['校內通知', '學校通知', '學校服務通知', 'school notifications'],
+  'school-messages': ['校內私訊', '學校私訊', '學校訊息', 'school messages', 'school dms'],
+  'platform-messages': ['平台私訊', 'nuni 私訊', '平台訊息', 'platform messages', 'platform dms'],
+  'platform-notifications': ['平台新訊息通知', '平台通知', 'nuni 通知', 'platform notifications'],
+  'merchant-apply': ['店家申請', '進駐申請', '商家申請', 'merchant apply'],
+  'merchant-workspace': ['門市工作區', '門市後台', '授權門市', 'merchant workspace'],
+  'school-admin': ['校方管理', '學校管理', '校務管理', 'school admin'],
+  'dorm-admin': ['宿舍管理', '舍監工作區', '宿舍後台', 'dorm admin'],
+  'privacy-manage': ['隱私與資料管理', '隱私管理', '資料管理', 'privacy'],
+  'privacy-requests': ['個人資料申請', '個資申請', 'privacy requests'],
+  cookies: ['Cookie 設定', 'cookie 設定', 'cookies'],
+  unsubscribe: ['通知與退訂', '退訂', '行銷退訂', 'unsubscribe'],
+  'account-deletion-status': ['刪除進度', '刪帳進度', '帳號刪除進度', 'deletion status'],
 };
 
 function aliasKey(value: string): string {

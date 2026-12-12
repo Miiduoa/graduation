@@ -31,7 +31,7 @@ export const webPreferencesStorageKey = 'campus-web-preferences';
 export const defaultThemeColor = '#314D40';
 
 /** Browser chrome matches the page background: theme-color meta, manifest and offline page. */
-export const themeChromeColors = { light: '#ffffff', dark: '#000000' } as const;
+export const themeChromeColors = { light: '#f7f8f4', dark: '#171f1b' } as const;
 
 export const defaultWebPreferences: StoredWebPreferences = {
   general: {
@@ -48,7 +48,7 @@ export const defaultWebPreferences: StoredWebPreferences = {
   privacy: {
     showProfile: true,
     showActivity: false,
-    analytics: true,
+    analytics: false,
   },
 };
 
@@ -253,7 +253,9 @@ export function resolveStoredWebPreferences(value: unknown): StoredWebPreference
         privacy.showActivity,
         defaultWebPreferences.privacy.showActivity,
       ),
-      analytics: normalizeBoolean(privacy.analytics, defaultWebPreferences.privacy.analytics),
+      // The website has no analytics provider. A legacy default-true preference
+      // is not evidence of consent and must not enable a future integration.
+      analytics: false,
     },
   };
 }
