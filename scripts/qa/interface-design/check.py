@@ -1,4 +1,5 @@
 import asyncio
+import re
 import functools
 import http.server
 import json
@@ -20,6 +21,11 @@ from workspace import (
     assert_workspace_passed, block_pending_workspace_reports,
     pending_workspace_reports, run_workspace_scenarios, write_workspace_reports,
 )
+
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
 
 OUTPUT = Path(__file__).resolve().parents[3] / 'artifacts' / 'interface-design'
 SCENARIOS = [
@@ -552,7 +558,7 @@ async def scenario(browser, origin, config, report):
             await check_deadline_reminder(page)
             report['checks'].append('The nuni reminder links the class-time deadline to the exact one of two same-title assignments')
         if config['role'] == 'guest':
-            await expect(page.get_by_role('link', name='匯入我的課表', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('匯入我的課表'))).to_be_visible()
             await expect(page.locator('summary[aria-label="帳號"]')).to_have_count(0)
             report['checks'].append('Guest starts with timetable import and does not receive an account menu')
 
@@ -563,11 +569,11 @@ async def scenario(browser, origin, config, report):
         if config['role'] != 'guest':
             await account.click()
             await expect_one_popover()
-            await expect(page.get_by_role('link', name='我的帳號', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('我的帳號'))).to_be_visible()
             if config['role'] == 'operator':
-                await expect(page.get_by_role('link', name='平台管理', exact=True)).to_be_visible()
+                await expect(page.get_by_role("link", name=link_name('平台管理'))).to_be_visible()
             else:
-                await expect(page.get_by_role('link', name='平台管理', exact=True)).to_have_count(0)
+                await expect(page.get_by_role("link", name=link_name('平台管理'))).to_have_count(0)
             await layout('account')
             await capture('account')
         await voice.click()
@@ -620,7 +626,7 @@ async def scenario(browser, origin, config, report):
 
         await page.get_by_role('button', name='查看課務分頁', exact=True).click()
         academic = page.get_by_role('navigation', name='課務導覽')
-        current = academic.get_by_role('link', name='校方作業與教材', exact=True)
+        current = academic.get_by_role("link", name=link_name('校方作業與教材'))
         await expect(current).to_have_attribute('aria-current', 'page')
         assert await current.evaluate('''link => {
           const list=link.closest('ul'), row=list.getBoundingClientRect(), item=link.getBoundingClientRect();
@@ -640,7 +646,7 @@ async def scenario(browser, origin, config, report):
           const r=link.closest('ul').getBoundingClientRect(), b=link.getBoundingClientRect();
           return b.left >= r.left && b.right <= r.right+1;
         }'''), 'Resize failed to reveal the current section'
-        first = academic.get_by_role('link', name='課表', exact=True)
+        first = academic.get_by_role("link", name=link_name('課表'))
         await first.focus()
         await page.keyboard.press('Tab')
         focused = academic.locator('a:focus')

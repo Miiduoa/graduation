@@ -647,7 +647,7 @@ function sharedAssistantWorkspace(): AssistantWorkspace {
   };
 }
 
-it('keeps four primary destinations and preserves the service and companion entrances', () => {
+it('keeps five primary destinations and preserves the service and companion entrances', () => {
   const pathsIn = (element: HTMLElement) =>
     within(element)
       .getAllByRole('link')
@@ -659,16 +659,20 @@ it('keeps four primary destinations and preserves the service and companion entr
 
   expect(header.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
   expect(banner.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
-  expect(all.filter((path) => path === '/ai-assistant')).toHaveLength(1);
+  expect(all.filter((path) => path === '/ai-assistant')).toHaveLength(0);
   expect(all).not.toContain('/search');
 
   const primary = pathsIn(header.getByRole('navigation', { name: '主要導覽' }));
   expect(new Set(primary).size).toBe(primary.length);
-  expect(primary).not.toContain('/life');
-  expect(primary).toEqual(['/', '/ai-assistant', '/classroom', '/profile']);
+  expect(primary).toEqual(['/', '/classroom', '/life', '/connect', '/profile']);
+  const tabs = within(header.getByRole('navigation', { name: '主要導覽' })).getAllByRole('link');
+  expect(tabs.map((link) => link.textContent)).toEqual(['今天', '課務', '校園', '交流', '我的']);
+  expect(tabs[2]?.getAttribute('aria-current')).toBe('page');
+  expect(header.getByRole('link', { name: '通知' }).getAttribute('href')).toContain('/messages?');
+  expect(header.getByRole('link', { name: '切換工作' }).getAttribute('href')).toContain('/profile/work?');
 
   const tools = header.getByRole('navigation', { name: '工作工具' });
-  expect(pathsIn(tools)).toEqual(['/explore', '/connect', '/life', '/support']);
+  expect(pathsIn(tools)).toEqual(['/explore', '/settings', '/support']);
   fireEvent.click(header.getByRole('button', { name: '開啟校園助理' }));
   const panel = within(screen.getByRole('dialog', { name: '校園助理' }));
   expect(panel.getAllByRole('link', { name: '助理工作區' })).toHaveLength(1);
@@ -683,11 +687,10 @@ it('keeps four primary destinations and preserves the service and companion entr
       <AppHeader />
     </AssistantWorkspaceContext.Provider>,
   );
-  expect(pathsIn(screen.getByRole('banner')).filter((path) => path === '/ai-assistant')).toHaveLength(1);
+  expect(pathsIn(screen.getByRole('banner')).filter((path) => path === '/ai-assistant')).toHaveLength(0);
   expect(pathsIn(screen.getByRole('navigation', { name: '工作工具' }))).toEqual([
     '/explore',
-    '/connect',
-    '/life',
+    '/settings',
     '/support',
   ]);
   fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));

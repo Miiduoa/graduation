@@ -32,6 +32,7 @@ import { useNuniSession } from './Session';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { useAssignmentSubmissionRecovery } from './useAssignmentSubmissionRecovery';
 import { AssignmentSubmissionRecovery } from './AssignmentSubmissionRecovery';
+import { useCourseReviewTarget } from './teacherReviewNavigation';
 import {
   AssignmentFilePicker,
   AssignmentLateBanner,
@@ -171,6 +172,10 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
   const [feedbackFilter, setFeedbackFilter] = useState<FeedbackQueueFilter>('needs_feedback');
   const [focusReceiptId, setFocusReceiptId] = useState<string | null>(null);
   const [queueNotice, setQueueNotice] = useState('');
+  const linkedReview = useCourseReviewTarget('assignment', item.id);
+  const linkedReviewRef = useRef(linkedReview);
+  useLayoutEffect(() => { linkedReviewRef.current = linkedReview; }, [linkedReview]);
+  const handledReview = useRef<string | null>(null);
   const mounted = useRef(true);
   const request = useRef(0);
   const receiptReader = useRef(assignmentReader<NuniSubmission[]>());
@@ -252,9 +257,15 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
       const result = await receiptReader.current(() => classes.submissions(workspace.id, item.id));
       if (mounted.current && run === request.current) {
         setSubmissions(result);
+        const target = linkedReviewRef.current;
         setFeedbackFilter(
-          result.some((entry) => needsFeedbackReview(entry)) ? 'needs_feedback' : 'all',
+          target ? 'all' : result.some((entry) => needsFeedbackReview(entry)) ? 'needs_feedback' : 'all',
         );
+        if (target) {
+          const found = result.some(entry => entry.platformAccountId === target);
+          setFocusReceiptId(found ? target : null);
+          setQueueNotice(found ? '' : '找不到指定的繳交內容，請選擇其他學生。');
+        }
       }
     } catch (failure) {
       if (mounted.current && run === request.current) {
@@ -269,6 +280,15 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
       if (mounted.current && run === request.current) setReading(false);
     }
   }
+
+  useEffect(() => {
+    if (!linkedReview) { handledReview.current = null; return; }
+    if (student || !active || accessDenied || handledReview.current === linkedReview) return;
+    handledReview.current = linkedReview;
+    void readSubmissions();
+    // The target changes only on navigation; ordinary renders must not restart a receipt read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedReview, student, active, accessDenied]);
 
   async function closeAssignment() {
     let result: NuniAssignment;
@@ -593,6 +613,7 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
               {error}
             </p>
           )}
+          {queueNotice && submissions !== null ? <p role="status" className={shared.receipt}>{queueNotice}</p> : null}
           {submissions !== null &&
             (submissions.length ? (
               <div>
@@ -616,11 +637,6 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
                 <p className={styles.note}>
                   預設先看尚未回饋的繳交。儲存後，學生才看得到。
                 </p>
-                {queueNotice ? (
-                  <p role="status" className={shared.receipt}>
-                    {queueNotice}
-                  </p>
-                ) : null}
                 {visibleCount === 0 ? (
                   <p role="status" className={shared.muted}>
                     「{feedbackQueueLabel(feedbackFilter)}」目前沒有繳交。可改選「全部」查看其他狀態。

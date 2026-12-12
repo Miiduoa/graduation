@@ -1,6 +1,16 @@
 'use client';
 
-import { use, useState, type ReactNode } from 'react';
+import { use, useEffect, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
+import { useAuth } from '@/components/AuthGuard';
+import { Button } from '@/components/ui/Button';
+import { Input, Select } from '@/components/ui/Input';
+import { campusServiceHref } from '@/lib/campusNavigationLinks';
+import { LibraryLoans } from './LibraryLoans';
+import { ProvidenceCatalog } from './ProvidenceCatalog';
+import { isFirebaseConfigured } from '@/lib/firebase';
+import { areFunctionsConfigured } from '@/lib/functionsUrl';
 import {
   buildOfficialLibraryCatalogUrl,
   getOfficialLibrary,
@@ -15,37 +25,102 @@ import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 import { ExternalMark } from '@/components/ExternalMark';
 
 export default function LibraryPage(props: {
-  searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string; loanId?: string }>;
+  searchParams?: Promise<{
+    school?: string;
+    schoolId?: string;
+    campus?: string;
+    loanId?: string;
+    view?: string;
+  }>;
 }) {
   const searchParams = props.searchParams ? use(props.searchParams) : undefined;
   const context = useCampusBrowseContext(searchParams);
+  const auth = useAuth();
+  const uid = auth.loading || auth.error ? undefined : auth.user?.uid;
+  const source = searchParams?.schoolId;
+  // Notifications can point to a private school namespace (tw-pu) even
+  // when the browsing picker resolves it to its public directory ID (pu).
+  const loanSchoolId =
+    source && toPublicSchoolId(source) === toPublicSchoolId(context.schoolId)
+      ? source
+      : context.schoolId;
+  const schoolSearch = campusServiceHref(
+    loanSchoolId ? '?schoolId=' + encodeURIComponent(loanSchoolId) : '',
+    context.schoolSearch,
+  );
   if (context.status === 'ready' && searchParams?.loanId) {
-    return <SiteShell title="圖書館" schoolName={context.schoolName}>
-      <LibraryLoanNotice schoolId={context.schoolId} sourceSchoolId={searchParams.schoolId} loanId={searchParams.loanId} />
-    </SiteShell>;
+    return (
+      <SiteShell title="圖書館" schoolName={context.schoolName}>
+        <LibraryLoanNotice
+          schoolId={context.schoolId}
+          sourceSchoolId={searchParams.schoolId}
+          loanId={searchParams.loanId}
+        />
+        <Link className="btn" href={campusServiceHref('/library?view=loans', schoolSearch)}>
+          我的借閱
+        </Link>
+      </SiteShell>
+    );
   }
-  return <LibraryContent key={context.schoolId ?? context.status} {...context} />;
+  const openLoans = searchParams?.view === 'loans';
+  return (
+    <LibraryContent
+      key={JSON.stringify([context.schoolId, loanSchoolId, context.status, uid, openLoans])}
+      {...context}
+      uid={uid}
+      loanSchoolId={loanSchoolId}
+      schoolSearch={schoolSearch}
+      openLoans={openLoans}
+    />
+  );
 }
 
-function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
+const searchFields = [
+  { value: 'FullText', label: '全部欄位' },
+  { value: 'Title', label: '書名' },
+  { value: 'Author', label: '作者' },
+  { value: 'ISBN', label: 'ISBN' },
+  { value: 'Subject', label: '主題' },
+];
+
+function LibraryContent({
+  schoolId,
+  schoolName,
+  schoolSearch,
+  status,
+  openLoans,
+  loanSchoolId,
+  uid,
+}: CampusBrowseContext & { openLoans: boolean; loanSchoolId: string | null; uid?: string }) {
+  const [showLoans, setShowLoans] = useState(openLoans);
+  const [busy, setBusy] = useState(false);
+  const copyRequest = useRef(0);
+  const queryInput = useRef<HTMLInputElement>(null);
   const [keyword, setKeyword] = useState('');
   const [field, setField] = useState('FullText');
   const [copyMessage, setCopyMessage] = useState('');
   const library = getOfficialLibrary(schoolId, schoolName);
-  const verifiedSearch = hasVerifiedCatalogSearch(library);
+  const providence = library?.catalogSearch === 'pu-webpac';
+  const verifiedSearch = providence || hasVerifiedCatalogSearch(library);
+  const inlineCatalog = !!uid && providence && isFirebaseConfigured() && areFunctionsConfigured();
   const queryMaxLength = getOfficialLibraryCatalogQueryMaxLength(library);
-  const catalogSearchUrl = schoolId && verifiedSearch && keyword.trim()
-    ? buildOfficialLibraryCatalogUrl(schoolId, keyword, field, schoolName)
-    : null;
+  const catalogSearchUrl =
+    schoolId && verifiedSearch && keyword.trim()
+      ? buildOfficialLibraryCatalogUrl(schoolId, keyword, field, schoolName)
+      : null;
 
   async function copyKeyword() {
     const query = keyword.trim();
     if (!query) return;
+    const request = ++copyRequest.current;
     try {
       await navigator.clipboard.writeText(query);
-      setCopyMessage('已複製關鍵字，請貼到學校的官方館藏搜尋。');
+      if (request !== copyRequest.current) return;
+      setCopyMessage('查詢字詞已複製');
     } catch {
-      setCopyMessage('目前無法自動複製，請選取上方的關鍵字後複製。');
+      if (request !== copyRequest.current) return;
+      queryInput.current?.select();
+      setCopyMessage('請手動複製查詢字詞');
     }
   }
 
@@ -80,214 +155,202 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
     );
   }
 
+  const tabs = (
+    <div className={styles.tabs} role="group" aria-label="圖書館功能">
+      <button
+        type="button"
+        aria-pressed={!showLoans}
+        disabled={busy}
+        onClick={() => setShowLoans(false)}
+      >
+        館藏
+      </button>
+      <button type="button" aria-pressed={showLoans} onClick={() => setShowLoans(true)}>
+        借閱帳號
+      </button>
+    </div>
+  );
+
   return (
     <SiteShell title="圖書館" schoolName={schoolName}>
       <div className={styles.libraryContent}>
-        <section className={styles.catalogCard} aria-labelledby="library-catalog-title">
-          <header className={styles.catalogHeader}>
-            <h2 id="library-catalog-title">找一本書</h2>
-            <p className={styles.libraryName}>{library.name}</p>
-          </header>
-          {library.catalogSearch === 'pu-webpac' ? (
-            <>
-              <p className={styles.catalogDescription}>
-                搜尋結果會在圖書館網站的新分頁開啟。
-              </p>
-              <form
-                action={new URL('search', library.catalogUrl).toString()}
-                method="get"
-                target="_blank"
-                rel="noopener noreferrer"
-                className={styles.catalogForm}
-              >
-                <label className={styles.searchField}>
-                  <span>搜尋範圍</span>
-                  <select
-                    className={styles.searchControl}
-                    name="searchField"
-                    value={field}
-                    onChange={(event) => setField(event.target.value)}
-                  >
-                    <option value="FullText">全部欄位</option>
-                    <option value="Title">書名</option>
-                    <option value="Author">作者</option>
-                    <option value="ISBN">ISBN</option>
-                    <option value="Subject">主題</option>
-                  </select>
-                </label>
-                <label className={styles.searchField}>
-                  <span>關鍵字</span>
-                  <input
-                    className={styles.searchControl}
-                    type="search"
-                    name="searchInput"
-                    placeholder="書名、作者或 ISBN"
-                    value={keyword}
-                    onChange={(event) => setKeyword(event.target.value)}
-                    maxLength={200}
-                    required
-                  />
-                </label>
-                <div className={styles.catalogActions}>
-                  <button
-                    className={`${styles.catalogAction} ${styles.primaryAction}`}
-                    type="submit"
-                    disabled={!keyword.trim()}
-                  >
-                    搜尋學校館藏 ↗
-                  </button>
-                </div>
-              </form>
-            </>
-          ) : (
-            <CatalogSearchPanel enabled={verifiedSearch} searchUrl={catalogSearchUrl}>
-              <p className={styles.catalogDescription}>
-                {verifiedSearch
-                  ? '搜尋結果會在新分頁開啟，可到館方網站查看借閱與預約狀態。'
-                  : '請前往校方館藏網站搜尋。可先在這裡輸入並複製關鍵字，開啟後再貼上。'}
-              </p>
-              {verifiedSearch && library.catalogSearch !== 'primo-ve' ? (
-                <label className={styles.searchField}>
-                  <span>搜尋範圍</span>
-                  <select
-                    className={styles.searchControl}
-                    value={field}
-                    onChange={(event) => setField(event.target.value)}
-                  >
-                    <option value="FullText">全部欄位</option>
-                    <option value="Title">書名</option>
-                    <option value="Author">作者</option>
-                    <option value="ISBN">ISBN</option>
-                    <option value="Subject">主題</option>
-                  </select>
-                </label>
-              ) : null}
-              <label className={styles.searchField}>
-                <span>想找的書或關鍵字</span>
-                <input
-                  className={styles.searchControl}
-                  type="search"
-                  placeholder="書名、作者或 ISBN"
-                  value={keyword}
-                  onChange={(event) => {
-                    setKeyword(event.target.value);
-                    setCopyMessage('');
-                  }}
-                  maxLength={queryMaxLength}
-                  required={verifiedSearch}
+        {showLoans ? (
+          <div className={styles.loanWorkspace}>
+            {tabs}
+            <LibraryLoans
+              schoolId={loanSchoolId ?? schoolId}
+              schoolName={schoolName}
+              schoolSearch={schoolSearch}
+              onBusy={setBusy}
+            />
+          </div>
+        ) : (
+          <section className={styles.catalogCard} aria-labelledby="library-catalog-title">
+            <CatalogSearchPanel
+              enabled={verifiedSearch}
+              searchUrl={catalogSearchUrl}
+              emptyAction={
+                providence ? new URL('search', library.catalogUrl).toString() : undefined
+              }
+            >
+              {!verifiedSearch && (
+                <p className={styles.catalogDescription}>
+                  請前往校方館藏網站搜尋。可先在這裡輸入並複製關鍵字，開啟後再貼上。
+                </p>
+              )}
+              <Input
+                ref={queryInput}
+                className={styles.searchInput}
+                type="search"
+                label={inlineCatalog ? '搜尋館藏' : providence ? '關鍵字' : '想找的書或關鍵字'}
+                placeholder="書名、作者或 ISBN"
+                value={keyword}
+                onChange={(event) => {
+                  copyRequest.current += 1;
+                  setKeyword(event.target.value);
+                  setCopyMessage('');
+                }}
+                maxLength={queryMaxLength}
+                required={verifiedSearch}
+              />
+              {tabs}
+              {inlineCatalog && (
+                <ProvidenceCatalog
+                  key={JSON.stringify([keyword.trim(), field])}
+                  uid={uid}
+                  keyword={keyword.trim()}
+                  field={field}
                 />
-              </label>
-              {library.catalogQueryMaxLength ? (
+              )}
+              <header className={styles.catalogHeader}>
+                <h2 id="library-catalog-title">找一本書</h2>
+                <p className={styles.libraryName}>{library.name}</p>
+              </header>
+              {verifiedSearch && library.catalogSearch !== 'primo-ve' && (
+                <Select
+                  label="搜尋範圍"
+                  options={
+                    providence
+                      ? [...searchFields, { value: 'Publisher', label: '出版者' }]
+                      : searchFields
+                  }
+                  value={field}
+                  onChange={(event) => setField(event.target.value)}
+                />
+              )}
+              {library.catalogQueryMaxLength && (
                 <p className={styles.queryLimit}>
                   此校官方館藏關鍵字上限為 {library.catalogQueryMaxLength} 字。
                 </p>
-              ) : null}
-              <div className={styles.catalogActions}>
-                {verifiedSearch && (
-                  <button
-                    className={`${styles.catalogAction} ${styles.primaryAction}`}
-                    type="submit"
-                    disabled={!catalogSearchUrl}
-                  >
-                    直接搜尋本校館藏<ExternalMark />
-                  </button>
-                )}
-                <a
-                  className={`${styles.catalogAction} ${verifiedSearch ? '' : styles.primaryAction}`}
-                  href={library.catalogUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+              )}
+              {verifiedSearch && (
+                <Button
+                  variant={inlineCatalog ? 'outline' : 'primary'}
+                  type="submit"
+                  disabled={!catalogSearchUrl}
                 >
-                  前往官方館藏入口<ExternalMark />
-                </a>
-                {!verifiedSearch && (
-                  <button
-                    className={styles.catalogAction}
-                    type="button"
-                    disabled={!keyword.trim()}
-                    onClick={() => void copyKeyword()}
-                  >
-                    複製關鍵字
-                  </button>
-                )}
-              </div>
+                  {providence ? '搜尋學校館藏' : '直接搜尋本校館藏'}<ExternalMark />
+                </Button>
+              )}
+              {!verifiedSearch && <CatalogLink url={library.catalogUrl} />}
+              <Button type="button" disabled={!keyword.trim()} onClick={copyKeyword}>
+                {verifiedSearch ? '複製查詢字詞' : '複製關鍵字'}
+              </Button>
               {copyMessage && (
                 <p className={styles.copyMessage} role="status">
                   {copyMessage}
                 </p>
               )}
             </CatalogSearchPanel>
-          )}
-        </section>
-        <section className={styles.entry} aria-labelledby="library-account-title">
-          <h2 id="library-account-title">借閱紀錄與續借</h2>
-          <div className={styles.entryBody}>
-            <p className={styles.meta}>
-              登入圖書館帳號，即可查看到期日及續借資格。
-            </p>
-            {library.accountUrl ? (
-              <a className="btn" href={library.accountUrl} target="_blank" rel="noopener noreferrer">
-                前往我的借閱紀錄<ExternalMark />
-              </a>
-            ) : (
-              <a className="btn" href={library.websiteUrl} target="_blank" rel="noopener noreferrer">
-                從本校圖書館官網登入<ExternalMark />
-              </a>
+          </section>
+        )}
+        <div className={styles.official}>
+          <section className={styles.entry} aria-labelledby="library-account-title">
+            <h2 id="library-account-title">校方借閱與續借</h2>
+            {!library.accountUrl && <p role="status">借閱帳戶入口尚未提供</p>}
+            <a
+              className="btn"
+              href={library.accountUrl ?? library.websiteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {library.accountUrl ? '前往我的借閱紀錄' : '從本校圖書館官網登入'}<ExternalMark />
+            </a>
+          </section>
+          <section className={styles.entry} aria-labelledby="library-visit-title">
+            <h2 id="library-visit-title">圖書館服務</h2>
+            {verifiedSearch && <CatalogLink url={library.catalogUrl} />}
+            {!library.hoursUrl && !library.spacesUrl && !library.electronicResourcesUrl && (
+              <p role="status">服務入口尚未提供</p>
             )}
-          </div>
-        </section>
-        <section className={styles.entry} aria-labelledby="library-visit-title">
-          <h2 id="library-visit-title">到館前先看看</h2>
-          <div className={styles.entryBody}>
-            <p className={styles.meta}>開放時間與空間使用規定可能因假日或館方公告調整。</p>
-            <div className={styles.entryLinks}>
-              {library.hoursUrl && (
-                <a className="btn" href={library.hoursUrl} target="_blank" rel="noopener noreferrer">
-                  開館時間<ExternalMark />
-                </a>
-              )}
-              {library.spacesUrl && (
-                <a className="btn" href={library.spacesUrl} target="_blank" rel="noopener noreferrer">
-                  空間與設備預約<ExternalMark />
-                </a>
-              )}
-              {library.electronicResourcesUrl && (
-                <a className="btn" href={library.electronicResourcesUrl} target="_blank" rel="noopener noreferrer">
-                  電子資源<ExternalMark />
-                </a>
-              )}
-              <a className="btn" href={library.websiteUrl} target="_blank" rel="noopener noreferrer">
-                {library.hoursUrl ? '圖書館官網' : '開館時間與服務資訊'}<ExternalMark />
-              </a>
-            </div>
-          </div>
-        </section>
+            {library.hoursUrl && <ServiceLink url={library.hoursUrl}>開館時間</ServiceLink>}
+            {library.spacesUrl && (
+              <ServiceLink url={library.spacesUrl}>空間與設備預約</ServiceLink>
+            )}
+            {library.electronicResourcesUrl && (
+              <ServiceLink url={library.electronicResourcesUrl}>電子資源</ServiceLink>
+            )}
+            <ServiceLink url={library.websiteUrl}>
+              {library.hoursUrl ? '圖書館官網' : '開館時間與服務資訊'}
+            </ServiceLink>
+          </section>
+        </div>
       </div>
     </SiteShell>
   );
 }
 
+function ServiceLink({ url, children }: { url: string; children: ReactNode }) {
+  return (
+    <a className={styles.serviceLink} href={url} target="_blank" rel="noopener noreferrer">
+      {children}<ExternalMark />
+    </a>
+  );
+}
+
+function CatalogLink({ url }: { url: string }) {
+  return <ServiceLink url={url}>前往官方館藏入口</ServiceLink>;
+}
+
 function CatalogSearchPanel({
   enabled,
   searchUrl,
+  emptyAction,
   children,
 }: {
   enabled: boolean;
   searchUrl: string | null;
+  emptyAction?: string;
   children: ReactNode;
 }) {
+  const [blocked, setBlocked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!searchUrl) return;
+    const origin = new URL(searchUrl).origin;
+    const report = (event: SecurityPolicyViolationEvent) => {
+      if (
+        event.effectiveDirective === 'form-action' &&
+        event.disposition === 'enforce' &&
+        (event.blockedURI === origin || event.blockedURI.startsWith(origin + '/'))
+      )
+        setBlocked(searchUrl);
+    };
+    document.addEventListener('securitypolicyviolation', report);
+    return () => document.removeEventListener('securitypolicyviolation', report);
+  }, [searchUrl]);
   if (!enabled) return <div className={styles.catalogForm}>{children}</div>;
   const destination = searchUrl ? new URL(searchUrl) : null;
   return (
     <form
       className={styles.catalogForm}
       aria-label="搜尋本校館藏"
-      action={destination ? `${destination.origin}${destination.pathname}` : undefined}
+      action={destination ? `${destination.origin}${destination.pathname}` : emptyAction}
       method="get"
       target="_blank"
       rel="noopener noreferrer"
       onSubmit={(event) => {
         if (!destination) event.preventDefault();
+        else setBlocked(null);
       }}
     >
       {destination &&
@@ -295,6 +358,9 @@ function CatalogSearchPanel({
           <input key={`${name}:${index}`} type="hidden" name={name} value={value} />
         ))}
       {children}
+      {blocked && blocked === searchUrl && (
+        <p role="alert">無法開啟館藏查詢，請複製查詢字詞後前往官方館藏入口。</p>
+      )}
     </form>
   );
 }

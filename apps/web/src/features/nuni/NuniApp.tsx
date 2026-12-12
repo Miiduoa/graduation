@@ -18,8 +18,6 @@ import {
 } from '@campus/shared/src/nuni';
 import {
   formatTaipeiDateTime,
-  parseTaipeiInstant,
-  taipeiParts,
   taipeiWallTimeToIso,
 } from '@campus/shared/src/taipeiTime';
 import { landOnCourseWork, parseCourseWorkHash } from '@/lib/courseWorkLanding';
@@ -32,6 +30,7 @@ import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { LinkedSchoolTimetable } from '@/components/timetable/TronClassTimetable';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import { courseWeek } from './courseWeek';
 import { CampusIcon } from '@/components/CampusIcon';
 import studyStyles from './StudyWorkspace.module.css';
 import { useMinuteClock } from '@/lib/useMinuteClock';
@@ -68,31 +67,6 @@ import {
 
 export function NuniHeader() {
   return <AppHeader />;
-}
-
-function weekStartTaipei(now: Date): number | null {
-  const parts = taipeiParts(now);
-  if (!parts) return null;
-  const shifted = new Date(now.getTime() + 8 * 60 * 60 * 1000);
-  const weekday = shifted.getUTCDay() || 7;
-  return Date.UTC(parts.year, parts.month - 1, parts.day) - (weekday - 1) * 24 * 60 * 60 * 1000;
-}
-
-function weekAssignments(assignments: NuniAssignment[], now = new Date()): NuniAssignment[] {
-  const start = weekStartTaipei(now);
-  if (start === null) return [];
-  const end = start + 7 * 24 * 60 * 60 * 1000;
-  return assignments.filter((item) => {
-    if (!item.dueAt) return false;
-    const due = parseTaipeiInstant(item.dueAt);
-    if (due === null) return false;
-    const dueDay = taipeiParts(due);
-    if (!dueDay) return false;
-    return (
-      Date.UTC(dueDay.year, dueDay.month - 1, dueDay.day) >= start &&
-      Date.UTC(dueDay.year, dueDay.month - 1, dueDay.day) < end
-    );
-  });
 }
 
 /** Signed out on the course list: one heading, one sentence, one way in. */
@@ -296,11 +270,11 @@ function Workspace({ id }: { id: string }) {
   const teacher = data.workspace.memberRole !== 'student';
   const tab = requestedTab === 'members' && !teacher ? 'assignments' : requestedTab;
   const tabs: Array<[CoursePanel, string]> = [
-    ['outline', '學習路徑'],
+    ['outline', teacher ? '學習路徑' : '總覽'],
     ['materials', '教材'],
     ['assignments', '作業'],
     ['quizzes', '測驗'],
-    ['attendance', '點名'],
+    ['attendance', teacher ? '點名' : '出席'],
     ...(teacher ? [['members', '名冊'] as [CoursePanel, string]] : []),
   ];
   const pending =
@@ -309,8 +283,8 @@ function Workspace({ id }: { id: string }) {
       : [];
   const nextAssignment = prioritizeCourseAssignments(pending, data.workspace)[0];
   const submitted = data.assignments.filter((item) => !!item.mySubmission).length;
-  const weekCount = weekAssignments(data.assignments).length;
-  const weekPendingCount = weekAssignments(pending).length;
+  const thisWeek = courseWeek(now);
+  const weekCount = (teacher ? data.assignments : pending).filter((item) => thisWeek(item.dueAt)).length;
   const overdueCount = pending.filter(
     (item) => assignmentReferenceTiming(item, data.workspace, now) === 'overdue',
   ).length;
@@ -331,6 +305,48 @@ function Workspace({ id }: { id: string }) {
         : current,
     );
   };
+  const navigation = (
+    <div
+      className={`${styles.courseTabs} ${workspaceStyles.tabs}`}
+      data-student={!teacher}
+      role="tablist"
+      aria-label="課程內容"
+    >
+      {tabs.map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          role="tab"
+          id={`tab-${value}`}
+          aria-selected={tab === value}
+          aria-controls={`panel-${value}`}
+          tabIndex={tab === value ? 0 : -1}
+          onClick={() => setTab(value)}
+          onKeyDown={(event) => {
+            const keys = tabs.map(([key]) => key);
+            const index = keys.indexOf(value);
+            const next =
+              event.key === 'ArrowRight'
+                ? (index + 1) % keys.length
+                : event.key === 'ArrowLeft'
+                  ? (index + keys.length - 1) % keys.length
+                  : event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? keys.length - 1
+                      : null;
+            if (next !== null) {
+              event.preventDefault();
+              setTab(keys[next]);
+              document.getElementById(`tab-${keys[next]}`)?.focus();
+            }
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <>
       <Link href={courseListHref} className={workspaceStyles.backLink} transitionTypes={['nav-back']}>
@@ -350,7 +366,7 @@ function Workspace({ id }: { id: string }) {
             ? '你負責這門課，可以邀請學生、發布內容與回覆繳交。'
             : data.workspace.memberRole === 'co-teacher'
               ? '你可以發布內容與回覆繳交；邀請學生由課程負責老師處理。'
-              : '教材、作業、測驗與簽到，都在這門課。'
+              : undefined
         }
         actions={
           <button
@@ -374,14 +390,16 @@ function Workspace({ id }: { id: string }) {
           目前已載入 {data.assignments.length} 份作業，較早的內容可能未包含在清單與筆數中。
         </p>
       )}
+      {!teacher && navigation}
       <section
+        hidden={!teacher && tab !== 'outline' && !weekHash}
         className={workspaceStyles.overview}
         id="week"
         tabIndex={-1}
         aria-labelledby="nuni-week-title"
       >
         <div className={workspaceStyles.overviewTop}>
-          <h2 id="nuni-week-title">作業概況</h2>
+          <h2 id="nuni-week-title">{teacher ? '作業概況' : '待處理'}</h2>
           <button
             type="button"
             className={workspaceStyles.textButton}
@@ -411,7 +429,7 @@ function Workspace({ id }: { id: string }) {
           )}
           <div>
             <dt>{teacher ? '本週參考期限' : '本週待繳'}</dt>
-            <dd>{teacher ? weekCount : weekPendingCount}</dd>
+            <dd>{weekCount}</dd>
           </div>
         </dl>
         {data.workspace.state === 'archived' ? (
@@ -438,49 +456,11 @@ function Workspace({ id }: { id: string }) {
           </a>
         ) : !teacher ? (
           <p className={workspaceStyles.overviewNote}>
-            目前沒有可繳交的待辦作業。測驗進度請到「測驗」查看。
+            目前沒有待繳作業。
           </p>
         ) : null}
       </section>
-      <div
-        className={`${styles.courseTabs} ${workspaceStyles.tabs}`}
-        role="tablist"
-        aria-label="課程內容"
-      >
-        {tabs.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            id={`tab-${value}`}
-            aria-selected={tab === value}
-            aria-controls={`panel-${value}`}
-            tabIndex={tab === value ? 0 : -1}
-            onClick={() => setTab(value)}
-            onKeyDown={(event) => {
-              const keys = tabs.map(([key]) => key);
-              const index = keys.indexOf(value);
-              const next =
-                event.key === 'ArrowRight'
-                  ? (index + 1) % keys.length
-                  : event.key === 'ArrowLeft'
-                    ? (index + keys.length - 1) % keys.length
-                    : event.key === 'Home'
-                      ? 0
-                      : event.key === 'End'
-                        ? keys.length - 1
-                        : null;
-              if (next !== null) {
-                event.preventDefault();
-                setTab(keys[next]);
-                document.getElementById(`tab-${keys[next]}`)?.focus();
-              }
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {teacher && navigation}
       <CourseAccessBoundary beginRequest={beginCourseRequest}>
         {tab === 'attendance' && session && (
           <section role="tabpanel" id="panel-attendance" aria-labelledby="tab-attendance">

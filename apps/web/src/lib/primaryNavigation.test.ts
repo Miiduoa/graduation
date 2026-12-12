@@ -7,8 +7,8 @@ it.each([
   ['/today-v2', 'today'],
   ['/ai-assistant', 'assistant'],
   ['/ai-assistant/task', 'assistant'],
-  ['/explore', 'life'],
-  ['/explore/study', 'life'],
+  ['/explore', 'explore'],
+  ['/explore/study', 'explore'],
   ['/timetable', 'study'],
   ['/school-courses', 'study'],
   ['/school-lms', 'study'],
@@ -85,6 +85,6 @@ it('keeps home aliases in the section they redirect to', () => {
 });
 
 it('keeps 校園生活 off the 探索 destination so only that rail link is current', () => {
-  expect(primaryNavigationSection('/life')).toBeNull();
-  expect(primaryNavigationSection('/explore')).toBe('life');
+  expect(primaryNavigationSection('/life')).toBe('life');
+  expect(primaryNavigationSection('/explore')).toBe('explore');
 });

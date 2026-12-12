@@ -584,8 +584,8 @@ export function createLightTheme(
   return {
     mode: 'light',
     colors: {
-      bg: '#FFFFFF',
-      background: '#FFFFFF',
+      bg: '#F5F6F2',
+      background: '#F5F6F2',
       surface: '#FFFFFF',
       surface2: '#F3F5F4',
       surface3: '#E7EBE9',

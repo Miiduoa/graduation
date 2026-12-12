@@ -11,7 +11,6 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useUnreadMessagingCount } from '../hooks/useUnreadMessagingCount';
 import { AppActionIcon } from '../ui/AppActionIcon';
-import { AssistantTabMark } from '../ui/AssistantTabMark';
 import type { GeneratedButtonIconId } from '../ui/generatedButtonIcons';
 import { useHaptics } from '../ui/haptics';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
@@ -31,6 +30,10 @@ export function homeScreenForTab(tab: string): string | undefined {
       return 'AIChat';
     case '學習':
       return 'LearnHome';
+    case '校園':
+      return 'CampusDirectory';
+    case '訊息':
+      return 'ConnectHome';
     case '我的':
       return 'MeHome';
     default:
@@ -45,7 +48,7 @@ const INDICATOR_WIDTH = 24;
 type TabLayout = { x: number; width: number };
 
 /**
- * App bottom navigation (今天｜助理｜課務｜我的).
+ * App bottom navigation (今天｜課務｜校園｜交流｜我的).
  *
  * - The bar sits in normal layout flow under the tab scenes, so a taller bar (large
  *   text, home indicator) shortens the scene instead of covering its last rows.
@@ -54,11 +57,11 @@ type TabLayout = { x: number; width: number };
  * - The selected tab shows a filled icon, the accent colour and the indicator; the
  *   label keeps one weight so the row never shifts.
  * - A selection haptic plays only when the selected tab actually changes.
- * - 訊息收進「我的」後，私訊未讀徽章改顯示在「我的」分頁上。
+ * - 私訊未讀數顯示在交流分頁。
  */
 export function CampusTabBar(props: BottomTabBarProps) {
   const permissions = usePermissions();
-  // 「我的」內的訊息未讀徽章：即時訂閱自己的私訊未讀數
+  // 「交流」內的訊息未讀徽章：即時訂閱自己的私訊未讀數
   const unreadMessages = useUnreadMessagingCount();
   const tabs = permissions.tabs;
   return <CampusTabBarView {...props} tabs={tabs} unreadMessages={unreadMessages} />;
@@ -126,8 +129,8 @@ export function CampusTabBarView({
     const focused = route.key === focusedKey;
     const config = tabs.find((tab) => tab.key === route.name);
     const label = tabLabel(config?.label ?? route.name);
-    const isMe = route.name === '我的';
-    const showUnreadBadge = isMe && unreadMessages > 0;
+    const isConnect = route.name === '訊息';
+    const showUnreadBadge = isConnect && unreadMessages > 0;
     const color = focused ? theme.colors.accent : theme.colors.textSecondary;
 
     return (
@@ -164,22 +167,28 @@ export function CampusTabBarView({
           navigation.navigate(route.name);
         }}
         onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
-        style={({ pressed }) => [styles.item, {
-          borderRadius: theme.radius.lg,
-          backgroundColor: focused ? theme.colors.accentSoft
-            : pressed ? theme.colors.surfaceInteractive : 'transparent',
-        }]}
+        style={({ pressed }) => [
+          styles.item,
+          {
+            borderRadius: theme.radius.lg,
+            backgroundColor: focused
+              ? theme.colors.accentSoft
+              : pressed
+                ? theme.colors.surfaceInteractive
+                : 'transparent',
+          },
+        ]}
       >
         <View style={styles.content}>
           <View>
-            {route.name === '助理' ? <AssistantTabMark active={focused} /> : <AppActionIcon
+            <AppActionIcon
               name={config?.icon ?? 'ic_tab_today'}
               size={22}
               fallback="ionicon"
               active={focused}
               color={color}
-            />}
-            {isMe ? (
+            />
+            {isConnect ? (
               <UnreadBadge count={unreadMessages} reducedMotion={reducedMotion} />
             ) : null}
           </View>

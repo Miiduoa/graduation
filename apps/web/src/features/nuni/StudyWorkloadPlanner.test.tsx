@@ -1197,7 +1197,7 @@ it('disables both one-card and batch confirmation immediately after an external 
   noEnabledConfirm();
   fireEvent.click(screen.getByRole('button', { name: '依序確認 2 筆個人行程' }));
   screen
-    .getAllByRole('button', { name: '確認' })
+    .getAllByRole('button', { name: /^確認$/ })
     .forEach((button) => fireEvent.click(button));
   expect(mocks.confirm).not.toHaveBeenCalled();
 });

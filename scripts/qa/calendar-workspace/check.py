@@ -13,6 +13,11 @@ from urllib.parse import urlencode, urlsplit
 from playwright.async_api import async_playwright, expect
 
 
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
+
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / 'artifacts' / 'calendar-workspace'
 SCENARIOS = [
@@ -377,10 +382,12 @@ async def check_tronclass(page, report, capture):
     await expect(row).to_contain_text('尚未繳交')
     await expect(row).to_contain_text('靜宜玩課雲')
     await expect(row).to_contain_text('2028-01-18 23:59（台灣時間）')
-    assignment = row.get_by_role('link', name=f'查看作業：{title}', exact=True)
-    original = row.get_by_role('link', name=f'查看原作業：{title}', exact=True)
+    assignment = row.get_by_role('link', name=link_name(f'查看作業：{title}'))
+    original = row.get_by_role('link', name=link_name(f'查看原作業：{title}'))
     await expect(assignment).to_have_attribute('href', assignment_href)
     await expect(original).to_have_attribute('href', original_href)
+    await expect(original).to_have_attribute('target', '_blank')
+    await expect(original).to_have_accessible_name(f'查看原作業：{title}（另開分頁）')
     await assignment.focus()
     await page.keyboard.press('Enter')
     assert await page.evaluate('window.__calendarQA.snapshot().navigations.at(-1)') == assignment_href

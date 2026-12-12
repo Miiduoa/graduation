@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BottomTabBarHeightCallbackContext, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppActionIcon } from '../ui/AppActionIcon';
-import { AssistantTabMark } from '../ui/AssistantTabMark';
 import type { GeneratedButtonIconId } from '../ui/generatedButtonIcons';
 import { theme } from '../ui/theme';
 import { useTabLabel } from '../i18n';
@@ -14,7 +13,7 @@ export type ShellTab = { key: string; label: string; icon: GeneratedButtonIconId
 /**
  * 學校殼層與公開殼層共用的分頁列：同樣的名稱、圖示與順序。
  * `shellTabOf` 把導覽 route key 換成學校殼層的分頁 key（公開殼層的 route key 不同，見 app/publicShell）。
- * 未讀徽章只在「我的」顯示（訊息收進該分頁），數字由呼叫端提供；公開殼層不讀任何學校訊息。
+ * 未讀徽章只在「交流」顯示，數字由呼叫端提供；公開殼層不讀任何學校訊息。
  */
 export function ShellTabBar({
   state,
@@ -47,7 +46,7 @@ export function ShellTabBar({
     const shellKey = shellTabOf(route.name) ?? route.name;
     const config = tabs.find((t) => t.key === shellKey);
     const iconName = config?.icon ?? 'ic_tab_today';
-    const showUnreadBadge = shellKey === '我的' && unreadMessages > 0;
+    const showUnreadBadge = shellKey === '訊息' && unreadMessages > 0;
     const badgeLabel = unreadMessages > 99 ? '99+' : String(unreadMessages);
 
     return (
@@ -78,13 +77,13 @@ export function ShellTabBar({
         <View style={tabStyles.content}>
           <View style={[tabStyles.indicator, { backgroundColor: focused ? theme.colors.accent : 'transparent' }]} />
           <View>
-            {shellKey === '助理' ? <AssistantTabMark active={focused} /> : <AppActionIcon
+            <AppActionIcon
               name={iconName}
               size={21}
               fallback="ionicon"
               active={focused}
               color={focused ? theme.colors.accent : theme.colors.textSecondary}
-            />}
+            />
             {showUnreadBadge ? (
               <View
                 accessibilityLabel={`未讀訊息 ${unreadMessages} 則`}

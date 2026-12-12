@@ -150,6 +150,8 @@ export default function HomePage() {
     const existing = (data?.tasks ?? []).filter((task) => !fromSchoolLms.has(task)).flatMap((task) =>
       todayTodosFromHomeTasks([task]).map((todo) => ({
         ...todo,
+        kind: task.kind ?? 'assignment',
+        acceptsLate: task.acceptsLate,
         source: fromNuni.has(task) ? ('nuni' as const) : ('school' as const),
       })),
     );

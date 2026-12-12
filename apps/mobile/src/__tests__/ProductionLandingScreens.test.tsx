@@ -22,6 +22,12 @@ import type { BusRoute, CourseSpace, InboxTask } from '../data/types';
 
 let mockBottomPadding = 32;
 const mockNavigation = { goBack: jest.fn(), navigate: jest.fn() };
+const mockRootNested = jest.fn((..._args: unknown[]) => true);
+const mockRootNested2 = jest.fn((..._args: unknown[]) => true);
+jest.mock('../app/rootNavigation', () => ({
+  rootNavigateNested: (...args: unknown[]) => mockRootNested(...args),
+  rootNavigateNested2: (...args: unknown[]) => mockRootNested2(...args),
+}));
 let mockRoute = {
   params: { routeId: 'route-1', vehicleId: 'unverified-vehicle', alightStopId: 'stop-2' },
 };
@@ -45,7 +51,7 @@ let mockUnifiedPlatform: { session: { platformAccountId: string; context: string
 jest.mock('../state/nuniSession', () => ({ useNuniSession: () => mockUnifiedPlatform }));
 jest.mock('../hooks/usePermissions', () => ({ usePermissions: () => ({ isStudent: true }) }));
 jest.mock('../data/studentHome', () => ({ loadStudentHome: jest.fn() }));
-jest.mock('../components/LearningNextClassCard', () => ({ LearningNextClassCard: () => null }));
+jest.mock('../components/StudyTimetable', () => ({ StudyTimetable: () => null }));
 jest.mock('../data/firebaseSource', () => ({ firebaseSource: { listBusRoutes: jest.fn() } }));
 jest.mock('../firebase', () => ({ isFirebaseMockMode: jest.fn(() => false) }));
 jest.mock('../utils/safeNavigate', () => ({ safeNavigate: jest.fn() }));
@@ -132,6 +138,7 @@ afterEach(() => {
 
 test('learning lists real memberships and navigates using their group IDs, never a sample course', async () => {
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
   await view.findByText('實際課程');
   expect(loadStudentHome).toHaveBeenCalledWith('student-a', 'school-a', 'learning');
   expect(view.queryByText(/今天 3 堂課|Lab 3|即時運算|週一 · 共 3 堂/)).toBeNull();
@@ -153,6 +160,7 @@ test('learning lists real memberships and navigates using their group IDs, never
 test('learning failures expose retry and do not become a zero-work success', async () => {
   jest.mocked(loadStudentHome).mockRejectedValueOnce(new Error('permission-denied'));
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
   await view.findByText('無法讀取課程與待辦，請確認登入狀態與網路後重試。');
   expect(view.queryByText(/尚未加入課程|目前沒有可列出/)).toBeNull();
   fireEvent.press(view.getByText('重新讀取'));
@@ -164,6 +172,7 @@ test('learning masks old account data synchronously and ignores its pending resp
   const next = deferred<ReturnType<typeof home>>();
   jest.mocked(loadStudentHome).mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
   mockAuth.user = { uid: 'student-b', email: 'student-b@example.edu' };
   mockAuth.profile = {
     uid: 'student-b',
@@ -172,6 +181,8 @@ test('learning masks old account data synchronously and ignores its pending resp
     displayName: '新同學',
   };
   view.rerender(<LearnAiFirstScreen />);
+  expect(view.getByRole('tab', { name: '課表' })).toHaveAccessibilityState({ selected: true });
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
   await act(async () => old.resolve(home('舊帳號課程')));
   expect(view.queryByText('舊帳號課程')).toBeNull();
   await act(async () => next.resolve(home('新帳號課程')));
@@ -203,6 +214,7 @@ test('learning excludes tasks outside current memberships and opens a verified s
   ];
   jest.mocked(loadStudentHome).mockResolvedValue(result);
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   await view.findByText('進行中的點名');
   expect(view.queryByText('不可列出的任務')).toBeNull();
   fireEvent.press(view.getByText('進行中的點名'));
@@ -280,6 +292,8 @@ test('my account uses the signed-in profile without invented grades, identity or
   expect(view.queryByText('開啟課表助理')).toBeNull();
   expect(view.queryByText(/王小明|3\.63|61%|78|明年 6 月|seed|示範工具|12 場/)).toBeNull();
   expect(view.queryByText('課程與成績')).toBeNull();
+  fireEvent.press(view.getByText('隱私與資料'));
+  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'PrivacySettings');
   fireEvent.press(view.getByText('收藏的活動'));
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, '活動總覽', { saved: '1' });
   fireEvent.press(view.getByText('使用設定'));
@@ -294,6 +308,42 @@ test.each([32, 66])('my account preserves the full %i dp scroll-end padding belo
   expect(StyleSheet.flatten(view.UNSAFE_getByType(ScrollView).props.contentContainerStyle).paddingBottom).toBe(
     padding,
   );
+});
+
+test('the Figma account links open the actual nested destinations without losing existing local routes', () => {
+  const view = render(<MeAiFirstScreen />);
+  for (const [label, destination] of [['社群與訊息', 'CampusSocialScreen'], ['好友與邀約', 'FriendsManage']]) {
+    fireEvent.press(view.getByRole('button', { name: label }));
+    expect(mockRootNested2).toHaveBeenLastCalledWith('我的', '訊息', destination);
+  }
+  fireEvent.press(view.getByRole('button', { name: '宿舍服務' }));
+  expect(mockRootNested2).toHaveBeenLastCalledWith('助理', '校園', 'Dormitory');
+  for (const [label, destination] of [['持續留意', 'AssistantAwareness'], ['記憶', 'AssistantMemory']]) {
+    fireEvent.press(view.getByRole('button', { name: label }));
+    expect(mockRootNested).toHaveBeenLastCalledWith('助理', destination);
+  }
+  for (const [label, destination] of [['助理權限', 'AssistantPermissions'], ['留意與通知設定', 'AgentPerceptionSettings'], ['外觀與語言', 'LanguageSettings']]) {
+    fireEvent.press(view.getByRole('button', { name: label }));
+    expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, destination);
+  }
+  fireEvent.press(view.getByRole('button', { name: '學校帳號' }));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', { tab: 'account' });
+});
+
+test('NFC and scanning keep their actual actions and do not expose a student card without a profile', () => {
+  const alert = jest.spyOn(Alert, 'alert');
+  const view = render(<MeAiFirstScreen />);
+  fireEvent.press(view.getByRole('button', { name: 'NFC 與掃描' }));
+  const choices = alert.mock.calls.at(-1)?.[2];
+  expect(choices?.map(choice => choice.text)).toEqual(['NFC 學生證', '掃描 QR 碼', '取消']);
+  choices?.find(choice => choice.text === 'NFC 學生證')?.onPress?.();
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'StudentCard', { section: 'nfc' });
+  choices?.find(choice => choice.text === '掃描 QR 碼')?.onPress?.();
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'QRCode', { openScanMode: true });
+  mockAuth.profile = null;
+  view.rerender(<MeAiFirstScreen />);
+  fireEvent.press(view.getByRole('button', { name: 'NFC 與掃描' }));
+  expect(alert.mock.calls.at(-1)?.[2]?.map(choice => choice.text)).toEqual(['掃描 QR 碼', '取消']);
 });
 
 test('the school sign-out control has a stable accessible target and requires confirmation', () => {
@@ -362,15 +412,22 @@ test('a completed sign-out is confirmed with a success haptic; a declined or fai
   );
 });
 
-test('my account groups rows into 帳號 and 內容與設定 and only shows verified status chips', () => {
+test('my account preserves all destinations across Figma groups and only shows verified status chips', () => {
   const view = render(<MeAiFirstScreen />);
   const account = within(view.getByTestId('me-group-account'));
   expect(account.getByRole('header', { name: '帳號' })).toBeTruthy();
   expect(account.getByRole('button', { name: '個人資料' })).toBeTruthy();
   expect(account.getByRole('button', { name: 'Google 帳號與連線' })).toBeTruthy();
   const content = within(view.getByTestId('me-group-content'));
-  expect(content.getByRole('header', { name: '內容與設定' })).toBeTruthy();
-  for (const name of ['使用設定', '收藏的活動', '個人社群首頁', '查看公開社群頁', '幫助與回饋']) {
+  expect(content.getByRole('header', { name: '我的內容' })).toBeTruthy();
+  const preferences = within(view.getByTestId('me-group-preferences'));
+  expect(preferences.getByRole('header', { name: '設定' })).toBeTruthy();
+  for (const name of ['助理權限', '持續留意', '記憶', '留意與通知設定', '外觀與語言', '通知設定', '語言與無障礙', '使用設定']) {
+    expect(preferences.getByRole('button', { name })).toBeTruthy();
+  }
+  const connections = within(view.getByTestId('me-group-connections'));
+  for (const name of ['社群與訊息', '好友與邀約', '宿舍服務']) expect(connections.getByRole('button', { name })).toBeTruthy();
+  for (const name of ['收藏的活動', '個人社群首頁', '查看公開社群頁', '幫助與回饋']) {
     expect(content.getByRole('button', { name })).toBeTruthy();
   }
   // The school profile is loaded; the platform session is not verified in this suite.

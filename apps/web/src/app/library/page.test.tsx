@@ -10,6 +10,9 @@ const context = vi.hoisted(() => ({
 vi.mock('@/lib/useCampusBrowseContext', () => ({
   useCampusBrowseContext: () => context,
 }));
+vi.mock('@/components/AuthGuard', () => ({
+  useAuth: () => ({ user: null, loading: false }),
+}));
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));
@@ -31,14 +34,14 @@ it('opens the Providence catalog form from the scoped library link for its docum
   context.schoolId = 'tw-pu';
   context.schoolSearch = '?schoolId=tw-pu';
   render(<LibraryPage />);
-  expect(screen.getByRole('button', { name: '搜尋學校館藏 ↗' }).closest('form')?.action).toBe('https://webpacx.lib.pu.edu.tw/search');
+  expect(screen.getByRole('button', { name: '搜尋學校館藏（另開分頁）' }).closest('form')?.action).toBe('https://webpacx.lib.pu.edu.tw/search');
   expect(screen.getByText('蓋夏圖書館')).toBeTruthy();
 });
 
 it('searches the official catalog with the chosen field and user input', () => {
   render(<LibraryPage />);
   const input = screen.getByLabelText('關鍵字') as HTMLInputElement;
-  const button = screen.getByRole('button', { name: '搜尋學校館藏 ↗' }) as HTMLButtonElement;
+  const button = screen.getByRole('button', { name: '搜尋學校館藏（另開分頁）' }) as HTMLButtonElement;
   expect(button.disabled).toBe(true);
   fireEvent.change(input, { target: { value: '資料庫 & SQL' } });
   fireEvent.change(screen.getByLabelText('搜尋範圍'), { target: { value: 'Title' } });
@@ -86,7 +89,7 @@ it('opens the chosen university library without showing Providence links or a si
   expect(screen.getByRole('link', { name: '前往我的借閱紀錄（另開分頁）' }).getAttribute('href')).toBe(
     'https://nthu.primo.exlibrisgroup.com/discovery/account?section=overview&vid=886UST_NTHU:886UST_NTHU',
   );
-  expect(screen.queryByRole('button', { name: '搜尋學校館藏 ↗' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '搜尋學校館藏（另開分頁）' })).toBeNull();
   expect(screen.queryByText('蓋夏圖書館')).toBeNull();
 });
 
@@ -107,7 +110,7 @@ it('searches NCUE WebPACX directly with translated fields and no clipboard detou
   expect(url.searchParams.get('searchField')).toBe('TI');
   expect(url.searchParams.get('searchInput')).toBe('資料庫 & SQL');
   expect(screen.queryByRole('button', { name: '複製關鍵字' })).toBeNull();
-  expect(screen.queryByRole('button', { name: '搜尋學校館藏 ↗' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '搜尋學校館藏（另開分頁）' })).toBeNull();
 });
 
 it('keeps clipboard handoff for schools without a verified search format', () => {

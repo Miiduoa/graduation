@@ -2,6 +2,8 @@
 import type { DormCloudRepair } from '@campus/shared/src/dormitoryCloud';
 
 import { useEffect, useRef, useState } from 'react';
+import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
+import { LaundryTimer, LaundryReminder } from './LaundryTimer';
 import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
 import {
   DORM_CHECKLISTS,
@@ -164,6 +166,9 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
   const [deleteParcelId, setDeleteParcelId] = useState<string | null>(null);
   const [parcelFilter, setParcelFilter] = useState<'all' | 'waiting' | 'collected'>('waiting');
   const [laundryMinutes, setLaundryMinutes] = useState(45);
+  const [askingReminder, setAskingReminder] = useState(false);
+  const residenceInput = useRef<HTMLInputElement>(null);
+  const activeWorkspace = useRef(false);
   const [now, setNow] = useState(() => Date.now());
   const savedRaw = useRef<string | null>(null);
   const tabsRef = useRef<HTMLElement>(null);
@@ -224,8 +229,15 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
   }, [scope]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 15000);
-    return () => window.clearInterval(timer);
+    activeWorkspace.current = true;
+    const tick = () => setNow(Date.now());
+    const timer = window.setInterval(tick, 15000);
+    window.addEventListener('focus', tick);
+    return () => {
+      activeWorkspace.current = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', tick);
+    };
   }, []);
 
   function save(next: DormWorkspace): boolean {
@@ -265,6 +277,18 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
     setDeleteId(null);
     setNotice('');
     setView('repairs');
+  }
+
+  async function shareRepair(repair: DormRepair) {
+    setSaveError('');
+    setNotice('');
+    try {
+      const text = formatDormRepairForCopy({ ...repair, followUpNote: '' });
+      await navigator.share({ title: repair.title, text });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      setSaveError('無法開啟分享選單，請改用複製內容。');
+    }
   }
 
   async function copyRepair(repair: DormRepair) {
@@ -407,7 +431,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
 
   if (storage.status !== 'ready') {
     return (
-      <SiteShell title="宿舍" subtitle={schoolName}>
+      <SiteShell title="宿舍" schoolName={schoolName}>
         <section className={styles.panel} role={storage.status === 'error' ? 'alert' : 'status'}>
           <h2>{storage.status === 'loading' ? '正在開啟你的住宿工作區…' : '宿舍紀錄暫時無法載入'}</h2>
           {storage.status === 'error' && <><p>{storage.message}</p><button type="button" onClick={() => reload(true)}>重新讀取</button></>}
@@ -419,7 +443,28 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
   const data = storage.data;
   const progress = dormChecklistProgress(data);
   const inspectionProgress = dormInspectionProgress(data);
-  const openRepairs = data.repairs.filter((item) => item.status !== 'resolved');
+  const term = rocSchoolYear(new Date(now)) + '-' +
+    (currentSemesterStartUtc(new Date(now)).getUTCMonth() === 7 ? '1' : '2');
+  const room = [data.building, data.room, data.bed].filter(Boolean).join(' ');
+  const reminderOn = data.laundryReminder && typeof Notification !== 'undefined' &&
+    Notification.permission === 'granted';
+  async function enableReminder() {
+    if (askingReminder || !data.laundryEndAt) return;
+    const version = savedRaw.current;
+    setAskingReminder(true);
+    try {
+      if (typeof Notification === 'undefined' || await Notification.requestPermission() !== 'granted') {
+        setNotice('瀏覽器通知未啟用，洗衣計時仍會繼續。');
+        return;
+      }
+      if (!activeWorkspace.current || version !== savedRaw.current || Date.now() >= data.laundryEndAt) return;
+      if (save({ ...data, laundryReminder: true })) setNotice('已開啟到時提醒，請保持宿舍頁開啟。');
+    } catch {
+      setNotice('瀏覽器通知未啟用，洗衣計時仍會繼續。');
+    } finally {
+      setAskingReminder(false);
+    }
+  }
   const visibleRepairs = data.repairs.filter((item) => repairFilter === 'all' || item.status === repairFilter);
   const remaining = data.laundryEndAt ? Math.max(0, Math.ceil((data.laundryEndAt - now) / 60000)) : 0;
   const today = localDormDate(new Date(now));
@@ -437,27 +482,28 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
   return (
     <SiteShell title="宿舍" schoolName={schoolName}>
       <div className={styles.stack}>
-        {view === 'overview' && <DormWorkflow schoolId={schoolId} uid={cloudUid} building={data.building} room={data.room} onTonightLeaveChange={setTonightLeave} onOwnRepairsChange={setOwnRepairs} />}
-        <section className={styles.hero}>
-          <div className={styles.heroIntro}>
-            <h2>{data.building || '我的住宿紀錄'}</h2>
-            <p>{data.room
-              ? '寢室 ' + data.room + (data.bed ? ' · ' + data.bed : '') + '｜你自己的住宿紀錄'
-              : '把要辦的事、需要修的設備和重要日期放在一起。住宿資格仍以校方系統為準。'}</p>
-            <div className={styles.heroActions}>
-              <button type="button" className={styles.heroPrimary} onClick={() => beginRepair()}>記錄設備問題</button>
-              <button type="button" className={styles.heroSecondary} onClick={() => setView('guide')}>查看宿舍指南</button>
-               <button type="button" className={styles.heroSecondary} onClick={() => beginParcel()}>記錄待領包裹</button>
+        {!!data.laundryEndAt && !conflict && (
+          <LaundryReminder endAt={data.laundryEndAt} enabled={reminderOn} onComplete={setNow} />
+        )}
+        {!!data.laundryEndAt && !remaining && !conflict && (
+          <p role="status" className={styles.success}>洗衣計時結束</p>
+        )}
+        {view === 'overview' && (
+          <section className={styles.hero} aria-label="我的住宿">
+            <div className={styles.residence}>
+              <h2>我的住宿</h2>
+              <dl>
+                <div><dt>房間</dt><dd>{room || '尚未填寫'}</dd></div>
+                <div><dt>本學期</dt><dd>{term}</dd></div>
+              </dl>
+              <button type="button" onClick={() => residenceInput.current?.focus()}>住宿備忘</button>
             </div>
-          </div>
-          <div className={styles.heroStats} aria-label="個人紀錄快捷入口">
-            <button type="button" onClick={() => setView('parcels')}><strong>{pendingParcels.length}</strong><span>我記的待領包裹</span></button>
-             <button type="button" onClick={() => setView('repairs')}><strong>{openRepairs.length}</strong><span>{DORM_REPAIR_COPY.openIssues}</span></button>
-            <button type="button" onClick={() => setView('dates')}><strong>{milestones.filter((item) => !item.completed).length}</strong><span>待辦日期</span></button>
-            <button type="button" onClick={() => setView('checklist')}><strong>{progress.completed}/{progress.total}</strong><span>準備進度</span></button>
-          </div>
-        </section>
-
+            <button type="button" className={styles.timerCard} onClick={() => { setNotice(''); setView('laundry'); }}>
+              <span>洗衣計時</span>
+              <strong><LaundryTimer key={data.laundryEndAt} endAt={data.laundryEndAt} /></strong>
+            </button>
+          </section>
+        )}
         <nav ref={tabsRef} className={styles.tabs} aria-label="宿舍功能">
           {VIEWS.map((item) => (
             <button key={item.id} type="button" aria-pressed={view === item.id}
@@ -467,12 +513,6 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
           ))}
         </nav>
 
-        {guest && (
-          <p className={styles.note}>目前是訪客模式。紀錄只保存在此瀏覽器，不會在登入後自動轉到其他帳號，也不會同步到手機。</p>
-        )}
-        {!guest && (
-          <p className={styles.note}>此處是個人管理工具，「我自己記的」僅存在這台裝置；登錄的包裹與報修備忘紀錄從目前帳號的雲端資料讀取。</p>
-        )}
         {conflict && (
           <section className={styles.warning} role="alert">
             <strong>有另一處修改了這份紀錄</strong>
@@ -487,13 +527,13 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
           <h3>今晚宿舍</h3>
           {cloud.packagesState === 'loading' || cloud.repairsState === 'loading' ? <p role="status">正在讀取宿舍待辦…</p> : null}
           {cloud.packagesState === 'error' || cloud.repairsState === 'error' ? <p role="alert">雲端待辦暫時無法讀取。<button type="button" onClick={() => setCloudRetry(n => n + 1)}>重試雲端紀錄</button></p> : null}
-          {cloud.packages.some(p => p.status === 'waiting' && !p.postal) && <button type="button" style={{ height: 56, display: 'block', width: '100%', textAlign: 'left' }} onClick={() => setView('parcels')}>
+          {cloud.packages.some(p => p.status === 'waiting' && !p.postal) && <button type="button" className={styles.agenda} onClick={() => setView('parcels')}>
             待領包裹 {cloud.packages.filter(p => p.status === 'waiting' && !p.postal).length} 件 · 最早到件 {dormCloudDate(cloud.packages.find(p => p.status === 'waiting' && !p.postal)?.arrivedAt ?? null)}
           </button>}
-          {tonightRepairs.some(r => r.status && r.status !== 'closed' && r.status !== 'cancelled') && <button type="button" style={{ height: 56, display: 'block', width: '100%', textAlign: 'left' }} onClick={() => setView('repairs')}>
+          {tonightRepairs.some(r => r.status && r.status !== 'closed' && r.status !== 'cancelled') && <button type="button" className={styles.agenda} onClick={() => setView('repairs')}>
             {tonightRepairs.some(r => r.official) ? '報修處理中' : '報修備忘待辦'} {tonightRepairs.filter(r => r.status && r.status !== 'closed' && r.status !== 'cancelled').length} 件 · {DORM_CLOUD_REPAIR_LABELS[tonightRepairs.find(r => r.status && r.status !== 'closed' && r.status !== 'cancelled')!.status!]}
           </button>}
-          {!!data.laundryEndAt && remaining > 0 && <button type="button" style={{ height: 56, display: 'block', width: '100%', textAlign: 'left' }} onClick={() => setView('laundry')}>洗衣倒數 {remaining} 分鐘</button>}
+          {!!data.laundryEndAt && remaining > 0 && <button type="button" className={styles.agenda} onClick={() => setView('laundry')}>洗衣倒數 {remaining} 分鐘</button>}
           {tonightLeave && <p style={{ minHeight: 56, display: 'flex', alignItems: 'center' }}>外宿已登記（已核可）</p>}
           {!tonightLeave && !cloud.packages.some(p => p.status === 'waiting' && !p.postal) && !tonightRepairs.some(r => r.status && r.status !== 'closed' && r.status !== 'cancelled') && !(data.laundryEndAt && remaining > 0) && !['loading', 'error'].includes(cloud.packagesState) && !['loading', 'error'].includes(cloud.repairsState) && <p>今晚沒有待辦。</p>}
         </section>}
@@ -501,10 +541,12 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
         {view === 'overview' && (
           <div className={styles.columns}>
             <section className={styles.panel}>
-              <div className={styles.sectionTitle}><div><h3>我的住宿資訊</h3></div><span className={styles.status}>僅此裝置</span></div>
-              <p className={styles.muted}>這是自己保存的備忘，不會變更校方床位或住宿資格。</p>
+              <div className={styles.sectionTitle}>
+                <h3>我的住宿筆記</h3>
+                {guest && <span className={styles.status}>訪客模式</span>}
+              </div>
               <div className={styles.formGrid}>
-                <label>宿舍或學苑名稱<input maxLength={70} value={infoDraft.building} onChange={(e) => setInfoDraft({ ...infoDraft, building: e.target.value })} placeholder="例如：○○學苑" /></label>
+                <label>宿舍或學苑名稱<input ref={residenceInput} maxLength={70} value={infoDraft.building} onChange={(e) => setInfoDraft({ ...infoDraft, building: e.target.value })} placeholder="例如：○○學苑" /></label>
                 <label>寢室<input maxLength={50} value={infoDraft.room} onChange={(e) => setInfoDraft({ ...infoDraft, room: e.target.value })} placeholder="自行記錄房號" /></label>
                 <label>床位<input maxLength={40} value={infoDraft.bed} onChange={(e) => setInfoDraft({ ...infoDraft, bed: e.target.value })} placeholder="例如：A 床" /></label>
               </div>
@@ -521,8 +563,8 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
                  {overdueParcels.length > 0 && <p className={styles.overdueText}>{overdueParcels.length} 件包裹已超過自訂取件日期。</p>}
                 <div className={styles.nextLinks}>
                   <button type="button" onClick={() => beginMilestone()}>＋ 新增重要日期</button>
-                  <button type="button" onClick={() => setView('repairs')}>設備問題 {openRepairs.length} 筆</button>
-                   <button type="button" onClick={() => setView('parcels')}>待領包裹 {pendingParcels.length} 件</button>
+                  <button type="button" onClick={() => beginRepair()}>記錄設備問題</button>
+                  <button type="button" onClick={() => beginParcel()}>記錄待領包裹</button>
                 </div>
               </section>
               <section className={styles.panel}>
@@ -540,6 +582,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
         )}
 
 
+        {view === 'overview' && <DormWorkflow schoolId={schoolId} uid={cloudUid} building={data.building} room={data.room} onTonightLeaveChange={setTonightLeave} onOwnRepairsChange={setOwnRepairs} />}
         {view === 'guide' && (
           <div className={styles.guideLayout}>
             <section className={styles.panel}>
@@ -679,6 +722,9 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
                     <p className={styles.source}>最後更新：{item.updatedAt ? new Date(item.updatedAt).toLocaleDateString('zh-TW') : '未記錄'}</p>
                     <div className={styles.actions}>
                       <button type="button" onClick={() => beginRepair(item)}>編輯</button>
+                      {typeof navigator.share === 'function' && (
+                        <button type="button" onClick={() => void shareRepair(item)}>分享設備通報文字</button>
+                      )}
                       <button type="button" onClick={() => void copyRepair(item)}>複製內容</button>
                       {item.reference && <button type="button" onClick={async () => {
                         try { await navigator.clipboard.writeText(item.reference!); setSaveError(''); setNotice('已複製編號。'); }
@@ -886,23 +932,46 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
         {view === 'laundry' && (
           <div className={styles.columns}>
             <section className={styles.panel}>
-              <h3>個人洗衣計時</h3>
-              <p>手動記錄這次洗衣或烘衣的預估完成時間。沒有連線洗衣機，也不顯示即時空機狀態。</p>
-              <div className={styles.clock} role="status" aria-live="off">
-                <strong>{data.laundryEndAt ? (remaining ? remaining + ' 分鐘' : '預估已完成') : '尚未開始'}</strong>
-                <span>{data.laundryEndAt ? '預估結束：' + new Date(data.laundryEndAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) : '可依機台標示選擇時間'}</span>
+              <h3>洗衣計時</h3>
+              <div className={styles.clock}>
+                <strong><LaundryTimer key={data.laundryEndAt} endAt={data.laundryEndAt} /></strong>
+                {data.laundryEndAt && (
+                  <span>預估結束時間 {new Date(data.laundryEndAt).toLocaleTimeString('zh-TW', {
+                    timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+                  })}</span>
+                )}
               </div>
-              <label className={styles.timerSelect}>預估運轉時間
-                <select value={laundryMinutes} onChange={(e) => setLaundryMinutes(Number(e.target.value))}>
-                  {[30, 40, 45, 60, 75, 90].map((m) => <option value={m} key={m}>{m} 分鐘</option>)}
-                </select>
-              </label>
-              <div className={styles.actions}><button className={styles.primary} type="button" onClick={() => { if (save({ ...data, laundryEndAt: Date.now() + laundryMinutes * 60000 })) setNow(Date.now()); }}>開始計時</button>{data.laundryEndAt && remaining > 0 && <button className={styles.secondary} type="button" onClick={() => save({ ...data, laundryEndAt: data.laundryEndAt! + 10 * 60000 })}>延長 10 分鐘</button>}{data.laundryEndAt && <button className={styles.secondary} type="button" onClick={() => save({ ...data, laundryEndAt: null })}>清除計時</button>}</div>
+              {remaining > 0 ? (
+                <div className={styles.actions}>
+                  <button type="button" disabled={askingReminder} onClick={() => {
+                    if (data.laundryEndAt && data.laundryEndAt > Date.now())
+                      save({ ...data, laundryEndAt: data.laundryEndAt + 600000 });
+                  }}>延長 10 分鐘</button>
+                  <button type="button" disabled={askingReminder} onClick={() => {
+                    if (reminderOn) save({ ...data, laundryReminder: false });
+                    else void enableReminder();
+                  }}>{reminderOn ? '關閉到時提醒' : '開啟到時提醒'}</button>
+                </div>
+              ) : (
+                <>
+                  <label className={styles.timerSelect}>預估運轉時間
+                    <select value={laundryMinutes} onChange={(e) => setLaundryMinutes(Number(e.target.value))}>
+                      {[30, 40, 45, 60, 75, 90].map((m) => <option value={m} key={m}>{m} 分鐘</option>)}
+                    </select>
+                  </label>
+                  <button className={styles.primary} type="button" onClick={() => {
+                    const start = Date.now();
+                    if (save({ ...data, laundryEndAt: start + laundryMinutes * 60000, laundryReminder: false })) setNow(start);
+                  }}>開始計時</button>
+                </>
+              )}
+              {data.laundryEndAt && <button type="button" disabled={askingReminder} onClick={() => {
+                if (save({ ...data, laundryEndAt: null, laundryReminder: false })) setNotice('洗衣計時已清除。');
+              }}>清除計時</button>}
             </section>
-            <section className={styles.panel}>
-              <h3>使用提醒</h3><p>實際機台運作、開放時段、費用與故障處理，以宿舍現場與承包廠商公告為準。</p>
-              {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">查看校方住宿資訊<ExternalMark /></a>}
-            </section>
+            {official && <section className={styles.panel}>
+              <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">查看校方住宿資訊<ExternalMark /></a>
+            </section>}
           </div>
         )}
       </div>

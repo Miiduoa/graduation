@@ -81,7 +81,12 @@ function mediaOf(p: CampusPostDoc): string[] {
     : [];
 }
 
-type FeedTabProps = { schoolId: string; schoolSearch: string };
+type FeedTabProps = {
+  schoolId: string;
+  schoolSearch: string;
+  /** The three-way navigation on /connect must not overwrite the full feed preference. */
+  preview?: { view: 'all' | 'following'; showAll: () => void };
+};
 
 export function FeedTab(props: FeedTabProps) {
   const { user, loading: authLoading } = useAuth();
@@ -110,7 +115,8 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
   const [boards, setBoards] = useState<CampusBoard[]>([]);
   const [stories, setStories] = useState<StoryAuthorGroup[]>([]);
   const [subscribedIds, setSubscribedIds] = useState<Set<string>>(new Set());
-  const [filter, setFilter] = useFeedChoice(feedChoiceKey(user.uid, schoolId, 'filter'), FEED_FILTERS);
+  const [savedFilter, setFilter] = useFeedChoice(feedChoiceKey(user.uid, schoolId, 'filter'), FEED_FILTERS);
+  const filter = props.preview?.view ?? savedFilter;
   const [order, setOrder] = useFeedChoice(feedChoiceKey(user.uid, schoolId, 'order'), FEED_ORDERS);
   const [search, setSearch] = useState('');
   const [nameByUid, setNameByUid] = useState<Record<string, string>>({});
@@ -464,7 +470,7 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
     <div className={styles.feedColumn}>
       {error && <CommunityLoadError message={error} retry={refresh} />}
       {/* ── Story strip ── */}
-      <div className={styles.storyStrip}>
+      {!props.preview && <div className={styles.storyStrip}>
         <Link
           href={`/community/story/new?schoolId=${encodeURIComponent(schoolId)}`}
           aria-label="發布限時動態"
@@ -507,13 +513,22 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
               </button>
             );
           })}
-      </div>
+      </div>}
 
       {shelf.viewer && <StoryViewer viewer={shelf.viewer}
         author={shelf.viewer.group.isMine ? '我的動態' : (nameByUid[shelf.viewer.group.authorUid] || '同學')}
         avatar={avatarByUid[shelf.viewer.group.authorUid]} />}
 
       {/* ── Filter bar ── */}
+      {props.preview ? (
+        <div className={styles.feedBarActions}>
+          <Link className="btn" href={`/community${props.schoolSearch}`}>看板、限時動態與收藏</Link>
+          <button type="button" className={styles.feedRefreshButton} disabled={refreshing} onClick={onRefresh}>
+            {refreshing ? '更新中…' : '重新整理'}
+          </button>
+        </div>
+      ) : (
+      <>
       <div className={styles.feedFilterBar}>
         <div className={styles.feedFilterList}>
           {FILTERS.map((f) => {
@@ -580,7 +595,9 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
           </button>
         </div>
       </div>
-      {!selectedFeedLoading && !selectedFeedError && !(savedView && bookmarkUnavailable) && (
+      </>
+      )}
+      {!props.preview && !selectedFeedLoading && !selectedFeedError && !(savedView && bookmarkUnavailable) && (
         <p className={styles.feedScope} role="status">
           {savedView
             ? `顯示 ${visible.length} 則 · 本校最近最多 40 筆私人收藏，跨裝置同步`
@@ -638,7 +655,7 @@ function ScopedFeedTab(props: FeedTabProps & { user: { uid: string } }) {
                 清除搜尋
               </button>
             ) : filter === 'saved' || filter === 'following' ? (
-              <button type="button" className="btn primary" onClick={() => setFilter('all')}>
+              <button type="button" className="btn primary" onClick={props.preview?.showAll ?? (() => setFilter('all'))}>
                 {filter === 'following' ? '探索其他作者' : '探索校園動態'}
               </button>
             ) : (

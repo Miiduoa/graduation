@@ -21,51 +21,17 @@ function registeredPaths(
 }
 
 describe('navigation linking config', () => {
-  it('registers the dormitory deep link in the assistant nested campus stack', () => {
-    expect(
-      schoolLinking.getStateFromPath?.('dormitory?schoolId=pu', schoolLinking.config),
-    ).toMatchObject({
+  it.each([
+    ['dormitory?schoolId=pu', 'Dormitory', { schoolId: 'pu' }],
+    ['ar-nav/gate-2', 'MapV2', { focusPoiId: 'gate-2', toPoiId: 'gate-2' }],
+  ] as const)('opens %s under the campus tab with a path back to the directory', (path, name, params) => {
+    expect(schoolLinking.getStateFromPath?.(path, schoolLinking.config)).toMatchObject({
       routes: [
         {
-          name: '助理',
+          name: '校園',
           state: {
             index: 1,
-            routes: [
-              { name: 'AIChat' },
-              {
-                name: '校園',
-                state: {
-                  index: 1,
-                  routes: [{ name: 'Explore' }, { name: 'Dormitory', params: { schoolId: 'pu' } }],
-                },
-              },
-            ],
-          },
-        },
-      ],
-    });
-  });
-
-  it('rewrites retired AR navigation onto the nested campus map', () => {
-    expect(
-      schoolLinking.getStateFromPath?.('ar-nav/gate-2', schoolLinking.config),
-    ).toMatchObject({
-      routes: [
-        {
-          name: '助理',
-          state: {
-            routes: [
-              { name: 'AIChat' },
-              {
-                name: '校園',
-                state: {
-                  routes: [
-                    { name: 'Explore' },
-                    { name: 'MapV2', params: { focusPoiId: 'gate-2', toPoiId: 'gate-2' } },
-                  ],
-                },
-              },
-            ],
+            routes: [{ name: 'CampusDirectory' }, { name, params }],
           },
         },
       ],

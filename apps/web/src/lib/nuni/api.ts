@@ -26,6 +26,7 @@ import {
   createMerchantOperations,
   validateMerchantAvailabilityInput,
 } from '@campus/shared/src/nuniMerchantOperations';
+import { createMerchantMenuClient } from '@campus/shared/src/nuniMerchantMenu';
 import {
   parseNuniMemberships,
   parseMembershipRequestReceipt,
@@ -210,9 +211,9 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
       method === 'PUT' &&
       !fileMutation &&
       !(
-        segments.length === 4 &&
         segments[0] === 'merchant-workspaces' &&
-        segments[3] === 'settings'
+        ((segments.length === 4 && segments[3] === 'settings') ||
+          (segments.length === 6 && segments[3] === 'menu' && segments[4] === 'items'))
       )
     )
       throw new NuniError(405, 'METHOD_NOT_ALLOWED');
@@ -413,6 +414,18 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
         platformRequest(resource, session, input, undefined, verb),
       );
       const identity = { tenantId: segments[1], locationId: segments[2] };
+      if (segments[3] === 'menu') {
+        const menu = createMerchantMenuClient((resource, input, verb) =>
+          platformRequest(resource, session, input, undefined, verb),
+        );
+        if (method === 'GET' && segments.length === 4)
+          return jsonResponse(await menu.get(identity.tenantId, identity.locationId));
+        if (method === 'POST' && segments.length === 5 && segments[4] === 'items')
+          return jsonResponse(await menu.create(identity.tenantId, identity.locationId, await boundedJson(request, 16 * 1024)), 201);
+        if (method === 'PUT' && segments.length === 6 && segments[4] === 'items')
+          return jsonResponse(await menu.update(identity.tenantId, identity.locationId, segments[5], await boundedJson(request, 16 * 1024)));
+        throw new NuniError(405, 'METHOD_NOT_ALLOWED');
+      }
       if (method === 'GET' && segments.length === 3)
         return jsonResponse(await operations.get(identity.tenantId, identity.locationId));
       if (segments.length !== 4) throw new NuniError(404, 'NOT_FOUND');

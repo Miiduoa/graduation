@@ -4,7 +4,7 @@ import { PlatformInbox } from './PlatformInbox';
 
 const language = vi.hoisted(() => ({ english: false }));
 vi.mock('@/lib/useWebLanguage', () => {
-  const chinese = (zh: string, _en: string) => zh;
+  const chinese = (zh: string) => zh;
   const english = (_zh: string, en: string) => en;
   return { useWebLanguage: () => (language.english ? english : chinese) };
 });
@@ -87,6 +87,7 @@ it('retains both invitation fields after 429 and never treats the response as an
 it('shows only the returned invitation and expiry, and keeps the previous code if regeneration fails', async () => {
   language.english = false;
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-11T06:30:00Z'));
   let invites = 0;
   vi.stubGlobal(
     'fetch',
@@ -115,6 +116,9 @@ it('shows only the returned invitation and expiry, and keeps the previous code i
   expect(screen.queryByText('NU-EXAMPLE')).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: '單次邀請碼' }));
   fireEvent.click(screen.getByRole('button', { name: '重新產生邀請碼' }));
+  expect(invites).toBe(1);
+  expect(screen.getByLabelText('對方看到的名字')).toHaveProperty('value', '本人');
+  fireEvent.click(screen.getByRole('button', { name: '產生一天有效的單次邀請碼' }));
   await screen.findByRole('alert');
   expect(screen.getByText('b'.repeat(32))).toBeTruthy();
 });
@@ -280,4 +284,121 @@ it.each([true, false])('acknowledges the latest visible message regardless of se
   fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
   await screen.findByText('No unread messages');
   expect(screen.queryByRole('button', { name: /Peer Unread/ })).toBeNull();
+});
+
+it('opens the accepted thread directly, without leaking the invitation to a subsequent send', async () => {
+  language.english = false;
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const id = 'd'.repeat(64);
+  const inbox = { threads: [{ id: 'other', name: '其他對話', unread: true }] };
+  const sent: Record<string, unknown>[] = [];
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'GET') {
+      if (url.endsWith('?thread=' + id)) return Response.json({ messages: [] });
+      return Response.json(inbox);
+    }
+    const body = JSON.parse(String(init?.body));
+    sent.push(body);
+    return Response.json(body.action === 'accept'
+      ? { ok: true, thread: { id, name: '邀請人', unread: false } }
+      : { ok: true });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(<PlatformInbox context="account" notifications={false}
+    schoolHref="/dms?inbox=school&campus=pu" notificationsHref="/messages?inbox=platform&campus=pu" />);
+  await screen.findByText('其他對話');
+  expect(screen.getByRole('link', { name: '校內私訊' }).getAttribute('href')).toBe('/dms?inbox=school&campus=pu');
+  fireEvent.click(screen.getByRole('button', { name: '建立對話' }));
+  fireEvent.change(screen.getByLabelText('對方看到的名字'), { target: { value: '小宇' } });
+  fireEvent.change(screen.getByLabelText('收到的邀請碼'), { target: { value: 'c'.repeat(32) } });
+  fireEvent.click(screen.getByRole('button', { name: '接受邀請' }));
+  await screen.findByText('還沒有訊息');
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: '邀請人' }));
+  expect(screen.getByRole('link', { name: '新訊息通知' }).getAttribute('href')).toBe('/messages?inbox=platform&campus=pu');
+  fireEvent.change(screen.getByLabelText('輸入訊息'), { target: { value: '你好' } });
+  fireEvent.click(screen.getByRole('button', { name: '傳送' }));
+  await waitFor(() => expect(screen.getByLabelText('輸入訊息')).toHaveProperty('value', ''));
+  expect(sent).toEqual([
+    { action: 'accept', code: 'c'.repeat(32), name: '小宇' },
+    { action: 'send', id: expect.any(String), text: '你好' },
+  ]);
+  expect(fetcher.mock.calls.at(-1)?.[0]).toContain('?thread=' + id);
+});
+
+it('rejects an incomplete invitation receipt and retains the name for retry', async () => {
+  language.english = false;
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) =>
+    Response.json(init?.method === 'POST' ? { ok: true } : { threads: [] })));
+  render(<PlatformInbox context="one" notifications={false} />);
+  await screen.findByText('使用邀請碼建立第一段對話。');
+  fireEvent.click(screen.getByRole('button', { name: '建立對話' }));
+  fireEvent.change(screen.getByLabelText('對方看到的名字'), { target: { value: '小宇' } });
+  fireEvent.click(screen.getByRole('button', { name: '產生一天有效的單次邀請碼' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('heading', { name: '單次邀請碼' })).toBeNull();
+  expect(screen.getByLabelText('對方看到的名字')).toHaveProperty('value', '小宇');
+});
+
+it('copies only the active code, then hides it on return from an expired tab', async () => {
+  language.english = false;
+  const code = 'a'.repeat(32);
+  const base = Date.parse('2026-12-12T03:00:00Z');
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(base);
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const copy = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText: copy } });
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) =>
+    Response.json(init?.method === 'POST' ? { code, expiresAt: base + 86400000 } : { threads: [] })));
+  render(<PlatformInbox context="one" notifications={false} />);
+  await screen.findByText('使用邀請碼建立第一段對話。');
+  fireEvent.click(screen.getByRole('button', { name: '建立對話' }));
+  fireEvent.change(screen.getByLabelText('對方看到的名字'), { target: { value: '同學甲' } });
+  fireEvent.click(screen.getByRole('button', { name: '產生一天有效的單次邀請碼' }));
+  fireEvent.click(await screen.findByRole('button', { name: '複製邀請碼' }));
+  await screen.findByText('已複製邀請碼');
+  expect(copy).toHaveBeenCalledWith(code);
+  clock.mockReturnValue(base + 86400000);
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  expect(screen.getByText('邀請碼已到期')).toBeTruthy();
+  expect(screen.queryByText(code)).toBeNull();
+  expect(screen.queryByRole('button', { name: /複製邀請碼/ })).toBeNull();
+  expect(screen.getByRole('button', { name: '重新產生邀請碼' })).toBeTruthy();
+});
+
+it('searches platform peers, preserves unread filtering on return and groups chat by Taipei day', async () => {
+  language.english = false;
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const time = Date.parse('2026-12-11T16:00:00Z');
+  vi.spyOn(Date, 'now').mockReturnValue(time + 3600000);
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') return Response.json({ ok: true });
+    if (url.includes('?thread=')) return Response.json({
+      messages: [
+        { id: 'old', time: time - 1, text: '昨天的訊息', mine: false },
+        { id: 'new', time, text: '今天的回覆', mine: true },
+      ],
+    });
+    return Response.json({ threads: [
+      { id: 'a', name: 'Ａ同學', unread: true, lastMessageAt: time },
+      { id: 'b', name: 'Ｂ同學', unread: false },
+    ] });
+  }));
+  render(<PlatformInbox context="account" notifications={false} />);
+  const search = await screen.findByRole('searchbox', { name: '搜尋對話' });
+  fireEvent.click(screen.getByRole('button', { name: '未讀' }));
+  expect(screen.queryByText('Ｂ同學')).toBeNull();
+  fireEvent.change(search, { target: { value: 'b' } });
+  expect(screen.getByText('找不到符合的對話')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
+  fireEvent.change(search, { target: { value: 'a' } });
+  fireEvent.click(screen.getByRole('button', { name: /Ａ同學/ }));
+  await screen.findByText('今天的回覆');
+  expect(screen.getByText('昨天')).toBeTruthy();
+  expect(screen.getByText('今天')).toBeTruthy();
+  expect(screen.getByText('23:59')).toBeTruthy();
+  expect(screen.getByText('00:00')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '返回清單' }));
+  expect(await screen.findByRole('searchbox', { name: '搜尋對話' })).toHaveProperty('value', 'a');
+  expect(screen.getByRole('button', { name: '未讀' }).getAttribute('aria-pressed')).toBe('true');
 });

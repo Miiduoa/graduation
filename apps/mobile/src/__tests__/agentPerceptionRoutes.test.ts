@@ -46,7 +46,7 @@ const publicNav = { nav: 'public' as const, schoolId: 'pu' };
 
 describe('navigator source', () => {
   it('is read correctly', () => {
-    expect([...tabs].sort()).toEqual(['Today', '助理', '學習', '我的'].sort());
+    expect([...tabs].sort()).toEqual(['Today', '助理', '學習', '我的', '校園', '訊息'].sort());
     expect(stackScreens.助理.has('校園')).toBe(true);
     expect(stackScreens.我的.has('訊息')).toBe(true);
     expect(stackScreens.Today.has('TodayHome')).toBe(true);

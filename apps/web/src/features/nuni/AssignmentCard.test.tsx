@@ -74,6 +74,7 @@ const closed: NuniAssignment = {
 const reload = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
+  window.history.replaceState(null, '', '/');
   state.context = 'a'.repeat(43);
   state.fileSubmit = false;
   state.request.mockReset().mockResolvedValue({ submissions: [submission] });
@@ -111,6 +112,29 @@ async function openSubmissions() {
   await screen.findByRole('article', { name: '林同學的繳交' });
   return screen.getByLabelText('給林同學的回饋') as HTMLTextAreaElement;
 }
+
+it('opens and focuses only the linked assignment and recipient, including already-reviewed work', async () => {
+  const other = { ...assignment, id: 'cwa_33333333-3333-4333-8333-333333333333', title: '第二份作業' };
+  window.history.replaceState(null, '', `/classroom/course/${workspace.id}?campus=pu&review=${submission.platformAccountId}#assignment-${other.id}`);
+  state.request.mockResolvedValue({ submissions: [{ ...reviewed(), assignmentId: other.id }] });
+  render(<><AssignmentCard item={assignment} workspace={workspace} reload={reload} />
+    <AssignmentCard item={other} workspace={workspace} reload={reload} /></>);
+  const editor = await screen.findByLabelText('給林同學的回饋');
+  await waitFor(() => expect(document.activeElement).toBe(editor));
+  expect(editor.closest('details')?.hasAttribute('open')).toBe(true);
+  expect(state.request).toHaveBeenCalledTimes(1);
+  expect(state.request.mock.calls[0][0]).toBe(`class-workspaces/${workspace.id}/assignments/${other.id}/submissions`);
+  expect(document.getElementById(assignmentReceiptDomId(workspace.id, assignment.id, submission.platformAccountId))).toBeNull();
+  expect(editor.closest('li')?.hasAttribute('hidden')).toBe(false);
+});
+
+it('reports a removed linked assignment receipt without automatically submitting any feedback', async () => {
+  window.history.replaceState(null, '', `/classroom/course/${workspace.id}?review=${submission.platformAccountId}#assignment-${assignment.id}`);
+  state.request.mockResolvedValue({ submissions: [] });
+  render(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
+  expect(await screen.findByText('找不到指定的繳交內容，請選擇其他學生。')).toBeTruthy();
+  expect(state.request.mock.calls.every(call => call[2] === undefined)).toBe(true);
+});
 
 it.each(['student', 'owner-teacher'] as const)(
   'marks earlier assignment feedback after resubmission for %s',

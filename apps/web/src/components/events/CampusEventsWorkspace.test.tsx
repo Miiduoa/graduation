@@ -95,7 +95,7 @@ it('saves from the browse list, announces it, and reopens it from the saved view
   expect(screen.getByRole('button', { name: '取消收藏「校園講座」' })).toBeTruthy();
   expect(JSON.parse(storedFor(null)!).items).toEqual([saved('talk', '校園講座')]);
 
-  fireEvent.click(screen.getByRole('button', { name: /我的收藏/ }));
+  fireEvent.click(screen.getByRole('button', { name: '已收藏' }));
   const section = screen.getByRole('region', { name: '我的收藏活動' });
   expect(within(section).getByText('共 1 場')).toBeTruthy();
   expect(within(section).getByText(/訪客收藏保存在這個瀏覽器/)).toBeTruthy();
@@ -105,9 +105,9 @@ it('saves from the browse list, announces it, and reopens it from the saved view
     schoolId: school, source: 'school-events', q: '校園', saved: '1',
   });
   expect(new URLSearchParams(window.location.search).get('saved')).toBe('1');
-  expect(screen.getByRole('button', { name: /我的收藏/ }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: '已收藏' }).getAttribute('aria-pressed')).toBe('true');
 
-  fireEvent.click(screen.getByRole('button', { name: '瀏覽活動' }));
+  fireEvent.click(screen.getByRole('button', { name: '探索' }));
   expect(new URLSearchParams(window.location.search).has('saved')).toBe(false);
   expect(new URLSearchParams(window.location.search).get('q')).toBe('校園');
   expect(screen.queryByRole('region', { name: '我的收藏活動' })).toBeNull();
@@ -151,7 +151,7 @@ it('does not show guest saves or write before auth resolves, then keeps guest an
   expect(screen.getByText('正在確認登入狀態…')).toBeTruthy();
   expect(screen.queryByText('訪客收藏')).toBeNull();
   expect(screen.queryByText('還沒有收藏的活動')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '瀏覽活動' }));
+  fireEvent.click(screen.getByRole('button', { name: '探索' }));
   const save = await screen.findByRole('button', { name: '收藏「校園講座」' });
   expect(save.getAttribute('aria-disabled')).toBe('true');
   const before = storedFor(null);
@@ -166,7 +166,7 @@ it('does not show guest saves or write before auth resolves, then keeps guest an
   await waitFor(() => expect(aliceSave.getAttribute('aria-disabled')).toBeNull());
   fireEvent.click(aliceSave);
   expect(await screen.findByText('已收藏「校園講座」。')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: /我的收藏/ }));
+  fireEvent.click(screen.getByRole('button', { name: '已收藏' }));
   const section = screen.getByRole('region', { name: '我的收藏活動' });
   expect(within(section).getByText('校園講座')).toBeTruthy();
   expect(within(section).queryByText('訪客收藏')).toBeNull();
@@ -233,7 +233,7 @@ it('does not steal focus when a user moves to another control before a saved eve
   await seed(null, saved('first', '第一場活動'), saved('second', '第二場活動'));
   mount(`/events?schoolId=${school}&campus=${school}&saved=1`);
   const first = await screen.findByRole('button', { name: '取消收藏「第一場活動」' });
-  const browse = screen.getByRole('button', { name: '瀏覽活動' });
+  const browse = screen.getByRole('button', { name: '探索' });
   first.focus();
   fireEvent.click(first);
   browse.focus();
@@ -246,7 +246,7 @@ it('does not move focus after removing an event whose button was never focused',
   await seed(null, saved('only', '唯一活動'));
   mount(`/events?schoolId=${school}&campus=${school}&saved=1`);
   const remove = await screen.findByRole('button', { name: '取消收藏「唯一活動」' });
-  const browse = screen.getByRole('button', { name: '瀏覽活動' });
+  const browse = screen.getByRole('button', { name: '探索' });
   browse.focus();
   fireEvent.click(remove);
   expect(await screen.findByText('還沒有收藏的活動')).toBeTruthy();
@@ -267,7 +267,7 @@ it.each(['moved', 'pointer', 'keyboard'] as const)(
     fireEvent.click(save);
     const alert = await screen.findByRole('alert');
     const retry = within(alert).getByRole('button', { name: '重試' });
-    const browse = screen.getByRole('button', { name: '瀏覽活動' });
+    const browse = screen.getByRole('button', { name: '探索' });
     const feedback = alert.parentElement;
     write.mockRestore();
 

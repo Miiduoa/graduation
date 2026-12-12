@@ -52,7 +52,7 @@ function limitMaterialReads() {
   });
 }
 
-export function MaterialBookmarks() {
+export function MaterialBookmarks({ embedded = false }: { embedded?: boolean } = {}) {
   const { session, pendingLogout } = useNuniSession();
   if (!session || pendingLogout) return null;
   return (
@@ -63,13 +63,14 @@ export function MaterialBookmarks() {
     >
       <Bookmarks
         key={`${session.platformAccountId}:${session.context}`}
+        embedded={embedded}
         accountId={session.platformAccountId}
       />
     </div>
   );
 }
 
-function Bookmarks({ accountId }: { accountId: string }) {
+function Bookmarks({ accountId, embedded }: { accountId: string; embedded: boolean }) {
   const params = useSearchParams();
   const context = classroomContext(new URLSearchParams(params?.toString() ?? '')).toString();
   const courseListHref = classroomDirectoryHref(context);
@@ -120,7 +121,7 @@ function Bookmarks({ accountId }: { accountId: string }) {
     <section className={`${shared.panel} ${objects.folder}`} aria-labelledby="material-bookmarks-title">
       <div className={`${styles.heading} ${objects.heading}`}>
         <div>
-          <h1 id="material-bookmarks-title">此裝置收藏</h1>
+          {embedded ? <h2 id="material-bookmarks-title">教材</h2> : <h1 id="material-bookmarks-title">此裝置收藏</h1>}
         </div>
         <button
           type="button"
@@ -135,9 +136,9 @@ function Bookmarks({ accountId }: { accountId: string }) {
           {bookmarks.loading ? '讀取收藏中…' : '更新收藏'}
         </button>
       </div>
-      <p className={shared.muted}>
+      {!embedded && <p className={shared.muted}>
         這份清單只記在此瀏覽器的目前帳號，換裝置不會同步。教材內容仍需連線讀取，清除瀏覽器資料也會清除收藏。
-      </p>
+      </p>}
       <Link className={objects.returnLink} href={courseListHref}>回我的課程</Link>
       {bookmarks.loading && <p role="status">正在讀取此裝置收藏…</p>}
       {bookmarks.error && (

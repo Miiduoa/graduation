@@ -57,6 +57,7 @@ export function useCoursePanel() {
     const value = current.searchParams.get(key);
     if (value) listParams.set(key, value);
   }
+  if (current.searchParams.get('workspace') === 'tasks') listParams.set('workspace', 'tasks');
   const courseListHref = listParams.size ? `/classroom?${listParams.toString()}` : '/classroom';
 
   function navigate(next: CoursePanel) {
@@ -69,6 +70,7 @@ export function useCoursePanel() {
     // keeps the original target for browser Back.
     url.searchParams.delete('assignmentId');
     url.searchParams.delete('submissions');
+    url.searchParams.delete('review');
     // Explicitly choosing another panel clears only a conflicting task target.
     // Unrelated fragments and the current campus stay in the address.
     if (parseCourseWorkHash(url.hash) && resolveCoursePanel('', url.hash) !== next) {

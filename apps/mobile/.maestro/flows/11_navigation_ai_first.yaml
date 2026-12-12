@@ -6,15 +6,37 @@ tags: [smoke, navigation]
 - assertVisible:
     id: tab-Today
 - assertVisible:
-    id: tab-助理
+    id: nuni-ask
 - assertVisible:
     id: tab-學習
 - assertVisible:
     id: tab-我的
+- assertVisible:
+    id: tab-校園
+- assertVisible:
+    id: tab-訊息
+- assertVisible:
+    id: nuni-notifications
 - takeScreenshot: navigation_tabs
-# 校園在助理分頁的巢狀 MapStack：先開助理，再用既有 explore 深連結進入探索。
 - tapOn:
-    id: tab-助理
+    id: tab-校園
+- extendedWaitUntil:
+    visible:
+      id: campus-directory
+    timeout: 30000
+- tapOn:
+    id: tab-訊息
+- extendedWaitUntil:
+    visible:
+      id: connect-home
+    timeout: 30000
+- assertVisible: '^發表$'
+- assertVisible: '^訊息$'
+- tapOn:
+    id: tab-Today
+# 先開啟全域問 nuni，再用既有 explore 深連結進入校園探索。
+- tapOn:
+    id: nuni-ask
 - extendedWaitUntil:
     visible:
       id: assistant-conversation-scroll
@@ -62,6 +84,7 @@ tags: [smoke, navigation]
 # Verify actual student destination content and the previous screen's exit.
 - tapOn:
     id: tab-學習
+- tapOn: '^作業$'
 - extendedWaitUntil:
     visible: '^搜尋課務$'
     timeout: 30000
@@ -70,7 +93,7 @@ tags: [smoke, navigation]
 - assertVisible:
     id: tab-Today
 - tapOn:
-    id: tab-助理
+    id: nuni-ask
 - runFlow:
     file: ../helpers/open-campus-link.yaml
     env:
@@ -82,7 +105,7 @@ tags: [smoke, navigation]
 - assertNotVisible: '^搜尋課務$'
 - assertVisible:
     id: tab-Today
-# 訊息在我的分頁的巢狀 MessagesStack。先確認「我的」首頁，再進收件匣。
+# 先確認「我的」首頁，再進交流收件匣。
 - tapOn:
     id: tab-我的
 - waitForAnimationToEnd
@@ -105,6 +128,11 @@ tags: [smoke, navigation]
 # 提供 messages-back，與使用者從「我的」進入收件匣後返回同一條路。
 - tapOn:
     id: messages-back
+- extendedWaitUntil:
+    visible:
+      id: connect-home
+    timeout: 30000
+- back
 - extendedWaitUntil:
     visible:
       id: me-home

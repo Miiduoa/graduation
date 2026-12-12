@@ -232,6 +232,7 @@ export function useFoodMutation({
   canSend,
   settleAfterUnmount = false,
   captureSession,
+  messages,
 }: {
   cache: FoodDraftCache;
   scope: string;
@@ -244,6 +245,7 @@ export function useFoodMutation({
   onSuccess(result: unknown, intent: FoodIntent): void;
   onRejected?(): void;
   reload(): Promise<unknown>;
+  messages?: { conflict: string; rejected: string; unknown: string; completed?: string };
 }) {
   const pendingKey = `${scope}:pending`;
   const flightKey = settleAfterUnmount && accountId ? foodPendingStorageKey(accountId, scope) : null;
@@ -357,7 +359,7 @@ export function useFoodMutation({
       if (!current()) return;
       setPending(null);
       callbacks.current.onSuccess(result, frozen);
-      setNotice('已完成。');
+      setNotice(messages?.completed ?? '已完成。');
       await callbacks.current.reload();
     } catch (failure) {
       if (!current()) return;
@@ -377,12 +379,12 @@ export function useFoodMutation({
         callbacks.current.onRejected?.();
         setError(
           failure.status === 409
-            ? '訂單或班別已有變更，已重新讀取。請確認最新狀態後再操作。'
-            : '這次操作未被接受，請確認最新資料與使用權限。',
+            ? (messages?.conflict ?? '訂單或班別已有變更，已重新讀取。請確認最新狀態後再操作。')
+            : (messages?.rejected ?? '這次操作未被接受，請確認最新資料與使用權限。'),
         );
         await callbacks.current.reload();
       } else {
-        setError('尚未確認這次操作的結果。請重試同一份操作，避免重複收款或下單。');
+        setError(messages?.unknown ?? '尚未確認這次操作的結果。請重試同一份操作，避免重複收款或下單。');
       }
     } finally {
       lock.current = false;

@@ -1,0 +1,291 @@
+.desk {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2.05fr) minmax(232px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.stack,
+.card {
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+  align-content: start;
+}
+
+.card {
+  gap: 16px;
+  padding: clamp(16px, 2cqi, 24px);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.card h2,
+.card p {
+  margin: 0;
+}
+
+.card h2 {
+  font-size: 1.125rem;
+  line-height: 1.5;
+  font-weight: 700;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.header > a {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--brand);
+}
+
+.header h1 {
+  margin: 0;
+  font-size: var(--font-h1-size);
+  line-height: var(--font-h1-line-height);
+}
+
+.links {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.link,
+.action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  width: 100%;
+  min-height: 60px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.link span {
+  flex: 1;
+}
+
+.link svg {
+  flex: none;
+}
+
+.link:hover,
+.action {
+  background: var(--accent-soft);
+  color: var(--brand);
+}
+
+.action {
+  min-height: 48px;
+  justify-content: center;
+  text-align: center;
+}
+
+.action:hover {
+  text-decoration: underline;
+}
+
+.status {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+}
+
+.status div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.status dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: start;
+  font-size: var(--font-body-sm-size);
+  line-height: 1.5;
+}
+
+.table th,
+.table td {
+  padding: 8px 10px;
+  text-align: start;
+  font-weight: 400;
+}
+
+.table thead th {
+  height: 44px;
+  background: var(--accent-soft);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.table thead th:first-child {
+  width: 34%;
+  border-start-start-radius: 8px;
+  border-end-start-radius: 8px;
+}
+
+.table thead th:last-child {
+  width: 20%;
+  border-start-end-radius: 8px;
+  border-end-end-radius: 8px;
+}
+
+.table tbody th,
+.table td {
+  height: 64px;
+  border-bottom: 1px solid var(--border);
+}
+
+.table tbody tr:nth-child(even) {
+  background: var(--bg-soft);
+}
+
+.table time {
+  font-variant-numeric: tabular-nums;
+}
+
+.table button,
+.table a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--brand);
+  text-align: start;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.table button:hover,
+.table a:hover {
+  text-decoration: underline;
+}
+
+.warning,
+.badge {
+  display: inline-block;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-weight: 500;
+  color: var(--brand);
+  background: var(--accent-soft);
+}
+
+.warning {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.error {
+  color: var(--danger);
+}
+
+.message {
+  color: var(--muted);
+  font-size: var(--font-body-sm-size);
+}
+
+.card :is(a, button):focus-visible,
+.card:focus-visible,
+.header h1:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@container (max-width: 800px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .columns > aside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stack {
+    gap: 16px;
+  }
+}
+
+@container (max-width: 560px) {
+  .columns > aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  .table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(46%);
+    gap: 4px 10px;
+    align-items: center;
+    padding: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .table tbody th,
+  .table td {
+    padding: 0;
+    height: auto;
+    border: 0;
+  }
+
+  .table td:last-child {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: end;
+  }
+
+  .table td:nth-child(3) {
+    text-align: end;
+  }
+}

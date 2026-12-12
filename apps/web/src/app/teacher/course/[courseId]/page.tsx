@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { use } from 'react';
+import { use, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
@@ -26,9 +27,22 @@ export default function TeacherCoursePage(props: {
     'workspace',
   );
   const workspace =
-    state?.status === 'ready' && state.data && 'modules' in state.data ? state.data : null;
+    ready && signedIn && !authLoading && state?.status === 'ready' && state.data &&
+    'modules' in state.data && state.data.course.id === courseId ? state.data : null;
   const path = `/teacher/course/${encodeURIComponent(courseId)}`;
   const assignmentId = parseAssignmentFocusId(searchParams?.assignmentId);
+  const modulesView = usePathname()?.endsWith('/modules');
+  useEffect(() => {
+    if (!workspace) return;
+    const target = assignmentId && workspace.assignments.some(work => work.id === assignmentId)
+      ? document.getElementById(`teacher-assignment-${assignmentId}`)
+      : modulesView ? document.getElementById('teacher-modules') : null;
+    if (!target) return;
+    // The destination is only mounted after the server has verified this teacher and course.
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: 'start' });
+  }, [workspace, assignmentId, modulesView]);
   const studentPath = `/course/${encodeURIComponent(courseId)}`;
   return (
     <SiteShell
@@ -40,7 +54,7 @@ export default function TeacherCoursePage(props: {
         <p role="status">確認登入狀態…</p>
       ) : !signedIn ? (
         <SchoolAccountRequired
-          returnUrl={assignmentId ? teacherSubmissionListHref(courseId, assignmentId, q) : `${path}${q}`}
+          returnUrl={assignmentId ? teacherSubmissionListHref(courseId, assignmentId, q) : `${path}${modulesView ? '/modules' : ''}${q}`}
           alternative="授課請先到課程空間，從你負責的那門課進去。"
         />
       ) : state?.status === 'error' ? (
@@ -64,6 +78,9 @@ export default function TeacherCoursePage(props: {
             <Link className={styles.secondary} href={`${path}/gradebook${q}`}>
               查看成績簿
             </Link>
+            <Link className={styles.secondary} href={`${path}/quizzes${q}`}>測驗與題庫</Link>
+            <Link className={styles.secondary} href={`${path}/members${q}`}>共同授課成員</Link>
+            <Link className={styles.secondary} href={`/teacher${q}`}>授課工作台</Link>
             <button className={styles.secondary} onClick={() => void refresh()}>
               更新資料
             </button>
@@ -74,7 +91,7 @@ export default function TeacherCoursePage(props: {
           <div className={local.columns}>
             <section className={styles.section}>
               <div className={styles.sectionHeading}>
-                <h2>課程教材</h2>
+                <h2 id="teacher-modules">課程教材</h2>
                 <span>{workspace.modules.length} 個單元</span>
               </div>
               {workspace.modules.length === 0 ? (

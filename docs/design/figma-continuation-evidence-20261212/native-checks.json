@@ -1,0 +1,65 @@
+{
+  "synthetic": true,
+  "checks": [
+    {
+      "page": "me",
+      "width": 390,
+      "theme": "light",
+      "checks": "layout, 44px targets, no external requests, real component interactions",
+      "pageErrors": []
+    },
+    {
+      "page": "permissions",
+      "width": 390,
+      "theme": "light",
+      "checks": "layout, 44px targets, no external requests, real component interactions",
+      "pageErrors": []
+    },
+    {
+      "page": "awareness",
+      "width": 390,
+      "theme": "light",
+      "checks": "layout, 44px targets, no external requests, real component interactions",
+      "pageErrors": []
+    },
+    {
+      "page": "device",
+      "width": 390,
+      "theme": "light",
+      "checks": "layout, 44px targets, no external requests, real component interactions",
+      "pageErrors": []
+    },
+    {
+      "page": "me",
+      "width": 320,
+      "theme": "dark",
+      "checks": "layout, 44px targets, no external requests, real component interactions",
+      "pageErrors": []
+    },
+    {
+      "page": "permissions",
+      "width": 320,
+      "theme": "dark",
+      "checks": "layout, 44px targets, no external requests, real component interactions",
+      "pageErrors": []
+    },
+    {
+      "page": "awareness",
+      "width": 320,
+      "theme": "dark",
+      "checks": "layout, 44px targets, no external requests, real component interactions",
+      "pageErrors": []
+    },
+    {
+      "page": "device",
+      "width": 320,
+      "theme": "dark",
+      "checks": "layout, 44px targets, no external requests, real component interactions",
+      "pageErrors": []
+    },
+    {
+      "page": "school-recovery",
+      "checks": "read retry, uncertain save lock, readback without fake success"
+    }
+  ]
+}

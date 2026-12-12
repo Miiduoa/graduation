@@ -7,9 +7,9 @@ import {
   type ParamListBase,
 } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { primaryTabRouter } from '../app/primaryNavigation';
 import { schoolLinking } from '../app/schoolLinking';
 import {
-  rootNavigateNested,
   rootNavigateNested2,
   rootNavigationRef,
   type RootTabParamList,
@@ -1030,10 +1030,12 @@ async function mountRootTabs() {
   const view = render(
     <mockAuthContext.Provider value={mockAuth}>
       <NavigationContainer ref={rootNavigationRef} onUnhandledAction={onUnhandledAction}>
-        <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+        <Tabs.Navigator id={undefined} UNSTABLE_router={primaryTabRouter} backBehavior="history" screenOptions={{ headerShown: false }}>
           <Tabs.Screen name="Today" component={HomeStack} />
           <Tabs.Screen name="助理" component={AssistantStack} />
           <Tabs.Screen name="學習" component={LearnStack} />
+          <Tabs.Screen name="校園" component={MapStack} />
+          <Tabs.Screen name="訊息" component={MessagesStack} />
           <Tabs.Screen name="我的" component={MeStack} />
         </Tabs.Navigator>
       </NavigationContainer>
@@ -1321,7 +1323,7 @@ test.each(['AIAgentConsole', 'AIAgentObservatory'])(
 test('Map retired DormitoryScreen is not registered and does not open an unavailable dorm page', async () => {
   const { view, navigation } = await mount(MapStack);
   act(() => navigation.navigate('DormitoryScreen'));
-  expect(navigation.getCurrentRoute()?.name).toBe('Explore');
+  expect(navigation.getCurrentRoute()?.name).toBe('CampusDirectory');
   expect(view.queryByText(/尚未開放/)).toBeNull();
   expect(view.queryByText('前往靜宜住宿服務組官網')).toBeNull();
 });
@@ -1362,7 +1364,7 @@ test('opening a resident parcel notice keeps the current dorm draft on the back 
   expect((await view.findByLabelText('宿舍／學苑')).props.value).toBe('尚未儲存的住宿備忘');
 });
 
-test('Map opens the real selected-school career page and returns to Explore', async () => {
+test('Map opens the real selected-school career page and returns to CampusDirectory', async () => {
   mockSchool = 'ncku';
   const { view, navigation } = await mount(MapStack);
   act(() => navigation.navigate('Career'));
@@ -1372,7 +1374,7 @@ test('Map opens the real selected-school career page and returns to Explore', as
   expect(view.getByRole('button', { name: '前往成大生涯發展與就業輔導組' })).toBeTruthy();
   expect(view.queryByText('新增紀錄')).toBeNull();
   act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('Explore');
+  expect(navigation.getCurrentRoute()?.name).toBe('CampusDirectory');
 });
 
 test('Map school information keeps real official housing and career services after retiring old routes', async () => {
@@ -1408,6 +1410,15 @@ test('Notifications mounts the live inbox instead of hardcoded samples', async (
 });
 test('message landing reaches live private conversations and its old alias has no synthetic people', async () => {
   const { view, navigation } = await mount(MessagesStack);
+  fireEvent.press(view.getByRole('tab', { name: '跨校' }));
+  expect(view.getByText('登入 nuni 查看跨校交流')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '發表' })).toBeNull();
+  expect(view.getByRole('button', { name: '跨校發表（網頁）' })).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '回到校園' }));
+  fireEvent.press(view.getByRole('tab', { name: '追蹤' }));
+  expect(view.getByRole('tab', { name: '追蹤' })).toHaveAccessibilityState({ selected: true });
+  fireEvent.press(view.getByRole('button', { name: '訊息' }));
+  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
   // The live conversation list is embedded on the landing page, not behind the old button.
   expect(view.getByText('DmsScreen')).toBeTruthy();
   expect(view.getByText('我的群組')).toBeTruthy();
@@ -1535,6 +1546,7 @@ test.each([HomeStack, MessagesStack])(
 test('交流首頁開啟社群與貼文後，返回仍在原來的交流堆疊', async () => {
   const { view, navigation } = await mount(MessagesStack);
   expect(view.getByText('交流')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '訊息' }));
   fireEvent.press(view.getByRole('button', { name: '前往校園社群' }));
   expect(navigation.getCurrentRoute()?.name).toBe('CampusSocialScreen');
   expect(view.getByText('CommunityScreen')).toBeTruthy();
@@ -1553,6 +1565,7 @@ test('交流首頁開啟社群與貼文後，返回仍在原來的交流堆疊',
 
 test('交流的通知入口留在同一堆疊，返回仍保有對話入口', async () => {
   const { view, navigation } = await mount(MessagesStack);
+  fireEvent.press(view.getByRole('button', { name: '訊息' }));
   fireEvent.press(view.getByRole('button', { name: '前往通知' }));
   expect(navigation.getCurrentRoute()?.name).toBe('Notifications');
   expect(view.getByText('NotificationsAiFirstScreen')).toBeTruthy();
@@ -1562,11 +1575,11 @@ test('交流的通知入口留在同一堆疊，返回仍保有對話入口', as
 });
 
 test.each([
-  ['community', 'CampusSocialScreen', '我的', 'Inbox'],
-  ['post/shared-post', 'PostDetail', '我的', 'Inbox'],
-  ['notifications', 'Notifications', '我的', 'Inbox'],
-  ['inbox', 'Inbox', '我的', 'MeHome'],
-  ['career?schoolId=pu', 'Career', '助理', 'Explore'],
+  ['community', 'CampusSocialScreen', '訊息', 'ConnectHome'],
+  ['post/shared-post', 'PostDetail', '訊息', 'ConnectHome'],
+  ['notifications', 'Notifications', '訊息', 'ConnectHome'],
+  ['inbox', 'Inbox', '訊息', 'ConnectHome'],
+  ['career?schoolId=pu', 'Career', '校園', 'CampusDirectory'],
   ['settings', 'Settings', '我的', 'MeHome'],
   ['personal-timetable', 'PersonalTimetable', '學習', 'LearnHome'],
   ['grades', 'Grades', '學習', 'LearnHome'],
@@ -1580,10 +1593,12 @@ test.each([
   render(
     <mockAuthContext.Provider value={mockAuth}>
       <NavigationContainer ref={navigation} initialState={initialState}>
-        <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+        <Tabs.Navigator id={undefined} UNSTABLE_router={primaryTabRouter} backBehavior="history" screenOptions={{ headerShown: false }}>
           <Tabs.Screen name="Today" component={HomeStack} />
           <Tabs.Screen name="助理" component={AssistantStack} />
           <Tabs.Screen name="學習" component={LearnStack} />
+          <Tabs.Screen name="校園" component={MapStack} />
+          <Tabs.Screen name="訊息" component={MessagesStack} />
           <Tabs.Screen name="我的" component={MeStack} />
         </Tabs.Navigator>
       </NavigationContainer>
@@ -1615,10 +1630,12 @@ test('從我的首頁開啟收件匣深連結後可返回 MeHome', async () => {
   render(
     <mockAuthContext.Provider value={mockAuth}>
       <NavigationContainer ref={navigation}>
-        <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+        <Tabs.Navigator id={undefined} UNSTABLE_router={primaryTabRouter} backBehavior="history" screenOptions={{ headerShown: false }}>
           <Tabs.Screen name="Today" component={HomeStack} />
           <Tabs.Screen name="助理" component={AssistantStack} />
           <Tabs.Screen name="學習" component={LearnStack} />
+          <Tabs.Screen name="校園" component={MapStack} />
+          <Tabs.Screen name="訊息" component={MessagesStack} />
           <Tabs.Screen name="我的" component={MeStack} />
         </Tabs.Navigator>
       </NavigationContainer>
@@ -1630,6 +1647,8 @@ test('從我的首頁開啟收件匣深連結後可返回 MeHome', async () => {
   act(() => navigation.dispatch(inboxAction));
   expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
   expect(navigation.canGoBack()).toBe(true);
+  act(() => navigation.goBack());
+  expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
   const me = navigation.getRootState().routes.find((route) => route.name === '我的');
@@ -1652,10 +1671,12 @@ test('explore 深連結後切到我的分頁落在 MeHome，不是訊息巢狀�
   render(
     <mockAuthContext.Provider value={mockAuth}>
       <NavigationContainer ref={navigation} initialState={exploreState}>
-        <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+        <Tabs.Navigator id={undefined} UNSTABLE_router={primaryTabRouter} backBehavior="history" screenOptions={{ headerShown: false }}>
           <Tabs.Screen name="Today" component={HomeStack} />
           <Tabs.Screen name="助理" component={AssistantStack} />
           <Tabs.Screen name="學習" component={LearnStack} />
+          <Tabs.Screen name="校園" component={MapStack} />
+          <Tabs.Screen name="訊息" component={MessagesStack} />
           <Tabs.Screen name="我的" component={MeStack} />
         </Tabs.Navigator>
       </NavigationContainer>
@@ -1790,7 +1811,7 @@ test('首次從通知開啟指定課程，保留來源參數與課務首頁回�
   ).toEqual(['LearnHome', 'CourseHub']);
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('LearnHome');
-  act(() => navigation.navigate('我的'));
+  act(() => navigation.navigate('訊息'));
   expect(navigation.getCurrentRoute()).toEqual(notifications);
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
@@ -1841,8 +1862,7 @@ test.each(['root', 'safe'] as const)('%s 首次由我的開啟公開社群頁，
   const messagesState = () =>
     navigation
       .getRootState()
-      .routes.find((route) => route.name === '我的')
-      ?.state?.routes.find((route: any) => route.name === '訊息')?.state;
+      .routes.find((route) => route.name === '訊息')?.state;
   expect(messagesState()).toBeUndefined();
   act(() => {
     if (entry === 'root') rootNavigateNested2('我的', '訊息', 'CreatorProfile', { memberUid: 'u1' });
@@ -1853,9 +1873,9 @@ test.each(['root', 'safe'] as const)('%s 首次由我的開啟公開社群頁，
     params: { memberUid: 'u1' },
   });
   act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
+  expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
   const state = navigation.getRootState();
-  expect(state.routes[state.index].name).toBe('我的');
+  expect(state.routes[state.index].name).toBe('訊息');
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
@@ -1872,8 +1892,7 @@ test.each(['root', 'safe'] as const)(
     );
     const stackBefore = navigation
       .getRootState()
-      .routes.find((route) => route.name === '我的')
-      ?.state?.routes.find((route: any) => route.name === '訊息')?.state;
+      .routes.find((route) => route.name === '訊息')?.state;
     const keysBefore = stackBefore?.routes.map((route) => route.key);
     act(() => navigation.navigate('我的'));
     act(() => {
@@ -1883,8 +1902,7 @@ test.each(['root', 'safe'] as const)(
     expect(navigation.getCurrentRoute()?.name).toBe('PostDetail');
     const stackAfter = navigation
       .getRootState()
-      .routes.find((route) => route.name === '我的')
-      ?.state?.routes.find((route: any) => route.name === '訊息')?.state;
+      .routes.find((route) => route.name === '訊息')?.state;
     expect(stackAfter?.routes.slice(0, -1).map((route) => route.key)).toEqual(keysBefore);
     act(() => navigation.goBack());
     expect(navigation.getCurrentRoute()).toMatchObject({
@@ -1892,7 +1910,7 @@ test.each(['root', 'safe'] as const)(
       params: { boardId: 'board-1', boardName: '原看板' },
     });
     act(() => navigation.goBack());
-    expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
+    expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
     expect(onUnhandledAction).not.toHaveBeenCalled();
   },
 );
@@ -1905,19 +1923,21 @@ test('career announcements open Today while Explore preserves the selected-schoo
   const view = render(
     <mockAuthContext.Provider value={mockAuth}>
       <NavigationContainer ref={navigation} onUnhandledAction={onUnhandledAction}>
-        <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+        <Tabs.Navigator id={undefined} UNSTABLE_router={primaryTabRouter} backBehavior="history" screenOptions={{ headerShown: false }}>
           <Tabs.Screen name="Today" component={HomeStack} />
           <Tabs.Screen name="助理" component={AssistantStack} />
           <Tabs.Screen name="學習" component={LearnStack} />
+          <Tabs.Screen name="校園" component={MapStack} />
+          <Tabs.Screen name="訊息" component={MessagesStack} />
           <Tabs.Screen name="我的" component={MeStack} />
         </Tabs.Navigator>
       </NavigationContainer>
     </mockAuthContext.Provider>,
   );
   await waitFor(() => expect(navigation.isReady()).toBe(true));
-  // 四分頁：助理分頁首頁是 AIChat；校園探索須明確進巢狀「校園」，其首頁才是 Explore。
+  // 舊版「助理 → 校園」導向現在的校園分頁。
   act(() => navigation.navigate('助理', { screen: '校園' }));
-  expect(navigation.getCurrentRoute()?.name).toBe('Explore');
+  expect(navigation.getCurrentRoute()?.name).toBe('CampusDirectory');
   act(() => navigation.navigate('助理', { screen: '校園', params: { screen: 'Career' } }));
   expect(await view.findByRole('button', { name: '前往成大生涯發展與就業輔導組' })).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '查看校方公告' }));
@@ -1925,12 +1945,12 @@ test('career announcements open Today while Explore preserves the selected-schoo
   let state = navigation.getRootState();
   expect(state.routes[state.index].name).toBe('Today');
   expect(view.getByText('AnnouncementsListAiFirstScreen')).toBeTruthy();
-  act(() => navigation.navigate('助理'));
+  act(() => navigation.navigate('校園'));
   expect(navigation.getCurrentRoute()?.name).toBe('Career');
   act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('Explore');
+  expect(navigation.getCurrentRoute()?.name).toBe('CampusDirectory');
   state = navigation.getRootState();
-  expect(state.routes[state.index].name).toBe('助理');
+  expect(state.routes[state.index].name).toBe('校園');
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
@@ -1949,14 +1969,14 @@ test('club discovery and details keep the Explore stack and return through the s
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()).toMatchObject({ name: 'Clubs', key: directoryKey });
   act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('Explore');
+  expect(navigation.getCurrentRoute()?.name).toBe('CampusDirectory');
   const state = navigation.getRootState();
-  expect(state.routes[state.index].name).toBe('助理');
+  expect(state.routes[state.index].name).toBe('校園');
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
 test.each(['clubs', 'clubs/photo'])(
-  'cold club link %s returns to Explore without sending an unhandled action',
+  'cold club link %s returns to CampusDirectory without sending an unhandled action',
   async (path) => {
     const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
     const navigation = createNavigationContainerRef<RootTabParamList>();
@@ -1969,10 +1989,12 @@ test.each(['clubs', 'clubs/photo'])(
           initialState={state}
           onUnhandledAction={onUnhandledAction}
         >
-          <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+          <Tabs.Navigator id={undefined} UNSTABLE_router={primaryTabRouter} backBehavior="history" screenOptions={{ headerShown: false }}>
             <Tabs.Screen name="Today" component={HomeStack} />
             <Tabs.Screen name="助理" component={AssistantStack} />
             <Tabs.Screen name="學習" component={LearnStack} />
+            <Tabs.Screen name="校園" component={MapStack} />
+            <Tabs.Screen name="訊息" component={MessagesStack} />
             <Tabs.Screen name="我的" component={MeStack} />
           </Tabs.Navigator>
         </NavigationContainer>
@@ -1981,7 +2003,7 @@ test.each(['clubs', 'clubs/photo'])(
     await waitFor(() => expect(navigation.isReady()).toBe(true));
     expect(navigation.getCurrentRoute()?.name).toBe(path === 'clubs' ? 'Clubs' : 'ClubDetail');
     act(() => navigation.goBack());
-    expect(navigation.getCurrentRoute()?.name).toBe('Explore');
+    expect(navigation.getCurrentRoute()?.name).toBe('CampusDirectory');
     expect(onUnhandledAction).not.toHaveBeenCalled();
   },
 );

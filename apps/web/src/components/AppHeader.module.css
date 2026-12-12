@@ -61,12 +61,6 @@
   height: 36px;
 }
 
-.destinationIcon {
-  display: none;
-  flex: none;
-  width: 22px;
-  height: 22px;
-}
 
 .nav {
   grid-area: navigation;
@@ -100,8 +94,7 @@
     background-color var(--motion-fast) var(--ease-out);
 }
 
-.nav > a > svg,
-.destinationIcon img {
+.nav > a > svg {
   display: none;
   flex-shrink: 0;
   width: 22px;
@@ -119,6 +112,7 @@
   display: contents;
 }
 
+.switcher,
 .workspaceTools {
   display: none;
 }
@@ -234,6 +228,57 @@
 .account > .voiceTrigger[aria-expanded='true'] {
   color: var(--brand);
   font-weight: 600;
+}
+
+.brand .wordmark {
+  color: var(--brand);
+}
+
+.account > .notifications {
+  position: relative;
+  color: var(--text);
+}
+
+.account > .voiceTrigger {
+  min-height: 48px;
+  background: var(--bg-soft);
+  color: var(--brand);
+  padding-inline: 14px;
+  border-radius: 16px;
+  font-weight: 600;
+}
+
+.account .voiceTrigger > svg {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .header .account > .voiceTrigger {
+    padding-inline: 9px;
+  }
+  .header .account .voiceTrigger > span {
+    display: inline;
+  }
+  .header .accountMenu > summary > svg {
+    display: block;
+  }
+  .header .accountMenu > summary > span:not(.retryIndicator) {
+    display: none;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1139px), (max-width: 375px) {
+  .header .account .voiceTrigger > svg { display: block; }
+  .header .account .voiceTrigger > span { display: none; }
+}
+
+@media (max-width: 760px) {
+  .account .noticedCount {
+    position: absolute;
+    top: -4px;
+    right: -3px;
+  }
+  .account .voiceTrigger { position: relative; }
 }
 
 /* How many things the assistant noticed and the user has not looked at yet. */
@@ -600,7 +645,7 @@
 
 @media (max-width: 760px) {
   .header {
-    grid-template-columns: auto minmax(0, 1fr) 44px auto;
+    grid-template-columns: auto minmax(44px, 1fr) 44px auto;
     grid-template-areas: 'brand campus search account';
     column-gap: 8px;
     row-gap: 0;
@@ -608,7 +653,12 @@
     padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
   }
 
-  .wordmark,
+  .brand .wordmark {
+    font-size: clamp(20px, 6.5vw, 28px);
+    letter-spacing: -0.04em;
+  }
+
+  .brand .mark,
   .accountMenu > summary > svg {
     display: none;
   }
@@ -641,18 +691,18 @@
     z-index: var(--z-nav);
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: stretch;
     gap: 0;
     /* The measured offset is shared with content and floating panels. It must
        not size this bar, or enlarged labels would create a resize loop. */
     min-height: calc(var(--mobile-nav-height, 72px) + env(safe-area-inset-bottom, 0px));
     height: auto;
-    padding: 0 max(0px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px)
-      max(0px, env(safe-area-inset-left, 0px));
+    padding: 10px max(8px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px))
+      max(8px, env(safe-area-inset-left, 0px));
     overflow: visible;
     border-top: 1px solid var(--border);
-    background: var(--bg);
+    background: var(--surface);
   }
 
   /* Translucent material where the platform supports it; solid otherwise,
@@ -662,7 +712,7 @@
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .nav {
       border-top-color: color-mix(in srgb, var(--border) 70%, transparent);
-      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      background: color-mix(in srgb, var(--surface) 95%, transparent);
       -webkit-backdrop-filter: saturate(180%) blur(20px);
       backdrop-filter: saturate(180%) blur(20px);
     }
@@ -687,26 +737,17 @@
     border-radius: var(--radius-sm);
   }
 
-  .nav > a > svg,
-  .destinationIcon img {
+  .nav > a > svg {
     display: block;
   }
 
-  .destinationIcon {
-    display: block;
-  }
 
   .navLabel {
     flex-shrink: 0;
   }
 
   .nav > a::after {
-    top: 0;
-    bottom: auto;
-    inset-inline: 0;
-    width: 24px;
-    height: 2px;
-    margin-inline: auto;
+    display: none;
   }
 
   .nav > a:not([aria-current='page']) > svg {
@@ -714,6 +755,8 @@
   }
 
   .nav > a[aria-current='page'] {
+    border-radius: 16px;
+    background: var(--bg-soft);
     color: var(--brand);
   }
 
@@ -800,7 +843,7 @@
 
 @media (max-width: 340px) {
   .header {
-    grid-template-columns: auto minmax(0, 1fr) 44px auto;
+    grid-template-columns: auto minmax(44px, 1fr) 44px auto;
     grid-template-areas: 'brand campus search account';
     row-gap: 0;
     min-height: calc(56px + env(safe-area-inset-top, 0px));
@@ -826,9 +869,8 @@
     gap: 0;
   }
 
-  .accountMenu > summary > span {
-    display: none;
-  }
+  .header { padding-inline: 8px; column-gap: 0; }
+  .header .account > a, .header .account > button { padding-inline: 4px; }
 
   .campus > details > div,
   .accountPanel {
@@ -841,14 +883,16 @@
     grid-template-columns: minmax(120px, 180px) minmax(180px, 1fr) auto;
     grid-template-areas: 'campus search account';
     min-height: 80px;
-    padding-block: 16px;
+    padding-block: 14px;
     row-gap: 0;
+    border: 0;
+    background: var(--surface);
   }
 
   :global([data-workspace-shell='true']) > .header .brand {
     position: fixed;
     z-index: var(--z-nav);
-    inset: 12px auto auto 26px;
+    inset: 24px auto auto 24px;
     gap: 10px;
   }
 
@@ -866,7 +910,7 @@
     flex-direction: column;
     gap: 24px;
     width: var(--workspace-navigation-width);
-    padding: 24px 24px 22px;
+    padding: 8px 24px 22px;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -896,7 +940,7 @@
     align-items: center;
     justify-content: flex-start;
     gap: 12px;
-    min-height: 52px;
+    min-height: 48px;
     padding: 9px 12px;
     border-radius: var(--radius-sm);
     color: var(--muted);
@@ -914,8 +958,7 @@
     font-size: var(--font-body-size);
   }
 
-  :global([data-workspace-shell='true']) .navigationRail .nav > a > svg,
-  :global([data-workspace-shell='true']) .navigationRail .destinationIcon img {
+  :global([data-workspace-shell='true']) .navigationRail .nav > a > svg {
     display: block;
     width: 20px;
     height: 20px;
@@ -925,9 +968,6 @@
     text-align: start;
   }
 
-  .destinationIcon {
-    display: block;
-  }
 
   :global([data-workspace-shell='true']) .navigationRail .nav > a::after {
     display: none;
@@ -963,13 +1003,28 @@
     flex-shrink: 0;
   }
 
-  :global([data-workspace-shell='true']) > .header .account > .voiceTrigger {
-    margin-inline-end: 4px;
-    padding-inline: 14px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text);
-    background: var(--surface);
+  :global([data-workspace-shell='true']) .header .serviceSearch {
+    justify-self: end;
+    max-width: 340px;
+  }
+
+  :global([data-workspace-shell='true']) .header .mark {
+    display: none;
+  }
+
+  .navigationRail .switcher {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    min-height: 48px;
+    color: var(--brand);
+    background: var(--bg-soft);
+    text-decoration: none;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    border-radius: 12px;
   }
 
   .header .voiceTrigger > span {
@@ -1009,6 +1064,10 @@
 }
 
 @media (forced-colors: active) {
+  .nav > a[aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
   .nav > a[aria-current='page']::after {
     background: Highlight;
   }

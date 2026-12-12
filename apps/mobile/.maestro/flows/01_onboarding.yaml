@@ -6,8 +6,8 @@ tags:
 
 ---
 # Guest access must not depend on a Google or university login.
-# 訪客開啟 App 是與學校相同的四分頁殼層（今天｜助理｜課務｜我的），從「今天」開始，而不是登入長頁。
-# 分頁 testID 沿用學校殼層的 key：Today、助理、學習、我的（畫面上「課務」對應 public-tab-學習）。
+# 訪客與學校使用同一組五分頁（今天｜課務｜校園｜交流｜我的），從「今天」開始。
+# 問 nuni 在頁首，與通知各有獨立識別碼。
 - launchApp:
     clearState: true
     stopApp: true
@@ -22,12 +22,38 @@ tags:
 - assertVisible:
     id: public-tab-Today
 - assertVisible:
-    id: public-tab-助理
+    id: public-nuni-ask
 - assertVisible:
     id: public-tab-學習
 - assertVisible:
     id: public-tab-我的
+- assertVisible:
+    id: public-tab-校園
+- assertVisible:
+    id: public-tab-訊息
+- assertVisible:
+    id: public-nuni-notifications
 - takeScreenshot: guest_public_today
+- tapOn:
+    id: public-tab-校園
+- extendedWaitUntil:
+    visible:
+      id: campus-directory
+    timeout: 20000
+- tapOn:
+    id: public-tab-訊息
+- extendedWaitUntil:
+    visible:
+      id: public-connect
+    timeout: 20000
+- tapOn:
+    id: public-nuni-notifications
+- extendedWaitUntil:
+    visible:
+      id: school-connection-required
+    timeout: 20000
+- assertNotVisible:
+    id: tab-Today
 # 需要學校的課務分頁只說明「連接學校帳號」並提供入口，不顯示學校資料或登入長頁。
 - tapOn:
     id: public-tab-學習

@@ -14,6 +14,7 @@ import {
   PendingSchoolInvites,
   useSchoolInvites,
   type SchoolInvitesDoor,
+  type SchoolInvitesState,
 } from './AdminSchoolInvites';
 import { adminError } from './api';
 import { createPeopleParser, type OversightPeople, type OversightPerson } from './oversightApi';
@@ -83,33 +84,8 @@ const actionCopy: Record<
 };
 type RowAction = keyof typeof actionCopy;
 
-/**
- * The people who run one school: who they are, what each can do, and how a
- * newly added person signs in. The page that hosts this owns the list and the
- * editing lock, so this section never has to ask which school it is working on.
- */
-export function AdminSchoolPeople({
-  transport,
-  invitesDoor,
-  context,
-  tenantId,
-  schoolName,
-  people,
-  canEdit,
-  lockedHint,
-  disabled,
-  showSignInGuide = true,
-  onChanged,
-  onDraftChange,
-}: {
+type PeopleEditorProps = {
   transport: SchoolPeopleTransport;
-  /**
-   * Set when the API can hold a role for someone who has not signed in yet.
-   * Must be a stable object.
-   */
-  invitesDoor?: SchoolInvitesDoor;
-  /** The signed-in session the held-role list is read with. */
-  context?: string;
   tenantId: string;
   schoolName: string;
   people: SchoolPeopleResource;
@@ -122,7 +98,44 @@ export function AdminSchoolPeople({
   showSignInGuide?: boolean;
   onChanged: () => void;
   onDraftChange?: (dirty: boolean) => void;
+};
+
+export function AdminSchoolPeople({
+  context,
+  invitesDoor,
+  ...props
+}: PeopleEditorProps & {
+  /**
+   * Set when the API can hold a role for someone who has not signed in yet.
+   * Must be a stable object.
+   */
+  invitesDoor?: SchoolInvitesDoor;
+  /** The signed-in session the held-role list is read with. */
+  context?: string;
 }) {
+  const invites = useSchoolInvites(
+    props.tenantId === 'campus-demo' || !context ? undefined : invitesDoor,
+    props.tenantId,
+    context ?? '',
+    !props.disabled,
+  );
+  return <SchoolPeopleEditor {...props} invites={invites} />;
+}
+
+/** The school dashboard and editor share a single tenant-scoped invitation list. */
+export function SchoolPeopleEditor({
+  transport,
+  invites,
+  tenantId,
+  schoolName,
+  people,
+  canEdit,
+  lockedHint,
+  disabled,
+  showSignInGuide = true,
+  onChanged,
+  onDraftChange,
+}: PeopleEditorProps & { invites: SchoolInvitesState }) {
   const parsePeople = useMemo(() => createPeopleParser(tenantId), [tenantId]);
   const [account, setAccount] = useState('');
   const [role, setRole] = useState<Role>('school_staff');
@@ -142,12 +155,6 @@ export function AdminSchoolPeople({
   const mutationPending = useRef(false);
   const retryKeys = useRef(new Map<string, string>());
   const demo = tenantId === 'campus-demo';
-  const invites = useSchoolInvites(
-    demo || !context ? undefined : invitesDoor,
-    tenantId,
-    context ?? '',
-    !disabled,
-  );
   // The address that has no account yet, waiting for the choice to hold a role for it.
   const [offer, setOffer] = useState<{ email: string; role: Role } | null>(null);
   const dirty = Boolean(account.trim()) || busy || invites.busy;

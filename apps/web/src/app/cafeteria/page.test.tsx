@@ -1,3 +1,5 @@
+import { browserRequest } from '@/features/nuni/Session';
+import { menuFixture } from '@/features/food/foodTestFixtures';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CafeteriaPage from './page';
@@ -9,6 +11,7 @@ import {
 
 const state = vi.hoisted(() => ({
   school: 'pu',
+  uid: '',
   catalog: {
     cafeterias: [] as Array<Record<string, unknown>>,
     menus: [] as Array<Record<string, unknown>>,
@@ -16,6 +19,15 @@ const state = vi.hoisted(() => ({
   fail: false,
 }));
 
+vi.mock('@/components/AuthGuard', () => ({
+  useAuth: () => ({ user: state.uid ? { uid: state.uid } : null }),
+}));
+vi.mock('@/features/nuni/Session', () => ({
+  useOptionalNuniSession: () => ({
+    session: state.uid ? { platformAccountId: state.uid, context: 'ctx' } : null,
+  }),
+  browserRequest: vi.fn(),
+}));
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ title, children }: { title: string; children: React.ReactNode }) => (
     <main>
@@ -40,6 +52,8 @@ vi.mock('@/lib/cafeteriaCatalog', () => ({
 
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.clear();
+  state.uid = '';
   state.school = 'pu';
   state.fail = false;
   state.catalog = { cafeterias: [], menus: [] };
@@ -398,4 +412,63 @@ it('sorts known prices first, keeps schools on links and does not expand every m
   expect(priced.getByText('餐點0')).toBeTruthy();
   fireEvent.click(priced.getByRole('button', { name: '收起餐點' }));
   expect(priced.queryByText('餐點0')).toBeNull();
+});
+
+it('remembers restaurant favorites per school and account, including removal', async () => {
+  state.catalog.cafeterias = [
+    { id: 'a', name: '山茶' },
+    { id: 'b', name: '小館' },
+  ];
+  const view = await act(async () => render(<CafeteriaPage />));
+  fireEvent.click(screen.getByRole('button', { name: '收藏山茶' }));
+  fireEvent.click(screen.getByRole('button', { name: '收藏' }));
+  expect(screen.queryByText('小館')).toBeNull();
+  expect(screen.getByText('山茶')).toBeTruthy();
+  state.uid = 'student';
+  await act(async () => view.rerender(<CafeteriaPage />));
+  expect(screen.queryByText('山茶')).toBeNull();
+  state.uid = '';
+  state.school = 'other';
+  await act(async () => view.rerender(<CafeteriaPage />));
+  expect(screen.getByRole('button', { name: '收藏山茶' })).toBeTruthy();
+  state.school = 'pu';
+  await act(async () => view.rerender(<CafeteriaPage />));
+  fireEvent.click(screen.getByRole('button', { name: '取消收藏山茶' }));
+  fireEvent.click(screen.getByRole('button', { name: '收藏' }));
+  expect(screen.getByText('還沒有收藏的餐廳')).toBeTruthy();
+});
+
+it('only offers pickup for live, open and verified native locations in the selected school', async () => {
+  vi.stubEnv('NEXT_PUBLIC_ONLINE_ORDERING', 'true');
+  state.uid = 'student';
+  const live = menuFixture().location;
+  const shops = [
+    live,
+    { ...live, id: 'closed', name: '休息', state: 'closed' },
+    { ...live, id: 'link', name: '外連', merchantMode: 'showcase_link' },
+  ];
+  vi.mocked(browserRequest)
+    .mockResolvedValueOnce({ realms: [{ tenantId: 'pu', name: '靜宜', services: ['food'] }] })
+    .mockResolvedValueOnce({ locations: shops });
+  try {
+    await receive({
+      cafeterias: [...shops, { id: 'static', name: '僅供展示' }].map(({ id, name }) => ({
+        id,
+        name,
+        reviewStatus: 'verified',
+        merchantMode: 'native_order',
+      })),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '可取餐' }));
+    });
+    expect(screen.getByRole('link', { name: '選餐與取餐' }).getAttribute('href')).toBe(
+      '/food?campus=pu&tenant=pu&location=store-1',
+    );
+    expect(screen.queryByText('僅供展示')).toBeNull();
+    expect(screen.queryByText('休息')).toBeNull();
+    expect(screen.queryByText('外連')).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

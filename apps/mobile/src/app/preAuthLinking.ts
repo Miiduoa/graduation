@@ -3,7 +3,7 @@ import * as Linking from 'expo-linking';
 import type { useGuestCampusHandoff } from './guestCampusHandoff';
 import type { PreAuthStackParamList } from '../screens/preAuthTypes';
 import {
-  PUBLIC_TABS,
+  PUBLIC_STACKS,
   publicTabForShellTab,
   publicTabHome,
   type PublicTabName,
@@ -38,12 +38,16 @@ const publicTabScreens: Record<PublicTabName, PublicStackScreens> = {
     活動總覽: 'events',
     活動詳情: 'event/:id',
   },
-  PublicExplore: {
-    Explore: 'explore',
+  PublicAssistant: {
     AIChat: 'assistant',
     AssistantAwareness: 'assistant/awareness',
     AssistantMemory: 'assistant/memory',
     AssistantPermissions: 'assistant/permissions',
+  },
+  PublicConnect: { PublicConnectHome: 'connect' },
+  PublicExplore: {
+    CampusDirectory: 'campus-directory',
+    Explore: 'explore',
     Map: 'map',
     Library: 'library',
     LibraryCatalog: 'library/catalog',
@@ -76,7 +80,7 @@ const publicTabScreens: Record<PublicTabName, PublicStackScreens> = {
 };
 
 const publicShellScreens = Object.fromEntries(
-  PUBLIC_TABS.map((tab) => [
+  PUBLIC_STACKS.map((tab) => [
     tab.name,
     { initialRouteName: tab.home, screens: publicTabScreens[tab.name] },
   ]),
@@ -141,6 +145,7 @@ const SCHOOL_FEATURE_LABELS: Record<string, string> = {
   FriendsManage: '好友',
   FollowingLists: '追蹤名單',
   Chat: '對話',
+  PrivacySettings: '隱私與資料',
   Settings: '設定',
   NotificationSettings: '通知設定',
   ProfileEdit: '個人資料',
@@ -192,7 +197,7 @@ function schoolOnlyLinkState(path: string): LinkState {
   } as LinkState;
 }
 
-/** 訪客與 nuni 帳號使用的公開四分頁殼層（PublicTabNavigator）的連結設定。 */
+/** 訪客與 nuni 帳號使用的公開五分頁殼層（PublicTabNavigator）的連結設定。 */
 export const preAuthLinking: LinkingOptions<PublicTabParamList> = {
   prefixes: [Linking.createURL('/'), 'campus://'],
   config: { screens: publicShellScreens },

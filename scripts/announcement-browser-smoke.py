@@ -14,6 +14,11 @@ from urllib.parse import parse_qs, urlparse
 from playwright.async_api import async_playwright, expect
 
 
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
+
 def new_tab(label):
     """A link that opens a new tab ends its name with （另開分頁）. Chrome adds a space before it when the mark is laid out as a block (flex buttons, visually hidden text)."""
     return re.compile('^' + re.escape(label) + r' ?（另開分頁）$')
@@ -105,7 +110,7 @@ async def main():
         page.on('pageerror', lambda error: errors.append(str(error)))
         try:
             await goto(page, '/announcements?schoolId=pu&campus=pu')
-            await expect(page.get_by_role('link', name='選課與加退選時程', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('選課與加退選時程'))).to_be_visible()
             await expect(page.get_by_role('article')).to_have_count(30)
             toggle = page.get_by_role('button', name=re.compile(r'^篩選公告'))
             category = page.get_by_role('button', name='學術', exact=True)
@@ -125,7 +130,7 @@ async def main():
             assert query(page.url).get('page') == ['2'], page.url
             older = page.get_by_role('article').nth(45)
             older_title = await older.get_by_role('heading').inner_text()
-            await open_at_trailing_edge(older.get_by_role('link', name=older_title, exact=True))
+            await open_at_trailing_edge(older.get_by_role("link", name=link_name(older_title)))
             await expect(page.get_by_role('heading', name=older_title, exact=True)).to_be_visible()
             await page.get_by_role('link', name='← 返回公告列表').click()
             await expect(page.get_by_role('article')).to_have_count(60)
@@ -134,7 +139,7 @@ async def main():
 
             await search.fill('必要文件')
             await expect(page.get_by_role('article')).to_have_count(1)
-            await expect(page.get_by_role('link', name='選課與加退選時程', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('選課與加退選時程'))).to_be_visible()
             assert 'page' not in query(page.url)
             await search.fill('選課')
             await show_filters(toggle)
@@ -147,7 +152,7 @@ async def main():
             expected = {'q': ['選課'], 'category': ['academic'], 'pinned': ['1'], 'schoolId': ['pu'], 'campus': ['pu']}
             for key, value in expected.items():
                 assert query(page.url).get(key) == value, page.url
-            detail = page.get_by_role('link', name='選課與加退選時程', exact=True)
+            detail = page.get_by_role("link", name=link_name('選課與加退選時程'))
             share = page.get_by_role('button', name='分享公告：選課與加退選時程', exact=True)
             await detail.focus()
             await page.keyboard.press('Tab')
@@ -197,10 +202,10 @@ async def main():
 
             await page.get_by_role('button', name='全部公告', exact=True).click()
             await page.get_by_label('搜尋公告', exact=True).fill('教師研習')
-            await expect(page.get_by_role('link', name='教師研習報名通知', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('教師研習報名通知'))).to_be_visible()
             await page.reload(wait_until='load')
             await expect(page.get_by_role('button', name='全部公告', exact=True)).to_have_attribute('aria-pressed', 'true')
-            await expect(page.get_by_role('link', name='教師研習報名通知', exact=True)).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('教師研習報名通知'))).to_be_visible()
             checks.append('official-only announcements remain reachable and the all-announcements view survives reload')
             source = page.get_by_role('article').get_by_role('link', name=new_tab('看原文'))
             await expect(source).to_have_attribute('href', original)
@@ -220,8 +225,8 @@ async def main():
             checks.append('a hidden announcement stays absent when its detail URL is opened directly')
 
             await goto(page, '/announcements?schoolId=pu&campus=nthu')
-            await expect(page.get_by_role('link', name='清華校園閱讀活動', exact=True)).to_be_visible()
-            await expect(page.get_by_role('link', name='選課與加退選時程', exact=True)).to_have_count(0)
+            await expect(page.get_by_role("link", name=link_name('清華校園閱讀活動'))).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('選課與加退選時程'))).to_have_count(0)
             await expect(page.get_by_role('article')).to_have_count(4)
             checks.append('explicit campus selection reads only the selected school even with a stale schoolId')
 
@@ -257,8 +262,8 @@ async def main():
 
             await goto(page, '/lost-found?schoolId=pu&campus=pu&q=雨傘&type=lost')
             await expect(page.get_by_text('查看失物招領需要學校帳號。', exact=True)).to_be_visible()
-            await expect(page.get_by_role('link', name='連線學校帳號', exact=True)).to_be_visible()
-            await expect(page.get_by_role('link', name='刊登物品', exact=True)).to_have_count(0)
+            await expect(page.get_by_role("link", name=link_name('連線學校帳號'))).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('刊登物品'))).to_have_count(0)
             await no_overflow(page)
             checks.append('guest lost-and-found entry keeps the school-account gate and exposes no item or posting controls')
             assert not errors, errors

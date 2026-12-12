@@ -1,0 +1,418 @@
+selector	status	sources	check
+M01,63-64	partial	apps/web/src/app/page.tsx apps/web/src/components/today/StudentToday.tsx apps/mobile/src/screens/StudentTodayScreen.tsx	今天的待辦、課表及不同尺寸版面需分別比對
+M02,73	partial	apps/web/src/app/login/page.tsx apps/web/src/app/auth/platform/campus/CampusAccountEntry.tsx apps/mobile/src/screens/PreAuthStack.tsx	學校登入、同意及Google可用性依校園分別核對
+M03,74	partial	apps/web/src/app/school/account/page.tsx apps/web/src/components/AccountMemberships.tsx apps/mobile/src/screens/NuniWorkspaceScreen.tsx	連結成功與實際課表更新分開驗證
+M04	partial	apps/web/src/app/auth/platform/campus/CampusAccountEntry.tsx apps/web/src/features/tronclass/TronClassAssignment.tsx	登入後返回原作業並保護草稿
+M05	partial	apps/web/src/features/nuni/WorkspaceList.tsx apps/web/src/components/timetable/PersonalTimetable.tsx apps/mobile/src/screens/LearnAiFirstScreen.tsx	核對課表、課程與待辦切換
+M06	partial	apps/web/src/features/nuni/WorkspaceList.tsx apps/mobile/src/screens/nuni/NuniCourses.tsx	跨來源課程篩選及部分載入
+M07	partial	apps/web/src/features/nuni/NuniApp.tsx apps/web/src/features/tronclass/SchoolCourseWorkspace.tsx apps/mobile/src/screens/CourseHubAiFirstScreen.tsx	校方與平台課程內容權限不同
+M08	partial	apps/web/src/features/nuni/CourseAssignments.tsx apps/web/src/features/tronclass/TronClassWorkspace.tsx	跨課篩選、未繳與已繳清單
+M09-12	partial	apps/web/src/features/nuni/AssignmentCard.tsx apps/web/src/features/tronclass/TronClassAssignment.tsx apps/mobile/src/screens/tronclass/TronClassAssignmentPanel.tsx	各來源分別驗證附件、提交、收件與未知結果
+M13-14	partial	apps/web/src/components/CourseAttendance.tsx apps/web/src/features/tronclass/TronClassAttendancePanel.tsx apps/mobile/src/screens/tronclass/TronClassAttendancePanel.tsx	區分校方及平台點名方式與回條
+M15	partial	apps/web/src/features/nuni/Assistant.tsx apps/mobile/src/screens/CampusAssistantScreen.tsx	對話來源與真實執行需分別驗證
+M16	partial	apps/web/src/features/nuni/StudyWorkloadPlanner.tsx apps/mobile/src/screens/CampusStudyAgendaCard.tsx	課表衝突與未安排時數
+M17-18	partial	apps/web/src/features/nuni/assistant/AssistantCards.tsx apps/mobile/src/screens/NativeAssistantReply.tsx	雲端行程和本機提醒可能分別失敗
+M19	partial	apps/web/src/features/nuni/assistant/taskHistory.ts apps/web/src/features/nuni/assistant/AssistantConversationLayout.tsx apps/web/src/features/nuni/assistant/AssistantTaskPlan.tsx apps/web/src/features/nuni/assistant/AssistantFollowthrough.tsx apps/mobile/src/screens/SavedCampusPlansPanel.tsx	可在同一工作階段跨對話核對任務，尚待驗證跨裝置歷史及外部回條
+M20-21	partial	apps/web/src/components/calendar/PersonalCalendar.tsx apps/mobile/src/screens/PersonalCalendarScreen.tsx	日期、跨日、儲存與失敗復原
+M22	partial	apps/web/src/features/nuni/StudyWorkloadPlanner.tsx apps/mobile/src/screens/SavedCampusPlansPanel.tsx	讀書安排與已儲存計畫的資料界線
+M23	partial	apps/web/src/components/imports/PersonalImportCenter.tsx apps/mobile/src/screens/PersonalImportScreen.tsx	匯入原檔及逐欄核對
+M24	partial	apps/web/src/app/grades/page.tsx apps/mobile/src/screens/GradesAiFirstScreen.tsx	成績讀取與來源時效
+M25	partial	apps/web/src/components/academic/CreditPlannerWorkspace.tsx apps/mobile/src/screens/CreditPlanningScreen.tsx	規劃結果和正式認列分離
+M26	partial	apps/web/src/app/life/page.tsx apps/web/src/components/ServiceDirectory.tsx apps/mobile/src/screens/CampusDirectoryScreen.tsx	檢查校園範圍與服務入口
+M27	partial	apps/web/src/app/map/MapClient.tsx apps/mobile/src/screens/GoogleMapsLikeScreen.tsx	定位拒絕與路線
+M28	partial	apps/web/src/components/CampusBusBoard.tsx apps/mobile/src/screens/BusAiFirstScreen.tsx	到站預估和靜態路線分流
+M29	partial	apps/web/src/app/cafeteria/page.tsx apps/mobile/src/screens/CafeteriaAiFirstScreen.tsx	附近餐廳、校區與篩選
+M30-31	partial	apps/web/src/features/food/FoodMenu.tsx apps/mobile/src/screens/nuni/NuniFood.tsx	選項、試算、確認和防重送
+M32-33	partial	apps/web/src/features/food/FoodOrders.tsx apps/mobile/src/screens/nuni/NuniFood.tsx	取餐憑證效期和訂單實際狀態
+M34	partial	apps/web/src/app/library/page.tsx apps/web/src/app/library/ProvidenceCatalog.tsx apps/web/src/app/library/LibraryLoans.tsx apps/mobile/src/screens/LibraryCatalogScreen.tsx	館藏來源、借閱與館方帳戶交接
+M35	partial	apps/web/src/app/dormitory/page.tsx apps/mobile/src/screens/DormitoryScreen.tsx	裝置備忘與宿舍正式紀錄分開驗證
+M36	partial	apps/web/src/components/dorm/DormWorkflow.tsx apps/mobile/src/screens/DormitoryScreen.tsx	外宿申請、撤回與審核競態
+M37	partial	apps/web/src/app/lost-found/page.tsx apps/mobile/src/screens/LostFoundScreen.tsx	核對平台、校內及本人刊登
+M38	partial	apps/web/src/app/connect/ConnectStream.tsx apps/web/src/app/connect/page.tsx apps/web/src/app/community/_components/FeedTab.tsx apps/mobile/src/screens/ConnectHomeScreen.tsx	追蹤、排序及可見範圍
+M39	partial	apps/web/src/app/community/post/[postId]/page.tsx apps/mobile/src/screens/social/PostDetailScreen.tsx	校內貼文及回覆權限
+M40	partial	apps/web/src/app/community/post/new/page.tsx apps/mobile/src/screens/social/PostComposeScreen.tsx	發文身分與發佈失敗
+M41-42	partial	apps/web/src/components/messaging/Messaging.tsx apps/web/src/components/messaging/PlatformInbox.tsx apps/mobile/src/screens/DmsScreen.tsx	核對平台與校內私訊的讀寫及帳號隔離
+M43	partial	apps/web/src/components/messaging/Messaging.tsx apps/mobile/src/screens/NotificationsAiFirstScreen.tsx	通知來源、已讀與深連結
+M44	partial	apps/web/src/app/groups/ClubPortal.tsx apps/mobile/src/screens/ClubDirectory.tsx	社團資格和工作入口
+M45	partial	apps/web/src/app/profile/page.tsx apps/mobile/src/screens/MeAiFirstScreen.tsx	角色及個人連結管理
+M46	partial	apps/web/src/app/student-card/StudentCardPage.tsx apps/mobile/src/screens/StudentCardScreen.tsx	本人身分與短效憑證
+M47	partial	apps/web/src/app/settings/page.tsx apps/mobile/src/screens/SettingsAiFirstScreen.tsx	外觀、語言及通知儲存
+M48	partial	apps/web/src/app/privacy/manage/page.tsx apps/web/src/app/settings/AgentMemorySettings.tsx apps/mobile/src/screens/AssistantPermissionsScreen.tsx	資料授權、裝置與帳號範圍
+M49	partial	apps/web/src/app/profile/work/page.tsx apps/web/src/components/AccountWorkspaces.tsx apps/web/src/components/AccountRoleLinks.tsx	核對可用身分和返回個人空間
+M50-51	partial	apps/web/src/app/leave/LeavePageClient.tsx	站內紀錄與校方正式請假分離
+M52	partial	apps/web/src/app/appeals/page.tsx apps/mobile/src/screens/CourseAppealsScreen.tsx	申訴來源及撤回
+M53-54	partial	apps/web/src/components/events/CampusEventsWorkspace.tsx apps/web/src/components/events/EventDetail.tsx apps/web/src/components/events/EventRegistrationDialog.tsx apps/mobile/src/screens/EventDetailAiFirstScreen.tsx	報名入口取決於活動來源
+M55	partial	apps/web/src/app/career/page.tsx apps/web/src/components/career/CareerInternship.tsx apps/mobile/src/screens/CareerScreen.tsx	核對校內機會及實習規則
+M56	partial	apps/web/src/app/support/page.tsx apps/mobile/src/screens/HelpScreen.tsx	說明與聯絡管道
+M57	partial	apps/web/src/features/nuni/CourseMaterials.tsx apps/mobile/src/screens/CourseMaterialViewerScreen.tsx	教材讀取與授權下載
+M58	partial	apps/web/src/features/tronclass/TronClassExams.tsx apps/web/src/features/nuni/CourseQuizzes.tsx apps/mobile/src/screens/tronclass/TronClassExamList.tsx	校方作答交接和平台文字測驗分離
+M59	partial	apps/web/src/features/nuni/StudentGrades.tsx apps/mobile/src/screens/CourseScoresScreen.tsx	個別批改與公布範圍
+M60	partial	apps/web/src/components/timetable/PersonalTimetable.tsx apps/mobile/src/screens/PersonalTimetableScreen.tsx	無課表時確認匯入與加入課程入口
+M61	partial	apps/web/src/features/nuni/WorkspaceList.tsx apps/web/src/features/tronclass/TronClassWorkspace.tsx	檢查重試與舊資料安全顯示
+M62	blocked	apps/web/src/components/SchoolAccountRequired.tsx apps/mobile/src/screens/UnavailableFeatureScreen.tsx	未開通時不得回報申請成功
+M65	partial	apps/web/src/app/auth/account/AccountEntry.tsx apps/mobile/src/screens/PreAuthStack.tsx	學校支援的登入方式
+M66	partial	apps/web/src/app/school-info/page.tsx apps/mobile/src/screens/SchoolInfoScreen.tsx	公開資訊和個人學籍分流
+M67	partial	apps/web/src/features/merchant/MerchantWorkspace.tsx apps/mobile/src/screens/nuni/NuniMerchantWorkspace.tsx	正式申請與合作意向分流
+M68	partial	apps/web/src/components/academic/CreditTranscriptReview.tsx apps/mobile/src/screens/CreditTranscriptReviewScreen.tsx	成績、重修與採計來源
+M69	partial	apps/web/src/app/friends/page.tsx apps/mobile/src/screens/FriendsManageScreen.tsx	查找身分及邀請狀態
+M70	partial	apps/web/src/app/profile/saved/page.tsx apps/web/src/features/nuni/MaterialBookmarks.tsx apps/web/src/app/map/MapClient.tsx apps/web/src/app/community/_components/FeedTab.tsx	統一入口依教材、地點與貼文分別讀取，待驗跨裝置和權限撤銷
+M71	partial	apps/web/src/components/PrivateAttachment.tsx apps/mobile/src/screens/CourseMaterialViewerScreen.tsx	檔案格式、預覽和存取失效
+M72	partial	apps/web/src/features/tronclass/TronClassWorkspace.tsx apps/mobile/src/screens/TronClassWorkspaceScreen.tsx	課程公告與校園公告分開核對
+D01	partial	apps/web/src/app/page.tsx apps/web/src/components/today/StudentToday.tsx	檢查桌面學生工作區與今天摘要
+D02	partial	apps/web/src/features/nuni/NuniApp.tsx apps/web/src/features/tronclass/SchoolCourseWorkspace.tsx	課程分頁、公告與出席
+D03	partial	apps/web/src/app/teacher/TeacherOverviewPage.tsx apps/web/src/app/teacher/page.tsx	教師各課程待辦和失權
+D04	partial	apps/web/src/components/teaching/TeacherAssignments.tsx apps/web/src/app/teacher/course/[courseId]/gradebook/page.tsx	個別批改與成績冊，跨課連續批改待驗
+D05	partial	apps/web/src/components/CourseAttendance.tsx apps/web/src/components/AttendanceRegisterPanel.tsx	教師場次與更正名冊
+D06	partial	apps/web/src/features/merchant/MerchantOrderDesk.tsx apps/web/src/features/merchant/MerchantOrderBoard.tsx	門市訂單、備餐及交班
+D07	gap	apps/web/src/features/merchant/MerchantOperations.tsx apps/web/src/features/merchant/MerchantPublishedMenu.tsx	首次發布後僅可讀取，缺正式菜單編輯與庫存修改
+D08	partial	apps/web/src/features/school-admin/SchoolAdminOverview.tsx apps/web/src/features/school-admin/SchoolAdminConsole.tsx	校方角色範圍和跨服務工作清單
+D09	partial	apps/web/src/features/admin/ManagementDesk.tsx apps/web/src/features/admin/AdminWorkspace.tsx apps/web/src/features/admin/AdminOverview.tsx	平台身分、服務與審核範圍
+D10	partial	apps/web/src/app/staff/dorm/page.tsx apps/web/src/components/dorm/DormWorkflow.tsx	宿舍職員授權、外宿與住宿名冊
+D11	partial	apps/web/src/app/groups/ClubPortal.tsx apps/web/src/app/groups/ClubCheckIn.tsx	社團幹部授權、活動和社員操作
+D12	partial	apps/web/src/app/lms-admin/page.tsx apps/web/src/app/lms-admin/courses/page.tsx	教學管理權限及通知紀錄
+D13	partial	apps/web/src/features/admin/AdminSchoolPeople.tsx apps/web/src/app/lms-admin/role-matrix/page.tsx	平台與校方可管理範圍分別核對
+D14	gap	apps/web/src/features/admin/AdminMerchantReview.tsx apps/web/src/components/career/CareerInternship.tsx apps/web/src/features/admin/AdminAffiliationReview.tsx	各服務有獨立審核，跨類統一佇列待驗
+D15	gap	apps/web/src/features/admin/AdminAudit.tsx apps/web/src/app/lms-admin/export-jobs/page.tsx apps/web/src/app/lms-admin/push-logs/page.tsx	各類紀錄與匯出分頁的角色隔離仍待驗
+D16	partial	apps/web/src/components/timetable/PersonalTimetable.tsx apps/web/src/components/academic/CreditPlannerWorkspace.tsx	週曆與學期規劃聯動
+LA1-5,48	partial	apps/web/src/app/auth/account/AccountEntry.tsx apps/mobile/src/screens/PreAuthStack.tsx	學校探索、登入方式與通行金鑰可用性
+LA6-15,45-46	partial	apps/web/src/app/auth/platform/campus/CampusAccountEntry.tsx apps/web/src/app/login/page.tsx apps/mobile/src/screens/PreAuthStack.tsx	身分驗證、停用分支和登入結果查回
+LA16-18,26-28,44	partial	apps/web/src/app/school/account/page.tsx apps/web/src/components/AccountMemberships.tsx apps/mobile/src/screens/NuniWorkspaceScreen.tsx	帳號切換、連結及登出
+LA19-25	partial	apps/web/src/app/auth/platform/link/google/GoogleLinkEntry.tsx apps/mobile/src/screens/tronclass/CampusGoogleLink.tsx	Google連結及衝突處理
+LA29-31,47	partial	apps/web/src/components/academic/AcademicPage.tsx	校方資料部分成功與連線恢復
+LA32-35,43	partial	apps/web/src/app/student-card/StudentCardPage.tsx apps/mobile/src/screens/StudentCardScreen.tsx	出示、遮罩及驗證碼期限
+LA36-39	partial	apps/web/src/app/student-card/verify/StudentCardCheck.tsx apps/mobile/src/screens/StudentCardScreen.tsx	身分核對與一次性憑證
+LA40-42,401-416	partial	apps/mobile/src/components/StudentCardNfc.tsx apps/mobile/src/services/studentCardNfc.ts	需實機感應與驗證碼備援
+LA51-56	partial	apps/web/src/features/tronclass/TronClassWorkspace.tsx apps/mobile/src/screens/TronClassWorkspaceScreen.tsx	僅處理目前帳號的連接、解除及讀回
+LA57,81-83,653-655	partial	apps/web/src/features/nuni/assistant/AssistantTronClassResult.tsx apps/web/src/features/tronclass/TronClassAssignment.tsx	交接草稿與衝突處理
+LA58-62,84-85	partial	apps/web/src/features/tronclass/TronClassWorkspace.tsx apps/mobile/src/screens/TronClassWorkspaceScreen.tsx	課程清單、作業篩選與課程公告
+LA63-80,451-454,461-462	partial	apps/web/src/features/tronclass/TronClassAssignment.tsx apps/web/src/features/tronclass/TronClassSubmissionHistory.tsx apps/mobile/src/screens/tronclass/TronClassAssignmentPanel.tsx	校方繳交、附件進度與待確認回條
+LA86-89,455	partial	apps/web/src/features/tronclass/TronClassMaterialDownload.tsx apps/mobile/src/screens/CourseMaterialViewerScreen.tsx	教材讀取權限與下載格式
+LA90-93,457	handoff	apps/web/src/features/tronclass/TronClassExams.tsx apps/mobile/src/screens/tronclass/TronClassExamList.tsx	校方負責作答，回到產品後查證交卷
+LA94-99,458-460	partial	apps/web/src/features/tronclass/TronClassAttendancePanel.tsx apps/mobile/src/screens/tronclass/TronClassAttendancePanel.tsx	點名碼、自主簽到和原場次查證
+LA456	blocked	apps/web/src/features/tronclass/TronClassAttendancePanel.tsx apps/mobile/src/screens/tronclass/TronClassAttendancePanel.tsx	不支援的簽到方式須阻止提交
+LA463-464,981-989	handoff	apps/web/src/features/tronclass/TronClassCourseActivities.tsx apps/web/src/features/tronclass/TronClassWorkspace.tsx apps/mobile/src/screens/TronClassWorkspaceScreen.tsx	校方原頁及返回後查回
+LA101-106,198-199	partial	apps/web/src/features/nuni/WorkspaceList.tsx apps/mobile/src/screens/nuni/NuniCourses.tsx	建立、加入與封存
+LA107-108	partial	apps/web/src/features/nuni/NuniApp.tsx apps/mobile/src/screens/nuni/NuniCourses.tsx	課程權限失效
+LA109-110	partial	apps/web/src/features/nuni/CourseLearningPath.tsx	章節和學習進度
+LA111-115,197	partial	apps/web/src/features/nuni/CourseMaterials.tsx apps/web/src/features/nuni/MaterialBookmarks.tsx apps/mobile/src/screens/nuni/MaterialBookmarks.tsx	教材發布、收藏與存取失效
+LA116-124,137-144,189-192,194-196	partial	apps/web/src/features/nuni/CourseStudyPanel.tsx apps/web/src/features/nuni/CourseStudyPassage.tsx	閱讀內容、引用、進度備份與本機模型
+LA125-126	partial	apps/web/src/features/nuni/StudyReadAloud.tsx	朗讀引擎及可用語音
+LA127-136	partial	apps/web/src/features/nuni/CourseStudyPracticeView.tsx apps/web/src/features/nuni/CourseStudyPanel.tsx	逐題自評、暫停與重開
+LA145-149,153-162,193	partial	apps/web/src/features/nuni/CourseAssignments.tsx apps/web/src/features/nuni/AssignmentCard.tsx apps/web/src/features/nuni/AssignmentSubmissionRecovery.tsx apps/mobile/src/screens/nuni/NuniCourses.tsx	nuni提交、撤回與版本恢復
+LA150-152	partial	apps/web/src/features/nuni/PhotoPdfEditor.tsx apps/mobile/src/screens/nuni/NativePhotoPdfEditor.tsx	相片輸入、檔案大小和轉檔失敗
+LA163-169,188	partial	apps/web/src/features/nuni/CourseQuizzes.tsx apps/mobile/src/screens/nuni/NuniCourses.tsx	文字測驗、作答更新和回條
+LA170-172	partial	apps/web/src/features/nuni/StudentGrades.tsx	已公布評分與歷次繳交版本
+LA173-176	partial	apps/web/src/app/course/[courseId]/page.tsx apps/mobile/src/screens/HomeworkSubmitScreen.tsx	學校課程文字作業及存取權限
+LA177-187	partial	apps/web/src/components/CourseAttendance.tsx apps/web/src/components/AttendanceQrScanner.tsx apps/mobile/src/screens/AttendanceScreen.tsx	學校課堂與nuni課堂分流
+LA201-207,518	partial	apps/web/src/components/timetable/PersonalTimetable.tsx apps/web/src/components/timetable/CourseEditor.tsx apps/mobile/src/screens/PersonalTimetableScreen.tsx	編輯、衝堂與未定時段
+LA208-213	partial	apps/web/src/components/timetable/ClassExceptions.tsx	單次調課及恢復
+LA214-220,519	partial	apps/web/src/components/timetable/PersonalTimetable.tsx apps/web/src/app/friends/page.tsx	分享、共同空堂與邀約
+LA221-222	partial	apps/web/src/components/timetable/PersonalTimetable.tsx apps/web/src/app/school-courses/PublicCourseSearch.tsx	建議與校方課程帶入
+LA223-225	partial	apps/web/src/components/timetable/PersonalCalendarExport.tsx	核對匯出快照與匯入端
+LA226-230,290-292,516-517,530	partial	apps/web/src/components/calendar/PersonalCalendar.tsx apps/mobile/src/screens/PersonalCalendarScreen.tsx	行程編輯、刪除、驗證與衝突
+LA231-240,295-296,503-515,529	partial	apps/web/src/components/imports/PersonalImportCenter.tsx apps/mobile/src/screens/PersonalImportScreen.tsx	辨識、核對、更換及還原資料
+LA241-243,526,528	partial	apps/web/src/app/grades/page.tsx apps/mobile/src/screens/GradesAiFirstScreen.tsx	成績搜尋和未公布欄位
+LA244-249,264-269,527	partial	apps/web/src/components/academic/CreditPlannerWorkspace.tsx apps/web/src/components/academic/CreditPlannerRequirements.tsx apps/mobile/src/screens/CreditPlanningScreen.tsx	門檻、課程異動、備份與儲存
+LA250-256	partial	apps/web/src/components/academic/CreditPlanScenarios.tsx apps/web/src/components/academic/CreditScenarioAdoptionActions.tsx apps/mobile/src/screens/creditAudit/CreditScenarioAdoptionActions.tsx	方案版本、採用和撤銷
+LA257-261	partial	apps/web/src/components/academic/CreditTranscriptReview.tsx apps/mobile/src/screens/CreditTranscriptReviewScreen.tsx	成績和重修去重
+LA262-263	partial	apps/web/src/components/academic/CreditScenarioDeadline.tsx apps/mobile/src/screens/creditAudit/CreditScenarioDeadlineCard.tsx	可行學期和負擔
+LA270-271	partial	apps/web/src/components/academic/SchoolCourseReconciliation.tsx	校方課堂對應
+LA272-276,520-521	partial	apps/web/src/app/school-courses/PublicCourseSearch.tsx apps/web/src/app/school-courses/page.tsx apps/mobile/src/screens/PublicCourseCatalogScreen.tsx	開課查詢與帶入核對
+LA277-278	partial	apps/web/src/app/timetable/s/[token]/page.tsx	分享權限和失效
+LA279-283,288-289,522-523	partial	apps/web/src/app/leave/LeavePageClient.tsx	站內請假和校方流程分開核對
+LA284-287,524-525	partial	apps/web/src/app/appeals/page.tsx apps/mobile/src/screens/CourseAppealsScreen.tsx	本人申訴、撤回和回覆
+LA293-294	partial	apps/web/src/features/nuni/StudyDeadlineExport.tsx apps/mobile/src/screens/nuni/StudyDeadlineExport.tsx	作業期限快照
+LA297-299,501-502	partial	apps/web/src/components/imports/PersonalImportSync.tsx	跨裝置同步和逐欄衝突
+LA301-307,668-669	partial	apps/web/src/features/nuni/assistant/AssistantThread.tsx apps/web/src/features/nuni/assistant/AssistantRoleContext.tsx apps/mobile/src/screens/AssistantWorkContextPicker.tsx	核對工作情境、身份與草稿
+LA308-310	partial	apps/web/src/features/nuni/assistant/AssistantThread.tsx apps/mobile/src/screens/NativeAssistantControls.tsx	雲端同意和本機備援
+LA311-317,671	partial	apps/web/src/features/nuni/assistant/AssistantCampusEvents.tsx apps/mobile/src/screens/CampusAssistantScreen.tsx apps/mobile/src/screens/CampusSenseDashboard.tsx	資料時效、來源和不足資料
+LA318-325,672	partial	apps/mobile/src/screens/AIModelManagerScreen.tsx apps/mobile/src/screens/PersonalImportScreen.tsx	本機下載、啟用和空間限制
+LA326-329,331-333,673	partial	apps/web/src/app/settings/PlatformAssistantPermissions.tsx apps/mobile/src/screens/PlatformAssistantPermissions.tsx apps/mobile/src/screens/AssistantPermissionsScreen.tsx	權限依帳號和版本重新核對
+LA330,334-336	partial	apps/web/src/features/tronclass/TronClassAgentAccess.tsx	玩課雲連線與個別授權分開
+LA337-353,674	partial	apps/web/src/app/settings/AgentMemorySettings.tsx apps/mobile/src/components/AgentAwarenessSettings.tsx	來源、持續留意與跨裝置記憶修改
+LA354-358	partial	apps/web/src/app/settings/AssignmentWatchEditor.tsx apps/mobile/src/screens/AssignmentWatchEditor.tsx	未繳作業提醒規則
+LA359-366,675	partial	apps/web/src/app/settings/LectureWatchEditor.tsx apps/mobile/src/screens/LectureWatchEditor.tsx	講座追蹤規則與空堂核對
+LA367-369,389-393,676-677	partial	apps/web/src/features/nuni/StudyWorkloadPlanner.tsx apps/mobile/src/screens/SavedCampusPlansPanel.tsx	計畫來源、保存、更新與刪除
+LA370-379,388	partial	apps/web/src/features/nuni/assistant/AssistantCards.tsx apps/mobile/src/screens/AssistantCalendarBatchRecovery.tsx apps/mobile/src/screens/AssistantCalendarRecovery.tsx	逐筆確認、部分失敗與查回
+LA380-387,670	partial	apps/web/src/features/nuni/assistant/AssistantPlanSelection.tsx apps/web/src/features/nuni/assistant/AssistantPlanShift.tsx apps/web/src/features/nuni/assistant/AssistantPrecisePlanRevision.tsx	時段選擇、比較、修改與復原
+LA394-397,680-683	partial	apps/web/src/components/VoiceDictationButton.tsx apps/web/src/components/SpokenReply.tsx	麥克風、辨識權限與朗讀
+LA398	gap	apps/web/src/features/nuni/assistant/AssistantThread.tsx apps/web/src/features/nuni/assistant/AssistantTronClassResult.tsx	作業附件和通用聊天附件尚須分別確認
+LA399,1031-1038	partial	apps/web/src/components/AssistantWorkspaceProvider.tsx apps/web/src/features/nuni/assistant/AssistantConversationLayout.tsx apps/mobile/src/screens/AssistantConversationLayout.tsx	對話切換、待確認操作和跨裝置保存範圍
+LA551-564	partial	apps/web/src/features/platform/ClassroomSessions.tsx apps/mobile/src/screens/nuni/NuniAttendance.tsx	課堂補簽及封存紀錄
+LA571-578	partial	apps/web/src/app/page.tsx apps/web/src/components/SchoolQuickPicker.tsx apps/web/src/components/SelectedSchoolProvider.tsx apps/mobile/src/screens/PublicHomeScreens.tsx	選校、訪客及個人入口
+LA601-605,663-666	partial	apps/web/src/features/nuni/assistant/AssistantTaskPlan.tsx apps/web/src/features/nuni/assistant/AssistantCards.tsx	跨功能任務取消和接續
+LA606-616	partial	apps/web/src/features/nuni/assistant/AssistantFollowthrough.tsx	追蹤來源變更及時段失效
+LA617-620	partial	apps/web/src/features/nuni/assistant/AssistantCampusEvents.tsx apps/mobile/src/screens/HomeStack.tsx	活動行程來源與最新狀態
+LA621-628,631-635,685-687	partial	apps/mobile/src/screens/CampusAgentActionReview.tsx apps/mobile/src/screens/CampusAssistantScreen.tsx	服務可執行性須逐項核對授權及回執
+LA629-630	handoff	apps/mobile/src/screens/CampusAgentActionReview.tsx apps/mobile/src/screens/CampusAssistantScreen.tsx	交接頁面後須另外確認作答或簽到
+LA684	blocked	apps/mobile/src/screens/CampusAgentActionReview.tsx	服務未授權不得執行
+LA636-641,643-652	partial	apps/web/src/features/nuni/assistant/AssistantAssignmentComposer.tsx apps/web/src/features/nuni/assistant/AssistantCards.tsx apps/web/src/features/nuni/AssignmentSubmissionRecovery.tsx apps/mobile/src/screens/NativeAssignmentComposer.tsx	首次文字作業所需授權、原文及回條
+LA642	blocked	apps/web/src/features/nuni/assistant/AssistantAssignmentComposer.tsx apps/mobile/src/screens/NativeAssignmentComposer.tsx	不可用時不得送件
+LA656-662,667,688-690	partial	apps/mobile/src/screens/AssistantCalendarAction.tsx apps/mobile/src/screens/NativeAssistantReply.tsx apps/mobile/src/services/personalEventReminders.ts	區分雲端行程與裝置提醒
+LA678-679	partial	apps/web/src/features/food/FoodPickupAgent.tsx apps/web/src/features/food/FoodPickupSchedule.tsx	預約空檔與訂單取餐行程分流
+LA701-711	partial	apps/mobile/src/screens/CourseDiscussionScreen.tsx apps/mobile/src/screens/DiscussionThreadDetailScreen.tsx	討論實際讀寫與未連線情境
+LA712	demo	apps/mobile/src/screens/CourseDiscussionScreen.tsx	討論示範資料
+LA713-721	partial	apps/mobile/src/screens/CourseNotesScreen.tsx	課程筆記儲存與分享
+LA722-727	partial	apps/mobile/src/screens/SurveyScreen.tsx	正式問卷需核對回條
+LA728-729	demo	apps/mobile/src/screens/SurveyScreen.tsx	範例問卷
+LA730-739,772	partial	apps/mobile/src/screens/PeerReviewSubmitScreen.tsx	互評資料來源及提交回條
+LA740-741	demo	apps/mobile/src/screens/PeerReviewScreen.tsx	舊互評預覽
+LA742-752	partial	apps/mobile/src/screens/VideoMaterialScreen.tsx apps/mobile/src/screens/CourseMaterialViewerScreen.tsx	校方媒體連結與播放授權
+LA753-758	partial	apps/mobile/src/screens/AICourseAdvisorScreen.tsx	課程顧問接入範圍
+LA759-764	partial	apps/mobile/src/screens/NcnuCourseCatalogScreen.tsx apps/mobile/src/screens/PublicCourseCatalogScreen.tsx	校方課綱與加退選入口
+LA765-768	partial	apps/mobile/src/screens/AttendanceMultiMethodScreen.tsx apps/mobile/src/screens/MyAttendanceHistoryScreen.tsx	個人出席紀錄與正式簽到入口
+LA769-771	partial	apps/mobile/src/screens/SSOLoginScreen.tsx apps/mobile/src/screens/PreAuthStack.tsx	學校登入中止與失敗
+LA801-808,820-836,841-842	partial	apps/web/src/components/agentPerception/AgentNoticed.tsx apps/mobile/src/components/agentPerception/AgentNoticedCard.tsx	裝置留意、提醒、記憶與撤銷
+LA809-819,837-840,843-844	partial	apps/web/src/app/settings/AgentPerceptionSettings.tsx apps/mobile/src/components/agentPerception/AgentPerceptionSettingsSection.tsx	系統通知、資料來源和清除
+LA901-906	partial	apps/mobile/src/screens/MyQuizScoresScreen.tsx	測驗成績和未批改狀態
+LA907-916	partial	apps/mobile/src/screens/CourseScoresScreen.tsx	各評量及目標分數試算
+LA917	demo	apps/mobile/src/screens/CourseScoresScreen.tsx	課內成績示範
+LA918-925	partial	apps/web/src/features/tronclass/TronClassCourseGrades.tsx apps/mobile/src/screens/TronClassWorkspaceScreen.tsx	校方本人成績及失權
+LA931-966	partial	apps/mobile/src/screens/CreditAuditInputScreen.tsx apps/mobile/src/screens/creditAudit/manualCreditCourses.ts	本機課程資料、CSV與帳號同步
+LA967-975,1051-1064	partial	apps/mobile/src/screens/CreditAuditScreen.tsx apps/mobile/src/screens/CreditSummaryScreen.tsx	參考規則及成績來源
+LA1011-1026	handoff	apps/mobile/src/screens/tronclass/TronClassSchoolForm.tsx apps/web/src/features/tronclass/TronClassExams.tsx	開啟校方原頁並確認帳號，離頁後讀回
+LA1101-1105,1149-1150	partial	apps/mobile/src/screens/lmsV2/CourseHubV2Screen.tsx apps/mobile/src/screens/lmsV2/CourseMaterialsV2Screen.tsx	LMS版本開關及教材授權
+LA1106-1112,1148	partial	apps/mobile/src/screens/lmsV2/CourseAssignmentsV2Screen.tsx apps/mobile/src/screens/lmsV2/CourseAssignmentDetailV2Screen.tsx	LMS草稿與繳交回條
+LA1113-1128,1147,1151	partial	apps/mobile/src/screens/lmsV2/CourseQuizzesV2Screen.tsx apps/mobile/src/screens/lmsV2/CourseQuizTakingV2Screen.tsx	LMS測驗次數、儲存與交卷
+LA1129-1133,1144	partial	apps/mobile/src/screens/lmsV2/CourseForumV2Screen.tsx apps/mobile/src/screens/lmsV2/CourseForumTopicV2Screen.tsx	LMS討論權限與鎖定
+LA1134,1143	partial	apps/mobile/src/screens/lmsV2/CourseAnnouncementsV2Screen.tsx	LMS公告
+LA1135-1137,1145	partial	apps/mobile/src/screens/lmsV2/CourseGradesV2Screen.tsx	LMS已公布評分
+LA1138-1142,1146	partial	apps/mobile/src/screens/lmsV2/CourseLiveV2Screen.tsx	LMS直播與實際簽到
+LA1161-1165	partial	apps/mobile/src/screens/AchievementsAiFirstScreen.tsx	成就資料和登入狀態
+LA1171-1178	partial	apps/mobile/src/screens/CourseModulesScreen.tsx	課程單元、歷次評閱與測驗紀錄
+LA1181-1187	demo	apps/mobile/src/screens/DataFlowDebugScreen.tsx apps/mobile/src/screens/PostLoginDebugScreen.tsx apps/mobile/src/screens/ThemePreviewScreen.tsx apps/mobile/src/services/performance.ts	開發診斷及預覽範圍
+LA1201-1218	partial	apps/mobile/src/screens/AcademicInsightsScreen.tsx	學期趨勢與分析資料品質
+LA1221-1243	partial	apps/mobile/src/screens/LearningAnalyticsScreen.tsx	週報、手動成績和課程負載
+LA1251-1264	partial	apps/web/src/app/school-lms/LmsPageClient.tsx apps/mobile/src/screens/TronClassWorkspaceScreen.tsx	跨課課務來源、失敗與時效
+LA1271-1274	partial	apps/web/src/components/legal/AccountConsent.tsx apps/web/src/app/login/page.tsx	登入同意與年齡選擇
+LA1281-1290	partial	apps/web/src/features/nuni/CourseMaterialSearch.tsx apps/mobile/src/screens/nuni/CrossCourseMaterialSearch.tsx	搜尋範圍及未讀取的課程
+LA1301-1315	partial	apps/web/src/app/community/post/new/page.tsx apps/web/src/app/community/story/new/page.tsx apps/mobile/src/screens/CommunityScreen.tsx	看板、貼文與限時媒體規則
+LA1316-1319,1321	partial	apps/web/src/app/settings/page.tsx apps/mobile/src/screens/ProfileEditAiFirstScreen.tsx	變更資料的儲存和離開
+LA1320	demo	apps/mobile/src/screens/ProfileEditAiFirstScreen.tsx	示範帳號資料
+LA1322-1328	partial	apps/mobile/src/screens/BlockedUsersScreen.tsx	封鎖關係與名單
+LA1329-1333	partial	apps/web/src/app/profile/MySocialProfile.tsx apps/mobile/src/screens/MySocialProfileScreen.tsx	署名貼文分頁
+LA1341-1360	partial	apps/web/src/app/announcements/page.tsx apps/web/src/app/announcements/[id]/page.tsx apps/mobile/src/screens/AnnouncementsListAiFirstScreen.tsx apps/mobile/src/screens/AnnouncementDetailAiFirstScreen.tsx	正式公告及來源連結
+LA1391-1410	partial	apps/web/src/components/messaging/Messaging.tsx apps/web/src/components/messaging/DmPhotos.tsx apps/mobile/src/screens/ChatScreen.tsx apps/mobile/src/screens/DmPhotos.tsx	校內對話帳號邊界、照片與重送
+LA1421-1444	partial	apps/web/src/app/groups/GroupDiscussion.tsx apps/mobile/src/screens/GroupDetailScreen.tsx apps/mobile/src/screens/GroupPostScreen.tsx	群組發文、留言及知識庫權限
+LA1451-1471	partial	apps/mobile/src/screens/ServiceTicketsScreen.tsx	服務工單狀態，列印紀錄須與實際列印分開驗證
+LA1541-1560	partial	apps/web/src/components/today/CampusPersonalization.tsx apps/web/src/components/today/TodayAgentPanel.tsx apps/mobile/src/screens/StudentTodayScreen.tsx	今日偏好、校園選擇和資料時效
+LA1571-1572	partial	apps/mobile/src/services/productFeedback.ts	滿意度與建議回饋
+LA1581-1596	partial	apps/web/src/components/AccountMemberships.tsx apps/mobile/src/screens/NuniWorkspaceScreen.tsx	申請資格及校園驗證狀態
+R1-3	partial	apps/web/src/app/teacher/page.tsx apps/web/src/app/teacher/course/[courseId]/page.tsx	授課課程與失權
+R4-19,24,633	partial	apps/web/src/components/teaching/TeacherAssignments.tsx	發布、編輯、個別評分及更正紀錄
+R20-23	partial	apps/web/src/app/teacher/course/[courseId]/gradebook/page.tsx apps/web/src/components/teaching/GradebookExport.tsx	學期成績與CSV
+R25-27	blocked	apps/web/src/components/teaching/UnavailableCourseTool.tsx apps/web/src/app/teacher/course/[courseId]/question-banks/page.tsx	題庫、測驗及規準仍受服務限制
+R28-35	partial	apps/web/src/features/nuni/NuniApp.tsx apps/mobile/src/screens/nuni/NuniCourses.tsx	發布作業與課程邀請
+R36-41	partial	apps/web/src/features/nuni/CourseMembers.tsx	課程名冊與掛靠狀態
+R42-50,917-920	partial	apps/web/src/features/nuni/AssignmentCard.tsx apps/web/src/features/nuni/CourseAssignments.tsx	收件、回饋、篩選和停止收件
+R51-63,921-922	partial	apps/web/src/features/nuni/CourseQuizzes.tsx	文字測驗、回饋與版本競態
+R64-66	partial	apps/web/src/features/nuni/CourseMaterials.tsx	教材發布
+R67-74,84,613-615	partial	apps/web/src/components/CourseAttendance.tsx apps/web/src/components/AttendanceQrPresentation.tsx	核對場次、有效期、結束與重開
+R75-83	partial	apps/web/src/components/AttendanceRegisterPanel.tsx apps/web/src/components/AttendanceCorrectionPanel.tsx apps/web/src/components/AttendanceCorrectionResume.tsx	名冊更正、衝突及查回
+R85-91	partial	apps/web/src/app/teacher/appeals/page.tsx	教師申訴審核結果重讀
+R92-105,636	partial	apps/web/src/features/merchant/MerchantWorkspace.tsx apps/mobile/src/screens/nuni/NuniMerchantWorkspace.tsx	核對門市、進駐申請及結果
+R106-120,122-133	partial	apps/web/src/features/merchant/MerchantOperations.tsx apps/mobile/src/screens/nuni/NuniMerchant.tsx	首次菜單、付款模式、啟用與暫停
+R121	gap	apps/web/src/features/merchant/MerchantOperations.tsx apps/web/src/features/merchant/MerchantPublishedMenu.tsx apps/mobile/src/screens/nuni/NuniMerchant.tsx	後續菜單及庫存修改權限須獨立驗證
+R134-151,180-181	partial	apps/web/src/features/merchant/MerchantOrderDesk.tsx apps/web/src/features/merchant/MerchantOrderBoard.tsx apps/mobile/src/screens/nuni/NuniMerchantOrders.tsx	分工、接單、備餐、拒單與取消
+R152-160,168-176	partial	apps/web/src/features/merchant/MerchantOrderDesk.tsx apps/web/src/features/merchant/MerchantCashReview.tsx apps/mobile/src/screens/nuni/NuniMerchantOrders.tsx	收款、退款、交班及差額查證
+R161-167	partial	apps/web/src/features/merchant/PickupScanner.tsx apps/web/src/features/merchant/MerchantOrderDesk.tsx apps/mobile/src/screens/nuni/NuniPickupScanner.tsx	核銷資格、相機及憑證期限
+R177-179	partial	apps/web/src/app/cafeteria/[id]/edit/page.tsx	門市外連設定
+R182-186	partial	apps/web/src/features/admin/AdminLogin.tsx apps/web/src/features/admin/AdminWorkspace.tsx	平台管理能力核對
+R187-193	partial	apps/web/src/features/admin/AdminSchools.tsx apps/web/src/features/admin/AdminSchoolCreate.tsx	建立學校與查回
+R194-200	partial	apps/web/src/features/admin/AdminSchoolReview.tsx	審核結果及開通條件
+R201-234,634-635	partial	apps/web/src/features/admin/AdminSchoolDetail.tsx	學校生命週期及代操作期限
+R235-256,258-260,262-264,266-268,270	partial	apps/web/src/features/admin/AdminSchoolPeople.tsx apps/web/src/features/admin/AdminSchoolInvites.tsx	首登預留、角色異動與最後一名管理者保護
+R271-279,281,314-315	partial	apps/web/src/features/admin/AdminMerchantReview.tsx	合作意向與正式申請分流、審核競態
+R280	blocked	apps/web/src/features/admin/AdminMerchantReview.tsx	正式申請無線上補件
+R282-287	partial	apps/web/src/features/admin/AdminMerchantOnBehalf.tsx	代理申請權限及收件
+R288-292	partial	apps/web/src/features/admin/AdminAffiliationReview.tsx	課班掛靠申請
+R293-301	partial	apps/web/src/features/admin/AdminReports.tsx	檢舉快照及處置結果
+R303-306	partial	apps/web/src/features/admin/AdminBoards.tsx	公開看板建立
+R307-308	partial	apps/web/src/features/admin/AdminAudit.tsx	操作紀錄權限
+R309-313	partial	apps/web/src/features/admin/AdminMerchants.tsx	店家目錄及服務方式
+R316-319	partial	apps/web/src/features/admin/AdminSchoolStoreOnboarding.tsx	進駐開關及儲存
+R320-323,347	partial	apps/web/src/features/school-admin/SchoolAdminConsole.tsx	校方管理範圍與未儲存變更
+R324-338,340	partial	apps/web/src/features/school-admin/SchoolAdminSettings.tsx	本校基本資料、服務和公告
+R341-346	partial	apps/web/src/features/school-admin/SchoolAdminStores.tsx	校內店家與公開條件
+R348-350,457	partial	apps/web/src/app/lms-admin/page.tsx apps/web/src/app/lms-admin/courses/page.tsx	教學管理資料及角色
+R351-358	partial	apps/web/src/app/lms-admin/role-matrix/page.tsx	角色能力變更
+R359	partial	apps/web/src/app/lms-admin/members/page.tsx	課程成員快照
+R360-368	partial	apps/web/src/app/lms-admin/notify/page.tsx	課程通知、排程公告
+R369	blocked	apps/web/src/app/lms-admin/notify/page.tsx	指定角色發布尚待接通
+R370-384	partial	apps/web/src/app/lms-admin/push-logs/page.tsx	推播重試、停止和清理結果
+R385-392	partial	apps/web/src/app/lms-admin/reports/page.tsx	即時報表及背景工作建立
+R393-396	partial	apps/web/src/app/lms-admin/export-jobs/page.tsx	背景工作監控與失敗
+R397-402	partial	apps/web/src/app/lms-admin/bulk-import/page.tsx	成員匯入與部分錯誤
+R403-424	partial	apps/web/src/app/lms-admin/wave5/page.tsx	課程活動、問卷、分組與徽章
+R425-432,434-441	partial	apps/web/src/app/lms-admin/wave6/page.tsx	工具、規準名稱、會議與工作量
+R433	blocked	apps/web/src/app/lms-admin/wave6/page.tsx	規準名稱和完整編輯功能須分開
+R442-450	partial	apps/web/src/app/lms-admin/ai-compliance/page.tsx	資料處理設定、清除及用量
+R451-452	partial	apps/web/src/app/lms-admin/audit/page.tsx	教學稽核紀錄
+R453-456	partial	apps/web/src/app/lms-admin/dashboard/page.tsx	學習預警與全文搜尋
+R458-462	partial	apps/web/src/app/staff/dorm/page.tsx apps/web/src/components/dorm/DormWorkflow.tsx apps/mobile/src/screens/DormStaffHome.tsx	宿舍職員角色與歷史
+R463-480	partial	apps/web/src/components/dorm/DormWorkflow.tsx apps/mobile/src/screens/DormStaffHome.tsx	報修、照片及住戶驗收
+R481-488,490	partial	apps/web/src/components/dorm/DormWorkflow.tsx apps/mobile/src/screens/DormStaffHome.tsx	外宿審核與撤回競態
+R491-506,960	partial	apps/web/src/components/dorm/DormWorkflow.tsx apps/mobile/src/screens/DormStaffHome.tsx	包裹、郵件與領取核對
+R507-521	partial	apps/web/src/components/dorm/DormWorkflow.tsx apps/mobile/src/screens/DormStaffHome.tsx	名冊異動、棟別公告和推播
+R522-526	partial	apps/web/src/components/dorm/DormWorkflow.tsx apps/mobile/src/screens/DormStaffHome.tsx	統計完整性與匯出
+R527-553,592-605	partial	apps/web/src/app/groups/ClubPortal.tsx apps/mobile/src/screens/ClubPortal.tsx	入社、社費、職務、公告與核可
+R554-565	partial	apps/web/src/app/groups/ClubPortal.tsx apps/mobile/src/screens/ClubPortal.tsx	報名、名冊及CSV完整性
+R566-591,957	partial	apps/web/src/app/groups/ClubCheckIn.tsx apps/mobile/src/screens/ClubCheckIn.tsx	現場加入、離線佇列、清除與回條
+R606-612	partial	apps/web/src/app/groups/GroupDirectory.tsx apps/mobile/src/screens/GroupMembersScreen.tsx	轉讓群組與邀請
+R616-618,915-916	partial	apps/web/src/features/nuni/CourseLearningPath.tsx apps/web/src/features/nuni/NuniApp.tsx	建立章節與單元期限
+R619-632	partial	apps/web/src/features/platform/ClassroomSessions.tsx apps/mobile/src/screens/nuni/NuniAttendance.tsx	nuni點名、補簽與封存
+R701	blocked	apps/mobile/src/screens/AttendanceMultiMethodScreen.tsx	未開放點名方式禁止正式提交
+R702-708,809-811	demo	apps/mobile/src/screens/AttendanceLiveScreen.tsx apps/mobile/src/screens/AttendanceScreen.tsx	示範場次與正式出席分離
+R709-710,808	partial	apps/mobile/src/screens/AttendanceLiveScreen.tsx apps/mobile/src/screens/AttendanceScreen.tsx	指定場次查詢
+R711-714,820-822,824	partial	apps/mobile/src/screens/AttendanceAnalyticsScreen.tsx apps/mobile/src/screens/AttendanceScreen.tsx	個人與班級出席彙整
+R715-721	partial	apps/mobile/src/screens/CourseGradebookScreen.tsx apps/mobile/src/screens/TeacherGradingScreen.tsx	課內評分與學期總分發布
+R722-724,959	partial	apps/mobile/src/screens/GroupSubmissionAttachments.tsx	學生繳交附件閱覽及下載
+R725-727	partial	apps/mobile/src/screens/AcademicOverviewAiFirstScreen.tsx apps/mobile/src/screens/CourseScoresScreen.tsx	個人課內成績與角色
+R728-751	partial	apps/mobile/src/screens/AdminCourseVerifyScreen.tsx	課程認證、拒絕和批次查回
+R752-775,785-795	partial	apps/mobile/src/screens/ClassroomScreen.tsx	課堂互動、提問、投票、理解及出席
+R776,779	blocked	apps/mobile/src/screens/ClassroomScreen.tsx	搶答及即時小測仍受限
+R777-778,780-784	demo	apps/mobile/src/screens/ClassroomScreen.tsx	搶答與小測本機預覽
+R796	partial	apps/mobile/src/screens/TeacherGradingScreen.tsx	教師批改入口
+R797-800	blocked	apps/mobile/src/screens/LearnStack.tsx apps/mobile/src/screens/TeacherGradingScreen.tsx	學生管理及舊教學登入受限，待查角色與服務開關
+R801-807	partial	apps/mobile/src/screens/TeacherTodayScreen.tsx apps/web/src/app/teacher/page.tsx	授課待辦及開始點名
+R812	blocked	apps/mobile/src/screens/AttendanceScreen.tsx	請假方式須經服務開通
+R813-819,823	demo	apps/mobile/src/screens/AttendanceScreen.tsx	示範假單與關注名單
+R825-849	partial	apps/mobile/src/screens/AdminDashboardScreen.tsx apps/web/src/features/school-admin/SchoolAdminSettings.tsx	管理員公告、批次操作及匯出
+R850-871	partial	apps/mobile/src/screens/AdminDashboardScreen.tsx	校園活動管理、取消期限及匯出
+R872-881	partial	apps/mobile/src/screens/AdminDashboardScreen.tsx	本校會員角色與操作權限
+R882-899	partial	apps/mobile/src/screens/AdminDashboardScreen.tsx	校內餐廳及店員指派
+R900-906,908-914	partial	apps/mobile/src/screens/AdminDashboardScreen.tsx apps/mobile/src/screens/admin/adminScopedExport.ts	歷史紀錄範圍及匯出上限
+R907	demo	apps/mobile/src/screens/AdminDashboardScreen.tsx	示範匯出限已載入內容
+R923-943,958	partial	apps/mobile/src/screens/GroupMembersScreen.tsx apps/web/src/app/groups/GroupDirectory.tsx	群組成員角色與轉讓
+R944-956	partial	apps/mobile/src/screens/ClubDirectory.tsx apps/mobile/src/screens/ClubPortal.tsx apps/web/src/app/groups/ClubPortal.tsx	社團、名冊、分頁及活動分享
+SV1-4,11	partial	apps/web/src/features/food/FoodWorkspace.tsx apps/mobile/src/screens/nuni/NuniFood.tsx	門市、菜單與可接單時間
+SV5-10,12-20	partial	apps/web/src/features/food/FoodMenu.tsx apps/mobile/src/screens/nuni/NuniFood.tsx	餐點選項、價格變更及送單
+SV21-25,37-47	partial	apps/web/src/features/food/FoodOrders.tsx apps/mobile/src/screens/nuni/NuniFood.tsx	訂單生命週期、取消和核銷憑證
+SV26-36	partial	apps/web/src/features/food/FoodOrders.tsx apps/mobile/src/screens/nuni/NuniFood.tsx	線上付款、退款和現場付款均需實際回執
+SV48-52	partial	apps/web/src/features/food/FoodPickupAgent.tsx apps/mobile/src/screens/nuni/PickupTimePicker.tsx	確認取餐時段、行程及讀回
+SV53-55	partial	apps/web/src/app/cafeteria/page.tsx apps/mobile/src/screens/CafeteriaAiFirstScreen.tsx	餐廳目錄搜尋
+SV56-61,1011-1015	partial	apps/web/src/app/cafeteria/[id]/page.tsx apps/mobile/src/screens/StorefrontScreen.tsx	店家消息、菜單與留言更新
+SV62-63	handoff	apps/web/src/app/cafeteria/[id]/order/page.tsx	外站訂餐與站內訂單分開
+SV64-68	partial	apps/web/src/app/orders/page.tsx apps/mobile/src/screens/MyOrdersScreen.tsx	歷史訂單來源及校區
+SV69-72	partial	apps/web/src/features/food/FoodQuickAdd.tsx apps/mobile/src/screens/nuni/FoodQuickAdd.tsx	文字選餐與數量確認
+SV73-76	demo	apps/web/src/features/food/AccountDemoDiningPanel.tsx apps/mobile/src/services/demoOrdering.ts	展示訂單
+SV145-155	handoff	apps/web/src/app/library/page.tsx apps/mobile/src/screens/LibraryWebsiteFallback.tsx	館藏、借閱和續借須核對館方服務入口
+SV156-175	partial	apps/web/src/app/map/MapClient.tsx apps/mobile/src/screens/GoogleMapsLikeScreen.tsx	地點搜尋、收藏、步行與教室位置
+SV176-185	partial	apps/web/src/app/map/PublicNavigationTask.tsx	導航任務確認、取消與查回
+SV186-194	partial	apps/web/src/app/map/CampusSpatialExplorer.tsx	立體圖資、視角與來源說明
+SV195-210	partial	apps/web/src/app/map/buildingPlans/BuildingPlanPreview.tsx	圖面匯入、預覽及下載
+SV211-220	partial	apps/web/src/app/map/buildingPlans/BuildingPlanTracer.tsx	描繪、房間及比例校正
+SV221-230	partial	apps/web/src/app/map/buildingPlans/BuildingPlanFloorManager.tsx apps/web/src/app/map/buildingPlans/BuildingPlanFloorImporter.tsx apps/web/src/app/map/buildingPlans/BuildingPlanPngExport.tsx	樓層對位、移除及匯出
+SV231-236	partial	apps/mobile/src/screens/IndoorFloorMapScreen.tsx	室內樓層索引及校方來源
+SV237-242	partial	apps/mobile/src/screens/AccessibleRouteScreen.tsx	無障礙設施目錄
+SV243-246,257	partial	apps/web/src/components/CampusBusBoard.tsx apps/mobile/src/screens/BusAiFirstScreen.tsx	到站預估與更新時間
+SV247-253	partial	apps/web/src/components/DirectBusSearch.tsx apps/mobile/src/screens/TripPlannerScreen.tsx	直達、轉乘及無路線
+SV254-256,258	partial	apps/web/src/app/bus/registered/page.tsx	學校已登錄站點
+SV259-264	partial	apps/mobile/src/screens/BusStopDetailScreen.tsx	站牌分享與路線
+SV265-268	partial	apps/mobile/src/screens/OnBusModeScreen.tsx	站序及下車站
+SV269-273	partial	apps/mobile/src/screens/TripPlannerScreen.tsx	校園行程起訖及地圖交接
+SV274-281	partial	apps/web/src/components/TransitExplorer.tsx apps/mobile/src/screens/TransportHubScreen.tsx	跨運具結果與校園可用性
+SV282-294	partial	apps/web/src/app/dormitory/page.tsx apps/mobile/src/screens/DormitoryScreen.tsx	住宿資料、個人備忘與正式報修分開
+SV295-307	partial	apps/web/src/components/dorm/DormWorkflow.tsx apps/mobile/src/screens/DormitoryScreen.tsx	身分核對、照片、報修和驗收
+SV308-313,799-803	partial	apps/web/src/components/dorm/DormWorkflow.tsx apps/mobile/src/screens/DormitoryScreen.tsx	外宿申請、審核歷程和撤回
+SV314-319	partial	apps/web/src/app/dormitory/page.tsx apps/web/src/components/dorm/DormWorkflow.tsx apps/mobile/src/screens/DormitoryScreen.tsx	領取狀態與本人資訊
+SV320-332	partial	apps/web/src/app/dormitory/page.tsx apps/mobile/src/screens/DormitoryScreen.tsx	生活備忘、設備清單和洗衣計時
+SV372-376	partial	apps/web/src/app/community/_components/FeedTab.tsx apps/mobile/src/screens/social/HomeFeedScreen.tsx	貼文篩選與收藏
+SV377-384	partial	apps/web/src/app/community/_components/BoardsTab.tsx apps/mobile/src/screens/social/BoardsScreen.tsx	看板建立和讀回
+SV385-391	partial	apps/web/src/app/community/post/new/page.tsx apps/mobile/src/screens/social/PostComposeScreen.tsx	署名、圖片、草稿及發布
+SV392-404	partial	apps/web/src/app/community/post/[postId]/page.tsx apps/mobile/src/screens/social/PostDetailScreen.tsx	貼文、留言及本人編修
+SV405-406	partial	apps/web/src/app/community/_components/ReportPostDialog.tsx	校園內容檢舉收件
+SV407-413	partial	apps/web/src/app/community/_components/CreatorProfile.tsx apps/mobile/src/screens/MySocialProfileScreen.tsx	作者頁與收藏
+SV414-419	partial	apps/web/src/app/community/story/new/page.tsx apps/mobile/src/screens/social/StoryComposeScreen.tsx	限時媒體選擇和發布
+SV420-431	partial	apps/web/src/app/community/_components/StoryViewer.tsx apps/web/src/app/community/_components/StoryAudience.tsx apps/web/src/app/community/_components/StoryReply.tsx apps/mobile/src/screens/social/CampusStoryViewer.tsx	限時動態觀看、受眾及回覆
+SV432-445	partial	apps/web/src/app/community/_components/StudyBuddyTab.tsx apps/mobile/src/screens/community/StudyBuddyPanel.tsx	評價、投票及共讀群
+SV446-450	partial	apps/web/src/app/community/_components/RealtimeTab.tsx apps/mobile/src/screens/social/RealtimeSocialScreen.tsx	即時頻道的連線及訊息
+SV451-461	partial	apps/web/src/features/social/SocialWorkspace.tsx	公開貼文、檢舉和封鎖
+SV462-473	partial	apps/web/src/app/community/_components/CreatorCardPanel.tsx apps/web/src/app/community/_components/CreatorHighlight.tsx apps/mobile/src/screens/social/CreatorHighlight.tsx apps/mobile/src/screens/social/CreatorCardPanel.tsx	個人簡介與精選作品
+SV474-503	partial	apps/web/src/app/friends/page.tsx apps/mobile/src/screens/FriendsManageScreen.tsx	找人代號、邀請、分享權限與共同空堂
+SV504-509	partial	apps/web/src/components/messaging/Messaging.tsx apps/web/src/components/messaging/NewPrivateConversation.tsx apps/mobile/src/screens/DmsScreen.tsx	限制校內收件人與私訊來源
+SV510-522	partial	apps/web/src/components/messaging/Messaging.tsx apps/web/src/components/messaging/DmPhotos.tsx apps/mobile/src/screens/ChatScreen.tsx	文字、回應、送達回條及照片
+SV523-527	partial	apps/web/src/components/messaging/Messaging.tsx apps/mobile/src/screens/NotificationsAiFirstScreen.tsx	逐則已讀與通知詳情
+SV528-537	partial	apps/web/src/app/groups/GroupDirectory.tsx apps/mobile/src/screens/GroupsScreen.tsx	群組資格、交接和離開
+SV538-551	partial	apps/web/src/app/groups/GroupDiscussion.tsx apps/mobile/src/screens/GroupPostScreen.tsx	群組貼文、附件與版本
+SV552-560,562-567	partial	apps/web/src/app/groups/ClubPortal.tsx apps/mobile/src/screens/ClubPortal.tsx	社團申請及活動報名
+SV568-571	partial	apps/web/src/app/groups/ClubCheckIn.tsx apps/mobile/src/screens/ClubCheckIn.tsx	本人簽到碼及確認
+SV572-574	partial	apps/web/src/app/groups/ClubProfile.tsx apps/mobile/src/screens/ClubProfile.tsx	社團群組活動
+SV575-580	partial	apps/web/src/components/events/CampusEventsWorkspace.tsx apps/mobile/src/screens/EventsListAiFirstScreen.tsx	公開活動及收藏
+SV581-585	partial	apps/web/src/components/events/EventDetail.tsx apps/mobile/src/screens/EventDetailAiFirstScreen.tsx	分享與行事曆匯出
+SV586,588-602	partial	apps/web/src/components/events/EventRegistrationPanel.tsx apps/web/src/components/events/EventRegistrationDialog.tsx apps/mobile/src/screens/EventDetailAiFirstScreen.tsx	校園核對、報名限制、取消與票根
+SV587	handoff	apps/web/src/components/events/EventRegistrationPanel.tsx apps/mobile/src/screens/EventDetailAiFirstScreen.tsx	主辦單位外站報名
+SV603-610	partial	apps/web/src/app/lost-found/page.tsx apps/web/src/components/lost-found/LostFoundForm.tsx apps/mobile/src/screens/LostFoundPostScreen.tsx	公開範圍、必填與發布
+SV611-616	partial	apps/web/src/app/lost-found/[id]/page.tsx apps/mobile/src/screens/LostFoundDetailScreen.tsx	校內舊資料、更新與結案
+SV617-623	partial	apps/web/src/features/lost-found/PlatformLostFoundDetail.tsx apps/mobile/src/screens/PlatformLostFoundScreen.tsx	平台失物下架、清除聯絡方式
+SV624-628	partial	apps/web/src/app/lost-found/post/page.tsx apps/mobile/src/screens/LostFoundPostScreen.tsx	草稿衝突和查回
+SV629-633	partial	apps/web/src/app/career/page.tsx apps/mobile/src/screens/CareerScreen.tsx	職涯資料來源和時效
+SV634-650,1067-1070	partial	apps/web/src/components/career/CareerWorkstudy.tsx apps/mobile/src/components/career/CareerWorkstudy.tsx	校內工讀、申請與管理工作
+SV651-672	partial	apps/web/src/components/career/CareerInternship.tsx	實習記錄、時數、文件及系所核驗
+SV673-679	partial	apps/web/src/app/settings/page.tsx apps/mobile/src/screens/NotificationSettingsScreen.tsx	通知偏好、免打擾和儲存
+SV680-686	partial	apps/mobile/src/screens/NotificationSettingsScreen.tsx apps/mobile/src/app/usePushNotifications.ts	實機權限及推播註冊
+SV687-692	partial	apps/web/src/app/settings/LectureWatchEditor.tsx apps/mobile/src/screens/LectureWatchEditor.tsx	講座規則和提醒狀態
+SV693-695	partial	apps/web/src/components/AppearancePreferences.tsx apps/mobile/src/screens/SettingsAiFirstScreen.tsx	外觀、主色與深色模式
+SV696-702	partial	apps/web/src/app/settings/page.tsx apps/mobile/src/screens/ProfileEditAiFirstScreen.tsx apps/mobile/src/screens/SettingsAiFirstScreen.tsx	個人資料變更、登出和本機清理
+SV703-709	partial	apps/web/src/app/settings/page.tsx apps/mobile/src/screens/AIModelManagerScreen.tsx	隱私及模型刪除
+SV710	partial	apps/web/src/app/settings/PlatformServiceControls.tsx	服務授權範圍
+SV711	blocked	apps/web/src/app/settings/PlatformServiceControls.tsx apps/web/src/components/messaging/PlatformInbox.tsx	未開通私訊時禁止寫入
+SV712-715	partial	apps/web/src/app/settings/AssignmentWatchEditor.tsx apps/mobile/src/screens/AssignmentWatchEditor.tsx	未交作業提醒
+SV716-721	partial	apps/web/src/app/settings/AnnouncementTopicEditor.tsx apps/mobile/src/screens/AnnouncementTopicEditor.tsx	公告追蹤與上限
+SV722	partial	apps/web/src/app/account-deletion/page.tsx	刪除說明與實際操作分離
+SV723-732	partial	apps/web/src/app/account-deletion/status/DeletionStatusView.tsx	查詢碼保存、撤銷與進度
+SV733-734	partial	apps/web/src/app/support/page.tsx apps/mobile/src/screens/HelpScreen.tsx	支援聯絡
+SV735-737,804	partial	apps/web/src/app/privacy/page.tsx	隱私政策及保存範圍
+SV738-740,805	partial	apps/web/src/app/terms/page.tsx	服務條款及外部服務
+SV741-750	partial	apps/mobile/src/screens/DataExportScreen.tsx	匯出範圍、部分成功與系統分享
+SV751-763	partial	apps/mobile/src/screens/AccountDeletionScreen.tsx	刪除身分、未結事項及結果查證
+SV764-771	handoff	apps/web/src/app/privacy/requests/PrivacyRequestForm.tsx	開啟郵件草稿後仍須寄送
+SV772-775	partial	apps/web/src/components/privacy/CookiePreferences.tsx	網站儲存設定與重設
+SV776-782	partial	apps/web/src/app/unsubscribe/BrowserPushUnsubscribe.tsx	瀏覽器推播取消結果
+SV783-786	handoff	apps/web/src/app/unsubscribe/MarketingUnsubscribeDraft.tsx	退訂信須另行寄出
+SV787-790,796-798	partial	apps/web/src/components/messaging/PlatformInbox.tsx	平台和校內訊息分開，核對送達和失敗
+SV791-795	partial	apps/web/src/components/messaging/NewPrivateConversation.tsx apps/web/src/components/messaging/PlatformInbox.tsx	平台邀請碼、有效期和頻率限制
+SV806	partial	apps/web/src/app/refunds/page.tsx	退款政策
+SV807	partial	apps/web/src/app/about/page.tsx	營運資訊
+SV808	partial	apps/web/src/app/licenses/page.tsx	素材與授權
+SV809	partial	apps/web/src/app/cookies/policy/page.tsx	Cookie政策與儲存設定
+SV901-913	partial	apps/mobile/src/screens/FriendSearchScreen.tsx apps/mobile/src/screens/FriendsManageScreen.tsx	查詢資格和好友邀請
+SV914-920	partial	apps/mobile/src/screens/FollowingListsScreen.tsx	追蹤關係與封鎖
+SV921,923-930	partial	apps/mobile/src/screens/PaymentScreen.tsx	校園錢包查詢及匯出權限
+SV922	blocked	apps/mobile/src/screens/PaymentScreen.tsx	未開通支付不可顯示交易成功
+SV931-940	partial	apps/mobile/src/screens/FeedbackScreen.tsx apps/mobile/src/screens/BugReportScreen.tsx	意見與問題回報的收件確認
+SV941-945	partial	apps/mobile/src/screens/HelpScreen.tsx	說明內容及文件連結
+SV946-960	partial	apps/mobile/src/screens/MenuSubscriptionScreen.tsx	訂閱餐廳及提醒排程
+SV961-967,970	partial	apps/web/src/app/library/ProvidenceCatalog.tsx apps/mobile/src/screens/LibraryCatalogScreen.tsx apps/mobile/src/screens/LibraryOpacPanel.tsx	館藏查詢、書目和MARC
+SV968-969	handoff	apps/web/src/app/library/ProvidenceCatalog.tsx apps/mobile/src/screens/LibraryOpacPanel.tsx apps/mobile/src/screens/LibraryWebsiteFallback.tsx	複本與預約交回館方
+SV971-975	partial	apps/web/src/app/library/LibraryLoans.tsx apps/mobile/src/screens/LibraryLoanNotice.tsx	站內借閱與館方借閱帳戶分離
+SV976-981	partial	apps/web/src/app/school-info/page.tsx apps/mobile/src/screens/SchoolInfoScreen.tsx	公開資訊、電話及官方連結
+SV982-996	partial	apps/mobile/src/screens/NotificationsAiFirstScreen.tsx	通知分頁、已讀、校園及目標路徑
+SV997-1004	partial	apps/mobile/src/screens/CafeteriaAiFirstScreen.tsx apps/mobile/src/screens/OrderingScreen.tsx apps/mobile/src/screens/HonestOrderScreen.tsx	App餐點與正式收件狀態
+SV1005-1010	partial	apps/mobile/src/screens/MyOrdersScreen.tsx apps/mobile/src/screens/orderDeepLink.ts	訂單通知、查詢及同步
+SV1016-1027	partial	apps/mobile/src/screens/GoogleMapsLikeScreen.tsx apps/mobile/src/screens/PoiDetailAiFirstScreen.tsx	地點來源、定位及步行起訖
+SV1028-1046	partial	apps/mobile/src/components/PublicTransitExplorer.tsx apps/mobile/src/components/VerifiedBusStopArrivals.tsx apps/web/src/components/TransitExplorer.tsx	公開站牌、定位、到站與城市覆蓋
+SV1047-1062	partial	apps/mobile/src/screens/DormitoryScreen.tsx apps/web/src/app/dormitory/page.tsx	設備備忘、分享與洗衣提醒的裝置範圍
+SV1063-1066	partial	apps/mobile/src/app/DormNotificationHandoff.tsx apps/web/src/app/dormitory/announcements/[schoolId]/page.tsx	宿舍通知、公告和帳號資格
+NX1-15,226-238	partial	apps/mobile/src/screens/QRCodeScreen.tsx apps/mobile/src/features/qrActions.ts	分享、開相機及掃碼後的動作確認
+NX16-22,201-203	handoff	apps/mobile/src/screens/HealthScreen.tsx	學校官方服務和轉接失敗
+NX23-30,204-205,209-210	partial	apps/mobile/src/screens/PrintServiceScreen.tsx	裝置文件、預覽、列印與系統分享
+NX31-38,206-208	partial	apps/mobile/src/screens/PomodoroSessionScreen.tsx	專注及休息計時
+NX39-40	partial	apps/mobile/src/screens/LanguageSettingsScreen.tsx apps/mobile/src/i18n/index.ts	介面語言切換與儲存
+NX41-45,211	partial	apps/mobile/src/screens/AccessibilitySettingsScreen.tsx	系統讀屏和無障礙設定
+NX46-51	partial	apps/web/src/components/OfflineBanner.tsx apps/mobile/src/ui/OfflineBanner.tsx apps/mobile/src/app/useOfflineSyncToasts.ts	離線提示與衝突處理
+NX52-55	partial	apps/web/src/components/PWAInstallBanner.tsx apps/web/src/components/UpdateBanner.tsx	安裝與更新控制
+NX56-57	partial	apps/web/src/app/not-found.tsx apps/web/src/app/error.tsx	瀏覽器不存在及錯誤路徑
+NX58-67,212-225	demo	apps/mobile/src/screens/WidgetPreviewScreen.tsx apps/mobile/src/widgets/config.ts	小工具預覽，原生擴充與正式入口須另驗
+NX68-70	legacy	apps/mobile/src/screens/CampusGardenScreen.tsx apps/mobile/src/app/deprecatedRouteRedirect.ts	舊園地入口已轉向成就
+NX71-74	legacy	apps/mobile/src/screens/CompanionScreen.tsx apps/mobile/src/screens/CompanionCollectionScreen.tsx apps/mobile/src/app/deprecatedRouteRedirect.ts	舊同伴入口已轉向成就
+NX75-77	legacy	apps/mobile/src/screens/ConstellationScreen.tsx apps/mobile/src/app/deprecatedRouteRedirect.ts	舊星圖入口已轉向成就
+NX78-89	legacy	apps/mobile/src/screens/ARNavigationScreen.tsx apps/mobile/src/app/deprecatedRouteRedirect.ts	舊實景導航轉向一般地圖
+NX90-95	legacy	apps/mobile/src/screens/CampusGameScreen.tsx apps/mobile/src/app/deprecatedRouteRedirect.ts	舊漫步入口轉向首頁
+NX96-103,251-259	demo	apps/web/src/app/demo/oral-exam/page.tsx apps/mobile/src/screens/OralExamDemoScreen.tsx	示範資料與正式操作分開
+NX239-243	partial	apps/mobile/src/widgets/NextClassLiveActivitySetting.tsx apps/mobile/src/widgets/nextClassLiveActivity.ts	需真機權限與下一堂課資料
+NX261-269	partial	apps/mobile/src/screens/OnBusModeScreen.tsx apps/mobile/src/screens/BusStopDetailScreen.tsx	上車狀態與站點對應
+NX270-277	partial	apps/mobile/src/screens/TripPlannerScreen.tsx	校園出發地與目的地
+NX278-298	partial	apps/mobile/src/screens/TransportHubScreen.tsx apps/web/src/components/TransitExplorer.tsx	交通模式及官方班次
+NX321-329	partial	apps/web/src/components/ServiceDirectory.tsx apps/web/src/components/CampusServiceMenu.tsx apps/mobile/src/screens/CampusDirectoryScreen.tsx	搜尋服務與訂單狀態
+NX330-337	partial	apps/web/src/components/ExploreExperiences.tsx apps/mobile/src/screens/ExploreScreen.tsx	使用情境與提問前確認

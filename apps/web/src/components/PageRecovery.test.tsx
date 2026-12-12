@@ -26,7 +26,7 @@ beforeEach(() => {
 });
 
 it.each([
-  ['/library/unavailable', '探索', '/explore'],
+  ['/library/unavailable', '校園', '/life'],
   ['/classroom/course/missing', '課務', '/classroom'],
   ['/timetable', '課務', '/classroom'],
   ['/community/post/missing', '交流', '/connect'],
@@ -69,8 +69,8 @@ it('uses the current campus when the selected school has changed since the broke
     catalogStatus: 'ready',
   };
   render(<PageRecovery kind="error" onRetry={() => {}} />);
-  expect(screen.getByRole('link', { name: '返回探索' }).getAttribute('href')).toBe(
-    '/explore?schoolId=nchu&campus=nchu&school=NCHU',
+  expect(screen.getByRole('link', { name: '返回校園' }).getAttribute('href')).toBe(
+    '/life?schoolId=nchu&campus=nchu&school=NCHU',
   );
   expect(screen.getByRole('link', { name: '查看全部校園服務' }).getAttribute('href')).toBe(
     '/search?schoolId=nchu&campus=nchu&school=NCHU',
@@ -80,8 +80,8 @@ it('uses the current campus when the selected school has changed since the broke
 it('preserves an explicit all-campus selection instead of reviving the broken URL campus', () => {
   navigation.selection = { selectedSchool: null, loading: false, catalogStatus: 'ready' };
   render(<PageRecovery kind="missing" />);
-  expect(screen.getByRole('link', { name: '返回探索' }).getAttribute('href')).toBe(
-    '/explore?campus=all',
+  expect(screen.getByRole('link', { name: '返回校園' }).getAttribute('href')).toBe(
+    '/life?campus=all',
   );
 });
 

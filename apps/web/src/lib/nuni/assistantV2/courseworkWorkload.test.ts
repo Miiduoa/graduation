@@ -220,8 +220,8 @@ it('does not issue cards after cancellation or final permission revocation', asy
   f.adapter.work = async () => { controller.abort(); return f.tasks(); };
   await expect(f.prepare(request(), true, controller.signal)).rejects.toThrow();
   const g = fixture();
-  g.adapter.permissions = vi.fn().mockResolvedValueOnce({ createPersonalEvent: true, prepareFoodOrder: false })
-    .mockResolvedValue({ createPersonalEvent: false, prepareFoodOrder: false });
+  g.adapter.permissions = vi.fn().mockResolvedValueOnce({ createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false })
+    .mockResolvedValue({ createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false });
   await expect(g.prepare()).rejects.toMatchObject({ code: 'ASSISTANT_PERMISSION_DENIED' });
   expect(g.writes).toHaveLength(0);
 });

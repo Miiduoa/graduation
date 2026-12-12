@@ -14,6 +14,11 @@ from urllib.parse import parse_qs, urlencode, urlparse
 from playwright.async_api import async_playwright, expect
 
 
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
+
 def new_tab(label):
     """A link that opens a new tab ends its name with （另開分頁）. Chrome adds a space before it when the mark is laid out as a block (flex buttons, visually hidden text)."""
     return re.compile('^' + re.escape(label) + r' ?（另開分頁）$')
@@ -147,10 +152,10 @@ async def no_overflow(page):
 
 
 PRIMARY_DESTINATIONS = [
-    ('今天', '/'), ('助理', '/ai-assistant'), ('課務', '/classroom'), ('我的', '/profile'),
+    ('今天', '/'), ('課務', '/classroom'), ('校園', '/life'), ('交流', '/connect'), ('我的', '/profile'),
 ]
 TOOL_DESTINATIONS = [
-    ('探索', '/explore'), ('交流', '/connect'), ('校園生活', '/life'), ('支援與回饋', '/support'),
+    ('探索', '/explore'), ('設定', '/settings'), ('支援與回饋', '/support'),
 ]
 PRIMARY_LABELS = {label for label, _ in PRIMARY_DESTINATIONS}
 TOOL_LABELS = {label for label, _ in TOOL_DESTINATIONS}
@@ -160,7 +165,7 @@ async def check_primary_navigation(page, active, campus='pu'):
     navigation = page.get_by_role('navigation', name='主要導覽')
     await expect(navigation.get_by_role('link')).to_have_count(len(PRIMARY_DESTINATIONS))
     for label, path in PRIMARY_DESTINATIONS:
-        link = navigation.get_by_role('link', name=label, exact=True)
+        link = navigation.get_by_role('link', name=link_name(label))
         await expect(link).to_be_visible()
         destination = urlparse(await link.get_attribute('href'))
         assert destination.path == path, destination
@@ -169,7 +174,7 @@ async def check_primary_navigation(page, active, campus='pu'):
     tools_visible = await tools.is_visible()
     if tools_visible:
         for label, path in TOOL_DESTINATIONS:
-            link = tools.get_by_role('link', name=label, exact=True)
+            link = tools.get_by_role('link', name=link_name(label))
             await expect(link).to_be_visible()
             destination = urlparse(await link.get_attribute('href'))
             assert destination.path == path, destination
@@ -181,7 +186,7 @@ async def check_primary_navigation(page, active, campus='pu'):
         return
     if active in PRIMARY_LABELS:
         await expect(navigation.locator('[aria-current="page"]')).to_have_count(1)
-        await expect(navigation.get_by_role('link', name=active, exact=True)).to_have_attribute(
+        await expect(navigation.get_by_role('link', name=link_name(active))).to_have_attribute(
             'aria-current', 'page'
         )
         if tools_visible:
@@ -191,7 +196,7 @@ async def check_primary_navigation(page, active, campus='pu'):
     await expect(navigation.locator('[aria-current="page"]')).to_have_count(0)
     if tools_visible:
         await expect(tools.locator('[aria-current="page"]')).to_have_count(1)
-        await expect(tools.get_by_role('link', name=active, exact=True)).to_have_attribute(
+        await expect(tools.get_by_role('link', name=link_name(active))).to_have_attribute(
             'aria-current', 'page'
         )
 
@@ -233,7 +238,7 @@ async def check_mobile_navigation(page, site_footer=True):
     information = page.locator('details').filter(has=site_information)
     if await information.count() and not await information.evaluate('el => el.open'):
         await information.locator('summary').click()
-    footer = page.get_by_role('navigation', name='網站資訊').get_by_role('link', name='設定', exact=True)
+    footer = page.get_by_role('navigation', name='網站資訊').get_by_role("link", name=link_name('設定'))
     await footer.scroll_into_view_if_needed()
     assert await footer.evaluate('''el => {
         const navigation = document.querySelector('nav[aria-label="主要導覽"]');
@@ -636,7 +641,7 @@ async def check_today_navigation_continuity(page, results):
     try:
         await page.get_by_role('heading', name='校園資源', exact=True).scroll_into_view_if_needed()
         navigation = page.get_by_role('navigation', name='主要導覽')
-        today = navigation.get_by_role('link', name='今天', exact=True)
+        today = navigation.get_by_role("link", name=link_name('今天'))
         await today.click()
         await page.wait_for_url(lambda value: urlparse(value).path == '/')
         await expect(page.get_by_test_id('student-today')).to_be_visible()
@@ -683,7 +688,7 @@ async def follow_account_return(page, target, expected_target=None, school_conte
     await page.wait_for_url(lambda value: urlparse(value).path == '/login')
     assert_login_destination(page.url, destination, school_context)
     await no_overflow(page)
-    action = page.get_by_role('link', name='繼續使用', exact=True)
+    action = page.get_by_role("link", name=link_name('繼續使用'))
     await expect(action).to_have_attribute('href', destination)
     await action.click()
     await page.wait_for_url(lambda value: urlparse(value).path == expected.path)
@@ -854,7 +859,7 @@ async def check_unsigned_login_entry(page):
         ('隱私權政策（另開分頁）', '/privacy'),
         ('服務條款（另開分頁）', '/terms'),
     ]:
-        policy = consent.get_by_role('link', name=label, exact=True)
+        policy = consent.get_by_role("link", name=link_name(label))
         await page.keyboard.press('Tab')
         await keyboard_focus(policy)
         await expect(policy).to_have_attribute('href', destination)
@@ -901,7 +906,7 @@ async def check_unsigned_login_entry(page):
         await expect(page.locator(f'a[href="{destination}"]')).to_have_count(1)
         return link
 
-    workspace = course.get_by_role('link', name='在 nuni 連接靜宜玩課雲', exact=True)
+    workspace = course.get_by_role("link", name=link_name('在 nuni 連接靜宜玩課雲'))
     await expect(workspace).to_be_visible()
     await expect(workspace).to_have_attribute('href', '/tronclass')
     assert 'primary' in (await workspace.get_attribute('class') or '').split()
@@ -911,7 +916,7 @@ async def check_unsigned_login_entry(page):
         '登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'
     )
     await expect(course).not_to_contain_text('此入口不會將資料同步到 nuni。')
-    await expect(school.get_by_role('link', name='在 nuni 連接靜宜玩課雲', exact=True)).to_have_count(0)
+    await expect(school.get_by_role("link", name=link_name('在 nuni 連接靜宜玩課雲'))).to_have_count(0)
     await workspace.focus()
     await keyboard_focus(workspace)
     await page.keyboard.press('Tab')
@@ -933,15 +938,15 @@ async def check_unsigned_login_entry(page):
     await keyboard_focus(picker)
     await official_course_link('前往 清大 eLearn', 'https://elearn.nthu.edu.tw/')
     await official_course_link('前往 清大 eeclass', 'https://eeclass.nthu.edu.tw/')
-    await expect(page.get_by_role('link', name='在 nuni 連接靜宜玩課雲', exact=True)).to_have_count(0)
+    await expect(page.get_by_role("link", name=link_name('在 nuni 連接靜宜玩課雲'))).to_have_count(0)
     await expect(page.locator('a[href="https://tronclass.pu.edu.tw/"]')).to_have_count(0)
-    await expect(page.get_by_role('link', name='在 TronClass 官網選校', exact=True)).to_have_count(0)
+    await expect(page.get_by_role("link", name=link_name('在 TronClass 官網選校'))).to_have_count(0)
     await check_primary_navigation(page, None, campus='nthu')
     await choose_campus('pu', 'ArrowUp')
     await expect(picker).to_have_value('pu')
     await keyboard_focus(picker)
     await official_course_link('前往 玩課雲 WOW Class', 'https://tronclass.pu.edu.tw/')
-    await expect(course.get_by_role('link', name='在 nuni 連接靜宜玩課雲', exact=True)).to_be_visible()
+    await expect(course.get_by_role("link", name=link_name('在 nuni 連接靜宜玩課雲'))).to_be_visible()
     await expect(page.locator('a[href="https://elearn.nthu.edu.tw/"]')).to_have_count(0)
     await expect(page.locator('a[href="https://eeclass.nthu.edu.tw/"]')).to_have_count(0)
     await check_primary_navigation(page, None)
@@ -977,13 +982,13 @@ async def check_unsigned_login_entry(page):
         ('校方人員登入', '/login?reconnect=school&returnUrl=%2F'),
         ('平台管理員登入', '/admin/login'),
     ]:
-        await expect(roles.get_by_role('link', name=label, exact=True)).to_have_attribute('href', href)
+        await expect(roles.get_by_role("link", name=link_name(label))).to_have_attribute('href', href)
     await expect(roles.get_by_role('link')).to_have_count(5)
     await summary.focus()
     await summary.press('Space')
     await expect(roles).not_to_be_visible()
     await expect(summary).to_be_focused()
-    guest = page.get_by_role('link', name='不登入，繼續瀏覽', exact=True)
+    guest = page.get_by_role("link", name=link_name('不登入，繼續瀏覽'))
     await expect(guest).to_be_visible()
     guest_destination = urlparse(await guest.get_attribute('href'))
     assert guest_destination.path == '/search'
@@ -1084,7 +1089,7 @@ async def check_progressive_service_menu(page):
 
     more = menu.locator('details[data-directory-section="group:campus"]')
     await more.locator(':scope > summary').click()
-    career = more.get_by_role('link', name='職涯', exact=True)
+    career = more.get_by_role("link", name=link_name('職涯'))
     await expect(career).to_be_visible()
     origin = page.url
     await career.click()
@@ -1124,7 +1129,7 @@ async def check_life_public_filter(page):
         }, href
     # Cafeteria is normally nested under signed-in ordering; the visitor filter
     # must retain the public child even though its parent is excluded.
-    await expect(results.get_by_role('link', name='餐廳', exact=True)).to_be_visible()
+    await expect(results.get_by_role("link", name=link_name('餐廳'))).to_be_visible()
     for path in ['/food', '/orders', '/clubs', '/lost-found']:
         await expect(results.locator(f'a[data-service-href="{path}"]')).to_have_count(0)
     await page.get_by_role('button', name='吃飯與住宿', exact=True).click()
@@ -1137,7 +1142,7 @@ async def check_life_public_filter(page):
     await search.press('Enter')
     await expect(links).to_have_count(1)
     directory_url = page.url
-    cafeteria = results.get_by_role('link', name='餐廳', exact=True)
+    cafeteria = results.get_by_role("link", name=link_name('餐廳'))
     await cafeteria.focus()
     await cafeteria.press('Enter')
     await page.wait_for_url(lambda value: urlparse(value).path == '/cafeteria')
@@ -1222,29 +1227,29 @@ async def check_unsigned_today(page, campus='pu'):
     if needs_school:
         await expect(welcome.get_by_role('searchbox', name='搜尋校園', exact=True)).to_be_visible()
         await expect(welcome.get_by_role('combobox', name='瀏覽校園', exact=True)).to_have_value('')
-        await expect(welcome.get_by_role('link', name='先看生活服務', exact=True)).to_have_attribute(
+        await expect(welcome.get_by_role("link", name=link_name('先看生活服務'))).to_have_attribute(
             'href', '/life?campus=all'
         )
-        await expect(welcome.get_by_role('link', name='匯入我的課表', exact=True)).to_have_count(0)
+        await expect(welcome.get_by_role("link", name=link_name('匯入我的課表'))).to_have_count(0)
         # Choosing a school is the only step: no sign-in or service detour
         # competes with it on the page (the header keeps 登入).
-        await expect(today.get_by_role('link', name='登入查看作業與通知', exact=True)).to_have_count(0)
+        await expect(today.get_by_role("link", name=link_name('登入查看作業與通知'))).to_have_count(0)
         await expect(today.get_by_role('navigation', name='常用校園服務')).to_have_count(0)
     else:
         await expect(welcome.get_by_role('heading', level=2)).to_have_text(GUEST_SCHOOL_NAMES[campus])
         # One primary action: the chosen school's public services.
-        await expect(welcome.get_by_role('link', name='查看所有校園服務', exact=True)).to_have_attribute(
+        await expect(welcome.get_by_role("link", name=link_name('查看所有校園服務'))).to_have_attribute(
             'href', '/explore?' + urlencode(expected_context)
         )
-        await expect(welcome.get_by_role('link', name='匯入我的課表', exact=True)).to_have_attribute(
+        await expect(welcome.get_by_role("link", name=link_name('匯入我的課表'))).to_have_attribute(
             'href', f'/import?kind=timetable&campus={campus}'
         )
-        sign_in = welcome.get_by_role('link', name='登入查看作業與通知', exact=True)
+        sign_in = welcome.get_by_role("link", name=link_name('登入查看作業與通知'))
         await expect(sign_in).to_be_visible()
         assert_login_destination(
             await sign_in.get_attribute('href'), expected_return, expected_context
         )
-        await expect(today.get_by_role('link', name='登入查看作業與通知', exact=True)).to_have_count(1)
+        await expect(today.get_by_role("link", name=link_name('登入查看作業與通知'))).to_have_count(1)
 
     # First use has one setup action. Private placeholders and a second empty
     # timetable would turn the guest entry back into competing tasks.
@@ -1255,7 +1260,7 @@ async def check_unsigned_today(page, campus='pu'):
         await expect(today.get_by_role('heading', name=heading, exact=True)).to_have_count(0)
     await expect(today.get_by_text(UNSIGNED_TODAY)).to_have_count(0)
     await expect(today.get_by_text('還沒有課表。', exact=True)).to_have_count(0)
-    await expect(today.get_by_role('link', name='匯入課表', exact=True)).to_have_count(0)
+    await expect(today.get_by_role("link", name=link_name('匯入課表'))).to_have_count(0)
     if not needs_school:
         # The overview carries the campus's common services; the page adds no
         # second copy of them.
@@ -1273,7 +1278,7 @@ async def check_unsigned_today(page, campus='pu'):
                 key: [value] for key, value in expected_context.items()
             }, destination
             assert not destination.fragment, destination
-    await expect(page.get_by_role('link', name='登入', exact=True)).to_be_visible()
+    await expect(page.get_by_role("link", name=link_name('登入'))).to_be_visible()
     # Home preferences belong to a chosen campus (interface v2); before a school
     # is chosen they would compete with the one setup step.
     await expect(today.get_by_role('button', name='設定首頁安排', exact=True)).to_have_count(
@@ -1360,9 +1365,7 @@ async def check_deep_link_login_scope(page, preference, *, student_card=False):
         await expect(page.get_by_role('heading', name='學校資訊', exact=True)).to_be_visible()
         await wait_for_campus_header(page, 'pu', '靜宜大學')
         await expect(campus).to_contain_text('靜宜大學')
-        sign_in = page.locator('header[data-campus-navigation="true"]').get_by_role(
-            'link', name='登入', exact=True
-        )
+        sign_in = page.locator('header[data-campus-navigation="true"]').get_by_role("link", name=link_name('登入'))
         await expect(sign_in).to_be_visible()
         context = {'school': 'PU', 'schoolId': 'pu', 'campus': 'pu'}
         # The original task query and fragment remain inside returnUrl. Only the
@@ -1416,8 +1419,8 @@ async def check_student_card_login_scope(page, preference, saved_school):
     await expect(page.get_by_text(
         '目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。', exact=True
     )).to_be_visible()
-    await expect(page.get_by_role('link', name='登入學校帳號', exact=True)).to_have_count(0)
-    await expect(page.get_by_role('link', name='開啟校方學生證服務（另開分頁）', exact=True)).to_be_visible()
+    await expect(page.get_by_role('link', name=link_name('登入學校帳號'))).to_have_count(0)
+    await expect(page.get_by_role('link', name=new_tab('開啟校方學生證服務'))).to_be_visible()
     await expect(page.get_by_label('學號', exact=True)).to_have_count(0)
     assert await page.evaluate(
         'key => JSON.parse(localStorage.getItem(key))', 'campus.browse-school.v1:guest'
@@ -1433,40 +1436,15 @@ async def visit_fresh_directory(page, journey):
     navigation = page.get_by_role('navigation', name='主要導覽')
     await wait_for_campus_header(page, 'pu', '靜宜大學')
     document_start = await page.evaluate('performance.timeOrigin')
-    if journey == 'life':
-        # Explore owns the primary tab. The real desktop workspace still links
-        # to the life directory: use that Next link so a fresh visit cannot pass
-        # merely because a document reload cleared the directory's memory.
-        viewport = page.viewport_size
-        try:
-            await page.set_viewport_size({'width': 1440, 'height': 1000})
-            link = page.get_by_role('navigation', name='工作工具', exact=True).get_by_role(
-                'link', name='校園生活', exact=True
-            )
-            await expect(link).to_be_visible()
-            destination = urlparse(await link.get_attribute('href'))
-            assert destination.path == '/life'
-            assert parse_qs(destination.query).get('campus') == ['pu']
-            await link.click()
-            await page.wait_for_url(lambda value: urlparse(value).path == '/life')
-        finally:
-            await page.set_viewport_size(viewport)
-    else:
-        assert journey == 'connect', journey
-        viewport = page.viewport_size
-        try:
-            await page.set_viewport_size({'width': 1440, 'height': 1000})
-            link = page.get_by_role('navigation', name='工作工具', exact=True).get_by_role(
-                'link', name='交流', exact=True
-            )
-            await expect(link).to_be_visible()
-            destination = urlparse(await link.get_attribute('href'))
-            assert destination.path == '/connect'
-            assert parse_qs(destination.query).get('campus') == ['pu']
-            await link.click()
-            await page.wait_for_url(lambda value: urlparse(value).path == '/connect')
-        finally:
-            await page.set_viewport_size(viewport)
+    assert journey in ('life', 'connect'), journey
+    label = '校園' if journey == 'life' else '交流'
+    link = navigation.get_by_role('link', name=link_name(label))
+    await expect(link).to_be_visible()
+    destination = urlparse(await link.get_attribute('href'))
+    assert destination.path == f'/{journey}'
+    assert parse_qs(destination.query).get('campus') == ['pu']
+    await link.click()
+    await page.wait_for_url(lambda value: urlparse(value).path == f'/{journey}')
     assert await page.evaluate('performance.timeOrigin') == document_start, \
         'A fresh directory visit must retain the document and its existing history state'
 
@@ -1525,7 +1503,7 @@ async def check_directory_keyboard_return(page, journey, group, query, service_p
         await expect(search).to_have_value(query)
         await expect(page.get_by_role('button', name=group, exact=True)).to_have_attribute('aria-pressed', 'true')
         await expect(link).to_be_focused()
-        await check_primary_navigation(page, '校園生活' if journey == 'life' else label)
+        await check_primary_navigation(page, '校園' if journey == 'life' else label)
         if attempt == 0:
             await page.screenshot(
                 path=str(OUT / f'{journey}-directory-history-mobile.png'),
@@ -1585,7 +1563,7 @@ async def check_career_directory_return(page):
     await search.fill('校內工讀')
     results = page.locator('#life-service-results')
     await expect(results.get_by_role('link')).to_have_count(1)
-    career = results.get_by_role('link', name='職涯', exact=True)
+    career = results.get_by_role("link", name=link_name('職涯'))
     await expect(career).to_be_visible()
     scope = {'school': ['PU'], 'schoolId': ['pu'], 'campus': ['pu']}
     destination = urlparse(await career.get_attribute('href'))
@@ -1605,7 +1583,7 @@ async def check_career_directory_return(page):
     breadcrumb = page.get_by_role('navigation', name='目前位置', exact=True)
     await expect(breadcrumb).to_have_count(1)
     filtered_scope = {**scope, 'group': ['resources'], 'q': ['校內工讀']}
-    back = breadcrumb.get_by_role('link', name='返回生活目錄', exact=True)
+    back = breadcrumb.get_by_role("link", name=link_name('返回生活目錄'))
     await expect(back).to_have_count(1)
     await expect(back).to_be_visible()
     await expect(page.get_by_role('navigation', name='麵包屑', exact=True)).to_have_count(0)
@@ -1633,12 +1611,12 @@ async def check_career_directory_return(page):
         assert parse_qs(restored.query) == filtered_scope
         await expect(results.get_by_role('link')).to_have_count(1)
         await expect(career).to_be_focused()
-        await check_primary_navigation(page, '校園生活')
+        await check_primary_navigation(page, '校園')
         await no_overflow(page)
 
     # A shared career link belongs to the campus, without a previous visitor's filters.
     await goto_path(page, destination.geturl() + '&q=old-search&source=shared')
-    direct = breadcrumb.get_by_role('link', name='探索', exact=True)
+    direct = breadcrumb.get_by_role("link", name=link_name('探索'))
     await expect(direct).to_be_visible()
     direct_destination = urlparse(await direct.get_attribute('href'))
     assert direct_destination.path == '/explore'
@@ -1743,11 +1721,11 @@ async def check_home_font_preference(page):
             elements = {
                 'welcome title': welcome.get_by_role('heading', name=guest_welcome_title('pu'), exact=True),
                 'welcome body': welcome.locator('p').first,
-                'welcome action': welcome.get_by_role('link', name='查看所有校園服務', exact=True),
-                'timetable action': welcome.get_by_role('link', name='匯入我的課表', exact=True),
+                'welcome action': welcome.get_by_role("link", name=link_name('查看所有校園服務')),
+                'timetable action': welcome.get_by_role("link", name=link_name('匯入我的課表')),
                 'page title': today.get_by_role('heading', name='今天', exact=True),
                 'services title': welcome.get_by_role('heading', name='校園服務', exact=True),
-                'sign-in action': welcome.get_by_role('link', name='登入查看作業與通知', exact=True),
+                'sign-in action': welcome.get_by_role("link", name=link_name('登入查看作業與通知')),
             }
             sizes[preference] = {}
             for width in [320, 768, 1440]:
@@ -1874,7 +1852,7 @@ async def check_assistant_return_journey(page):
     await trigger.click()
     await expect(field).to_have_value('明天下課後想去圖書館')
     await expect(finder).to_have_value('借書')
-    login = workspace.get_by_role('link', name='登入帳號', exact=True)
+    login = workspace.get_by_role("link", name=link_name('登入帳號'))
     login_href = await login.get_attribute('href')
     login_url = urlparse(login_href)
     login_query = parse_qs(login_url.query)
@@ -1892,7 +1870,7 @@ async def check_assistant_return_journey(page):
     await login.click()
     await expect(page.get_by_role('heading', name='登入', exact=True)).to_be_visible()
     assert await page.evaluate('performance.timeOrigin') != document_start, 'Login intentionally reloads the document'
-    await page.get_by_role('link', name='不登入，繼續瀏覽', exact=True).click()
+    await page.get_by_role("link", name=link_name('不登入，繼續瀏覽')).click()
     await expect(workspace).to_be_visible()
     # Drafts live only in this document's memory; the login reload must not
     # restore the previous private draft through storage or the return URL.
@@ -2011,10 +1989,10 @@ async def main():
                 await check_connect_board(page)
                 await expect(page.get_by_role('heading', name='找人與聊天', exact=True)).to_be_visible()
                 await expect(page.locator('#connect-service-results').get_by_role(
-                    'link', name='校內私訊', exact=True
+                    'link', name=link_name('校內私訊')
                 )).to_have_attribute('href', re.compile(r'^/dms\?'))
                 await expect(page.locator('#connect-service-results').get_by_role(
-                    'link', name='校內通知', exact=True
+                    'link', name=link_name('校內通知')
                 )).to_have_attribute('href', re.compile(r'^/messages\?'))
                 await check_primary_navigation(page, '交流')
                 await no_overflow(page)
@@ -2026,7 +2004,7 @@ async def main():
                 await goto_path(page, '/life?campus=pu')
                 await expect(page.get_by_role('heading', name='生活', exact=True)).to_be_visible()
                 await expect(page.get_by_role('heading', name='出門與交通', exact=True)).to_be_visible()
-                await check_primary_navigation(page, '校園生活')
+                await check_primary_navigation(page, '校園')
                 await no_overflow(page)
                 await page.screenshot(path=str(OUT / f'life-{label}.png'), full_page=True, animations='disabled')
                 if width <= 760:
@@ -2090,9 +2068,7 @@ async def main():
             await goto_path(page, club_path + '?campus=pu&schoolId=pu')
             await expect(page.get_by_role('heading', name='社團', exact=True)).to_be_visible()
             await check_primary_navigation(page, '探索')
-            club_breadcrumb = page.get_by_role('navigation', name='目前位置').get_by_role(
-                'link', name='社團活動', exact=True
-            )
+            club_breadcrumb = page.get_by_role('navigation', name='目前位置').get_by_role("link", name=link_name('社團活動'))
             await expect(club_breadcrumb).to_be_visible()
             club_destination = urlparse(await club_breadcrumb.get_attribute('href'))
             assert club_destination.path == '/clubs'
@@ -2102,7 +2078,7 @@ async def main():
             await expect(page.get_by_role(
                 'navigation', name='課務導覽', exact=True, include_hidden=True
             )).to_have_count(0)
-            club_login = page.get_by_role('link', name='登入後查看社團', exact=True)
+            club_login = page.get_by_role("link", name=link_name('登入後查看社團'))
             await expect(club_login).to_be_visible()
             assert_login_destination(
                 await club_login.get_attribute('href'),
@@ -2114,7 +2090,7 @@ async def main():
                 'region', name='社團頁', exact=True, include_hidden=True
             )).to_have_count(0)
             await expect(page.get_by_role('button', name='重新讀取社團資料', exact=True)).to_have_count(0)
-            await expect(page.get_by_role('link', name='查看社團討論與更多公告', exact=True)).to_have_count(0)
+            await expect(page.get_by_role("link", name=link_name('查看社團討論與更多公告'))).to_have_count(0)
             await no_overflow(page)
             await page.screenshot(
                 path=str(OUT / 'club-overview-unsigned-mobile.png'),
@@ -2137,10 +2113,10 @@ async def main():
             # follow it: public services first, then the timetable import.
             overview = page.get_by_role('region', name=guest_welcome_title('nthu'), exact=True)
             await expect(overview.get_by_role('heading', name=guest_welcome_title('nthu'), exact=True)).to_be_focused()
-            await expect(overview.get_by_role('link', name='查看所有校園服務', exact=True)).to_have_attribute(
+            await expect(overview.get_by_role("link", name=link_name('查看所有校園服務'))).to_have_attribute(
                 'href', '/explore?schoolId=nthu&campus=nthu&school=NTHU'
             )
-            starter = overview.get_by_role('link', name='匯入我的課表', exact=True)
+            starter = overview.get_by_role("link", name=link_name('匯入我的課表'))
             await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nthu')
             search = page.get_by_role('searchbox', name='搜尋校園服務', exact=True)
             await search.fill('失物招領')
@@ -2176,7 +2152,7 @@ async def main():
             menu_result = page.locator('[data-service-link][aria-label]')
             await expect(menu_result).to_have_count(1)
             await expect(page.locator('[data-service-link]')).to_have_count(2)
-            await expect(page.get_by_role('link', name='問 nuni「借書」', exact=True)).to_have_count(1)
+            await expect(page.get_by_role("link", name=link_name('問 nuni「借書」'))).to_have_count(1)
             await expect(menu_result).to_have_attribute('aria-label', '圖書館')
             await menu_search.press('ArrowDown')
             await expect(menu_result).to_be_focused()
@@ -2188,7 +2164,7 @@ async def main():
             assert library_scope.get('schoolId') == ['pu']
             await check_primary_navigation(page, '探索')
             back_to_explore = page.get_by_role('navigation', name='目前位置').get_by_role(
-                'link', name='探索', exact=True
+                'link', name=link_name('探索')
             )
             await expect(back_to_explore).to_be_visible()
             back_destination = urlparse(await back_to_explore.get_attribute('href'))
@@ -2211,7 +2187,7 @@ async def main():
                 'aria-current', 'page'
             )
             # Settings has its own header destination, not the profile tab.
-            settings_link = page.get_by_role('banner').get_by_role('link', name='設定', exact=True)
+            settings_link = page.get_by_role('banner').get_by_role('link', name=link_name('設定'))
             await expect(settings_link).to_be_visible()
             await expect(settings_link).to_have_attribute('aria-current', 'page')
             settings_destination = urlparse(await settings_link.get_attribute('href'))
@@ -2548,7 +2524,7 @@ async def main():
                         # returns through the existing breadcrumb below.
                         await signed_page.set_viewport_size({'width': 1440, 'height': 1000})
                     await goto_path(signed_page, f'{start}?campus={scope}&token=fixture-only&q=old-search#old-position')
-                    link = signed_page.get_by_role('link', name=label, exact=True)
+                    link = signed_page.get_by_role("link", name=link_name(label))
                     await expect(link).to_be_visible()
                     if scope == 'pu':
                         # The streamed link is visible before the campus catalog
@@ -2632,7 +2608,7 @@ async def main():
                     await expect(shot.get_by_role('heading', name='沒有管理權限')).to_be_visible()
                     await expect(shot.get_by_text('這個帳號不是平台管理員。如果你是學校管理員，請改到學校管理頁。', exact=True)).to_be_visible()
                     # A school admin who lands here gets a way to their own page instead of a dead end.
-                    await expect(shot.get_by_role('link', name='前往學校管理頁', exact=True)).to_have_attribute(
+                    await expect(shot.get_by_role("link", name=link_name('前往學校管理頁'))).to_have_attribute(
                         'href', '/school/admin',
                     )
                 await shot.screenshot(

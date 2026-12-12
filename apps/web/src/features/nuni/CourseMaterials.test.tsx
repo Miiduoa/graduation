@@ -807,3 +807,47 @@ it('preserves every character of web text without reading URLs', () => {
   expect(screen.queryAllByRole('link')).toHaveLength(0);
   expect(container.textContent).toBe(text);
 });
+
+it('combines this-week and bookmark filters with search and clears them for a material link', async () => {
+  const current = { ...material, createdAt: new Date().toISOString() };
+  const older = { ...olderMaterial, createdAt: new Date(Date.now() - 8 * 86_400_000).toISOString() };
+  state.request.mockResolvedValue({ materials: [current, older], nextCursor: null });
+  render(<CourseMaterials workspace={{ ...workspace, memberRole: 'student' }} />);
+  await screen.findByRole('heading', { name: current.title });
+  const filters = within(screen.getByRole('group', { name: '篩選教材' }));
+  const bookmark = screen.getByRole('button', { name: `加入「${older.title}」的此裝置收藏` });
+  await waitFor(() => expect((bookmark as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(bookmark);
+  await screen.findByRole('button', { name: `移除「${older.title}」的此裝置收藏` });
+  fireEvent.click(filters.getByRole('button', { name: '本週' }));
+  expect(screen.queryByRole('heading', { name: older.title })).toBeNull();
+  expect(screen.getByRole('heading', { name: current.title })).toBeTruthy();
+  fireEvent.click(filters.getByRole('button', { name: '收藏' }));
+  expect(screen.getByRole('heading', { name: older.title })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: current.title })).toBeNull();
+  const input = screen.getByLabelText('在這門課找教材') as HTMLInputElement;
+  fireEvent.change(input, { target: { value: '不存在' } });
+  expect(screen.getByRole('button', { name: '顯示全部教材' })).toBeTruthy();
+  act(() => {
+    window.history.replaceState({}, '', `#material-${current.id}`);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+  const card = await screen.findByRole('article', { name: current.title });
+  await waitFor(() => expect(card.getAttribute(COURSE_WORK_LANDING_ATTR)).toBe('true'));
+  expect(input.value).toBe('');
+  expect(filters.getByRole('button', { name: '全部' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('shows an empty bookmark list after removing the last item and resets without reloading', async () => {
+  render(<CourseMaterials workspace={{ ...workspace, memberRole: 'student' }} />);
+  const bookmark = await screen.findByRole('button', { name: `加入「${material.title}」的此裝置收藏` });
+  await waitFor(() => expect((bookmark as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(bookmark);
+  const remove = await screen.findByRole('button', { name: `移除「${material.title}」的此裝置收藏` });
+  fireEvent.click(screen.getByRole('button', { name: '收藏' }));
+  fireEvent.click(remove);
+  await screen.findByText('這門課還沒有收藏的教材。');
+  fireEvent.click(screen.getByRole('button', { name: '顯示全部教材' }));
+  expect(screen.getByRole('heading', { name: material.title })).toBeTruthy();
+  expect(state.request).toHaveBeenCalledTimes(1);
+});

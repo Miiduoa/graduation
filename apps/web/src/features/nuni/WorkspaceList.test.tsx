@@ -66,6 +66,26 @@ beforeEach(() => {
   });
 });
 
+it('opens teacher feedback from the directory and does not show student empty copy for a teacher-only account', async () => {
+  window.history.replaceState({}, '', '/classroom?campus=pu&workspace=tasks');
+  state.request.mockResolvedValue({ workspaces: [memberships[1]] });
+  render(<WorkspaceList />);
+  expect(await screen.findByRole('heading', { name: '授課待辦' })).toBeTruthy();
+  expect(screen.queryByText('尚未取得修課待辦')).toBeNull();
+  const nav = screen.getByRole('navigation', { name: '課務工作區' });
+  expect(within(nav).getByRole('link', { name: '批閱工作台' })).toBeTruthy();
+  expect(within(nav).getByRole('button', { name: '作業' }).getAttribute('aria-pressed')).toBe('true');
+  const links = screen.getAllByRole('link', { name: /批閱工作台/ });
+  expect(links.every(link => link.getAttribute('href') === '/classroom/review?campus=pu&courses=teaching')).toBe(true);
+});
+
+it('does not expose the teacher review entry solely from a student membership', async () => {
+  state.request.mockResolvedValue({ workspaces: [memberships[0]] });
+  render(<WorkspaceList />);
+  await screen.findByRole('link', { name: /Data 資料庫系統/ });
+  expect(screen.queryByRole('link', { name: /批閱工作台/ })).toBeNull();
+});
+
 it('keeps the device bookmark list reachable even with no current courses', async () => {
   state.request.mockResolvedValue({ workspaces: [] });
   render(<WorkspaceList />);
@@ -503,4 +523,23 @@ it('retains both form drafts across toggles and normalizes only the submitted in
     expect.objectContaining({ code: 'ABCDEF', idempotencyKey: expect.any(String) }),
   );
   expect((screen.getByLabelText('課程名稱') as HTMLInputElement).value).toBe('尚未建立的專題');
+});
+
+it('keeps timetable, course and work destinations ordered and preserves the campus', async () => {
+  state.request.mockResolvedValue({ workspaces: [memberships[0]] });
+  window.history.replaceState({}, '', '/classroom?campus=tw-pu&workspace=tasks&task=submitted');
+  render(<WorkspaceList />);
+  await screen.findByRole('region', { name: '課業待辦測試' });
+  const nav = screen.getByRole('navigation', { name: '課務工作區' });
+  expect(Array.from(nav.children, (entry) => entry.textContent)).toEqual(['課表', '課程', '作業']);
+  expect(within(nav).getByRole('link', { name: '課表' }).getAttribute('href')).toContain('campus=tw-pu');
+  fireEvent.click(within(nav).getByRole('button', { name: '課程' }));
+  expect(new URLSearchParams(window.location.search).has('workspace')).toBe(false);
+  expect(screen.queryByRole('region', { name: '課業待辦測試' })).toBeNull();
+  fireEvent.click(within(nav).getByRole('button', { name: '作業' }));
+  expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
+    campus: 'tw-pu',
+    workspace: 'tasks',
+    task: 'submitted',
+  });
 });

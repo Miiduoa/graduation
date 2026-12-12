@@ -151,6 +151,7 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   SSOLogin: '我的',
   NuniWorkspace: '我的',
   ProfileEdit: '我的',
+  PrivacySettings: '我的',
   Settings: '我的',
   AssistantPermissions: '我的',
   NotificationSettings: '我的',

@@ -290,6 +290,11 @@ export function MeStack() {
         options={{ title: '設定', headerShown: false }}
       />
       <Stack.Screen
+        name="PrivacySettings"
+        component={SettingsAiFirstScreen}
+        options={{ title: '隱私與資料', headerShown: false }}
+      />
+      <Stack.Screen
         name="AgentPerceptionSettings"
         component={AgentPerceptionSettingsScreen}
         options={{ title: 'nuni 注意到', headerShown: false }}
@@ -358,7 +363,7 @@ export function MeStack() {
         component={GuardedAdminCourseVerify}
         options={{ title: '課程認證' }}
       />
-      {/* 訊息收進「我的」：分頁收斂後，私訊／群組／社群與通知走此巢狀堆疊 */}
+      {/* 保留舊版我的 → 訊息路由供舊導覽容器使用。 */}
       <Stack.Screen
         name="訊息"
         component={MessagesStack}

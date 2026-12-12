@@ -783,3 +783,78 @@ it('falls back to the existing Firebase card when the platform account has no de
   expect(screen.getByRole('article', { name: '學生證個人資料' })).toBeTruthy();
   expect(screen.queryByRole('article', { name: '展示學生證' })).toBeNull();
 });
+
+it('shows the expiry and disclosure rules, and explains unavailable NFC without requesting a credential', async () => {
+  state.read.mockResolvedValueOnce({ exists: () => true, data: () => ({
+    ...state.profile, department: '資管系 s1234567',
+  }) });
+  render(<StudentCardPage />);
+  await ready();
+  expect(screen.getByText('身分碼效期').nextElementSibling?.textContent).toBe('60 秒');
+  expect(screen.getByText('完整學號').nextElementSibling?.textContent).toBe('出示時才顯示');
+  expect(screen.queryByText(/s1234567/i)).toBeNull();
+  fireEvent.click(screen.getByText('尚未確認裝置支援'));
+  expect(screen.getByText(/感應尚未開啟/).closest('details')?.open).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
+});
+it.each([{ status: 'suspended' }, { accountDeletionInProgress: true }, { status: 'inactive' }])(
+  'does not show an inactive account or a number for %o', async conditions => {
+    state.read.mockResolvedValueOnce({ exists: () => true, data: () => ({ ...state.profile, ...conditions }) });
+    render(<StudentCardPage />);
+    await screen.findByRole('heading', { name: '此帳號暫停學號核對' });
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(screen.queryByRole('button', { name: '出示學號' })).toBeNull();
+    expect(screen.getByRole('link', { name: '開啟校方服務（另開分頁）' })).toBeTruthy();
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+it('rechecks the profile on return instead of reopening a card that became inactive while hidden', async () => {
+  render(<StudentCardPage />);
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '出示學號' }));
+  const hidden = vi.mocked(Object.getOwnPropertyDescriptor(document, 'hidden')!.get!);
+  hidden.mockReturnValue(true);
+  act(() => document.dispatchEvent(new Event('visibilitychange')));
+  expect(screen.queryByText('S1234567')).toBeNull();
+  state.read.mockResolvedValueOnce({ exists: () => true, data: () => ({ ...state.profile, status: 'disabled' }) });
+  hidden.mockReturnValue(false);
+  act(() => document.dispatchEvent(new Event('visibilitychange')));
+  await screen.findByRole('heading', { name: '此帳號暫停學號核對' });
+  expect(screen.queryByRole('article')).toBeNull();
+});
+it('never exposes an expired QR after slow image generation and permits an explicit retry', async () => {
+  render(<StudentCardPage />);
+  await ready();
+  vi.useFakeTimers();
+  let finish!: (value: string) => void;
+  state.qr.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+    token: 'x'.repeat(32), studentId: 'F1234567', expiresAt: Date.now() + 1000,
+  }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' })); });
+  await act(async () => {
+    vi.advanceTimersByTime(1500);
+    finish('data:image/png;base64,cXI=');
+  });
+  expect(screen.getByRole('alert').textContent).toContain('已失效');
+  expect(screen.queryByText('F1234567')).toBeNull();
+  expect(screen.queryByRole('img')).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '重新取得驗證碼' })); });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('progressbar', { name: '出示剩餘時間' })).toBeTruthy();
+  expect(screen.getByText('S7654321')).toBeTruthy();
+});
+it('does not reveal raw errors or issue a QR for malformed school identifiers', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+    token: 'a'.repeat(32), studentId: 'bad id', expiresAt: Date.now() + 60000,
+  })).mockRejectedValueOnce(new Error('private response S1234567'));
+  render(<StudentCardPage />);
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
+  await screen.findByRole('alert');
+  fireEvent.click(screen.getByRole('button', { name: '重新取得驗證碼' }));
+  await screen.findByRole('alert');
+  expect(state.qr).not.toHaveBeenCalled();
+  expect(screen.queryByText(/private response|S1234567|bad id/)).toBeNull();
+});
