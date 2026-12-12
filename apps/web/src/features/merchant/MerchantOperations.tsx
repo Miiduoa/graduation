@@ -24,6 +24,8 @@ import {
 import { browserRequest } from '@/features/nuni/Session';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
+import { SummaryList } from '@/components/ui/Summary';
+import { StatusView } from '@/components/ui/StatusView';
 import styles from './MerchantWorkspace.module.css';
 import { MerchantOrderDesk } from './MerchantOrderDesk';
 import { MerchantMenuWorkspace } from './MerchantMenuWorkspace';
@@ -978,7 +980,7 @@ export function MerchantOperations({
                     }
                   />
                   {!detail.onlinePaymentAvailable && (
-                    <p>目前開放現場櫃檯付款，線上付款尚未開放。</p>
+                    <SummaryList items={[{ label: '可用付款方式', value: '現場櫃檯付款' }]} />
                   )}
                   <label className={styles.confirmation}>
                     <input
@@ -1206,7 +1208,6 @@ export function MerchantOperations({
               </dl>
               {!detail.activated ? (
                 <>
-                  <p>啟用後，門市會公開並開始接單。以上是目前已儲存的資料。</p>
                   {settings && <p>營運設定還有未儲存的草稿，請先儲存或改用目前設定。</p>}
                   <label className={styles.confirmation}>
                     <input
@@ -1253,7 +1254,7 @@ export function MerchantOperations({
                   </Button>
                 </>
               ) : (
-                <p>門市的營運狀態需要由場域管理者確認，這裡無法自行恢復接單。</p>
+                <StatusView kind="unavailable" size="compact" headingLevel={3} title="門市已由場域管理者停權" />
               )}
             </section>
           )}

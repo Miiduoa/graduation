@@ -16,6 +16,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { AccountDemoDiningPanel } from '@/features/food/AccountDemoDiningPanel';
 import { NuniSignIn } from '@/components/NuniSignIn';
 import { Button } from '@/components/ui/Button';
+import { StatusView } from '@/components/ui/StatusView';
 import { Input, Select } from '@/components/ui/Input';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { NuniError, nuniRecord } from '@campus/shared/src/nuni';
@@ -731,7 +732,7 @@ function AccountWorkspace({
     return withOperations(
       <section className={styles.panel}>
         <h2>無法開啟這個門市連結</h2>
-        <p role="alert">門市連結不完整或已失效，請從已授權門市重新選擇。</p>
+        <p role="alert">無法開啟這間門市</p>
         <Link className="btn" href="/merchant/workspace" onClick={onNavigate}>
           查看我的門市
         </Link>
@@ -790,7 +791,6 @@ function AccountWorkspace({
     ) : (
       <section className={styles.panel}>
         <h2>這個帳號已有進駐申請</h2>
-        <p>你可以查看各筆申請的審核結果與補件說明。如果要新設另一間門市，可以再送一份申請。</p>
         <div className={styles.entryActions}>
           <Link className="btn primary" href="/merchant/workspace">
             查看申請進度
@@ -818,21 +818,14 @@ function AccountWorkspace({
         !loadError &&
         !hasMerchantRecords && (
         <section className={styles.intro}>
-          <h2>店家如何進駐</h2>
-          <p>請備妥店名、營業地點與聯絡方式。</p>
-          <ol>
-            <li>送出營業與聯絡資料</li>
-            <li>查看審核結果或補件說明</li>
-            <li>核准後完成菜單及營運設定</li>
-          </ol>
-          <Link href="/merchant/workspace">查看申請進度與門市</Link>
+          <Link href="/merchant/workspace">申請進度</Link>
         </section>
       )}
       <div className={styles.toolbar}>
         {view === 'apply' ? (
-          <Link href={merchantApplicationsHref}>查看申請進度與門市</Link>
+          <Link href={merchantApplicationsHref}>申請進度</Link>
         ) : (
-          <h2>我的店家與申請</h2>
+          <h2>我的門市</h2>
         )}
         <Button onClick={() => void load()} disabled={loading || busy}>
           重新載入
@@ -846,7 +839,6 @@ function AccountWorkspace({
           {view !== 'apply' && nextStep && (view === 'workspace' || hasMerchantRecords) &&
             (nextStep.section !== 'locations' || manageableWorkspaces.size > 0) && (
             <section className={styles.nextTask} aria-labelledby="merchant-next-step-title">
-              <p className={styles.eyebrow}>下一步</p>
               <h3 id="merchant-next-step-title">{nextStep.title}</h3>
               <p>{nextStep.description}</p>
               {nextStep.section === 'apply' ? (
@@ -1011,7 +1003,7 @@ function AccountWorkspace({
                   </div>
                 </form>
               ) : overview.programs.length === 0 ? (
-                <p>目前沒有場域開放進駐申請。</p>
+                <StatusView kind="unavailable" title="目前未開放進駐申請" />
               ) : (
                 <form
                   onSubmit={(event) => void submit(event)}
@@ -1023,7 +1015,6 @@ function AccountWorkspace({
                   className={styles.form}
                   aria-busy={busy}
                 >
-                  <p>請填營業主體與聯絡資料；這裡不收身分證影本、存摺或銀行帳號。</p>
                   <fieldset disabled={busy || !!pending}>
                     <legend>申請地點</legend>
                     <Select

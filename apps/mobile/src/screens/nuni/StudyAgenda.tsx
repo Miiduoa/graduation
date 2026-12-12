@@ -155,11 +155,6 @@ export function StudyAgenda({
           有 {failedCourseIds.length} 門課程尚未完整載入，以下保留已確認的項目。
         </Text>
       ) : null}
-      {limitedCourseIds.length ? (
-        <Text style={{ ...copy, color: theme.colors.muted }}>
-          部分課程還可能有較早內容；這裡的數量只計算已載入項目。
-        </Text>
-      ) : null}
       {error || failedCourseIds.length ? (
         <Pressable
           accessibilityRole="button"
@@ -406,9 +401,6 @@ export function StudyAgenda({
               </Text>
             </Pressable>
           ) : null}
-          <Text style={{ ...copy, fontSize: 12, lineHeight: 20, color: theme.colors.muted }}>
-            參考期限用於安排進度；是否能繳交，以老師的收件狀態為準。
-          </Text>
         </>
       ) : null}
       {data && !loading && !error && ['pending', 'overdue', 'soon', 'all'].includes(filter) ? (

@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import type { TronClassSubmissionAvailability as Availability } from '@/lib/tronClassIntegrationTypes';
 import {
-  TRONCLASS_AVAILABILITY_DESCRIPTION, TRONCLASS_AVAILABILITY_GROUP,
+  TRONCLASS_AVAILABILITY_GROUP,
   TRONCLASS_AVAILABILITY_UNAVAILABLE, tronClassSubmissionAvailabilityFacts,
 } from '@campus/shared/src/tronClassSubmissionAvailabilityDisplay';
 import { tronClassTime } from './TronClassSource';
@@ -26,7 +26,6 @@ export function TronClassSubmissionAvailability({ availability, onRetry, retryDi
               <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
             ))}
           </dl>
-          <p className={styles.muted}>{TRONCLASS_AVAILABILITY_DESCRIPTION}</p>
         </>
       ) : (
         <p role="status" className={styles.muted}>

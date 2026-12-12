@@ -91,9 +91,10 @@ test('the complete preview needs one explicit confirmation, repeated taps run on
   expect(view.getAllByText('尚未開始')).toHaveLength(2);
   expect(writes()).toHaveLength(0);
   expect(view.getByLabelText('狀態：待確認')).toBeTruthy();
-  // Before consent the card still says, without expanding anything, what it does not check.
-  expect(view.getByText(/只檢查個人行程是否重疊，課表與校方排程請另外核對。/)).toBeTruthy();
+  // No standing disclaimer is shown; the confirm button speaks what it checks.
+  expect(view.queryByText(/課表與校方排程請另外核對/)).toBeNull();
   const confirm = view.getByRole('button', { name: '確認加入 2 筆行程' });
+  expect(confirm.props.accessibilityHint).toMatch(/檢查個人行程是否重疊/);
   await act(async () => {
     fireEvent.press(confirm);
     fireEvent.press(confirm);

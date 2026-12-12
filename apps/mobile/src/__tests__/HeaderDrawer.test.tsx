@@ -209,7 +209,7 @@ test('an explicit open cancels the old selection even while the drawer is still 
 
 test('an external close cancels pending navigation immediately, including before the next render', () => {
   const view = openDrawer();
-  fireEvent.press(view.getByRole('button', { name: '使用設定' }));
+  fireEvent.press(view.getByRole('button', { name: '設定' }));
   const staleExit = latestTransition();
   act(() => {
     headerDrawer.close();
@@ -221,7 +221,7 @@ test('an external close cancels pending navigation immediately, including before
 
 test('system back dismisses the drawer and cancels a previously selected destination', () => {
   const view = openDrawer();
-  fireEvent.press(view.getByRole('button', { name: '使用設定' }));
+  fireEvent.press(view.getByRole('button', { name: '設定' }));
   fireEvent(view.UNSAFE_getByType(Native.Modal), 'requestClose');
   act(() => latestTransition().complete());
   expectNoNavigation();
@@ -230,7 +230,7 @@ test('system back dismisses the drawer and cancels a previously selected destina
 
 test('unmount stops the animation and makes late completion inert', () => {
   const view = openDrawer();
-  fireEvent.press(view.getByRole('button', { name: '使用設定' }));
+  fireEvent.press(view.getByRole('button', { name: '設定' }));
   const staleExit = latestTransition();
   view.unmount();
   expect(staleExit.stop).toHaveBeenCalledTimes(1);
@@ -240,7 +240,7 @@ test('unmount stops the animation and makes late completion inert', () => {
 
 test('account or permission scope changes close the drawer and discard the old selection', () => {
   const view = openDrawer();
-  fireEvent.press(view.getByRole('button', { name: '使用設定' }));
+  fireEvent.press(view.getByRole('button', { name: '設定' }));
   const staleExit = latestTransition();
   mockAuth = { ...mockAuth, user: { ...mockAuth.user, uid: 'student-two' } };
   view.rerender(<HeaderDrawerHost />);
@@ -257,7 +257,7 @@ test('reduced motion opens and closes without scheduling a spatial animation or 
   mockReduceMotion = true;
   const view = openDrawer();
   expect(transitions).toHaveLength(0);
-  fireEvent.press(view.getByRole('button', { name: '使用設定' }));
+  fireEvent.press(view.getByRole('button', { name: '設定' }));
   expect(transitions).toHaveLength(0);
   expect(headerDrawer.isOpen()).toBe(false);
   expect(rootNavigateMeScreen).toHaveBeenCalledTimes(1);
@@ -266,7 +266,7 @@ test('reduced motion opens and closes without scheduling a spatial animation or 
 
 test('enabling reduced motion during a close settles the selected action once and stops the old animation', () => {
   const view = openDrawer();
-  fireEvent.press(view.getByRole('button', { name: '使用設定' }));
+  fireEvent.press(view.getByRole('button', { name: '設定' }));
   const staleExit = latestTransition();
   mockReduceMotion = true;
   view.rerender(<HeaderDrawerHost />);
@@ -283,7 +283,7 @@ test('rotation and split view resize the drawer and preserve exactly one pending
   dimensions = { ...dimensions, width: 320, fontScale: 2 };
   view.rerender(<HeaderDrawerHost />);
   expect(view.getByTestId('header-drawer-sheet')).toHaveStyle({ width: 272 });
-  fireEvent.press(view.getByRole('button', { name: '使用設定' }));
+  fireEvent.press(view.getByRole('button', { name: '設定' }));
   const staleExit = latestTransition();
   dimensions = { ...dimensions, width: 844, height: 390 };
   view.rerender(<HeaderDrawerHost />);

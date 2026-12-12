@@ -126,8 +126,19 @@ it('lists every section exactly once in the sidebar groups', () => {
   const listed = navGroups.flatMap((group) => group.sections);
   expect([...listed].sort()).toEqual(Object.keys(sectionMeta).sort());
   expect(new Set(listed).size).toBe(listed.length);
-  expect(sectionGroupLabel('school-review')).toBe('待審核');
-  expect(sectionGroupLabel('schools')).toBe('管理');
+  expect(sectionGroupLabel('school-review')).toBe('資格審核');
+  expect(sectionGroupLabel('merchants')).toBe('資格審核');
+  expect(sectionGroupLabel('schools')).toBe('學校與成員');
+  expect(sectionGroupLabel('boards')).toBe('內容與檢舉');
+  expect(navGroups.map((group) => group.label)).toEqual([
+    '營運總覽',
+    '資格審核',
+    '學校與成員',
+    '內容與檢舉',
+    '稽核紀錄',
+  ]);
+  // Sections carry no description paragraphs.
+  for (const meta of Object.values(sectionMeta)) expect('description' in meta).toBe(false);
 });
 
 it('round-trips the audit school scope separately from free-text search', () => {

@@ -83,7 +83,9 @@ test('我的社團可搜尋並開啟既有 GroupDetail，找社團不冒充正�
 });
 test('沒有社團時呈現鎖定空態', () => {
   render(<ClubDirectory clubs={[]} onOpen={jest.fn()} />);
-  expect(screen.getByText('還沒加入社團，可以到「找社團」看看。')).toBeTruthy();
+  expect(screen.getByText('還沒有加入社團')).toBeTruthy();
+  expect(screen.queryByText('還沒加入社團，可以到「找社團」看看。')).toBeNull();
+  expect(screen.queryByText(/以課外組名單為準/)).toBeNull();
 });
 test('社團頁呈現真實公告、介紹與活動空態，沒有寫入按鈕', async () => {
   render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
@@ -104,7 +106,7 @@ test('讀取失敗可重讀，幹部只看見鎖定管理說明', async () => {
   await screen.findByText(/無法讀取社團資料/);
   jest.mocked(loadClubProfile).mockResolvedValue({ ...profile, role: 'owner' });
   fireEvent.press(screen.getByText('重新讀取社團資料'));
-  expect(await screen.findByText('這所學校還沒開放社團管理。')).toBeTruthy();
+  expect(await screen.findByText('本校尚未開放社團管理')).toBeTruthy();
   expect(screen.queryByText('管理')).toBeNull();
 });
 test('切換社團時忽略舊請求的結果', async () => {
@@ -126,13 +128,13 @@ test.each(['owner', 'admin'])('管理已啟用時，%s 不顯示未開放說明'
   jest.mocked(loadClubProfile).mockResolvedValue({ ...profile, role });
   render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
   await screen.findByText('週三社課');
-  expect(screen.queryByText('這所學校還沒開放社團管理。')).toBeNull();
+  expect(screen.queryByText('本校尚未開放社團管理')).toBeNull();
 });
 
 test.each([false, true])('社團目錄不再顯示還沒開放的矛盾說明：%s', (enabled) => {
   jest.mocked(clubSummaryEnabled).mockReturnValue(enabled);
   render(<ClubDirectory clubs={[]} onOpen={jest.fn()} />);
-  expect(screen.queryByText('這所學校還沒開放社團管理。')).toBeNull();
+  expect(screen.queryByText('本校尚未開放社團管理')).toBeNull();
 });
 
 test('重新讀取成功後，忽略先前請求延遲回傳的錯誤', async () => {

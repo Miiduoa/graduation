@@ -566,7 +566,7 @@ it('keeps the chosen tab when selecting another course, then lazily reads course
   expect(actions('attendance').map((input) => input.courseId)).toEqual([10, 11]);
   expect(actions('sync')).toHaveLength(0);
   fireEvent.press(view.getByRole('button', { name: '公告' }));
-  await view.findByText('這門課目前沒有公告。');
+  await view.findByText('尚無課程公告');
   expect(actions('sync').map((input) => input.courseId)).toEqual([11]);
   await chooseCourse(view);
   await waitFor(() => expect(actions('sync').map((input) => input.courseId)).toEqual([11, 10]));
@@ -748,18 +748,18 @@ async function selectAssignment(view: ReturnType<typeof render>) {
 async function openAssignment(view: ReturnType<typeof render>) {
   await selectAssignment(view);
   await waitFor(() =>
-    expect(view.getByRole('button', { name: '預覽並重新核對' })).not.toBeDisabled(),
+    expect(view.getByRole('button', { name: '預覽並送出' })).not.toBeDisabled(),
   );
 }
 async function previewDraft(view: ReturnType<typeof render>, content = '我的答案') {
   fireEvent.changeText(view.getByLabelText('作業內容'), content);
-  fireEvent.press(view.getByRole('button', { name: '預覽並重新核對' }));
-  await view.findByText(/^(確認這次作業內容|作業草稿預覽)$/);
-  await waitFor(() => expect(view.queryByLabelText('正在準備預覽並重新核對作業…')).toBeNull());
+  fireEvent.press(view.getByRole('button', { name: '預覽並送出' }));
+  await view.findByRole('button', { name: '返回編輯' });
+  await waitFor(() => expect(view.queryByLabelText('正在準備預覽作業…')).toBeNull());
 }
 async function confirmAndSend(view: ReturnType<typeof render>) {
-  fireEvent(view.getByLabelText('我已確認要把這份作業送至校方'), 'valueChange', true);
-  fireEvent.press(view.getByRole('button', { name: '確認並繳交至 TronClass' }));
+  fireEvent(view.getByLabelText('我已確認課程、作業內容與附件正確'), 'valueChange', true);
+  fireEvent.press(view.getByRole('button', { name: '確認繳交' }));
 }
 
 it('shows source schedule text automatically and retains it when returning from the course', async () => {
@@ -810,12 +810,14 @@ it('shows personal school windows and drafts without enabling the native writer'
   expect(view.getByText('個人補交：個人補交已開放')).toBeTruthy();
   expect(view.getByText('個人重繳：作業目前未開放重繳')).toBeTruthy();
   expect(view.getByText('校方草稿：校方有 1 份草稿，請至 TronClass 接續')).toBeTruthy();
-  expect(view.getByText(/nuni 可送出的方式仍以本頁繳交區為準/)).toBeTruthy();
+  expect(view.queryByText(/nuni 可送出的方式仍以本頁繳交區為準/)).toBeNull();
+  expect(view.queryByText(/正式繳交請使用 TronClass 原頁|目前 nuni 支援|接受格式/)).toBeNull();
   expect(view.getByRole('button', { name: '開啟校方作業表單' })).toBeTruthy();
   await previewDraft(view);
+  // Without a confirmed native writer the preview is a draft only: no confirmation or submit control.
   expect(view.getByText('作業草稿預覽')).toBeTruthy();
-  expect(view.queryByLabelText('我已確認要把這份作業送至校方')).toBeNull();
-  expect(view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
+  expect(view.queryByLabelText('我已確認課程、作業內容與附件正確')).toBeNull();
+  expect(view.queryByRole('button', { name: '確認繳交' })).toBeNull();
   expect(actions('submit')).toHaveLength(0);
   expect(mockUpload).not.toHaveBeenCalled();
 });
@@ -1360,7 +1362,8 @@ it('loads courses, distinguishes unknown submitted state and permits a read-only
   expect(view.getByText('目前清單狀態：尚未確認')).toBeTruthy();
   await previewDraft(view);
   expect(view.getByText('作業草稿預覽')).toBeTruthy();
-  expect(view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
+  expect(view.getByText('關閉 App 後草稿不會恢復；離開此工作區會清除附件暫存。')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '確認繳交' })).toBeNull();
   expect(actions('prepare')).toHaveLength(2);
   expect(actions('submit')).toHaveLength(0);
   expect(mockUpload).not.toHaveBeenCalled();
@@ -1434,7 +1437,7 @@ it('requires a new confirmation if the final prepare changes the school rules, w
   await view.findByText('校方作業條件已變更，請查看最新要求並重新確認。');
   expect(actions('submit')).toHaveLength(0);
   expect(mockUpload).not.toHaveBeenCalled();
-  expect(view.getByRole('button', { name: '確認並繳交至 TronClass' })).toBeDisabled();
+  expect(view.getByRole('button', { name: '確認繳交' })).toBeDisabled();
 });
 it('does not treat a newer observation timestamp as a changed confirmation requirement', async () => {
   const details = {
@@ -1474,13 +1477,14 @@ it('never resends a lost submit reply and only queries the original operation', 
   await previewDraft(view);
   await confirmAndSend(view);
   await view.findByText('前次送出結果待確認');
+  expect(view.queryByText(/已送出，正在確認收件/)).toBeNull();
   const pending = actions('submit')[0].operationId;
   expect(await readNativeTronClassPending(`platform:${accountA}`, studentKey, 10, 20)).toBe(pending);
-  fireEvent.press(view.getByRole('button', { name: '查詢原送出結果' }));
+  fireEvent.press(view.getByRole('button', { name: /^核對結果/ }));
   await waitFor(() => expect(actions('reconcile')).toHaveLength(1));
   expect(actions('reconcile')[0]).toEqual({ action: 'reconcile', operationId: pending, revision });
   expect(actions('submit')).toHaveLength(1);
-  expect(view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
+  expect(view.queryByRole('button', { name: '確認繳交' })).toBeNull();
 });
 it('restores a pending operation as read-only reconciliation before any editor can send', async () => {
   await saveNativeTronClassPending(`platform:${accountA}`, studentKey, 10, 20, operationId);
@@ -1547,6 +1551,7 @@ it('explicitly stops a failed upload preparation, keeps text and files, and requ
   await previewDraft(view, '保留原本整理的答案');
   await confirmAndSend(view);
   await view.findByText('前次送出結果待確認');
+  expect(view.queryByText(/已送出，正在確認收件/)).toBeNull();
   const firstOperation = mockUpload.mock.calls[0][4].operationId;
   expect(await readNativeTronClassPending(`platform:${accountA}`, studentKey, 10, 20)).toBe(firstOperation);
   expect(actions('cancel-preparation')).toHaveLength(0);
@@ -1558,13 +1563,13 @@ it('explicitly stops a failed upload preparation, keeps text and files, and requ
   expect(await readNativeTronClassPending(`platform:${accountA}`, studentKey, 10, 20)).toBeNull();
   expect(view.getByLabelText('作業內容').props.value).toBe('保留原本整理的答案');
   expect(view.getByText('答案.pdf · 3 B')).toBeTruthy();
-  expect(view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
+  expect(view.queryByRole('button', { name: '確認繳交' })).toBeNull();
   for (const uri of fileBytes.keys())
     if (uri.endsWith('.draft')) fileBytes.set(uri, new Uint8Array([9, 8, 7]));
-  fireEvent.press(view.getByRole('button', { name: '預覽並重新核對' }));
-  await view.findByText(/^(確認這次作業內容|作業草稿預覽)$/);
-  await waitFor(() => expect(view.queryByLabelText('正在準備預覽並重新核對作業…')).toBeNull());
-  expect(view.getByRole('button', { name: '確認並繳交至 TronClass' })).toBeDisabled();
+  fireEvent.press(view.getByRole('button', { name: '預覽並送出' }));
+  await view.findByRole('button', { name: '返回編輯' });
+  await waitFor(() => expect(view.queryByLabelText('正在準備預覽作業…')).toBeNull());
+  expect(view.getByRole('button', { name: '確認繳交' })).toBeDisabled();
   await confirmAndSend(view);
   await view.findByText('已確認校方版本');
   expect(mockUpload).toHaveBeenCalledTimes(2);
@@ -1653,7 +1658,7 @@ it.each(['owner', 'session', 'unmount', 'expired-binding'])(
     fireEvent.press(view.getByRole('button', { name: '停止準備並返回編輯' }));
     fireEvent.press(view.getByRole('button', { name: '停止準備並返回編輯' }));
     await waitFor(() => expect(actions('cancel-preparation')).toHaveLength(1));
-    expect(view.getByRole('button', { name: '查詢原送出結果' })).toBeDisabled();
+    expect(view.getByRole('button', { name: /^核對結果/ })).toBeDisabled();
     if (change === 'unmount') view.unmount();
     else if (change === 'expired-binding')
       jest.mocked(Date.now).mockReturnValue(Date.parse(connection.expiresAt!) + 1);
@@ -1676,7 +1681,7 @@ it('blocks a send if the operation journal cannot be read', async () => {
   const view = render(<TronClassWorkspaceScreen />);
   await selectAssignment(view);
   await view.findByText('無法讀取前次送出紀錄。請重新讀取，確認之前沒有待查操作後才能送出。');
-  expect(view.getByRole('button', { name: '預覽並重新核對' })).toBeDisabled();
+  expect(view.getByRole('button', { name: '預覽並送出' })).toBeDisabled();
   expect(actions('submit')).toHaveLength(0);
 });
 it('does not upload or submit if the operation journal cannot be persisted', async () => {
@@ -1709,11 +1714,11 @@ it('blocks a changed local file before preview can grant confirmation', async ()
   await view.findByText('答案.pdf · 3 B');
   for (const uri of fileBytes.keys())
     if (uri.endsWith('.draft')) fileBytes.set(uri, new Uint8Array(9));
-  fireEvent.press(view.getByRole('button', { name: '預覽並重新核對' }));
+  fireEvent.press(view.getByRole('button', { name: '預覽並送出' }));
   await view.findByText('附件已變更或無法讀取。請移除後重新選檔，再預覽作業。');
   expect(actions('submit')).toHaveLength(0);
   expect(mockUpload).not.toHaveBeenCalled();
-  expect(view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
+  expect(view.queryByRole('button', { name: '確認繳交' })).toBeNull();
 });
 it('drops a delayed previous-owner response after account switching', async () => {
   let resolveStatus: (value: unknown) => void = () => undefined;
@@ -2132,7 +2137,7 @@ it('requires confirmed rules even if an older prepare response says canSubmit', 
   await openAssignment(view);
   await previewDraft(view);
   expect(view.getByText('作業草稿預覽')).toBeTruthy();
-  expect(view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
+  expect(view.queryByRole('button', { name: '確認繳交' })).toBeNull();
 });
 it('uses explicitly empty current assignment content and a removed deadline without reviving stale list text', async () => {
   mockPreparation = { ...preparation, title: '新版題目', description: '', deadline: null };
@@ -2194,7 +2199,7 @@ it.each([studentKey, 'f'.repeat(64)])(
     mockBffRequest.mockImplementationOnce(async () => {
       throw new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED');
     });
-    fireEvent.press(view.getByRole('button', { name: '預覽並重新核對' }));
+    fireEvent.press(view.getByRole('button', { name: '預覽並送出' }));
     await view.findByText('本頁草稿等待恢復');
     mockConnection = { ...connection, connected: false, studentKey: null };
     fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
@@ -2772,7 +2777,7 @@ it('keeps text and attachment copies when returning to the list and revalidates 
   fireEvent.press(view.getByRole('button', { name: '選擇作業附件' }));
   await view.findByText('保留的作業.pdf · 3 B');
   await previewDraft(view, '稍後繼續的文字');
-  fireEvent(view.getByLabelText('我已確認要把這份作業送至校方'), 'valueChange', true);
+  fireEvent(view.getByLabelText('我已確認課程、作業內容與附件正確'), 'valueChange', true);
   fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
   expect(view.queryByText('稍後繼續的文字')).toBeNull();
   expect([...fileBytes.keys()].filter((uri) => uri.endsWith('.draft'))).toHaveLength(1);
@@ -2787,9 +2792,9 @@ it('keeps text and attachment copies when returning to the list and revalidates 
   await view.findByDisplayValue('稍後繼續的文字');
   expect(view.getByText('保留的作業.pdf · 3 B')).toBeTruthy();
   mockBffRequest.mockImplementation(defaultRequest);
-  fireEvent.press(view.getByRole('button', { name: '預覽並重新核對' }));
-  await view.findByText('確認這次作業內容');
-  expect(view.getByLabelText('我已確認要把這份作業送至校方').props.value).toBe(false);
+  fireEvent.press(view.getByRole('button', { name: '預覽並送出' }));
+  await view.findByRole('button', { name: '返回編輯' });
+  expect(view.getByLabelText('我已確認課程、作業內容與附件正確').props.value).toBe(false);
   expect(actions('submit')).toHaveLength(0);
   expect(mockUpload).not.toHaveBeenCalled();
   expect(AsyncStorage.setItem).not.toHaveBeenCalled();
@@ -2810,7 +2815,7 @@ it('preserves another assignment draft and its files when the current draft is d
   await view.findByText('第一份的附件.pdf · 3 B');
   fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
   fireEvent.press(view.getByRole('button', { name: second.title }));
-  await waitFor(() => expect(view.getByRole('button', { name: '預覽並重新核對' })).not.toBeDisabled());
+  await waitFor(() => expect(view.getByRole('button', { name: '預覽並送出' })).not.toBeDisabled());
   fireEvent.changeText(view.getByLabelText('作業內容'), '第二份文字');
   fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
   expect(view.getByRole('button', { name: '繼續編輯 期中作業' })).toBeTruthy();
@@ -2897,7 +2902,7 @@ it('rejects a file selection in a second draft without deleting the first draft 
   const firstCopy = [...fileBytes.keys()].find((uri) => uri.endsWith('.draft'))!;
   fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
   fireEvent.press(view.getByRole('button', { name: second.title }));
-  await waitFor(() => expect(view.getByRole('button', { name: '預覽並重新核對' })).not.toBeDisabled());
+  await waitFor(() => expect(view.getByRole('button', { name: '預覽並送出' })).not.toBeDisabled());
   fileBytes.set('file:///cache/not-accepted.txt', new Uint8Array([4, 5]));
   mockDocument.mockResolvedValueOnce({ canceled: false, assets: [{ name: '不支援.txt',
     uri: 'file:///cache/not-accepted.txt', size: 2, mimeType: 'text/plain' }] });
@@ -2908,7 +2913,7 @@ it('rejects a file selection in a second draft without deleting the first draft 
   fireEvent.press(view.getByRole('button', { name: '返回作業清單' }));
   fireEvent.press(view.getByRole('button', { name: '恢復本頁作業草稿' }));
   await view.findByText('不能丟失的附件.pdf · 3 B');
-  fireEvent.press(view.getByRole('button', { name: '預覽並重新核對' }));
+  fireEvent.press(view.getByRole('button', { name: '預覽並送出' }));
   await view.findByText('作業草稿預覽');
   expect(mockUpload).not.toHaveBeenCalled();
 });

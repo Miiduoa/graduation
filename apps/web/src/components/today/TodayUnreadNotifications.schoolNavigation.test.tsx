@@ -113,10 +113,10 @@ it.each(['empty', 'error', 'fallback', 'overflow', 'all'] as const)(
       mode === 'fallback'
         ? /^未分類通知 0/
         : mode === 'overflow'
-          ? '還有 1 則未讀'
+          ? '其他未讀'
           : ['error', 'all'].includes(mode)
             ? '前往通知匣'
-            : '查看全部通知';
+            : '通知，全部';
     const link = screen.getByRole('link', { name: label });
     const destination = new URL(link.getAttribute('href')!, 'https://fixture.invalid');
     expect(destination.pathname).toBe('/messages');

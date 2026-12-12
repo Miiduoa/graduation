@@ -854,7 +854,7 @@ test('load more remains reachable with an empty filter and preserves the current
   const view = render(<EventsScreen navigation={navigation} />);
   await view.findByText('待公布時間的活動');
   fireEvent.press(view.getByText('未來活動'));
-  expect(view.getByText('已載入的活動中沒有符合項目')).toBeTruthy();
+  expect(view.getByText('目前沒有符合的活動')).toBeTruthy();
   await act(async () => fireEvent.press(view.getByText('載入更多活動')));
   expect(view.getByText('無法載入更多活動，已載入的資料仍保留。')).toBeTruthy();
   fireEvent.press(view.getByText('全部'));
@@ -1119,7 +1119,7 @@ test('event search preserves its query across failed pagination and finds a matc
   const view = render(<EventsScreen navigation={navigation} />);
   await view.findByText('校方的新活動');
   fireEvent.changeText(view.getByLabelText('搜尋活動'), 'ＥＮＧＬＩＳＨ 國際');
-  expect(view.getByText('已載入的活動中沒有符合項目')).toBeTruthy();
+  expect(view.getByText('目前沒有符合的活動')).toBeTruthy();
   await act(async () => fireEvent.press(view.getByText('載入更多活動')));
   expect(view.getByText('重試載入')).toBeTruthy();
   expect(view.getByLabelText('搜尋活動').props.value).toBe('ＥＮＧＬＩＳＨ 國際');
@@ -1354,11 +1354,11 @@ test('the profile return link opens saved events again after a mounted screen sw
   expect(loadCampusEventPage).not.toHaveBeenCalled();
   expect(check).not.toHaveBeenCalled();
   list.rerender(<EventsScreen navigation={nav} route={{ params: {} }} />);
-  fireEvent.press(list.getByRole('tab', { name: '探索活動' }));
+  fireEvent.press(list.getByRole('tab', { name: '探索' }));
   await list.findByText('校方的新活動');
   list.rerender(<EventsScreen navigation={nav} route={saved} />);
   expect(list.getByRole('tab', { name: '已收藏' })).toBeSelected();
-  fireEvent.press(list.getByRole('tab', { name: '探索活動' }));
+  fireEvent.press(list.getByRole('tab', { name: '探索' }));
   expect(list.getByText('校方的新活動')).toBeTruthy();
   expect(loadCampusEventPage).toHaveBeenCalledTimes(1);
   expect(check).toHaveBeenCalledTimes(1);
@@ -1433,7 +1433,7 @@ test('public browsing keeps registration behind the school-account boundary even
   const detail = render(
     <EventScreen publicBrowse route={{ params: { id: event.id, source: event.source } }} />,
   );
-  await detail.findByText('請登入目前學校的帳號，再確認報名資格與狀態。');
+  await detail.findByText('登入以確認活動資格');
   expect(check).not.toHaveBeenCalled();
 });
 

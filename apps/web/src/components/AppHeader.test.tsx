@@ -807,7 +807,7 @@ describe('desktop workspace sidebar', () => {
       screen.queryByRole('navigation', { name: /空間導覽|營運導覽|職員導覽|管理員導覽/ }),
     ).toBeNull();
     expect(screen.queryByRole('link', { name: '回到個人空間' })).toBeNull();
-    const switcher = screen.getByLabelText('切換工作空間，目前為學生空間');
+    const switcher = screen.getByLabelText('切換工作空間，目前為學生');
     expect(switcher.tagName).toBe('SUMMARY');
   });
 
@@ -815,30 +815,31 @@ describe('desktop workspace sidebar', () => {
     state.pathname = '/teacher/course/cs101/gradebook';
     state.search = '';
     render(<AppHeader />);
-    const role = screen.getByRole('navigation', { name: '教師空間導覽' });
+    const role = screen.getByRole('navigation', { name: '教師工作台導覽' });
     expect(paths(role)).toEqual([
       '/teacher',
-      '/teacher/course/cs101/modules',
-      '/teacher/course/cs101/gradebook',
-      '/teacher/course/cs101/attendance',
+      '/teacher/content',
+      '/teacher/grading',
+      '/teacher/attendance',
+      '/teacher/requests',
     ]);
     expect(
       within(role).getByRole('link', { name: '批改與成績' }).getAttribute('aria-current'),
     ).toBe('page');
     const tools = screen.getByRole('navigation', { name: '工作工具' });
     expect(paths(tools)).toEqual(['/explore', '/settings', '/support', '/']);
-    fireEvent.click(screen.getByLabelText('切換工作空間，目前為教師空間'));
+    fireEvent.click(screen.getByLabelText('切換工作空間，目前為教師工作台'));
     const choices = screen.getByRole('list', { name: '工作空間' });
     expect(
-      within(choices).getByRole('link', { name: '教師空間' }).getAttribute('aria-current'),
+      within(choices).getByRole('link', { name: '教師工作台' }).getAttribute('aria-current'),
     ).toBe('true');
-    expect(within(choices).getByRole('link', { name: '學生空間' })).toBeTruthy();
+    expect(within(choices).getByRole('link', { name: '學生' })).toBeTruthy();
   });
 
   it('keeps exploration separate from campus and closes the switcher on outside focus', () => {
     state.pathname = '/explore';
     render(<AppHeader />);
-    const summary = screen.getByLabelText('切換工作空間，目前為學生空間');
+    const summary = screen.getByLabelText('切換工作空間，目前為學生');
     fireEvent.click(summary);
     expect(summary.closest('details')?.open).toBe(true);
     const tools = screen.getByRole('navigation', { name: '工作工具' });
@@ -853,7 +854,7 @@ describe('desktop workspace sidebar', () => {
 
   it('closes the switcher with Escape and returns focus to it', () => {
     render(<AppHeader />);
-    const summary = screen.getByLabelText('切換工作空間，目前為學生空間');
+    const summary = screen.getByLabelText('切換工作空間，目前為學生');
     const details = summary.closest('details')!;
     fireEvent.click(summary);
     const work = screen.getByRole('link', { name: '切換工作' });

@@ -1,11 +1,10 @@
 import HomeworkSubmitScreen from './HomeworkSubmitScreen';
-import { ConnectHomeScreen } from './ConnectHomeScreen';
 import { MessagesLandingScreen } from './MessagesLandingScreen';
 /* eslint-disable */
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useThemeMode } from '../state/theme';
-import { useStackScreenOptions } from '../ui/navigationTheme';
+import { useAppStackChrome } from '../components/AppTopBar';
 // 訊息 Tab 主入口（舊版 InboxScreen / MessagesHomeScreen /
 // AssignmentDetailScreen 已下架）
 import { GroupsScreen } from './GroupsScreen';
@@ -18,6 +17,9 @@ import { FriendSearchScreen } from './FriendSearchScreen';
 import { FriendsManageScreen } from './FriendsManageScreen';
 import { FollowingListsScreen } from './FollowingListsScreen';
 import { ChatScreen } from './ChatScreen';
+import { DmNewScreen } from './DmNewScreen';
+import { ClubsScreen } from './ClubsScreen';
+import { ClubDetailScreen } from './ClubDetailScreen';
 import { AdminCourseVerifyScreen } from './AdminCourseVerifyScreen';
 import { SchoolManagementGuard } from '../ui/SchoolManagementGuard';
 import { CommunityScreen } from './CommunityScreen';
@@ -40,11 +42,12 @@ function GuardedMessagesAdminCourseVerify(props: any) {
 
 export function MessagesStack() {
   useThemeMode();
-  const screenOptions = useStackScreenOptions();
+  const { screenOptions, screenLayout } = useAppStackChrome();
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="ConnectHome" screenOptions={screenOptions}>
-      <Stack.Screen name="ConnectHome" component={ConnectHomeScreen} options={{ title: '交流', headerShown: false }} />
+    <Stack.Navigator id={undefined} initialRouteName="ConnectHome" screenOptions={screenOptions} screenLayout={screenLayout}>
+      {/* 交流分頁首頁（Figma）：沿用 ConnectHome 路由名稱，畫面為 MessagesLandingScreen。 */}
+      <Stack.Screen name="ConnectHome" component={MessagesLandingScreen} options={{ title: '交流', headerShown: false }} />
       <Stack.Screen
         name="Inbox"
         component={MessagesLandingScreen}
@@ -62,11 +65,11 @@ export function MessagesStack() {
         options={{ title: '校園社群', headerShown: false }}
       />
       <Stack.Screen name="BoardDetail" component={BoardDetailScreen} options={{ title: '看板' }} />
-      <Stack.Screen name="PostCompose" component={PostComposeScreen} options={{ title: '發文' }} />
+      <Stack.Screen name="PostCompose" component={PostComposeScreen} options={{ title: '發表' }} />
       <Stack.Screen
         name="CreatorPostCompose"
         component={PostComposeScreen}
-        options={{ title: '發表貼文' }}
+        options={{ title: '發表' }}
       />
       <Stack.Screen name="PostDetail" component={PostDetailScreen} options={{ title: '貼文' }} />
       <Stack.Screen
@@ -107,16 +110,20 @@ export function MessagesStack() {
         component={GuardedMessagesAdminCourseVerify}
         options={{ title: '課程認證' }}
       />
-      <Stack.Screen name="Dms" component={DmsScreen} options={{ title: '私訊' }} />
+      <Stack.Screen name="Dms" component={DmsScreen} options={{ title: '訊息' }} />
+      <Stack.Screen name="DmNew" component={DmNewScreen} options={{ title: '選擇對話對象' }} />
+      {/* 交流「我的社團」：在本堆疊內開啟，返回回到交流。 */}
+      <Stack.Screen name="Clubs" component={ClubsScreen} options={{ title: '社團' }} />
+      <Stack.Screen name="ClubDetail" component={ClubDetailScreen} options={{ title: '社團' }} />
       <Stack.Screen
         name="FriendsManage"
         component={FriendsManageScreen}
-        options={{ title: '好友與邀請' }}
+        options={{ title: '朋友' }}
       />
       <Stack.Screen
         name="FriendSearch"
         component={FriendSearchScreen}
-        options={{ title: '搜尋／加好友' }}
+        options={{ title: '新增朋友' }}
       />
       <Stack.Screen
         name="FollowingLists"

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import LifePage from './page';
@@ -47,8 +47,12 @@ it('校園只列日常服務，課務、交流與學生證有自己的分類', (
   const idleCount = screen.getByRole('status');
   expect(idleCount.textContent).toBe('共 10 項服務');
   expect(idleCount.className).toMatch(/srOnly/);
-  const tiles = screen.getByRole('link', { name: '公車' }).closest('ul')!;
-  expect(Array.from(tiles.querySelectorAll(':scope > li > a'), link => link.getAttribute('href'))).toEqual([
+  expect(screen.queryByText(/找到 \d+ 項服務/)).toBeNull();
+  const tiles = within(screen.getByRole('navigation', { name: '校園服務' })).getAllByRole('link');
+  expect(tiles.map((tile) => tile.textContent)).toEqual([
+    '地圖', '公車', '附近餐廳', '圖書館', '宿舍', '失物招領', '校園活動', '社團', '職涯與實習', '學校資訊',
+  ]);
+  expect(tiles.map((tile) => tile.getAttribute('href'))).toEqual([
     '/map', '/bus', '/cafeteria', '/library', '/dormitory', '/lost-found', '/events', '/clubs', '/career', '/school-info',
   ]);
   expect(screen.getByPlaceholderText('搜尋地點、餐廳與服務')).toBeTruthy();
@@ -57,23 +61,26 @@ it('校園只列日常服務，課務、交流與學生證有自己的分類', (
 it('附近餐廳可直接瀏覽，點餐與取餐保留原限制', () => {
   render(<LifePage />);
   expect(screen.getByRole('link', { name: '附近餐廳' }).getAttribute('href')).toBe('/cafeteria');
-  fireEvent.click(screen.getByLabelText('附近餐廳的其他入口'));
+  fireEvent.click(screen.getByRole('button', { name: '吃飯與住宿' }));
   const food = screen.getByRole('link', { name: '點餐與取餐' });
   expect(food.getAttribute('href')).toBe('/food');
-  expect(food.querySelector('span')?.textContent).toBe('點餐與取餐');
+  expect(food.querySelector('h3, h4')?.textContent).toBe('點餐與取餐');
   const foodAccess = document.getElementById(food.getAttribute('aria-describedby')!);
   expect(foodAccess?.textContent).toContain('目前還不能線上點餐');
   expect(foodAccess?.textContent).toContain('nuni 帳號');
   expect(foodAccess?.className).toMatch(/srOnly/);
   expect(document.querySelector('a[href="/orders"]')).toBeNull();
+  fireEvent.click(screen.getByLabelText('點餐與取餐的其他入口'));
+  expect(screen.getByRole('link', { name: '餐廳' }).getAttribute('href')).toBe('/cafeteria');
 });
 
 it('點餐開啟後可由同一主入口展開餐廳訂單，搜尋也能直達', () => {
   vi.stubEnv('NEXT_PUBLIC_ONLINE_ORDERING', 'true');
   render(<LifePage />);
+  fireEvent.click(screen.getByRole('button', { name: '吃飯與住宿' }));
   const secondary = screen.getByRole('link', { name: 'App 餐廳訂單' }).closest('details');
   expect(secondary?.open).toBe(false);
-  fireEvent.click(screen.getByLabelText('附近餐廳的其他入口'));
+  fireEvent.click(screen.getByLabelText('點餐與取餐的其他入口'));
   expect(secondary?.open).toBe(true);
   expect(screen.getByRole('link', { name: 'App 餐廳訂單' }).getAttribute('href')).toBe('/orders');
   fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
@@ -115,9 +122,10 @@ it('空結果可回完整目錄；中文輸入組字時 Escape 不清掉搜尋',
   render(<LifePage />);
   const search = screen.getByRole('searchbox', { name: '快速找服務' });
   fireEvent.change(search, { target: { value: '無此服務xyz' } });
-  expect(screen.getByRole('heading', { name: '沒有找到符合的服務' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '找不到相關服務' })).toBeTruthy();
+  expect(screen.getByText('試試「圖書館」、「公車」或「公告」。')).toBeTruthy();
   expect(screen.queryAllByRole('link')).toHaveLength(0);
-  fireEvent.click(screen.getByRole('button', { name: '清除關鍵字' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看所有服務' }));
   expect(screen.getByRole('heading', { name: '服務目錄', level: 2 })).toBeTruthy();
   expect(screen.getByRole('status').className).toMatch(/srOnly/);
   expect(document.activeElement).toBe(search);
@@ -326,7 +334,7 @@ it('Suspense 備援沒有錯誤範圍的可互動連結', () => {
   navigation.suspend = true;
   navigation.search = 'campus=nthu';
   render(<LifePage />);
-  expect(screen.getByRole('status').textContent).toBe('正在載入生活服務…');
+  expect(screen.getByRole('status').textContent).toBe('正在載入校園服務…');
   expect(screen.queryAllByRole('link')).toHaveLength(0);
 });
 

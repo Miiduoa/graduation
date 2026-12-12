@@ -498,15 +498,8 @@ export function MerchantOrderDesk({
                 </p>
               )}
               {chosen.viewerScope === 'cash-register' && <p>金額 {foodMoney(chosen.total)}</p>}
-              {selected.action === 'record-counter-payment' && (
-                <p>只在實際收到這筆款項後確認。此操作登記現場收款，不會替顧客刷卡。</p>
-              )}
-              {selected.action === 'confirm-counter-refund' && (
-                <p>請先實際把款項退給顧客，才確認退款紀錄。</p>
-              )}
               {selected.action === 'fulfill-pickup' && (
                 <>
-                  <p>請核對顧客出示的一次性憑證。單靠取餐號碼不能交付餐點。</p>
                   <PickupScanner
                     key={selected.orderId}
                     disabled={locked}
@@ -883,9 +876,7 @@ export function MerchantOrderDesk({
                     )}
                   </div>
                 </div>
-              ) : (
-                <p role="status">這一班目前沒有交班操作。</p>
-              )}
+              ) : null}
             </details>
           ) : null}
         </div>

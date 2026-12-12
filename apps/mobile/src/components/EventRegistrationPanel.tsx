@@ -75,7 +75,7 @@ function Registration({ eventId }: { eventId: string }) {
       <View style={{ gap: 12 }}>
         {state?.policyConfirmed ? (
           <Text style={{ color: aiTokens.muted, lineHeight: 23 }}>
-            免費活動，限目前學校的有效會員。名額與受理時間以送出時確認為準。
+            免費活動，限目前學校的有效會員。
           </Text>
         ) : null}
         {!content.uid ? (

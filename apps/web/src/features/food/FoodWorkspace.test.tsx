@@ -327,7 +327,7 @@ it('uses the current menu to preview a phrase locally, then requires options and
   fireEvent.click(screen.getByLabelText('加飯（+NT$20）'));
   fireEvent.change(screen.getByLabelText('預計取餐時間（台灣時間）'), { target: { value: '2099-10-13T20:00' } });
   fireEvent.click(button('計算金額與確認庫存'));
-  await screen.findByText('應付 NT$120');
+  await screen.findByText((_, node) => node?.tagName === 'P' && node.textContent === '應付NT$120');
   await waitFor(() => expect(screen.queryByText('正在讀取菜單…')).toBeNull());
   expect(button('確認送出訂單').disabled).toBe(true);
   expect(
@@ -390,7 +390,8 @@ it.each(['menu-changed', 'expired', 'consumed'] as const)(
     render(<FoodWorkspace />);
     await quote();
     const confirmation = screen.getByRole('region', { name: '送出前確認' });
-    expect(within(confirmation).getByText('取餐門市：米飯店')).toBeTruthy();
+    expect(within(confirmation).getByText('米飯店')).toBeTruthy();
+    expect(within(confirmation).queryByText(/送出訂單不代表完成付款/)).toBeNull();
     expect(within(confirmation).getByRole('status').textContent).toContain(
       condition === 'consumed' ? '查看訂單' : '重新計算',
     );
@@ -411,7 +412,7 @@ it('locks quick add and checkout if the location pauses while the quote is retur
   });
   render(<FoodWorkspace />);
   await quote();
-  expect(screen.getByText('門市目前暫停接單。')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '門市暫停接單' })).toBeTruthy();
   expect(screen.queryByLabelText('輸入餐點與份數')).toBeNull();
   expect(button('增加蔬菜便當').disabled).toBe(true);
   expect(button('計算金額與確認庫存').disabled).toBe(true);
@@ -437,7 +438,7 @@ it('requires options and final confirmation, then shows the actual order and kee
   expect(mocks.request.mock.calls.some(([path]) => path.endsWith('/quotes'))).toBe(false);
   fireEvent.click(screen.getByLabelText('加飯（+NT$20）'));
   fireEvent.click(button('計算金額與確認庫存'));
-  await screen.findByText('應付 NT$120');
+  await screen.findByText((_, node) => node?.tagName === 'P' && node.textContent === '應付NT$120');
   await waitFor(() => expect(screen.queryByText('正在讀取菜單…')).toBeNull());
   expect(button('確認送出訂單').disabled).toBe(true);
   fireEvent.click(screen.getByLabelText('我已確認餐點、取餐時間與應付金額'));

@@ -144,7 +144,7 @@ test('a partial list is handed on as partial, never as complete', async () => {
 test('a failed load hands nothing on: an unread list is not an empty one', async () => {
   jest.mocked(loadStudentHome).mockRejectedValue(new Error('offline'));
   const view = render(<StudentTodayScreen />);
-  await view.findByText(/無法讀取校務課程/);
+  await view.findByText('暫時讀不到課程資料');
   expect(readAgentReadings('firebase:student-a', 'school-a').coursework).toBeUndefined();
 });
 

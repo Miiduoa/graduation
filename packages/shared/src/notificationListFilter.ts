@@ -117,3 +117,25 @@ export function notificationCampusLabel(data?: Record<string, unknown>): string 
   const school = findSchoolById(toInternalSchoolId(id)) ?? findSchoolById(toPublicSchoolId(id));
   return school?.name ?? `校園（${id}）`;
 }
+
+/** Figma M43 segments: 課務 = course; 生活 = services + campus + social; other only under 全部. */
+export type NotificationSegment = 'all' | 'course' | 'life';
+
+export const NOTIFICATION_SEGMENTS: ReadonlyArray<{
+  value: NotificationSegment;
+  label: string;
+  categories: readonly NotificationCategory[];
+}> = [
+  { value: 'all', label: '全部', categories: [] },
+  { value: 'course', label: '課務', categories: ['course'] },
+  { value: 'life', label: '生活', categories: ['services', 'campus', 'social'] },
+];
+
+export function matchesNotificationSegment(
+  row: { type: string },
+  segment: NotificationSegment,
+): boolean {
+  if (segment === 'all') return true;
+  const spec = NOTIFICATION_SEGMENTS.find((item) => item.value === segment);
+  return !!spec && spec.categories.includes(notificationCategory(row.type));
+}

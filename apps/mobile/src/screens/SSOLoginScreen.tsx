@@ -1,19 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation, type NavigationProp } from '@react-navigation/native';
 
 import { PROVIDENCE_UNIVERSITY_SCHOOL_ID } from '@campus/shared/src';
 import {
-  isPuEcampusDataFetchEnabled,
   PU_ECAMPUS_DATA_PAUSED_CODE,
   PU_ECAMPUS_DATA_PAUSED_MESSAGE,
 } from '@campus/shared/src/puEcampusDataPolicy';
@@ -23,23 +14,31 @@ import {
 } from '@campus/shared/src/schoolLogin';
 
 import { useSchool } from '../state/school';
-import { finishLoginReturn } from '../utils/loginReturn';
-import { safeNavigate } from '../utils/safeNavigate';
+import { finishLoginReturn, parseLoginReturnTo } from '../utils/loginReturn';
 import { signInWithStudentId, type LoginProgress } from '../services/studentIdAuth';
 import {
   ACCOUNT_SWITCH_PENDING_OFFLINE_DATA,
   ACCOUNT_SWITCH_PENDING_OFFLINE_DATA_MESSAGE,
 } from '../services/accountSwitch';
-import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
-import type { SchoolSyncSummary } from '../services/schoolSyncSummary';
+import type { SchoolSyncItem, SchoolSyncSummary } from '../services/schoolSyncSummary';
 import {
   SCHOOL_LOGIN_BIND_HINT,
   getSchoolLoginAvailabilityState,
   isSchoolLoginEntryAvailable,
   loadSchoolLoginProviderKinds,
 } from '../services/schoolLoginAvailability';
-import { Screen, Button } from '../ui/components';
-import { SchoolPortalImportEntry } from '../components/SchoolPortalImport';
+import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
+import { Screen } from '../ui/components';
+import {
+  ActionButton,
+  FieldInput,
+  FieldPicker,
+  PageTitle,
+  StatePanel,
+  SummaryCard,
+  SummaryRow,
+  kitType,
+} from '../ui/kit';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useHaptics } from '../ui/haptics';
@@ -57,59 +56,92 @@ type LoginStep =
   | 'success'
   | 'error';
 
+export type SSOLoginRouteParams = {
+  returnTo?: string;
+  /** `expired`: the school session ran out (M04 重新登入). */
+  reason?: 'expired';
+  /** Title of the task the person returns to, shown only when it is real. */
+  taskTitle?: string;
+};
+
 type SSOLoginScreenProps = {
   navigation?: {
     goBack?: () => void;
     navigate?: (screen: string, params?: Record<string, unknown>) => void;
   };
-  route?: { params?: { returnTo?: string } };
+  route?: { params?: SSOLoginRouteParams };
 };
 
 type LoginAttempt = { provider: 'school' | 'platform' };
 
-function LoginSection({
-  title,
-  subtitle,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  children?: React.ReactNode;
-}) {
-  const styles = useThemeStyleSheet(createStyles);
-  return (
-    <View style={styles.section}>
-      <View style={styles.sectionHeader}>
-        <Text accessibilityRole="header" style={styles.sectionTitle}>
-          {title}
-        </Text>
-        {subtitle ? <Text style={styles.note}>{subtitle}</Text> : null}
-      </View>
-      {children}
-    </View>
-  );
+/** Sync item state → the word shown on the confirmed card (never a success claim for missing data). */
+export function syncItemStatusLabel(state: SchoolSyncItem['state']): string {
+  switch (state) {
+    case 'received':
+      return '已更新';
+    case 'empty':
+      return '無資料';
+    case 'disabled':
+      return '尚未開通';
+    default:
+      return '未更新';
+  }
+}
+
+/** 「登入並回到…」 label by return route; falls back to 「登入」. */
+function returnLoginLabel(returnTo?: string): string {
+  if (!returnTo || !parseLoginReturnTo(returnTo)) return '登入';
+  if (/assignment|homework/i.test(returnTo)) return '登入並回到作業';
+  if (/course|learn|classroom/i.test(returnTo)) return '登入並回到課務';
+  return '登入並回到原頁面';
 }
 
 export function SSOLoginScreen(props: SSOLoginScreenProps) {
   const { school } = useSchool();
-  return <SchoolLoginContent key={school.id} school={school} {...props} />;
+  const [pickingSchool, setPickingSchool] = useState(false);
+  return (
+    <>
+      <SchoolLoginContent
+        key={school.id}
+        school={school}
+        onPickSchool={() => setPickingSchool(true)}
+        {...props}
+      />
+      {pickingSchool ? (
+        <SchoolBrowsingControl
+          destination={{
+            title: '學校登入',
+            onChoose: () => setPickingSchool(false),
+            onCancel: () => setPickingSchool(false),
+          }}
+        />
+      ) : null}
+    </>
+  );
 }
 
 function SchoolLoginContent(
-  props: SSOLoginScreenProps & { school: ReturnType<typeof useSchool>['school'] },
+  props: SSOLoginScreenProps & {
+    school: ReturnType<typeof useSchool>['school'];
+    onPickSchool: () => void;
+  },
 ) {
-  const { school } = props;
+  const { school, onPickSchool } = props;
   const styles = useThemeStyleSheet(createStyles);
   const haptics = useHaptics();
   const passwordInput = useRef<TextInput>(null);
   const routeNavigation = useNavigation<NavigationProp<Record<string, undefined>>>();
   const nav = props?.navigation ?? routeNavigation;
+  const params = props.route?.params;
+  const expired = params?.reason === 'expired';
+  const hasReturnTarget = !!parseLoginReturnTo(params?.returnTo);
 
   const [schoolLoginState, setSchoolLoginState] = useState(
     getSchoolLoginAvailabilityState(school.id),
   );
   const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
-  const schoolLoginAvailable = schoolLoginState === 'available' && isSchoolLoginEntryAvailable(school.id);
+  const schoolLoginAvailable =
+    !!school.id && schoolLoginState === 'available' && isSchoolLoginEntryAvailable(school.id);
   const checkingSchoolLogin = schoolLoginState === 'unknown' || schoolLoginState === 'loading';
 
   const [studentIdInput, setStudentIdInput] = useState('');
@@ -117,16 +149,15 @@ function SchoolLoginContent(
   const [step, setStep] = useState<LoginStep>('idle');
   const [stageDetail, setStageDetail] = useState('確認學校帳號');
   const [error, setError] = useState<string | null>(null);
-  const [isRetryable, setIsRetryable] = useState(false);
   const [syncSummary, setSyncSummary] = useState<SchoolSyncSummary | null>(null);
-  const [welcome, setWelcome] = useState('');
+  const [identityLine, setIdentityLine] = useState('');
   const [leavingForPlatform, setLeavingForPlatform] = useState(false);
   const mounted = useRef(true);
   const activeAttempt = useRef<LoginAttempt | null>(null);
   const successTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const continuedAttempt = useRef<LoginAttempt | null>(null);
   // With a screen reader the confirmation is read aloud; leaving on a timer would cut it off
-  // (WCAG 2.2.1), so the person continues with 繼續 instead.
+  // (WCAG 2.2.1), so the person continues with 開始使用 instead.
   const screenReaderOn = useRef(false);
 
   useEffect(() => {
@@ -163,7 +194,9 @@ function SchoolLoginContent(
     void pending.then(() => {
       if (active) setSchoolLoginState(getSchoolLoginAvailabilityState(school.id));
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [school.id, availabilityAttempt]);
 
   function beginAttempt(provider: LoginAttempt['provider']) {
@@ -188,7 +221,7 @@ function SchoolLoginContent(
     void import('../services/companionEngine')
       .then((m) => m.recordCompanionFeatureSignal('sso_login'))
       .catch(() => undefined);
-    finishLoginReturn(nav, props.route?.params?.returnTo);
+    finishLoginReturn(nav, params?.returnTo);
   }
 
   useFocusEffect(
@@ -200,10 +233,10 @@ function SchoolLoginContent(
     }, []),
   );
 
-  const openPlatformAccount = () => {
+  const openGoogleSignIn = () => {
     if (!nav.navigate || !beginAttempt('platform')) return;
     setLeavingForPlatform(true);
-    nav.navigate('NuniWorkspace');
+    nav.navigate('GoogleSignIn');
   };
 
   const schoolName = school.name;
@@ -230,7 +263,6 @@ function SchoolLoginContent(
     if (!attempt) return;
     setError(null);
     setSyncSummary(null);
-    setIsRetryable(false);
     setStep('authenticating');
     setStageDetail('確認學校帳號');
 
@@ -260,12 +292,16 @@ function SchoolLoginContent(
       const deptLabel = result.department ? `（${result.department}）` : '';
       const greeting = `歡迎，${result.displayName}${deptLabel}`;
       setStep('success');
-      setWelcome(greeting);
+      setIdentityLine(
+        [result.displayName, result.department].filter((part) => !!part?.trim()).join('・'),
+      );
       setSyncSummary(result.syncSummary ?? null);
       setStudentPwInput('');
       haptics.success();
       AccessibilityInfo.announceForAccessibility(
-        result.syncSummary?.incomplete ? `登入完成，${greeting}。部分資料尚未取得。` : `登入完成，${greeting}`,
+        result.syncSummary?.incomplete
+          ? `登入完成，${greeting}。部分資料尚未取得。`
+          : `登入完成，${greeting}`,
       );
       successTimer.current = setTimeout(
         () => {
@@ -295,17 +331,8 @@ function SchoolLoginContent(
               ? ACCOUNT_SWITCH_PENDING_OFFLINE_DATA_MESSAGE
               : '學校帳號登入未完成，請確認帳號密碼與網路連線後重試。',
       );
-      setIsRetryable(true);
       setStep('error');
     }
-  };
-
-  const handleRetry = () => {
-    if (!mounted.current || activeAttempt.current) return;
-    setStep('idle');
-    setStageDetail('確認學校帳號');
-    setError(null);
-    setIsRetryable(false);
   };
 
   const isBusy =
@@ -315,6 +342,55 @@ function SchoolLoginContent(
     step === 'linking';
 
   const formLocked = isBusy || leavingForPlatform || step === 'success';
+
+  if (step === 'success') {
+    // M03 校園身分已確認: the form is gone; only server-confirmed results are listed.
+    const rows = [
+      { label: '學校帳號', value: '已登入' },
+      ...(syncSummary?.items ?? []).map((item) => ({
+        label: item.title,
+        value: syncItemStatusLabel(item.state),
+        tone: item.state === 'received' || item.state === 'empty' ? undefined : ('warning' as const),
+      })),
+    ];
+    return (
+      <Screen noPadding>
+        <ScrollView
+          testID="sso-login-confirmed"
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          accessibilityLiveRegion="polite"
+        >
+          <PageTitle title="校園身分已確認" />
+          <SummaryCard testID="school-identity-card">
+            <View accessible={false} importantForAccessibility="no-hide-descendants">
+              <Ionicons name="checkmark-circle" size={36} color={theme.colors.accent} />
+            </View>
+            <Text style={styles.identitySchool}>{schoolName}</Text>
+            {identityLine ? <Text style={styles.identityName}>{identityLine}</Text> : null}
+            <View style={styles.identityRows}>
+              {rows.map((row) => (
+                <SummaryRow key={row.label} {...row} />
+              ))}
+            </View>
+          </SummaryCard>
+          <ActionButton
+            label={hasReturnTarget ? '回到原任務' : '開始使用'}
+            onPress={() => {
+              const attempt = activeAttempt.current;
+              if (attempt) continueAfterLogin(attempt);
+            }}
+          />
+        </ScrollView>
+      </Screen>
+    );
+  }
+
+  const primaryLabel = isBusy
+    ? '登入中…'
+    : step === 'error'
+      ? '重新登入'
+      : returnLoginLabel(params?.returnTo);
 
   return (
     <Screen noPadding>
@@ -326,214 +402,126 @@ function SchoolLoginContent(
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <View style={styles.intro}>
-          <Text style={styles.schoolName}>{schoolName}</Text>
-          <Text accessibilityRole="header" style={styles.heading}>
-            從你的課程開始。
-          </Text>
-          <Text style={styles.body}>只有讀取個人校務資料，才需要連線學校帳號。</Text>
-        </View>
+        <PageTitle title={expired ? '重新登入' : '登入 nuni'} />
 
-        {schoolLoginAvailable ? (
-          <LoginSection title="學校帳號登入" subtitle="使用靜宜 E 校園帳號與密碼">
-            <View style={styles.fields}>
-              <View style={styles.field}>
-                <Text nativeID="student-id-label" style={styles.label}>
-                  學號
-                </Text>
-                <TextInput
-                  testID="student-id-input"
-                  accessibilityLabel="學號"
-                  accessibilityLabelledBy="student-id-label"
-                  value={studentIdInput}
-                  onChangeText={setStudentIdInput}
-                  placeholder="輸入 E 校園帳號"
-                  placeholderTextColor={theme.colors.muted}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="username"
-                  textContentType="username"
-                  returnKeyType="next"
-                  onSubmitEditing={() => passwordInput.current?.focus()}
-                  editable={!formLocked}
-                  style={styles.input}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text nativeID="student-password-label" style={styles.label}>
-                  密碼
-                </Text>
-                <TextInput
-                  ref={passwordInput}
-                  testID="student-password-input"
-                  accessibilityLabel="密碼"
-                  accessibilityLabelledBy="student-password-label"
-                  value={studentPwInput}
-                  onChangeText={setStudentPwInput}
-                  placeholder="輸入 E 校園密碼"
-                  placeholderTextColor={theme.colors.muted}
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="current-password"
-                  textContentType="password"
-                  returnKeyType="done"
-                  editable={!formLocked}
-                  style={styles.input}
-                />
-              </View>
-              <Button
-                text={isBusy ? '登入中…' : '使用學號登入'}
-                kind="primary"
-                onPress={handleStudentIdLogin}
-                disabled={formLocked || !studentIdInput.trim() || !studentPwInput.trim()}
-              />
-              <View style={styles.sourceGuide}>
-                <Text style={styles.sourceTitle}>本次可讀取的資料</Text>
-                <Text style={styles.note}>
-                  {isPuEcampusDataFetchEnabled()
-                    ? 'E 校園提供課表、歷年成績與學分紀錄，讀取結果會逐項顯示。'
-                    : 'E 校園目前暫停讀取課表、歷年成績與學分紀錄。'}
-                </Text>
-                <Text style={styles.note}>
-                  {isTronClassDataFetchEnabled()
-                    ? '玩課雲連線成功後會顯示課程清單的讀取結果。作業與教材需要另外讀取。'
-                    : '此版本尚未開啟玩課雲課程連線。'}
-                </Text>
-              </View>
-            </View>
-          </LoginSection>
-        ) : (
-          <LoginSection title={schoolLoginState === 'error'
-            ? '無法確認學校登入方式'
-            : checkingSchoolLogin ? '確認學校登入方式' : '學校連線尚未開放'}>
-            <Text style={styles.body}>
-              {schoolLoginState === 'error'
-                ? '目前無法取得登入設定，請確認網路後重試。'
-                : checkingSchoolLogin
-                  ? '正在確認所選學校的登入方式，請稍候。'
-                  : SCHOOL_LOGIN_BIND_HINT}
-            </Text>
-            {schoolLoginState === 'error' ? (
-              <Button
-                text="重新確認學校登入"
-                kind="secondary"
-                onPress={() => setAvailabilityAttempt((attempt) => attempt + 1)}
-                disabled={formLocked}
-              />
-            ) : null}
-          </LoginSection>
-        )}
-
-        {isBusy ? (
-          <View
-            style={styles.status}
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityLabel={`登入處理中，${stageDetail}`}
-            accessibilityState={{ busy: true }}
-            accessibilityLiveRegion="polite"
-          >
-            <ActivityIndicator color={theme.colors.accent} />
-            <View style={styles.statusContent}>
-              <Text style={styles.statusTitle}>{stageDetail}</Text>
-              <Text style={styles.note}>正在讀取學校資料，請保持網路連線。</Text>
-            </View>
-          </View>
+        {expired ? (
+          <StatePanel
+            kind="unavailable"
+            testID="school-session-expired"
+            title="學校連線已過期"
+            message={params?.taskTitle ? `重新登入後，回到${params.taskTitle}。` : undefined}
+          />
         ) : null}
 
-        {step === 'error' && error ? (
-          <View style={styles.errorPanel}>
-            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
-              {error}
-            </Text>
-            {isRetryable ? <Button text="重新嘗試" onPress={handleRetry} kind="secondary" /> : null}
-          </View>
-        ) : null}
+        <Text accessibilityRole="header" style={styles.heading}>
+          學校帳號
+        </Text>
 
-        {step === 'success' ? (
-          <View style={styles.resultPanel} accessibilityLiveRegion="polite">
-            <View style={styles.resultHeading}>
-              <Ionicons name="checkmark-circle" size={24} color={theme.colors.success} />
-              <View style={styles.statusContent}>
-                <Text style={styles.statusTitle}>登入完成</Text>
-                {welcome ? <Text style={styles.body}>{welcome}</Text> : null}
-                {syncSummary ? (
-                  <Text style={styles.note}>
-                    {syncSummary.incomplete
-                      ? '部分資料尚未取得，可先查看已完成的項目。'
-                      : '本次資料讀取結果'}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-            {syncSummary?.items.map((item) => (
-              <View key={item.key} style={styles.resultRow}>
-                <Ionicons
-                  name={
-                    item.state === 'received' || item.state === 'empty'
-                      ? 'checkmark-circle-outline'
-                      : 'time-outline'
-                  }
-                  size={20}
-                  color={
-                    item.state === 'received' || item.state === 'empty'
-                      ? theme.colors.success
-                      : theme.colors.muted
-                  }
-                />
-                <View style={styles.statusContent}>
-                  <Text style={styles.label}>
-                    {item.title} · {item.source}
-                  </Text>
-                  <Text style={styles.note}>{item.detail}</Text>
-                </View>
-              </View>
-            ))}
-            <Button
-              text="繼續"
-              kind="primary"
-              accessibilityLabel="繼續，離開登入頁"
-              onPress={() => {
-                const attempt = activeAttempt.current;
-                if (attempt) continueAfterLogin(attempt);
-              }}
-            />
-          </View>
-        ) : null}
-
-        <SchoolPortalImportEntry
-          disabled={formLocked}
-          onOpenRecords={(kind) => safeNavigate(nav, 'PersonalImport', { kind })}
+        <FieldPicker
+          testID="school-login-school"
+          label="學校"
+          value={schoolName || undefined}
+          placeholder="選擇學校"
+          onPress={formLocked || expired ? undefined : onPickSchool}
         />
 
-        <LoginSection
-          title="不用學校帳號，也能匯入"
-          subtitle="讀取你自己下載的校務資料"
-        >
-          <Text style={styles.note}>
-            可匯入學校網頁 HTML 存檔、課表截圖、PDF、CSV；先選表格核對再儲存，不必提供校務密碼。
-          </Text>
-          <Button
-            text="匯入課表、成績或活動"
-            kind="secondary"
-            onPress={() => nav.navigate?.('PersonalImport')}
-            disabled={formLocked}
-          />
-        </LoginSection>
+        {schoolLoginAvailable ? (
+          <View style={styles.fields}>
+            <FieldInput
+              testID="student-id-input"
+              label="帳號"
+              value={studentIdInput}
+              onChangeText={setStudentIdInput}
+              placeholder="輸入學號或教職員帳號"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="username"
+              textContentType="username"
+              returnKeyType="next"
+              onSubmitEditing={() => passwordInput.current?.focus()}
+              disabled={formLocked}
+            />
+            <FieldInput
+              ref={passwordInput}
+              testID="student-password-input"
+              label="密碼"
+              secure
+              value={studentPwInput}
+              onChangeText={setStudentPwInput}
+              placeholder="輸入密碼"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="current-password"
+              textContentType="password"
+              returnKeyType="done"
+              disabled={formLocked}
+              error={step === 'error' && error ? error : undefined}
+            />
 
-        <LoginSection title="nuni 帳號" subtitle="和網頁版使用同一個帳號">
-          <Button
-            text="登入 nuni 帳號"
-            kind="secondary"
-            onPress={openPlatformAccount}
+            {isBusy ? (
+              <View
+                testID="school-login-progress"
+                style={styles.statusCard}
+                accessible
+                accessibilityRole="progressbar"
+                accessibilityLabel={`登入處理中，${stageDetail}`}
+                accessibilityState={{ busy: true }}
+                accessibilityLiveRegion="polite"
+              >
+                <ActivityIndicator color={theme.colors.accent} />
+                <View style={styles.statusContent}>
+                  <Text style={styles.statusTitle}>正在確認身分</Text>
+                  <Text style={styles.statusLine}>{stageDetail}</Text>
+                </View>
+              </View>
+            ) : null}
+
+            <ActionButton
+              label={primaryLabel}
+              onPress={handleStudentIdLogin}
+              loading={isBusy}
+              disabled={formLocked || !studentIdInput.trim() || !studentPwInput.trim()}
+            />
+          </View>
+        ) : !school.id ? null : schoolLoginState === 'error' ? (
+          <StatePanel
+            kind="error"
+            testID="school-login-availability"
+            title="無法確認學校登入方式"
+            message="目前無法取得登入設定"
+            primaryAction={{
+              label: '重新確認學校登入',
+              onPress: () => {
+                if (!formLocked) setAvailabilityAttempt((attempt) => attempt + 1);
+              },
+            }}
+          />
+        ) : checkingSchoolLogin ? (
+          <StatePanel kind="loading" title="確認學校登入方式" />
+        ) : (
+          <StatePanel
+            kind="unavailable"
+            testID="school-login-availability"
+            title="學校連線尚未開放"
+          >
+            <ActionButton
+              variant="ghost"
+              label="匯入課表或成績"
+              accessibilityHint={SCHOOL_LOGIN_BIND_HINT}
+              onPress={() => nav.navigate?.('PersonalImport')}
+              disabled={formLocked}
+            />
+          </StatePanel>
+        )}
+
+        {expired ? null : (
+          <ActionButton
+            variant={step === 'error' ? 'ghost' : 'secondary'}
+            label={step === 'error' ? '其他登入方式' : '使用 Google 登入'}
+            onPress={openGoogleSignIn}
             disabled={formLocked}
           />
-          <Text style={styles.note}>
-            用於加入課程、繳交作業與校園社群。學校課表與成績仍需連線學校帳號。
-          </Text>
-        </LoginSection>
-        <Text style={styles.note}>已同步的資料可離線查看，更新內容時仍需網路連線。</Text>
+        )}
       </ScrollView>
     </Screen>
   );
@@ -547,72 +535,26 @@ const createStyles = () =>
       maxWidth: 560,
       alignSelf: 'center',
       paddingHorizontal: theme.layout.screenHorizontalPadding,
-      paddingTop: theme.layout.contentPaddingTop,
-      gap: theme.layout.sectionGap,
+      paddingTop: theme.space.md,
+      gap: 20,
       paddingBottom: theme.space.xl,
     },
-    intro: { gap: theme.space.sm, paddingVertical: theme.space.md },
-    schoolName: { ...theme.typography.label, color: theme.colors.textSecondary },
-    section: {
-      gap: theme.space.md,
-      paddingTop: theme.space.lg,
-      borderTopWidth: 1,
-      borderTopColor: theme.colors.border,
-    },
-    sectionHeader: { gap: theme.space.xs },
-    sectionTitle: { ...theme.typography.h3, color: theme.colors.text },
-    heading: { ...theme.typography.h1, color: theme.colors.text },
-    body: { ...theme.typography.body, color: theme.colors.textSecondary },
-    fields: { gap: theme.space.md },
-    sourceGuide: { gap: theme.space.xs, paddingTop: theme.space.xs },
-    sourceTitle: { ...theme.typography.labelSmall, color: theme.colors.textSecondary },
-    resultPanel: {
-      gap: theme.space.md,
-      paddingVertical: theme.space.md,
-      borderTopWidth: 1,
-      borderBottomWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    resultHeading: { flexDirection: 'row', alignItems: 'center', gap: theme.space.sm },
-    resultRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: theme.space.sm,
-      paddingTop: theme.space.sm,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
-    },
-    field: { gap: theme.space.xs },
-    label: { ...theme.typography.label, color: theme.colors.text },
-    input: {
-      minHeight: 48,
-      paddingHorizontal: theme.space.md,
-      paddingVertical: theme.space.sm,
-      borderWidth: 1,
-      borderColor: theme.colors.muted,
-      borderRadius: theme.radius.md,
-      backgroundColor: theme.colors.bg,
-      color: theme.colors.text,
-      fontSize: 16,
-    },
-    note: { ...theme.typography.bodySmall, color: theme.colors.muted },
-    status: {
+    heading: { ...kitType.heading, color: theme.colors.text },
+    fields: { gap: 16 },
+    identitySchool: { ...kitType.heading, color: theme.colors.text },
+    identityName: { ...kitType.label, color: theme.colors.text },
+    identityRows: { gap: 8, paddingTop: 4 },
+    statusCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: theme.space.md,
-      paddingVertical: theme.space.md,
-      borderTopWidth: 1,
-      borderBottomWidth: 1,
+      gap: 12,
+      padding: 16,
+      borderRadius: 16,
+      backgroundColor: theme.colors.surface,
+      borderWidth: StyleSheet.hairlineWidth,
       borderColor: theme.colors.border,
     },
-    statusContent: { flex: 1, minWidth: 0, gap: theme.space.xs },
-    statusTitle: { ...theme.typography.label, color: theme.colors.text },
-    errorPanel: {
-      gap: theme.space.md,
-      paddingVertical: theme.space.md,
-      borderTopWidth: 1,
-      borderBottomWidth: 1,
-      borderColor: theme.colors.danger,
-    },
-    error: { ...theme.typography.bodySmall, color: theme.colors.danger },
+    statusContent: { flex: 1, minWidth: 0, gap: 2 },
+    statusTitle: { ...kitType.label, color: theme.colors.text },
+    statusLine: { ...kitType.small, color: theme.colors.textSecondary },
   });

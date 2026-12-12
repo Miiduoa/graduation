@@ -85,7 +85,7 @@ test('讀取失敗可重試，幹部只看見鎖定管理說明', async () => {
   await screen.findByRole('alert');
   vi.mocked(loadClubProfile).mockResolvedValue({ ...profile, role: 'owner' });
   fireEvent.click(screen.getByRole('button', { name: '重新讀取社團資料' }));
-  await screen.findByText('這所學校還沒開放社團管理。');
+  await screen.findByText('本校尚未開放社團管理');
   expect(screen.queryByRole('button', { name: '管理' })).toBeNull();
 });
 test('切換社團時不顯示先前尚未完成的讀取結果', async () => {
@@ -107,7 +107,7 @@ test.each(['owner', 'admin'])('管理已啟用時，%s 不顯示未開放說明'
   vi.mocked(loadClubProfile).mockResolvedValue({ ...profile, role });
   render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
   await screen.findByText('週三社課');
-  expect(screen.queryByText('這所學校還沒開放社團管理。')).toBeNull();
+  expect(screen.queryByText('本校尚未開放社團管理')).toBeNull();
 });
 
 test('重新讀取成功後，忽略先前請求延遲回傳的錯誤', async () => {

@@ -97,8 +97,10 @@ test('guest landing opens the real school-info screen for a non-PU selection', a
   fireEvent.press(await view.findByTestId('public-SchoolInfo'));
   await waitFor(() => expect(navigation.isReady() && navigation.getCurrentRoute()?.name).toBe('SchoolInfo'));
   expect(view.getByText('國立清華大學')).toBeTruthy();
-  expect(view.getByText(/學校總機：/)).toBeTruthy();
   expect(view.getByText('撥打學校總機')).toBeTruthy();
+  // The switchboard number moved from a 「學校總機：」 caption into the call row's hint.
+  expect(view.getByRole('button', { name: '撥打學校總機' }).props.accessibilityHint).toMatch(/\d{2,}/);
+  expect(view.queryByText(/學校總機：/)).toBeNull();
   expect(view.queryByText('靜宜大學')).toBeNull();
 });
 
@@ -115,8 +117,8 @@ test('cold-start campus://school-info opens the real screen without authenticati
   const root = navigation.getRootState();
   expect(root.routes[root.index].name).toBe('PublicExplore');
   expect(view.getByText('國立清華大學')).toBeTruthy();
-  expect(view.getByText('開啟官方網站')).toBeTruthy();
-  expect(view.getByText(/學校總機：/)).toBeTruthy();
-  expect(view.getByText(/此頁提供公開聯絡方式；校務服務依學校目前開放項目使用/)).toBeTruthy();
+  expect(view.getByText('開啟學校官方網站')).toBeTruthy();
+  expect(view.getByText('撥打學校總機')).toBeTruthy();
+  expect(view.queryByText(/此頁提供公開聯絡方式/)).toBeNull();
   expect(view.queryByText('靜宜大學')).toBeNull();
 });

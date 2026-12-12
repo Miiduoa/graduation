@@ -76,6 +76,8 @@ export type AssistantTabParamList = {
   AssistantAwareness: undefined;
   AssistantMemory: undefined;
   AIChat: Record<string, unknown> | undefined;
+  AssistantTaskLog: { tab?: 'active' | 'finished' } | undefined;
+  AssistantExecutionResult: { kind?: 'event' | 'batch'; id?: string } | undefined;
   /** 相容仍使用助理 → 校園的舊版導覽容器。 */
   校園: NavigatorScreenParams<CampusStackParamList>;
 };
@@ -96,7 +98,13 @@ export type MeTabParamList = {
   AccountDeletion: Record<string, unknown> | undefined;
   BlockedUsers: Record<string, unknown> | undefined;
   SSOLogin: Record<string, unknown> | undefined;
+  GoogleSignIn: Record<string, unknown> | undefined;
+  LoginMethods: Record<string, unknown> | undefined;
   NuniWorkspace: Record<string, unknown> | undefined;
+  PrivacyData: Record<string, unknown> | undefined;
+  Support: Record<string, unknown> | undefined;
+  RecordsHome: Record<string, unknown> | undefined;
+  WorkspaceSwitch: Record<string, unknown> | undefined;
   /** 相容仍使用我的 → 訊息的舊版導覽容器。 */
   訊息: NavigatorScreenParams<MessagesStackParamList>;
 };

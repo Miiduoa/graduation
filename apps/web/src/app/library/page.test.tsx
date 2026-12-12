@@ -65,7 +65,7 @@ it('sends personal borrowing actions to the library instead of reporting local s
 it('does not show another school’s library for an unsupported school', () => {
   context.schoolId = 'other';
   render(<LibraryPage />);
-  expect(screen.getByText('尚未提供這所學校的圖書館入口')).toBeTruthy();
+  expect(screen.getByText('館藏入口尚未提供')).toBeTruthy();
   expect(screen.queryByRole('link')).toBeNull();
 });
 it('clears search input when the selected school changes', () => {
@@ -239,7 +239,7 @@ it('shows Taipei University official catalog, reader services and room booking w
     .toBe('https://wpac.lib.ntpu.edu.tw/webpac/search.cfm');
   expect(screen.getByRole('link', { name: '前往我的借閱紀錄（另開分頁）' }).getAttribute('href'))
     .toBe('https://wpac.lib.ntpu.edu.tw/webpac/search.cfm?type=shelf_user');
-  expect(screen.getByRole('link', { name: '空間與設備預約（另開分頁）' }).getAttribute('href'))
+  expect(screen.getByRole('link', { name: '空間與座位（另開分頁）' }).getAttribute('href'))
     .toBe('https://ireserve.lib.ntpu.edu.tw/sm/home_web.do');
   expect(screen.queryByText('蓋夏圖書館')).toBeNull();
 });

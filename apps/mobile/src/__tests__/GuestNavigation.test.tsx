@@ -245,7 +245,7 @@ test.each([null, { platformAccountId: 'google-only' }])(
     expect(navigation.getCurrentRoute()).toMatchObject({
       name: '活動詳情', params: { id: publicEvent.id, schoolId: 'pu', source: publicEvent.source },
     });
-    expect(await view.findByText('請登入目前學校的帳號，再確認報名資格與狀態。')).toBeTruthy();
+    expect(await view.findByText('登入以確認活動資格')).toBeTruthy();
     fireEvent.press(view.getByRole('button', { name: '收藏活動：天文觀測夜' }));
     await view.findByRole('button', { name: '取消收藏：天文觀測夜' });
     act(() => navigation.goBack());
@@ -532,7 +532,7 @@ test.each(['cold', 'warm'])(
       await view.findByRole('link', { name: '登入後可申請校內工讀與查看實習學分' }),
     ).toBeTruthy();
     expect(navigation.getCurrentRoute()?.name).toBe('Career');
-    expect(view.getByText('生活 › 職涯 · 國立清華大學')).toBeTruthy();
+    expect(view.queryByText('生活 › 職涯 · 國立清華大學')).toBeNull();
     expect(view.queryByTestId('school-login-form')).toBeNull();
     expect(mockBrowsingSchoolId).toBe('nthu');
     expect(mockSchoolAuth).toMatchObject({ user: null, profile: null });

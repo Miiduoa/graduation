@@ -76,12 +76,13 @@ test('預設關閉不讀取資料', () => {
   expect(mockCall).not.toHaveBeenCalled();
   expect(screen.queryByText('社團活動')).toBeNull();
 });
-test('呈現伺服器名單與統計', async () => {
+test('呈現伺服器名單，不顯示件數', async () => {
   mockCall.mockResolvedValue({
     data: { members: [{ id: 'one', name: '測試社員', role: '社員' }], events: [] },
   });
   render(<ClubSummary uid="one" schoolId="school" groupId="club" />);
-  expect(await screen.findByText('社員 1 位 · 活動 0 場')).toBeTruthy();
+  expect(await screen.findByText('測試社員 · 社員')).toBeTruthy();
+  expect(screen.queryByText(/社員 1 位/)).toBeNull();
   expect(mockCall).toHaveBeenCalledWith({ schoolId: 'school', groupId: 'club', action: 'read' });
   expect(screen.queryByText('學號')).toBeNull();
 });
@@ -98,7 +99,8 @@ test.each(['functions/not-found', 'functions/unavailable', 'network-request-fail
     mockCall.mockRejectedValue(Object.assign(new Error(code), { code }));
     render(<ClubSummary uid="one" schoolId="school" groupId="club" />);
     expect(await screen.findByText('備援社員 · 社長')).toBeTruthy();
-    expect(screen.getByText('活動管理與 CSV 匯出暫時無法使用，社員名單仍可查閱。')).toBeTruthy();
+    expect(screen.getByText('活動管理暫時無法使用')).toBeTruthy();
+    expect(screen.queryByText(/社員名單仍可查閱/)).toBeNull();
     expect(screen.queryByText(/活動 0 場|尚無活動|0900000000/)).toBeNull();
     expect(screen.queryByText('建立活動')).toBeNull();
     expect(screen.queryByText('匯出社員與活動 CSV')).toBeNull();
