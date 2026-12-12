@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { AgentAwarenessMutation } from '@campus/shared/src/agentAwareness';
 import { awarenessAlice, awarenessSnapshot } from './agentAwareness.testSupport';
-import { readAgentAwareness, updateAgentAwareness } from './agentAwarenessClient';
+import { AgentAwarenessResultUnknownError, readAgentAwareness, updateAgentAwareness } from './agentAwarenessClient';
 import { writeAgentAwarenessWithReadback } from './agentAwarenessWriteReadback';
 
 vi.mock('./agentAwarenessClient', async (original) => ({
@@ -40,6 +40,22 @@ it('keeps a lost write unconfirmed even when a read returns matching values and 
   });
   expect(updateAgentAwareness).toHaveBeenCalledTimes(1);
   expect(readAgentAwareness).toHaveBeenCalledExactlyOnceWith(awarenessAlice, signal);
+});
+
+it('reuses the readback already spent by updateAgentAwareness instead of reading again', async () => {
+  const latest = { ...awarenessSnapshot(), revision: 0 };
+  const writeError = new AgentAwarenessResultUnknownError(latest);
+  vi.mocked(updateAgentAwareness).mockRejectedValue(writeError);
+  await expect(writeAgentAwarenessWithReadback(awarenessAlice, mutation)).resolves.toEqual({
+    status: 'unconfirmed', latest, writeError,
+  });
+  expect(readAgentAwareness).not.toHaveBeenCalled();
+  const unreadable = new AgentAwarenessResultUnknownError(null);
+  vi.mocked(updateAgentAwareness).mockRejectedValue(unreadable);
+  await expect(writeAgentAwarenessWithReadback(awarenessAlice, mutation)).resolves.toEqual({
+    status: 'unconfirmed', latest: null, writeError: unreadable,
+  });
+  expect(readAgentAwareness).not.toHaveBeenCalled();
 });
 
 it('retains uncertainty when the read fails, without retrying either request', async () => {

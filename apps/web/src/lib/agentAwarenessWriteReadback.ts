@@ -5,6 +5,7 @@ import {
 } from '@campus/shared/src/agentAwareness';
 import { NuniError } from '@campus/shared/src/nuni';
 import {
+  AgentAwarenessResultUnknownError,
   isAgentAwarenessScope,
   readAgentAwareness,
   updateAgentAwareness,
@@ -43,6 +44,11 @@ export async function writeAgentAwarenessWithReadback(
     return { status: 'confirmed', snapshot };
   } catch (writeError) {
     signal?.throwIfAborted();
+    // updateAgentAwareness already spent the one bounded readback on an
+    // uncertain write; reuse its snapshot instead of reading a second time.
+    if (writeError instanceof AgentAwarenessResultUnknownError) {
+      return { status: 'unconfirmed', latest: writeError.latest, writeError };
+    }
     // Rejections and changed sessions stay rejected. A 4xx cannot authorize a
     // follow-up private read; only a lost or invalid response can be reconciled.
     if (writeError instanceof NuniError && writeError.status >= 400 && writeError.status < 500) {
