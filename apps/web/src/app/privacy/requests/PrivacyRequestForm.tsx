@@ -74,16 +74,40 @@ export function PrivacyRequestForm({
     }
   }
 
+  function clearRequest() {
+    revision.current += 1;
+    setRequest(EMPTY_REQUEST);
+    setDraft(null);
+    setError('');
+    setNotice('已清空這個頁面的內容。');
+    requestField.current?.focus();
+  }
+
   return (
     <div className={styles.page}>
-      <ol className={styles.srOnly} aria-label="申請步驟">
+      <ol className={styles.steps} aria-label="申請步驟">
         <li aria-current={draft ? undefined : 'step'}>填寫申請內容</li>
         <li aria-current={draft ? 'step' : undefined}>核對申請信</li>
         <li>到郵件程式自行寄出</li>
       </ol>
+      <section aria-labelledby="request-notice-title" className={styles.notice}>
+        <h2 id="request-notice-title">這封信會怎麼使用</h2>
+        <p>
+          表單內容只留在目前瀏覽器頁面，未送到 nuni 伺服器。開啟郵件草稿後，內容會交給你選用的郵件程式；
+          只有你自行寄出，nuni 團隊才會收到申請，並用來聯絡、核對本人與處理你選擇的事項。
+        </p>
+        <p>
+          請用原本登入 nuni 的信箱寄出。不用先填完整生日、電話、身分證號或上傳證件，也不要提供密碼。
+          如需補充身分核對資料，會再告知必要範圍。
+        </p>
+        <p>
+          你也可以不使用表單，直接寄至 <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>。
+          完整說明請見 <Link href="/privacy">隱私權政策</Link> 與 <Link href="/terms">服務條款</Link>。
+        </p>
+        <p className={styles.secondary}>告知版本：{POLICY_VERSION}</p>
+      </section>
       <form
         className={styles.form}
-        hidden={Boolean(draft)}
         aria-label="準備個人資料申請信"
         aria-describedby={error ? 'request-error' : undefined}
         onSubmit={(event) => {
@@ -97,7 +121,7 @@ export function PrivacyRequestForm({
           }
           setError('');
           setDraft(result.draft);
-          setNotice('草稿已準備好，申請尚未送出。');
+          setNotice('草稿已準備好，申請尚未送出。請核對後開啟郵件或複製內容，自行寄送。');
         }}
       >
         <section className={styles.card} aria-labelledby="request-content-title">
@@ -125,35 +149,20 @@ export function PrivacyRequestForm({
             onChange={(event) => update('detail', event.target.value)}
             aria-describedby="request-detail-limit"
           />
-          <p id="request-detail-limit">最多 {PRIVACY_REQUEST_DETAIL_LIMIT} 字。</p>
+          <p id="request-detail-limit" className={styles.secondary}>
+            最多 {PRIVACY_REQUEST_DETAIL_LIMIT}{' '}
+            字。說明需要更正或處理的內容即可；不要填與申請無關的個資。
+          </p>
           {request.right === 'delete' && (
-            <p className={styles.scopeMessage}>
+            <p className={styles.scopeNotice}>
+              刪除範圍會先核對。nuni 無法刪除你的 Google、學校或 TronClass
+              帳號；共同內容、交易紀錄或依法需要保留的部分，會另行說明處理方式。
               請先保存需要的內容。<Link href="/account-deletion">查看帳號刪除方式</Link>
             </p>
           )}
         </section>
         <section className={styles.card} aria-labelledby="request-confirm-title">
           <h2 id="request-confirm-title">確認</h2>
-          <details className={styles.disclosure}>
-            <summary>資料使用告知</summary>
-            <div>
-              <p>
-                表單內容只留在目前頁面。開啟郵件草稿後，內容會交給你選用的郵件程式；自行寄出後，nuni
-                團隊才會收到申請，並用來聯絡、核對本人與處理申請事項。
-              </p>
-              <p>
-                請用原本登入 nuni
-                的信箱寄出。請勿在補充說明填入密碼、完整身分證號或與申請無關的個資。如需核對身分，團隊會另行告知必要資料。
-              </p>
-              <p>
-                聯絡信箱：<a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
-              </p>
-              <p>
-                <Link href="/privacy">隱私權政策</Link> · <Link href="/terms">服務條款</Link> ·
-                告知版本 {POLICY_VERSION}
-              </p>
-            </div>
-          </details>
           <label className={styles.check}>
             <input
               type="checkbox"
@@ -161,7 +170,7 @@ export function PrivacyRequestForm({
               checked={request.noticeAcknowledged}
               onChange={(event) => update('noticeAcknowledged', event.target.checked)}
             />
-            <span>我已閱讀資料使用告知</span>
+            <span>我已閱讀上方本次申請的資料使用告知。</span>
           </label>
           <label className={styles.check}>
             <input
@@ -170,7 +179,7 @@ export function PrivacyRequestForm({
               checked={request.draftUnderstood}
               onChange={(event) => update('draftUnderstood', event.target.checked)}
             />
-            <span>我了解需要自行寄出信件</span>
+            <span>我了解這裡只準備草稿，需由我自行寄出，才會提出申請。</span>
           </label>
           {error && (
             <p id="request-error" role="alert" className={styles.error}>
@@ -180,19 +189,7 @@ export function PrivacyRequestForm({
           <Button variant="primary" type="submit" fullWidth>
             準備申請信件
           </Button>
-          <Button
-            variant="outline"
-            type="button"
-            fullWidth
-            onClick={() => {
-              revision.current += 1;
-              setRequest(EMPTY_REQUEST);
-              setDraft(null);
-              setError('');
-              setNotice('已清空這個頁面的內容。');
-              requestField.current?.focus();
-            }}
-          >
+          <Button variant="outline" type="button" fullWidth onClick={clearRequest}>
             清空內容
           </Button>
         </section>
@@ -206,7 +203,9 @@ export function PrivacyRequestForm({
             <h2 ref={draftHeading} id="request-draft-title" tabIndex={-1}>
               核對申請信件
             </h2>
+            <h2 className={styles.srOnly}>核對你的申請信</h2>
             <p className={styles.draftState}>申請尚未送出</p>
+            <p>請確認事項與範圍。確認後可開啟郵件草稿，或複製到你慣用的郵件程式，再用原登入信箱自行寄出。</p>
             <dl className={styles.values}>
               <div>
                 <dt>收件人</dt>
@@ -248,7 +247,7 @@ export function PrivacyRequestForm({
                 revision.current += 1;
                 setDraft(null);
                 setError('');
-                setNotice('內容已保留。');
+                setNotice('內容已保留。修改後請再準備申請信件。');
                 returningToEdit.current = true;
               }}
             >

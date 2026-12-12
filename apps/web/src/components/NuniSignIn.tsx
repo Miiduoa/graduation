@@ -74,8 +74,12 @@ export function SignInPolicyLinks({
 }) {
   return (
     <p className={styles.policy}>
-      <Link href={privacyHref}>隱私政策</Link>
-      <Link href={termsHref}>服務條款</Link>
+      <Link href={privacyHref} target="_blank" rel="noopener noreferrer">
+        隱私政策（另開分頁）
+      </Link>
+      <Link href={termsHref} target="_blank" rel="noopener noreferrer">
+        服務條款（另開分頁）
+      </Link>
     </p>
   );
 }
