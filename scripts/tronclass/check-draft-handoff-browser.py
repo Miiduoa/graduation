@@ -179,10 +179,15 @@ async def start_handoff(page, fixture, report, name, theme, status=200):
     editor = page.get_by_label('作業內容', exact=True).filter(visible=True)
     await expect(editor).to_be_enabled()
     await editor.fill(CONTENT)
-    await expect(page.get_by_label('作業附件', exact=True)).to_be_enabled()
-    await page.get_by_label('作業附件', exact=True).set_input_files(dict(
+    # In the assistant the attachment input sits behind the conversation's
+    # attachment picker (labelled 附件); it closes back to the composer.
+    await page.get_by_role('button', name='選擇附件', exact=True).click()
+    await expect(page.get_by_label('附件', exact=True)).to_be_enabled()
+    await page.get_by_label('附件', exact=True).set_input_files(dict(
         name=FILE_NAME, mimeType='text/plain', buffer=FILE_BYTES))
     await expect(page.get_by_role('button', name='移除 ' + FILE_NAME, exact=True)).to_be_visible()
+    await page.get_by_role('button', name='返回對話', exact=True).click()
+    await expect(page.get_by_label('附件', exact=True)).to_have_count(0)
     await expect(page.get_by_role('button', name='確認繳交', exact=True)).to_have_count(0)
     fixture.assert_no_writes()
     await assert_storage_excludes_draft(page)
@@ -223,7 +228,7 @@ async def expect_restored(page, fixture, report, name, theme):
 
 async def confirm_once(page, fixture, report, name, theme):
     await page.get_by_role('button', name='預覽繳交內容', exact=True).click()
-    await expect(page.get_by_role('heading', name='確認繳交內容', exact=True)).to_be_visible()
+    await expect(page.get_by_role('heading', name='確認繳交', exact=True)).to_be_visible()
     submit = page.get_by_role('button', name='確認繳交', exact=True)
     await expect(submit).to_be_disabled()
     fixture.assert_no_writes()

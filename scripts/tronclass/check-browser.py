@@ -255,6 +255,13 @@ class Fixture:
             elif action == 'submit':
                 self.last_operation = body['operationId']
                 result = dict(status='unknown', operationId=self.last_operation, receipt=None)
+            elif action == 'recover-operation':
+                # A legacy owner-only key is imported only after the server's
+                # journal confirms the hinted operation for this student.
+                hint = body.get('hint')
+                found = self.last_operation if self.last_operation and hint in (None, self.last_operation) else None
+                result = dict(source='tronclass', schoolId='pu', courseId=body['courseId'], homeworkId=body['homeworkId'],
+                    revision=body['revision'], operationId=found)
             elif action == 'reconcile':
                 assert body['operationId'] == self.last_operation, 'must reconcile the original operation'
                 result = dict(status='confirmed', operationId=self.last_operation, receipt=None,
@@ -1419,14 +1426,14 @@ async def run_browser(origin):
                         await page.get_by_role('button', name='預覽繳交內容', exact=True).click()
                         if mode != 'flow':
                             await expect(page.get_by_role('heading', name='作業草稿預覽', exact=True)).to_be_visible()
-                            await expect(page.get_by_role('heading', name='確認繳交內容', exact=True)).to_have_count(0)
+                            await expect(page.get_by_role('heading', name='確認繳交', exact=True)).to_have_count(0)
                             await expect(page.get_by_label('我已確認課程、作業內容與附件正確')).to_have_count(0)
                             await expect(page.get_by_role('button', name='確認繳交', exact=True)).to_have_count(0)
                             await expect(page.get_by_role('link', name='在 TronClass 查看原作業')).to_be_visible()
                             assert not any(item['action'] in ('upload', 'submit') for item in fixture.actions)
                             await capture(page, prefix+'-preview', report, theme)
                         else:
-                            await expect(page.get_by_role('heading', name='確認繳交內容', exact=True)).to_be_visible()
+                            await expect(page.get_by_role('heading', name='確認繳交', exact=True)).to_be_visible()
                             await capture(page, prefix+'-preview', report, theme)
                             await page.get_by_label('我已確認課程、作業內容與附件正確').check()
                             await page.get_by_role('button', name='確認繳交', exact=True).click()
