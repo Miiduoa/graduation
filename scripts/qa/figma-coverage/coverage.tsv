@@ -158,7 +158,15 @@ LA702-706	partial	apps/web/src/app/course/[courseId]/discussion/CourseDiscussion
 LA707-708	partial	apps/web/src/app/course/[courseId]/discussion/CourseDiscussion.tsx apps/web/src/lib/courseDiscussion.ts apps/mobile/src/screens/DiscussionThreadDetailScreen.tsx	Web 可讀本文、時間與回覆，鎖定討論仍可閱讀並禁止新增回覆；校方 TronClass 討論另由校方來源提供。
 LA711	blocked	apps/web/src/features/nuni/UnconnectedCourseDiscussion.tsx apps/web/src/features/tronclass/TronClassCourseActivities.tsx apps/mobile/src/screens/CourseDiscussionScreen.tsx apps/mobile/src/screens/DiscussionThreadDetailScreen.tsx	平台課程未接通討論時只保留本分頁的帳號及課程草稿；TronClass 僅在有校方來源網址時交接，尚無校方討論寫入回條。
 LA712	demo	apps/mobile/src/screens/CourseDiscussionScreen.tsx	討論示範資料
-LA713-721	partial	apps/mobile/src/screens/CourseNotesScreen.tsx	課程筆記儲存與分享
+LA713	partial	apps/web/src/app/course/[courseId]/notes/page.tsx apps/web/src/features/nuni/NuniApp.tsx apps/web/src/features/tronclass/TronClassWorkspace.tsx apps/web/src/features/nuni/CourseNotes.tsx apps/web/src/lib/courseNotes.ts apps/mobile/src/screens/CourseNotesScreen.tsx apps/mobile/src/services/courseNotes.ts	桌面原稿為 760px 單欄、逐則獨立卡片，52px 高的「新增筆記」「標籤篩選」「匯出筆記」直排。個人筆記依最後修改時間排列。Web 從校園課程群組、nuni 或已驗證 TronClass 本課進入；筆記按來源、本人、學校及課程存於裝置，跨裝置同步未接。
+LA714	partial	apps/web/src/features/nuni/CourseNotes.tsx apps/web/src/lib/courseNotes.ts apps/mobile/src/screens/CourseNotesScreen.tsx apps/mobile/src/services/courseNotes.ts	「新增課程筆記」原稿只有「筆記內容 *」一個必填欄位，#標籤隨文字輸入。「儲存筆記」拒絕空白；「取消」有修改時須核對草稿。本機完成寫入後才回清單。
+LA715	partial	apps/web/src/features/nuni/CourseNotes.tsx apps/web/src/lib/courseNotes.ts apps/mobile/src/screens/CourseNotesScreen.tsx apps/mobile/src/services/courseNotes.ts	「編輯課程筆記」帶入所選原文，可「儲存修改」「刪除筆記」或「取消」。本機更新依原版本核對，較新的修改須保留；重試相同內容不得新增另一則。
+LA716	partial	apps/web/src/features/nuni/CourseNotes.tsx apps/web/src/lib/courseNotes.ts apps/mobile/src/screens/CourseNotesScreen.tsx	「依標籤查看」提供「全部」與從本課筆記內文擷取的 #標籤，切換時就顯示符合的筆記。「完成」回到篩選後的清單。
+LA717	partial	apps/web/src/features/nuni/CourseNotes.tsx apps/web/src/lib/courseNotes.ts apps/mobile/src/screens/CourseNotesScreen.tsx apps/mobile/src/services/courseNotes.ts	「刪除這則筆記」先顯示所選筆記的已存原文。「保留」回編輯；再次按危險操作「刪除筆記」才依該筆版本移除。刪除失敗仍可核對及重試。
+LA718	partial	apps/web/src/features/nuni/CourseNotes.tsx apps/mobile/src/screens/CourseNotesScreen.tsx	「分享課程筆記」先預覽本課課名、筆記全文與其中的 #標籤，再「開啟分享選單」或「返回筆記」。Web 支援複製備援；外部收件人與送達須由系統分享介面確認。
+LA719	partial	apps/web/src/app/course/[courseId]/notes/page.tsx apps/web/src/features/nuni/CourseNotes.tsx apps/web/src/lib/courseNotes.ts apps/mobile/src/screens/CourseNotesScreen.tsx	成功讀回零筆才顯示「尚未有課程筆記」，可「新增第一則筆記」或「返回課程」。Web 另外顯示讀取中與讀取失敗，不能將資料損壞當作空清單。
+LA720	partial	apps/web/src/features/nuni/CourseNotes.tsx apps/web/src/lib/courseNotes.ts apps/mobile/src/screens/CourseNotesScreen.tsx apps/mobile/src/services/courseNotes.ts	「筆記尚未儲存」保留筆記全文並標示「本機儲存未完成」。可「重新儲存」同一筆或「分享文字備份」先預覽原文；分享完成與否須由使用者確認。
+LA721	partial	apps/web/src/features/nuni/CourseNotes.tsx apps/mobile/src/screens/CourseNotesScreen.tsx	離開有修改的編輯器時，以「保留筆記草稿」列出未儲存內容。「繼續編輯」回到原文，危險操作「放棄修改」只取消本次變更。Web 同一分頁依帳號、學校、課程與來源還原草稿。
 LA722-727	partial	apps/mobile/src/screens/SurveyScreen.tsx	正式問卷需核對回條
 LA728-729	demo	apps/mobile/src/screens/SurveyScreen.tsx	範例問卷
 LA730-739,772	partial	apps/mobile/src/screens/PeerReviewSubmitScreen.tsx	互評資料來源及提交回條

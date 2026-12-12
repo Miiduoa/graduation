@@ -120,6 +120,7 @@ const inputs = [
     'scripts/qa/interface-design/task_flow.py',
     'scripts/qa/interface-design/loading.py',
     'scripts/qa/interface-design/course_editing.py',
+    'scripts/qa/interface-design/course_notes.py',
     'scripts/qa/interface-design/record_editing.py',
     'scripts/qa/interface-design/search_continuity.py',
     'scripts/qa/interface-design/settle.py',

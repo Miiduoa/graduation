@@ -91,6 +91,8 @@ import {
   type TronClassSnapshotScope,
 } from '@/lib/tronClassSnapshotContinuity';
 import { sameTronClassDraftScope, type TronClassLocalDraft } from './tronClassLocalDraft';
+import { CourseNotes } from '@/features/nuni/CourseNotes';
+import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './tronclass.module.css';
 
@@ -1284,6 +1286,8 @@ function ConnectedWorkspace({
   if (reading.source !== snapshot) setReading({ source: snapshot, ids: new Set() });
   const usesSnapshot = tab !== 'exams' && tab !== 'school' && tab !== 'attendance' && tab !== 'grades';
   const [courseQuery, setCourseQuery] = useState('');
+  const [notesCourseId, setNotesCourseId] = useState<number | null>(null);
+  const selectedCampus = useOptionalSelectedSchool();
   const [semester, setSemester] = useState('all');
   const [homeworkFilter, setHomeworkFilter] = useState<HomeworkFilter>('all');
   const [submissionBusy, setSubmissionBusy] = useState(false);
@@ -2137,6 +2141,18 @@ function ConnectedWorkspace({
               : value === 'grades' ? '成績'
                 : '成績與其他活動';
 
+  const notesStudent = verifiedStudentKey(connection);
+  const notesCourse = notesStudent && connection.revision === revision && !indexError &&
+    (!selectedCampus || (!selectedCampus.loading && selectedCampus.catalogStatus === 'ready' &&
+      (!selectedCampus.selectedSchoolId || selectedCampus.selectedSchoolId === connection.schoolId))) &&
+    (expiresAt === null || expiresAt > now) && courseIndex?.revision === revision
+      ? courseIndex.courses.find(item => String(item.id) === course) : undefined;
+  if (notesCourse && notesCourseId === notesCourse.id && notesStudent) {
+    return <CourseNotes scope={{ source: 'tronclass', ownerId: JSON.stringify([owner, notesStudent]),
+      schoolId: connection.schoolId, courseId: String(notesCourse.id) }}
+      courseName={notesCourse.name} onBack={() => setNotesCourseId(null)} />;
+  }
+
   return (
     <>
       {campusOverview && courses.length > 0 && (
@@ -2182,6 +2198,7 @@ function ConnectedWorkspace({
           )}
         </div>
         <div className={styles.directoryActions}>
+          {notesCourse && <button type="button" className="btn" onClick={() => setNotesCourseId(notesCourse.id)}>課程筆記</button>}
           {!showingDirectory && !navigation.fixedDestination && (
             <>
               {course === 'all' && (

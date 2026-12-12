@@ -744,3 +744,9 @@ it('uses the authorized course school for discussion when a course was opened fr
   const href = (await screen.findByRole('link', { name: '課程討論' })).getAttribute('href')!;
   expect(new URL(href, 'https://nuni.test').searchParams.get('campus')).toBe('course-school');
 });
+
+it('opens the notebook in the verified course school from the actual group course', async () => {
+  vi.mocked(loadCourseWork).mockResolvedValue(coursework({schoolId:'school-a'}));
+  await mount();
+  expect((await screen.findByRole('link',{name:'課程筆記'})).getAttribute('href')).toBe('/course/course/notes?schoolId=school-a&campus=school-a');
+});
