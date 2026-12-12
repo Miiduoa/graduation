@@ -1518,6 +1518,9 @@ it('keeps a flat five-item sidebar and opens grouped sections as tabs, with old 
     }),
   );
   expect(window.location.pathname + window.location.hash).toBe('/admin#merchant-directory');
+  expect(
+    within(screen.getByRole('group', { name: '學校與成員' })).getByRole('button', { name: '店員' }),
+  ).toBeTruthy();
 });
 
 it.each(['school', 'tenantId'])(

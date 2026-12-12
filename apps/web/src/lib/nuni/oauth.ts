@@ -27,6 +27,25 @@ import {
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 
+/**
+ * Google 直接從 token endpoint（TLS、附 client secret）回傳的 id_token 不需再驗簽；
+ * 仍核對 issuer、audience、nonce 與 email_verified，只用來綁定後台邀請的店員信箱。
+ */
+export function verifiedGoogleEmail(idToken: string, clientId: string, nonce: string): string | undefined {
+  try {
+    const payload = idToken.split('.')[1];
+    if (!payload) return undefined;
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>;
+    if (claims.iss !== 'https://accounts.google.com' && claims.iss !== 'accounts.google.com') return undefined;
+    if (claims.aud !== clientId || claims.nonce !== nonce || claims.email_verified !== true) return undefined;
+    if (typeof claims.email !== 'string' || claims.email.length > 254) return undefined;
+    const email = claims.email.trim().toLowerCase();
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function enabled(): void {
   if (
     !nuniEnabled() ||
@@ -225,7 +244,8 @@ export async function finishGoogle(request: NextRequest): Promise<NextResponse> 
       consent: tx.consent,
     };
     request.signal.throwIfAborted();
-    const response = stageGoogleLogin(issued, tx);
+    const response = stageGoogleLogin(issued, tx, Date.now(),
+      verifiedGoogleEmail(token.id_token, tx.clientId, tx.nonce));
     issued = null;
     return response;
   } catch (error) {

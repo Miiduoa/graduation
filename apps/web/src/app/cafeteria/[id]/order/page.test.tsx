@@ -14,6 +14,16 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => ({ user: { uid: 'alice' } }) }));
+// 沒有開通到店付款的店家：面板回報 null，頁面維持外部訂餐連結流程。
+vi.mock('@/features/foodCounter/CounterOrderPanel', async () => {
+  const { useEffect } = await import('react');
+  return {
+    CounterOrderPanel: ({ onLoaded }: { onLoaded?: (store: null) => void }) => {
+      useEffect(() => onLoaded?.(null), [onLoaded]);
+      return null;
+    },
+  };
+});
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ title, children }: { title: string; children: React.ReactNode }) => (
     <main>

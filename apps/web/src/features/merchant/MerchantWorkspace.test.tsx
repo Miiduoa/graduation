@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   },
   request: vi.fn(),
 }));
+// 接單入口另有測試（src/features/foodCounter）。
+vi.mock('@/features/foodCounter/CounterMerchantEntry', () => ({ CounterMerchantEntry: () => null }));
 vi.mock('@/features/nuni/Session', () => ({
   useNuniSession: () => mocks.auth,
   useOptionalNuniSession: () => mocks.auth,
