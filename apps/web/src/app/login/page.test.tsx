@@ -1557,3 +1557,59 @@ it('offers TronClass as the first login method when campus sign-in is available'
   expect(entry.getAttribute('data-campus-login')).toBe('true');
   expect(entry.getAttribute('data-return-url')).toBe('/student-card?campus=pu');
 });
+
+it('opens campus login with the home destination when the login URL has no returnUrl', () => {
+  state.params = new URLSearchParams();
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  state.user = null;
+  render(<LoginPage />);
+  const entry = screen.getByTestId('platform-sign-in');
+  expect(entry.getAttribute('data-campus-login')).toBe('true');
+  expect(entry.getAttribute('data-return-url')).toBe('/');
+});
+
+it.each(['all', 'personal'])('does not offer Providence login for an explicitly cleared %s campus even when the capability is available', campus => {
+  state.user = null;
+  state.params = new URLSearchParams({ campus, returnUrl: '/profile' });
+  state.selectedSchoolId = null;
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-campus-login')).not.toBe('true');
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe('/profile');
+});
+
+it('offers TronClass when the confirmed campus uses the internal Providence id', () => {
+  state.params = new URLSearchParams({ returnUrl: '/timetable?campus=tw-pu' });
+  state.selectedSchoolId = 'tw-pu';
+  state.selectedNameOverride = '靜宜大學';
+  state.campusAccountLogin = true;
+  state.user = null;
+  render(<LoginPage />);
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe('/timetable?campus=tw-pu');
+});
+
+it.each([
+  '/classroom/school/41?campus=pu&homework=7',
+  '/classroom/school/41?campus=pu&tab=materials',
+])('offers both platform login methods without losing the school course destination %s', destination => {
+  state.user = null;
+  state.params = new URLSearchParams({ returnUrl: destination, campus: 'pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  render(<LoginPage />);
+  const entry = screen.getByTestId('platform-sign-in');
+  expect(entry.getAttribute('data-campus-login')).toBe('true');
+  expect(entry.getAttribute('data-return-url')).toBe(destination);
+  expect(screen.queryByRole('heading', { name: '確認你的學校帳號' })).toBeNull();
+});
+
+it.each(['/admin', '/school/admin', '/merchant'])('retains the existing account entry for %s', (destination) => {
+  state.params = new URLSearchParams({ returnUrl: destination, campus: 'pu' });
+  state.selectedSchoolId = 'pu';
+  state.campusAccountLogin = true;
+  state.user = null;
+  render(<LoginPage />);
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-campus-login')).not.toBe('true');
+  expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(destination);
+});

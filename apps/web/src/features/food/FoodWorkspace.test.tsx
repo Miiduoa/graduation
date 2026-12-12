@@ -49,7 +49,7 @@ vi.mock('@/components/SiteShell', () => ({
   ),
 }));
 vi.mock('@/components/NuniSignIn', () => ({
-  NuniSignIn: ({ returnUrl }: { returnUrl: string }) => <a href={returnUrl}>登入後點餐</a>,
+  StudentSignIn: ({ returnUrl }: { returnUrl: string }) => <a href={returnUrl}>登入後點餐</a>,
 }));
 vi.mock('qrcode', () => ({
   default: { toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,AA==') },

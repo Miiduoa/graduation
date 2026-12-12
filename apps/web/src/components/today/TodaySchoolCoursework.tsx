@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
@@ -27,19 +28,25 @@ function formatDate(value: string) {
   return Number.isFinite(date.getTime()) ? dateFormatter.format(date) : '時間待確認';
 }
 /** Platform bindings are independent of Firebase school sessions. Never fall back between them. */
-export function TodaySchoolCoursework({ session, schoolId, paused, onSessionInvalidated, coursework, integrated }: Props) {
+export function TodaySchoolCoursework({ session, schoolId, paused, loginRevision, onSessionInvalidated, coursework, integrated }: Props) {
   if (!session || paused || schoolId !== 'pu') return null;
   if (coursework) return <CourseworkView {...coursework} integrated={integrated}
     accountId={session.accountId} context={session.context} />;
   return <ScopedCoursework key={JSON.stringify([session.accountId, session.context, schoolId])}
-    accountId={session.accountId} context={session.context} onSessionInvalidated={onSessionInvalidated} />;
+    loginRevision={loginRevision} accountId={session.accountId} context={session.context} onSessionInvalidated={onSessionInvalidated} />;
 }
 
-function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
-  accountId: string; context: string; onSessionInvalidated?: () => void;
+function ScopedCoursework({ accountId, context, loginRevision, onSessionInvalidated }: {
+  accountId: string; context: string; loginRevision?: string; onSessionInvalidated?: () => void;
 }) {
   const automaticallyRead = useTronClassConnectEnabled();
-  const { view, load } = useTronClassCoursework({ session: { accountId, context }, automaticallyRead, schoolId: 'pu', onSessionInvalidated });
+  const { view, load } = useTronClassCoursework({
+    session: { accountId, context },
+    schoolId: 'pu',
+    loginRevision,
+    automaticallyRead,
+    onSessionInvalidated,
+  });
   return <CourseworkView view={view} load={load} accountId={accountId} context={context} />;
 }
 
@@ -55,7 +62,7 @@ function CourseworkView({ view, load, integrated, accountId, context }: ReturnTy
     <section className={styles.section} aria-label="靜宜玩課雲待辦" aria-busy={busy}>
       <div className={styles.heading}>
         <h2>靜宜玩課雲待辦</h2>
-        <Link className={styles.link} href={workspaceHref}>前往玩課雲課程</Link>
+        <Link className={styles.link} href="/classroom?campus=pu">查看課程</Link>
       </div>
       <div aria-live="polite" aria-atomic="true">
         {view.connection && <p className={styles.meta}>已連接：{view.connection.userName || view.connection.account}
@@ -169,6 +176,8 @@ function HomeworkList({ title, items, now, revision }: { title: string; items: T
           : item.deadlineLabel || '截止時間待確認'}</span>
         <span className={styles.link}>處理作業</span>
       </Link>
+      <Link className={styles.link} href={schoolCourseHref(item.courseId, { homeworkId: item.id })}
+        aria-label={`查看作業：${item.title}`}>查看作業</Link>
       <a className={styles.link} href={tronClassActivityHref(item.courseId, item.id)} target="_blank" rel="noopener noreferrer"
         aria-label={`在 TronClass 查看原作業：${item.title}`}>校方原作業</a>
     </li>)}</ul>}

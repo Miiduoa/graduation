@@ -578,3 +578,24 @@ describe('我的工作 from confirmed account evidence', () => {
     expect(view.getByRole('link', { name: '校方人員登入（網頁）' })).toBeTruthy();
   });
 });
+
+
+it('opens TronClass workspace from the Providence landing and keeps it after a campus session', async () => {
+  mockTronClassEnabled = true;
+  mockSchool = { id: 'pu', name: '靜宜大學' };
+  const view = await landing();
+  expect(view.getByTestId('school-tronclass-connect')).toBeTruthy();
+  await fireEventAsync.press(view.getByTestId('school-tronclass-connect'));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'TronClassWorkspace');
+  mockAuth.session = {
+    platformAccountId: 'pa_11111111-1111-4111-8111-111111111111', isPlatformOperator: false,
+    context: 'campus-context', expiresAt: Date.now() + 60_000, campusLogin: true,
+  };
+  await view.rerenderAsync(<LoginLandingScreen />);
+  await fireEventAsync.press(view.getByTestId('school-tronclass-connect'));
+  await fireEventAsync.press(view.getByTestId('login-start'));
+  await fireEventAsync.press(view.getByTestId('platform-workspace-start'));
+  expect(jest.mocked(safeNavigate).mock.calls.map(call => call[1])).toEqual([
+    'TronClassWorkspace', 'TronClassWorkspace', 'NuniWorkspace', 'NuniWorkspace',
+  ]);
+});

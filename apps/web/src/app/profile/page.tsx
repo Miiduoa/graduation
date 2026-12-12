@@ -221,7 +221,7 @@ export default function ProfilePage() {
     { href: '/explore', label: '探索', icon: 'search' },
     { href: '/life', label: '校園生活', icon: 'map' },
     { href: '/timetable', label: '我的課表', icon: 'timetable' },
-    ...(tronClassConnectEnabled ? [{ href: '/tronclass', label: '玩課雲課程' }] : []),
+    ...(tronClassConnectEnabled ? [{ href: '/tronclass', label: nuni.session?.courseworkRevision ? 'TronClass 課務' : '玩課雲課程' }] : []),
     { href: '/events?saved=1', label: '收藏的活動', icon: 'calendar' },
     ...(hasSchoolAccount
       ? [
