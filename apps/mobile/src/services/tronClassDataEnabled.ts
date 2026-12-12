@@ -1,7 +1,8 @@
 /**
  * The student workspace uses the nuni API. Legacy school clients require
- * an explicit build-time opt-in. An explicit DATA offline setting disables both
- * baked-in paths; student-workspace can also follow sign-in-options.
+ * an explicit build-time opt-in. app.config.ts emits both flags and makes an
+ * explicit DATA offline setting disable both baked-in paths;
+ * student-workspace can also follow sign-in-options at runtime.
  *
  * - DATA=true 保留舊版直接連線與工作區相容性；兩個旗標未設定時都關閉。
  * - WORKSPACE=true 可獨立開啟工作區，DATA 須未設定或空白；非空且非 true 的 DATA 優先停用兩者。

@@ -567,6 +567,10 @@ export function flattenCampusServices(
         keywords: '課程目錄 歷史課程 已結束',
       }];
     }
+    // 只有在沒有玩課雲工作區入口時，才將完整搜尋詞指向公開課程頁。
+    if (service.href === '/school-courses' && !tronClassConnectEnabled) {
+      return [{ ...service, keywords: `${service.keywords} 玩課雲課程` }];
+    }
     return [service];
   });
 }

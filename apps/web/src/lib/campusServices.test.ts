@@ -94,6 +94,17 @@ it.each(['WOW Class', 'TronClass', 'LMS', '玩課雲'])(
   },
 );
 
+it('finds the public course entry for 玩課雲課程 only when the workspace is unavailable', () => {
+  for (const mode of [false, true, 'tronclass'] as const) {
+    for (const connect of [false, true]) {
+      const routes = searchCampusServices('玩課雲課程', 'all', mode, connect)
+        .map((service) => service.href)
+        .filter((href) => href === '/school-courses' || href === '/tronclass');
+      expect(routes).toEqual([connect || mode === 'tronclass' ? '/tronclass' : '/school-courses']);
+    }
+  }
+});
+
 it('hides the nuni TronClass workspace from guests and lists it when the connect entry is enabled', () => {
   expect(searchCampusServices('連接 TronClass').some((item) => item.href === '/tronclass')).toBe(
     false,
