@@ -13,7 +13,7 @@
     ".github/workflows/campus-spatial-benchmark.yml": "81d2cc42e770c1d64398424f8323922a40ff1387",
     ".github/workflows/campus-spatial-browser.yml": "850ceceb1ed2a9434096751b9fd332e930f0663d",
     ".github/workflows/chroma-local-compat.yml": "f1b7b6bcd68819868652903acf49f727aabd0e7d",
-    ".github/workflows/ci.yml": "4bd6eadfdefdc997caf7288c25775a4e4bcbb882",
+    ".github/workflows/ci.yml": "5f593ee09ea85abdff7ad874764e2356d47af6e4",
     ".github/workflows/codeql.yml": "b4ef1b9b6dc09d4038e12a926e0de01266da6d37",
     ".github/workflows/competition-official-documents.yml": "2f20ba50c55c7878318b0f7b92f34b455ae58103",
     ".github/workflows/course-access-review.yml": "11d270b1acd222b158b2a182e46d7ccb3c3aa099",
@@ -46,7 +46,7 @@
     ".github/workflows/transit-runtime-inspect.yml": "8cee71f813c473c4be2918be9d21138f7a7d6910",
     ".github/workflows/transit.yml": "b090f43a691814846d496aac37c76b72a2bcba60",
     ".github/workflows/web-feature.yml": "7fb4e28915bf8f2424f4d3082b96ba28742b1d1f",
-    ".github/workflows/web-release.yml": "bf9caea09c082a76f796b3a6488e0906bae39fa4",
+    ".github/workflows/web-release.yml": "802fbf6adb3659229581fffe83657b0bc4eb6c3a",
     ".github/workflows/zod-tool-compat.yml": "f8bf4c9d70563d768e8a2fd14c2d18e7e298e4f3"
   },
   "pilotFiles": [
