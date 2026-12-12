@@ -506,12 +506,20 @@ class Fixture:
 
 
 async def check_layout(page, report, label):
-    navigation = page.get_by_role("navigation", name="平台管理項目", include_hidden=True)
-    if not await navigation.is_visible():
-        await expect(page.get_by_role("button", name=re.compile(r"^管理選單"))).to_be_visible()
+    # From 1024px the shell rail lists the five platform areas and the
+    # in-page sidebar is hidden; narrower windows keep the sidebar/menu.
+    if page.viewport_size["width"] >= 1024:
+        navigation = page.get_by_role("navigation", name="平台管理導覽", exact=True)
+        await expect(navigation).to_be_visible()
+        controls = navigation.locator("a")
+    else:
+        navigation = page.get_by_role("navigation", name="平台管理項目", include_hidden=True)
+        if not await navigation.is_visible():
+            await expect(page.get_by_role("button", name=re.compile(r"^管理選單"))).to_be_visible()
+        controls = navigation.locator("button")
     overflow = await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
     assert not overflow, f"{label}: horizontal overflow"
-    undersized = await navigation.locator("button").evaluate_all("""nodes => nodes.filter(node => {
+    undersized = await controls.evaluate_all("""nodes => nodes.filter(node => {
       const rect = node.getBoundingClientRect();
       return node.checkVisibility() && (rect.height < 43.5 || rect.width < 43.5);
     }).map(node => ({text: node.textContent, height: node.getBoundingClientRect().height}))""")
@@ -528,11 +536,16 @@ NAV_GROUPS = {
 
 
 async def nav(page, title):
-    navigation = page.get_by_role("navigation", name="平台管理項目", include_hidden=True)
-    if not await navigation.is_visible():
-        await page.get_by_role("button", name=re.compile(r"^管理選單")).click()
-        await expect(navigation).to_be_visible()
-    group = navigation.get_by_role("button", name=NAV_GROUPS[title], exact=True, include_hidden=True)
+    if page.viewport_size["width"] >= 1024:
+        rail = page.get_by_role("navigation", name="平台管理導覽", exact=True)
+        await expect(rail).to_be_visible()
+        group = rail.get_by_role("link", name=NAV_GROUPS[title], exact=True)
+    else:
+        navigation = page.get_by_role("navigation", name="平台管理項目", include_hidden=True)
+        if not await navigation.is_visible():
+            await page.get_by_role("button", name=re.compile(r"^管理選單")).click()
+            await expect(navigation).to_be_visible()
+        group = navigation.get_by_role("button", name=NAV_GROUPS[title], exact=True, include_hidden=True)
     assert await group.evaluate("node => node.getBoundingClientRect().height >= 43.5"), "Navigation control below 44px"
     await group.click()
     await expect(group).to_have_attribute("aria-current", "page")
@@ -895,13 +908,13 @@ async def scenarios(browser, report):
         await dialog.dismiss()
 
     page.on("dialog", decline)
-    await page.get_by_role("navigation", name="平台管理項目").get_by_role("button", name="資格審核", exact=True).click()
+    await page.get_by_role("navigation", name="平台管理導覽", exact=True).get_by_role("link", name="資格審核", exact=True).click()
     await expect(page.get_by_label("學校名稱", exact=True)).to_have_value("尚未儲存的學校名稱")
     assert dialogs and "尚未儲存" in dialogs[-1]
     assert not fixture.writes
     report["checks"].append("Navigation cancellation preserves the selected school and unsaved form without writing")
     await page.get_by_label("學校名稱", exact=True).fill("海風大學")
-    audit = page.get_by_role("navigation", name="平台管理項目").get_by_role("button", name="稽核紀錄", exact=True)
+    audit = page.get_by_role("navigation", name="平台管理導覽", exact=True).get_by_role("link", name="稽核紀錄", exact=True)
     await audit.focus()
     await page.keyboard.press("Enter")
     await expect(audit).to_have_attribute("aria-current", "page")
