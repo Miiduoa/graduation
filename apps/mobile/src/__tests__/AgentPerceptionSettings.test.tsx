@@ -497,13 +497,14 @@ describe('AgentPerceptionSettingsScreen', () => {
 
   test('explains why there is nothing to set before the identity is known, and while loading', () => {
     screenWith({ ...perception(noticedMind()), ready: false, state: null, identity: null });
-    expect(screen.getByText(/選好學校、確認登入狀態後/)).toBeTruthy();
+    expect(screen.getByText('先確認帳號與學校')).toBeTruthy();
+    expect(screen.queryByText(/選好學校、確認登入狀態後/)).toBeNull();
     screen.unmount();
     screenWith({ ...perception(noticedMind()), ready: false, state: null });
-    expect(screen.getByText('正在讀取這支手機上的設定…')).toBeTruthy();
+    expect(screen.getByText('正在讀取這支裝置的設定')).toBeTruthy();
     screen.unmount();
     screenWith(null);
-    expect(screen.getByText('這個版本還沒有提供 nuni 注意到。')).toBeTruthy();
+    expect(screen.getByText('這個版本尚未提供主動留意')).toBeTruthy();
   });
 
   test('shows the settings once ready', () => {

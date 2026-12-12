@@ -2,6 +2,8 @@
 import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
 import { clubRosterCsv } from '@campus/shared/src/clubExport';
 import { ClubCheckIn } from './ClubCheckIn';
+import { ClubExportPanel } from './ClubExportPanel';
+import { findSchoolById } from '@campus/shared/src/schools';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
@@ -50,6 +52,7 @@ export function ClubPortal({
     [office, setOffice] = useState(false),
     [confirmCancelJoin, setConfirmCancelJoin] = useState(false),
     [confirmLeave, setConfirmLeave] = useState(false),
+    [exporting, setExporting] = useState(false),
     [revision, setRevision] = useState(0);
   const generation = useRef(0),
     lock = useRef(false),
@@ -72,6 +75,7 @@ export function ClubPortal({
     setShowPastEvents(false);
     setConfirmLeave(false);
     setConfirmCancelJoin(false);
+    setExporting(false);
     operation.current = null;
     callClubPortal(
       uid,
@@ -669,12 +673,20 @@ export function ClubPortal({
               </form>
             </section>
           )}
-          {(officer || view.office) && (
-            <button
-              className="btn"
-              onClick={() => {
+          {(officer || view.office) && exporting ? (
+            <ClubExportPanel
+              view={view}
+              schoolName={findSchoolById(schoolId)?.name ?? schoolId}
+              busy={busy}
+              onLoadMore={() => {
+                void (async () => {
+                  if (view.memberCursor) await loadMore('member');
+                  if (view.eventCursor) await loadMore('event');
+                })();
+              }}
+              onExport={(current) => {
                 const url = URL.createObjectURL(
-                  new Blob([clubRosterCsv(view)], { type: 'text/csv;charset=utf-8' }),
+                  new Blob([clubRosterCsv(current)], { type: 'text/csv;charset=utf-8' }),
                 );
                 const anchor = document.createElement('a');
                 anchor.href = url;
@@ -682,10 +694,13 @@ export function ClubPortal({
                 anchor.click();
                 URL.revokeObjectURL(url);
               }}
-            >
-              匯出已載入的名冊與活動 CSV
+              onClose={() => setExporting(false)}
+            />
+          ) : (officer || view.office) ? (
+            <button className="btn" onClick={() => setExporting(true)}>
+              匯出社團名冊與活動
             </button>
-          )}
+          ) : null}
           {view.officialOfficers?.map((m) => (
             <p key={`official-${m.id}`}>
               {view.members?.find((r) => r.id === m.id)?.name} · {roleOfficeLabel(m.role)} ·{' '}

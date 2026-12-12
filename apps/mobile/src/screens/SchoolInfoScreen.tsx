@@ -16,6 +16,7 @@ import {
   PageTitle,
   SectionHeading,
   StatePanel,
+  StatusPill,
   SummaryCard,
   kitType,
   type SummaryRowProps,
@@ -79,8 +80,10 @@ function SchoolInfoContent({
   const styles = useThemeStyleSheet(createStyles);
   const auth = useAuth();
   const info = getPublicSchoolInfo(schoolId, schoolName);
-  const [error, setError] = useState('');
-  const [copyNotice, setCopyNotice] = useState('');
+  // Figma SV980: the last URL that failed to open, so 重試 can reopen it.
+  const [openFailed, setOpenFailed] = useState<string | null>(null);
+  // Figma SV977 / SV978: copy receipt, or the manual-copy fallback.
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [lastSync, setLastSync] = useState<number | null>(null);
   const mounted = useRef(true);
   const opening = useRef(false);
@@ -114,14 +117,14 @@ function SchoolInfoContent({
   const open = async (url: string) => {
     if (!isCurrent() || opening.current) return;
     opening.current = true;
-    setError('');
+    setOpenFailed(null);
     try {
       // Let a school/account switch invalidate this action before leaving the app.
       await Promise.resolve();
       if (!isCurrent()) return;
       await Linking.openURL(url);
     } catch {
-      if (isCurrent()) setError('無法開啟連結，請確認裝置設定後重試。');
+      if (isCurrent()) setOpenFailed(url);
     } finally {
       opening.current = false;
     }
@@ -129,15 +132,15 @@ function SchoolInfoContent({
 
   const copyTelephone = async (telephone: string) => {
     if (!isCurrent()) return;
-    setError('');
-    setCopyNotice('');
+    setOpenFailed(null);
+    setCopyState('idle');
     try {
       await Promise.resolve();
       if (!isCurrent()) return;
-      await Clipboard.setStringAsync(telephone);
-      if (isCurrent()) setCopyNotice('已複製學校總機號碼。');
+      const copied = await Clipboard.setStringAsync(telephone);
+      if (isCurrent()) setCopyState(copied === false ? 'failed' : 'copied');
     } catch {
-      if (isCurrent()) setError('無法複製號碼，請改用官方網站查詢。');
+      if (isCurrent()) setCopyState('failed');
     }
   };
 
@@ -173,7 +176,17 @@ function SchoolInfoContent({
       <ScrollView testID="school-info" contentContainerStyle={styles.content}>
         <PageTitle title="學校資訊" />
         {!info ? (
-          <StatePanel kind="empty" testID="school-info-missing" title="學校資料尚未提供" />
+          <StatePanel
+            kind="empty"
+            testID="school-info-missing"
+            title="尚無這所學校的公開資料"
+            message="請重新選擇學校後再查看。"
+            primaryAction={
+              navigation?.goBack
+                ? { label: '返回校園', onPress: () => navigation.goBack?.() }
+                : undefined
+            }
+          />
         ) : (
           <SummaryCard testID="school-info-header">
             <View style={styles.headerRow}>
@@ -232,10 +245,26 @@ function SchoolInfoContent({
             />
           ) : null}
         </EntryGroup>
-        {copyNotice ? (
-          <Text accessibilityLiveRegion="polite" style={styles.notice}>
-            {copyNotice}
-          </Text>
+        {copyState === 'copied' ? (
+          <View accessibilityLiveRegion="polite" style={styles.pillRow}>
+            <StatusPill status="done" label="已複製學校總機" />
+          </View>
+        ) : null}
+        {copyState === 'failed' && info ? (
+          <StatePanel
+            kind="error"
+            testID="school-info-copy-failed"
+            title="請手動複製學校總機"
+            message="無法複製號碼，請選取下方總機號碼後複製。"
+            primaryAction={{
+              label: '重試複製',
+              onPress: () => void copyTelephone(info.telephone),
+            }}
+          >
+            <Text selectable style={styles.telephone} accessibilityLabel={`學校總機：${info.telephone}`}>
+              {info.telephone}
+            </Text>
+          </StatePanel>
         ) : null}
 
         {websiteUrl ? (
@@ -248,10 +277,14 @@ function SchoolInfoContent({
             }}
           />
         ) : null}
-        {error ? (
-          <Text accessibilityRole="alert" style={styles.error}>
-            {error}
-          </Text>
+        {openFailed ? (
+          <StatePanel
+            kind="error"
+            testID="school-info-open-failed"
+            title="無法開啟學校連結"
+            message="請確認裝置設定後重試。"
+            primaryAction={{ label: '重試', onPress: () => void open(openFailed) }}
+          />
         ) : null}
       </ScrollView>
     </Screen>
@@ -281,6 +314,6 @@ const createStyles = () =>
     headerText: { flex: 1, minWidth: 0 },
     schoolName: { ...kitType.heading, color: theme.colors.text },
     englishName: { ...kitType.small, color: theme.colors.textSecondary },
-    notice: { ...kitType.small, color: theme.colors.textSecondary },
-    error: { ...kitType.small, color: theme.colors.danger },
+    pillRow: { flexDirection: 'row' },
+    telephone: { ...kitType.subheading, color: theme.colors.text, fontVariant: ['tabular-nums'] },
   });

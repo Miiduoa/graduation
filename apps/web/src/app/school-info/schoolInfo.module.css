@@ -85,6 +85,36 @@
   color: var(--danger, var(--text));
 }
 
+.copyFailed {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--danger-soft, var(--surface));
+}
+
+.copyTitle {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.copyFailed .copyError {
+  margin: 0;
+}
+
+.telephone {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  color: var(--text);
+  user-select: all;
+  font-variant-numeric: tabular-nums;
+}
+
 .actions {
   display: flex;
   align-items: flex-start;

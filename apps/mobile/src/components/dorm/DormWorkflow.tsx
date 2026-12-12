@@ -24,6 +24,14 @@ import {
 } from '@campus/shared/src/dormWorkflow';
 import { View, Text, TextInput, Pressable, Image, Linking, Share } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import {
+  DORM_REPAIR_DETAILS_COPY,
+  DORM_REPAIR_RESIDENT_COPY,
+  DORM_REPAIR_UNSAVED,
+  dormRepairResidentState,
+  dormRepairStep,
+  type DormRepairStep,
+} from '@campus/shared/src/dormRepairSteps';
 import { getAuthInstance } from '../../firebase';
 import { postNuniWebFn } from '../../services/nuniWebFn';
 import { aiTokens } from '../../ui/aiFirst';
@@ -155,7 +163,7 @@ function TicketPhoto({ schoolId, uid, id, index }: { schoolId: string; uid: stri
     try {
       setUrl((await invoke<{ url: string }>({ schoolId, action: 'repairPhoto', id, index }, uid)).url);
     } catch {
-      setError('無法讀取照片，請重新整理確認權限');
+      setError('報修照片讀取失敗');
     }
   };
   return (
@@ -273,6 +281,12 @@ export function DormWorkflow({
       : rows.residents;
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [repairFlow, setRepairFlow] = useState<{
+    id: string;
+    kind: 'status' | 'details';
+    phase: 'confirm' | 'saving' | 'done' | 'failed';
+    step?: DormRepairStep;
+  } | null>(null);
   const [includeHistory, setIncludeHistory] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const [requestKey, setRequestKey] = useState(dormRequestKey);
@@ -426,15 +440,16 @@ export function DormWorkflow({
         rows.repairs.map((r) => projectDormRepair(r.id, { ...r, workflow: 'dorm_staff' })),
       );
   }, [rows.repairs, staffMode, onOwnRepairsChange]);
-  async function act(data: Record<string, unknown>, done?: () => void) {
-    if (busy) return;
+  /** Resolves true only once the server accepted the write. */
+  async function act(data: Record<string, unknown>, done?: () => void): Promise<boolean> {
+    if (busy) return false;
     if (
       data.action === 'registerPackage' &&
       (!selectedStudentId.current ||
         data.studentId !== selectedStudentId.current ||
         !residentCandidates.some((r) => r.id === selectedStudentId.current))
     )
-      return;
+      return false;
     setBusy(true);
     setNotice('');
     const token = generation.current;
@@ -455,7 +470,7 @@ export function DormWorkflow({
             },
           )
         : await send();
-      if (token !== generation.current) return;
+      if (token !== generation.current) return false;
       if (!result.pendingRecipients) done?.();
       setNotice(
         result.updated !== undefined
@@ -469,10 +484,12 @@ export function DormWorkflow({
               : '紀錄已更新。',
       );
       await refresh();
+      return true;
     } catch (error) {
       if (token === generation.current)
         setNotice(publicationConfirmed ? '公告已發布，暫時無法繼續傳送推播。請稍後重試。'
           : error instanceof Error ? error.message : '操作失敗，請重試。');
+      return false;
     } finally {
       if (token === generation.current) setBusy(false);
     }
@@ -518,6 +535,76 @@ export function DormWorkflow({
       onPress={() => void act(data, done)}
     />
   );
+  // Figma R464–R476: confirm a status change, then show the receipt or the unconfirmed state.
+  const staffRepairActions = (r: DormTicket) => {
+    const step = dormRepairStep(r.dormStatus);
+    const flow = repairFlow?.id === r.id ? repairFlow : null;
+    const details = {
+      schoolReference: get(r.id + 'ref', r.schoolReference),
+      vendor: get(r.id + 'vendor', r.vendor),
+      expectedDate: get(r.id + 'date', r.expectedDate),
+    };
+    const saveDetails = async () => {
+      setRepairFlow({ id: r.id, kind: 'details', phase: 'saving' });
+      const ok = await act({ action: 'repairDetails', id: r.id, ...details });
+      setRepairFlow({ id: r.id, kind: 'details', phase: ok ? 'done' : 'failed' });
+    };
+    const confirmStep = async (current: DormRepairStep) => {
+      setRepairFlow({ id: r.id, kind: 'status', phase: 'saving', step: current });
+      const ok = await act({ action: 'repairStatus', id: r.id, status: current.next, ...details });
+      setRepairFlow({ id: r.id, kind: 'status', phase: ok ? 'done' : 'failed', step: current });
+    };
+    if (flow?.kind === 'status' && flow.step && flow.phase !== 'done') {
+      const current = flow.step;
+      return flow.phase === 'failed' ? (
+        <Box>
+          <Label strong live>{current.failedTitle}</Label>
+          <Label>{`工單：${r.title}`}</Label>
+          <Label>{`狀態變更：${current.change}`}</Label>
+          <Label>{`處理狀態：${DORM_REPAIR_UNSAVED}`}</Label>
+          <Btn label="查詢目前狀態" disabled={busy} onPress={() => {
+            setRepairFlow(null);
+            void refresh();
+          }} />
+          <Btn label="返回修改" disabled={busy} onPress={() => setRepairFlow({ ...flow, phase: 'confirm' })} />
+        </Box>
+      ) : (
+        <Box>
+          <Label strong>{current.confirmTitle}</Label>
+          <Label>{`工單：${r.title}`}</Label>
+          <Label>{`狀態變更：${current.change}`}</Label>
+          <Btn label="取消" disabled={busy} onPress={() => setRepairFlow(null)} />
+          <Btn label={current.confirmLabel} disabled={busy} onPress={() => void confirmStep(current)} />
+        </Box>
+      );
+    }
+    return (
+      <>
+        {flow?.phase === 'done' ? (
+          <Label strong live>
+            {flow.kind === 'details' ? DORM_REPAIR_DETAILS_COPY.doneTitle : flow.step?.doneTitle}
+          </Label>
+        ) : null}
+        {flow?.kind === 'details' && flow.phase === 'failed' ? (
+          <>
+            <Label strong live>{DORM_REPAIR_DETAILS_COPY.failedTitle}</Label>
+            <Label>{`處理狀態：${DORM_REPAIR_UNSAVED}`}</Label>
+          </>
+        ) : null}
+        {f(r.id + 'ref', '學校單號（選填）', r.schoolReference)}
+        {f(r.id + 'vendor', '廠商（選填）', r.vendor)}
+        {f(r.id + 'date', '預計日期 YYYY-MM-DD（選填）', r.expectedDate)}
+        <Btn label={DORM_REPAIR_DETAILS_COPY.action} disabled={busy} onPress={() => void saveDetails()} />
+        {step ? (
+          <Btn
+            label={step.action}
+            disabled={busy}
+            onPress={() => setRepairFlow({ id: r.id, kind: 'status', phase: 'confirm', step })}
+          />
+        ) : null}
+      </>
+    );
+  };
   const ticket = (r: DormTicket, staff: boolean) => (
     <Box key={r.id}>
       <Label strong>
@@ -525,6 +612,9 @@ export function DormWorkflow({
       </Label>
       <Label>{r.description}</Label>
       <Label strong>{DORM_TICKET_LABELS[r.dormStatus]}</Label>
+      {staff && dormRepairResidentState(r) ? (
+        <Label strong accent>{DORM_REPAIR_RESIDENT_COPY[dormRepairResidentState(r)!]}</Label>
+      ) : null}
       {dormTicketOverdue(r) && (
         <Label strong accent>
           超過 3 天
@@ -543,34 +633,7 @@ export function DormWorkflow({
         <TicketPhoto key={url} schoolId={documentSchoolId} uid={uid} id={r.id} index={i} />
       ))}
       {staff ? (
-        <>
-          {button('儲存維修安排', {
-            action: 'repairDetails',
-            id: r.id,
-            schoolReference: get(r.id + 'ref', r.schoolReference),
-            vendor: get(r.id + 'vendor', r.vendor),
-            expectedDate: get(r.id + 'date', r.expectedDate),
-          })}
-          {f(r.id + 'ref', '學校單號（選填）', r.schoolReference)}
-          {f(r.id + 'vendor', '廠商（選填）', r.vendor)}
-          {f(r.id + 'date', '預計日期 YYYY-MM-DD（選填）', r.expectedDate)}
-          {(['sent', 'received', 'scheduled'] as string[]).includes(r.dormStatus) &&
-            button(
-              { sent: '輔導員已收到', received: '已安排維修', scheduled: '已修好，請確認' }[
-                r.dormStatus as 'sent' | 'received' | 'scheduled'
-              ],
-              {
-                action: 'repairStatus',
-                id: r.id,
-                status: { sent: 'received', received: 'scheduled', scheduled: 'fixed' }[
-                  r.dormStatus as 'sent' | 'received' | 'scheduled'
-                ],
-                schoolReference: get(r.id + 'ref', r.schoolReference),
-                vendor: get(r.id + 'vendor', r.vendor),
-                expectedDate: get(r.id + 'date', r.expectedDate),
-              },
-            )}
-        </>
+        staffRepairActions(r)
       ) : (
         <>
           {config.enabled &&

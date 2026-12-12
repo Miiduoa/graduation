@@ -87,29 +87,30 @@ test('offers copy instead of dial for range and extension switchboards', async (
   await act(async () => fireEvent.press(view.getByText('複製學校總機')));
   expect(Clipboard.setStringAsync).toHaveBeenCalledWith('(03)5374281~5');
   expect(Linking.openURL).not.toHaveBeenCalled();
-  expect(view.getByText('已複製學校總機號碼。')).toBeTruthy();
+  expect(view.getByText('已複製學校總機')).toBeTruthy();
+  expect(view.queryByText('已複製學校總機號碼。')).toBeNull();
 });
 
 test('a failed website opening reports an error and can be retried', async () => {
   const view = render(<SchoolInfoScreen />);
   jest.mocked(Linking.openURL).mockRejectedValueOnce(new Error('offline'));
   await act(async () => fireEvent.press(view.getByText('開啟學校官方網站')));
-  expect(view.getByRole('alert')).toBeTruthy();
+  expect(view.getByTestId('school-info-open-failed')).toBeTruthy();
   await act(async () => fireEvent.press(view.getByText('開啟學校官方網站')));
   expect(Linking.openURL).toHaveBeenLastCalledWith('http://www.pu.edu.tw');
-  expect(view.queryByRole('alert')).toBeNull();
+  expect(view.queryByTestId('school-info-open-failed')).toBeNull();
 });
 
 test('keeps unknown and conflicting schools unavailable without a foreign fallback', () => {
   mockSchool = { id: 'unknown-campus', name: '未知學校' };
   const view = render(<SchoolInfoScreen />);
-  expect(view.getByText('學校資料尚未提供')).toBeTruthy();
+  expect(view.getByText('尚無這所學校的公開資料')).toBeTruthy();
   expect(view.queryByText('撥打學校總機')).toBeNull();
   expect(view.queryByText('開啟學校官方網站')).toBeNull();
 
   mockSchool = { id: 'pu', name: '國立清華大學' };
   view.rerender(<SchoolInfoScreen />);
-  expect(view.getByText('學校資料尚未提供')).toBeTruthy();
+  expect(view.getByText('尚無這所學校的公開資料')).toBeTruthy();
   expect(view.queryByText('靜宜大學')).toBeNull();
   expect(view.queryByText('Providence University')).toBeNull();
 });
@@ -136,7 +137,7 @@ test('stale open callbacks from a previous school do not open after a switch', a
 
   await act(async () => {});
   expect(Linking.openURL).not.toHaveBeenCalled();
-  expect(view.queryByText('無法開啟連結')).toBeNull();
+  expect(view.queryByText('無法開啟學校連結')).toBeNull();
 });
 
 test('retained onPress after school switch does not open the previous website', async () => {
@@ -159,7 +160,7 @@ test('retained onPress after same-ID name conflict does not open the previous co
 
   mockSchool = { id: 'pu', name: '國立清華大學' };
   view.rerender(<SchoolInfoScreen />);
-  expect(view.getByText('學校資料尚未提供')).toBeTruthy();
+  expect(view.getByText('尚無這所學校的公開資料')).toBeTruthy();
   expect(view.queryByText('靜宜大學')).toBeNull();
 
   await act(async () => {
@@ -193,11 +194,12 @@ test('retained callbacks ignore completion errors after account switch', async (
   await act(async () => {
     pending.reject(new Error('offline'));
   });
-  expect(view.queryByText('無法開啟連結')).toBeNull();
+  expect(view.queryByText('無法開啟學校連結')).toBeNull();
 
   jest.mocked(Linking.openURL).mockRejectedValueOnce(new Error('offline'));
   await act(async () => fireEvent.press(view.getByText('開啟學校官方網站')));
-  expect(view.getByText('無法開啟連結，請確認裝置設定後重試。')).toBeTruthy();
+  expect(view.getByText('無法開啟學校連結')).toBeTruthy();
+  expect(view.getByText('請確認裝置設定後重試。')).toBeTruthy();
 });
 
 test('rejected pending open after school switch does not show error on the new screen', async () => {
@@ -214,6 +216,29 @@ test('rejected pending open after school switch does not show error on the new s
   await act(async () => {
     pending.reject(new Error('offline'));
   });
-  expect(view.queryByText('無法開啟連結')).toBeNull();
+  expect(view.queryByText('無法開啟學校連結')).toBeNull();
   expect(view.getByText('國立清華大學')).toBeTruthy();
+});
+
+test('a rejected copy falls back to a selectable number with retry (SV978)', async () => {
+  mockSchool = { id: 'chu', name: '中華大學' };
+  jest.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(new Error('denied'));
+  const view = render(<SchoolInfoScreen />);
+  await act(async () => fireEvent.press(view.getByText('複製學校總機')));
+  expect(view.getByText('請手動複製學校總機')).toBeTruthy();
+  expect(view.getByLabelText('學校總機：(03)5374281~5')).toBeTruthy();
+  expect(view.queryByText('已複製學校總機')).toBeNull();
+  await act(async () => fireEvent.press(view.getByText('重試複製')));
+  expect(view.queryByText('請手動複製學校總機')).toBeNull();
+  expect(view.getByText('已複製學校總機')).toBeTruthy();
+});
+
+test('a failed website opening offers a retry for the same link (SV980)', async () => {
+  jest.mocked(Linking.openURL).mockRejectedValueOnce(new Error('offline'));
+  const view = render(<SchoolInfoScreen />);
+  await act(async () => fireEvent.press(view.getByText('開啟學校官方網站')));
+  expect(view.getByText('無法開啟學校連結')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByText('重試')));
+  expect(Linking.openURL).toHaveBeenLastCalledWith('http://www.pu.edu.tw');
+  expect(view.queryByText('無法開啟學校連結')).toBeNull();
 });

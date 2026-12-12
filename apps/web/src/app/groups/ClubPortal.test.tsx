@@ -550,3 +550,56 @@ test('學生申請失敗可重試，未通過後也能重新申請', async () =>
   await screen.findByText('已送出申請，等幹部回覆');
   expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', { action: 'join', groupId: 'club' });
 });
+
+test('匯出前先提示名冊仍有下一頁，確認範圍後才下載 (R562D–R565D)', async () => {
+  vi.mocked(callClubPortal).mockResolvedValue({
+    ...profile,
+    role: 'owner',
+    status: 'active',
+    members: [{ id: 'one', name: '王同學', role: 'owner', phone: '', duesPaid: false }],
+    memberCursor: 'next',
+  });
+  const create = vi.fn(() => 'blob:club');
+  const revoke = vi.fn();
+  Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+    fireEvent.click(screen.getByRole('button', { name: '匯出社團名冊與活動' }));
+    expect(screen.getByRole('heading', { name: '名冊仍有資料尚未載入' })).toBeTruthy();
+    expect(screen.getByText('還有下一頁')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '只匯出目前資料' }));
+    const exportButton = screen.getByRole('button', { name: '匯出 CSV' }) as HTMLButtonElement;
+    expect(exportButton.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: '已確認匯出範圍與使用權限' }));
+    fireEvent.click(screen.getByRole('button', { name: '匯出 CSV' }));
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: '社團 CSV 已準備完成' })).toBeTruthy();
+  } finally {
+    click.mockRestore();
+  }
+});
+
+test('瀏覽器無法建立檔案時顯示匯出未完成並可重試 (R564D)', async () => {
+  vi.mocked(callClubPortal).mockResolvedValue({
+    ...profile,
+    role: 'owner',
+    status: 'active',
+    members: [{ id: 'one', name: '王同學', role: 'owner', phone: '', duesPaid: false }],
+  });
+  Object.assign(URL, {
+    createObjectURL: vi.fn(() => {
+      throw new Error('blocked');
+    }),
+    revokeObjectURL: vi.fn(),
+  });
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+  fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+  fireEvent.click(screen.getByRole('button', { name: '匯出社團名冊與活動' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '已確認匯出範圍與使用權限' }));
+  fireEvent.click(screen.getByRole('button', { name: '匯出 CSV' }));
+  expect(screen.getByText('匯出社團名冊與活動未完成')).toBeTruthy();
+  expect(screen.queryByText('社團 CSV 已準備完成')).toBeNull();
+  expect(screen.getByRole('button', { name: '重試匯出' })).toBeTruthy();
+});

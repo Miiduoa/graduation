@@ -1,8 +1,12 @@
 'use client';
 
-import { RequireAdmin } from '@/components/RequireAdmin';
-import { getBrowserSupabase } from '@/lib/supabase-browser';
 import { useEffect, useState } from 'react';
+import { RequireAdmin } from '@/components/RequireAdmin';
+import { Button } from '@/components/ui/Button';
+import { DataTable, type DataTableState } from '@/components/ui/DataTable';
+import { Input } from '@/components/ui/Input';
+import { SummaryCard } from '@/components/ui/Summary';
+import { getBrowserSupabase } from '@/lib/supabase-browser';
 
 type AuditRow = {
   id: string;
@@ -14,72 +18,117 @@ type AuditRow = {
   created_at: string;
 };
 
+type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; rows: AuditRow[] };
+
+function auditTime(value: string) {
+  const time = new Date(value);
+  return Number.isNaN(time.getTime()) ? '時間未提供' : time.toLocaleString('zh-TW');
+}
+
+function auditResult(row: AuditRow) {
+  const value = row.payload?.result ?? row.payload?.status;
+  return typeof value === 'string' && value.trim() ? value : '未記錄';
+}
+
+/** Figma R307D 操作紀錄 / R308D 操作紀錄詳情: loaded audit rows, search and one detail pane. */
 export default function AuditLogsPage() {
-  const [rows, setRows] = useState<AuditRow[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    setLoad({ status: 'loading' });
     (async () => {
-      const supabase = getBrowserSupabase();
-      const { data, error: qErr } = await supabase
-        .from('audit_logs')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(200);
-      if (cancelled) return;
-      if (qErr) {
-        setError(qErr.message);
-        setRows([]);
-        return;
+      try {
+        const supabase = getBrowserSupabase();
+        const { data, error } = await supabase
+          .from('audit_logs')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(200);
+        if (cancelled) return;
+        setLoad(error ? { status: 'error' } : { status: 'ready', rows: (data ?? []) as AuditRow[] });
+      } catch {
+        if (!cancelled) setLoad({ status: 'error' });
       }
-      setRows((data ?? []) as AuditRow[]);
-      setError(null);
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
+
+  const rows = load.status === 'ready' ? load.rows : [];
+  const term = query.trim().toLowerCase();
+  const filtered = term
+    ? rows.filter((row) =>
+        [row.action, row.entity_type, row.entity_id, row.actor_id].some((value) =>
+          value?.toLowerCase().includes(term),
+        ),
+      )
+    : rows;
+  const selected = rows.find((row) => row.id === selectedId) ?? null;
+  const state: DataTableState =
+    load.status === 'loading'
+      ? { kind: 'loading', label: '正在讀取操作紀錄' }
+      : load.status === 'error'
+        ? { kind: 'error', title: '操作紀錄讀取失敗', onRetry: () => setAttempt((n) => n + 1) }
+        : filtered.length === 0
+          ? { kind: 'empty', title: term ? '已載入紀錄沒有符合項目' : '目前沒有操作紀錄' }
+          : { kind: 'ready' };
 
   return (
     <RequireAdmin>
-      <h2>稽核紀錄</h2>
-      <p style={{ color: 'var(--muted)', fontSize: 14 }}>
-        敏感資料僅記錄摘要（forum_posts、grade_scores）。僅 platform admin 可讀。
-      </p>
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
-      <div style={{ overflowX: 'auto', marginTop: 16 }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-          <thead>
-            <tr style={{ background: 'var(--bg-soft)', textAlign: 'left' }}>
-              <th style={{ padding: 8, border: '1px solid var(--border)' }}>時間</th>
-              <th style={{ padding: 8, border: '1px solid var(--border)' }}>動作</th>
-              <th style={{ padding: 8, border: '1px solid var(--border)' }}>實體</th>
-              <th style={{ padding: 8, border: '1px solid var(--border)' }}>actor</th>
-              <th style={{ padding: 8, border: '1px solid var(--border)' }}>payload</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id}>
-                <td style={{ padding: 8, border: '1px solid var(--border)', whiteSpace: 'nowrap' }}>
-                  {new Date(r.created_at).toLocaleString()}
-                </td>
-                <td style={{ padding: 8, border: '1px solid var(--border)' }}>{r.action}</td>
-                <td style={{ padding: 8, border: '1px solid var(--border)' }}>
-                  {r.entity_type}
-                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>{r.entity_id ?? ''}</div>
-                </td>
-                <td style={{ padding: 8, border: '1px solid var(--border)', wordBreak: 'break-all' }}>{r.actor_id ?? ''}</td>
-                <td style={{ padding: 8, border: '1px solid var(--border)', maxWidth: 360, wordBreak: 'break-word', fontFamily: 'monospace', fontSize: 11 }}>
-                  {JSON.stringify(r.payload)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div style={{ display: 'grid', gap: 20 }}>
+        <h2>{selected ? '操作紀錄詳情' : '操作紀錄'}</h2>
+        {selected ? (
+          <>
+            <SummaryCard
+              items={[
+                { label: '操作時間', value: auditTime(selected.created_at) },
+                { label: '操作者', value: selected.actor_id ?? '未記錄' },
+                { label: '範圍', value: selected.entity_type },
+                { label: '動作', value: selected.action },
+                { label: '對象', value: selected.entity_id ?? '未記錄' },
+                { label: '結果', value: auditResult(selected) },
+              ]}
+            />
+            <div>
+              <Button variant="secondary" size="action" onClick={() => setSelectedId(null)}>
+                返回紀錄
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <Input
+              label="搜尋已載入紀錄"
+              inputSize="xl"
+              type="search"
+              value={query}
+              maxLength={200}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {term && load.status === 'ready' ? (
+              <p role="status">{`符合 ${filtered.length} 筆`}</p>
+            ) : null}
+            <DataTable
+              caption="操作紀錄"
+              columns={[
+                { key: 'time', header: '時間', render: (row) => auditTime(row.created_at), width: '200px' },
+                { key: 'actor', header: '操作者', render: (row) => row.actor_id ?? '未記錄' },
+                { key: 'scope', header: '範圍', render: (row) => row.entity_type },
+                { key: 'action', header: '動作', render: (row) => row.action, rowHeader: true },
+              ]}
+              rows={filtered}
+              getRowKey={(row) => row.id}
+              onRowClick={(row) => setSelectedId(row.id)}
+              state={state}
+            />
+          </>
+        )}
       </div>
-      {rows.length === 0 && !error ? <p style={{ color: 'var(--muted)' }}>尚無紀錄。</p> : null}
     </RequireAdmin>
   );
 }

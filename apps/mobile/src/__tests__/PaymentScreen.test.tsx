@@ -7,6 +7,7 @@ import { loadPaymentDashboardData } from '../features/payments';
 import type { PaymentDashboard } from '../features/payments';
 import { isFeatureEnabled } from '../services/release';
 import { safeNavigate } from '../utils/safeNavigate';
+import { formatPrice } from '../utils/format';
 
 let mockUser: { uid: string } | null = { uid: 'student-a' };
 let mockSchool = { id: 'school-a', name: '目前學校' };
@@ -83,7 +84,8 @@ test('shows actual debits and does not claim an attached card, security setup or
     schoolId: 'school-a',
   });
   expect(view.getByText('−NT$75')).toBeTruthy();
-  expect(view.getByText('線上儲值尚未開放')).toBeTruthy();
+  expect(view.getByText('線上儲值')).toBeTruthy();
+  expect(view.getByText('尚未開放')).toBeTruthy();
   expect(view.queryByText(/已綁定學生證|支付密碼|生物辨識|學生餐廳午餐|1234/)).toBeNull();
   fireEvent.press(view.getByText('我的訂單'));
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'StudentOrders');
@@ -166,7 +168,8 @@ test('pending and failed payments are not counted as completed spending', async 
   });
   jest.mocked(loadPaymentDashboardData).mockResolvedValue(dashboard);
   const view = render(<PaymentScreen />);
-  await view.findByText(/消費合計 \$75/);
+  await view.findByText('消費合計');
+  expect(view.getByText(formatPrice(75))).toBeTruthy();
   expect(view.getByText(/處理中/)).toBeTruthy();
 });
 
@@ -180,4 +183,47 @@ test('exports the loaded ledger then removes the temporary file', async () => {
     expect.objectContaining({ mimeType: 'text/csv' }),
   );
   expect(mockDelete).toHaveBeenCalledTimes(1);
+});
+
+test('opens a transaction detail in place and returns to the list (SV926)', async () => {
+  const view = render(<PaymentScreen />);
+  await view.findByText('實際消費');
+  fireEvent.press(view.getByLabelText(/^實際消費，/));
+  expect(view.getByText('交易詳情')).toBeTruthy();
+  expect(view.getByText('transaction-1')).toBeTruthy();
+  expect(Alert.alert).not.toHaveBeenCalled();
+  fireEvent.press(view.getByText('返回交易紀錄'));
+  expect(view.queryByText('交易詳情')).toBeNull();
+});
+
+test('a search with no match offers to clear it (SV925)', async () => {
+  const view = render(<PaymentScreen />);
+  await view.findByText('實際消費');
+  fireEvent.changeText(view.getByLabelText('搜尋交易紀錄'), '不存在');
+  expect(view.getByText('找不到符合的交易')).toBeTruthy();
+  fireEvent.press(view.getByText('清除搜尋'));
+  expect(view.getByText('實際消費')).toBeTruthy();
+});
+
+test('a device without sharing shows its own state instead of an alert (SV928)', async () => {
+  jest.mocked(isAvailableAsync).mockResolvedValueOnce(false);
+  const view = render(<PaymentScreen />);
+  await view.findByText('實際消費');
+  await act(async () => fireEvent.press(view.getByText('匯出已載入紀錄')));
+  expect(view.getByText('這台裝置無法分享交易紀錄')).toBeTruthy();
+  expect(Alert.alert).not.toHaveBeenCalled();
+  fireEvent.press(view.getByText('返回錢包'));
+  expect(view.getByText('實際消費')).toBeTruthy();
+});
+
+test('a failed export can be retried and is not reported as saved (SV929)', async () => {
+  jest.mocked(shareAsync).mockRejectedValueOnce(new Error('io'));
+  const view = render(<PaymentScreen />);
+  await view.findByText('實際消費');
+  await act(async () => fireEvent.press(view.getByText('匯出已載入紀錄')));
+  expect(view.getByText('交易紀錄匯出失敗')).toBeTruthy();
+  expect(view.queryByText(/已儲存|匯出成功/)).toBeNull();
+  await act(async () => fireEvent.press(view.getByText('重試匯出')));
+  expect(shareAsync).toHaveBeenCalledTimes(2);
+  expect(view.queryByText('交易紀錄匯出失敗')).toBeNull();
 });

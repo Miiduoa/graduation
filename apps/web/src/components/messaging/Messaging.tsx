@@ -56,6 +56,7 @@ import {
   togglePrivateMessageReaction,
   markAccountNotificationRead,
   notificationDestination,
+  notificationDestinationMissing,
   type MessagingSession,
   type MessagingFailure,
   type AccountNotification,
@@ -118,8 +119,28 @@ function useFeed<T>(
     retry: () => setAttempt((value) => value + 1),
   };
 }
-function StateNotice({ status, retry }: { status: string; retry: () => void }) {
+function StateNotice({
+  status,
+  retry,
+  failure,
+}: {
+  status: string;
+  retry: () => void;
+  /** Feed-specific copy for a failed read (not permission or stale). */
+  failure?: { title: string; message: string; retryLabel: string };
+}) {
   if (status === 'ready') return null;
+  if (failure && (status === 'unavailable' || status === 'error')) {
+    return (
+      <section className={styles.notice} role="alert">
+        <h2>{failure.title}</h2>
+        <p>{failure.message}</p>
+        <button className={styles.button} type="button" onClick={retry}>
+          {failure.retryLabel}
+        </button>
+      </section>
+    );
+  }
   return (
     <section
       className={styles.notice}
@@ -865,18 +886,61 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
     }
   };
   const searchRef = useRef<HTMLInputElement>(null);
+  // `pending` is one notification key, or 'all' while 全部標為已讀 runs.
   const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState('');
+  // Keys whose read write was rejected; they stay unread until the server confirms.
+  const [readFailures, setReadFailures] = useState<{ scope: string; keys: string[] }>({
+    scope: '',
+    keys: [],
+  });
+  const [batchFailed, setBatchFailed] = useState('');
+  const failureScope = `${session.uid}:${session.schoolId}`;
+  const failedKeys = readFailures.scope === failureScope ? readFailures.keys : [];
   const lock = useRef(false);
+  const notificationKey = (notification: AccountNotification) =>
+    `${notification.source}:${notification.id}`;
+  const recordFailure = (key: string, failed: boolean) =>
+    setReadFailures((previous) => {
+      const keys = (previous.scope === failureScope ? previous.keys : []).filter(
+        (item) => item !== key,
+      );
+      return { scope: failureScope, keys: failed ? [...keys, key] : keys };
+    });
   const mark = async (notification: AccountNotification) => {
     if (!isCurrent() || lock.current || state.status !== 'ready') return;
     lock.current = true;
-    setPending(`${notification.source}:${notification.id}`);
-    setError('');
+    const key = notificationKey(notification);
+    setPending(key);
     try {
       await markAccountNotificationRead(session, notification);
+      if (isCurrent()) recordFailure(key, false);
     } catch {
-      if (isCurrent()) setError('未能更新已讀狀態，請稍後再試。');
+      if (isCurrent()) recordFailure(key, true);
+    } finally {
+      lock.current = false;
+      if (isCurrent()) setPending(null);
+    }
+  };
+  const markAll = async () => {
+    if (!isCurrent() || lock.current || state.status !== 'ready') return;
+    const unread = (state.data?.notifications ?? []).filter((row) => !row.read);
+    if (!unread.length) return;
+    lock.current = true;
+    setPending('all');
+    setBatchFailed('');
+    let failed = false;
+    try {
+      // One confirmed transaction per notification; a rejected one stays unread.
+      for (const notification of unread) {
+        if (!isCurrent()) return;
+        try {
+          await markAccountNotificationRead(session, notification);
+          if (isCurrent()) recordFailure(notificationKey(notification), false);
+        } catch {
+          failed = true;
+        }
+      }
+      if (isCurrent() && failed) setBatchFailed(failureScope);
     } finally {
       lock.current = false;
       if (isCurrent()) setPending(null);
@@ -884,6 +948,10 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
   };
   const [segment, setSegment] = useState<NotificationSegment>('all');
   const loaded = state.data?.notifications ?? [];
+  const failedRows = loaded.filter(
+    (row) => !row.read && failedKeys.includes(notificationKey(row)),
+  );
+  const loadedUnread = loaded.filter((row) => !row.read).length;
   const rows = filterNotifications(loaded, filters).filter((row) =>
     matchesNotificationSegment(row, segment),
   );
@@ -952,12 +1020,50 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
           更新通知
         </button>
       </div>
-      <StateNotice status={state.status} retry={retry} />
-      {error && (
-        <p role="alert" className={styles.feedback}>
-          {error}
+      <StateNotice
+        status={state.status}
+        retry={retry}
+        failure={{
+          title: '通知讀取失敗',
+          message: '請確認網路後重新讀取。',
+          retryLabel: '重新讀取通知',
+        }}
+      />
+      {state.status === 'ready' && pending !== null && (
+        <p role="status" className={styles.muted}>
+          正在同步已讀狀態
         </p>
       )}
+      {state.status === 'ready' && batchFailed === failureScope && loadedUnread > 0 && (
+        <section className={styles.notice} role="alert">
+          <h2>全部已讀同步失敗</h2>
+          <p className={styles.feedback}>已保留未讀狀態，請確認連線後再試。</p>
+          <button
+            className={styles.button}
+            type="button"
+            disabled={pending !== null}
+            onClick={() => void markAll()}
+          >
+            重試全部已讀
+          </button>
+        </section>
+      )}
+      {state.status === 'ready' &&
+        failedRows.map((row) => (
+          <section key={`read-failed-${notificationKey(row)}`} className={styles.notice} role="alert">
+            <h2>已讀狀態尚未同步</h2>
+            <p className={styles.feedback}>{`${row.title || '通知'}：此通知保留未讀，請重試同步。`}</p>
+            <button
+              className={styles.button}
+              type="button"
+              aria-label={`重試已讀同步：${row.title || '通知'}`}
+              disabled={pending !== null}
+              onClick={() => void mark(row)}
+            >
+              重試已讀同步
+            </button>
+          </section>
+        ))}
       {state.status === 'ready' && (
         <>
           {hasSearchFilters && (
@@ -1006,6 +1112,12 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                         </p>
                         {/* With nowhere to open, the card is the only place its content can be read. */}
                         {!target && notification.body ? <p>{notification.body}</p> : null}
+                        {notificationDestinationMissing(notification) ? (
+                          <p className={styles.feedback}>
+                            通知缺少目的地資料
+                            <span className={styles.srOnly}>，這則通知缺少必要的目的地資料。</span>
+                          </p>
+                        ) : null}
                         {(target || !notification.read) && (
                           <div className={styles.actions}>
                             {target && (
@@ -1018,6 +1130,7 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                                 className={styles.button}
                                 type="button"
                                 disabled={pending !== null}
+                                aria-busy={pending === id || pending === 'all'}
                                 onClick={() => void mark(notification)}
                               >
                                 {pending === id ? '更新中…' : '標記已讀'}
@@ -1061,6 +1174,17 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
             </section>
           )}
         </>
+      )}
+      {state.status === 'ready' && loadedUnread > 0 && !hasSearchFilters && (
+        <button
+          className={styles.button}
+          type="button"
+          disabled={pending !== null}
+          aria-busy={pending === 'all'}
+          onClick={() => void markAll()}
+        >
+          全部標為已讀
+        </button>
       )}
       <EntryRow name="通知設定" href={settingsHref} />
     </div>

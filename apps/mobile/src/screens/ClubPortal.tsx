@@ -1,6 +1,8 @@
 import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
 import { shareClubCsv } from '../services/clubExport';
 import { ClubCheckIn } from './ClubCheckIn';
+import { ClubExportPanel } from '../components/clubs/ClubExportPanel';
+import { findSchoolById } from '@campus/shared/src/schools';
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Text, TextInput, View } from 'react-native';
 import { Button, Card } from '../ui/components';
@@ -46,7 +48,8 @@ export function ClubPortal({
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0),
     [confirmCancelJoin, setConfirmCancelJoin] = useState(false),
-    [confirmLeave, setConfirmLeave] = useState(false);
+    [confirmLeave, setConfirmLeave] = useState(false),
+    [exporting, setExporting] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({}),
     [clock, setClock] = useState(Date.now());
   const generation = useRef(0),
@@ -68,6 +71,7 @@ export function ClubPortal({
     setManage(false);
     setShowPastEvents(false);
     setConfirmLeave(false);
+    setExporting(false);
     setConfirmCancelJoin(false);
     setValues({});
     operation.current = null;
@@ -631,13 +635,22 @@ export function ClubPortal({
               />
             </>
           ) : null}
-          {officer || view.office ? (
-            <Button
-              text="匯出已載入的名冊與活動 CSV（分享）"
-              onPress={() => {
-                void shareClubCsv(view).catch(() => setError('無法開啟分享，請重試'));
+          {(officer || view.office) && exporting ? (
+            <ClubExportPanel
+              view={view}
+              schoolName={findSchoolById(schoolId)?.name ?? schoolId}
+              busy={busy}
+              onLoadMore={() => {
+                void (async () => {
+                  if (view.memberCursor) await loadMore('member');
+                  if (view.eventCursor) await loadMore('event');
+                })();
               }}
+              onExport={shareClubCsv}
+              onClose={() => setExporting(false)}
             />
+          ) : officer || view.office ? (
+            <Button text="匯出社團名冊與活動" onPress={() => setExporting(true)} />
           ) : null}
           {view.officialOfficers?.map((m) => (
             <View key={`official-${m.id}`}>

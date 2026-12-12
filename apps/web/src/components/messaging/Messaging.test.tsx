@@ -403,7 +403,9 @@ it('a failed notification read update preserves its unread status until the serv
   render(<MessagesPage />);
   await screen.findByText('成績已公布');
   fireEvent.click(screen.getAllByRole('button', { name: '標記已讀' })[0]);
-  await screen.findByText('未能更新已讀狀態，請稍後再試。');
+  await screen.findByText('已讀狀態尚未同步');
+  expect(screen.getByText('成績已公布：此通知保留未讀，請重試同步。')).toBeTruthy();
+  expect(screen.queryByText('未能更新已讀狀態，請稍後再試。')).toBeNull();
   fireEvent.click(screen.getByRole('checkbox', { name: '只看未讀' }));
   expect(screen.getByText('成績已公布')).toBeTruthy();
   expect(screen.queryByText(/則未讀（只含已載入）/)).toBeNull();
@@ -719,10 +721,11 @@ it('preserves the filter while retrying a failed notification feed', async () =>
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '成績' } });
   const fail = vi.mocked(watchAccountNotifications).mock.calls.at(-1)![2];
   act(() => fail('unavailable'));
-  expect(screen.getByText('暫時無法連線')).toBeTruthy();
+  expect(screen.getByText('通知讀取失敗')).toBeTruthy();
+  expect(screen.queryByText('暫時無法連線')).toBeNull();
   expect(screen.queryByText('已載入通知沒有符合項目')).toBeNull();
   expect(screen.queryByText('成績已公布')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '重新連線' }));
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取通知' }));
   await screen.findByText('成績已公布');
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('成績');
   expect(screen.queryByText('請假待確認')).toBeNull();
@@ -1134,4 +1137,37 @@ it('opens only the verified campus inbox and preserves unread intent through sch
   } finally {
     window.history.replaceState(null, '', '/');
   }
+});
+
+it('retries a rejected read sync and clears the notice once the server confirms', async () => {
+  vi.mocked(markAccountNotificationRead).mockRejectedValueOnce(new Error('offline'));
+  render(<MessagesPage />);
+  await screen.findByText('成績已公布');
+  fireEvent.click(screen.getAllByRole('button', { name: '標記已讀' })[0]);
+  await screen.findByText('已讀狀態尚未同步');
+  vi.mocked(markAccountNotificationRead).mockResolvedValueOnce(undefined);
+  fireEvent.click(screen.getByRole('button', { name: '重試已讀同步：成績已公布' }));
+  await waitFor(() => expect(screen.queryByText('已讀狀態尚未同步')).toBeNull());
+});
+
+it('marks every loaded notification read and keeps them unread when a write fails', async () => {
+  vi.mocked(markAccountNotificationRead)
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('offline'));
+  render(<MessagesPage />);
+  await screen.findByText('成績已公布');
+  fireEvent.click(screen.getByRole('button', { name: '全部標為已讀' }));
+  expect(await screen.findByText('正在同步已讀狀態')).toBeTruthy();
+  await screen.findByText('全部已讀同步失敗');
+  expect(screen.getByText('已保留未讀狀態，請確認連線後再試。')).toBeTruthy();
+  expect(vi.mocked(markAccountNotificationRead)).toHaveBeenCalledTimes(2);
+  // Nothing is shown as read until the feed itself reports it.
+  expect(screen.getAllByText('未讀').length).toBeGreaterThan(0);
+  expect(screen.getByRole('button', { name: '重試全部已讀' })).toBeTruthy();
+});
+
+it('flags a leave notification without its request ID as missing a destination', async () => {
+  render(<MessagesPage />);
+  await screen.findByText('請假待確認');
+  expect(screen.getAllByText('通知缺少目的地資料')).toHaveLength(1);
 });

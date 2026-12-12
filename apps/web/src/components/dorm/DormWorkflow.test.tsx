@@ -139,7 +139,10 @@ it('staff sees grouped tickets and stores receipt plus repair metadata', async (
   fireEvent.click(await screen.findByText('開啟輔導員工作台'));
   await screen.findByText('學校單號（選填）');
   fireEvent.change(screen.getByLabelText('學校單號（選填）'), { target: { value: 'A123' } });
-  fireEvent.click(screen.getByText('輔導員已收到', { selector: 'button' }));
+  fireEvent.click(screen.getByText('受理報修工單', { selector: 'button' }));
+  expect(screen.getByText('狀態變更：已送出 → 輔導員已收到')).toBeTruthy();
+  expect(api.call).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'repairStatus' }));
+  fireEvent.click(screen.getByText('確認受理', { selector: 'button' }));
   await waitFor(() =>
     expect(api.call).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -150,6 +153,38 @@ it('staff sees grouped tickets and stores receipt plus repair metadata', async (
       }),
     ),
   );
+  expect(await screen.findByText('報修工單已受理')).toBeTruthy();
+});
+it('keeps an unconfirmed repair status change editable instead of claiming it (R466D)', async () => {
+  api.config.repairs = true;
+  api.rows.repairs = [
+    { id: 'r1', title: '燈不亮', dormitory: 'A', room: '101', dormStatus: 'sent', history: [{ status: 'sent', at: 1 }] },
+  ];
+  const original = api.call.getMockImplementation()!;
+  api.call.mockImplementation((data) =>
+    data.action === 'repairStatus' ? Promise.reject(new Error('連線中斷')) : original(data),
+  );
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} />);
+  fireEvent.click(await screen.findByText('開啟輔導員工作台'));
+  fireEvent.click(await screen.findByText('受理報修工單', { selector: 'button' }));
+  fireEvent.click(screen.getByText('確認受理', { selector: 'button' }));
+  expect(await screen.findByText('受理報修工單未完成')).toBeTruthy();
+  expect(screen.getByText('處理狀態：資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
+  expect(screen.queryByText('報修工單已受理')).toBeNull();
+  fireEvent.click(screen.getByText('返回修改', { selector: 'button' }));
+  expect(screen.getByText('確認受理', { selector: 'button' })).toBeTruthy();
+});
+it('marks a ticket the resident reopened after a fix (R478D)', async () => {
+  api.config.repairs = true;
+  api.rows.repairs = [
+    {
+      id: 'r1', title: '燈不亮', dormitory: 'A', room: '101', dormStatus: 'sent',
+      history: [{ status: 'sent', at: 1 }, { status: 'fixed', at: 2 }, { status: 'sent', at: 3 }],
+    },
+  ];
+  render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} />);
+  fireEvent.click(await screen.findByText('開啟輔導員工作台'));
+  expect(await screen.findByText('住戶回報仍未修好')).toBeTruthy();
 });
 it('parses CSV strictly, counts workdays after reopen and exports counts without personal data', () => {
   expect(parseDormResidentsCsv('學號,棟,房,床\n123,A,101,1')).toEqual([
@@ -749,7 +784,7 @@ it('discards a repair photo URL when Firebase changes while reading the photo', 
   api.uid = 'bob';
   await act(async () => finish({ url: 'https://signed.invalid/private' }));
   expect(screen.queryByRole('img')).toBeNull();
-  expect(screen.getByText('無法讀取照片，請重新整理確認權限')).toBeTruthy();
+  expect(screen.getByText('報修照片讀取失敗')).toBeTruthy();
 });
 
 it.each(['account', 'school'])('drops a selection made after the file picker’s %s changed', async (scope) => {
