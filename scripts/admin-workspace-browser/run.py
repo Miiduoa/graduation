@@ -1117,6 +1117,9 @@ async def main():
         if report["status"] != "browser-unavailable":
             report["status"] = "failed"
             report["errors"].append(traceback.format_exc())
+            detail = (f"checks={len(report['checks'])} last={report['checks'][-1] if report['checks'] else '-'} "
+                      + traceback.format_exc()[-1500:])
+            print("::error title=Admin browser failure::" + detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"), flush=True)
         raise
     finally:
         report["completedAt"] = datetime.now(timezone.utc).isoformat()

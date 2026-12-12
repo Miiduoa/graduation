@@ -567,6 +567,8 @@ async def run():
         }
         (OUTPUT / 'results.json').write_text(json.dumps(result, ensure_ascii=False, indent=2))
     if failure:
+        detail = repr(failure)[-1500:] + ' checks=' + ','.join(str(len(r['checks'])) for r in reports)
+        print('::error title=First value failure::' + detail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'), flush=True)
         raise failure
     print(f"PASS: {len(reports)} configurations, all bundled source hashes still match the checkout", flush=True)
 
