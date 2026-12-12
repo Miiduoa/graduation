@@ -1,6 +1,6 @@
 import { parsePersonalImportSnapshot } from '@campus/shared/src/imports/sync';
 import { authenticateCourseworkFollowup, eventInterval, eventRecord, signCard } from './actions';
-import { courseworkStudyGuard, courseworkStudyTarget, courseworkStudyWindows, readCourseworkStudyTask,
+import { assertCourseworkSourceCurrent, courseworkIdentity, courseworkStudyGuard, courseworkStudyTarget, courseworkStudyWindows, readCourseworkStudyTask,
   selectCourseworkStudyEvent, studyGuardForTask } from './courseworkStudy';
 import { COURSEWORK_STUDY_MESSAGES } from './courseworkStudyRequest';
 import { bounded, eventArgs, fail, hash, id, object, requireAssistantPermission,
@@ -74,14 +74,15 @@ export async function prepareCourseworkRecoveryRequest(input: {
   secret: string; writes: boolean; now: number; signal: AbortSignal;
 }): Promise<{ answer: string; cards: Card[]; steps: Step[]; stopReason: string; dataRead: true }> {
   const target = courseworkStudyTarget(input.target), recovery = courseworkRecoveryProof(input.recovery);
+  if (target.source === 'tronclass' && input.binding.schoolId !== 'pu') return fail('FORBIDDEN_SCOPE', 403);
   const steps: Step[] = [];
   const started = Date.now(), currentTime = () => input.now + Math.max(0, Date.now() - started);
   try {
     return await bounded(signal => withOperationSignal(signal, async () => {
       const proof = authenticateCourseworkFollowup({ ...input.binding, session: recovery.issuedContext,
         conversationId: recovery.conversationId }, { token: recovery.token, args: recovery.args }, input.secret, currentTime());
-      if (!proof.studyGuard || proof.studyGuard.policy !== 'coursework-gap' || proof.studyGuard.workspaceId !== target.workspaceId ||
-          proof.studyGuard.taskId !== target.taskId || proof.studyGuard.kind !== target.kind)
+      if (!proof.studyGuard || proof.studyGuard.policy !== 'coursework-gap' ||
+          hash(courseworkIdentity(proof.studyGuard)) !== hash(courseworkIdentity(target)))
         return fail('COURSEWORK_RECOVERY_UNAVAILABLE', 409);
       const study = courseworkStudyGuard(proof.studyGuard);
       await requireAssistantPermission(input.adapter, 'createPersonalEvent');
@@ -102,6 +103,8 @@ export async function prepareCourseworkRecoveryRequest(input: {
       if (!input.writes) return { answer: '已找到新的 30 分鐘時段，但目前未開放由助理儲存個人行程；尚未建立新行程。',
         cards: [], steps, stopReason: 'WRITES_DISABLED', dataRead: true as const };
       await requireAssistantPermission(input.adapter, 'createPersonalEvent');
+      signal.throwIfAborted();
+      await assertCourseworkSourceCurrent(input.adapter, study);
       signal.throwIfAborted();
       const card = signCard(input.binding, 'propose_personal_event', event, ledger.revision,
         input.secret, currentTime(), undefined, undefined, study, undefined, guard);

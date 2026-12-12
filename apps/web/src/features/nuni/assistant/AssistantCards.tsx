@@ -310,14 +310,14 @@ function Status({
   );
 }
 
-function EventBody({ args, phase }: { args: Record<string, unknown>; phase: CardPhase }) {
+function EventBody({ args, phase, compact }: { args: Record<string, unknown>; phase: CardPhase; compact?: boolean }) {
   const title = typeof args.title === 'string' ? args.title : '行程';
   const when = formatEventWhen(args);
   return (
     <>
       <CardHeader kind="event" eyebrow="行程確認" title={title} phase={phase} />
       {when ? <p className={styles.when}>{when}</p> : null}
-      {phase === 'review' && (
+      {phase === 'review' && !compact && (
         <>
           {/* Both limits are honesty-critical: nothing is written before
             confirmation, and the event brings no push reminder. */}
@@ -412,6 +412,7 @@ export function AssistantCard({
   states,
   pending,
   confirmationDisabled = false,
+  compact = false,
   onConfirm,
   onCancel,
   onReconcile,
@@ -423,6 +424,7 @@ export function AssistantCard({
   pending: boolean;
   /** Keep read-only reconciliation and cancellation usable when new writes are unavailable. */
   confirmationDisabled?: boolean;
+  compact?: boolean;
   onConfirm: (cards: V2Card[]) => void;
   onCancel: (index: number) => void;
   onReconcile?: (card: V2Card) => void;
@@ -459,7 +461,7 @@ export function AssistantCard({
       {card.tool === 'propose_food_order' ? (
         <FoodBody card={card} phase={phase} />
       ) : card.tool === 'propose_personal_event' ? (
-        <EventBody args={card.args} phase={phase} />
+        <EventBody args={card.args} phase={phase} compact={compact} />
       ) : (
         <PageBody card={card} phase={phase} />
       )}
@@ -515,6 +517,7 @@ export function AssistantCardStack({
   onCancel,
   onReconcile,
   allowBatchConfirmation = true,
+  compact = false,
 }: {
   cards: V2Card[];
   states: V2ActionStates;
@@ -523,6 +526,7 @@ export function AssistantCardStack({
   onCancel: (index: number) => void;
   onReconcile?: (card: V2Card) => void;
   allowBatchConfirmation?: boolean;
+  compact?: boolean;
 }) {
   if (!cards.length) return null;
   const open = cards.filter((c) => supportedCard(c) && canConfirmAction(states[c.mutationId]));
@@ -552,7 +556,7 @@ export function AssistantCardStack({
           {unverified ? ` · 其他 ${unverified} 項尚未確認完成` : ''}
           {stopped ? ` · 已停止 ${stopped} 項提議` : ''}。服務入口不代表訂單、付款或作業已完成。
         </p>
-      ) : calendar.length > 0 ? (
+      ) : calendar.length > 0 && (!compact || cards.length > 1 || uncertain > 0) ? (
         <p className={styles.executionSummary} role="status" aria-label="行程執行進度">
           已核對 {verified}/{calendar.length} 項{uncertain ? ` · 待核對 ${uncertain} 項` : ''}
           {calendar.length - verified - uncertain - retired
@@ -586,6 +590,7 @@ export function AssistantCardStack({
           cards={cards}
           states={states}
           pending={pending}
+          compact={compact}
           onConfirm={onConfirm}
           onCancel={onCancel}
           onReconcile={onReconcile}

@@ -262,6 +262,7 @@ function FoodAccount({
                 cache={cache}
                 accountId={accountId}
                 tenantId={tenantId}
+                schoolId={schoolId}
                 onOrder={(orderId) => {
                   cache.set(`food:orders:${tenantId}:selected`, orderId);
                   setCreated({ tenantId, orderId });
@@ -305,6 +306,7 @@ function FoodLocations({
   cache,
   accountId,
   tenantId,
+  schoolId,
   onOrder,
 }: {
   initialLocation: string;
@@ -313,6 +315,7 @@ function FoodLocations({
   cache: FoodDraftCache;
   accountId: string;
   tenantId: string;
+  schoolId: string;
   onOrder(orderId: string): void;
 }) {
   const [cursor, setCursor] = useState<string | undefined>();
@@ -336,6 +339,7 @@ function FoodLocations({
         cache={cache}
         accountId={accountId}
         tenantId={tenantId}
+        schoolId={schoolId}
         locationId={selected}
         initialItems={selected === initialLocation ? initialItems : []}
         onBack={() => setSelected('')}

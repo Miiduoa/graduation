@@ -1,10 +1,15 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tronClassCourseDirectoryAccessName } from '@campus/shared/src/tronClassWorkspacePresentation';
 import { clearTronClassSnapshotContinuity, readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TronClassWorkspace } from './TronClassWorkspace';
 import type { TronClassConnection, TronClassPreparation, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
+import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
+import * as draftHandoffs from '@/lib/tronClassDraftHandoff';
+import type { TronClassLocalDraft } from './tronClassLocalDraft';
+import { pendingOperationKey } from './tronClassPendingOperation';
 
 const state = vi.hoisted(() => ({
   platform: {
@@ -128,6 +133,17 @@ function courseIndex(value = snapshot) {
     errors: [], partial: false };
 }
 const fetchMock = vi.fn<typeof fetch>();
+const handoffIds: string[] = [];
+function createHandoff(draft: TronClassLocalDraft = { courseId: 12, homeworkId: 51,
+  content: '從助理帶來的原作業內容', files: [new File(['original attachment'], '帶入附件.txt', { type: 'text/plain' })] },
+  scopePatch: Partial<draftHandoffs.TronClassDraftHandoffScope> = {}) {
+  const scope = { owner: 'platform:account-a', context: 'context-a', campus: 'pu' as const,
+    revision, courseId: draft.courseId, homeworkId: draft.homeworkId, ...scopePatch };
+  const id = draftHandoffs.createTronClassDraftHandoff(scope, draft);
+  handoffIds.push(id);
+  return { id, scope, draft, landing: { campus: 'pu' as const, revision, courseId: draft.courseId,
+    homeworkId: draft.homeworkId, draftHandoff: id } };
+}
 let prepareValue = preparation;
 function json(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), {
@@ -230,9 +246,487 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
 });
 afterEach(() => {
+  for (const id of handoffIds.splice(0)) draftHandoffs.discardTronClassDraftHandoff(id);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+describe('TronClass exact assignment landing', () => {
+  const workLanding = { campus: 'pu' as const, courseId: 12, homeworkId: 51, revision };
+
+  it('keeps the internal target through the sign-in entry without issuing school reads', () => {
+    state.platform.session = null;
+    render(<TronClassWorkspace workLanding={workLanding} />);
+    expect(screen.getByRole('link', { name: '登入 nuni' }).getAttribute('href'))
+      .toBe(`/classroom/login?returnUrl=${encodeURIComponent(buildTronClassWorkHref(workLanding)!)}`);
+    expect(calls('status')).toHaveLength(0);
+    expect(calls('sync')).toHaveLength(0);
+  });
+
+  it('waits for current status, rereads the exact course and prepares only the requested homework', async () => {
+    const status = deferred<Response>();
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? status.promise : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={workLanding} />);
+    await waitFor(() => expect(calls('status')).toHaveLength(1));
+    expect(calls('sync')).toHaveLength(0);
+    expect(calls('prepare')).toHaveLength(0);
+    await act(async () => status.resolve(json(connection)));
+    await screen.findByLabelText('作業內容');
+    expect(calls('sync').map(([, init]) => body(init))).toEqual([
+      { action: 'sync', courseId: 12, revision, courseContextVersion: 1 },
+    ]);
+    expect(calls('prepare').map(([, init]) => body(init))).toEqual([
+      { action: 'prepare', courseId: 12, homeworkId: 51, revision },
+    ]);
+    expect(calls('submit')).toHaveLength(0);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+    expect(calls('courses')).toHaveLength(0);
+    expect((screen.getByLabelText('課程') as HTMLSelectElement).value).toBe('12');
+  });
+
+  it.each([
+    { revision: 'b'.repeat(32) }, { expiresAt: '2026-11-12T01:00:00.000Z' },
+  ])('does not reopen the previous target after binding or session expiry %j', async (patch) => {
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json({ ...connection, ...patch }))
+      : body(init).action === 'courses'
+        ? Promise.resolve(json({ ...courseIndex(), revision: patch.revision ?? revision }))
+        : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={workLanding} />);
+    await screen.findByText('這個作業入口的學校連接已更新，請從目前課程重新選擇作業。');
+    expect(calls('sync')).toHaveLength(0);
+    expect(calls('prepare')).toHaveLength(0);
+    expect(calls('submit')).toHaveLength(0);
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+  });
+
+  it('retries a missing exact target without substituting another assignment', async () => {
+    let attempts = 0;
+    fetchMock.mockImplementation((url, init) => body(init).action === 'sync' && ++attempts === 1
+      ? Promise.resolve(json({ ...snapshot, homework: [{ ...homework, id: 52, title: '其他作業' }] }))
+      : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={workLanding} />);
+    await screen.findByText('目前未取得這份作業，請重新開啟或選擇其他作業。');
+    expect(calls('prepare')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: '重新開啟作業' }));
+    await screen.findByLabelText('作業內容');
+    expect(calls('sync')).toHaveLength(2);
+    expect(calls('prepare').map(([, init]) => body(init).homeworkId)).toEqual([51]);
+    expect(calls('submit')).toHaveLength(0);
+  });
+
+  it.each([
+    { homework: [{ ...homework, courseId: 13 }] },
+    { partial: true, errors: [{ courseId: 12, area: 'homework', message: '作業讀取中斷' }] },
+  ])('does not prepare a target from a wrong or incomplete source %j', async (patch) => {
+    fetchMock.mockImplementation((url, init) => body(init).action === 'sync'
+      ? Promise.resolve(json({ ...snapshot, ...patch })) : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={workLanding} />);
+    await screen.findByRole('button', { name: '重新開啟作業' });
+    expect(calls('prepare')).toHaveLength(0);
+    expect(calls('submit')).toHaveLength(0);
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+  });
+
+  it('retires a pending target when the user returns to the course directory', async () => {
+    const source = deferred<Response>();
+    fetchMock.mockImplementation((url, init) => body(init).action === 'sync'
+      ? source.promise : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={workLanding} />);
+    await waitFor(() => expect(calls('sync')).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: '返回課程清單' }));
+    await act(async () => source.resolve(json(snapshot)));
+    expect(calls('prepare')).toHaveLength(0);
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+  });
+
+  it('discards a late target response after the authenticated account changes', async () => {
+    const source = deferred<Response>();
+    const nextRevision = 'b'.repeat(32);
+    fetchMock.mockImplementation((url, init) => {
+      const nextAccount = (init?.headers as Record<string, string>)?.['X-Campus-Session'] === 'context-b';
+      if (body(init).action === 'status' && nextAccount) return Promise.resolve(json({ ...connection,
+        revision: nextRevision, account: 'student-b', studentKey: 'e'.repeat(64) }));
+      if (body(init).action === 'courses' && nextAccount) return Promise.resolve(json({ ...courseIndex(), revision: nextRevision }));
+      if (body(init).action === 'sync') return source.promise;
+      return defaultResponse(url, init);
+    });
+    const view = render(<TronClassWorkspace workLanding={workLanding} />);
+    await waitFor(() => expect(calls('sync')).toHaveLength(1));
+    state.platform.session = { platformAccountId: 'account-b', context: 'context-b' };
+    view.rerender(<TronClassWorkspace workLanding={workLanding} />);
+    await screen.findByText('這個作業入口的學校連接已更新，請從目前課程重新選擇作業。');
+    await act(async () => source.resolve(json(snapshot)));
+    expect(calls('prepare')).toHaveLength(0);
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+    expect(screen.queryByRole('heading', { name: homework.title })).toBeNull();
+  });
+
+  it('uses the existing preview, explicit confirmation and school receipt after landing', async () => {
+    render(<TronClassWorkspace workLanding={workLanding} />);
+    fireEvent.change(await screen.findByLabelText('作業內容'), { target: { value: '我的心得' } });
+    await waitFor(() => expect(screen.queryByText('正在確認繳交條件與既有紀錄…')).toBeNull());
+    expect(calls('submit')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
+    expect(calls('submit')).toHaveLength(0);
+    fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
+    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    await waitFor(() => expect(calls('submit')).toHaveLength(1));
+    expect(body(calls('submit')[0][1])).toMatchObject({ courseId: 12, homeworkId: 51, revision,
+      content: '我的心得' });
+    await screen.findByRole('heading', { name: 'TronClass 已確認收到' });
+    fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
+    await screen.findByText('TronClass 已繳交', { selector: 'span' });
+  });
+});
+
+describe('TronClass local draft handoff landing', () => {
+  it('waits for status, an exact fresh course read and preparation before restoring the original text and File handles', async () => {
+    const handoff = createHandoff();
+    const status = deferred<Response>(), sync = deferred<Response>(), prepare = deferred<Response>();
+    const read = vi.spyOn(draftHandoffs, 'readTronClassDraftHandoff');
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    fetchMock.mockImplementation((url, init) => {
+      const action = body(init).action;
+      return action === 'status' ? status.promise : action === 'sync' ? sync.promise
+        : action === 'prepare' ? prepare.promise : defaultResponse(url, init);
+    });
+    render(<TronClassWorkspace workLanding={handoff.landing} />);
+    await waitFor(() => expect(calls('status')).toHaveLength(1));
+    expect(read).not.toHaveBeenCalled();
+    await act(async () => status.resolve(json(connection)));
+    await waitFor(() => expect(calls('sync')).toHaveLength(1));
+    expect(read).not.toHaveBeenCalled();
+    expect(screen.queryByDisplayValue(handoff.draft.content)).toBeNull();
+    await act(async () => sync.resolve(json(snapshot)));
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
+    expect(screen.queryByDisplayValue(handoff.draft.content)).toBeNull();
+    expect(screen.queryByText(handoff.draft.files[0].name)).toBeNull();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)?.files[0]).toBe(handoff.draft.files[0]);
+    await act(async () => prepare.resolve(json(preparation)));
+    expect(await screen.findByDisplayValue(handoff.draft.content)).toBeTruthy();
+    expect(screen.getByText(handoff.draft.files[0].name)).toBeTruthy();
+    expect(acknowledge).toHaveBeenCalledExactlyOnceWith(handoff.id, handoff.scope);
+    expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)).toBeNull();
+    expect(calls('submit')).toHaveLength(0);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.length).toBe(0);
+  });
+
+  it.each([
+    { partial: true, errors: [{ courseId: 12, area: 'materials', message: '教材讀取未完成' }] },
+    { homework: [{ ...homework, id: 52 }] },
+    { courses: snapshot.courses.filter(course => course.id !== 12) },
+  ])('keeps the handoff unread for incomplete or mismatched source data and accepts an explicit retry: %j', async patch => {
+    const handoff = createHandoff();
+    const read = vi.spyOn(draftHandoffs, 'readTronClassDraftHandoff');
+    let attempts = 0;
+    fetchMock.mockImplementation((url, init) => body(init).action === 'sync' && ++attempts === 1
+      ? Promise.resolve(json({ ...snapshot, ...patch })) : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={handoff.landing} />);
+    const retry = await screen.findByRole('button', { name: '重新開啟作業' });
+    expect(read).not.toHaveBeenCalled();
+    expect(calls('prepare')).toHaveLength(0);
+    fireEvent.click(retry);
+    await screen.findByDisplayValue(handoff.draft.content);
+    expect(calls('sync')).toHaveLength(2);
+    expect(calls('prepare')).toHaveLength(1);
+    expect(calls('submit')).toHaveLength(0);
+  });
+
+  it('does not consume a draft on failed preparation and restores it after a successful manual retry', async () => {
+    const handoff = createHandoff();
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    let attempts = 0;
+    fetchMock.mockImplementation((url, init) => body(init).action === 'prepare' && ++attempts === 1
+      ? Promise.resolve(json({ error: 'TRONCLASS_SOURCE_UNAVAILABLE' }, 503)) : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={handoff.landing} />);
+    const retry = await screen.findByRole('button', { name: '重新確認繳交條件' });
+    expect(screen.queryByDisplayValue(handoff.draft.content)).toBeNull();
+    expect(screen.queryByText(handoff.draft.files[0].name)).toBeNull();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)).not.toBeNull();
+    fireEvent.click(retry);
+    await screen.findByDisplayValue(handoff.draft.content);
+    expect(acknowledge).toHaveBeenCalledTimes(1);
+    expect(calls('submit')).toHaveLength(0);
+  });
+
+  it('rechecks the ten-minute expiry after a delayed fresh prepare without exposing the draft', async () => {
+    const handoff = createHandoff(), prepare = deferred<Response>();
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    fetchMock.mockImplementation((url, init) => body(init).action === 'prepare'
+      ? prepare.promise : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={handoff.landing} />);
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
+    vi.mocked(Date.now).mockReturnValue(Date.parse('2026-11-13T01:10:00.000Z'));
+    await act(async () => prepare.resolve(json(preparation)));
+    await screen.findByText('這份草稿交接已失效，請返回助理重新帶入。');
+    expect(screen.queryByDisplayValue(handoff.draft.content)).toBeNull();
+    expect(screen.queryByText(handoff.draft.files[0].name)).toBeNull();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(calls('submit')).toHaveLength(0);
+  });
+
+  it.each(['expired', 'missing', 'consumed'] as const)('reports an %s handoff instead of treating an empty editor as successful delivery', async reason => {
+    const handoff = createHandoff();
+    if (reason === 'expired') vi.mocked(Date.now).mockReturnValue(Date.parse('2026-11-13T01:10:00.000Z'));
+    else if (reason === 'consumed') draftHandoffs.acknowledgeTronClassDraftHandoff(handoff.id, handoff.scope);
+    else draftHandoffs.discardTronClassDraftHandoff(handoff.id);
+    render(<TronClassWorkspace workLanding={handoff.landing} />);
+    await screen.findByText('這份草稿交接已失效，請返回助理重新帶入。');
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+    expect(calls('prepare')).toHaveLength(0);
+    expect(calls('submit')).toHaveLength(0);
+  });
+
+  it('restores only once through StrictMode effect replays', async () => {
+    const handoff = createHandoff();
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    render(<StrictMode><TronClassWorkspace workLanding={handoff.landing} /></StrictMode>);
+    await screen.findByDisplayValue(handoff.draft.content);
+    expect(acknowledge).toHaveBeenCalledExactlyOnceWith(handoff.id, handoff.scope);
+    expect(calls('submit')).toHaveLength(0);
+  });
+
+  it.each(['owner', 'context'] as const)('rejects a handoff created by a different platform %s', async boundary => {
+    const handoff = createHandoff(undefined, boundary === 'owner'
+      ? { owner: 'platform:account-b' } : { context: 'context-b' });
+    render(<TronClassWorkspace workLanding={handoff.landing} />);
+    await screen.findByText('這份草稿交接已失效，請返回助理重新帶入。');
+    expect(screen.queryByDisplayValue(handoff.draft.content)).toBeNull();
+    expect(calls('prepare')).toHaveLength(0);
+  });
+
+  it('does not read a platform handoff through a Firebase-only workspace', async () => {
+    const handoff = createHandoff();
+    const read = vi.spyOn(draftHandoffs, 'readTronClassDraftHandoff');
+    state.platform.session = null;
+    state.firebase.user = { uid: 'firebase-a', getIdToken: async () => 'firebase-token' };
+    render(<TronClassWorkspace workLanding={handoff.landing} />);
+    await screen.findByText('這份草稿交接已失效，請返回助理重新帶入。');
+    expect(read).not.toHaveBeenCalled();
+    expect(calls('prepare')).toHaveLength(0);
+  });
+
+  it('retires a late preparation when navigation selects a different handoff', async () => {
+    const first = createHandoff(), pending = deferred<Response>();
+    let attempts = 0;
+    fetchMock.mockImplementation((url, init) => body(init).action === 'prepare' && ++attempts === 1
+      ? pending.promise : defaultResponse(url, init));
+    const view = render(<TronClassWorkspace workLanding={first.landing} />);
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
+    const second = createHandoff({ ...first.draft, content: '第二份明確選取的草稿', files: [] });
+    view.rerender(<TronClassWorkspace workLanding={second.landing} />);
+    await screen.findByDisplayValue(second.draft.content);
+    await act(async () => pending.resolve(json(preparation)));
+    expect(screen.queryByDisplayValue(first.draft.content)).toBeNull();
+    expect(screen.queryByText(first.draft.files[0].name)).toBeNull();
+    expect(draftHandoffs.readTronClassDraftHandoff(first.id, first.scope)).not.toBeNull();
+    expect(draftHandoffs.readTronClassDraftHandoff(second.id, second.scope)).toBeNull();
+    expect(calls('submit')).toHaveLength(0);
+  });
+
+  it.each(['保留原草稿', '使用帶入草稿'])('requires a choice before replacing an existing different draft: %s', async choice => {
+    const view = render(<TronClassWorkspace />);
+    await openAssignment();
+    fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '原本繼續編輯的內容' } });
+    const originalFile = new File(['earlier file'], '原本附件.txt', { type: 'text/plain' });
+    fireEvent.change(screen.getByLabelText('作業附件'), { target: { files: [originalFile] } });
+    fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
+    const handoff = createHandoff();
+    view.rerender(<TronClassWorkspace workLanding={handoff.landing} />);
+    await screen.findByRole('heading', { name: '這份作業已有草稿' });
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+    expect(calls('prepare')).toHaveLength(1);
+    expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: choice }));
+    await screen.findByDisplayValue(choice === '保留原草稿' ? '原本繼續編輯的內容' : handoff.draft.content);
+    expect(screen.queryByText(choice === '保留原草稿' ? handoff.draft.files[0].name : originalFile.name)).toBeNull();
+    expect(screen.getByText(choice === '保留原草稿' ? originalFile.name : handoff.draft.files[0].name)).toBeTruthy();
+    expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)).toBeNull();
+    expect(calls('submit')).toHaveLength(0);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+  });
+
+  it('preserves the prior local draft when importing a chosen replacement fails its fresh preparation', async () => {
+    const view = render(<TronClassWorkspace />);
+    await openAssignment();
+    fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '仍然保留的原草稿' } });
+    fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
+    const handoff = createHandoff();
+    fetchMock.mockImplementation((url, init) => body(init).action === 'prepare'
+      ? Promise.resolve(json({ error: 'TRONCLASS_SOURCE_UNAVAILABLE' }, 503)) : defaultResponse(url, init));
+    view.rerender(<TronClassWorkspace workLanding={handoff.landing} />);
+    fireEvent.click(await screen.findByRole('button', { name: '使用帶入草稿' }));
+    await screen.findByRole('button', { name: '重新確認繳交條件' });
+    expect(screen.queryByDisplayValue(handoff.draft.content)).toBeNull();
+    expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
+    fetchMock.mockImplementation(defaultResponse);
+    fireEvent.click(screen.getByRole('button', { name: '繼續編輯保留的草稿' }));
+    await screen.findByDisplayValue('仍然保留的原草稿');
+    expect(calls('submit')).toHaveLength(0);
+  });
+
+  it('does not overwrite different File objects merely because their names and draft text are equal', async () => {
+    const view = render(<TronClassWorkspace />);
+    await openAssignment();
+    fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '同名附件需要選擇' } });
+    fireEvent.change(screen.getByLabelText('作業附件'), { target: {
+      files: [new File(['original'], '同名附件.txt', { type: 'text/plain' })],
+    } });
+    fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
+    const handoff = createHandoff({ courseId: 12, homeworkId: 51, content: '同名附件需要選擇',
+      files: [new File(['different'], '同名附件.txt', { type: 'text/plain' })] });
+    view.rerender(<TronClassWorkspace workLanding={handoff.landing} />);
+    await screen.findByRole('heading', { name: '這份作業已有草稿' });
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+    expect(calls('prepare')).toHaveLength(1);
+  });
+
+  it('withdraws the incoming-draft choice when a fresh directory removes the course without consuming the handoff', async () => {
+    const view = render(<TronClassWorkspace />);
+    await openAssignment();
+    fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '仍需保留的既有內容' } });
+    fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
+    const handoff = createHandoff();
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    view.rerender(<TronClassWorkspace workLanding={handoff.landing} />);
+    await screen.findByRole('heading', { name: '這份作業已有草稿' });
+    fetchMock.mockImplementation((url, init) => body(init).action === 'courses'
+      ? Promise.resolve(json(courseIndex({ ...snapshot, fetchedAt: '2026-11-13T01:00:01.000Z',
+        courses: snapshot.courses.filter(course => course.id !== 12) }))) : defaultResponse(url, init));
+    fireEvent.click(screen.getByRole('button', { name: '重新讀取課程清單' }));
+    await screen.findByText('課程清單已變更，先前的課務已收起。請選擇目前的課程，或重新讀取跨課程作業。');
+    expect(screen.queryByRole('heading', { name: '這份作業已有草稿' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '使用帶入草稿' })).toBeNull();
+    expect(screen.queryByLabelText('作業內容')).toBeNull();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)).not.toBeNull();
+    expect(calls('prepare')).toHaveLength(1);
+  });
+
+  it('does not allow another destination mount to restore the same single-use handoff', async () => {
+    const handoff = createHandoff();
+    const firstPrepare = deferred<Response>(), secondPrepare = deferred<Response>();
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    let preparations = 0;
+    fetchMock.mockImplementation((url, init) => body(init).action === 'prepare'
+      ? (++preparations === 1 ? firstPrepare.promise : secondPrepare.promise) : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={handoff.landing} />);
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
+    render(<TronClassWorkspace workLanding={handoff.landing} />);
+    await waitFor(() => expect(calls('prepare')).toHaveLength(2));
+    await act(async () => {
+      firstPrepare.resolve(json(preparation));
+      secondPrepare.resolve(json(preparation));
+    });
+    await screen.findByDisplayValue(handoff.draft.content);
+    expect(screen.getAllByDisplayValue(handoff.draft.content)).toHaveLength(1);
+    expect(acknowledge).toHaveBeenCalledTimes(1);
+    expect(calls('submit')).toHaveLength(0);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+  });
+
+  it('keeps the handoff pending rather than evicting one of five existing page drafts', async () => {
+    const items = Array.from({ length: 6 }, (_, index) => ({ ...homework, id: 51 + index, title: `作業 ${index + 1}` }));
+    fetchMock.mockImplementation((url, init) => {
+      const input = body(init);
+      if (input.action === 'sync') return Promise.resolve(json({ ...snapshot, homework: items }));
+      if (input.action === 'prepare') return Promise.resolve(json({ ...preparation, homeworkId: input.homeworkId }));
+      return defaultResponse(url, init);
+    });
+    const view = render(<TronClassWorkspace />);
+    await readOverview();
+    await screen.findByRole('heading', { name: '作業 6' });
+    for (let index = 0; index < 5; index += 1) {
+      fireEvent.click(within(screen.getByRole('list', { name: '作業清單' })).getAllByRole('button')[index]);
+      await waitFor(() => expect(screen.queryByText('正在確認繳交條件與既有紀錄…')).toBeNull());
+      fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: `保留內容 ${index + 1}` } });
+      fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
+    }
+    const handoff = createHandoff({ courseId: 12, homeworkId: 56, content: '第六份帶入草稿', files: [] });
+    view.rerender(<TronClassWorkspace workLanding={handoff.landing} />);
+    await screen.findByText('本頁已保留 5 份草稿。請先繼續或清除其中一份，再開啟其他作業。');
+    expect(calls('prepare')).toHaveLength(5);
+    expect(screen.queryByDisplayValue(handoff.draft.content)).toBeNull();
+    expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)).not.toBeNull();
+    expect(screen.getByRole('button', { name: '繼續編輯 作業 1' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '清除 作業 1 的草稿' }));
+    fireEvent.click(screen.getByRole('button', { name: '重新開啟作業' }));
+    await screen.findByDisplayValue(handoff.draft.content);
+    expect(calls('prepare')).toHaveLength(6);
+    expect(calls('submit')).toHaveLength(0);
+  });
+
+  it('keeps an unresolved submission operation separate from the incoming editing draft', async () => {
+    const handoff = createHandoff();
+    const operationId = crypto.randomUUID();
+    const key = pendingOperationKey('platform:account-a', connection.studentKey, revision, 12, 51);
+    sessionStorage.setItem(key, operationId);
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    render(<TronClassWorkspace workLanding={handoff.landing} />);
+    await waitFor(() => expect(calls('prepare')).toHaveLength(1));
+    await act(async () => {});
+    expect(screen.queryByDisplayValue(handoff.draft.content)).toBeNull();
+    expect(screen.queryByText(handoff.draft.files[0].name)).toBeNull();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(key)).toBe(operationId);
+    expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)).not.toBeNull();
+    expect(calls('submit')).toHaveLength(0);
+    expect(calls('reconcile')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: '查證繳交結果' })).toBeTruthy();
+  });
+
+  it('reopens an unacknowledged handoff through the same page after reconciling the older submission', async () => {
+    const handoff = createHandoff(), operationId = crypto.randomUUID();
+    const key = pendingOperationKey('platform:account-a', connection.studentKey, revision, 12, 51);
+    sessionStorage.setItem(key, operationId);
+    const acknowledge = vi.spyOn(draftHandoffs, 'acknowledgeTronClassDraftHandoff');
+    let reconciled = false;
+    fetchMock.mockImplementation((url, init) => {
+      const input = body(init);
+      if (input.action === 'reconcile') {
+        reconciled = true;
+        return Promise.resolve(json({ status: 'submitted', operationId, receipt }));
+      }
+      if (input.action === 'sync' && reconciled)
+        return Promise.resolve(json({ ...snapshot, homework: [{ ...homework, submitted: true }] }));
+      if (input.action === 'prepare' && reconciled)
+        return Promise.resolve(json({ ...preparation, receipt }));
+      return defaultResponse(url, init);
+    });
+    render(<TronClassWorkspace workLanding={handoff.landing} />);
+    await screen.findByText('這份作業有先前的繳交需要核對，帶入的草稿尚未接手。請先核對原操作，再重新開啟草稿。');
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(screen.queryByDisplayValue(handoff.draft.content)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+    await screen.findByText('TronClass 已確認收到');
+    expect(calls('reconcile')).toHaveLength(1);
+    expect(body(calls('reconcile')[0][1])).toMatchObject({ operationId, revision });
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(acknowledge).not.toHaveBeenCalled();
+    expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
+    fireEvent.click(screen.getByRole('button', { name: '重新開啟作業' }));
+    await screen.findByDisplayValue(handoff.draft.content);
+    expect(screen.getByText(handoff.draft.files[0].name)).toBeTruthy();
+    expect(calls('sync')).toHaveLength(2);
+    expect(calls('prepare')).toHaveLength(2);
+    expect(acknowledge).toHaveBeenCalledExactlyOnceWith(handoff.id, handoff.scope);
+    expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)).toBeNull();
+    expect(screen.getByRole('button', { name: '預覽再次繳交內容' })).toBeTruthy();
+    expect(screen.queryByLabelText('我已確認課程、作業內容與附件正確')).toBeNull();
+    expect(calls('submit')).toHaveLength(0);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+  });
+});
+
 
 describe('TronClass course roles', () => {
   it('keeps teaching assignments separate from personal pending work on the same account', async () => {
@@ -348,7 +842,7 @@ describe('TronClass account isolation and course reads', () => {
     await screen.findByRole('heading', { name: homework.title });
     view.unmount();
     render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
-    await screen.findByRole('link', { name: `查看作業：${homework.title}` });
+    await screen.findByRole('link', { name: `處理作業：${homework.title}` });
     expect(calls('status')).toHaveLength(2);
     expect(calls('sync')).toHaveLength(1);
     expect(screen.getByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeTruthy();
@@ -358,7 +852,7 @@ describe('TronClass account isolation and course reads', () => {
   it('returns from Today to the workspace without dropping the verified overview or rereading all coursework', async () => {
     const view = render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
     fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
-    await screen.findByRole('link', { name: `查看作業：${homework.title}` });
+    await screen.findByRole('link', { name: `處理作業：${homework.title}` });
     view.unmount();
     render(<TronClassWorkspace />);
     await screen.findByRole('heading', { name: homework.title });
@@ -413,7 +907,7 @@ describe('TronClass account isolation and course reads', () => {
     view.unmount();
     render(<TodaySchoolCoursework session={{ accountId: 'account-a', context: 'context-a' }} schoolId="pu" />);
     await screen.findByText('另有 1 份已繳交，未列入待辦。');
-    expect(screen.queryByRole('link', { name: `查看作業：${homework.title}` })).toBeNull();
+    expect(screen.queryByRole('link', { name: `處理作業：${homework.title}` })).toBeNull();
   });
 
   it.each(['editor', 'in-flight refresh'] as const)('retires the %s when the complete directory removes a course', async (active) => {

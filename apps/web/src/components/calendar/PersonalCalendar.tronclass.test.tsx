@@ -7,6 +7,7 @@ import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework'
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { clearTronClassSnapshotContinuity, publishTronClassSnapshot, readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
+import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import { loadNuniCalendarDeadlines, type CalendarCourseDeadline } from '@/lib/calendarCourseDeadlines';
 import { personalImportsStorageKey } from '@/lib/personalImports';
 
@@ -145,10 +146,14 @@ it('requires an explicit school read and never treats an unread school source as
 it('restores the same homework read on home after checking the calendar binding without another sync', async () => {
   const home = render(<TodaySchoolCoursework session={{ accountId: state.accountId, context: state.context }} schoolId="pu" />);
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
+  const homeLink = await screen.findByRole('link', { name: '處理作業：校方報告' });
+  expect(homeLink.getAttribute('href')).toBe(buildTronClassWorkHref({ courseId: 12, homeworkId: 51, revision }));
+  expect(screen.queryByRole('link', { name: '查看原作業：校方報告' })).toBeNull();
   await screen.findByRole('link', { name: '在 TronClass 查看原作業：校方報告' });
   home.unmount();
   render(<PersonalCalendar />);
-  await screen.findByRole('link', { name: '查看原作業：校方報告' });
+  const calendarLink = await screen.findByRole('link', { name: '查看原作業：校方報告' });
+  expect(calendarLink.getAttribute('href')).toBe(tronClassActivityHref(12, 51));
   expect(state.status).toHaveBeenCalledTimes(3);
   expect(state.sync).toHaveBeenCalledTimes(1);
   expect(screen.getByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeTruthy();

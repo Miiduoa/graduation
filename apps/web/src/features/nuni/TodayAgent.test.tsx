@@ -4,6 +4,7 @@ import { useLayoutEffect } from 'react';
 import { createAssistantCalendarReceipt, parseAssistantCalendarEvent } from '@campus/shared/src/assistantExecution';
 import type { AssistantCourseworkFollowup } from '@campus/shared/src/assistantCourseworkFollowup';
 import type { HomeTask } from '@/lib/homeOverview';
+import type { TodayAgentTask } from '@/lib/todayAgentTasks';
 import { personalImportsStorageKey, readPersonalImports } from '@/lib/personalImports';
 import { readAssistantExecutionJournal, saveAssistantExecutionJournal } from '@/lib/assistantExecutionJournal';
 import { readTodayAgentFollowups, saveTodayAgentFollowup, todayAgentFollowupStorageKey } from '@/lib/todayAgentFollowups';
@@ -81,6 +82,12 @@ function deferred<T>() {
   const promise = new Promise<T>(done => { resolve = done; });
   return { promise, resolve };
 }
+async function findConfirmation() {
+  // Let the fixture's immediate bootstrap/plan responses commit through React
+  // before an accessibility-tree query competes with that initial update work.
+  await act(async () => {});
+  return screen.findByRole('button', { name: '確認' });
+}
 type Call = { action: string; body: Record<string, unknown>; signal: AbortSignal | null | undefined };
 type Handler = (call: Call) => Promise<Response> | Response | undefined;
 function api(card = cardFor(), handler?: Handler) {
@@ -152,7 +159,7 @@ it('confirms after the empty shared sweep and shows tracking without a verificat
   const card = cardFor();
   const { actions } = api(card, call => call.action === 'confirm' ? json(receiptFor(card)) : undefined);
   render(<WithSharedObserver tasks={[urgent]} />);
-  const confirm = await screen.findByRole('button', { name: '確認' });
+  const confirm = await findConfirmation();
   await waitFor(() => expect(sharedObserver?.checkedAt).toBeTruthy());
   expect(actions().filter(action => action === 'followup')).toEqual([]);
   fireEvent.click(confirm);
@@ -195,6 +202,88 @@ function directoryReceipt(workspaceId: string, schoolId: string) {
   } };
 }
 
+const schoolTask: TodayAgentTask = {
+  ...urgent, id: '51', courseId: '12', schoolId: 'pu',
+  studyTarget: { source: 'tronclass', courseId: 12, homeworkId: 51,
+    revision: 'a'.repeat(32), kind: 'assignment' },
+};
+
+it('plans and confirms the exact school assignment without turning its numeric ID into a nuni workspace', async () => {
+  const card = cardFor();
+  const { calls, actions } = api(card, call => {
+    if (call.action === 'confirm') return json(receiptFor(card));
+    if (call.action === 'followup') return json(followupFor(card, { task: schoolTask.studyTarget! }));
+  });
+  render(<TodayAgent {...props} compact tasks={[schoolTask]} />);
+  const confirm = await findConfirmation();
+  expect(calls.filter(call => call.action === 'plan').map(call => call.body.task))
+    .toEqual([schoolTask.studyTarget, schoolTask.studyTarget]);
+  expect(actions()).not.toContain('workspace-course');
+  expect(actions()).not.toContain('confirm');
+  expect(screen.getByRole('link', { name: '查看這份作業' }).getAttribute('href'))
+    .toBe('/tronclass?campus=pu&courseId=12&homeworkId=51&revision=' + 'a'.repeat(32));
+  fireEvent.click(confirm);
+  const tracking = await screen.findByRole('group', { name: '「資料結構作業」的安排追蹤' });
+  expect(tracking.textContent).toContain('已安排');
+  expect(tracking.textContent).not.toContain('作業已繳交');
+  expect(screen.getByRole('link', { name: '查看「資料結構作業」的作業' }).getAttribute('href'))
+    .toBe('/tronclass?campus=pu&courseId=12&homeworkId=51&revision=' + 'a'.repeat(32));
+  expect(actions().filter(action => action === 'confirm')).toHaveLength(1);
+  expect(readPersonalImports(localScope)).toHaveLength(1);
+  expect(readTodayAgentFollowups(localScope)).toHaveLength(1);
+});
+
+it.each(['identity', 'revision', 'campus'] as const)('rejects a school task with mismatched %s before requesting a plan', async mismatch => {
+  if (mismatch === 'campus') environment.schoolId = 'nthu';
+  const candidate: TodayAgentTask = { ...schoolTask,
+    ...(mismatch === 'identity' ? { id: '52' } : {}),
+    studyTarget: { ...schoolTask.studyTarget!,
+      ...(mismatch === 'revision' ? { revision: 'invalid' } : {}) },
+  };
+  const { actions } = api();
+  const view = render(<TodayAgent {...props} compact tasks={[candidate]} />);
+  await waitFor(() => expect(view.container.textContent).toBe(''));
+  expect(actions()).toEqual([]);
+  expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
+});
+
+it('withdraws an unconfirmed school proposal immediately when the binding revision changes', async () => {
+  const { calls, actions } = api();
+  const view = render(<TodayAgent {...props} compact tasks={[schoolTask]} />);
+  await findConfirmation();
+  const rebound: TodayAgentTask = { ...schoolTask,
+    studyTarget: { ...schoolTask.studyTarget!, revision: 'b'.repeat(32) } };
+  view.rerender(<TodayAgent {...props} compact tasks={[rebound]} />);
+  await waitFor(() => expect(screen.queryByRole('button', { name: '確認' })).toBeNull());
+  expect((await screen.findByRole('link', { name: '查看這份作業' })).getAttribute('href'))
+    .toBe('/tronclass?campus=pu&courseId=12&homeworkId=51&revision=' + 'b'.repeat(32));
+  expect(calls.filter(call => call.action === 'plan')).toHaveLength(2);
+  expect(actions()).not.toContain('confirm');
+  expect(readPersonalImports(localScope)).toEqual([]);
+});
+
+it.each(['matching', 'missing'] as const)('rechecks an earlier school binding and only permits a new plan when its calendar is %s', async calendar => {
+  const original = cardFor('prior-binding-calendar-01');
+  await saveTracking(original);
+  const replacement = cardFor('new-binding-calendar-001');
+  const { calls, actions } = api(replacement, call => call.action === 'followup'
+    ? json(followupFor(original, { task: schoolTask.studyTarget!, status: 'unavailable', source: null, calendar }))
+    : undefined);
+  const rebound: TodayAgentTask = { ...schoolTask,
+    studyTarget: { ...schoolTask.studyTarget!, revision: 'b'.repeat(32) } };
+  render(<TodayAgent {...props} compact tasks={[rebound]} />);
+  if (calendar === 'matching') {
+    await screen.findByText('這份作業有一筆先前連線的安排，請先查看原行程。');
+    expect(calls.filter(call => call.action === 'plan')).toHaveLength(0);
+    expect((screen.getByRole('button', { name: '替「資料結構作業」找 30 分鐘準備時間' }) as HTMLButtonElement).disabled).toBe(true);
+  } else {
+    await findConfirmation();
+    expect(calls.filter(call => call.action === 'plan').map(call => call.body.task))
+      .toEqual([rebound.studyTarget, rebound.studyTarget]);
+  }
+  expect(actions()).not.toContain('confirm');
+});
+
 it('brings the nearest reviewed campus deadline and its exact source to the homepage before any write', async () => {
   const other = { ...urgent, courseId: otherWorkspace };
   const quiz = { ...later, courseId: reviewedWorkspace, href: '/course/unrelated#assignment-wrong' };
@@ -205,7 +294,7 @@ it('brings the nearest reviewed campus deadline and its exact source to the home
     return json(directoryReceipt(workspace, workspace === reviewedWorkspace ? 'pu' : 'nthu'));
   });
   render(<TodayAgent {...props} compact tasks={[other, another, quiz]} />);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   const brief = screen.getByRole('group', { name: '近期截止提醒' });
   expect(brief.textContent).toContain('英文測驗');
   expect(brief.textContent).toContain('待作答');
@@ -229,7 +318,7 @@ it('opens the reviewed source directly and starts a plan from the brief during t
   expect(choose.closest('details')).toBeNull();
   expect(actions()).toEqual(['workspace-course']);
   fireEvent.click(choose);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(actions()).toEqual(['workspace-course', 'plan', 'plan']);
 });
 
@@ -285,7 +374,7 @@ it('offers verified work from a partial home read for manual planning and leaves
   expect(screen.getByRole('alert').textContent).toContain('部分測驗還沒讀到');
   expect(actions()).toEqual(['workspace-course']);
   fireEvent.click(choose);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(actions()).toEqual(['workspace-course', 'plan', 'plan']);
 });
 
@@ -314,7 +403,7 @@ it('removes the visible source and unsent calendar preview when the campus recei
     ? allowed ? json(directoryReceipt(reviewedWorkspace, 'pu')) : json({}, 403) : undefined);
   const tasks = [{ ...urgent, courseId: reviewedWorkspace }];
   const view = render(<TodayAgent {...props} compact tasks={tasks} />);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(screen.getByRole('link', { name: '查看這份作業' })).toBeTruthy();
   allowed = false;
   view.rerender(<TodayAgent {...props} compact tasks={[...tasks]} />);
@@ -336,7 +425,7 @@ it('finishes a dispatched confirmation once when a refresh introduces another re
   });
   const tasks = [{ ...urgent, courseId: reviewedWorkspace }];
   const view = render(<TodayAgent {...props} compact tasks={tasks} />);
-  fireEvent.click(await screen.findByRole('button', { name: '確認' }));
+  fireEvent.click(await findConfirmation());
   await waitFor(() => expect(actions()).toContain('confirm'));
   view.rerender(<TodayAgent {...props} compact tasks={[...tasks, { ...later, courseId: otherWorkspace }]} />);
   await waitFor(() => expect(actions().filter(action => action === 'workspace-course')).toHaveLength(3));
@@ -351,7 +440,7 @@ it('automatically prepares the nearest future task without a chat prompt or any 
   const tasks = [later, { ...urgent, id: 'old-task', dueAt: '2026-11-12T12:00:00+08:00' },
     { ...urgent, id: 'undated-task', dueAt: null }, urgent];
   const view = render(<TodayAgent {...props} tasks={tasks} />);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(actions()).toEqual(['plan', 'plan']);
   for (const { body } of calls) {
     expect(body.task).toEqual({ workspaceId: urgent.courseId, taskId: urgent.id, kind: urgent.kind });
@@ -380,7 +469,7 @@ it('explicitly prepares a new confirmed slot for an elapsed tracked task using i
 
   fireEvent.click(screen.getByRole('button', { name: '替「資料結構作業」重新找 30 分鐘準備時間' }));
 
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(calls.filter(call => call.action === 'plan')).toHaveLength(2);
   for (const call of calls.filter(item => item.action === 'plan')) {
     expect(call.body.recovery).toEqual({ issuedContext, conversationId: 'original-conversation',
@@ -409,7 +498,7 @@ it('cancels only the recovery preview, permits an explicit retry, and never repl
   expect(readPersonalImports(localScope)).toEqual([]);
 
   fireEvent.click(screen.getByRole('button', { name: recoveryButtonName }));
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(actions()).toEqual(['followup', 'plan', 'plan', 'plan']);
   expect(calls.at(-1)?.body).toMatchObject({ routeToken: 'signed-route-token',
     recovery: { token: original.token, args: original.args, issuedContext: context, conversationId: 'home-conversation' } });
@@ -431,7 +520,7 @@ it('confirms a recovery once and retains both proofs before clearing its journal
   });
   render(<TodayAgent {...props} />);
   fireEvent.click(await screen.findByRole('button', { name: recoveryButtonName }));
-  const confirm = await screen.findByRole('button', { name: '確認' });
+  const confirm = await findConfirmation();
   fireEvent.click(confirm);
   fireEvent.click(confirm);
   await waitFor(() => expect(actions().filter(action => action === 'confirm')).toHaveLength(1));
@@ -473,7 +562,7 @@ it.each([
   expect(actions()).toEqual(['followup', 'plan', 'plan']);
   denied = false;
   fireEvent.click(screen.getByRole('button', { name: recoveryButtonName }));
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(actions()).toEqual(['followup', 'plan', 'plan', 'plan', 'plan']);
 });
 
@@ -503,7 +592,7 @@ it.each([403, 409])('keeps a recovery rejected at confirmation (%s) unresolved i
   });
   render(<TodayAgent {...props} />);
   fireEvent.click(await screen.findByRole('button', { name: recoveryButtonName }));
-  fireEvent.click(await screen.findByRole('button', { name: '確認' }));
+  fireEvent.click(await findConfirmation());
   await screen.findByRole('button', { name: '重新核對結果' });
   expect((screen.getByRole('button', { name: recoveryButtonName }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByRole('button', { name: '重試原確認' })).toBeNull();
@@ -548,7 +637,7 @@ it('restores an unknown recovery after return and reads the same child without a
   });
   const first = render(<TodayAgent {...props} />);
   fireEvent.click(await screen.findByRole('button', { name: recoveryButtonName }));
-  fireEvent.click(await screen.findByRole('button', { name: '確認' }));
+  fireEvent.click(await findConfirmation());
   await screen.findByRole('button', { name: '重新核對結果' });
   first.unmount();
   render(<TodayAgent {...props} />);
@@ -579,7 +668,7 @@ it('keeps a recovery preview after rechecking its parent but withdraws it when a
     ? json(followupFor(concurrent)) : undefined);
   render(<TodayAgent {...props} />);
   fireEvent.click(await screen.findByRole('button', { name: recoveryButtonName }));
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   vi.mocked(Date.now).mockReturnValue(now.getTime() + 60001);
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   fireEvent.focus(window);
@@ -602,14 +691,14 @@ it('can stop a rejected, uncreated arrangement and then prepare a fresh preview'
     if (call.action === 'cancel') return json(checkFor(card, 'revoked'));
   });
   render(<TodayAgent {...props} />);
-  fireEvent.click(await screen.findByRole('button', { name: '確認' }));
+  fireEvent.click(await findConfirmation());
   fireEvent.click(await screen.findByRole('button', { name: '停止這份未完成安排' }));
   await screen.findByText('已撤銷未執行提議');
   expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
   expect(readPersonalImports(localScope)).toEqual([]);
   expect(actions()).toEqual(['plan', 'plan', 'confirm', 'reconcile', 'cancel']);
   fireEvent.click(screen.getByRole('button', { name: '替「資料結構作業」找 30 分鐘準備時間' }));
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(actions()).toEqual(['plan', 'plan', 'confirm', 'reconcile', 'cancel', 'plan']);
 });
 
@@ -624,7 +713,7 @@ it('saves recovery evidence before a single confirmed write, then mirrors the ve
     }
   });
   render(<TodayAgent {...props} />);
-  const confirm = await screen.findByRole('button', { name: '確認' });
+  const confirm = await findConfirmation();
   fireEvent.click(confirm);
   fireEvent.click(confirm);
   await waitFor(() => expect(actions()).toEqual(['plan', 'plan', 'confirm']));
@@ -649,7 +738,7 @@ it('does not accept a different action receipt and reconciles only the original 
     if (call.action === 'reconcile') return json(receiptFor(card, true));
   });
   render(<TodayAgent {...props} />);
-  fireEvent.click(await screen.findByRole('button', { name: '確認' }));
+  fireEvent.click(await findConfirmation());
   await screen.findByRole('link', { name: `查看「${urgent.title}」的行程` });
   expect(actions()).toEqual(['plan', 'plan', 'confirm', 'reconcile', 'followup']);
   expect(calls.findLast(call => call.action === 'reconcile')?.body).toEqual(calls[2].body);
@@ -667,7 +756,7 @@ it.each(['network', 'permission'] as const)('only reads the original result afte
     if (call.action === 'reconcile') return json(checkFor(card, 'absent', false));
   });
   render(<TodayAgent {...props} />);
-  fireEvent.click(await screen.findByRole('button', { name: '確認' }));
+  fireEvent.click(await findConfirmation());
   await screen.findByRole('button', { name: '重新核對結果' });
   expect(actions()).toEqual(['plan', 'plan', 'confirm', 'reconcile']);
   expect(calls.at(-1)?.body).toEqual(calls[2].body);
@@ -684,7 +773,7 @@ it('restores an interrupted operation after reload with one read and no repeated
     if (call.action === 'reconcile') return json(receiptFor(card, true));
   });
   const first = render(<TodayAgent {...props} />);
-  fireEvent.click(await screen.findByRole('button', { name: '確認' }));
+  fireEvent.click(await findConfirmation());
   await waitFor(() => expect(actions()).toEqual(['plan', 'plan', 'confirm']));
   first.unmount();
   expect(calls[2].signal?.aborted).toBe(true);
@@ -820,7 +909,7 @@ it('rejects an explicitly non-coursework plan but accepts an older plan with no 
 
   olderResponse = true;
   fireEvent.click(screen.getByRole('button', { name: '替「資料結構作業」找 30 分鐘準備時間' }));
-  const confirm = await screen.findByRole('button', { name: '確認' });
+  const confirm = await findConfirmation();
   expect(actions()).toEqual(['plan', 'plan', 'plan', 'plan']);
   expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
   expect(readPersonalImports(localScope)).toEqual([]);
@@ -853,7 +942,7 @@ it('keeps the verified action in recovery when local storage fails and later rep
     if (call.action === 'reconcile') return json(receiptFor(card, true));
   });
   render(<TodayAgent {...props} />);
-  const confirm = await screen.findByRole('button', { name: '確認' });
+  const confirm = await findConfirmation();
   const original = localStorage.setItem;
   const failure = vi.spyOn(localStorageMethods(), 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
     if (this === localStorage && key === personalImportsStorageKey(localScope)) throw new Error('Storage full');
@@ -883,7 +972,7 @@ it.each(['account', 'school'] as const)('ignores a late plan after switching %s'
   view.rerender(<TodayAgent {...props} accountId={changed === 'account' ? 'bob' : accountId} tasks={[]} />);
   expect(calls[1].signal?.aborted).toBe(true);
   await act(async () => delayed.resolve(json(replyFor(card))));
-  await screen.findByText('目前讀到的 nuni 課程沒有待安排的作業或測驗。');
+  await screen.findByText('目前沒有可安排的作業或測驗。');
   expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
   expect(readPersonalImports(localScope)).toEqual([]);
   expect(actions()).toEqual(['plan', 'plan']);
@@ -894,7 +983,7 @@ it.each(['account', 'school'] as const)('keeps the original recovery record and 
   const delayed = deferred<Response>();
   const { calls, actions } = api(card, call => call.action === 'confirm' ? delayed.promise : undefined);
   const view = render(<TodayAgent {...props} />);
-  fireEvent.click(await screen.findByRole('button', { name: '確認' }));
+  fireEvent.click(await findConfirmation());
   await waitFor(() => expect(actions()).toEqual(['plan', 'plan', 'confirm']));
   if (changed === 'school') environment.schoolId = 'nthu';
   view.rerender(<TodayAgent {...props} accountId={changed === 'account' ? 'bob' : accountId} tasks={[]} />);
@@ -912,7 +1001,7 @@ it('adopts an operation added by another surface before planning instead of crea
   const prior = cardFor('prior-calendar-001', 'pu', '先前安排');
   const { actions } = api();
   const view = render(<TodayAgent {...props} tasks={[]} />);
-  await screen.findByText('目前讀到的 nuni 課程沒有待安排的作業或測驗。');
+  await screen.findByText('目前沒有可安排的作業或測驗。');
   saveRecovery(prior);
   view.rerender(<TodayAgent {...props} />);
   await screen.findByRole('heading', { name: '先前安排' });
@@ -925,7 +1014,7 @@ it('adopts an operation added by another surface before planning instead of crea
 it('does not confirm a displayed preview when another surface has added an unresolved operation', async () => {
   const { actions } = api();
   render(<TodayAgent {...props} />);
-  const confirm = await screen.findByRole('button', { name: '確認' });
+  const confirm = await findConfirmation();
   saveRecovery(cardFor('other-calendar-001', 'pu', '另一次安排'));
   fireEvent.click(confirm);
   await screen.findByRole('heading', { name: '另一次安排' });
@@ -937,7 +1026,7 @@ it('does not confirm a displayed preview when another surface has added an unres
 it('rechecks shared recovery after waiting for a local lock and blocks the pending confirmation', async () => {
   const { actions } = api();
   render(<TodayAgent {...props} />);
-  const confirm = await screen.findByRole('button', { name: '確認' });
+  const confirm = await findConfirmation();
   let grant: (() => void) | undefined;
   Object.defineProperty(navigator, 'locks', { configurable: true, value: {
     request: (_key: string, action: () => unknown) => new Promise((resolve, reject) => {
@@ -957,7 +1046,7 @@ it('rechecks shared recovery after waiting for a local lock and blocks the pendi
 it('discards an expired, never-dispatched preview locally so a new arrangement remains possible', async () => {
   const { actions } = api();
   render(<TodayAgent {...props} />);
-  const confirm = await screen.findByRole('button', { name: '確認' });
+  const confirm = await findConfirmation();
   vi.mocked(Date.now).mockReturnValue(now.getTime() + 300001);
   fireEvent.click(confirm);
   await act(async () => {});
@@ -971,7 +1060,7 @@ it('discards an expired, never-dispatched preview locally so a new arrangement r
   expect(actions()).toEqual(['plan', 'plan']);
   expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
   fireEvent.click(planButton);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(actions().filter(action => action === 'plan').length).toBeGreaterThan(2);
   expect(actions().some(action => action === 'confirm' || action === 'cancel')).toBe(false);
 });
@@ -979,7 +1068,7 @@ it('discards an expired, never-dispatched preview locally so a new arrangement r
 it('limits automatic previews across remounts to one every 15 minutes for the same scope', async () => {
   const { actions } = api();
   const first = render(<TodayAgent {...props} />);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   first.unmount();
   const second = render(<TodayAgent {...props} />);
   const planButton = await screen.findByRole('button', { name: `替「${urgent.title}」找 30 分鐘準備時間` });
@@ -990,7 +1079,7 @@ it('limits automatic previews across remounts to one every 15 minutes for the sa
   second.unmount();
   vi.mocked(Date.now).mockReturnValue(now.getTime() + 15 * 60000 + 1);
   render(<TodayAgent {...props} now={new Date(Date.now())} />);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(actions()).toEqual(['plan', 'plan', 'plan', 'plan']);
   expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
 });
@@ -1002,7 +1091,7 @@ it('allows an explicit plan for a loaded task while other task sources are unava
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   expect(actions()).toEqual([]);
   fireEvent.click(button);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(actions()).toEqual(['plan', 'plan']);
   expect(screen.getByRole('alert').textContent).toContain('部分課程資料尚未讀到');
   expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
@@ -1013,7 +1102,7 @@ it('remembers a verified task after remount and a new login without preparing or
   const card = cardFor();
   const { calls, actions } = api(card, call => call.action === 'confirm' ? json(receiptFor(card)) : undefined);
   const first = render(<TodayAgent {...props} />);
-  fireEvent.click(await screen.findByRole('button', { name: '確認' }));
+  fireEvent.click(await findConfirmation());
   await screen.findByRole('link', { name: `查看「${urgent.title}」的行程` });
   expect(readTodayAgentFollowups(localScope)).toHaveLength(1);
   expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
@@ -1034,7 +1123,7 @@ it('checks existing arrangements before automatically preparing the next unarran
   const next = cardFor('second-calendar-002', 'pu', '複習測驗：英文測驗');
   const { calls, actions } = api(next, call => call.action === 'followup' ? json(followupFor(original)) : undefined);
   render(<TodayAgent {...props} tasks={[urgent, later]} />);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(actions()).toEqual(['followup', 'plan', 'plan']);
   expect(calls[1].body.task).toEqual({ workspaceId: later.courseId, taskId: later.id, kind: later.kind });
   expect(readTodayAgentFollowups(localScope)).toHaveLength(1);
@@ -1048,7 +1137,7 @@ it('keeps an authenticated but unavailable task tracked while allowing a differe
   const { calls, actions } = api(next, call => call.action === 'followup'
     ? json(followupFor(original, { status: 'unavailable', source: null })) : undefined);
   render(<TodayAgent {...props} tasks={[urgent, later]} />);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(screen.getByText('最新狀態尚未確認')).toBeTruthy();
   expect(screen.queryByRole('button', { name: `替「${urgent.title}」找 30 分鐘準備時間` })).toBeNull();
   expect(actions()).toEqual(['followup', 'plan', 'plan']);
@@ -1093,7 +1182,7 @@ it('rechecks same-tab tracking capacity before dispatching a preview that was al
       source: { title: later.title, courseName: later.courseName, dueAt: later.dueAt!, state: 'open', submitted: false },
     })) : undefined);
   render(<TodayAgent {...props} />);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   await act(async () => { await saveTracking(stored[23]); });
   await waitFor(() => expect(actions().filter(action => action === 'followup')).toHaveLength(47));
   await waitFor(() => expect((screen.getByRole('button', { name: '確認' }) as HTMLButtonElement).disabled).toBe(false));
@@ -1159,7 +1248,7 @@ it('does not clear recovery until the verified arrangement has durable follow-up
   const card = cardFor();
   const { actions } = api(card, call => ['confirm', 'reconcile'].includes(call.action) ? json(receiptFor(card)) : undefined);
   render(<TodayAgent {...props} />);
-  const confirm = await screen.findByRole('button', { name: '確認' });
+  const confirm = await findConfirmation();
   const original = localStorage.setItem;
   const failure = vi.spyOn(localStorageMethods(), 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
     if (this === localStorage && key === todayAgentFollowupStorageKey(localScope)) throw new Error('Tracking storage full');
@@ -1207,7 +1296,7 @@ it.each(['same tab', 'another tab'])('withdraws an unsent duplicate preview when
   localStorage.clear();
   const { actions } = api(current, call => call.action === 'followup' ? json(followupFor(completed)) : undefined);
   render(<TodayAgent {...props} />);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   if (origin === 'same tab') await act(async () => { await saveTracking(completed); });
   else {
     localStorage.setItem(todayAgentFollowupStorageKey(localScope), externalProof);
@@ -1216,6 +1305,98 @@ it.each(['same tab', 'another tab'])('withdraws an unsent duplicate preview when
   await screen.findByText('已安排');
   expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
   expect(actions()).toEqual(['plan', 'plan', 'followup']);
+  expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
+});
+
+it.each([
+  ['nuni', 'same tab'], ['nuni', 'storage'], ['nuni', 'focus'],
+  ['tronclass', 'same tab'], ['tronclass', 'storage'], ['tronclass', 'focus'],
+] as const)('withdraws a %s preview after tasks load and a late proof arrives through %s', async (source, origin) => {
+  const task: TodayAgentTask = source === 'tronclass' ? schoolTask : { ...urgent, courseId: reviewedWorkspace };
+  const identity = task.studyTarget ?? { workspaceId: task.courseId, taskId: task.id, kind: 'assignment' as const };
+  const current = cardFor(), completed = { ...cardFor('late-stored-calendar-002'),
+    args: { ...cardFor().args, startTime: '15:00', endTime: '15:30' } };
+  await saveTracking(completed);
+  const proof = localStorage.getItem(todayAgentFollowupStorageKey(localScope))!;
+  localStorage.clear();
+  const { actions } = api(current, call => {
+    if (call.action === 'workspace-course') return json(directoryReceipt(String(call.body.workspaceId), 'pu'));
+    if (call.action === 'followup') return json(followupFor(completed, { task: identity,
+      event: parseAssistantCalendarEvent(completed.args) }));
+  });
+  // Home mounts its scoped observer before the asynchronously reviewed source is available.
+  const view = render(<TodayAgent {...props} compact tasks={[]} />);
+  await act(async () => {});
+  view.rerender(<TodayAgent {...props} compact tasks={[task]} />);
+  await findConfirmation();
+  if (origin === 'same tab') await act(async () => { await saveTracking(completed); });
+  else {
+    localStorage.setItem(todayAgentFollowupStorageKey(localScope), proof);
+    if (origin === 'storage')
+      fireEvent(window, new StorageEvent('storage', { key: todayAgentFollowupStorageKey(localScope), storageArea: localStorage }));
+    else {
+      vi.mocked(Date.now).mockReturnValue(now.getTime() + 60001);
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+      fireEvent.focus(window);
+    }
+  }
+  await screen.findByText('這件課務已有安排，已撤下尚未送出的預覽。請查看原安排的最新狀態。');
+  expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
+  expect(actions().filter(action => action === 'plan')).toHaveLength(2);
+  expect(actions().filter(action => action === 'followup')).toHaveLength(1);
+  expect(actions()).not.toContain('confirm');
+  expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
+  expect(readTodayAgentFollowups(localScope)).toHaveLength(1);
+});
+
+it.each(['nuni', 'tronclass'] as const)('rechecks %s task tracking before retrying an already-dispatched confirmation', async source => {
+  const task: TodayAgentTask = source === 'tronclass' ? schoolTask : { ...urgent, courseId: reviewedWorkspace };
+  const identity = task.studyTarget ?? { workspaceId: task.courseId, taskId: task.id, kind: 'assignment' as const };
+  const current = cardFor(), completed = cardFor('concurrent-verified-calendar-002');
+  const { actions } = api(current, call => {
+    if (call.action === 'workspace-course') return json(directoryReceipt(String(call.body.workspaceId), 'pu'));
+    if (call.action === 'confirm') return Promise.reject(new TypeError('Connection lost after dispatch'));
+    if (call.action === 'reconcile') return json(checkFor(current, 'absent', true));
+    if (call.action === 'followup') return json(followupFor(completed, { task: identity }));
+  });
+  render(<TodayAgent {...props} compact tasks={[task]} />);
+  fireEvent.click(await findConfirmation());
+  await screen.findByRole('button', { name: '重試原確認' });
+  await act(async () => { await saveTracking(completed); });
+  await screen.findByText('已安排');
+  // Its journal must remain reconcilable, so a dispatched card cannot be discarded as a draft.
+  const retry = screen.getByRole('button', { name: '重試原確認' });
+  await waitFor(() => expect((retry as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(retry);
+  await screen.findByText('這件課務已有安排，請先核對原行程，避免重複新增。');
+  expect(actions().filter(action => action === 'confirm')).toHaveLength(1);
+  expect(actions().filter(action => action === 'reconcile')).toHaveLength(1);
+  expect(readAssistantExecutionJournal(journalScope)).toHaveLength(1);
+  expect(readTodayAgentFollowups(localScope)).toHaveLength(1);
+  expect(readPersonalImports(localScope)).toEqual([]);
+});
+
+it('withdraws a valid current-binding recovery when an unresolved earlier-binding proof arrives late', async () => {
+  const original = elapsedCard(), replacement = cardFor('rebound-replacement-calendar-001');
+  const previousBinding = cardFor('earlier-binding-calendar-002');
+  const rebound: TodayAgentTask = { ...schoolTask, studyTarget: { ...schoolTask.studyTarget!, revision: 'b'.repeat(32) } };
+  await saveTracking(original);
+  const { actions } = api(replacement, call => call.action === 'followup'
+    ? json(call.body.token === original.token
+      ? followupFor(original, { task: rebound.studyTarget!, status: 'elapsed' })
+      : followupFor(previousBinding, { task: schoolTask.studyTarget!, status: 'unavailable', source: null, calendar: 'matching' }))
+    : undefined);
+  const view = render(<TodayAgent {...props} compact tasks={[]} />);
+  await screen.findByText('準備時間已結束');
+  view.rerender(<TodayAgent {...props} compact tasks={[rebound]} />);
+  fireEvent.click(await screen.findByRole('button', { name: recoveryButtonName }));
+  await findConfirmation();
+  await act(async () => { await saveTracking(previousBinding); });
+  await screen.findByText('這件課務已有安排，已撤下尚未送出的預覽。請查看原安排的最新狀態。');
+  expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
+  expect(actions()).not.toContain('confirm');
+  expect(actions().filter(action => action === 'plan')).toHaveLength(2);
+  expect(readTodayAgentFollowups(localScope)).toHaveLength(2);
   expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
 });
 
@@ -1262,7 +1443,7 @@ it.each([false, undefined])('shows the task agent with an old or missing assista
   environment.enabled = enabled as boolean;
   const { actions } = api();
   render(<TodayAgent {...props} />);
-  await screen.findByRole('button', { name: '確認' });
+  await findConfirmation();
   expect(actions()).toEqual(['plan', 'plan']);
 });
 

@@ -297,6 +297,9 @@ export function StudentToday(props: Props) {
       {showWelcome && !guestFirstUse ? (
         <TodayServiceShortcuts campusSearch={returnSearch} standalone />
       ) : null}
+      {props.agent && <div className={styles.assistance} data-testid="today-assistance">
+        {props.agent}
+      </div>}
       {props.skeleton ? (
         <TodaySkeleton />
       ) : showPlanner ? (
@@ -336,11 +339,8 @@ export function StudentToday(props: Props) {
       {!props.skeleton && showPlanner && !props.unsigned && (
         <TodayUnreadNotifications unsigned={false} />
       )}
-      {(props.agent || props.workspaces) && (
+      {props.workspaces && (
         <section className={styles.continuation} aria-label="安排與工作區">
-          <div className={styles.assistance} data-testid="today-assistance">
-            {props.agent}
-          </div>
           {props.workspaces}
         </section>
       )}
