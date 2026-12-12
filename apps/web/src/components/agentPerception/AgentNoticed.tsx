@@ -143,11 +143,7 @@ export function AgentNoticed({
     ? '已關閉'
     : paused
       ? `暫停到 ${agentWhen(state.pausedUntil!, now)}`
-      : perception.newCount
-        ? `${perception.newCount} 件新的事`
-        : active.length
-          ? `${active.length} 件事`
-          : '目前沒有新的事';
+      : '';
 
   /** Hand a sentence on to the conversation. False, with a line saying so: nothing took it. */
   const handOn = (question: string): boolean => {
@@ -231,7 +227,7 @@ export function AgentNoticed({
         <h3 id={titleId} ref={headingRef} tabIndex={-1}>
           nuni 注意到
         </h3>
-        <span className={styles.status}>{status}</span>
+        {status && <span className={styles.status}>{status}</span>}
       </div>
       {!enabled ? (
         <div className={styles.off}>
@@ -249,9 +245,8 @@ export function AgentNoticed({
         </div>
       ) : (
         <>
-          <p className={styles.headline}>
-            {brief.greeting}。{brief.headline}
-          </p>
+          {/* The items say what needs attention; the summary line only stands in when there are none. */}
+          {shown.length === 0 && <p className={styles.headline}>{brief.headline}</p>}
           {brief.away && <p className={styles.away}>{brief.away}</p>}
           {brief.lines.length > 0 && (
             <ul className={styles.lines}>
@@ -269,7 +264,6 @@ export function AgentNoticed({
                     <strong>{record.title}</strong>
                   </p>
                   {record.body && <p className={styles.itemBody}>{record.body}</p>}
-                  {record.reason && <p className={styles.reason}>{record.reason}</p>}
                   <div className={styles.actions}>
                     {record.href && (
                       <AssistantReplyLink

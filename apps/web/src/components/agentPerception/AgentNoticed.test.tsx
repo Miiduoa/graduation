@@ -200,9 +200,13 @@ describe('AgentNoticed: switched off', () => {
 });
 
 describe('AgentNoticed: the brief', () => {
-  it('shows the greeting with the headline, what happened while away, and each line as a list item', () => {
-    show(perception());
-    expect(screen.getByText('早安，小安。下一件事是 10:10 的「微積分」，在理學院 201，還有 15 分鐘。')).toBeTruthy();
+  it('shows the headline only when no item says it, without a greeting, then what happened while away and each line', () => {
+    const { update } = show(perception());
+    expect(screen.queryByText(/早安，小安/)).toBeNull();
+    expect(screen.getByText('下一件事是 10:10 的「微積分」，在理學院 201，還有 15 分鐘。')).toBeTruthy();
+    update(perception({ active: [insight('a')] }));
+    expect(screen.queryByText(/下一件事是 10:10/)).toBeNull();
+    update(perception());
     expect(screen.getByText('你上次看過之後：新公告 2 項。')).toBeTruthy();
     const lines = screen.getByText(/今天 3 堂課/).closest('ul')!;
     expect(within(lines).getAllByRole('listitem').map((li) => li.textContent)).toEqual(brief().lines);
@@ -214,13 +218,11 @@ describe('AgentNoticed: the brief', () => {
     expect(container.querySelectorAll('ul')).toHaveLength(container.querySelectorAll('details ul').length);
   });
 
-  it('states how many new things there are, or that there are none', () => {
+  it('shows no item count beside the heading', () => {
     const { update } = show(perception({ active: [insight('a', { state: 'new' }), insight('b')] }), { visible: false });
-    expect(screen.getByText('1 件新的事')).toBeTruthy();
-    update(perception({ active: [insight('a'), insight('b')] }));
-    expect(screen.getByText('2 件事')).toBeTruthy();
+    for (const count of ['1 件新的事', '2 件事', '目前沒有新的事']) expect(screen.queryByText(count)).toBeNull();
     update(perception({ active: [] }));
-    expect(screen.getByText('目前沒有新的事')).toBeTruthy();
+    expect(screen.queryByText('目前沒有新的事')).toBeNull();
   });
 });
 
