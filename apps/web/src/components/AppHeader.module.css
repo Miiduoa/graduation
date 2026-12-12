@@ -873,6 +873,9 @@
 
   .header { padding-inline: 8px; column-gap: 0; }
   .header .account > a, .header .account > button { padding-inline: 4px; }
+  /* At 200% text the label fills the 44px target; padding would push the
+     row past a 320px viewport. */
+  .header .account > a.login { padding-inline: 0; justify-content: center; }
 
   .campus > details > div,
   .accountPanel {
