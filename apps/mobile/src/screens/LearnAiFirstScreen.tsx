@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
+import { CampusTimetable } from './tronclass/CampusTimetable';
 import { STUDENT_ACADEMIC_SECTIONS } from '@campus/shared/src/academicSections';
 import { AICard, AIScreen } from '../ui/aiFirst';
 import { useAuth } from '../state/auth';
@@ -331,6 +333,8 @@ export default function LearnAiFirstScreen({
   const { fontScale } = useWindowDimensions();
   const uid = auth.user?.uid;
   const schoolId = auth.profile?.uid === uid ? auth.profile?.schoolId : undefined;
+  const workspaceEnabled = isTronClassDataFetchEnabled('student-workspace');
+  const hasWorkspace = isProvidenceSchoolId(schoolId) && workspaceEnabled;
   const scope = JSON.stringify([uid, schoolId, auth.profile?.role, courseScope]);
   const currentScope = useRef(scope);
   currentScope.current = scope;
@@ -532,6 +536,8 @@ export default function LearnAiFirstScreen({
         }
       />
       <SectionLinks styles={s} onOpen={(screen) => safeNavigate(navigation, screen)} />
+
+      {hasWorkspace && <CampusTimetable schoolId={schoolId} view="coursework" />}
 
       <LearningNextClassCard
         onOpenTimetable={() => safeNavigate(navigation, 'PersonalTimetable')}
@@ -799,7 +805,7 @@ export default function LearnAiFirstScreen({
           其他入口
         </Text>
         <View style={s.list}>
-          {isTronClassDataFetchEnabled('student-workspace') && (
+          {workspaceEnabled && (
             <LearnRow
               first
               title="靜宜玩課雲課程與作業"
@@ -808,7 +814,7 @@ export default function LearnAiFirstScreen({
             />
           )}
           <LearnRow
-            first={!isTronClassDataFetchEnabled('student-workspace')}
+            first={!workspaceEnabled}
             title="匯入我的資料"
             onPress={() => safeNavigate(navigation, 'PersonalImport')}
             styles={s}

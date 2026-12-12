@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
@@ -118,7 +119,8 @@ it('checks only the platform binding before an explicit read, then opens pending
   const original = await read();
   expect(api.status).toHaveBeenCalledTimes(2);
   expect(api.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), revision);
-  expect(original.getAttribute('href')).toBe('/tronclass?campus=pu&courseId=12&homeworkId=51');
+  expect(original.getAttribute('href')).toBe(schoolCourseHref(12, { homeworkId: 51 }));
+  expect(screen.getByRole('link', { name: '在 TronClass 查看原作業：待交報告' })).toBeTruthy();
   expect(original.getAttribute('target')).toBeNull();
   expect(screen.getByRole('heading', { name: '已確認待交 1' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '繳交狀態待確認 1' })).toBeTruthy();
@@ -251,6 +253,7 @@ it('keeps upcoming work visible before five past deadlines and preserves unknown
   fireEvent.click(summary);
   expect(earlier.hasAttribute('open')).toBe(true);
   expect(within(earlier).getByRole('link', { name: '查看作業：先前未交作業 1' })).toBeTruthy();
+  expect(within(earlier).getByText(/是否仍可補交，請開啟校方原作業確認/)).toBeTruthy();
   expect(within(earlier).queryByText(/開啟作業可查看補交條件/)).toBeNull();
   expect(within(earlier).queryByText('尚待核對報告')).toBeNull();
   fireEvent.click(within(earlier).getByRole('button', { name: '顯示其餘 1 份作業' }));
@@ -556,7 +559,7 @@ it('rejects duplicated homework with contradictory submission states', async () 
 it('keeps the official assignment link as a separate action beside the internal detail', async () => {
   render(element());
   const detail = await read();
-  expect(detail.getAttribute('href')).toContain('courseId=12&homeworkId=51');
+  expect(detail.getAttribute('href')).toBe(schoolCourseHref(12, { homeworkId: 51 }));
   const original = screen.getByRole('link', { name: '在 TronClass 查看原作業：待交報告' });
   expect(original.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content#/activity/51');
   expect(original.getAttribute('target')).toBe('_blank');

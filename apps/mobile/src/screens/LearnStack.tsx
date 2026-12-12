@@ -269,8 +269,6 @@ function CreditAuditBlockedScreen({
         >
           目前身份為{' '}
           <Text style={{ fontWeight: '700', color: theme.colors.text }}>{roleLabel}</Text>。
-          學分試算是學生個人選課與畢業進度規劃工具,屬學生專屬功能 —
-          教師/職員可由「教學工作台」管理課程,系主任/管理員可由「管理後台」查看全系統計。
         </Text>
         <Pressable
           onPress={() => navigation?.goBack?.()}

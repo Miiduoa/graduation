@@ -698,7 +698,7 @@ it('offers useful account and notification next steps for a course-only account'
   expect(screen.queryByText('目前校園')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '帳號' }));
   expect(screen.getByText('nuni 帳號已登入')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '學校資格' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '帳號與學校資格' }).getAttribute('href')).toBe(
     '/classroom/account',
   );
   expect(screen.queryByRole('link', { name: '連線學校帳號' })).toBeNull();

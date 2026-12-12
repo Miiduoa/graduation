@@ -30,7 +30,7 @@ import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import loginStyles from './login.module.css';
 import { GoogleSignInFacts, NuniSignIn, SignInPolicyLinks } from '@/components/NuniSignIn';
 import { useNuniSession } from '@/features/nuni/Session';
-import { platformDestination } from '@/lib/accountDestination';
+import { isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
 import { isPublicCampusPath, publicCampusServices } from '@/lib/publicCampusServices';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { SchoolLoginHttpError, schoolLoginFailureCopy } from '@/lib/schoolLoginErrorCopy';
@@ -175,7 +175,8 @@ function LoginForm({
       : null;
   const campusSignIn = confirmedSchool?.id === 'pu' && options.campusAccountLogin &&
     !options.loading && !options.error && !platformAuth.loading && !platformAuth.error && !platformAuth.pendingLogout &&
-    !platformAuth.session && platformDestination(destination) === destination;
+    !platformAuth.session && platformDestination(destination) === destination &&
+    isStudentLoginDestination(taskPath);
   const generalEntry = !schoolTask && taskPath === '/';
   const guestEntry = generalEntry && !platformAuth.session && !platformAuth.loading &&
     !platformAuth.error && !platformAuth.pendingLogout;

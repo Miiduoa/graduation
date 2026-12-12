@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
@@ -22,17 +23,23 @@ function formatDate(value: string) {
   return Number.isFinite(date.getTime()) ? dateFormatter.format(date) : '時間待確認';
 }
 /** Platform bindings are independent of Firebase school sessions. Never fall back between them. */
-export function TodaySchoolCoursework({ session, schoolId, paused, onSessionInvalidated }: Props) {
+export function TodaySchoolCoursework({ session, schoolId, paused, loginRevision, onSessionInvalidated }: Props) {
   if (!session || paused || schoolId !== 'pu') return null;
   return <ScopedCoursework key={JSON.stringify([session.accountId, session.context, schoolId])}
-    accountId={session.accountId} context={session.context} onSessionInvalidated={onSessionInvalidated} />;
+    loginRevision={loginRevision} accountId={session.accountId} context={session.context} onSessionInvalidated={onSessionInvalidated} />;
 }
 
-function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
-  accountId: string; context: string; onSessionInvalidated?: () => void;
+function ScopedCoursework({ accountId, context, loginRevision, onSessionInvalidated }: {
+  accountId: string; context: string; loginRevision?: string; onSessionInvalidated?: () => void;
 }) {
   const automaticallyRead = useTronClassConnectEnabled();
-  const { view, load } = useTronClassCoursework({ session: { accountId, context }, automaticallyRead, schoolId: 'pu', onSessionInvalidated });
+  const { view, load } = useTronClassCoursework({
+    session: { accountId, context },
+    schoolId: 'pu',
+    loginRevision,
+    automaticallyRead,
+    onSessionInvalidated,
+  });
   if (view.phase === 'disabled') return null;
   const busy = view.phase === 'checking' || view.phase === 'reading';
   return (<>
@@ -41,7 +48,7 @@ function ScopedCoursework({ accountId, context, onSessionInvalidated }: {
     <section className={styles.section} aria-label="靜宜玩課雲待辦" aria-busy={busy}>
       <div className={styles.heading}>
         <h2>靜宜玩課雲待辦</h2>
-        <Link className={styles.link} href={workspaceHref}>前往玩課雲課程</Link>
+        <Link className={styles.link} href="/classroom?campus=pu">查看課程</Link>
       </div>
       <div aria-live="polite" aria-atomic="true">
         {view.connection && <p className={styles.meta}>已連接：{view.connection.userName || view.connection.account}
@@ -111,6 +118,7 @@ function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
         <HomeworkList title="繳交狀態待確認" items={unknown} now={now} /></>}
       {overdue.length > 0 && <details className={styles.overdue}>
         <summary>已過截止 <span>{overdue.length}</span></summary>
+        <p className={styles.meta}>以下作業依這次讀取的資料顯示未交，截止時間已過；是否仍可補交，請開啟校方原作業確認。</p>
         <HomeworkList title="截止已過的未交作業" items={overdue} now={now} />
       </details>}
       {submitted > 0 && <p className={styles.meta}>另有 {submitted} 份已繳交，未列入待辦。</p>}
@@ -145,7 +153,7 @@ function HomeworkList({ title, items, now }: { title: string; items: TronClassHo
   return <div className={styles.group}>
     <h3>{title} <span>{items.length}</span></h3>
     {items.length > 0 && <ul className={styles.list}>{visible.map(item => <li key={`${item.courseId}:${item.id}`}>
-      <Link className={styles.row} href={tronClassWorkspaceHref(item.courseId, item.id)}
+      <Link className={styles.row} href={schoolCourseHref(item.courseId, { homeworkId: item.id })}
         aria-label={`查看作業：${item.title}`}>
         <span className={styles.title}>{item.title}</span>
         <span className={styles.meta}>{item.courseName}</span>
