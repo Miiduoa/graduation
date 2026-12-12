@@ -114,6 +114,7 @@ export function TronClassAssignment({
   continueDraftDisabled = false,
   canRestoreDraft,
   onDraftRestored,
+  anchored = false,
 }: {
   client: AssignmentClient;
   revision: string;
@@ -132,6 +133,8 @@ export function TronClassAssignment({
   /** Explicit local handoff only; this never grants Agent submission authority. */
   onContinueDraft?: (draft: TronClassLocalDraft) => void;
   continueDraftDisabled?: boolean;
+  /** The panel owns the homework anchor only when it replaces the homework list. */
+  anchored?: boolean;
   /** Recheck a handoff after the fresh prepare, before exposing its contents. */
   canRestoreDraft?: (draft: TronClassLocalDraft) => boolean;
   onDraftRestored?: (draft: TronClassLocalDraft) => void;
@@ -894,7 +897,7 @@ export function TronClassAssignment({
 
   return (
     <section
-      id={`tronclass-homework-${homework.courseId}-${homework.id}`}
+      id={anchored ? `tronclass-homework-${homework.courseId}-${homework.id}` : undefined}
       className={`${styles.panel} ${styles.assignment}`}
       aria-labelledby={`${fieldId}-title`}
     >

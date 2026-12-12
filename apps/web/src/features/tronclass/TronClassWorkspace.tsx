@@ -1979,6 +1979,7 @@ function ConnectedWorkspace({
           revision={revision}
           owner={owner}
           homework={selected}
+          anchored={lockToDestination}
           studentKey={verifiedStudentKey(connection)}
           initialDraft={selectedDraft}
           canRestoreDraft={selectedHandoff ? (draft) => currentIncomingDraft(selectedHandoff, draft) : undefined}

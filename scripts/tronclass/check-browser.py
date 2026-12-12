@@ -522,18 +522,19 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     # Deadline alone does not establish whether the school still accepts a submission.
     # Exercise the actual control instead of requiring a particular explanatory sentence.
     await expect(page.get_by_text(REMOVED_HOMEWORK_DISCLAIMER, exact=True)).to_have_count(0)
-    await expect(page.get_by_role('button', name='已過截止，1 份', exact=True)).to_have_attribute('aria-pressed', 'true')
+    # Narrow course pages show the same state filter as a select instead of buttons.
+    await expect_homework_filter(page, 'overdue', '已過截止', 1, selected=True)
     await expect(work.get_by_role('button', name='準備作業', exact=True)).to_be_enabled()
     order = page.locator('#tronclass-homework-order')
     await expect(order).to_have_text(HOMEWORK_ORDER)
     assert 'srOnly' in (await order.get_attribute('class') or ''), await order.get_attribute('class')
     await capture(page, prefix+'-past-deadline', report, theme)
-    await page.get_by_role('button', name='狀態待確認，1 份', exact=True).click()
+    await select_homework_filter(page, 'unknown', '狀態待確認', 1)
     await expect(work.get_by_role('listitem')).to_have_count(1)
     await expect(work.get_by_role('heading', name='狀態尚待確認作業', exact=True)).to_be_visible()
     await expect(work.get_by_text('狀態待確認', exact=True)).to_be_visible()
     await expect(work.get_by_text('已過截止・未繳交', exact=True)).to_have_count(0)
-    await page.get_by_role('button', name='已過截止，1 份', exact=True).click()
+    await select_homework_filter(page, 'overdue', '已過截止', 1)
     await expect(work.get_by_role('heading', name='先前未交作業', exact=True)).to_be_visible()
     await page.locator('#tronclass-search').fill('不屬於下一門課的搜尋詞')
     await select_course(page, '13')
