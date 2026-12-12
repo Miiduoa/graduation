@@ -814,7 +814,7 @@ async def check_unsigned_login_entry(page):
     await expect(picker).to_be_enabled()
 
     async def official_course_link(label, destination):
-        link = course.get_by_role('link', name=label, exact=True)
+        link = course.get_by_role('link', name=f'{label}（另開分頁）', exact=True)
         await expect(link).to_be_visible()
         await expect(link).to_have_attribute('href', destination)
         await expect(link).to_have_attribute('target', '_blank')
