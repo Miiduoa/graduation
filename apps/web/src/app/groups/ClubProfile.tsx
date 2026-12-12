@@ -4,6 +4,7 @@ import { clubEnabled } from './clubService';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { loadClubProfile } from './clubProfileService';
+import { StateCard } from '@/components/ui/StateCard';
 import styles from './groups.module.css';
 
 export function ClubProfile({
@@ -146,7 +147,15 @@ export function ClubProfile({
             )}
           </section>
           {!clubEnabled() && ['owner', 'admin'].includes(group.role) && (
-            <p>這所學校還沒開放社團管理。</p>
+            <StateCard
+              kind="unavailable"
+              title="本校尚未開放社團管理"
+              rows={[{ label: '服務狀態', value: '校方尚未開啟社團管理服務' }]}
+              secondaryAction={{
+                label: '返回工作台',
+                href: `/clubs?schoolId=${encodeURIComponent(schoolId)}`,
+              }}
+            />
           )}
         </>
       )}

@@ -4,6 +4,7 @@ import { clubRosterCsv } from '@campus/shared/src/clubExport';
 import { ClubCheckIn } from './ClubCheckIn';
 import Link from 'next/link';
 import { StatusView } from '@/components/ui/StatusView';
+import { StateCard } from '@/components/ui/StateCard';
 import { useEffect, useRef, useState } from 'react';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
 import { clubProfileFields, clubEventFields, clubEventInput } from '@campus/shared/src/clubForms';
@@ -51,6 +52,8 @@ export function ClubPortal({
     [office, setOffice] = useState(false),
     [confirmCancelJoin, setConfirmCancelJoin] = useState(false),
     [confirmLeave, setConfirmLeave] = useState(false),
+    // R593: the server refused an officer action. Management is closed until access is rechecked.
+    [officerDenied, setOfficerDenied] = useState(false),
     [revision, setRevision] = useState(0);
   const generation = useRef(0),
     lock = useRef(false),
@@ -70,6 +73,7 @@ export function ClubPortal({
     lock.current = false;
     setError('');
     setManage(false);
+    setOfficerDenied(false);
     setShowPastEvents(false);
     setConfirmLeave(false);
     setConfirmCancelJoin(false);
@@ -217,8 +221,13 @@ export function ClubPortal({
         if (input.action === 'leave') onLeft?.();
       }
     } catch (err) {
-      if (generation.current === current)
-        setError(err instanceof Error ? err.message : '伺服器尚未確認，請重新整理');
+      if (generation.current !== current) return;
+      if (manage && (err as { code?: unknown } | null)?.code === 'PERMISSION_DENIED') {
+        setManage(false);
+        setOfficerDenied(true);
+        return;
+      }
+      setError(err instanceof Error ? err.message : '伺服器尚未確認，請重新整理');
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -278,6 +287,31 @@ export function ClubPortal({
         <button className="btn" disabled={busy} onClick={() => void loadMore('event')}>
           載入更多活動
         </button>
+      )}
+      {officerDenied && (
+        <StateCard
+          kind="denied"
+          title="尚未取得幹部管理權"
+          rows={[
+            {
+              label: '存取狀態',
+              value: '目前僅能檢視社員可見內容，無法管理名冊、公告或活動。',
+            },
+          ]}
+          primaryAction={{
+            label: '重新確認權限',
+            disabled: busy,
+            onClick: () => {
+              setOfficerDenied(false);
+              setRevision((n) => n + 1);
+            },
+          }}
+          secondaryAction={
+            listHref
+              ? { label: '返回工作台', href: listHref }
+              : { label: '關閉', onClick: () => setOfficerDenied(false) }
+          }
+        />
       )}
       {error && !view ? (
         <StatusView

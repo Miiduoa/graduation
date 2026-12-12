@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Text } from 'react-native';
 import { Button, Card } from '../ui/components';
 import { theme } from '../ui/theme';
+import { StateCard } from '../ui/StateCard';
 import { loadClubProfile } from '../services/clubProfile';
 
 export function ClubProfile({
@@ -165,7 +166,11 @@ export function ClubProfile({
           )}
           {linkError ? <Text accessibilityRole="alert">{linkError}</Text> : null}
           {!clubSummaryEnabled() && ['owner', 'admin'].includes(profile.role) ? (
-            <Text style={textStyle}>這所學校還沒開放社團管理。</Text>
+            <StateCard
+              kind="unavailable"
+              title="本校尚未開放社團管理"
+              rows={[['服務狀態', '校方尚未開啟社團管理服務']]}
+            />
           ) : null}
         </>
       )}

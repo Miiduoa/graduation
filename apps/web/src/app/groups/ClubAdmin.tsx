@@ -8,6 +8,7 @@ import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { callClub, loadClubView, clubEnabled, type ClubView } from './clubService';
 import styles from './groups.module.css';
+import { StateCard } from '@/components/ui/StateCard';
 
 export function ClubBoard({
   uid,
@@ -291,7 +292,12 @@ export function ClubAdmin({
   return (
     <SiteShell title="社團後台" schoolName={ready ? school.name : undefined}>
       {!clubEnabled() ? (
-        <p>這所學校還沒開放社團管理。</p>
+        <StateCard
+          kind="unavailable"
+          title="本校尚未開放社團管理"
+          rows={[{ label: '服務狀態', value: '校方尚未開啟社團管理服務' }]}
+          secondaryAction={{ label: '返回工作台', href: '/clubs' }}
+        />
       ) : !ready ? (
         <SchoolScopePlaceholder />
       ) : loading ? (

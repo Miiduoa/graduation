@@ -249,6 +249,7 @@ export default function ProfilePage() {
       { href: '/community/me', label: '我的社群頁' },
       { href: '/grades?tab=semester', label: '成績紀錄' },
       { href: '/credit-planner', label: '學分規劃' },
+      { href: '/achievements', label: '成就紀錄' },
     ] : hasCourseAccount ? [
       { href: '/grades?tab=feedback', label: '課堂成績與回饋' },
       { href: '/import?kind=grades', label: '匯入成績' },
