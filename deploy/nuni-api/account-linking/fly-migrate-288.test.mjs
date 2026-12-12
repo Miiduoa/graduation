@@ -5,8 +5,12 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   MIGRATE_JS,
+  NODE_GID,
+  NODE_UID,
   OWNER_PRELOAD,
   SESSION_VERIFIER,
+  assertDroppedPrivileges,
+  assertSecretsUnreadable,
   assertVerifiersNotWritable,
   reasonCode,
   run,
@@ -21,7 +25,13 @@ function captureRun(options) {
   console.log = (...args) => { lines.out.push(args.map(String).join(' ')); };
   console.error = (...args) => { lines.err.push(args.map(String).join(' ')); };
   try {
-    const code = run(options);
+    const code = run({
+      getuid: () => NODE_UID,
+      getgid: () => NODE_GID,
+      getgroups: () => [],
+      exists: () => false,
+      ...options,
+    });
     return { code, out: lines.out.join('\n'), err: lines.err.join('\n') };
   } finally {
     console.log = originalLog;
@@ -101,6 +111,61 @@ test('chmod 0444 preloads pass the writable check and spawn dist/migrate.js', ()
   assert.deepEqual(seen[0].argv, ['--import', owner, '--import', verifier, MIGRATE_JS]);
   assert.equal(seen[0].env.DATABASE_URL, OWNER_URI);
   assert.equal(seen[0].env.MIGRATION_DATABASE_URL, OWNER_URI);
+});
+
+test('child self-check refuses to connect unless uid 1000 gid 1000 and groups empty or [1000]', () => {
+  let spawned = false;
+  const { code, err } = captureRun({
+    owner: '/opt/release/root-readonly/verify-288-owner.mjs',
+    verifier: '/opt/release/root-readonly/verify-migration-session.mjs',
+    env: { MIGRATION_DATABASE_URL: OWNER_URI },
+    getuid: () => 0,
+    getgid: () => 0,
+    getgroups: () => [0],
+    spawn: () => {
+      spawned = true;
+      return { status: 0 };
+    },
+  });
+  assert.equal(code, 1);
+  assert.equal(spawned, false);
+  assert.match(err, /privilege-drop-failed/);
+  assertDroppedPrivileges({
+    getuid: () => 1000,
+    getgid: () => 1000,
+    getgroups: () => [],
+  });
+  assertDroppedPrivileges({
+    getuid: () => 1000,
+    getgid: () => 1000,
+    getgroups: () => [1000],
+  });
+});
+
+test('readable owner URL file before migrate spawn fails closed', () => {
+  let spawned = false;
+  const { code, err } = captureRun({
+    owner: '/opt/release/root-readonly/verify-288-owner.mjs',
+    verifier: '/opt/release/root-readonly/verify-migration-session.mjs',
+    env: { MIGRATION_DATABASE_URL: OWNER_URI },
+    exists: (path) => path === '/opt/release/owner-database-url',
+    access: () => {},
+    spawn: () => {
+      spawned = true;
+      return { status: 0 };
+    },
+  });
+  assert.equal(code, 1);
+  assert.equal(spawned, false);
+  assert.match(err, /secret-still-readable/);
+  assert.equal(err.includes('placeholder'), false);
+  assert.throws(
+    () => assertSecretsUnreadable(['/opt/release/owner-database-url'], {
+      exists: () => true,
+      access: () => {},
+    }),
+    /secret-still-readable/,
+  );
 });
 
 test('catch logs only a non-secret reason code', () => {

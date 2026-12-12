@@ -1,18 +1,25 @@
 """Plan and run Fly one-off machines for migration 288.
 
 Modes:
-  precheck  — 288 duplicate precheck (must return 0 rows). Read-only.
-  readonly  — report whether 288 is registered and its checksum (ee03d488…). Read-only.
-  migrate   — apply 288 via fly-migrate.mjs → dist/migrate.js as neondb_owner, not nuni_migrator.
-  grantsB   — apply-288-grants.mjs --section=B --confirm=apply-288-grants.
+  precheck   — 288 duplicate precheck (must return 0 rows). Read-only.
+  readonly   — report whether 288 is registered and its checksum (ee03d488…). Read-only.
+  probe-root — throwaway candidate-image machine with the same root exec wiring as
+               migrate, but exec=['id'] (and getgroups). No secrets, owner URL, or DB env.
+  migrate    — apply 288 via fly-migrate.mjs → dist/migrate.js as neondb_owner, not nuni_migrator.
+               Refuses unless a successful probe-root record for the same image digest exists.
+  grantsB    — apply-288-grants.mjs --section=B --confirm=apply-288-grants.
 
 Must run on a new Fly one-off machine (same pattern as 285 / composed RUNBOOK).
 Never prints secrets or connection strings. Never targets serving or do-not-touch
 machines. --dry-run prints the planned fly commands only.
 
-Fly init chowns --file-local files to 1000:1000. migrate starts as root, copies
-owner/session preloads into /opt/release/root-readonly (0444, root:root), then
-drops to node before fly-migrate-288.mjs. The writable check is not removed.
+Fly init chowns --file-local files to 1000:1000. MachineInit has no user field.
+migrate and probe-root use init.exec (full override, not cmd appended to the image
+ENTRYPOINT) and a single processes[] row with the same exec plus user=root.
+entrypoint and cmd are empty so no second process can run the image default CMD.
+The launcher copies owner/session preloads into /opt/release/root-readonly
+(0444, root:root), reads the owner URL while still root, seals the secret files,
+then drops to node before fly-migrate-288.mjs. The writable check is not removed.
 
 `fly machine wait` is not success. Logs must show migration.job.exit code 0
 (migrate) or grants.completed without grants.failed (grantsB), and the machine
@@ -25,10 +32,11 @@ one-off machine id counts. Redacted logs are saved to --record-dir before destro
 Live migrate refuses unless this invocation's precheck is 0 rows and readonly
 shows 288 unregistered. Live runs require --confirm=run-288-oneoff.
 
-nuni-api has no MIGRATION_DATABASE_URL secret. Every mode accepts
---owner-url-file or --neon-token-file plus --neon-owner-request, injected via
---file-local. Those files are REQUIRED unless an inherited migrator URL is
-known to exist (it does not on nuni-api). Never fall back to DATABASE_URL.
+nuni-api has no MIGRATION_DATABASE_URL secret. Every mode except probe-root
+accepts --owner-url-file or --neon-token-file plus --neon-owner-request,
+injected via --file-local. Those files are REQUIRED unless an inherited
+migrator URL is known to exist (it does not on nuni-api). Never fall back
+to DATABASE_URL. probe-root must not receive secrets or owner URL files.
 """
 import argparse
 import json
@@ -59,8 +67,13 @@ REQUIRED_ROLE = 'neondb_owner'
 FORBIDDEN_ROLE = 'nuni_migrator'
 LIVE_CONFIRM = 'run-288-oneoff'
 GRANTS_CONFIRM = 'apply-288-grants'
-MODES = ('precheck', 'readonly', 'migrate', 'grantsB')
-OWNER_MODES = MODES
+MODES = ('precheck', 'readonly', 'probe-root', 'migrate', 'grantsB')
+OWNER_MODES = ('precheck', 'readonly', 'migrate', 'grantsB')
+PROBE_ROOT_EXEC = ['/bin/sh', '-c', 'id; echo getgroups=$(id -G)']
+PROBE_RECORD_NAME = 'probe-root.json'
+UID_RE = re.compile(r'\buid=(\d+)')
+GID_RE = re.compile(r'\bgid=(\d+)')
+GETGROUPS_RE = re.compile(r'\bgetgroups=|\bgroups=')
 # nuni-api does not inject MIGRATION_DATABASE_URL (285 passed a URI per run).
 APP_HAS_MIGRATION_DATABASE_URL = False
 NEON_PROJECT_ID = 'orange-breeze-10512949'
@@ -124,8 +137,8 @@ def parse_args(argv=None):
 def default_image(mode, explicit):
     if explicit:
         return explicit
-    if mode == 'migrate':
-        raise ValueError('migrate-image-required')
+    if mode in ('migrate', 'probe-root'):
+        raise ValueError('migrate-image-required' if mode == 'migrate' else 'probe-root-image-required')
     return PRODUCTION_IMAGE
 
 
@@ -143,6 +156,8 @@ def refuse_forbidden_target(text):
 
 
 def machine_env(mode):
+    if mode == 'probe-root':
+        return {}
     name = {
         'precheck': 'nuni-288-precheck',
         'readonly': 'nuni-288-readonly',
@@ -178,15 +193,64 @@ def inner_cmd(mode):
 
 
 def machine_cmd(mode, inject=True):
+    if mode == 'probe-root':
+        return list(PROBE_ROOT_EXEC)
     inner = inner_cmd(mode)
-    if inject:
-        cmd = ['node', '/opt/release/inject-owner-url.mjs', *inner]
-    else:
-        cmd = ['node', *inner]
     if mode == 'migrate':
-        # Root launcher copies preloads to /opt/release/root-readonly then drops to node.
-        return ['node', '/opt/release/launch-288-migrate.mjs', *cmd[1:]]
-    return cmd
+        # Root launcher copies preloads, reads the owner URL, then drops to node
+        # and runs only fly-migrate-288.mjs. Inject logic lives in the launcher.
+        return ['node', '/opt/release/launch-288-migrate.mjs', *inner]
+    if inject:
+        return ['node', '/opt/release/inject-owner-url.mjs', *inner]
+    return ['node', *inner]
+
+
+def image_digest(image):
+    match = re.search(r'@sha256:([0-9a-fA-F]{64})\b', str(image))
+    if not match:
+        raise ValueError('image-digest-required')
+    return 'sha256:' + match.group(1).lower()
+
+
+def probe_record_path(record_dir):
+    return Path(record_dir) / PROBE_RECORD_NAME
+
+
+def write_probe_record(record_dir, image, report):
+    record_dir = Path(record_dir)
+    record_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        'ok': True,
+        'image': image,
+        'digest': image_digest(image),
+        'uid': int(report['uid']),
+        'gid': int(report['gid']),
+    }
+    dumped = json.dumps(payload, ensure_ascii=False) + '\n'
+    if URL_RE.search(dumped):
+        raise ValueError('record-leaked-url')
+    path = probe_record_path(record_dir)
+    path.write_text(dumped)
+    return str(path)
+
+
+def require_probe_record(record_dir, image):
+    if not record_dir:
+        raise ValueError('probe-root-required')
+    path = probe_record_path(record_dir)
+    if not path.is_file():
+        raise ValueError('probe-root-required')
+    try:
+        data = json.loads(path.read_text())
+    except json.JSONDecodeError as error:
+        raise ValueError('probe-root-required') from error
+    if not isinstance(data, dict) or not data.get('ok'):
+        raise ValueError('probe-root-required')
+    if data.get('digest') != image_digest(image):
+        raise ValueError('probe-root-image-mismatch')
+    if int(data.get('uid', -1)) != 0 or int(data.get('gid', -1)) != 0:
+        raise ValueError('probe-root-required')
+    return data
 
 
 def neonctl_connection_string_argv(branch=NEON_PRODUCTION_BRANCH, database='<db>'):
@@ -312,6 +376,8 @@ def file_locals(mode, files=None):
             ('/opt/release/apply-288-grants.mjs', grants),
             ('/opt/release/288_runtime_grants.review-only.sql', sql),
         ]
+    elif mode == 'probe-root':
+        return []
     else:
         raise ValueError('unknown-mode')
     if inject:
@@ -325,18 +391,48 @@ def file_locals(mode, files=None):
     return rows
 
 
-def machine_config(mode, inject=True):
+def root_exec_config(cmd, env, *, ignore_app_secrets=False, auto_destroy=False):
+    exec_cmd = list(cmd)
+    process = {'user': 'root', 'exec': exec_cmd}
+    if ignore_app_secrets:
+        process['ignore_app_secrets'] = True
     config = {
-        'init': {'cmd': machine_cmd(mode, inject=inject)},
+        'init': {'exec': exec_cmd, 'entrypoint': [], 'cmd': []},
+        'processes': [process],
         'services': [],
         'mounts': [],
         'restart': {'policy': 'no'},
-        'env': machine_env(mode),
+        'env': env,
     }
-    if mode == 'migrate':
-        # Fly init chowns --file-local to image USER 1000:1000. Start as root so
-        # launch-288-migrate.mjs can re-own the preloads, then drop to node.
-        config['processes'] = [{'user': 'root'}]
+    if auto_destroy:
+        config['auto_destroy'] = True
+    if len(config['processes']) != 1:
+        raise ValueError('extra-process-forbidden')
+    if config['init']['exec'] != config['processes'][0]['exec']:
+        raise ValueError('process-exec-mismatch')
+    return config
+
+
+def machine_config(mode, inject=True):
+    cmd = machine_cmd(mode, inject=inject)
+    if mode in ('migrate', 'probe-root'):
+        # flyctl v0.4.118 MachineInit has no user field. processes[].user must
+        # sit on the same process that has the full exec override. Empty
+        # entrypoint/cmd so the image default CMD cannot run as a second process.
+        config = root_exec_config(
+            cmd,
+            machine_env(mode),
+            ignore_app_secrets=(mode == 'probe-root'),
+            auto_destroy=(mode == 'probe-root'),
+        )
+    else:
+        config = {
+            'init': {'cmd': cmd},
+            'services': [],
+            'mounts': [],
+            'restart': {'policy': 'no'},
+            'env': machine_env(mode),
+        }
     dumped = json.dumps(config)
     refuse_forbidden_target(dumped)
     if URL_RE.search(dumped):
@@ -611,6 +707,32 @@ def parse_grants_logs(text, machine_id=None):
     return {'completed': True}
 
 
+def parse_probe_root_logs(text, machine_id=None):
+    blob = strip_ansi(redact(text))
+    wanted = str(machine_id) if machine_id else None
+    if wanted and LOG_INSTANCE_RE.search(blob):
+        kept = []
+        for line in blob.splitlines():
+            instance = record_instance(None, line)
+            if instance and instance != wanted:
+                continue
+            kept.append(line)
+        blob = '\n'.join(kept)
+    uids = [int(value) for value in UID_RE.findall(blob)]
+    gids = [int(value) for value in GID_RE.findall(blob)]
+    if not uids or not gids:
+        raise ValueError('probe-root-unconfirmed')
+    if not GETGROUPS_RE.search(blob):
+        raise ValueError('probe-root-unconfirmed')
+    if any(uid == 1000 for uid in uids) or any(gid == 1000 for gid in gids):
+        raise ValueError('probe-root-not-root')
+    if any(uid != 0 for uid in uids) or any(gid != 0 for gid in gids):
+        raise ValueError('probe-root-not-root')
+    if set(uids) != {0} or set(gids) != {0}:
+        raise ValueError('probe-root-not-single-process')
+    return {'uid': 0, 'gid': 0}
+
+
 def unknown_flag_error(text):
     text = redact(text)
     match = UNKNOWN_FLAG_RE.search(text)
@@ -743,6 +865,8 @@ def evaluate_job(mode, logs, machine_exit, machine_id=None):
         return parse_precheck_logs(logs, machine_id=machine_id)
     if mode == 'readonly':
         return parse_readonly_logs(logs, machine_id=machine_id)
+    if mode == 'probe-root':
+        return parse_probe_root_logs(logs, machine_id=machine_id)
     raise ValueError('unknown-mode')
 
 
@@ -756,13 +880,21 @@ def migrate_allowed(precheck, readonly):
 
 def print_plan(jobs, owner_source=None, record_dir=None):
     for job in jobs:
+        init = job['config']['init']
+        process = (job['config'].get('processes') or [{}])[0]
         log_event('oneoff.288.plan', {
             'mode': job['mode'],
             'name': job['name'],
             'image': job['image'],
             'argv': job['argv'],
-            'init': job['config']['init']['cmd'],
-            'processUser': (job['config'].get('processes') or [{}])[0].get('user'),
+            'init': init.get('exec') or init.get('cmd'),
+            'initExec': init.get('exec'),
+            'initCmd': init.get('cmd'),
+            'initEntrypoint': init.get('entrypoint'),
+            'processUser': process.get('user'),
+            'processExec': process.get('exec'),
+            'processCount': len(job['config'].get('processes') or []),
+            'autoDestroy': job['config'].get('auto_destroy'),
             'envKeys': sorted(job['config']['env']),
             'requiredRole': REQUIRED_ROLE if job['mode'] in ('migrate', 'grantsB') else None,
             'forbiddenRole': FORBIDDEN_ROLE if job['mode'] in ('migrate', 'grantsB') else None,
@@ -915,7 +1047,13 @@ def main(argv=None, runner=default_runner, env=None):
     try:
         image = default_image(args.mode, args.image)
         files = owner_files(args)
-        owner_source = validate_owner_files(args.mode, files, env=env)
+        if args.mode == 'probe-root':
+            if files['url'] is not None or files['token'] is not None or files['request'] is not None:
+                raise ValueError('probe-root-must-not-include-secrets')
+            owner_source = None
+            files = {'url': None, 'token': None, 'request': None}
+        else:
+            owner_source = validate_owner_files(args.mode, files, env=env)
         jobs = planned_jobs(args.mode, image, args.name, files, owner_source=owner_source)
         record_dir = str(default_record_dir(args.record_dir))
         if args.dry_run:
@@ -924,11 +1062,13 @@ def main(argv=None, runner=default_runner, env=None):
                 'mode': args.mode,
                 'jobs': [job['mode'] for job in jobs],
                 'migrateGated': args.mode == 'migrate',
+                'probeRequired': args.mode == 'migrate',
                 'ownerSource': owner_source,
                 'waitIsNotSuccess': True,
             })
             return 0
         if args.mode == 'migrate':
+            require_probe_record(record_dir, image)
             precheck_job, readonly_job, migrate_job = jobs
             precheck = execute_job(precheck_job, runner, args.wait_timeout, record_dir)
             precheck_report = precheck['evaluation']
@@ -968,6 +1108,16 @@ def main(argv=None, runner=default_runner, env=None):
                 'checksum': report['checksum'],
                 'matchesExpected': report['matchesExpected'],
                 'expectedChecksum': MIGRATION_CHECKSUM,
+            })
+            return 0
+        if args.mode == 'probe-root':
+            write_probe_record(record_dir, image, result['evaluation'])
+            log_event('oneoff.288.probe_root_completed', {
+                'uid': result['evaluation']['uid'],
+                'gid': result['evaluation']['gid'],
+                'digest': image_digest(image),
+                'machineExit': result['exit'],
+                'recordDir': record_dir,
             })
             return 0
         log_event('oneoff.288.grantsB_completed', {

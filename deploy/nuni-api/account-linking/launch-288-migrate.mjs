@@ -1,12 +1,14 @@
 /**
  * Root-only 288 migrate launcher. Fly init chowns --file-local files to the
  * image user (node / 1000:1000). This process must start as root, copy the
- * owner/session preloads into a root-owned dir, chmod 0444, then drop to node
- * before fly-migrate-288.mjs. Serving never imports this file.
+ * owner/session preloads into a root-owned dir, chmod 0444, read the owner
+ * URL into the child env, seal the secret files, then drop to node before
+ * fly-migrate-288.mjs. Serving never imports this file.
  */
-import { accessSync, chmodSync, chownSync, constants, copyFileSync, mkdirSync } from 'node:fs';
+import { accessSync, chmodSync, chownSync, constants, copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { OWNER_URL_PATH, TOKEN_PATH, resolveOwnerUrl } from './inject-owner-url.mjs';
 
 export const SOURCE_OWNER = '/opt/release/verify-288-owner.mjs';
 export const SOURCE_VERIFIER = '/opt/release/verify-migration-session.mjs';
@@ -15,16 +17,28 @@ export const PROTECTED_OWNER = `${PROTECTED_DIR}/verify-288-owner.mjs`;
 export const PROTECTED_VERIFIER = `${PROTECTED_DIR}/verify-migration-session.mjs`;
 export const NODE_UID = 1000;
 export const NODE_GID = 1000;
-export const DEFAULT_CHILD = [
-  '/opt/release/inject-owner-url.mjs',
-  '/opt/release/fly-migrate-288.mjs',
-];
+export const DEFAULT_CHILD = ['/opt/release/fly-migrate-288.mjs'];
+export const SECRET_PATHS = [OWNER_URL_PATH, TOKEN_PATH];
 
 const SAFE_REASONS = new Set([
   'launcher-not-root',
   'preload-protect-failed',
   'privilege-drop-failed',
   'precondition-failed',
+  'secret-still-readable',
+  'owner-url-missing',
+  'owner-url-invalid',
+  'owner-url-must-be-direct',
+  'neon-token-missing',
+  'neon-connection-uri-failed',
+  'neon-connection-uri-timeout',
+  'neon-uri-missing',
+  'owner-request-invalid',
+  'owner-request-must-not-contain-secrets',
+  'owner-request-role',
+  'owner-request-must-not-be-pooled',
+  'owner-request-incomplete',
+  'owner-request-host',
 ]);
 
 export function reasonCode(error) {
@@ -80,16 +94,70 @@ export function protectPreloads({
   return sources.map((file) => file.to);
 }
 
+export function groupsAllowed(groups) {
+  const unique = [...new Set(groups || [])];
+  return unique.length === 0 || (unique.length === 1 && unique[0] === NODE_GID);
+}
+
+export function assertDroppedPrivileges({
+  getuid = () => process.getuid(),
+  getgid = () => process.getgid(),
+  getgroups = () => (typeof process.getgroups === 'function' ? process.getgroups() : []),
+} = {}) {
+  const uid = getuid();
+  const gid = getgid();
+  const groups = getgroups() || [];
+  if (uid !== NODE_UID || gid !== NODE_GID || !groupsAllowed(groups)) {
+    throw new Error('privilege-drop-failed');
+  }
+}
+
+export function sealSecretFiles(paths = SECRET_PATHS, {
+  exists = existsSync,
+  chmod = chmodSync,
+} = {}) {
+  const sealed = [];
+  for (const path of paths) {
+    if (!exists(path)) continue;
+    chmod(path, 0o000);
+    sealed.push(path);
+  }
+  return sealed;
+}
+
+export function assertUnreadable(paths, { access = accessSync } = {}) {
+  for (const path of paths || []) {
+    try {
+      access(path, constants.R_OK);
+    } catch {
+      continue;
+    }
+    throw new Error('secret-still-readable');
+  }
+}
+
+function failClosed(call) {
+  try {
+    call();
+  } catch {
+    throw new Error('privilege-drop-failed');
+  }
+}
+
 export function dropAndExec(argv, {
   which = resolveBinary,
   spawn = spawnSync,
   execPath = process.execPath,
   setuid = (uid) => process.setuid(uid),
   setgid = (gid) => process.setgid(gid),
-  setgroups = (gids) => process.setgroups?.(gids),
+  setgroups = process.setgroups?.bind(process),
   getuid = () => process.getuid(),
+  getgid = () => process.getgid(),
+  getgroups = () => (typeof process.getgroups === 'function' ? process.getgroups() : []),
+  access = accessSync,
   cwd = '/app',
   env = process.env,
+  secretPaths = [],
 } = {}) {
   const spawnOpts = { cwd, stdio: 'inherit', env };
   const setpriv = which('setpriv');
@@ -103,27 +171,28 @@ export function dropAndExec(argv, {
       ...argv,
     ], spawnOpts);
   }
-  const suexec = which('su-exec');
-  if (suexec) {
-    return spawn(suexec, [`${NODE_UID}:${NODE_GID}`, execPath, ...argv], spawnOpts);
-  }
-  if (typeof setgroups === 'function') {
-    try { setgroups([]); } catch { /* best-effort */ }
-  }
-  setgid(NODE_GID);
-  setuid(NODE_UID);
-  if (getuid() !== NODE_UID) throw new Error('privilege-drop-failed');
+  if (typeof setgroups !== 'function') throw new Error('privilege-drop-failed');
+  failClosed(() => setgroups([]));
+  failClosed(() => setgid(NODE_GID));
+  failClosed(() => setuid(NODE_UID));
+  assertDroppedPrivileges({ getuid, getgid, getgroups });
+  assertUnreadable(secretPaths, { access });
   return spawn(execPath, argv, spawnOpts);
 }
 
-export function main(argv = process.argv.slice(2), io = {}) {
+export async function main(argv = process.argv.slice(2), io = {}) {
   let code = 1;
   try {
     const getuid = io.getuid ?? (() => process.getuid());
     if (getuid() !== 0) throw new Error('launcher-not-root');
     protectPreloads(io);
+    const url = await (io.resolveOwnerUrl ?? resolveOwnerUrl)(io);
+    const secretPaths = io.secretPaths ?? SECRET_PATHS;
+    const sealed = sealSecretFiles(secretPaths, io);
+    const childEnv = { ...(io.env ?? process.env), MIGRATION_DATABASE_URL: url };
+    delete childEnv.DATABASE_URL;
     const child = argv.length ? argv : DEFAULT_CHILD;
-    const result = dropAndExec(child, io);
+    const result = dropAndExec(child, { ...io, env: childEnv, secretPaths: sealed });
     code = Number.isInteger(result.status) ? result.status : 1;
   } catch (error) {
     logEvent('migration.job.precondition_failed', { reason: reasonCode(error) });
@@ -134,5 +203,7 @@ export function main(argv = process.argv.slice(2), io = {}) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  process.exitCode = main();
+  main().then((code) => {
+    process.exitCode = code;
+  });
 }

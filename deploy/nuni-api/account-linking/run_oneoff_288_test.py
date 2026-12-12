@@ -203,6 +203,8 @@ class FakeFly:
                     mode = 'readonly'
                 elif 'grants' in name:
                     mode = 'grantsB'
+                elif 'probe' in name:
+                    mode = 'probe-root'
                 else:
                     mode = 'migrate'
                 break
@@ -287,6 +289,17 @@ class Oneoff288Tests(unittest.TestCase):
         }) + '\n')
         return token, request
 
+    def write_probe(self, record_dir, image, uid=0, gid=0, ok=True):
+        record_dir = Path(record_dir)
+        record_dir.mkdir(parents=True, exist_ok=True)
+        (record_dir / oneoff.PROBE_RECORD_NAME).write_text(json.dumps({
+            'ok': ok,
+            'image': image,
+            'digest': oneoff.image_digest(image),
+            'uid': uid,
+            'gid': gid,
+        }) + '\n')
+
     def test_dry_run_precheck_prints_fly_commands_only(self):
         with tempfile.TemporaryDirectory() as directory:
             owner = self.owner_url(directory)
@@ -347,6 +360,8 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('fly-migrate-288.mjs', output)
         self.assertIn('launch-288-migrate.mjs', output)
         self.assertIn('inject-owner-url.mjs', output)
+        self.assertNotIn('/opt/release/inject-owner-url.mjs', json.dumps(
+            [row.get('init') for row in self.events(output) if row.get('mode') == 'migrate']))
         self.assertIn('verify-288-owner.mjs', output)
         self.assertIn('verify-migration-session.mjs', output)
         self.assertIn('/app/apps/api/dist/migrate.js', Path(HERE / 'fly-migrate-288.mjs').read_text())
@@ -364,12 +379,21 @@ class Oneoff288Tests(unittest.TestCase):
         for plan in plans:
             self.assertEqual(plan['ownerSource'], 'file')
             if plan['mode'] == 'migrate':
-                self.assertEqual(plan['init'][1], '/opt/release/launch-288-migrate.mjs')
-                self.assertEqual(plan['init'][2], '/opt/release/inject-owner-url.mjs')
+                self.assertEqual(plan['init'], [
+                    'node',
+                    '/opt/release/launch-288-migrate.mjs',
+                    '/opt/release/fly-migrate-288.mjs',
+                ])
+                self.assertEqual(plan['initExec'], plan['init'])
+                self.assertEqual(plan['processExec'], plan['init'])
+                self.assertEqual(plan['initCmd'], [])
+                self.assertEqual(plan['initEntrypoint'], [])
                 self.assertEqual(plan['processUser'], 'root')
+                self.assertEqual(plan['processCount'], 1)
             else:
                 self.assertEqual(plan['init'][1], '/opt/release/inject-owner-url.mjs')
                 self.assertIsNone(plan.get('processUser'))
+                self.assertEqual(plan.get('processCount'), 0)
         migrate_plan = [row for row in plans if row.get('mode') == 'migrate'][0]
         self.assertTrue(migrate_plan['waitIsNotSuccess'])
 
@@ -506,20 +530,97 @@ class Oneoff288Tests(unittest.TestCase):
         jobs = oneoff.planned_jobs(
             'migrate', image, files={'url': Path('/tmp/owner-url'), 'token': None, 'request': None})
         migrate = [job for job in jobs if job['mode'] == 'migrate'][0]
-        self.assertEqual(migrate['config']['init']['cmd'], [
+        cmd = [
             'node',
             '/opt/release/launch-288-migrate.mjs',
-            '/opt/release/inject-owner-url.mjs',
             '/opt/release/fly-migrate-288.mjs',
-        ])
-        self.assertEqual(migrate['config']['processes'], [{'user': 'root'}])
+        ]
+        self.assertEqual(migrate['config']['init']['exec'], cmd)
+        self.assertEqual(migrate['config']['init']['cmd'], [])
+        self.assertEqual(migrate['config']['init']['entrypoint'], [])
+        self.assertEqual(migrate['config']['processes'], [{'user': 'root', 'exec': cmd}])
+        self.assertEqual(len(migrate['config']['processes']), 1)
+        self.assertEqual(migrate['config']['processes'][0]['exec'], migrate['config']['init']['exec'])
+        self.assertEqual(migrate['config']['init']['exec'], oneoff.machine_cmd('migrate'))
+        self.assertEqual(migrate['config']['services'], [])
         argv = ' '.join(migrate['argv'])
         self.assertIn('launch-288-migrate.mjs', argv)
+        self.assertIn('inject-owner-url.mjs', argv)
         self.assertIn('verify-288-owner.mjs', argv)
         self.assertIn('verify-migration-session.mjs', argv)
         self.assertNotIn('placeholder', argv)
         precheck = [job for job in jobs if job['mode'] == 'precheck'][0]
         self.assertNotIn('processes', precheck['config'])
+        self.assertNotIn('exec', precheck['config']['init'])
+
+    def test_probe_root_uses_identical_exec_override_without_secrets_or_db_env(self):
+        image = 'registry.fly.io/nuni-api@sha256:' + 'ab' * 32
+        jobs = oneoff.planned_jobs('probe-root', image)
+        job = jobs[0]
+        cmd = list(oneoff.PROBE_ROOT_EXEC)
+        self.assertEqual(job['config']['init']['exec'], cmd)
+        self.assertEqual(job['config']['init']['cmd'], [])
+        self.assertEqual(job['config']['init']['entrypoint'], [])
+        self.assertEqual(job['config']['processes'], [{
+            'user': 'root',
+            'exec': cmd,
+            'ignore_app_secrets': True,
+        }])
+        self.assertEqual(len(job['config']['processes']), 1)
+        self.assertEqual(job['config']['processes'][0]['exec'], job['config']['init']['exec'])
+        self.assertEqual(job['config']['services'], [])
+        self.assertEqual(job['config']['env'], {})
+        self.assertTrue(job['config']['auto_destroy'])
+        argv = ' '.join(job['argv'])
+        self.assertNotIn('--file-local', argv)
+        self.assertNotIn('owner-database-url', argv)
+        self.assertNotIn('inject-owner-url.mjs', argv)
+        self.assertNotIn('DATABASE_', json.dumps(job['config']))
+        self.assertIn('id', cmd[0] if len(cmd) == 1 else cmd[-1])
+        self.assertIn('getgroups', cmd[-1] if cmd else '')
+
+    def test_parse_probe_root_logs_accepts_uid0_rejects_uid1000(self):
+        ok = 'uid=0(root) gid=0(root) groups=0(root)\ngetgroups=0\n'
+        self.assertEqual(oneoff.parse_probe_root_logs(ok), {'uid': 0, 'gid': 0})
+        with self.assertRaisesRegex(ValueError, 'probe-root-not-root'):
+            oneoff.parse_probe_root_logs('uid=1000(node) gid=1000(node) groups=1000(node)\ngetgroups=1000\n')
+        with self.assertRaisesRegex(ValueError, 'probe-root-not-root'):
+            oneoff.parse_probe_root_logs(
+                'uid=0(root) gid=0(root) groups=0(root)\n'
+                'uid=1000(node) gid=1000(node) groups=1000(node)\ngetgroups=0\n')
+        with self.assertRaisesRegex(ValueError, 'probe-root-unconfirmed'):
+            oneoff.parse_probe_root_logs('machine started\n')
+        oneoff_id = 'aaaaaaaaaaaa01'
+        wrapped = flyctl_v04118_log_line(oneoff_id, {'event': 'noise'}) + '\nuid=0 gid=0 groups=0\ngetgroups=0\n'
+        self.assertEqual(
+            oneoff.parse_probe_root_logs(wrapped, machine_id=oneoff_id),
+            {'uid': 0, 'gid': 0},
+        )
+
+    def test_dry_run_probe_root_requires_image_and_forbids_owner_files(self):
+        code, output = self.capture(['--mode=probe-root', '--dry-run'])
+        self.assertEqual(code, 1)
+        self.assertIn('probe-root-image-required', output)
+        image = 'registry.fly.io/nuni-api@sha256:' + 'ab' * 32
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            code, output = self.capture([
+                '--mode=probe-root', '--dry-run', f'--image={image}',
+                f'--owner-url-file={owner}',
+            ])
+        self.assertEqual(code, 1)
+        self.assertIn('probe-root-must-not-include-secrets', output)
+        code, output = self.capture(['--mode=probe-root', '--dry-run', f'--image={image}'])
+        self.assertEqual(code, 0, output)
+        plan = [row for row in self.events(output) if row.get('event') == 'oneoff.288.plan'][0]
+        self.assertEqual(plan['mode'], 'probe-root')
+        self.assertEqual(plan['init'], oneoff.PROBE_ROOT_EXEC)
+        self.assertEqual(plan['processExec'], plan['initExec'])
+        self.assertEqual(plan['processCount'], 1)
+        self.assertEqual(plan['envKeys'], [])
+        self.assertTrue(plan['autoDestroy'])
+        self.assertNotIn('owner-database-url', output)
+        self.assertNotIn('placeholder', output)
 
     def test_parse_migrate_logs_includes_non_secret_precondition_reason(self):
         logs = json.dumps({
@@ -922,6 +1023,7 @@ class Oneoff288Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             owner = self.owner_url(directory)
             record = Path(directory) / 'record'
+            self.write_probe(record, image)
             code, output = self.capture(
                 ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
                  f'--owner-url-file={owner}', f'--record-dir={record}'],
@@ -951,6 +1053,7 @@ class Oneoff288Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             owner = self.owner_url(directory)
             record = Path(directory) / 'record'
+            self.write_probe(record, image)
             code, output = self.capture(
                 ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
                  f'--owner-url-file={owner}', f'--record-dir={record}'],
@@ -979,6 +1082,7 @@ class Oneoff288Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             owner = self.owner_url(directory)
             record = Path(directory) / 'record'
+            self.write_probe(record, image)
             code, output = self.capture(
                 ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
                  f'--owner-url-file={owner}', f'--record-dir={record}'],
@@ -1022,6 +1126,7 @@ class Oneoff288Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             owner = self.owner_url(directory)
             record = Path(directory) / 'record'
+            self.write_probe(record, image)
             code, output = self.capture(
                 ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
                  f'--owner-url-file={owner}', f'--record-dir={record}'],
@@ -1050,6 +1155,7 @@ class Oneoff288Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             owner = self.owner_url(directory)
             record = Path(directory) / 'record'
+            self.write_probe(record, image)
             code, output = self.capture(
                 ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
                  f'--owner-url-file={owner}', f'--record-dir={record}'],
@@ -1075,6 +1181,7 @@ class Oneoff288Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             owner = self.owner_url(directory)
             record = Path(directory) / 'record'
+            self.write_probe(record, image)
             code, output = self.capture(
                 ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
                  f'--owner-url-file={owner}', f'--record-dir={record}'],
@@ -1098,6 +1205,7 @@ class Oneoff288Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             owner = self.owner_url(directory)
             record = Path(directory) / 'record'
+            self.write_probe(record, image)
             code, output = self.capture(
                 ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
                  f'--owner-url-file={owner}', f'--record-dir={record}'],
@@ -1106,6 +1214,77 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('machine-exit-nonzero', output)
         self.assertNotIn('migrate_completed', output)
+
+    def test_live_migrate_refuses_without_probe_record(self):
+        logs = {
+            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
+            'readonly': json.dumps({
+                'event': 'migration.288.readonly_completed',
+                'registered': False, 'checksum': None, 'matchesExpected': False,
+            }) + '\n',
+            'migrate': json.dumps({'event': 'migration.job.exit', 'code': 0}) + '\n',
+        }
+        fly = FakeFly(logs)
+        image = 'registry.fly.io/nuni-api@sha256:' + '55' * 32
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+        self.assertEqual(code, 1)
+        self.assertIn('probe-root-required', output)
+        self.assertEqual([call for call in fly.calls if call[:3] == ['fly', 'machine', 'run']], [])
+        other = 'registry.fly.io/nuni-api@sha256:' + '66' * 32
+        fly = FakeFly(logs)
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            self.write_probe(record, other)
+            code, output = self.capture(
+                ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+        self.assertEqual(code, 1)
+        self.assertIn('probe-root-image-mismatch', output)
+        self.assertEqual([call for call in fly.calls if call[:3] == ['fly', 'machine', 'run']], [])
+
+    def test_live_probe_root_writes_record_for_matching_digest(self):
+        image = 'registry.fly.io/nuni-api@sha256:' + '77' * 32
+        fly = FakeFly({
+            'probe-root': 'uid=0(root) gid=0(root) groups=0(root)\ngetgroups=0\n',
+        })
+        with tempfile.TemporaryDirectory() as directory:
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=probe-root', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--image={image}', f'--record-dir={record}'],
+                runner=fly,
+            )
+            self.assertEqual(code, 0, output)
+            self.assertIn('probe_root_completed', output)
+            saved = json.loads((record / oneoff.PROBE_RECORD_NAME).read_text())
+            self.assertEqual(saved['ok'], True)
+            self.assertEqual(saved['digest'], oneoff.image_digest(image))
+            self.assertEqual(saved['uid'], 0)
+            self.assertEqual(saved['gid'], 0)
+            self.assertNotIn('--file-local', ' '.join(fly.calls[0]))
+            self.assertTrue(any('probe' in part for part in fly.calls[0]))
+            rejected = FakeFly({
+                'probe-root': 'uid=1000(node) gid=1000(node) groups=1000(node)\ngetgroups=1000\n',
+            })
+            bad = Path(directory) / 'bad'
+            code, output = self.capture(
+                ['--mode=probe-root', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--image={image}', f'--record-dir={bad}'],
+                runner=rejected,
+            )
+            self.assertEqual(code, 1, output)
+            self.assertIn('probe-root-not-root', output)
+            self.assertFalse((bad / oneoff.PROBE_RECORD_NAME).is_file())
 
     def test_live_grants_b_requires_completed_and_fails_on_grants_failed(self):
         image_unused = oneoff.PRODUCTION_IMAGE
@@ -1231,6 +1410,15 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('1000:1000', readme)
         self.assertIn('verifier-is-writable', readme)
         self.assertIn('chmod 0444', readme)
+        self.assertIn('--mode=probe-root', readme)
+        self.assertIn('init.exec', readme)
+        self.assertIn("user=root", readme)
+        self.assertIn('entrypoint', readme)
+        self.assertIn('getgroups', readme)
+        self.assertIn('uid=0', readme)
+        self.assertIn('probe-root-required', readme)
+        self.assertIn('chmod 000', readme)
+        self.assertNotIn('su-exec', (HERE / 'launch-288-migrate.mjs').read_text())
         self.assertIn('--owner-url-file', readme)
         self.assertIn('--neon-token-file', readme)
         self.assertIn('neonctl connection-string', readme)
@@ -1258,9 +1446,11 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('apps/web/src/lib/server/tronClassCampusSignIn.ts', readme)
         self.assertIn('1–64', readme)
         order = readme.split('### Recommended production order', 1)[1].split('This overlay', 1)[0]
+        probe_at = order.index('--mode=probe-root')
         migrate_at = order.index('--mode=migrate')
         switch_at = order.index('fly machine update 857656ef1e7798')
         grants_at = order.index('--mode=grantsB')
+        self.assertLess(probe_at, migrate_at)
         self.assertLess(migrate_at, switch_at)
         self.assertLess(switch_at, grants_at)
         self.assertIsNone(re.search(r'NUNI_API_PRODUCTION_DIGEST=[0-9a-fA-F]{64}', readme))
@@ -1275,9 +1465,13 @@ class Oneoff288Tests(unittest.TestCase):
         launcher = (HERE / 'launch-288-migrate.mjs').read_text()
         self.assertIn('chown', launcher)
         self.assertIn('0o444', launcher)
+        self.assertIn('0o000', launcher)
         self.assertIn('setpriv', launcher)
         self.assertIn('setuid', launcher)
+        self.assertIn('setgroups', launcher)
         self.assertIn('launcher-not-root', launcher)
+        self.assertIn('privilege-drop-failed', launcher)
+        self.assertNotIn('su-exec', launcher)
         owner = (HERE / 'verify-288-owner.mjs').read_text()
         self.assertIn("REQUIRED_ROLE = 'neondb_owner'", owner)
         self.assertIn("FORBIDDEN_ROLE = 'nuni_migrator'", owner)
