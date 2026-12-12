@@ -35,7 +35,7 @@ before fly-migrate-288.mjs. The writable check is not removed.
 server-side cap (often ~90s) even when `--wait-timeout` is larger, so every mode
 polls `fly machines list --json` state in a loop, tolerating wait errors, until
 stopped/destroyed or a total budget expires (migrate 30 min). When the budget
-expires the runner re-lists state and pages logs before classifying: stopped
+expires the runner re-lists state and fetches logs before classifying: stopped
 plus `database.migrate.completed` and `migration.job.exit` 0 is success (then
 destroy_if_stopped). Still `started`, missing those events, or any post-start
 ambiguity is UNKNOWN (`oneoff.288.unknown`, exit 3) — not a clean failure, no
@@ -49,11 +49,14 @@ unless success was fully confirmed); unregistered + confirmed stopped/destroyed
 → failed; unregistered + any unconfirmed stop (`started`/`stopping`/`unknown`/
 missing state, list API failure, or gone) → UNKNOWN with keep-waiting
 guidance — never a clean failure that would invite a rerun.
-`fly logs --json` on v0.4.118 is pretty-printed concatenated JSON, not NDJSON;
-the default fetch is 100 records, so the runner pages by inclusive `--since`
-and de-duplicates (timestamp + message/id) so same-second rows are not dropped,
-with a larger `--max-entries`, scoped to `--machine`. Prefixed text logs remain
-a fallback. Only the one-off machine id counts. Redacted logs are saved to
+`fly logs --json` on v0.4.118 is pretty-printed concatenated JSON, not NDJSON.
+v0.4.118 `fly logs` has no `--max-entries` or `--since` (unknown flag →
+`oneoff.288.fly_unknown_flag` / `fly-unknown-flag`). The runner fetches once
+with `--no-tail --machine --region --json` (and `-a`). The default buffer is
+about 100 records; a truncated fetch that lacks `database.migrate.completed` or
+`migration.job.exit` stays UNKNOWN and live migrate lets readonly decide.
+Prefixed text logs remain a fallback if `--json` is unknown. Only the one-off
+machine id counts. Redacted logs are saved to
 --record-dir before destroy. No mode sets auto_destroy: a sub-second probe-root
 would otherwise vanish before wait. If the machine is already gone after a
 successful start, probe-root accepts only that exact id's `Main child exited
@@ -157,11 +160,14 @@ TOTAL_WAIT_SECONDS = {
 STOPPED_STATES = frozenset({'stopped', 'destroyed'})
 STARTED_STATES = frozenset({'started', 'starting', 'created', 'replacing'})
 LOG_DEFAULT_PAGE = 100
-LOG_PAGE_SIZE = 5000
-MAX_LOG_PAGES = 64
-LOG_TIMESTAMP_RE = re.compile(
-    r'(?P<ts>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?)'
-)
+# flyctl v0.4.118 `fly logs` flags (internal/command/logs/logs.go). No
+# --max-entries / --since: those are unknown flags on this version.
+FLYCTL_V04118_LOGS_FLAGS = frozenset({
+    '-a', '--app', '-c', '--config', '-h', '--help',
+    '-j', '--json', '-m', '--machine', '-n', '--no-tail',
+    '-r', '--region', '-s', '--select',
+})
+FLY_LOGS_UNSUPPORTED_FLAGS = ('--max-entries', '--since')
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_UNKNOWN = 3
@@ -689,8 +695,7 @@ def planned_jobs(mode, image, name=None, files=None, owner_source='file', tls_en
             'wait': ['fly', 'machine', 'wait', '<one-off-id>', '-a', APP, '--state', 'stopped',
                      '--wait-timeout', WAIT_SLICE_DEFAULT],
             'status': ['fly', 'machines', 'list', '-a', APP, '--json'],
-            'logs': ['fly', 'logs', '-a', APP, '--machine', '<one-off-id>', '--no-tail',
-                     '--json', '--max-entries', str(LOG_PAGE_SIZE)],
+            'logs': machine_logs_argv('<one-off-id>'),
             'destroy': ['fly', 'machine', 'destroy', '<one-off-id>', '-a', APP, '--force'],
             'totalWaitSeconds': TOTAL_WAIT_SECONDS[step],
         })
@@ -1306,6 +1311,7 @@ def write_config(path, config):
 
 
 def run_fly(argv, runner, allow_failure=False):
+    refuse_unsupported_logs_flags(argv)
     rendered = [redact(part) for part in argv]
     refuse_forbidden_target(' '.join(rendered))
     result = runner(argv)
@@ -1391,130 +1397,46 @@ def slice_wait_timeout(wait_timeout, remaining):
     return f'{min(slice_seconds, budget)}s'
 
 
-def machine_logs_argv(machine, json_output=True, since=None, max_entries=LOG_PAGE_SIZE):
-    argv = ['fly', 'logs', '-a', APP, '--machine', machine, '--no-tail']
+def argv_flag_names(argv):
+    names = []
+    for part in argv:
+        text = str(part)
+        if text.startswith('-'):
+            names.append(text.split('=', 1)[0])
+    return names
+
+
+def refuse_unsupported_logs_flags(argv):
+    if len(argv) < 2 or argv[1] != 'logs':
+        return
+    for name in argv_flag_names(argv):
+        if name in FLY_LOGS_UNSUPPORTED_FLAGS or name not in FLYCTL_V04118_LOGS_FLAGS:
+            raise ValueError('fly-unknown-flag')
+
+
+def machine_logs_argv(machine, json_output=True):
+    argv = [
+        'fly', 'logs', '-a', APP, '--region', REGION,
+        '--machine', machine, '--no-tail',
+    ]
     if json_output:
         argv.append('--json')
-    if max_entries is not None:
-        argv.extend(['--max-entries', str(max_entries)])
-    if since:
-        argv.extend(['--since', since])
+    refuse_unsupported_logs_flags(argv)
     return argv
 
 
-def log_record_timestamp(record, line=''):
-    if isinstance(record, dict):
-        found = first_present(record, ('timestamp', 'Timestamp', 'time', 'Time'))
-        if found:
-            match = LOG_TIMESTAMP_RE.search(found)
-            if match:
-                return match.group('ts')
-        meta = record.get('meta') or record.get('Meta') or {}
-        if isinstance(meta, dict):
-            found = first_present(meta, ('timestamp', 'Timestamp', 'time', 'Time'))
-            if found:
-                match = LOG_TIMESTAMP_RE.search(found)
-                if match:
-                    return match.group('ts')
-    match = LOG_TIMESTAMP_RE.search(strip_ansi(line))
-    if match:
-        return match.group('ts')
-    return None
-
-
-def log_record_identity(record, line=''):
-    if isinstance(record, dict):
-        found = first_present(record, ('id', 'ID', 'log_id', 'logId'))
-        if found:
-            return found
-        meta = record.get('meta') or record.get('Meta') or {}
-        if isinstance(meta, dict):
-            found = first_present(meta, ('id', 'ID', 'log_id', 'logId'))
-            if found:
-                return found
-    return None
-
-
-def log_record_key(record, line=''):
-    stamp = log_record_timestamp(record, line) or ''
-    identity = log_record_identity(record, line)
-    if identity:
-        return (stamp, identity)
-    message = ''
-    if isinstance(record, dict) and record.get('message') is not None:
-        message = strip_ansi(str(record.get('message')))
-    elif line:
-        message = strip_ansi(line)
-    return (stamp, message)
-
-
-def fetch_log_page(machine, runner, json_output, since=None, max_entries=LOG_PAGE_SIZE):
-    argv = machine_logs_argv(machine, json_output, since=since, max_entries=max_entries)
-    try:
-        return run_fly(argv, runner, allow_failure=True)
-    except ValueError as error:
-        if str(error) != 'fly-unknown-flag':
-            raise
-        fallback = machine_logs_argv(machine, json_output, since=since, max_entries=None)
-        if fallback == argv:
-            raise
-        return run_fly(fallback, runner, allow_failure=True)
-
-
-def merge_log_text(pages):
-    return '\n'.join(part for part in pages if part)
+def fetch_machine_logs(machine, runner, json_output=True):
+    return run_fly(machine_logs_argv(machine, json_output), runner, allow_failure=True)
 
 
 def read_machine_logs(machine, runner):
-    pages = []
-    seen = set()
-    since = None
-    json_output = True
-    for _ in range(MAX_LOG_PAGES):
-        try:
-            stdout, stderr = fetch_log_page(
-                machine, runner, json_output, since=since, max_entries=LOG_PAGE_SIZE)
-        except ValueError as error:
-            if str(error) != 'fly-unknown-flag' or not json_output:
-                raise
-            json_output = False
-            stdout, stderr = fetch_log_page(
-                machine, runner, False, since=since, max_entries=LOG_PAGE_SIZE)
-        blob = stdout + '\n' + stderr
-        fly_records = [record for record in iter_concatenated_json(blob) if is_fly_log_record(record)]
-        new_count = 0
-        last_stamp = since
-        if fly_records:
-            for record in fly_records:
-                key = log_record_key(record)
-                if key in seen:
-                    continue
-                seen.add(key)
-                new_count += 1
-                stamp = log_record_timestamp(record)
-                if stamp:
-                    last_stamp = stamp
-            page_size = len(fly_records)
-        else:
-            lines = [line for line in strip_ansi(redact(blob)).splitlines() if line.strip()]
-            for line in lines:
-                key = log_record_key(None, line)
-                if key in seen:
-                    continue
-                seen.add(key)
-                new_count += 1
-                stamp = log_record_timestamp(None, line)
-                if stamp:
-                    last_stamp = stamp
-            page_size = len(lines)
-        pages.append(blob)
-        # Inclusive --since re-fetches the last timestamp; de-dupe keeps same-second
-        # rows. Stop when the page is short or every row was already seen.
-        truncated = page_size >= LOG_DEFAULT_PAGE and new_count > 0
-        if not truncated or not last_stamp:
-            return merge_log_text(pages), ''
-        since = last_stamp
-    return merge_log_text(pages), ''
+    try:
+        stdout, stderr = fetch_machine_logs(machine, runner, True)
+    except ValueError as error:
+        if str(error) != 'fly-unknown-flag':
+            raise
+        stdout, stderr = fetch_machine_logs(machine, runner, False)
+    return stdout + '\n' + stderr, ''
 
 
 def read_machine_list(runner):
