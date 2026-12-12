@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -84,6 +84,9 @@ test('protected dest is a root-owned dir, not the Fly 1000:1000 file-local paths
   ]);
   assert.equal(NODE_UID, 1000);
   assert.equal(NODE_GID, 1000);
+  const source = readFileSync(new URL('./launch-288-migrate.mjs', import.meta.url), 'utf8');
+  assert.equal(source.includes("from './inject-owner-url.mjs'"), false);
+  assert.equal(source.includes("import('./inject-owner-url.mjs')"), true);
 });
 
 test('protectPreloads copies uid-1000 file-local files then chown root:root chmod 0444', () => {

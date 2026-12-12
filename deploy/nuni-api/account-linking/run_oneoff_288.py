@@ -82,11 +82,18 @@ NODE_UID = 1000
 NODE_GID = 1000
 PROBE_ROOT_EXEC = ['node', '/opt/release/launch-288-migrate.mjs', '--probe-root']
 PROBE_RECORD_NAME = 'probe-root.json'
+# Identity must start the line (optional fly text prefix or JSON "message"),
+# so `notprobe.root` cannot match.
+PROBE_LINE_PREFIX = (
+    r'(?:[^\n]*?(?:app|runner|proxy)\[[0-9a-f]{14}\][^\n]*?\[[^\]]+\]|"message":\s*")'
+)
 PROBE_ROOT_LINE_RE = re.compile(
-    r'probe\.root\s+uid=(\d+)\s+gid=(\d+)\s+groups=([\d,]*)(?:\s+getgroups=([\d ]*))?'
+    r'(?m)^[ \t]*(?:' + PROBE_LINE_PREFIX + r')?probe\.root\s+'
+    r'uid=(\d+)\s+gid=(\d+)\s+groups=([\d,]*)(?:\s+getgroups=([\d ]*))?'
 )
 PROBE_DROPPED_LINE_RE = re.compile(
-    r'probe\.dropped\s+uid=(\d+)\s+gid=(\d+)\s+groups=([\d,]*)(?:\s+getgroups=([\d ]*))?'
+    r'(?m)^[ \t]*(?:' + PROBE_LINE_PREFIX + r')?probe\.dropped\s+'
+    r'uid=(\d+)\s+gid=(\d+)\s+groups=([\d,]*)(?:\s+getgroups=([\d ]*))?'
 )
 # nuni-api does not inject MIGRATION_DATABASE_URL (285 passed a URI per run).
 APP_HAS_MIGRATION_DATABASE_URL = False

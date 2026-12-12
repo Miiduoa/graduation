@@ -4,6 +4,8 @@ import io
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -654,6 +656,57 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertEqual(oneoff.file_locals('probe-root'), [
             ('/opt/release/launch-288-migrate.mjs', HERE / 'launch-288-migrate.mjs'),
         ])
+        launcher_src = (HERE / 'launch-288-migrate.mjs').read_text()
+        self.assertNotIn("from './inject-owner-url.mjs'", launcher_src)
+        self.assertIn("import('./inject-owner-url.mjs')", launcher_src)
+
+    def test_launcher_loads_from_only_the_mode_file_locals(self):
+        with tempfile.TemporaryDirectory() as directory:
+            secrets = Path(directory) / 'secrets'
+            secrets.mkdir()
+            owner = self.owner_url(secrets)
+            cases = (
+                ('probe-root', None),
+                ('migrate', {'url': owner, 'token': None, 'request': None}),
+            )
+            for mode, files in cases:
+                dest = Path(directory) / mode
+                dest.mkdir()
+                remotes = []
+                for remote, local in oneoff.file_locals(mode, files):
+                    target = dest / str(remote).lstrip('/')
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(local, target)
+                    remotes.append(remote)
+                if mode == 'probe-root':
+                    self.assertEqual(remotes, ['/opt/release/launch-288-migrate.mjs'])
+                    self.assertNotIn('/opt/release/inject-owner-url.mjs', remotes)
+                    self.assertFalse((dest / 'opt/release/inject-owner-url.mjs').exists())
+                else:
+                    self.assertIn('/opt/release/launch-288-migrate.mjs', remotes)
+                    self.assertIn('/opt/release/inject-owner-url.mjs', remotes)
+                    self.assertTrue((dest / 'opt/release/inject-owner-url.mjs').is_file())
+                launcher = dest / 'opt/release/launch-288-migrate.mjs'
+                self.assertTrue(launcher.is_file(), mode)
+                href = launcher.resolve().as_uri()
+                loaded = subprocess.run(
+                    ['node', '--input-type=module', '-e', f'await import({json.dumps(href)})'],
+                    cwd=dest, capture_output=True, text=True,
+                )
+                blob = loaded.stdout + loaded.stderr
+                self.assertEqual(loaded.returncode, 0, blob)
+                self.assertNotIn('ERR_MODULE_NOT_FOUND', blob)
+                printed = subprocess.run(
+                    ['node', str(launcher), '--print-dropped-identity'],
+                    cwd=dest, capture_output=True, text=True,
+                )
+                printed_blob = printed.stdout + printed.stderr
+                self.assertNotIn('ERR_MODULE_NOT_FOUND', printed_blob)
+                self.assertNotIn('Cannot find module', printed_blob)
+                if printed.returncode == 0:
+                    self.assertIn('probe.dropped uid=', printed.stdout)
+                else:
+                    self.assertIn('privilege-drop-failed', printed_blob)
 
     def test_parse_gone_machine_exit_requires_this_machine_main_child_and_root(self):
         machine = 'aaaaaaaaaaaa01'
@@ -740,6 +793,33 @@ class Oneoff288Tests(unittest.TestCase):
             oneoff.parse_probe_root_logs(wrapped, machine_id=oneoff_id),
             {'uid': 0, 'gid': 0, 'droppedUid': 1000, 'droppedGid': 1000, 'droppedGroups': []},
         )
+        pretty = ''.join(
+            json.dumps({
+                'timestamp': '2026-12-12T10:54:52Z',
+                'message': line.strip(),
+                'level': 'info',
+                'instance': oneoff_id,
+                'region': 'nrt',
+                'meta': {'Instance': oneoff_id},
+            }, indent=1, ensure_ascii=False) + '\n'
+            for line in probe_identity_logs().splitlines() if line.strip()
+        )
+        self.assertEqual(
+            oneoff.parse_probe_root_logs(pretty, machine_id=oneoff_id)['droppedUid'],
+            1000,
+        )
+        with self.assertRaisesRegex(ValueError, 'probe-root-unconfirmed'):
+            oneoff.parse_probe_root_logs(
+                'notprobe.root uid=0 gid=0 groups=0 getgroups=0\n'
+                'notprobe.dropped uid=1000 gid=1000 groups= getgroups=\n')
+        with self.assertRaisesRegex(ValueError, 'probe-root-unconfirmed'):
+            oneoff.parse_probe_root_logs(
+                flyctl_v04118_text_log_line(oneoff_id, 'notprobe.root uid=0 gid=0 groups=0 getgroups=0')
+                + '\n' + flyctl_v04118_text_log_line(
+                    oneoff_id, 'notprobe.dropped uid=1000 gid=1000 groups= getgroups=')
+                + '\n',
+                machine_id=oneoff_id,
+            )
 
     def test_dry_run_probe_root_requires_image_and_forbids_owner_files(self):
         code, output = self.capture(['--mode=probe-root', '--dry-run'])
@@ -1723,6 +1803,7 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('verifier-is-writable', readme)
         self.assertIn('chmod 0444', readme)
         self.assertIn('--mode=probe-root', readme)
+        self.assertIn('statically import', readme)
         self.assertIn('init.exec', readme)
         self.assertIn("user=root", readme)
         self.assertIn('entrypoint', readme)
@@ -1794,6 +1875,8 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('privilege-drop-failed', launcher)
         self.assertIn('--probe-root', launcher)
         self.assertIn('--print-dropped-identity', launcher)
+        self.assertNotIn("from './inject-owner-url.mjs'", launcher)
+        self.assertIn("import('./inject-owner-url.mjs')", launcher)
         self.assertNotIn('su-exec', launcher)
         owner = (HERE / 'verify-288-owner.mjs').read_text()
         self.assertIn("REQUIRED_ROLE = 'neondb_owner'", owner)

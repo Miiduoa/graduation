@@ -12,7 +12,6 @@
 import { accessSync, chmodSync, chownSync, constants, copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { OWNER_URL_PATH, TOKEN_PATH, resolveOwnerUrl } from './inject-owner-url.mjs';
 
 export const SOURCE_OWNER = '/opt/release/verify-288-owner.mjs';
 export const SOURCE_VERIFIER = '/opt/release/verify-migration-session.mjs';
@@ -20,6 +19,8 @@ export const PROTECTED_DIR = '/opt/release/root-readonly';
 export const PROTECTED_OWNER = `${PROTECTED_DIR}/verify-288-owner.mjs`;
 export const PROTECTED_VERIFIER = `${PROTECTED_DIR}/verify-migration-session.mjs`;
 export const LAUNCHER_PATH = '/opt/release/launch-288-migrate.mjs';
+export const OWNER_URL_PATH = '/opt/release/owner-database-url';
+export const TOKEN_PATH = '/opt/release/neon-api-token';
 export const NODE_UID = 1000;
 export const NODE_GID = 1000;
 export const DEFAULT_CHILD = ['/opt/release/fly-migrate-288.mjs'];
@@ -210,7 +211,11 @@ export async function main(argv = process.argv.slice(2), io = {}) {
       if (code !== 0) throw new Error('privilege-drop-failed');
     } else {
       protectPreloads(io);
-      const url = await (io.resolveOwnerUrl ?? resolveOwnerUrl)(io);
+      // Dynamic import: probe-root / --print-dropped-identity file-local only this
+      // launcher. A static import of inject-owner-url.mjs would throw
+      // ERR_MODULE_NOT_FOUND on the candidate image before probe.root/probe.dropped.
+      const resolve = io.resolveOwnerUrl ?? (await import('./inject-owner-url.mjs')).resolveOwnerUrl;
+      const url = await resolve(io);
       const secretPaths = io.secretPaths ?? SECRET_PATHS;
       sealSecretFiles(secretPaths, io);
       const childEnv = { ...(io.env ?? process.env), MIGRATION_DATABASE_URL: url };
