@@ -37,6 +37,8 @@ vi.mock('../server/tronClassCampusSignIn', () => ({ getTronClassCampusLoginCapab
 
 const consentFields = { policyVersion: POLICY_VERSION, termsAccepted: 'yes', adultConfirmed: 'yes' };
 
+const consentFields = { policyVersion: POLICY_VERSION, termsAccepted: 'yes', adultConfirmed: 'yes' };
+
 function request(
   path: string,
   options: { post?: object; cookie?: string; context?: string; origin?: string } = {},

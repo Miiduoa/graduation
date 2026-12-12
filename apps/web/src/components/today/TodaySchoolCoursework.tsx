@@ -118,7 +118,6 @@ function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
         <HomeworkList title="繳交狀態待確認" items={unknown} now={now} /></>}
       {overdue.length > 0 && <details className={styles.overdue}>
         <summary>已過截止 <span>{overdue.length}</span></summary>
-        <p className={styles.meta}>以下作業依這次讀取的資料顯示未交，截止時間已過；是否仍可補交，請開啟校方原作業確認。</p>
         <HomeworkList title="截止已過的未交作業" items={overdue} now={now} />
       </details>}
       {submitted > 0 && <p className={styles.meta}>另有 {submitted} 份已繳交，未列入待辦。</p>}
