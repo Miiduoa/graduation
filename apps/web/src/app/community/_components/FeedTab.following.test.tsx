@@ -467,3 +467,17 @@ it('keeps loaded text stories and the open viewer after a network refresh failur
   await waitFor(() => expect(screen.queryByRole('button', { name: /Bob的限時動態/ })).toBeNull());
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+it('identifies the linked post and each photo to screen readers in both layouts', async () => {
+  mocks.fetchPosts.mockResolvedValue([
+    { ...bob, mediaUrls: ['/one.jpg'] },
+    { ...carol, mediaUrls: ['/two.jpg', '/three.jpg'] },
+  ]);
+  render(<FeedTab schoolId="pu" schoolSearch="?schoolId=pu" />);
+  const single = await screen.findByRole('link', { name: '觀看「小明的貼文」的圖片' });
+  expect(single.getAttribute('href')).toBe('/community/post/p-bob?schoolId=pu');
+  expect(within(single).getByAltText('「小明的貼文」的第 1 張附圖')).toBeTruthy();
+  const grid = screen.getByRole('link', { name: '觀看「小華的貼文」的 2 張圖片' });
+  expect(grid.getAttribute('href')).toBe('/community/post/p-carol?schoolId=pu');
+  expect(within(grid).getByAltText('「小華的貼文」的第 2 張附圖')).toBeTruthy();
+});

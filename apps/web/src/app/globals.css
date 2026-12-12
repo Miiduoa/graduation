@@ -73,12 +73,12 @@ textarea::placeholder {
   /* ── Text ── */
   --text: light-dark(#202124, #f2f0e8);
   --muted: light-dark(#52615a, #b3b4aa);
-  --muted-light: light-dark(#686e75, #9b9e93);
+  --muted-light: light-dark(#62686e, #9b9e93);
 
   /* ── Borders & Separators ── */
   --border: light-dark(#dce3dc, #34362f);
   --border-strong: light-dark(#aeb4bb, #55584e);
-  --control-border: light-dark(#8a9199, #777a6f);
+  --control-border: light-dark(#747c84, #777a6f);
 
   /* ── Brand（custom accents override --brand, --brand2 and --on-brand inline）── */
   --brand: light-dark(#214c3d, #b6d0b9);
