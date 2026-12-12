@@ -2657,7 +2657,7 @@ function ImportWorkspace({
                   }}
                 >
                   <Text style={{ ...textStyle, fontWeight: '600' }}>
-                    {aiReviewed ? '☑' : '□'} 我已對照來源，逐筆核對這次整理的內容
+                    {aiReviewed ? '☑' : '□'} 我已對照來源，逐筆核對這次整理的內容{/* ui-copy-allow: checkbox state glyph, not an icon */}
                   </Text>
                 </Pressable>
               ) : null}
