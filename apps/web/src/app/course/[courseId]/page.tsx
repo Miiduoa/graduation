@@ -354,6 +354,7 @@ export default function CoursePage({ params }: { params: Promise<{ courseId: str
       key={JSON.stringify([user.uid, courseId, school?.selectedSchoolId ?? null])}
       uid={user.uid}
       courseId={courseId}
+      campusSearch={campusSearch}
     />
   );
 }
@@ -371,7 +372,7 @@ function accessDenied(error: unknown) {
   );
 }
 
-function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
+function CourseContent({ courseId, uid, campusSearch }: { courseId: string; uid: string; campusSearch: string }) {
   const [course, setCourse] = useState<CourseWork | null>(null);
   const now = useMinuteClock();
   const [filter, setFilter] = useState<WorkFilter>('all');
@@ -532,6 +533,10 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
         description={course.description || undefined}
         actions={
           <>
+            <Link className="btn" href={campusServiceHref(
+              `/course/${encodeURIComponent(courseId)}/discussion`,
+              course.schoolId ? new URLSearchParams({ schoolId: course.schoolId, campus: course.schoolId }).toString() : campusSearch,
+            )}>課程討論</Link>
             {/* A document navigation applies the attendance page's camera policy. */}
             <a href={`/course/${encodeURIComponent(courseId)}/attendance`} className="btn">
               {course.canTeach ? '管理課堂點名' : '簽到與出席紀錄'}

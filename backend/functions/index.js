@@ -88,6 +88,7 @@ const {
 const { normalizeCafeteriaPilotStatus } = require('./cafeterias');
 const { toJsDate, formatAssistantDate } = require('./lib/assistantFormat');
 const { taipeiDateKey, shiftDateKey } = require('./lib/taipeiDay');
+const { schoolWeeklyStats } = require('./lib/schoolWeeklyReport');
 const {
   fetchAssistantPendingAssignments,
   fetchAssistantUserProfile,
@@ -5199,8 +5200,8 @@ exports.generateWeeklyReport = onSchedule(
   { schedule: '0 22 * * 0', region: REGION, timeZone: 'Asia/Taipei' },
   async () => {
     const now = new Date();
-    const weekStart = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
     const today = taipeiDateKey(now);
+    const weekStart = new Date(`${shiftDateKey(today, -6)}T00:00:00+08:00`);
     const weekId = `${shiftDateKey(today, -6)}_${today}`;
 
     console.log(`[generateWeeklyReport] Running for week ${weekId}`);
@@ -5219,41 +5220,20 @@ exports.generateWeeklyReport = onSchedule(
           const schoolId = userData.primarySchoolId || userData.schoolId;
           if (!schoolId) return;
 
-          // 統計本週成就解鎖數
-          const achievementsSnap = await getUserSchoolCollection(uid, schoolId, 'achievements')
-            .where('unlocked', '==', true)
-            .where('updatedAt', '>=', Timestamp.fromDate(weekStart))
-            .get()
-            .catch(async () =>
-              db
-                .collection('users')
-                .doc(uid)
-                .collection('achievements')
-                .where('unlocked', '==', true)
-                .where('updatedAt', '>=', Timestamp.fromDate(weekStart))
-                .get()
-                .catch(() => ({ docs: [] })),
-            );
-
-          const newAchievements = achievementsSnap.docs.length;
-
-          // 統計本週作業繳交情況
-          const submissionsSnap = await db
-            .collectionGroup('submissions')
-            .where('uid', '==', uid)
-            .where('submittedAt', '>=', Timestamp.fromDate(weekStart))
-            .get()
-            .catch(() => ({ docs: [] }));
-
-          const totalSubmissions = submissionsSnap.docs.length;
-          const onTimeSubmissions = submissionsSnap.docs.filter((d) => !d.data().isLate).length;
-          const onTimeRate =
-            totalSubmissions > 0 ? Math.round((onTimeSubmissions / totalSubmissions) * 100) : 100;
-
+          const stats = await schoolWeeklyStats(
+            db,
+            uid,
+            schoolId,
+            Timestamp.fromDate(weekStart),
+            Timestamp.fromDate(now),
+          );
+          const { newAchievements, totalSubmissions, onTimeRate } = stats;
           const summaryParts = [];
           if (newAchievements > 0) summaryParts.push(`解鎖了 ${newAchievements} 個新成就`);
-          if (totalSubmissions > 0)
-            summaryParts.push(`完成了 ${totalSubmissions} 份作業，準時率 ${onTimeRate}%`);
+          if (totalSubmissions > 0) {
+            const rateText = onTimeRate === null ? '' : `，可判定紀錄的準時率 ${onTimeRate}%`;
+            summaryParts.push(`完成了 ${totalSubmissions} 份作業${rateText}`);
+          }
 
           const summary =
             summaryParts.length > 0
@@ -5266,12 +5246,8 @@ exports.generateWeeklyReport = onSchedule(
             weekStart: Timestamp.fromDate(weekStart),
             weekEnd: Timestamp.fromDate(now),
             summary,
-            stats: {
-              newAchievements,
-              totalSubmissions,
-              onTimeSubmissions,
-              onTimeRate,
-            },
+            schoolScopeVersion: 1,
+            stats,
             generatedAt: FieldValue.serverTimestamp(),
           });
 

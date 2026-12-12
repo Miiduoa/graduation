@@ -6,6 +6,7 @@ import {
   readMerchantWorkspaceLocation,
 } from './merchantWorkspaceNavigation';
 import { SCHOOL_ADMIN_PATH } from './schoolRoles';
+import { buildCampusNavigationSearch, campusServiceHref } from './campusNavigationLinks';
 
 /**
  * The spaces shown in the desktop sidebar switcher (Figma D01–D16).
@@ -58,7 +59,7 @@ export function workspaceForPath(pathname: string | null | undefined): Workspace
   if (!pathname) return 'student';
   if (within(pathname, '/teacher')) return 'teacher';
   if (within(pathname, '/merchant/workspace')) return 'merchant';
-  if (within(pathname, SCHOOL_ADMIN_PATH) || within(pathname, '/admin/announcements'))
+  if (within(pathname, SCHOOL_ADMIN_PATH) || within(pathname, '/admin/announcements') || within(pathname, '/admin/course-verifications'))
     return 'school';
   if (within(pathname, '/admin/login')) return 'student';
   if (within(pathname, '/admin')) return 'platform';
@@ -181,6 +182,13 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
           href: '/admin/announcements',
           icon: 'announcements',
           current: within(pathname, '/admin/announcements'),
+        },
+        {
+          id: 'course-verifications',
+          label: '課程認證',
+          href: campusServiceHref('/admin/course-verifications', buildCampusNavigationSearch(location.search)),
+          icon: 'course',
+          current: within(pathname, '/admin/course-verifications'),
         },
       ];
     case 'platform': {

@@ -1103,8 +1103,8 @@ service cloud.firestore {
         }
 
         allow get: if isActiveGroupMember(groupId)
-          && (hasGroupManagerRole(groupId)
-            || resource.data.get('authorId', '') == request.auth.uid
+          && (!exists(/databases/$(database)/documents/groups/$(groupId)/posts/$(postId))
+            || hasGroupManagerRole(groupId) || resource.data.get('authorId', '') == request.auth.uid
             || isVisiblePostForReactions());
         allow list: if isActiveGroupMember(groupId)
           && (hasGroupManagerRole(groupId) || isCanonicalVisiblePost());
@@ -1112,6 +1112,7 @@ service cloud.firestore {
         allow create: if isActiveGroupMember(groupId)
           && postTextWithinLimits()
           && request.resource.data.authorId == request.auth.uid
+          && (request.resource.data.get('locked', false) == false || hasGroupManagerRole(groupId))
           && !('assistantReply' in request.resource.data)
           // AI origin fields are server-owned, including legacy/alternate SDK writes.
           && request.resource.data.get('isAI', false) == false
@@ -1144,6 +1145,8 @@ service cloud.firestore {
         }
 
         allow update: if isActiveGroupMember(groupId)
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['locked'])
+            || hasGroupManagerRole(groupId))
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['title', 'body'])
             || postTextWithinLimits())
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
@@ -1220,6 +1223,7 @@ service cloud.firestore {
           }
 
           allow create: if canReadPostComments()
+            && get(/databases/$(database)/documents/groups/$(groupId)/posts/$(postId)).data.get('locked', false) != true
             && commentId != 'assistant'
             && request.resource.data.authorId == request.auth.uid
             && request.resource.data.get('isAI', false) != true

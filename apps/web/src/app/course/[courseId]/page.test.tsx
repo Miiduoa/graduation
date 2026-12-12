@@ -726,3 +726,21 @@ it('lists selected file sizes and uploads only attachments remaining after remov
     vi.unstubAllEnvs();
   }
 });
+
+it('opens the discussion for this exact course and selected campus', async () => {
+  window.history.replaceState(null, '', '/course/course?schoolId=pu&campus=pu');
+  await mount();
+  const href = (await screen.findByRole('link', { name: '課程討論' })).getAttribute('href');
+  expect(href).toBeTruthy();
+  const link = new URL(href!, 'https://nuni.test');
+  expect(link.pathname).toBe('/course/course/discussion');
+  expect(link.searchParams.get('schoolId')).toBe('pu');
+});
+
+it('uses the authorized course school for discussion when a course was opened from all campuses', async () => {
+  window.history.replaceState(null, '', '/course/course?campus=all');
+  vi.mocked(loadCourseWork).mockResolvedValue(coursework({ schoolId: 'course-school' }));
+  await mount();
+  const href = (await screen.findByRole('link', { name: '課程討論' })).getAttribute('href')!;
+  expect(new URL(href, 'https://nuni.test').searchParams.get('campus')).toBe('course-school');
+});

@@ -2310,6 +2310,18 @@ describe('firestore security rules', () => {
     });
 
 
+    test('an active course member can confirm a new publication ID and read a locked discussion without replying', async () => {
+      const alice = testEnv.authenticatedContext('alice').firestore();
+      const outsider = testEnv.authenticatedContext('outsider').firestore();
+      const fresh = alice.doc('groups/course/posts/new-intent');
+      expect((await assertSucceeds(fresh.get())).exists).toBe(false);
+      await assertFails(outsider.doc('groups/course/posts/new-intent').get());
+      await seedFirestore(db => db.doc(postPath).update({ locked: true }));
+      await assertSucceeds(alice.doc(commentPath).get());
+      await assertFails(alice.doc(postPath).update({ locked: false }));
+      await assertFails(alice.doc(postPath + '/comments/blocked').set({ authorId: 'alice', body: 'after lock' }));
+    });
+
     test('non-manager post GET and LIST exclude withdrawn parents while normal published feeds remain queryable', async () => {
       const bob = testEnv.authenticatedContext('bob').firestore();
       const alice = testEnv.authenticatedContext('alice').firestore();

@@ -46,6 +46,7 @@ import {
 import { LoginLink } from '@/components/LoginLink';
 import { StatusView } from '@/components/ui/StatusView';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { UnconnectedCourseDiscussion } from './UnconnectedCourseDiscussion';
 import { CourseAssignments } from './CourseAssignments';
 import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
 import { courseRoleLabels } from './courseTasks';
@@ -274,6 +275,7 @@ function Workspace({ id }: { id: string }) {
     ['materials', '教材'],
     ['assignments', '作業'],
     ['quizzes', '測驗'],
+    ['discussion', '課程討論'],
     ['attendance', teacher ? '點名' : '出席'],
     ...(teacher ? [['members', '名冊'] as [CoursePanel, string]] : []),
   ];
@@ -484,6 +486,12 @@ function Workspace({ id }: { id: string }) {
               beginRequest={beginCourseRequest}
               refreshVersion={epoch}
             />
+          </section>
+        )}
+        {tab === 'discussion' && session && (
+          <section role="tabpanel" id="panel-discussion" aria-labelledby="tab-discussion">
+            <UnconnectedCourseDiscussion key={JSON.stringify([session.platformAccountId, id])}
+              account={session.platformAccountId} workspace={id} onSource={() => setTab('outline')} />
           </section>
         )}
         <section

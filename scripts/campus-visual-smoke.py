@@ -802,7 +802,7 @@ async def open_login_role_links(page):
 
 
 async def accept_account_consent(page):
-    """Google and school sign-in stay disabled until both login confirmations are checked."""
+    """Google and school sign-in cannot be submitted until both login confirmations are checked."""
     terms = page.get_by_role('checkbox', name=re.compile('我已閱讀'))
     adult = page.get_by_role('checkbox', name='我已滿 18 歲。', exact=True)
     await expect(terms).not_to_be_checked()
@@ -816,8 +816,10 @@ async def check_unsigned_login_entry(page):
     await expect(page.get_by_role('heading', name='登入', exact=True)).to_be_visible()
     google = page.get_by_role('button', name='使用 Google 帳號繼續', exact=True)
     await expect(google).to_be_disabled()
+    assert await google.evaluate('button => button.form.checkValidity()') is False
     await accept_account_consent(page)
     await expect(google).to_be_enabled()
+    assert await google.evaluate('button => button.form.checkValidity()') is True
     action = urlparse(await google.evaluate('button => button.form.action'))
     assert action.path == '/auth/platform/start'
     assert parse_qs(action.query) == {'returnUrl': ['/']}
@@ -832,6 +834,7 @@ async def check_unsigned_login_entry(page):
         await page.keyboard.press('Space')
         await expect(confirmation).not_to_be_checked()
         await expect(google).to_be_disabled()
+        assert await google.evaluate('button => button.form.checkValidity()') is False
 
     # Consent controls precede the Google submit control. Check every stop and
     # use Space to confirm; never skip them by focusing Google directly.

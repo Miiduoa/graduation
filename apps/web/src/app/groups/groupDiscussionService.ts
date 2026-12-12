@@ -18,6 +18,7 @@ export type GroupDiscussionPost = {
   title: string;
   body: string;
   attachments?: string[];
+  locked?: boolean;
   authorId: string;
   authorName: string | null;
   schoolId: string;
@@ -39,6 +40,7 @@ export type CreateDiscussionInput = {
   kind?: 'post' | 'question' | 'announcement';
   /** 每次發布意圖的穩定 ID；重試必須重用，成功後換新意圖。 */
   postId: string;
+  courseDiscussion?: true;
 };
 
 type CurrentScope = () => boolean;
@@ -51,7 +53,7 @@ function validId(value: unknown): value is string {
 
 function assertCurrent(uid: string, current: CurrentScope = () => true) {
   if (!isFirebaseConfigured() || !uid || !current() || getAuth()?.currentUser?.uid !== uid) {
-    throw new Error('Account or connection changed');
+    throw Object.assign(new Error('Account or connection changed'), { code: 'unauthenticated' });
   }
 }
 
@@ -83,13 +85,14 @@ function mapPost(
   const title = typeof data.title === 'string' ? data.title.trim() : '';
   const body = typeof data.body === 'string' ? data.body.trim() : '';
   const authorId = typeof data.authorId === 'string' ? data.authorId : '';
-  if (!title || !body || !validId(authorId)) return null;
+  if (!title || (!body && data.courseDiscussion !== true) || !validId(authorId)) return null;
   return {
     id: entry.id,
     groupId,
     kind,
     title,
     body,
+    ...(data.locked === true && { locked: true }),
     authorId,
     authorName: typeof data.authorName === 'string' ? data.authorName : null,
     schoolId: typeof data.schoolId === 'string' ? data.schoolId : '',
@@ -129,7 +132,7 @@ export async function loadGroupDiscussionPage(
   const user = getAuth()!.currentUser!;
   const token = await user.getIdToken();
   assertCurrent(uid, current);
-  if (getAuth()?.currentUser !== user) throw new Error('Login session changed');
+  if (getAuth()?.currentUser !== user) throw Object.assign(new Error('Login session changed'), { code: 'unauthenticated' });
   const response = await fetch(getCloudFunctionUrl('listGroupDiscussionPage'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -139,8 +142,12 @@ export async function loadGroupDiscussionPage(
   });
   const payload = await response.json();
   assertCurrent(uid, current);
-  if (getAuth()?.currentUser !== user) throw new Error('Login session changed');
-  if (!response.ok || payload.error) throw new Error('無法載入群組貼文');
+  if (getAuth()?.currentUser !== user) throw Object.assign(new Error('Login session changed'), { code: 'unauthenticated' });
+  if (!response.ok || payload.error) {
+    const denied = response.status === 401 || response.status === 403 ||
+      ['PERMISSION_DENIED', 'UNAUTHENTICATED'].includes(payload.error?.status);
+    throw Object.assign(new Error('無法載入群組貼文'), { code: denied ? 'permission-denied' : 'unavailable' });
+  }
   const page = payload.result as DiscussionPage;
   const posts = page.posts
     .map((entry) => mapPost(groupId, { id: entry.id, data: () => entry }))
@@ -176,8 +183,9 @@ export async function createGroupDiscussionPost(
   assertCurrent(uid, current);
   const title = input.title.trim();
   const body = input.body.trim();
-  if (!title || title.length > 120) throw new Error('Invalid title');
-  if (!body || body.length > 8000) throw new Error('Invalid body');
+  if (input.courseDiscussion && group.type !== 'course') throw new Error('Not a course');
+  if (!title || title.length > (input.courseDiscussion ? 60 : 120)) throw new Error('Invalid title');
+  if ((!body && !input.courseDiscussion) || body.length > 8000) throw new Error('Invalid body');
   const kind = input.kind ?? 'post';
   if (kind === 'announcement' && !canManage(group.role)) {
     throw new Error('Only group managers can post announcements');
@@ -192,6 +200,7 @@ export async function createGroupDiscussionPost(
     title,
     body,
     topic: '討論',
+    ...(input.courseDiscussion && { courseDiscussion: true }),
     createdAt: serverTimestamp(),
     authorId: uid,
     authorName: author,
@@ -222,6 +231,7 @@ export async function createGroupDiscussionPost(
     if (existing.exists()) {
       const data = existing.data()!;
       if (
+        (!input.courseDiscussion || (data.courseDiscussion === true && data.clientIntentId === input.postId)) &&
         samePublication(data, { title, body, kind, uid, schoolId, attachments: input.attachments })
       ) {
         const mapped = mapPost(groupId, existing);

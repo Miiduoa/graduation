@@ -10,6 +10,7 @@ it.each([
   ['/merchant/apply', 'student'],
   ['/school/admin', 'school'],
   ['/admin/announcements', 'school'],
+  ['/admin/course-verifications', 'school'],
   ['/admin', 'platform'],
   ['/admin/login', 'student'],
   ['/staff/dorm', 'dorm'],

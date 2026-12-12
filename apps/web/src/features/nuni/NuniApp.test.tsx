@@ -1042,3 +1042,13 @@ it('keeps the student overview out of other panels and preserves the work list d
     task: 'submitted',
   });
 });
+
+it('opens the course discussion connection state from the real platform course and returns to its overview', async () => {
+  memberRole = 'student';
+  render(<NuniApp />);
+  fireEvent.click(await screen.findByRole('tab', { name: '課程討論' }));
+  expect(screen.getByRole('heading', { name: '課程討論尚未連接' })).toBeTruthy();
+  expect(new URLSearchParams(window.location.search).get('view')).toBe('discussion');
+  fireEvent.click(screen.getByRole('button', { name: '查看課程來源' }));
+  expect(screen.getByRole('tab', { name: '總覽' })).toHaveProperty('ariaSelected', 'true');
+});

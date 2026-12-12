@@ -178,13 +178,21 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
               '校園餐廳與菜單'
             )}
           </p>
-          <Link
-            href={`/orders?schoolId=${encodeURIComponent(schoolId)}`}
-            className={styles.ordersLink}
-            aria-label="我的訂單（App 餐廳訂單）"
-          >
-            <CampusIcon name="orders" size={17} /> 我的訂單
-          </Link>
+          <nav aria-label="我的餐廳服務" className={styles.cardTools}>
+            <Link
+              href={`/cafeteria/reminders?schoolId=${encodeURIComponent(schoolId)}`}
+              className={styles.ordersLink}
+            >
+              <CampusIcon name="bell" size={17} /> 我的菜單提醒
+            </Link>
+            <Link
+              href={`/orders?schoolId=${encodeURIComponent(schoolId)}`}
+              className={styles.ordersLink}
+              aria-label="我的訂單（App 餐廳訂單）"
+            >
+              <CampusIcon name="orders" size={17} /> 我的訂單
+            </Link>
+          </nav>
         </div>
 
         <section className={styles.toolbar} aria-label="尋找餐點">
