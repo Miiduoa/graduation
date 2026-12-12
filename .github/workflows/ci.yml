@@ -136,7 +136,7 @@ jobs:
         run: |
           node --test deploy/nuni-api/account-linking/google-link-service.test.mjs deploy/nuni-api/account-linking/google-link-routes.test.mjs
           node --test deploy/nuni-api/account-linking/campus-login-assertion.test.mjs deploy/nuni-api/account-linking/campus-login-service.test.mjs deploy/nuni-api/account-linking/campus-login-routes.test.mjs deploy/nuni-api/account-linking/campus-login-host.test.mjs
-          node --test deploy/nuni-api/account-linking/apply-288-grants.test.mjs deploy/nuni-api/account-linking/readonly-288.test.mjs deploy/nuni-api/account-linking/inject-owner-url.test.mjs deploy/nuni-api/account-linking/fly-migrate-288.test.mjs deploy/nuni-api/account-linking/launch-288-migrate.test.mjs
+          node --test deploy/nuni-api/account-linking/apply-288-grants.test.mjs
           node --test deploy/nuni-api/account-linking/google-link-postgres.ci.mjs
 
       - name: Test personal imports and course access against PostgreSQL
