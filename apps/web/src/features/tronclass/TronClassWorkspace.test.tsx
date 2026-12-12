@@ -3447,6 +3447,26 @@ describe('TronClass coursework continuity', () => {
     expect(calls('sync')).toHaveLength(1);
   });
 
+  it.each([['成績', 'course-grades'], ['測驗', 'exams']] as const)(
+    'puts the course away and re-reads the binding when the %s tab finds the course gone', async (label, action) => {
+      fetchMock.mockImplementation(async (url, init) => body(init).action === action
+        ? json({ error: 'TRONCLASS_COURSE_NOT_FOUND' }, 403)
+        : defaultResponse(url, init));
+      render(<TronClassWorkspace />);
+      fireEvent.click(await screen.findByRole('button', {
+        name: tronClassCourseDirectoryAccessName(snapshot.courses[0]),
+      }));
+      await screen.findByRole('heading', { name: homework.title });
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      await waitFor(() => expect(calls('status')).toHaveLength(2));
+      expect(screen.queryByText('0 分')).toBeNull();
+      expect(screen.queryByRole('heading', { name: homework.title })).toBeNull();
+      expect(calls(action)).toHaveLength(1);
+      expect(calls('connect')).toHaveLength(0);
+      expect(calls('disconnect')).toHaveLength(0);
+    },
+  );
+
   it('restores the page overview with its read time after leaving a course, and puts it away on request', async () => {
     render(<TronClassWorkspace />);
     await readOverview();
