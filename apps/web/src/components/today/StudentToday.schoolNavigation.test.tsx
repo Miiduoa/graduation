@@ -405,7 +405,7 @@ it.each([
 );
 
 it.each(['guest', 'platform'] as const)(
-  'scopes the first overlap and its event link on the %s homepage',
+  'scopes today\'s personal events and their link on the %s homepage',
   async (identity) => {
     const owner = prepare(identity);
     await seedImport(owner);
@@ -426,21 +426,18 @@ it.each(['guest', 'platform'] as const)(
     ]);
     const view = render(<App />);
     await classHref(owner);
+    // The old overlap card is gone; today's own events sit under 進行中.
+    expect(screen.queryByTestId('today-conflict')).toBeNull();
     if (identity === 'guest') {
-      expect(screen.queryByTestId('today-conflict')).toBeNull();
+      expect(screen.queryByTestId('today-in-progress')).toBeNull();
       expect(screen.queryByRole('link', { name: /小組討論/ })).toBeNull();
       return;
     }
-    const card = await screen.findByTestId('today-conflict');
-    expect(card.textContent).toContain(TITLE);
-    expect(card.textContent).toContain('小組討論');
-    expect(card.textContent).toContain('09:30–10:00');
-    expect(
-      card.compareDocumentPosition(screen.getByTestId('today-unified-flow')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const card = await screen.findByTestId('today-in-progress');
+    expect(card.textContent).toContain('小組討論已加入');
+    expect(card.textContent).toContain('09:30–11:00');
     const url = new URL(
-      within(card).getByRole('link').getAttribute('href')!,
+      within(card).getAllByRole('link')[0].getAttribute('href')!,
       'https://fixture.invalid',
     );
     expect(url.pathname).toBe('/calendar');
@@ -448,10 +445,14 @@ it.each(['guest', 'platform'] as const)(
     expect(url.searchParams.get('campus')).toBe('ntu');
     const timeline = within(screen.getByTestId('today-classes'));
     const event = timeline.getByRole('link', { name: /小組討論.*已加入/ });
-    expect(event.getAttribute('href')).toBe(url.pathname + url.search);
+    const eventUrl = new URL(event.getAttribute('href')!, 'https://fixture.invalid');
+    expect(eventUrl.pathname).toBe('/calendar');
+    expect(eventUrl.searchParams.get('eventId')).toBe(eventId);
+    expect(eventUrl.searchParams.get('campus')).toBe('ntu');
     state.search = 'campus=ncku';
     view.rerender(<App />);
     await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe(owner + '|ncku'));
+    expect(screen.queryByTestId('today-in-progress')).toBeNull();
     expect(screen.queryByTestId('today-conflict')).toBeNull();
     expect(screen.queryByRole('link', { name: /小組討論/ })).toBeNull();
   },
@@ -481,7 +482,7 @@ it('shows a real personal event before timetable setup and removes it at its end
   expect(screen.queryByRole('link', { name: /圖書館討論/ })).toBeNull();
 });
 
-it('shows a grounded conflict on Sunday for Monday and drops it at the end of the overlap', async () => {
+it('lists a personal event under 進行中 only on its own day and drops it once it ends', async () => {
   const owner = prepare('platform');
   await seedImport(owner);
   await savePersonalImportBatch({ owner, schoolId: 'ntu' }, [
@@ -499,13 +500,15 @@ it('shows a grounded conflict on Sunday for Monday and drops it at the end of th
     },
   ]);
   const view = render(<App at={new Date('2026-11-01T23:59:00+08:00')} />);
-  const card = within(await screen.findByTestId('today-conflict'));
-  expect(card.getByRole('heading').textContent).toContain('11月2日 週一');
-  expect(card.getByRole('link').getAttribute('href')).toBe(
-    '/calendar?campus=ntu&eventId=monday-event',
-  );
+  await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe(owner + '|ntu'));
+  expect(screen.queryByTestId('today-in-progress')).toBeNull();
   view.rerender(<App at={new Date('2026-11-02T10:00:00+08:00')} />);
-  expect(screen.queryByTestId('today-conflict')).toBeNull();
+  const card = within(await screen.findByTestId('today-in-progress'));
+  expect(card.getAllByRole('link')[0].getAttribute('href')).toMatch(
+    /^\/calendar\?campus=ntu&eventId=monday-event(&|$)/,
+  );
+  view.rerender(<App at={new Date('2026-11-02T11:00:00+08:00')} />);
+  expect(screen.queryByTestId('today-in-progress')).toBeNull();
 });
 
 it.each(['guest', 'platform'] as const)(

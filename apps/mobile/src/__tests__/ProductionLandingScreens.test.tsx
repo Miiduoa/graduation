@@ -1,5 +1,4 @@
 import React from 'react';
-import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
 let mockUnifiedSchool = false;
 jest.mock('@campus/shared/src/tronClassSchoolSession', () => ({
   ...jest.requireActual('@campus/shared/src/tronClassSchoolSession'),
@@ -8,7 +7,7 @@ jest.mock('@campus/shared/src/tronClassSchoolSession', () => ({
 const mockUnifiedFoodCleanup = jest.fn().mockResolvedValue(undefined);
 jest.mock('../state/foodPersistence', () => ({ clearAllFoodPendingForAccount: (...args: unknown[]) => mockUnifiedFoodCleanup(...args) }));
 
-import { act, fireEvent, render, within } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { Alert, ScrollView, Share, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import LearnAiFirstScreen from '../screens/LearnAiFirstScreen';
@@ -137,17 +136,12 @@ afterEach(() => {
 });
 
 test('learning lists real memberships and navigates using their group IDs, never a sample course', async () => {
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '課程' }));
+  const view = render(<LearnAiFirstScreen initialSegment="courses" />);
   await view.findByText('實際課程');
   expect(loadStudentHome).toHaveBeenCalledWith('student-a', 'school-a', 'learning');
   expect(view.queryByText(/今天 3 堂課|Lab 3|即時運算|週一 · 共 3 堂/)).toBeNull();
-  fireEvent.press(view.getByText('課程成績'));
-  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'CourseGradebook', {
-    groupId: 'group-1',
-    groupName: '實際課程',
-    sourceSystem: 'workspace',
-  });
+  // Grades are reached from inside the course (成績與回饋), not from a hub shortcut.
+  expect(view.queryByText('課程成績')).toBeNull();
   // The course row opens the real course; its posts live inside that course page.
   expect(view.queryByText('課程動態')).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '實際課程，開啟課程' }));
@@ -159,9 +153,8 @@ test('learning lists real memberships and navigates using their group IDs, never
 
 test('learning failures expose retry and do not become a zero-work success', async () => {
   jest.mocked(loadStudentHome).mockRejectedValueOnce(new Error('permission-denied'));
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '課程' }));
-  await view.findByText('無法讀取課程與待辦，請確認登入狀態與網路後重試。');
+  const view = render(<LearnAiFirstScreen initialSegment="courses" />);
+  await view.findByText('無法讀取課程');
   expect(view.queryByText(/尚未加入課程|目前沒有可列出/)).toBeNull();
   fireEvent.press(view.getByText('重新讀取'));
   await view.findByText('實際課程');
@@ -171,8 +164,7 @@ test('learning masks old account data synchronously and ignores its pending resp
   const old = deferred<ReturnType<typeof home>>();
   const next = deferred<ReturnType<typeof home>>();
   jest.mocked(loadStudentHome).mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '課程' }));
+  const view = render(<LearnAiFirstScreen initialSegment="courses" />);
   mockAuth.user = { uid: 'student-b', email: 'student-b@example.edu' };
   mockAuth.profile = {
     uid: 'student-b',
@@ -180,9 +172,7 @@ test('learning masks old account data synchronously and ignores its pending resp
     role: 'student',
     displayName: '新同學',
   };
-  view.rerender(<LearnAiFirstScreen />);
-  expect(view.getByRole('tab', { name: '課表' })).toHaveAccessibilityState({ selected: true });
-  fireEvent.press(view.getByRole('tab', { name: '課程' }));
+  view.rerender(<LearnAiFirstScreen initialSegment="courses" />);
   await act(async () => old.resolve(home('舊帳號課程')));
   expect(view.queryByText('舊帳號課程')).toBeNull();
   await act(async () => next.resolve(home('新帳號課程')));
@@ -213,8 +203,7 @@ test('learning excludes tasks outside current memberships and opens a verified s
     },
   ];
   jest.mocked(loadStudentHome).mockResolvedValue(result);
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
+  const view = render(<LearnAiFirstScreen initialSegment="work" />);
   await view.findByText('進行中的點名');
   expect(view.queryByText('不可列出的任務')).toBeNull();
   fireEvent.press(view.getByText('進行中的點名'));
@@ -286,23 +275,23 @@ test('my account uses the signed-in profile without invented grades, identity or
   // View wrapper is not an accessibility element there.
   expect(view.getByTestId('me-home')).toBeTruthy();
   expect(view.getByRole('header', { name: '陳同學' })).toBeTruthy();
-  expect(view.getByText('陳同學')).toBeTruthy();
-  expect(view.getByText('資訊系 · 學號 A123')).toBeTruthy();
-  expect(view.getByText('student-a@example.edu')).toBeTruthy();
+  expect(view.getByText('資訊系')).toBeTruthy();
+  // Email moved to 設定 › 登入方式; the profile card shows identity only.
+  expect(view.queryByText('student-a@example.edu')).toBeNull();
   expect(view.queryByText('開啟課表助理')).toBeNull();
   expect(view.queryByText(/王小明|3\.63|61%|78|明年 6 月|seed|示範工具|12 場/)).toBeNull();
   expect(view.queryByText('課程與成績')).toBeNull();
-  fireEvent.press(view.getByText('隱私與資料'));
-  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'PrivacySettings');
-  fireEvent.press(view.getByText('收藏的活動'));
-  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, '活動總覽', { saved: '1' });
-  fireEvent.press(view.getByText('使用設定'));
-  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'Settings');
-  fireEvent.press(view.getByText('個人資料'));
-  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'ProfileEdit');
+  fireEvent.press(view.getByText('我的收藏'));
+  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'Saved');
+  fireEvent.press(view.getByText('設定'));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'Settings');
+  fireEvent.press(view.getByText('學生證'));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'StudentCard');
+  fireEvent.press(view.getByText('任務與申請紀錄'));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'RecordsHome');
 });
 
-test.each([32, 66])('my account preserves the full %i dp scroll-end padding below school sign-out', (padding) => {
+test.each([32, 66])('my account preserves the full %i dp scroll-end padding', (padding) => {
   mockBottomPadding = padding;
   const view = render(<MeAiFirstScreen />);
   expect(StyleSheet.flatten(view.UNSAFE_getByType(ScrollView).props.contentContainerStyle).paddingBottom).toBe(
@@ -310,177 +299,70 @@ test.each([32, 66])('my account preserves the full %i dp scroll-end padding belo
   );
 });
 
-test('the Figma account links open the actual nested destinations without losing existing local routes', () => {
-  const view = render(<MeAiFirstScreen />);
-  for (const [label, destination] of [['社群與訊息', 'CampusSocialScreen'], ['好友與邀約', 'FriendsManage']]) {
-    fireEvent.press(view.getByRole('button', { name: label }));
-    expect(mockRootNested).toHaveBeenLastCalledWith('訊息', destination);
-  }
-  fireEvent.press(view.getByRole('button', { name: '宿舍服務' }));
-  expect(mockRootNested).toHaveBeenLastCalledWith('校園', 'Dormitory');
-  for (const [label, destination] of [['持續留意', 'AssistantAwareness'], ['記憶', 'AssistantMemory']]) {
-    fireEvent.press(view.getByRole('button', { name: label }));
-    expect(mockRootNested).toHaveBeenLastCalledWith('助理', destination);
-  }
-  for (const [label, destination] of [['助理權限', 'AssistantPermissions'], ['留意與通知設定', 'AgentPerceptionSettings'], ['外觀與語言', 'LanguageSettings']]) {
-    fireEvent.press(view.getByRole('button', { name: label }));
-    expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, destination);
-  }
-  fireEvent.press(view.getByRole('button', { name: '學校帳號' }));
-  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', { tab: 'account' });
-});
-
-test('NFC and scanning keep their actual actions and do not expose a student card without a profile', () => {
+test('sign-out moved to 設定: 我的 offers no logout control', () => {
   const alert = jest.spyOn(Alert, 'alert');
   const view = render(<MeAiFirstScreen />);
-  fireEvent.press(view.getByRole('button', { name: 'NFC 與掃描' }));
-  const choices = alert.mock.calls.at(-1)?.[2];
-  expect(choices?.map(choice => choice.text)).toEqual(['NFC 學生證', '掃描 QR 碼', '取消']);
-  choices?.find(choice => choice.text === 'NFC 學生證')?.onPress?.();
-  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'StudentCard', { section: 'nfc' });
-  choices?.find(choice => choice.text === '掃描 QR 碼')?.onPress?.();
-  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'QRCode', { openScanMode: true });
-  mockAuth.profile = null;
-  view.rerender(<MeAiFirstScreen />);
-  fireEvent.press(view.getByRole('button', { name: 'NFC 與掃描' }));
-  expect(alert.mock.calls.at(-1)?.[2]?.map(choice => choice.text)).toEqual(['掃描 QR 碼', '取消']);
-});
-
-test('the school sign-out control has a stable accessible target and requires confirmation', () => {
-  const alert = jest.spyOn(Alert, 'alert');
-  const view = render(<MeAiFirstScreen />);
-  const control = view.getByTestId('me-school-sign-out');
-  expect(control).toBe(view.getByRole('button', { name: '登出學校帳號' }));
-  fireEvent.press(control);
-  expect(alert).toHaveBeenCalledWith(
-    '登出學校帳號',
-    '確定要登出學校帳號嗎？Google 帳號會保留登入。',
-    expect.arrayContaining([expect.objectContaining({ text: '取消', style: 'cancel' })]),
-  );
+  expect(view.queryByTestId('me-school-sign-out')).toBeNull();
+  expect(view.queryByText('登出學校帳號')).toBeNull();
+  expect(view.queryByText('登出帳號')).toBeNull();
+  expect(alert).not.toHaveBeenCalled();
   expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
 });
 
-test('confirming logout calls the real sign-out flow without navigating to a fake login state', async () => {
-  const alert = jest.spyOn(Alert, 'alert');
+test('a profile from an old account is never shown for the new account', () => {
   const view = render(<MeAiFirstScreen />);
-  fireEvent.press(view.getByText('登出學校帳號'));
-  await act(async () =>
-    alert.mock.calls[0][2]?.find((item) => item.text === '確定登出')?.onPress?.(),
-  );
-  expect(mockAuth.signOutWithWarning).toHaveBeenCalledTimes(1);
-  expect(mockNavigation.navigate).not.toHaveBeenCalled();
-  expect(safeNavigate).not.toHaveBeenCalled();
-});
-
-test('a logout confirmation belonging to an old account cannot sign out the new account', async () => {
-  const alert = jest.spyOn(Alert, 'alert');
-  const view = render(<MeAiFirstScreen />);
-  fireEvent.press(view.getByText('登出學校帳號'));
-  const confirm = alert.mock.calls[0][2]?.find((item) => item.text === '確定登出')?.onPress;
   mockAuth.user = { uid: 'student-b', email: 'student-b@example.edu' };
   view.rerender(<MeAiFirstScreen />);
   expect(view.queryByText('陳同學')).toBeNull();
-  expect(view.queryByText('資訊系 · 學號 A123')).toBeNull();
-  await act(async () => confirm?.());
-  expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
+  expect(view.queryByText('資訊系')).toBeNull();
+  expect(view.queryByText('校園身分已確認')).toBeNull();
 });
 
-test('a completed sign-out is confirmed with a success haptic; a declined or failed one is not', async () => {
-  const alert = jest.spyOn(Alert, 'alert');
-  const confirmSignOut = async (view: ReturnType<typeof render>) => {
-    fireEvent.press(view.getByText('登出學校帳號'));
-    await act(async () =>
-      alert.mock.calls.at(-1)?.[2]?.find((item) => item.text === '確定登出')?.onPress?.(),
-    );
-  };
-  mockAuth.signOutWithWarning.mockResolvedValueOnce(false);
+test('my account shows one verified identity status and no row groups, chips or captions', () => {
   const view = render(<MeAiFirstScreen />);
-  await confirmSignOut(view);
-  expect(mockAuth.signOutWithWarning).toHaveBeenCalledTimes(1);
-  expect(Haptics.notificationAsync).not.toHaveBeenCalled();
-  mockAuth.signOutWithWarning.mockRejectedValueOnce(new Error('offline'));
-  await confirmSignOut(view);
-  expect(Haptics.notificationAsync).not.toHaveBeenCalled();
-  await confirmSignOut(view);
-  expect(mockAuth.signOutWithWarning).toHaveBeenCalledTimes(3);
-  expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
-  // The confirmation copy itself is unchanged.
-  expect(alert).toHaveBeenCalledWith(
-    '登出學校帳號',
-    '確定要登出學校帳號嗎？Google 帳號會保留登入。',
-    expect.any(Array),
-  );
-});
-
-test('my account preserves all destinations across Figma groups and only shows verified status chips', () => {
-  const view = render(<MeAiFirstScreen />);
-  const account = within(view.getByTestId('me-group-account'));
-  expect(account.getByRole('header', { name: '帳號' })).toBeTruthy();
-  expect(account.getByRole('button', { name: '個人資料' })).toBeTruthy();
-  expect(account.getByRole('button', { name: 'Google 帳號與連線' })).toBeTruthy();
-  const content = within(view.getByTestId('me-group-content'));
-  expect(content.getByRole('header', { name: '我的內容' })).toBeTruthy();
-  const preferences = within(view.getByTestId('me-group-preferences'));
-  expect(preferences.getByRole('header', { name: '設定' })).toBeTruthy();
-  for (const name of ['助理權限', '持續留意', '記憶', '留意與通知設定', '外觀與語言', '通知設定', '語言與無障礙', '使用設定']) {
-    expect(preferences.getByRole('button', { name })).toBeTruthy();
+  expect(view.getByText('校園身分已確認')).toBeTruthy();
+  for (const removed of ['目前登入帳號', '學校帳號 已登入', 'nuni 帳號 已登入', '內容與設定', '使用設定', '收藏的活動', '個人社群首頁', '查看公開社群頁', 'Google 帳號與連線', '數位學生證']) {
+    expect(view.queryByText(removed)).toBeNull();
   }
-  const connections = within(view.getByTestId('me-group-connections'));
-  for (const name of ['社群與訊息', '好友與邀約', '宿舍服務']) expect(connections.getByRole('button', { name })).toBeTruthy();
-  for (const name of ['收藏的活動', '個人社群首頁', '查看公開社群頁', '幫助與回饋']) {
-    expect(content.getByRole('button', { name })).toBeTruthy();
-  }
-  // The school profile is loaded; the platform session is not verified in this suite.
-  expect(view.getByText('學校帳號 已登入')).toBeTruthy();
-  expect(view.queryByText('Google 帳號 已連線')).toBeNull();
-  expect(view.getByTestId('me-account-status').props.accessibilityLabel).toBe('帳號狀態：學校帳號 已登入');
+  expect(view.queryByTestId('me-group-account')).toBeNull();
+  expect(view.queryByTestId('me-account-status')).toBeNull();
+  // No verified work role in this suite: 切換工作 stays hidden.
+  expect(view.queryByText('切換工作')).toBeNull();
   mockAuth.profile = null;
   mockAuth.error = '暫時讀不到資料，請稍後再試';
   view.rerender(<MeAiFirstScreen />);
-  expect(view.queryByText('學校帳號 已登入')).toBeNull();
-  expect(view.queryByTestId('me-account-status')).toBeNull();
+  expect(view.queryByText('校園身分已確認')).toBeNull();
+  expect(view.getByText('重新讀取')).toBeTruthy();
 });
 
-test('a rejected sign-out stays on the account page and reports the failure', async () => {
-  const alert = jest.spyOn(Alert, 'alert');
-  mockAuth.signOutWithWarning.mockRejectedValueOnce(new Error('offline'));
+test('loading never claims a verified identity', () => {
+  mockAuth.profile = null;
+  mockAuth.profileLoading = true;
   const view = render(<MeAiFirstScreen />);
-  fireEvent.press(view.getByText('登出學校帳號'));
-  await act(async () =>
-    alert.mock.calls[0][2]?.find((item) => item.text === '確定登出')?.onPress?.(),
-  );
-  expect(alert).toHaveBeenLastCalledWith('無法登出', '請稍後重試。');
-  expect(view.getByText('陳同學')).toBeTruthy();
-  expect(safeNavigate).not.toHaveBeenCalled();
+  expect(view.getByText('正在確認帳號')).toBeTruthy();
+  expect(view.queryByText('校園身分已確認')).toBeNull();
 });
 
-
-test('我的將帳號連線與設定分開，保留內容管理而不重複整份服務目錄', () => {
+test('a signed-out visitor sees 尚未登入 and 登入, keeps 設定 and no account-only entries', () => {
+  mockAuth.user = null;
+  mockAuth.profile = null;
   const view = render(<MeAiFirstScreen />);
-  fireEvent.press(view.getByText('Google 帳號與連線'));
-  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'NuniWorkspace', {
-    tab: 'account',
-  });
-  fireEvent.press(view.getByText('個人社群首頁'));
-  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'MySocialProfile');
-  expect(view.queryByText('社群經營')).toBeNull();
-  expect(view.queryByText('通知與私訊')).toBeNull();
-  expect(view.queryByText('課務與生活')).toBeNull();
-  expect(view.queryByText('刪除帳號')).toBeNull();
-  fireEvent.press(view.getByText('使用設定'));
-  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'Settings');
+  expect(view.getByText('尚未登入')).toBeTruthy();
+  fireEvent.press(view.getByText('登入'));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'SSOLogin');
+  for (const hidden of ['學生證', '任務與申請紀錄', '切換工作', '我的收藏', '朋友']) {
+    expect(view.queryByText(hidden)).toBeNull();
+  }
+  expect(view.getByTestId('me-open-settings')).toBeTruthy();
 });
 
-test.each([false, true])('unified logout uses the platform fence only for the current account context (stale=%s)', async stale => {
-  mockUnifiedSchool = true;
+test('a Google-only account is not shown as a verified campus identity', () => {
+  mockAuth.user = null;
+  mockAuth.profile = null;
   mockUnifiedPlatform.session = { platformAccountId: 'pa-a', context: 'ctx-a' };
-  const alert = jest.spyOn(Alert, 'alert');
-  const view = render(<SchoolSessionOwnerContext.Provider value="scope-a"><MeAiFirstScreen /></SchoolSessionOwnerContext.Provider>);
-  fireEvent.press(view.getByText('登出帳號'));
-  const confirm = alert.mock.calls.at(-1)?.[2]?.find(item => item.text === '確定登出')?.onPress;
-  if (stale) view.rerender(<SchoolSessionOwnerContext.Provider value="scope-b"><MeAiFirstScreen /></SchoolSessionOwnerContext.Provider>);
-  await act(async () => confirm?.());
-  expect(mockUnifiedPlatform!.logout).toHaveBeenCalledTimes(stale ? 0 : 1);
-  expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
-  if (!stale) expect(mockUnifiedFoodCleanup).toHaveBeenCalledWith('pa-a');
+  const view = render(<MeAiFirstScreen />);
+  expect(view.getByText('尚未確認校園身分')).toBeTruthy();
+  expect(view.queryByText('校園身分已確認')).toBeNull();
+  fireEvent.press(view.getByText('確認校園身分'));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'SSOLogin');
 });

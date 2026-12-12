@@ -231,18 +231,18 @@ it.each(['TRONCLASS_DISABLED', 'READ_UNAVAILABLE'] as const)(
     vi.stubGlobal('fetch', fetchStatus);
     render(<HomePage />);
     await waitFor(() => expect(fetchStatus).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('region', { name: '學校課程讀取狀態' }).getAttribute('aria-busy')).toBe('true');
     expect(screen.getByText('正在更新課程待辦…')).toBeTruthy();
     await act(async () => finish(new Response(JSON.stringify({ error: code, message: '校方服務暫時無法讀取。' }),
       { status: 503, headers: { 'Content-Type': 'application/json' } })));
     await waitFor(() => expect(screen.queryByText('正在更新課程待辦…')).toBeNull());
     expect(screen.queryByText('正在確認下一件事…')).toBeNull();
-    expect(screen.getByRole('region', { name: 'nuni 課程讀取狀態' }).getAttribute('aria-busy')).toBe('false');
+    // Successful or disabled sources add no standing status rows; only a failure is shown.
+    expect(screen.queryAllByRole('region', { name: /課程讀取狀態/ })).toHaveLength(0);
     if (code === 'TRONCLASS_DISABLED') {
-      expect(screen.queryByRole('region', { name: '學校課程讀取狀態' })).toBeNull();
+      expect(screen.queryByRole('region', { name: '暫時讀不到課程資料' })).toBeNull();
       expect(screen.queryByRole('button', { name: '重試學校課程' })).toBeNull();
     } else {
-      const source = within(screen.getByRole('region', { name: '學校課程讀取狀態' }));
+      const source = within(screen.getByRole('region', { name: '暫時讀不到課程資料' }));
       expect(source.getByText('校方服務暫時無法讀取。')).toBeTruthy();
       fireEvent.click(source.getByRole('button', { name: '重試學校課程' }));
       await waitFor(() => expect(fetchStatus).toHaveBeenCalledTimes(2));
@@ -266,7 +266,7 @@ it('connects home coursework only to the confirmed platform account and selected
   expect(courseworkProps.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
   expect(courseworkProps.schoolId).toBe('pu');
   expect(courseworkProps.onSessionInvalidated).toBeTypeOf('function');
-  expect(vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks).toMatchObject([{ id: '51', courseId: '12', schoolId: 'pu' }]);
+  expect(TodayAgent).not.toHaveBeenCalled();
   const schoolCourseworkProps = vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0];
   expect(schoolCourseworkProps.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
   expect(schoolCourseworkProps.schoolId).toBe('pu');
@@ -332,7 +332,7 @@ it.each(['session-error', 'catalog-loading'])(
   },
 );
 
-it('keeps Firebase tasks and published feedback available alongside the nuni entry', async () => {
+it('keeps Firebase tasks on Today without the feedback list or the TronClass caption', async () => {
   vi.mocked(loadHomeData).mockResolvedValue(
     data('Firebase 課程', {
       recentFeedback: [
@@ -352,18 +352,10 @@ it('keeps Firebase tasks and published feedback available alongside the nuni ent
   );
   render(<HomePage />);
   expect((await screen.findAllByText('Firebase 課程 作業')).length).toBeGreaterThan(0);
-  expect(screen.getByRole('link', { name: /分析完整/ }).getAttribute('href')).toBe(
-    '/course/firebase#assignment-reviewed',
-  );
-  expect(await screen.findByText(/E 校園資料擷取暫停。可獨立連接靜宜 TronClass/)).toBeTruthy();
-  expect(screen.queryByText(/E 校園與 TronClass 的學校來源已停用/)).toBeNull();
-  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
-    '/tronclass',
-  );
+  // Feedback lives with grades, and the TronClass note with the 課務 not-connected state.
+  expect(screen.queryByRole('link', { name: /分析完整/ })).toBeNull();
+  expect(screen.queryByText(/E 校園資料擷取暫停/)).toBeNull();
   expect(loadHomeData).toHaveBeenCalledWith('alice');
-  expect(screen.getByRole('link', { name: '前往 nuni 課程' }).getAttribute('href')).toBe(
-    '/classroom',
-  );
 });
 
 it('hides the home TronClass connect entry from guests and when the workspace is off', async () => {
@@ -394,8 +386,9 @@ it('shows a TronClass connect entry on the main home shell for a signed-in platf
     </TronClassConnectProvider>,
   );
   expect(await screen.findByRole('link', { name: '加入 nuni 課程' })).toBeTruthy();
-  const entries = screen.getAllByRole('link', { name: '開啟玩課雲' });
-  expect(entries.some((link) => link.getAttribute('href') === '/tronclass')).toBe(true);
+  // The TronClass entry lives in the Today setup / 課務 rows, not a standing notice.
+  const entries = screen.getAllByRole('link');
+  expect(entries.some((link) => (link.getAttribute('href') ?? '').startsWith('/tronclass'))).toBe(true);
   expect(screen.queryByText(/E 校園資料擷取暫停/)).toBeNull();
 });
 
@@ -879,17 +872,15 @@ it('keeps confirmed setup and service links focused while a complete account sna
   render(<HomePage />);
   const join = await screen.findByRole('link', { name: '加入 nuni 課程' });
   const calendar = screen.getByRole('link', { name: '查看行事曆' });
-  const bus = screen.getByRole('link', { name: /查公車/ });
   calendar.focus();
   await act(async () => window.dispatchEvent(new Event('pageshow')));
   expect(screen.getByRole('link', { name: '加入 nuni 課程' })).toBe(join);
   expect(screen.getByRole('link', { name: '查看行事曆' })).toBe(calendar);
-  expect(screen.getByRole('link', { name: /查公車/ })).toBe(bus);
   expect(document.activeElement).toBe(calendar);
   expect(screen.queryByText('目前已讀取的課程中，沒有今日或即將到期的作業。')).toBeNull();
   await act(async () => finish(empty));
   expect(document.activeElement).toBe(calendar);
-  expect(screen.getByRole('link', { name: /查公車/ })).toBe(bus);
+  expect(screen.queryByRole('link', { name: /查公車/ })).toBeNull();
 });
 
 it('keeps Firebase work when nuni is also signed in and hides it on Firebase account change', async () => {
@@ -991,7 +982,8 @@ it('publishes teaching navigation before work finishes and keeps the previous wo
   });
   render(<HomePage />);
   expect(await screen.findByRole('link', { name: /先到的授課/ })).toBeTruthy();
-  expect(screen.getByText(/課程讀取中/)).toBeTruthy();
+  // Loading is not a standing caption; the work area holds its place instead.
+  expect(screen.queryByText(/課程讀取中/)).toBeNull();
   await act(async () => finish(data('完成來源')));
   expect(screen.getAllByText('完成來源 作業').length).toBeGreaterThan(0);
   await act(async () => window.dispatchEvent(new Event('pageshow')));
@@ -1042,13 +1034,10 @@ it('keeps source containers and main order through delayed loads and background 
   const view = render(<HomePage />);
   const main = view.container.querySelector('main')!;
   const children = Array.from(main.children);
-  const slots = screen.getAllByRole('region', { name: /課程讀取狀態/ });
+  expect(screen.queryAllByRole('region', { name: /課程讀取狀態/ })).toHaveLength(0);
   const verify = () => {
     expect(main.children).toHaveLength(children.length);
     children.forEach((child, index) => expect(main.children[index]).toBe(child));
-    const currentSlots = screen.getAllByRole('region', { name: /課程讀取狀態/ });
-    expect(currentSlots).toHaveLength(slots.length);
-    slots.forEach((slot, index) => expect(currentSlots[index]).toBe(slot));
   };
   await act(async () => finishNuni(data('快速來源')));
   verify();
@@ -1109,7 +1098,8 @@ it('does not offer error retry while course callbacks have arrived but work is p
   });
   vi.mocked(loadHomeData).mockImplementation(() => new Promise(() => {}));
   render(<HomePage />);
-  expect(await screen.findByText(/nuni 課程讀取中/)).toBeTruthy();
+  await waitFor(() => expect(loadNuniHomeSections).toHaveBeenCalled());
+  expect(screen.queryByText(/nuni 課程讀取中/)).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.queryByRole('button', { name: /再試一次|重試.*課程/ })).toBeNull();
   await act(async () => finish(data('先到課程')));
@@ -1155,7 +1145,7 @@ it('places long source messages and reachable retry controls after the primary c
   vi.mocked(loadNuniHomeSections).mockRejectedValue(new NuniError(503, 'NETWORK_ERROR'));
   render(<HomePage />);
   const retry = await screen.findByRole('button', { name: /重試 nuni 課程/ });
-  const statuses = screen.getByLabelText('課程來源狀態');
+  const statuses = screen.getByRole('region', { name: '暫時讀不到課程資料' });
   expect(
     screen.getByTestId('student-today').compareDocumentPosition(statuses) &
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1322,8 +1312,6 @@ it.each([
       );
     render(<HomePage />);
     expect((await screen.findAllByText('已撤權課程 作業')).length).toBeGreaterThan(0);
-    expect(screen.getByText('成績：92')).toBeTruthy();
-    expect(screen.getByText('老師評語：撤權評語')).toBeTruthy();
     await act(async () => window.dispatchEvent(new Event('pageshow')));
     await screen.findByRole('button', { name: '重試校園課程' });
     expect(screen.queryByText('已撤權課程 作業')).toBeNull();
@@ -1491,43 +1479,13 @@ it('keeps the active question on screen while a late course load resolves the te
   expect(screen.getByText('打字或語音詢問').closest('details')!.open).toBe(false);
 });
 
-it('does not treat independent Firebase coursework as platform task identities when a read is partial', async () => {
+it('keeps the platform agent and its tasks off the student Today page', async () => {
   state.session = { context: 'a'.repeat(43), platformAccountId: 'alice-platform' };
-  const platform = data('平台課程', {
-    courses: [{ id: 'platform-course', name: '平台課程', role: 'student', unreadCount: 0 }],
-    tasksError: '部分作業還沒讀到',
-    tasks: [
-      {
-        kind: 'quiz',
-        id: 'source-task-id',
-        courseId: 'platform-course',
-        courseName: '平台課程',
-        title: '平台未完成測驗',
-        dueAt: '2099-01-02T12:00:00+08:00',
-      },
-    ],
-  });
   vi.mocked(loadHomeData).mockResolvedValue(data('學校課程'));
-  vi.mocked(loadNuniHomeSections).mockResolvedValue(platform);
+  vi.mocked(loadNuniHomeSections).mockResolvedValue(data('平台課程'));
   render(<HomePage />);
-  await waitFor(() =>
-    expect(
-      vi
-        .mocked(TodayAgent)
-        .mock.calls.some(([input]) => input.tasks.some((task) => task.id === 'source-task-id')),
-    ).toBe(true),
-  );
-  const input = vi.mocked(TodayAgent).mock.calls.at(-1)![0];
-  expect(input).toMatchObject({
-    context: state.session.context,
-    accountId: 'alice-platform',
-    loading: false,
-    compact: true,
-    partialError: '部分作業還沒讀到',
-  });
-  expect(input.error).toBeUndefined();
-  expect(input.tasks).toEqual(platform.tasks);
-  expect(input.tasks.some((task) => task.courseName === '學校課程')).toBe(false);
+  expect((await screen.findAllByText('平台課程 作業')).length).toBeGreaterThan(0);
+  expect(TodayAgent).not.toHaveBeenCalled();
 });
 
 it.each([false, true])('keeps school student work in the unified home when platform teaching is %s', async platformTeaching => {
@@ -1545,29 +1503,22 @@ it.each([false, true])('keeps school student work in the unified home when platf
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: platformTeaching
     ? [{ id: 'teach', name: '教學實習', role: 'co-teacher', unreadCount: 0 }] : [], tasks: [], unreadCount: 0 });
   render(<TronClassConnectProvider enabled={true}><HomePage /></TronClassConnectProvider>);
-  await waitFor(() => expect(vi.mocked(TodayAgent).mock.calls.at(-1)?.[0].tasks).toHaveLength(1));
-  const task = vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks[0];
-  expect(task).toMatchObject({ schoolId: 'pu', id: '51', courseId: '12', title: '校方期末報告',
-    studyTarget: { source: 'tronclass', courseId: 12, homeworkId: 51, revision, kind: 'assignment' } });
-  expect(task.href).toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
+  const link = await screen.findByRole('link', { name: /校方期末報告/ });
+  expect(link.getAttribute('href')).toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
   expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0].coursework).toBe(state.coursework);
-  expect(screen.getByRole('link', { name: /校方期末報告/ }).getAttribute('href')).toContain('/tronclass?');
   expect(state.coursework.load).not.toHaveBeenCalled();
   expect(screen.queryByTestId('teacher-today')).toBeNull();
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  // The platform agent card is not part of the 2026.12 Today page.
+  expect(TodayAgent).not.toHaveBeenCalled();
 });
 
-it('keeps the day and its next action before the student card utility', async () => {
+it('keeps the student card entry off Today; it lives in 我的', async () => {
   vi.mocked(loadHomeData).mockResolvedValue(data('今天的課程'));
   render(<HomePage />);
   await screen.findByText('今天的課程 作業');
-  const today = screen.getByRole('heading', { level: 1, name: '今天' });
-  const card = screen.getByRole('link', { name: /數位學生證.*開啟卡片/ });
-  expect(today.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(
-    screen.getByTestId('today-unified-flow').compareDocumentPosition(card) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1, name: '今天' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /數位學生證.*開啟卡片/ })).toBeNull();
 });
 
 it('removes the platform agent while its session is uncertain even when school auth remains', async () => {
@@ -1596,9 +1547,7 @@ it('uses the shared school read once for Today and exact planning targets, then 
   const view = render(<HomePage />);
   await screen.findByText('校方期末實作');
   expect(screen.getAllByText('校方期末實作')).toHaveLength(1);
-  const planned = vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks;
-  expect(planned).toHaveLength(1);
-  expect(planned[0].studyTarget).toEqual({ source: 'tronclass', courseId: 12, homeworkId: 51, revision, kind: 'assignment' });
+  expect(TodayAgent).not.toHaveBeenCalled();
   expect(screen.getAllByRole('link').some(link => {
     const href = link.getAttribute('href') ?? '';
     return href.startsWith('/tronclass?') && href.includes('homeworkId=51') && href.includes(`revision=${revision}`);
@@ -1606,7 +1555,6 @@ it('uses the shared school read once for Today and exact planning targets, then 
   state.coursework.view = { ...state.coursework.view, phase: 'checking', snapshot: null };
   await act(async () => view.rerender(<HomePage />));
   expect(screen.queryByText('校方期末實作')).toBeNull();
-  expect(vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks).toEqual([]);
 });
 
 
@@ -1620,9 +1568,10 @@ it.each(['ready', 'reading'] as const)('keeps the school connection entry off a 
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: [], tasks: [], unreadCount: 0 });
   const element = <TronClassConnectProvider enabled={true}><HomePage /></TronClassConnectProvider>;
   const view = render(element);
-  await screen.findByRole('region', { name: 'nuni 課程讀取狀態' });
+  await waitFor(() => expect(loadNuniHomeSections).toHaveBeenCalled());
   expect(screen.queryByRole('link', { name: '開啟玩課雲' })).toBeNull();
   state.coursework.view = { ...state.coursework.view, phase: 'disconnected', connection: null };
   await act(async () => view.rerender(<TronClassConnectProvider enabled={true}><HomePage /></TronClassConnectProvider>));
-  expect(screen.getByRole('link', { name: '開啟玩課雲' }).getAttribute('href')).toBe('/tronclass');
+  // A disconnected school source is handled by the 課務 not-connected state, not a Today notice.
+  expect(screen.queryByText(/E 校園資料擷取暫停/)).toBeNull();
 });

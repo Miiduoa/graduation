@@ -605,7 +605,6 @@ export function NuniMerchantWorkspace({
           {!workspace.activated ? (
             <View style={section}>
               <Copy title>3. 啟用門市</Copy>
-              <Copy>啟用後門市會公開並開始接單，請先確認現場已準備好。</Copy>
               <Copy>{`已儲存服務：${workspace.serviceModes.map((mode) => modes.find(([value]) => value === mode)?.[1] ?? mode).join('、')}\n已儲存收款：${workspace.paymentMode === 'counter-only' ? '現場櫃檯付款' : '線上付款與櫃檯付款'}`}</Copy>
               {settingsDraft ? (
                 <>
@@ -657,7 +656,6 @@ export function NuniMerchantWorkspace({
             ['open', 'closed'].includes(workspace.locationStatus) ? (
             <View style={section}>
               <Copy title>接單狀態</Copy>
-              <Copy>暫停接單不會取消既有訂單，仍需完成已接受的訂單。</Copy>
               <Action
                 disabled={unavailable}
                 onPress={() =>

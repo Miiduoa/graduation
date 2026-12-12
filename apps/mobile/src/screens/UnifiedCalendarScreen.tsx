@@ -27,9 +27,6 @@ export function UnifiedCalendarScreen(props: CalendarScreenProps) {
             <Text accessibilityRole="header" style={styles.title}>
               校園行事曆
             </Text>
-            <Text style={styles.description}>
-              校園活動、作業截止，以及在這裡匯入的 iCal。個人行程與每週課表分開查看。
-            </Text>
             <View style={styles.options}>
               {calendarScopes.map((scope) => {
                 const selected = scope.id === 'campus';
@@ -64,16 +61,10 @@ export function UnifiedCalendarScreen(props: CalendarScreenProps) {
                 );
               })}
             </View>
-            <View style={styles.personalSummary}>
-              <Text accessibilityRole="header" style={styles.sectionTitle}>
-                另外查看個人行程
-              </Text>
-              <Text style={styles.description}>自己新增或匯入的活動與考試，請開啟個人行事曆。</Text>
-              <PersonalImportSummary
-                kind="events"
-                navigationOptions={{ crossTabInitialRoute: 'destination' }}
-              />
-            </View>
+            <PersonalImportSummary
+              kind="events"
+              navigationOptions={{ crossTabInitialRoute: 'destination' }}
+            />
           </View>
         }
       />
@@ -86,7 +77,6 @@ const createStyles = () =>
     screen: { flex: 1, backgroundColor: theme.colors.bg },
     header: { gap: 12 },
     title: { fontSize: 22, fontWeight: '700', color: theme.colors.text },
-    description: { fontSize: 14, color: theme.colors.textSecondary },
     options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     option: {
       minHeight: 48,
@@ -105,12 +95,6 @@ const createStyles = () =>
     optionText: { fontSize: 14, color: theme.colors.accent, flexShrink: 1 },
     selectedText: { fontWeight: '700' },
     pressed: { opacity: 0.7 },
-    personalSummary: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
-      paddingTop: 12,
-    },
-    sectionTitle: { fontSize: 15, fontWeight: '600', color: theme.colors.text },
   });
 
 export default UnifiedCalendarScreen;

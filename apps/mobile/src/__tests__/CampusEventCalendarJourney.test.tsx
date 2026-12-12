@@ -1,6 +1,6 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import EventScreen from '../screens/EventDetailAiFirstScreen';
@@ -63,6 +63,7 @@ jest.mock('../services/personalEventReminders', () => ({
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 
 const Stack = createNativeStackNavigator();
+const journeyNavigation = createNavigationContainerRef();
 const activity = {
   schoolId: 'pu',
   id: 'outreach',
@@ -99,7 +100,7 @@ function JourneyStack({ openOldDraft }: { openOldDraft: boolean }) {
   const initialDraft = openOldDraft ? campusEventCalendarDraft(activity, mockScope, Date.now()) : null;
   return (
     <mockScopeContext.Provider value={mockVerifying ? null : mockScope}>
-      <NavigationContainer>
+      <NavigationContainer ref={journeyNavigation}>
         <Stack.Navigator
           initialRouteName={openOldDraft ? 'CampusEventCalendarDraft' : '活動總覽'}
           screenOptions={{ headerShown: false, animation: 'none' }}
@@ -137,21 +138,21 @@ async function openDraft() {
   const view = render(<Journey />);
   fireEvent.press(await view.findByText(activity.title));
   fireEvent.press(await view.findByRole('button', { name: '開啟行程草稿' }));
-  await view.findByText('確認活動行程');
+  await view.findByText('新增行程');
   return view;
 }
 
 test('選取活動後，nuni 直接打開可修改的跨日草稿，確認後才存入目前帳校', async () => {
   const view = await openDraft();
   expect(loadCampusEvent).toHaveBeenCalledWith('pu', activity.id, activity.source);
-  expect(view.getByLabelText('標題').props.value).toBe(activity.title);
-  expect(view.getByLabelText('日期（YYYY-MM-DD）').props.value).toBe('2030-11-24');
-  expect(view.getByLabelText('開始時間（HH:MM）').props.value).toBe('23:30');
-  expect(view.getByLabelText('結束日期（跨日才填）').props.value).toBe('2030-11-25');
-  expect(view.getByLabelText('結束時間（HH:MM）').props.value).toBe('00:45');
-  expect(view.getByLabelText('地點（選填）').props.value).toBe(activity.location);
+  expect(view.getByLabelText('行程名稱').props.value).toBe(activity.title);
+  expect(view.getByLabelText('日期').props.value).toBe('2030-11-24');
+  expect(view.getByLabelText('開始').props.value).toBe('23:30');
+  expect(view.getByLabelText('結束日期').props.value).toBe('2030-11-25');
+  expect(view.getByLabelText('結束').props.value).toBe('00:45');
+  expect(view.getByLabelText('地點').props.value).toBe(activity.location);
   expect((await loadPersonalImports(mockScope)).records).toHaveLength(0);
-  fireEvent.changeText(view.getByLabelText('地點（選填）'), '天文台入口集合');
+  fireEvent.changeText(view.getByLabelText('地點'), '天文台入口集合');
   fireEvent.press(await view.findByRole('button', { name: '儲存行程', disabled: false }));
   await waitFor(async () =>
     expect((await loadPersonalImports(mockScope)).records).toEqual([
@@ -169,7 +170,7 @@ test('選取活動後，nuni 直接打開可修改的跨日草稿，確認後才
   mockVerifying = false;
   view.rerender(<Journey />);
   await view.findByText(/已在這台裝置新增 1 筆/);
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
 });
 
 test.each([
@@ -181,18 +182,18 @@ test.each([
   mockVerifying = true;
   view.rerender(<Journey />);
   await view.findByText('正在確認帳號與校園…');
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
   mockVerifying = false;
   mockScope = nextScope;
   mockPlatformSession = { platformAccountId: nextScope.owner.slice(5) };
   view.rerender(<Journey />);
   await view.findByText('請回到目前校園的活動頁重新開啟草稿。');
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
   expect((await loadPersonalImports(nextScope)).records).toHaveLength(0);
   mockScope = original;
   mockPlatformSession = { platformAccountId: original.owner.slice(5) };
   view.rerender(<Journey />);
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
   expect((await loadPersonalImports(original)).records).toHaveLength(0);
 });
 
@@ -233,14 +234,14 @@ test.each([
     expect((await loadPersonalImports(original)).records).toEqual([]);
   });
   await view.findByText('請回到目前校園的活動頁重新開啟草稿。');
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
   expect(await AsyncStorage.getItem(key)).toBeNull();
 
   mockAuth = { user: { uid: 'student' }, loading: false };
   mockVerifying = false;
   view.rerender(<Journey />);
   expect(view.getByText('請回到目前校園的活動頁重新開啟草稿。')).toBeTruthy();
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
 });
 
 test.each([false, true])('Firebase 登出撤銷排隊的活動草稿寫入（同時登入 Nuni：%s）', async (signsInAgain) => {
@@ -265,12 +266,12 @@ test.each([false, true])('Firebase 登出撤銷排隊的活動草稿寫入（同
   });
   expect(setItem).not.toHaveBeenCalledWith(key, expect.any(String));
   expect(await getItem(key)).toBeNull();
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
   expect(view.getByText('請回到目前校園的活動頁重新開啟草稿。')).toBeTruthy();
 
   mockVerifying = true;
   view.rerender(<Journey />);
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
 });
 
 test('Firebase 先登出時，活動詳情與新掛載的舊路由都無法開啟舊 Nuni 草稿', async () => {
@@ -293,7 +294,7 @@ test('Firebase 先登出時，活動詳情與新掛載的舊路由都無法開�
 test('Firebase 帳號重新出現時不會恢復已撤銷的 Nuni 活動草稿', async () => {
   mockUseLiveScope = true;
   const view = await openDraft();
-  fireEvent.changeText(view.getByLabelText('標題'), '登出後不該回來的觀星');
+  fireEvent.changeText(view.getByLabelText('行程名稱'), '登出後不該回來的觀星');
   mockAuth = { user: null, loading: false };
   view.rerender(<Journey />);
   await view.findByText('請回到目前校園的活動頁重新開啟草稿。');
@@ -301,7 +302,7 @@ test('Firebase 帳號重新出現時不會恢復已撤銷的 Nuni 活動草稿',
   mockAuth = { user: { uid: 'student' }, loading: false };
   view.rerender(<Journey openOldDraft />);
   await view.findByText('請回到目前校園的活動頁重新開啟草稿。');
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
   expect(view.queryByRole('button', { name: '儲存行程' })).toBeNull();
 });
 
@@ -330,7 +331,7 @@ test('活動草稿工作區在登入被拒時撤銷寫入，不把未完成的�
     expect((await loadPersonalImports(original)).records).toEqual([]);
   });
   await view.findByText('請回到目前校園的活動頁重新開啟草稿。');
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
   expect(await AsyncStorage.getItem(key)).toBeNull();
 });
 
@@ -361,7 +362,7 @@ test('清除檢查點時 Firebase 已切換，還原舊帳本且不發出變更�
     mockVerifying = true;
     view.rerender(<Journey />);
     await view.findByText('請回到目前校園的活動頁重新開啟草稿。');
-    expect(view.queryByLabelText('標題')).toBeNull();
+    expect(view.queryByLabelText('行程名稱')).toBeNull();
 
     const read = loadPersonalImports(original);
     await act(async () => {
@@ -378,26 +379,28 @@ test('清除檢查點時 Firebase 已切換，還原舊帳本且不發出變更�
 
 test.each([true, false])('同帳校重驗期間保留編輯與取消狀態（暫無 Nuni session：%s）', async (sessionMissing) => {
   const view = await openDraft();
-  fireEvent.changeText(view.getByLabelText('標題'), '與社團一起觀星');
+  fireEvent.changeText(view.getByLabelText('行程名稱'), '與社團一起觀星');
   mockVerifying = true;
   if (sessionMissing) mockPlatformSession = null;
   view.rerender(<Journey />);
   await view.findByText('正在確認帳號與校園…');
   expect(view.queryByRole('button', { name: '儲存行程' })).toBeNull();
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
   expect(view.queryByText('請回到目前校園的活動頁重新開啟草稿。')).toBeNull();
   mockVerifying = false;
   mockPlatformSession = { platformAccountId: 'account-a' };
   view.rerender(<Journey />);
-  expect((await view.findByLabelText('標題')).props.value).toBe('與社團一起觀星');
-  fireEvent.press(await view.findByRole('button', { name: '取消', disabled: false }));
+  expect((await view.findByLabelText('行程名稱')).props.value).toBe('與社團一起觀星');
+  // The top bar back chevron cancels; an edited draft asks before it is dropped.
+  act(() => journeyNavigation.goBack());
+  fireEvent.press(await view.findByRole('button', { name: '放棄修改' }));
   mockVerifying = true;
   if (sessionMissing) mockPlatformSession = null;
   view.rerender(<Journey />);
   mockVerifying = false;
   mockPlatformSession = { platformAccountId: 'account-a' };
   view.rerender(<Journey />);
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
   expect((await loadPersonalImports(mockScope)).records).toHaveLength(0);
 });
 
@@ -406,7 +409,7 @@ test('未公布結束時刻時保留空欄，必須由使用者補上才能儲�
     .mocked(loadCampusEvent)
     .mockResolvedValue({ ...activity, calendarTime: { startsAt: activity.startsAt } });
   const view = await openDraft();
-  expect(view.getByLabelText('結束時間（HH:MM）').props.value).toBe('');
+  expect(view.getByLabelText('結束').props.value).toBe('');
   expect(view.getByRole('button', { name: '儲存行程', disabled: true })).toBeTruthy();
   expect((await loadPersonalImports(mockScope)).records).toHaveLength(0);
 });

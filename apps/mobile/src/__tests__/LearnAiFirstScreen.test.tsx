@@ -16,6 +16,7 @@ const mockNavigation = { navigate: mockNavigate };
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('../data/studentHome', () => ({ loadStudentHome: jest.fn() }));
 jest.mock('../services/tronClassDataEnabled', () => ({ isTronClassDataFetchEnabled: jest.fn() }));
+jest.mock('../components/LearnWeekSchedule', () => ({ LearnWeekSchedule: () => null }));
 jest.mock('../components/StudyTimetable', () => ({ StudyTimetable: () => null }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigation,
@@ -59,8 +60,7 @@ beforeEach(() => {
 });
 
 test('a course task opens that assignment instead of the class feed', async () => {
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
+  const view = render(<LearnAiFirstScreen initialSegment="work" />);
   fireEvent.press(await view.findByText('迴歸分析作業'));
   expect(mockNavigate).toHaveBeenCalledWith('學習', {
     initial: false,
@@ -78,29 +78,31 @@ test('a course task opens that assignment instead of the class feed', async () =
   );
 });
 
-test('a course card opens the materials cabinet instead of the class feed', async () => {
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '課程' }));
-  fireEvent.press(await view.findByRole('button', { name: '資料結構，1 份作業，開啟課程' }));
+test('a course card opens the course with one status pill and no count caption', async () => {
+  const view = render(<LearnAiFirstScreen initialSegment="courses" />);
+  fireEvent.press(await view.findByRole('button', { name: '資料結構，作業待繳，開啟課程' }));
   expect(mockNavigate).toHaveBeenCalledWith('學習', {
     initial: false,
     screen: 'CourseHub',
     params: { groupId: 'course-a', groupName: '資料結構' },
   });
+  expect(view.getByText('作業待繳')).toBeTruthy();
+  // No per-row count caption and no per-row grades button.
+  expect(view.queryByText(/份作業/)).toBeNull();
+  expect(view.queryByText('課程成績')).toBeNull();
 });
 
 test('offers the Providence coursework destination only when enabled', async () => {
   mockAuth.profile.schoolId = 'pu';
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
-  await view.findByText('迴歸分析作業');
-  expect(view.queryByText('靜宜玩課雲課程與作業')).toBeNull();
-  mockAuth.profile.schoolId = 'pu';
+  const view = render(<LearnAiFirstScreen initialSegment="courses" />);
+  await view.findByText('資料結構');
+  expect(view.queryByText(/^靜宜玩課雲課程/)).toBeNull();
+  // Only the student-workspace scope opens the coursework destination.
   jest.mocked(isTronClassDataFetchEnabled).mockImplementation(scope => scope === 'student-workspace');
-  view.rerender(<LearnAiFirstScreen />);
+  view.rerender(<LearnAiFirstScreen initialSegment="courses" />);
   expect(view.queryByText('本校教學平台')).toBeNull();
-  fireEvent.press(view.getByText('靜宜玩課雲課程與作業'));
+  fireEvent.press(view.getByText(/^靜宜玩課雲課程/));
   expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
     initial: false,
     screen: 'TronClassWorkspace',
@@ -115,11 +117,11 @@ test('release coursework remains reachable when the legacy LMS client is disable
   const actual = jest.requireActual<typeof import('../services/tronClassDataEnabled')>('../services/tronClassDataEnabled');
   actual.setTronClassWorkspaceServerEnabled(true);
   jest.mocked(isTronClassDataFetchEnabled).mockImplementation(actual.isTronClassDataFetchEnabled);
+  mockAuth.profile.schoolId = 'pu';
   try {
-    const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
-    await view.findByText('迴歸分析作業');
-    fireEvent.press(view.getByRole('button', { name: '靜宜玩課雲課程與作業' }));
+    const view = render(<LearnAiFirstScreen initialSegment="courses" />);
+    await view.findByText('資料結構');
+    fireEvent.press(view.getByText(/^靜宜玩課雲課程/));
     expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
       initial: false, screen: 'TronClassWorkspace', params: undefined,
     });
@@ -140,8 +142,7 @@ test('filters real tasks by course and search term without changing the course m
     { ...data.tasks[0], id: 'task-b', groupId: 'course-b', groupName: '資料庫', title: '資料庫期中報告', dueAt: new Date(Date.now() + 3600000) },
   ];
   jest.mocked(loadStudentHome).mockResolvedValue(data);
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
+  const view = render(<LearnAiFirstScreen initialSegment="work" />);
   await view.findByText('資料結構作業');
   expect(view.getByText('資料庫期中報告')).toBeTruthy();
 
@@ -170,7 +171,7 @@ test('filters real tasks by course and search term without changing the course m
   expect(view.queryByText('資料結構作業')).toBeNull();
 
   fireEvent.changeText(view.getByLabelText('搜尋課務'), '不存在的作業');
-  expect(view.getByText('目前沒有符合條件的課務，請調整搜尋或篩選。')).toBeTruthy();
+  expect(view.getByText('沒有符合條件的課務')).toBeTruthy();
 });
 
 test('initially renders a manageable number of tasks and reveals remaining items on demand', async () => {
@@ -183,46 +184,52 @@ test('initially renders a manageable number of tasks and reveals remaining items
     dueAt: new Date(Date.now() + (i + 1) * 60000),
   }));
   jest.mocked(loadStudentHome).mockResolvedValue(data);
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
+  const view = render(<LearnAiFirstScreen initialSegment="work" />);
   await view.findByText('額外作業 0');
-  expect(view.getByText('26 項')).toBeTruthy();
+  // No item count while nothing is being searched or filtered.
+  expect(view.queryByText(/26 項/)).toBeNull();
   expect(view.queryByText('額外作業 25')).toBeNull();
-  fireEvent.press(view.getByText('顯示更多（尚有 6 項）'));
+  fireEvent.press(view.getByRole('button', { name: '顯示更多，尚有 6 項' }));
   expect(view.getByText('額外作業 25')).toBeTruthy();
 });
 
-test('課務分區是前往其他頁面的按鈕，不假裝成同頁分頁，也不會清掉作業搜尋', async () => {
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
+test('課務 is one page with 課表／課程／作業 segments; switching keeps the work search', async () => {
+  const view = render(<LearnAiFirstScreen initialSegment="work" />);
   await view.findByText('迴歸分析作業');
   fireEvent.changeText(view.getByLabelText('搜尋課務'), '迴歸');
-  // Navigating links are not tabs; this page does not link to itself.
-  expect(view.getAllByRole('tab')).toHaveLength(3);
-  fireEvent.press(view.getByRole('tab', { name: '課程' }));
-  expect(view.queryByLabelText('搜尋課務')).toBeNull();
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
-  expect(view.queryByRole('button', { name: '課程與作業' })).toBeNull();
-  const timetable = view.getByRole('button', { name: '課表' });
-  expect(timetable.props.accessibilityHint).toBe('一週、單日、匯入與空堂');
-  fireEvent.press(timetable);
+  expect(view.getByRole('tab', { name: '作業' })).toHaveAccessibilityState({ selected: true });
+  // The old summary caption and section pill row are gone.
+  expect(view.queryByText(/門課程 ·/)).toBeNull();
+  expect(view.queryByText('一週、單日、匯入與空堂')).toBeNull();
+
+  fireEvent.press(view.getByRole('tab', { name: '課表' }));
+  const calendar = view.getByRole('button', { name: '行事曆' });
+  expect(calendar.props.accessibilityHint).toBe('學校行事曆與自己的安排');
+  fireEvent.press(calendar);
   expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
     initial: false,
-    screen: 'PersonalTimetable',
+    screen: 'Calendar',
     params: undefined,
   });
-  fireEvent.press(view.getByRole('button', { name: '成績' }));
+  fireEvent.press(view.getByRole('button', { name: '成績與學分' }));
   expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
     initial: false,
     screen: 'Grades',
     params: undefined,
   });
+  fireEvent.press(view.getByRole('button', { name: '匯入課表' }));
+  expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
+    initial: false,
+    screen: 'PersonalImport',
+    params: { kind: 'timetable' },
+  });
+
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   expect(view.getByLabelText('搜尋課務').props.value).toBe('迴歸');
 });
 
 test('a refresh keeps the loaded coursework on screen and a failed refresh says what is shown', async () => {
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
+  const view = render(<LearnAiFirstScreen initialSegment="work" />);
   await view.findByText('迴歸分析作業');
   expect(view.queryByTestId('learn-skeleton')).toBeNull();
   let finish!: (value: Awaited<ReturnType<typeof loadStudentHome>>) => void;
@@ -250,7 +257,7 @@ test('a refresh keeps the loaded coursework on screen and a failed refresh says 
   // A failed refresh is not an empty list: the earlier result stays, labelled as earlier.
   expect(view.getByText('更新後的作業')).toBeTruthy();
   expect(view.getByText(/^暫時無法更新，以下是 \d\d:\d\d 讀取的課務。$/)).toBeTruthy();
-  expect(view.queryByText('已載入的課程目前沒有待處理的事項。')).toBeNull();
+  expect(view.queryByText('目前沒有待處理的課務')).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '重新讀取課務' }));
   await waitFor(() => expect(view.queryByText(/^暫時無法更新/)).toBeNull());
 });
@@ -260,26 +267,23 @@ test('the first read shows the coursework skeleton instead of an empty list', as
   jest.mocked(loadStudentHome).mockImplementationOnce(
     () => new Promise((resolve) => { finish = resolve; }),
   );
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
+  const view = render(<LearnAiFirstScreen initialSegment="work" />);
   expect(view.getByLabelText('正在讀取課程與待辦')).toHaveAccessibilityState({ busy: true });
-  expect(view.queryByText('已載入的課程目前沒有待處理的事項。')).toBeNull();
+  expect(view.queryByText('目前沒有待處理的課務')).toBeNull();
   await act(async () => finish(result()));
   expect(view.queryByTestId('learn-skeleton')).toBeNull();
   expect(view.getByText('迴歸分析作業')).toBeTruthy();
 });
 
-test('the summary line reads its own counts and leaves out a zero overdue count', async () => {
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
-  const summary = await view.findByText(/^1 門課程 · \d+ 項 7 天內到期/);
-  expect(summary.props.accessibilityLabel).toBeUndefined();
-  expect(view.queryByText(/0 項逾期可補交/)).toBeNull();
+test('the header has no count summary line', async () => {
+  const view = render(<LearnAiFirstScreen initialSegment="work" />);
+  await view.findByText('迴歸分析作業');
+  expect(view.queryByText(/門課程/)).toBeNull();
+  expect(view.queryByText(/項 7 天內到期/)).toBeNull();
 });
 
 test('retrying after a failed refresh keeps the notice busy until the new result arrives', async () => {
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
+  const view = render(<LearnAiFirstScreen initialSegment="work" />);
   await view.findByText('迴歸分析作業');
   jest.mocked(loadStudentHome).mockRejectedValueOnce(new Error('offline'));
   await act(async () => {
@@ -324,6 +328,7 @@ test('while the role is confirmed, 課務 shows its own placeholders, not anothe
   expect(view.getByLabelText('正在確認帳號身分')).toHaveAccessibilityState({ busy: true });
   // Placeholders only: no page links to press, no coursework, no empty-state claims.
   expect(view.queryAllByRole('button')).toHaveLength(0);
+  expect(view.queryAllByRole('tab')).toHaveLength(0);
   expect(view.queryByText(/沒有待處理|尚未加入課程/)).toBeNull();
   expect(view.queryByRole('header', { name: '今天' })).toBeNull();
   expect(loadStudentHome).not.toHaveBeenCalled();
@@ -352,17 +357,16 @@ test('授課者切到修課時只列修課身分的課程與待辦，授課課�
   });
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(
-    <LearnAiFirstScreen courseScope="enrolled" modeSwitch={<Text>授課修課切換</Text>} />,
+    <LearnAiFirstScreen courseScope="enrolled" initialSegment="work" modeSwitch={<Text>授課修課切換</Text>} />,
   );
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   await view.findByText('迴歸分析作業');
-  fireEvent.press(view.getByRole('tab', { name: '課程' }));
   expect(view.getByText('授課修課切換')).toBeTruthy();
-  expect(view.getByRole('button', { name: '資料結構，1 份作業，開啟課程' })).toBeTruthy();
   expect(view.queryByText('待批改的程式作業')).toBeNull();
   expect(view.queryByText('程式設計（授課）')).toBeNull();
   expect(view.queryByText('只看：程式設計（授課）')).toBeNull();
-  expect(view.getByText(/^1 門課程/)).toBeTruthy();
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
+  expect(view.getByRole('button', { name: '資料結構，作業待繳，開啟課程' })).toBeTruthy();
+  expect(view.queryByText('程式設計（授課）')).toBeNull();
 });
 
 test('未指定修課範圍時維持列出所有課程成員資格', async () => {
@@ -375,20 +379,53 @@ test('未指定修課範圍時維持列出所有課程成員資格', async () =>
     role: 'moderator',
   });
   jest.mocked(loadStudentHome).mockResolvedValue(data);
-  const view = render(<LearnAiFirstScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
+  const view = render(<LearnAiFirstScreen initialSegment="work" />);
   await view.findByText('迴歸分析作業');
   fireEvent.press(view.getByRole('button', { name: '依課程篩選：所有課程' }));
   expect(view.getByRole('button', { name: '只看：專題討論' })).toBeTruthy();
 });
 
-test('授課者沒有修課課程時說明授課課程在授課分頁', async () => {
+test('授課者沒有修課課程時只顯示簡短空狀態，不加說明句', async () => {
   const data = result();
   data.courses[0] = { ...data.courses[0], role: 'owner' };
   jest.mocked(loadStudentHome).mockResolvedValue(data);
-  const view = render(<LearnAiFirstScreen courseScope="enrolled" />);
-  fireEvent.press(view.getByRole('tab', { name: '課程' }));
-  await view.findByText('目前沒有以修課身分加入的課程。授課課程請切換到「授課」查看。');
+  const view = render(<LearnAiFirstScreen courseScope="enrolled" initialSegment="courses" />);
+  await view.findByText('目前沒有修習中的課程');
+  expect(view.queryByText(/授課課程請切換/)).toBeNull();
   expect(view.queryByText('迴歸分析作業')).toBeNull();
-  expect(view.queryByText('尚未加入課程。若已選課，請向授課教師確認成員名單。')).toBeNull();
+  expect(view.queryByText(/若已選課/)).toBeNull();
+});
+
+test('a failed first read is an error with retry, never an empty course list', async () => {
+  jest.mocked(loadStudentHome).mockRejectedValueOnce(new Error('offline'));
+  const view = render(<LearnAiFirstScreen initialSegment="courses" />);
+  expect(await view.findByText('無法讀取課程')).toBeTruthy();
+  expect(view.queryByText('尚未加入課程')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '重新讀取' }));
+  expect(await view.findByText('資料結構')).toBeTruthy();
+});
+
+test('no courses shows 尚未加入課程 with one primary action and no explanation sentence', async () => {
+  jest.mocked(loadStudentHome).mockResolvedValue({ courses: [], tasks: [] });
+  const view = render(<LearnAiFirstScreen initialSegment="courses" />);
+  expect(await view.findByText('尚未加入課程')).toBeTruthy();
+  expect(view.queryByText(/若已選課/)).toBeNull();
+  expect(view.getAllByRole('button', { name: '加入課程' }).length).toBeGreaterThan(0);
+});
+
+test('course search appears only for long lists and counts only while searching', async () => {
+  const data = result();
+  data.courses = Array.from({ length: 7 }, (_, i) => ({
+    ...data.courses[0],
+    id: 'c' + i,
+    groupId: 'c' + i,
+    name: i === 6 ? '統計學' : '課程 ' + i,
+  }));
+  jest.mocked(loadStudentHome).mockResolvedValue(data);
+  const view = render(<LearnAiFirstScreen initialSegment="courses" />);
+  await view.findByText('統計學');
+  expect(view.queryByText(/找到/)).toBeNull();
+  fireEvent.changeText(view.getByLabelText('搜尋課程'), '統計');
+  expect(view.getByText('找到 1 門課程')).toBeTruthy();
+  expect(view.queryByText('課程 0')).toBeNull();
 });

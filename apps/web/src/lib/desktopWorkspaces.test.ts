@@ -19,12 +19,20 @@ it.each([
   expect(workspaceForPath(pathname)).toBe(expected);
 });
 
-it('offers course tools only once a course is open', () => {
-  expect(workspaceLinks('teacher', { pathname: '/teacher' }).map((link) => link.label)).toEqual([
-    '授課總覽',
+it('offers the five teaching areas and keeps the open course tool marked', () => {
+  const links = workspaceLinks('teacher', { pathname: '/teacher' });
+  expect(links.map((link) => [link.label, link.href])).toEqual([
+    ['授課總覽', '/teacher'],
+    ['課程內容', '/teacher/content'],
+    ['批改與成績', '/teacher/grading'],
+    ['點名', '/teacher/attendance'],
+    ['申請審核', '/teacher/requests'],
   ]);
+  expect(links.find((link) => link.current)?.label).toBe('授課總覽');
   const course = workspaceLinks('teacher', { pathname: '/teacher/course/c1/attendance' });
   expect(course.find((link) => link.current)?.label).toBe('點名');
+  const grading = workspaceLinks('teacher', { pathname: '/teacher/grading' });
+  expect(grading.filter((link) => link.current).map((link) => link.label)).toEqual(['批改與成績']);
 });
 
 it('links platform sections through the workbench hash and marks the open one', () => {
@@ -53,7 +61,7 @@ it('keeps the selected store when switching between orders and the store', () =>
 it('only offers role spaces the session confirmed', () => {
   expect(
     workspaceChoices({ current: 'student', hasSchoolRole: false, isPlatformOperator: false }),
-  ).toEqual([{ id: 'student', label: '學生空間', href: '/' }]);
+  ).toEqual([{ id: 'student', label: '學生', href: '/' }]);
   expect(
     workspaceChoices({ current: 'teacher', hasSchoolRole: true, isPlatformOperator: true }).map(
       (choice) => choice.id,

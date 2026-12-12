@@ -255,9 +255,6 @@ function RowEditor({
         onSelectLinkedCourse={(id) => onChange({ ...row, linkedCourseId: id })}
       />
       <Text style={textStyle}>連結已加入的課班（選填）</Text>
-      <Text style={{ color: theme.colors.muted }}>
-        只建立你自己的對照；不會加入課班或通知老師。課班清單尚未提供學校、學期與教師資訊，請先自行核對。教師姓名是個人記錄，尚未驗證身分。
-      </Text>
       <Button
         disabled={disabled}
         text={row.linkedCourseId ? '取消課班連結' : '不連結課班'}
@@ -776,11 +773,7 @@ function ImportWorkspace({
     setBusy(true);
     setAiRunning(true);
     setAiReviewed(false);
-    setNotice(
-      session
-        ? '優先使用雲端 AI；送出前會遮蔽可辨識的姓名、學號與身分證號。'
-        : '正在使用本機模型或一般規則整理，資料留在這台手機。',
-    );
+    setNotice('正在整理資料…');
     const acceptDocumentSource = () => {
       if (!input?.fromDocument) return;
       // Keep the editable source and the saved progress on the same document before cancellation.
@@ -924,7 +917,7 @@ function ImportWorkspace({
       );
       void organizeWithAi({ ...input, fromDocument: true });
     } catch (error) {
-      setNotice(personalImportErrorMessage(error, '選取內容還不能交給 AI，請縮小範圍或重新選擇。'));
+      setNotice(personalImportErrorMessage(error, '選取內容還不能整理，請縮小範圍或重新選擇。'));
     }
   };
 
@@ -1072,7 +1065,7 @@ function ImportWorkspace({
       setIssues([]);
       if (mode === 'ai') {
         if (result.length > MOBILE_IMPORT_AI_MAX_CHARACTERS) {
-          setNotice('已保留截圖和完整文字。請在原始文字欄分段，再用 AI 整理。');
+          setNotice('已保留截圖和完整文字。請在原始文字欄分段後再整理。');
           return;
         }
         // Hand off the current picker result, independent of the pending React state update.
@@ -1626,11 +1619,11 @@ function ImportWorkspace({
                   {session
                     ? cloudImageConsent
                       ? '已選雲端看圖：圖片將直接送至 Cloudflare 視覺模型；請先裁掉姓名、學號等個資。'
-                      : '目前由手機 OCR 讀取圖片，再遮罩辨識文字交給雲端 AI；原圖不會上傳。'
+                      : '目前由手機 OCR 讀取圖片，再遮罩辨識文字交給雲端整理；原圖不會上傳。'
                     : '未登入時由手機 OCR 或本機模型處理，不會上傳原圖。'}
                   {rows.some((row) => !row.academicYear || !row.semester)
                     ? '請在下方補上這批課程的學年度與學期。'
-                    : '整理後可逐堂核對星期、節次和教室。'}
+                    : ''}
                 </Text>
                 {!rows.length && (
                   <Pressable
@@ -1662,7 +1655,7 @@ function ImportWorkspace({
                   />
                 ) : (
                   <Button
-                    text={hasScreenshotText ? '用 AI 整理這張截圖' : cloudImageConsent && session ? '用雲端 AI 直接看課表' : '用 AI 辨識課表截圖'}
+                    text="辨識截圖"
                     kind="primary"
                     disabled={
                       busy || saving || aiState.status === 'busy' ||
@@ -1680,9 +1673,6 @@ function ImportWorkspace({
               </>
             ) : (
               <>
-                <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-                  放入表格、截圖或文字，核對後才新增。已存資料不會整份被取代。
-                </Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingTop: 4 }}>
                   {['1 放入資料', '2 核對內容', '3 確認新增'].map((step, index) => (
                     <Text
@@ -1774,8 +1764,7 @@ function ImportWorkspace({
               </Text>
               <Text style={{ color: theme.colors.muted }}>
                 {documentPrep.document.format === 'pdf' ? 'PDF' : 'Excel'}
-                。請選取工作表或頁面與讀取起始列；一般讀取使用標題列，AI
-                可直接理解原始內容。檔案只在這台裝置讀取。
+                。請選取工作表或頁面與讀取起始列。
               </Text>
               {documentPrep.document.warnings.map((warning, index) => (
                 <Text key={`doc-warn-${index}`} style={{ color: theme.colors.muted }}>
@@ -1798,15 +1787,15 @@ function ImportWorkspace({
               {busy ? (
                 <>
                   <ActivityIndicator
-                    accessibilityLabel={aiRunning ? 'AI 正在整理文件' : '正在讀取文件'}
+                    accessibilityLabel={aiRunning ? '正在整理文件' : '正在讀取文件'}
                   />
                   <Button
-                    text={aiRunning ? '取消 AI 整理' : '取消讀取'}
+                    text={aiRunning ? '取消整理' : '取消讀取'}
                     onPress={() => {
                       cancel();
                       setNotice(
                         aiRunning
-                          ? '已取消 AI 整理，文件與選取範圍仍保留。'
+                          ? '已取消整理，文件與選取範圍仍保留。'
                           : '已取消重新辨識，原本的文件預覽保留。',
                       );
                     }}
@@ -1895,16 +1884,12 @@ function ImportWorkspace({
                   gap: 10,
                 }}
               >
-                <Text style={{ ...textStyle, fontWeight: '600' }}>欄位不規則？交給 AI 整理</Text>
+                <Text style={{ ...textStyle, fontWeight: '600' }}>整理不規則欄位</Text>
                 <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.text }}>
                   {aiState.title}
                 </Text>
-                <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-                  AI
-                  會從選取的起始列理解文字，長內容會自動分段。失敗段落可重試，已完成的結果會保留。
-                </Text>
                 <Button
-                  text="用 AI 整理選取內容"
+                  text="整理選取內容"
                   kind="primary"
                   disabled={
                     busy ||
@@ -1985,7 +1970,7 @@ function ImportWorkspace({
                   <Text style={{ color: theme.colors.muted, lineHeight: 21 }}>
                     {kind === 'timetable'
                       ? '先檢查或修改辨識文字，再決定如何整理。'
-                      : '讀出文字後，再讓 AI 協助整理。'}
+                      : '讀出文字後再整理。'}
                   </Text>
                   <Button
                     text="選擇截圖"
@@ -1997,7 +1982,7 @@ function ImportWorkspace({
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {busy ? (
                   <Button
-                    text={aiRunning ? '取消 AI 整理' : '取消讀取'}
+                    text={aiRunning ? '取消整理' : '取消讀取'}
                     onPress={() => {
                       cancel();
                       setNotice('已取消，原有資料沒有變更。');
@@ -2005,11 +1990,6 @@ function ImportWorkspace({
                   />
                 ) : null}
               </View>
-              <Text style={{ color: theme.colors.muted }}>
-                截圖支援 PNG、JPG，最多 8 MB；從學校網站儲存的 HTML 可選取課程或成績表格（500 KB
-                內）。 文字檔支援 TXT、CSV、TSV、ICS；PDF／XLSX 上限 8
-                MiB。原圖與檔案皆在裝置上讀取。
-              </Text>
               {schoolPage ? (
                 <View
                   style={{
@@ -2119,10 +2099,7 @@ function ImportWorkspace({
                     gap: 8,
                   }}
                 >
-                  <Text style={{ ...textStyle, fontWeight: '700' }}>用免費 AI 整理文字</Text>
-                  <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
-                    雲端優先・本機備援
-                  </Text>
+                  <Text style={{ ...textStyle, fontWeight: '700' }}>整理成草稿</Text>
                 </View>
                 <Text
                   accessibilityLiveRegion="polite"
@@ -2131,9 +2108,6 @@ function ImportWorkspace({
                   {aiState.title}
                 </Text>
                 <Text style={{ color: theme.colors.muted, lineHeight: 21 }}>{aiState.detail}</Text>
-                <Text style={{ color: theme.colors.muted, lineHeight: 21 }}>
-                  手機 AI 理解的是讀出的文字；週格位置可能無法從文字還原，格狀課表建議先選學校表格。
-                </Text>
                 <Text
                   style={{
                     color:
@@ -2147,7 +2121,7 @@ function ImportWorkspace({
                   字 · 較長內容請分批，不會自動刪去後段。
                 </Text>
                 <Button
-                  text={aiRunning ? 'AI 正在整理…' : '用 AI 整理文字'}
+                  text={aiRunning ? '正在整理…' : '整理文字'}
                   kind="primary"
                   disabled={
                     !text.trim() ||
@@ -2668,7 +2642,7 @@ function ImportWorkspace({
               {isAiPreview ? (
                 <Pressable
                   accessibilityRole="checkbox"
-                  accessibilityLabel="已逐筆核對 AI 結果"
+                  accessibilityLabel="我已對照來源，逐筆核對這次整理的內容"
                   accessibilityState={{ checked: aiReviewed, disabled: saving || busy }}
                   disabled={saving || busy}
                   onPress={() => setAiReviewed((value) => !value)}
@@ -2683,10 +2657,7 @@ function ImportWorkspace({
                   }}
                 >
                   <Text style={{ ...textStyle, fontWeight: '600' }}>
-                    {aiReviewed ? '☑' : '□'} 已逐筆核對 AI 結果
-                  </Text>
-                  <Text style={{ color: theme.colors.muted, lineHeight: 21 }}>
-                    名稱、日期、時段與數字都已對照來源。修改欄位或選取範圍後，需要重新確認。
+                    {aiReviewed ? '☑' : '□'} 我已對照來源，逐筆核對這次整理的內容
                   </Text>
                 </Pressable>
               ) : null}

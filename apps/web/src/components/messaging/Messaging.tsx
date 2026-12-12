@@ -1,9 +1,20 @@
 'use client';
 
 import {
+  matchesNotificationSegment,
+  NOTIFICATION_SEGMENTS,
   notificationTypeLabel,
   notificationCampusLabel,
+  type NotificationSegment,
 } from '@campus/shared/src/notificationListFilter';
+import {
+  groupNotificationsByDay,
+  notificationCreatedMs,
+  notificationSource,
+  notificationStatusPill,
+  notificationTimeLabel,
+} from '@campus/shared/src/notificationPresentation';
+import { EntryRow, SegmentedTabs, StatusPill } from '@/components/ui';
 
 import {
   Fragment,
@@ -229,8 +240,7 @@ export function MessagingShell({
           </div>
         ) : !uid ? (
           <section className={styles.notice}>
-            <h2>登入後查看訊息</h2>
-            <p>校內訊息只提供已確認學校身分、且具備對話或通知存取資格的成員。Google 平台登入不會自動連結校內帳號或讀取私人對話。</p>
+            <h2>{section === 'notifications' ? '登入後查看通知' : '登入學校以使用校園訊息'}</h2>
             <Link
               className={styles.primary}
               href={schoolLoginHref(listPage ? inboxReturn('school') : campusServiceHref(returnUrl!, campusSearch))}
@@ -333,6 +343,17 @@ export function PrivateConversationList({ session }: { session: MessagingSession
 
   return (
     <div className={styles.stack}>
+      <div className={styles.inboxActions}>
+        <Link className={styles.primary} href={campusServiceHref('/dms/new', campusSearch)}>
+          建立對話
+        </Link>
+        <Link className={styles.button} href={campusServiceHref('/groups', campusSearch)}>
+          群組
+        </Link>
+        <Link className={styles.button} href={campusServiceHref('/community', campusSearch)}>
+          返回交流
+        </Link>
+      </div>
       <div className={styles.threadSearch}>
         <label className={styles.field}>
           搜尋對話
@@ -369,9 +390,11 @@ export function PrivateConversationList({ session }: { session: MessagingSession
       {state.status === 'ready' &&
         (rows.length ? (
           <div className={styles.list} aria-label="對話列表">
-            {query && <p className={styles.resultCount} role="status">
-              {onlyUnread ? `尚未讀取的 ${rows.length} 個對話` : `顯示 ${rows.length} 個對話`}
-            </p>}
+            {query ? (
+              <p className={styles.resultCount} role="status">
+                {`符合 ${rows.length} 則對話`}
+              </p>
+            ) : null}
             {rows.map((row) => {
               const unread = isUnread(row);
               const day = dayLabel(row.lastMessageAt, now);
@@ -391,7 +414,7 @@ export function PrivateConversationList({ session }: { session: MessagingSession
                       </time>
                     </div>
                     <p>{row.preview || '尚無訊息內容'}</p>
-                    {unread && <span className={styles.badge}>未讀</span>}
+                    {unread && <StatusPill label="未讀" tone="brand" icon={false} />}
                   </div>
                 </Link>
               );
@@ -401,18 +424,11 @@ export function PrivateConversationList({ session }: { session: MessagingSession
           <section className={styles.notice}>
             <h2>
               {search.trim()
-                ? '沒有符合的對話'
+                ? '找不到符合的對話'
                 : onlyUnread
-                  ? '所有對話都已讀'
-                  : '目前沒有訊息'}
+                  ? '目前沒有未讀訊息'
+                  : '尚未開始對話'}
             </h2>
-            <p>
-              {search.trim()
-                ? '可以試著改用對方姓名，或清除搜尋重新查看。'
-                : onlyUnread
-                  ? '有新訊息時會出現在這個分類。'
-                  : '選一位同校同學，傳送文字或照片開始聊天。'}
-            </p>
             <div className={styles.actions}>
               {search.trim() && (
                 <button className={styles.button} type="button" onClick={() => setSearch('')}>
@@ -427,20 +443,6 @@ export function PrivateConversationList({ session }: { session: MessagingSession
             </div>
           </section>
         ))}
-      <Link className={styles.startThread} href={campusServiceHref('/dms/new', campusSearch)}>
-        建立對話
-      </Link>
-      <div className={styles.inboxActions}>
-        <Link className={styles.button} href={campusServiceHref('/community', campusSearch)}>
-          返回交流
-        </Link>
-        <Link className={styles.button} href={campusServiceHref('/friends', campusSearch)}>
-          尋找同學
-        </Link>
-        <Link className={styles.button} href={campusServiceHref('/groups', campusSearch)}>
-          我的群組
-        </Link>
-      </div>
     </div>
   );
 }
@@ -670,7 +672,7 @@ export function PrivateConversationView({
   return (
     <div className={styles.stack}>
       <div className={styles.toolbar}>
-        <Link href={campusServiceHref('/dms', campusSearch)}>返回對話列表</Link>
+        <Link href={campusServiceHref('/dms', campusSearch)} aria-label="返回訊息">‹ 訊息</Link>
         {prepared && <Link href={campusServiceHref('/dms/new', campusSearch)}>更換收件人</Link>}
         {state.status === 'ready' && (
           <button className={styles.button} type="button" onClick={retry} disabled={sending}>
@@ -687,7 +689,7 @@ export function PrivateConversationView({
               <h2>{state.data.conversation.peerName || '同學'}</h2>
             </div>
             {state.data.exists !== false &&
-              (isConversationUnread({
+              isConversationUnread({
                 uid: session.uid,
                 lastMessageAt: state.data.conversation.lastMessageAt,
                 lastReadAt: state.data.conversation.lastReadAt,
@@ -701,9 +703,7 @@ export function PrivateConversationView({
                 >
                   {reading ? '更新中…' : '標記已讀'}
                 </button>
-              ) : (
-                <span className={styles.readIndicator}>對話已讀</span>
-              ))}
+              ) : null}
           </div>
           {state.data.exists !== false && (
             <details className={styles.searchOptions}>
@@ -715,7 +715,7 @@ export function PrivateConversationView({
                     type="search"
                     value={messageSearch}
                     onChange={(event) => setMessageSearch(event.target.value)}
-                    placeholder="搜尋最近 100 則訊息"
+                    placeholder="搜尋訊息"
                   />
                 </label>
                 {messageSearch && (
@@ -859,10 +859,8 @@ export function PrivateConversationView({
             ) : (
               <li className={styles.empty}>
                 {messageSearch.trim()
-                  ? '找不到符合的訊息，試著調整關鍵字。'
-                  : state.data.exists === false
-                    ? '傳送文字或照片，開始這段對話。'
-                    : '目前還沒有訊息。'}
+                  ? '找不到符合的訊息'
+                  : '開始這段私人對話'}
               </li>
             )}
           </ol>
@@ -900,7 +898,7 @@ export function PrivateConversationView({
               }
             }}
             placeholder="輸入訊息"
-            aria-keyshortcuts="Meta+Enter Control+Enter"
+            aria-keyshortcuts="Control+Enter Meta+Enter"
           />
         </label>
         <button
@@ -926,17 +924,13 @@ export function PrivateConversationView({
             onSent={confirmedDelivery}
           />
         )}
-        {draft.length > 3600 && <span className={styles.muted}>{draft.length} / 4000</span>}
+        <small className={styles.muted} aria-live="polite">
+          {draft.length >= 3600 ? `${draft.length} / 4000` : ''}
+        </small>
       </form>
     </div>
   );
 }
-const quickFilters = [
-  { category: 'all', label: '全部' },
-  { category: 'course', label: '課務' },
-  { category: 'services', label: '生活' },
-] as const;
-
 export function PrivateNotifications({ session }: { session: MessagingSession }) {
   const now = useMinuteClock();
   const subscribe = useCallback(
@@ -949,7 +943,9 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
   const { state, retry } = useFeed(`${session.uid}:${session.schoolId}`, subscribe);
   const isCurrent = useCurrent(session);
   const filterKey = `campus-one:notification-filters:${encodeURIComponent(session.uid)}:${encodeURIComponent(session.schoolId)}`;
-  const routeView = notificationInboxView(useSearchParams()?.get('view'));
+  const searchParams = useSearchParams();
+  const campusSearch = useCampusNavigationSearch(searchParams);
+  const routeView = notificationInboxView(searchParams?.get('view'));
   const view = useSyncExternalStore(
     subscribeServiceListQuery,
     () => notificationInboxView(new URLSearchParams(window.location.search).get('view')),
@@ -1037,6 +1033,7 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
       if (isCurrent()) setPending(null);
     }
   };
+  const [segment, setSegment] = useState<NotificationSegment>('all');
   const loaded = state.data?.notifications ?? [];
   const failedTargets = new Set(bulk?.status === 'failed'
     ? bulk.targets.map((row) => `${row.source}:${row.id}`) : []);
@@ -1061,23 +1058,23 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
     }
   }
   const bulkPending = bulk?.status === 'pending';
-  const rows = filterNotifications(loaded, filters);
+  const rows = filterNotifications(loaded, filters).filter((row) =>
+    matchesNotificationSegment(row, segment),
+  );
   const hasSearchFilters = !!filters.q.trim() || filters.category !== 'all';
   const unreadCount = loadedUnread.length;
+  // Taipei day groups follow the shared minute clock; before hydration, fall back to first render.
+  const [firstRender] = useState(() => Date.now());
+  const groups = groupNotificationsByDay(rows, now ?? firstRender);
+  const settingsHref = campusServiceHref('/settings?section=notifications', campusSearch);
   return (
-    <div className={styles.stack}>
-      <div className={styles.quickFilters} role="group" aria-label="通知分類">
-        {quickFilters.map(({ category, label }) => (
-          <button
-            type="button"
-            key={category}
-            aria-pressed={filters.category === category}
-            onClick={() => setFilters({ ...filters, category })}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+    <div className={`${styles.stack} ${styles.notificationPage}`}>
+      <SegmentedTabs
+        tabs={NOTIFICATION_SEGMENTS.map((item) => ({ id: item.value, label: item.label }))}
+        selected={segment}
+        onSelect={setSegment}
+        label="通知分類"
+      />
       <details className={styles.searchOptions}>
         <summary>{hasSearchFilters || filters.onlyUnread ? '調整篩選' : '搜尋與篩選'}</summary>
       <div className={styles.inboxToolbar}>
@@ -1089,7 +1086,7 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
             type="search"
             value={filters.q}
             maxLength={200}
-            placeholder="搜尋標題、內容或通知類型"
+            placeholder="搜尋通知"
             onChange={(event) => setFilters({ ...filters, q: event.target.value })}
           />
         </label>
@@ -1167,100 +1164,111 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
       )}
       {state.status === 'ready' && (
         <>
-          {(hasSearchFilters || filters.onlyUnread) && <p role="status" className={styles.muted}>
-            顯示 {rows.length} / {state.data?.notifications.length ?? 0} 則通知
-            {' · '}
-            <span>{unreadCount} 則未讀（只含已載入）</span>
-          </p>}
-          {!!state.data?.unscopedCount && (
-            <p className={styles.muted}>部分通知尚未標示學校，未列入本頁。</p>
+          {hasSearchFilters && (
+            <p role="status" className={styles.muted}>
+              符合 {rows.length} 則，共載入 {loaded.length} 則
+            </p>
           )}
           {rows.length ? (
-            <div className={styles.list}>
-              {rows.map((notification, index) => {
-                const target = notificationDestination(notification);
-                const DestinationLink = notification.type === 'live_session' ? 'a' : Link;
-                const id = `${notification.source}:${notification.id}`;
-                return (
-                  <Fragment key={id}>
-                  {firstOfDay(rows, index) && notification.createdAt && (
-                    <h2 className={styles.day}>{dayLabel(notification.createdAt, now)}</h2>
-                  )}
-                  <article
-                    className={styles.notification}
-                    data-unread={!notification.read}
-                  >
-                    <div className={styles.row}>
-                      <h2>{notification.title || '通知'}</h2>
-                      {!notification.read && <span className={styles.badge}>未讀</span>}
-                    </div>
-                    <p className={styles.muted}>
-                      {notificationTypeLabel(notification.type)} ·{' '}
-                      {notificationCampusLabel(notification.data)}
-                    </p>
-                    <p>{notification.body}</p>
-                    <time className={styles.muted} dateTime={notification.createdAt ?? undefined}>
-                      {clock(notification.createdAt)}
-                    </time>
-                    <div className={styles.actions}>
-                      {target && (
-                        <DestinationLink className={styles.button} href={target.href}>
-                          {target.label}
-                        </DestinationLink>
-                      )}
-                      {!target && (
-                        <p className={styles.muted}>這則通知目前沒有可開啟的服務連結。</p>
-                      )}
-                      {!notification.read && (
-                        <button
-                          className={styles.button}
-                          type="button"
-                          disabled={pending !== null || bulkPending || state.data?.loadingEarlier}
-                          onClick={() => void mark(notification)}
-                        >
-                          {pending === id ? '更新中…' : '標記已讀'}
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                  </Fragment>
-                );
-              })}
-            </div>
+            groups.map((group) => (
+              <section
+                key={group.key}
+                className={styles.notificationGroup}
+                aria-labelledby={`notification-day-${group.key}`}
+              >
+                <h2 id={`notification-day-${group.key}`} className={styles.notificationDay}>
+                  {group.label}
+                </h2>
+                <div className={styles.list}>
+                  {group.rows.map((notification) => {
+                    const target = notificationDestination(notification);
+                    const DestinationLink = notification.type === 'live_session' ? 'a' : Link;
+                    const id = `${notification.source}:${notification.id}`;
+                    const source =
+                      notificationSource({ data: notification.data }) ||
+                      notificationCampusLabel(notification.data);
+                    const when = notificationTimeLabel(
+                      notificationCreatedMs(notification.createdAt),
+                      now ?? firstRender,
+                    );
+                    const pill = notificationStatusPill(notification, !notification.read);
+                    return (
+                      <article
+                        key={id}
+                        className={styles.notification}
+                        data-unread={!notification.read}
+                      >
+                        <div className={styles.row}>
+                          <h3>{notification.title || '通知'}</h3>
+                          {pill && <StatusPill label={pill.label} tone={pill.tone} />}
+                        </div>
+                        <p className={styles.muted}>
+                          <span className={styles.srOnly}>
+                            {notificationTypeLabel(notification.type)}，
+                          </span>
+                          {[source, when].filter(Boolean).join(' · ')}
+                        </p>
+                        {/* With nowhere to open, the card is the only place its content can be read. */}
+                        {!target && notification.body ? <p>{notification.body}</p> : null}
+                        {(target || !notification.read) && (
+                          <div className={styles.actions}>
+                            {target && (
+                              <DestinationLink className={styles.button} href={target.href}>
+                                {target.label}
+                              </DestinationLink>
+                            )}
+                            {!notification.read && (
+                              <button
+                                className={styles.button}
+                                type="button"
+                                disabled={pending !== null || bulkPending || state.data?.loadingEarlier}
+                                onClick={() => void mark(notification)}
+                              >
+                                {pending === id ? '更新中…' : '標記已讀'}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            ))
           ) : (
             <section className={styles.notice}>
               <h2>
-                {hasSearchFilters
-                  ? '找不到符合的通知'
-                  : filters.onlyUnread
-                    ? '目前沒有未讀通知'
-                    : '目前沒有本校通知'}
+                {hasSearchFilters || (segment !== 'all' && loaded.length)
+                  ? '已載入通知沒有符合項目'
+                  : filters.onlyUnread && loaded.length
+                    ? '已載入通知都已讀'
+                    : '目前沒有通知'}
               </h2>
-              <p>
-                {hasSearchFilters
-                  ? '試著調整關鍵字或通知類型，也可以清除篩選查看已載入的通知。'
-                  : filters.onlyUnread
-                    ? '你可以切回全部通知，查看之前收到的消息。'
-                    : '收到課程、活動或服務的新消息時，會顯示在這裡。'}
-              </p>
               {(hasSearchFilters || filters.onlyUnread) && (
                 <button
                   className={styles.button}
                   type="button"
                   onClick={() => {
                     setFilters(DEFAULT_NOTIFICATION_FILTERS);
+                    if (!hasSearchFilters) setSegment('all');
                     const options = searchRef.current?.closest('details');
                     if (options) options.open = true;
                     searchRef.current?.focus();
                   }}
                 >
-                  {hasSearchFilters ? '清除篩選' : '查看全部通知'}
+                  {hasSearchFilters ? '清除搜尋與類型' : '查看全部通知'}
+                </button>
+              )}
+              {!hasSearchFilters && !filters.onlyUnread && segment !== 'all' && (
+                <button className={styles.button} type="button" onClick={() => setSegment('all')}>
+                  查看全部通知
                 </button>
               )}
             </section>
           )}
         </>
       )}
+      <EntryRow name="通知設定" href={settingsHref} />
     </div>
   );
 }

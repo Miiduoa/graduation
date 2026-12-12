@@ -104,6 +104,11 @@ beforeEach(() => {
   jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
 });
 afterEach(() => jest.restoreAllMocks());
+/** 附近餐廳 → 餐點選擇（first meal selected）→ 確認餐點. */
+function openMeal(view: ReturnType<typeof render>) {
+  fireEvent.press(view.getByText('校園餐廳甲'));
+  fireEvent.press(view.getByText('確認餐點'));
+}
 test('a library reminder opens the actual loan and fences a change of account', async () => {
   mockReadLoan.mockResolvedValue({ data: () => ({
     userId: 'student-a', schoolId: 'tw-pu', bookTitle: '校史', status: 'returned',
@@ -122,8 +127,10 @@ test('shows real menu prices, an explicit taxed quote, and only onsite ordering'
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
   expect(view.queryByText(/平均花費|現營業 8 家|保證可訂|口試/)).toBeNull();
-  fireEvent.press(view.getByText('選擇今日餐點'));
-  expect(view.getByText('到店付款合計 NT$84')).toBeTruthy();
+  openMeal(view);
+  expect(view.getByText('到店付款合計')).toBeTruthy();
+  expect(view.getByText('NT$84')).toBeTruthy();
+  expect(view.queryByText(/營業時間、餐點供應與價格/)).toBeNull();
   await act(async () => fireEvent.press(view.getByText('送出訂單，到店付款')));
   expect(view.getByText('等店家接單')).toBeTruthy();
   expect(view.queryByText('已付款')).toBeNull();
@@ -146,7 +153,7 @@ test('沒拿到號碼：寫「號碼還沒拿到，請到櫃台確認。」和�
   });
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
-  fireEvent.press(view.getByText('選擇今日餐點'));
+  openMeal(view);
   await act(async () => fireEvent.press(view.getByText('送出訂單，到店付款')));
   expect(view.getByText('號碼還沒拿到，請到櫃台確認。')).toBeTruthy();
   expect(view.getByText('10 月 13 日（二）12:05・雞腿飯 ×1')).toBeTruthy();
@@ -181,7 +188,7 @@ test('給了號碼之後店家取消：寫「這張單店家取消了」，號�
   });
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
-  fireEvent.press(view.getByText('選擇今日餐點'));
+  openMeal(view);
   await act(async () => fireEvent.press(view.getByText('送出訂單，到店付款')));
   await act(async () => push!({ queueNumber: 7, status: 'confirmed' }));
   expect(view.getByText('取餐號碼 7')).toBeTruthy();
@@ -205,7 +212,7 @@ test('伺服器建單時已發號：直接顯示取餐號碼，照樣盯著訂�
   });
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
-  fireEvent.press(view.getByText('選擇今日餐點'));
+  openMeal(view);
   await act(async () => fireEvent.press(view.getByText('送出訂單，到店付款')));
   expect(view.getByText('取餐號碼 3')).toBeTruthy();
   expect(view.queryByText('號碼還沒拿到，請到櫃台確認。')).toBeNull();
@@ -218,6 +225,7 @@ test('legacy menu links load the current catalog without static recommendations 
     { userId: 'student-a', schoolId: 'pu' },
     expect.any(Function),
   );
+  fireEvent.press(view.getByText('校園餐廳甲'));
   expect(view.getByText('今日餐點')).toBeTruthy();
   expect(view.queryByText(/350 評論|AI 為你推薦|你週三常點|650 kcal|紅燒牛肉麵/)).toBeNull();
 });
@@ -226,7 +234,7 @@ test('double tapping confirmation sends only one request', async () => {
   jest.mocked(submitDiningIntent).mockReturnValueOnce(pending.promise);
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
-  fireEvent.press(view.getByText('選擇今日餐點'));
+  openMeal(view);
   fireEvent.press(view.getByText('送出訂單，到店付款'));
   await act(async () => {});
   fireEvent.press(view.getAllByText('送出中')[0]);
@@ -240,7 +248,7 @@ test('an unresolved stored intent blocks new orders and retries the original req
   jest.mocked(loadDiningIntent).mockResolvedValueOnce(intent);
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
-  fireEvent.press(view.getByText('選擇今日餐點'));
+  openMeal(view);
   expect(view.queryByText('送出訂單，到店付款')).toBeNull();
   await act(async () => fireEvent.press(view.getByText('再試一次')));
   expect(prepareDiningIntent).not.toHaveBeenCalled();
@@ -259,7 +267,7 @@ test('伺服器沒建成：寫「訂單沒送出去，請再試一次。」，�
     });
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
-  fireEvent.press(view.getByText('選擇今日餐點'));
+  openMeal(view);
   await act(async () => fireEvent.press(view.getByText('送出訂單，到店付款')));
   expect(view.getByText('訂單沒送出去')).toBeTruthy();
   expect(view.getAllByText('訂單沒送出去，請再試一次。')).toHaveLength(1);
@@ -284,7 +292,7 @@ test('沒送出去後連點「再試一次」：只再送一次，而且是同�
     .mockReturnValueOnce(retry.promise);
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
-  fireEvent.press(view.getByText('選擇今日餐點'));
+  openMeal(view);
   await act(async () => fireEvent.press(view.getByText('送出訂單，到店付款')));
   const button = view.getByText('再試一次');
   fireEvent.press(button);
@@ -311,10 +319,10 @@ test('a server availability rejection clears the stale quote and requires a menu
   jest.mocked(submitDiningIntent).mockRejectedValueOnce(new DiningError('餐點已變更', 'not-sent'));
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
-  fireEvent.press(view.getByText('選擇今日餐點'));
+  openMeal(view);
   await act(async () => fireEvent.press(view.getByText('送出訂單，到店付款')));
   expect(view.getByText('餐點已變更')).toBeTruthy();
-  expect(view.queryByText('選擇今日餐點')).toBeNull();
+  expect(view.queryByText('確認餐點')).toBeNull();
   expect(view.queryByText('等店家接單')).toBeNull();
 });
 test.each(['account', 'school'] as const)(
@@ -324,7 +332,7 @@ test.each(['account', 'school'] as const)(
     jest.mocked(submitDiningIntent).mockReturnValueOnce(pending.promise);
     const view = render(<CafeteriaAiFirstScreen />);
     await act(async () => {});
-    fireEvent.press(view.getByText('選擇今日餐點'));
+    openMeal(view);
     await act(async () => fireEvent.press(view.getByText('送出訂單，到店付款')));
     const guard = jest.mocked(submitDiningIntent).mock.calls[0][1];
     if (change === 'account') mockUser = { uid: 'student-b' };
@@ -386,7 +394,8 @@ test('uses an honest empty state when this school has no restaurants', async () 
   jest.mocked(loadDiningCatalog).mockResolvedValueOnce({ venues: [], menus: [] });
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
-  expect(view.getByText('這間學校的餐廳還沒上架')).toBeTruthy();
+  expect(view.getByText('尚無餐廳')).toBeTruthy();
+  expect(view.queryByText('這間學校還沒提供餐廳資料，之後再來看看。')).toBeNull();
   expect(view.queryByText('今日餐點')).toBeNull();
   expect(view.queryByText('校園餐廳甲')).toBeNull();
 });
@@ -431,6 +440,7 @@ test.each(['button', 'keyboard'])('library search opens the submitted catalog qu
 });
 test('borrowing and renewal open the official personal account instead of local writes', async () => {
   const view = render(<LibraryAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '借閱帳號' }));
   await act(async () => fireEvent.press(view.getByText('開啟我的借閱紀錄')));
   expect(Linking.openURL).toHaveBeenCalledWith('https://webpacx.lib.pu.edu.tw/personal/');
   expect(view.queryByText('續借成功')).toBeNull();
@@ -457,9 +467,10 @@ test('library account switches clear the previous keyword', () => {
 test('library fallback explains manual pasting before any clipboard or browser action', () => {
   mockSchool = { id: 'cgu' };
   const view = render(<LibraryAiFirstScreen />);
-  expect(
-    view.getByText('這個入口不會自動帶入關鍵字。開啟後請將關鍵字貼到館藏網站的搜尋欄位；是否可借請以館方系統為準。'),
-  ).toBeTruthy();
+  // The manual-paste condition is announced, not printed as a standing disclaimer.
+  expect(view.queryByText(/這個入口不會自動帶入關鍵字/)).toBeNull();
+  expect(view.queryByText(/以館方系統為準/)).toBeNull();
+  expect(view.getByLabelText('館藏關鍵字').props.accessibilityHint).toMatch(/不會自動帶入關鍵字/);
   expect(view.getByRole('button', { name: '複製關鍵字並開啟館藏網站' })).toBeDisabled();
   expect(view.getByRole('button', { name: '開啟館藏網站' })).not.toBeDisabled();
   fireEvent.changeText(view.getByLabelText('館藏關鍵字'), ' 護理 ');
@@ -575,7 +586,7 @@ test('斷線後連查都查不出結果：寫「還在確認訂單有沒有送�
     );
   const view = render(<CafeteriaAiFirstScreen navigation={{ navigate }} />);
   await act(async () => {});
-  fireEvent.press(view.getByText('選擇今日餐點'));
+  openMeal(view);
   await act(async () => fireEvent.press(view.getByText('送出訂單，到店付款')));
   expect(view.getByText('還在確認訂單')).toBeTruthy();
   expect(view.getByText('還在確認訂單有沒有送出，請到『我的訂單』看。')).toBeTruthy();
@@ -589,14 +600,19 @@ test('restaurant keeps the school catalog and does not invite platform ordering 
   const navigate = jest.fn();
   const view = render(<CafeteriaAiFirstScreen navigation={{ navigate }} />);
   await act(async () => {});
-  expect(view.getByText('目前還不能線上點餐')).toBeTruthy();
+  expect(view.getByText('附近餐廳')).toBeTruthy();
+  // Standing notes and the platform jump are gone (AGENTS.md); statuses stay as pills.
+  expect(view.queryByText('目前還不能線上點餐')).toBeNull();
+  expect(view.queryByText('營業時間、餐點供應與價格，以店家現場資訊為準。')).toBeNull();
   expect(view.queryByText('前往平台點餐')).toBeNull();
   expect(
     view.queryByText(
       '使用 Google 帳號選餐、查看訂單與出示取餐憑證。學校原有餐廳服務仍保留在下方。',
     ),
   ).toBeNull();
-  expect(view.getByText('選擇今日餐點')).toBeTruthy();
+  fireEvent.press(view.getByText('校園餐廳甲'));
+  expect(view.getByText('餐點選擇')).toBeTruthy();
+  expect(view.getByText('確認餐點')).toBeTruthy();
   expect(navigate).not.toHaveBeenCalled();
 });
 
@@ -680,6 +696,7 @@ test('Chung Yuan library account and catalog stay on its official domain', async
   await act(async () => fireEvent.press(view.getByText('複製關鍵字並開啟館藏網站')));
   expect(Linking.openURL).toHaveBeenCalledWith('https://cylis.lib.cycu.edu.tw/search*cht');
   expect(Clipboard.setStringAsync).toHaveBeenCalledWith('企業管理');
+  fireEvent.press(view.getByRole('tab', { name: '借閱帳號' }));
   await act(async () => fireEvent.press(view.getByText('開啟我的借閱紀錄')));
   expect(Linking.openURL).toHaveBeenCalledWith('https://cylis.lib.cycu.edu.tw/patroninfo*cht');
   expect(view.queryByText('蓋夏圖書館')).toBeNull();
@@ -736,7 +753,7 @@ test('Fu Jen library search opens Sierra results with the 75-character limit', a
   const navigate = jest.fn();
   const view = render(<LibraryAiFirstScreen navigation={{ navigate }} />);
   expect(view.getByLabelText('館藏關鍵字').props.maxLength).toBe(75);
-  expect(view.getByText('此校官方館藏關鍵字上限為 75 字。')).toBeTruthy();
+  expect(view.getByLabelText('館藏關鍵字').props.accessibilityHint).toMatch(/上限 75 字/);
   fireEvent.changeText(view.getByLabelText('館藏關鍵字'), '資料庫');
   await act(async () => fireEvent.press(view.getByText('開啟官方館藏結果')));
   expect(Clipboard.setStringAsync).not.toHaveBeenCalled();
@@ -746,13 +763,14 @@ test('Fu Jen library search opens Sierra results with the 75-character limit', a
   expect(url.port).toBe('444');
   expect(url.pathname).toBe('/search~S0*cht/');
   expect(url.searchParams.get('searcharg')).toBe('資料庫');
+  fireEvent.press(view.getByRole('button', { name: '借閱與續借' }));
   await act(async () => fireEvent.press(view.getByText('開啟我的借閱紀錄')));
   expect(Linking.openURL).toHaveBeenCalledWith(
     'https://library.lib.fju.edu.tw:444/patroninfo*cht',
   );
 });
 
-test('restaurant search matches descriptions without leaving unrelated restaurants visible', async () => {
+test('restaurant search matches dishes, shows a count only while searching, and clears', async () => {
   jest.mocked(loadDiningCatalog).mockResolvedValueOnce({
     venues: [
       catalog.venues[0],
@@ -765,26 +783,31 @@ test('restaurant search matches descriptions without leaving unrelated restauran
   });
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
-  fireEvent.changeText(view.getByLabelText('餐點或店名'), ' milk ');
+  expect(view.queryByText(/^\d+ 間餐廳$/)).toBeNull();
+  expect(view.getByPlaceholderText('搜尋餐廳或餐點')).toBeTruthy();
+  fireEvent.changeText(view.getByLabelText('搜尋'), ' milk ');
   expect(view.getByText('校園餐廳甲')).toBeTruthy();
-  expect(view.getByText('早餐組合')).toBeTruthy();
+  expect(view.getByText('1 間餐廳')).toBeTruthy();
   expect(view.queryByText('另一間餐廳')).toBeNull();
-  expect(view.queryByText('午餐組合')).toBeNull();
-  fireEvent.changeText(view.getByLabelText('餐點或店名'), '找不到');
-  expect(view.getByText('找不到符合的餐廳或餐點')).toBeTruthy();
+  fireEvent.changeText(view.getByLabelText('搜尋'), '找不到');
+  expect(view.getByText('沒有符合的餐廳')).toBeTruthy();
   fireEvent.press(view.getByText('清除篩選'));
   expect(view.getByText('另一間餐廳')).toBeTruthy();
+  expect(view.queryByText(/^\d+ 間餐廳$/)).toBeNull();
 });
 
-test('a restaurant without dishes is still browsable and does not show a global empty state', async () => {
+test('a restaurant without dishes is still browsable and opens its storefront from the menu page', async () => {
   jest.mocked(loadDiningCatalog).mockResolvedValueOnce({ venues: catalog.venues, menus: [] });
   const navigate = jest.fn();
   const view = render(<CafeteriaAiFirstScreen navigation={{ navigate }} />);
   await act(async () => {});
   expect(view.getByText('校園餐廳甲')).toBeTruthy();
+  expect(view.getByText('僅供瀏覽')).toBeTruthy();
+  expect(view.queryByText('沒有符合的餐廳')).toBeNull();
+  expect(view.queryByText('可以先看店家資訊，餐點請向店家確認。')).toBeNull();
+  fireEvent.press(view.getByText('校園餐廳甲'));
   expect(view.getByText('尚未提供菜單')).toBeTruthy();
-  expect(view.queryByText('找不到符合的餐廳或餐點')).toBeNull();
-  fireEvent.press(view.getByLabelText('查看校園餐廳甲的店家資訊'));
+  fireEvent.press(view.getByLabelText('校園餐廳甲的店家資訊'));
   expect(navigate).toHaveBeenCalledWith('校園', {
     initial: false,
     screen: 'Storefront',
@@ -792,115 +815,84 @@ test('a restaurant without dishes is still browsable and does not show a global 
   });
 });
 
-test('budget filtering excludes unknown prices and clears cleanly', async () => {
+test('the 可取餐 segment keeps only restaurants with a menu', async () => {
   jest.mocked(loadDiningCatalog).mockResolvedValueOnce({
-    venues: catalog.venues,
-    menus: [
-      { ...menu, name: '百元餐' },
-      { ...menu, id: 'dear', name: '豪華餐', price: 150 },
-      { ...menu, id: 'unknown', name: '未標價餐', price: null },
+    venues: [
+      catalog.venues[0],
+      { ...catalog.venues[0], id: 'empty', name: '空菜單餐廳', location: '' },
     ],
+    menus: [menu],
   });
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
-  fireEvent.press(view.getByText('100 元內'));
-  expect(view.getByText('百元餐')).toBeTruthy();
-  expect(view.queryByText('豪華餐')).toBeNull();
-  expect(view.queryByText('未標價餐')).toBeNull();
-  fireEvent.press(view.getByText('全部餐廳'));
-  fireEvent.press(view.getByLabelText('展開校園餐廳甲的菜單'));
-  expect(view.getByText('豪華餐')).toBeTruthy();
-  expect(view.getByText('未標價餐')).toBeTruthy();
+  expect(view.getByText('空菜單餐廳')).toBeTruthy();
+  expect(view.queryByText('100 元內')).toBeNull();
+  fireEvent.press(view.getByText('可取餐'));
+  expect(view.queryByText('空菜單餐廳')).toBeNull();
+  expect(view.getByText('校園餐廳甲')).toBeTruthy();
+  fireEvent.press(view.getByText('全部'));
+  expect(view.getByText('空菜單餐廳')).toBeTruthy();
 });
 
-test('long restaurant menus expand in place while retaining a compact initial list', async () => {
+test('the menu page selects the first meal and lists the others without inline expansion', async () => {
   jest.mocked(loadDiningCatalog).mockResolvedValueOnce({
     venues: catalog.venues,
     menus: Array.from({ length: 5 }, (_, index) => ({
       ...menu,
       id: `item-${index}`,
       name: `餐點 ${index + 1}`,
+      price: 80 + index,
     })),
   });
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
-  expect(view.getByText('餐點 1')).toBeTruthy();
-  expect(view.queryByText('餐點 2')).toBeNull();
-  fireEvent.press(view.getByLabelText('展開校園餐廳甲的菜單'));
+  // The list shows restaurants only — no menu previews, price floors or expanders.
+  expect(view.queryByText('餐點 1')).toBeNull();
+  expect(view.queryByText(/NT\$ ?80 起/)).toBeNull();
+  expect(view.queryByLabelText('展開校園餐廳甲的菜單')).toBeNull();
+  fireEvent.press(view.getByText('校園餐廳甲'));
+  expect(view.getByText('其他餐點')).toBeTruthy();
   expect(view.getByText('餐點 5')).toBeTruthy();
-  fireEvent.press(view.getByLabelText('收合校園餐廳甲的菜單'));
-  expect(view.queryByText('餐點 5')).toBeNull();
+  fireEvent.press(view.getByText('餐點 3'));
+  fireEvent.press(view.getByText('確認餐點'));
+  expect(view.getByText('餐點 3 · 1 份')).toBeTruthy();
+  expect(view.getByText('NT$86')).toBeTruthy();
 });
 
-test('expanded menus keep their storefront destination and reset when the school changes', async () => {
-  jest.mocked(loadDiningCatalog).mockResolvedValueOnce({
-    venues: catalog.venues,
-    menus: [menu, { ...menu, id: 'second', name: '第二道餐點' }],
-  });
-  const navigate = jest.fn();
-  const view = render(<CafeteriaAiFirstScreen navigation={{ navigate }} />);
+test('back from the menu returns to the list, and a school change resets the flow', async () => {
+  const listeners: Array<(event: { preventDefault: () => void }) => void> = [];
+  const navigation = {
+    navigate: jest.fn(),
+    addListener: jest.fn((_event: string, handler: (e: { preventDefault: () => void }) => void) => {
+      listeners.push(handler);
+      return () => undefined;
+    }),
+  };
+  const view = render(<CafeteriaAiFirstScreen navigation={navigation} />);
   await act(async () => {});
-  expect(view.queryByText('第二道餐點')).toBeNull();
-  fireEvent.press(view.getByLabelText('展開校園餐廳甲的菜單'));
-  expect(view.getByText('第二道餐點')).toBeTruthy();
-  fireEvent.press(view.getByLabelText('查看校園餐廳甲的店家資訊'));
-  expect(navigate).toHaveBeenLastCalledWith('校園', {
-    initial: false,
-    screen: 'Storefront',
-    params: { cafeteriaId: 'venue-a' },
-  });
+  fireEvent.press(view.getByText('校園餐廳甲'));
+  fireEvent.press(view.getByText('確認餐點'));
+  const preventDefault = jest.fn();
+  act(() => listeners.at(-1)!({ preventDefault }));
+  expect(preventDefault).toHaveBeenCalledTimes(1);
+  expect(view.getByText('餐點選擇')).toBeTruthy();
+  act(() => listeners.at(-1)!({ preventDefault }));
+  expect(preventDefault).toHaveBeenCalledTimes(2);
+  expect(view.getByText('附近餐廳')).toBeTruthy();
+  act(() => listeners.at(-1)!({ preventDefault }));
+  expect(preventDefault).toHaveBeenCalledTimes(2);
+  fireEvent.press(view.getByText('校園餐廳甲'));
   jest.mocked(loadDiningCatalog).mockResolvedValueOnce({
     venues: [{ ...catalog.venues[0], id: 'new-venue', name: '另一校的餐廳' }],
-    menus: [
-      { ...menu, id: 'new-one', cafeteriaId: 'new-venue', name: '新校餐點' },
-      { ...menu, id: 'new-two', cafeteriaId: 'new-venue', name: '另一道新校餐點' },
-    ],
+    menus: [{ ...menu, id: 'new-one', cafeteriaId: 'new-venue', name: '新校餐點' }],
   });
   mockSchool = { id: 'other-school' };
-  view.rerender(<CafeteriaAiFirstScreen navigation={{ navigate }} />);
+  view.rerender(<CafeteriaAiFirstScreen navigation={navigation} />);
   await act(async () => {});
-  expect(view.queryByText('第二道餐點')).toBeNull();
-  expect(view.queryByText('另一道新校餐點')).toBeNull();
-  expect(view.getByLabelText('展開另一校的餐廳的菜單')).toBeTruthy();
-  fireEvent.changeText(view.getByLabelText('餐點或店名'), '另一道');
-  expect(view.getByText('另一道新校餐點')).toBeTruthy();
-  fireEvent.press(view.getByLabelText('查看另一校的餐廳的店家資訊'));
-  expect(navigate).toHaveBeenLastCalledWith('校園', {
-    initial: false,
-    screen: 'Storefront',
-    params: { cafeteriaId: 'new-venue' },
-  });
+  expect(view.getByText('附近餐廳')).toBeTruthy();
+  expect(view.getByText('另一校的餐廳')).toBeTruthy();
+  expect(view.queryByText('今日餐點')).toBeNull();
 });
-
-test.each(['search', 'budget'] as const)(
-  '%s results retain one preview until explicitly expanded',
-  async (mode) => {
-    jest.mocked(loadDiningCatalog).mockResolvedValueOnce({
-      venues: catalog.venues,
-      menus: [
-        ...Array.from({ length: 5 }, (_, index) => ({
-          ...menu,
-          id: `item-${index}`,
-          name: `飯食 ${index + 1}`,
-        })),
-        { ...menu, id: 'extra', name: '限定套餐', price: 180 },
-      ],
-    });
-    const view = render(<CafeteriaAiFirstScreen />);
-    await act(async () => {});
-    if (mode === 'search') fireEvent.changeText(view.getByLabelText('餐點或店名'), '飯食');
-    else fireEvent.press(view.getByText('100 元內'));
-    expect(view.getByText('飯食 1')).toBeTruthy();
-    expect(view.queryByText('飯食 2')).toBeNull();
-    expect(view.getByText('5 道符合 · 共 6 道')).toBeTruthy();
-    expect(view.getByText('看全部 5 道餐點')).toBeTruthy();
-    fireEvent.press(view.getByLabelText('展開校園餐廳甲的菜單'));
-    expect(view.getByText('飯食 5')).toBeTruthy();
-    expect(view.queryByText('限定套餐')).toBeNull();
-    fireEvent.press(view.getByLabelText('收合校園餐廳甲的菜單'));
-    expect(view.queryByText('飯食 4')).toBeNull();
-  },
-);
 
 test('a school without a catalog can open its official website and a mismatched name removes the link', async () => {
   mockSchool = { id: 'nkust', name: '國立高雄科技大學' };

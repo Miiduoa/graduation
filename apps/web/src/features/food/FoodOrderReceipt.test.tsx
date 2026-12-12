@@ -50,8 +50,8 @@ describe('FoodOrderReceipt', () => {
     expect(within(paper).queryByText(/稅額|服務費|付款成功|已付款|條碼|QR/)).toBeNull();
     expect(paper.querySelector('svg, canvas, img, button, a')).toBeNull();
     expect(
-      within(paper).getByText('依店家訂單資料整理，付款與取餐請以本頁最新狀態為準。'),
-    ).toBeTruthy();
+      screen.queryByText('依店家訂單資料整理，付款與取餐請以本頁最新狀態為準。'),
+    ).toBeNull();
   });
 
   it('shows source timestamps in Taipei time with their original machine-readable values', () => {
@@ -63,7 +63,7 @@ describe('FoodOrderReceipt', () => {
     expect(times[0].textContent?.replace(/\s+/gu, ' ')).toBe('2026/11/01 11:05');
     expect(times[1].dateTime).toBe(order.updatedAt);
     expect(times[1].textContent?.replace(/\s+/gu, ' ')).toBe('2026/11/01 11:08');
-    expect(screen.getByText('時間皆為臺灣時間（UTC+8）')).toBeTruthy();
+    expect(screen.queryByText('時間皆為臺灣時間（UTC+8）')).toBeNull();
   });
 
   it('uses the next Taipei year when UTC is still on December 31', () => {

@@ -137,7 +137,8 @@ test.each(['success', 'failure'])('儲存途中禁止返回，保留延遲結果
   await act(async () =>
     finishRead({ ...officerView, club: { ...officerView.club, ...savedProfile } }),
   );
-  expect(screen.getByText('已由伺服器確認')).toBeTruthy();
+  expect(screen.getByText('社團操作已收到回覆')).toBeTruthy();
+  expect(screen.queryByText('已由伺服器確認')).toBeNull();
   expect(screen.getByText('回社團介紹')).toBeEnabled();
   jest.mocked(loadClubProfile).mockResolvedValue(savedProfile);
   fireEvent.press(screen.getByText('回社團介紹'));

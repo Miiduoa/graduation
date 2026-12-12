@@ -166,8 +166,10 @@ it('shows graded, waiting and missing work and does not invent a nuni score', ()
   expect(screen.queryByText(/97/)).toBeNull();
   fireEvent.click(screen.getByRole('link', { name: /作業一/ }));
   expect(onOpen).toHaveBeenCalled();
-  expect(screen.getByRole('link', { name: /作業一/ }).getAttribute('href')).toContain(
-    '#assignment-',
+  // Each row opens its 評分與回饋 detail (M59); the detail links back to the course.
+  expect(screen.getByRole('link', { name: /作業一/ }).getAttribute('href')).toBe(
+    '/grades?tab=feedback&item=' +
+      encodeURIComponent('nuni:cw_00000000-0000-0000-0000-000000000001:assignment:cwa_00000000-0000-0000-0000-000000000001'),
   );
 });
 
@@ -252,7 +254,7 @@ it('asks an unsigned visitor to sign in instead of showing a fake gradebook', ()
   expect(screen.getByText(GRADE_COPY.unsigned)).toBeTruthy();
   expect(screen.getByRole('button', { name: '使用 Google 帳號繼續' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '學校帳號登入' })).toBeNull();
-  expect(screen.getByText(/學校成績請切換至學期成績/)).toBeTruthy();
+  expect(screen.queryByText(/學校成績請切換至學期成績/)).toBeNull();
 });
 
 it('says it is loading while the session is still resolving', () => {
@@ -306,7 +308,7 @@ it('hydrates published grade rows without unread or time on the server markup', 
   document.body.append(container);
   expect(container.textContent).toContain('作業一');
   expect(container.querySelector('[aria-label="成績摘要"]')?.textContent).toContain('未讀0');
-  expect(container.querySelector('a[href*="#assignment-"]')?.textContent).not.toContain(
+  expect(container.querySelector('a[href*="item="]')?.textContent).not.toContain(
     GRADE_COPY.unread,
   );
   expect(container.querySelector('time')).toBeNull();
@@ -380,8 +382,8 @@ it.each([false, true])(
     render(<StudentGradesPage />);
     expect(await screen.findByRole('heading', { name: 'Firebase 課程' })).toBeTruthy();
     expect(screen.getByText('老師評語：分析完整')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Firebase 作業/ }).getAttribute('href')).toBe(
-      '/course/firebase#assignment-reviewed',
+    expect(screen.getByRole('link', { name: /Firebase 作業/ }).getAttribute('href')).toContain(
+      '/grades?tab=feedback&item=school',
     );
     expect(loaders.school).toHaveBeenCalledWith('school-only', { online: true });
     if (withNuni) {
@@ -425,10 +427,11 @@ it('hides Firebase feedback immediately when the Firebase account changes', asyn
 
 it('labels course provenance and unknown timestamps without inventing a score', async () => {
   render(<StudentGradesBoard nuni={book([section({ items: [item({ status: 'waiting', feedback: null, publishedAt: null, submittedAt: null })] })])} school={null} ownerId={ownerId} filter="all" onFilter={vi.fn()} onOpen={vi.fn()} />);
-  expect(await screen.findByText(/來源：nuni 課程 · 本次讀取：尚未確認/)).toBeTruthy();
-  expect(screen.getByText('紀錄更新時間：未知')).toBeTruthy();
+  expect(await screen.findByText('紀錄更新時間：未知')).toBeTruthy();
+  // No standing source line or disclaimer footnote.
+  expect(screen.queryByText(/來源：nuni 課程|本次讀取|為準/)).toBeNull();
   expect(screen.queryByText(/已評分 · 0/)).toBeNull();
-  expect(screen.getByRole('link', { name: /作業一/ }).getAttribute('href')).toContain('#assignment-');
+  expect(screen.getByRole('link', { name: /作業一/ }).getAttribute('href')).toContain('item=');
 });
 
 it.each(['publishedAt', 'submittedAt'] as const)('uses one record timestamp label for %s', async (field) => {

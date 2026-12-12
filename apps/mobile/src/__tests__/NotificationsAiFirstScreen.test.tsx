@@ -30,6 +30,9 @@ jest.mock('../state/auth', () => ({
 jest.mock('../state/notifications', () => ({
   useNotifications: () => mockNotifs,
 }));
+jest.mock('../app/rootNavigation', () => ({
+  rootNavigateNested: jest.fn(),
+}));
 jest.mock('../utils/applyNotificationDestination', () => ({
   applyNotificationDestination: jest.fn(() => true),
 }));
@@ -55,6 +58,10 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function openFilters(view: ReturnType<typeof render>) {
+  fireEvent.press(view.getByRole('button', { name: '篩選通知' }));
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockAuth.user = { uid: 'alice' };
@@ -72,6 +79,74 @@ beforeEach(() => {
 test('does not render hardcoded sample notifications when the inbox is empty', () => {
   const view = render(<NotificationsAiFirstScreen />);
   expect(view.getByText('目前沒有通知')).toBeTruthy();
+  expect(view.queryByText('有新的作業、成績或系統訊息時會顯示在這裡。')).toBeNull();
+  expect(view.queryByText('顯示這組帳號已載入的通知')).toBeNull();
+});
+
+test('segments split 課務 and 生活, group by Taipei day and open notification settings', () => {
+  jest.useFakeTimers({
+    now: new Date('2026-12-11T06:00:00.000Z'),
+    doNotFake: ['nextTick', 'setImmediate'],
+  });
+  try {
+    mockNotifs.notifications = [
+      {
+        id: 'c',
+        type: 'assignment',
+        title: '期末專題報告',
+        read: false,
+        createdAt: '2026-12-11T02:42:00.000Z',
+        data: { courseName: '資料庫系統', submitted: false },
+      },
+      {
+        id: 'o',
+        type: 'order',
+        title: '餐點可以取餐',
+        read: false,
+        createdAt: '2026-12-10T10:25:00.000Z',
+        data: { shopName: '學餐', status: 'ready' },
+      },
+      {
+        id: 's',
+        type: 'system',
+        title: '系統維護',
+        read: true,
+        createdAt: '2026-12-08T01:00:00.000Z',
+      },
+    ];
+    mockNotifs.unreadCount = 2;
+    const view = render(<NotificationsAiFirstScreen />);
+    expect(view.getByText('今天')).toBeTruthy();
+    expect(view.getByText('昨天')).toBeTruthy();
+    expect(view.getByText('12/8')).toBeTruthy();
+    expect(view.getByText('資料庫系統 · 10:42')).toBeTruthy();
+    expect(view.getByText('學餐 · 12/10 18:25')).toBeTruthy();
+    expect(view.getByText('待繳交')).toBeTruthy();
+    expect(view.getByText('待取餐')).toBeTruthy();
+    fireEvent.press(view.getByRole('tab', { name: '課務' }));
+    expect(view.getByText('期末專題報告')).toBeTruthy();
+    expect(view.queryByText('餐點可以取餐')).toBeNull();
+    expect(view.queryByText('系統維護')).toBeNull();
+    fireEvent.press(view.getByRole('tab', { name: '生活' }));
+    expect(view.getByText('餐點可以取餐')).toBeTruthy();
+    expect(view.queryByText('期末專題報告')).toBeNull();
+    fireEvent.press(view.getByRole('button', { name: '通知設定' }));
+    expect(mockNavigate.navigate).not.toHaveBeenCalledWith('NotificationSettings');
+    expect(require('../app/rootNavigation').rootNavigateNested).toHaveBeenCalledWith(
+      '我的',
+      'NotificationSettings',
+    );
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('read error shows the Figma copy and retries', () => {
+  mockNotifs.error = 'network';
+  const view = render(<NotificationsAiFirstScreen />);
+  expect(view.getByText('通知讀取失敗')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '重新讀取通知' }));
+  expect(mockNotifs.reload).toHaveBeenCalled();
 });
 
 test('opens an assignment notification with its ids instead of a class feed', async () => {
@@ -145,10 +220,10 @@ test('markAsRead false keeps unread and opens content with retry', async () => {
   mockNotifs.unreadCount = 1;
   const view = render(<NotificationsAiFirstScreen />);
   fireEvent.press(view.getByText('讀取會失敗'));
-  await waitFor(() => expect(view.getByText(/已讀還沒同步/)).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/已讀狀態尚未同步/)).toBeTruthy());
   expect(view.getByText('未讀')).toBeTruthy();
   expect(applyNotificationDestination).toHaveBeenCalledTimes(1);
-  fireEvent.press(view.getByText(/^重試已讀同步：/));
+  fireEvent.press(view.getByLabelText(/^重試已讀同步：/));
   await waitFor(() => expect(mockNotifs.markAsRead).toHaveBeenCalledTimes(2));
   expect(applyNotificationDestination).toHaveBeenCalledTimes(1);
 });
@@ -197,7 +272,7 @@ test.each([true, false])(
     mockAuth.profile = { role: 'teacher', schoolId: 'nthu', uid: 'bob' };
     view.rerender(<NotificationsAiFirstScreen />);
     await act(async () => pending.resolve(result));
-    expect(view.queryByText(/已讀還沒同步/)).toBeNull();
+    expect(view.queryByText(/已讀狀態尚未同步/)).toBeNull();
     await waitFor(() => expect(mockNotifs.markAsRead).toHaveBeenCalledWith('m1'));
     expect(applyNotificationDestination).not.toHaveBeenCalled();
   },
@@ -217,7 +292,8 @@ test('school mismatch on grade notice keeps unread without opening homework', as
   mockNotifs.unreadCount = 1;
   const view = render(<NotificationsAiFirstScreen />);
   fireEvent.press(view.getByText('成績已公布'));
-  await waitFor(() => expect(view.getByText(/其他學校/)).toBeTruthy());
+  await waitFor(() => expect(view.getByText('通知屬於其他學校')).toBeTruthy());
+  expect(view.getByText(/請切換到對應學校後再開啟/)).toBeTruthy();
   expect(mockNotifs.markAsRead).not.toHaveBeenCalled();
   expect(applyNotificationDestination).not.toHaveBeenCalled();
 });
@@ -302,8 +378,10 @@ test('loads earlier pages when hasMore and surfaces loaded unread scope', async 
   mockNotifs.hasMore = true;
   mockNotifs.unreadCount = 0;
   const view = render(<NotificationsAiFirstScreen />);
-  expect(view.getByText('1 則已載入')).toBeTruthy();
-  fireEvent.press(view.getByText('載入更早的通知'));
+  expect(view.queryByText(/則已載入/)).toBeNull();
+  expect(view.queryByText(/只含已載入的通知/)).toBeNull();
+  expect(view.queryByText('顯示這組帳號已載入的通知')).toBeNull();
+  fireEvent.press(view.getByText('載入更早通知'));
   await waitFor(() => expect(mockNotifs.loadMore).toHaveBeenCalled());
 });
 
@@ -319,9 +397,9 @@ for (const outcome of ['false', 'throw'] as const) {
     });
     const view = render(<NotificationsAiFirstScreen />);
     fireEvent.press(view.getByText('內容通知'));
-    await waitFor(() => expect(view.getByText(/內容暫時打不開，已讀也還沒同步/)).toBeTruthy());
+    await waitFor(() => expect(view.getByText(/內容暫時打不開，已讀也尚未同步/)).toBeTruthy());
     expect(view.getByText('未讀')).toBeTruthy();
-    expect(view.getByText(/^重試已讀同步：/)).toBeTruthy();
+    expect(view.getByLabelText(/^重試已讀同步：/)).toBeTruthy();
   });
 }
 
@@ -349,7 +427,7 @@ test('blur while still mounted ignores a late read failure', async () => {
   act(() => mockBlur?.());
   await act(async () => pending.resolve(false));
   expect(applyNotificationDestination).not.toHaveBeenCalled();
-  expect(view.queryByText(/已讀還沒同步/)).toBeNull();
+  expect(view.queryByText(/已讀狀態尚未同步/)).toBeNull();
 });
 
 test('pending optimistic read stays unread and ignores duplicate presses until confirmed', async () => {
@@ -365,7 +443,7 @@ test('pending optimistic read stays unread and ignores duplicate presses until c
   mockNotifs.unreadCount = 0;
   view.rerender(<NotificationsAiFirstScreen />);
   expect(view.getByText('未讀')).toBeTruthy();
-  expect(view.getByText(/1 則未讀/)).toBeTruthy();
+  expect(view.queryByText(/則未讀/)).toBeNull();
   fireEvent.press(view.getByText('等待確認'));
   expect(mockNotifs.markAsRead).toHaveBeenCalledTimes(1);
   await act(async () => pending.resolve(true));
@@ -380,11 +458,11 @@ test('rejected read sync still opens content and lets the user retry', async () 
   ];
   const view = render(<NotificationsAiFirstScreen />);
   fireEvent.press(view.getByText('離線通知'));
-  await waitFor(() => expect(view.getByText(/^重試已讀同步：/)).toBeTruthy());
+  await waitFor(() => expect(view.getByLabelText(/^重試已讀同步：/)).toBeTruthy());
   expect(view.getByText('未讀')).toBeTruthy();
   expect(applyNotificationDestination).toHaveBeenCalledTimes(1);
-  fireEvent.press(view.getByText(/^重試已讀同步：/));
-  await waitFor(() => expect(view.queryByText(/^重試已讀同步：/)).toBeNull());
+  fireEvent.press(view.getByLabelText(/^重試已讀同步：/));
+  await waitFor(() => expect(view.queryByLabelText(/^重試已讀同步：/)).toBeNull());
   expect(applyNotificationDestination).toHaveBeenCalledTimes(1);
 });
 
@@ -438,10 +516,10 @@ test('refocus and press while optimistic write waits preserves original failure 
   mockNotifs.notifications[0] = { ...mockNotifs.notifications[0], read: false };
   mockNotifs.unreadCount = 2;
   await act(async () => pending.resolve(false));
-  expect(view.getByText('重試已讀同步：通知A')).toBeTruthy();
+  expect(view.getByLabelText('重試已讀同步：通知A')).toBeTruthy();
   expect(applyNotificationDestination).not.toHaveBeenCalled();
-  fireEvent.press(view.getByText('重試已讀同步：通知A'));
-  await waitFor(() => expect(view.queryByText('重試已讀同步：通知A')).toBeNull());
+  fireEvent.press(view.getByLabelText('重試已讀同步：通知A'));
+  await waitFor(() => expect(view.queryByLabelText('重試已讀同步：通知A')).toBeNull());
   expect(mockNotifs.markAsRead).toHaveBeenCalledTimes(2);
 });
 
@@ -452,8 +530,8 @@ test('single failure then all-read success clears that batch errors and unread m
   mockNotifs.markAllAsRead.mockReturnValueOnce(batch.promise);
   const view = render(<NotificationsAiFirstScreen />);
   fireEvent.press(view.getByText('通知A'));
-  await waitFor(() => expect(view.getByText('重試已讀同步：通知A')).toBeTruthy());
-  fireEvent.press(view.getByText('全部已讀'));
+  await waitFor(() => expect(view.getByLabelText('重試已讀同步：通知A')).toBeTruthy());
+  fireEvent.press(view.getByText('全部標為已讀'));
   mockNotifs.notifications = mockNotifs.notifications.map((row) => ({ ...row, read: true }));
   mockNotifs.unreadCount = 0;
   view.rerender(<NotificationsAiFirstScreen />);
@@ -461,7 +539,7 @@ test('single failure then all-read success clears that batch errors and unread m
   await act(async () => batch.resolve(true));
   expect(view.queryByText('未讀')).toBeNull();
   expect(view.queryByText(/重試已讀同步/)).toBeNull();
-  expect(view.queryByText(/已讀還沒同步/)).toBeNull();
+  expect(view.queryByText(/已讀狀態尚未同步/)).toBeNull();
 });
 
 test('interleaved row completion keeps the other row failure and retry', async () => {
@@ -469,17 +547,17 @@ test('interleaved row completion keeps the other row failure and retry', async (
   mockNotifs.markAsRead.mockResolvedValueOnce(false);
   const view = render(<NotificationsAiFirstScreen />);
   fireEvent.press(view.getByText('通知A'));
-  await waitFor(() => expect(view.getByText('重試已讀同步：通知A')).toBeTruthy());
+  await waitFor(() => expect(view.getByLabelText('重試已讀同步：通知A')).toBeTruthy());
   const retry = deferred<boolean>();
   const other = deferred<boolean>();
   mockNotifs.markAsRead.mockReturnValueOnce(retry.promise).mockReturnValueOnce(other.promise);
-  fireEvent.press(view.getByText('重試已讀同步：通知A'));
+  fireEvent.press(view.getByLabelText('重試已讀同步：通知A'));
   fireEvent.press(view.getByText('通知B'));
   await act(async () => other.resolve(false));
   await act(async () => retry.resolve(true));
-  expect(view.queryByText('重試已讀同步：通知A')).toBeNull();
-  expect(view.getByText('重試已讀同步：通知B')).toBeTruthy();
-  expect(view.getByText(/已讀還沒同步/)).toBeTruthy();
+  expect(view.queryByLabelText('重試已讀同步：通知A')).toBeNull();
+  expect(view.getByLabelText('重試已讀同步：通知B')).toBeTruthy();
+  expect(view.getByText(/已讀狀態尚未同步/)).toBeTruthy();
 });
 
 for (const operation of ['single', 'batch'] as const) {
@@ -491,7 +569,7 @@ for (const operation of ['single', 'batch'] as const) {
       const write = operation === 'single' ? mockNotifs.markAsRead : mockNotifs.markAllAsRead;
       write.mockReturnValueOnce(pending.promise);
       const view = render(<NotificationsAiFirstScreen />);
-      fireEvent.press(view.getByText(operation === 'single' ? '通知A' : '全部已讀'));
+      fireEvent.press(view.getByText(operation === 'single' ? '通知A' : '全部標為已讀'));
       mockAuth.user = { uid: 'bob' };
       view.rerender(<NotificationsAiFirstScreen />);
       mockAuth.user = { uid: 'alice' };
@@ -503,7 +581,7 @@ for (const operation of ['single', 'batch'] as const) {
       await act(async () => pending.resolve(result));
       expect(view.queryByText('未讀')).toBeNull();
       expect(view.queryByText(/則未讀/)).toBeNull();
-      expect(view.queryByText(/同步失敗|還沒同步|重試已讀同步/)).toBeNull();
+      expect(view.queryByText(/同步失敗|尚未同步|重試已讀同步/)).toBeNull();
       expect(applyNotificationDestination).not.toHaveBeenCalled();
     },
   );
@@ -520,21 +598,21 @@ for (const operation of ['single', 'batch'] as const) {
           nextOperation === 'single' ? mockNotifs.markAsRead : mockNotifs.markAllAsRead;
         oldWrite.mockReturnValueOnce(oldPending.promise);
         const view = render(<NotificationsAiFirstScreen />);
-        fireEvent.press(view.getByText(operation === 'single' ? '通知A' : '全部已讀'));
+        fireEvent.press(view.getByText(operation === 'single' ? '通知A' : '全部標為已讀'));
         mockAuth.user = { uid: 'bob' };
         view.rerender(<NotificationsAiFirstScreen />);
         mockAuth.user = { uid: 'alice' };
         view.rerender(<NotificationsAiFirstScreen />);
         newWrite.mockReturnValueOnce(newPending.promise);
         const callsBefore = newWrite.mock.calls.length;
-        fireEvent.press(view.getByText(nextOperation === 'single' ? '通知A' : '全部已讀'));
+        fireEvent.press(view.getByText(nextOperation === 'single' ? '通知A' : '全部標為已讀'));
         expect(newWrite).toHaveBeenCalledTimes(callsBefore + 1);
         await act(async () => oldPending.resolve(result));
         expect(view.getByLabelText('正在同步已讀：通知A')).toBeTruthy();
         fireEvent.press(view.getByText('通知A'));
-        fireEvent.press(view.getByText('全部已讀'));
+        fireEvent.press(view.getByText('全部標為已讀'));
         expect(newWrite).toHaveBeenCalledTimes(callsBefore + 1);
-        expect(view.queryByText(/同步失敗|還沒同步|重試已讀同步/)).toBeNull();
+        expect(view.queryByText(/同步失敗|尚未同步|重試已讀同步/)).toBeNull();
         expect(applyNotificationDestination).not.toHaveBeenCalled();
         mockNotifs.notifications = mockNotifs.notifications.map((row) => ({ ...row, read: true }));
         mockNotifs.unreadCount = 0;
@@ -549,11 +627,13 @@ test('unread filter is immediate, scoped to loaded rows and has a way back', () 
   mockNotifs.notifications = [{ id: 'read', type: 'system', title: '舊消息', read: true }];
   mockNotifs.hasMore = true;
   const view = render(<NotificationsAiFirstScreen />);
+  openFilters(view);
   fireEvent.press(view.getByLabelText('顯示未讀通知'));
   expect(view.queryByText('舊消息')).toBeNull();
-  expect(view.getByText(/只含已載入的通知/)).toBeTruthy();
-  expect(view.getByText('已載入的通知都已讀，較早的通知尚未載入。')).toBeTruthy();
-  fireEvent.press(view.getByText('載入更早的通知'));
+  expect(view.queryByText(/只含已載入的通知/)).toBeNull();
+  expect(view.getByText('已載入通知都已讀')).toBeTruthy();
+  expect(view.getByText('較早的通知尚未載入。')).toBeTruthy();
+  fireEvent.press(view.getByText('載入更早通知'));
   expect(mockNotifs.loadMore).toHaveBeenCalled();
   fireEvent.press(view.getByText('查看全部通知'));
   expect(view.getByText('舊消息')).toBeTruthy();
@@ -568,6 +648,8 @@ test('combines keyword, category and unread without marking hidden notices', () 
   ];
   mockNotifs.unreadCount = 3;
   const view = render(<NotificationsAiFirstScreen />);
+  expect(view.queryByLabelText('搜尋通知')).toBeNull();
+  openFilters(view);
   fireEvent.changeText(view.getByLabelText('搜尋通知'), ' ai ');
   fireEvent.press(view.getByRole('radio', { name: '課業與點名' }));
   fireEvent.press(view.getByLabelText('顯示未讀通知'));
@@ -576,11 +658,11 @@ test('combines keyword, category and unread without marking hidden notices', () 
   expect(view.queryByText('昨日作業')).toBeNull();
   expect(view.queryByText('同學來信')).toBeNull();
   expect(view.queryByText('成績公布')).toBeNull();
-  expect(view.queryByText('全部已讀')).toBeNull();
+  expect(view.queryByText('全部標為已讀')).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '清除搜尋與類型' }));
   expect(view.getByText('同學來信')).toBeTruthy();
   expect(view.queryByText('昨日作業')).toBeNull();
-  expect(view.getByText('全部已讀')).toBeTruthy();
+  expect(view.getByText('全部標為已讀')).toBeTruthy();
   expect(mockNotifs.markAllAsRead).not.toHaveBeenCalled();
   expect(mockNotifs.markAsRead).not.toHaveBeenCalled();
 });
@@ -589,10 +671,11 @@ test('retains a search across loading older pages and resets it on school change
   mockNotifs.notifications = [{ id: 'a', type: 'event', title: '迎新', read: false }];
   mockNotifs.hasMore = true;
   const view = render(<NotificationsAiFirstScreen />);
+  openFilters(view);
   fireEvent.press(view.getByRole('radio', { name: '課業與點名' }));
   fireEvent.changeText(view.getByLabelText('搜尋通知'), '教材');
-  expect(view.getByText('已載入的通知中沒有符合篩選條件的項目。')).toBeTruthy();
-  fireEvent.press(view.getByText('載入更早的通知'));
+  expect(view.getByText('已載入通知沒有符合項目')).toBeTruthy();
+  fireEvent.press(view.getByText('載入更早通知'));
   expect(mockNotifs.loadMore).toHaveBeenCalledTimes(1);
   mockNotifs.notifications.push({ id: 'b', type: 'material', title: '講義上架', read: true });
   view.rerender(<NotificationsAiFirstScreen />);
@@ -601,6 +684,8 @@ test('retains a search across loading older pages and resets it on school change
   mockAuth.profile = { ...mockAuth.profile, schoolId: 'nthu' };
   view.rerender(<NotificationsAiFirstScreen />);
   expect(view.getByText('迎新')).toBeTruthy();
+  expect(view.queryByLabelText('搜尋通知')).toBeNull();
+  openFilters(view);
   expect(view.getByRole('radio', { name: '全部類型', checked: true })).toBeTruthy();
   expect(view.getByDisplayValue('')).toBeTruthy();
 });
@@ -611,12 +696,13 @@ test('changing search while a read is pending keeps its result without navigatin
   mockNotifs.markAsRead.mockReturnValueOnce(pending.promise);
   const view = render(<NotificationsAiFirstScreen />);
   fireEvent.press(view.getByText('通知A'));
+  openFilters(view);
   fireEvent.changeText(view.getByLabelText('搜尋通知'), '通知B');
   await act(async () => pending.resolve(false));
   expect(view.getByText('通知B')).toBeTruthy();
   expect(applyNotificationDestination).not.toHaveBeenCalled();
   fireEvent.press(view.getByRole('button', { name: '清除搜尋與類型' }));
-  expect(view.getByText('重試已讀同步：通知A')).toBeTruthy();
+  expect(view.getByLabelText('重試已讀同步：通知A')).toBeTruthy();
 });
 
 test('failed optimistic read remains in unread filter across toggles and successful retry removes it', async () => {
@@ -627,6 +713,7 @@ test('failed optimistic read remains in unread filter across toggles and success
   ];
   mockNotifs.unreadCount = 1;
   const view = render(<NotificationsAiFirstScreen />);
+  openFilters(view);
   fireEvent.press(view.getByLabelText('顯示未讀通知'));
   fireEvent.press(view.getByText('要保留的訊息'));
   mockNotifs.notifications[0] = { ...mockNotifs.notifications[0], read: true };
@@ -637,7 +724,7 @@ test('failed optimistic read remains in unread filter across toggles and success
   fireEvent.press(view.getByLabelText('顯示未讀通知'));
   expect(view.getByText('要保留的訊息')).toBeTruthy();
   expect(view.getByText('未讀（1）')).toBeTruthy();
-  fireEvent.press(view.getByText('重試已讀同步：要保留的訊息'));
+  fireEvent.press(view.getByLabelText('重試已讀同步：要保留的訊息'));
   await waitFor(() => expect(view.queryByText('要保留的訊息')).toBeNull());
   expect(view.getByText('目前沒有未讀通知。')).toBeTruthy();
 });
@@ -653,8 +740,10 @@ test('source labels never borrow the signed-in campus and cross-campus assignmen
     },
   ];
   const view = render(<NotificationsAiFirstScreen />);
-  expect(view.getByText('校園（other-campus）')).toBeTruthy();
-  expect(view.getByText('作業')).toBeTruthy();
+  expect(view.getByText(/^校園（other-campus）/)).toBeTruthy();
+  expect(
+    view.getByRole('button', { name: /^另一校作業，作業，校園（other-campus）/ }),
+  ).toBeTruthy();
   fireEvent.press(view.getByText('另一校作業'));
   await waitFor(() => expect(view.getByText(/這則通知屬於其他學校/)).toBeTruthy());
   expect(mockNotifs.markAsRead).not.toHaveBeenCalled();
@@ -671,6 +760,7 @@ test('filter switches retain the scroll container and read state without reloadi
   const scroll = view.UNSAFE_getByType(ScrollView);
   const scrollTo = jest.spyOn(scroll.instance, 'scrollTo');
   fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { y: 240 } } });
+  openFilters(view);
   fireEvent.press(view.getByLabelText('顯示未讀通知'));
   expect(view.UNSAFE_getByType(ScrollView)).toBe(scroll);
   expect(view.queryByText('已讀消息')).toBeNull();

@@ -2,7 +2,6 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { TODAY_COPY, type TodayClass, type TodayTodo } from '@campus/shared/src/pickNextAction';
-import { TODAY_FLOW_CLASS_TITLE, TODAY_FLOW_WORK_TITLE } from '@/lib/todayCourseWork';
 import { StudentToday } from './StudentToday';
 import styles from './StudentToday.module.css';
 
@@ -145,19 +144,26 @@ it('opens weekly planning only for the signed-in nuni workspace and keeps the ca
   expect(screen.getByRole('link', { name: '安排這週' }).getAttribute('href')).toBe(
     '/classroom?workspace=tasks&campus=pu',
   );
-  expect(screen.getByRole('link', { name: '全部待辦' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '待處理，全部' }).getAttribute('href')).toBe(
     '/classroom?workspace=tasks&task=all&campus=pu',
   );
   const schedule = within(screen.getByTestId('today-classes'));
-  expect(schedule.getByRole('link', { name: '行事曆' }).getAttribute('href')).toBe(
+  expect(schedule.getByRole('link', { name: '今天的時間，行事曆' }).getAttribute('href')).toBe(
     '/calendar?campus=pu',
   );
   expect(screen.getByRole('link', { name: /準備作業/ }).getAttribute('href')).toBe(nuni.href);
   expect(within(screen.getByTestId('today-work-list')).getByText('待作答')).toBeTruthy();
   page.rerender(todayElement({ platformSession, todos: [{ ...nuni, source: 'school' }] }));
-  expect(screen.queryByRole('link', { name: '安排這週' })).toBeNull();
+  // School work is not in the nuni task workspace: planning goes through 問 nuni instead.
+  expect(
+    new URL(screen.getByRole('link', { name: '安排這週' }).getAttribute('href')!, 'https://campus.local')
+      .pathname,
+  ).toBe('/ai-assistant');
+  expect(screen.getByRole('link', { name: '待處理，全部' }).getAttribute('href')).toBe(
+    '/classroom?campus=pu',
+  );
   expect(screen.queryByRole('link', { name: '全部待辦' })).toBeNull();
-  expect(screen.getByRole('link', { name: '查看行事曆' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '查看行事曆' })).toBeNull();
 });
 
 it('keeps quiz details separate from assignments and requires confirmation for a late submission', () => {
@@ -169,7 +175,7 @@ it('keeps quiz details separate from assignments and requires confirmation for a
   expect(screen.getByRole('link', { name: /查看作業要求/ }).getAttribute('href')).toBe(late.href);
   expect(screen.queryByText('前往補交')).toBeNull();
   page.rerender(todayElement({ todos: [{ ...late, acceptsLate: true }] }));
-  expect(screen.getByRole('link', { name: '前往補交' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: /^前往補交：/ }).getAttribute('href')).toBe(
     late.href + '-submit',
   );
 });
@@ -182,10 +188,10 @@ it('shows school work once in the same course task flow after loading', () => {
   result.rerender(todayElement({ schoolCoursework, todos: [schoolWork] }));
   expect(screen.getByRole('region', { name: '校方待辦測試' })).toBe(school);
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
-  expect(screen.getByRole('heading', { name: TODAY_FLOW_WORK_TITLE })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '待處理' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
-  expect(screen.getByRole('link', { name: '查看行事曆' }).getAttribute('href')).toBe(
-    '/calendar?campus=pu',
+  expect(screen.getByRole('link', { name: '待處理，全部' }).getAttribute('href')).toBe(
+    '/classroom?campus=pu',
   );
   expect(screen.getAllByText('校方期末報告')).toHaveLength(1);
   expect(screen.getByRole('link', { name: /校方期末報告/ }).getAttribute('href')).toBe(schoolWork.href);
@@ -199,7 +205,7 @@ it('shows school tasks without requiring a nuni course or completed timetable se
     timetableHref: '/timetable?campus=pu&token=private&q=old-search#old-position',
   });
   expect(screen.getByText('校方報告')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '查看行事曆' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '今天的時間，行事曆' }).getAttribute('href')).toBe(
     '/calendar?campus=pu',
   );
   expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
@@ -329,41 +335,47 @@ it('keeps the actionable task ahead of the day without remounting an existing ar
   expect(onResume).toHaveBeenCalledOnce();
 });
 
-it('keeps the task entry before the day and existing arrangements before optional suggestions without resetting drafts', () => {
+it('keeps the task entry and existing arrangements before the day, leaves personalization off Today and keeps drafts', () => {
   const agent = <input aria-label="代辦測試" defaultValue="保留原本的安排" />;
   const assistant = <input aria-label="助理草稿測試" defaultValue="接著幫我找教室" />;
   const workspaces = <input aria-label="課務工作區" defaultValue="待處理的課務" />;
   const personalization = <section aria-label="個人化安排">生活與年級偏好</section>;
-  const view = render(
+  const page = render(
     todayElement({ agent, assistant, workspaces, personalization, classes: [klass()] }),
   );
   const planning = screen.getByRole('textbox', { name: '代辦測試' });
   const conversation = screen.getByRole('textbox', { name: '助理草稿測試' });
   const courseWorkspace = screen.getByRole('textbox', { name: '課務工作區' });
-  const assistance = screen.getByTestId('today-assistance');
-  expect(assistance.contains(planning)).toBe(true);
+  expect(screen.getByTestId('today-assistance').contains(planning)).toBe(true);
   expect(screen.getByTestId('today-workspace-entry').contains(conversation)).toBe(true);
-  expect(screen.getByRole('region', { name: '安排與工作區' }).contains(courseWorkspace)).toBe(true);
+  // Home preferences moved to settings; Today adds no personalization or continuation region.
+  expect(screen.queryByRole('region', { name: '個人化安排' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '安排與工作區' })).toBeNull();
   expect(
     conversation.compareDocumentPosition(screen.getByTestId('today-unified-flow')) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   expect(
-    assistance.compareDocumentPosition(screen.getByRole('region', { name: '個人化安排' })) &
+    screen.getByTestId('today-unified-flow').compareDocumentPosition(courseWorkspace) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
-  view.rerender(todayElement({ agent, assistant, workspaces, personalization, skeleton: true }));
+  page.rerender(todayElement({ agent, assistant, workspaces, personalization, skeleton: true }));
   expect(screen.getByRole('textbox', { name: '代辦測試' })).toBe(planning);
   expect(screen.getByRole('textbox', { name: '助理草稿測試' })).toBe(conversation);
   expect(screen.getByRole('textbox', { name: '課務工作區' })).toBe(courseWorkspace);
   expect((conversation as HTMLInputElement).value).toBe('接著幫我找教室');
 });
 
-it('puts an actionable arrangement before the timeline, with notifications and workspaces later', () => {
+it('puts an actionable arrangement before the day, school coursework and workspaces later, without notifications or service shortcuts', () => {
   view({
     classes: [klass()],
     todos: [todo()],
     agent: <button type="button">找作業準備時間</button>,
+    schoolCoursework: (
+      <section aria-label="校方作業">
+        <button>查看玩課雲作業</button>
+      </section>
+    ),
     assistant: <textarea aria-label="詢問助理" />,
     workspaces: (
       <nav aria-label="我的工作區">
@@ -375,9 +387,8 @@ it('puts an actionable arrangement before the timeline, with notifications and w
     screen.getByRole('textbox', { name: '詢問助理' }),
     screen.getByRole('button', { name: '找作業準備時間' }),
     screen.getByTestId('today-unified-flow'),
-    screen.getByTestId('today-notifications'),
+    screen.getByRole('region', { name: '校方作業' }),
     screen.getByRole('navigation', { name: '我的工作區' }),
-    screen.getByRole('navigation', { name: '常用校園服務' }),
   ];
   for (let index = 1; index < readingOrder.length; index += 1) {
     expect(
@@ -385,51 +396,21 @@ it('puts an actionable arrangement before the timeline, with notifications and w
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   }
-  // The optional tools remain directly operable instead of becoming a second setup step.
-  screen.getByRole('textbox', { name: '詢問助理' }).focus();
-  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '詢問助理' }));
+  expect(screen.queryByTestId('today-notifications')).toBeNull();
+  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
+  expect(screen.queryByTestId('today-conflict')).toBeNull();
   expect(screen.getByRole('link', { name: '課程空間' }).getAttribute('href')).toBe('/classroom');
 });
 
-it('puts a verified conflict before the task entry without replacing a draft when the conflict resolves', () => {
-  const assistant = <input aria-label="助理草稿測試" defaultValue="幫我調整這個行程" />;
-  const conflict = {
-    classTitle: '資料庫系統',
-    eventTitle: '小組討論',
-    startAt: now.getTime(),
-    endAt: now.getTime() + 30 * 60_000,
-    href: '/calendar?campus=pu',
-  };
-  const result = view({ classes: [klass()], assistant, conflict });
-  const draft = screen.getByRole('textbox', { name: '助理草稿測試' });
-  expect(
-    screen.getByTestId('today-conflict').compareDocumentPosition(draft) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  result.rerender(todayElement({ classes: [klass()], assistant, conflict: null }));
-  expect(screen.queryByTestId('today-conflict')).toBeNull();
-  expect(screen.getByRole('textbox', { name: '助理草稿測試' })).toBe(draft);
-  expect((draft as HTMLInputElement).value).toBe('幫我調整這個行程');
-});
-
-it('keeps immediate coursework before personalized suggestions and preserves the assistant draft', () => {
-  const assistant = <input aria-label="助理草稿測試" defaultValue="請幫我安排今天" />;
-  const personalization = <section aria-label="個人化安排">依年級與生活需求安排</section>;
-  const result = view({ classes: [klass()], todos: [todo()], assistant, personalization });
-  const next = screen.getByTestId('next-action');
-  const suggestions = screen.getByRole('region', { name: '個人化安排' });
-  expect(next.compareDocumentPosition(suggestions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  const draft = screen.getByRole('textbox');
-  result.rerender(
-    todayElement({
-      classes: [klass()],
-      todos: [todo()],
-      assistant,
-      personalization: <section aria-label="個人化安排">改成期末準備</section>,
-    }),
-  );
-  expect(screen.getByRole('textbox')).toBe(draft);
-  expect((draft as HTMLInputElement).value).toBe('請幫我安排今天');
+it('offers 安排這週 next to the title for a signed-in student only', () => {
+  const page = view({ campusSearch: 'campus=pu' });
+  const plan = screen.getByRole('link', { name: '安排這週' });
+  const url = new URL(plan.getAttribute('href')!, 'https://campus.local');
+  expect(url.pathname).toBe('/ai-assistant');
+  expect(url.searchParams.get('q')).toBe('安排這週');
+  expect(url.searchParams.get('campus')).toBe('pu');
+  page.rerender(todayElement({ unsigned: true }));
+  expect(screen.queryByRole('link', { name: '安排這週' })).toBeNull();
 });
 
 it('marks a class in progress and expands the rest of the day without leaving Today', () => {
@@ -450,8 +431,8 @@ it('marks a class in progress and expands the rest of the day without leaving To
   expect(list.queryByText('課程 0')).toBeNull();
   fireEvent.click(list.getByRole('button', { name: '再看 1 堂課' }));
   expect(list.getByRole('link', { name: /(?=.*課程 0)(?=.*已結束)/ })).toBeTruthy();
-  expect(list.getByRole('link', { name: TODAY_COPY.viewFullTimetable }).getAttribute('href')).toBe(
-    '/timetable?campus=pu',
+  expect(list.getByRole('link', { name: '今天的時間，行事曆' }).getAttribute('href')).toBe(
+    '/calendar?campus=pu',
   );
   fireEvent.click(list.getByRole('button', { name: '收起課程' }));
   expect(list.queryByText('課程 0')).toBeNull();
@@ -478,11 +459,8 @@ it('orders the unified flow as next action, due work, classes, then notification
   const sections = within(flow)
     .getAllByRole('heading', { level: 2 })
     .map((heading) => heading.textContent);
-  expect(sections.slice(0, 3)).toEqual(['下一件事', TODAY_FLOW_WORK_TITLE, TODAY_FLOW_CLASS_TITLE]);
-  expect(
-    flow.compareDocumentPosition(screen.getByTestId('today-notifications')) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  expect(sections.slice(0, 3)).toEqual(['下一件事', '今天的時間', '待處理']);
+  expect(screen.queryByTestId('today-notifications')).toBeNull();
   expect(within(flow).getByTestId('next-action').querySelector('a')?.getAttribute('href')).toBe(
     '/course/cs-db#week',
   );
@@ -513,9 +491,9 @@ it('puts the due-work row before later classes and keeps one task with separate 
   const headings = within(screen.getByTestId('today-unified-flow'))
     .getAllByRole('heading', { level: 2 })
     .map((heading) => heading.textContent);
-  expect(headings.slice(0, 3)).toEqual(['下一件事', TODAY_FLOW_WORK_TITLE, TODAY_FLOW_CLASS_TITLE]);
-  const detail = within(row).getByRole('link', { name: /作業三 繳交/ });
-  const submit = within(row).getByRole('link', { name: TODAY_COPY.goSubmit });
+  expect(headings.slice(0, 3)).toEqual(['下一件事', '今天的時間', '待處理']);
+  const detail = within(row).getByRole('link', { name: '查看作業要求' });
+  const submit = within(row).getByRole('link', { name: /^繼續準備作業：/ });
   expect(detail.getAttribute('href')).toBe('/course/cs-db#assignment-hw-3');
   expect(submit.getAttribute('href')).toBe('/course/cs-db#assignment-hw-3-submit');
   expect(detail.contains(submit)).toBe(false);
@@ -547,17 +525,10 @@ it('replaces confirmed empty setup with one starting point while keeping signed-
   expect(screen.queryByRole('link', { name: /登入/ })).toBeNull();
   expect(screen.queryByTestId('today-classes')).toBeNull();
   expect(screen.queryByTestId('today-work')).toBeNull();
-  const notifications = screen.getByTestId('today-notifications');
-  // Public services follow the setup actions directly, before notifications, in Tab order.
-  const services = screen.getByRole('searchbox', { name: '搜尋校園服務' });
-  const calendar = screen.getByRole('link', { name: '查看行事曆' });
-  expect(
-    calendar.compareDocumentPosition(services) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  expect(
-    services.compareDocumentPosition(notifications) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  expect(screen.getAllByRole('navigation', { name: '常用校園服務' })).toHaveLength(1);
+  // Campus services live in 校園 and notifications behind the bell, not on Today.
+  expect(screen.queryByTestId('today-notifications')).toBeNull();
+  expect(screen.queryByRole('searchbox', { name: '搜尋校園服務' })).toBeNull();
+  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
 });
 
 it('shows the school schedule without asking the student to import a first personal timetable', () => {
@@ -595,7 +566,7 @@ it('keeps course information when only the personal timetable needs setup', () =
   expect(screen.getByTestId('today-work').textContent).toContain(
     '目前已讀取的課程中，沒有今日或即將到期的作業。',
   );
-  expect(screen.getByTestId('today-notifications')).toBeTruthy();
+  expect(screen.queryByTestId('today-notifications')).toBeNull();
 });
 
 it('does not turn partially loaded course data into onboarding or a claim of no assignments', () => {
@@ -608,7 +579,7 @@ it('does not turn partially loaded course data into onboarding or a claim of no 
   result.rerender(todayElement({ timetableStatus: 'empty', todos: [todo()] }));
   expect(screen.queryByRole('region', { name: '建立第一份課表' })).toBeNull();
   expect(screen.getByTestId('next-action').textContent).toContain('作業三 繳交');
-  expect(screen.getByRole('link', { name: TODAY_COPY.goSubmit })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /^繼續準備作業：/ })).toBeTruthy();
 });
 
 it('keeps read failures recoverable instead of covering them with setup', () => {
@@ -628,28 +599,20 @@ it('keeps confirmed setup links and keyboard focus while the same account refres
   };
   const result = view(props);
   const course = screen.getByRole('link', { name: '加入 nuni 課程' });
-  const bus = screen.getByRole('link', { name: /查公車/ });
   course.focus();
   result.rerender(todayElement({ ...props, refreshing: true }));
   expect(screen.getByRole('link', { name: '加入 nuni 課程' })).toBe(course);
   expect(document.activeElement).toBe(course);
-  expect(screen.getByRole('link', { name: /查公車/ })).toBe(bus);
   expect(screen.queryByTestId('today-work')).toBeNull();
-  bus.focus();
   result.rerender(todayElement(props));
-  expect(document.activeElement).toBe(bus);
+  expect(document.activeElement).toBe(course);
 });
 
-it('keeps public services after real coursework and updates their campus without resetting the assistant', () => {
+it('keeps the assistant entry mounted when the campus changes and adds no service shortcuts', () => {
   const assistant = <input aria-label="接續草稿" defaultValue="稍後再問" />;
   const result = view({ classes: [klass()], assistant, campusSearch: 'campus=pu' });
   const draft = screen.getByRole('textbox', { name: '接續草稿' });
-  const navigation = screen.getByRole('navigation', { name: '常用校園服務' });
-  expect(
-    navigation.compareDocumentPosition(screen.getByTestId('today-unified-flow')) &
-      Node.DOCUMENT_POSITION_PRECEDING,
-  ).toBeTruthy();
-  expect(within(navigation).getAllByRole('link')).toHaveLength(4);
+  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
   result.rerender(
     todayElement({
       assistant,
@@ -661,12 +624,7 @@ it('keeps public services after real coursework and updates their campus without
     }),
   );
   expect(screen.getByRole('textbox', { name: '接續草稿' })).toBe(draft);
-  expect(screen.getAllByRole('navigation', { name: '常用校園服務' })).toHaveLength(1);
-  const services = screen.getByRole('navigation', { name: '常用校園服務' });
-  for (const link of within(services).getAllByRole('link')) {
-    expect(link.getAttribute('href')).toContain('campus=nchu');
-    expect(link.getAttribute('href')).not.toContain('campus=pu');
-  }
+  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
 });
 
 it('opens the existing week for a guest without classes on Sunday instead of restarting setup', () => {
@@ -701,7 +659,7 @@ it.each(['loading', 'empty', 'error', 'unsigned-scope'] as const)(
 it('keeps a known task actionable while timetable data is still loading', () => {
   view({ timetableStatus: 'loading', todos: [todo()] });
   expect(screen.getByTestId('next-action').textContent).toContain('作業三 繳交');
-  expect(screen.getByRole('link', { name: TODAY_COPY.goSubmit })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /^繼續準備作業：/ })).toBeTruthy();
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
 });
 
@@ -724,7 +682,7 @@ it('shows upcoming work due after 24 hours as the next assignment, not due today
   expect(card.textContent).toContain(TODAY_COPY.nextAssignment);
   expect(card.textContent).toContain('10/28 週三 23:59 截止');
   expect(card.textContent).not.toContain(TODAY_COPY.dueToday);
-  expect(screen.getByRole('link', { name: TODAY_COPY.goSubmit })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /^繼續準備作業：/ })).toBeTruthy();
 });
 
 it('puts the earliest overdue item at the top of the work list with its deadline', () => {
@@ -749,7 +707,7 @@ it('puts the earliest overdue item at the top of the work list with its deadline
     TODAY_COPY.overdueDays(2),
   );
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
-  expect(screen.getByRole('link', { name: TODAY_COPY.goSubmit }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: /^繼續準備作業：/ }).getAttribute('href')).toBe(
     '/course/cs-db#assignment-hw-3-submit',
   );
 });
@@ -815,7 +773,8 @@ it('shows undated work and uses the platform task anchor on the focused task row
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
   expect(screen.getAllByText(/未設截止時間/).length).toBeGreaterThan(0);
   const links = within(screen.getByTestId('next-action')).getAllByRole('link');
-  expect(links.map((link) => link.getAttribute('href'))).toEqual([href, href]);
+  // When the submit anchor is the task itself, the card offers it once.
+  expect(links.map((link) => link.getAttribute('href'))).toEqual([href]);
 });
 
 it('renders even when session storage is blocked by the browser', () => {
@@ -852,7 +811,7 @@ it('updates a changed task payload without waiting for its identifier to change'
   expect(card.textContent).toContain('修正版作業');
   expect(card.textContent).not.toContain('作業三 繳交');
   expect(card.textContent).toContain('10:30 截止・還剩 40 分鐘');
-  expect(within(card).getByRole('link', { name: TODAY_COPY.goSubmit }).getAttribute('href')).toBe(
+  expect(within(card).getByRole('link', { name: /^繼續準備作業：/ }).getAttribute('href')).toBe(
     '/classroom/course/cw_123#assignment-revised',
   );
 });
@@ -940,7 +899,7 @@ it('replaces the focused task immediately when the open work changes in the same
   const row = screen.getByTestId('next-action');
   expect(row.textContent).toContain('下一份作業');
   expect(screen.queryByText('作業三 繳交')).toBeNull();
-  expect(within(row).getByRole('link', { name: TODAY_COPY.goSubmit }).getAttribute('href')).toBe(
+  expect(within(row).getByRole('link', { name: /^繼續準備作業：/ }).getAttribute('href')).toBe(
     '/course/cs-db#assignment-hw-new-submit',
   );
 });
@@ -951,8 +910,8 @@ it('keeps an imminent lesson first when there is also a deadline today', () => {
   const headings = within(flow).getAllByRole('heading', { level: 2 });
   expect(headings.slice(0, 3).map((heading) => heading.textContent)).toEqual([
     '下一件事',
-    TODAY_FLOW_WORK_TITLE,
-    TODAY_FLOW_CLASS_TITLE,
+    '今天的時間',
+    '待處理',
   ]);
   const next = within(screen.getByTestId('next-action'));
   expect(next.getByRole('link', { name: /資料庫系統/ }).getAttribute('href')).toBe(
@@ -1010,7 +969,7 @@ it('keeps an assignment and quiz with the same legacy ID visible and focuses onl
   ).toBe(quiz.href);
   expect(screen.getAllByTestId('next-action')).toHaveLength(1);
   expect(next().queryByText(assignment.title)).toBeNull();
-  expect(next().getByRole('link', { name: TODAY_COPY.goSubmit }).getAttribute('href')).toBe(
+  expect(next().getByRole('link', { name: /^繼續準備作業：/ }).getAttribute('href')).toBe(
     quiz.href,
   );
 
@@ -1020,7 +979,7 @@ it('keeps an assignment and quiz with the same legacy ID visible and focuses onl
   expect(screen.getAllByTestId('next-action')).toHaveLength(1);
   expect(next().getByText(assignment.title)).toBeTruthy();
   expect(next().queryByText(quiz.title)).toBeNull();
-  expect(next().getByRole('link', { name: TODAY_COPY.goSubmit }).getAttribute('href')).toBe(
+  expect(next().getByRole('link', { name: /^繼續準備作業：/ }).getAttribute('href')).toBe(
     assignment.href,
   );
   expect(list().getByRole('link', { name: /同識別碼測驗/ })).toBeTruthy();
@@ -1051,14 +1010,19 @@ it('keeps one welcome area without duplicate login copy when the guest campus ch
 });
 
 it.each(['pending', 'empty', 'error'] as const)(
-  'keeps the calendar reachable from %s coursework',
+  'keeps the calendar and the full work list reachable from %s coursework',
   (state) => {
     view({
       todos: state === 'pending' ? [todo()] : [],
       todosError: state === 'error' ? '作業暫時讀不到' : '',
     });
     const work = within(screen.getByTestId('today-work'));
-    const calendar = work.getByRole('link', { name: '查看行事曆' });
+    expect(work.queryByRole('link', { name: '查看行事曆' })).toBeNull();
+    const all = work.getByRole('link', { name: '待處理，全部' });
+    expect(all.getAttribute('href')).toBe('/classroom?campus=pu');
+    const calendar = within(screen.getByTestId('today-classes')).getByRole('link', {
+      name: '今天的時間，行事曆',
+    });
     expect(calendar.getAttribute('href')).toBe('/calendar?campus=pu');
     calendar.focus();
     expect(document.activeElement).toBe(calendar);
@@ -1066,7 +1030,7 @@ it.each(['pending', 'empty', 'error'] as const)(
       // The only task is the 「下一件事」 card; the list says nothing else is due.
       expect(
         within(screen.getByTestId('next-action'))
-          .getByRole('link', { name: /作業三 繳交/ })
+          .getByRole('link', { name: '查看作業要求' })
           .getAttribute('href'),
       ).toBe('/course/cs-db#assignment-hw-3');
       expect(work.getByText('沒有其他待辦。')).toBeTruthy();
@@ -1132,14 +1096,11 @@ it('labels where each task came from only when Today mixes sources', () => {
   expect(screen.queryByText('校園課程')).toBeNull();
 });
 
-it('keeps the today heading and timetable action while the Taipei date is loading', () => {
+it('shows no greeting, only the title and the Taipei date', () => {
   const page = view({ now: new Date('2026-10-25T20:00:00+08:00') });
-  expect(screen.getByRole('link', { name: '查看課表' }).getAttribute('href')).toBe(
-    '/timetable?campus=pu',
-  );
-  expect(screen.queryByText('晚安')).toBeNull();
+  expect(screen.queryByText(/早安|午安|晚安|想先處理什麼/)).toBeNull();
+  expect(screen.getByText('10 月 25 日・星期日')).toBeTruthy();
   page.rerender(todayElement({ now: null }));
-  expect(screen.queryByText(/早安|午安|晚安/)).toBeNull();
   expect(screen.getByRole('heading', { level: 1, name: '今天' })).toBeTruthy();
 });
 

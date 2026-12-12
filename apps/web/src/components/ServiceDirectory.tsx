@@ -1,7 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useDirectoryVisit } from './DirectoryVisit';
 import { CampusIcon } from './CampusIcon';
@@ -256,10 +264,17 @@ function ServiceRow({
 
 export function ServiceDirectory({
   journey,
+  idleContent,
   children,
 }: {
   journey: ServiceJourney;
-  children?: React.ReactNode;
+  /**
+   * Shown instead of the grouped directory while no search or filter is active
+   * (the 校園 tab shows its service tiles here). Omit to keep the grouped list.
+   */
+  idleContent?: ReactNode;
+  /** Rendered above the search while no search or filter is active. */
+  children?: ReactNode;
 }) {
   const params = useSearchParams();
   const queryString = params?.toString() || '';
@@ -476,7 +491,8 @@ export function ServiceDirectory({
     }
   }
 
-  const campusGrid = journey === 'life' && !filtering;
+  // A caller-provided idle view (the 校園 tab tiles) replaces the built-in campus grid.
+  const campusGrid = journey === 'life' && !filtering && !idleContent;
   const renderServices = (services: readonly CampusService[], grouped = false) => (
     <ul className={campusGrid ? `${styles.serviceList} ${styles.campusGrid}` : styles.serviceList}>
       {services.map((service) => (
@@ -499,7 +515,7 @@ export function ServiceDirectory({
   return (
     <div ref={directory} className={styles.directory} data-journey={journey}>
       {!filtering && children}
-      {journey === 'life' && !filtering && (
+      {journey === 'life' && !filtering && !idleContent && (
         <Link className={styles.campusServiceEntry} href={campusServiceHref('/life/services', scope)}>
           搜尋校園服務<CampusIcon name="chevron" size={18} />
         </Link>
@@ -635,11 +651,12 @@ export function ServiceDirectory({
               ref={resultsHeading}
               id={`${id}-results-title`}
               tabIndex={-1}
-              className={styles.resultsTitle}
+              className={idleContent && !filtering ? styles.srOnly : styles.resultsTitle}
               aria-describedby={`${id}-results-count`}
             >
               {resultsTitle}
             </h2>
+            {/* The idle total is for screen readers only; a visible count appears while filtering. */}
             <p
               id={`${id}-results-count`}
               className={filtering ? styles.resultCount : styles.srOnly}
@@ -663,9 +680,11 @@ export function ServiceDirectory({
             ) : (
               <div className={styles.emptyResults}>
                 <CampusIcon name="search" size={26} />
-                <h3>沒有找到符合的服務</h3>
+                <h3>{journey === 'life' ? '找不到相關服務' : '沒有找到符合的服務'}</h3>
                 <p>
-                  {filters.group !== 'all'
+                  {journey === 'life' && searching && filters.group === 'all' && !filters.publicOnly
+                    ? '試試「圖書館」、「公車」或「公告」。'
+                    : filters.group !== 'all'
                     ? searching
                       ? '這個分類沒有符合的項目，可以保留關鍵字搜尋其他分類。'
                       : '這個分類沒有符合的項目，可以看看其他分類。'
@@ -677,7 +696,11 @@ export function ServiceDirectory({
                 </p>
                 {(filters.group !== 'all' || searching) && (
                   <button type="button" className={styles.recoveryAction} onClick={broadenResults}>
-                    {filters.group !== 'all' ? '搜尋所有分類' : '清除關鍵字'}
+                    {filters.group !== 'all'
+                      ? '搜尋所有分類'
+                      : journey === 'life' && !filters.publicOnly
+                        ? '查看所有服務'
+                        : '清除關鍵字'}
                     <ServiceIcon name="arrow" className={styles.serviceArrow} />
                   </button>
                 )}
@@ -694,6 +717,8 @@ export function ServiceDirectory({
               </div>
             )}
           </>
+        ) : idleContent ? (
+          idleContent
         ) : campusGrid ? (
           renderServices([...matches].sort((a, b) => campusPosition(a) - campusPosition(b)))
         ) : (

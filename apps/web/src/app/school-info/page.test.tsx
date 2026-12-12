@@ -10,6 +10,17 @@ const context = vi.hoisted(() => ({
   schoolSearch: '?schoolId=pu&campus=pu',
 }));
 
+const auth = vi.hoisted(() => ({
+  user: null as null | { email: string },
+  loading: false,
+}));
+
+vi.mock('@/components/AuthGuard', () => ({ useAuth: () => auth }));
+
+vi.mock('@/components/SchoolQuickPicker', () => ({
+  SchoolQuickPicker: ({ label }: { label: string }) => <button type="button">{label}</button>,
+}));
+
 vi.mock('@/lib/useCampusBrowseContext', () => ({
   useCampusBrowseContext: () => context,
 }));
@@ -34,57 +45,64 @@ beforeEach(() => {
   context.schoolId = 'pu';
   context.schoolName = '靜宜大學';
   context.schoolSearch = '?schoolId=pu&campus=pu';
+  auth.user = null;
+  auth.loading = false;
 });
 
 afterEach(cleanup);
 
-it('shows official contact fields for the selected school', () => {
+it('shows the school header, identity card, service entries and official site', () => {
   render(<SchoolInfoPage />);
   expect(screen.getByRole('heading', { name: '靜宜大學' })).toBeTruthy();
-  expect(screen.getByText(/臺中市/)).toBeTruthy();
-  expect(screen.getByText(/臺中市沙鹿區臺灣大道七段200號/)).toBeTruthy();
-  expect(screen.getByText(/學校總機：\(04\)26328001/)).toBeTruthy();
-  expect(screen.getByRole('link', { name: '撥打學校總機' }).getAttribute('href')).toBe(
+  // Without a confirmed campus selection the identity rows never claim a membership.
+  expect(screen.getAllByText('尚未確認').length).toBeGreaterThan(0);
+  expect(screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')).toBe(
+    '/login?schoolId=pu&campus=pu',
+  );
+  expect(screen.getByRole('heading', { name: '服務資訊' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '學校課程' }).getAttribute('href')).toBe(
+    '/school-courses?schoolId=pu&campus=pu',
+  );
+  expect(screen.getByRole('link', { name: '校園服務' }).getAttribute('href')).toBe(
+    '/search?schoolId=pu&campus=pu',
+  );
+  expect(screen.getByRole('link', { name: '學校連線與登入' }).getAttribute('href')).toBe(
+    '/login?schoolId=pu&campus=pu',
+  );
+  expect(screen.getByRole('link', { name: /撥打學校總機/ }).getAttribute('href')).toBe(
     'tel:0426328001',
   );
-  expect(screen.getByRole('link', { name: '官方網站（另開分頁）' }).getAttribute('href')).toBe(
-    'http://www.pu.edu.tw',
+  expect(screen.getByRole('link', { name: '服務狀態' }).getAttribute('href')).toBe(
+    '/school-info?campus=pu&section=services',
   );
-  const maps = new URL(
-    screen.getByRole('link', { name: '用地圖搜尋校名與地址（另開分頁）' }).getAttribute('href')!,
-  );
-  expect(maps.origin + maps.pathname).toBe('https://www.google.com/maps/search/');
-  expect(maps.searchParams.get('query')).toContain('靜宜大學');
-  expect(maps.searchParams.get('query')).not.toMatch(/-?\d+\.\d+,-?\d+\.\d+/);
-  expect(screen.getByText(/快照日期 2026-10-24/)).toBeTruthy();
-  expect(screen.getByText(/此頁提供公開聯絡方式；校務服務依學校目前開放項目使用/)).toBeTruthy();
-  expect(
-    screen.getByRole('link', { name: '政府資料開放平台名錄（另開分頁）' }).getAttribute('href'),
-  ).toBe('https://data.gov.tw/dataset/6091');
-  expect(screen.getByRole('link', { name: '官方網站（另開分頁）' }).getAttribute('rel')).toBe(
-    'noopener noreferrer',
-  );
-  expect(screen.getByRole('link', { name: '官方網站（另開分頁）' }).getAttribute('target')).toBe('_blank');
-  expect(screen.getByRole('link', { name: '靜宜職涯發展暨產業促進處（另開分頁）' }).getAttribute('href')).toBe(
-    'https://cdif.pu.edu.tw/',
-  );
+  expect(screen.getByRole('button', { name: '複製學校總機' })).toBeTruthy();
+  const site = screen.getByRole('link', { name: '開啟學校官方網站（另開分頁）' });
+  expect(site.getAttribute('href')).toBe('http://www.pu.edu.tw');
+  expect(site.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(site.getAttribute('target')).toBe('_blank');
 });
 
-it.each([
-  ['ncku', '國立成功大學', '成大生涯發展與就業輔導組 ↗', 'https://grad-osa.ncku.edu.tw/'],
-  ['ntpu', '國立臺北大學', '北大職涯發展中心 ↗', 'https://career.ntpu.edu.tw/cht/index.php'],
-  ['ntu', '國立臺灣大學', '臺大學生專區（職涯資訊入口） ↗', 'https://www.ntu.edu.tw/student.html'],
-])('keeps the existing official career destination for %s', (schoolId, schoolName, label, url) => {
-  context.schoolId = schoolId;
-  context.schoolName = schoolName;
+it('does not show removed directory captions, source notes or career blurbs', () => {
   render(<SchoolInfoPage />);
-  const link = screen.getByRole('link', { name: `${label.replace(/ ↗$/, '')}（另開分頁）` });
-  expect(link.getAttribute('href')).toBe(url);
-  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(screen.queryByText(/學年度名錄/)).toBeNull();
+  expect(screen.queryByText(/上述為名錄中的機構地址/)).toBeNull();
+  expect(screen.queryByText(/此頁提供公開聯絡方式/)).toBeNull();
+  expect(screen.queryByText(/快照日期/)).toBeNull();
+  expect(screen.queryByRole('heading', { name: '資料來源' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '校方職涯資訊' })).toBeNull();
+  expect(screen.queryByText(/職缺、實習與諮詢資訊/)).toBeNull();
   expect(screen.queryByRole('link', { name: /靜宜職涯/ })).toBeNull();
-  if (schoolId === 'ntu') {
-    expect(screen.getByText('請在臺大學生專區查找職涯與實習資訊。')).toBeTruthy();
-  }
+});
+
+it('shows the school account as signed in and links to sign-in methods', () => {
+  auth.user = { email: '411012345@pu.edu.tw' };
+  render(<SchoolInfoPage />);
+  // The auth user alone does not confirm a school identity; SchoolServiceStatus reads it.
+  expect(screen.queryByText('已登入')).toBeNull();
+  expect(screen.queryByRole('link', { name: '連結學校帳號' })).toBeNull();
+  expect(screen.getByRole('link', { name: '學校連線與登入' }).getAttribute('href')).toBe(
+    '/account/sign-in-methods',
+  );
 });
 
 it('offers copy instead of dial for ambiguous range telephone rows', async () => {
@@ -96,10 +114,9 @@ it('offers copy instead of dial for ambiguous range telephone rows', async () =>
   context.schoolId = 'chu';
   context.schoolName = '中華大學';
   render(<SchoolInfoPage />);
-  expect(screen.getByText(/學校總機：\(03\)5374281~5/)).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '撥打學校總機' })).toBeNull();
+  expect(screen.queryByRole('link', { name: /撥打學校總機/ })).toBeNull();
   const plaque = screen.getByTestId('school-info-plaque');
-  const copy = screen.getByRole('button', { name: '複製學校總機' });
+  const copy = screen.getByRole('button', { name: /複製學校總機/ });
   copy.focus();
   copy.click();
   expect(writeText).toHaveBeenCalledWith('(03)5374281~5');
@@ -118,12 +135,14 @@ it('shows loading, error, and unselected states without foreign school content',
 
   context.status = 'error';
   rerender(<SchoolInfoPage />);
-  expect(screen.getByText('暫時無法確認校園')).toBeTruthy();
+  expect(screen.getByText('目前無法確認學校')).toBeTruthy();
+  expect(screen.getByText('校園目錄讀取失敗')).toBeTruthy();
 
   context.status = 'unselected';
   rerender(<SchoolInfoPage />);
-  expect(screen.getByText('先選擇一所學校')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '官方網站（另開分頁）' })).toBeNull();
+  expect(screen.getByRole('button', { name: '選擇學校' })).toBeTruthy();
+  expect(screen.queryByText('選好學校，即可查看該校公開的聯絡與來源資訊。')).toBeNull();
+  expect(screen.queryByRole('link', { name: '開啟學校官方網站（另開分頁）' })).toBeNull();
   expect(screen.queryByRole('heading', { name: '校方職涯資訊' })).toBeNull();
 });
 
@@ -131,13 +150,13 @@ it('keeps unknown or conflicting identities unavailable', () => {
   context.schoolId = 'unknown-campus';
   context.schoolName = '未知學校';
   const { rerender } = render(<SchoolInfoPage />);
-  expect(screen.getByText('目前沒有這所學校的公開聯絡資料')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '官方網站（另開分頁）' })).toBeNull();
+  expect(screen.getByText('學校資料尚未提供')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '開啟學校官方網站（另開分頁）' })).toBeNull();
 
   context.schoolId = 'pu';
   context.schoolName = '國立清華大學';
   rerender(<SchoolInfoPage />);
-  expect(screen.getByText('目前沒有這所學校的公開聯絡資料')).toBeTruthy();
+  expect(screen.getByText('學校資料尚未提供')).toBeTruthy();
   expect(screen.queryByText('靜宜大學')).toBeNull();
   expect(screen.queryByTestId('shell-school')).toBeNull();
 
@@ -151,7 +170,6 @@ it('keeps unknown or conflicting identities unavailable', () => {
 it('clears previous school content when the selection switches', () => {
   const { rerender } = render(<SchoolInfoPage />);
   expect(screen.getByRole('heading', { name: '靜宜大學' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: /靜宜職涯/ })).toBeTruthy();
   const plaque = screen.getByTestId('school-info-plaque');
   rerender(<SchoolInfoPage />);
   expect(screen.getByTestId('school-info-plaque')).toBe(plaque);
@@ -163,11 +181,9 @@ it('clears previous school content when the selection switches', () => {
   expect(screen.getByRole('heading', { name: '國立清華大學' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '靜宜大學' })).toBeNull();
   expect(screen.getByTestId('shell-school').textContent).toBe('國立清華大學');
-  expect(screen.getByRole('link', { name: '官方網站（另開分頁）' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '開啟學校官方網站（另開分頁）' }).getAttribute('href')).toBe(
     'http://www.nthu.edu.tw',
   );
-  expect(screen.queryByRole('heading', { name: '校方職涯資訊' })).toBeNull();
-  expect(screen.queryByRole('link', { name: /靜宜職涯/ })).toBeNull();
 });
 
 it('registers school-info as a public campus entry that preserves selection', () => {

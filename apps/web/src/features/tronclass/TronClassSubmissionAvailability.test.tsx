@@ -26,7 +26,7 @@ describe('personal school submission availability', () => {
     expect(section.getByText('個人補交已開放')).toBeTruthy();
     expect(section.getByText('作業目前未開放重繳')).toBeTruthy();
     expect(section.getByText('校方有 1 份草稿，請至 TronClass 接續')).toBeTruthy();
-    expect(section.getByText(/nuni 可送出的方式仍以本頁繳交區為準/)).toBeTruthy();
+    expect(section.queryByText(/nuni 可送出的方式仍以本頁繳交區為準/)).toBeNull();
     expect(section.queryByRole('button', { name: /送出|繳交至/ })).toBeNull();
   });
 
@@ -68,12 +68,12 @@ describe('personal school submission availability', () => {
     render(<TronClassAssignment client={client} revision={preparation.revision} owner="firebase:student"
       homework={homework} onClose={vi.fn()} onBusy={vi.fn()} onConnectionChanged={vi.fn()} onSubmitted={vi.fn()} />);
     await screen.findByRole('region', { name: '你的校方繳交狀態' });
-    expect(screen.getByText('在校方繳交後回到本頁，即可核對這份作業。你也可以先在這裡整理草稿。')).toBeTruthy();
+    expect(screen.queryByText(/在校方繳交後回到本頁/)).toBeNull();
     expect(screen.queryByText('目前可在 nuni 以文字繳交，附件請至 TronClass 處理。')).toBeNull();
     fireEvent.change(screen.getByRole('textbox', { name: '作業內容' }), { target: { value: '我的草稿答案' } });
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
     expect(screen.getByRole('link', { name: '在 TronClass 查看原作業（另開分頁）' }).getAttribute('href')).toBe(homework.href);
     expect(client.submit).not.toHaveBeenCalled();
     expect(client.upload).not.toHaveBeenCalled();

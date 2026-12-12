@@ -1,16 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
-import { useTheme } from '../state/theme';
+import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { safeNavigate } from '../utils/safeNavigate';
 import { watchMyOrders, type MyOrder } from '../features/dining';
-import { describePickupNumber, formatShortOrderCode, latestOpenOrder } from '@campus/shared/src/ordering/pickupNumber';
+import { describePickupNumber, latestOpenOrder } from '@campus/shared/src/ordering/pickupNumber';
 import { parseOrderFocusId } from '../screens/orderDeepLink';
+import { ActionButton } from '../ui/kit/ActionButton';
+import { kitSize, kitType } from '../ui/kit/tokens';
 export { latestOpenOrder };
 
 /**
- * 首頁的取餐卡：有還沒取餐的單時顯示號碼（沒號碼就寫待給號碼兩行），點了開「我的訂單」。
+ * 有還沒取餐的單時的提醒卡（NX328／NX329）：有號碼寫「有一筆餐點等你領取」與取餐號碼，
+ * 還沒號碼寫「訂單尚待店家給號」。按「查看訂單」開我的訂單。
  * 沒有這種單、沒登入、讀不到就整張不出現。
  */
 export function OpenOrderCard({ navigation }: { navigation?: unknown }) {
@@ -25,10 +29,11 @@ export function OpenOrderCard({ navigation }: { navigation?: unknown }) {
 function ConfirmedOrderCard({ uid, schoolId, navigation }: {
   uid: string; schoolId: string; navigation?: unknown;
 }) {
-  const theme = useTheme();
+  useThemeVersion();
   const [order, setOrder] = useState<MyOrder | null>(null);
 
   useEffect(() => {
+    if (typeof watchMyOrders !== 'function') return undefined;
     let active = true;
     const stop = watchMyOrders(
       { userId: uid, schoolId },
@@ -42,39 +47,44 @@ function ConfirmedOrderCard({ uid, schoolId, navigation }: {
     );
     return () => {
       active = false;
-      stop();
+      stop?.();
     };
   }, [uid, schoolId]);
 
   if (!order) return null;
   const pickup = describePickupNumber(order);
-  const status = order.status === 'ready' ? '餐點可取餐' : '還沒取餐';
+  const assigned = pickup.state === 'assigned';
+  const title = assigned ? '有一筆餐點等你領取' : '訂單尚待店家給號';
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${status}，${pickup.text}，打開我的訂單`}
-      onPress={() => safeNavigate(navigation as never, 'StudentOrders', { orderId: order.id, schoolId })}
+    <View
+      testID="open-order-card"
+      accessible={false}
       style={{
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        borderRadius: theme.radius.md,
-        backgroundColor: theme.colors.surface,
-        padding: 16,
-        gap: 4,
-        marginVertical: 12,
+        borderRadius: kitSize.cardRadius,
+        backgroundColor: theme.colors.accentSoft,
+        padding: kitSize.cardPadding,
+        gap: 8,
       }}
     >
-      <Text style={{ color: theme.colors.muted, fontSize: 13 }}>{status} · {order.shop}</Text>
-      <Text style={{ color: theme.colors.text, fontSize: pickup.state === 'assigned' ? 22 : 16, fontWeight: '700' }}>
-        {pickup.text}
+      <Text accessibilityRole="header" style={[kitType.subheading, { color: theme.colors.text }]}>
+        {title}
       </Text>
-      {pickup.state === 'pending' ? (
-        <View style={{ gap: 2 }}>
-          {pickup.detail ? <Text style={{ color: theme.colors.text }}>{pickup.detail}</Text> : null}
-          <Text style={{ color: theme.colors.muted }}>狀態：{pickup.label}</Text>
-        </View>
+      <Text style={[kitType.label, { color: theme.colors.text }]}>{order.shop}</Text>
+      {assigned ? (
+        <Text style={[kitType.heading, { color: theme.colors.text, fontVariant: ['tabular-nums'] }]}>
+          {pickup.text}
+        </Text>
       ) : null}
-      <Text style={{ color: theme.colors.muted, fontSize: 12 }}>{formatShortOrderCode(order.id)} · 看我的訂單</Text>
-    </Pressable>
+      <View style={{ marginTop: 4 }}>
+        <ActionButton
+          variant="secondary"
+          label="查看訂單"
+          accessibilityLabel={`查看訂單，${order.shop}，${pickup.text}`}
+          onPress={() => {
+            safeNavigate(navigation as never, 'StudentOrders', { orderId: order.id, schoolId });
+          }}
+        />
+      </View>
+    </View>
   );
 }

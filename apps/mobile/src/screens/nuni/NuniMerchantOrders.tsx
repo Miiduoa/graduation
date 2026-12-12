@@ -337,7 +337,6 @@ export function NuniMerchantOrders({
     >
       <FoodButton onPress={onBack}>返回門市設定</FoodButton>
       <FoodText title>處理訂單與收銀</FoodText>
-      <FoodText>暫停接新單不會取消原有訂單，請繼續完成備餐與交付。</FoodText>
       <FoodReadState resource={resource} disabled={mutation.busy} />
       {notice ? <FoodText>{notice}</FoodText> : null}
       {handoverReceipt &&
@@ -403,9 +402,6 @@ export function NuniMerchantOrders({
               : '請確認實際情況'}
           </FoodText>
           <FoodText>{review.label}</FoodText>
-          {review.kind === 'counter' ? (
-            <FoodText>請先向顧客收款。此按鈕只登記已收到的款項，不會刷卡或扣款。</FoodText>
-          ) : null}
           {review.kind === 'refund' ? (
             <FoodText>請先將款項退還顧客。此按鈕只登記實際退款，不會自動匯款或刷退。</FoodText>
           ) : null}

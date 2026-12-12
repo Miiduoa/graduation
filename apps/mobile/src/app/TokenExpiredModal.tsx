@@ -113,6 +113,7 @@ export function TokenExpiredModal() {
             <ActionPressable
               onPress={handleDismiss}
               accessibilityRole="button"
+              accessibilityHint="離線繼續時，只能查看這台裝置上已有的資料。"
               style={({ pressed }) => ({
                 flexGrow: 1,
                 flexBasis: 120,
@@ -161,17 +162,6 @@ export function TokenExpiredModal() {
               </Text>
             </ActionPressable>
           </View>
-
-          <Text
-            style={{
-              ...theme.typography.caption1,
-              color: theme.colors.muted,
-              textAlign: 'center',
-              marginTop: theme.space.md,
-            }}
-          >
-            離線繼續時，只能查看這台裝置上已有的資料。
-          </Text>
         </View>
       </View>
     </Modal>

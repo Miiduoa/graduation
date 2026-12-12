@@ -326,15 +326,15 @@ async function customizeRice(view: ReturnType<typeof render>, quantity = '2') {
   await view.findByLabelText('雞腿飯數量');
   fireEvent.changeText(view.getByLabelText('雞腿飯數量'), quantity);
   fireEvent.press(view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }));
-  fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
-  await view.findByRole('button', { name: '查看購物籃，已選 2 份' });
+  fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
+  await view.findByRole('button', { name: '查看購物車，已選 2 份' });
 }
 async function fillQuote(view: ReturnType<typeof render>) {
   await openMenu(view);
   await customizeRice(view);
-  fireEvent.press(view.getByRole('button', { name: '查看購物籃，已選 2 份' }));
+  fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 2 份' }));
   fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
-  await view.findByText('應付總額 180 元');
+  await view.findByText('合計 180 元');
 }
 async function openOrder(view: ReturnType<typeof render>) {
   fireEvent.press(await view.findByRole('button', { name: '訂單紀錄：第一校區' }));
@@ -452,8 +452,10 @@ test('student selects required options, reviews whole TWD quote and explicitly p
     locationId: 'location-one',
     items: [{ menuItemId: 'rice', quantity: 2, selectedOptionIds: ['brown'] }],
   });
-  expect(view.getByText(/不會線上扣款/)).toBeTruthy();
-  fireEvent.press(view.getByRole('button', { name: '確認送出訂單，到店付款' }));
+  expect(view.queryByText(/不會線上扣款/)).toBeNull();
+  expect(view.getByText('付款方式')).toBeTruthy();
+  expect(view.getByText('現場付款')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '確認下單' }));
   await view.findByText('取餐號碼 A001');
   expect(view.getByText('等待現場付款')).toBeTruthy();
   expect(writes()[1][2]).toMatchObject({ quoteId: 'quote-one' });
@@ -474,12 +476,12 @@ test('quick add previews multiple menu items locally and keeps required choices 
   const add = () => fireEvent.press(view.getByRole('button', { name: '加入已選餐點' }));
   fireEvent.changeText(input, '雞腿飯兩份、未知餐點一份');
   add();
-  expect(view.getByRole('button', { name: '購物籃還是空的' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '購物車還是空的' })).toBeTruthy();
   fireEvent.changeText(input, '雞腿飯兩份、紅茶一杯');
   expect(view.getByText('加入後：雞腿飯共 2 份、紅茶共 1 份')).toBeTruthy();
-  expect(view.getByRole('button', { name: '購物籃還是空的' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '購物車還是空的' })).toBeTruthy();
   add();
-  fireEvent.press(view.getByRole('button', { name: '查看購物籃，已選 3 份' }));
+  fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 3 份' }));
   expect(view.getByLabelText('雞腿飯數量').props.value).toBe('2');
   expect(view.getByLabelText('紅茶數量').props.value).toBe('1');
   fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
@@ -493,25 +495,25 @@ test('quick add respects the combined limit, preserves customization and waits f
   fireEvent.press(view.getByRole('button', { name: '選擇雞腿飯' }));
   fireEvent.changeText(view.getByLabelText('雞腿飯備註'), '醬另外放');
   fireEvent.press(view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }));
-  fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
+  fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
   const input = view.getByLabelText('輸入餐點與份數');
   const add = () => fireEvent.press(view.getByRole('button', { name: '加入已選餐點' }));
   fireEvent.changeText(input, '雞腿飯二十份');
   add();
   expect(view.getByRole('alert')).toHaveTextContent(/20/);
-  expect(view.getByRole('button', { name: '查看購物籃，已選 1 份' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '查看購物車，已選 1 份' })).toBeTruthy();
   fireEvent.changeText(input, '雞腿飯一份');
   add();
-  fireEvent.press(view.getByRole('button', { name: '查看購物籃，已選 2 份' }));
+  fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 2 份' }));
   expect(view.getByLabelText('雞腿飯備註').props.value).toBe('醬另外放');
   expect(writes()).toHaveLength(0);
   fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
-  await view.findByText('應付總額 180 元');
+  await view.findByText('合計 180 元');
   expect(writes()).toHaveLength(1);
   expect(writes()[0][2].items).toEqual([
     { menuItemId: 'rice', quantity: 2, selectedOptionIds: ['brown'], customerNote: '醬另外放' },
   ]);
-  fireEvent.press(view.getByRole('button', { name: '確認送出訂單，到店付款' }));
+  fireEvent.press(view.getByRole('button', { name: '確認下單' }));
   await view.findByText('取餐號碼 A001');
   expect(writes().map(([path]) => path)).toEqual([`${realm}/quotes`, `${realm}/orders`]);
 });
@@ -522,12 +524,12 @@ test('missing required option and out-of-range quantities do not request a quote
   fireEvent.press(view.getByRole('button', { name: '選擇雞腿飯' }));
   await view.findByLabelText('雞腿飯數量');
   fireEvent.changeText(view.getByLabelText('雞腿飯數量'), '2');
-  fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
+  fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
   expect(view.getByRole('alert')).toHaveTextContent(/米飯/);
   fireEvent.press(view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }));
-  fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
-  await view.findByRole('button', { name: '查看購物籃，已選 2 份' });
-  fireEvent.press(view.getByRole('button', { name: '查看購物籃，已選 2 份' }));
+  fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
+  await view.findByRole('button', { name: '查看購物車，已選 2 份' });
+  fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 2 份' }));
   fireEvent.changeText(view.getByLabelText('雞腿飯數量'), '21');
   fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
   expect(view.getAllByRole('alert').some((node) => /1–20|數量/.test(node.props.children))).toBe(
@@ -543,13 +545,13 @@ test('menu customization and basket navigation preserve chosen options and notes
   fireEvent.press(view.getByRole('button', { name: '選擇雞腿飯' }));
   fireEvent.changeText(view.getByLabelText('雞腿飯數量'), '2');
   fireEvent.changeText(view.getByLabelText('雞腿飯備註'), '醬汁另外放');
-  fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
+  fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
   expect(view.getAllByRole('alert')).toHaveLength(1);
   expect(view.getByRole('alert')).toHaveTextContent(/米飯/);
   expect(writes()).toHaveLength(0);
   fireEvent.press(view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }));
-  fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
-  fireEvent.press(view.getByRole('button', { name: '查看購物籃，已選 2 份' }));
+  fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
+  fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 2 份' }));
   expect(view.getByLabelText('雞腿飯備註').props.value).toBe('醬汁另外放');
   expect(
     view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }).props.accessibilityState.selected,
@@ -569,15 +571,15 @@ test('returning from a new customization keeps a draft without putting an unfini
   fireEvent.changeText(view.getByLabelText('雞腿飯備註'), '醬汁另外放');
   fireEvent.press(view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }));
   fireEvent.press(view.getByRole('button', { name: '返回菜單' }));
-  expect(view.getByRole('button', { name: '購物籃還是空的' })).toBeDisabled();
+  expect(view.getByRole('button', { name: '購物車還是空的' })).toBeDisabled();
   fireEvent.press(view.getByRole('button', { name: '選擇雞腿飯' }));
   expect(view.getByLabelText('雞腿飯數量').props.value).toBe('3');
   expect(view.getByLabelText('雞腿飯備註').props.value).toBe('醬汁另外放');
   expect(
     view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }).props.accessibilityState.selected,
   ).toBe(true);
-  fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
-  expect(view.getByRole('button', { name: '查看購物籃，已選 3 份' })).toBeEnabled();
+  fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
+  expect(view.getByRole('button', { name: '查看購物車，已選 3 份' })).toBeEnabled();
   expect(writes()).toHaveLength(0);
 });
 test.each(['3', '0', ''])(
@@ -590,11 +592,11 @@ test.each(['3', '0', ''])(
     fireEvent.changeText(view.getByLabelText('雞腿飯數量'), quantity);
     fireEvent.changeText(view.getByLabelText('雞腿飯備註'), '尚未確認的備註');
     fireEvent.press(view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }));
-    fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
+    fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
     expect(view.getByRole('alert')).toBeTruthy();
     fireEvent.press(view.getByRole('button', { name: '返回菜單' }));
-    expect(view.queryByRole('button', { name: '查看購物籃，已選 2 份' })).toBeTruthy();
-    fireEvent.press(view.getByRole('button', { name: '查看購物籃，已選 2 份' }));
+    expect(view.queryByRole('button', { name: '查看購物車，已選 2 份' })).toBeTruthy();
+    fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 2 份' }));
     expect(view.queryByRole('alert')).toBeNull();
     expect(view.getByLabelText('雞腿飯數量').props.value).toBe('2');
     expect(view.getByLabelText('雞腿飯備註').props.value).toBe('');
@@ -602,7 +604,7 @@ test.each(['3', '0', ''])(
       view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }).props.accessibilityState.selected,
     ).toBe(true);
     fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
-    await view.findByText('應付總額 180 元');
+    await view.findByText('合計 180 元');
     expect(writes()[0][2].items).toEqual([
       { menuItemId: 'rice', quantity: 2, selectedOptionIds: ['brown'] },
     ]);
@@ -617,18 +619,18 @@ test('only a valid saved customization replaces an existing basket line', async 
   fireEvent.changeText(view.getByLabelText('雞腿飯數量'), '3');
   fireEvent.changeText(view.getByLabelText('雞腿飯備註'), '醬汁另外放');
   fireEvent.press(view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }));
-  fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
+  fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
   expect(view.getByRole('alert')).toHaveTextContent(/米飯/);
   expect(cache.get('food:school-one:location-one:cart')).toEqual({
     rice: { quantity: '2', selectedOptionIds: ['brown'], note: '', inBasket: true },
   });
   expect(writes()).toHaveLength(0);
   fireEvent.press(view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }));
-  fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
-  fireEvent.press(view.getByRole('button', { name: '查看購物籃，已選 3 份' }));
+  fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
+  fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 3 份' }));
   expect(view.getByLabelText('雞腿飯備註').props.value).toBe('醬汁另外放');
   fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
-  await view.findByText('應付總額 270 元');
+  await view.findByText('合計 270 元');
   expect(writes()[0][2].items).toEqual([
     { menuItemId: 'rice', quantity: 3, selectedOptionIds: ['brown'], customerNote: '醬汁另外放' },
   ]);
@@ -641,16 +643,16 @@ test('removing an existing basket line clears its unconfirmed customization', as
   fireEvent.changeText(view.getByLabelText('雞腿飯數量'), '3');
   fireEvent.changeText(view.getByLabelText('雞腿飯備註'), '尚未確認的備註');
   fireEvent.press(view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }));
-  fireEvent.press(view.getByRole('button', { name: '從購物籃移除：雞腿飯' }));
-  expect(view.getByRole('button', { name: '購物籃還是空的' })).toBeDisabled();
+  fireEvent.press(view.getByRole('button', { name: '從購物車移除：雞腿飯' }));
+  expect(view.getByRole('button', { name: '購物車還是空的' })).toBeDisabled();
   fireEvent.press(view.getByRole('button', { name: '選擇雞腿飯' }));
   expect(view.getByLabelText('雞腿飯數量').props.value).toBe('1');
   expect(view.getByLabelText('雞腿飯備註').props.value).toBe('');
   expect(
     view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }).props.accessibilityState.selected,
   ).toBe(true);
-  fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
-  expect(view.getByRole('button', { name: '查看購物籃，已選 1 份' })).toBeEnabled();
+  fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
+  expect(view.getByRole('button', { name: '查看購物車，已選 1 份' })).toBeEnabled();
   expect(writes()).toHaveLength(0);
 });
 test('switching dining campuses discards an existing customization and preserves each basket', async () => {
@@ -701,11 +703,11 @@ test.each(['zero', 'remove'] as const)(
     fireEvent.press(view.getByRole('button', { name: '選擇雞腿飯' }));
     fireEvent.changeText(view.getByLabelText('雞腿飯備註'), '少醬');
     fireEvent.press(view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }));
-    fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
-    fireEvent.press(view.getByRole('button', { name: '查看購物籃，已選 1 份' }));
+    fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
+    fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 1 份' }));
     if (method === 'zero') fireEvent.press(view.getByRole('button', { name: '減少雞腿飯數量' }));
     else fireEvent.press(view.getByRole('button', { name: '移除：雞腿飯' }));
-    expect(view.getByText('購物籃還是空的，請先選餐。')).toBeTruthy();
+    expect(view.getByText('購物車是空的')).toBeTruthy();
     expect(view.getByRole('button', { name: '確認餐點與金額' })).toBeDisabled();
     fireEvent.press(view.getByRole('button', { name: '繼續選餐' }));
     fireEvent.press(view.getByRole('button', { name: '選擇雞腿飯' }));
@@ -714,10 +716,10 @@ test.each(['zero', 'remove'] as const)(
     expect(
       view.getByRole('button', { name: '雞腿飯：糙米（5 元）' }).props.accessibilityState.selected,
     ).toBe(true);
-    fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
-    fireEvent.press(view.getByRole('button', { name: '查看購物籃，已選 1 份' }));
+    fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
+    fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 1 份' }));
     fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
-    await view.findByText('應付總額 90 元');
+    await view.findByText('合計 90 元');
     expect(writes()[0][2].items).toEqual([
       { menuItemId: 'rice', quantity: 1, selectedOptionIds: ['brown'], customerNote: '少醬' },
     ]);
@@ -746,11 +748,11 @@ test('choosing a different single-choice option replaces the previous choice', a
   expect(
     view.getByRole('button', { name: '雞腿飯：白飯（0 元）' }).props.accessibilityState.selected,
   ).toBe(true);
-  fireEvent.press(view.getByRole('button', { name: '放入購物籃' }));
+  fireEvent.press(view.getByRole('button', { name: '放入購物車' }));
   expect(view.queryByRole('alert')).toBeNull();
-  fireEvent.press(view.getByRole('button', { name: '查看購物籃，已選 1 份' }));
+  fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 1 份' }));
   fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
-  await view.findByText('應付總額 85 元');
+  await view.findByText('合計 85 元');
   expect(writes()[0][2].items[0].selectedOptionIds).toEqual(['white']);
 });
 test('a dish removed from the refreshed menu remains removable from the basket', async () => {
@@ -764,19 +766,19 @@ test('a dish removed from the refreshed menu remains removable from the basket',
   const view = render(ui());
   await openMenu(view);
   await customizeRice(view);
-  fireEvent.press(view.getByRole('button', { name: '查看購物籃，已選 2 份' }));
+  fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 2 份' }));
   removed = true;
   fireEvent.press(view.getByRole('button', { name: '重新讀取' }));
   await view.findByText('這道餐點已不在目前菜單中');
   fireEvent.press(view.getByRole('button', { name: '移除下架餐點' }));
-  expect(view.getByText('購物籃還是空的，請先選餐。')).toBeTruthy();
+  expect(view.getByText('購物車是空的')).toBeTruthy();
   expect(writes()).toHaveLength(0);
 });
 test('expired quote cannot create an order', async () => {
   expiresAt = new Date(Date.now() - 1000).toISOString();
   const view = render(ui());
   await fillQuote(view);
-  expect(view.getByRole('button', { name: '確認送出訂單，到店付款' })).toBeDisabled();
+  expect(view.getByRole('button', { name: '確認下單' })).toBeDisabled();
   expect(view.getByText(/這次報價已過期/)).toBeTruthy();
   expect(writes()).toHaveLength(1);
 });
@@ -785,7 +787,7 @@ test.each(['menu-version', 'paused', 'read-error'] as const)(
   async (change) => {
     const view = render(ui());
     await fillQuote(view);
-    const confirm = { name: '確認送出訂單，到店付款' };
+    const confirm = { name: '確認下單' };
     expect(view.getByRole('button', confirm)).toBeEnabled();
     const menuPath = `${realm}/locations/location-one/menu`;
     mockRequest.mockImplementation(async (path, context, input) => {
@@ -821,7 +823,7 @@ describe('手機取餐時間', () => {
   async function openBasket(view: ReturnType<typeof render>) {
     await openMenu(view);
     await customizeRice(view);
-    fireEvent.press(view.getByRole('button', { name: '查看購物籃，已選 2 份' }));
+    fireEvent.press(view.getByRole('button', { name: '查看購物車，已選 2 份' }));
   }
 
   test('三個快捷立即顯示跨午夜的台灣日期時間，並說明仍須確認門市能否接單', async () => {
@@ -877,7 +879,7 @@ describe('手機取餐時間', () => {
     fireEvent.press(view.getByRole('button', { name: '15 分鐘後' }));
     expect(view.getByText('預計取餐 2026/11/02 00:02（台灣時間）')).toBeTruthy();
     fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
-    await view.findByText('應付總額 180 元');
+    await view.findByText('合計 180 元');
     expect(writes()[0][2].requestedPickupAt).toBe('2026-11-01T16:02:00.000Z');
   });
 
@@ -891,7 +893,7 @@ describe('手機取餐時間', () => {
     );
     now.mockReturnValue(beforeMidnight + 90_000);
     fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
-    await view.findByText('應付總額 180 元');
+    await view.findByText('合計 180 元');
     expect(writes()[0][2].requestedPickupAt).toBe('2026-11-01T16:16:30.000Z');
   });
 
@@ -913,7 +915,7 @@ describe('手機取餐時間', () => {
     expect(view.getByText(/晚於門市提供的最晚取餐時間.*減少分鐘數/)).toBeTruthy();
     expect(view.getByRole('button', { name: '確認餐點與金額' })).toBeEnabled();
     fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
-    await view.findByText('應付總額 180 元');
+    await view.findByText('合計 180 元');
     expect(writes()[0][2].requestedPickupAt).toBe('2026-11-01T16:45:00.000Z');
   });
 
@@ -956,7 +958,7 @@ describe('手機取餐時間', () => {
     await waitFor(() => expect(view.getByRole('button', { name: '確認餐點與金額' })).toBeEnabled());
     fireEvent.press(view.getByRole('button', { name: '15 分鐘後' }));
     fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
-    await view.findByText('應付總額 180 元');
+    await view.findByText('合計 180 元');
     expect(writes()).toHaveLength(2);
     expect(writes()[1][2].requestedPickupAt).toBe('2026-11-01T16:00:00.000Z');
     expect(writes()[1][2].idempotencyKey).not.toBe(writes()[0][2].idempotencyKey);
@@ -993,7 +995,7 @@ describe('手機取餐時間', () => {
     } finally {
       await act(async () => releaseStorage());
     }
-    await view.findByText('應付總額 180 元');
+    await view.findByText('合計 180 元');
     expect(writes()).toHaveLength(1);
     expect(writes()[0][2].requestedPickupAt).toBe('2026-11-01T16:15:00.000Z');
   });
@@ -1050,11 +1052,11 @@ describe('手機取餐時間', () => {
       expect(view.queryByText(/^預計取餐 2026/)).toBeNull();
       expect(writes()).toHaveLength(0);
       fireEvent.press(view.getByRole('button', { name: '重試確認這次送出' }));
-      await view.findByText('應付總額 180 元');
+      await view.findByText('合計 180 元');
       expect(writes()).toHaveLength(1);
       expect(saved).toEqual({ kind: 'quote', input: writes()[0][2] });
       expect(view.getByText('預計取餐 2026/11/02 00:15（台灣時間）')).toBeTruthy();
-      fireEvent.press(view.getByRole('button', { name: '返回修改餐點與取餐時間' }));
+      fireEvent.press(view.getByRole('button', { name: '返回修改' }));
       expect(view.getByText('預計取餐 2026/11/02 00:17（台灣時間）')).toBeTruthy();
       expect(view.getByRole('button', { name: '確認餐點與金額' })).toBeEnabled();
     } finally {
@@ -1087,7 +1089,7 @@ describe('手機取餐時間', () => {
     fireEvent.press(view.getByRole('button', { name: '15 分鐘後' }));
     expect(view.getByText('預計取餐 2026/11/02 00:02（台灣時間）')).toBeTruthy();
     fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
-    await view.findByText('應付總額 180 元');
+    await view.findByText('合計 180 元');
     expect(writes()).toHaveLength(1);
     expect(writes()[0][2].requestedPickupAt).toBe('2026-11-01T16:02:00.000Z');
   });
@@ -1128,7 +1130,7 @@ describe('手機取餐時間', () => {
       expect(view.getByRole('button', { name: '重試確認這次送出' })).toBeEnabled(),
     );
     fireEvent.press(view.getByRole('button', { name: '重試確認這次送出' }));
-    await view.findByText('應付總額 180 元');
+    await view.findByText('合計 180 元');
     expect(writes()).toHaveLength(2);
     expect(writes()[1][2]).toEqual(sent);
   });
@@ -1142,8 +1144,8 @@ describe('手機取餐時間', () => {
     await fillQuote(view);
     expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now());
     expect(view.getByText('這次報價已過期，請確認取餐時間並重新計算金額。')).toBeTruthy();
-    expect(view.getByRole('button', { name: '確認送出訂單，到店付款' })).toBeDisabled();
-    fireEvent.press(view.getByRole('button', { name: '返回修改餐點與取餐時間' }));
+    expect(view.getByRole('button', { name: '確認下單' })).toBeDisabled();
+    fireEvent.press(view.getByRole('button', { name: '返回修改' }));
     expect(view.getByRole('button', { name: '15 分鐘後' })).toBeEnabled();
     expect(writes()).toHaveLength(1);
   });
@@ -1154,20 +1156,20 @@ describe('手機取餐時間', () => {
     await fillQuote(view);
     const firstInput = writes()[0][2];
     now.mockReturnValue(beforeMidnight + 60_000);
-    fireEvent.press(view.getByRole('button', { name: '確認送出訂單，到店付款' }));
+    fireEvent.press(view.getByRole('button', { name: '確認下單' }));
     expect(view.getByText('這次報價已過期，請確認取餐時間並重新計算金額。')).toBeTruthy();
-    expect(view.getByRole('button', { name: '確認送出訂單，到店付款' })).toBeDisabled();
+    expect(view.getByRole('button', { name: '確認下單' })).toBeDisabled();
     expect(writes()).toHaveLength(1);
-    fireEvent.press(view.getByRole('button', { name: '返回修改餐點與取餐時間' }));
+    fireEvent.press(view.getByRole('button', { name: '返回修改' }));
     fireEvent.press(view.getByRole('button', { name: '15 分鐘後' }));
     expect(view.getByText('預計取餐 2026/11/02 00:01（台灣時間）')).toBeTruthy();
     expiresAt = future();
     fireEvent.press(view.getByRole('button', { name: '確認餐點與金額' }));
-    await view.findByText('應付總額 180 元');
+    await view.findByText('合計 180 元');
     expect(writes()).toHaveLength(2);
     expect(writes()[1][2].requestedPickupAt).toBe('2026-11-01T16:01:00.000Z');
     expect(writes()[1][2].idempotencyKey).not.toBe(firstInput.idempotencyKey);
-    expect(view.getByRole('button', { name: '確認送出訂單，到店付款' })).toBeEnabled();
+    expect(view.getByRole('button', { name: '確認下單' })).toBeEnabled();
   });
 });
 test('unknown order write survives back and same-account revalidation with the exact key and payload', async () => {
@@ -1182,7 +1184,7 @@ test('unknown order write survives back and same-account revalidation with the e
   const cache = new Map();
   const view = render(ui(cache));
   await fillQuote(view);
-  fireEvent.press(view.getByRole('button', { name: '確認送出訂單，到店付款' }));
+  fireEvent.press(view.getByRole('button', { name: '確認下單' }));
   await view.findByText(/尚未確認是否成功/);
   const sent = writes().at(-1)![2];
   fireEvent.press(view.getByRole('button', { name: '返回門市列表' }));
@@ -1225,7 +1227,8 @@ test('only a ready, authorized and unexpired pickup credential is displayed', as
   expiresAt = new Date(Date.now() - 1000).toISOString();
   fireEvent.press(view.getByRole('button', { name: '更新狀態' }));
   await waitFor(() => expect(view.queryByLabelText('一次性取餐憑證')).toBeNull());
-  expect(view.getByText(/取餐號碼不能代替憑證核銷/)).toBeTruthy();
+  expect(view.queryByText(/取餐號碼不能代替憑證核銷/)).toBeNull();
+  expect(view.getByText('取餐憑證已到期')).toBeTruthy();
 });
 test.each([
   [null, 'UNKNOWN'],
@@ -1256,7 +1259,7 @@ test.each([
   expect(view.queryByLabelText('一次性取餐憑證')).toBeNull();
   expect(view.queryByText('訂單 order-one')).toBeNull();
   expect(view.queryByText('取餐號碼 A001')).toBeNull();
-  expect(view.queryByText(/應付總額/)).toBeNull();
+  expect(view.queryByText(/合計/)).toBeNull();
   expect(view.queryByText(/雞腿飯/)).toBeNull();
   expect(view.queryByText('餐坊')).toBeNull();
   expect(view.queryByRole('button', { name: '訂單編號' })).toBeNull();
@@ -1276,7 +1279,7 @@ test('merchant performs real confirmation steps from shift to cash, preparation,
   expect(writes()).toHaveLength(0);
   fireEvent.press(view.getByRole('button', { name: '確認執行這次操作' }));
   fireEvent.press(await view.findByRole('button', { name: '登記現場收款：A001' }));
-  expect(view.getByText(/不會刷卡或扣款/)).toBeTruthy();
+  expect(view.queryByText(/不會刷卡或扣款/)).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '我已實際收到款項，確認登記' }));
   fireEvent.press(await view.findByRole('button', { name: '接單：A001' }));
   fireEvent.press(view.getByRole('button', { name: '確認執行這次操作' }));
@@ -1644,7 +1647,7 @@ test('storage failure blocks the network mutation and cross-account pending stay
     .spyOn(SecureStore, 'setItemAsync')
     .mockRejectedValue(new Error('secure unavailable'));
   try {
-    fireEvent.press(view.getByRole('button', { name: '確認送出訂單，到店付款' }));
+    fireEvent.press(view.getByRole('button', { name: '確認下單' }));
     await view.findByText(/目前無法安全保存/);
     expect(writes().some((call) => call[0].endsWith('/orders') && call[2]?.quoteId)).toBe(false);
   } finally {
@@ -1764,7 +1767,7 @@ test.each([0, 408, 429, 503, 'timeout'])(
     expect(view.getByText(timestamp)).toBeTruthy();
     expect(view.getByText('餐坊')).toBeTruthy();
     expect(view.getByText(/雞腿飯/)).toBeTruthy();
-    expect(view.getByText(/應付總額/)).toBeTruthy();
+    expect(view.getByText(/合計/)).toBeTruthy();
     expect(view.queryByRole('button', { name: '檢查取消訂單' })).toBeNull();
     expect(view.queryByLabelText('一次性取餐憑證')).toBeNull();
     state = 'fulfilled';
@@ -1817,7 +1820,7 @@ test.each([
     const view = render(ui());
     await openOrder(view);
     const timestamp = view.getByText(/最後更新時間/).props.children;
-    const amount = view.getByText(/應付總額/).props.children;
+    const amount = /^合計 [\d,]+ 元$/;
     let failure = new NuniError(0, 'NETWORK_ERROR');
     mockRequest.mockImplementation(async (path, context, input) => {
       if (path === `${realm}/orders/order-one`) throw failure;
@@ -1850,7 +1853,7 @@ test.each([
     await refresh();
     expect(view.queryByText('餐坊')).toBeNull();
     expect(view.queryByText(/雞腿飯/)).toBeNull();
-    expect(view.queryByText(/應付總額/)).toBeNull();
+    expect(view.queryByText(/合計/)).toBeNull();
     expect(view.queryByText('取餐號碼 A001')).toBeNull();
     expect(view.queryByText(timestamp)).toBeNull();
     expect(view.queryByLabelText('一次性取餐憑證')).toBeNull();

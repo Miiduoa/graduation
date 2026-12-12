@@ -98,7 +98,8 @@ it('offers posting, visible filter scope, and load-failure retry', async () => {
   expect(screen.getByText(/範圍：靜宜大學/)).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText('類型'), { target: { value: 'found' } });
-  await waitFor(() => expect(screen.getByText('沒有符合目前篩選條件的刊登')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('沒有符合的失物刊登')).toBeTruthy());
+  expect(screen.queryByText(/已在本校完整載入/)).toBeNull();
 });
 
 it('ignores a late list response after the account switches', async () => {
@@ -188,7 +189,7 @@ it('discovers an owned item beyond the former silent top-100 window', async () =
     );
   });
 
-  expect(await screen.findByText(/符合條件 101 則/)).toBeTruthy();
+  expect(await screen.findByText(/找到 101 則/)).toBeTruthy();
   fireEvent.click(screen.getByLabelText('只看我刊登的'));
   expect(await screen.findByRole('link', { name: '我的第101則舊刊登' })).toBeTruthy();
   fireEvent.change(screen.getByLabelText('搜尋'), { target: { value: '第101則' } });

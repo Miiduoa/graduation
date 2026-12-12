@@ -5,7 +5,7 @@ import type { GeneratedButtonIconId } from '../ui/generatedButtonIcons';
  * Account and settings rows shared by the 我的 tab and the header drawer.
  *
  * Each surface keeps its own layout and navigation call, but a row that appears in
- * both has one label, one icon and one destination, so 「使用設定」 never turns into
+ * both has one label, one icon and one destination, so 「設定」 never turns into
  * 「一般設定」 one screen later.
  */
 export type AccountRowId =
@@ -17,6 +17,7 @@ export type AccountRowId =
   | 'notificationSettings'
   | 'accessibility'
   | 'savedEvents'
+  | 'saved'
   | 'socialProfile'
   | 'publicSocialPage'
   | 'schoolAccount'
@@ -65,7 +66,7 @@ export const accountRows = {
   },
   settings: {
     id: 'settings',
-    title: '使用設定',
+    title: '設定',
     icon: 'ic_settings',
     screen: 'Settings',
     testID: 'me-open-settings',
@@ -90,6 +91,7 @@ export const accountRows = {
     screen: '活動總覽',
     params: { saved: '1' },
   },
+  saved: { id: 'saved', title: '收藏', icon: 'ic_library', glyph: 'bookmark-outline', screen: 'Saved' },
   socialProfile: {
     id: 'socialProfile',
     title: '個人社群首頁',
@@ -111,6 +113,11 @@ export const accountRows = {
   help: { id: 'help', title: '幫助與回饋', icon: 'ic_help', screen: 'Help' },
 } as const satisfies Readonly<Record<AccountRowId, AccountRow>>;
 
+/**
+ * 我的 (M45) shows 學生證, two shortcuts, 任務與申請紀錄, 切換工作 and 設定. Profile,
+ * Google, notifications, accessibility and help live in 設定 (M47); these rows stay for
+ * the header drawer and the grouped account surfaces below.
+ */
 export type MeRowGroup = {
   id: 'account' | 'connections' | 'preferences' | 'content';
   title: string;

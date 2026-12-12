@@ -254,8 +254,7 @@ function AttendanceCorrectionEditor({ courseId, sessionId, active = false, onUpd
     <section className={styles.shell} aria-label="教師更正出席紀錄">
       <div className={styles.header}>
         <div>
-          <h4>出席更正</h4>
-          <p>僅授課教師可操作。每筆更正都會記錄修改前後狀態、操作人員及原因。</p>
+          <h4>更正出席</h4>
         </div>
         <Button type="button" variant="outline" disabled={locked} onClick={() => void showPanel()}>
           {open ? '收合更正' : '管理出席更正'}
@@ -341,11 +340,9 @@ function AttendanceCorrectionEditor({ courseId, sessionId, active = false, onUpd
                 placeholder="例如：授課教師現場確認出席、已核准請假或核對點名紀錄"
                 onChange={(event) => { if (attempt.current) return; setReason(event.target.value); invalidatePendingRetry(); }}
               />
-              <p className={styles.note}>
-                {isActive
-                  ? '點名仍在進行中，可以補登出席或遲到。必須結束點名後才能核定缺席或請假。'
-                  : '學生沒有簽到，不代表缺席。選擇「缺席」將建立一筆由教師正式確認的紀錄。'}
-              </p>
+              {isActive ? (
+                <p className={styles.note}>本次點名進行中：可更正為出席或遲到，缺席與請假需結束點名後核定。</p>
+              ) : null}
               {!pendingRetry && <div className={styles.actions}>
                 <Button type="submit" variant="primary" disabled={busy || !selectedUid || !reviewed || reason.trim().length < 6 || (isActive && (status === 'absent' || status === 'excused'))}>
                   {busy ? '正在儲存…' : '確認並保存更正'}
@@ -359,8 +356,8 @@ function AttendanceCorrectionEditor({ courseId, sessionId, active = false, onUpd
           {pendingRetry && (
             <section className={styles.recovery} aria-label="確認原更正結果" aria-busy={busy}>
               <div role="status">
-                <h5>這筆更正的結果還沒確認</h5>
-                <p>伺服器可能已保存。先確認這一筆，再進行其他更正。</p>
+                <h5>確認原更正結果</h5>
+                <p>結果尚未確認</p>
                 <dl>
                   <div><dt>學生</dt><dd>{pendingRetry.studentLabel}</dd></div>
                   <div><dt>核定狀態</dt><dd>{titleFor(pendingRetry.command.status)}</dd></div>
@@ -371,10 +368,9 @@ function AttendanceCorrectionEditor({ courseId, sessionId, active = false, onUpd
                 disabled={busy} onClick={() => void save(pendingRetry, true)}>
                 {busy ? '正在確認原更正…' : '確認原更正結果'}
               </button>
-              <p className={styles.note}>沿用原請求編號與核對版本，不會另建一筆。</p>
-              <p className={styles.note}>{bookmarkSaved
-                ? '已在此分頁保留操作識別碼；重新整理後可唯讀查核收據，不會自動重送更正。'
-                : '瀏覽器無法保留操作識別碼；請先留在本頁確認結果。離開後須自行查核名冊與更正歷程。'}</p>
+              {bookmarkSaved ? null : (
+                <p className={styles.note}>瀏覽器無法保留操作識別碼；請先留在本頁確認結果。</p>
+              )}
             </section>
           )}
           {error && <p role="alert" className={styles.error}>{error}</p>}

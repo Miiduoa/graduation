@@ -22,6 +22,7 @@ import { usePersonalImportScope } from '../state/personalImportScope';
 import { useSchool } from '../state/school';
 import { useAuth } from '../state/auth';
 import { safeNavigate } from '../utils/safeNavigate';
+import { useAppTopBarPresent } from '../components/AppTopBar';
 import {
   buildCampusMapSearchUrl,
   getOfficialCampusMapUrl,
@@ -145,9 +146,19 @@ function CampusMapContent({
   const [location, setLocation] = useState<MapCoordinate | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
+  const [locationDenied, setLocationDenied] = useState(false);
+  // The shared top bar already offers 返回; only stand-alone stacks (guest) need their own.
+  const topBarPresent = useAppTopBarPresent();
   const [directionsError, setDirectionsError] = useState('');
   const [officialMapError, setOfficialMapError] = useState('');
   const [sourceLinkError, setSourceLinkError] = useState('');
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [listFocusRequest, setListFocusRequest] = useState(0);
+  const listY = useRef<number | null>(null);
+  useEffect(() => {
+    if (listFocusRequest && listY.current !== null)
+      scrollRef.current?.scrollTo({ y: listY.current, animated: true });
+  }, [listFocusRequest]);
 
   useEffect(() => {
     mounted.current = true;
@@ -296,13 +307,14 @@ function CampusMapContent({
     locationLock.current = true;
     setLocating(true);
     setLocationError('');
+    setLocationDenied(false);
     setLocation(null);
     setNearbyOnly(false);
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!mounted.current) return;
       if (permission.status !== 'granted') {
-        setLocationError('尚未允許使用位置。你仍可以搜尋地點，或在地圖服務中設定出發位置。');
+        setLocationDenied(true);
         return;
       }
       const result = await Location.getCurrentPositionAsync({
@@ -387,8 +399,8 @@ function CampusMapContent({
   const placeList = (
     <MapBlock
       title={classroom ? '課表教室對應的校園地點' : '地點清單'}
-      subtitle={classroom && places.length ? '選擇建築查看位置，教室以現場標示為準。' :
-        location ? `${places.length} 個地點，依直線距離排序` : `${places.length} 個地點`}
+      // A count only while searching (AGENTS.md).
+      subtitle={query.trim() ? `找到 ${places.length} 個地點` : undefined}
       list
     >
       {places.map((place) => (
@@ -416,8 +428,8 @@ function CampusMapContent({
     <AIDetailScreen
       scrollRef={scrollRef}
       testID="campus-map-screen"
-      title="校園地圖"
-      onBack={() => navigation.goBack?.()}
+      title="地圖"
+      onBack={topBarPresent ? undefined : () => navigation.goBack?.()}
     >
       {loading ? (
         <MapBlock>
@@ -433,8 +445,7 @@ function CampusMapContent({
           {officialPlanAction}
         </MapBlock>
       ) : catalog.length === 0 ? (
-        <MapBlock title="尚未提供校園地點">
-          <Text style={textStyle}>目前沒有可顯示的地點資料，不會改用其他學校的建築或導航位置。</Text>
+        <MapBlock title="尚無這所學校的地點資料">
           {officialPlanAction}
           {mapSearchUrl ? (
             <>
@@ -449,7 +460,6 @@ function CampusMapContent({
                   });
                 }}
               />
-              <Text style={textStyle}>第三方地圖搜尋結果尚未由校方核對，請確認校區名稱及位置。</Text>
             </>
           ) : null}
           {directionsError ? (
@@ -588,9 +598,16 @@ function CampusMapContent({
                     gap: theme.space.sm,
                   }}
                 >
-                  <Text accessibilityRole="alert" style={textStyle}>
-                    地圖目前無法載入。仍可從下方清單選擇地點並開啟路線。
+                  <Text
+                    accessibilityRole="alert"
+                    style={{ ...theme.typography.h3, color: theme.colors.text }}
+                  >
+                    地圖無法載入，仍可選地點
                   </Text>
+                  <QuietAction
+                    label="從清單選擇"
+                    onPress={() => setListFocusRequest((value) => value + 1)}
+                  />
                   <QuietAction
                     label="重新載入地圖"
                     onPress={() => {
@@ -618,19 +635,35 @@ function CampusMapContent({
                 </View>
               ) : null}
             </View>
-            <QuietAction
-              label={locating ? '正在定位…' : '查看目前位置'}
-              disabled={locating}
-              onPress={() => void locate()}
-            />
+            {locationDenied ? (
+              <View>
+                <Text
+                  accessibilityRole="alert"
+                  style={{ ...theme.typography.h3, color: theme.colors.text }}
+                >
+                  尚未允許定位
+                </Text>
+                <QuietAction label="再次嘗試定位" onPress={() => void locate()} />
+                <QuietAction
+                  label="繼續搜尋地點"
+                  onPress={() => {
+                    setLocationDenied(false);
+                    setListFocusRequest((value) => value + 1);
+                  }}
+                />
+              </View>
+            ) : (
+              <QuietAction
+                label={locating ? '正在取得位置' : '查看目前位置'}
+                disabled={locating}
+                onPress={() => void locate()}
+              />
+            )}
             {locationError ? (
               <Text accessibilityRole="alert" style={textStyle}>
                 {locationError}
               </Text>
             ) : null}
-            <Text style={textStyle}>
-              依目前校園地點資料顯示。開放時間與出入口請以現場公告為準。
-            </Text>
             {!sourcePending && !sourceFailed ? officialPlanAction : null}
           </MapBlock>
           {selected ? (
@@ -665,19 +698,18 @@ function CampusMapContent({
                 ) : null}
                 {origin && origin.id !== selected.id ? (
                   <Text style={textStyle}>
-                    從{origin.name}出發；兩地直線距離約 {formatDistance(distanceMeters(origin, selected))}（地圖虛線僅為位置示意）。
+                    從{origin.name}出發；兩地直線距離約 {formatDistance(distanceMeters(origin, selected))}。
                     {walkingEstimateLabel(distanceMeters(origin, selected))}
                   </Text>
                 ) : null}
                 {isProvidencePendingVerification(publicSchoolId, selected) ? (
-                  <Text style={textStyle}>
-                    這個地點目前只有單一資料來源，位置待再次確認，先不要把它當成已核對的導航點。
-                  </Text>
+                  <Text style={{ ...textStyle, color: theme.colors.warning }}>位置待確認</Text>
                 ) : null}
-                <Text style={textStyle}>
-                  將開啟 Google 地圖確認實際步行路線與所需時間。
-                </Text>
-                <AIButton label="查看步行路線" onPress={() => void openDirections()} />
+                <AIButton
+                  label="規劃路線"
+                  accessibilityHint="開啟 Google 地圖查看步行路線與所需時間"
+                  onPress={() => void openDirections()}
+                />
                 {directionsError ? (
                   <Text
                     accessibilityRole="alert"
@@ -725,15 +757,18 @@ function CampusMapContent({
               </MapBlock>
             </View>
           ) : null}
-          {!classroom && placeList}
+          {!classroom && (
+            <View onLayout={(event) => { listY.current = event.nativeEvent.layout.y; }}>
+              {placeList}
+            </View>
+          )}
           {!classroom && places.length === 0 ? (
             <MapBlock>
               <Text accessibilityRole="header" style={{ ...theme.typography.h3, color: theme.colors.text }}>
-                找不到符合的地點
+                找不到校園地點
               </Text>
-              <Text style={textStyle}>換個關鍵字，或清除篩選條件再找一次。</Text>
               <QuietAction
-                label="清除篩選條件"
+                label="清除搜尋"
                 onPress={() => {
                   setQuery('');
                   setCategory('all');
@@ -743,7 +778,13 @@ function CampusMapContent({
             </MapBlock>
           ) : null}
           {bundled ? (
-            <MapBlock title="靜宜地圖資料來源與步行分鐘算法">
+            <MapBlock>
+              <QuietAction
+                label={sourceOpen ? '收合地點來源' : '地點來源'}
+                onPress={() => setSourceOpen((open) => !open)}
+              />
+              {sourceOpen ? (
+              <>
               <Text style={textStyle}>
                 預載目錄中的建築與設施位置取自 OpenStreetMap 貢獻者資料（查詢日期{' '}
                 {PROVIDENCE_CAMPUS_SOURCE.retrievedAt}），並與校方校園地圖實境導覽交叉核對名稱。預載公車站牌取自臺中市公車站牌資料（快照{' '}
@@ -759,6 +800,8 @@ function CampusMapContent({
                   });
                 }}
               />
+              </>
+              ) : null}
             </MapBlock>
           ) : null}
         </>

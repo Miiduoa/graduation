@@ -1080,8 +1080,8 @@ test('AI results remain drafts until source review and explicit save', async () 
   await waitForImportReady(view);
   prepareAi(view);
   expect(runMobilePersonalImportAi).not.toHaveBeenCalled();
-  fireEvent.press(view.getByText('用 AI 整理文字'));
-  await view.findByLabelText('已逐筆核對 AI 結果');
+  fireEvent.press(view.getByText('整理文字'));
+  await view.findByLabelText('我已對照來源，逐筆核對這次整理的內容');
   expect(view.getByText(aiSource)).toBeTruthy();
   expect(jest.mocked(runMobilePersonalImportAi).mock.calls[0][1]).toMatchObject({
     kind: 'grades',
@@ -1091,7 +1091,7 @@ test('AI results remain drafts until source review and explicit save', async () 
   });
   fireEvent.press(view.getByText('確認新增 1 筆'));
   expect((await loadPersonalImports(scope)).records).toHaveLength(0);
-  fireEvent.press(view.getByLabelText('已逐筆核對 AI 結果'));
+  fireEvent.press(view.getByLabelText('我已對照來源，逐筆核對這次整理的內容'));
   fireEvent.press(view.getByText('確認新增 1 筆'));
   await waitFor(async () => expect((await loadPersonalImports(scope)).records).toHaveLength(1));
 });
@@ -1102,16 +1102,16 @@ test('editing an AI field or changing selection requires a new acknowledgement',
   const view = render(<PersonalImportScreen />);
   await waitForImportReady(view);
   prepareAi(view);
-  fireEvent.press(view.getByText('用 AI 整理文字'));
-  await view.findByLabelText('已逐筆核對 AI 結果');
-  fireEvent.press(view.getByLabelText('已逐筆核對 AI 結果'));
+  fireEvent.press(view.getByText('整理文字'));
+  await view.findByLabelText('我已對照來源，逐筆核對這次整理的內容');
+  fireEvent.press(view.getByLabelText('我已對照來源，逐筆核對這次整理的內容'));
   fireEvent.press(view.getByText('編輯與連結課班'));
   fireEvent.changeText(view.getByLabelText('成績'), '90');
-  expect(view.getByLabelText('已逐筆核對 AI 結果').props.accessibilityState.checked).toBe(false);
-  fireEvent.press(view.getByLabelText('已逐筆核對 AI 結果'));
+  expect(view.getByLabelText('我已對照來源，逐筆核對這次整理的內容').props.accessibilityState.checked).toBe(false);
+  fireEvent.press(view.getByLabelText('我已對照來源，逐筆核對這次整理的內容'));
   fireEvent.press(view.getByLabelText('匯入 資料庫'));
   fireEvent.press(view.getByLabelText('匯入 資料庫'));
-  expect(view.getByLabelText('已逐筆核對 AI 結果').props.accessibilityState.checked).toBe(false);
+  expect(view.getByLabelText('我已對照來源，逐筆核對這次整理的內容').props.accessibilityState.checked).toBe(false);
   fireEvent.press(view.getByText('確認新增 1 筆'));
   expect((await loadPersonalImports(scope)).records).toHaveLength(0);
 });
@@ -1124,7 +1124,7 @@ test('an AI failure preserves the original text and offers the existing parser',
   const view = render(<PersonalImportScreen />);
   await waitForImportReady(view);
   prepareAi(view);
-  fireEvent.press(view.getByText('用 AI 整理文字'));
+  fireEvent.press(view.getByText('整理文字'));
   await view.findByText(/AI 未能完成這次整理/);
   expect(view.getByLabelText('貼上或修正原始文字').props.value).toBe(aiSource);
   expect(view.queryByText(/native error/)).toBeNull();
@@ -1144,13 +1144,13 @@ test('cancelled AI output cannot replace subsequently typed text', async () => {
   const view = render(<PersonalImportScreen />);
   await waitForImportReady(view);
   prepareAi(view);
-  fireEvent.press(view.getByText('用 AI 整理文字'));
-  fireEvent.press(view.getByText('取消 AI 整理'));
+  fireEvent.press(view.getByText('整理文字'));
+  fireEvent.press(view.getByText('取消整理'));
   expect(jest.mocked(runMobilePersonalImportAi).mock.calls[0][2].aborted).toBe(true);
   fireEvent.changeText(view.getByLabelText('貼上或修正原始文字'), '新的內容');
   await act(async () => finish(aiResult()));
   expect(view.getByLabelText('貼上或修正原始文字').props.value).toBe('新的內容');
-  expect(view.queryByLabelText('已逐筆核對 AI 結果')).toBeNull();
+  expect(view.queryByLabelText('我已對照來源，逐筆核對這次整理的內容')).toBeNull();
 });
 
 test.each(['學年度', '學期'])(
@@ -1167,7 +1167,7 @@ test.each(['學年度', '學期'])(
     const view = render(<PersonalImportScreen />);
     await waitForImportReady(view);
     prepareAi(view);
-    fireEvent.press(view.getByText('用 AI 整理文字'));
+    fireEvent.press(view.getByText('整理文字'));
     fireEvent.changeText(
       view.getByLabelText(
         field === '學年度' ? '這批資料的學年度（例如 115）' : '這批資料的學期（例如 1、2、暑期）',
@@ -1176,7 +1176,7 @@ test.each(['學年度', '學期'])(
     );
     expect(jest.mocked(runMobilePersonalImportAi).mock.calls[0][2].aborted).toBe(true);
     await act(async () => finish(aiResult()));
-    expect(view.queryByLabelText('已逐筆核對 AI 結果')).toBeNull();
+    expect(view.queryByLabelText('我已對照來源，逐筆核對這次整理的內容')).toBeNull();
   },
 );
 
@@ -1192,14 +1192,14 @@ test('an authentication refresh cancels AI work even if the same account returns
   const view = render(<PersonalImportScreen />);
   await waitForImportReady(view);
   prepareAi(view);
-  fireEvent.press(view.getByText('用 AI 整理文字'));
+  fireEvent.press(view.getByText('整理文字'));
   mockScope = null;
   view.rerender(<PersonalImportScreen />);
   expect(jest.mocked(runMobilePersonalImportAi).mock.calls[0][2].aborted).toBe(true);
   mockScope = { ...scope };
   view.rerender(<PersonalImportScreen />);
   await act(async () => finish(aiResult()));
-  expect(view.queryByLabelText('已逐筆核對 AI 結果')).toBeNull();
+  expect(view.queryByLabelText('我已對照來源，逐筆核對這次整理的內容')).toBeNull();
   expect(view.getByLabelText('貼上或修正原始文字').props.value).toBe(aiSource);
 });
 
@@ -1223,7 +1223,7 @@ test('oversize AI sources remain intact and do not start generation', async () =
   await waitForImportReady(view);
   const longText = '文'.repeat(1001);
   fireEvent.changeText(view.getByLabelText('貼上或修正原始文字'), longText);
-  fireEvent.press(view.getByText('用 AI 整理文字'));
+  fireEvent.press(view.getByText('整理文字'));
   expect(runMobilePersonalImportAi).not.toHaveBeenCalled();
   expect(view.getByLabelText('貼上或修正原始文字').props.value).toBe(longText);
   await act(async () => {});
@@ -1291,9 +1291,9 @@ test('correcting the exclusive end of an AI multi-day event clears that field er
   await waitForImportReady(view);
   fireEvent.press(view.getByText('行事曆'));
   fireEvent.changeText(view.getByLabelText('貼上或修正原始文字'), source);
-  fireEvent.press(view.getByText('用 AI 整理文字'));
-  await view.findByLabelText('已逐筆核對 AI 結果');
-  fireEvent.press(view.getByLabelText('已逐筆核對 AI 結果'));
+  fireEvent.press(view.getByText('整理文字'));
+  await view.findByLabelText('我已對照來源，逐筆核對這次整理的內容');
+  fireEvent.press(view.getByLabelText('我已對照來源，逐筆核對這次整理的內容'));
   fireEvent.press(view.getByText('確認新增 1 筆'));
   expect((await loadPersonalImports(scope)).records).toHaveLength(0);
   fireEvent.press(view.getByText('編輯與連結課班'));
@@ -1301,7 +1301,7 @@ test('correcting the exclusive end of an AI multi-day event clears that field er
   expect(view.getByText(/來源包含多日全天活動/)).toBeTruthy();
   fireEvent.changeText(view.getByLabelText('結束日期（選填；全天活動不含這一天）'), '2026-10-23');
   expect(view.queryByText(/來源包含多日全天活動/)).toBeNull();
-  fireEvent.press(view.getByLabelText('已逐筆核對 AI 結果'));
+  fireEvent.press(view.getByLabelText('我已對照來源，逐筆核對這次整理的內容'));
   fireEvent.press(view.getByText('確認新增 1 筆'));
   await waitFor(async () =>
     expect((await loadPersonalImports(scope)).records[0]?.endDate).toBe('2026-10-23'),
@@ -1350,12 +1350,12 @@ test('one screenshot action sends OCR text to the scoped organizer and opens a r
     ),
   );
   const view = render(<PersonalImportScreen />);
-  await view.findByText('用 AI 辨識課表截圖');
+  await view.findByText('辨識截圖');
   expect(view.getByText(/目前由手機 OCR 讀取圖片.*原圖不會上傳/)).toBeTruthy();
   expect(
     view.getByLabelText('同意將原始課表截圖交給雲端視覺模型').props.accessibilityState.checked,
   ).toBe(false);
-  fireEvent.press(view.getByText('用 AI 辨識課表截圖'));
+  fireEvent.press(view.getByText('辨識截圖'));
   await view.findByText('前往核對 1 堂課');
   expect(mockRecognize).toHaveBeenCalledWith(expect.any(String), 'image/png', expect.anything(), true);
   expect(runMobilePersonalImportAi).toHaveBeenCalledTimes(1);
@@ -1365,14 +1365,14 @@ test('one screenshot action sends OCR text to the scoped organizer and opens a r
     expect.anything(),
     expect.objectContaining({ platformContext: 'session-timetable' }),
   );
-  expect(view.queryByText('用 AI 辨識課表截圖')).toBeNull();
+  expect(view.queryByText('辨識截圖')).toBeNull();
   expect(view.getByText(/請在下方補上這批課程/)).toBeTruthy();
   fireEvent.changeText(view.getByLabelText('這批資料的學年度（例如 115）'), '115');
   fireEvent.changeText(view.getByLabelText('這批資料的學期（例如 1、2、暑期）'), '1');
   expect(view.getByText('前往核對 1 堂課')).toBeTruthy();
   fireEvent.press(view.getByText('確認新增 1 筆'));
   expect((await loadPersonalImports(scope)).records).toHaveLength(0);
-  fireEvent.press(view.getByLabelText('已逐筆核對 AI 結果'));
+  fireEvent.press(view.getByLabelText('我已對照來源，逐筆核對這次整理的內容'));
   fireEvent.press(view.getByText('確認新增 1 筆'));
   await waitFor(async () => expect((await loadPersonalImports(scope)).records[0]?.title).toBe('資料庫'));
   expect((await loadPersonalImports(scope)).records[0]).toMatchObject({ academicYear: '115', semester: '1' });
@@ -1404,7 +1404,7 @@ test.each([true, false])('consented cloud screenshot uses the session controller
     }] }), text, options));
   const view = render(<PersonalImportScreen />);
   fireEvent.press(await view.findByLabelText('同意將原始課表截圖交給雲端視覺模型'));
-  fireEvent.press(view.getByText('用雲端 AI 直接看課表'));
+  fireEvent.press(view.getByText('辨識截圖'));
   await view.findByText('前往核對 1 堂課');
   expect(mockRecognizeImportImage).toHaveBeenCalledWith('native-1000-1', expect.objectContaining({
     base64: expect.any(String), mime: 'image/png', kind: 'timetable', explicitConsent: true,
@@ -1440,7 +1440,7 @@ test('batch term entry fills missing screenshot terms and preserves source and i
     ],
   }));
   const view = render(<PersonalImportScreen />);
-  fireEvent.press(await view.findByText('用 AI 辨識課表截圖'));
+  fireEvent.press(await view.findByText('辨識截圖'));
   await view.findByText('前往核對 3 堂課');
   const year = view.getByLabelText('這批資料的學年度（例如 115）');
   const semester = view.getByLabelText('這批資料的學期（例如 1、2、暑期）');
@@ -1465,7 +1465,7 @@ test('cancelling a timetable screenshot before OCR finishes prevents the AI hand
   let finish!: (text: string) => void;
   mockRecognize.mockImplementation(() => new Promise<string>((resolve) => { finish = resolve; }));
   const view = render(<PersonalImportScreen />);
-  fireEvent.press(await view.findByText('用 AI 辨識課表截圖'));
+  fireEvent.press(await view.findByText('辨識截圖'));
   await waitFor(() => expect(mockRecognize).toHaveBeenCalledTimes(1));
   fireEvent.press(view.getByText('取消讀取'));
   expect(mockRecognize.mock.calls[0][2].aborted).toBe(true);
@@ -1491,7 +1491,7 @@ test('changing the semester during screenshot processing keeps completed courses
     return partial;
   }).mockImplementationOnce(async (_text, options) => parsePersonalImport(remaining.text, options));
   const view = render(<PersonalImportScreen />);
-  fireEvent.press(await view.findByText('用 AI 辨識課表截圖'));
+  fireEvent.press(await view.findByText('辨識截圖'));
   await view.findByText('前往核對 1 堂課');
   fireEvent.changeText(view.getByLabelText('這批資料的學期（例如 1、2、暑期）'), '2');
   expect(jest.mocked(runMobilePersonalImportAi).mock.calls[0][2].aborted).toBe(true);
@@ -1511,7 +1511,7 @@ test('a flattened screenshot offers the weekly grid with its original image for 
     parsePersonalImport(text, options),
   );
   const view = render(<PersonalImportScreen />);
-  fireEvent.press(await view.findByText('用 AI 辨識課表截圖'));
+  fireEvent.press(await view.findByText('辨識截圖'));
   await view.findByText('開啟週課表補課');
   expect(view.getByText(/無法確認每門課的位置/)).toBeTruthy();
   expect(view.queryByText(/前往核對/)).toBeNull();
@@ -1529,9 +1529,9 @@ test('a failed timetable organization retries the existing screenshot text witho
   mockRecognize.mockResolvedValue(timetableImageText);
   jest.mocked(runMobilePersonalImportAi).mockRejectedValue(new Error('interrupted'));
   const view = render(<PersonalImportScreen />);
-  fireEvent.press(await view.findByText('用 AI 辨識課表截圖'));
+  fireEvent.press(await view.findByText('辨識截圖'));
   await view.findByText(/AI 未能完成這次整理/);
-  fireEvent.press(view.getByText('用 AI 整理這張截圖'));
+  fireEvent.press(view.getByText('辨識截圖'));
   await waitFor(() => expect(runMobilePersonalImportAi).toHaveBeenCalledTimes(2));
   expect(mockRecognize).toHaveBeenCalledTimes(1);
   expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
@@ -1543,9 +1543,9 @@ test('an unreadable timetable screenshot keeps the previous source and does not 
   prepareScreenshot();
   mockRecognize.mockResolvedValue('   ');
   const view = render(<PersonalImportScreen />);
-  await view.findByText('用 AI 辨識課表截圖');
+  await view.findByText('辨識截圖');
   fireEvent.changeText(view.getByLabelText('貼上或修正原始文字'), '原先的課表');
-  fireEvent.press(view.getByText('用 AI 辨識課表截圖'));
+  fireEvent.press(view.getByText('辨識截圖'));
   await view.findByText(/這張截圖沒有讀到文字/);
   expect(runMobilePersonalImportAi).not.toHaveBeenCalled();
   expect(view.getByLabelText('貼上或修正原始文字').props.value).toBe('原先的課表');
@@ -1556,7 +1556,7 @@ test('an oversized timetable screenshot keeps the complete editable OCR source w
   const text = timetableImageText.repeat(100);
   mockRecognize.mockResolvedValue(text);
   const view = render(<PersonalImportScreen />);
-  fireEvent.press(await view.findByText('用 AI 辨識課表截圖'));
+  fireEvent.press(await view.findByText('辨識截圖'));
   await view.findByText(/已保留截圖和完整文字/);
   expect(runMobilePersonalImportAi).not.toHaveBeenCalled();
   expect(view.getByLabelText('貼上或修正原始文字').props.value).toBe(text);
@@ -1573,7 +1573,7 @@ test('original screenshot remains available after AI failure and is not saved wi
   fireEvent.press(view.getByText('選擇截圖'));
   const original = await view.findByLabelText('原始匯入截圖');
   expect(original.props.source).toEqual({ uri: 'file:///my-grades.png' });
-  fireEvent.press(view.getByText('用 AI 整理文字'));
+  fireEvent.press(view.getByText('整理文字'));
   await view.findByText(/AI 未能完成這次整理/);
   expect(view.getByLabelText('原始匯入截圖').props.source).toEqual({
     uri: 'file:///my-grades.png',
@@ -1685,8 +1685,8 @@ test.each(['pdf', 'xlsx'] as const)(
     const view = render(<PersonalImportScreen />);
     await waitForImportReady(view);
     await selectNonstandardDocument(view, format);
-    fireEvent.press(view.getByText('用 AI 整理選取內容'));
-    await view.findByLabelText('已逐筆核對 AI 結果');
+    fireEvent.press(view.getByText('整理選取內容'));
+    await view.findByLabelText('我已對照來源，逐筆核對這次整理的內容');
     const [text, options] = jest.mocked(runMobilePersonalImportAi).mock.calls[0];
     expect(text).toContain('所修學科');
     expect(text).toContain('商用英文');
@@ -1701,7 +1701,7 @@ test.each(['pdf', 'xlsx'] as const)(
     expect(view.queryByText(`準備讀取：nonstandard.${format}`)).toBeNull();
     expect(view.getByLabelText('貼上或修正原始文字').props.value).toBe(text);
     expect((await loadPersonalImports(scope)).records).toHaveLength(0);
-    fireEvent.press(view.getByLabelText('已逐筆核對 AI 結果'));
+    fireEvent.press(view.getByLabelText('我已對照來源，逐筆核對這次整理的內容'));
     fireEvent.press(view.getByText('確認新增 1 筆'));
     await waitFor(async () =>
       expect((await loadPersonalImports(scope)).records[0]?.title).toBe('商用英文'),
@@ -1718,13 +1718,13 @@ test('failed document AI keeps the selected sections and starting rows for a ret
   const view = render(<PersonalImportScreen />);
   await waitForImportReady(view);
   await selectNonstandardDocument(view);
-  fireEvent.press(view.getByText('用 AI 整理選取內容'));
+  fireEvent.press(view.getByText('整理選取內容'));
   await view.findByText(/AI 未能完成這次整理/);
   expect(view.getByText('準備讀取：nonstandard.xlsx')).toBeTruthy();
   expect(view.getByText('☑ 修課紀錄')).toBeTruthy();
   const firstText = jest.mocked(runMobilePersonalImportAi).mock.calls[0][0];
-  fireEvent.press(view.getByText('用 AI 整理選取內容'));
-  await view.findByLabelText('已逐筆核對 AI 結果');
+  fireEvent.press(view.getByText('整理選取內容'));
+  await view.findByLabelText('我已對照來源，逐筆核對這次整理的內容');
   expect(jest.mocked(runMobilePersonalImportAi).mock.calls[1][0]).toBe(firstText);
   expect((await loadPersonalImports(scope)).records).toHaveLength(0);
 });
@@ -1741,13 +1741,13 @@ test('cancelled document AI cannot replace the retained document selection when 
   const view = render(<PersonalImportScreen />);
   await waitForImportReady(view);
   await selectNonstandardDocument(view, 'pdf');
-  fireEvent.press(view.getByText('用 AI 整理選取內容'));
-  fireEvent.press(view.getByText('取消 AI 整理'));
+  fireEvent.press(view.getByText('整理選取內容'));
+  fireEvent.press(view.getByText('取消整理'));
   expect(jest.mocked(runMobilePersonalImportAi).mock.calls[0][2].aborted).toBe(true);
   await act(async () => finish());
   expect(view.getByText('準備讀取：nonstandard.pdf')).toBeTruthy();
   expect(view.getByText('☑ 修課紀錄')).toBeTruthy();
-  expect(view.queryByLabelText('已逐筆核對 AI 結果')).toBeNull();
+  expect(view.queryByLabelText('我已對照來源，逐筆核對這次整理的內容')).toBeNull();
   expect((await loadPersonalImports(scope)).records).toHaveLength(0);
 });
 
@@ -1762,7 +1762,7 @@ test('an overlong document selection is preserved and never silently truncated f
   fireEvent.press(view.getByText('選擇檔案'));
   await view.findByText('準備讀取：nonstandard.xlsx');
   fireEvent.press(view.getByText('□ 修課紀錄'));
-  fireEvent.press(view.getByText('用 AI 整理選取內容'));
+  fireEvent.press(view.getByText('整理選取內容'));
   expect(runMobilePersonalImportAi).not.toHaveBeenCalled();
   expect(view.getByText('準備讀取：nonstandard.xlsx')).toBeTruthy();
   expect(view.getByText('☑ 修課紀錄')).toBeTruthy();
@@ -1781,8 +1781,8 @@ test('failed-range retry keeps edits made to completed rows', async () => {
   await waitForImportReady(view);
   prepareAi(view);
   fireEvent.changeText(view.getByLabelText('貼上或修正原始文字'), `${aiSource}\n${retrySource}`);
-  fireEvent.press(view.getByText('用 AI 整理文字'));
-  await view.findByLabelText('已逐筆核對 AI 結果');
+  fireEvent.press(view.getByText('整理文字'));
+  await view.findByLabelText('我已對照來源，逐筆核對這次整理的內容');
   fireEvent.press(view.getByText('編輯與連結課班'));
   fireEvent.changeText(view.getByLabelText('成績'), '90');
   fireEvent.press(view.getByText('重試未完成段落'));
@@ -1804,8 +1804,8 @@ test('completed progress is restored after leaving the screen before the next ba
   await waitForImportReady(view);
   prepareAi(view);
   fireEvent.changeText(view.getByLabelText('貼上或修正原始文字'), `${aiSource}\n尚未完成的課程`);
-  fireEvent.press(view.getByText('用 AI 整理文字'));
-  await view.findByLabelText('已逐筆核對 AI 結果');
+  fireEvent.press(view.getByText('整理文字'));
+  await view.findByLabelText('我已對照來源，逐筆核對這次整理的內容');
   view.unmount();
   const restored = render(<PersonalImportScreen />);
   await restored.findByText('已恢復上次完成的待核對草稿；未完成段落可以重試。');
@@ -1834,7 +1834,7 @@ async function startDocumentProgress(view: ReturnType<typeof render>, previousTe
   await view.findByText('準備讀取：nonstandard.xlsx');
   fireEvent.press(view.getByText('□ 修課紀錄'));
   fireEvent.press(view.getByText('第 2 列'));
-  fireEvent.press(view.getByText('用 AI 整理選取內容'));
+  fireEvent.press(view.getByText('整理選取內容'));
   const [text, options, signal, request] = pending.mock.calls[0];
   const lines = text.split('\n');
   const retryLine = lines.findIndex((line) => line.includes('統計'));
@@ -1858,7 +1858,7 @@ test.each(['', '先前貼上的其他內容'])(
     const view = render(<PersonalImportScreen />);
     await waitForImportReady(view);
     const progress = await startDocumentProgress(view, previousText);
-    fireEvent.press(view.getByText('取消 AI 整理'));
+    fireEvent.press(view.getByText('取消整理'));
     expect(progress.signal.aborted).toBe(true);
     await waitFor(async () =>
       expect(await loadPersonalImportDraft(scope)).toMatchObject({
@@ -2159,7 +2159,7 @@ test.each(['cancel', 'complete', 'empty', 'zero', 'error', 'restore'] as const)(
     await waitForImportReady(view);
     prepareAi(view);
     fireEvent.changeText(view.getByLabelText('貼上或修正原始文字'), `${aiSource}\n待處理`);
-    fireEvent.press(view.getByText(/^用 [A-Z]{2} 整理文字$/));
+    fireEvent.press(view.getByText('整理文字'));
     await view.findByText('確認新增 2 筆');
     fireEvent.press(view.getByLabelText('匯入 英文'));
     fireEvent.press(view.getAllByText('編輯與連結課班')[0]);
@@ -2188,7 +2188,7 @@ test.each(['cancel', 'complete', 'empty', 'zero', 'error', 'restore'] as const)(
       view = render(<PersonalImportScreen />);
       await view.findByText('已恢復上次完成的待核對草稿；未完成段落可以重試。');
     } else if (outcome === 'cancel') {
-      fireEvent.press(view.getByText(/^取消 [A-Z]{2} 整理$/));
+      fireEvent.press(view.getByText('取消整理'));
     } else {
       await act(async () => {
         if (outcome === 'error') fail(new Error('synthetic failure'));

@@ -85,13 +85,13 @@ export function LearningNextClassCard({ onOpenTimetable, onImportTimetable }: Pr
         ) : status === 'error' ? (
           <>
             <Text style={body} accessibilityRole="alert">
-              課表暫時無法讀取，並不代表今天沒有課。
+              課表暫時無法讀取
             </Text>
             <AIButton label="重新讀取課表" onPress={() => void retry()} />
           </>
         ) : status === 'empty' ? (
           <>
-            <Text style={body}>尚未建立個人課表，匯入後就能快速查看下一堂課。</Text>
+            <Text style={body}>尚未建立課表</Text>
             <AIButton label="匯入課表" onPress={onImportTimetable} />
           </>
         ) : next && time ? (
@@ -101,12 +101,10 @@ export function LearningNextClassCard({ onOpenTimetable, onImportTimetable }: Pr
             </Text>
             <Text style={body}>
               {time.start}–{time.end}
-              {next.location.trim() ? ' · ' + next.location.trim() : ' · 教室未填'}
+              {next.location.trim() ? ' · ' + next.location.trim() : ''}
             </Text>
             <Text style={muted}>
               {current ? '目前是這堂課的上課時段' : '下一堂課'}
-              {' · '}
-              依你自行編輯或匯入的課表顯示
             </Text>
             {roomQuery && scope ? (
               refreshing ? (
@@ -140,9 +138,6 @@ export function LearningNextClassCard({ onOpenTimetable, onImportTimetable }: Pr
             <AIButton label="查看整週課表" variant="ghost" onPress={onOpenTimetable} />
           </>
         )}
-        {status === 'ready' ? (
-          <Text style={muted}>停課、調課及補課請以學校最新公告為準。</Text>
-        ) : null}
       </View>
     </AICard>
   );

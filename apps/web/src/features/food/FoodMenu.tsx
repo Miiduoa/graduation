@@ -1,5 +1,8 @@
 'use client';
 
+import { SummaryList } from '@/components/ui/Summary';
+import { StatusView } from '@/components/ui/StatusView';
+import { FoodTotal } from './FoodKit';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   NUNI_FOOD_LIMITS,
@@ -282,7 +285,13 @@ export function FoodMenu({
       </div>
       {menu.loading && <p role="status">正在讀取菜單…</p>}
       {menu.error && <p role="alert">{menu.error}</p>}
-      {menu.data && !acceptingOrders && <p role="status">門市目前暫停接單。</p>}
+      {menu.data && !acceptingOrders && (
+        <StatusView
+          kind="unavailable"
+          title={menu.data.location.state === 'closed' ? '門市休息中' : '門市暫停接單'}
+          action={{ label: '選擇其他餐廳', onClick: onBack }}
+        />
+      )}
       <FoodMutationStatus task={task} />
       {validation && (
         <p role="alert" className={styles.validation}>
@@ -552,9 +561,7 @@ export function FoodMenu({
                   </li>
                 ))}
               </ul>
-            ) : (
-              <p className={styles.muted}>點選餐點旁的「＋」，開始選餐。</p>
-            )}
+            ) : null}
             {missingItems && <p role="alert">部分餐點已從菜單移除，請清除後重新選擇。</p>}
             {selected.length > 0 && (
               <div className={styles.cartTotal}>
@@ -562,7 +569,6 @@ export function FoodMenu({
                 <strong>{foodMoney({ amountMinor: estimatedTotal, currency: 'TWD' })}</strong>
               </div>
             )}
-            <p className={styles.cartHint}>實際金額與供應狀態會在下一步確認。</p>
             <Input
               label="預計取餐時間（台灣時間）"
               type="datetime-local"
@@ -590,8 +596,8 @@ export function FoodMenu({
           className={`${styles.panel} ${styles.confirmation}`}
           aria-label="送出前確認"
         >
-          <h3>確認這份餐點</h3>
-          {menu.data && <p>取餐門市：{menu.data.location.name}</p>}
+          <h3>確認訂單</h3>
+          {menu.data && <p className={styles.amount}>{menu.data.location.name}</p>}
           {quote.lines.map((line, index) => (
             <p key={index}>
               {[
@@ -604,16 +610,19 @@ export function FoodMenu({
                 .join(' · ')}
             </p>
           ))}
-          <p>餐點小計 {foodMoney(quote.subtotal)}</p>
-          {quote.fees.map((fee) => (
-            <p key={fee.code}>
-              {fee.label} {foodMoney(fee.amount)}
-            </p>
-          ))}
-          <p className={styles.amount}>應付 {foodMoney(quote.total)}</p>
-          <p>
-            取餐：{foodTime(quote.requestedPickupAt)} · 請在 {foodTime(quote.expiresAt)} 前確認
-          </p>
+          <SummaryList
+            items={[
+              { label: '餐點小計', value: foodMoney(quote.subtotal) },
+              ...quote.fees.map((fee) => ({ label: fee.label, value: foodMoney(fee.amount) })),
+              { label: '取餐時間', value: foodTime(quote.requestedPickupAt) },
+              {
+                label: '確認期限',
+                value: foodTime(quote.expiresAt),
+                tone: quoteNotice ? ('danger' as const) : ('default' as const),
+              },
+            ]}
+          />
+          <FoodTotal label="應付" amount={foodMoney(quote.total)} />
           {quoteNotice && <p role="status">{quoteNotice}</p>}
           <label className={styles.check}>
             <input
@@ -642,7 +651,6 @@ export function FoodMenu({
           >
             確認送出訂單
           </Button>
-          <p className={styles.muted}>送出訂單不代表完成付款，請依訂單顯示的方式付款。</p>
         </section>
       )}
     </section>

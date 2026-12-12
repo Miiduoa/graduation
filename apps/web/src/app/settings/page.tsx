@@ -930,7 +930,6 @@ function SettingsContent({
         <div className={styles.group}>
           <SettingRow
             title="推播通知"
-            subtitle="接收推播需開啟裝置的通知權限。"
           >
             <Toggle
               label="推播通知"
@@ -1267,7 +1266,6 @@ function SettingsContent({
         <div className={styles.group}>
           <SettingRow
             title="個人資料"
-            subtitle="自行填寫的資料無法作為校籍證明。"
           >
             <button type="button" className="btn" onClick={() => openSection('account')}>
               查看資料
@@ -1275,7 +1273,6 @@ function SettingsContent({
           </SettingRow>
           <SettingRow
             title="課程與訊息"
-            subtitle="個人頁的公開範圍無法調整。"
           >
             <span className={styles.value}>依成員資格</span>
           </SettingRow>
@@ -1306,7 +1303,7 @@ function SettingsContent({
     if (signingOut)
       return (
         <div className={styles.stack} role="status">
-          <SectionHeading title="正在登出帳號…">
+          <SectionHeading title="正在登出">
             正在結束此瀏覽器的登入，帳號資料已隱藏。
           </SectionHeading>
         </div>
@@ -1392,8 +1389,10 @@ function SettingsContent({
           </div>
         )}
         <div className={styles.group}>
-          <SettingRow title="登入方式" subtitle={loginMethod}>
-            <span className={styles.value}>{user ? '目前帳號' : '尚未登入'}</span>
+          <SettingRow title="登入方式">
+            <Link className={styles.value} href="/account/sign-in-methods">
+              {user ? loginMethod : '尚未登入'}
+            </Link>
           </SettingRow>
         </div>
         <form
@@ -1574,6 +1573,13 @@ function SettingsContent({
             transitionTypes={['nav-back']}
           >
             <span aria-hidden="true">←</span> 返回個人資料
+          </Link>
+          <Link
+            className={styles.profileLink}
+            href={campusServiceHref('/support', campusSearch)}
+            transitionTypes={['nav-forward']}
+          >
+            支援
           </Link>
         </aside>
         <div

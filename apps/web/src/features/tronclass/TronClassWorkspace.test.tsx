@@ -384,7 +384,7 @@ describe('TronClass exact assignment landing', () => {
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     expect(calls('submit')).toHaveLength(0);
     fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await waitFor(() => expect(calls('submit')).toHaveLength(1));
     expect(body(calls('submit')[0][1])).toMatchObject({ courseId: 12, homeworkId: 51, revision,
       content: '我的心得' });
@@ -425,7 +425,7 @@ describe('TronClass local draft handoff landing', () => {
     expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)).toBeNull();
     expect(calls('submit')).toHaveLength(0);
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
-    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
     expect(sessionStorage.length).toBe(0);
     expect(localStorage.length).toBe(0);
   });
@@ -693,7 +693,7 @@ describe('TronClass local draft handoff landing', () => {
     expect(draftHandoffs.readTronClassDraftHandoff(handoff.id, handoff.scope)).not.toBeNull();
     expect(calls('submit')).toHaveLength(0);
     expect(calls('reconcile')).toHaveLength(0);
-    expect(screen.getByRole('button', { name: '查證繳交結果' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '核對結果' })).toBeTruthy();
   });
 
   it('reopens an unacknowledged handoff through the same page after reconciling the older submission', async () => {
@@ -718,7 +718,7 @@ describe('TronClass local draft handoff landing', () => {
     await screen.findByText('這份作業有先前的繳交需要核對，帶入的草稿尚未接手。請先核對原操作，再重新開啟草稿。');
     expect(acknowledge).not.toHaveBeenCalled();
     expect(screen.queryByDisplayValue(handoff.draft.content)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+    fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
     await screen.findByText('TronClass 已確認收到');
     expect(calls('reconcile')).toHaveLength(1);
     expect(body(calls('reconcile')[0][1])).toMatchObject({ operationId, revision });
@@ -2135,7 +2135,7 @@ describe('TronClass submission confirmation', () => {
     fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '我的心得' } });
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await waitFor(() => expect(calls('submit')).toHaveLength(1));
     const back = screen.getByRole('button', { name: '返回作業清單' }) as HTMLButtonElement;
     expect(back.disabled).toBe(true);
@@ -2175,7 +2175,7 @@ describe('TronClass submission confirmation', () => {
     fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '我的心得' } });
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await waitFor(() => expect(calls('submit')).toHaveLength(1));
     const assignmentButtons = within(list).getAllByRole('button') as HTMLButtonElement[];
     expect(assignmentButtons.every((button) => button.disabled)).toBe(true);
@@ -2207,7 +2207,7 @@ describe('TronClass submission confirmation', () => {
     await previewAnswer();
     fireEvent.click(screen.getByRole('button', { name: '讀取跨課程作業' }));
     await waitFor(() => expect(reads).toBe(2));
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByText('TronClass 已確認收到');
     expect(screen.getByRole('button', { name: '已繳交，1 份' })).toBeTruthy();
     await act(async () => oldRead.resolve(json(snapshot)));
@@ -2233,7 +2233,7 @@ describe('TronClass submission confirmation', () => {
     fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: '我的心得' } });
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByText('TronClass 已確認收到');
     fireEvent.click(screen.getByRole('button', { name: '返回作業清單' }));
     expect(screen.getByRole('button', { name: '已繳交，1 份' })).toBeTruthy();
@@ -2255,11 +2255,11 @@ describe('TronClass submission confirmation', () => {
     });
     render(<TronClassWorkspace />);
     await previewAnswer();
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
-    await screen.findByText('繳交結果待確認');
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
+    await screen.findByText('核對繳交結果');
     const back = screen.getByRole('button', { name: '返回作業清單' }) as HTMLButtonElement;
     expect(back.disabled).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+    fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
     await waitFor(() => expect(calls('reconcile')).toHaveLength(1));
     expect(back.disabled).toBe(true);
     expect((screen.getByRole('button', { name: '重新連接／更換帳號' }) as HTMLButtonElement).disabled).toBe(true);
@@ -2290,7 +2290,7 @@ describe('TronClass submission confirmation', () => {
       : defaultResponse(url, init));
     render(<TronClassWorkspace />);
     await previewAnswer([new File(['report'], 'report.pdf', { type: 'application/pdf' })]);
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByLabelText('學校密碼');
     expect(calls('submit')).toHaveLength(0);
     expect(sessionStorage.length).toBe(1);
@@ -2321,10 +2321,10 @@ describe('TronClass submission confirmation', () => {
       });
       render(<TronClassWorkspace />);
       await previewAnswer();
-      fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+      fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
       if (failureAction === 'reconcile') {
-        await screen.findByText('繳交結果待確認');
-        fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+        await screen.findByText('核對繳交結果');
+        fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
       }
       await screen.findByLabelText('學校密碼');
       expect(sessionStorage.length).toBe(1);
@@ -2334,9 +2334,9 @@ describe('TronClass submission confirmation', () => {
       fireEvent.click(screen.getByRole('button', { name: '連接 TronClass' }));
       await readOverview();
       fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
-      await screen.findByText('繳交結果待確認');
-      expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+      await screen.findByText('核對繳交結果');
+      expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
       await screen.findByText('TronClass 已確認收到');
       expect(calls('submit')).toHaveLength(1);
       expect(body(calls('reconcile').at(-1)![1])).toMatchObject({ operationId, revision: nextRevision });
@@ -2357,7 +2357,7 @@ describe('TronClass submission confirmation', () => {
     expect(screen.getByText('這所學校的作業繳交尚未開放。')).toBeTruthy();
     expect(screen.getByText('請在原作業重新選取要繳交的附件。')).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: '我已確認課程、作業內容與附件正確' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
     expect(screen.getByRole('link', { name: /在 TronClass 查看原作業/ }).getAttribute('href')).toBe(
       homework.href,
     );
@@ -2387,7 +2387,7 @@ describe('TronClass submission confirmation', () => {
       new File(['answer'], 'answer.txt', { type: 'text/plain' }),
     ]);
     expect(queued).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await waitFor(() => expect(queued).toHaveLength(1));
     expect(calls('submit')).toHaveLength(0);
     await act(async () => first.resolve(await defaultResponse(queued[0].url, queued[0].init)));
@@ -2412,17 +2412,17 @@ describe('TronClass submission confirmation', () => {
     );
     const view = render(<TronClassWorkspace />);
     await previewAnswer();
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
-    expect(await screen.findByText('繳交結果待確認')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
+    expect(await screen.findByText('核對繳交結果')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
     expect(sessionStorage.length).toBe(1);
     expect(sessionStorage.getItem(sessionStorage.key(0)!)).not.toContain('我的心得');
     view.unmount();
     render(<TronClassWorkspace />);
     await readOverview();
     fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
-    expect(await screen.findByText('繳交結果待確認')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+    expect(await screen.findByText('核對繳交結果')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
     expect(await screen.findByText('TronClass 已確認收到')).toBeTruthy();
     expect(calls('submit')).toHaveLength(1);
     expect(calls('reconcile')).toHaveLength(1);
@@ -2448,13 +2448,13 @@ describe('TronClass submission confirmation', () => {
     });
     render(<TronClassWorkspace />);
     await previewAnswer();
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
-    await screen.findByText('繳交結果待確認');
-    fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
+    await screen.findByText('核對繳交結果');
+    fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
     await screen.findByText('尚未找到紀錄。');
-    expect(screen.getByText('繳交結果待確認')).toBeTruthy();
+    expect(screen.getByText('核對繳交結果')).toBeTruthy();
     expect(sessionStorage.length).toBe(1);
-    fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+    fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
     await screen.findByText('已確認未送出，請重新核對後再繳交。');
     expect((screen.getByLabelText('作業內容') as HTMLTextAreaElement).value).toBe('我的心得');
     expect(sessionStorage.length).toBe(0);
@@ -2475,8 +2475,8 @@ describe('TronClass submission confirmation', () => {
     );
     render(<TronClassWorkspace />);
     await previewAnswer();
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
-    expect(await screen.findByText('繳交結果待確認')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
+    expect(await screen.findByText('核對繳交結果')).toBeTruthy();
     expect(screen.queryByText('TronClass 已確認收到')).toBeNull();
     expect(sessionStorage.length).toBe(1);
   });
@@ -2491,8 +2491,8 @@ describe('TronClass submission confirmation', () => {
     );
     const view = render(<TronClassWorkspace />);
     await previewAnswer();
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
-    await screen.findByText('繳交結果待確認');
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
+    await screen.findByText('核對繳交結果');
     const previousOperation = body(calls('submit')[0][1]).operationId;
     view.unmount();
     const nextRevision = 'c'.repeat(32);
@@ -2513,8 +2513,8 @@ describe('TronClass submission confirmation', () => {
     render(<TronClassWorkspace />);
     await readOverview();
     fireEvent.click(await screen.findByRole('button', { name: '準備作業' }));
-    await screen.findByText('繳交結果待確認');
-    fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+    await screen.findByText('核對繳交結果');
+    fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
     await screen.findByText('TronClass 已確認收到');
     expect(calls('submit')).toHaveLength(1);
     expect(body(calls('reconcile')[0][1])).toMatchObject({
@@ -2527,7 +2527,7 @@ describe('TronClass submission confirmation', () => {
     render(<TronClassWorkspace />);
     await previewAnswer([new File(['report'], 'report.pdf', { type: 'application/pdf' })]);
     prepareValue = { ...preparation, canSubmit: false, blockedReason: '作業已截止。' };
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByLabelText('作業內容')).toBeTruthy();
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(0);
@@ -2555,11 +2555,11 @@ describe('TronClass submission confirmation', () => {
         new File(['report'], 'report.pdf', { type: 'application/pdf' }),
         new File(['answer'], 'answer.txt', { type: 'text/plain' }),
       ]);
-      fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+      fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
       expect(await screen.findByRole('alert')).toBeTruthy();
       expect(calls('submit')).toHaveLength(0);
       expect(sessionStorage.length).toBe(1);
-      expect(screen.getByRole('heading', { name: '繳交結果待確認' })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: '核對繳交結果' })).toBeTruthy();
       expect(screen.queryByRole('button', { name: '預覽繳交內容' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '停止準備並返回編輯' }));
       await screen.findByText('已停止這次準備。內容與附件已保留，請重新預覽後再繳交。');
@@ -2570,7 +2570,7 @@ describe('TronClass submission confirmation', () => {
       if (removeFailed) fireEvent.click(screen.getByRole('button', { name: '移除 answer.txt' }));
       fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
       fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
-      fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+      fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
       expect(await screen.findByText('TronClass 已確認收到')).toBeTruthy();
       expect(operations[0]).toBe(operations[1]);
       expect(operations[2]).not.toBe(operations[0]);
@@ -2583,7 +2583,7 @@ describe('TronClass submission confirmation', () => {
     render(<TronClassWorkspace />);
     await previewAnswer([new File(['report'], 'report.pdf', { type: 'application/pdf' })]);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('storage unavailable'); });
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByText('此瀏覽器無法保留繳交查證紀錄，請允許網站儲存空間後重試，或開啟原作業。');
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(0);
     expect(calls('submit')).toHaveLength(0);
@@ -2604,7 +2604,7 @@ describe('TronClass submission confirmation', () => {
     });
     const view = render(<TronClassWorkspace />);
     await previewAnswer([new File(['report'], 'report.pdf', { type: 'application/pdf' })]);
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await waitFor(() => expect(captured).toBeDefined());
     state.platform.session = { platformAccountId: 'account-b', context: 'context-b' };
     view.rerender(<TronClassWorkspace />);
@@ -3007,7 +3007,7 @@ describe('TronClass page-memory draft recovery', () => {
     await editDraft();
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByLabelText('學校密碼');
     expect(calls('submit')).toHaveLength(1);
     expect(sessionStorage.length).toBe(1);
@@ -3016,11 +3016,11 @@ describe('TronClass page-memory draft recovery', () => {
     fireEvent.change(screen.getByLabelText('課程'), { target: { value: '12' } });
     await screen.findByRole('heading', { name: homework.title });
     fireEvent.click(screen.getByRole('button', { name: '繼續編輯保留的草稿' }));
-    await screen.findByRole('heading', { name: '繳交結果待確認' });
-    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    await screen.findByRole('heading', { name: '核對繳交結果' });
+    expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
     expect(calls('submit')).toHaveLength(1);
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+    fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
     await screen.findByRole('heading', { name: 'TronClass 已確認收到' });
     expect(body(calls('reconcile')[0][1])).toMatchObject({ operationId, revision: nextRevision });
     expect(calls('submit')).toHaveLength(1);
@@ -3805,7 +3805,7 @@ it.each([
       fireEvent.click(preview);
       fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
       rebound = true;
-      fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+      fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     }
   }
   if (stage === 'context change' || stage === 'session refresh' || stage === 'refresh before detection') {

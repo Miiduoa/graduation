@@ -141,7 +141,7 @@ it('offers an exact lookup link when a searched ID is outside the recent list', 
   const search = await screen.findByRole('searchbox');
   fireEvent.change(search, { target: { value: linkedRecord.id } });
   expect(screen.getByText('沒有符合條件的紀錄')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '依完整單號查詢紀錄，包含較早的申請' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '依完整單號查詢' }).getAttribute('href')).toBe(
     '/leave?schoolId=pu&requestId=' + linkedRecord.id,
   );
 });
@@ -435,6 +435,11 @@ it('retry after a network error can reach the empty state', async () => {
   expect(screen.queryByText(LEAVE_COPY.loadingSubmit)).toBeNull();
 });
 
+function submitLeaveForm() {
+  fireEvent.click(screen.getByRole('button', { name: '送出請假紀錄' }));
+  fireEvent.click(screen.getByRole('button', { name: '建立請假紀錄' }));
+}
+
 async function openLeaveForm() {
   runtime.leaveApiEnabled = true;
   vi.mocked(loadPersonalTimetable).mockResolvedValue({
@@ -453,7 +458,7 @@ it('opens the confirmed request even when a different history filter was active'
     { ...record, id: vi.mocked(submitLeaveRequest).mock.calls[0][1].requestId },
   ]);
 
-  fireEvent.click(screen.getByRole('button', { name: '建立請假紀錄' }));
+  submitLeaveForm();
   expect(await screen.findByRole('button', { name: '收合明細' })).toBeTruthy();
   const id = vi.mocked(submitLeaveRequest).mock.calls[0][1].requestId;
   expect(screen.getByRole('status').textContent).toContain(id);
@@ -478,7 +483,7 @@ it.each(['success', 'failure'] as const)(
     };
     document.addEventListener('focusin', onFocus);
     try {
-      fireEvent.click(screen.getByRole('button', { name: '建立請假紀錄' }));
+      submitLeaveForm();
       await waitFor(() => expect(submitLeaveRequest).toHaveBeenCalledTimes(1));
       const id = vi.mocked(submitLeaveRequest).mock.calls[0][1].requestId;
       await act(async () => confirm({ id, alreadySubmitted: false }));
@@ -488,7 +493,7 @@ it.each(['success', 'failure'] as const)(
       expect(focusedReceipts).toEqual([receipt]);
 
       // The confirmed receipt is available while the separate history read is pending.
-      const officialGuide = screen.getByRole('link', { name: '查看靜宜學生請假說明（另開分頁）' });
+      const officialGuide = screen.getByRole('link', { name: '申請進度' });
       officialGuide.focus();
       await act(async () => {
         if (result === 'success') finish([{ ...record, id }]);
@@ -512,7 +517,7 @@ it.each(['account', 'school'] as const)(
     const page = await openLeaveForm();
     let confirm!: (value: Awaited<ReturnType<typeof submitLeaveRequest>>) => void;
     vi.mocked(submitLeaveRequest).mockReturnValueOnce(new Promise((resolve) => { confirm = resolve; }));
-    fireEvent.click(screen.getByRole('button', { name: '建立請假紀錄' }));
+    submitLeaveForm();
     await waitFor(() => expect(submitLeaveRequest).toHaveBeenCalledTimes(1));
     const id = vi.mocked(submitLeaveRequest).mock.calls[0][1].requestId;
 
@@ -535,7 +540,7 @@ it.each(['account', 'school'] as const)(
 it('keeps the confirmed receipt visible if refreshing the history fails', async () => {
   await openLeaveForm();
   vi.mocked(listMyLeaveRequests).mockRejectedValueOnce(new TypeError('Failed to fetch'));
-  fireEvent.click(screen.getByRole('button', { name: '建立請假紀錄' }));
+  submitLeaveForm();
   expect(await screen.findByText(LEAVE_COPY.network)).toBeTruthy();
   const id = vi.mocked(submitLeaveRequest).mock.calls[0][1].requestId;
   expect(screen.getByRole('status').textContent).toContain(id);
@@ -553,7 +558,7 @@ it('ignores a slow refresh that finishes after the submitted record was loaded',
   vi.mocked(listMyLeaveRequests).mockImplementationOnce(async () => [
     { ...record, id: vi.mocked(submitLeaveRequest).mock.calls[0][1].requestId },
   ]);
-  fireEvent.click(screen.getByRole('button', { name: '建立請假紀錄' }));
+  submitLeaveForm();
   expect(await screen.findByText('等待站內核閱')).toBeTruthy();
   await act(async () => finish([]));
   expect(screen.getByText('等待站內核閱')).toBeTruthy();
@@ -562,11 +567,11 @@ it('ignores a slow refresh that finishes after the submitted record was loaded',
 it('uses the same request ID when the first submission response is lost', async () => {
   await openLeaveForm();
   vi.mocked(submitLeaveRequest).mockRejectedValueOnce(new TypeError('Failed to fetch'));
-  fireEvent.click(screen.getByRole('button', { name: '建立請假紀錄' }));
+  submitLeaveForm();
   expect(await screen.findByText(/尚未確認這次操作/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '更新' }));
   await waitFor(() => expect(listMyLeaveRequests).toHaveBeenCalledTimes(2));
-  fireEvent.click(screen.getByRole('button', { name: '建立請假紀錄' }));
+  submitLeaveForm();
   await waitFor(() => expect(submitLeaveRequest).toHaveBeenCalledTimes(2));
   expect(vi.mocked(submitLeaveRequest).mock.calls[1]).toEqual(vi.mocked(submitLeaveRequest).mock.calls[0]);
 });
@@ -574,7 +579,7 @@ it('uses the same request ID when the first submission response is lost', async 
 it('matches a lost submission response to the saved ID on refresh without resubmitting', async () => {
   await openLeaveForm();
   vi.mocked(submitLeaveRequest).mockRejectedValueOnce(new TypeError('Failed to fetch'));
-  fireEvent.click(screen.getByRole('button', { name: '建立請假紀錄' }));
+  submitLeaveForm();
   expect(await screen.findByText(/尚未確認這次操作/)).toBeTruthy();
   const id = vi.mocked(submitLeaveRequest).mock.calls[0][1].requestId;
   vi.mocked(listMyLeaveRequests).mockResolvedValueOnce([{ ...record, id }]);

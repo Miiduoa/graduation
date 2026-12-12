@@ -1,18 +1,15 @@
 'use client';
 
 import { Suspense } from 'react';
-import { ServiceDirectory } from '@/components/ServiceDirectory';
-import { SocialWorkspace } from '@/features/social/SocialWorkspace';
-import { ConnectStream } from './ConnectStream';
+import { SiteShell } from '@/components/SiteShell';
+import { ConnectHome } from '@/features/connect/ConnectHome';
 
 export default function ConnectPage() {
   return (
-    <Suspense fallback={<p role="status">正在載入交流看板…</p>}>
-      <SocialWorkspace boardHome>
-        <ServiceDirectory journey="connect">
-          <ConnectStream />
-        </ServiceDirectory>
-      </SocialWorkspace>
-    </Suspense>
+    <SiteShell title="交流">
+      <Suspense fallback={<p role="status">正在載入交流…</p>}>
+        <ConnectHome />
+      </Suspense>
+    </SiteShell>
   );
 }

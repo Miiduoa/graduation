@@ -353,6 +353,7 @@ const PROTECTED_SCREENS: Record<ScreenName, Permission[]> = {
   /** 與 LearnStack GuardedAcademicOverview／成績／學業 AI 分頁對齊：需課程工作區 */
   AcademicOverview: ['courses.view'],
   Grades: ['courses.view'],
+  GradeRecordDetail: ['courses.view'],
   AcademicInsights: ['courses.view'],
   CreditAuditStack: ['courses.view'],
   /** 選課助理：學生／教師為主；職員可走 AICourseAdvisor 僅在具 courses.catalog 時由畫面另行守門 */

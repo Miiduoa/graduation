@@ -141,13 +141,11 @@ it('preserves zero, text and missing scores with separate school and calculated 
   const list = within(screen.getByRole('list', { name: '學期成績明細' }));
   expect(list.getByText('0')).toBeTruthy();
   expect(list.getByText('Pass')).toBeTruthy();
-  expect(list.getByText('未提供')).toBeTruthy();
+  expect(list.getByText('尚未公布')).toBeTruthy();
   expect(list.getByText('尚未公布完整評量結果')).toBeTruthy();
-  for (const link of list.getAllByRole('link', { name: '查看校方原始紀錄（另開分頁）' })) {
-    expect(link.getAttribute('href')).toBe('https://ecampus.pu.edu.tw/');
-  }
+  expect(list.queryByRole('link', { name: '查看校方原始紀錄' })).toBeNull();
   expect(screen.getByText('60.00')).toBeTruthy();
-  expect(screen.getByText('僅計 4 學分的數字成績')).toBeTruthy();
+  expect(screen.queryByText(/僅計 \d+ 學分的數字成績|不是畢業採計學分|請以學校公告為準/)).toBeNull();
   const school = within(screen.getByRole('region', { name: '學校提供的學期摘要' }));
   expect(school.getByText('82.35')).toBeTruthy();
   expect(school.getByText('待公告')).toBeTruthy();
@@ -155,7 +153,6 @@ it('preserves zero, text and missing scores with separate school and calculated 
 
   fireEvent.change(screen.getByLabelText('學期'), { target: { value: '1142' } });
   expect(screen.getByText('—')).toBeTruthy();
-  expect(screen.getByText('僅計 0 學分的數字成績')).toBeTruthy();
   expect(screen.queryByText('3/40')).toBeNull();
   expect(screen.getByText('20/100')).toBeTruthy();
 });

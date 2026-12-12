@@ -1,14 +1,26 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Linking, Text, TextInput, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import { Ionicons } from '@expo/vector-icons';
 import {
   buildOfficialLibraryCatalogUrl,
   getOfficialLibrary,
   getOfficialLibraryCatalogQueryMaxLength,
   hasVerifiedCatalogSearch,
 } from '@campus/shared/src/officialLibraries';
-import { AIDetailScreen, AICard, AIButton, AISection, AIRow, aiTokens } from '../ui/aiFirst';
-import { getThemeVersion, subscribeToTheme } from '../ui/theme';
+import { AIDetailScreen } from '../ui/aiFirst';
+import { getCurrentTheme, getThemeVersion, subscribeToTheme } from '../ui/theme';
+import {
+  ActionButton,
+  EntryGroup,
+  EntryRow,
+  FieldInput,
+  SegmentedTabs,
+  StatePanel,
+  SummaryCard,
+  kitType,
+} from '../ui/kit';
+import { useAppTopBarPresent } from '../components/AppTopBar';
 import { useAuth } from '../state/auth';
 import { LibraryWebsiteFallback } from './LibraryWebsiteFallback';
 import { LibraryLoanNotice } from './LibraryLoanNotice';
@@ -30,9 +42,10 @@ export default function LibraryAiFirstScreen({ navigation, route }: {
   const scope = JSON.stringify([user?.uid, schoolId, school.name]);
   const activeScope = useRef(scope);
   activeScope.current = scope;
+  const topBarPresent = useAppTopBarPresent();
   if (route?.params?.loanId) {
     const { loanId, sourceSchoolId } = route.params;
-    return <AIDetailScreen title="圖書館" subtitle={school.name} onBack={() => navigation?.goBack?.()}>
+    return <AIDetailScreen title="圖書館" onBack={topBarPresent ? undefined : () => navigation?.goBack?.()}>
       <LibraryLoanNotice key={JSON.stringify([scope, sourceSchoolId, loanId])}
         uid={user?.uid} schoolId={schoolId} sourceSchoolId={sourceSchoolId} loanId={loanId} />
     </AIDetailScreen>;
@@ -69,6 +82,9 @@ function LibraryContent({
   const [keyword, setKeyword] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [tab, setTab] = useState<'catalog' | 'account'>('catalog');
+  const topBarPresent = useAppTopBarPresent();
+  const theme = getCurrentTheme();
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -115,66 +131,68 @@ function LibraryContent({
     await open(library.catalogUrl);
   };
 
+  const searchLabel = library?.catalogSearch === 'pu-webpac'
+    ? '查詢館藏'
+    : verifiedSearch
+      ? '開啟官方館藏結果'
+      : '複製關鍵字並開啟館藏網站';
   return (
-    <AIDetailScreen
-      title="圖書館"
-      subtitle={schoolName}
-      onBack={() => navigation?.goBack?.()}
-    >
-      {!library ? (
-        <AICard title="學校圖書館">
-          <LibraryWebsiteFallback schoolId={schoolId} schoolName={schoolName} />
-        </AICard>
-      ) : (
-        <>
-          <AICard title={library.name}>
-            <View style={{ gap: 12 }}>
-              <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-                {library.catalogSearch === 'pu-webpac'
-                  ? '依書名、作者或 ISBN 查詢學校館藏。'
-                  : verifiedSearch
-                    ? '輸入關鍵字即可直接開啟這所學校的官方館藏結果；是否可借請以館方系統為準。'
-                    : '這個入口不會自動帶入關鍵字。開啟後請將關鍵字貼到館藏網站的搜尋欄位；是否可借請以館方系統為準。'}
-              </Text>
-              <TextInput
-                accessibilityLabel="館藏關鍵字"
-                placeholder="書名、作者或 ISBN"
-                placeholderTextColor={aiTokens.muted}
-                value={keyword}
-                returnKeyType={canSubmitSearch ? 'search' : 'done'}
-                onSubmitEditing={canSubmitSearch ? () => void searchOfficialCatalog() : undefined}
-                maxLength={queryMaxLength}
-                onChangeText={(value) => { setKeyword(value); setNotice(''); }}
-                style={{
-                  color: aiTokens.text,
-                  borderColor: aiTokens.border,
-                  borderWidth: 1,
-                  borderRadius: 6,
-                  padding: 12,
-                  minHeight: 48,
-                }}
-              />
-              {library.catalogQueryMaxLength ? (
-                <Text style={{ color: aiTokens.muted, lineHeight: 20 }}>
-                  此校官方館藏關鍵字上限為 {library.catalogQueryMaxLength} 字。
-                </Text>
-              ) : null}
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                <AIButton
-                  label={library.catalogSearch === 'pu-webpac'
-                    ? '查詢館藏'
-                    : verifiedSearch
-                      ? '開啟官方館藏結果'
-                      : '複製關鍵字並開啟館藏網站'}
-                  style={{ maxWidth: '100%', flexDirection: 'column', alignItems: 'stretch' }}
+    <AIDetailScreen title="圖書館" onBack={topBarPresent ? undefined : () => navigation?.goBack?.()}>
+      <View style={{ paddingHorizontal: theme.layout.screenHorizontalPadding, gap: 16 }}>
+        {!library ? (
+          <StatePanel kind="unavailable" title="館藏入口尚未提供">
+            <LibraryWebsiteFallback schoolId={schoolId} schoolName={schoolName} />
+          </StatePanel>
+        ) : (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="library-outline" size={20} color={theme.colors.accent} accessible={false} />
+              <Text style={{ ...kitType.label, color: theme.colors.text, flexShrink: 1 }}>{library.name}</Text>
+            </View>
+            <FieldInput
+              label="搜尋館藏"
+              accessibilityLabel="館藏關鍵字"
+              accessibilityHint={[
+                verifiedSearch || library.catalogSearch === 'pu-webpac'
+                  ? '依書名、作者或 ISBN 查詢'
+                  : '館藏網站不會自動帶入關鍵字，送出時會先複製關鍵字',
+                library.catalogQueryMaxLength ? `上限 ${library.catalogQueryMaxLength} 字` : '',
+              ].filter(Boolean).join('，')}
+              placeholder="書名、作者或 ISBN"
+              value={keyword}
+              returnKeyType={canSubmitSearch ? 'search' : 'done'}
+              onSubmitEditing={canSubmitSearch ? () => void searchOfficialCatalog() : undefined}
+              maxLength={queryMaxLength}
+              onChangeText={(value) => { setKeyword(value); setNotice(''); }}
+              testID="library-search"
+            />
+            <SegmentedTabs
+              tabs={[
+                { id: 'catalog', label: '館藏' },
+                { id: 'account', label: '借閱帳號' },
+              ]}
+              selected={tab}
+              onSelect={(id) => setTab(id === 'account' ? 'account' : 'catalog')}
+              accessibilityLabel="圖書館"
+              testID="library-tabs"
+            />
+            {tab === 'catalog' ? (
+              <View style={{ gap: 12 }}>
+                {library.catalogQueryMaxLength && keyword.length >= library.catalogQueryMaxLength ? (
+                  <Text style={{ ...kitType.small, color: theme.colors.danger }}>
+                    此校官方館藏關鍵字上限為 {library.catalogQueryMaxLength} 字。
+                  </Text>
+                ) : null}
+                <ActionButton
+                  label={searchLabel}
                   disabled={!keyword.trim()}
                   onPress={() => void searchOfficialCatalog()}
                 />
                 {library.catalogSearch === 'pu-webpac' || !verifiedSearch ? (
-                  <AIButton
+                  <ActionButton
                     label={library.catalogSearch === 'pu-webpac' ? '開啟官方館藏結果' : '開啟館藏網站'}
                     variant="ghost"
-                    style={{ maxWidth: '100%', flexDirection: 'column', alignItems: 'stretch' }}
+                    icon="open-outline"
                     disabled={library.catalogSearch === 'pu-webpac' && !keyword.trim()}
                     onPress={() => {
                       const url = library.catalogSearch === 'pu-webpac'
@@ -184,45 +202,63 @@ function LibraryContent({
                     }}
                   />
                 ) : null}
+                {notice ? (
+                  <Text accessibilityRole="text" style={{ ...kitType.small, color: theme.colors.textSecondary }}>
+                    {notice}
+                  </Text>
+                ) : null}
               </View>
-              {notice ? (
-                <Text accessibilityRole="text" style={{ color: aiTokens.muted, lineHeight: 20 }}>
-                  {notice}
-                </Text>
-              ) : null}
-            </View>
-          </AICard>
-          <AICard title="我的借閱與續借">
-            <View style={{ gap: 12 }}>
-              <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-                前往這所學校圖書館的網站登入，查看到期日與可續借項目。續借是否成功以館方回覆為準。
-              </Text>
-              <AIButton
-                variant="ghost"
-                label={library.accountUrl ? '開啟我的借閱紀錄' : '前往圖書館官網登入'}
-                onPress={() => void open(library.accountUrl ?? library.websiteUrl)}
+            ) : library.accountUrl ? (
+              <SummaryCard
+                title="借閱與續借"
+                rows={[
+                  { label: '學校', value: schoolName },
+                  { label: '入口', value: '圖書館讀者帳戶' },
+                ]}
+              >
+                <ActionButton
+                  label="開啟我的借閱紀錄"
+                  icon="open-outline"
+                  accessibilityHint="續借結果以館方系統為準"
+                  onPress={() => void open(library.accountUrl!)}
+                />
+              </SummaryCard>
+            ) : (
+              <StatePanel
+                kind="unavailable"
+                title="借閱帳戶入口尚未提供"
+                secondaryAction={{ label: '前往圖書館官網登入', onPress: () => void open(library.websiteUrl) }}
               />
-            </View>
-          </AICard>
-          <AISection title="到館資訊" subtitle="開放時間與空間使用情況請以校方公告為準。">
-            <AIRow title="開館時間" onPress={() => void open(library.hoursUrl ?? library.websiteUrl)} />
-            {library.spacesUrl ? (
-              <AIRow title="空間與設備預約" onPress={() => void open(library.spacesUrl!)} />
-            ) : null}
-            {library.electronicResourcesUrl ? (
-              <AIRow title="電子資源" onPress={() => void open(library.electronicResourcesUrl!)} />
-            ) : null}
-            <AIRow title="圖書館官網" onPress={() => void open(library.websiteUrl)} />
-          </AISection>
-          {error ? (
-            <AICard>
-              <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
+            )}
+            <EntryGroup>
+              <EntryRow icon="book-outline" name="借閱與續借" onPress={() => setTab('account')} />
+              <EntryRow
+                icon="time-outline"
+                name="開館時間"
+                external
+                onPress={() => void open(library.hoursUrl ?? library.websiteUrl)}
+              />
+              {library.spacesUrl ? (
+                <EntryRow icon="grid-outline" name="空間與座位" external onPress={() => void open(library.spacesUrl!)} />
+              ) : null}
+              {library.electronicResourcesUrl ? (
+                <EntryRow
+                  icon="globe-outline"
+                  name="電子資源"
+                  external
+                  onPress={() => void open(library.electronicResourcesUrl!)}
+                />
+              ) : null}
+              <EntryRow icon="library-outline" name="圖書館官網" external onPress={() => void open(library.websiteUrl)} />
+            </EntryGroup>
+            {error ? (
+              <Text accessibilityRole="alert" style={{ ...kitType.small, color: theme.colors.danger }}>
                 {error}
               </Text>
-            </AICard>
-          ) : null}
-        </>
-      )}
+            ) : null}
+          </>
+        )}
+      </View>
     </AIDetailScreen>
   );
 }

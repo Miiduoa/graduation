@@ -22,7 +22,10 @@ import ShopDockScreen from './ShopDockScreen';
 import { ServiceTicketsScreen } from './ServiceTicketsScreen';
 import { AdminCourseVerifyScreen } from './AdminCourseVerifyScreen';
 import { SSOLoginScreen } from './SSOLoginScreen';
+import { GoogleSignInScreen } from './GoogleSignInScreen';
+import { LoginMethodsScreen } from './LoginMethodsScreen';
 import { NuniWorkspaceScreen } from './NuniWorkspaceScreen';
+import SavedScreen from './SavedScreen';
 import { NuniTimetableAssistantScreen } from './NuniTimetableAssistantScreen';
 import PersonalImportScreen from './PersonalImportScreen';
 import { StackTitledPersonalTimetable } from './PersonalTimetableScreen';
@@ -35,12 +38,18 @@ import { BugReportScreen } from './BugReportScreen';
 import { ThemePreviewScreen } from './ThemePreviewScreen';
 import { FeedbackScreen } from './FeedbackScreen';
 import { HelpScreen } from './HelpScreen';
+import { AppearanceSettingsScreen } from './AppearanceSettingsScreen';
+import { SupportScreen } from './SupportScreen';
+import { RecordsHomeScreen } from './RecordsHomeScreen';
+import WorkspaceSwitchScreen from './WorkspaceSwitchScreen';
+import { DataRightsScreen, PrivacyDataScreen, ServicesAuthorizationScreen } from './PrivacyDataScreen';
+import SchoolInfoScreen from './SchoolInfoScreen';
 import { PostLoginDebugScreen } from './PostLoginDebugScreen';
 import { CreditAuditStack } from './CreditAuditStack';
 import { MessagesStack } from './MessagesStack';
 import { useThemeMode } from '../state/theme';
 import { useOptionalNuniSession } from '../state/nuniSession';
-import { useStackScreenOptions } from '../ui/navigationTheme';
+import { useAppStackChrome } from '../components/AppTopBar';
 import { RouteGuard } from '../ui/RouteGuard';
 import { usePermissions } from '../hooks/usePermissions';
 import { AIButton } from '../ui/aiFirst';
@@ -161,13 +170,13 @@ export function MeStack({ navigation }: {
   navigation?: { getState: () => { routeNames: readonly string[] } };
 } = {}) {
   useThemeMode();
-  const screenOptions = useStackScreenOptions();
+  const { screenOptions, screenLayout } = useAppStackChrome();
   const platform = useOptionalNuniSession();
   const platformReady =
     !!platform?.session && !platform.loading && !platform.error && !platform.pendingLogout;
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="MeHome" screenOptions={screenOptions}>
+    <Stack.Navigator id={undefined} initialRouteName="MeHome" screenOptions={screenOptions} screenLayout={screenLayout}>
       {/* landing 換新版 */}
       <Stack.Screen
         name="MeHome"
@@ -184,7 +193,18 @@ export function MeStack({ navigation }: {
         component={MySocialProfileScreen}
         options={{ title: '我的社群', headerShown: false }}
       />
-      <Stack.Screen name="SSOLogin" component={SSOLoginScreen} options={{ title: '學校登入' }} />
+      {/* Sign-in screens render their own page title under the shared top bar. */}
+      <Stack.Screen name="SSOLogin" component={SSOLoginScreen} options={{ title: '學校登入', headerShown: false }} />
+      <Stack.Screen
+        name="GoogleSignIn"
+        component={GoogleSignInScreen}
+        options={{ title: '使用 Google 登入', headerShown: false }}
+      />
+      <Stack.Screen
+        name="LoginMethods"
+        component={LoginMethodsScreen}
+        options={{ title: '登入方式', headerShown: false }}
+      />
       <Stack.Screen
         name="NuniTimetableAssistant"
         component={NuniTimetableAssistantScreen}
@@ -217,6 +237,7 @@ export function MeStack({ navigation }: {
             : undefined,
         })}
       />
+      <Stack.Screen name="Saved" component={SavedScreen} options={{ title: '收藏', headerShown: false }} />
       <Stack.Screen
         name="Notifications"
         component={NotificationsAiFirstScreen}
@@ -235,7 +256,7 @@ export function MeStack({ navigation }: {
       <Stack.Screen
         name="StudentCard"
         getComponent={() => require('./StudentCardScreen').default}
-        options={{ title: '數位學生證' }}
+        options={{ title: '學生證', headerShown: false }}
       />
       <Stack.Screen
         name="QRCode"
@@ -319,6 +340,46 @@ export function MeStack({ navigation }: {
         />
       ) : null}
 
+      <Stack.Screen
+        name="AppearanceSettings"
+        component={AppearanceSettingsScreen}
+        options={{ title: '外觀', headerShown: false }}
+      />
+      <Stack.Screen
+        name="SchoolInfo"
+        component={SchoolInfoScreen}
+        options={{ title: '學校資訊', headerShown: false }}
+      />
+      <Stack.Screen
+        name="PrivacyData"
+        component={PrivacyDataScreen}
+        options={{ title: '隱私與資料', headerShown: false }}
+      />
+      <Stack.Screen
+        name="DataRights"
+        component={DataRightsScreen}
+        options={{ title: '申請匯出與刪除資料', headerShown: false }}
+      />
+      <Stack.Screen
+        name="ServicesAuthorization"
+        component={ServicesAuthorizationScreen}
+        options={{ title: '服務與授權', headerShown: false }}
+      />
+      <Stack.Screen
+        name="Support"
+        component={SupportScreen}
+        options={{ title: '支援', headerShown: false }}
+      />
+      <Stack.Screen
+        name="RecordsHome"
+        component={RecordsHomeScreen}
+        options={{ title: '任務與申請紀錄', headerShown: false }}
+      />
+      <Stack.Screen
+        name="WorkspaceSwitch"
+        component={WorkspaceSwitchScreen}
+        options={{ title: '切換工作', headerShown: false }}
+      />
       <Stack.Screen
         name="Help"
         component={HelpScreen}

@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Text } from 'react-native';
 import { getDormWorkflowConfig } from '../services/dormitoryCloud';
 import { useSchool } from '../state/school';
 import { useAuth } from '../state/auth';
-import { AICard, AIButton } from '../ui/aiFirst';
+import { EntryGroup, EntryRow, StatePanel } from '../ui/kit';
 import { DormWorkflow } from '../components/dorm/DormWorkflow';
 import { isDormAccessDeniedError } from '@campus/shared/src/dormWorkflow';
 
@@ -54,22 +53,33 @@ export function DormStaffHome({
     };
   }, [school.id, user?.uid, capabilityKey, attempt]);
   const retry = () => setAttempt((value) => value + 1);
+  const openResidentService = () => onOpen('Dormitory');
+  // Ordinary staff (unassigned, denied or dorm workflow off) keep their own home untouched;
+  // only a temporary lookup failure is reported, with a retry (R462D).
   if (!available) {
-    return fallback(retryable ? (
-      <AICard>
-        <Text>暫時無法確認宿舍輔導員工作台，請確認網路後重試。</Text>
-        <AIButton label="重新確認" variant="ghost" onPress={retry} />
-      </AICard>
-    ) : undefined);
+    return (
+      <>
+        {fallback(
+          retryable ? (
+            <StatePanel
+              kind="error"
+              title="無法讀取宿舍紀錄"
+              rows={[{ label: '資料狀態', value: '目前無法確認最新工單與權限' }]}
+              primaryAction={{ label: '重新讀取', onPress: retry }}
+            />
+          ) : undefined,
+        )}
+      </>
+    );
   }
   return (
     <>
       {fallback(
         <>
           <DormWorkflow schoolId={school.id} uid={user?.uid} initialStaff />
-          <AICard>
-            <AIButton label="宿舍服務" onPress={() => onOpen('Dormitory')} />
-          </AICard>
+          <EntryGroup>
+            <EntryRow name="宿舍服務" icon="home-outline" onPress={openResidentService} />
+          </EntryGroup>
         </>,
       )}
     </>

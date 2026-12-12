@@ -710,7 +710,7 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
         )}
 
         {/* Compose reply */}
-        <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+        <div id="reply" style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
           <div style={{ fontWeight: 700, marginBottom: 6 }}>寫留言</div>
           {replyParentId && (
             <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>

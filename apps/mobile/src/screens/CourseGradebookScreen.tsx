@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import type { CourseGradebookData, CourseSpace } from '../data';
 import { Button, Card, ErrorState, LoadingState, Pill, Screen } from '../ui/components';
+import { SummaryRow } from '../ui/kit';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
 import { useAuth } from '../state/auth';
@@ -163,11 +164,11 @@ export function CourseGradebookScreen(props: any) {
   if (shouldBlockForNoLogin({ uid: auth.user?.uid ?? null, hasUser: !!auth.user })) {
     return (
       <Screen>
-        <Card title="課內成績簿" subtitle="登入後即可查看課程內評分與總成績">
-          <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-            這裡承接每門課的評分進度、各作業分解與期末總分，不再只有總成績查詢。
-          </Text>
-        </Card>
+        <Card
+          title="課內成績簿"
+          subtitle="請先登入"
+          accessibilityLabel="課內成績簿，登入後可查看課程內評分與總成績"
+        />
       </Screen>
     );
   }
@@ -276,11 +277,8 @@ export function CourseGradebookScreen(props: any) {
         </Card>
 
         {isTeacher ? (
-          <Card title="教師操作" subtitle="期末總分的計算與發布仍沿用課程作業頁的權重邏輯">
+          <Card title="教師操作">
             <View style={{ gap: 10 }}>
-              <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-                當各作業評分完成後，可到作業頁執行期末成績發布。成績簿會自動同步顯示最終結果。
-              </Text>
               <Button
                 text="前往作業與期末發布"
                 kind="primary"
@@ -303,14 +301,17 @@ export function CourseGradebookScreen(props: any) {
           </Card>
         ) : null}
 
-        <Card
-          title="評分項目"
-          subtitle={`最後發布：${formatDateTime(gradebook.finalScoresPublishedAt, '尚未發布')}`}
-        >
+        <Card title="評分項目">
           <View style={{ gap: 10 }}>
+            {gradebook.finalScoresPublishedAt ? (
+              <SummaryRow
+                label="最後發布"
+                value={formatDateTime(gradebook.finalScoresPublishedAt, '—')}
+              />
+            ) : null}
             {gradebook.assignments.length === 0 ? (
               <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-                這門課目前還沒有可計算的評分項目。先在作業或測驗中心建立評量即可開始累積成績。
+                這門課目前還沒有可計算的評分項目。
               </Text>
             ) : (
               gradebook.assignments.map((assignment) => (
@@ -376,7 +377,6 @@ export function CourseGradebookScreen(props: any) {
           <Card
             key={row.uid}
             title={isTeacher ? row.displayName : '我的課程成績'}
-            subtitle={row.department ?? (isTeacher ? `UID ${row.uid.slice(0, 8)}` : undefined)}
           >
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               <Pill

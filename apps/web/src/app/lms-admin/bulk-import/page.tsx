@@ -3,103 +3,178 @@
 // Supabase 客戶端會在 prerender 時 throw（env 缺失），明確 opt-out 靜態產生
 export const dynamic = 'force-dynamic';
 
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { RequireAdmin } from '@/components/RequireAdmin';
+import { Button } from '@/components/ui/Button';
+import { DataTable } from '@/components/ui/DataTable';
+import { Select, Textarea } from '@/components/ui/Input';
+import { SummaryCard } from '@/components/ui/Summary';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
-import { useState } from 'react';
+import {
+  parseMemberCsv,
+  receiptCount,
+  saveLastImport,
+  type MemberImportIssue,
+} from '@/lib/lmsAdminDesk';
+import styles from '../workbench.module.css';
 
-/** CSV：email,role（role 可為 student／assistant；非 admin 時 teacher 會降級為 student） */
+type Course = { id: string; title: string };
+type Outcome =
+  | { kind: 'done'; inserted: number | null; skipped: number | null }
+  | { kind: 'failed'; message: string }
+  | null;
+
+/** 匯入名單: CSV `email,role` → row checks → `bulk_import_course_members`. */
 export default function BulkImportMembersPage() {
-  const supabase = getBrowserSupabase();
+  const [courses, setCourses] = useState<Course[] | null>(null);
+  const [coursesError, setCoursesError] = useState(false);
   const [courseId, setCourseId] = useState('');
   const [raw, setRaw] = useState('');
-  const [result, setResult] = useState<string | null>(null);
+  const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data, error } = await getBrowserSupabase()
+          .from('courses')
+          .select('id, title')
+          .order('created_at', { ascending: false })
+          .limit(200);
+        if (error) throw error;
+        if (!cancelled) setCourses((data ?? []) as Course[]);
+      } catch {
+        if (!cancelled) setCoursesError(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const parsed = useMemo(() => parseMemberCsv(raw), [raw]);
+  const issues: MemberImportIssue[] = parsed.issues;
+
+  async function onFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    setOutcome(null);
+    setRaw(await file.text());
+  }
 
   async function runImport() {
+    if (busy || !courseId || !parsed.rows.length || issues.length) return;
     setBusy(true);
-    setResult(null);
-    const cid = courseId.trim();
-    if (!cid) {
-      setResult('請輸入課程 UUID');
+    setOutcome(null);
+    const supabase = getBrowserSupabase();
+    try {
+      const { data, error } = await supabase.rpc('bulk_import_course_members', {
+        p_course_id: courseId,
+        p_rows: parsed.rows.map(({ email, role }) => ({ email, role })),
+      });
+      if (error) throw error;
+      const inserted = receiptCount(data, 'inserted');
+      const skipped = receiptCount(data, 'skipped');
+      setOutcome({ kind: 'done', inserted, skipped });
+      const { data: auth } = await supabase.auth.getUser();
+      if (auth.user) {
+        saveLastImport(auth.user.id, {
+          fileName: fileName || '貼上的名單',
+          courseTitle: courses?.find((course) => course.id === courseId)?.title ?? '',
+          inserted,
+          skipped,
+          issues,
+          finishedAt: new Date().toISOString(),
+        });
+      }
+    } catch (error) {
+      setOutcome({
+        kind: 'failed',
+        message: error instanceof Error && error.message ? error.message : '匯入未完成。',
+      });
+    } finally {
       setBusy(false);
-      return;
     }
-
-    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const rows: { email: string; role: string }[] = [];
-
-    for (const line of lines) {
-      const parts = line.split(/[,，\t]/).map((s) => s.trim());
-      const email = parts[0];
-      const role = (parts[1] || 'student').toLowerCase();
-      if (!email) continue;
-      rows.push({ email, role });
-    }
-
-    if (!rows.length) {
-      setResult('無有效列');
-      setBusy(false);
-      return;
-    }
-
-    const { data, error } = await supabase.rpc('bulk_import_course_members', {
-      p_course_id: cid,
-      p_rows: rows,
-    });
-
-    setBusy(false);
-    if (error) {
-      setResult(`錯誤：${error.message}`);
-      return;
-    }
-    setResult(JSON.stringify(data, null, 2));
   }
 
   return (
     <RequireAdmin>
-      <h2>批量匯入課程成員</h2>
-      <p style={{ color: 'var(--muted)', fontSize: 14 }}>成員須先註冊，匯入時以電子郵件比對帳號。</p>
-
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 16 }}>
-        <span>課程 UUID</span>
-        <input
-          style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border-strong)' }}
-          value={courseId}
-          onChange={(e) => setCourseId(e.target.value)}
-          autoCapitalize="none"
-        />
-      </label>
-
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 12 }}>
-        <span>CSV（每行：email,role）</span>
-        <textarea
-          style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border-strong)', minHeight: 180, fontFamily: 'monospace' }}
-          value={raw}
-          onChange={(e) => setRaw(e.target.value)}
-          placeholder={`alice@school.edu.tw,student\nbob@school.edu.tw,assistant`}
-        />
-      </label>
-
-      <button
-        type="button"
-        disabled={busy}
-        style={{
-          marginTop: 14,
-          padding: '12px 18px',
-          borderRadius: 10,
-          border: 'none',
-          background: 'var(--brand)',
-          color: 'var(--on-brand)',
-          fontWeight: 700,
-          cursor: busy ? 'wait' : 'pointer',
-        }}
-        onClick={runImport}>
-        {busy ? '執行中…' : '呼叫 bulk_import_course_members'}
-      </button>
-
-      {result ? (
-        <pre style={{ marginTop: 16, padding: 12, background: 'var(--bg-soft)', borderRadius: 8, overflow: 'auto' }}>{result}</pre>
-      ) : null}
+      <div className={styles.dashboard}>
+        <h2>匯入名單</h2>
+        <SummaryCard>
+          <div className={styles.issues}>
+            <Select
+              label="課程"
+              inputSize="xl"
+              value={courseId}
+              onChange={(event) => setCourseId(event.target.value)}
+              placeholder={courses === null && !coursesError ? '正在讀取課程…' : '選擇課程'}
+              options={(courses ?? []).map((course) => ({ value: course.id, label: course.title }))}
+              error={coursesError ? '無法讀取課程。' : undefined}
+            />
+            <label className={styles.fileName}>
+              CSV 檔案
+              <input type="file" accept=".csv,text/csv" onChange={(event) => void onFile(event)} />
+            </label>
+            <Textarea
+              label="名單內容（email,role）"
+              rows={8}
+              value={raw}
+              onChange={(event) => {
+                setRaw(event.target.value);
+                setOutcome(null);
+              }}
+            />
+            {raw.trim() ? (
+              <p className={styles.amount}>
+                {parsed.rows.length} 筆可匯入・{issues.length} 筆待修正
+              </p>
+            ) : null}
+            {issues.length ? (
+              <DataTable
+                caption="待修正的資料列"
+                rows={issues}
+                getRowKey={(row) => String(row.line)}
+                columns={[
+                  {
+                    key: 'line',
+                    header: '資料列',
+                    rowHeader: true,
+                    render: (row) => `第 ${row.line} 列`,
+                  },
+                  { key: 'problem', header: '問題', render: (row) => row.problem },
+                  { key: 'state', header: '處理', render: () => '待修正' },
+                ]}
+              />
+            ) : null}
+            {outcome?.kind === 'failed' ? (
+              <p className={styles.stateLine} role="alert">
+                {outcome.message}
+              </p>
+            ) : null}
+            {outcome?.kind === 'done' ? (
+              <p className={styles.stateLine} role="status">
+                已匯入 {outcome.inserted ?? '—'} 筆・未匯入 {outcome.skipped ?? '—'} 筆
+              </p>
+            ) : null}
+            <div>
+              <Button
+                type="button"
+                variant="primary"
+                size="action"
+                disabled={busy || !courseId || !parsed.rows.length || issues.length > 0}
+                loading={busy}
+                onClick={() => void runImport()}
+              >
+                匯入名單
+              </Button>
+            </div>
+          </div>
+        </SummaryCard>
+      </div>
     </RequireAdmin>
   );
 }

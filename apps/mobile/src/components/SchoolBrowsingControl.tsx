@@ -34,8 +34,11 @@ export function SchoolBrowsingControl({
   destination,
 }: {
   compact?: boolean;
-  /** `masthead`: a one-line school pill for a page header; the switching note moves into the sheet. */
-  variant?: 'masthead';
+  /**
+   * `masthead`: a one-line school pill for a page header; the switching note moves into the sheet.
+   * `scope`: the 校園 tab's campus row (map icon + school name, 16/24), no caption.
+   */
+  variant?: 'masthead' | 'scope';
   destination?: { title: string; onChoose: (schoolId: string) => void; onCancel: () => void };
 }) {
   const reducedMotion = useReducedMotion();
@@ -298,6 +301,29 @@ export function SchoolBrowsingControl({
     </Modal>
   );
 
+  if (variant === 'scope') {
+    return (
+      <>
+        <Pressable
+          accessibilityRole="button"
+          accessible
+          collapsable={false}
+          testID="school-picker-open"
+          accessibilityLabel={school.id ? `目前瀏覽${school.name}，選擇其他學校` : '選擇我的學校'}
+          hitSlop={{ top: 4, bottom: 4 }}
+          onPress={openPicker}
+          style={({ pressed }) => [s.scopeChoice, pressed && s.mastheadPressed]}
+        >
+          <Ionicons name="map-outline" size={20} color={theme.colors.accent} />
+          <Text numberOfLines={1} style={s.scopeName}>
+            {school.id ? school.name : '選擇學校'}
+          </Text>
+        </Pressable>
+        {sheet}
+      </>
+    );
+  }
+
   if (variant === 'masthead') {
     return (
       <>
@@ -390,6 +416,18 @@ const createStyles = () =>
       borderColor: theme.colors.border,
       backgroundColor: theme.colors.surface,
     },
+    scopeChoice: {
+      minHeight: 44,
+      alignSelf: 'flex-start',
+      maxWidth: '100%',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginHorizontal: -8,
+      paddingHorizontal: 8,
+      borderRadius: theme.radius.sm,
+    },
+    scopeName: { flexShrink: 1, color: theme.colors.text, fontSize: 16, lineHeight: 24, fontWeight: '500' },
     mastheadPressed: { backgroundColor: theme.colors.surfaceInteractive },
     mastheadName: {
       flexShrink: 1,

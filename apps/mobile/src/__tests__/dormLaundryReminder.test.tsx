@@ -322,7 +322,7 @@ test('cloud parcels show arrival and identity, keep postal items separate, and p
   fireEvent.press(screen.getByText('設備問題'));
   expect(screen.getByText(/備忘標記：已完成 ·/)).toBeTruthy();
   expect(screen.queryByText(/PRIVATE-REF|已送出|單號|你抽中了|通行證|已扣款/)).toBeNull();
-  expect(screen.getByText('緊急請直接打服務台')).toBeTruthy();
+  expect(screen.queryByText(/漏水、斷電或受困請先聯絡現場人員/)).toBeNull();
 });
 
 test.each([

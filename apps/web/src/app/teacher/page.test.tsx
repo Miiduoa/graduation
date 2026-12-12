@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { TeacherOverview } from '@/lib/teacherOverview';
 import TeacherOverviewPage from './page';
 import type { PersonalImportRecord } from '@campus/shared';
+import { attendanceStartHref, courseToolHref } from '@/lib/teacherDesk';
 
 const grading = vi.hoisted(() => ({ load: vi.fn(), publish: vi.fn() }));
 vi.mock('@/lib/teacherAssignments', async original => ({
@@ -241,4 +242,25 @@ it('continues numerical grading across authorised courses even when assignment I
   view.rerender(<TeacherOverviewPage />);
   expect(screen.queryByText('乙班第一份')).toBeNull();
   expect(screen.queryByRole('button', { name: '發布此筆評分' })).toBeNull();
+});
+
+it('chooses attendance and course-tool destinations from real courses only', () => {
+  const course = { id: 'db', name: '資料庫系統', role: 'owner' };
+  const two = [course, { id: 'sql', name: '查詢語法', role: 'instructor' }];
+  expect(courseToolHref(two, 'quizzes')).toBe('/teacher/content?tool=quizzes');
+  expect(attendanceStartHref(two, [], 0)).toBe('/teacher/attendance');
+  expect(
+    attendanceStartHref(
+      two,
+      [{ id: 'm', title: '查詢語法', location: '', startAt: 10, endAt: 20, courseId: 'sql' }],
+      5,
+    ),
+  ).toBe('/teacher/course/sql/attendance');
+  expect(
+    attendanceStartHref(
+      two,
+      [{ id: 'm', title: '查詢語法', location: '', startAt: 10, endAt: 20, courseId: 'sql' }],
+      30,
+    ),
+  ).toBe('/teacher/attendance');
 });

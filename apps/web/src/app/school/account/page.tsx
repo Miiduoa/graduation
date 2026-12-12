@@ -134,7 +134,6 @@ export default function SchoolAccountPage() {
       {state.status === 'active' && (
         <>
           <h2 className={styles.school}>已登入校方帳號</h2>
-          <p className={styles.note}>在學校資訊選擇所屬學校，可查看官網與聯絡方式。承辦業務與授課權限請向校內負責單位確認。</p>
           <Link className="btn primary" href="/school-info">查看學校資訊與官網</Link>
           <button type="button" className="btn" onClick={() => void logout()}>登出或切換校方帳號</button>
           <SchoolAccountWork />

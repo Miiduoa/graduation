@@ -1012,7 +1012,7 @@ it('joins with a real invitation and does not promote the account to a school ro
   const view = render(<NuniCourses />);
   await view.findByText('修習課程 · 1');
   fireEvent.press(view.getByRole('button', { name: '加入課程' }));
-  fireEvent.changeText(view.getByLabelText('老師提供的邀請碼'), 'ABC123');
+  fireEvent.changeText(view.getByLabelText('邀請碼'), 'ABC123');
   fireEvent.press(view.getByRole('button', { name: '確認加入' }));
   await view.findByText('校園訪談');
   await waitFor(() =>
@@ -2942,7 +2942,7 @@ it('shares only the stable material entry through the system sheet', async () =>
   });
   const view = render(<NuniCourses initialWorkspaceId={courseId} initialMaterialId={target.id} />);
   await view.findByText('目標教材');
-  fireEvent.press(view.getByRole('button', { name: '分享教材入口' }));
+  fireEvent.press(view.getByRole('button', { name: '分享教材連結' }));
   expect(share).toHaveBeenCalledWith({ message: expect.stringContaining(`workspaceId=${courseId}&materialId=${target.id}`) });
   expect(share.mock.calls[0][0].message).not.toContain(target.body);
   share.mockRestore();
@@ -2959,21 +2959,21 @@ it('從教材卡收藏後可在獨立清單找回，重新驗權並返回原教�
   });
   const view = render(<NuniCourses initialWorkspaceId={courseId} initialMaterialId={target.id} />);
   try {
-    const save = await view.findByRole('button', { name: '收藏到此裝置：收藏流程教材' });
+    const save = await view.findByRole('button', { name: '加入收藏：收藏流程教材' });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.press(save);
-    await view.findByText('已收藏在此裝置。');
+    await view.findByText('已加入收藏。');
     const stored = JSON.parse((await AsyncStorage.getItem(materialBookmarkStorageKey('pa_bookmark-flow')))!);
     expect(stored.items).toEqual([{ courseId, materialId: target.id, savedAt: expect.any(String) }]);
     fireEvent.press(view.getByText('返回我的課程'));
-    fireEvent.press(await view.findByRole('button', { name: '此裝置收藏 · 1' }));
+    fireEvent.press(await view.findByRole('button', { name: '收藏' }));
     expect(view.queryByLabelText('跨課教材關鍵字')).toBeNull();
     const original = await view.findByRole('button', { name: '回到原教材：收藏流程教材' });
     const before = mockRequest.mock.calls.filter(([path]) => path.endsWith('/materials/page')).length;
     fireEvent.press(original);
     await view.findByLabelText('目標教材：收藏流程教材');
     expect(mockRequest.mock.calls.filter(([path]) => path.endsWith('/materials/page')).length).toBeGreaterThan(before);
-    fireEvent.press(view.getByRole('button', { name: '返回此裝置收藏' }));
+    fireEvent.press(view.getByRole('button', { name: '返回收藏' }));
     await view.findByRole('button', { name: '回到原教材：收藏流程教材' });
   } finally {
     view.unmount();
@@ -3115,7 +3115,7 @@ it.each([false, true])('同帳號回前景刷新後保留收藏清單與教材�
   const tree = () => <NuniDraftProvider cache={cache}><NuniCourses /></NuniDraftProvider>;
   const view = render(tree());
   try {
-    fireEvent.press(await view.findByRole('button', { name: '此裝置收藏 · 1' }));
+    fireEvent.press(await view.findByRole('button', { name: '收藏' }));
     const original = await view.findByRole('button', { name: '回到原教材：回前景後接著讀' });
     if (opened) {
       fireEvent.press(original);
@@ -3131,7 +3131,7 @@ it.each([false, true])('同帳號回前景刷新後保留收藏清單與教材�
     view.rerender(tree());
     if (opened) {
       await view.findByLabelText('目標教材：回前景後接著讀');
-      fireEvent.press(view.getByRole('button', { name: '返回此裝置收藏' }));
+      fireEvent.press(view.getByRole('button', { name: '返回收藏' }));
     }
     await view.findByRole('button', { name: '回到原教材：回前景後接著讀' });
     expect(view.queryByLabelText('跨課教材關鍵字')).toBeNull();
@@ -3161,7 +3161,7 @@ it('保留收藏頁後仍重新驗權，刷新遭撤權時不顯示舊教材', a
   const tree = () => <NuniDraftProvider cache={cache}><NuniCourses /></NuniDraftProvider>;
   const view = render(tree());
   try {
-    fireEvent.press(await view.findByRole('button', { name: '此裝置收藏 · 1' }));
+    fireEvent.press(await view.findByRole('button', { name: '收藏' }));
     await view.findByRole('button', { name: '回到原教材：刷新前的教材' });
     mockLoading = true;
     view.rerender(tree());
@@ -3171,7 +3171,7 @@ it('保留收藏頁後仍重新驗權，刷新遭撤權時不顯示舊教材', a
     view.rerender(tree());
     await view.findByText('目前無法開啟的教材');
     expect(view.queryByText('刷新前的教材')).toBeNull();
-    expect(view.getByRole('button', { name: /^移除此裝置收藏：/ })).toBeEnabled();
+    expect(view.getByRole('button', { name: /^移除收藏：/ })).toBeEnabled();
     expect(view.queryByLabelText('跨課教材關鍵字')).toBeNull();
   } finally {
     view.unmount();

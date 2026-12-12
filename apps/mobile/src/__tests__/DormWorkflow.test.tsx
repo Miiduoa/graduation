@@ -567,7 +567,8 @@ test('工單區分載入、失敗、重試與空白結果', async () => {
 
 test('外宿卡說明使用校方名冊且不送出本機棟別與房間', async () => {
   const view = render(<DormWorkflow schoolId="pu" uid="student" building="本機棟別" room="999" />);
-  expect(await view.findByText('棟別與寢室依校方住宿名冊帶入')).toBeTruthy();
+  expect(await view.findByText('外宿卡')).toBeTruthy();
+  expect(view.queryByText('棟別與寢室依校方住宿名冊帶入')).toBeNull();
   expect(view.queryByText('外宿棟別')).toBeNull();
   expect(view.queryByText('外宿房間')).toBeNull();
   fireEvent.changeText(view.getByLabelText('外宿日期 YYYY-MM-DD'), '2099-01-01');

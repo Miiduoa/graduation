@@ -65,7 +65,7 @@ it('sends personal borrowing actions to the library instead of reporting local s
 it('does not show another school’s library for an unsupported school', () => {
   context.schoolId = 'other';
   render(<LibraryPage />);
-  expect(screen.getByText('尚未提供這所學校的圖書館入口')).toBeTruthy();
+  expect(screen.getByText('館藏入口尚未提供')).toBeTruthy();
   expect(screen.queryByRole('link')).toBeNull();
 });
 it('clears search input when the selected school changes', () => {
@@ -226,7 +226,7 @@ it('provides Chiayi University official catalog and opening hours as separate li
   render(<LibraryPage />);
   expect(screen.getByRole('link', { name: '前往官方館藏入口（另開分頁）' }).getAttribute('href'))
     .toBe('https://libaleph.ncyu.edu.tw/F');
-  expect(screen.getByRole('link', { name: '開館時間（另開分頁）' }).getAttribute('href'))
+  expect(screen.getByRole('link', { name: /^開館時間/ }).getAttribute('href'))
     .toBe('https://www.ncyu.edu.tw/lib/Contents?nodeId=41764');
 });
 
@@ -239,7 +239,7 @@ it('shows Taipei University official catalog, reader services and room booking w
     .toBe('https://wpac.lib.ntpu.edu.tw/webpac/search.cfm');
   expect(screen.getByRole('link', { name: '前往我的借閱紀錄（另開分頁）' }).getAttribute('href'))
     .toBe('https://wpac.lib.ntpu.edu.tw/webpac/search.cfm?type=shelf_user');
-  expect(screen.getByRole('link', { name: '空間與設備預約（另開分頁）' }).getAttribute('href'))
+  expect(screen.getByRole('link', { name: /^空間與座位/ }).getAttribute('href'))
     .toBe('https://ireserve.lib.ntpu.edu.tw/sm/home_web.do');
   expect(screen.queryByText('蓋夏圖書館')).toBeNull();
 });
@@ -250,7 +250,7 @@ it('shows TMU verified catalog and electronic resources without fabricating pers
   render(<LibraryPage />);
   expect(screen.getByRole('link', { name: '前往官方館藏入口（另開分頁）' }).getAttribute('href'))
     .toBe('https://libelis.tmu.edu.tw/webpacIndex.jsp');
-  expect(screen.getByRole('link', { name: '電子資源（另開分頁）' }).getAttribute('href'))
+  expect(screen.getByRole('link', { name: /^電子資源/ }).getAttribute('href'))
     .toBe('https://jumper.tmu.edu.tw/');
   expect(screen.queryByRole('link', { name: '前往我的借閱紀錄（另開分頁）' })).toBeNull();
 });

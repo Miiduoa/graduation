@@ -109,15 +109,28 @@ const mockHaptics = {
 jest.mock('../ui/haptics', () => ({ useHaptics: () => mockHaptics }));
 const request = askCampusAssistant as jest.Mock;
 function openCampusTools(view: ReturnType<typeof render>) {
-  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
+  // Already showing the tools page (its 「返回對話」 is visible): nothing to open.
+  if (view.queryByRole('button', { name: '返回對話' })) return;
+  fireEvent.press(view.getByRole('button', { name: '工具與設定' }));
 }
+/** 問 nuni: tools open from the 「工具與設定」 control; 「返回對話」 closes them (no tab bar). */
+function pressBackToChat(view: { queryByRole: (...args: any[]) => any }) {
+  const back = view.queryByRole('button', { name: '返回對話' });
+  if (back) fireEvent.press(back);
+}
+function inWorkContext(view: { queryByRole: (...args: any[]) => any }) {
+  const picker = view.queryByRole('button', { name: '切換工作情境' });
+  return !!picker && picker.props.accessibilityValue?.text !== '學生與個人';
+}
+
 /** The empty conversation leads with one or two suggestions; the rest wait behind 更多用法. */
 function openMoreStarters(view: ReturnType<typeof render>) {
   fireEvent.press(view.getByRole('button', { name: '更多用法' }));
 }
 function selectCampusMode(view: ReturnType<typeof render>) {
   openCampusTools(view);
-  fireEvent.press(view.getByText('校園模式'));
+  fireEvent.press(view.getByRole('button', { name: '查詢校園即時資訊' }));
+  // Campus mode sends questions to the cloud, so it needs consent at the mode change.
   fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
 }
 function deferred<T>() {
@@ -304,7 +317,7 @@ async function failAssignmentPage(draft: string) {
   const view = render(<CampusAssistantScreen />);
   openCampusTools(view);
   await act(async () => fireEvent.press(view.getByText('同步我的校園資料')));
-  fireEvent.press(view.getByText('對話'));
+  pressBackToChat(view);
   const field = view.getByLabelText('詢問校園助理');
   fireEvent.changeText(field, question);
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
@@ -340,7 +353,7 @@ test('an assignment retry cannot run after its source expires or is cleared', as
   }
   openCampusTools(view);
   fireEvent.press(view.getByText('清除本次校園摘要'));
-  fireEvent.press(view.getByText('對話'));
+  pressBackToChat(view);
   expect(view.queryByText('重試「下一頁」')).toBeNull();
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('繼續寫的問題');
 });
@@ -403,7 +416,8 @@ test('a proposal is clearly unsent and double press cannot execute or duplicate 
   });
   expect(request).toHaveBeenCalledTimes(1);
   await act(async () => pending.resolve({ content: '已整理申請草稿，請確認。', hasActions: true }));
-  expect(view.getByText('尚未送出任何申請或交易。請到對應服務確認辦理。')).toBeTruthy();
+  // No standing disclaimer under the reply; nothing offers to execute it either.
+  expect(view.queryByText('尚未送出任何申請或交易。請到對應服務確認辦理。')).toBeNull();
   expect(view.queryByText('確認執行')).toBeNull();
 });
 test('guests can draft offline, but cannot submit authenticated campus queries', () => {
@@ -463,7 +477,7 @@ test('shows one announcement shortcut and reuses the current account’s synced 
   });
   openCampusTools(view);
   await act(async () => fireEvent.press(view.getByText('同步我的校園資料')));
-  fireEvent.press(view.getByRole('tab', { name: '對話' }));
+  pressBackToChat(view);
   expect(view.getAllByRole('button', { name: /公告/ })).toHaveLength(1);
   expect(request).not.toHaveBeenCalled();
   await act(async () => fireEvent.press(view.getByRole('button', { name: '查今日公告' })));
@@ -711,7 +725,7 @@ test('a user explicitly syncs authorized context before it reaches local inferen
   });
   expect(jest.mocked(refreshCampusSenseSnapshot).mock.calls[0][0].signal?.aborted).toBe(false);
   expect(view.getByText('已取得本次授權資料')).toBeTruthy();
-  fireEvent.press(view.getByText('對話'));
+  pressBackToChat(view);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '我的待交作業');
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
   expect(request).toHaveBeenCalledWith(
@@ -815,14 +829,19 @@ test('stopping on-device generation aborts the owned request and discards a late
   expect(view.getByText(/已停止本機回答/)).toBeTruthy();
 });
 
-test('the empty conversation greets once, leads with two suggestions and folds the rest behind 更多用法', () => {
+test('the empty conversation has no greeting, leads with two suggestions and folds the rest behind 更多用法', () => {
   const view = render(<CampusAssistantScreen />);
-  expect(view.getByText('這次要處理什麼？')).toBeTruthy();
+  // Figma LA301: title 「問 nuni」 and name-only entry rows; no greeting line or group headings.
+  expect(view.getByText('問 nuni')).toBeTruthy();
+  for (const removed of ['今天想先確認什麼？', '想先問什麼？', '校園助理'])
+    expect(view.queryByText(removed)).toBeNull();
   expect(view.getByRole('button', { name: '現在有課嗎？' })).toBeTruthy();
   expect(view.getByRole('button', { name: '查下一堂課' })).toBeTruthy();
   expect(view.queryByRole('button', { name: '整理今日重點' })).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '更多用法', expanded: false }));
   expect(view.getByRole('button', { name: '更多用法', expanded: true })).toBeTruthy();
+  for (const heading of ['課表', '規劃', '個人行程', '其他問法'])
+    expect(view.queryByRole('header', { name: heading })).toBeNull();
   for (const label of [
     '查今日空堂',
     '整理今日重點',
@@ -836,27 +855,34 @@ test('the empty conversation greets once, leads with two suggestions and folds t
   expect(request).not.toHaveBeenCalled();
 });
 
-test('panel tabs play the selection haptic only for a change the screen accepted', () => {
+test('opening tools plays the selection haptic only for a change the screen accepted', () => {
   const view = render(<CampusAssistantScreen />);
-  fireEvent.press(view.getByRole('tab', { name: '對話' }));
+  // There is no 對話／校園工具 tab bar any more.
+  expect(view.queryByRole('tab')).toBeNull();
   expect(mockHaptics.selection).not.toHaveBeenCalled();
   openCampusTools(view);
   expect(mockHaptics.selection).toHaveBeenCalledTimes(1);
-  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
-  expect(mockHaptics.selection).toHaveBeenCalledTimes(1);
+  expect(view.getByText('助理工具')).toBeTruthy();
+  pressBackToChat(view);
+  expect(mockHaptics.selection).toHaveBeenCalledTimes(2);
 });
 
 test('switching to the campus mode requires consent and preserves the unsent draft', async () => {
   const view = render(<CampusAssistantScreen />);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '查校方公告');
-  fireEvent.press(view.getByRole('radio', { name: '校園模式' }));
-  expect(view.getByRole('radio', { name: '本機模式' })).toHaveAccessibilityState({ checked: true });
+  openCampusTools(view);
+  fireEvent.press(view.getByRole('button', { name: '查詢校園即時資訊' }));
+  expect(view.getByRole('button', { name: '使用本機模式' })).toHaveAccessibilityState({ selected: true });
   expect(request).not.toHaveBeenCalled();
   fireEvent.press(view.getByRole('button', { name: '保留本機模式' }));
   expect(view.queryByRole('button', { name: '同意並使用校園模式' })).toBeNull();
-  fireEvent.press(view.getByRole('radio', { name: '校園模式' }));
+  fireEvent.press(view.getByRole('button', { name: '查詢校園即時資訊' }));
   fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
-  expect(view.getByRole('radio', { name: '校園模式' })).toHaveAccessibilityState({ checked: true });
+  // Changing the mode returns to the conversation; the tools page shows the new choice.
+  expect(view.queryByRole('button', { name: '返回對話' })).toBeNull();
+  openCampusTools(view);
+  expect(view.getByRole('button', { name: '查詢校園即時資訊' })).toHaveAccessibilityState({ selected: true });
+  pressBackToChat(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('查校方公告');
   expect(request).not.toHaveBeenCalled();
   request.mockResolvedValueOnce({ content: '校方公告已讀取', source: 'campus', hasActions: false });
@@ -1215,7 +1241,7 @@ test('source-verified assignment requires review and confirmation before a local
   const view = render(<CampusAssistantScreen />);
   openCampusTools(view);
   await act(async () => fireEvent.press(view.getByText('同步我的校園資料')));
-  fireEvent.press(view.getByText('對話'));
+  pressBackToChat(view);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '今天要先處理什麼？');
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
 
@@ -1297,7 +1323,7 @@ test('an already scheduled local reminder is restored when reopening the assista
   const view = render(<CampusAssistantScreen />);
   openCampusTools(view);
   await act(async () => fireEvent.press(view.getByText('同步我的校園資料')));
-  fireEvent.press(view.getByText('對話'));
+  pressBackToChat(view);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '今天要先處理什麼？');
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
   await waitFor(() => expect(view.getByText('已設定截止前 1 小時提醒')).toBeTruthy());
@@ -1361,7 +1387,7 @@ test('unverified OS reminder status blocks scheduling until a successful recheck
   const view = render(<CampusAssistantScreen />);
   openCampusTools(view);
   await act(async () => fireEvent.press(view.getByText('同步我的校園資料')));
-  fireEvent.press(view.getByText('對話'));
+  pressBackToChat(view);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '今天要先處理什麼？');
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
   await waitFor(() => expect(view.getByText(/無法確認裝置提醒狀態/)).toBeTruthy());
@@ -1411,7 +1437,7 @@ test('no real due time means the agent never offers a notification action', asyn
   const view = render(<CampusAssistantScreen />);
   openCampusTools(view);
   await act(async () => fireEvent.press(view.getByText('同步我的校園資料')));
-  fireEvent.press(view.getByText('對話'));
+  pressBackToChat(view);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '今天要做什麼？');
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
   expect(view.getByText('沒有截止日期的練習')).toBeTruthy();
@@ -1461,7 +1487,7 @@ test('tapping a result retains the unsent draft and opens only the selected sour
   const view = render(<CampusAssistantScreen navigation={{ navigate }} />);
   openCampusTools(view);
   await act(async () => fireEvent.press(view.getByText('同步我的校園資料')));
-  fireEvent.press(view.getByText('對話'));
+  pressBackToChat(view);
   const field = view.getByLabelText('詢問校園助理');
   fireEvent.changeText(field, '期中報告何時交？');
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
@@ -1522,7 +1548,7 @@ test('moves between assignment pages without sending the draft and keeps the bac
   const view = render(<CampusAssistantScreen />);
   openCampusTools(view);
   await act(async () => fireEvent.press(view.getByText('同步我的校園資料')));
-  fireEvent.press(view.getByText('對話'));
+  pressBackToChat(view);
   const field = view.getByLabelText('詢問校園助理');
   fireEvent.changeText(field, question);
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
@@ -1962,8 +1988,8 @@ test('platform lookup, room follow-up and exact class link use the same nuni own
     />,
   );
   await waitForCalendarRecovery(view);
-  expect(view.getByRole('header', { name: 'nuni' })).toBeTruthy();
-  expect(view.getByRole('tab', { name: '工作工具' })).toBeTruthy();
+  expect(view.getByText('問 nuni')).toBeTruthy();
+  expect(view.getByRole('button', { name: '工具與設定' })).toBeTruthy();
   openMoreStarters(view);
   expect(view.getByText('整理今日重點')).toBeTruthy();
   expect(view.queryByText('下載／管理免費 AI 模型')).toBeNull();
@@ -2014,7 +2040,7 @@ test('switching to a nuni timetable during announcement sync cannot expose the F
       schedule: { status: 'unavailable', count: null },
     }),
   );
-  expect(view.getByRole('header', { name: 'nuni' })).toBeTruthy();
+  expect(view.getByText('問 nuni')).toBeTruthy();
   expect(view.queryByText(/查今日公告/)).toBeNull();
   expect(view.queryByText('校園帳號的公告')).toBeNull();
   expect(request).not.toHaveBeenCalled();
@@ -2074,8 +2100,8 @@ test.each(['CampusAssistant', 'AIChat'])('the %s entry binds a nuni session with
   request.mockResolvedValueOnce({ content: '目前沒有可核對的課程。', source: 'device', tool: 'saved-timetable' });
   const view = render(<CampusAssistantScreen route={{ name }} />);
   await waitForCalendarRecovery(view);
-  expect(view.queryByRole('tab', { name: '已儲存計畫' })).toBeNull();
-  expect(view.getByRole('tab', { name: '工作工具' })).toBeTruthy();
+  expect(view.queryByRole('button', { name: '接續上次的任務' })).toBeNull();
+  expect(view.getByRole('button', { name: '工具與設定' })).toBeTruthy();
   expect(view.getByRole('button', { name: '切換工作情境' })).toBeTruthy();
   expect(view.queryByText('下載／管理免費 AI 模型')).toBeNull();
   expect(view.queryByText('重新檢查模型狀態')).toBeNull();
@@ -2483,7 +2509,7 @@ test.each([false, true])(
     if (synced) {
       openCampusTools(view);
       await act(async () => fireEvent.press(view.getByText('同步我的校園資料')));
-      fireEvent.press(view.getByRole('tab', { name: '對話' }));
+      pressBackToChat(view);
     }
     openMoreStarters(view);
     await act(async () =>
@@ -2506,7 +2532,7 @@ test.each([false, true])(
     });
     openCampusTools(view);
     fireEvent.press(view.getByText('清除本次校園摘要'));
-    fireEvent.press(view.getByRole('tab', { name: '對話' }));
+    pressBackToChat(view);
     expect(view.queryByRole('button', { name: /開啟公告，第 2 則/ })).toBeNull();
   },
 );
@@ -2566,9 +2592,9 @@ test('saves a real plan, resumes after remount, and records personal progress wi
 
   view = render(<CampusAssistantScreen />);
   await waitFor(() =>
-    expect(view.getByRole('button', { name: '已儲存計畫' })).toBeTruthy(),
+    expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy(),
   );
-  fireEvent.press(view.getByRole('button', { name: '已儲存計畫' }));
+  fireEvent.press(view.getByRole('button', { name: '接續上次的任務' }));
   fireEvent.press(view.getByRole('button', { name: /查看今日優先行動/ }));
   const checkbox = view.getByRole('checkbox', { name: '我已處理：資料庫期末報告' });
   expect(checkbox.props.accessibilityState.checked).toBe(false);
@@ -2586,7 +2612,7 @@ test('saves a real plan, resumes after remount, and records personal progress wi
 
   view = render(<CampusAssistantScreen />);
   await waitFor(() =>
-    expect(view.getByRole('button', { name: '已儲存計畫' })).toBeTruthy(),
+    expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy(),
   );
   openCampusTools(view);
   fireEvent.press(view.getByRole('button', { name: /查看今日優先行動/ }));
@@ -2605,7 +2631,7 @@ test('saved-plan read failures cannot be shown as an empty shelf or a successful
   expect(view.queryByText(/尚未儲存計畫/)).toBeNull();
   await act(async () => fireEvent.press(view.getByRole('button', { name: '重新讀取已儲存計畫' })));
   expect(view.queryByRole('alert')).toBeNull();
-  fireEvent.press(view.getByRole('tab', { name: '對話' }));
+  pressBackToChat(view);
   jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('disk full'));
   await askForSavedPlan(view);
   expect(view.queryByText('計畫已儲存')).toBeNull();
@@ -2620,17 +2646,17 @@ test('account and campus switches hide saved plans, while returning to the origi
   mockUid = 'B';
   view.rerender(<CampusAssistantScreen />);
   await act(async () => undefined);
-  expect(view.queryByRole('button', { name: '已儲存計畫' })).toBeNull();
+  expect(view.queryByRole('button', { name: '接續上次的任務' })).toBeNull();
   expect(view.queryByText('資料庫期末報告')).toBeNull();
   mockUid = 'A';
   mockSchool = 'nthu';
   view.rerender(<CampusAssistantScreen />);
   await act(async () => undefined);
-  expect(view.queryByRole('button', { name: '已儲存計畫' })).toBeNull();
+  expect(view.queryByRole('button', { name: '接續上次的任務' })).toBeNull();
   mockSchool = 'pu';
   view.rerender(<CampusAssistantScreen />);
   await waitFor(() =>
-    expect(view.getByRole('button', { name: '已儲存計畫' })).toBeTruthy(),
+    expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy(),
   );
 });
 
@@ -2641,10 +2667,10 @@ test('replanning keeps the old checklist and unsent draft without trusting saved
   request.mockClear();
   view = render(<CampusAssistantScreen />);
   await waitFor(() =>
-    expect(view.getByRole('button', { name: '已儲存計畫' })).toBeTruthy(),
+    expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy(),
   );
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '等一下問公車');
-  fireEvent.press(view.getByRole('button', { name: '已儲存計畫' }));
+  fireEvent.press(view.getByRole('button', { name: '接續上次的任務' }));
   fireEvent.press(view.getByRole('button', { name: /查看今日優先行動/ }));
   await act(async () =>
     fireEvent.press(view.getByRole('checkbox', { name: '我已處理：資料庫期末報告' })),
@@ -2703,10 +2729,10 @@ async function openSavedPlanForReplanning() {
   request.mockClear();
   view = render(<CampusAssistantScreen />);
   await waitFor(() =>
-    expect(view.getByRole('button', { name: '已儲存計畫' })).toBeTruthy(),
+    expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy(),
   );
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '等一下問公車');
-  fireEvent.press(view.getByRole('button', { name: '已儲存計畫' }));
+  fireEvent.press(view.getByRole('button', { name: '接續上次的任務' }));
   fireEvent.press(view.getByRole('button', { name: /查看今日優先行動/ }));
   await act(async () =>
     fireEvent.press(view.getByRole('checkbox', { name: '我已處理：資料庫期末報告' })),
@@ -2753,16 +2779,16 @@ test('replanning shows deadline changes, opens the exact original and saves a se
   expect(request.mock.calls.at(-1)[0].messages).toEqual([
     { role: 'user', content: '今天要先處理什麼？' },
   ]);
-  expect(view.getByRole('button', { name: '已儲存計畫' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy();
 
   fireEvent.press(view.getByRole('button', { name: '查看原計畫' }));
   expect(
     view.getByRole('checkbox', { name: '我已處理：資料庫期末報告' }).props.accessibilityState
       .checked,
   ).toBe(true);
-  fireEvent.press(view.getByRole('tab', { name: '對話' }));
+  pressBackToChat(view);
   await act(async () => fireEvent.press(view.getByRole('button', { name: '儲存這份計畫' })));
-  expect(view.getByRole('button', { name: '已儲存計畫' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy();
   openCampusTools(view);
   expect(
     view.getByRole('checkbox', { name: '我已處理：資料庫期末報告' }).props.accessibilityState
@@ -2853,7 +2879,7 @@ test('a failed sign-out revokes saved-plan UI and an explicit reload can save ag
     endSavedCampusPlansSignOutCleanup();
   });
   expect(view.queryByText('計畫已儲存')).toBeNull();
-  expect(view.queryByRole('button', { name: '已儲存計畫' })).toBeNull();
+  expect(view.queryByRole('button', { name: '接續上次的任務' })).toBeNull();
   await act(async () => fireEvent.press(view.getByRole('button', { name: '儲存這份計畫' })));
   expect(view.queryByText('計畫已儲存')).toBeNull();
   await act(async () => fireEvent.press(view.getByRole('button', { name: '重新載入計畫' })));
@@ -2901,9 +2927,9 @@ test('platform weekly planning uses its captured session and saves a resumable n
   view = render(<CampusAssistantScreen route={platformRoute} />);
   await waitForCalendarRecovery(view);
   await waitFor(() =>
-    expect(view.getByRole('button', { name: '已儲存計畫' })).toBeTruthy(),
+    expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy(),
   );
-  fireEvent.press(view.getByRole('button', { name: '已儲存計畫' }));
+  fireEvent.press(view.getByRole('button', { name: '接續上次的任務' }));
   fireEvent.press(view.getByRole('button', { name: /查看今日優先行動/ }));
   await act(async () =>
     fireEvent.press(view.getByRole('checkbox', { name: '我已處理：資料庫期末報告' })),
@@ -2945,7 +2971,7 @@ test('platform plan links open the nuni workspace and never a Firebase course or
   expect(navigate).toHaveBeenLastCalledWith('PersonalTimetable', undefined);
   fireEvent.press(view.getByRole('button', { name: '開啟校園公告核對' }));
   expect(navigate).toHaveBeenCalledTimes(2);
-  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
+  fireEvent.press(view.getByRole('button', { name: '工具與設定' }));
   fireEvent.press(view.getByRole('button', { name: /查看今日優先行動/ }));
   fireEvent.press(view.getByRole('button', { name: '開啟課程與作業核對' }));
   expect(navigate).toHaveBeenLastCalledWith('NuniWorkspace', { tab: 'courses' });
@@ -3008,9 +3034,9 @@ test('a live platform plan retries the same precise assignment, preserves the dr
   view = render(<CampusAssistantScreen route={platformRoute} navigation={navigation} />);
   await waitForCalendarRecovery(view);
   await waitFor(() =>
-    expect(view.getByRole('button', { name: '已儲存計畫' })).toBeTruthy(),
+    expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy(),
   );
-  fireEvent.press(view.getByRole('button', { name: '已儲存計畫' }));
+  fireEvent.press(view.getByRole('button', { name: '接續上次的任務' }));
   fireEvent.press(view.getByRole('button', { name: /查看今日優先行動/ }));
   expect(view.queryByRole('button', { name: '查看這份作業' })).toBeNull();
   expect(view.getByRole('button', { name: '開啟課程與作業核對' })).toBeTruthy();
@@ -3059,18 +3085,18 @@ test('platform saved plans stay separate from a Firebase account with the same i
   setPlatformFixture('student-b');
   view = render(<CampusAssistantScreen route={platformRoute} />);
   await act(async () => undefined);
-  expect(view.queryByRole('button', { name: '已儲存計畫' })).toBeNull();
+  expect(view.queryByRole('button', { name: '接續上次的任務' })).toBeNull();
   await askForSavedPlan(view, { ...resumablePlan(), title: '平台帳號的計畫' });
   mockSchool = 'nthu';
   await act(async () => view.rerender(<CampusAssistantScreen route={platformRoute} />));
   expect(view.queryByText('平台帳號的計畫')).toBeNull();
-  expect(view.queryByRole('button', { name: '已儲存計畫' })).toBeNull();
+  expect(view.queryByRole('button', { name: '接續上次的任務' })).toBeNull();
   mockSchool = 'pu';
   await act(async () => view.rerender(<CampusAssistantScreen route={platformRoute} />));
   await waitFor(() =>
-    expect(view.getByRole('button', { name: '已儲存計畫' })).toBeTruthy(),
+    expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy(),
   );
-  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
+  fireEvent.press(view.getByRole('button', { name: '工具與設定' }));
   expect(view.getByRole('button', { name: /查看平台帳號的計畫/ })).toBeTruthy();
   expect(view.queryByText('校園帳號的計畫')).toBeNull();
   view.unmount();
@@ -3078,7 +3104,7 @@ test('platform saved plans stay separate from a Firebase account with the same i
   mockPlatform = null;
   view = render(<CampusAssistantScreen />);
   await waitFor(() =>
-    expect(view.getByRole('button', { name: '已儲存計畫' })).toBeTruthy(),
+    expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy(),
   );
   openCampusTools(view);
   expect(view.getByRole('button', { name: /查看校園帳號的計畫/ })).toBeTruthy();
@@ -3092,7 +3118,7 @@ async function openPlatformPlanForReplanning() {
   await askForSavedPlan(view, planWithComparisonEvidence());
   request.mockClear();
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '待會再問教室');
-  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
+  fireEvent.press(view.getByRole('button', { name: '工具與設定' }));
   fireEvent.press(view.getByRole('button', { name: /查看今日優先行動/ }));
   await act(async () =>
     fireEvent.press(view.getByRole('checkbox', { name: '我已處理：資料庫期末報告' })),
@@ -3125,9 +3151,9 @@ test('platform replanning retries with the original target, compares changes and
     view.getByRole('checkbox', { name: '我已處理：資料庫期末報告' }).props.accessibilityState
       .checked,
   ).toBe(true);
-  fireEvent.press(view.getByRole('tab', { name: '對話' }));
+  pressBackToChat(view);
   await act(async () => fireEvent.press(view.getByRole('button', { name: '儲存這份計畫' })));
-  expect(view.getByRole('button', { name: '已儲存計畫' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy();
 });
 
 test.each(['account', 'session', 'school', 'cancel', 'signout'] as const)(
@@ -3173,7 +3199,7 @@ test('an expired platform route never falls back to the still-signed-in Firebase
   await askForSavedPlan(view);
   mockPlatform = { session: undefined };
   await act(async () => view.rerender(<CampusAssistantScreen route={platformRoute} />));
-  expect(view.queryByRole('button', { name: '已儲存計畫' })).toBeNull();
+  expect(view.queryByRole('button', { name: '接續上次的任務' })).toBeNull();
   expect(view.queryByText('資料庫期末報告')).toBeNull();
   expect(view.queryByText('整理今日重點')).toBeNull();
 });
@@ -3194,7 +3220,7 @@ test('all platform source limitations remain accessible in both live and saved p
   expect(view.queryByText(/本次已達資料來源上限/)).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '查看全部 4 項資料限制' }));
   expect(view.getByText(/本次已達資料來源上限，不能判定其他課程沒有作業/)).toBeTruthy();
-  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
+  fireEvent.press(view.getByRole('button', { name: '工具與設定' }));
   fireEvent.press(view.getByRole('button', { name: /查看今日優先行動/ }));
   fireEvent.press(view.getByRole('button', { name: '查看全部 4 項資料限制' }));
   expect(view.getByText(/本次已達資料來源上限，不能判定其他課程沒有作業/)).toBeTruthy();
@@ -3377,7 +3403,8 @@ test('work contexts are explicit on the platform route and isolate professional 
   fireEvent.press(view.getByRole('radio', { name: '教師與助教' }));
   await waitForCalendarRecovery(view);
   expect(view.queryByRole('button', { name: '查下一堂課' })).toBeNull();
-  expect(view.queryByRole('button', { name: '已儲存計畫' })).toBeNull();
+  expect(view.queryByRole('button', { name: '工具與設定' })).toBeNull();
+  expect(view.queryByRole('button', { name: '接續上次的任務' })).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '找明天下午一小時備課' }));
   expect(request).not.toHaveBeenCalled();
   request.mockResolvedValueOnce({ content: '已查到備課空檔', source: 'device', hasActions: false });
@@ -3448,7 +3475,7 @@ test('an exploration entry opens the selected platform context with a draft and 
   const view = render(<CampusAssistantScreen route={route} />);
   await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe(route.params.prompt);
-  expect(view.getByText(/^情境：(?!學生與個人)/)).toBeTruthy();
+  expect(inWorkContext(view)).toBe(true);
   expect(request).not.toHaveBeenCalled();
   expect(confirmCampusAgentWrite).not.toHaveBeenCalled();
   fireEvent.press(view.getByRole('button', { name: '送出問題' }));
@@ -3469,7 +3496,7 @@ test('returning from exploration replaces the intended draft in an existing conv
   } }} />);
   await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('開啟店家工作區');
-  expect(view.getByText(/^情境：(?!學生與個人)/)).toBeTruthy();
+  expect(inWorkContext(view)).toBe(true);
   expect(request).not.toHaveBeenCalled();
 });
 
@@ -3492,7 +3519,7 @@ test.each(['account', 'session', 'school'] as const)('a new exploration handoff 
   view.rerender(<CampusAssistantScreen route={next} />);
   await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe(next.params.prompt);
-  expect(view.getByText(/^情境：(?!學生與個人)/)).toBeTruthy();
+  expect(inWorkContext(view)).toBe(true);
   expect(request).not.toHaveBeenCalled();
   expect(confirmCampusAgentWrite).not.toHaveBeenCalled();
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
@@ -3517,7 +3544,7 @@ test.each(['account', 'session', 'school'] as const)('a stale exploration entry 
   view.rerender(<CampusAssistantScreen route={route} />);
   await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('');
-  expect(view.queryByText(/^情境：(?!學生與個人)/)).toBeNull();
+  expect(inWorkContext(view)).toBe(false);
   expect(request).not.toHaveBeenCalled();
 
   view.rerender(<CampusAssistantScreen route={{ ...route, params: {
@@ -3528,7 +3555,7 @@ test.each(['account', 'session', 'school'] as const)('a stale exploration entry 
   view.rerender(<CampusAssistantScreen route={route} />);
   await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('');
-  expect(view.queryByText(/^情境：(?!學生與個人)/)).toBeNull();
+  expect(inWorkContext(view)).toBe(false);
 
   // Returning to the original account/campus must not revive its old entry ID.
   mockSchool = 'pu';
@@ -3536,7 +3563,7 @@ test.each(['account', 'session', 'school'] as const)('a stale exploration entry 
   view.rerender(<CampusAssistantScreen route={route} />);
   await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('');
-  expect(view.queryByText(/^情境：(?!學生與個人)/)).toBeNull();
+  expect(inWorkContext(view)).toBe(false);
   expect(request).not.toHaveBeenCalled();
   expect(confirmCampusAgentWrite).not.toHaveBeenCalled();
 });
@@ -3555,7 +3582,7 @@ test.each(['session-loading', 'school-loading'] as const)('an exploration handof
   view.rerender(<CampusAssistantScreen route={route} />);
   await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe(route.params.prompt);
-  expect(view.getByText(/^情境：(?!學生與個人)/)).toBeTruthy();
+  expect(inWorkContext(view)).toBe(true);
   expect(view.queryByText('請重新帶入問題')).toBeNull();
   expect(request).not.toHaveBeenCalled();
   expect(confirmCampusAgentWrite).not.toHaveBeenCalled();
@@ -3575,7 +3602,7 @@ test.each(['account', 'school'] as const)('a pending exploration handoff is disc
   view.rerender(<CampusAssistantScreen route={route} navigation={navigation} />);
   await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe('');
-  expect(view.queryByText(/^情境：(?!學生與個人)/)).toBeNull();
+  expect(inWorkContext(view)).toBe(false);
   expect(view.getByText('請重新帶入問題')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '重新探索用法' }));
   expect(navigation.navigate).toHaveBeenCalledWith('Explore', undefined);
@@ -3612,11 +3639,12 @@ test('an account without other work only gets 學生與個人, even from a work 
   const view = render(<CampusAssistantScreen route={route} />);
   await waitForConversation(view);
   expect(view.getByLabelText('詢問校園助理').props.value).toBe(route.params.prompt);
-  expect(view.queryByText(/^情境：(?!學生與個人)/)).toBeNull();
-  expect(view.getByRole('header', { name: 'nuni' })).toBeTruthy();
+  expect(inWorkContext(view)).toBe(false);
+  expect(view.getByText('問 nuni')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
   expect(view.getAllByRole('radio').map((radio) => radio.props.accessibilityLabel)).toEqual(['學生與個人']);
-  expect(view.getByText(/這個 nuni 帳號目前沒有其他工作情境/)).toBeTruthy();
+  // An account with one context just lists it; no explanatory sentence.
+  expect(view.queryByText(/這個 nuni 帳號目前沒有其他工作情境/)).toBeNull();
   request.mockResolvedValueOnce({ content: '已查到空檔', source: 'device', hasActions: false });
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
   expect(request.mock.calls[0][0]).toMatchObject({ taskProfile: 'student',
@@ -3673,7 +3701,7 @@ test('a failed work lookup falls back to 學生與個人 for good and checks aga
   const view = render(<CampusAssistantScreen route={route} />);
   await waitForConversation(view);
   // 店家資格查不到時不猜測：先用學生與個人，草稿留著。
-  expect(view.getByRole('header', { name: 'nuni' })).toBeTruthy();
+  expect(view.getByText('問 nuni')).toBeTruthy();
   expect(view.getByLabelText('詢問校園助理').props.value).toBe(route.params.prompt);
   storesDown = false;
   fireEvent.press(view.getByRole('button', { name: '切換工作情境' }));
@@ -3683,10 +3711,10 @@ test('a failed work lookup falls back to 學生與個人 for good and checks aga
     .toEqual(['學生與個人', '教師與助教', '店家']);
   // 重新確認到資格也不自動換情境；仍是學生與個人，等使用者自己選。
   expect(view.getByRole('radio', { name: '學生與個人' }).props.accessibilityState.checked).toBe(true);
-  expect(view.getByRole('header', { name: 'nuni' })).toBeTruthy();
+  expect(view.getByText('問 nuni')).toBeTruthy();
   fireEvent.press(view.getByRole('radio', { name: '店家' }));
   await waitForConversation(view);
-  expect(view.getByText(/^情境：(?!學生與個人)/)).toBeTruthy();
+  expect(inWorkContext(view)).toBe(true);
 });
 
 test('a failed work lookup shows the confirmed work and a notice instead of guessing', async () => {

@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type PersonalCourse } from '@campus/shared';
+import { schoolLeaveGuide } from '@campus/shared/src/leave/schoolLeaveLinks';
 import { SiteShell } from '@/components/SiteShell';
+import { Button, SummaryCard } from '@/components/ui';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
@@ -22,7 +24,7 @@ import {
 } from '@/lib/leavePageState';
 import {
   LEAVE_KINDS, LEAVE_PERIODS, LEAVE_REVIEWS, LEAVE_STATUSES,
-  countLeaveReviews, formatLeaveRange, leaveCourseOptions, leaveKindLabel,
+  LEAVE_DATE_ERROR, countLeaveReviews, formatLeaveRange, leaveCourseOptions, leaveKindLabel,
   getMyLeaveRequest, leaveRequestError, listMyLeaveRequests, shiftLeaveDay, submitLeaveRequest,
   suggestedLeaveCourses, taipeiToday, validLeaveDates, withdrawLeaveRequest,
   type LeaveKind, type LeavePeriod, type LeaveRequest,
@@ -32,7 +34,6 @@ import { LeaveFailurePanel, LeaveStatusPanel } from './LeaveStatusPanel';
 import styles from './leave.module.css';
 import { ExternalMark } from '@/components/ExternalMark';
 
-const PROVIDENCE_GUIDE = 'https://osasa.pu.edu.tw/p/412-1063-5627.php?Lang=zh-tw';
 const EMPTY_COURSES: PersonalCourse[] = [];
 type Filter = 'all' | 'open' | 'ended' | 'completed' | 'withdrawn';
 type LeaveData = { timetable: PersonalCourse[]; records: LeaveRequest[] };
@@ -70,7 +71,6 @@ function LeaveRequestDetails({ record }: { record: LeaveRequest }) {
           {course.reviewerNote && <p>師長回覆：{course.reviewerNote}</p>}
         </li>)}
       </ul>
-      <p>站內結果不等於學校正式核假。正式出缺勤仍請向學校確認。</p>
     </div>
   );
 }
@@ -112,7 +112,6 @@ function LeaveRequestLookup({ uid, schoolId, schoolName, requestId, loginHref, b
           <button type="button" className={styles.refresh} disabled={busy} onClick={retry}>重新查詢</button>
         )}
       </div>
-      <p>{schoolName} · 本人站內單號回查</p>
       {!record && <p className={styles.requestId}>站內單號 {requestId}</p>}
       {view.status === 'loading' ? <p role="status">正在查詢這筆請假紀錄…</p>
         : view.status === 'empty' ? <p role="status">找不到可查看的本人站內請假紀錄，請確認單號、校園與登入帳號。</p>
@@ -152,10 +151,13 @@ export function LeavePageClient({ leaveApiEnabled }: { leaveApiEnabled: boolean 
   if (!user) {
     return (
       <SiteShell title="請假" schoolName={school.selectedSchool?.name}>
-        <SchoolAccountRequired returnUrl={returnUrl} alternative="可先使用學校正式請假管道辦理。" />
-        {school.selectedSchoolId === 'pu' && (
-          <p><a href={PROVIDENCE_GUIDE} target="_blank" rel="noopener noreferrer">靜宜大學學生請假說明<ExternalMark /></a></p>
-        )}
+        <SchoolAccountRequired returnUrl={returnUrl} />
+        {(() => {
+          const signedOutGuide = schoolLeaveGuide(school.selectedSchoolId);
+          return signedOutGuide ? (
+            <p><a href={signedOutGuide.url} target="_blank" rel="noopener noreferrer">{signedOutGuide.label}<ExternalMark /></a></p>
+          ) : null;
+        })()}
       </SiteShell>
     );
   }
@@ -192,6 +194,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
     initialLeavePageView(leaveApiEnabled),
   );
   const [notice, setNotice] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const idRef = useRef(newId());
   const busyRef = useRef(false);
@@ -264,7 +267,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
     );
   }, [timetable, suggested]);
   const datesOk = validLeaveDates(startDate, endDate);
-  const affected = [];
+  const affected: { course: PersonalCourse; day: string }[] = [];
   if (datesOk) {
     for (let day = startDate; day <= endDate; day = shiftLeaveDay(day, 1)) {
       const weekday = new Date(day + 'T00:00:00Z').getUTCDay();
@@ -277,8 +280,6 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
   }
   const manual = available.filter((course) => selectedIds.includes(course.id) && !suggestedSet.has(course.id));
   const schoolQuery = new URLSearchParams({ schoolId }).toString();
-  const openCount = records.filter((item) => item.status === 'pending' || item.status === 'partial').length;
-  const completedCount = records.filter((item) => item.status === 'completed').length;
   const query = search.trim().normalize('NFKC').toLowerCase();
   const searchHref = leaveRequestHref(search.trim(), schoolId);
   const visible = records.filter((item) => {
@@ -329,6 +330,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
     busyRef.current = true;
     loadGeneration.current++;
     setBusy(true);
+    setConfirming(false);
     setNotice('');
     try {
       // Mirrors the existing appeal flow: the server checks a school-scoped timetable.
@@ -388,23 +390,14 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
   }, [showWorkspace, linkedRequestId]);
   const linkedHref = leaveRequestHref(linkedRequestId, linkedSchoolId);
   const loginHref = '/login?returnUrl=' + encodeURIComponent(returnUrl);
+  const guide = schoolLeaveGuide(schoolId);
 
   return (
     <SiteShell title="請假" schoolName={schoolName}>
       <div className={styles.workspace}>
-        <section className={styles.intro} aria-label="請假說明">
-          <div>
-            <p>選擇缺課日期與課程後，老師可以逐門核閱。正式准假及出缺席紀錄以校方系統為準。</p>
-          </div>
-          <div className={styles.official}>
-            <span>正式請假</span>
-            <strong>需至學校管道完成</strong>
-            {schoolId === 'pu'
-              ? <a href={PROVIDENCE_GUIDE} target="_blank" rel="noopener noreferrer">查看靜宜學生請假說明<ExternalMark /></a>
-              : <span>請依 {schoolName} 規定辦理</span>}
-          </div>
-        </section>
-
+        <div className={styles.pageLinks}>
+          <Link href="/requests" className={styles.textLink}>申請進度</Link>
+        </div>
         {leaveApiEnabled && linkedRequestId !== null && (
           !linkedHref ? (
             <p role="alert" className={styles.notice}>請假連結中的單號或校園格式不正確，請重新從通知開啟。</p>
@@ -432,27 +425,30 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
           loginHref={loginHref}
           onRetry={() => void load()}
         />
+        {view.status === 'unavailable' && (
+          <div className={styles.unavailableActions}>
+            <Link href="/requests" className={styles.textLink}>返回申請進度</Link>
+            {guide && (
+              <a href={guide.url} target="_blank" rel="noopener noreferrer" className={styles.textLink}>
+                {guide.label}<ExternalMark />
+              </a>
+            )}
+          </div>
+        )}
         {notice && (
           <p ref={noticeRef} tabIndex={-1} role="status" className={styles.notice}>{notice}</p>
         )}
 
         {showWorkspace && (
           <>
-            <div className={styles.stats} aria-label="請假紀錄概況">
-              <div><span>全部紀錄</span><strong>{records.length}</strong></div>
-              <div><span>待處理</span><strong>{openCount}</strong></div>
-              <div><span>站內核閱完成</span><strong>{completedCount}</strong></div>
-            </div>
-
             <div className={styles.layout}>
               <section className={styles.panel} aria-labelledby="leave-new-title">
                 <div className={styles.sectionHead}>
                   <h2 id="leave-new-title" tabIndex={-1}>新增請假</h2>
-                  <a className={styles.textLink} href="#leave-history-title">申請進度</a>
                 </div>
                 <div className={styles.form}>
                   <fieldset className={styles.fieldset} disabled={busy}>
-                    <legend>1. 請哪一天？</legend>
+                    <legend>日期</legend>
                     <div className={styles.quickDates}>
                       <button type="button" aria-pressed={startDate === today && endDate === today} onClick={() => setQuickDate(today)}>今天</button>
                       <button type="button" aria-pressed={startDate === shiftLeaveDay(today, 1) && endDate === shiftLeaveDay(today, 1)} onClick={() => setQuickDate(shiftLeaveDay(today, 1))}>明天</button>
@@ -475,7 +471,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                         }} />
                       </label>
                     </div>
-                    {!datesOk && <p role="alert" className={styles.invalid}>結束日不可早於開始日，一次最多 31 天。</p>}
+                    {!datesOk && <p role="alert" className={styles.invalid}>{LEAVE_DATE_ERROR}</p>}
                     <div className={styles.periods} role="group" aria-label="請假時段">
                       {LEAVE_PERIODS.map((item) => (
                         <button key={item.id} type="button" aria-pressed={period === item.id} onClick={() => { setPeriod(item.id); setSelection(null); }}>{item.label}</button>
@@ -484,13 +480,12 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                   </fieldset>
 
                   <fieldset className={styles.fieldset} disabled={busy}>
-                    <legend>2. 會缺哪幾門課？</legend>
-                    <p className={styles.help}>根據所選日期，預先勾選課表裡星期相符的課程；可以自行增減。</p>
+                    <legend>影響課程</legend>
                     {available.length === 0
-                      ? <div className={styles.emptySmall}><strong>目前沒有可選的課程</strong><p>先匯入或新增這所學校的課表，回來就能直接選課。</p><Link href={`/timetable?${schoolQuery}`} className={styles.textLink}>前往我的課表 ↗</Link></div>
+                      ? <div className={styles.emptySmall}><strong>目前沒有可選的課程</strong><Link href={`/timetable?${schoolQuery}`} className={styles.textLink}>前往我的課表</Link></div>
                       : <>
                           <div className={styles.selectionSummary}>
-                            <span>{selectedIds.length} 門已選</span>
+                            <span>影響課程 {selectedIds.length} 堂</span>
                             <button type="button" onClick={() => setSelection(available.map((course) => course.id).slice(0, 20))}>全選</button>
                             <button type="button" onClick={() => setSelection([])}>清除</button>
                           </div>
@@ -506,16 +501,16 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                   </fieldset>
 
                   <fieldset className={styles.fieldset} disabled={busy}>
-                    <legend>3. 假別與補充說明</legend>
-                    <div className={styles.kindGrid} role="group" aria-label="請假類型">
+                    <legend>請假類別</legend>
+                    <div className={styles.kindGrid} role="group" aria-label="請假類別">
                       {LEAVE_KINDS.map((item) => (
                         <button type="button" key={item.id} aria-pressed={kind === item.id} onClick={() => setKind(item.id)}>{item.label}</button>
                       ))}
                     </div>
-                    <label className={styles.field}>補充說明 <span className={styles.optional}>選填</span>
-                      <textarea rows={3} maxLength={500} value={detail} onChange={(event) => setDetail(event.target.value)} placeholder="可簡短說明需要請假的情況" />
+                    <label className={styles.field}>原因
+                      <textarea rows={3} maxLength={500} value={detail} onChange={(event) => setDetail(event.target.value)} placeholder="請輸入補充說明" aria-describedby="leave-detail-hint" />
                     </label>
-                    <p className={styles.help}>請勿在這裡輸入診斷證明、病歷或身分證件等敏感資料。各校假別與應附證明可能不同。</p>
+                    <span id="leave-detail-hint" className={styles.srOnly}>請勿在這裡輸入診斷證明、病歷或身分證件等敏感資料。</span>
                   </fieldset>
                   {datesOk && selectedIds.length > 0 && (
                     <section className={styles.affected} aria-label="影響課程">
@@ -532,15 +527,34 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                       {manual.map((course) => (
                         <div key={course.id}>
                           <strong>{course.name}</strong>
-                          <span>手動選取，請核對上課日期與時段。</span>
+                          <span className={styles.srOnly}>手動選取，請核對上課日期與時段。</span>
                         </div>
                       ))}
                     </section>
                   )}
-                  <div className={styles.submitArea}>
-                    <div><strong>{formatLeaveRange(startDate, endDate)} · {selectedIds.length} 門課</strong><p>送出的是 nuni 站內請假紀錄，非校方正式核假。</p></div>
-                    <button className={styles.primary} type="button" disabled={busy || !datesOk || !selectedIds.length || !loaded} onClick={() => void submit()}>{busy ? '處理中…' : '建立請假紀錄'}</button>
-                  </div>
+                  {confirming && !busy ? (
+                    <SummaryCard
+                      title="確認建立請假紀錄"
+                      headingLevel={3}
+                      className={styles.confirmCard}
+                      items={[
+                        { label: '日期', value: `${formatLeaveRange(startDate, endDate)}・${LEAVE_PERIODS.find((item) => item.id === period)?.label || '全天'}` },
+                        { label: '假別', value: leaveKindLabel(kind) },
+                        { label: '課程', value: timetable.filter((course) => selectedIds.includes(course.id)).map((course) => course.name).join('、') || `${selectedIds.length} 堂` },
+                        { label: '提交範圍', value: 'nuni 站內請假紀錄' },
+                      ]}
+                    >
+                      <div className={styles.confirmActions}>
+                        <Button type="button" variant="secondary" size="action" onClick={() => setConfirming(false)}>返回修改</Button>
+                        <Button type="button" variant="primary" size="action" disabled={!datesOk || !selectedIds.length || !loaded} onClick={() => void submit()}>建立請假紀錄</Button>
+                      </div>
+                    </SummaryCard>
+                  ) : (
+                    <div className={styles.submitArea}>
+                      <strong>{formatLeaveRange(startDate, endDate)} · {selectedIds.length} 堂</strong>
+                      <Button type="button" variant="primary" size="action" disabled={busy || !datesOk || !selectedIds.length || !loaded} onClick={() => setConfirming(true)}>{busy ? '處理中…' : '送出請假紀錄'}</Button>
+                    </div>
+                  )}
                 </div>
               </section>
 
@@ -561,7 +575,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                     <input type="search" placeholder="輸入站內單號或課程名稱" value={search} onChange={(event) => setSearch(event.target.value)} />
                   </label>
                 )}
-                {searchHref && <p className={styles.help}><Link className={styles.textLink} href={searchHref}>依完整單號查詢紀錄，包含較早的申請</Link></p>}
+                {searchHref && <p className={styles.help}><Link className={styles.textLink} href={searchHref}>依完整單號查詢</Link></p>}
                 <div className={styles.filters} role="group" aria-label="篩選請假紀錄">
                   {([
                     ['all', '全部'], ['open', '進行中'], ['ended', '已結束'],
@@ -573,7 +587,7 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
                 {visible.length === 0
                   ? <div className={styles.empty}>
                       <strong>{!records.length ? LEAVE_COPY.emptySubmit : '沒有符合條件的紀錄'}</strong>
-                      {!records.length ? <p>{LEAVE_COPY.emptySubmitHint}</p> : (
+                      {!records.length ? null : (
                         <button type="button" className={styles.refresh} onClick={() => { setSearch(''); setFilter('all'); }}>顯示全部紀錄</button>
                       )}
                     </div>

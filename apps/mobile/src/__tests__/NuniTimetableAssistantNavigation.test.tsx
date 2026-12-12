@@ -87,20 +87,15 @@ jest.mock('../app/rootNavigation', () => ({
   ...jest.requireActual('../app/rootNavigation'),
   rootNavigateNested: jest.fn(),
 }));
-jest.mock('../state/school', () => ({
-  useSchool: () => ({
+jest.mock('../state/school', () => {
+  const value = () => ({
     school: mockSchool,
     schoolId: mockSchool.id,
     selection: { code: 'PU', schoolId: mockSchool.id },
     selectionReady: mockSchoolSelectionReady,
-  }),
-  useOptionalSchool: () => ({
-    school: mockSchool,
-    schoolId: mockSchool.id,
-    selection: { code: 'PU', schoolId: mockSchool.id },
-    selectionReady: mockSchoolSelectionReady,
-  }),
-}));
+  });
+  return { useSchool: value, useOptionalSchool: value };
+});
 jest.mock('../state/theme', () => ({
   useThemeMode: () => ({ mode: 'light' }),
   useTheme: () => require('../ui/theme').getCurrentTheme(),
@@ -312,8 +307,13 @@ test('platform service discovery reaches the real calendar and course workspace 
     </NuniSessionProvider>,
   );
   await screen.findByRole('button', { name: '開啟課表助理' });
-  act(() => navigation.navigate('Explore'));
-  fireEvent.press(await screen.findByRole('button', { name: '試著問 nuni：下一堂課的教室與時間' }));
+  // 「可以請 nuni 做的事」 now live in the assistant itself; open it with the same draft entry.
+  act(() =>
+    navigation.navigate(
+      'NuniTimetableAssistant',
+      require('../services/workspaceEntry').workspaceDraftParams('下一堂課在哪裡', 'student'),
+    ),
+  );
   const input = await screen.findByLabelText('詢問校園助理');
   expect(input.props.value).toBe('下一堂課在哪裡');
   expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
@@ -1116,7 +1116,7 @@ test.each(['assignment', 'quiz'] as const)(
     await waitFor(() => expect(screen.getByRole('button', { name: '儲存這份計畫' })).toBeEnabled());
     await fireEventAsync.press(screen.getByRole('button', { name: '儲存這份計畫' }));
     await screen.findByText('計畫已儲存');
-    await fireEventAsync.press(screen.getByRole('tab', { name: '工作工具' }));
+    await fireEventAsync.press(screen.getByRole('button', { name: '工具與設定' }));
     await fireEventAsync.press(
       await screen.findByRole('button', { name: /^查看接下來七天的學習行動/ }),
     );
@@ -1156,7 +1156,7 @@ test.each(['assignment', 'quiz'] as const)(
     expect(screen.queryByRole('button', { name: '查看這份測驗' })).toBeNull();
     expect(writes()).toEqual([]);
 
-    await fireEventAsync.press(screen.getByRole('tab', { name: '對話' }));
+    await fireEventAsync.press(screen.getByRole('button', { name: '返回對話' }));
     await fireEventAsync.press(screen.getAllByRole('button', { name: `查看這份${label}` })[0]);
     await screen.findByLabelText(
       `${kind === 'quiz' ? '測驗作答區' : '作業繳交區'}：${target.title}`,
@@ -1181,11 +1181,11 @@ test.each(['assignment', 'quiz'] as const)(
     expect(writes()).toHaveLength(1);
     expect(writes()[0][0]).toBe(submitPath);
     await act(async () => navigation.goBack());
-    await screen.findByRole('tab', { name: '工作工具' });
+    await screen.findByRole('button', { name: '工具與設定' });
     expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
     expect(screen.queryByText(privateContent)).toBeNull();
 
-    await fireEventAsync.press(screen.getByRole('tab', { name: '工作工具' }));
+    await fireEventAsync.press(screen.getByRole('button', { name: '工具與設定' }));
     expect(await AsyncStorage.getItem(storageKey)).toBe(storedBefore);
     const beforeAssignmentReads = mockAssignmentBff.mock.calls.filter(
       ([path]) => path === assignmentPath,
@@ -1939,7 +1939,14 @@ test('campus me stack opens the same verified timetable assistant', async () => 
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  fireEvent.press(await screen.findByText('開啟課表助理'));
+  // 我的 (M45) no longer lists the timetable assistant; it is reached via 問 nuni and the
+  // account workspace's top-bar action.
+  await screen.findByTestId('me-home');
+  expect(screen.queryByText('開啟課表助理')).toBeNull();
+  act(() => navigation.navigate('NuniWorkspace' as never, { tab: 'account' } as never));
+  fireEvent.press(
+    within((await screen.findAllByTestId('app-top-bar')).at(-1)!).getByRole('button', { name: '問課表' }),
+  );
   await screen.findByText('資料庫管理');
   expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
 });
@@ -1954,12 +1961,20 @@ test('campus me stack account connection opens the assistant and returns to the 
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  fireEvent.press(await screen.findByRole('button', { name: /Google 帳號與連線/ }));
+  await screen.findByTestId('me-home');
+  // The account connection moved to 設定 › 隱私與資料 › 管理學校連線 (M48).
+  act(() => navigation.navigate('NuniWorkspace' as never, { tab: 'account' } as never));
   expect(navigation.getCurrentRoute()).toMatchObject({
     name: 'NuniWorkspace',
     params: { tab: 'account' },
   });
-  fireEvent.press(await screen.findByRole('button', { name: '問課表' }));
+  // headerRight renders in the shared top bar; the hidden native header config keeps a
+  // second, invisible copy in the test tree, so press the one inside the top bar.
+  const topBarAction = async () =>
+    within((await screen.findAllByTestId('app-top-bar')).at(-1)!).getByRole('button', {
+      name: '問課表',
+    });
+  fireEvent.press(await topBarAction());
   expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
   await screen.findByText('資料庫管理');
   act(() => navigation.goBack());
@@ -1967,10 +1982,10 @@ test('campus me stack account connection opens the assistant and returns to the 
     name: 'NuniWorkspace',
     params: { tab: 'account' },
   });
-  await screen.findByRole('button', { name: '問課表' });
+  expect(await topBarAction()).toBeTruthy();
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
-  expect(screen.getByRole('button', { name: /Google 帳號與連線/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '設定' })).toBeTruthy();
 });
 
 test('campus me stack requires a verified nuni session for the timetable assistant', async () => {
@@ -1984,7 +1999,7 @@ test('campus me stack requires a verified nuni session for the timetable assista
       </NavigationContainer>
     </NuniSessionProvider>,
   );
-  await screen.findByRole('button', { name: /Google 帳號與連線/ });
+  await screen.findByTestId('me-home');
   expect(screen.queryByText('開啟課表助理')).toBeNull();
   act(() => navigation.navigate('NuniTimetableAssistant' as never));
   await screen.findByRole('button', { name: '前往 nuni 帳號' });
@@ -2028,14 +2043,14 @@ test('the signed-in landing surfaces tomorrow’s conflict after the student res
   );
   await screen.findByText('09:40–10:00，你的「專題討論」和「資料庫管理」上課時間重疊。');
   await fireEventAsync.press(screen.getByRole('button', { name: '查看個人行程「專題討論」' }));
-  await screen.findByText('編輯 專題討論');
+  await screen.findByDisplayValue('專題討論');
   expect(navigation.getCurrentRoute()).toMatchObject({
     name: 'PersonalCalendar',
     params: { eventId: 'overlap-meeting', eventScope: JSON.stringify(scope) },
   });
   expect((await loadPersonalImports(scope)).records).toEqual(records);
-  await fireEventAsync.changeText(screen.getByLabelText('開始時間（HH:MM）'), '10:00');
-  await fireEventAsync.press(screen.getByText('儲存修改'));
+  await fireEventAsync.changeText(screen.getByLabelText('開始'), '10:00');
+  await fireEventAsync.press(screen.getByText('儲存行程'));
   await screen.findByText('個人行程已更新。');
   act(() => navigation.goBack());
   await screen.findByText('資料庫管理');
@@ -2046,7 +2061,7 @@ test('the signed-in landing surfaces tomorrow’s conflict after the student res
   await screen.findByRole('header', { name: 'nuni 發現 2026-11-06 有行程重疊' });
   expect(screen.getByText('11:30–12:00，你的「模擬面試」和「資料分析」上課時間重疊。')).toBeTruthy();
   await fireEventAsync.press(screen.getByRole('button', { name: '查看個人行程「模擬面試」' }));
-  await screen.findByText('編輯 模擬面試');
+  await screen.findByDisplayValue('模擬面試');
   expect(navigation.getCurrentRoute()).toMatchObject({
     name: 'PersonalCalendar', params: { eventId: 'future-meeting', eventScope: JSON.stringify(scope) },
   });
@@ -2100,7 +2115,7 @@ test('asking about class and calendar overlap opens only the matching personal e
   expect(screen.getByText(/09:30.*10:00/)).toBeTruthy();
   expect(screen.queryByText(/別校日程|別人日程/)).toBeNull();
   await fireEventAsync.press(open);
-  await screen.findByText('編輯 讀書會');
+  await screen.findByDisplayValue('讀書會');
   expect(screen.getByDisplayValue('09:30')).toBeTruthy();
   expect(navigation.getCurrentRoute()).toMatchObject({
     name: 'PersonalCalendar',

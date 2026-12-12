@@ -13,7 +13,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { safeNavigate } from '../utils/safeNavigate';
+import { ActionButton, EntryRow, PageTitle, SummaryCard } from '../ui/kit';
 import { Ionicons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
 import type { User } from 'firebase/auth';
@@ -348,7 +350,7 @@ export default function StudentCardScreen({
   else if (!user || user.isAnonymous || auth.tokenExpired) issue = awaitingStudentRole
     ? '學校帳號已驗證，校方尚未確認學生身分。' : '請先登入學校帳號。';
   else if (profile?.uid !== user.uid) issue = '目前無法讀取這個帳號的個人檔案。';
-  else if (profile.role !== 'student') issue = '數位學生證僅提供學生帳號使用。';
+  else if (profile.role !== 'student') issue = '學生證僅提供學生帳號使用。';
   else if (
     !schoolId ||
     toPublicSchoolId(profile.schoolId) !== schoolId ||
@@ -359,6 +361,7 @@ export default function StudentCardScreen({
   const regularCard =
     issue || !user || !profile || !schoolId ? (
       <ScrollView style={s.page} contentContainerStyle={s.content}>
+        <PageTitle title="學生證" />
         <Text style={s.body}>{issue}</Text>
         {ready && <StudentCardNfc key={JSON.stringify([user?.uid, schoolId])} />}
         {ready && schoolId && <OfficialService key={schoolId} schoolId={schoolId} />}
@@ -404,6 +407,7 @@ function Wallet({
   schoolName: string;
 }) {
   const s = useThemeStyleSheet(createStyles);
+  const navigation = useNavigation();
   const bottom = useTabBarContentBottomPadding();
   const [show, setShow] = useState<'number' | 'code' | 'nfc' | null>(null);
   const close = React.useCallback(() => setShow(null), []);
@@ -423,44 +427,73 @@ function Wallet({
       ? name
       : '持卡學生';
   const demo = isDemoUid(user.uid) || user.uid.startsWith('test-');
+  const department = profile.department?.trim();
   // A shortcut may bring the controls into view but never starts a reader or issues a token.
   const nfc = <StudentCardNfc onPresent={demo ? undefined : () => setShow('nfc')} />;
   return (
     <ScrollView style={s.page} contentContainerStyle={[s.content, { paddingBottom: bottom }]}>
+      <PageTitle title="學生證" />
       {nfcFirst ? nfc : null}
-      <View style={s.card}>
-        <Text style={s.cardSchool}>{schoolName}</Text>
-        <Text style={s.cardKind}>學生證</Text>
-        <View style={s.cardBody}>
-          <Text style={s.cardLabel}>姓名</Text>
-          <Text style={s.cardName}>{safeName}</Text>
+      <View
+        style={s.card}
+        testID="student-card-face"
+        accessibilityLabel={demo ? '示範帳號的學生證' : undefined}
+      >
+        <View style={s.cardIssuer}>
+          <Text style={s.cardWordmark}>nuni</Text>
+          <Text style={s.cardKind}>校園身分</Text>
         </View>
+        <View style={s.cardHolder}>
+          <View style={s.cardAvatar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Ionicons name="person-outline" size={28} color={CARD.ink} />
+          </View>
+          <View style={s.cardHolderCopy}>
+            <Text style={s.cardName}>{safeName}</Text>
+            <Text style={s.cardSchool}>{schoolName}</Text>
+          </View>
+        </View>
+        {department ? <Text style={s.cardDepartment}>{department}</Text> : null}
         <View style={s.cardFoot}>
-          <Text style={s.cardLabel}>{demo ? '示範卡面' : '個人檔案'}</Text>
+          <Text style={s.cardLabel}>學號</Text>
           <Text style={s.masked} accessibilityLabel={studentId ? '學號已隱藏' : '未提供學號'}>
             {studentId ? maskStudentId(studentId) : '未提供學號'}
           </Text>
         </View>
       </View>
       <View style={s.section}>
-        <Text accessibilityRole="header" style={s.title}>
-          出示學生證
-        </Text>
-        <Text style={s.body}>
-          學號平時會隱藏，切換 App 會自動收起。門禁、借書與付款請使用校方指定的證件。
-        </Text>
-        {studentId ? (
-          <Action label="出示學號" icon="expand-outline" onPress={() => setShow('number')} />
-        ) : null}
         {!demo ? (
-          <Action
-            label="取得驗證碼"
+          <ActionButton
+            label="出示 QR 身分碼"
             icon="qr-code-outline"
-            secondary={!!studentId}
+            accessibilityHint="切換 App 會自動收起"
             onPress={() => setShow('code')}
           />
         ) : null}
+        {studentId ? (
+          <ActionButton
+            variant={demo ? 'primary' : 'secondary'}
+            label="出示學號"
+            icon="expand-outline"
+            onPress={() => setShow('number')}
+          />
+        ) : null}
       </View>
+      <SummaryCard
+        title="驗證方式"
+        testID="student-card-verification"
+        rows={[
+          ...(!demo ? [{ label: '身分碼效期', value: `${Math.round(STUDENT_CARD_TTL_MS / 1000)} 秒` }] : []),
+          { label: '完整學號', value: '出示時才顯示' },
+        ]}
+      />
+      <EntryRow
+        testID="student-card-privacy"
+        icon="shield-checkmark-outline"
+        name="驗證與隱私設定"
+        onPress={() => {
+          safeNavigate(navigation, 'PrivacyData');
+        }}
+      />
       {nfcFirst ? null : nfc}
       <OfficialService schoolId={schoolId} />
       {show && (
@@ -515,33 +548,32 @@ const createStyles = () =>
     content: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: 20, gap: 28 },
     card: {
       backgroundColor: CARD.face,
-      borderRadius: theme.radius.lg,
-      borderTopWidth: 4,
-      borderTopColor: theme.colors.gold,
-      paddingHorizontal: 22,
-      paddingTop: 20,
-      paddingBottom: 18,
+      borderRadius: 20,
+      padding: 20,
+      gap: 16,
     },
-    cardSchool: {
-      color: CARD.ink,
-      fontFamily: pageTitleFont,
-      fontSize: 24,
-      lineHeight: 30,
-      fontWeight: '700',
+    cardIssuer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    cardWordmark: { color: CARD.ink, fontSize: 22, lineHeight: 30, fontWeight: '700' },
+    cardKind: { color: CARD.muted, fontSize: 12, lineHeight: 18 },
+    cardHolder: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    cardAvatar: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: CARD.rule,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
-    cardKind: { color: CARD.muted, fontSize: 13, letterSpacing: 4, marginTop: 4 },
-    cardBody: { marginTop: 28, gap: 4 },
-    cardName: { color: CARD.ink, fontSize: 22, lineHeight: 28, fontWeight: '600' },
+    cardHolderCopy: { flex: 1, minWidth: 0 },
+    cardName: { color: CARD.ink, fontSize: 22, lineHeight: 30, fontWeight: '700' },
+    cardSchool: { color: CARD.muted, fontSize: 16, lineHeight: 24, fontWeight: '500' },
+    cardDepartment: { color: CARD.ink, fontSize: 16, lineHeight: 24, fontWeight: '500' },
     cardFoot: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 8,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: CARD.rule,
-      marginTop: 22,
-      paddingTop: 14,
+      gap: 12,
     },
     cardLabel: { color: CARD.muted, fontSize: 13 },
     masked: {

@@ -631,3 +631,6 @@ export async function withdrawCourseAppeal(id: string) {
     updatedAt: serverTimestamp(),
   });
 }
+
+/** Exposed for the leave form, which needs the same school-scoped course index as appeals. */
+export { ensureTimetableIndex };

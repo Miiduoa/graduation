@@ -112,14 +112,14 @@ it('acknowledges a tap immediately, confirms only durable writes, and restores t
   });
   const view = render(<Scope store={createMaterialBookmarkStore(storage)} />);
   await waitFor(() =>
-    expect(view.getByRole('button', { name: '收藏到此裝置：期中複習' })).toBeEnabled(),
+    expect(view.getByRole('button', { name: '加入收藏：期中複習' })).toBeEnabled(),
   );
-  fireEvent.press(view.getByRole('button', { name: '收藏到此裝置：期中複習' }));
+  fireEvent.press(view.getByRole('button', { name: '加入收藏：期中複習' }));
   expect(view.getByText('正在儲存收藏…')).toBeTruthy();
-  expect(view.queryByText('已收藏在此裝置。')).toBeNull();
+  expect(view.queryByText('已加入收藏。')).toBeNull();
   fireEvent.press(view.getByText('正在儲存收藏…'));
   await act(async () => pending.resolve());
-  await waitFor(() => expect(view.getByText('已收藏在此裝置。')).toBeTruthy());
+  await waitFor(() => expect(view.getByText('已加入收藏。')).toBeTruthy());
   expect(storage.setItem).toHaveBeenCalledTimes(1);
   expect(JSON.parse(storage.values.get(materialBookmarkStorageKey('first'))!).items[0]).toEqual({
     courseId: entry.courseId,
@@ -138,16 +138,16 @@ it('keeps failed saves unselected and offers the same action for retry', async (
   storage.setItem.mockRejectedValueOnce(new Error('disk full'));
   const view = render(<Scope store={createMaterialBookmarkStore(storage)} />);
   await waitFor(() =>
-    expect(view.getByRole('button', { name: '收藏到此裝置：期中複習' })).toBeEnabled(),
+    expect(view.getByRole('button', { name: '加入收藏：期中複習' })).toBeEnabled(),
   );
-  fireEvent.press(view.getByRole('button', { name: '收藏到此裝置：期中複習' }));
+  fireEvent.press(view.getByRole('button', { name: '加入收藏：期中複習' }));
   await waitFor(() => expect(view.getByRole('alert')).toHaveTextContent(/收藏未儲存/));
-  expect(view.queryByText('已收藏在此裝置。')).toBeNull();
+  expect(view.queryByText('已加入收藏。')).toBeNull();
   expect(
-    view.getByRole('button', { name: '收藏到此裝置：期中複習' }).props.accessibilityState.selected,
+    view.getByRole('button', { name: '加入收藏：期中複習' }).props.accessibilityState.selected,
   ).toBe(false);
-  fireEvent.press(view.getByRole('button', { name: '收藏到此裝置：期中複習' }));
-  await waitFor(() => expect(view.getByText('已收藏在此裝置。')).toBeTruthy());
+  fireEvent.press(view.getByRole('button', { name: '加入收藏：期中複習' }));
+  await waitFor(() => expect(view.getByText('已加入收藏。')).toBeTruthy());
 });
 
 it('revalidates on opening, removes a revoked title, and keeps the invalid entry removable', async () => {
@@ -170,8 +170,8 @@ it('revalidates on opening, removes a revoked title, and keeps the invalid entry
   await waitFor(() => expect(view.getByText('目前無法開啟的教材')).toBeTruthy());
   expect(open).not.toHaveBeenCalled();
   expect(classes.materialsPage).toHaveBeenCalledTimes(2);
-  fireEvent.press(view.getByRole('button', { name: /^移除此裝置收藏：/ }));
-  await waitFor(() => expect(view.getByText(/還沒有收藏教材/)).toBeTruthy());
+  fireEvent.press(view.getByRole('button', { name: /^移除收藏：/ }));
+  await waitFor(() => expect(view.getByText(/還沒有收藏的教材/)).toBeTruthy());
   expect(JSON.parse(storage.values.get(materialBookmarkStorageKey('first'))!).items).toEqual([]);
 });
 
@@ -206,7 +206,7 @@ it('locks removal while opening is being revalidated so the two intents cannot r
     <Scope store={createMaterialBookmarkStore(storage)} list classes={classes} open={open} />,
   );
   fireEvent.press(await view.findByRole('button', { name: '回到原教材：期中複習' }));
-  const remove = view.getByRole('button', { name: /^移除此裝置收藏：/ });
+  const remove = view.getByRole('button', { name: /^移除收藏：/ });
   expect(remove).toBeDisabled();
   fireEvent.press(remove);
   expect(storage.setItem).not.toHaveBeenCalled();
@@ -229,14 +229,14 @@ it('does not open an entry while its removal is awaiting durable storage', async
     <Scope store={createMaterialBookmarkStore(storage)} list classes={classes} open={open} />,
   );
   await view.findByRole('button', { name: '回到原教材：期中複習' });
-  fireEvent.press(view.getByRole('button', { name: '移除此裝置收藏：期中複習' }));
+  fireEvent.press(view.getByRole('button', { name: '移除收藏：期中複習' }));
   const original = view.getByRole('button', { name: '回到原教材：期中複習' });
   expect(original).toBeDisabled();
   fireEvent.press(original);
   expect(classes.materialsPage).toHaveBeenCalledTimes(1);
   expect(open).not.toHaveBeenCalled();
   await act(async () => delayed.resolve());
-  await waitFor(() => expect(view.getByText(/還沒有收藏教材/)).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/還沒有收藏的教材/)).toBeTruthy());
 });
 
 it('hides previous account content and drops its delayed results without touching the new account', async () => {
@@ -248,7 +248,7 @@ it('hides previous account content and drops its delayed results without touchin
   const view = render(<Scope store={store} list classes={oldClasses} />);
   await waitFor(() => expect(oldClasses.materialsPage).toHaveBeenCalledTimes(1));
   view.rerender(<Scope store={store} list account="second" classes={newClasses} />);
-  await waitFor(() => expect(view.getByText(/還沒有收藏教材/)).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/還沒有收藏的教材/)).toBeTruthy());
   await act(async () => delayed.resolve({ materials: [material], nextCursor: null }));
   expect(view.queryByText('期中複習')).toBeNull();
   expect(newClasses.materialsPage).not.toHaveBeenCalled();
@@ -314,14 +314,14 @@ it('retains a missing material when removal fails and lets the user retry', asyn
     <Scope store={createMaterialBookmarkStore(storage)} list classes={classes} />,
   );
   await waitFor(() => expect(view.getByText(/這份教材已不存在/)).toBeTruthy());
-  fireEvent.press(view.getByRole('button', { name: /^移除此裝置收藏：/ }));
+  fireEvent.press(view.getByRole('button', { name: /^移除收藏：/ }));
   await waitFor(() => expect(view.getAllByText(/收藏未儲存/).length).toBeGreaterThan(0));
-  expect(view.queryByText(/還沒有收藏教材/)).toBeNull();
+  expect(view.queryByText(/還沒有收藏的教材/)).toBeNull();
   expect(JSON.parse(storage.values.get(materialBookmarkStorageKey('first'))!).items).toEqual([
     entry,
   ]);
-  fireEvent.press(view.getByRole('button', { name: /^移除此裝置收藏：/ }));
-  await waitFor(() => expect(view.getByText(/還沒有收藏教材/)).toBeTruthy());
+  fireEvent.press(view.getByRole('button', { name: /^移除收藏：/ }));
+  await waitFor(() => expect(view.getByText(/還沒有收藏的教材/)).toBeTruthy());
 });
 
 it('provides recovery for unreadable storage and an actionable empty list', async () => {
@@ -330,9 +330,9 @@ it('provides recovery for unreadable storage and an actionable empty list', asyn
   const browse = jest.fn();
   const view = render(<Scope store={createMaterialBookmarkStore(storage)} list browse={browse} />);
   await waitFor(() => expect(view.getByRole('button', { name: '重試讀取收藏' })).toBeTruthy());
-  expect(view.queryByText(/還沒有收藏教材/)).toBeNull();
+  expect(view.queryByText(/還沒有收藏的教材/)).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '重試讀取收藏' }));
-  await waitFor(() => expect(view.getByText(/還沒有收藏教材/)).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/還沒有收藏的教材/)).toBeTruthy());
   fireEvent.press(view.getByRole('button', { name: '回我的課程找教材' }));
   expect(browse).toHaveBeenCalled();
 });

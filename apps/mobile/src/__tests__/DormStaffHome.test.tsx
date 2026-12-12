@@ -8,6 +8,7 @@ jest.mock('../firebase', () => ({ getFunctionsInstance: () => ({}) }));
 jest.mock('../state/school', () => ({ useSchool: () => ({ school: { id: mockSchoolId } }) }));
 jest.mock('../state/auth', () => ({ useAuth: () => ({ user: { uid: mockUid } }) }));
 jest.mock('../ui/theme', () => ({
+  ...jest.requireActual('../ui/theme'),
   getThemeVersion: () => 0,
   subscribeToTheme: () => () => {},
 }));
@@ -111,10 +112,11 @@ test.each(['unassigned', 'denied'])('ordinary staff home keeps its own tasks whe
 test('a network failure is reported as temporary with a retry, not as missing access', async () => {
   mockCall.mockRejectedValueOnce(Object.assign(new Error('Failed to fetch'), { code: 'functions/unavailable' }));
   const view = render(home());
-  expect(await view.findByText('暫時無法確認宿舍輔導員工作台，請確認網路後重試。')).toBeTruthy();
-  expect(view.queryByText(/輔導員工作台只開放給/)).toBeNull();
+  expect(await view.findByText('無法讀取宿舍紀錄')).toBeTruthy();
+  expect(view.getByText('目前無法確認最新工單與權限')).toBeTruthy();
+  expect(view.queryByText('沒有此棟工作權限')).toBeNull();
   expectOriginalEntries(view);
   mockCall.mockResolvedValueOnce({ data: { enabled: true, packages: true } });
-  fireEvent.press(view.getByText('重新確認'));
+  fireEvent.press(view.getByText('重新讀取'));
   expect(await view.findByText('實際宿舍工作台')).toBeTruthy();
 });

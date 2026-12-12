@@ -59,7 +59,6 @@ export function CourseAssignments({ assignments, workspace, reload, onConfirmed,
         ['received', '已收到繳交'],
         ['open', '收件中'],
       ];
-  const pending = assignments.filter((item) => matchesAssignmentFilter(item, workspace, 'pending'));
   const ordered = prioritizeCourseAssignments(assignments, workspace);
   const matchesFilter = (item: NuniAssignment, value: CourseAssignmentFilter) =>
     value === 'overdue' || value === 'soon'
@@ -127,15 +126,7 @@ export function CourseAssignments({ assignments, workspace, reload, onConfirmed,
       <div className={styles.taskSummary}>
         <div>
           <h2>{student ? '我的作業' : '作業收件'}</h2>
-          <p className={styles.muted}>
-            {workspace.state !== 'active'
-              ? '課程已封存，可以查看保留的內容與紀錄。'
-              : student
-                ? pending.length
-                  ? `還有 ${pending.length} 份作業待繳交。送出後可在「已繳交」確認內容與老師回饋。`
-                  : '目前沒有待繳交作業。已送出的內容與老師回饋都保留在這裡。'
-                : '先選擇有繳交的作業，再查看學生內容並留下回饋。繳交份數不代表尚未批閱的份數。'}
-          </p>
+          {workspace.state !== 'active' ? <p className={styles.muted}>課程已封存</p> : null}
         </div>
         {assignments.length > 0 && (
           <div className={workspaceStyles.discovery}>

@@ -141,7 +141,8 @@ test('clock days count each saved occurrence and show Sunday and overnight times
   expect(view.getByText('11:00–23:30')).toBeTruthy();
   expect(view.getByText('課表重疊：11/8 23:30–11/9 00:00。請先核對正式課表，不能當作可安排的空堂。')).toBeTruthy();
   expect(view.getByText('課表重疊：00:00–01:00。請先核對正式課表，不能當作可安排的空堂。')).toBeTruthy();
-  expect(view.getByText(/尚未排除私人行程或通勤/)).toBeTruthy();
+  // Standing caveats are no longer shown (AGENTS.md); only per-day warnings remain.
+  expect(view.queryByText(/尚未排除私人行程或通勤/)).toBeNull();
   expect(navigate).not.toHaveBeenCalled();
 });
 

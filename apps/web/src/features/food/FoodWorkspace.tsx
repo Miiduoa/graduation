@@ -11,6 +11,10 @@ import { AccountDemoDiningPanel } from './AccountDemoDiningPanel';
 import { StudentSignIn } from '@/components/NuniSignIn';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
+import { SectionHeading } from '@/components/ui/Headings';
+import { StatusView } from '@/components/ui/StatusView';
+import { EntryRow } from '@/components/ui/EntryRow';
+import { RestaurantCard, foodKitStyles, locationPill, pickupWindow } from './FoodKit';
 import { FoodMenu } from './FoodMenu';
 import { FoodOrders } from './FoodOrders';
 import { clearAllFoodPendingForAccount } from './foodPersistence';
@@ -19,7 +23,6 @@ import { isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
 import { FOOD_PAGE_SUBTITLE_WHEN_ORDERING_OFF } from '@campus/shared/src/foodPageCopy';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import styles from './Food.module.css';
-import { ExternalMark } from '@/components/ExternalMark';
 
 const subscribeToHydration = () => () => {};
 const clientHydrated = () => true;
@@ -350,72 +353,64 @@ function FoodLocations({
   }
   return (
     <div className={styles.stack}>
-      <div className={styles.bar}>
-        <h2>選一家店</h2>
-        <Button disabled={locations.loading} onClick={() => void locations.reload()}>
-          更新店家
-        </Button>
-      </div>
-      {locations.loading && <p role="status">正在讀取店家…</p>}
-      {locations.error && <p role="alert">{locations.error}</p>}
+      <SectionHeading
+        title="附近餐廳"
+        action={{ label: '重新整理', onClick: () => void locations.reload() }}
+        actionAriaLabel="重新整理附近餐廳"
+      />
+      {locations.loading && <p role="status">正在讀取餐廳…</p>}
+      {locations.error && (
+        <StatusView
+          kind="error"
+          title="餐廳資料暫時無法讀取"
+          details={[{ label: '錯誤', value: locations.error }]}
+          onRetry={() => void locations.reload()}
+          retryLabel="重新整理"
+        />
+      )}
       {locations.data && (
         <>
-          {!locations.data.locations.length && <p>目前沒有可點餐的門市。</p>}
-          <div className={styles.grid}>
+          {!locations.data.locations.length && <StatusView kind="empty" title="尚無餐廳" />}
+          <div className={foodKitStyles.restaurantGrid}>
             {locations.data.locations.map((location) => {
               const canViewMenu =
                 location.merchantMode === 'full' && location.allowedActions.includes('view-menu');
-              const stateLabel =
-                location.state === 'closed'
-                  ? '目前暫停營業'
-                  : location.state === 'open'
-                    ? '營業中'
-                    : '';
-              const meta = [
-                location.zoneLabel,
-                stateLabel,
-                location.state === 'open' &&
-                location.description === '店家進駐已核准，尚待完成營運設定。'
-                  ? ''
-                  : location.description,
-              ]
-                .filter(Boolean)
-                .join(' · ');
+              const open = location.state === 'open' && location.merchantMode === 'full';
+              const window = open
+                ? pickupWindow(location.earliestPickupAt, location.latestPickupAt)
+                : undefined;
               return (
-                <section className={`${styles.panel} ${styles.locationCard}`} key={location.id}>
-                  <h3>{location.name}</h3>
-                  {meta ? <p>{meta}</p> : null}
-                  {location.sourceLabel && (
-                    <p className={styles.muted}>
-                      資訊來源：{location.sourceLabel}
-                      {location.sourceUpdatedAt ? ` · ${location.sourceUpdatedAt}` : ''}
-                    </p>
-                  )}
-                  {canViewMenu ? (
-                    <Button
-                      variant="primary"
-                      fullWidth
-                      aria-label={`查看菜單：${location.name}`}
-                      onClick={() => setSelected(location.id)}
-                    >
-                      查看菜單
-                    </Button>
-                  ) : (
-                    <p>目前提供店家資訊，尚未開放站內點餐。</p>
-                  )}
+                <div key={location.id} className={styles.stack}>
+                  <RestaurantCard
+                    name={location.name}
+                    place={location.zoneLabel || undefined}
+                    window={window}
+                    status={window ? undefined : locationPill(location)}
+                    ariaLabel={
+                      canViewMenu
+                        ? `查看菜單：${location.name}`
+                        : [location.name, location.zoneLabel, locationPill(location).label]
+                            .filter(Boolean)
+                            .join('，')
+                    }
+                    onClick={canViewMenu ? () => setSelected(location.id) : undefined}
+                  />
                   {location.externalOrderUrl && (
-                    <a href={location.externalOrderUrl} target="_blank" rel="noopener noreferrer">
-                      前往店家訂餐網站<ExternalMark glyph={false} />
-                    </a>
+                    <EntryRow
+                      name="查看店家訂餐方式"
+                      href={location.externalOrderUrl}
+                      external
+                      srHint={`${location.name}的外部訂餐網站`}
+                    />
                   )}
-                </section>
+                </div>
               );
             })}
           </div>
           <div className={styles.bar}>
-            {cursor && <Button onClick={() => setCursor(undefined)}>回到第一頁店家</Button>}
+            {cursor && <Button onClick={() => setCursor(undefined)}>回到第一頁</Button>}
             {locations.data.nextCursor && (
-              <Button onClick={() => setCursor(locations.data!.nextCursor)}>下一頁店家</Button>
+              <Button onClick={() => setCursor(locations.data!.nextCursor)}>下一頁</Button>
             )}
           </div>
         </>

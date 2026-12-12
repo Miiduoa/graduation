@@ -1,12 +1,13 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
 import { useClientNow } from '@/lib/useMaterialClientState';
 import { AcademicPage } from '@/components/academic/AcademicPage';
-import { GradesTabs } from '@/components/academic/GradesTabs';
+import { GRADES_FEEDBACK_HREF, GradesTabs } from '@/components/academic/GradesTabs';
+import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
+import { CampusIcon } from '@/components/CampusIcon';
 import { SchoolSemesterSummary } from '@/components/academic/SchoolSemesterSummary';
 import { StudentGradesPage } from '@/features/nuni/StudentGrades';
 import {
@@ -16,10 +17,10 @@ import {
 } from '@/lib/academicRecords';
 import styles from '@/components/academic/academic.module.css';
 import bookStyles from './grades.module.css';
-import { ExternalMark } from '@/components/ExternalMark';
 
 function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolId: string }) {
   const [semester, setSemester] = useState('');
+  const schoolQuery = schoolId ? `?school=${encodeURIComponent(schoolId)}` : '';
   const now = useClientNow();
   const current = now === null ? null : new Date(now);
   const currentTerm = current
@@ -58,7 +59,7 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
   );
   return (
     <>
-      <div className={bookStyles.shortcuts} role="group" aria-label="成績與學分">
+      <div className={bookStyles.shortcuts} role="group" aria-label="成績篩選">
         <button
           type="button"
           disabled={!currentTerm}
@@ -67,12 +68,6 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
         >
           本學期
         </button>
-        {schoolId === 'pu' && (
-          <>
-            <Link href="/credit-planner?school=pu">學分規劃</Link>
-            <Link href="/credit-planner/review?school=pu">學分採計核對</Link>
-          </>
-        )}
       </div>
       <div className={`${styles.toolbar} ${bookStyles.toolbar}`}>
         <h2 id="grade-records-title">你的成績紀錄</h2>
@@ -114,26 +109,22 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
       <section className={bookStyles.gradeBook} aria-labelledby="grade-records-title">
         <div key={semester} className={bookStyles.paper} data-testid="semester-grade-paper">
           <header className={bookStyles.paperHeading}>
-            <p>學期成績紀錄</p>
             <h3>{semester ? formatSemester(semester) : '所有已取得的學期'}</h3>
           </header>
           <div className={bookStyles.overview}>
             <div className={bookStyles.metric}>
               <p>課程紀錄</p>
               <strong>{summary.courseCount}</strong>
-              <small>{semester ? formatSemester(semester) : '所有已取得的學期'}</small>
             </div>
             <div className={bookStyles.metric}>
               <p>紀錄中的修課學分</p>
               <strong>{summary.courseCount ? summary.totalCredits : '—'}</strong>
-              <small>含未通過與重修紀錄，不是畢業採計學分</small>
             </div>
             <div className={bookStyles.metric}>
               <p>數字成績加權平均</p>
               <strong>
                 {summary.weightedAverage === null ? '—' : summary.weightedAverage.toFixed(2)}
               </strong>
-              <small>僅計 {summary.numericCredits} 學分的數字成績</small>
             </div>
           </div>
           <div className={bookStyles.officialSummary}>
@@ -142,21 +133,18 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
           {rows.length ? (
             <ul className={bookStyles.gradeRows} aria-label="學期成績明細">
               {rows.map((grade) => (
-                <li key={grade.id}>
+                <li
+                  key={grade.id}
+                  aria-label={`${grade.courseName}，${formatSemester(grade.semester)}，${grade.courseType || '類別未提供'}，${grade.credits} 學分`}
+                >
                   <div className={bookStyles.course}>
                     <h3>{grade.courseName}</h3>
-                    <p>
-                      {formatSemester(grade.semester)} · {grade.courseType || '類別未提供'} ·{' '}
-                      {grade.credits} 學分
-                    </p>
-                    {grade.class && <p>{grade.class}</p>}
-                    <a href="https://ecampus.pu.edu.tw/" target="_blank" rel="noopener noreferrer">查看校方原始紀錄<ExternalMark glyph={false} /></a>
                   </div>
                   <div
                     className={`${bookStyles.score} ${typeof grade.score === 'string' && grade.score.length > 3 ? bookStyles.scoreText : ''}`}
                   >
                     <span className={bookStyles.scoreLabel}>成績</span>
-                    <strong>{typeof grade.score === 'number' ? grade.score : grade.score || '未提供'}</strong>
+                    <strong>{typeof grade.score === 'number' ? grade.score : grade.score || '尚未公布'}</strong>
                     {typeof grade.score === 'number' && <small>分</small>}
                   </div>
                 </li>
@@ -168,15 +156,17 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
                 ? '校方這次沒有提供本學期的成績紀錄。'
                 : records.grades.length
                 ? '沒有符合條件的成績。'
-                : '學校這次回傳的成績清單是空的，請稍後更新或至 e 校園確認。'}
+                : '本學期還沒有已公布的成績'}
             </p>
           )}
-          <p className={bookStyles.note}>
-            成績按學校回傳內容顯示。「通過」、未定成績與其他文字結果保留原文，不換算成零分或
-            GPA。平均＝數字成績乘學分的總和 ÷ 有數字成績的學分總和；沒有可計算學分時顯示「—」。平均分數僅供查看紀錄，正式平均、排名與畢業資格請以學校公告為準。
-          </p>
         </div>
       </section>
+      <EntryGroup label="成績相關">
+        <EntryRow name="作業評分與回饋" icon={<CampusIcon name="course" />} href={GRADES_FEEDBACK_HREF} />
+        <EntryRow name="學分規劃" icon={<CampusIcon name="course" />} href={`/credit-planner${schoolQuery}`} />
+        <EntryRow name="學分採計核對" icon={<CampusIcon name="course" />} href={`/credit-planner/review${schoolQuery}`} />
+        <EntryRow name="提出課務申訴" icon={<CampusIcon name="course" />} href="/appeals" />
+      </EntryGroup>
     </>
   );
 }
@@ -190,7 +180,7 @@ export default function GradesPage() {
     <AcademicPage
       kind="grades"
       title="成績"
-      closedAlternative="成績請先到學校的 e 校園查看。"
+      closedAlternative="成績尚未開通"
       lead={<GradesTabs active="semester" />}
     >
       {({ records, schoolId }) => <Grades records={records} schoolId={schoolId} />}

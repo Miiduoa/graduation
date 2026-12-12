@@ -255,7 +255,7 @@ it('preserves course navigation context but keeps shared material links independ
   await screen.findByRole('heading', { name: material.title });
   for (const [name, pathname] of [
     ['回課程首頁', `/classroom/course/${workspace.id}`],
-    ['此裝置收藏', '/classroom/material-bookmarks'],
+    ['收藏', '/classroom/material-bookmarks'],
   ]) {
     const destination = new URL(screen.getByRole('link', { name }).getAttribute('href')!, window.location.origin);
     expect(destination.pathname).toBe(pathname);
@@ -815,10 +815,10 @@ it('combines this-week and bookmark filters with search and clears them for a ma
   render(<CourseMaterials workspace={{ ...workspace, memberRole: 'student' }} />);
   await screen.findByRole('heading', { name: current.title });
   const filters = within(screen.getByRole('group', { name: '篩選教材' }));
-  const bookmark = screen.getByRole('button', { name: `加入「${older.title}」的此裝置收藏` });
+  const bookmark = screen.getByRole('button', { name: `加入「${older.title}」的收藏` });
   await waitFor(() => expect((bookmark as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(bookmark);
-  await screen.findByRole('button', { name: `移除「${older.title}」的此裝置收藏` });
+  await screen.findByRole('button', { name: `移除「${older.title}」的收藏` });
   fireEvent.click(filters.getByRole('button', { name: '本週' }));
   expect(screen.queryByRole('heading', { name: older.title })).toBeNull();
   expect(screen.getByRole('heading', { name: current.title })).toBeTruthy();
@@ -840,10 +840,10 @@ it('combines this-week and bookmark filters with search and clears them for a ma
 
 it('shows an empty bookmark list after removing the last item and resets without reloading', async () => {
   render(<CourseMaterials workspace={{ ...workspace, memberRole: 'student' }} />);
-  const bookmark = await screen.findByRole('button', { name: `加入「${material.title}」的此裝置收藏` });
+  const bookmark = await screen.findByRole('button', { name: `加入「${material.title}」的收藏` });
   await waitFor(() => expect((bookmark as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(bookmark);
-  const remove = await screen.findByRole('button', { name: `移除「${material.title}」的此裝置收藏` });
+  const remove = await screen.findByRole('button', { name: `移除「${material.title}」的收藏` });
   fireEvent.click(screen.getByRole('button', { name: '收藏' }));
   fireEvent.click(remove);
   await screen.findByText('這門課還沒有收藏的教材。');

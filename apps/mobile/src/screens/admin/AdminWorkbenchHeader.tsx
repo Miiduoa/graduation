@@ -1,6 +1,5 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { HeaderAvatarButton } from '../../components/HeaderAvatarButton';
 import { useAdminWorkbenchStyles } from './adminWorkbenchStyles';
 
 export function AdminWorkbenchHeader(props: {
@@ -12,7 +11,6 @@ export function AdminWorkbenchHeader(props: {
   const styles = useAdminWorkbenchStyles();
   return (
     <View style={styles.headerRow} accessibilityRole="header">
-      <HeaderAvatarButton />
       <View style={styles.headerCopy}>
         <Text style={styles.headerTitle}>管理後台</Text>
         <Text style={styles.headerSchool} accessibilityLabel={`學校 ${props.schoolName}`}>

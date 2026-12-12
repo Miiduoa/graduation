@@ -27,7 +27,6 @@ import {
   usableSchoolProviders,
   type DiscoveredSchool,
 } from './legacyLogin';
-import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './accountEntry.module.css';
 
 type Busy =
@@ -65,6 +64,8 @@ function GoogleMark() {
 export function AccountEntry() {
   const search = useSearchParams();
   const schoolOnly = search.get('method') === 'school';
+  // M73: /auth/account?method=google shows only the Google handoff card.
+  const googleOnly = search.get('method') === 'google';
   const returnPath = schoolOnly ? '/school/account' : readReturnPath(search);
   const campusLogin = schoolOnly ? null : campusOneLoginHref(search);
   const [gate, setGate] = useState<'checking' | 'unsigned'>('checking');
@@ -220,7 +221,7 @@ export function AccountEntry() {
     return (
       <div className={styles.page}>
         <main className={styles.main}>
-          <h1 className={styles.title}>登入</h1>
+          <h1 className={styles.title}>{googleOnly ? '使用 Google 登入' : '選擇登入方式'}</h1>
           <p className={styles.note} role="status">
             正在確認登入…
           </p>
@@ -229,15 +230,52 @@ export function AccountEntry() {
     );
   }
 
+  if (googleOnly && !schoolOnly) {
+    // Browsers cannot know a "current" Google account, so the card offers only the picker.
+    return (
+      <div className={styles.page}>
+        <main className={styles.main}>
+          <h1 className={styles.title}>使用 Google 登入</h1>
+          <section className={styles.handoff} aria-labelledby="google-handoff-title">
+            <h2 id="google-handoff-title" className={styles.school}>
+              選擇 Google 帳號
+            </h2>
+            {googleReady ? (
+              <button
+                type="button"
+                className={`btn primary ${styles.primary}`}
+                disabled={busy !== null}
+                aria-describedby="google-handoff-hint"
+                onClick={() => void beginGoogle()}
+              >
+                {busy === 'google-consumer' ? '正在前往 Google…' : '選擇 Google 帳號'}
+              </button>
+            ) : (
+              <p role="status" className={styles.note}>
+                目前無法使用 Google 登入
+              </p>
+            )}
+            <span id="google-handoff-hint" className={styles.srOnly}>
+              繼續登入 nuni
+            </span>
+            {error ? (
+              <p role="alert" className={styles.error}>
+                {error}
+              </p>
+            ) : null}
+          </section>
+          <a className={`btn ${styles.find}`} href="/login">
+            改用學校帳號
+          </a>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.page}>
       <main className={styles.main}>
-        <h1 className={styles.title}>登入</h1>
-        <p className={styles.note}>
-          {schoolOnly
-            ? '校方人員請用學校核發的帳號登入。承辦權限由校方指派。'
-            : `有校園帳號可以向學校驗證身分。店家、課班成員也可以用 Google 登入自己的 ${ACCOUNT_TERMS.platformAccount}，第一次登入會建立帳號。`}
-        </p>
+        <h1 className={styles.title}>{schoolOnly ? '校方人員登入' : '選擇登入方式'}</h1>
         <section className={styles.actions} aria-label="登入方式">
           {campusSignIn && !busy && (
             <Link className={`btn primary ${styles.primary}`} href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: returnPath })}`}>
@@ -270,7 +308,9 @@ export function AccountEntry() {
             }}>
               尋找學校
             </button>
+            {schoolOnly ? null : <a href="/auth/account?method=school">校方人員登入</a>}
             <a href={CLASS_WORKSPACE_HREF}>課班／教學</a>
+            {schoolOnly ? null : <Link href="/">先逛逛</Link>}
           </div>
           {asking ? (
             <form className={styles.form} onSubmit={(event) => void findSchool(event)}>
@@ -345,7 +385,7 @@ export function AccountEntry() {
                 </button>
               ))}
               {providers.length === 0 ? (
-                <p className={styles.error}>學校已經在名錄中，但可安全使用的網站登入方式尚未開放。請先聯絡學校資訊中心。</p>
+                <p role="status" className={styles.error}>學校登入方式尚未開放</p>
               ) : null}
               {passkeys === true ? (
                 <button
@@ -356,8 +396,6 @@ export function AccountEntry() {
                 >
                   {busy === 'passkey' ? '請在裝置上完成確認…' : '用通行金鑰登入'}
                 </button>
-              ) : passkeys === false ? (
-                <p className={styles.note}>這個瀏覽器還不支援通行金鑰。你仍然可以用學校帳號登入，其他功能都不受影響。</p>
               ) : null}
             </div>
           ) : null}

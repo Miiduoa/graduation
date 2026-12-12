@@ -532,6 +532,7 @@ export function AIButton({
   static: isStatic = false,
   disabled = false,
   accessibilityLabel,
+  accessibilityHint,
 }: {
   label: string;
   onPress?: () => void;
@@ -543,6 +544,8 @@ export function AIButton({
   disabled?: boolean;
   /** Read instead of the label where the same label repeats on a screen; it should start with the label. */
   accessibilityLabel?: string;
+  /** Spoken condition or consequence that must not be shown as a caption (AGENTS.md). */
+  accessibilityHint?: string;
 }) {
   useVisualTheme();
   const variantMap = {
@@ -571,6 +574,7 @@ export function AIButton({
       disabled={!interactive}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityHint={accessibilityHint}
       accessibilityState={!interactive ? { disabled: true } : undefined}
       style={({ pressed }) => [
         {

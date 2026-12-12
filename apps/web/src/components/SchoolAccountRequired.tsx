@@ -24,7 +24,8 @@ export function SchoolAccountRequired({
   headingLevel = 2,
 }: {
   returnUrl: string;
-  alternative: string;
+  /** Optional fallback line; omit it when the page has nothing more to say. */
+  alternative?: string;
   headingLevel?: 2 | 3;
 }) {
   const nuni = useOptionalNuniSession();
@@ -61,7 +62,7 @@ export function SchoolAccountRequired({
     return (
       <section className={styles.panel} aria-label="功能還沒接通">
         <Heading>{SCHOOL_FEATURE_CLOSED_COPY}</Heading>
-        <p className={styles.notice}>{alternative}</p>
+        {alternative ? <p className={styles.notice}>{alternative}</p> : null}
       </section>
     );
   }

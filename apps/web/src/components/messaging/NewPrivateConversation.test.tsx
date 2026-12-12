@@ -153,7 +153,7 @@ it('waits for a read-only preparation and starts with an empty composer without 
   const input = screen.getByRole('textbox', { name: '訊息內容' });
   expect(document.activeElement).toBe(input);
   expect(input).toHaveProperty('disabled', false);
-  expect(screen.getByText('傳送文字或照片，開始這段對話。')).toBeTruthy();
+  expect(screen.getByText('開始這段私人對話')).toBeTruthy();
   expect(screen.queryByText('對話已讀')).toBeNull();
   expect(watchConversationContents).not.toHaveBeenCalled();
   expect(sendPreparedPrivateMessage).not.toHaveBeenCalled();
@@ -172,7 +172,7 @@ it('requires successful authorization before exposing the first-message composer
   expect(watchNewPrivateConversation).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '重新確認' }));
   expect(screen.getByText('正在確認收件人')).toBeTruthy();
-  await screen.findByText('傳送文字或照片，開始這段對話。');
+  await screen.findByText('開始這段私人對話');
   expect(preparePrivateConversation).toHaveBeenCalledTimes(2);
 });
 
@@ -180,7 +180,7 @@ it('retries the same first-text message and switches to the existing conversatio
   const receipt = deferred<void>();
   vi.mocked(sendPreparedPrivateMessage).mockRejectedValueOnce(new Error('lost receipt')).mockReturnValueOnce(receipt.promise);
   render(<NewPrivateConversation session={session} peerUid="bob" />);
-  await screen.findByText('傳送文字或照片，開始這段對話。');
+  await screen.findByText('開始這段私人對話');
   const input = screen.getByRole('textbox', { name: '訊息內容' });
   fireEvent.change(input, { target: { value: '  嗨，同學  ' } });
   fireEvent.click(screen.getByRole('button', { name: '傳送訊息' }));
@@ -201,7 +201,7 @@ it('retries the same first-text message and switches to the existing conversatio
 
 it('shows 照片私訊尚未開通 on first-photo send, keeps the text draft, and never uploads', async () => {
   render(<NewPrivateConversation session={session} peerUid="bob" />);
-  await screen.findByText('傳送文字或照片，開始這段對話。');
+  await screen.findByText('開始這段私人對話');
   const input = screen.getByRole('textbox', { name: '訊息內容' });
   fireEvent.change(input, { target: { value: '等等再傳的文字' } });
   selectPhoto();
@@ -221,7 +221,7 @@ it.each(['snapshot-first', 'error-first'])('accepts the exact server-confirmed f
   const receipt = deferred<void>();
   vi.mocked(sendPreparedPrivateMessage).mockReturnValueOnce(receipt.promise);
   render(<NewPrivateConversation session={session} peerUid="bob" />);
-  await screen.findByText('傳送文字或照片，開始這段對話。');
+  await screen.findByText('開始這段私人對話');
   const input = screen.getByRole('textbox', { name: '訊息內容' });
   fireEvent.change(input, { target: { value: '  已經送達的文字  ' } });
   fireEvent.click(screen.getByRole('button', { name: '傳送訊息' }));
@@ -252,7 +252,7 @@ it.each([
   const receipt = deferred<void>();
   vi.mocked(sendPreparedPrivateMessage).mockReturnValueOnce(receipt.promise);
   render(<NewPrivateConversation session={session} peerUid="bob" />);
-  await screen.findByText('傳送文字或照片，開始這段對話。');
+  await screen.findByText('開始這段私人對話');
   const input = screen.getByRole('textbox', { name: '訊息內容' });
   fireEvent.change(input, { target: { value: '仍然等待確認的文字' } });
   fireEvent.click(screen.getByRole('button', { name: '傳送訊息' }));
@@ -272,7 +272,7 @@ it.each([
 
 it('keeps a selected first photo draft after switching recipients without starting an upload', async () => {
   const view = render(<NewPrivateConversation session={session} peerUid="bob" />);
-  await screen.findByText('傳送文字或照片，開始這段對話。');
+  await screen.findByText('開始這段私人對話');
   const input = screen.getByRole('textbox', { name: '訊息內容' });
   fireEvent.change(input, { target: { value: '先寫給這位同學' } });
   selectPhoto();
@@ -291,7 +291,7 @@ it('keeps a selected first photo draft after switching recipients without starti
 
 it('shows a recipient-first message while preserving the local first-message draft', async () => {
   render(<NewPrivateConversation session={session} peerUid="bob" />);
-  await screen.findByText('傳送文字或照片，開始這段對話。');
+  await screen.findByText('開始這段私人對話');
   const input = screen.getByRole('textbox', { name: '訊息內容' });
   fireEvent.change(input, { target: { value: '我正在輸入' } });
   const receive = vi.mocked(watchNewPrivateConversation).mock.lastCall![2];
@@ -306,7 +306,7 @@ it('shows a recipient-first message while preserving the local first-message dra
 
 it.each(['peer', 'school', 'account'])('does not start a first-photo upload after switching %s', async (change) => {
   const view = render(<NewPrivateConversation session={session} peerUid="bob" />);
-  await screen.findByText('傳送文字或照片，開始這段對話。');
+  await screen.findByText('開始這段私人對話');
   selectPhoto();
   fireEvent.click(screen.getByRole('button', { name: '傳送照片' }));
   await screen.findByText('照片私訊尚未開通');
@@ -316,7 +316,7 @@ it.each(['peer', 'school', 'account'])('does not start a first-photo upload afte
   };
   account.user = { uid: next.uid };
   view.rerender(<NewPrivateConversation session={next} peerUid={change === 'peer' ? 'charlie' : 'bob'} />);
-  await screen.findByText('傳送文字或照片，開始這段對話。');
+  await screen.findByText('開始這段私人對話');
   const input = screen.getByRole('textbox', { name: '訊息內容' });
   fireEvent.change(input, { target: { value: '新對話草稿' } });
   expect(uploadDmPhoto).not.toHaveBeenCalled();

@@ -58,15 +58,20 @@ tags: [smoke, auth]
 - extendedWaitUntil:
     visible: '測試學生甲'
     timeout: 15000
-# 新版「我的」把登入狀態放在個人資料列上方的帳號區。
+- assertVisible: '校園身分已確認'
+# 個人資料 and sign-out live in 設定 (M47).
 - scrollUntilVisible:
     element:
-      id: me-account-status
+      id: me-open-settings
     direction: DOWN
+    centerElement: true
     timeout: 20000
-- assertVisible:
-    id: me-account-status
-    text: '^帳號狀態：學校帳號 已登入$'
+- tapOn:
+    id: me-open-settings
+- extendedWaitUntil:
+    visible:
+      id: settings-screen
+    timeout: 15000
 - scrollUntilVisible:
     element:
       text: '^個人資料$'
@@ -85,21 +90,21 @@ tags: [smoke, auth]
 # content one more step so the button sits clear of the tab bar before the tap.
 - scrollUntilVisible:
     element:
-      id: me-school-sign-out
+      id: settings-sign-out
     direction: DOWN
     timeout: 20000
 - swipe:
     direction: UP
     duration: 400
 - assertVisible:
-    id: me-school-sign-out
+    id: settings-sign-out
     enabled: true
 # Target the accessible pressable itself, not its nested text node.
 - tapOn:
-    id: me-school-sign-out
+    id: settings-sign-out
     enabled: true
 - extendedWaitUntil:
-    visible: '確定要登出學校帳號嗎？Google 帳號會保留登入。'
+    visible: '確定要登出學校帳號嗎？不會登出 Google 帳號。'
     timeout: 10000
 - tapOn:
     text: '^確定登出$'

@@ -43,7 +43,14 @@ function ready(courseId = 'synthetic-a'): ReturnType<typeof useTeacherCourse> {
     },
   };
 }
-const button = () => screen.queryByRole('button', { name: '匯出可見列 CSV' });
+const button = () => screen.queryByRole('button', { name: '匯出 CSV' });
+function exportCsv() {
+  fireEvent.click(button()!);
+  expect((screen.getByRole('button', { name: '下載 CSV' }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox', { name: '已核對課程與學期' }));
+  fireEvent.click(screen.getByRole('button', { name: '下載 CSV' }));
+  expect(screen.getByRole('status').textContent).toBe('成績 CSV 已準備完成');
+}
 beforeEach(() => {
   vi.clearAllMocks();
   context.ready = true;
@@ -106,7 +113,8 @@ it('downloads only on click and follows the current course through a loading tra
   });
   expect(createObjectURL).not.toHaveBeenCalled();
   expect(screen.queryByText(/CSV 匯出：/)).toBeNull();
-  fireEvent.click(button()!);
+  expect(screen.queryByText(/共 1 筆紀錄/)).toBeNull();
+  exportCsv();
   expect(downloads).toEqual(['gradebook-synthetic-a.csv']);
   await act(async () => {
     view.rerender(<TeacherGradebookPage params={b} />);
@@ -121,7 +129,7 @@ it('downloads only on click and follows the current course through a loading tra
   await act(async () => {
     view.rerender(<TeacherGradebookPage params={b} />);
   });
-  fireEvent.click(button()!);
+  exportCsv();
   expect(downloads).toEqual(['gradebook-synthetic-a.csv', 'gradebook-synthetic-b.csv']);
   expect(blobs).toHaveLength(2);
   // FileReader works in jsdom even when Blob.text is unavailable.

@@ -60,7 +60,7 @@ export function TodayHero({
       data-focus-kind={focus?.kind ?? 'none'}
     >
       <div className={styles.heroHeading}>
-        <h2 id="today-next-title" className={styles.heroEyebrow}>
+        <h2 id="today-next-title" className={styles.srOnly}>
           下一件事
         </h2>
         {focus && (
@@ -167,50 +167,40 @@ function TodoFocus({
   const quiz = item.kind === 'quiz';
   const reviewOnly = focus.overdue && !!item.kind && item.acceptsLate !== true;
   const action = quiz || reviewOnly ? detail : assignmentSubmitHref(item);
-  const singleLink = !!item.kind && detail === action;
   const label = quiz
     ? '查看測驗'
     : reviewOnly
       ? '查看作業要求'
       : focus.overdue && item.acceptsLate
         ? '前往補交'
-        : singleLink
-          ? '準備作業'
-          : TODAY_COPY.goSubmit;
+        : '繼續準備作業';
   return (
-    <div className={styles.workFocus}>
-      <Link href={detail} className={styles.heroMain} transitionTypes={forward}>
-        <span className={styles.rowDeadline}>
-          {dueLine}
-          <svg
-            aria-hidden="true"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M4 12h16M13 5l7 7-7 7" />
-          </svg>
-        </span>
+    <div className={styles.heroBody}>
+      <div className={styles.heroMain}>
+        <span className={styles.rowDeadline}>{dueLine}</span>
+        <span className={styles.heroTitle}>{item.title}</span>
         <span className={styles.heroMeta}>
           {item.courseName}
           {showSource && item.source ? (
             <span className={styles.sourceLabel}>{TODAY_SOURCE_LABELS[item.source]}</span>
           ) : null}
         </span>
-        <span className={styles.heroTitle}>{item.title}</span>
-        {singleLink && <span className={styles.heroAction}>{label}</span>}
-        {detail !== action && <span className={styles.detailLabel}>查看作業要求</span>}
-      </Link>
-      {!singleLink && (
-        <Link className={styles.heroAction} href={action}>
+      </div>
+      <div className={styles.heroActions}>
+        <Link
+          className={styles.heroAction}
+          href={action}
+          aria-label={`${label}：${item.title}`}
+          transitionTypes={forward}
+        >
           {label}
         </Link>
-      )}
+        {detail !== action ? (
+          <Link className={styles.heroSecondary} href={detail} transitionTypes={forward}>
+            查看作業要求
+          </Link>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -1,17 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import {
-  ActivityIndicator,
-  Keyboard,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
-import { getThemeVersion, subscribeToTheme } from '../ui/theme';
+import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
+import { Screen } from '../ui/components';
+import {
+  ActionButton,
+  EntryRow,
+  FieldInput,
+  PageTitle,
+  SectionHeading,
+  SegmentedTabs,
+  StatePanel,
+  SummaryCard,
+  SummaryRow,
+  kitType,
+} from '../ui/kit';
+import { RestaurantCard } from '../ui/food/FoodKit';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import {
@@ -30,27 +34,40 @@ import {
   type DiningIntent,
   type DiningMenu,
   type DiningReceipt,
+  type DiningVenue,
 } from '../features/dining';
 import { NETWORK_RETRY_TEXT, loadServiceFailureCopy } from '../utils/loadFailureCopy';
 import {
   describePickupNumber,
   formatShortOrderCode,
 } from '@campus/shared/src/ordering/pickupNumber';
-import {
-  CAFETERIA_EMPTY_SCHOOL_TEXT,
-  cafeteriaReviewBadge,
-} from '@campus/shared/src/cafeteriaCatalog';
+import { cafeteriaReviewBadge } from '@campus/shared/src/cafeteriaCatalog';
 import { MY_ORDER_STATUS_LABELS as statuses } from './MyOrdersScreen';
 import { safeNavigate } from '../utils/safeNavigate';
-import { isMobileOnlineOrderingEnabled, ONLINE_ORDERING_OFF_TEXT } from '../utils/onlineOrdering';
+import { isMobileOnlineOrderingEnabled } from '../utils/onlineOrdering';
+import { OpenOrderCard } from '../components/OpenOrderCard';
+import { NuniFoodLocationCards } from './nuni/NuniFood';
 
-type Props = {
-  navigation?: {
-    goBack?: () => void;
-    navigate?: (route: string, params?: Record<string, unknown>) => void;
-  };
+type Navigation = {
+  goBack?: () => void;
+  navigate?: (route: string, params?: Record<string, unknown>) => void;
+  addListener?: (
+    event: 'beforeRemove',
+    handler: (e: { preventDefault: () => void }) => void,
+  ) => (() => void) | undefined;
 };
-export default function CafeteriaAiFirstScreen({ navigation }: Props) {
+type Props = {
+  navigation?: Navigation;
+  route?: { params?: { cafeteriaId?: string } };
+};
+type Segment = 'all' | 'open';
+
+/**
+ * M29 附近餐廳 → M30 餐點選擇 → SV999 確認餐點 for the school cafeteria catalog
+ * (one item, pay at the store, queue number from the store). The nuni food
+ * platform locations join the same list when online ordering is on.
+ */
+export default function CafeteriaAiFirstScreen({ navigation, route }: Props) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
   const { user } = useAuth();
   const { school } = useSchool();
@@ -65,24 +82,33 @@ export default function CafeteriaAiFirstScreen({ navigation }: Props) {
       scopeKey={scopeKey}
       activeScope={activeScope}
       navigation={navigation}
+      initialVenueId={route?.params?.cafeteriaId ?? null}
     />
   );
 }
+
+const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase('zh-TW');
+const price = (value: number) => `NT$${value.toLocaleString('zh-TW')}`;
+
 function DiningContent({
   scope,
   scopeKey,
   activeScope,
   navigation,
-}: Props & {
+  initialVenueId,
+}: {
   scope: DiningScope;
   scopeKey: string;
   activeScope: React.MutableRefObject<string>;
+  navigation?: Navigation;
+  initialVenueId: string | null;
 }) {
+  const styles = createStyles();
   const [catalog, setCatalog] = useState<DiningCatalog | null>(null);
   const [keyword, setKeyword] = useState('');
-  const [filter, setFilter] = useState<'all' | 'menu' | 'budget'>('all');
-  const [expanded, setExpanded] = useState<string[]>([]);
-  const styles = diningStyles();
+  const [segment, setSegment] = useState<Segment>('all');
+  const [venueId, setVenueId] = useState<string | null>(initialVenueId);
+  const [focusMenuId, setFocusMenuId] = useState<string | null>(null);
   const [selected, setSelected] = useState<DiningMenu | null>(null);
   const [pending, setPending] = useState<DiningIntent | null>(null);
   const [receipt, setReceipt] = useState<DiningReceipt | null>(null);
@@ -92,6 +118,7 @@ function DiningContent({
   const mounted = useRef(true);
   const lock = useRef(false);
   const generation = useRef(0);
+  const scroll = useRef<ScrollView>(null);
   const isCurrent = () => mounted.current && activeScope.current === scopeKey;
   const load = async () => {
     if (!isCurrent() || lock.current) return;
@@ -127,6 +154,30 @@ function DiningContent({
     // This content remounts for every account and school change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The top-bar back chevron steps back inside this flow (確認餐點 → 餐點選擇 → 附近餐廳).
+  const step = useRef({ venueId, selected: Boolean(selected), busy, initialVenueId });
+  step.current = { venueId, selected: Boolean(selected), busy, initialVenueId };
+  useEffect(() => {
+    const unsubscribe = navigation?.addListener?.('beforeRemove', (event) => {
+      const current = step.current;
+      if (current.selected) {
+        event.preventDefault();
+        if (!current.busy) setSelected(null);
+        return;
+      }
+      if (current.venueId && current.venueId !== current.initialVenueId) {
+        event.preventDefault();
+        setVenueId(null);
+        setFocusMenuId(null);
+      }
+    });
+    return () => unsubscribe?.();
+  }, [navigation]);
+  useEffect(() => {
+    scroll.current?.scrollTo?.({ y: 0, animated: false });
+  }, [venueId, selected]);
+
   const submit = async () => {
     if (!isCurrent() || lock.current || (!pending && !selected)) return;
     lock.current = true;
@@ -158,43 +209,36 @@ function DiningContent({
       }
     }
   };
-  const needle = keyword.trim().normalize('NFKC').toLocaleLowerCase('zh-TW');
-  const restaurants = useMemo(() => {
-    const menusByVenue = new Map<string, DiningMenu[]>();
+
+  const menusByVenue = useMemo(() => {
+    const map = new Map<string, DiningMenu[]>();
     for (const menu of catalog?.menus ?? []) {
-      const items = menusByVenue.get(menu.cafeteriaId) ?? [];
+      const items = map.get(menu.cafeteriaId) ?? [];
       items.push(menu);
-      menusByVenue.set(menu.cafeteriaId, items);
+      map.set(menu.cafeteriaId, items);
     }
-    const matches = (value: string) =>
-      value.normalize('NFKC').toLocaleLowerCase('zh-TW').includes(needle);
-    return (catalog?.venues ?? []).flatMap((venue) => {
-      const allMenus = menusByVenue.get(venue.id) ?? [];
-      const venueMatches = !needle || matches(`${venue.name} ${venue.location}`);
-      const matchedMenus = allMenus.filter(
-        (menu) =>
-          (venueMatches || matches(`${menu.name} ${menu.description}`)) &&
-          (filter !== 'budget' || (menu.price !== null && menu.price <= 100)),
-      );
-      if ((!venueMatches && !matchedMenus.length) || (filter !== 'all' && !matchedMenus.length))
-        return [];
-      const prices = allMenus.flatMap((menu) => (menu.price !== null ? [menu.price] : []));
-      return [
-        {
-          venue,
-          menus: matchedMenus,
-          total: allMenus.length,
-          lowestPrice: prices.length ? Math.min(...prices) : null,
-        },
-      ];
-    });
-  }, [catalog, filter, needle]);
+    return map;
+  }, [catalog]);
+  const needle = normalize(keyword.trim());
+  const restaurants = useMemo(
+    () =>
+      (catalog?.venues ?? []).filter((venue) => {
+        const menus = menusByVenue.get(venue.id) ?? [];
+        if (segment === 'open' && !menus.length) return false;
+        if (!needle) return true;
+        return (
+          normalize(`${venue.name} ${venue.location}`).includes(needle) ||
+          menus.some((menu) => normalize(`${menu.name} ${menu.description}`).includes(needle))
+        );
+      }),
+    [catalog, menusByVenue, needle, segment],
+  );
   const clearFilters = () => {
+    Keyboard.dismiss();
     setKeyword('');
-    setFilter('all');
+    setSegment('all');
   };
-  const venueName = (menu: DiningMenu) =>
-    catalog?.venues.find((venue) => venue.id === menu.cafeteriaId)?.name ?? '未提供餐廳資料';
+
   // 訂單還沒結束前一直盯著：店家給號碼就換成真的號碼，店家取消就拿掉號碼
   const receiptId = receipt?.id ?? null;
   const receiptOpen = Boolean(
@@ -220,496 +264,356 @@ function DiningContent({
     // scope is fixed for this mounted content (remounts on account/school change)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [receiptId, receiptOpen]);
+
+  const venue = venueId ? (catalog?.venues.find((item) => item.id === venueId) ?? null) : null;
+  const venueMenus = venueId ? (menusByVenue.get(venueId) ?? []) : [];
+  const canOrder = (menu: DiningMenu) =>
+    Boolean(scope.userId) && menu.orderable && menu.price !== null;
+  const focusMenu =
+    venueMenus.find((menu) => menu.id === focusMenuId) ??
+    venueMenus.find(canOrder) ??
+    venueMenus[0] ??
+    null;
+  const venueName = (menu: DiningMenu) =>
+    catalog?.venues.find((item) => item.id === menu.cafeteriaId)?.name ?? '未提供餐廳資料';
   const pickup = receipt ? describePickupNumber(receipt) : null;
   const quote = selected?.price != null ? diningTotal(selected.price) : null;
-  return (
-    <AIDetailScreen
-      title="校園餐廳"
-      onBack={navigation?.goBack}
-      keyboardShouldPersistTaps="handled"
-      rightAction={
-        scope.userId && navigation?.navigate ? (
-          <AIButton
-            label="我的訂單"
-            variant="ghost"
-            onPress={() => navigation.navigate?.('StudentOrders')}
-          />
-        ) : undefined
-      }
+  const ordersEntry =
+    scope.userId && navigation?.navigate ? (
+      <EntryRow
+        icon="receipt-outline"
+        name="我的訂單"
+        onPress={() => navigation.navigate?.('StudentOrders')}
+      />
+    ) : null;
+
+  const receiptCard = receipt ? (
+    <SummaryCard
+      testID="dining-receipt"
+      variant="soft"
+      title={statuses[receipt.status] ?? '訂單紀錄'}
+      rows={[
+        { label: '餐點', value: receipt.label },
+        { label: '到店應付', value: price(receipt.total) },
+      ]}
     >
-      {receipt ? (
-        <AICard title={statuses[receipt.status] ?? '訂單紀錄'}>
-          <Text style={{ color: aiTokens.text }}>
-            {receipt.label} · 訂單金額 NT${receipt.total}
-          </Text>
-          {pickup?.state === 'assigned' ? (
-            <Text
-              accessibilityLabel={pickup.text}
-              style={{ color: aiTokens.text, fontSize: 20, fontWeight: '700', marginTop: 8 }}
-            >
-              {pickup.text}
+      {pickup?.state === 'assigned' ? (
+        <Text accessibilityLabel={pickup.text} style={[kitType.heading, styles.text]}>
+          {pickup.text}
+        </Text>
+      ) : pickup?.state === 'cancelled' ? (
+        <Text accessibilityRole="alert" style={[kitType.label, styles.danger]}>
+          {pickup.text}
+        </Text>
+      ) : pickup ? (
+        <View style={styles.gap4}>
+          <Text style={[kitType.label, styles.text]}>{pickup.text}</Text>
+          {pickup.detail ? (
+            <Text selectable style={[kitType.small, styles.text]}>
+              {pickup.detail}
             </Text>
-          ) : pickup?.state === 'cancelled' ? (
-            <Text style={{ color: aiTokens.danger, fontWeight: '700', marginTop: 8 }}>
-              {pickup.text}
-            </Text>
-          ) : pickup ? (
-            <View style={{ marginTop: 8, gap: 4 }}>
-              <Text style={{ color: aiTokens.text, fontWeight: '700' }}>{pickup.text}</Text>
-              {pickup.detail ? (
-                <Text selectable style={{ color: aiTokens.text }}>
-                  {pickup.detail}
-                </Text>
-              ) : null}
-              <Text style={{ color: aiTokens.muted }}>狀態：{pickup.label}</Text>
-            </View>
           ) : null}
-          <Text selectable style={{ color: aiTokens.muted, marginTop: 8 }}>
-            {formatShortOrderCode(receipt.id)}
-          </Text>
-          {navigation?.navigate ? (
-            <View style={{ marginTop: 12 }}>
-              <AIButton
-                label="看我的訂單"
-                variant="ghost"
-                onPress={() => navigation.navigate?.('StudentOrders')}
-              />
-            </View>
-          ) : null}
-        </AICard>
-      ) : null}
-      {pending ? (
-        <AICard
-          title={
-            busy ? '訂單送出中' : error === ORDER_CHECKING_TEXT ? '還在確認訂單' : '訂單沒送出去'
-          }
-        >
-          <View style={{ gap: 12 }}>
-            {busy ? null : (
-              <Text accessibilityRole="alert" style={{ color: aiTokens.text, fontWeight: '700' }}>
-                {error || ORDER_NOT_SENT_TEXT}
-              </Text>
-            )}
-            <Text style={{ color: aiTokens.text }}>
-              {pending.label} · 到店應付 NT${pending.expectedTotal}
-            </Text>
-            <Text style={{ color: aiTokens.muted }}>
-              再試一次會沿用同一個訂單編號，不會重複下單。
-            </Text>
-            {!busy && error === ORDER_CHECKING_TEXT ? (
-              navigation?.navigate ? (
-                <AIButton label="我的訂單" onPress={() => navigation.navigate?.('StudentOrders')} />
-              ) : null
-            ) : (
-              <AIButton
-                label={busy ? '送出中' : '再試一次'}
-                disabled={busy}
-                onPress={() => void submit()}
-              />
-            )}
-          </View>
-        </AICard>
-      ) : null}
-      <View style={styles.searchArea}>
-        {isMobileOnlineOrderingEnabled() ? (
-          <AIButton
-            label="前往平台點餐"
-            onPress={() => safeNavigate(navigation, 'NuniWorkspace', { tab: 'food' })}
-          />
-        ) : null}
-        <View style={styles.searchField}>
-          <Ionicons name="search-outline" size={20} color={aiTokens.muted} />
-          <TextInput
-            accessibilityLabel="餐點或店名"
-            value={keyword}
-            maxLength={100}
-            onChangeText={setKeyword}
-            placeholder="搜尋店名、餐點或位置"
-            placeholderTextColor={aiTokens.muted}
-            returnKeyType="search"
-            autoCorrect={false}
-            blurOnSubmit
-            onSubmitEditing={Keyboard.dismiss}
-            style={styles.searchInput}
-          />
-          {keyword ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="清除搜尋"
-              onPress={() => {
-                Keyboard.dismiss();
-                setKeyword('');
-              }}
-              style={styles.clearButton}
-            >
-              <Ionicons name="close-circle" size={20} color={aiTokens.muted} />
-            </Pressable>
-          ) : null}
-        </View>
-        <View style={styles.filters}>
-          {(
-            [
-              ['all', '全部餐廳'],
-              ['menu', '有菜單'],
-              ['budget', '100 元內'],
-            ] as const
-          ).map(([value, label]) => (
-            <Pressable
-              key={value}
-              accessibilityRole="button"
-              accessibilityState={{ selected: filter === value }}
-              onPress={() => setFilter(value)}
-              style={[styles.filter, filter === value && styles.filterSelected]}
-            >
-              <Text
-                style={{
-                  color: filter === value ? aiTokens.ai : aiTokens.textSecondary,
-                  fontWeight: filter === value ? '700' : '500',
-                }}
-              >
-                {label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        <View style={styles.resultBar}>
-          <Text accessibilityLiveRegion="polite" style={styles.muted}>
-            {loading
-              ? '正在讀取餐廳…'
-              : catalog
-                ? `${restaurants.length} 間餐廳${filter === 'budget' ? '有百元內餐點' : ''}`
-                : '餐廳資料'}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="更新菜單"
-            accessibilityState={{ disabled: loading || busy }}
-            disabled={loading || busy}
-            onPress={() => void load()}
-            style={styles.refreshButton}
-          >
-            <Ionicons name="refresh-outline" size={17} color={aiTokens.muted} />
-            <Text style={styles.muted}>{loading ? '讀取中' : '更新菜單'}</Text>
-          </Pressable>
-        </View>
-      </View>
-      {loading ? (
-        <View style={styles.loading}>
-          <ActivityIndicator accessibilityLabel="讀取餐廳" color={aiTokens.ai} />
-          <Text style={styles.muted}>餐廳與菜單載入中</Text>
+          <Text style={[kitType.small, styles.secondary]}>狀態：{pickup.label}</Text>
         </View>
       ) : null}
-      {error && !pending ? (
-        <AICard title="餐廳資料暫時無法讀取">
-          <Text accessibilityRole="alert" style={{ color: aiTokens.danger, lineHeight: 22 }}>
-            {error}
-          </Text>
-          {error === NETWORK_RETRY_TEXT ? (
-            <AIButton label="重新整理" variant="ghost" onPress={() => void load()} />
-          ) : null}
-        </AICard>
+      <Text selectable style={[kitType.small, styles.secondary]}>
+        {formatShortOrderCode(receipt.id)}
+      </Text>
+      {navigation?.navigate ? (
+        <ActionButton
+          variant="secondary"
+          label="查看我的訂單"
+          onPress={() => {
+            safeNavigate(navigation, 'StudentOrders');
+          }}
+        />
       ) : null}
+    </SummaryCard>
+  ) : null;
+
+  const pendingCard = pending ? (
+    <SummaryCard
+      testID="dining-pending"
+      title={busy ? '訂單送出中' : error === ORDER_CHECKING_TEXT ? '還在確認訂單' : '訂單沒送出去'}
+      rows={[
+        { label: '餐點', value: pending.label },
+        { label: '到店應付', value: price(pending.expectedTotal) },
+      ]}
+    >
+      {busy ? null : (
+        <Text accessibilityRole="alert" style={[kitType.label, styles.danger]}>
+          {error || ORDER_NOT_SENT_TEXT}
+        </Text>
+      )}
+      {!busy && error === ORDER_CHECKING_TEXT ? (
+        navigation?.navigate ? (
+          <ActionButton label="我的訂單" onPress={() => navigation.navigate?.('StudentOrders')} />
+        ) : null
+      ) : (
+        <ActionButton
+          label={busy ? '送出中' : '再試一次'}
+          loading={busy}
+          disabled={busy}
+          accessibilityHint="沿用同一個訂單編號，不會重複下單"
+          onPress={() => void submit()}
+        />
+      )}
+    </SummaryCard>
+  ) : null;
+
+  const errorPanel =
+    error && !pending ? (
+      <StatePanel
+        kind="error"
+        title="餐廳資料暫時無法讀取"
+        message={error}
+        primaryAction={
+          error === NETWORK_RETRY_TEXT ? { label: '重新整理', onPress: () => void load() } : undefined
+        }
+      />
+    ) : null;
+
+  const renderList = () => (
+    <>
+      <PageTitle title="附近餐廳" />
+      {receipt ? null : <OpenOrderCard navigation={navigation} />}
+      {receiptCard}
+      {pendingCard}
+      <FieldInput
+        label="搜尋"
+        value={keyword}
+        maxLength={100}
+        onChangeText={setKeyword}
+        placeholder="搜尋餐廳或餐點"
+        returnKeyType="search"
+        autoCorrect={false}
+        blurOnSubmit
+        onSubmitEditing={Keyboard.dismiss}
+      />
+      <SegmentedTabs<Segment>
+        testID="restaurant-segments"
+        accessibilityLabel="餐廳篩選"
+        tabs={[
+          { id: 'all', label: '全部' },
+          { id: 'open', label: '可取餐' },
+        ]}
+        selected={segment}
+        onSelect={setSegment}
+      />
+      {catalog && needle ? (
+        <Text accessibilityLiveRegion="polite" style={[kitType.small, styles.secondary]}>
+          {`${restaurants.length} 間餐廳`}
+        </Text>
+      ) : null}
+      {loading ? <StatePanel kind="loading" title="正在讀取餐廳…" /> : null}
+      {errorPanel}
       {catalog ? (
         restaurants.length === 0 ? (
-          <AICard
-            title={
-              !needle && filter === 'all' && catalog.venues.length === 0
-                ? CAFETERIA_EMPTY_SCHOOL_TEXT
-                : '找不到符合的餐廳或餐點'
-            }
-          >
-            <Text style={styles.muted}>
-              {catalog.venues.length === 0
-                ? '這間學校還沒提供餐廳資料，之後再來看看。'
-                : '試試其他關鍵字，或清除篩選查看全部餐廳。'}
-            </Text>
-            {needle || filter !== 'all' ? (
-              <AIButton label="清除篩選" variant="ghost" onPress={clearFilters} />
-            ) : null}
-          </AICard>
+          !needle && segment === 'all' && catalog.venues.length === 0 ? (
+            <StatePanel kind="empty" title="尚無餐廳" />
+          ) : (
+            <StatePanel
+              kind="empty"
+              title="沒有符合的餐廳"
+              primaryAction={{ label: '清除篩選', onPress: clearFilters }}
+            />
+          )
         ) : (
-          restaurants.map(({ venue, menus, total, lowestPrice }) => {
-            const isExpanded = expanded.includes(venue.id);
-            const preview = isExpanded ? menus : menus.slice(0, 1);
-            return (
-              <AICard key={venue.id} style={styles.restaurant}>
-                <View style={styles.restaurantHeader}>
-                  <View style={styles.restaurantIcon} accessibilityElementsHidden>
-                    <Ionicons name="restaurant-outline" size={23} color={aiTokens.ai} />
-                  </View>
-                  <View style={{ flex: 1, gap: 5 }}>
-                    <Text accessibilityRole="header" style={styles.restaurantName}>
-                      {venue.name}
-                    </Text>
-                    <Text style={styles.muted}>{venue.location || '位置資訊未提供'}</Text>
-                  </View>
-                </View>
-                <View style={styles.restaurantMeta}>
-                  {cafeteriaReviewBadge(venue.reviewStatus) ? (
-                    <Text style={styles.reviewBadge}>
-                      {cafeteriaReviewBadge(venue.reviewStatus)}
-                    </Text>
-                  ) : null}
-                  <Text style={styles.muted}>
-                    {total === 0
-                      ? '尚未提供菜單'
-                      : needle || filter === 'budget'
-                        ? `${menus.length} 道符合 · 共 ${total} 道`
-                        : `${total} 道餐點`}
-                  </Text>
-                  {lowestPrice !== null ? (
-                    <Text style={styles.priceFrom}>
-                      菜單 NT${lowestPrice.toLocaleString('zh-TW')} 起
-                    </Text>
-                  ) : null}
-                </View>
-                {preview.map((menu) => (
-                  <View key={menu.id} style={styles.menuRow}>
-                    <View style={styles.menuHeading}>
-                      <Text style={styles.menuName}>{menu.name}</Text>
-                      <Text style={styles.price}>
-                        {menu.price === null
-                          ? '未標價'
-                          : `NT$${menu.price.toLocaleString('zh-TW')}`}
-                      </Text>
-                    </View>
-                    {menu.description && (isExpanded || needle) ? (
-                      <Text numberOfLines={isExpanded ? undefined : 2} style={styles.muted}>
-                        {menu.description}
-                      </Text>
-                    ) : null}
-                    {menu.orderable && scope.userId ? (
-                      <AIButton
-                        label={`選擇${menu.name}`}
-                        variant="ghost"
-                        disabled={busy || Boolean(pending)}
-                        onPress={() => {
-                          if (isCurrent()) setSelected(menu);
-                        }}
-                      />
-                    ) : null}
-                  </View>
-                ))}
-                {!menus.length ? (
-                  <Text style={styles.menuEmpty}>可以先看店家資訊，餐點請向店家確認。</Text>
-                ) : null}
-                <View style={styles.restaurantActions}>
-                  {navigation?.navigate ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`查看${venue.name}的店家資訊`}
-                      onPress={() =>
-                        safeNavigate(navigation, 'Storefront', { cafeteriaId: venue.id })
-                      }
-                      style={styles.storefrontButton}
-                    >
-                      <Text style={{ color: aiTokens.ai, fontWeight: '600' }}>店家資訊</Text>
-                      <Ionicons name="arrow-forward" size={17} color={aiTokens.ai} />
-                    </Pressable>
-                  ) : null}
-                  {menus.length > 1 ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`${isExpanded ? '收合' : '展開'}${venue.name}的菜單`}
-                      accessibilityState={{ expanded: isExpanded }}
-                      onPress={() =>
-                        setExpanded((current) =>
-                          current.includes(venue.id)
-                            ? current.filter((id) => id !== venue.id)
-                            : [...current, venue.id],
-                        )
-                      }
-                      style={styles.expandButton}
-                    >
-                      <Text style={styles.muted}>
-                        {isExpanded ? '收合菜單' : `看全部 ${menus.length} 道餐點`}
-                      </Text>
-                      <Ionicons
-                        name={isExpanded ? 'chevron-up' : 'chevron-down'}
-                        size={17}
-                        color={aiTokens.muted}
-                      />
-                    </Pressable>
-                  ) : null}
-                </View>
-              </AICard>
-            );
-          })
+          restaurants.map((item) => (
+            <RestaurantCard
+              key={item.id}
+              testID={`restaurant-${item.id}`}
+              name={item.name}
+              place={item.location || undefined}
+              badge={cafeteriaReviewBadge(item.reviewStatus) || undefined}
+              status={venueStatus(item, menusByVenue.get(item.id) ?? [])}
+              onPress={() => {
+                Keyboard.dismiss();
+                setFocusMenuId(null);
+                setVenueId(item.id);
+              }}
+            />
+          ))
         )
       ) : null}
-      <View style={styles.footnote}>
-        {isMobileOnlineOrderingEnabled() ? null : (
-          <Text style={styles.muted}>{ONLINE_ORDERING_OFF_TEXT}</Text>
-        )}
-        <Text style={styles.muted}>營業時間、餐點供應與價格，以店家現場資訊為準。</Text>
-      </View>
-      <Modal
-        visible={Boolean(selected)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          if (!busy) setSelected(null);
-        }}
-      >
-        <View
-          style={{
-            flex: 1,
-            justifyContent: 'center',
-            backgroundColor: 'rgba(0,0,0,0.35)',
-            padding: 20,
-          }}
-        >
-          <View
-            accessibilityViewIsModal
-            style={{
-              backgroundColor: aiTokens.surface,
-              borderRadius: 16,
-              padding: 24,
-              gap: 16,
-            }}
-          >
-            <Text style={{ color: aiTokens.text, fontSize: 20, fontWeight: '600' }}>確認餐點</Text>
-            <Text style={{ color: aiTokens.text }}>{selected?.name} · 1 份</Text>
-            <Text style={{ color: aiTokens.muted }}>{selected ? venueName(selected) : ''}</Text>
-            <Text style={{ color: aiTokens.text }}>
-              餐點 NT${quote?.subtotal} + 稅額 NT${quote?.tax}
+      {isMobileOnlineOrderingEnabled() && scope.userId ? (
+        <NuniFoodLocationCards navigation={navigation} keyword={needle} segment={segment} />
+      ) : null}
+      {ordersEntry}
+    </>
+  );
+
+  const renderMenu = () => (
+    <>
+      <PageTitle title="餐點選擇" />
+      {venue ? <Text style={[kitType.label, styles.text]}>{venue.name}</Text> : null}
+      {receiptCard}
+      {pendingCard}
+      {loading ? <StatePanel kind="loading" title="正在讀取菜單…" /> : null}
+      {errorPanel}
+      {catalog && !venue ? (
+        <StatePanel
+          kind="empty"
+          title="找不到這間餐廳"
+          primaryAction={{ label: '查看附近餐廳', onPress: () => setVenueId(null) }}
+        />
+      ) : null}
+      {venue && !venueMenus.length ? <StatePanel kind="empty" title="尚未提供菜單" /> : null}
+      {venue && focusMenu ? (
+        <SummaryCard testID="selected-meal" variant="soft">
+          <View style={styles.identity}>
+            <View style={styles.mealIcon} importantForAccessibility="no">
+              <Ionicons name="restaurant-outline" size={22} color={theme.colors.accent} />
+            </View>
+            <Text accessibilityRole="header" style={[kitType.heading, styles.text, styles.flex]}>
+              {focusMenu.name}
             </Text>
-            <Text style={{ color: aiTokens.text, fontWeight: '600' }}>
-              到店付款合計 NT${quote?.total}
+            <Text style={[kitType.label, styles.text]}>
+              {focusMenu.price === null ? '未標價' : price(focusMenu.price)}
             </Text>
-            {error ? (
-              <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
-                {error}
-              </Text>
-            ) : null}
-            <AIButton
-              label={busy ? '送出中' : '送出訂單，到店付款'}
-              disabled={busy}
-              onPress={() => void submit()}
-            />
-            <AIButton
-              label="返回菜單"
-              variant="ghost"
-              disabled={busy}
-              onPress={() => setSelected(null)}
-            />
           </View>
-        </View>
-      </Modal>
-    </AIDetailScreen>
+          {canOrder(focusMenu) ? (
+            <>
+              <SummaryRow label="份數" value="1" />
+              <ActionButton
+                label="確認餐點"
+                accessibilityLabel={`確認餐點：${focusMenu.name}`}
+                disabled={busy || Boolean(pending)}
+                onPress={() => {
+                  if (isCurrent()) setSelected(focusMenu);
+                }}
+              />
+            </>
+          ) : null}
+        </SummaryCard>
+      ) : null}
+      {venue && venueMenus.length > 1 ? <SectionHeading title="其他餐點" /> : null}
+      {venue
+        ? venueMenus
+            .filter((menu) => menu.id !== focusMenu?.id)
+            .map((menu) => (
+              <Pressable
+                key={menu.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${menu.name}，${menu.price === null ? '未標價' : price(menu.price)}`}
+                onPress={() => setFocusMenuId(menu.id)}
+                style={({ pressed }) => [styles.mealRow, pressed && styles.pressed]}
+              >
+                <Ionicons name="restaurant-outline" size={22} color={theme.colors.accent} />
+                <View style={styles.flex}>
+                  <Text style={[kitType.label, styles.text]}>{menu.name}</Text>
+                  <Text style={[kitType.small, styles.secondary, styles.tabular]}>
+                    {menu.price === null ? '未標價' : price(menu.price)}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={theme.colors.muted} />
+              </Pressable>
+            ))
+        : null}
+      {venue && navigation?.navigate ? (
+        <EntryRow
+          icon="storefront-outline"
+          name="店家資訊"
+          accessibilityLabel={`${venue.name}的店家資訊`}
+          onPress={() => {
+            safeNavigate(navigation, 'Storefront', { cafeteriaId: venue.id });
+          }}
+        />
+      ) : null}
+    </>
+  );
+
+  const renderConfirm = (menu: DiningMenu) => (
+    <>
+      <PageTitle title="確認餐點" />
+      <SummaryCard
+        testID="dining-confirm"
+        rows={[
+          { label: '餐廳', value: venueName(menu) },
+          { label: '餐點', value: `${menu.name} · 1 份` },
+          { label: '餐點金額', value: quote ? price(quote.subtotal) : '—' },
+          { label: '稅額', value: quote ? price(quote.tax) : '—' },
+          { label: '到店付款合計', value: quote ? price(quote.total) : '—', tone: 'brand' },
+        ]}
+      />
+      {error ? (
+        <Text accessibilityRole="alert" style={[kitType.small, styles.danger]}>
+          {error}
+        </Text>
+      ) : null}
+      <ActionButton
+        label={busy ? '送出中' : '送出訂單，到店付款'}
+        loading={busy}
+        disabled={busy}
+        onPress={() => void submit()}
+      />
+      <ActionButton
+        variant="secondary"
+        label="返回菜單"
+        disabled={busy}
+        onPress={() => setSelected(null)}
+      />
+    </>
+  );
+
+  return (
+    <Screen noPadding>
+      <ScrollView
+        ref={scroll}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.content}
+      >
+        {selected ? renderConfirm(selected) : venueId ? renderMenu() : renderList()}
+      </ScrollView>
+    </Screen>
   );
 }
 
-function diningStyles() {
+function venueStatus(
+  venue: DiningVenue,
+  menus: DiningMenu[],
+): { label: string; tone: 'brand' | 'neutral' } {
+  return venue.orderingEnabled && menus.some((menu) => menu.orderable)
+    ? { label: '可點餐', tone: 'brand' }
+    : { label: '僅供瀏覽', tone: 'neutral' };
+}
+
+function createStyles() {
+  const c = theme.colors;
   return StyleSheet.create({
-    searchArea: { paddingHorizontal: aiTokens.space.md, paddingTop: 8, gap: 12 },
-    searchField: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      borderWidth: 1,
-      borderColor: aiTokens.border,
-      backgroundColor: aiTokens.surface,
-      borderRadius: 14,
-      paddingLeft: 14,
-      minHeight: 52,
+    content: {
+      width: '100%',
+      maxWidth: 560,
+      alignSelf: 'center',
+      paddingHorizontal: theme.layout.screenHorizontalPadding,
+      paddingTop: 20,
+      paddingBottom: 40,
+      gap: 16,
     },
-    searchInput: {
-      flex: 1,
-      minWidth: 0,
-      color: aiTokens.text,
-      fontSize: 16,
-      paddingVertical: 14,
-      paddingHorizontal: 10,
-    },
-    clearButton: { minWidth: 44, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-    filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    filter: {
-      minHeight: 44,
-      justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: aiTokens.border,
-      paddingHorizontal: 15,
-      paddingVertical: 10,
-      borderRadius: 22,
-      backgroundColor: aiTokens.surface,
-    },
-    filterSelected: { backgroundColor: aiTokens.aiSoft, borderColor: aiTokens.ai },
-    resultBar: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      flexWrap: 'wrap',
-      gap: 8,
-    },
-    refreshButton: {
-      flexDirection: 'row',
-      minHeight: 44,
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 4,
-    },
-    muted: { color: aiTokens.muted, fontSize: 13, lineHeight: 21 },
-    loading: { alignItems: 'center', padding: 32, gap: 12 },
-    restaurant: { marginBottom: 16, padding: 18 },
-    restaurantHeader: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-    restaurantIcon: {
-      width: 46,
-      height: 46,
-      borderRadius: 13,
-      backgroundColor: aiTokens.aiSoft,
+    text: { color: c.text },
+    secondary: { color: c.textSecondary },
+    danger: { color: c.danger },
+    gap4: { gap: 4 },
+    flex: { flex: 1, minWidth: 0 },
+    tabular: { fontVariant: ['tabular-nums'] },
+    identity: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    mealIcon: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: c.surface,
     },
-    restaurantName: { color: aiTokens.text, fontSize: 19, lineHeight: 26, fontWeight: '700' },
-    restaurantMeta: {
+    mealRow: {
+      minHeight: 82,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
-      flexWrap: 'wrap',
-      paddingTop: 10,
-      paddingBottom: 8,
+      gap: 12,
+      paddingHorizontal: 20,
+      borderRadius: 20,
+      backgroundColor: c.surface,
     },
-    reviewBadge: {
-      color: aiTokens.muted,
-      backgroundColor: aiTokens.panel,
-      fontSize: 12,
-      paddingVertical: 4,
-      paddingHorizontal: 8,
-      borderRadius: 6,
-    },
-    priceFrom: { color: aiTokens.textSecondary, fontSize: 13, fontVariant: ['tabular-nums'] },
-    menuRow: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: aiTokens.border,
-      paddingVertical: 13,
-      gap: 7,
-    },
-    menuHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-    menuName: { flex: 1, color: aiTokens.text, fontWeight: '500', fontSize: 15, lineHeight: 22 },
-    price: {
-      color: aiTokens.text,
-      fontWeight: '600',
-      fontSize: 15,
-      lineHeight: 22,
-      fontVariant: ['tabular-nums'],
-    },
-    menuEmpty: { color: aiTokens.muted, lineHeight: 22, paddingVertical: 12 },
-    restaurantActions: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      justifyContent: 'space-between',
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: aiTokens.border,
-      gap: 4,
-    },
-    storefrontButton: {
-      minHeight: 46,
-      flexDirection: 'row',
-      gap: 8,
-      alignItems: 'center',
-      paddingRight: 8,
-    },
-    expandButton: { minHeight: 46, flexDirection: 'row', gap: 6, alignItems: 'center' },
-    footnote: { padding: aiTokens.space.md, gap: 8 },
+    pressed: { opacity: 0.9 },
   });
 }

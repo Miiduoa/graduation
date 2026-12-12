@@ -147,7 +147,7 @@ export function ClubProfile({
             )}
           </section>
           {!clubEnabled() && ['owner', 'admin'].includes(group.role) && (
-            <p>這所學校還沒開放社團管理。</p>
+            <p>本校尚未開放社團管理</p>
           )}
         </>
       )}

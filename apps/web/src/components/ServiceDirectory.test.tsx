@@ -370,7 +370,7 @@ it('live filtering keeps the current control focused and preserves the result he
   category.focus();
   fireEvent.click(category);
   expect(document.activeElement).toBe(category);
-  expect(screen.getByRole('heading', { name: '沒有找到符合的服務' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '找不到相關服務' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '搜尋結果', level: 2 })).toBe(heading);
   fireEvent.submit(screen.getByRole('search'));
   expect(document.activeElement).toBe(heading);
@@ -414,7 +414,7 @@ it('composition keeps Enter and Escape with the input method and does not submit
 it('a search in the wrong category can expand without discarding the query, visitor filter or campus', () => {
   location('/life?school=PU&schoolId=pu&campus=pu&group=travel&access=public&q=借書#services');
   render(<ServiceDirectory journey="life" />);
-  expect(screen.getByRole('heading', { name: '沒有找到符合的服務' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '找不到相關服務' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '圖書館' })).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: '搜尋所有分類' }));

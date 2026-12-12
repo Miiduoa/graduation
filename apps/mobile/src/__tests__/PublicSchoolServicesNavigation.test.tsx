@@ -394,9 +394,9 @@ test.each([
   },
   {
     route: 'Dormitory',
-    openLabel: '成大住宿服務組 ↗',
+    openLabel: '成大住宿服務組',
     url: 'https://housing-osa.ncku.edu.tw/',
-    marker: /床位、抽籤、繳費、退宿和正式報修/,
+    marker: /^我的住宿$/,
   },
   {
     route: 'Career',
@@ -440,8 +440,8 @@ test('guest Dormitory provides an editable personal workspace without claiming s
   const { view, navigation, onUnhandledAction } = renderPublicStack();
   fireEvent.press(await view.findByTestId('public-Dormitory'));
   await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Dormitory'));
-  expect(await view.findByText('住得安心，事情好處理')).toBeTruthy();
-  expect(view.getByText(/訪客紀錄只存在此裝置/)).toBeTruthy();
+  expect(await view.findByText('我的住宿')).toBeTruthy();
+  expect(view.queryByText(/訪客紀錄只存在此裝置/)).toBeNull();
   fireEvent.press(view.getByText('設備問題'));
   expect(view.getByText(DORM_REPAIR_COPY.intro)).toBeTruthy();
   expect(view.getByText('＋ 記錄問題')).toBeTruthy();
@@ -539,7 +539,7 @@ test('PU guest Dormitory guide displays verified reference details without claim
   fireEvent.press(view.getAllByText('宿舍指南')[0]);
   expect(await view.findByText('希嘉學苑')).toBeTruthy();
   expect(view.getByText(/24 小時校安專線/)).toBeTruthy();
-  expect(view.getByText(/床位是否開放及實際金額/)).toBeTruthy();
+  expect(view.queryByText(/床位是否開放及實際金額/)).toBeNull();
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
@@ -548,7 +548,7 @@ test('other campuses never show PU fees in the Dormitory guide', async () => {
   const { view } = renderPublicStack();
   fireEvent.press(await view.findByTestId('public-Dormitory'));
   fireEvent.press(view.getAllByText('宿舍指南')[0]);
-  expect(await view.findByText('尚無可核實的房型資訊')).toBeTruthy();
+  expect(await view.findByText('尚無學校住宿資訊')).toBeTruthy();
   expect(view.queryByText('思高學苑')).toBeNull();
 });
 

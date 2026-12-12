@@ -20,7 +20,9 @@ export async function postNuniWebFn<Input, Output>(
     | 'sendDmText'
     | 'replyToCampusStory'
     | 'listCourseVerifications'
-    | 'decideCourseVerification',
+    | 'decideCourseVerification'
+    | 'submitLeaveRequest'
+    | 'withdrawLeaveRequest',
   data: Input,
   viewerUid: string,
   signal?: AbortSignal,

@@ -18,7 +18,8 @@ interface FieldProps {
   fullWidth?: boolean;
 }
 
-type FieldSize = 'sm' | 'md' | 'lg';
+/** `xl` is the 56px / radius 16 Figma field. */
+type FieldSize = 'sm' | 'md' | 'lg' | 'xl';
 
 interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'>, FieldProps {
   leftIcon?: ReactNode;

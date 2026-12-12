@@ -42,6 +42,7 @@ import { AssistantConversationLayout, type AssistantPanel } from './AssistantCon
 import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
 import { resolvePublicCourseAssistantIntent } from '@campus/shared/src/publicCourseAssistant';
 import { AIButton, aiTokens } from '../ui/aiFirst';
+import { ActionButton, EntryGroup, EntryRow, StatePanel, kitType } from '../ui/kit';
 import { getThemeVersion, subscribeToTheme, theme } from '../ui/theme';
 import { NuniCourseworkReply, courseworkReplyTitle } from './NuniCourseworkReply';
 import { NuniCourseworkStudyAction } from './NuniCourseworkStudyAction';
@@ -218,11 +219,35 @@ function isTransientCampusSyncError(error: unknown): boolean {
  * A single conversation or tools card on the approved native surface.
  * The tools panel separates sections with a quieter label; chat replies use a heading.
  */
+/** nuni brand mark (28) that opens each reply. Decorative: no "AI" label, hidden from readers. */
+function BrandMark() {
+  return (
+    <View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={{
+        width: 28,
+        height: 28,
+        borderRadius: 8,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.colors.accent,
+      }}
+    >
+      <Text style={{ color: theme.colors.onAccent, fontSize: 15, lineHeight: 20, fontWeight: '700' }}>
+        n
+      </Text>
+    </View>
+  );
+}
+
 function AssistantBlock({
   title,
   badge,
   badgeTone = 'muted',
   divider = true,
+  mark = false,
   unframed = false,
   children,
 }: {
@@ -230,6 +255,8 @@ function AssistantBlock({
   badge?: string;
   badgeTone?: 'ai' | 'success' | 'warning' | 'danger' | 'muted';
   divider?: boolean;
+  /** Opens the block with the nuni brand mark (replies and the pending reply). */
+  mark?: boolean;
   unframed?: boolean;
   children: React.ReactNode;
 }) {
@@ -237,21 +264,26 @@ function AssistantBlock({
   return (
     <View
       style={{
-        marginHorizontal: theme.layout.screenHorizontalPadding,
+        marginHorizontal: 16,
         marginBottom: 8,
-        marginTop: divider ? 4 : 0,
-        padding: unframed ? 0 : theme.layout.cardPadding,
-        gap: 12,
-        borderWidth: unframed ? 0 : StyleSheet.hairlineWidth,
-        borderColor: aiTokens.border,
-        borderRadius: theme.radius.lg,
-        backgroundColor: unframed ? 'transparent' : aiTokens.surface,
+        paddingTop: divider ? 12 : 4,
+        gap: 8,
+        ...(divider && !unframed
+          ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: aiTokens.border }
+          : null),
       }}
     >
+      {mark && !title && !badge ? <BrandMark /> : null}
       {title || badge ? (
         <View
-          style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 }}
+          style={{
+            flexDirection: 'row',
+            alignItems: mark ? 'center' : 'baseline',
+            flexWrap: 'wrap',
+            columnGap: 8,
+          }}
         >
+          {mark ? <BrandMark /> : null}
           {title ? (
             <Text
               accessibilityRole="header"
@@ -312,43 +344,18 @@ function UserBubble({ content, entrance = false }: { content: string; entrance?:
       accessible
       accessibilityLabel={`你的問題：${content}`}
       style={{
-        marginHorizontal: theme.layout.screenHorizontalPadding,
-        marginTop: 8,
+        marginHorizontal: 16,
+        marginTop: 16,
         marginBottom: 8,
-        padding: theme.layout.cardPadding,
-        gap: 12,
-        borderRadius: theme.radius.lg,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: aiTokens.border,
-        backgroundColor: aiTokens.surface,
+        padding: 16,
+        borderRadius: 16,
+        backgroundColor: theme.colors.accentSoft,
       }}
     >
-      <Text style={{ color: aiTokens.text, fontSize: 16, fontWeight: '700' }}>你</Text>
-      <Text selectable style={{ color: aiTokens.text, fontSize: 16, lineHeight: 24 }}>
+      <Text selectable style={{ ...kitType.label, color: theme.colors.text }}>
         {content}
       </Text>
     </FadeIn>
-  );
-}
-
-function AssistantToolRow({ label, icon, disabled, onPress }: {
-  label: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  disabled?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <ActionPressable accessibilityRole="button" accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12,
-        paddingHorizontal: 8, paddingVertical: 10, borderRadius: theme.radius.sm,
-        backgroundColor: pressed ? aiTokens.panel : 'transparent', opacity: disabled ? 0.5 : 1,
-      })}>
-      <Ionicons name={icon} size={20} color={aiTokens.ai} accessible={false} />
-      <Text style={{ flex: 1, color: aiTokens.text, fontSize: 16, lineHeight: 24 }}>{label}</Text>
-      <Ionicons name="arrow-forward" size={20} color={aiTokens.ai} accessible={false} />
-    </ActionPressable>
   );
 }
 
@@ -378,152 +385,72 @@ type Starter = {
   disabled?: boolean;
 };
 
-const STARTER_GROUPS: ReadonlyArray<{ id: Starter['group']; title: string }> = [
-  { id: 'timetable', title: '課表' },
-  { id: 'plan', title: '規劃' },
-  { id: 'calendar', title: '個人行程' },
-  { id: 'ask', title: '其他問法' },
-];
-
-/** A suggestion: the visible words are also its accessible name. */
-function StarterChip({
-  label,
-  onPress,
-  disabled,
-  prominent = false,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  prominent?: boolean;
-}) {
-  useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
-  return (
-    <ActionPressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        minHeight: 44,
-        maxWidth: '100%',
-        flexShrink: 1,
-        justifyContent: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: theme.radius.full,
-        borderWidth: 1,
-        borderColor: prominent ? aiTokens.ai : aiTokens.border,
-        backgroundColor: prominent ? aiTokens.aiSoft : pressed ? aiTokens.panel : aiTokens.surface,
-        opacity: disabled ? 0.5 : 1,
-      })}
-    >
-      <Text
-        style={{
-          color: prominent ? aiTokens.ai : aiTokens.text,
-          fontSize: 15,
-          lineHeight: 21,
-          fontWeight: prominent ? '600' : '400',
-        }}
-      >
-        {label}
-      </Text>
-    </ActionPressable>
-  );
-}
-
 /**
- * Empty conversation: the one or two most relevant suggestions first, the rest
- * folded behind 更多用法 and grouped by what they do.
+ * Empty conversation (Figma LA301): name-only entry rows. The first two lead; the
+ * rest wait behind 更多用法 without group headings or captions.
  */
 function StarterSuggestions({
   starters,
   more,
   onToggleMore,
-  planNote,
-  highlightFirst = true,
+  extra,
 }: {
   starters: readonly Starter[];
   more: boolean;
   onToggleMore: () => void;
-  planNote?: string;
-  /** Off while an error is shown, so a suggestion does not outrank the retry. */
-  highlightFirst?: boolean;
+  /** Entry rows that always follow the lead suggestions (e.g. 最近的任務). */
+  extra?: React.ReactNode;
 }) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
-  if (!starters.length) return null;
+  if (!starters.length && !extra) return null;
   const lead = starters.slice(0, 2);
   const rest = starters.slice(2);
+  const row = (item: Starter) => (
+    <EntryRow
+      key={item.label}
+      name={item.label}
+      icon={STARTER_ICONS[item.group]}
+      disabled={item.disabled}
+      onPress={item.onPress}
+    />
+  );
   return (
-    <View style={{ gap: 16 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {lead.map((item, index) => (
-          <StarterChip
-            key={item.label}
-            label={item.label}
-            onPress={item.onPress}
-            disabled={item.disabled}
-            prominent={highlightFirst && index === 0}
-          />
-        ))}
-        {rest.length ? (
-          <ActionPressable
-            accessibilityRole="button"
-            accessibilityLabel="更多用法"
-            accessibilityState={{ expanded: more }}
-            onPress={onToggleMore}
-            style={({ pressed }) => ({
-              minHeight: 44,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-              paddingHorizontal: 14,
-              borderRadius: theme.radius.full,
-              backgroundColor: pressed ? aiTokens.panel : 'transparent',
-            })}
-          >
-            <Text style={{ color: aiTokens.textSecondary, fontSize: 15, fontWeight: '600' }}>
-              更多用法
-            </Text>
-            <DisclosureChevron expanded={more} color={aiTokens.textSecondary} />
-          </ActionPressable>
-        ) : null}
-      </View>
-      {more
-        ? STARTER_GROUPS.map((group) => {
-            const items = rest.filter((item) => item.group === group.id);
-            if (!items.length) return null;
-            return (
-              <View key={group.id} style={{ gap: 8 }}>
-                <Text
-                  accessibilityRole="header"
-                  style={{ color: aiTokens.textSecondary, fontSize: 13, fontWeight: '600' }}
-                >
-                  {group.title}
-                </Text>
-                {group.id === 'plan' && planNote ? (
-                  <Text style={{ color: aiTokens.muted, fontSize: 13, lineHeight: 20 }}>
-                    {planNote}
-                  </Text>
-                ) : null}
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {items.map((item) => (
-                    <StarterChip
-                      key={item.label}
-                      label={item.label}
-                      onPress={item.onPress}
-                      disabled={item.disabled}
-                    />
-                  ))}
-                </View>
-              </View>
-            );
-          })
-        : null}
+    <View style={{ gap: 12 }}>
+      <EntryGroup>
+        {lead.map(row)}
+        {extra}
+      </EntryGroup>
+      {rest.length ? (
+        <ActionPressable
+          accessibilityRole="button"
+          accessibilityLabel="更多用法"
+          accessibilityState={{ expanded: more }}
+          onPress={onToggleMore}
+          style={({ pressed }) => ({
+            minHeight: 44,
+            alignSelf: 'flex-start',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            paddingHorizontal: 4,
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <Text style={{ ...kitType.label, color: theme.colors.accent }}>更多用法</Text>
+          <DisclosureChevron expanded={more} color={theme.colors.accent} />
+        </ActionPressable>
+      ) : null}
+      {more && rest.length ? <EntryGroup>{rest.map(row)}</EntryGroup> : null}
     </View>
   );
 }
+
+const STARTER_ICONS: Record<Starter['group'], React.ComponentProps<typeof Ionicons>['name']> = {
+  timetable: 'calendar-outline',
+  plan: 'list-outline',
+  calendar: 'time-outline',
+  ask: 'chatbubble-outline',
+};
 
 export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
@@ -875,6 +802,7 @@ function AssistantConversation({
   const studyLock = useRef(false);
   const [linkError, setLinkError] = useState('');
   const [moreStarters, setMoreStarters] = useState(false);
+  const [resumeOpen, setResumeOpen] = useState(false);
   const [longWait, setLongWait] = useState(false);
   const reducedMotion = useReducedMotion();
   const haptics = useHaptics();
@@ -1898,13 +1826,13 @@ function AssistantConversation({
           );
         } else if (failure instanceof OnDeviceAssistantError) {
           if (failure.code === 'model-required') {
-            setError('手機尚未下載 AI 模型，請先安裝免費模型。訊息已保留，不會自動改用雲端。');
+            setError('手機尚未下載本機模型，請先安裝免費模型。訊息已保留，不會自動改用雲端。');
           } else if (failure.code === 'native-unavailable') {
             setError(
               '目前 App 沒有本地推論引擎。請使用包含 llama.rn 的 iOS／Android 原生版本，Expo Go 不支援。',
             );
           } else if (failure.code === 'model-busy') {
-            setError('手機 AI 正在執行其他任務或安裝模型；這次問題已保留，請稍後再送出。');
+            setError('本機模型正在執行其他任務或安裝中；這次問題已保留，請稍後再送出。');
           } else if (failure.code === 'cancelled') {
             setError(queryingPublicCourses ? '已取消公開課程查詢。' : '已停止本機回答。');
           } else if (failure.code === 'session-changed') {
@@ -1917,7 +1845,7 @@ function AssistantConversation({
             queryingPublicCourses
               ? '公開課程暫時無法查詢，請確認網路後重試。問題已保留。'
               : mode === 'device'
-                ? '手機 AI 暫時無法回覆。請檢查本地模型，內容沒有傳送到雲端。'
+                ? '本機模型暫時無法回覆。請檢查本地模型，內容沒有傳送到雲端。'
                 : '校園即時查詢失敗，問題已保留。請確認登入與網路狀態。',
           );
         }
@@ -2025,69 +1953,115 @@ function AssistantConversation({
       onOpenRoute={openPlanRoute}
     />
   ) : null;
+  // Campus mode sends the conversation to the cloud, so switching to it asks for consent once.
   const modeChoices = !platformTimetable ? (
-    <AssistantBlock title="使用方式">
-      <View accessibilityRole="radiogroup" accessibilityLabel="工作模式"
-        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {([['device', '本機模式'], ['campus', '校園模式']] as const).map(([value, label]) => (
-          <ActionPressable key={value} accessibilityRole="radio" accessibilityLabel={label}
-            accessibilityHint={value === 'device' ? '使用手機工具與已下載的模型' : '連線查詢校園資料'}
-            accessibilityState={{ checked: mode === value, disabled: busy || syncBusy || calendarBusy }}
+    <AssistantBlock title="選擇處理方式">
+      <EntryGroup>
+        <EntryRow
+          name="使用本機模式"
+          icon="phone-portrait-outline"
+          selected={mode === 'device'}
+          disabled={busy || syncBusy || calendarBusy}
+          accessibilityHint="在這支手機上整理回答，不連線到雲端"
+          onPress={() => {
+            if (!canStartPlanAction()) return;
+            setConfirmCampusMode(false);
+            changeMode('device');
+          }}
+        />
+        <EntryRow
+          name="查詢校園即時資訊"
+          icon="globe-outline"
+          selected={mode === 'campus'}
+          disabled={busy || syncBusy || calendarBusy}
+          accessibilityHint="需要網路與學校帳號；不會自動送出申請或付款"
+          onPress={() => {
+            if (!canStartPlanAction()) return;
+            if (mode !== 'campus') setConfirmCampusMode(true);
+          }}
+        />
+      </EntryGroup>
+      {confirmCampusMode ? (
+        <View style={{ gap: 12 }}>
+          {/* Consent is asked at the mode change, rather than as standing page copy. */}
+          <Text style={{ ...kitType.label, color: theme.colors.text }}>
+            對話中的問題與查詢所需的校園資料會送到雲端處理。
+          </Text>
+          <AIButton
+            label="同意並使用校園模式"
             disabled={busy || syncBusy || calendarBusy}
             onPress={() => {
-              if (!canStartPlanAction()) return;
-              if (value === 'campus' && mode !== value) setConfirmCampusMode(true);
-              else { setConfirmCampusMode(false); changeMode(value); }
+              if (canStartPlanAction()) {
+                setConfirmCampusMode(false);
+                changeMode('campus');
+              }
             }}
-            style={({ pressed }) => ({
-              flex: 1, minWidth: 100, minHeight: 44, justifyContent: 'center', alignItems: 'center',
-              paddingHorizontal: 12, paddingVertical: 10, borderRadius: theme.radius.md,
-              borderWidth: 1, borderColor: mode === value ? aiTokens.ai : aiTokens.border,
-              backgroundColor: mode === value ? aiTokens.aiSoft : pressed ? aiTokens.panel : aiTokens.surface,
-            })}>
-            <Text style={{ color: mode === value ? aiTokens.ai : aiTokens.text, fontSize: 15, fontWeight: '600' }}>{label}</Text>
-          </ActionPressable>
-        ))}
-      </View>
-      {confirmCampusMode ? <View style={{ gap: 12 }}>
-        {/* Consent is shown at the mode change, rather than as standing page copy. */}
-        <Text style={{ color: aiTokens.text, fontSize: 15, lineHeight: 23 }}>
-          對話中的問題與查詢所需的校園資料會送到雲端處理。
-        </Text>
-        <AIButton label="同意並使用校園模式" disabled={busy || syncBusy || calendarBusy}
-          onPress={() => { if (canStartPlanAction()) { setConfirmCampusMode(false); changeMode('campus'); } }} />
-        <AIButton label="保留本機模式" variant="ghost" onPress={() => setConfirmCampusMode(false)} />
-      </View> : null}
+          />
+          <AIButton label="保留本機模式" variant="ghost" onPress={() => setConfirmCampusMode(false)} />
+        </View>
+      ) : null}
+      {mode === 'device' && !deviceStatus?.ready ? (
+        <View style={{ gap: 8 }}>
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{ ...kitType.small, color: theme.colors.textSecondary }}
+          >
+            {deviceStatus?.reason || '正在檢查本機模型…'}
+          </Text>
+          <AIButton
+            label="重新檢查模型狀態"
+            variant="ghost"
+            disabled={busy || syncBusy}
+            onPress={() => setDeviceCheck((value) => value + 1)}
+          />
+        </View>
+      ) : null}
     </AssistantBlock>
   ) : null;
-  const accountTools = (
-    <AssistantBlock>
-      {([
-        ['校園服務', 'grid-outline', 'Explore'],
-        ['持續留意', 'notifications-outline', 'AssistantAwareness'],
-        ['記憶', 'bookmark-outline', 'AssistantMemory'],
-        ['助理權限', 'shield-checkmark-outline', 'AssistantPermissions'],
-      ] as const).map(([label, icon, destination]) => (
-        <AssistantToolRow key={destination} label={label} icon={icon}
-          disabled={busy || syncBusy || calendarBusy}
-          onPress={() => { if (canStartPlanAction()) openServiceRoute(destination); }} />
-      ))}
-    </AssistantBlock>
-  );
+  const accountTools =
+    uid && typeof navigation?.navigate === 'function' ? (
+      <AssistantBlock title="設定">
+        <EntryGroup>
+          <EntryRow
+            name="代辦授權"
+            icon="shield-checkmark-outline"
+            disabled={busy || syncBusy || calendarBusy}
+            onPress={() => {
+              if (canStartPlanAction()) openServiceRoute('AssistantPermissions');
+            }}
+          />
+          <EntryRow
+            name="持續留意"
+            icon="notifications-outline"
+            disabled={busy || syncBusy || calendarBusy}
+            onPress={() => {
+              if (canStartPlanAction()) openServiceRoute('AssistantAwareness');
+            }}
+          />
+          <EntryRow
+            name="記憶"
+            icon="bookmark-outline"
+            disabled={busy || syncBusy || calendarBusy}
+            onPress={() => {
+              if (canStartPlanAction()) openServiceRoute('AssistantMemory');
+            }}
+          />
+          <EntryRow
+            name="nuni 注意到"
+            icon="eye-outline"
+            disabled={busy || syncBusy}
+            onPress={openAgentSettings}
+          />
+        </EntryGroup>
+      </AssistantBlock>
+    ) : null;
   const campusTools = platformTimetable ? (
-    <>{accountTools}{savedPlanTools}</>
+    savedPlanTools
   ) : (
     <>
+      {savedPlanTools}
       {accountTools}
       {modeChoices}
-      {savedPlanTools}
-      {mode === 'device' ? <AssistantBlock title="本機模型">
-        <Text style={{ color: aiTokens.textSecondary, fontSize: 15, lineHeight: 23 }}>
-          {deviceStatus?.ready ? `模型已就緒：${deviceStatus.modelId}` : deviceStatus?.reason || '正在檢查本機模型…'}
-        </Text>
-        <AIButton label="重新檢查模型狀態" variant="ghost" disabled={busy || syncBusy}
-          onPress={() => setDeviceCheck(value => value + 1)} />
-      </AssistantBlock> : null}
       <LegacyAssignmentReminders
         key={`${uid}:${schoolId}`}
         uid={uid}
@@ -2136,8 +2110,8 @@ function AssistantConversation({
         />
       ) : null}
       {publicServices?.services.courses ? (
-        <AssistantBlock>
-          <View style={{ marginTop: 12, gap: 8 }}>
+      <AssistantBlock>
+          <View style={{ gap: 8 }}>
             <AIButton
               label={`開啟${publicServices.services.courses.label}`}
               variant="ghost"
@@ -2153,7 +2127,7 @@ function AssistantConversation({
               </Text>
             ) : null}
           </View>
-        </AssistantBlock>
+      </AssistantBlock>
       ) : null}
     </>
   );
@@ -2349,17 +2323,39 @@ function AssistantConversation({
     }
     return list;
   };
-  const starterGreeting = '這次要處理什麼？';
+  // M19 任務紀錄 lives in the school shell's assistant stack only.
+  const taskLogEntry =
+    !platformTimetable && !workContext && uid && typeof navigation?.navigate === 'function' ? (
+      <EntryRow
+        key="task-log"
+        name="最近的任務"
+        icon="time-outline"
+        disabled={busy || syncBusy || calendarBusy}
+        onPress={() => {
+          if (current()) safeNavigate(navigation, 'AssistantTaskLog');
+        }}
+      />
+    ) : null;
+  // Recovered operations and saved plans wait behind one row instead of standing lists.
+  const recoveredTasks = calendarRecovery.tasks.filter(
+    (task) =>
+      !batchOperationIds.has(task.proposal.mutationId) &&
+      !messages.some(
+        (message) => message.calendarTask?.proposal.mutationId === task.proposal.mutationId,
+      ),
+  );
+  const recoveredBatches = calendarRecovery.batches.filter(
+    (batch) =>
+      !workContext && !messages.some((message) => message.calendarBatch?.plan.id === batch.plan.id),
+  );
+  const hasRecovered = recoveredTasks.length > 0 || recoveredBatches.length > 0;
+  const hasSavedPlans = canSavePlans && savedPlans.plans.length > 0;
+  const showResumeRow = (hasRecovered && !resumeOpen) || (!hasRecovered && hasSavedPlans);
   const renderStarters = (upcoming: boolean) => (
     <StarterSuggestions
       starters={starterList(upcoming)}
       more={moreStarters}
-      highlightFirst={!error}
-      planNote={
-        platformTimetable
-          ? '依這個帳號保存的課表安排時間，並連線核對已連結的 nuni 課堂作業。未連結或讀取不完整的部分會另外標示。'
-          : undefined
-      }
+      extra={taskLogEntry}
       onToggleMore={() => {
         animateNext();
         setMoreStarters((value) => !value);
@@ -2368,7 +2364,7 @@ function AssistantConversation({
   );
   return (
     <AssistantConversationLayout
-      title="nuni"
+      title="問 nuni"
       panel={panel}
       onSelect={selectPanel}
       locked={busy || syncBusy || calendarBusy}
@@ -2379,7 +2375,7 @@ function AssistantConversation({
         navigation?.goBack?.();
       }}
       tools={campusTools}
-      toolsLabel="工作工具"
+      toolsLabel={platformTimetable ? '已儲存計畫' : '助理工具'}
       floating={
         showJumpToLatest ? (
           <FadeIn>
@@ -2414,134 +2410,109 @@ function AssistantConversation({
       }
       composer={
         canAsk ? (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'flex-end',
-              gap: 8,
-              paddingHorizontal: theme.layout.screenHorizontalPadding,
-              paddingVertical: 12,
-              backgroundColor: aiTokens.bg,
-              borderTopWidth: StyleSheet.hairlineWidth,
-              borderColor: aiTokens.border,
-            }}
-          >
-            <TextInput
-              ref={composerInput}
-              accessibilityLabel="詢問校園助理"
-              value={draft}
-              maxLength={platformTimetable ? 10000 : 1600}
-              multiline
-              editable={!studyBusy && !calendarBusy}
-              onChangeText={editDraft}
-              placeholder={
-                busy
-                  ? '可以先寫下一句，完成後再送出…'
-                  : workContext
-                    ? '想找哪天的工作空檔？'
-                    : platformTimetable
-                      ? '問課表、作業或安排這週…'
-                      : mode === 'device'
-                        ? '問課表、作業…'
-                        : '查校園資訊…'
-              }
-              placeholderTextColor={aiTokens.muted}
+          <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, backgroundColor: aiTokens.bg }}>
+            <View
               style={{
-                flex: 1,
-                minWidth: 0,
-                minHeight: 44,
-                maxHeight: 120,
-                borderWidth: 1,
-                borderRadius: theme.radius.md,
-                borderColor: aiTokens.border,
-                color: aiTokens.text,
-                backgroundColor: aiTokens.surface,
-                paddingHorizontal: 16,
-                paddingTop: 11,
-                paddingBottom: 11,
-                fontSize: 16,
+                gap: 12,
+                padding: 16,
+                borderRadius: 20,
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: theme.colors.border,
+                backgroundColor: theme.colors.surface,
               }}
-            />
-            {stopLabel ? (
-              // While a device answer runs, the action becomes stop, named for what it stops.
-              <ActionPressable
-                accessibilityRole="button"
-                accessibilityLabel={stopLabel}
-                onPress={() => inFlight.current?.abort()}
-                style={({ pressed }) => ({
-                  minHeight: 44,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 6,
-                  paddingHorizontal: 14,
-                  borderRadius: theme.radius.full,
-                  borderWidth: 1,
-                  borderColor: aiTokens.border,
-                  backgroundColor: pressed ? aiTokens.panel : aiTokens.surface,
-                })}
-              >
-                <Ionicons name="stop" size={12} color={aiTokens.text} />
-                {/* The short visible verb is part of the spoken name (label in name). */}
-                <Text style={{ color: aiTokens.text, fontSize: 15, fontWeight: '600' }}>
-                  {stopVerb}
-                </Text>
-              </ActionPressable>
-            ) : waitingLabel ? (
-              // Nothing to stop here. Stay still: the conversation or the card already
-              // shows the moving indicator, and two at once compete for attention.
-              <View
-                accessible
-                accessibilityRole="button"
-                accessibilityLabel={waitingLabel}
-                accessibilityState={{ disabled: true, busy: true }}
+            >
+              <TextInput
+                ref={composerInput}
+                accessibilityLabel="詢問校園助理"
+                value={draft}
+                maxLength={platformTimetable ? 10000 : 1600}
+                multiline
+                editable={!studyBusy && !calendarBusy}
+                onChangeText={editDraft}
+                placeholder={messages.length ? '接著想做什麼？' : '想處理的事'}
+                placeholderTextColor={theme.colors.muted}
                 style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 22,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: aiTokens.panel,
+                  ...kitType.label,
+                  fontWeight: '400',
+                  minHeight: 48,
+                  maxHeight: 120,
+                  padding: 0,
+                  color: theme.colors.text,
+                  textAlignVertical: 'top',
                 }}
-              >
-                <Ionicons name="ellipsis-horizontal" size={20} color={aiTokens.textSecondary} />
+              />
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' }}>
+                {/* Attachments and voice input are not available in the app yet, so no dead controls. */}
+                {stopLabel ? (
+                  // While a device answer runs, the action becomes stop, named for what it stops.
+                  <ActionButton
+                    label={stopVerb}
+                    accessibilityLabel={stopLabel}
+                    variant="secondary"
+                    icon="stop"
+                    fullWidth={false}
+                    style={{ minWidth: 96 }}
+                    onPress={() => inFlight.current?.abort()}
+                  />
+                ) : waitingLabel ? (
+                  // Nothing to stop here: a still, disabled 送出 that reports it is busy.
+                  <View
+                    accessible
+                    accessibilityRole="button"
+                    accessibilityLabel={waitingLabel}
+                    accessibilityState={{ disabled: true, busy: true }}
+                    style={{
+                      minWidth: 80,
+                      height: 52,
+                      paddingHorizontal: 20,
+                      borderRadius: 16,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: theme.colors.disabledBg,
+                    }}
+                  >
+                    <Text style={{ ...kitType.label, color: theme.colors.disabledText }}>送出</Text>
+                  </View>
+                ) : (
+                  // Primary 52 「送出」 text button. send() plays the commit haptic itself.
+                  <ActionPressable
+                    accessibilityRole="button"
+                    accessibilityLabel={retrying ? '重試查詢' : '送出問題'}
+                    accessibilityState={{ disabled: !canSend }}
+                    disabled={!canSend}
+                    onPress={() => void send()}
+                    style={({ pressed }) => ({
+                      minWidth: 80,
+                      height: 52,
+                      paddingHorizontal: 20,
+                      borderRadius: 16,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: !canSend
+                        ? theme.colors.disabledBg
+                        : pressed
+                          ? theme.colors.accentHover
+                          : theme.colors.accent,
+                    })}
+                  >
+                    <Text
+                      style={{
+                        ...kitType.label,
+                        color: canSend ? theme.colors.onAccent : theme.colors.disabledText,
+                      }}
+                    >
+                      {retrying ? '重試' : '送出'}
+                    </Text>
+                  </ActionPressable>
+                )}
               </View>
-            ) : (
-              <ActionPressable
-                accessibilityRole="button"
-                accessibilityLabel={retrying ? '重試查詢' : '送出問題'}
-                accessibilityState={{ disabled: !canSend }}
-                disabled={!canSend}
-                onPress={() => void send()}
-                style={({ pressed }) => ({
-                  width: 44,
-                  height: 44,
-                  borderRadius: 22,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: !canSend
-                    ? aiTokens.panel
-                    : pressed
-                      ? theme.colors.accentHover
-                      : aiTokens.ai,
-                })}
-              >
-                <Ionicons
-                  name={retrying ? 'refresh' : 'arrow-up'}
-                  size={20}
-                  color={canSend ? theme.colors.onAccent : theme.colors.disabledText}
-                />
-              </ActionPressable>
-            )}
+            </View>
           </View>
         ) : null
       }
     >
-      {modeChoices}
       {initialDraftBlocked && !draft.trim() && !messages.length ? (
         <AssistantBlock title="請重新帶入問題">
-          <Text style={{ color: aiTokens.textSecondary, fontSize: 15, lineHeight: 23 }}>
-            帳號或學校已更新，請重新選擇用法，或直接輸入新問題。
-          </Text>
           <AIButton
             label="重新探索用法"
             variant="ghost"
@@ -2571,29 +2542,34 @@ function AssistantConversation({
           onTaskChange={task => changeNativeTask(nativeAssistant, task)} />
       </AssistantBlock> : null}
       {nativeRecoveryError ? <AssistantBlock><Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>{nativeRecoveryError}</Text></AssistantBlock> : null}
-      {canSavePlans && savedPlans.plans.length > 0 ? (
+      {showResumeRow ? (
         <View style={{ marginHorizontal: 16, marginBottom: 8 }}>
-          <AIButton
-            label="已儲存計畫"
-            variant="ghost"
+          <EntryRow
+            name="接續上次的任務"
+            icon="time-outline"
             disabled={busy || syncBusy || calendarBusy || savedPlans.busy}
-            onPress={() => selectPanel('tools')}
+            accessibilityHint={hasRecovered ? '顯示找回的行程操作' : '開啟已儲存計畫'}
+            onPress={() => {
+              if (hasRecovered) {
+                animateNext();
+                setResumeOpen(true);
+              } else selectPanel('tools');
+            }}
           />
         </View>
       ) : null}
       {!uid && mode === 'campus' && (
-        <AssistantBlock title="校園即時查詢需要登入">
-          <AIButton label="改問手機助理" onPress={() => changeMode('device')} />
-        </AssistantBlock>
+        <View style={{ marginHorizontal: 16, marginBottom: 8 }}>
+          <StatePanel
+            kind="unavailable"
+            title="校園即時查詢需要登入"
+            primaryAction={{ label: '使用本機模式', onPress: () => changeMode('device') }}
+          />
+        </View>
       )}
       <AssistantCalendarRecovery
-        tasks={calendarRecovery.tasks.filter(
-          (task) =>
-            !batchOperationIds.has(task.proposal.mutationId) &&
-            !messages.some(
-              (message) => message.calendarTask?.proposal.mutationId === task.proposal.mutationId,
-            ),
-        )}
+        tasks={resumeOpen ? recoveredTasks : []}
+        // The journal read blocks new sends, so its loading state stays visible.
         loading={calendarRecovery.loading}
         error={calendarRecovery.error}
         context={calendarContext}
@@ -2605,11 +2581,7 @@ function AssistantConversation({
         onChange={changeCalendarTask}
       />
       <AssistantCalendarBatchRecovery
-        batches={calendarRecovery.batches.filter(
-          (batch) =>
-            !workContext &&
-            !messages.some((message) => message.calendarBatch?.plan.id === batch.plan.id),
-        )}
+        batches={resumeOpen ? recoveredBatches : []}
         error={calendarRecovery.batchError}
         context={calendarContext}
         navigation={navigation}
@@ -2639,19 +2611,13 @@ function AssistantConversation({
       ) : null}
       {showsStarter ? (
         <AssistantBlock divider={false}>
-          <Text
-            accessibilityRole="header"
-            style={{ color: aiTokens.text, fontSize: 22, lineHeight: 30, fontWeight: '700' }}
-          >
-            {starterGreeting}
-          </Text>
           {offersClassChecks ? (
             <AssistantClassNowHint
               uid={uid}
               schoolId={schoolId}
               platformTimetable={platformTimetable}
             >
-              {(upcoming) => <View style={{ marginTop: 8 }}>{renderStarters(upcoming)}</View>}
+              {(upcoming) => renderStarters(upcoming)}
             </AssistantClassNowHint>
           ) : (
             renderStarters(false)
@@ -2682,6 +2648,7 @@ function AssistantConversation({
           <ReplyEntrance key={index} onLayout={(event) => revealReply(index, event)}>
             <AssistantBlock
               divider={false}
+              mark
               unframed={!!message.publicCampusRead}
               title={
                 message.tool === 'native-v2'
@@ -2724,7 +2691,7 @@ function AssistantConversation({
                                                 ? '校園行動計畫'
                                                 : !workContext && message.tool
                                                   ? '手機離線工具'
-                                                  : 'nuni'
+                                                  : undefined
               }
             >
               {message.nativeReply && nativeAssistant ? (
@@ -2831,8 +2798,11 @@ function AssistantConversation({
                         });
                     }}
                     onRecheckOperations={() => {
-                      if (!busy && !syncBusy && !studyLock.current && !calendarBusy && current())
+                      if (!busy && !syncBusy && !studyLock.current && !calendarBusy && current()) {
+                        // An explicit recheck shows the recovered records it reads.
+                        setResumeOpen(true);
                         void calendarRecovery.reload();
+                      }
                     }}
                     onTask={(task, sourceCheckedAt, assignmentId) => {
                       if (
@@ -3081,13 +3051,6 @@ function AssistantConversation({
                   )}
                 </View>
               ) : null}
-              {platformTimetable &&
-                index === messages.length - 1 &&
-                !!message.savedClassRead?.classes.length && (
-                  <Text style={{ color: aiTokens.muted, fontSize: 12, marginTop: 6 }}>
-                    作業會連線讀取你在 nuni 修課的資料。
-                  </Text>
-                )}
               {index === messages.length - 1 && message.assignmentRead && currentSense && (
                 <AssignmentReplyActions
                   read={message.assignmentRead}
@@ -3222,9 +3185,6 @@ function AssistantConversation({
                           }}
                         />
                       )}
-                      <Text style={{ color: aiTokens.muted, fontSize: 12, lineHeight: 19 }}>
-                        保留這次的安排，之後可回來記錄處理進度。只存於這台手機，登出時清除。
-                      </Text>
                       {savedPlans.error ? (
                         <View style={{ gap: 6 }}>
                           <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
@@ -3291,11 +3251,7 @@ function AssistantConversation({
                   }}
                 />
               )}
-              {message.tool === 'agent-device' ? (
-                <Text style={{ color: aiTokens.text, fontSize: 12, marginTop: 10 }}>
-                  nuni 注意到 · 只用這支手機上的資料 · 沒有傳到雲端
-                </Text>
-              ) : message.tool === 'saved-academics' && message.academicRead ? (
+              {message.tool === 'agent-device' ? null : message.tool === 'saved-academics' && message.academicRead ? (
                 <ReplySource>來源是這台手機的個人匯入紀錄，沒有重新查詢校方成績。</ReplySource>
               ) : (
                 !platformTimetable &&
@@ -3377,11 +3333,7 @@ function AssistantConversation({
                     ))}
                 </View>
               ) : null}
-              {message.requiresService && !message.proposals?.length ? (
-                <Text style={{ color: aiTokens.muted, lineHeight: 24, marginTop: 12 }}>
-                  尚未送出任何申請或交易。請到對應服務確認辦理。
-                </Text>
-              ) : message.proposals?.length && index < messages.length - 1 ? (
+              {message.proposals?.length && index < messages.length - 1 ? (
                 <Text style={{ color: aiTokens.muted, lineHeight: 22, marginTop: 12 }}>
                   這是先前的任務建議。若要確認執行狀態，請到對應服務頁面核對。
                 </Text>
@@ -3395,7 +3347,7 @@ function AssistantConversation({
           {(activeShortcut?.question ?? pendingQuestion) ? (
             <UserBubble entrance content={activeShortcut?.question ?? pendingQuestion} />
           ) : null}
-          <AssistantBlock divider={false}>
+          <AssistantBlock divider={false} mark>
             <FadeIn style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 24 }}>
               <AssistantPendingDots color={aiTokens.ai} />
               <Text
@@ -3475,9 +3427,6 @@ function AssistantConversation({
             gap: 8,
           }}
         >
-          <Text accessibilityRole="text" style={{ color: aiTokens.textSecondary, fontSize: 13 }}>
-            另一個問題也已保留，切換時不會覆蓋目前草稿。
-          </Text>
           <Text selectable style={{ color: aiTokens.text, lineHeight: 21 }}>
             {recoverableQuestion}
           </Text>
@@ -3491,38 +3440,38 @@ function AssistantConversation({
         </View>
       ) : null}
       {error ? (
-        <View onLayout={scrollToEntry} style={{ marginHorizontal: 16, paddingVertical: 8, gap: 8 }}>
-          <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
-            {error}
-          </Text>
-          {activeShortcut &&
-          (activeShortcut.kind !== 'selection' ||
-            activeShortcut.checkedAt === currentSense?.checkedAt) ? (
-            <AIButton
-              label={
-                activeShortcut.kind !== 'brief'
-                  ? `重試「${activeShortcut.question}」`
-                  : activeShortcut.question === TODAY_ANNOUNCEMENTS
-                    ? '重新查今日公告'
-                    : activeShortcut.question === TODAY_BRIEF
-                      ? '重新整理今日重點'
-                      : activeShortcut.question === WEEK_BRIEF
-                        ? '重新規劃未來七天'
-                        : '重試這次規劃'
-              }
-              variant="ghost"
-              disabled={busy || syncBusy || calendarBusy}
-              onPress={() =>
-                void (activeShortcut.kind === 'brief'
-                  ? briefPlan(activeShortcut.question, activeShortcut.savedPlanId)
-                  : activeShortcut.kind === 'plan-study'
-                    ? startPlanStudy(activeShortcut.source, activeShortcut.question)
-                    : activeShortcut.kind === 'plan-study-batch'
-                      ? startPlanStudyBatch(activeShortcut.sources, activeShortcut.question)
-                      : send(activeShortcut))
-              }
-            />
-          ) : null}
+        <View onLayout={scrollToEntry} style={{ marginHorizontal: 16, paddingVertical: 8 }}>
+          <StatePanel
+            kind="error"
+            title={error}
+            primaryAction={
+              activeShortcut &&
+              (activeShortcut.kind !== 'selection' ||
+                activeShortcut.checkedAt === currentSense?.checkedAt) &&
+              !(busy || syncBusy || calendarBusy)
+                ? {
+                    label:
+                      activeShortcut.kind !== 'brief'
+                        ? `重試「${activeShortcut.question}」`
+                        : activeShortcut.question === TODAY_ANNOUNCEMENTS
+                          ? '重新查今日公告'
+                          : activeShortcut.question === TODAY_BRIEF
+                            ? '重新整理今日重點'
+                            : activeShortcut.question === WEEK_BRIEF
+                              ? '重新規劃未來七天'
+                              : '重試這次規劃',
+                    onPress: () =>
+                      void (activeShortcut.kind === 'brief'
+                        ? briefPlan(activeShortcut.question, activeShortcut.savedPlanId)
+                        : activeShortcut.kind === 'plan-study'
+                          ? startPlanStudy(activeShortcut.source, activeShortcut.question)
+                          : activeShortcut.kind === 'plan-study-batch'
+                            ? startPlanStudyBatch(activeShortcut.sources, activeShortcut.question)
+                            : send(activeShortcut)),
+                  }
+                : undefined
+            }
+          />
         </View>
       ) : null}
     </AssistantConversationLayout>

@@ -168,31 +168,22 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
     <SiteShell title="附近餐廳" schoolName={schoolName} compactHeading>
       <div className={styles.page}>
         <div className={styles.topline}>
-          <p>
-            {catalog ? (
-              <>
-                <strong>{allSections.length}</strong> 間餐廳{' '}
-                <span>· {catalog.menus.length} 道餐點</span>
-              </>
-            ) : (
-              '校園餐廳與菜單'
-            )}
-          </p>
-          <nav aria-label="我的餐廳服務" className={styles.cardTools}>
-            <Link
-              href={`/cafeteria/reminders?schoolId=${encodeURIComponent(schoolId)}`}
-              className={styles.ordersLink}
-            >
-              <CampusIcon name="bell" size={17} /> 我的菜單提醒
-            </Link>
-            <Link
-              href={`/orders?schoolId=${encodeURIComponent(schoolId)}`}
-              className={styles.ordersLink}
-              aria-label="我的訂單（App 餐廳訂單）"
-            >
-              <CampusIcon name="orders" size={17} /> 我的訂單
-            </Link>
-          </nav>
+          <Link href="/food" className={styles.ordersLink}>
+            <CampusIcon name="cafeteria" size={17} /> 線上點餐
+          </Link>
+          <Link
+            href={`/cafeteria/reminders?schoolId=${encodeURIComponent(schoolId)}`}
+            className={styles.ordersLink}
+          >
+            <CampusIcon name="bell" size={17} /> 我的菜單提醒
+          </Link>
+          <Link
+            href={`/orders?schoolId=${encodeURIComponent(schoolId)}`}
+            className={styles.ordersLink}
+            aria-label="我的訂單（App 餐廳訂單）"
+          >
+            <CampusIcon name="orders" size={17} /> 我的訂單
+          </Link>
         </div>
 
         <section className={styles.toolbar} aria-label="尋找餐點">
@@ -320,21 +311,23 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
         ) : (
           <>
             <div className={styles.results} aria-live="polite" aria-atomic="true">
-              <h2>{filtered ? '符合條件的餐廳' : '校園餐廳'}</h2>
-              <span>
-                {sections.length} 間{filtered ? ` · ${matches} 道符合餐點` : ''}
-              </span>
+              <h2>{filtered ? '符合條件的餐廳' : '附近餐廳'}</h2>
+              {filtered ? (
+                <span>
+                  {sections.length} 間 · {matches} 道符合餐點
+                </span>
+              ) : null}
             </div>
             {sections.length === 0 ? (
               <section className={styles.empty} role="status">
                 <CampusIcon name={filtered ? 'search' : 'cafeteria'} size={28} />
                 <h2>
                   {scope === '可取餐'
-                    ? options.pickupNotice || '目前沒有符合條件的可取餐店家'
+                    ? options.pickupNotice || '目前沒有可取餐的店家'
                     : scope === '收藏' && options.favorites.size === 0
                       ? '還沒有收藏的餐廳'
                       : filtered
-                        ? '找不到符合的餐廳或菜單'
+                        ? '沒有符合的餐廳'
                         : CAFETERIA_EMPTY_SCHOOL_TEXT}
                 </h2>
                 {scope === '可取餐' && options.retry ? (
@@ -342,15 +335,6 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
                     重新確認
                   </button>
                 ) : null}
-                <p>
-                  {scope === '可取餐'
-                    ? '只列出已核對且開放站內點餐的店家，實際取餐時間依店家確認為準。'
-                    : scope === '收藏' && options.favorites.size === 0
-                      ? '在全部餐廳中按下書籤，就能在這裡找到喜歡的店家。'
-                      : filtered
-                        ? '換個關鍵字、放寬預算，或清除篩選看看其他選擇。'
-                        : '店家資料上架後會顯示在這裡。你也可以從上方切換校園。'}
-                </p>
               </section>
             ) : (
               <div className={styles.grid}>
@@ -548,9 +532,7 @@ function RestaurantCard({
             {SHOWCASE_ORDER_BUTTON_TEXT}
             <span aria-hidden="true">↗</span>
           </Link>
-        ) : (
-          <span className={styles.footerNote}>查看完整菜單與店家資訊</span>
-        )}
+        ) : null}
       </footer>
     </section>
   );

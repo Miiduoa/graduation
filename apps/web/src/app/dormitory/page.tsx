@@ -543,7 +543,6 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
             <section className={styles.panel}>
               <div className={styles.sectionTitle}>
                 <h3>我的住宿筆記</h3>
-                {guest && <span className={styles.status}>訪客模式</span>}
               </div>
               <div className={styles.formGrid}>
                 <label>宿舍或學苑名稱<input ref={residenceInput} maxLength={70} value={infoDraft.building} onChange={(e) => setInfoDraft({ ...infoDraft, building: e.target.value })} placeholder="例如：○○學苑" /></label>
@@ -590,7 +589,6 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
                 <div><p className={styles.eyebrow}>校方公開資訊</p><h3>{schoolName}住宿指南</h3></div>
                 {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">前往住宿服務單位<ExternalMark /></a>}
               </div>
-              <p className={styles.muted}>房型、規則及收費為公開參考資訊，並非即時床位、個人申請或繳費查詢。請以校方當學期公告及正式系統為準。</p>
               {guide ? (
                 <>
                   <div className={styles.contactGrid}>

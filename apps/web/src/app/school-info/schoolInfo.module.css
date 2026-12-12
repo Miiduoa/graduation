@@ -1,5 +1,8 @@
 .page {
+  display: grid;
+  gap: 16px;
   min-width: 0;
+  max-width: 640px;
 }
 
 .plaque {
@@ -72,7 +75,6 @@
 .page :global(.btn) {
   max-width: 100%;
   min-height: 44px;
-  text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -144,28 +146,56 @@
   }
 }
 
-.summary, .serviceStatus, .entries {
+/* M66 (2026.12): header card, identity card, 服務資訊 entries. */
+.header {
+  min-width: 0;
+}
+
+.schoolName {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.englishName {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.services {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 700;
+}
+
+/* SchoolServiceStatus: identity facts and the 服務狀態 detail view. */
+.serviceStatus {
   border-radius: 20px;
   background: var(--surface);
   color: var(--text);
   overflow-wrap: anywhere;
-}
-.summary, .serviceStatus {
   padding: clamp(16px, 3vw, 28px);
+  max-width: 680px;
+  margin-inline: auto;
 }
-.campus {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 12px;
-}
-.campus svg, .entries svg { color: var(--brand); flex-shrink: 0; }
-.campus h2, .serviceStatus h2 {
+.serviceStatus h2 {
   margin: 0;
-  font-size: clamp(1.35rem, 3vw, 1.75rem);
+  font-size: 22px;
+  line-height: 30px;
   font-weight: 700;
 }
-.campus p { margin: 4px 0 0; font-size: .9375rem; }
 .member { min-width: 0; }
 .facts, .facts dd { margin: 0; }
 .facts > div {
@@ -177,30 +207,13 @@
   gap: 8px 18px;
   border-top: 1px solid var(--border);
 }
+.facts > div:first-child { border-top: 0; }
 .facts dt { color: var(--muted); }
 .facts dd {
   text-align: end;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.services h2 { margin: 0 0 12px; font-size: 1.125rem; }
-.entries {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 16px;
-  padding-inline: 16px;
-}
-.entries a {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  min-height: 60px;
-  padding-block: 12px;
-  color: var(--text);
-  font-weight: 600;
-}
-.entries a:hover { color: var(--brand); text-decoration: underline; }
 .recovery {
   display: flex;
   align-items: center;
@@ -208,12 +221,9 @@
   gap: 8px;
   color: var(--danger);
 }
-.serviceStatus { max-width: 680px; margin-inline: auto; }
 .serviceStatus h3 { margin: 28px 0 12px; }
 .serviceStatus .actions { margin-top: 20px; }
 .serviceStatus .actions :global(.primary) { color: var(--on-brand); }
 @media (max-width: 760px) {
-  .entries { grid-template-columns: minmax(0, 1fr); }
-  .entries a + a { border-top: 1px solid var(--border); }
   .serviceStatus .actions :global(.btn) { flex: 1 1 160px; justify-content: center; text-align: center; }
 }

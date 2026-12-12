@@ -49,6 +49,14 @@ let mockScope: { owner: string; schoolId: string } | null = {
 };
 
 const mockNavigate = jest.fn();
+let mockBeforeRemove:
+  | ((event: { preventDefault: () => void; data?: { action?: unknown } }) => void)
+  | undefined;
+function pressBack() {
+  act(() => {
+    mockBeforeRemove?.({ preventDefault: jest.fn(), data: { action: { type: 'GO_BACK' } } });
+  });
+}
 let mockFocusParams: { eventId: string; eventScope: string } | undefined;
 
 let mockPendingLogout = false;
@@ -87,7 +95,13 @@ jest.mock('../state/auth', () => ({
 jest.mock('@react-navigation/native', () => ({
   useFocusEffect: (callback: () => void | (() => void)) =>
     require('react').useEffect(() => mockCalendarFocused ? callback() : undefined, [callback, mockCalendarFocused]),
-  useNavigation: () => ({ navigate: mockNavigate }),
+  useNavigation: () => ({
+    navigate: mockNavigate,
+    addListener: (_event: string, handler: typeof mockBeforeRemove) => {
+      mockBeforeRemove = handler;
+      return () => undefined;
+    },
+  }),
   useRoute: () => ({ params: mockFocusParams }),
 }));
 jest.mock('../utils/safeNavigate', () => ({
@@ -197,12 +211,12 @@ async function fillAndSave(title: string) {
   const view = renderCalendar();
   await waitUntilEditable(view);
   fireEvent.press(view.getByRole('button', { name: '新增行程' }));
-  await waitFor(() => expect(view.getByLabelText('標題')).toBeTruthy());
-  fireEvent.changeText(view.getByLabelText('標題'), title);
-  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2026-10-20');
-  fireEvent.changeText(view.getByLabelText('開始時間（HH:MM）'), '09:00');
-  fireEvent.changeText(view.getByLabelText('結束時間（HH:MM）'), '10:00');
-  fireEvent.changeText(view.getByLabelText('地點（選填）'), '圖書館');
+  await waitFor(() => expect(view.getByLabelText('行程名稱')).toBeTruthy());
+  fireEvent.changeText(view.getByLabelText('行程名稱'), title);
+  fireEvent.changeText(view.getByLabelText('日期'), '2026-10-20');
+  fireEvent.changeText(view.getByLabelText('開始'), '09:00');
+  fireEvent.changeText(view.getByLabelText('結束'), '10:00');
+  fireEvent.changeText(view.getByLabelText('地點'), '圖書館');
   fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
   await waitFor(() => expect(view.getByText(personalImportSavedNotice(1))).toBeTruthy());
   return view;
@@ -263,15 +277,16 @@ it('creates edits and deletes personal events on the public/platform scope', asy
   });
 
   fireEvent.press(view.getByText('口試練習'));
-  fireEvent.changeText(view.getByLabelText('標題'), '口試練習（改）');
-  fireEvent.press(view.getByText('儲存修改'));
+  fireEvent.changeText(view.getByLabelText('行程名稱'), '口試練習（改）');
+  fireEvent.press(view.getByText('儲存行程'));
   await waitFor(() => expect(view.getByText('個人行程已更新。')).toBeTruthy());
   ledger = await loadPersonalImports(scope);
   expect(ledger.records[0].title).toBe('口試練習（改）');
   expect(ledger.records[0].id).toMatch(/^import-/);
 
   fireEvent.press(view.getByText('口試練習（改）'));
-  fireEvent.press(view.getByText('刪除這筆'));
+  fireEvent.press(view.getByText('刪除行程'));
+  fireEvent.press(view.getByText('確認刪除'));
   await waitFor(() => expect(view.getByText('已刪除這筆個人行程。')).toBeTruthy());
   ledger = await loadPersonalImports(scope);
   expect(ledger.records).toEqual([]);
@@ -302,8 +317,8 @@ it('saves new and edited events on Web with an existing AsyncStorage ledger', as
   try {
     const view = await fillAndSave('網頁新增行程');
     fireEvent.press(view.getByText('網頁新增行程'));
-    fireEvent.changeText(view.getByLabelText('標題'), '網頁修改行程');
-    fireEvent.press(view.getByRole('button', { name: '儲存修改' }));
+    fireEvent.changeText(view.getByLabelText('行程名稱'), '網頁修改行程');
+    fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
     await view.findByText('個人行程已更新。');
     expect((await loadPersonalImports(scope)).records).toEqual([
       ...existing.records,
@@ -323,12 +338,12 @@ it('keeps draft on validation failure and refuses destructive overwrite when loa
   const view = renderCalendar();
   await waitUntilEditable(view);
   fireEvent.press(view.getByRole('button', { name: '新增行程' }));
-  await waitFor(() => expect(view.getByLabelText('標題')).toBeTruthy());
-  fireEvent.changeText(view.getByLabelText('標題'), '結束太早');
-  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2026-10-20');
-  fireEvent.changeText(view.getByLabelText('開始時間（HH:MM）'), '18:00');
-  fireEvent.changeText(view.getByLabelText('結束時間（HH:MM）'), '17:00');
-  await waitFor(() => expect(view.getByText(/結束時間必須晚於開始時間/)).toBeTruthy());
+  await waitFor(() => expect(view.getByLabelText('行程名稱')).toBeTruthy());
+  fireEvent.changeText(view.getByLabelText('行程名稱'), '結束太早');
+  fireEvent.changeText(view.getByLabelText('日期'), '2026-10-20');
+  fireEvent.changeText(view.getByLabelText('開始'), '18:00');
+  fireEvent.changeText(view.getByLabelText('結束'), '17:00');
+  await waitFor(() => expect(view.getByText(/結束時間須晚於開始時間/)).toBeTruthy());
   expect(view.getByDisplayValue('結束太早')).toBeTruthy();
 
   const key = personalImportStorageKey(mockScope!);
@@ -359,8 +374,8 @@ it('preserves imported provenance and isolates account/school switches', async (
   await appendPersonalImports(scope, [imported]);
   const view = await fillAndSave('手動');
   fireEvent.press(view.getByText('手動'));
-  fireEvent.changeText(view.getByLabelText('標題'), '手動（改）');
-  fireEvent.press(view.getByRole('button', { name: '儲存修改' }));
+  fireEvent.changeText(view.getByLabelText('行程名稱'), '手動（改）');
+  fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
   await waitFor(() => expect(view.getByText('個人行程已更新。')).toBeTruthy());
   const ledger = await loadPersonalImports(scope);
   expect(ledger.records).toHaveLength(2);
@@ -371,12 +386,12 @@ it('preserves imported provenance and isolates account/school switches', async (
 
   mockScope = { owner: 'nuni:pa_22222222-2222-4222-8222-222222222222', schoolId: 'pu' };
   const other = renderCalendar();
-  await waitFor(() => expect(other.getByText(/還沒有行程/)).toBeTruthy());
+  await waitFor(() => expect(other.getByText(/沒有行程/)).toBeTruthy());
   other.unmount();
 
   mockScope = { owner: scope.owner, schoolId: 'ntu' };
   const otherSchool = renderCalendar();
-  await waitFor(() => expect(otherSchool.getByText(/還沒有行程/)).toBeTruthy());
+  await waitFor(() => expect(otherSchool.getByText(/沒有行程/)).toBeTruthy());
   otherSchool.unmount();
 });
 
@@ -424,8 +439,8 @@ it('preserves imported course metadata when only location is edited', async () =
   const view = renderCalendar();
   await waitUntilEditable(view);
   fireEvent.press(view.getByText('專題發表'));
-  fireEvent.changeText(view.getByLabelText('地點（選填）'), '新教室');
-  fireEvent.press(view.getByRole('button', { name: '儲存修改' }));
+  fireEvent.changeText(view.getByLabelText('地點'), '新教室');
+  fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
   await waitFor(() => expect(view.getByText('個人行程已更新。')).toBeTruthy());
   const ledger = await loadPersonalImports(scope);
   expect(ledger.records).toHaveLength(2);
@@ -474,14 +489,14 @@ it('deliberate reminder enable and refusal recovery leave saved events intact', 
   });
 
   fireEvent.press(view.getByText('提醒測試'));
-  await waitFor(() => expect(view.getByRole('button', { name: '提前 10 分' })).toBeTruthy());
-  fireEvent.press(view.getByRole('button', { name: '提前 10 分' }));
+  await waitFor(() => expect(view.getByRole('button', { name: '開始前 10 分鐘' })).toBeTruthy());
+  fireEvent.press(view.getByRole('button', { name: '開始前 10 分鐘' }));
   await waitFor(() => expect(mockEnableTimed).toHaveBeenCalled());
-  await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+  await waitFor(() => expect(view.getByText('通知已關閉')).toBeTruthy());
   expect((await loadPersonalImports(scope)).records).toHaveLength(1);
 
   mockEnableTimed.mockRejectedValue(new Error('injected reminder failure'));
-  fireEvent.press(view.getByRole('button', { name: '提前 30 分' }));
+  fireEvent.press(view.getByRole('button', { name: '開始前 30 分鐘' }));
   await waitFor(() => expect(view.getByText('injected reminder failure')).toBeTruthy());
   expect((await loadPersonalImports(scope)).records[0]?.title).toBe('提醒測試');
 });
@@ -491,30 +506,30 @@ function renderCalendar() {
   const today = emptyPersonalEventDraft().date;
   const offset = (Number(today.slice(0, 4)) - 2026) * 12 + Number(today.slice(5, 7)) - 10;
   for (let i = 0; i < Math.abs(offset); i += 1)
-    fireEvent.press(view.getByText(offset > 0 ? '上一月' : '下一月'));
-  fireEvent.press(view.getByText('列表'));
+    fireEvent.press(view.getByLabelText(offset > 0 ? '上一個月' : '下一個月'));
+  fireEvent.press(view.getByText('清單'));
   return view;
 }
 
 it('預填所選日期，新增與跨月改期後能在正確日期找到同一筆行程', async () => {
   const view = renderCalendar();
   await waitUntilEditable(view);
-  fireEvent.press(view.getByText('月格'));
-  fireEvent.press(view.getByLabelText('2026-10-31'));
+  fireEvent.press(view.getByText('月份'));
+  fireEvent.press(view.getByLabelText(/^10 月 31 日，/));
   fireEvent.press(view.getByRole('button', { name: '新增行程' }));
-  expect(view.getByLabelText('日期（YYYY-MM-DD）')).toHaveDisplayValue('2026-10-31');
-  fireEvent.changeText(view.getByLabelText('標題'), '跨月安排');
+  expect(view.getByLabelText('日期')).toHaveDisplayValue('2026-10-31');
+  fireEvent.changeText(view.getByLabelText('行程名稱'), '跨月安排');
   fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
   await view.findByText(personalImportSavedNotice(1));
   const { records: [original] } = await loadPersonalImports(mockScope!);
   expect(original).toMatchObject({ title: '跨月安排', date: '2026-10-31' });
 
-  fireEvent.press(view.getByLabelText('跨月安排'));
-  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2026-11-01');
-  fireEvent.press(view.getByRole('button', { name: '儲存修改' }));
+  fireEvent.press(view.getByText('跨月安排'));
+  fireEvent.changeText(view.getByLabelText('日期'), '2026-11-01');
+  fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
   await view.findByText('個人行程已更新。');
-  expect(view.getByText('2026-11-01 的行程')).toBeTruthy();
-  expect(view.getByLabelText('跨月安排')).toBeTruthy();
+  expect(view.getByText('11 月 1 日')).toBeTruthy();
+  expect(view.getByText('跨月安排')).toBeTruthy();
   expect((await loadPersonalImports(mockScope!)).records).toMatchObject([
     { id: original.id, source: original.source, date: '2026-11-01' },
   ]);
@@ -524,51 +539,52 @@ it('未選日期時預填當月今天或瀏覽月份的第一天；儲存失敗�
   const view = renderCalendar();
   await waitUntilEditable(view);
   fireEvent.press(view.getByText('回今天'));
-  fireEvent.press(view.getByText('列表'));
+  fireEvent.press(view.getByText('清單'));
   fireEvent.press(view.getByRole('button', { name: '新增行程' }));
-  expect(view.getByLabelText('日期（YYYY-MM-DD）')).toHaveDisplayValue(emptyPersonalEventDraft().date);
-  fireEvent.press(view.getByText('取消'));
-  fireEvent.press(view.getByText('下一月'));
-  const month = view.getByRole('header').props.children;
+  expect(view.getByLabelText('日期')).toHaveDisplayValue(emptyPersonalEventDraft().date);
+  pressBack();
+  fireEvent.press(view.getByLabelText('下一個月'));
+  const [year, monthNumber] = String(view.getByTestId('calendar-month-title').props.children)
+    .match(/\d+/g)!;
+  const month = `${year}-${monthNumber.padStart(2, '0')}`;
   fireEvent.press(view.getByRole('button', { name: '新增行程' }));
-  expect(view.getByLabelText('日期（YYYY-MM-DD）')).toHaveDisplayValue(`${month}-01`);
-  fireEvent.changeText(view.getByLabelText('標題'), '尚未儲存');
-  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2027-02-08');
+  expect(view.getByLabelText('日期')).toHaveDisplayValue(`${month}-01`);
+  fireEvent.changeText(view.getByLabelText('行程名稱'), '尚未儲存');
+  fireEvent.changeText(view.getByLabelText('日期'), '2027-02-08');
   jest.mocked(appendPersonalImports).mockRejectedValueOnce(new Error('暫時無法儲存'));
   fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
   await view.findByText('暫時無法儲存');
-  expect(view.getByLabelText('標題')).toHaveDisplayValue('尚未儲存');
-  expect(view.getByLabelText('日期（YYYY-MM-DD）')).toHaveDisplayValue('2027-02-08');
-  expect(view.getByRole('header', { name: month })).toBeTruthy();
-  expect(view.queryByText('2027-02-08 的行程')).toBeNull();
+  expect(view.getByLabelText('行程名稱')).toHaveDisplayValue('尚未儲存');
+  expect(view.getByLabelText('日期')).toHaveDisplayValue('2027-02-08');
+  expect(view.queryByText('2 月 8 日')).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
-  await view.findByText('2027-02-08 的行程');
+  await view.findByText('2 月 8 日');
   expect(view.getByText('尚未儲存')).toBeTruthy();
 });
 
 it('整月列表編輯後仍顯示當月，移出該月才開啟新的日期', async () => {
   const view = await fillAndSave('月底安排');
-  fireEvent.press(view.getByText('查看整月列表'));
+  fireEvent.press(view.getByText('清單'));
   fireEvent.press(view.getByText('月底安排'));
-  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2026-10-31');
-  fireEvent.press(view.getByRole('button', { name: '儲存修改' }));
+  fireEvent.changeText(view.getByLabelText('日期'), '2026-10-31');
+  fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
   await view.findByText('個人行程已更新。');
-  expect(view.queryByText('2026-10-31 的行程')).toBeNull();
+  expect(view.queryByText('10 月 31 日')).toBeNull();
   fireEvent.press(view.getByText('月底安排'));
-  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2026-11-01');
-  fireEvent.press(view.getByRole('button', { name: '儲存修改' }));
-  await view.findByText('2026-11-01 的行程');
+  fireEvent.changeText(view.getByLabelText('日期'), '2026-11-01');
+  fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
+  await view.findByText('11 月 1 日');
   expect(view.getByText('月底安排')).toBeTruthy();
 });
 
-it('等待儲存時重選原日期，以最後一次選日為準', async () => {
+it('編輯頁儲存期間月格不可操作，存好後回到行程所在日期', async () => {
   const view = renderCalendar();
   await waitUntilEditable(view);
-  fireEvent.press(view.getByText('月格'));
-  fireEvent.press(view.getByLabelText('2026-10-31'));
+  fireEvent.press(view.getByText('月份'));
+  fireEvent.press(view.getByLabelText(/^10 月 31 日，/));
   fireEvent.press(view.getByRole('button', { name: '新增行程' }));
-  fireEvent.changeText(view.getByLabelText('標題'), '下月安排');
-  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2026-11-01');
+  fireEvent.changeText(view.getByLabelText('行程名稱'), '下月安排');
+  fireEvent.changeText(view.getByLabelText('日期'), '2026-11-01');
   const pending = deferred<void>();
   const actual = jest.requireActual<typeof import('../services/personalImports')>('../services/personalImports');
   jest.mocked(appendPersonalImports).mockImplementationOnce(async (...args) => {
@@ -576,29 +592,32 @@ it('等待儲存時重選原日期，以最後一次選日為準', async () => {
     return actual.appendPersonalImports(...args);
   });
   fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
-  fireEvent.press(view.getByLabelText('2026-10-31'));
+  expect(view.queryByLabelText(/^10 月 31 日，/)).toBeNull();
   await act(async () => pending.resolve());
   await view.findByText(personalImportSavedNotice(1));
-  expect(view.getByText('2026-10-31 的行程')).toBeTruthy();
-  expect(view.queryByText('2026-11-01 的行程')).toBeNull();
+  expect(view.getByText('11 月 1 日')).toBeTruthy();
+  expect(view.queryByText('10 月 31 日')).toBeNull();
   expect((await loadPersonalImports(mockScope!)).records[0]?.date).toBe('2026-11-01');
 });
 
 it('月格選日期看列表、切月清除選取並回到今天', async () => {
   const view = await fillAndSave('合成安排');
-  fireEvent.press(view.getByText('月格'));
-  fireEvent.press(view.getByLabelText('2026-10-20'));
-  expect(view.getByText('2026-10-20 的行程')).toBeTruthy();
-  fireEvent.press(view.getAllByRole('button', { name: '合成安排' })[0]);
+  fireEvent.press(view.getByText('月份'));
+  fireEvent.press(view.getByLabelText(/^10 月 20 日，/));
+  expect(view.getByText('10 月 20 日')).toBeTruthy();
+  fireEvent.press(view.getByText('合成安排'));
   expect(view.getByDisplayValue('合成安排')).toBeTruthy();
-  fireEvent.press(view.getByText('取消'));
-  fireEvent.press(view.getByText('下一月'));
-  expect(view.getByText('2026-11')).toBeTruthy();
-  expect(view.queryByText('2026-10-20 的行程')).toBeNull();
-  fireEvent.press(view.getByText('上一月'));
-  expect(view.getByRole('button', { name: '合成安排' })).toBeTruthy();
+  pressBack();
+  fireEvent.press(view.getByLabelText('下一個月'));
+  expect(view.getByText('2026 年 11 月')).toBeTruthy();
+  expect(view.queryByText('10 月 20 日')).toBeNull();
+  fireEvent.press(view.getByLabelText('上一個月'));
+  expect(view.getByLabelText(/^10 月 20 日，1 筆行程/)).toBeTruthy();
   fireEvent.press(view.getByText('回今天'));
-  expect(view.getByText(`${emptyPersonalEventDraft().date} 的行程`)).toBeTruthy();
+  const today = emptyPersonalEventDraft().date;
+  expect(
+    view.getByText(`${Number(today.slice(5, 7))} 月 ${Number(today.slice(8, 10))} 日`),
+  ).toBeTruthy();
 });
 
 it('選取單日後仍匯出所選整月，包含跨月活動並保留原始起訖', async () => {
@@ -647,8 +666,8 @@ it('選取單日後仍匯出所選整月，包含跨月活動並保留原始起�
   await appendPersonalImports(mockScope!, rows);
   const view = renderCalendar();
   await waitUntilEditable(view);
-  fireEvent.press(view.getByText('月格'));
-  fireEvent.press(view.getByLabelText('2026-10-20'));
+  fireEvent.press(view.getByText('月份'));
+  fireEvent.press(view.getByLabelText(/^10 月 20 日，/));
   jest.mocked(shareICalContent).mockClear();
   fireEvent.press(view.getByText('匯出所選月份'));
   await waitFor(() => expect(shareICalContent).toHaveBeenCalled());
@@ -674,11 +693,33 @@ it('a Today handoff cannot open a colliding event id after an account switch', a
   mockFocusParams = { eventId: row.id, eventScope: JSON.stringify({ ...scope, owner: 'nuni:another-account' }) };
   const screen = renderCalendar();
   await waitUntilEditable(screen);
-  expect(screen.queryByLabelText('標題')).toBeNull();
+  expect(screen.queryByLabelText('行程名稱')).toBeNull();
   mockFocusParams = { eventId: row.id, eventScope: JSON.stringify(scope) };
   screen.rerender(<PersonalCalendarScreen />);
   await screen.findByDisplayValue('目前帳號的私事');
   expect((await loadPersonalImports(scope)).records).toEqual([row]);
+});
+
+it('an event opened from another screen leaves cleanly on back without the unsaved prompt', async () => {
+  const scope = mockScope!;
+  const row = {
+    id: 'study-handoff', batchId: 'events', importedAt: '2026-10-19T01:00:00Z',
+    kind: 'events', schoolId: 'pu', academicYear: '', semester: '', title: '準備：期末報告',
+    allDay: false, date: '2026-10-20', startTime: '15:00', endTime: '16:00',
+    source: { type: 'paste', line: 1, rawText: '' },
+  };
+  await AsyncStorage.setItem(personalImportStorageKey(scope), JSON.stringify({ version: 1, records: [row], batches: [] }));
+  mockFocusParams = { eventId: row.id, eventScope: JSON.stringify(scope) };
+  const screen = renderCalendar();
+  await screen.findByDisplayValue('準備：期末報告');
+  expect(screen.queryByText(/此裝置/)).toBeNull();
+  const preventDefault = jest.fn();
+  act(() => {
+    mockBeforeRemove?.({ preventDefault, data: { action: { type: 'GO_BACK' } } });
+  });
+  expect(preventDefault).not.toHaveBeenCalled();
+  expect(screen.queryByText('保留未儲存的行程')).toBeNull();
+  mockFocusParams = undefined;
 });
 
 function deferred<T>() {
@@ -694,11 +735,11 @@ function deferred<T>() {
 async function fillDraft(view: ReturnType<typeof render>, title: string) {
   await waitUntilEditable(view);
   fireEvent.press(view.getByRole('button', { name: '新增行程' }));
-  await waitFor(() => expect(view.getByLabelText('標題')).toBeTruthy());
-  fireEvent.changeText(view.getByLabelText('標題'), title);
-  fireEvent.changeText(view.getByLabelText('日期（YYYY-MM-DD）'), '2026-10-20');
-  fireEvent.changeText(view.getByLabelText('開始時間（HH:MM）'), '09:00');
-  fireEvent.changeText(view.getByLabelText('結束時間（HH:MM）'), '10:00');
+  await waitFor(() => expect(view.getByLabelText('行程名稱')).toBeTruthy());
+  fireEvent.changeText(view.getByLabelText('行程名稱'), title);
+  fireEvent.changeText(view.getByLabelText('日期'), '2026-10-20');
+  fireEvent.changeText(view.getByLabelText('開始'), '09:00');
+  fireEvent.changeText(view.getByLabelText('結束'), '10:00');
 }
 
 it.each(['availability', 'write'])('blocks an old export after same-account revalidation during %s', async (phase) => {
@@ -759,17 +800,17 @@ it('keeps the unsaved draft when Nuni revalidates with a null session while Fire
   const title = '已存的同帳行程';
   const draftTitle = '重驗時仍要保留的草稿';
   const view = await fillAndSave(title);
-  fireEvent.press(view.getByText('月格'));
+  fireEvent.press(view.getByText('月份'));
   await fillDraft(view, draftTitle);
 
   mockCalendarFocused = false;
   mockSession = null;
   mockNuniLoading = true;
   view.rerender(<PersonalCalendarScreen />);
-  expect(view.queryByLabelText('2026-10-20')).toBeNull();
+  expect(view.queryByLabelText(/^10 月 20 日，/)).toBeNull();
   expect(view.queryByText(title)).toBeNull();
   expect(view.queryByText('請回到目前校園的活動頁重新開啟草稿。')).toBeNull();
-  expect(view.getByLabelText('標題').props.value).toBe(draftTitle);
+  expect(view.getByLabelText('行程名稱').props.value).toBe(draftTitle);
   expect(view.getByRole('button', { name: '儲存行程' })).toBeDisabled();
 
   mockSession = {
@@ -778,15 +819,18 @@ it('keeps the unsaved draft when Nuni revalidates with a null session while Fire
   mockNuniLoading = false;
   mockCalendarFocused = true;
   view.rerender(<PersonalCalendarScreen />);
-  expect(await view.findByLabelText(title)).toBeTruthy();
-  expect(view.getByLabelText('標題').props.value).toBe(draftTitle);
+  expect(await view.findByRole('button', { name: '儲存行程', disabled: false })).toBeTruthy();
+  expect(view.getByLabelText('行程名稱').props.value).toBe(draftTitle);
+  pressBack();
+  fireEvent.press(view.getByText('放棄修改'));
+  expect(await view.findByText(title)).toBeTruthy();
 });
 
 it('drops the unsaved draft when the signed-in account actually switches during Nuni loading', async () => {
   mockUseLiveScope = true;
   mockAuth = { user: { uid: 'firebase-student' }, loading: false };
   const view = await fillAndSave('原帳行程');
-  fireEvent.press(view.getByText('月格'));
+  fireEvent.press(view.getByText('月份'));
   await fillDraft(view, '不該帶到新帳的草稿');
 
   mockCalendarFocused = false;
@@ -794,7 +838,7 @@ it('drops the unsaved draft when the signed-in account actually switches during 
   mockNuniLoading = false;
   mockCalendarFocused = true;
   view.rerender(<PersonalCalendarScreen />);
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
 });
 
 it('hides the loaded month grid during Nuni revalidation and retains the unsaved draft', async () => {
@@ -802,25 +846,28 @@ it('hides the loaded month grid during Nuni revalidation and retains the unsaved
   const title = '驗證後才能顯示的行程';
   const draftTitle = '尚未儲存的草稿';
   const view = await fillAndSave(title);
-  fireEvent.press(view.getByText('月格'));
+  fireEvent.press(view.getByText('月份'));
+  expect(view.getByLabelText(/^10 月 20 日，/)).toBeTruthy();
+  expect(view.getByText(title)).toBeTruthy();
   await fillDraft(view, draftTitle);
-  expect(view.getByLabelText('2026-10-20')).toBeTruthy();
-  expect(view.getByLabelText(title)).toBeTruthy();
 
   // A mounted screen can lose verification before its focus-driven refresh runs.
   mockCalendarFocused = false;
   mockNuniLoading = true;
   view.rerender(<PersonalCalendarScreen />);
-  expect(view.queryByLabelText('2026-10-20')).toBeNull();
+  expect(view.queryByLabelText(/^10 月 20 日，/)).toBeNull();
   expect(view.queryByText(title)).toBeNull();
-  expect(view.getByLabelText('標題').props.value).toBe(draftTitle);
+  expect(view.getByLabelText('行程名稱').props.value).toBe(draftTitle);
   expect(view.getByRole('button', { name: '儲存行程' })).toBeDisabled();
 
   mockNuniLoading = false;
   mockCalendarFocused = true;
   view.rerender(<PersonalCalendarScreen />);
-  expect(await view.findByLabelText(title)).toBeTruthy();
-  expect(view.getByLabelText('標題').props.value).toBe(draftTitle);
+  expect(await view.findByRole('button', { name: '儲存行程', disabled: false })).toBeTruthy();
+  expect(view.getByLabelText('行程名稱').props.value).toBe(draftTitle);
+  pressBack();
+  fireEvent.press(view.getByText('放棄修改'));
+  expect(await view.findByText(title)).toBeTruthy();
 });
 
 it('keeps the ordinary draft after an interactive login to the same Nuni account', async () => {
@@ -831,7 +878,7 @@ it('keeps the ordinary draft after an interactive login to the same Nuni account
 
   mockSignInGeneration = 2;
   view.rerender(<PersonalCalendarScreen />);
-  expect(view.getByLabelText('標題').props.value).toBe('互動登入後保留的草稿');
+  expect(view.getByLabelText('行程名稱').props.value).toBe('互動登入後保留的草稿');
   fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
   await waitFor(() => expect(view.getByText(personalImportSavedNotice(1))).toBeTruthy());
 });
@@ -841,8 +888,8 @@ it('blocks a started save until the account scope is revalidated', async () => {
   const originalTitle = '工作區原有行程';
   const draftTitle = '重驗後仍要存下';
   const view = await fillAndSave(originalTitle);
-  fireEvent.press(view.getByText('月格'));
-  fireEvent.press(view.getByLabelText('2026-10-20'));
+  fireEvent.press(view.getByText('月份'));
+  fireEvent.press(view.getByLabelText(/^10 月 20 日，/));
   await fillDraft(view, draftTitle);
 
   const key = personalImportStorageKey(scope);
@@ -870,8 +917,7 @@ it('blocks a started save until the account scope is revalidated', async () => {
     });
     expect(await AsyncStorage.getItem(key)).toBe(stored);
     expect(notify).not.toHaveBeenCalled();
-    expect(view.getByText('2026-10-20 的行程')).toBeTruthy();
-    expect(view.getByLabelText('標題').props.value).toBe(draftTitle);
+    expect(view.getByLabelText('行程名稱').props.value).toBe(draftTitle);
     expect(view.getByRole('button', { name: saveName })).toBeDisabled();
     expect(view.queryByText(personalImportSavedNotice(1))).toBeNull();
 
@@ -908,7 +954,7 @@ it.each([
   const view = mode === 'edit' ? await fillAndSave(originalTitle) : renderCalendar();
   if (mode === 'edit') {
     fireEvent.press(view.getByText(originalTitle));
-    fireEvent.changeText(view.getByLabelText('標題'), draftTitle);
+    fireEvent.changeText(view.getByLabelText('行程名稱'), draftTitle);
   } else {
     await fillDraft(view, draftTitle);
   }
@@ -950,7 +996,7 @@ it.each([
 
   const notify = jest.fn();
   const unsubscribe = subscribePersonalImports(notify);
-  const saveName = mode === 'edit' ? '儲存修改' : '儲存行程';
+  const saveName = mode === 'edit' ? '儲存行程' : '儲存行程';
   try {
     fireEvent.press(view.getByRole('button', { name: saveName }));
     const save = mode === 'edit'
@@ -974,7 +1020,7 @@ it.each([
     if (phase !== 'readback') {
       expect(setItem).not.toHaveBeenCalledWith(key, expect.any(String));
     }
-    expect(view.getByLabelText('標題').props.value).toBe(draftTitle);
+    expect(view.getByLabelText('行程名稱').props.value).toBe(draftTitle);
 
     mockNuniLoading = false;
     mockScope = scope;
@@ -1002,7 +1048,7 @@ it.each([
   const view = mode === 'edit' ? await fillAndSave(originalTitle) : renderCalendar();
   if (mode === 'edit') {
     fireEvent.press(view.getByText(originalTitle));
-    fireEvent.changeText(view.getByLabelText('標題'), draftTitle);
+    fireEvent.changeText(view.getByLabelText('行程名稱'), draftTitle);
   } else {
     await fillDraft(view, draftTitle);
   }
@@ -1016,7 +1062,7 @@ it.each([
     return { ledger, result: undefined };
   });
   await entered.promise;
-  const saveName = mode === 'edit' ? '儲存修改' : '儲存行程';
+  const saveName = mode === 'edit' ? '儲存行程' : '儲存行程';
   const save = mode === 'edit' ? jest.mocked(editPersonalImport) : jest.mocked(appendPersonalImports);
   const notify = jest.fn();
   const unsubscribe = subscribePersonalImports(notify);
@@ -1042,7 +1088,7 @@ it.each([
     mockNuniLoading = false;
     mockScope = scope;
     view.rerender(<PersonalCalendarScreen />);
-    expect(view.getByLabelText('標題').props.value).toBe(draftTitle);
+    expect(view.getByLabelText('行程名稱').props.value).toBe(draftTitle);
     fireEvent.press(await view.findByRole('button', { name: saveName, disabled: false }));
     await waitFor(async () => {
       expect((await loadPersonalImports(scope)).records.map(({ title }) => title)).toEqual([draftTitle]);
@@ -1073,7 +1119,7 @@ it('shows a save error if the write fails while the account is briefly revalidat
   };
   view.rerender(<PersonalCalendarScreen />);
   await waitFor(() => expect(view.getByText('網路中斷')).toBeTruthy());
-  expect(view.getByLabelText('標題').props.value).toBe('重驗失敗要看見錯誤');
+  expect(view.getByLabelText('行程名稱').props.value).toBe('重驗失敗要看見錯誤');
   expect(view.queryByText(personalImportSavedNotice(1))).toBeNull();
 });
 
@@ -1100,7 +1146,7 @@ it.each([
   const view = mode === 'edit' ? await fillAndSave(originalTitle) : renderCalendar();
   if (mode === 'edit') {
     fireEvent.press(view.getByText(originalTitle));
-    fireEvent.changeText(view.getByLabelText('標題'), '舊帳號的草稿');
+    fireEvent.changeText(view.getByLabelText('行程名稱'), '舊帳號的草稿');
   } else {
     await fillDraft(view, '舊帳號的草稿');
   }
@@ -1111,7 +1157,7 @@ it.each([
   getItem.mockImplementationOnce(() => read.promise);
   const setItem = jest.mocked(AsyncStorage.setItem);
   setItem.mockClear();
-  fireEvent.press(view.getByRole('button', { name: mode === 'edit' ? '儲存修改' : '儲存行程' }));
+  fireEvent.press(view.getByRole('button', { name: mode === 'edit' ? '儲存行程' : '儲存行程' }));
   await waitFor(() => expect(getItem).toHaveBeenCalledWith(key));
   const save = mode === 'edit'
     ? jest.mocked(editPersonalImport).mock.results[0].value
@@ -1125,7 +1171,7 @@ it.each([
     mockNuniLoading = true;
     mockAuth = { user: null, loading: true };
     view.rerender(<PersonalCalendarScreen />);
-    expect(view.getByLabelText('標題')).toBeTruthy();
+    expect(view.getByLabelText('行程名稱')).toBeTruthy();
     mockAuth = { user: null, loading: false };
   } else {
     mockScope = null;
@@ -1137,12 +1183,12 @@ it.each([
     await expect(save).rejects.toThrow('帳號或學校已切換');
   });
   if (transition === 'sign out before scope loss') {
-    expect(view.getByLabelText('標題').props.value).toBe('舊帳號的草稿');
+    expect(view.getByLabelText('行程名稱').props.value).toBe('舊帳號的草稿');
     mockScope = null;
     mockSession = null;
     view.rerender(<PersonalCalendarScreen />);
   }
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
   expect(setItem).not.toHaveBeenCalledWith(key, expect.any(String));
   expect(await AsyncStorage.getItem(key)).toBe(stored);
 
@@ -1150,7 +1196,7 @@ it.each([
   mockScope = scope;
   view.rerender(<PersonalCalendarScreen />);
   await waitUntilEditable(view);
-  expect(view.queryByLabelText('標題')).toBeNull();
+  expect(view.queryByLabelText('行程名稱')).toBeNull();
 });
 
 it('loads and saves the guest ledger on the same screen after Firebase and Nuni sign out', async () => {
@@ -1168,8 +1214,8 @@ it('loads and saves the guest ledger on the same screen after Firebase and Nuni 
   // The verified Nuni session can still save ordinary personal events.
   mockAuth = { user: null, loading: false };
   view.rerender(<PersonalCalendarScreen />);
-  expect(view.getByLabelText('標題').props.value).toBe('登出前的帳號草稿');
-  fireEvent.changeText(view.getByLabelText('標題'), 'Firebase 登出後新增的 Nuni 行程');
+  expect(view.getByLabelText('行程名稱').props.value).toBe('登出前的帳號草稿');
+  fireEvent.changeText(view.getByLabelText('行程名稱'), 'Firebase 登出後新增的 Nuni 行程');
   fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
   await waitFor(() => expect(view.getByText(personalImportSavedNotice(1))).toBeTruthy());
   expect((await loadPersonalImports(accountScope)).records.map(({ title }) => title)).toEqual([
@@ -1179,7 +1225,7 @@ it('loads and saves the guest ledger on the same screen after Firebase and Nuni 
   mockSession = null;
   view.rerender(<PersonalCalendarScreen />);
   await waitUntilEditable(view);
-  fireEvent.press(view.getByText('列表'));
+  fireEvent.press(view.getByText('清單'));
   expect(view.getByText('既有訪客行程')).toBeTruthy();
 
   await fillDraft(view, '登出後新增的訪客行程');
@@ -1225,9 +1271,9 @@ it.each(['new owner', 'same owner'])(
     view.rerender(<PersonalCalendarScreen />);
     view.rerender(<PersonalCalendarScreen />);
     if (transition === 'same owner') {
-      expect(view.getByLabelText('標題').props.value).toBe('登出前排隊的草稿');
+      expect(view.getByLabelText('行程名稱').props.value).toBe('登出前排隊的草稿');
     } else {
-      expect(view.queryByLabelText('標題')).toBeNull();
+      expect(view.queryByLabelText('行程名稱')).toBeNull();
     }
     await act(async () => {
       read.resolve(stored);
@@ -1235,12 +1281,14 @@ it.each(['new owner', 'same owner'])(
     });
     expect(await AsyncStorage.getItem(key)).toBe(stored);
 
-    await waitUntilEditable(view);
-    fireEvent.press(view.getByText('列表'));
-    expect(view.getByText('新登入帳本的既有行程')).toBeTruthy();
     if (transition === 'same owner') {
-      fireEvent.changeText(view.getByLabelText('標題'), '登入後新增的行程');
+      // The retained draft stays open; the new ledger is ready once save re-enables.
+      await view.findByRole('button', { name: '儲存行程', disabled: false });
+      fireEvent.changeText(view.getByLabelText('行程名稱'), '登入後新增的行程');
     } else {
+      await waitUntilEditable(view);
+      fireEvent.press(view.getByText('清單'));
+      expect(view.getByText('新登入帳本的既有行程')).toBeTruthy();
       await fillDraft(view, '登入後新增的行程');
     }
     fireEvent.press(view.getByRole('button', { name: '儲存行程' }));
@@ -1281,7 +1329,7 @@ it.each(['', '已登出；裝置上的 Google 帳號選擇狀態尚未清除。'
     mockSignInGeneration = 1;
     view.rerender(<PersonalCalendarScreen />);
     await waitUntilEditable(view);
-    fireEvent.press(view.getByText('列表'));
+    fireEvent.press(view.getByText('清單'));
     expect(view.getByText('既有 Nuni 行程')).toBeTruthy();
 
     await fillDraft(view, 'Nuni 重新登入後的行程');
@@ -1298,22 +1346,20 @@ it.each(['during revalidation', 'after revalidation'])(
   async (when) => {
     const view = await fillAndSave('待確認的行程');
     const scope = mockScope!;
-    const alert = jest.mocked(Alert.alert);
-    alert.mockImplementationOnce(() => undefined);
     fireEvent.press(view.getByText('待確認的行程'));
-    fireEvent.press(view.getByText('刪除這筆'));
-    const confirm = alert.mock.lastCall?.[2]?.find((button) => button.style === 'destructive');
-    expect(confirm?.onPress).toBeDefined();
+    fireEvent.press(view.getByText('刪除行程'));
+    expect(view.getByText('確認刪除')).toBeTruthy();
 
     mockScope = null;
     view.rerender(<PersonalCalendarScreen />);
     if (when === 'after revalidation') {
       mockScope = scope;
       view.rerender(<PersonalCalendarScreen />);
-      await waitUntilEditable(view);
+      await waitFor(() => expect(loadPersonalImports).toHaveBeenCalled());
+      await act(async () => undefined);
     }
     await act(async () => {
-      confirm?.onPress?.();
+      fireEvent.press(view.getByText('確認刪除'));
     });
 
     expect(deletePersonalImport).not.toHaveBeenCalled();
@@ -1334,7 +1380,8 @@ it.each(['during revalidation', 'after recovery'])(
     getItem.mockClear();
     getItem.mockImplementationOnce(() => read.promise);
     fireEvent.press(view.getByText('首次寫入前重驗'));
-    fireEvent.press(view.getByText('刪除這筆'));
+    fireEvent.press(view.getByText('刪除行程'));
+    fireEvent.press(view.getByText('確認刪除'));
     await waitFor(() => expect(getItem).toHaveBeenLastCalledWith(personalImportStorageKey(scope)));
     const deletion = jest.mocked(deletePersonalImport).mock.results[0].value;
 
@@ -1402,7 +1449,8 @@ it.each([
   const unsubscribe = subscribePersonalImports(listener);
   try {
     fireEvent.press(view.getByText('寫入途中重驗'));
-    fireEvent.press(view.getByText('刪除這筆'));
+    fireEvent.press(view.getByText('刪除行程'));
+    fireEvent.press(view.getByText('確認刪除'));
     await waitFor(() => expect(started).toHaveBeenCalledTimes(1));
     expect(JSON.parse(setItem.mock.calls[0][1]).records).toEqual([]);
     const deletion = jest.mocked(deletePersonalImport).mock.results[0].value;
@@ -1483,7 +1531,7 @@ it('revokes a pending reminder across same-account revalidation and ignores its 
   });
 
   fireEvent.press(view.getByText(record.title));
-  fireEvent.press(view.getByRole('button', { name: '提前 10 分' }));
+  fireEvent.press(view.getByRole('button', { name: '開始前 10 分鐘' }));
   const oldOperation = mockEnableTimed.mock.calls[0][3];
   expect(oldOperation()).toBe(true);
   mockScope = null;
@@ -1491,15 +1539,17 @@ it('revokes a pending reminder across same-account revalidation and ignores its 
   expect(oldOperation()).toBe(false);
   mockScope = scope;
   view.rerender(<PersonalCalendarScreen />);
-  await waitFor(() => expect(view.getByRole('button', { name: '提前 30 分' })).toBeEnabled());
-  fireEvent.press(view.getByRole('button', { name: '提前 30 分' }));
+  await waitFor(() => expect(view.getByRole('button', { name: '開始前 30 分鐘' })).toBeEnabled());
+  fireEvent.press(view.getByRole('button', { name: '開始前 30 分鐘' }));
   expect(mockEnableTimed.mock.calls[1][3]()).toBe(true);
   expect(oldOperation()).toBe(false);
 
   await act(async () => { permission.resolve(); });
   expect(writeJournal).not.toHaveBeenCalled();
-  expect(view.queryByRole('button', { name: '✓ 提前 10 分' })).toBeNull();
-  expect(view.getByRole('button', { name: '提前 30 分' })).toBeDisabled();
+  expect(
+    view.getByRole('button', { name: '開始前 10 分鐘' }).props.accessibilityState?.selected,
+  ).toBe(false);
+  expect(view.getByRole('button', { name: '開始前 30 分鐘' })).toBeDisabled();
   await act(async () => { nextPermission.resolve(); });
 });
 
@@ -1540,10 +1590,13 @@ it.each(['recovered success', 'recovered error', 'success without revalidation']
       view.rerender(<PersonalCalendarScreen />);
     }
     await waitFor(() => expect(mockListReminders).toHaveBeenCalledTimes(2));
-    const expectedStatus = outcome === 'recovered error'
-      ? reminderStatusCopy('corrupt_blocked')
-      : '此裝置提醒：關閉';
-    expect(view.getAllByText(expectedStatus).length).toBeGreaterThan(0);
+    const expectStatus = () => {
+      if (outcome === 'recovered error') {
+        expect(view.getAllByText(reminderStatusCopy('corrupt_blocked')).length).toBeGreaterThan(0);
+      }
+      expect(view.getByRole('button', { name: '不提醒' }).props.accessibilityState?.selected).toBe(true);
+    };
+    expectStatus();
 
     await act(async () => {
       read.resolve({
@@ -1559,8 +1612,10 @@ it.each(['recovered success', 'recovered error', 'success without revalidation']
         },
       });
     });
-    expect(view.getAllByText(expectedStatus).length).toBeGreaterThan(0);
-    expect(view.queryByRole('button', { name: '關閉此裝置提醒' })).toBeNull();
+    expectStatus();
+    expect(
+      view.getByRole('button', { name: '開始前 10 分鐘' }).props.accessibilityState?.selected,
+    ).toBe(false);
   },
 );
 
@@ -1612,7 +1667,8 @@ it('ignores an older ledger notification read after a delete refresh', async () 
     }));
   });
   fireEvent.press(view.getByText('稍後要刪除的行程'));
-  fireEvent.press(view.getByText('刪除這筆'));
+  fireEvent.press(view.getByText('刪除行程'));
+  fireEvent.press(view.getByText('確認刪除'));
   await waitFor(() => {
     expect(view.getByText('已刪除這筆個人行程。')).toBeTruthy();
     expect(view.queryByText('稍後要刪除的行程')).toBeNull();

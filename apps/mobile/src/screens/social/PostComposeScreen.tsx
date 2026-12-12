@@ -20,11 +20,9 @@ import { keepPostDraft, postDraftScope, readPostDraft, removePostDraft, type Cam
 import {
   View,
   Text,
-  TextInput,
   Switch,
   Pressable,
   ActivityIndicator,
-  Alert,
   StyleSheet,
   ScrollView,
   KeyboardAvoidingView,
@@ -41,15 +39,18 @@ import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../../ui/navigationTheme';
 import { isFirebaseMockMode } from '../../firebase';
 import { createCampusPost } from '../../services/feed';
 import { getOrCreateBoardAlias } from '../../services/aliasService';
-import {
-  getBoardById,
-  listBoards,
-  CAMPUS_BOARD_TYPE_LABEL,
-  type CampusBoard,
-  type CampusBoardType,
-} from '../../services/boards';
+import { getBoardById, listBoards, type CampusBoard } from '../../services/boards';
 import { storage } from '../../services/storage';
 import { uploadCampusMedia } from '../../services/campusMedia';
+import {
+  ActionButton,
+  EntryRow,
+  FieldInput,
+  FieldPicker,
+  FieldTextarea,
+  StatePanel,
+} from '../../ui/kit';
+import { ActionSheet } from '../../ui/social';
 
 const MAX_MEDIA = 4;
 const MAX_TITLE = 60;
@@ -68,6 +69,7 @@ type LocalDraft = {
 export function PostComposeScreen(props: any) {
   const auth = useAuth();
   const { school } = useSchool();
+  // A different account, school, board or entry route gets a fresh editor.
   const key = JSON.stringify([auth.user?.uid, school?.id, props.route?.params?.boardId, props.route?.name]);
   return <PostEditor key={key} {...props} />;
 }
@@ -76,6 +78,7 @@ function PostEditor(props: any) {
   const styles = useThemeStyleSheet(createStyles);
   const auth = useAuth();
   const { school } = useSchool();
+  const navigation = props?.navigation;
   const routeBoardId = props?.route?.params?.boardId as string | undefined;
   const fromCreatorProfile = props?.route?.name === 'CreatorPostCompose';
   const routeDefaultAnon =
@@ -85,6 +88,8 @@ function PostEditor(props: any) {
 
   const [boardId, setBoardId] = useState(routeBoardId ?? '');
   const [boards, setBoards] = useState<CampusBoard[]>([]);
+  const [boardsState, setBoardsState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [boardsAttempt, setBoardsAttempt] = useState(0);
   const selectedBoard = useMemo(() => boards.find((b) => b.id === boardId), [boards, boardId]);
   const signedOnly = selectedBoard?.requiresSignedPosts === true;
   const [title, setTitle] = useState('');
@@ -97,34 +102,52 @@ function PostEditor(props: any) {
   const [tagsRaw, setTagsRaw] = useState('');
   const [drafts, setDrafts] = useState<LocalDraft[]>([]);
   const [sending, setSending] = useState(false);
-
-  const [published, setPublished] = useState(false);
+  const [boardSheet, setBoardSheet] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [mediaError, setMediaError] = useState('');
+  const [uploadFailed, setUploadFailed] = useState(false);
+  const [publishedId, setPublishedId] = useState<string | null>(null);
+  const [exitSheet, setExitSheet] = useState(false);
   const [availableDraft, setAvailableDraft] = useState<CampusPostDraft | null>(null);
+  const pendingExit = useRef<any>(null);
+  // Set once the draft decision is done; the next render lifts the exit guard, then leaves.
+  const [leaving, setLeaving] = useState<{ action: any } | null>(null);
   const restored = useRef<CampusPostDraft | null>(null);
   const active = useRef(false);
   const lock = useRef(false);
   const prompting = useRef(false);
+  const published = !!publishedId;
+
   const scope = postDraftScope(auth.user?.uid ?? '', school?.id ?? '', fromCreatorProfile);
   const dirty = Boolean(title || content || tagsRaw || bylineEdited || drafts.length || restored.current);
+
   useLayoutEffect(() => {
     active.current = true;
-    return () => { active.current = false; };
+    return () => {
+      active.current = false;
+    };
   }, []);
+
+  // A kept draft is offered, never applied on its own.
   useEffect(() => {
     setAvailableDraft(null);
     let live = true;
     if (auth.user?.uid && school?.id && !isFirebaseMockMode()) {
-      void readPostDraft(AsyncStorage, scope, boardId || undefined).then(async draft => {
-        if (!live || !draft) return;
-        if (draft.boardId && !boards.some(board => board.id === draft.boardId)) {
-          const visible = await getBoardById(school.id, draft.boardId);
-          if (!live || visible?.id !== draft.boardId) return;
-          setBoards(previous => previous.some(board => board.id === visible.id) ? previous : [...previous, visible]);
-        }
-        setAvailableDraft(draft);
-      }).catch(() => {});
+      void readPostDraft(AsyncStorage, scope, boardId || undefined)
+        .then(async (draft) => {
+          if (!live || !draft) return;
+          if (draft.boardId && !boards.some((board) => board.id === draft.boardId)) {
+            const visible = await getBoardById(school.id, draft.boardId);
+            if (!live || visible?.id !== draft.boardId) return;
+            setBoards((previous) => (previous.some((board) => board.id === visible.id) ? previous : [...previous, visible]));
+          }
+          setAvailableDraft(draft);
+        })
+        .catch(() => {});
     }
-    return () => { live = false; };
+    return () => {
+      live = false;
+    };
   }, [auth.user?.uid, school?.id, scope, boardId, boards, routeBoardId]);
 
   function resumeDraft(draft: CampusPostDraft) {
@@ -141,79 +164,124 @@ function PostEditor(props: any) {
     setBoardId(nextId);
   }
 
-  usePreventRemove(!published && (dirty || sending), ({ data }) => {
-    if (lock.current || prompting.current || !active.current) return;
-    prompting.current = true;
-    const release = () => { prompting.current = false; };
-    const leave = async (keep: boolean) => {
-      if (!prompting.current || lock.current || !active.current) return;
-      release();
-      lock.current = true;
-      try {
-        if (keep) {
-          if (!auth.user?.uid || !school?.id) throw new Error('missing-draft-owner');
-          await keepPostDraft(AsyncStorage, scope, { boardId, title, content, tagsRaw, anonymous });
-        } else {
-          await removePostDraft(AsyncStorage, scope, restored.current);
-        }
-        if (active.current) props.navigation.dispatch(data.action);
-      } catch {
-        if (active.current) Alert.alert('無法更新這台裝置的草稿', '內容仍在編輯器中。');
-      } finally { lock.current = false; }
-    };
-    Alert.alert('保留這篇貼文草稿', [title || '尚未填寫標題', ...(drafts.length ? ['下次編輯時請重新選取圖片。'] : [])].join('\n'), [
-      { text: '繼續編輯', style: 'cancel', onPress: release },
-      { text: '離開並保留草稿', onPress: () => void leave(true) },
-      { text: '放棄草稿', style: 'destructive', onPress: () => void leave(false) },
-    ], { cancelable: true, onDismiss: release });
-  });
-
   useEffect(() => {
-    if (isFirebaseMockMode() || !school?.id) return;
+    if (isFirebaseMockMode() || !school?.id) {
+      setBoards([]);
+      setBoardsState('ready');
+      return;
+    }
+    let live = true;
+    setBoardsState('loading');
     void (async () => {
       try {
         const rows = await listBoards(school.id, 80);
-        if (routeBoardId && !rows.some(board => board.id === routeBoardId)) {
+        if (routeBoardId && !rows.some((board) => board.id === routeBoardId)) {
           const explicit = await getBoardById(school.id, routeBoardId);
           if (explicit) rows.push(explicit);
         }
-        if (active.current) setBoards(rows);
+        if (!live || !active.current) return;
+        setBoards(rows);
+        setBoardsState('ready');
       } catch {
-        if (active.current) setBoards([]);
+        if (!live || !active.current) return;
+        setBoards([]);
+        setBoardsState('error');
       }
     })();
-  }, [school?.id, routeBoardId]);
+    return () => {
+      live = false;
+    };
+  }, [school?.id, routeBoardId, boardsAttempt]);
 
   const [publicByline, setPublicByline] = useState('');
   useEffect(() => {
     const uid = auth.user?.uid;
     if (!signedOnly || !uid || !school?.id) return;
     let live = true;
-    void fetchSchoolDirectoryProfiles(school.id, [uid]).then((profiles) => {
-      if (live) setPublicByline(profiles.find(profile => profile.uid === uid)?.displayName?.trim() || uid.slice(0, 8));
-    }).catch(() => { if (live) setPublicByline(uid.slice(0, 8)); });
-    return () => { live = false; };
+    void fetchSchoolDirectoryProfiles(school.id, [uid])
+      .then((profiles) => {
+        if (live) setPublicByline(profiles.find((profile) => profile.uid === uid)?.displayName?.trim() || uid.slice(0, 8));
+      })
+      .catch(() => {
+        if (live) setPublicByline(uid.slice(0, 8));
+      });
+    return () => {
+      live = false;
+    };
   }, [signedOnly, school?.id, auth.user?.uid]);
 
+  // Dirty-exit guard: ask before discarding an unsaved post.
+  usePreventRemove(!published && !leaving && (dirty || sending), ({ data }) => {
+    if (lock.current || prompting.current || !active.current) return;
+    prompting.current = true;
+    pendingExit.current = data.action;
+    setExitSheet(true);
+  });
+
+  useEffect(() => {
+    if (!leaving || !active.current) return;
+    if (leaving.action) navigation?.dispatch?.(leaving.action);
+    else navigation?.goBack?.();
+  }, [leaving, navigation]);
+
+  const closeExitSheet = () => {
+    prompting.current = false;
+    pendingExit.current = null;
+    setExitSheet(false);
+  };
+
+  const leave = async (keep: boolean) => {
+    if (!prompting.current || lock.current || !active.current) return;
+    const action = pendingExit.current;
+    closeExitSheet();
+    lock.current = true;
+    try {
+      if (keep) {
+        if (!auth.user?.uid || !school?.id) throw new Error('missing-draft-owner');
+        await keepPostDraft(AsyncStorage, scope, { boardId, title, content, tagsRaw, anonymous });
+      } else {
+        await removePostDraft(AsyncStorage, scope, restored.current);
+      }
+      if (active.current) setLeaving({ action });
+    } catch {
+      if (active.current) setFormError('無法更新這台裝置的草稿，內容仍在編輯器中。');
+    } finally {
+      lock.current = false;
+    }
+  };
+
+  const keepAndLeave = async () => {
+    if (lock.current || !active.current) return;
+    lock.current = true;
+    try {
+      if (!auth.user?.uid || !school?.id) throw new Error('missing-draft-owner');
+      await keepPostDraft(AsyncStorage, scope, { boardId, title, content, tagsRaw, anonymous });
+      if (active.current) setLeaving({ action: null });
+    } catch {
+      if (active.current) setFormError('無法更新這台裝置的草稿，內容仍在編輯器中。');
+    } finally {
+      lock.current = false;
+    }
+  };
+
   const pickImage = async () => {
+    setMediaError('');
     if (drafts.length >= MAX_MEDIA) {
-      Alert.alert('已達上限', `最多上傳 ${MAX_MEDIA} 張`);
+      setMediaError(`最多 ${MAX_MEDIA} 張照片`);
       return;
     }
     try {
       const file = await storage.pickImage({ quality: 0.85 });
       if (!file || !active.current) return;
-      setDrafts((prev) => [
-        ...prev,
-        { uri: file.uri, mime: file.type, uploading: false },
-      ]);
-    } catch (e: any) {
-      Alert.alert('開啟相簿失敗', e?.message ?? String(e));
+      setDrafts((prev) => [...prev, { uri: file.uri, mime: file.type, uploading: false }]);
+    } catch {
+      if (active.current) setMediaError('無法開啟相簿');
     }
   };
 
   const removeDraft = (uri: string) => {
     setDrafts((prev) => prev.filter((d) => d.uri !== uri));
+    setUploadFailed(false);
   };
 
   const uploadDrafts = async (uid: string, sid: string): Promise<string[]> => {
@@ -225,55 +293,52 @@ function PostEditor(props: any) {
         out.push(d.uploaded);
         continue;
       }
-      // mark uploading
       setDrafts((prev) => prev.map((x) => (x.uri === d.uri ? { ...x, uploading: true } : x)));
       try {
-        const res = await uploadCampusMedia({
-          scope: 'posts',
-          schoolId: sid,
-          uid,
-          uri: d.uri,
-          mime: d.mime,
-        });
+        const res = await uploadCampusMedia({ scope: 'posts', schoolId: sid, uid, uri: d.uri, mime: d.mime });
         out.push(res.url);
         setDrafts((prev) =>
           prev.map((x) => (x.uri === d.uri ? { ...x, uploaded: res.url, uploading: false } : x)),
         );
-      } catch (e: any) {
+      } catch (e) {
         setDrafts((prev) => prev.map((x) => (x.uri === d.uri ? { ...x, uploading: false } : x)));
-        throw e;
+        throw Object.assign(new Error('upload'), { upload: true });
       }
     }
     return out;
   };
 
+  const requireSignedBoard = (board: CampusBoard, bid: string) => {
+    setBoardId(bid);
+    setBoards((previous) => [...previous.filter((item) => item.id !== bid), board]);
+  };
+
   const submit = async () => {
-    if (isFirebaseMockMode()) {
-      Alert.alert('模擬模式', 'Firestore 停用中，無法發文。');
-      return;
-    }
+    setFormError('');
+    setUploadFailed(false);
     const uid = auth.user?.uid;
     const sid = school?.id;
-    if (!uid || !sid) {
-      Alert.alert('無法發文', '請確認已登入且已選擇學校。');
+    if (isFirebaseMockMode() || !uid || !sid) {
+      setFormError('目前無法發表，請確認登入與學校。');
       return;
     }
     const bid = boardId.trim();
     if (!bid) {
-      Alert.alert('請選看板或輸入看板 ID');
+      setFormError('請選擇發表到的看板');
       return;
     }
+    // A signed-only board never accepts an anonymous post: switch the byline first.
     if (signedOnly && anonymous) {
       setByline({ boardId, anonymous: false, explicit: true });
       setBylineEdited(true);
       return;
     }
     if (!title.trim()) {
-      Alert.alert('請填標題');
+      setFormError('請填寫標題');
       return;
     }
     if (!content.trim() && drafts.length === 0) {
-      Alert.alert('請輸入內文或加入至少一張圖');
+      setFormError('請填寫內容或加入照片');
       return;
     }
     const tags = tagsRaw
@@ -287,24 +352,20 @@ function PostEditor(props: any) {
     setSending(true);
     try {
       if (!selectedBoard) {
+        // An unlisted board code: confirm the board and its posting policy first.
         const board = await getBoardById(sid, bid);
         if (!active.current) return;
         if (!board || board.id !== bid) {
-          Alert.alert('這個看板已不存在或無法使用。');
+          setFormError('這個看板已不存在或無法使用。');
           return;
         }
         if (board.requiresSignedPosts === true) {
-          setBoardId(bid);
-          setBoards(previous => [...previous.filter(item => item.id !== bid), board]);
+          requireSignedBoard(board, bid);
           return;
         }
       }
       if (!active.current) return;
-      let mediaUrls: string[] = [];
-      if (drafts.length > 0) {
-        mediaUrls = await uploadDrafts(uid, sid);
-      }
-
+      const mediaUrls = drafts.length > 0 ? await uploadDrafts(uid, sid) : [];
       if (!active.current) return;
       let aliasSnap: string | undefined;
       if (anonymous) {
@@ -314,7 +375,6 @@ function PostEditor(props: any) {
           aliasSnap = '匿名使用者';
         }
       }
-
       if (!active.current) return;
       const postRef = await createCampusPost({
         schoolId: sid,
@@ -332,7 +392,6 @@ function PostEditor(props: any) {
         // A failed local cleanup cannot reverse a confirmed publication.
       }
       if (!active.current) return;
-      setPublished(true);
       try {
         const { emitPostCreated } = await import('../../services/campusEventBus');
         emitPostCreated({ userId: uid, groupId: bid, postId: postRef.id });
@@ -340,210 +399,280 @@ function PostEditor(props: any) {
         /* bus is optional */
       }
       if (!active.current) return;
-      Alert.alert('已發佈', '貼文已送出', [
-        {
-          text: '好的',
-          onPress: () => { if (active.current && props.navigation?.isFocused?.()) props.navigation.goBack(); },
-        },
-      ]);
+      restored.current = null;
+      setTitle('');
+      setContent('');
+      setTagsRaw('');
+      setDrafts([]);
+      setPublishedId(postRef.id);
     } catch (e: any) {
-      if (active.current && anonymous && e?.code?.endsWith('permission-denied')) {
+      if (active.current && anonymous && e?.code?.endsWith?.('permission-denied')) {
         const latest = await getBoardById(sid, bid).catch(() => null);
         if (!active.current) return;
         if (latest?.requiresSignedPosts === true) {
-          setBoardId(bid);
-          setBoards(previous => [...previous.filter(item => item.id !== bid), latest]);
+          requireSignedBoard(latest, bid);
           return;
         }
       }
-      if (active.current) Alert.alert('發佈失敗', e?.message ?? String(e));
+      if (!active.current) return;
+      if (e?.upload) setUploadFailed(true);
+      else setFormError('貼文未發表，內容仍保留，請重試。');
     } finally {
       lock.current = false;
       if (active.current) setSending(false);
     }
   };
 
-  return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 32 }}>
-        {signedOnly && <Text accessibilityRole="header" style={styles.signedHeading}>此看板使用署名發表</Text>}
-        {availableDraft && !dirty && (!boardId || boardId === availableDraft.boardId) ? (
-          <Pressable accessibilityRole="button" style={styles.chip} onPress={() => resumeDraft(availableDraft)}>
-            <Text style={styles.chipTxt}>繼續上次草稿{availableDraft.title && ' · ' + availableDraft.title}</Text>
-          </Pressable>
-        ) : null}
-        <Text style={styles.label}>看板</Text>
-        {!routeBoardId && boards.length > 0 ? (
-          <View style={styles.boardChips}>
-            {boards.map((b) => {
-              const on = boardId === b.id;
-              return (
-                <Pressable key={b.id} disabled={sending || published} onPress={() => changeBoard(b.id)} style={[styles.chip, on && styles.chipOn]}>
-                  <Text style={[styles.chipTxt, on && { color: theme.colors.onAccent }]}>{b.name}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : null}
-        <Text style={styles.hintMuted}>
-          {routeBoardId ? '已鎖定看板' : '從上方點選看板，或直接輸入看板 ID'}
-        </Text>
-        <TextInput
-          value={boardId}
-          editable={!routeBoardId && !sending && !published}
-          onChangeText={changeBoard}
-          placeholder="看板編號（例：general）"
-          style={styles.input}
-          placeholderTextColor={theme.colors.muted}
+  const page = { flex: 1, backgroundColor: theme.colors.bg };
+  const pad = { padding: 20, gap: 20, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 32 };
+
+  if (publishedId) {
+    return (
+      <View style={[page, { padding: 20 }]}>
+        <StatePanel
+          kind="done"
+          title="貼文已發布"
+          testID="post-published"
+          primaryAction={{
+            label: '返回交流',
+            onPress: () => {
+              if (active.current && navigation?.isFocused?.() !== false) navigation?.goBack?.();
+            },
+          }}
+          secondaryAction={{
+            label: '查看貼文',
+            onPress: () => {
+              const next = { postId: publishedId, schoolId: school?.id };
+              if (navigation?.replace) navigation.replace('PostDetail', next);
+              else navigation?.navigate?.('PostDetail', next);
+            },
+          }}
         />
-        {selectedBoard ? (
-          <View style={styles.boardMeta}>
-            <Text style={styles.boardMetaTxt}>
-              {CAMPUS_BOARD_TYPE_LABEL[(selectedBoard.type ?? 'topic') as CampusBoardType]}板
-              {!signedOnly && selectedBoard.defaultAnonymous ? ' · 預設匿名' : ''}
-            </Text>
-          </View>
-        ) : null}
+      </View>
+    );
+  }
 
-        <View style={styles.row}>
-          <Text style={styles.label}>匿名貼文</Text>
-          <Switch accessibilityLabel="匿名貼文" value={!signedOnly && anonymous} disabled={signedOnly || sending || published} onValueChange={value => { setBylineEdited(true); setByline({ boardId, anonymous: value, explicit: true }); }} />
-        </View>
-        {signedOnly && <Text accessibilityLiveRegion="polite" style={styles.hintMuted}>發表署名：{publicByline || '正在讀取校園署名…'}</Text>}
-        {fromCreatorProfile && !signedOnly ? (
-          <Text style={[styles.counter, { textAlign: 'left', marginBottom: 10 }]}>
-            {anonymous
-              ? '匿名貼文不會出現在個人作品中。'
-              : '這篇將以你的帳號署名發表，並顯示在你的個人作品中。'}
-          </Text>
-        ) : null}
+  const noBoards = !routeBoardId && boardsState === 'ready' && boards.length === 0 && !boardId;
+  if (noBoards) {
+    return (
+      <View style={[page, { padding: 20 }]}>
+        <StatePanel
+          kind="empty"
+          title="尚無可發表的看板"
+          primaryAction={{ label: '返回交流', onPress: () => navigation?.goBack?.() }}
+          secondaryAction={{ label: '重新讀取看板', onPress: () => setBoardsAttempt((n) => n + 1) }}
+        />
+      </View>
+    );
+  }
 
-        <Text style={styles.label}>標題</Text>
-        <TextInput
-          editable={!sending && !published}
+  const boardLabel = selectedBoard?.name ?? (boardId || '');
+  const lockedBoard = !!routeBoardId;
+  const showDraftOffer =
+    availableDraft && !dirty && (!boardId || boardId === availableDraft.boardId) ? availableDraft : null;
+
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={page}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={pad}>
+        {signedOnly ? (
+          <Text accessibilityRole="header" style={styles.signedHeading}>此看板使用署名發表</Text>
+        ) : null}
+        {showDraftOffer ? (
+          <EntryRow
+            name={`繼續上次草稿${showDraftOffer.title ? ' · ' + showDraftOffer.title : ''}`}
+            icon="document-text-outline"
+            onPress={() => resumeDraft(showDraftOffer)}
+          />
+        ) : null}
+        {boardsState === 'error' && !lockedBoard ? (
+          <StatePanel
+            kind="error"
+            title="看板讀取失敗"
+            variant="plain"
+            secondaryAction={{ label: '重新讀取看板', onPress: () => setBoardsAttempt((n) => n + 1) }}
+          />
+        ) : null}
+        <FieldPicker
+          label="發表到"
+          value={boardLabel}
+          placeholder={boardsState === 'loading' ? '讀取中…' : '選擇看板'}
+          onPress={lockedBoard || sending ? undefined : () => setBoardSheet(true)}
+          testID="compose-board"
+        />
+        <FieldInput
+          label="標題"
           value={title}
           onChangeText={(t) => setTitle(t.slice(0, MAX_TITLE))}
           placeholder="一句話描述你的貼文"
-          placeholderTextColor={theme.colors.muted}
-          style={styles.input}
+          maxLength={MAX_TITLE}
+          editable={!sending}
+          testID="compose-title"
         />
-        <Text style={styles.counter}>{title.length} / {MAX_TITLE}</Text>
-
-        <Text style={styles.label}>內文</Text>
-        <TextInput
-          editable={!sending && !published}
+        <FieldTextarea
+          label="內容"
           value={content}
           onChangeText={(t) => setContent(t.slice(0, MAX_BODY))}
-          multiline
           placeholder="想分享什麼？"
-          placeholderTextColor={theme.colors.muted}
-          style={[styles.input, styles.multiline]}
+          rows={8}
+          maxLength={MAX_BODY}
+          editable={!sending}
+          testID="compose-content"
         />
-        <Text style={styles.counter}>{content.length} / {MAX_BODY}</Text>
-
-        <Text style={styles.label}>圖片（最多 {MAX_MEDIA} 張）</Text>
-        <View style={styles.mediaWrap}>
-          {drafts.map((d) => (
-            <View key={d.uri} style={styles.mediaCell}>
-              <Image source={{ uri: d.uri }} style={styles.mediaImg} />
-              {d.uploading ? (
-                <View style={styles.mediaOverlay}>
-                  <ActivityIndicator color={theme.colors.onAccent} />
+        <View style={{ gap: 12 }}>
+          <EntryRow
+            name="加入照片或檔案"
+            icon="image-outline"
+            disabled={sending || drafts.length >= MAX_MEDIA}
+            onPress={() => void pickImage()}
+            accessibilityHint={`最多 ${MAX_MEDIA} 張照片`}
+          />
+          {drafts.length > 0 ? (
+            <View style={styles.mediaWrap}>
+              {drafts.map((d, index) => (
+                <View key={d.uri} style={styles.mediaCell}>
+                  <Image source={{ uri: d.uri }} style={styles.mediaImg} accessibilityLabel={`照片 ${index + 1}`} />
+                  {d.uploading ? (
+                    <View style={styles.mediaOverlay}>
+                      <ActivityIndicator color={theme.colors.onAccent} />
+                    </View>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`移除照片 ${index + 1}`}
+                    hitSlop={10}
+                    disabled={sending}
+                    style={styles.mediaRemove}
+                    onPress={() => removeDraft(d.uri)}
+                  >
+                    <Ionicons name="close" size={14} color={theme.colors.onAccent} />
+                  </Pressable>
                 </View>
-              ) : null}
-              <Pressable hitSlop={6} disabled={sending || published} style={styles.mediaRemove} onPress={() => removeDraft(d.uri)}>
-                <Ionicons name="close" size={14} color="#fff" />
-              </Pressable>
+              ))}
             </View>
-          ))}
-          {drafts.length < MAX_MEDIA ? (
-            <Pressable style={styles.mediaAdd} disabled={sending || published} onPress={pickImage} accessibilityLabel="加入圖片">
-              <Ionicons name="image-outline" size={24} color={theme.colors.textSecondary} />
-              <Text style={styles.mediaAddTxt}>+ 圖片</Text>
-            </Pressable>
           ) : null}
+          {mediaError ? <Text accessibilityRole="alert" style={styles.error}>{mediaError}</Text> : null}
         </View>
-
-        <Text style={styles.label}>標籤（逗號分隔，最多 {MAX_TAGS} 個）</Text>
-        <TextInput
-          editable={!sending && !published}
+        {uploadFailed ? (
+          <StatePanel
+            kind="error"
+            title="貼文圖片上傳失敗"
+            variant="plain"
+            secondaryAction={{ label: '重新上傳', onPress: () => void submit() }}
+          />
+        ) : null}
+        <FieldPicker label="誰可以看到" value="同校成員" />
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLabel}>匿名發表</Text>
+          <Switch
+            accessibilityLabel="匿名發表"
+            accessibilityHint={
+              fromCreatorProfile && !signedOnly
+                ? anonymous
+                  ? '匿名貼文不會出現在個人作品中'
+                  : '以你的帳號署名發表，並顯示在你的個人作品中'
+                : undefined
+            }
+            value={!signedOnly && anonymous}
+            disabled={signedOnly || sending}
+            onValueChange={(value) => {
+              setBylineEdited(true);
+              setByline({ boardId, anonymous: value, explicit: true });
+            }}
+          />
+        </View>
+        {signedOnly ? (
+          <Text accessibilityLiveRegion="polite" style={styles.byline}>
+            發表署名：{publicByline || '正在讀取校園署名…'}
+          </Text>
+        ) : null}
+        <FieldInput
+          label="標籤"
           value={tagsRaw}
           onChangeText={setTagsRaw}
-          placeholder="例：分享, 學期心得, #程設"
-          placeholderTextColor={theme.colors.muted}
-          style={styles.input}
+          editable={!sending}
+          accessibilityHint={`以逗號分隔，最多 ${MAX_TAGS} 個`}
         />
-
-        <Pressable
-          style={[styles.submit, sending && { opacity: 0.65 }]}
-          disabled={sending || published}
-          onPress={submit}
-          accessibilityRole="button"
-        >
-          {sending ? (
-            <ActivityIndicator color={theme.colors.onAccent} />
-          ) : (
-            <Text style={styles.submitText}>{published ? '已發布' : signedOnly && anonymous ? '改為署名發表' : '發布'}</Text>
-          )}
-        </Pressable>
+        {formError ? <Text accessibilityRole="alert" style={styles.error}>{formError}</Text> : null}
+        <View style={{ gap: 12 }}>
+          <ActionButton
+            label={sending ? '發表中…' : signedOnly && anonymous ? '改為署名發表' : '發表'}
+            loading={sending}
+            disabled={sending}
+            onPress={submit}
+            testID="compose-submit"
+          />
+          <ActionButton
+            label="保留草稿"
+            variant="secondary"
+            disabled={sending}
+            onPress={() => void keepAndLeave()}
+          />
+        </View>
       </ScrollView>
+
+      <ActionSheet
+        visible={boardSheet}
+        title="發表到"
+        items={[]}
+        cancelLabel="返回"
+        onClose={() => setBoardSheet(false)}
+      >
+        <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={{ gap: 8 }}>
+          {boards.map((b) => (
+            <EntryRow
+              key={b.id}
+              name={b.name}
+              selected={b.id === boardId}
+              onPress={() => {
+                changeBoard(b.id);
+                setBoardSheet(false);
+              }}
+            />
+          ))}
+          <FieldInput
+            label="看板代碼"
+            value={boardId}
+            onChangeText={changeBoard}
+            placeholder="看板編號（例：general）"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!sending}
+          />
+        </ScrollView>
+      </ActionSheet>
+
+      <ActionSheet
+        visible={exitSheet}
+        title="保留這篇貼文草稿？"
+        items={[
+          { label: '離開並保留草稿', onPress: () => void leave(true) },
+          { label: '放棄草稿', danger: true, onPress: () => void leave(false) },
+        ]}
+        cancelLabel="繼續編輯"
+        onClose={closeExitSheet}
+      />
     </KeyboardAvoidingView>
   );
 }
 
 const createStyles = () => StyleSheet.create({
-  signedHeading: { fontSize: 24, fontWeight: '700', color: theme.colors.text, marginBottom: 12 },
-  label: { fontSize: 13, fontWeight: '700', color: theme.colors.text, marginTop: 14, marginBottom: 6 },
-  hintMuted: { fontSize: 12, color: theme.colors.textSecondary, marginBottom: 8 },
-  counter: { textAlign: 'right', fontSize: 11, color: theme.colors.muted, marginTop: 4 },
-
-  boardChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
-  },
-  chipOn: { backgroundColor: theme.colors.accent, borderColor: theme.colors.accent },
-  chipTxt: { color: theme.colors.text, fontWeight: '700', fontSize: 13 },
-
-  boardMeta: {
-    backgroundColor: theme.colors.accentSoft ?? 'rgba(124,93,250,0.10)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    marginBottom: 6,
-    marginTop: 6,
-    alignSelf: 'flex-start',
-  },
-  boardMetaTxt: { color: theme.colors.accent, fontSize: 11, fontWeight: '700' },
-
-  input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    borderRadius: theme.radius.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: theme.colors.text,
-    backgroundColor: theme.colors.surface,
-  },
-  multiline: { minHeight: 160, textAlignVertical: 'top' },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
-
+  error: { color: theme.colors.danger, fontSize: 14, lineHeight: 22 },
+  signedHeading: { fontSize: 18, lineHeight: 28, fontWeight: '600', color: theme.colors.text },
+  byline: { fontSize: 14, lineHeight: 22, color: theme.colors.textSecondary },
+  switchRow: { flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: 12 },
+  switchLabel: { flex: 1, fontSize: 16, lineHeight: 24, fontWeight: '500', color: theme.colors.text },
   mediaWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   mediaCell: {
     width: 80,
     height: 80,
-    borderRadius: theme.radius.sm,
+    borderRadius: 16,
     overflow: 'hidden',
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.surface2,
   },
   mediaImg: { width: '100%', height: '100%' },
   mediaOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: theme.colors.overlay,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -551,34 +680,13 @@ const createStyles = () => StyleSheet.create({
     position: 'absolute',
     top: 4,
     right: 4,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: theme.colors.overlay,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mediaAdd: {
-    width: 80,
-    height: 80,
-    borderRadius: theme.radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderStyle: 'dashed',
-    borderColor: theme.colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  mediaAddTxt: { fontSize: 11, color: theme.colors.textSecondary, fontWeight: '700' },
-
-  submit: {
-    backgroundColor: theme.colors.accent,
-    alignItems: 'center',
-    paddingVertical: 14,
-    borderRadius: theme.radius.md,
-    marginTop: 18,
-  },
-  submitText: { color: theme.colors.onAccent, fontWeight: '700', fontSize: 16 },
 });
 
 export default PostComposeScreen;

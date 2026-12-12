@@ -201,11 +201,11 @@ it('scopes partial counts and warnings to a selected course', () => {
       open={jest.fn()}
     />,
   );
-  expect(view.getByText(/有 1 門課程尚未完整載入/)).toBeTruthy();
+  expect(view.getByText('部分課程未讀取')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '篩選課程：網路通訊' }));
   expect(view.getByText('作業 b')).toBeTruthy();
   expect(view.queryByText('作業 a')).toBeNull();
-  expect(view.queryByText(/門課程尚未完整載入/)).toBeNull();
+  expect(view.queryByText('部分課程未讀取')).toBeNull();
   expect(view.getByRole('button', { name: '待完成 1' })).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '篩選課程：所有課程' }));
   expect(view.getByRole('button', { name: '待完成 2+' })).toBeTruthy();

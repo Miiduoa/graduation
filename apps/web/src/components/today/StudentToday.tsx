@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from 'react';
@@ -14,9 +15,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { buildPersonalToday } from '@campus/shared';
 import { nextTimetableDay, type NextTimetableDay } from '@campus/shared/src/nextTimetableDay';
-import { nextClassCalendarOverlap } from '@campus/shared/src/classCalendarOverlap';
 import {
-  formatTodayHeaderDate,
   formatTodoDueLine,
   formatUpcomingDueLine,
   isDueWithinHours,
@@ -32,16 +31,14 @@ import { TodayDeadlineReminder, type ReminderSession } from './TodayDeadlineRemi
 import { currentTimetableTermKey, isCurrentPriorityTerm } from '@campus/shared/src/todayPriority';
 import { usePersonalImportScope } from '@/lib/usePersonalImports';
 import { usePersonalTodayRecords } from '@/lib/usePersonalTodayRecords';
-import { TODAY_FLOW_CLASS_TITLE, TODAY_FLOW_WORK_TITLE } from '@/lib/todayCourseWork';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import { useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { loginHref } from '@/lib/navigation';
 import { assignmentHref, todayClassesFromSchedule } from '@/lib/todayScreen';
 import { Skeleton } from '@/components/ui/Skeleton';
 import styles from './StudentToday.module.css';
-import { TodayUnreadNotifications } from './TodayUnreadNotifications';
 import { NextDayClasses, TodayClassRows } from './TodayClassRows';
-import { TodayServiceShortcuts, TodayWelcome } from './TodayWelcome';
+import { TodayWelcome } from './TodayWelcome';
 import { TodayHero } from './TodayHero';
 import { TodayAssistantContext } from './todayAssistantContext';
 import {
@@ -54,11 +51,15 @@ import {
 } from './todayTimeline';
 import { usePresence } from './usePresence';
 import { useFirstAppearance } from './useFirstAppearance';
+import type { TodayClassCalendarConflictItem } from './TodayClassCalendarConflict';
+import { buttonClassName } from '@/components/ui/Button';
+import { StatusPill } from '@/components/ui/StatusPill';
 import {
-  TodayClassCalendarConflict,
-  type TodayClassCalendarConflictItem,
-} from './TodayClassCalendarConflict';
-import { CampusPersonalizationSection } from './CampusPersonalizationSection';
+  formatEventMeta,
+  formatTodayTitleDate,
+  todayPersonalEvents,
+  type TodayPersonalEvent,
+} from '@campus/shared/src/todayFormat';
 
 export type TimetableStatus = 'loading' | 'ready' | 'error' | 'empty' | 'unsigned-scope';
 
@@ -71,6 +72,8 @@ type Props = {
   schoolTimetable?: ReactNode;
   schoolCoursework?: ReactNode;
   personalization?: ReactNode;
+  /** 進行中: today's personal calendar entries (and whether device reminders are on). */
+  inProgress?: ReactNode;
   /** Only passed once the signed-in account's current campus data is fully confirmed. */
   conflict?: TodayClassCalendarConflictItem | null;
   scopeKey?: string;
@@ -157,9 +160,6 @@ export function StudentToday(props: Props) {
           (props.timetableStatus === 'ready' && focus.kind !== 'class' && !props.nextDay))));
   const showPlanner =
     !props.unsigned || !['empty', 'unsigned-scope'].includes(props.timetableStatus);
-  // A guest's first visit is one step (choose a school), then a campus overview
-  // that carries its own services; the page adds no second copy of either.
-  const guestFirstUse = showWelcome && !showPlanner;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const setupAction = useRef<HTMLElement>(null);
   const chosenCampus = useRef<string | null>(null);
@@ -230,9 +230,8 @@ export function StudentToday(props: Props) {
     <div className={styles.schedule} key={'classes:' + (props.scopeKey ?? '')}>
       {!events.length && nextDay}
       <TodayClassList
+        campusSearch={returnSearch}
         schoolTimetable={props.schoolTimetable}
-        showTimetableLink={!props.nextDay}
-        calendarHref={showAllTasks ? campusServiceHref('/calendar', returnSearch) : undefined}
         unplacedCount={props.unplacedCount ?? 0}
         classes={classes}
         events={events}
@@ -268,6 +267,14 @@ export function StudentToday(props: Props) {
   const hasClassAhead = nowMs !== null && props.classes.some((item) => item.endAt > nowMs);
   const hasWork = !props.unsigned && props.todos.length > 0;
   const signals = useMemo(() => ({ hour, hasClassAhead, hasWork }), [hour, hasClassAhead, hasWork]);
+  const reminderReady =
+    !!props.now &&
+    isCurrentPriorityTerm(props.timetableTermKey, props.now) &&
+    !props.refreshing &&
+    !props.unsigned &&
+    props.timetableStatus === 'ready' &&
+    !props.todosError &&
+    !props.lmsUnconnected;
 
   return (
     <div className={styles.screen} data-testid="student-today">
@@ -283,24 +290,23 @@ export function StudentToday(props: Props) {
           >
             {t('今天', 'Today')}
           </h1>
-          <p className={styles.date}>{props.now ? formatTodayHeaderDate(props.now) : ''}</p>
+          {!props.unsigned ? (
+            // The nuni task workspace plans nuni coursework; otherwise 問 nuni plans the week.
+            <Link
+              className={buttonClassName({ variant: 'primary', size: 'action' }) + ' ' + styles.planWeek}
+              href={
+                canPlanWeek
+                  ? campusServiceHref('/classroom?workspace=tasks', returnSearch)
+                  : campusServiceHref('/ai-assistant?q=' + encodeURIComponent('安排這週'), returnSearch)
+              }
+            >
+              安排這週
+            </Link>
+          ) : null}
         </div>
-        {canPlanWeek ? (
-          <Link
-            className={styles.weekAction}
-            href={campusServiceHref('/classroom?workspace=tasks', returnSearch)}
-          >
-            安排這週
-          </Link>
-        ) : (
-          <Link className={styles.calendarAction} href={props.timetableHref}>
-            查看課表
-          </Link>
-        )}
+        <p className={styles.date}>{props.now ? formatTodayTitleDate(props.now) : ''}</p>
       </header>
-      {props.conflict && !props.unsigned && !props.skeleton && props.timetableStatus === 'ready' ? (
-        <TodayClassCalendarConflict key={props.scopeKey} conflict={props.conflict} now={now} />
-      ) : null}
+      {/* The header's 問 nuni opens this collapsed entry; it adds no visible block of its own. */}
       <div className={styles.taskEntry} data-testid="today-workspace-entry">
         <TodayAssistantContext.Provider value={signals}>
           {props.assistant}
@@ -326,68 +332,50 @@ export function StudentToday(props: Props) {
           />
         </div>
       )}
-      {/* Setup keeps public services next to its actions, in reading and Tab order. */}
-      {showWelcome && !guestFirstUse ? (
-        <TodayServiceShortcuts campusSearch={returnSearch} standalone />
-      ) : null}
-      {props.agent && <div className={styles.assistance} data-testid="today-assistance">
-        {props.agent}
-      </div>}
+      {props.agent && (
+        <div className={styles.assistance} data-testid="today-assistance">
+          {props.agent}
+        </div>
+      )}
       {props.skeleton ? (
         <TodaySkeleton />
       ) : showPlanner ? (
-        <div className={styles.planner} data-testid="today-unified-flow">
-          {hero}
-          {/* A deadline that falls during a class qualifies the card above it. */}
-          {props.now &&
-            isCurrentPriorityTerm(props.timetableTermKey, props.now) &&
-            !props.refreshing &&
-            !props.unsigned &&
-            props.timetableStatus === 'ready' &&
-            !props.todosError &&
-            !props.lmsUnconnected && (
-              <TodayDeadlineReminder
-                classes={props.classes}
-                todos={props.todos}
-                now={props.now}
-                scopeKey={props.scopeKey}
-                schoolId={props.timetableSchoolId}
-                search={returnSearch}
-                leavingTodoIds={props.leavingTodoIds}
-                platformSession={props.platformSession}
-              />
-            )}
-          <div className={styles.lists}>
-            {showSignedInSetup
-              ? props.lmsUnconnected
-                ? null
-                : work
-              : props.unsigned
-                ? schedule
-                : events.length
-                  ? [schedule, work]
-                  : [work, schedule]}
-          </div>
+        <div className={styles.board} data-testid="today-unified-flow">
+          {hero || reminderReady ? (
+            <div className={styles.slotHero}>
+              {hero}
+              {/* A deadline that falls during a class qualifies the card above it. */}
+              {reminderReady && props.now ? (
+                <TodayDeadlineReminder
+                  classes={props.classes}
+                  todos={props.todos}
+                  now={props.now}
+                  scopeKey={props.scopeKey}
+                  schoolId={props.timetableSchoolId}
+                  search={returnSearch}
+                  leavingTodoIds={props.leavingTodoIds}
+                  platformSession={props.platformSession}
+                />
+              ) : null}
+            </div>
+          ) : null}
+          {showSignedInSetup ? null : <div className={styles.slotTime}>{schedule}</div>}
+          {!props.unsigned ? (
+            <div className={styles.slotWork}>
+              {showSignedInSetup && props.lmsUnconnected ? null : work}
+            </div>
+          ) : null}
+          {props.inProgress ? <div className={styles.slotProgress}>{props.inProgress}</div> : null}
         </div>
       ) : null}
+      {/* School coursework keeps one position while the planner loads, so it never remounts. */}
       {props.schoolCoursework}
-      {!props.skeleton && showPlanner && !props.unsigned && (
-        <TodayUnreadNotifications unsigned={false} />
-      )}
-      {props.workspaces && (
-        <section className={styles.continuation} aria-label="安排與工作區">
-          {props.workspaces}
-        </section>
-      )}
       {!props.skeleton && props.unsigned && !showWelcome ? (
         <p className={styles.guestAccess}>
           <Link href={loginHref(campusServiceHref('/', returnSearch))}>登入查看作業與通知</Link>
         </p>
       ) : null}
-      {!props.skeleton && !showWelcome ? (
-        <TodayServiceShortcuts campusSearch={returnSearch} standalone />
-      ) : null}
-      {props.personalization}
+      {props.workspaces ? <div className={styles.workspaces}>{props.workspaces}</div> : null}
     </div>
   );
 }
@@ -485,9 +473,8 @@ function TodayStatus({
 }
 
 function TodayClassList({
+  campusSearch,
   schoolTimetable,
-  showTimetableLink,
-  calendarHref,
   unplacedCount,
   classes,
   events,
@@ -499,9 +486,8 @@ function TodayClassList({
   timetableHref,
   timetableSchoolId,
 }: {
+  campusSearch: string;
   schoolTimetable?: ReactNode;
-  showTimetableLink: boolean;
-  calendarHref?: string;
   unplacedCount: number;
   classes: TodayClass[];
   events: TodayEvent[];
@@ -527,20 +513,15 @@ function TodayClassList({
     >
       <div className={styles.sectionHeading}>
         <h2 id="today-class-title" className={styles.sectionTitle}>
-          {schoolOnly && !events.length
-            ? '課表'
-            : events.length || calendarHref ? '今天的時間' : TODAY_FLOW_CLASS_TITLE}
+          {schoolOnly && !events.length ? '課表' : '今天的時間'}
         </h2>
-        {status === 'ready' && showTimetableLink && (
-          <Link className={styles.sectionLink} href={timetableHref}>
-            {TODAY_COPY.viewFullTimetable}
-          </Link>
-        )}
-        {calendarHref && (
-          <Link className={styles.sectionLink} href={calendarHref}>
-            行事曆
-          </Link>
-        )}
+        <Link
+          className={styles.sectionLink}
+          href={campusServiceHref('/calendar', campusSearch)}
+          aria-label="今天的時間，行事曆"
+        >
+          行事曆
+        </Link>
       </div>
       {hasRows && (
         <TodayClassRows
@@ -589,7 +570,12 @@ function TodayClassList({
         </div>
       )}
       {status === 'ready' && unplacedCount > 0 && (
-        <p className={styles.empty}>有 {unplacedCount} 門課的上課時間待確認，可在完整課表核對。</p>
+        <div className={styles.stateRow}>
+          <p className={styles.empty}>有 {unplacedCount} 門課的上課時間待確認，可在完整課表核對。</p>
+          <Link className={styles.import} href={timetableHref}>
+            {TODAY_COPY.viewFullTimetable}
+          </Link>
+        </div>
       )}
       {schoolTimetable && !schoolOnly && (
         <details>
@@ -659,20 +645,19 @@ function TodoList({
     <section className={styles.section} aria-labelledby="today-todo-title" data-testid="today-work">
       <div className={styles.sectionHeading}>
         <h2 id="today-todo-title" className={styles.sectionTitle}>
-          {showAllTasks ? '待處理' : TODAY_FLOW_WORK_TITLE}
+          待處理
         </h2>
-        {showAllTasks ? (
-          <Link
-            className={styles.sectionLink}
-            href={campusServiceHref('/classroom?workspace=tasks&task=all', campusSearch)}
-          >
-            全部待辦
-          </Link>
-        ) : (
-          <Link className={styles.sectionLink} href={campusServiceHref('/calendar', campusSearch)}>
-            查看行事曆
-          </Link>
-        )}
+        {/* Only a nuni-only list can open the task workspace; mixed sources open the directory. */}
+        <Link
+          className={styles.sectionLink}
+          href={campusServiceHref(
+            showAllTasks ? '/classroom?workspace=tasks&task=all' : '/classroom',
+            campusSearch,
+          )}
+          aria-label="待處理，全部"
+        >
+          全部
+        </Link>
       </div>
       {error ? (
         <div className={styles.stateRow}>
@@ -845,6 +830,7 @@ export function StudentTodayPage(props: BoundProps) {
     now,
     termKey: currentTimetableTermKey(timetableRecords, schoolId, now),
   });
+  // Calendar entries are read only once the signed-in account and campus are confirmed.
   const calendarReady =
     props.signedIn &&
     !props.unsigned &&
@@ -852,23 +838,15 @@ export function StudentTodayPage(props: BoundProps) {
     !!props.now &&
     scope.canPrepareSchoolDraft &&
     scope.scope.owner !== 'guest' &&
+    scope.scope.schoolId !== 'personal' &&
     schoolId === scope.scope.schoolId &&
     records.imported.ready &&
     !records.imported.error;
+  // 今天的時間 mixes today's calendar entries with classes; 進行中 lists personal entries.
   const events = calendarReady ? todayEvents(records.imported.records, schoolId, now) : [];
-  let conflict: TodayClassCalendarConflictItem | null = null;
-  if (calendarReady && timetableStatus === 'ready') {
-    const overlap = nextClassCalendarOverlap(
-      timetableRecords,
-      records.imported.records,
-      schoolId,
-      now,
-    );
-    if (overlap) {
-      const query = new URLSearchParams({ campus: schoolId, eventId: overlap.eventId });
-      conflict = { ...overlap, href: `/calendar?${query}` };
-    }
-  }
+  const personalEvents = calendarReady
+    ? todayPersonalEvents(records.imported.records, schoolId, now)
+    : [];
   const nextDay =
     props.now && !props.skeleton && timetableStatus === 'ready' && records.imported.ready
       ? nextTimetableDay(timetableRecords, { schoolId, now }, schedule)
@@ -894,21 +872,16 @@ export function StudentTodayPage(props: BoundProps) {
       agent={props.agent}
       schoolTimetable={props.schoolTimetable}
       schoolCoursework={props.schoolCoursework}
-      personalization={
-        // Home preferences belong to a chosen campus; before that they are noise.
-        !scope.loading && props.now && scope.scope.schoolId !== 'personal' ? (
-          <CampusPersonalizationSection
-            key={scope.scopeKey}
-            scope={scope.scope}
-            now={props.now}
-            events={records.imported.records}
-            eventsReady={records.imported.ready}
-            eventsError={records.imported.error}
-            schoolName={scope.schoolName}
+      inProgress={
+        personalEvents.length ? (
+          <TodayInProgress
+            key={records.scopeKey}
+            events={personalEvents}
+            campusSearch={campusSearch}
+            schoolId={schoolId}
           />
         ) : null
       }
-      conflict={conflict}
       scopeKey={records.scopeKey}
       timetableSchoolId={schoolId}
       timetableTermKey={schedule.termKey}
@@ -933,5 +906,74 @@ export function StudentTodayPage(props: BoundProps) {
       weekHref={detailHref}
       timetableHref={detailHref}
     />
+  );
+}
+
+type ReminderPermission = 'granted' | 'off' | 'unknown';
+
+const subscribeToNothing = () => () => {};
+
+function readReminderPermission(): ReminderPermission {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') return 'off';
+  return Notification.permission === 'granted' ? 'granted' : 'off';
+}
+
+/** 進行中: personal calendar entries still ahead today, and whether reminders can reach the user. */
+function TodayInProgress({
+  events,
+  campusSearch,
+  schoolId,
+}: {
+  events: TodayPersonalEvent[];
+  campusSearch: string;
+  schoolId: string;
+}) {
+  const permission = useSyncExternalStore<ReminderPermission>(
+    subscribeToNothing,
+    readReminderPermission,
+    () => 'unknown',
+  );
+  const reminderOff = permission === 'off';
+  return (
+    <section
+      className={styles.card}
+      aria-labelledby="today-progress-title"
+      data-testid="today-in-progress"
+    >
+      <div className={styles.sectionHeading}>
+        <h2 id="today-progress-title" className={styles.sectionTitle}>
+          進行中
+        </h2>
+      </div>
+      <ul className={styles.progressList}>
+        {events.map((event) => {
+          const query = new URLSearchParams({ campus: schoolId, eventId: event.id });
+          return (
+            <li key={event.id}>
+              <Link
+                className={styles.progressRow}
+                href={campusServiceHref(`/calendar?${query}`, campusSearch)}
+              >
+                <span className={styles.progressTitle}>{event.title}已加入</span>
+                <span className={styles.rowMeta}>{formatEventMeta(event)}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {reminderOff ? (
+        <>
+          <p className={styles.warningLine}>
+            <StatusPill label="裝置提醒尚未開啟" tone="warning" />
+          </p>
+          <Link
+            className={buttonClassName({ variant: 'secondary', size: 'action', fullWidth: true })}
+            href={campusServiceHref('/settings?section=notifications', campusSearch)}
+          >
+            完成提醒設定
+          </Link>
+        </>
+      ) : null}
+    </section>
   );
 }

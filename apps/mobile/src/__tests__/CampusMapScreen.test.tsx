@@ -100,7 +100,7 @@ test('opens real walking directions only after a deliberate press without invent
   mockParams = { toPoiId: 'library', autoStart: true };
   const view = await openMap();
   expect(Linking.openURL).not.toHaveBeenCalled();
-  await act(async () => fireEvent.press(view.getByText('查看步行路線')));
+  await act(async () => fireEvent.press(view.getByText('規劃路線')));
   expect(Linking.openURL).toHaveBeenCalledWith(
     'https://www.google.com/maps/dir/?api=1&destination=25.1%2C121.2&travelmode=walking',
   );
@@ -111,7 +111,7 @@ test('keeps unknown deep-link places from becoming a fabricated destination', as
   mockParams = { poiId: 'unpublished-id', name: '捏造的地點' };
   const view = await openMap();
   expect(view.queryByText('捏造的地點')).toBeNull();
-  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(view.queryByText('規劃路線')).toBeNull();
 });
 
 test('preserves a verified named starting point and reports directions-open failures', async () => {
@@ -121,7 +121,7 @@ test('preserves a verified named starting point and reports directions-open fail
   mockParams = { toPoiId: 'library', fromPoiId: 'gate' };
   const view = await openMap();
   jest.mocked(Linking.openURL).mockRejectedValueOnce(new Error('offline'));
-  await act(async () => fireEvent.press(view.getByText('查看步行路線')));
+  await act(async () => fireEvent.press(view.getByText('規劃路線')));
   expect(Linking.openURL).toHaveBeenCalledWith(expect.stringContaining('&origin=25%2C121'));
   expect(view.getByText('無法開啟地圖服務，請確認網路連線後重試。')).toBeTruthy();
 });
@@ -133,7 +133,7 @@ test('an unavailable map retains searchable data and the retry really remounts t
   });
   expect(view.queryByTestId('campus-map-webview')).toBeNull();
   fireEvent.press(view.getByText(place.name));
-  expect(view.getByText('查看步行路線')).toBeTruthy();
+  expect(view.getByText('規劃路線')).toBeTruthy();
   fireEvent.press(view.getByText('重新載入地圖'));
   expect(view.getByTestId('campus-map-webview')).toBeTruthy();
 });
@@ -156,7 +156,7 @@ test('permission denial never substitutes the campus center for the user positio
   await act(async () => fireEvent.press(view.getByText('查看目前位置')));
   expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled();
   expect(mockInject).not.toHaveBeenCalled();
-  expect(view.getByText(/尚未允許使用位置/)).toBeTruthy();
+  expect(view.getByText('尚未允許定位')).toBeTruthy();
 });
 
 test('failed reads remain errors, while a confirmed empty source has an empty state', async () => {
@@ -166,9 +166,9 @@ test('failed reads remain errors, while a confirmed empty source has an empty st
     .mockResolvedValueOnce([]);
   const view = render(<GoogleMapsLikeScreen />);
   await view.findByText('目前無法讀取校園地點');
-  expect(view.queryByText('尚未提供校園地點')).toBeNull();
+  expect(view.queryByText('尚無這所學校的地點資料')).toBeNull();
   fireEvent.press(view.getByText('重新讀取地點'));
-  await view.findByText('尚未提供校園地點');
+  await view.findByText('尚無這所學校的地點資料');
 });
 
 test.each(['school', 'account'])(
@@ -231,14 +231,15 @@ test('an empty university map can search that university externally without inve
   mockSchool = { id: 'nthu', name: '國立清華大學' };
   jest.mocked(loadCampusMapPlaces).mockResolvedValue([]);
   const view = render(<GoogleMapsLikeScreen />);
-  await view.findByText('尚未提供校園地點');
+  await view.findByText('尚無這所學校的地點資料');
   expect(view.queryByText('學校發布的圖書館')).toBeNull();
   await act(async () => fireEvent.press(view.getByText('在 Google 地圖搜尋國立清華大學')));
   const url = new URL(jest.mocked(Linking.openURL).mock.calls[0][0]);
   expect(url.origin).toBe('https://www.google.com');
   expect(url.pathname).toBe('/maps/search/');
   expect(url.searchParams.get('query')).toBe('國立清華大學 校園');
-  expect(view.getByText(/第三方地圖搜尋結果尚未由校方核對/)).toBeTruthy();
+  // The standing third-party disclaimer is gone (AGENTS.md).
+  expect(view.queryByText(/第三方地圖搜尋結果尚未由校方核對/)).toBeNull();
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
 });
 
@@ -246,7 +247,7 @@ test('unresolved campus titles do not create misleading Google Maps searches', a
   mockSchool = { id: 'unknown', name: '所選校園（unknown）' };
   jest.mocked(loadCampusMapPlaces).mockResolvedValue([]);
   const view = render(<GoogleMapsLikeScreen />);
-  await view.findByText('尚未提供校園地點');
+  await view.findByText('尚無這所學校的地點資料');
   expect(view.queryByText(/在 Google 地圖搜尋/)).toBeNull();
 });
 
@@ -256,7 +257,7 @@ test('uses the confirmed user position for directions only after an explicit loc
   const view = await openMap();
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   await act(async () => fireEvent.press(view.getByText('查看目前位置')));
-  await act(async () => fireEvent.press(view.getByText('查看步行路線')));
+  await act(async () => fireEvent.press(view.getByText('規劃路線')));
   expect(Linking.openURL).toHaveBeenCalledWith(expect.stringContaining('&origin=25.2%2C121.3'));
   expect(view.getByText(/與目前位置直線相距約/)).toBeTruthy();
 });
@@ -269,11 +270,11 @@ test('lets a visitor choose the start and destination from real school points', 
   const view = await openMap();
   fireEvent.press(view.getByText(place.name));
   fireEvent.press(view.getByText('設為步行起點'));
-  await act(async () => fireEvent.press(view.getByText('查看步行路線')));
+  await act(async () => fireEvent.press(view.getByText('規劃路線')));
   expect(Linking.openURL).not.toHaveBeenCalled();
   expect(view.getByText(/起點與終點不能相同/)).toBeTruthy();
   fireEvent.press(view.getByText('學校正門'));
-  await act(async () => fireEvent.press(view.getByText('查看步行路線')));
+  await act(async () => fireEvent.press(view.getByText('規劃路線')));
   expect(Linking.openURL).toHaveBeenCalledWith(expect.stringContaining('&origin=25.1%2C121.2'));
   expect(view.getByText(/兩地直線距離約/)).toBeTruthy();
 });
@@ -298,13 +299,13 @@ test('does not invent cross-school points when a deep link targets an unpublishe
   const view = await openMap();
   expect(view.getByText('找不到連結指定的地點')).toBeTruthy();
   expect(Linking.openURL).not.toHaveBeenCalled();
-  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(view.queryByText('規劃路線')).toBeNull();
 });
 
 test('does not interpret an old campus POI id as another campus destination after a school switch', async () => {
   mockParams = { toPoiId: 'library' };
   const view = await openMap();
-  expect(view.getByText('查看步行路線')).toBeTruthy();
+  expect(view.getByText('規劃路線')).toBeTruthy();
   jest.mocked(loadCampusMapPlaces).mockResolvedValueOnce([{
     ...place,
     id: 'library',
@@ -315,9 +316,9 @@ test('does not interpret an old campus POI id as another campus destination afte
   mockSchool = { id: 'school-b' };
   view.rerender(<GoogleMapsLikeScreen />);
   await view.findByText('乙校圖書館');
-  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(view.queryByText('規劃路線')).toBeNull();
   fireEvent.press(view.getByText('乙校圖書館'));
-  await act(async () => fireEvent.press(view.getByText('查看步行路線')));
+  await act(async () => fireEvent.press(view.getByText('規劃路線')));
   expect(Linking.openURL).toHaveBeenCalledWith(
     expect.stringContaining('destination=23.8%2C120.5'),
   );
@@ -377,8 +378,12 @@ test('shows bundled Providence places for a confirmed empty source and keeps the
   jest.mocked(loadCampusMapPlaces).mockResolvedValueOnce([]);
   const view = render(<GoogleMapsLikeScreen />);
   await view.findByText('主顧樓');
-  expect(view.queryByText('尚未提供校園地點')).toBeNull();
-  expect(view.getAllByText(/OpenStreetMap|靜宜地圖資料來源/).length).toBeGreaterThan(0);
+  expect(view.queryByText('尚無這所學校的地點資料')).toBeNull();
+  // The data-source note sits behind 「地點來源」 instead of a standing paragraph.
+  expect(view.queryByText(/OpenStreetMap 貢獻者資料/)).toBeNull();
+  fireEvent.press(view.getByText('地點來源'));
+  expect(view.getByText(/OpenStreetMap 貢獻者資料/)).toBeTruthy();
+  expect(view.queryByText(/開放時間與出入口請以現場公告為準/)).toBeNull();
   await act(async () => fireEvent.press(view.getByText('查看校方校區平面圖')));
   expect(Linking.openURL).toHaveBeenCalledWith('https://gnl.pu.edu.tw/p/426-1007-8.php?Lang=zh-tw');
 });
@@ -419,7 +424,7 @@ test('switching away from Providence while a request is pending drops PU places'
   jest.mocked(loadCampusMapPlaces).mockResolvedValueOnce([]);
   mockSchool = { id: 'nthu', name: '國立清華大學' };
   view.rerender(<GoogleMapsLikeScreen />);
-  await view.findByText('尚未提供校園地點');
+  await view.findByText('尚無這所學校的地點資料');
   expect(view.queryByText('主顧樓')).toBeNull();
   await act(async () => pending.resolve([{ ...place, name: '晚到的靜宜地點' }]));
   expect(view.queryByText('晚到的靜宜地點')).toBeNull();
@@ -459,7 +464,7 @@ test('does not route toilet search to resident-only dorm bathrooms', async () =>
   fireEvent.changeText(view.getByLabelText('搜尋校園地點'), '廁所');
   expect(view.queryByText('希嘉學苑')).toBeNull();
   expect(view.queryByText('思高學苑')).toBeNull();
-  expect(view.getByText('找不到符合的地點')).toBeTruthy();
+  expect(view.getByText('找不到校園地點')).toBeTruthy();
   expect(view.getByText('查看校方校區平面圖')).toBeTruthy();
 });
 
@@ -483,7 +488,7 @@ test('never substitutes Providence official campus maps for an unverified univer
   mockSchool = { id: 'tw-demo-uni', name: '示範大學' };
   jest.mocked(loadCampusMapPlaces).mockResolvedValueOnce([]);
   const view = render(<GoogleMapsLikeScreen />);
-  await view.findByText('尚未提供校園地點');
+  await view.findByText('尚無這所學校的地點資料');
   expect(view.queryByText('查看校方校區平面圖')).toBeNull();
   expect(view.getByText('在 Google 地圖搜尋示範大學')).toBeTruthy();
 });
@@ -492,7 +497,7 @@ test('opens the selected university official map instead of Providence for a non
   mockSchool = { id: 'nthu', name: '國立清華大學' };
   jest.mocked(loadCampusMapPlaces).mockResolvedValueOnce([]);
   const view = render(<GoogleMapsLikeScreen />);
-  await view.findByText('尚未提供校園地點');
+  await view.findByText('尚無這所學校的地點資料');
   await act(async () => fireEvent.press(view.getByText('查看校方校區平面圖')));
   expect(Linking.openURL).toHaveBeenCalledWith('https://www.nthu.edu.tw/campusmap');
 });
@@ -500,7 +505,7 @@ test('opens the selected university official map instead of Providence for a non
 test('never revives an old deep-link destination after switching A → B → A in the same screen', async () => {
   mockParams = { toPoiId: 'library' };
   const view = await openMap();
-  expect(view.getByText('查看步行路線')).toBeTruthy();
+  expect(view.getByText('規劃路線')).toBeTruthy();
 
   jest.mocked(loadCampusMapPlaces).mockResolvedValueOnce([{
     ...place,
@@ -509,7 +514,7 @@ test('never revives an old deep-link destination after switching A → B → A i
   mockSchool = { id: 'school-b' };
   view.rerender(<GoogleMapsLikeScreen />);
   await view.findByText('乙校圖書館');
-  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(view.queryByText('規劃路線')).toBeNull();
 
   jest.mocked(loadCampusMapPlaces).mockResolvedValueOnce([{
     ...place,
@@ -518,9 +523,9 @@ test('never revives an old deep-link destination after switching A → B → A i
   mockSchool = { id: 'school-a' };
   view.rerender(<GoogleMapsLikeScreen />);
   await view.findByText('甲校圖書館');
-  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(view.queryByText('規劃路線')).toBeNull();
   fireEvent.press(view.getByText('甲校圖書館'));
-  expect(view.getByText('查看步行路線')).toBeTruthy();
+  expect(view.getByText('規劃路線')).toBeTruthy();
 });
 
 test('lets a visitor clear a linked school origin before opening directions', async () => {
@@ -533,7 +538,7 @@ test('lets a visitor clear a linked school origin before opening directions', as
   expect(view.getByText('清除步行起點')).toBeTruthy();
   expect(mockInject.mock.calls.some(([script]) => script.includes('route') && script.includes('start'))).toBe(true);
   fireEvent.press(view.getByText('清除步行起點'));
-  await act(async () => fireEvent.press(view.getByText('查看步行路線')));
+  await act(async () => fireEvent.press(view.getByText('規劃路線')));
   expect(Linking.openURL).toHaveBeenCalledWith(
     'https://www.google.com/maps/dir/?api=1&destination=25.1%2C121.2&travelmode=walking',
   );
@@ -561,12 +566,12 @@ test('accepts a new explicit destination for the current campus after a school c
   mockSchool = { id: 'school-b' };
   view.rerender(<GoogleMapsLikeScreen />);
   await view.findByText('乙校正門');
-  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(view.queryByText('規劃路線')).toBeNull();
 
   mockParams = { toPoiId: 'entrance' };
   view.rerender(<GoogleMapsLikeScreen />);
-  expect(view.getByText('查看步行路線')).toBeTruthy();
-  await act(async () => fireEvent.press(view.getByText('查看步行路線')));
+  expect(view.getByText('規劃路線')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByText('規劃路線')));
   expect(Linking.openURL).toHaveBeenCalledWith(expect.stringContaining('destination=24.1%2C121.1'));
 });
 
@@ -583,7 +588,7 @@ test('clears a source-opening error when a new deep link selects another place',
   mockParams = { toPoiId: 'pu-zhugu' };
   view.rerender(<GoogleMapsLikeScreen />);
   expect(view.queryByText(/無法開啟地點來源/)).toBeNull();
-  await act(async () => fireEvent.press(view.getByText('查看步行路線')));
+  await act(async () => fireEvent.press(view.getByText('規劃路線')));
   expect(Linking.openURL).toHaveBeenLastCalledWith(
     expect.stringContaining('destination=24.226939%2C120.583587'),
   );
@@ -638,17 +643,17 @@ test('a scoped room query shows matching buildings before the map and waits for 
   const candidates = view.getAllByRole('button', { name: /文學館/ });
   expect(candidates).toHaveLength(2);
   expect(view.queryByText('文學館站')).toBeNull();
-  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(view.queryByText('規劃路線')).toBeNull();
   expect(Linking.openURL).not.toHaveBeenCalled();
   fireEvent.press(candidates[0]);
-  expect(view.getByText('查看步行路線')).toBeTruthy();
+  expect(view.getByText('規劃路線')).toBeTruthy();
 
   // A reused national/school map tab must not carry another owner's classroom search.
   mockScope = { ...mockScope, owner: 'firebase:user-b' };
   view.rerender(<GoogleMapsLikeScreen />);
   expect((await view.findByLabelText('搜尋校園地點')).props.value).toBe('');
   expect(view.queryByText('課表教室對應的校園地點')).toBeNull();
-  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(view.queryByText('規劃路線')).toBeNull();
 });
 
 test('an unknown classroom leaves the map editable without choosing an unrelated point', async () => {
@@ -659,7 +664,7 @@ test('an unknown classroom leaves the map editable without choosing an unrelated
   expect(view.queryByText(place.name)).toBeNull();
   fireEvent.changeText(view.getByLabelText('搜尋校園地點'), '圖書館');
   expect(view.getByText(place.name)).toBeTruthy();
-  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(view.queryByText('規劃路線')).toBeNull();
   expect(Linking.openURL).not.toHaveBeenCalled();
 });
 
@@ -673,9 +678,9 @@ test('a Providence room code opens the published hall and loses its route when a
   expect(loadCampusMapPlaces).toHaveBeenCalledWith('tw-pu');
   expect(view.queryByText('靜宜大學主顧樓')).toBeNull();
   fireEvent.press(view.getByText('主顧樓'));
-  expect(view.getByText('查看步行路線')).toBeVisible();
+  expect(view.getByText('規劃路線')).toBeVisible();
   await act(async () => pending.resolve([{ ...place, id: 'pu-zhugu', name: '其他設施' }]));
-  expect(view.queryByText('查看步行路線')).toBeNull();
+  expect(view.queryByText('規劃路線')).toBeNull();
   expect(view.getByText(/目前的校園地點找不到這間教室/)).toBeVisible();
   expect(Linking.openURL).not.toHaveBeenCalled();
 });

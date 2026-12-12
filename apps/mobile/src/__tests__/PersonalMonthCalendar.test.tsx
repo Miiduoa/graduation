@@ -3,7 +3,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 import type { PersonalImportRecord } from '@campus/shared';
 import { PersonalMonthCalendar } from '../screens/PersonalMonthCalendar';
 
-it('小格呈現活動文字、更多可展開並回傳原始事件與日期', () => {
+it('月格只標示日期與行程數，不在格內顯示行程標題或「還有 N 筆」', () => {
   const records: PersonalImportRecord[] = Array.from({ length: 3 }, (_, i) => ({
     id: String(i),
     kind: 'events',
@@ -19,24 +19,23 @@ it('小格呈現活動文字、更多可展開並回傳原始事件與日期', (
     source: { type: 'paste', line: 1, rawText: '' },
   }));
   const onDate = jest.fn();
-  const onEdit = jest.fn();
   const view = render(
     <PersonalMonthCalendar
       month="2024-03"
       records={records}
-      selectedDate=""
+      selectedDate="2024-03-01"
+      today="2024-03-05"
       onDate={onDate}
-      onEdit={onEdit}
-      disabled={false}
     />,
   );
-  expect(view.getByRole('button', { name: records[0].title })).toBeTruthy();
-  expect(view.queryByText('合成2')).toBeNull();
-  fireEvent.press(view.getByText('還有 1 筆'));
-  fireEvent.press(view.getByText('合成2'));
-  expect(onEdit).toHaveBeenCalledWith(records[2]);
-  fireEvent.press(view.getByLabelText('2024-03-01'));
-  expect(onDate).toHaveBeenCalledWith('2024-03-01');
-  fireEvent.press(view.getByText('收合'));
-  expect(view.queryByText('合成2')).toBeNull();
+  expect(view.queryByText(records[0].title)).toBeNull();
+  expect(view.queryByText(/還有 \d+ 筆/)).toBeNull();
+  const first = view.getByLabelText('3 月 1 日，3 筆行程');
+  expect(first.props.accessibilityState?.selected).toBe(true);
+  expect(view.getByLabelText('3 月 5 日，0 筆行程')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('3 月 5 日，0 筆行程'));
+  expect(onDate).toHaveBeenCalledWith('2024-03-05');
+  for (const day of ['日', '一', '二', '三', '四', '五', '六']) {
+    expect(view.getByText(day, { includeHiddenElements: true })).toBeTruthy();
+  }
 });

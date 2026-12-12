@@ -1,27 +1,20 @@
 // @ts-nocheck — main 9a091e22 引用未宣告的 FriendshipStatus 型別，
 // 等 owner 補 import；本 PR 範圍外。
 /* eslint-disable */
+/**
+ * 朋友 (Figma M69): 搜尋朋友, 新增朋友 | 好友邀請, 我的朋友, 共同空堂.
+ * Requests (收到的 / 已送出) open in-page; QR and account ID live in 我的好友 QR.
+ */
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  SectionList,
-  ScrollView,
-  Pressable,
-  ActivityIndicator,
-  StyleSheet,
-  Alert,
-  RefreshControl,
-} from 'react-native';
+import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen } from '../ui/components';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { useAuth } from '../state/auth';
-import { shouldBlockForNoLogin, isDemoUid } from '../services/demoSession';
+import { shouldBlockForNoLogin } from '../services/demoSession';
 import { useSchool } from '../state/school';
 import { getDb, isFirebaseMockMode } from '../firebase';
 import { fetchSchoolDirectoryProfileMap } from '../services/memberDirectory';
@@ -35,12 +28,11 @@ import {
 import { RelationshipButtons } from '../components/RelationshipButtons';
 import { PureQRCode } from '../ui/PureQRCode';
 import { buildAddFriendDeepLink } from '../utils/campusFriendLink';
-import {
-  getPersona,
-  PERSONAS,
-  isDemoPersonaUid,
-  type PersonaIdentity,
-} from '../data/demoPersona';
+import { getPersona, PERSONAS, isDemoPersonaUid, type PersonaIdentity } from '../data/demoPersona';
+import { ActionButton, FieldInput, SegmentedTabs, StatePanel } from '../ui/kit';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { ActionSheet, AvatarInitial } from '../ui/social';
+import { safeNavigate } from '../utils/safeNavigate';
 
 export function FriendsManageScreen(props: any) {
   const styles = useThemeStyleSheet(createStyles);
@@ -51,12 +43,18 @@ export function FriendsManageScreen(props: any) {
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [incoming, setIncoming] = useState<Friendship[]>([]);
   const [outgoing, setOutgoing] = useState<Friendship[]>([]);
   const [accepted, setAccepted] = useState<Friendship[]>([]);
   const [profileMap, setProfileMap] = useState<
     Record<string, { displayName?: string | null; roleLabel?: string | null; department?: string | null }>
   >({});
+  const [search, setSearch] = useState('');
+  const [view, setView] = useState<'friends' | 'requests'>('friends');
+  const [requestTab, setRequestTab] = useState<'incoming' | 'outgoing'>('incoming');
+  const [qrOpen, setQrOpen] = useState(false);
+  const [notice, setNotice] = useState<{ kind: 'done' | 'error'; text: string } | null>(null);
 
   const loadAll = useCallback(async () => {
     // ── Mock mode:從 demoPersona contactUids seed,讓 demo 真的看得到好友 ──
@@ -128,8 +126,9 @@ export function FriendsManageScreen(props: any) {
   const refresh = useCallback(async () => {
     try {
       await loadAll();
-    } catch (e: any) {
-      Alert.alert('載入失敗', e?.message ?? String(e));
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     }
   }, [loadAll]);
 
@@ -140,6 +139,9 @@ export function FriendsManageScreen(props: any) {
         setLoading(true);
         try {
           if (!cancel) await loadAll();
+          if (!cancel) setLoadFailed(false);
+        } catch {
+          if (!cancel) setLoadFailed(true);
         } finally {
           if (!cancel) setLoading(false);
         }
@@ -156,213 +158,266 @@ export function FriendsManageScreen(props: any) {
     setRefreshing(false);
   }, [refresh]);
 
-  const sections = useMemo(() => {
-    const s: { title: string; data: Friendship[] }[] = [];
-    if (incoming.length) s.push({ title: '收到的邀請', data: incoming });
-    if (outgoing.length) s.push({ title: '送出中的邀請', data: outgoing });
-    if (accepted.length) s.push({ title: '我的好友', data: accepted });
-    return s;
-  }, [incoming, outgoing, accepted]);
   const addFriendQr = useMemo(() => (myUid ? buildAddFriendDeepLink(myUid) : ''), [myUid]);
+  const nameOf = (uid: string) => (profileMap[uid]?.displayName ?? '').trim() || '同校成員';
 
-  const openQrScanTab = () => {
+  const friends = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase('zh-TW');
+    return accepted.filter((f) => {
+      if (!q) return true;
+      const peer = opponentUidFromFriendship(f, myUid);
+      return nameOf(peer).toLocaleLowerCase('zh-TW').includes(q);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accepted, search, profileMap, myUid]);
+
+  const openQrScan = () => {
+    setQrOpen(false);
     try {
-      const tabNav = nav?.getParent?.();
-      tabNav?.navigate?.('我的', { screen: 'QRCode', params: { openScanMode: true } });
-    } catch (e: any) {
-      Alert.alert('無法開啟掃描', e?.message ?? '請到「我的」→「QR 碼」改用掃描模式。');
+      nav?.getParent?.()?.navigate?.('我的', { screen: 'QRCode', params: { openScanMode: true } });
+    } catch {
+      setNotice({ kind: 'error', text: '無法開啟掃描' });
     }
   };
 
-
-  const copyMyUid = async () => {
+  const copyMyId = async () => {
     if (!myUid) return;
     try {
       await Clipboard.setStringAsync(myUid);
-      Alert.alert('已複製 UID', '可請對方到「搜尋／加好友」貼上此 UID，或分享自己的暱稱讓對方用字首搜尋。');
-    } catch (e: any) {
-      Alert.alert('複製失敗', e?.message ?? String(e));
+      setNotice({ kind: 'done', text: '已複製我的帳號 ID' });
+    } catch {
+      setNotice({ kind: 'error', text: '無法複製帳號 ID' });
     }
+    setQrOpen(false);
   };
 
-  React.useEffect(() => {
-    props?.navigation?.setOptions?.({ title: '好友與邀請' });
-  }, [props?.navigation]);
-
-  const listHeader = (
-    <>
-      <View style={styles.headerBlock}>
-        <Pressable style={styles.chip} onPress={() => void copyMyUid()}>
-          <Ionicons name="copy-outline" size={17} color={theme.colors.accent} />
-          <Text style={styles.chipTxt}>複製我的 UID</Text>
-        </Pressable>
-        <Pressable style={styles.chipOutline} onPress={() => nav?.navigate?.('FriendSearch')}>
-          <Ionicons name="search" size={17} color={theme.colors.accent} />
-          <Text style={styles.chipTxt}>搜尋／加好友</Text>
-        </Pressable>
-      </View>
-      <View style={styles.headerBlock}>
-        <Pressable style={styles.chipOutline} onPress={() => nav?.navigate?.('FollowingLists')}>
-          <Ionicons name="pulse-outline" size={17} color={theme.colors.accent} />
-          <Text style={styles.chipTxt}>追蹤與粉絲</Text>
-        </Pressable>
-        <Pressable style={styles.chipOutline} onPress={openQrScanTab}>
-          <Ionicons name="qr-code-outline" size={17} color={theme.colors.accent} />
-          <Text style={styles.chipTxt}>掃描加好友</Text>
-        </Pressable>
-      </View>
-      {addFriendQr ? (
-        <View style={styles.qrCard}>
-          <Text style={styles.qrTitle}>我的加好友 QR</Text>
-          <View style={styles.qrFrame}>
-            <PureQRCode value={addFriendQr} size={150} color="#111" backgroundColor="#fff" />
+  const page = (body: React.ReactNode) => (
+    <View style={styles.page}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onPull} />}
+        contentContainerStyle={styles.content}
+      >
+        {notice ? <StatePanel kind={notice.kind} variant="plain" title={notice.text} /> : null}
+        {body}
+      </ScrollView>
+      <ActionSheet
+        visible={qrOpen}
+        title="我的好友 QR"
+        cancelLabel="返回朋友"
+        onClose={() => setQrOpen(false)}
+        items={[
+          { label: '複製我的帳號 ID', onPress: () => void copyMyId() },
+          { label: '掃描加好友', onPress: openQrScan },
+        ]}
+      >
+        {addFriendQr ? (
+          <View style={styles.qrFrame} accessible accessibilityLabel="我的好友 QR Code">
+            <PureQRCode value={addFriendQr} size={180} color="#111" backgroundColor="#fff" />
           </View>
-          <Text style={styles.qrHint}>掃描後會自動開啟「搜尋／加好友」並帶入你的帳號</Text>
-        </View>
-      ) : null}
-    </>
+        ) : null}
+      </ActionSheet>
+    </View>
   );
 
   if (shouldBlockForNoLogin({ uid: auth.user?.uid ?? null, hasUser: !!auth.user })) {
-    return (
-      <Screen>
-        <View style={styles.center}>
-          <Text style={styles.help}>請先登入</Text>
-        </View>
-      </Screen>
+    return page(<StatePanel kind="unavailable" title="登入後查看朋友" />);
+  }
+
+  if (loading) return page(<StatePanel kind="loading" title="正在讀取朋友" />);
+
+  if (loadFailed) {
+    return page(
+      <StatePanel
+        kind="error"
+        title="朋友資料暫時無法讀取"
+        primaryAction={{ label: '重新整理', onPress: () => void onPull() }}
+      />,
     );
   }
 
-  return (
-    <Screen>
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={theme.colors.accent} />
+  const renderRequest = (item: Friendship) => {
+    const peer = opponentUidFromFriendship(item, myUid);
+    return (
+      <View key={item.id} style={styles.card}>
+        <View style={styles.row}>
+          <AvatarInitial name={nameOf(peer)} size={48} />
+          <Text numberOfLines={1} style={styles.name}>{nameOf(peer)}</Text>
         </View>
-      ) : sections.length === 0 ? (
-        <ScrollView
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onPull} />}
-          contentContainerStyle={{
-            paddingHorizontal: 16,
-            paddingTop: 4,
-            paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 32,
-            flexGrow: 1,
-          }}
-        >
-          {listHeader}
-          <Text style={[styles.help, { marginTop: 28 }]}>目前沒有好友邀請，也尚未有已接受的好友。</Text>
-        </ScrollView>
-      ) : (
-        <SectionList
-          sections={sections}
-          keyExtractor={(item) => item.id}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onPull} />}
-          stickySectionHeadersEnabled={false}
-          ListHeaderComponent={listHeader}
-          renderSectionHeader={({ section: { title } }) =>
-            title ? <Text style={styles.sectionTitle}>{title}</Text> : null
+        <RelationshipButtons
+          profileUid={peer}
+          myUid={myUid}
+          friendship={item}
+          loadingRel={false}
+          navigation={nav}
+          showUnfriend={false}
+          onFriendshipChange={() => void refresh()}
+        />
+      </View>
+    );
+  };
+
+  if (view === 'requests') {
+    const list = requestTab === 'incoming' ? incoming : outgoing;
+    return page(
+      <>
+        <SegmentedTabs
+          tabs={[
+            { id: 'incoming', label: '收到的' },
+            { id: 'outgoing', label: '已送出' },
+          ]}
+          selected={requestTab}
+          onSelect={setRequestTab}
+          accessibilityLabel="好友邀請"
+        />
+        {list.length === 0 ? (
+          <StatePanel
+            kind="empty"
+            title={requestTab === 'incoming' ? '目前沒有收到的好友邀請' : '目前沒有送出的好友邀請'}
+          />
+        ) : (
+          <View style={{ gap: 12 }}>{list.map(renderRequest)}</View>
+        )}
+        <ActionButton label="返回朋友" variant="ghost" onPress={() => setView('friends')} />
+      </>,
+    );
+  }
+
+  if (accepted.length === 0 && incoming.length === 0 && outgoing.length === 0) {
+    return page(
+      <StatePanel
+        kind="empty"
+        title="尚未有好友或邀請"
+        primaryAction={{ label: '尋找同校成員', onPress: () => nav?.navigate?.('FriendSearch') }}
+        secondaryAction={{ label: '我的好友 QR', onPress: () => setQrOpen(true) }}
+        testID="friends-empty"
+      />,
+    );
+  }
+
+  const pending = incoming.length;
+  return page(
+    <>
+      <FieldInput
+        label="搜尋朋友"
+        value={search}
+        onChangeText={setSearch}
+        placeholder="姓名或好友代號"
+        returnKeyType="search"
+        autoCorrect={false}
+        testID="friends-search"
+      />
+      <View style={styles.actions}>
+        <View style={styles.actionCell}>
+          <ActionButton label="新增朋友" variant="secondary" onPress={() => nav?.navigate?.('FriendSearch')} />
+        </View>
+        <View style={styles.actionCell}>
+          <ActionButton
+            label="好友邀請"
+            variant="secondary"
+            accessibilityLabel={pending > 0 ? `好友邀請，${pending} 則待回覆` : '好友邀請'}
+            onPress={() => setView('requests')}
+          />
+          {pending > 0 ? (
+            <View pointerEvents="none" style={styles.badge}>
+              <Text maxFontSizeMultiplier={1.2} style={styles.badgeText}>{pending > 99 ? '99+' : pending}</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+
+      <Text accessibilityRole="header" style={styles.section}>我的朋友</Text>
+      {search.trim() ? (
+        <Text accessibilityLiveRegion="polite" style={styles.count}>{`符合 ${friends.length} 位朋友`}</Text>
+      ) : null}
+      {friends.length === 0 ? (
+        <StatePanel
+          kind="empty"
+          title={search.trim() ? '找不到符合的朋友' : '還沒有朋友'}
+          secondaryAction={
+            search.trim()
+              ? { label: '精確搜尋代號', onPress: () => nav?.navigate?.('FriendSearch', { initialQuery: search.trim() }) }
+              : { label: '新增朋友', onPress: () => nav?.navigate?.('FriendSearch') }
           }
-          renderItem={({ item }) => {
+        />
+      ) : (
+        <View style={{ gap: 12 }}>
+          {friends.map((item) => {
             const peer = opponentUidFromFriendship(item, myUid);
             const prof = profileMap[peer];
-            const label = prof?.displayName ?? peer.slice(0, 8);
-            const sub = [prof?.roleLabel, prof?.department].filter(Boolean).join(' · ');
+            const name = nameOf(peer);
+            const detail = [prof?.department, prof?.roleLabel].filter(Boolean).join('，');
             return (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>{label}</Text>
-                {!!sub && <Text style={styles.cardSub}>{sub}</Text>}
-                <Text style={styles.uidHint} numberOfLines={1}>
-                  {peer}
-                </Text>
-                <RelationshipButtons
-                  profileUid={peer}
-                  myUid={myUid}
-                  friendship={item}
-                  loadingRel={false}
-                  navigation={nav}
-                  showUnfriend={item.status === 'accepted'}
-                  onFriendshipChange={() => void loadAll()}
-                  style={{ marginTop: 10 }}
-                />
-              </View>
+              <ActionPressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={detail ? `${name}，${detail}` : name}
+                accessibilityHint="開啟朋友的個人頁"
+                pressScale={1}
+                onPress={() => nav?.navigate?.('CreatorProfile', { memberUid: peer, schoolId: school?.id })}
+                style={[styles.card, styles.row, styles.friendRow]}
+              >
+                <AvatarInitial name={name} size={48} />
+                <Text numberOfLines={1} style={styles.name}>{name}</Text>
+                <Ionicons name="chevron-forward" size={20} color={theme.colors.textSecondary} />
+              </ActionPressable>
             );
-          }}
-          SectionSeparatorComponent={() => <View style={{ height: 8 }} />}
-          ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
-          contentContainerStyle={{
-            paddingHorizontal: 16,
-            paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 24,
-          }}
-        />
+          })}
+        </View>
       )}
-    </Screen>
+
+      {accepted.length > 0 ? (
+        <View style={styles.card}>
+          <Text accessibilityRole="header" style={styles.cardTitle}>找個一起吃飯的時間</Text>
+          <ActionButton
+            label="查看共同空堂"
+            accessibilityHint="查詢朋友願意分享的空堂"
+            onPress={() => safeNavigate(nav, 'PersonalTimetable')}
+          />
+        </View>
+      ) : null}
+      <ActionButton label="我的好友 QR" variant="ghost" onPress={() => setQrOpen(true)} />
+    </>,
   );
 }
 
 const createStyles = () => StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 },
-  help: { color: theme.colors.muted, textAlign: 'center', fontSize: 14 },
-  headerBlock: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: 18,
-    marginTop: 4,
+  page: { flex: 1, backgroundColor: theme.colors.bg },
+  content: {
+    padding: theme.layout.screenHorizontalPadding,
+    gap: 16,
+    paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 24,
   },
-  chip: {
-    flexDirection: 'row',
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  actionCell: { flexGrow: 1, flexBasis: 140 },
+  badge: {
+    position: 'absolute',
+    top: -6,
+    right: -4,
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    backgroundColor: theme.colors.accent,
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: theme.colors.accentSoft,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.accent + '44',
+    justifyContent: 'center',
   },
-  chipOutline: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
-  },
-  chipTxt: { fontSize: 14, fontWeight: '700', color: theme.colors.accent },
-  qrCard: {
-    padding: 14,
-    marginBottom: 18,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    alignItems: 'center',
-  },
-  qrTitle: { fontSize: 15, fontWeight: '700', color: theme.colors.text, marginBottom: 10 },
-  qrFrame: { padding: 12, backgroundColor: '#fff', borderRadius: theme.radius.md },
-  qrHint: { fontSize: 11, color: theme.colors.muted, marginTop: 10, textAlign: 'center' },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: theme.colors.muted,
-    marginBottom: 8,
-    marginTop: 4,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
+  badgeText: { color: theme.colors.onAccent, fontSize: 12, lineHeight: 18, fontWeight: '700' },
+  section: { fontSize: 18, lineHeight: 28, fontWeight: '500', color: theme.colors.text, marginTop: 8 },
+  count: { fontSize: 14, lineHeight: 22, color: theme.colors.textSecondary },
   card: {
-    padding: 14,
-    borderRadius: theme.radius.md,
+    padding: 20,
+    gap: 16,
+    borderRadius: 20,
     backgroundColor: theme.colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: theme.colors.border,
   },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: theme.colors.text },
-  cardSub: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 4 },
-  uidHint: { fontSize: 11, color: theme.colors.muted, marginTop: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  friendRow: { paddingVertical: 16, minHeight: 82 },
+  name: { flex: 1, fontSize: 16, lineHeight: 24, fontWeight: '500', color: theme.colors.text },
+  cardTitle: { fontSize: 18, lineHeight: 28, fontWeight: '500', color: theme.colors.text },
+  qrFrame: { alignSelf: 'center', padding: 12, backgroundColor: '#fff', borderRadius: 16 },
 });
 
 export default FriendsManageScreen;

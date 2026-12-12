@@ -72,7 +72,7 @@ export function ClubDirectory({
           <Text style={textStyle}>登入後查看學校社團。</Text>
         )
       ) : !clubs.length ? (
-        <Text style={textStyle}>還沒加入社團，可以到「找社團」看看。</Text>
+        <Text style={textStyle}>還沒有加入社團</Text>
       ) : !visible.length ? (
         <Text style={textStyle}>沒有符合條件的結果</Text>
       ) : (
@@ -84,9 +84,6 @@ export function ClubDirectory({
           </View>
         ))
       )}
-      <Text style={textStyle}>
-        「我的社團」列出已加入的群組，是否為正式社團仍以課外組名單為準。
-      </Text>
     </Card>
   );
 }

@@ -89,7 +89,7 @@ function navigationLinks() {
 
 it('只區分公開活動與個人行程，不重複課表與今天的入口', () => {
   render(<CalendarPage />);
-  expect(screen.getByRole('heading', { name: '個人行事曆', level: 1 })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '行事曆', level: 1 })).toBeTruthy();
   const links = navigationLinks().getAllByRole('link');
   expect(links.map((link) => link.textContent)).toEqual(['校園活動']);
   const current = navigationLinks().getByText('個人行程').parentElement!;

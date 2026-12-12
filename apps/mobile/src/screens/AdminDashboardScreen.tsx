@@ -62,6 +62,7 @@ import {
   registrationPolicyInput,
 } from '../components/EventRegistrationPolicyFields';
 import { AdminWorkbenchHeader } from './admin/AdminWorkbenchHeader';
+import { ActionButton, ButtonPair, EntryGroup, EntryRow, StatePanel } from '../ui/kit';
 import { ADMIN_TABS, AdminTabBar, type AdminTabKey } from './admin/AdminTabBar';
 import { AdminDataStatusRow, AdminListFeedback, AdminSurface } from './admin/AdminSurface';
 import {
@@ -1584,10 +1585,17 @@ export function AdminDashboardScreen(props: any) {
           style={{ flex: 1 }}
           contentContainerStyle={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
         >
-          <AdminSurface title="管理後台" description="此功能僅限管理員或編輯者使用。">
-            <Pill text="權限不足" />
-            <Text style={adminStyles.mutedNote}>若你是管理員，請用具有管理員權限的帳號登入。</Text>
-          </AdminSurface>
+          {/* R827D */}
+          <StatePanel
+            kind="unavailable"
+            title="目前無法使用校方管理"
+            rows={[{ label: '存取狀態', value: '此帳號沒有本校管理或內容編輯權限' }]}
+            primaryAction={{
+              label: '重新確認帳號',
+              accessibilityHint: '請使用具有本校管理員或內容編輯權限的帳號',
+              onPress: () => void auth.refreshProfile?.(),
+            }}
+          />
         </ScrollView>
       </Screen>
     );
@@ -1621,30 +1629,46 @@ export function AdminDashboardScreen(props: any) {
 
         {activeTab === 'overview' && (
           <>
-            <AdminSurface title="今日工作">
-              <View style={adminStyles.actionStack}>
-                <Button text="發布公告" kind="primary" onPress={() => openAnnouncementModal()} />
-                <Button text="建立新活動" onPress={() => openEventModal()} />
-              </View>
-              {auth.isAdmin ? (
-                <View style={adminStyles.secondaryActions}>
-                  <Button text="前往成員" kind="outline" onPress={() => setTab('members')} />
-                  <Button text="前往設定" kind="outline" onPress={() => setTab('settings')} />
-                  {courseVerificationEntryAvailable(auth) ? (
-                    <Button
-                      text="課程認證"
-                      kind="outline"
-                      onPress={() => nav?.navigate?.('AdminCourseVerify')}
-                    />
-                  ) : null}
-                </View>
+            <AdminSurface title="待處理工作">
+              {auth.isAdmin && courseVerificationEntryAvailable(auth) ? (
+                <EntryGroup>
+                  <EntryRow
+                    name="課程認證"
+                    icon="checkmark-done-outline"
+                    onPress={() => nav?.navigate?.('AdminCourseVerify')}
+                  />
+                </EntryGroup>
+              ) : auth.isAdmin ? (
+                <StatePanel kind="unavailable" variant="plain" title="校方審核工作尚未開通" />
               ) : null}
+              <ButtonPair>
+                <ActionButton
+                  label="發布公告"
+                  variant="primary"
+                  onPress={() => openAnnouncementModal()}
+                />
+                <ActionButton
+                  label="建立新活動"
+                  variant="secondary"
+                  onPress={() => openEventModal()}
+                />
+              </ButtonPair>
             </AdminSurface>
 
-            <AdminSurface
-              title="資料狀態"
-              description="資料分批載入；搜尋與匯出以已載入的內容為準。"
-            >
+            {auth.isAdmin ? (
+              <AdminSurface title="校務管理">
+                <EntryGroup>
+                  <EntryRow name="學校成員" icon="people-outline" onPress={() => setTab('members')} />
+                  <EntryRow
+                    name="學校設定"
+                    icon="settings-outline"
+                    onPress={() => setTab('settings')}
+                  />
+                </EntryGroup>
+              </AdminSurface>
+            ) : null}
+
+            <AdminSurface title="資料狀態">
               <AdminDataStatusRow
                 label="公告"
                 value={formatDataStatus({
@@ -1693,16 +1717,7 @@ export function AdminDashboardScreen(props: any) {
               ) : null}
             </AdminSurface>
 
-            <AdminSurface
-              title="最近公告"
-              description={
-                annError
-                  ? '公告清單載入失敗'
-                  : annLoading
-                    ? '載入中…'
-                    : `顯示最近 ${Math.min(3, announcements.length)} 則（已載入範圍內）`
-              }
-            >
+            <AdminSurface title="校園公告">
               <AdminListFeedback
                 loading={annLoading}
                 error={annError}
@@ -1735,13 +1750,7 @@ export function AdminDashboardScreen(props: any) {
             <AdminSurface
               title="最近活動"
               description={
-                evtError
-                  ? events.length > 0
-                    ? '活動清單載入失敗；已載入內容仍保留'
-                    : '活動清單載入失敗，請重新讀取'
-                  : evtLoading && events.length === 0
-                    ? '載入中…'
-                    : `顯示最近 ${Math.min(3, events.length)} 個（已載入範圍內）`
+                evtError && events.length > 0 ? '活動清單載入失敗；已載入內容仍保留' : undefined
               }
             >
               <AdminListFeedback
@@ -1879,7 +1888,7 @@ export function AdminDashboardScreen(props: any) {
               />
             </View>
             {annLoading ? (
-              <LoadingState title="公告" subtitle="載入中..." rows={3} />
+              <LoadingState title="公告" rows={3} />
             ) : annError && announcements.length === 0 ? (
               <AdminListFeedback
                 loading={false}
@@ -1995,7 +2004,7 @@ export function AdminDashboardScreen(props: any) {
               />
             </View>
             {evtLoading ? (
-              <LoadingState title="活動" subtitle="載入中..." rows={3} />
+              <LoadingState title="活動" rows={3} />
             ) : (
               <View style={{ gap: 10 }}>
                 {sortedEvents.map((evt) => (
@@ -2078,7 +2087,7 @@ export function AdminDashboardScreen(props: any) {
               </View>
             ) : null}
             {memLoading ? (
-              <LoadingState title="成員" subtitle="載入中..." rows={3} />
+              <LoadingState title="成員" rows={3} />
             ) : memError && members.length === 0 ? (
               <AdminListFeedback
                 loading={false}

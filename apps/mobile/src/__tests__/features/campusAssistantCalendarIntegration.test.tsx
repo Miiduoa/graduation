@@ -319,7 +319,11 @@ test.each(['preparation', 'queue', 'queue-cleared', 'queue-offline', 'queue-move
     }
     await send(view, (flow === 'preparation' ? '' : '查我的待批改作業，') + '安排今天10:00到13:00一小時' + title);
     if (flow !== 'preparation') expect(view.getByText(/1 份作業待首次批改，2 份重繳待複核/)).toBeTruthy();
-    expect(view.getByText(/確認時會重新核對權限/)).toBeTruthy();
+    // The recheck is announced as the confirm button's hint, not shown as standing copy.
+    expect(view.queryByText(/確認時會重新核對權限/)).toBeNull();
+    expect(
+      view.getByRole('button', { name: '確認加入個人行事曆' }).props.accessibilityHint,
+    ).toMatch(/確認時會重新核對權限/);
     expect(ledgerWrites()).toHaveLength(0);
     expect(permission).toHaveBeenCalledWith('assistant-permissions', sessionContext);
     await act(async () => fireEvent.press(view.getByRole('button', { name: '確認加入個人行事曆' })));

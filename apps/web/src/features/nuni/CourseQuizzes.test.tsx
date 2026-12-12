@@ -384,14 +384,14 @@ it('retries an uncertain answer with the same content and idempotency key', asyn
 it('shows a passed suggested date truthfully while an open quiz remains answerable', async () => {
   replyList([quiz({ dueAt: '2026-10-07T08:00:00.000Z' })]);
   render(<CourseQuizzes workspace={workspace()} />);
-  await screen.findByText('已過建議完成時間，老師尚未結束測驗，目前仍可送出作答。');
+  await screen.findByText('已過建議完成時間');
   expect(screen.getByLabelText('你的回答')).toBeTruthy();
 });
 
 it('treats a quiz dueAt without offset as Taipei time', async () => {
   replyList([quiz({ dueAt: '2026-10-07T16:00:00' })]);
   render(<CourseQuizzes workspace={workspace()} />);
-  await screen.findByText('已過建議完成時間，老師尚未結束測驗，目前仍可送出作答。');
+  await screen.findByText('已過建議完成時間');
   expect(
     within(screen.getByRole('article', { name: '測驗：說明研究方法' })).getByText(
       '2026/10/7 下午4:00',
@@ -583,7 +583,7 @@ it.each(['student', 'owner-teacher'] as const)(
     if (role === 'owner-teacher') {
       fireEvent.click(await screen.findByRole('button', { name: '查看作答' }));
     }
-    await screen.findByText('這則回饋早於最近一次繳交，請老師確認是否仍適用。');
+    await screen.findByText('回饋早於最新繳交');
   },
 );
 

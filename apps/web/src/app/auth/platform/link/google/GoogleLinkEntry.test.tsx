@@ -138,13 +138,16 @@ describe('Google link status confirmation', () => {
     },
   );
 
-  it('an unlinked unknown result requires new consent and explains replacing an unfinished flow', async () => {
+  it('an unlinked unknown result requires new consent and shows the status without disclaimers', async () => {
     render(<GoogleLinkEntry result="unknown" />);
     const checkbox = await screen.findByRole('checkbox', { name: consentLabel });
     expect((checkbox as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText('Google 連結尚未確認')).toBeTruthy();
+    expect(screen.getByText('尚未連結')).toBeTruthy();
     expect(
-      screen.getByText('目前尚未連結 Google。開始新流程會取代此帳號尚未完成的 Google 綁定。'),
-    ).toBeTruthy();
+      screen.queryByText('目前尚未連結 Google。開始新流程會取代此帳號尚未完成的 Google 綁定。'),
+    ).toBeNull();
+    expect(screen.queryByText(/這不會授予學校資格/)).toBeNull();
     expect(screen.getByRole('button', { name: '前往 Google 授權' }).hasAttribute('disabled')).toBe(
       true,
     );

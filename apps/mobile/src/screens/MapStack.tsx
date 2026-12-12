@@ -2,7 +2,6 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { CampusHubScreen } from './CampusHubScreen';
-import { CampusDirectoryScreen } from './CampusDirectoryScreen';
 import { ExploreScreen } from './ExploreScreen';
 import { AccessibleRouteScreen } from './AccessibleRouteScreen';
 import { OnBusModeScreen } from './OnBusModeScreen';
@@ -13,6 +12,11 @@ import { IndoorFloorMapScreen } from './IndoorFloorMapScreen';
 import { TransportHubScreen } from './TransportHubScreen';
 import CafeteriaAiFirstScreen from './CafeteriaAiFirstScreen';
 import MyOrdersScreen from './MyOrdersScreen';
+import {
+  NuniFoodMenuScreen,
+  NuniFoodOrderScreen,
+  NuniFoodPickupTicketScreen,
+} from './nuni/NuniFood';
 import PoiDetailAiFirstScreen from './PoiDetailAiFirstScreen';
 import BusAiFirstScreen from './BusAiFirstScreen';
 import MenuDetailAiFirstScreen from './MenuDetailAiFirstScreen';
@@ -34,34 +38,38 @@ import { PlatformLostFoundScreen } from './PlatformLostFoundScreen';
 import { PaymentScreen } from './PaymentScreen';
 import StorefrontScreen from './StorefrontScreen';
 import HonestOrderScreen from './HonestOrderScreen';
+import EventsListAiFirstScreen from './EventsListAiFirstScreen';
+import EventDetailAiFirstScreen from './EventDetailAiFirstScreen';
+import { CampusEventCalendarDraftScreen } from './PersonalCalendarScreen';
 import { useThemeMode } from '../state/theme';
-import { useStackScreenOptions } from '../ui/navigationTheme';
+import { useAppStackChrome } from '../components/AppTopBar';
 
 const Stack = createNativeStackNavigator<any, undefined>();
 
 export function MapStack() {
   useThemeMode();
-  const screenOptions = useStackScreenOptions();
+  const { screenOptions, screenLayout } = useAppStackChrome();
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="CampusDirectory" screenOptions={screenOptions}>
-      <Stack.Screen name="CampusDirectory" component={CampusDirectoryScreen} options={{ title: '校園', headerShown: false }} />
+    <Stack.Navigator id={undefined} initialRouteName="CampusDirectory" screenOptions={screenOptions} screenLayout={screenLayout}>
+      {/* 校園分頁首頁（Figma M26）：沿用 CampusDirectory 路由名稱，畫面為 ExploreScreen。 */}
+      <Stack.Screen name="CampusDirectory" component={ExploreScreen} options={{ title: '校園', headerShown: false }} />
       <Stack.Screen
         name="Explore"
         component={ExploreScreen}
-        options={{ title: '探索', headerShown: false }}
+        options={{ title: '校園', headerShown: false }}
       />
       <Stack.Screen
         name="CampusHome"
         component={CampusHubScreen}
-        options={{ title: '全部校園服務', headerShown: false }}
+        options={{ title: '搜尋校園服務', headerShown: false }}
       />
       {/* Map 舊路由與 ARNavigation 已於 2026-12 第二階段下導覽，程式碼保留一個版本後再刪；
           唯一保留的地圖是 MapV2（GoogleMapsLikeScreen）。 */}
       <Stack.Screen
         name="MapV2"
         component={GoogleMapsLikeScreen}
-        options={{ title: '校園地圖', headerShown: false }}
+        options={{ title: '地圖', headerShown: false }}
       />
       <Stack.Screen
         name="PoiDetail"
@@ -76,12 +84,12 @@ export function MapStack() {
       <Stack.Screen
         name="BusSchedule"
         component={BusAiFirstScreen}
-        options={{ title: '校園公車', headerShown: false }}
+        options={{ title: '公車', headerShown: false }}
       />
       <Stack.Screen
         name="BusV2"
         component={BusAiFirstScreen}
-        options={{ title: '校園公車', headerShown: false }}
+        options={{ title: '公車', headerShown: false }}
       />
       <Stack.Screen
         name="OnBusMode"
@@ -111,12 +119,33 @@ export function MapStack() {
       <Stack.Screen
         name="餐廳總覽"
         component={CafeteriaAiFirstScreen}
-        options={{ title: '餐廳', headerShown: false }}
+        options={{ title: '附近餐廳', headerShown: false }}
       />
       <Stack.Screen
         name="Cafeteria"
         component={CafeteriaAiFirstScreen}
-        options={{ title: '餐廳', headerShown: false }}
+        options={{ title: '附近餐廳', headerShown: false }}
+      />
+      {/* g09 附近餐廳 flow: M29 list → M30/M31 menu and checkout → M32 progress → M33 ticket. */}
+      <Stack.Screen
+        name="FoodNearby"
+        component={CafeteriaAiFirstScreen}
+        options={{ title: '附近餐廳', headerShown: false }}
+      />
+      <Stack.Screen
+        name="FoodMenu"
+        component={NuniFoodMenuScreen}
+        options={{ title: '餐點選擇', headerShown: false }}
+      />
+      <Stack.Screen
+        name="FoodOrder"
+        component={NuniFoodOrderScreen}
+        options={{ title: '訂單進度', headerShown: false }}
+      />
+      <Stack.Screen
+        name="FoodPickupTicket"
+        component={NuniFoodPickupTicketScreen}
+        options={{ title: '取餐憑證', headerShown: false }}
       />
       <Stack.Screen
         name="MenuDetail"
@@ -160,7 +189,7 @@ export function MapStack() {
       <Stack.Screen
         name="Career"
         component={CareerScreen}
-        options={{ title: '職涯', headerShown: false }}
+        options={{ title: '職涯與實習', headerShown: false }}
       />
       <Stack.Screen name="Clubs" component={GroupsScreen} options={{ title: '社團' }} />
       <Stack.Screen
@@ -203,6 +232,22 @@ export function MapStack() {
         name="LostFoundPost"
         component={LostFoundPostScreen}
         options={{ title: '發布招領' }}
+      />
+      {/* 校園分頁的「校園活動」方塊留在本分頁內開啟（今天分頁也註冊同一組畫面）。 */}
+      <Stack.Screen
+        name="活動總覽"
+        component={EventsListAiFirstScreen}
+        options={{ title: '活動', headerShown: false }}
+      />
+      <Stack.Screen
+        name="活動詳情"
+        component={EventDetailAiFirstScreen}
+        options={{ title: '活動詳情', headerShown: false }}
+      />
+      <Stack.Screen
+        name="CampusEventCalendarDraft"
+        component={CampusEventCalendarDraftScreen}
+        options={{ title: '新增行程', headerShown: false }}
       />
       <Stack.Screen name="Payment" component={PaymentScreen} options={{ title: '校園支付' }} />
     </Stack.Navigator>

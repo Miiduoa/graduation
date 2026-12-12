@@ -1,0 +1,58 @@
+.detail {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+}
+
+.scoreCard {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.scoreCard h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+
+.score {
+  margin: 0;
+  font-size: 40px;
+  line-height: 48px;
+  font-weight: 700;
+}
+
+.score small {
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+}
+
+.updated {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.feedback {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pill {
+  justify-self: start;
+}
+
+@media (forced-colors: active) {
+  .scoreCard {
+    border: 1px solid CanvasText;
+  }
+}

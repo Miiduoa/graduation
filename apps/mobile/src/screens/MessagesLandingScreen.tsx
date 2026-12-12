@@ -1,17 +1,31 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+/**
+ * 交流 (Figma M38) — tab root of the 交流 stack.
+ * Title, 發表 | 訊息, 校園 / 跨校 / 追蹤 feed, then 看板, 我的社團 and 朋友 entries.
+ * Registered as both ConnectHome (the 交流 tab home) and Inbox / MessagesHome.
+ * Notifications open from the shared top-bar bell; DMs live on the 訊息 screen.
+ */
+import React, { useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MESSAGING_NAV_SECTIONS } from '@campus/shared/src/academicSections';
-import { DmsScreen } from './DmsScreen';
 import { theme } from '../ui/theme';
-import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
+import {
+  ActionButton,
+  EntryGroup,
+  EntryRow,
+  PageTitle,
+  SegmentedTabs,
+} from '../ui/kit';
+import { useAppTopBarPresent } from '../components/AppTopBar';
+import { useAuth } from '../state/auth';
+import { useSchool } from '../state/school';
+import { useUnreadMessagingCount } from '../hooks/useUnreadMessagingCount';
 import { safeNavigate } from '../utils/safeNavigate';
+import { CampusFeedSection } from './social/CampusFeedSection';
+import { openPublicSocial, PublicSocialFeed } from './social/PublicSocialFeed';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
-
-const NOTIFY_SECTION = MESSAGING_NAV_SECTIONS[0];
 
 type ParentStack = {
   canGoBack?: () => boolean;
@@ -52,51 +66,57 @@ export function meHomePopFromMessages(
   return () => goBack();
 }
 
-/** Above this text scale (or on short screens) the header gives room back to the inbox. */
-const COMPACT_FONT_SCALE = 1.25;
-const COMPACT_HEIGHT = 640;
+export type CommunityTab = 'campus' | 'public' | 'following';
 
-export function MessagesLandingScreen({ navigation }: ServiceScreenProps) {
+const TABS: { id: CommunityTab; label: string }[] = [
+  { id: 'campus', label: '校園' },
+  { id: 'public', label: '跨校' },
+  { id: 'following', label: '追蹤' },
+];
+
+export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps) {
   const s = useThemeStyleSheet(createStyles);
-  const insets = useSafeAreaInsets();
-  const { fontScale, height } = useWindowDimensions();
-  const compact = fontScale > COMPACT_FONT_SCALE || height < COMPACT_HEIGHT;
-  const popToMeHome = meHomePopFromMessages(navigation);
-  const actions = [
-    {
-      label: '校園社群',
-      accessibilityLabel: '前往校園社群',
-      icon: 'people-outline' as const,
-      onPress: () => safeNavigate(navigation, 'CampusSocialScreen'),
-    },
-    {
-      label: '好友與邀請',
-      accessibilityLabel: '搜尋同學或管理好友邀請',
-      icon: 'person-add-outline' as const,
-      onPress: () => safeNavigate(navigation, 'FriendsManage'),
-    },
-    {
-      label: '我的群組',
-      accessibilityLabel: '前往我的群組',
-      icon: 'chatbubbles-outline' as const,
-      onPress: () => safeNavigate(navigation, 'Groups'),
-    },
-    {
-      label: NOTIFY_SECTION.label,
-      accessibilityLabel: `前往${NOTIFY_SECTION.label}`,
-      icon: 'notifications-outline' as const,
-      onPress: () => safeNavigate(navigation, NOTIFY_SECTION.mobileScreen),
-    },
-  ];
+  const topBarPresent = useAppTopBarPresent();
+  // The shared top bar already offers 返回 when this stack sits inside 我的.
+  const popToMeHome = topBarPresent ? null : meHomePopFromMessages(navigation);
+  const auth = useAuth();
+  const { school } = useSchool();
+  const unread = useUnreadMessagingCount();
+  const initialTab = (route as { params?: { tab?: CommunityTab } } | undefined)?.params?.tab;
+  const [tab, setTab] = useState<CommunityTab>(
+    initialTab && TABS.some((t) => t.id === initialTab) ? initialTab : 'campus',
+  );
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const crossCampus = tab === 'public';
+  // 跨校貼文在 App 內只能讀；發表與看板交給網頁版。
+  const compose = () => {
+    if (crossCampus) {
+      openPublicSocial();
+      return;
+    }
+    safeNavigate(navigation, 'PostCompose');
+  };
+  const uid = auth.user?.uid ?? null;
+  const schoolId = school?.id ?? null;
 
   return (
     <View style={s.page}>
-      <View
-        style={[
-          s.header,
-          popToMeHome && s.headerWithBack,
-          { paddingTop: Math.max(insets.top, 8) + (compact ? 4 : 10) },
-        ]}
+      <ScrollView
+        contentContainerStyle={s.content}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={theme.colors.accent}
+            onRefresh={() => {
+              setRefreshing(true);
+              setRefreshKey((n) => n + 1);
+              setTimeout(() => setRefreshing(false), 300);
+            }}
+          />
+        }
       >
         {popToMeHome ? (
           <ActionPressable
@@ -107,52 +127,89 @@ export function MessagesLandingScreen({ navigation }: ServiceScreenProps) {
             onPress={popToMeHome}
             pressScale={1}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={({ pressed }) => [s.backBtn, pressed && s.pressed]}
+            style={s.backBtn}
           >
-            <Ionicons name="chevron-back" size={26} color={theme.colors.accent} accessible={false} />
+            <Ionicons name="chevron-back" size={24} color={theme.colors.text} accessible={false} />
           </ActionPressable>
         ) : null}
-        <Text
-          accessibilityRole="header"
-          maxFontSizeMultiplier={1.4}
-          style={[s.title, compact && s.titleCompact]}
-        >
-          交流
-        </Text>
-      </View>
-      {/* The directory is one scrolling row, so its height never grows with text size. */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={s.directory}
-        contentContainerStyle={s.directoryContent}
-        accessibilityLabel="交流入口"
-      >
-        {actions.map((action) => (
-          <Pressable
-            key={action.label}
-            accessibilityRole="button"
-            accessibilityLabel={action.accessibilityLabel}
-            onPress={action.onPress}
-            style={({ pressed }) => [s.action, pressed && s.pressed]}
-          >
-            {compact ? null : (
-              <Ionicons name={action.icon} size={18} color={theme.colors.accent} />
-            )}
-            <Text style={s.actionLabel} numberOfLines={1}>
-              {action.label}
-            </Text>
-          </Pressable>
-        ))}
+        <PageTitle title="交流" />
+
+        <View style={s.actions}>
+          <View style={s.actionCell}>
+            <ActionButton
+              label={crossCampus ? '跨校發表（網頁）' : '發表'}
+              onPress={compose}
+              testID="community-compose"
+            />
+          </View>
+          <View style={s.actionCell}>
+            <ActionButton
+              label="訊息"
+              variant="secondary"
+              onPress={() => {
+                safeNavigate(navigation, 'Dms');
+              }}
+              accessibilityLabel={unread > 0 ? `訊息，${unread} 則未讀` : '訊息'}
+              testID="community-messages"
+            />
+            {unread > 0 ? (
+              <View pointerEvents="none" style={s.badge} accessible={false}>
+                <Text maxFontSizeMultiplier={1.2} style={s.badgeText}>
+                  {unread > 99 ? '99+' : unread}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+
+        <SegmentedTabs
+          tabs={TABS}
+          selected={tab}
+          onSelect={(id) => setTab(id as CommunityTab)}
+          accessibilityLabel="交流分類"
+          testID="community-tabs"
+        />
+
+        {crossCampus ? (
+          // Campus posts and subscriptions are school-scoped; the cross-campus feed reads nuni's public feed.
+          <PublicSocialFeed key={refreshKey} onCampus={() => setTab('campus')} />
+        ) : (
+          <CampusFeedSection
+            key={`${tab}:${refreshKey}`}
+            mode={tab === 'following' ? 'following' : 'campus'}
+            uid={uid}
+            schoolId={schoolId}
+            navigation={navigation as never}
+            onExploreCampus={() => setTab('campus')}
+            onCompose={compose}
+          />
+        )}
+
+        <EntryGroup>
+          <EntryRow
+            name={crossCampus ? '跨校看板' : '看板與動態'}
+            icon="newspaper-outline"
+            accessibilityLabel={crossCampus ? '跨校看板（網頁）' : '看板、即時動態與收藏'}
+            onPress={
+              crossCampus ? openPublicSocial : () => safeNavigate(navigation, 'CampusSocialScreen')
+            }
+            external={crossCampus}
+            testID="community-boards"
+          />
+          <EntryRow
+            name="我的社團"
+            icon="people-outline"
+            onPress={() => safeNavigate(navigation, 'Clubs')}
+            testID="community-clubs"
+          />
+          <EntryRow
+            name="朋友"
+            icon="person-outline"
+            onPress={() => safeNavigate(navigation, 'FriendsManage')}
+            testID="community-friends"
+          />
+        </EntryGroup>
       </ScrollView>
-      {compact ? null : (
-        <Text accessibilityRole="header" style={s.inboxHeading}>
-          私訊
-        </Text>
-      )}
-      <View style={s.inbox}>
-        <DmsScreen navigation={navigation} />
-      </View>
     </View>
   );
 }
@@ -160,57 +217,32 @@ export function MessagesLandingScreen({ navigation }: ServiceScreenProps) {
 const createStyles = () =>
   StyleSheet.create({
     page: { flex: 1, backgroundColor: theme.colors.bg },
-    header: { paddingHorizontal: 18, paddingBottom: 4 },
-    headerWithBack: {
-      paddingHorizontal: 6,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
+    content: {
+      paddingHorizontal: theme.layout.screenHorizontalPadding,
+      paddingTop: 8,
+      paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 24,
+      gap: 24,
     },
     backBtn: {
       width: 44,
       height: 44,
-      flexShrink: 0,
+      marginLeft: -12,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    title: {
-      fontFamily: pageTitleFont,
-      fontSize: 30,
-      lineHeight: 38,
-      fontWeight: '800',
-      letterSpacing: 0,
-      color: theme.colors.text,
-    },
-    titleCompact: { fontSize: 24, lineHeight: 30 },
-    directory: {
-      flexGrow: 0,
-      flexShrink: 0,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.border,
-    },
-    directoryContent: { paddingHorizontal: 10, gap: 4, alignItems: 'center' },
-    action: {
-      minHeight: 44,
-      paddingHorizontal: 10,
-      flexDirection: 'row',
+    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+    actionCell: { flexGrow: 1, flexBasis: 140 },
+    badge: {
+      position: 'absolute',
+      top: -6,
+      right: -4,
+      minWidth: 22,
+      height: 22,
+      paddingHorizontal: 6,
+      borderRadius: 11,
+      backgroundColor: theme.colors.accent,
       alignItems: 'center',
-      gap: 6,
+      justifyContent: 'center',
     },
-    actionLabel: {
-      color: theme.colors.text,
-      fontWeight: '600',
-      fontSize: 14,
-      lineHeight: 20,
-    },
-    inboxHeading: {
-      color: theme.colors.textSecondary,
-      fontWeight: '700',
-      fontSize: 13,
-      lineHeight: 18,
-      paddingHorizontal: 18,
-      paddingTop: 12,
-    },
-    inbox: { flex: 1, minHeight: 0 },
-    pressed: { backgroundColor: theme.colors.surfaceInteractive },
+    badgeText: { color: theme.colors.onAccent, fontSize: 12, lineHeight: 18, fontWeight: '700' },
   });

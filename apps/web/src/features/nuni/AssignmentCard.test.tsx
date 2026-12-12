@@ -149,7 +149,7 @@ it.each(['student', 'owner-teacher'] as const)(
       />,
     );
     if (role === 'owner-teacher') await openSubmissions();
-    expect(screen.getByText('這則回饋早於最近一次繳交，請老師確認是否仍適用。')).toBeTruthy();
+    expect(screen.getByText('回饋早於最新繳交')).toBeTruthy();
   },
 );
 
@@ -173,7 +173,7 @@ it.each(['student', 'owner-teacher'] as const)(
       await openSubmissions();
       expect(screen.getByRole('button', { name: '已回饋 1' })).toBeTruthy();
     }
-    expect(screen.queryByText('這則回饋早於最近一次繳交，請老師確認是否仍適用。')).toBeNull();
+    expect(screen.queryByText('回饋早於最新繳交')).toBeNull();
   },
 );
 
@@ -308,7 +308,7 @@ it('keeps resubmitted work in the pending-review queue while preserving the olde
   expect(
     within(screen.getByRole('region', { name: '目前老師回饋' })).getByText('針對舊稿的回饋'),
   ).toBeTruthy();
-  expect(screen.getByText('這則回饋早於最近一次繳交，請老師確認是否仍適用。')).toBeTruthy();
+  expect(screen.getByText('回饋早於最新繳交')).toBeTruthy();
 });
 
 it('preserves a feedback draft when rejected and does not fabricate a grade or save receipt', async () => {

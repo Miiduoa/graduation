@@ -340,6 +340,11 @@ function matchSchool(
 }
 
 /** Explain English-assisted matches while leaving ordinary Chinese and code results uncluttered. */
+/** Official English name from the bundled directory, or null when it is not listed. */
+export function schoolEnglishName(id?: string | null): string | null {
+  return id ? (englishNames.get(id)?.englishName ?? null) : null;
+}
+
 export function matchingSchoolEnglishName(
   school: SchoolSearchFields,
   query: string,

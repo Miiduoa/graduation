@@ -219,6 +219,7 @@ it('logged-out visitors do not subscribe to private data', async () => {
   expect(screen.getByRole('link', { name: '使用校內收件匣' }).getAttribute('href')).toBe(
     '/login?reconnect=school&returnUrl=%2Fmessages%3Finbox%3Dschool',
   );
+  expect(screen.queryByText(/Google 平台登入不會自動連結校內帳號/)).toBeNull();
   expect(screen.getByRole('link', { name: '登入 nuni' })).toBeTruthy();
 });
 
@@ -332,7 +333,7 @@ it('successful empty conversations stay empty and an error remains distinct', as
     return vi.fn();
   });
   const view = render(<DmsListPage />);
-  await screen.findByText('目前沒有訊息');
+  await screen.findByText('尚未開始對話');
   view.unmount();
   vi.mocked(watchPrivateConversations).mockImplementationOnce((_session, _receive, fail) => {
     fail('unavailable');
@@ -340,7 +341,7 @@ it('successful empty conversations stay empty and an error remains distinct', as
   });
   render(<DmsListPage />);
   await screen.findByText('暫時無法連線');
-  expect(screen.queryByText('目前沒有訊息')).toBeNull();
+  expect(screen.queryByText('尚未開始對話')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新連線' }));
   await screen.findByText('真實目錄姓名');
 });
@@ -382,7 +383,7 @@ it('changing accounts clears names immediately and ignores old callback deliveri
   expect(screen.queryByText('真實目錄姓名')).toBeNull();
   act(() => old([conversation({ peerName: '不該出現的舊姓名' })]));
   expect(screen.queryByText('不該出現的舊姓名')).toBeNull();
-  await screen.findByText('目前沒有訊息');
+  await screen.findByText('尚未開始對話');
 });
 it('a server school switch remounts the conversation reader without retaining the old school content', async () => {
   render(<DmsListPage />);
@@ -394,7 +395,7 @@ it('a server school switch remounts the conversation reader without retaining th
   });
   act(() => session({ uid: 'alice', schoolId: 'another-school' }));
   expect(screen.queryByText('真實目錄姓名')).toBeNull();
-  await screen.findByText('目前沒有訊息');
+  await screen.findByText('尚未開始對話');
 });
 it('sending waits for the confirmed write and a double click cannot duplicate it', async () => {
   const sent = deferred<void>();
@@ -494,7 +495,7 @@ it('notifications contain real task links and no local approval, purchase or rep
   expect(screen.getByRole('link', { name: '查看課業成績與回饋' }).getAttribute('href')).toBe(
     '/grades?tab=feedback',
   );
-  expect(screen.getByText('部分通知尚未標示學校，未列入本頁。')).toBeTruthy();
+  expect(screen.queryByText('部分通知尚未標示學校，未列入本頁。')).toBeNull();
   expect(screen.queryByRole('button', { name: /核准|退回|訂單|回覆|加好友/ })).toBeNull();
 });
 it('a failed notification read update preserves its unread status until the server confirms', async () => {
@@ -505,7 +506,7 @@ it('a failed notification read update preserves its unread status until the serv
   await screen.findByText('未能更新已讀狀態，請稍後再試。');
   fireEvent.click(screen.getByRole('checkbox', { name: '只看未讀' }));
   expect(screen.getByText('成績已公布')).toBeTruthy();
-  expect(screen.getByText('2 則未讀（只含已載入）')).toBeTruthy();
+  expect(screen.queryByText(/則未讀（只含已載入）/)).toBeNull();
   expect(screen.getAllByText('未讀')).toHaveLength(2);
 });
 it('logout removes notifications and old subscription errors cannot restore them', async () => {
@@ -544,7 +545,7 @@ it('offers a recoverable unread empty state without erasing conversations', asyn
   render(<DmsListPage />);
   await screen.findByText('真實目錄姓名');
   fireEvent.click(screen.getByRole('button', { name: '未讀' }));
-  expect(screen.getByText('所有對話都已讀')).toBeTruthy();
+  expect(screen.getByText('目前沒有未讀訊息')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '查看全部對話' }));
   expect(screen.getByText('真實目錄姓名')).toBeTruthy();
 });
@@ -556,7 +557,7 @@ it('filters only the loaded thread messages and can restore them', async () => {
   const field = screen.getByRole('searchbox', { name: '搜尋此對話' });
   fireEvent.change(field, { target: { value: '不在對話內' } });
   expect(screen.queryByText('伺服器的訊息')).toBeNull();
-  expect(screen.getByText('找不到符合的訊息，試著調整關鍵字。')).toBeTruthy();
+  expect(screen.getByText('找不到符合的訊息')).toBeTruthy();
   fireEvent.change(field, { target: { value: '伺服器' } });
   expect(screen.getByText('伺服器的訊息')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
@@ -739,9 +740,10 @@ it('shows source labels and limited coverage without inferring a campus', async 
   });
   render(<MessagesPage />);
   await screen.findByText('成績已公布');
+  expect(screen.queryByText(/每個來源最多 50 則/)).toBeNull();
+  expect(screen.getByText(/^靜宜大學/)).toBeTruthy();
+  expect(screen.getByText(/^未標示校園/)).toBeTruthy();
   expect(screen.getByText(/搜尋目前已載入的本校通知/)).toBeTruthy();
-  expect(screen.getByText(/成績 · 靜宜大學/)).toBeTruthy();
-  expect(screen.getByText('請假 · 未標示校園')).toBeTruthy();
 });
 
 it('combines notification text, type and unread filters with recoverable empty results', async () => {
@@ -751,7 +753,7 @@ it('combines notification text, type and unread filters with recoverable empty r
   fireEvent.change(search, { target: { value: '原校務服務' } });
   expect(screen.getByText('請假待確認')).toBeTruthy();
   expect(screen.queryByText('成績已公布')).toBeNull();
-  expect(screen.getByRole('status').textContent).toContain('顯示 1 / 2 則通知');
+  expect(screen.getByRole('status').textContent).toContain('符合 1 則，共載入 2 則');
   fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
   expect(document.activeElement).toBe(search);
   fireEvent.change(screen.getByRole('combobox', { name: '通知類型' }), {
@@ -761,8 +763,8 @@ it('combines notification text, type and unread filters with recoverable empty r
   expect(screen.getByText('成績已公布')).toBeTruthy();
   expect(screen.queryByText('請假待確認')).toBeNull();
   fireEvent.change(search, { target: { value: '不存在' } });
-  expect(screen.getByText('找不到符合的通知')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '清除篩選' }));
+  expect(screen.getByText('已載入通知沒有符合項目')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '清除搜尋與類型' }));
   expect((search as HTMLInputElement).value).toBe('');
   expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('all');
   expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
@@ -796,7 +798,7 @@ it('clears notification filters on account changes and ignores the old feed', as
   });
   account.user = { uid: 'next-user' };
   view.rerender(<MessagesPage />);
-  await screen.findByText('目前沒有本校通知');
+  await screen.findByText('目前沒有通知');
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
   act(() => oldReceive(notifications()));
   expect(screen.queryByText('成績已公布')).toBeNull();
@@ -827,7 +829,7 @@ it('preserves the filter while retrying a failed notification feed', async () =>
   const fail = vi.mocked(watchAccountNotifications).mock.calls.at(-1)![2];
   act(() => fail('unavailable'));
   expect(screen.getByText('暫時無法連線')).toBeTruthy();
-  expect(screen.queryByText('找不到符合的通知')).toBeNull();
+  expect(screen.queryByText('已載入通知沒有符合項目')).toBeNull();
   expect(screen.queryByText('成績已公布')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新連線' }));
   await screen.findByText('成績已公布');
@@ -857,9 +859,23 @@ it('keeps notification filtering usable when tab storage is unavailable', async 
 it('keeps unsupported notifications readable without a link back to the current inbox', async () => {
   render(<MessagesPage />);
   await screen.findByText('請假待確認');
-  expect(screen.getByText('這則通知目前沒有可開啟的服務連結。')).toBeTruthy();
+  expect(screen.queryByText('這則通知目前沒有可開啟的服務連結。')).toBeNull();
   expect(screen.queryByRole('link', { name: '開啟通知中心' })).toBeNull();
   expect(screen.getAllByRole('button', { name: '標記已讀' })).toHaveLength(2);
+});
+
+it('splits notifications into 課務 and 生活 segments and links notification settings', async () => {
+  render(<MessagesPage />);
+  await screen.findByText('成績已公布');
+  fireEvent.click(screen.getByRole('tab', { name: '課務' }));
+  expect(screen.getByText('成績已公布')).toBeTruthy();
+  expect(screen.queryByText('請假待確認')).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: '生活' }));
+  expect(screen.getByText('請假待確認')).toBeTruthy();
+  expect(screen.queryByText('成績已公布')).toBeNull();
+  expect(screen.getByRole('link', { name: '通知設定' }).getAttribute('href')).toContain(
+    '/settings?section=notifications',
+  );
 });
 
 it('labels a story reply in the conversation and removes its context after recall', async () => {
@@ -1212,7 +1228,7 @@ it('opens only the verified campus inbox and preserves unread intent through sch
     expect(login.searchParams.get('returnUrl')).toBe('/messages?view=unread&inbox=school&campus=ntu');
     account.user = { uid: 'alice' };
     page.rerender(<MessagesPage />);
-    await screen.findByText('目前帳號未連結這個校園');
+    await screen.findByText('通知屬於其他學校');
     expect(watchAccountNotifications).not.toHaveBeenCalled();
     const own = screen.getByRole('link', { name: '查看靜宜大學的通知' }).getAttribute('href')!;
     window.history.replaceState(null, '', own);
@@ -1321,19 +1337,18 @@ it('groups notifications at Taipei midnight and keeps fast and detailed filters 
     render(<MessagesPage />);
     await screen.findByText('今天');
     expect(screen.getByText('昨天')).toBeTruthy();
-    expect(screen.getByText('00:01')).toBeTruthy();
-    expect(screen.getByText('23:59')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '課務' }));
+    expect(screen.getByText(/00:01$/)).toBeTruthy();
+    expect(screen.getByText(/23:59$/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: '課務' }));
     expect(screen.getByText('成績已公布')).toBeTruthy();
     expect(screen.queryByText('請假待確認')).toBeNull();
     expect(screen.queryByText('昨天')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '生活' }));
+    fireEvent.click(screen.getByRole('tab', { name: '生活' }));
     expect(screen.queryByText('成績已公布')).toBeNull();
     expect(screen.getByText('請假待確認')).toBeTruthy();
-    fireEvent.click(screen.getByText('調整篩選'));
-    expect(screen.getByRole('combobox', { name: '通知類型' })).toHaveProperty('value', 'services');
-    fireEvent.click(screen.getByRole('button', { name: '全部' }));
+    // The 課務/生活 segments stay independent of the detailed type filter.
     expect(screen.getByRole('combobox', { name: '通知類型' })).toHaveProperty('value', 'all');
+    fireEvent.click(screen.getByRole('tab', { name: '全部' }));
     expect(screen.getByText('今天')).toBeTruthy();
     expect(screen.getByText('昨天')).toBeTruthy();
   } finally {

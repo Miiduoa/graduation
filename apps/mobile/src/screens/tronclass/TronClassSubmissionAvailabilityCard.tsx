@@ -2,7 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import type { TronClassSubmissionAvailability } from '../../services/tronClassIntegrationTypes';
 import {
-  TRONCLASS_AVAILABILITY_DESCRIPTION, TRONCLASS_AVAILABILITY_GROUP,
+  TRONCLASS_AVAILABILITY_GROUP,
   TRONCLASS_AVAILABILITY_UNAVAILABLE, tronClassSubmissionAvailabilityFacts,
 } from '@campus/shared/src/tronClassSubmissionAvailabilityDisplay';
 import { AICard, AIButton, aiTokens } from '../../ui/aiFirst';
@@ -24,7 +24,6 @@ export function TronClassSubmissionAvailabilityCard({ availability, onRetry, ret
           {tronClassSubmissionAvailabilityFacts(availability).map(([label, value]) => (
             <View key={label}><Text style={body}>{label}：{value}</Text></View>
           ))}
-          <Text style={body}>{TRONCLASS_AVAILABILITY_DESCRIPTION}</Text>
         </>
       ) : (
         <Text accessibilityLiveRegion="polite" style={body}>

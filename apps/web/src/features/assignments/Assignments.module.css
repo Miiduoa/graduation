@@ -1,0 +1,123 @@
+.page {
+  display: grid;
+  gap: 24px;
+}
+
+.layout {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+
+.list,
+.section {
+  display: grid;
+  gap: 12px;
+}
+
+.list {
+  gap: 24px;
+}
+
+.toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.filters {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.filters fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.filters legend {
+  margin-bottom: 8px;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.count {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--muted);
+}
+
+.detail {
+  display: grid;
+  gap: 16px;
+}
+
+.detail h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 700;
+}
+
+.statusRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--muted);
+}
+
+.course {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+
+.back {
+  justify-self: start;
+}
+
+/* Below desktop: one column, the detail replaces the list while it is open. */
+@media (max-width: 1023px) {
+  .layout[data-selected='true'] .list {
+    display: none;
+  }
+
+  .layout[data-selected='false'] .detail {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+  }
+
+  .detail {
+    position: sticky;
+    top: 24px;
+  }
+
+  .back {
+    display: none;
+  }
+}

@@ -162,7 +162,7 @@ function LostFoundPageContent({
       <div className={styles.stack}>
         <p>
           <Link className={styles.link} href={platformLostFoundHref(context.schoolId)}>
-            用 {ACCOUNT_TERMS.platformAccount}刊登
+            平台刊登
           </Link>
         </p>
         {authLoading ? (
@@ -176,8 +176,8 @@ function LostFoundPageContent({
             <section className={styles.panel}>
               <div className={styles.toolbar}>
                 <div>
-                  <h2>本校刊登</h2>
-                  <p className={styles.scopeNote}>{scopeText}</p>
+                  <h2>校內</h2>
+                  <p className={styles.srOnly}>{scopeText}</p>
                 </div>
                 <div className={styles.actions} style={{ marginTop: 0 }}>
                   <Button
@@ -295,16 +295,12 @@ function LostFoundPageContent({
               </section>
             ) : filtered.length === 0 ? (
               <section className={styles.panel}>
-                <p>沒有符合目前篩選條件的刊登</p>
-                <p className={styles.scopeNote}>
-                  {scopeText}（已在本校完整載入的 {items.length} 則中篩選）
-                </p>
+                <h2>沒有符合的失物刊登</h2>
               </section>
             ) : (
               <>
                 <p className={styles.scopeNote} role="status">
-                  符合條件 {filtered.length} 則{hasMore ? `，目前顯示前 ${visible.length} 則` : ''}
-                  （自本校完整載入的 {items.length} 則篩選）
+                  找到 {filtered.length} 則{hasMore ? `，目前顯示前 ${visible.length} 則` : ''}
                 </p>
                 <ul className={styles.list}>
                   {visible.map((item) => (

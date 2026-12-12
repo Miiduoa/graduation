@@ -1,34 +1,69 @@
-import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
-import React, { useCallback, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Linking, Text, View } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { AIDetailScreen, AISection, AIRow, AIButton, aiTokens } from '../ui/aiFirst';
 import { useAuth } from '../state/auth';
-import { getThemeVersion, subscribeToTheme } from '../ui/theme';
+import { usePermissions } from '../hooks/usePermissions';
+import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import {
+  ActionButton,
+  EntryGroup,
+  EntryRow,
+  PageTitle,
+  SegmentedTabs,
+  StatePanel,
+  kitSize,
+  kitType,
+} from '../ui/kit';
 import { firebaseSource } from '../data/firebaseSource';
 import type { Grade } from '../data/types';
-import { PersonalImportSummary } from '../components/PersonalImportSummary';
 import { safeNavigate } from '../utils/safeNavigate';
 import { loadFailureOrLoginCopy } from '../utils/loadFailureCopy';
 
+/** Right-hand value: the score as published, a letter/text result verbatim, or 尚未公布. */
+export function gradeValue(grade: Grade): { text: string; published: boolean } {
+  const score = grade.score ?? grade.finalScore ?? grade.grade;
+  if (typeof score === 'number' && Number.isFinite(score)) return { text: String(score), published: true };
+  if (grade.letterGrade?.trim()) return { text: grade.letterGrade.trim(), published: true };
+  return { text: '尚未公布', published: false };
+}
+
+export function isOfficialGrade(grade: Grade): boolean {
+  return grade.gradeSource === 'school-official' || grade.gradeSource === 'school-official-offline';
+}
+
+/** The semester of the most recently published record is 「本學期」. */
+function currentSemesterOf(rows: readonly Grade[]): string | null {
+  let latest: Grade | null = null;
+  for (const row of rows) {
+    if (!latest || Date.parse(row.publishedAt || '') > Date.parse(latest.publishedAt || '')) latest = row;
+  }
+  return latest?.semester ?? null;
+}
+
 export default function GradesAiFirstScreen() {
-  useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
+  useThemeVersion();
   const navigation = useNavigation();
+  const bottomPadding = useTabBarContentBottomPadding();
   const auth = useAuth();
+  const { isStudent } = usePermissions();
   const uid = auth.user?.uid;
   const schoolId = auth.profile?.uid === uid ? auth.profile?.schoolId : null;
   const scope = JSON.stringify([uid, schoolId]);
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const generation = useRef(0);
+  const [showAll, setShowAll] = useState(false);
   const [state, setState] = useState<{
     scope: string;
     rows: Grade[];
-    checkedAt?: string;
     loading: boolean;
     error: unknown | null;
   } | null>(null);
   const visible = state?.scope === scope ? state : null;
+  const nonStudent = !!uid && !!auth.profile && !isStudent;
   const load = useCallback(async () => {
     const request = ++generation.current;
     setState({ scope, rows: [], loading: true, error: null });
@@ -43,7 +78,7 @@ export default function GradesAiFirstScreen() {
           Date.parse(grade.publishedAt) <= Date.now(),
       );
       if (currentScope.current === scope && generation.current === request) {
-        setState({ scope, rows, checkedAt: new Date().toISOString(), loading: false, error: null });
+        setState({ scope, rows, loading: false, error: null });
       }
     } catch (error) {
       if (currentScope.current === scope && generation.current === request) {
@@ -53,65 +88,175 @@ export default function GradesAiFirstScreen() {
   }, [uid, schoolId, scope]);
   useFocusEffect(
     useCallback(() => {
+      if (nonStudent) return undefined;
       void load();
       return () => {
         generation.current += 1;
       };
-    }, [load]),
+    }, [load, nonStudent]),
   );
 
-  return (
-    <AIDetailScreen
-      title="我的成績"
-      onBack={() => navigation.goBack()}
-    >
-      <Text style={{ color: aiTokens.muted, padding: 16 }}>本次讀取：{visible?.checkedAt ? new Date(visible.checkedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) : '尚未確認'}。未取得與待評顯示未知，不換算成零分。點選成績可回到原始紀錄。</Text>
-      <AISection title="成績紀錄">
-        {!visible || visible.loading ? (
-          <ActivityIndicator accessibilityLabel="讀取成績" color={aiTokens.ai} />
-        ) : visible.error ? (
-          <View accessibilityRole="alert" style={{ padding: 16, gap: 12 }}>
-            <Text style={{ color: aiTokens.text }}>
-              {loadFailureOrLoginCopy(visible.error, '無法讀取成績，請確認登入狀態與網路後重試。')}
-            </Text>
-            <AIButton label="重新讀取" onPress={() => void load()} />
-          </View>
-        ) : visible.rows.length ? (
-          visible.rows.map((grade) => {
-            const score = grade.score ?? grade.finalScore ?? grade.grade;
-            const result =
-              typeof score === 'number' && Number.isFinite(score)
-                ? `${score} 分`
-                : grade.letterGrade || '未提供分數';
-            const credits =
-              typeof grade.credits === 'number' &&
-              Number.isFinite(grade.credits) &&
-              grade.credits >= 0
-                ? `${grade.credits} 學分`
-                : null;
-            return (
-              <AIRow
-                key={grade.id}
-                title={grade.courseName || '課程成績'}
-                subtitle={[grade.gradeSource === 'school-official' || grade.gradeSource === 'school-official-offline' ? '來源：校方正式' : '來源：nuni 課程', grade.semester, credits, `公布時間：${(grade.publishedAt ? formatTaipeiDateTime(grade.publishedAt) : '') || '未知'}`].filter(Boolean).join(' · ')}
-                onPress={() => grade.gradeSource?.startsWith('school-official') ? void Linking.openURL('https://ecampus.pu.edu.tw/') : safeNavigate(navigation, 'CourseGradebook', { groupId: grade.courseId, groupName: grade.courseName, sourceSystem: 'workspace' })}
-                tag={result}
-              />
-            );
-          })
-        ) : (
-          <Text style={{ color: aiTokens.muted, padding: 16, lineHeight: 22 }}>
-            尚無可確認屬於目前學校且已發布的成績紀錄。可從課程查看教師提供的課內成績。
-          </Text>
-        )}
-      </AISection>
-      <PersonalImportSummary kind="grades" />
-      <AISection title="課程資料">
-        <AIRow
-          title="查看課內成績"
-          onPress={() => safeNavigate(navigation, 'LearnHome')}
-        />
-      </AISection>
-    </AIDetailScreen>
+  const semester = useMemo(() => currentSemesterOf(visible?.rows ?? []), [visible]);
+  const semesterRows = (visible?.rows ?? []).filter(
+    (row) => showAll || (row.semester ?? null) === semester,
   );
+  const hasOtherSemesters = (visible?.rows ?? []).some((row) => (row.semester ?? null) !== semester);
+
+  const openCreditPlanning = (screen?: string) =>
+    safeNavigate(navigation, 'CreditAuditStack', screen ? { screen } : undefined);
+
+  let body: React.ReactNode;
+  if (nonStudent) {
+    body = <StatePanel kind="unavailable" title="目前角色不顯示私人成績" />;
+  } else if (!visible || visible.loading) {
+    body = (
+      <View
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel="正在讀取成績"
+        accessibilityState={{ busy: true }}
+        style={styles(0).card}
+      >
+        {[0, 1, 2].map((index) => (
+          <View key={index} style={styles(index).skeletonRow}>
+            <View style={[styles(index).skeletonBar, { width: '46%' }]} />
+            <View style={[styles(index).skeletonBar, { width: 36 }]} />
+          </View>
+        ))}
+      </View>
+    );
+  } else if (visible.error) {
+    body = (
+      <StatePanel
+        kind="error"
+        title="成績讀取失敗"
+        message={loadFailureOrLoginCopy(visible.error, '無法讀取成績，請確認登入狀態與網路後重試。')}
+        secondaryAction={{ label: '重新讀取', onPress: () => void load() }}
+      />
+    );
+  } else if (!semesterRows.length) {
+    body = <StatePanel kind="empty" title="本學期還沒有已公布的成績" />;
+  } else {
+    body = (
+      <View style={{ gap: 12 }}>
+        <View style={styles(0).card} accessibilityLabel={showAll ? '全部學期成績' : `${semester ?? ''} 成績`}>
+          {semesterRows.map((grade, index) => {
+            const value = gradeValue(grade);
+            const name = grade.courseName || '課程成績';
+            return (
+              <ActionPressable
+                key={grade.id}
+                pressScale={1}
+                accessibilityRole="button"
+                accessibilityLabel={`${name}，${value.text}`}
+                accessibilityHint="開啟成績原始紀錄"
+                onPress={() => safeNavigate(navigation, 'GradeRecordDetail', { grade })}
+                style={({ pressed }) => [
+                  styles(index).row,
+                  pressed ? { backgroundColor: theme.colors.surface2 } : null,
+                ]}
+              >
+                <Text numberOfLines={2} style={{ ...kitType.label, flex: 1, color: theme.colors.text }}>
+                  {name}
+                </Text>
+                <Text
+                  style={{
+                    ...(value.published ? kitType.label : kitType.small),
+                    fontWeight: value.published ? '700' : '400',
+                    color: value.published ? theme.colors.text : theme.colors.textSecondary,
+                    fontVariant: ['tabular-nums'],
+                  }}
+                >
+                  {value.text}
+                </Text>
+              </ActionPressable>
+            );
+          })}
+        </View>
+        {hasOtherSemesters ? (
+          <ActionButton
+            label={showAll ? '只看本學期' : '全部學期'}
+            variant="ghost"
+            onPress={() => setShowAll((current) => !current)}
+          />
+        ) : null}
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.bg }}
+      contentContainerStyle={{
+        paddingHorizontal: theme.layout.screenHorizontalPadding,
+        paddingTop: 12,
+        paddingBottom: bottomPadding,
+        gap: 20,
+      }}
+    >
+      <PageTitle title="成績" />
+      <SegmentedTabs<'semester' | 'credits'>
+        accessibilityLabel="成績檢視"
+        tabs={[
+          { id: 'semester', label: '本學期' },
+          { id: 'credits', label: '學分規劃' },
+        ]}
+        selected="semester"
+        onSelect={(id) => {
+          if (id === 'credits') openCreditPlanning();
+        }}
+      />
+      {body}
+      <EntryGroup>
+        <EntryRow
+          icon="chatbox-ellipses-outline"
+          name="作業評分與回饋"
+          onPress={() => safeNavigate(navigation, 'GradeFeedback')}
+        />
+        <EntryRow icon="school-outline" name="學分規劃" onPress={() => openCreditPlanning()} />
+        <EntryRow
+          icon="checkmark-done-outline"
+          name="學分採計核對"
+          onPress={() => openCreditPlanning('CreditTranscriptReview')}
+        />
+        <EntryRow
+          icon="flag-outline"
+          name="提出課務申訴"
+          onPress={() => safeNavigate(navigation, 'CourseAppeals')}
+        />
+      </EntryGroup>
+    </ScrollView>
+  );
+}
+
+function styles(index: number) {
+  return {
+    card: {
+      borderRadius: kitSize.cardRadius,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
+      overflow: 'hidden' as const,
+    },
+    row: {
+      minHeight: kitSize.entryRow,
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      gap: 12,
+      paddingHorizontal: kitSize.cardPadding,
+      paddingVertical: 12,
+      borderTopWidth: index ? StyleSheet.hairlineWidth : 0,
+      borderTopColor: theme.colors.separator,
+    },
+    skeletonRow: {
+      minHeight: kitSize.entryRow,
+      flexDirection: 'row' as const,
+      alignItems: 'center' as const,
+      justifyContent: 'space-between' as const,
+      paddingHorizontal: kitSize.cardPadding,
+      borderTopWidth: index ? StyleSheet.hairlineWidth : 0,
+      borderTopColor: theme.colors.separator,
+    },
+    skeletonBar: { height: 14, borderRadius: 7, backgroundColor: theme.colors.surface2 },
+  };
 }

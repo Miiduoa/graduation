@@ -1,18 +1,30 @@
+/**
+ * 課堂出席 (Figma LA177 list; empty / failed / not-enabled states LA564 / LA563 /
+ * LA765 / LA766). Lists the course's attendance sessions; an open one leads to the
+ * check-in screen (M13), a finished one to the attendance history.
+ */
 import React, { useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { listAttendanceSessions } from '../data/courseSpaceSource';
 import { isDemoCourseId } from '../data/demoCoursesAdapter';
 import type { AttendanceSession } from '../data/types';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
-import { Button, Card, LoadingState } from '../ui/components';
-import { courseChipScrollContentStyle } from '../ui/courseChipShell';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
+import {
+  ActionButton,
+  PageTitle,
+  SegmentedTabs,
+  StatePanel,
+  StatusPill,
+  TaskCard,
+} from '../ui/kit';
 import { safeNavigate } from '../utils/safeNavigate';
-import { SESSION_FOCUS_MISSING, parseSessionFocusId } from './sessionDeepLink';
+import { parseSessionFocusId } from './sessionDeepLink';
+import { formatClock, formatMonthDay } from './attendance/attendanceCopy';
 
 type RouteProps = {
   route?: {
@@ -24,9 +36,17 @@ type RouteProps = {
   };
 };
 
+type Filter = 'all' | 'active' | 'ended';
+const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
+  { id: 'all', label: '全部' },
+  { id: 'active', label: '進行中' },
+  { id: 'ended', label: '已結束' },
+];
+
 export default function AttendanceMultiMethodScreen(props: RouteProps) {
   useThemeVersion();
   const navigation = useNavigation();
+  const bottomPadding = useTabBarContentBottomPadding();
   const auth = useAuth();
   const { school } = useSchool();
   const params = props.route?.params;
@@ -51,6 +71,7 @@ export default function AttendanceMultiMethodScreen(props: RouteProps) {
     !auth.tokenError;
   const scope = JSON.stringify([userId, schoolId, courseId, sessionId, !!enabled]);
   const [revision, setRevision] = useState(0);
+  const [filter, setFilter] = useState<Filter>('all');
   const [state, setState] = useState<{
     scope: string;
     user: typeof auth.user;
@@ -88,111 +109,135 @@ export default function AttendanceMultiMethodScreen(props: RouteProps) {
 
   const current = state.scope === scope && state.user === auth.user ? state : null;
   const sessions = current?.sessions ?? [];
-  const requestedSession = sessionId
-    ? sessions.find((session) => session.id === sessionId && session.active)
-    : undefined;
-  const activeSessions = sessionId
-    ? requestedSession
-      ? [requestedSession]
-      : []
-    : sessions.filter((session) => session.active).slice(0, 1);
   const loading = enabled && (!current || current.loading);
   const refresh = () => setRevision((value) => value + 1);
+  // Only the focused session (or, without a focus, any open one) can lead to check-in.
+  const canCheckIn = (session: AttendanceSession) =>
+    session.active && (!sessionId || session.id === sessionId);
+  const focusMissing =
+    !!(sessionId || invalidSessionFocus) && !sessions.some((session) => canCheckIn(session));
+  const visible = sessions.filter((session) =>
+    filter === 'active' ? session.active : filter === 'ended' ? !session.active : true,
+  );
+
+  const openSession = (session: AttendanceSession) => {
+    if (canCheckIn(session)) {
+      safeNavigate(navigation, 'ClassCheckIn', {
+        groupId: session.groupId,
+        groupName: session.groupName,
+        sessionId: session.id,
+      });
+    } else {
+      safeNavigate(navigation, 'MyAttendanceHistory');
+    }
+  };
+
+  let body: React.ReactNode;
+  if (!userId && !auth.loading) {
+    body = <StatePanel kind="unavailable" title="請先登入校園帳號" />;
+  } else if (!supportedCourse) {
+    body = (
+      <StatePanel
+        kind="unavailable"
+        title="這個入口尚未開放簽到"
+        primaryAction={{
+          label: '返回課程',
+          onPress: () => (navigation as { goBack?: () => void }).goBack?.(),
+        }}
+      />
+    );
+  } else if (loading) {
+    body = <StatePanel kind="loading" title="正在確認課程與點名場次…" />;
+  } else if (current?.error) {
+    body = (
+      <StatePanel
+        kind="error"
+        title="無法讀取點名紀錄"
+        rows={[{ label: '狀態', value: '課程存取或簽到來源無法核對' }]}
+        primaryAction={{ label: '重新讀取', onPress: refresh }}
+      />
+    );
+  } else {
+    body = (
+      <>
+        {focusMissing ? (
+          <StatePanel
+            kind="empty"
+            title="找不到原點名場次"
+            primaryAction={{
+              label: '查看出席紀錄',
+              onPress: () => void safeNavigate(navigation, 'MyAttendanceHistory'),
+            }}
+            secondaryAction={{ label: '更新目前課堂', onPress: refresh }}
+          />
+        ) : !sessions.some((session) => session.active) ? (
+          <StatePanel kind="empty" title="目前沒有進行中的課堂" />
+        ) : null}
+        {sessions.length > 0 ? (
+          <>
+            <SegmentedTabs<Filter>
+              tabs={[...FILTERS]}
+              selected={filter}
+              onSelect={setFilter}
+              accessibilityLabel="篩選課堂出席"
+              testID="attendance-filter"
+            />
+            <View style={{ gap: 12 }}>
+              {visible.map((session) => {
+                const started = session.startedAt?.getTime() ?? null;
+                const title = [formatMonthDay(started), session.groupName].filter(Boolean).join(' ');
+                const time = formatClock(started);
+                const label = session.active ? '點名進行中' : '已結束';
+                return (
+                  <TaskCard
+                    key={session.id}
+                    title={title}
+                    meta={time ?? undefined}
+                    status={
+                      <StatusPill label={label} tone={session.active ? ('brand' as const) : ('neutral' as const)} />
+                    }
+                    onPress={() => openSession(session)}
+                    accessibilityLabel={[title, label, time].filter(Boolean).join('，')}
+                    accessibilityHint={canCheckIn(session) ? '開啟課堂點名' : '查看出席紀錄'}
+                    testID={`attendance-session-${session.id}`}
+                  />
+                );
+              })}
+              {visible.length === 0 ? (
+                <StatePanel
+                  kind="empty"
+                  title={filter === 'active' ? '目前沒有進行中的課堂' : '目前沒有已結束的點名'}
+                  variant="plain"
+                />
+              ) : null}
+            </View>
+          </>
+        ) : null}
+        <ActionButton label="更新紀錄" variant="secondary" onPress={refresh} />
+      </>
+    );
+  }
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.colors.bg }}
-      contentContainerStyle={courseChipScrollContentStyle(true)}
-      accessibilityLabel="課堂簽到與點名紀錄"
+      contentContainerStyle={{
+        paddingHorizontal: theme.layout.screenHorizontalPadding,
+        paddingTop: 20,
+        paddingBottom: bottomPadding,
+        gap: 16,
+      }}
+      accessibilityLabel="課堂出席"
       refreshControl={
-        <RefreshControl refreshing={loading && revision > 0} onRefresh={refresh} tintColor={theme.colors.accent} />
+        <RefreshControl
+          refreshing={loading && revision > 0}
+          onRefresh={refresh}
+          tintColor={theme.colors.accent}
+        />
       }
     >
-      <View style={{ gap: 16 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Ionicons name="qr-code-outline" color={theme.colors.accent} size={22} />
-          <View style={{ flex: 1 }}>
-            <Text accessibilityRole="header" style={{ fontSize: 22, fontWeight: '700', color: theme.colors.text }}>課堂簽到</Text>
-            <Text style={{ fontSize: 12, lineHeight: 21, color: theme.colors.textSecondary }}>只顯示授課教師正式開啟的點名</Text>
-          </View>
-        </View>
-        {loading ? (
-          <LoadingState title="課堂簽到" subtitle="正在確認課程與點名場次…" rows={2} />
-        ) : null}
-        {current?.error ? (
-          <Card title="無法讀取點名紀錄" subtitle="請確認登入狀態與網路連線後重試。">
-            <Button text="重新讀取" kind="ghost" onPress={refresh} />
-          </Card>
-        ) : !loading && activeSessions.length > 0 ? (
-          activeSessions.map((session) => (
-            <Card
-              key={session.id}
-              title={session.groupName}
-              subtitle="點名進行中 · 請進入課堂掃描老師顯示的 QR Code。"
-            >
-              <Text style={{ color: theme.colors.textSecondary, lineHeight: 21, marginBottom: 12 }}>
-                {session.startedAt ? `開始時間：${session.startedAt.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}` : '等待開始時間同步'}
-              </Text>
-              <Button
-                text="進入課堂簽到"
-                icon="qr-code-outline"
-                onPress={() => {
-                  safeNavigate(navigation, 'Classroom', {
-                    groupId: session.groupId,
-                    groupName: session.groupName,
-                    sessionId: session.id,
-                  });
-                }}
-              />
-            </Card>
-          ))
-        ) : !loading ? (
-          <Card
-            title="目前沒有可用的課堂簽到"
-            subtitle={
-              !userId
-                ? '請先登入，再從課程開啟老師發起的點名。'
-                : !supportedCourse
-                  ? '此入口尚未開放正式簽到。請回到課程，使用老師提供的點名入口。'
-                  : sessionId || invalidSessionFocus
-                    ? SESSION_FOCUS_MISSING
-                    : '請等老師開始點名後重新整理，或從課程開啟目前進行中的課堂。'
-            }
-          >
-            {enabled ? <Button text="重新確認" kind="ghost" onPress={refresh} /> : null}
-          </Card>
-        ) : null}
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.separator }}>
-          <Ionicons name="shield-checkmark-outline" size={21} color={theme.colors.accent} />
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: '700' }}>以伺服器簽到結果為準</Text>
-            <Text style={{ color: theme.colors.muted, lineHeight: 21, fontSize: 12 }}>
-              此頁不會直接建立出席紀錄。進入課堂掃碼後，請確認出現「已完成簽到」。數字密碼、定位和自拍簽到尚未開放。
-            </Text>
-          </View>
-        </View>
-        {!loading && sessions.length > 0 ? (
-          <Card title="本課程點名紀錄" subtitle="最近五次點名">
-            <View style={{ gap: 12 }}>
-              {sessions.slice(0, 5).map((session) => (
-                <View key={session.id} style={{ gap: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 5 }}>
-                  <View style={{ flex: 1, gap: 5 }}>
-                    <Text style={{ color: theme.colors.text, fontWeight: '600' }}>
-                      {session.startedAt?.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) ?? '未提供開始時間'}
-                    </Text>
-                    <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
-                      已簽到 {session.attendeeCount ?? 0} 人
-                    </Text>
-                  </View>
-                  <Text style={{ color: session.active ? theme.colors.success : theme.colors.muted, fontSize: 12, fontWeight: '700' }}>
-                    {session.active ? '進行中' : '已結束'}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          </Card>
-        ) : null}
-      </View>
+      <PageTitle title="課堂出席" />
+      {body}
     </ScrollView>
   );
 }

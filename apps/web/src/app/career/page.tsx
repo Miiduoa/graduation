@@ -16,7 +16,7 @@ import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import styles from './career.module.css';
 import { CareerHost } from '@/components/career/CareerHost';
 import { ExternalMark, NEW_TAB_LABEL } from '@/components/ExternalMark';
-function CareerContent({ schoolId, schoolName }: { schoolId: string; schoolName: string }) {
+function CareerContent({ schoolId }: { schoolId: string; schoolName: string }) {
   const [view, setView] = useState<'career' | 'internship'>('career');
   const internship = view === 'internship';
   const [feed, setFeed] = useState<CareerFeed | null>(null);
@@ -100,7 +100,6 @@ function CareerContent({ schoolId, schoolName }: { schoolId: string; schoolName:
         <>
           <section className={styles.panel}>
             <h2>校方職涯公告</h2>
-            <p>{schoolName}</p>
             {feed && !feed.supported && (
               <p>目前尚未接上這所學校的公告來源，請從校方職涯入口查詢。</p>
             )}

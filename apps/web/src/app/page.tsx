@@ -4,24 +4,24 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AppHeader } from '@/components/AppHeader';
 import { AppFrame } from '@/components/AppFrame';
-import { StudentCardEntry } from '@/components/StudentCardEntry';
 import { TodayAssistantDisclosure, type TodayAssistantHandle } from '@/components/TodayCampusEntry';
 import { AccountIdentity } from '@/components/AccountIdentity';
 import { AccountWorkspaces } from '@/components/AccountWorkspaces';
 import type { IdentityPart, TeachingIdentity } from '@/lib/accountIdentity';
-import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { HomeCourse } from '@/lib/homeOverview';
-import { ACCOUNT_TERMS, TEACHING_ROLE_LABEL, schoolWorkLinks } from '@campus/shared/src/accountWork';
+import {
+  ACCOUNT_TERMS,
+  TEACHING_ROLE_LABEL,
+  schoolWorkLinks,
+} from '@campus/shared/src/accountWork';
 import { StudentTodayPage } from '@/components/today/StudentToday';
 import { LinkedSchoolTimetable } from '@/components/timetable/TronClassTimetable';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
 import type { TodayWorkItem } from '@/components/today/todayTimeline';
-import { formatUpdatedAt } from '@campus/shared/src/pickNextAction';
 import { todayTodosFromHomeTasks } from '@/lib/todayScreen';
 import { useTodaySnapshot } from '@/lib/useTodaySnapshot';
 import { todayAgentTaskKey, tronClassTodayAgentTasks } from '@/lib/todayAgentTasks';
-import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import styles from './home.module.css';
 
 const teachingRoles = ['owner', 'instructor', 'moderator', 'owner-teacher', 'co-teacher'];
@@ -71,7 +71,6 @@ export default function HomePage() {
     refreshSession,
     logoutSession,
   } = session;
-  const tronClassConnectEnabled = useTronClassConnectEnabled();
 
   const assistantIdentity = JSON.stringify([owner, blocked]);
   const [assistantBoundary, setAssistantBoundary] = useState({
@@ -159,10 +158,6 @@ export default function HomePage() {
       ...todo, id: todayAgentTaskKey(task), href: task.href, source: 'school' as const,
     })))];
   }, [data, nuniTasks, schoolLmsTasks, schoolTasks]);
-  const agentTasks = useMemo(() => [
-    ...(!rows.nuni?.loading && !rows.nuni?.error ? nuniTasks ?? [] : []),
-    ...schoolTasks,
-  ], [nuniTasks, rows.nuni?.loading, rows.nuni?.error, schoolTasks]);
   const refreshing = loading && Boolean(data);
 
   const assistant = (
@@ -182,24 +177,6 @@ export default function HomePage() {
     />
   );
 
-  const agent = platformSession ? (
-    <TodayAgent
-      key={JSON.stringify(['agent', owner, assistantCampusId, blocked])}
-      compact
-      context={platformSession.context}
-      accountId={platformSession.accountId}
-      tasks={agentTasks}
-      now={now}
-      loading={!agentTasks.length && (!rows.nuni || rows.nuni.loading ||
-        schoolCoursework.view.phase === 'checking' || schoolCoursework.view.phase === 'reading')}
-      error={!schoolTasks.length ? rows.nuni?.error ?? undefined : undefined}
-      partialError={[rows.nuni?.data?.tasksError, schoolTasks.length && rows.nuni?.error,
-        schoolCoursework.view.phase === 'error' && schoolCoursework.view.message,
-        schoolCoursework.view.snapshot?.partial && '部分校方作業仍待核對。'].filter(Boolean).join(' ') || undefined}
-      onRetry={() => { retrySource('nuni'); void schoolCoursework.load(schoolCoursework.view.phase === 'ready'); }}
-    />
-  ) : null;
-
   const teachingIdentity: IdentityPart<TeachingIdentity[]> =
     teaching.length || (!busy && !failed)
       ? {
@@ -207,12 +184,11 @@ export default function HomePage() {
           items: teaching.map((course) => ({
             id: course.id,
             name: course.name,
-            role:
-              TEACHING_ROLE_LABEL[
-                course.role === 'co-teacher' || course.role === 'moderator'
-                  ? course.role
-                  : 'owner-teacher'
-              ],
+            role: TEACHING_ROLE_LABEL[
+              course.role === 'co-teacher' || course.role === 'moderator'
+                ? course.role
+                : 'owner-teacher'
+            ],
             href: teachingCourseHref(course),
           })),
         }
@@ -294,7 +270,6 @@ export default function HomePage() {
           platformSession={platformSession ?? undefined}
           courseworkScopeKey={JSON.stringify([owner, schoolCourseworkCampusId, rows.tronclass?.revision])}
           assistant={assistant}
-          agent={agent}
           workspaces={workspaces}
           schoolTimetable={platformSession?.courseworkRevision && schoolCourseworkCampusId
             ? <LinkedSchoolTimetable connectWhenDisconnected={false} /> : null}
@@ -325,85 +300,56 @@ export default function HomePage() {
       )}
       {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <LinkedSchoolTimetable />}
       {blocked && assistant}
-      {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled && !schoolCoursework.view.connection?.connected ? (
-        <p className={styles.todayNotice}>
-          <Link className="btn" href="/tronclass">
-            {platformSession.courseworkRevision ? 'TronClass 課務' : '開啟玩課雲'}
-          </Link>
-        </p>
-      ) : !sessionLoading && uid && !platformSession ? (
-        <p className={styles.todayNotice}>
-          E 校園資料擷取暫停。可獨立連接靜宜 TronClass，查看課程、作業、公告與教材。{' '}
-          <Link href="/tronclass">連接 TronClass</Link> ·{' '}
-          <Link href="/classroom">前往 nuni 課程</Link>
-        </p>
-      ) : null}
-      {data?.recentFeedback?.length ? (
-        <section className={styles.todayFeedback} aria-labelledby="feedback-title">
-          <h2 id="feedback-title">最近公布的成績與回饋</h2>
-          <ul>
-            {data.recentFeedback.map((item) => (
-              <li key={item.href}>
-                <Link href={item.href} transitionTypes={['nav-forward']}>
-                  <span>
-                    {item.courseName} · {item.title}
-                  </span>
-                  {item.score !== null ? <span>成績：{item.score}</span> : null}
-                  {item.feedback ? <span>老師評語：{item.feedback}</span> : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
       {signedIn ? (
-        <div className={styles.personalTools}>
-          <StudentCardEntry />
-        </div>
-      ) : null}
-      {signedIn ? (
-        // One quiet row for every source: when data was updated, what is still
-        // reading, and a retry beside any source that failed.
-        <div className={styles.sourceStatuses} role="group" aria-label="課程來源狀態">
+        // One stable slot: a refresh is announced, and only a failure is shown.
+        <div className={styles.sourceSlot}>
           {refreshing ? (
-            <p className={styles.sourceUpdated} role="status">
+            <p className={styles.srOnly} role="status">
               正在更新課程待辦…
             </p>
-          ) : updatedAt ? (
-            <p className={styles.sourceUpdated}>{formatUpdatedAt(updatedAt)}</p>
           ) : null}
-          {sources.map((source) => {
-            const row = rows[source];
-            const label = source === 'nuni' ? 'nuni 課程' : source === 'tronclass' ? '學校課程' : '校園課程';
-            const sourceError = row?.error || (source === 'tronclass' ? row?.data?.tasksError : null);
-            return (
-              <section
-                key={source}
-                className={styles.sourceStatus}
-                aria-label={`${label}讀取狀態`}
-                aria-busy={row?.loading ?? true}
-              >
-                <div aria-live="polite">
-                  {!row || row.loading ? (
-                    <p className={refreshing ? styles.loadedStatus : undefined}>{label}讀取中…</p>
-                  ) : sourceError ? (
-                    <>
-                      <p>{sourceError}</p>
+          {sources.some(
+            (source) =>
+              rows[source]?.error || (source === 'tronclass' && rows[source]?.data?.tasksError),
+          ) ? (
+            // Only a failure is shown; a successful read adds no standing status line.
+            <section className={styles.sourceAlert} aria-labelledby="source-alert-title">
+              <h2 id="source-alert-title">暫時讀不到課程資料</h2>
+              <div className={styles.sourceAlertActions}>
+                {sources.map((source) => {
+                  const row = rows[source];
+                  const sourceError =
+                    row?.error || (source === 'tronclass' ? row?.data?.tasksError : null);
+                  if (!row || !sourceError) return null;
+                  return (
+                    <span key={source} className={styles.sourceAlertItem}>
                       {row.requiresConnection ? (
-                        <Link href="/classroom?campus=pu">連接學校帳號</Link>
+                        <Link
+                          className={styles.sourceRetry}
+                          href="/classroom?campus=pu"
+                          aria-describedby={`source-error-${source}`}
+                        >
+                          連接學校帳號
+                        </Link>
                       ) : (
-                        <button type="button" onClick={() => retrySource(source)}>
+                        <button
+                          type="button"
+                          className={styles.sourceRetry}
+                          onClick={() => retrySource(source)}
+                          aria-describedby={`source-error-${source}`}
+                        >
                           重試{source === 'nuni' ? ' nuni ' : source === 'tronclass' ? '學校' : '校園'}課程
                         </button>
                       )}
-                    </>
-                  ) : (
-                    <p className={styles.loadedStatus}>{label}已更新。</p>
-                  )}
-                </div>
-              </section>
-            );
-          })}
+                      <span id={`source-error-${source}`} className={styles.srOnly}>
+                        {sourceError}
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
         </div>
       ) : null}
     </AppFrame>
