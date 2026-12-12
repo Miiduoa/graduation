@@ -1,0 +1,9 @@
+# Compatible rollback: current production nuni-api plus 288 SQL only.
+# Needed once migration 288 has been applied: an image without this file refuses
+# to start in verify mode ("unexpected migration records"). The database is not
+# rolled back.
+# Supply NUNI_API_PRODUCTION_DIGEST at build time (64 hex, no sha256: prefix).
+# Do not reuse the stale imports rollback Dockerfile or its pinned digest.
+ARG NUNI_API_PRODUCTION_DIGEST
+FROM registry.fly.io/nuni-api@sha256:${NUNI_API_PRODUCTION_DIGEST}
+COPY deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql /app/apps/api/dist/migrations/288_platform_tronclass_entry_and_google_link.sql
