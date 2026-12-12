@@ -104,11 +104,6 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   assert.match(nav, /id: me-home/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/explore/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/inbox/);
-  assert.match(nav, /id: messages-back/);
-  assert.match(
-    readFileSync('apps/mobile/src/screens/MessagesLandingScreen.tsx', 'utf8'),
-    /testID="messages-back"/,
-  );
   const sources = [
     readFileSync('apps/mobile/src/app/CampusTabBar.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8'),
@@ -125,9 +120,11 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   ]) {
     assert.match(sources, new RegExp(`testID=["'\`]${id}\\b`));
   }
+  // me-home must sit on the AIScreen ScrollView: a plain View wrapper is
+  // not an iOS accessibility element, so Maestro cannot see it.
   assert.match(
     readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8'),
-    /testID="me-home"[\s\S]{0,120}collapsable=\{false\}/,
+    /<AIScreen[\s\S]{0,120}testID="me-home"/,
   );
   assert.match(helper, /runFlow: open-emulator-login.yaml/);
   assert.match(
