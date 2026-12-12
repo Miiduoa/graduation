@@ -214,7 +214,7 @@ async def check_mobile_navigation(page, site_footer=True):
     information = page.locator('details').filter(has=site_information)
     if await information.count() and not await information.evaluate('el => el.open'):
         await information.locator('summary').click()
-    footer = page.get_by_role('navigation', name='網站資訊').get_by_role('link', name='設定')
+    footer = page.get_by_role('navigation', name='網站資訊').get_by_role('link', name='設定', exact=True)
     await footer.scroll_into_view_if_needed()
     assert await footer.evaluate('''el => {
         const navigation = document.querySelector('nav[aria-label="主要導覽"]');
@@ -767,24 +767,25 @@ async def check_unsigned_login_entry(page):
     await expect(page.get_by_role('heading', name='登入', exact=True)).to_be_visible()
     google = page.get_by_role('button', name='使用 Google 帳號繼續', exact=True)
     await expect(google).to_be_disabled()
-    await accept_account_consent(page)
-    await expect(google).to_be_enabled()
-    action = urlparse(await google.evaluate('button => button.form.action'))
-    assert action.path == '/auth/platform/start'
-    assert parse_qs(action.query) == {'returnUrl': ['/']}
-    await check_primary_navigation(page, None)
+
+    # Consent controls precede the Google submit control. Check every stop and
+    # use Space to confirm; never skip them by focusing Google directly.
 
     async def keyboard_focus(target):
         await expect(target).to_be_focused()
         await expect(target).to_be_in_viewport(ratio=1)
         assert await target.evaluate('''node => {
             const style = getComputedStyle(node);
-            const rect = node.getBoundingClientRect();
-            const visible = document.elementFromPoint(
-                rect.left + rect.width / 2, rect.top + rect.height / 2
-            );
+            // Inline policy links can wrap: check every rendered fragment,
+            // rather than the empty space inside their combined bounding box.
+            const rects = [...node.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0);
             return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2
-                && (visible === node || node.contains(visible));
+                && rects.length > 0 && rects.every(rect => {
+                    const visible = document.elementFromPoint(
+                        rect.left + rect.width / 2, rect.top + rect.height / 2
+                    );
+                    return visible === node || node.contains(visible);
+                });
         }'''), 'Keyboard focus must be visible and uncovered'
 
     # Methods keep a stable order: Google first, then the school account panel
@@ -797,6 +798,54 @@ async def check_unsigned_login_entry(page):
     await expect(school).to_have_js_property('open', False)
     await expect(school_summary).to_contain_text('靜宜大學')
     await expect(page.get_by_role('combobox', name='選擇學校', exact=True, include_hidden=True)).to_have_count(1)
+
+    consent = page.get_by_role('group', name='登入前確認', exact=True)
+    terms = consent.get_by_role('checkbox', name=re.compile('我已閱讀'))
+    adult = consent.get_by_role('checkbox', name='我已滿 18 歲。', exact=True)
+    await expect(consent.get_by_role('checkbox')).to_have_count(2)
+    await expect(terms).not_to_be_checked()
+    await expect(adult).not_to_be_checked()
+    await expect(terms).to_have_attribute('name', 'termsAccepted')
+    await expect(adult).to_have_attribute('name', 'adultConfirmed')
+    await expect(terms).to_have_js_property('required', True)
+    await expect(adult).to_have_js_property('required', True)
+
+    await terms.focus()
+    await keyboard_focus(terms)
+    await page.keyboard.press('Space')
+    await expect(terms).to_be_checked()
+    await expect(adult).not_to_be_checked()
+    await expect(google).to_be_disabled()
+    for label, destination in [
+        ('隱私權政策（另開分頁）', '/privacy'),
+        ('服務條款（另開分頁）', '/terms'),
+    ]:
+        policy = consent.get_by_role('link', name=label, exact=True)
+        await page.keyboard.press('Tab')
+        await keyboard_focus(policy)
+        await expect(policy).to_have_attribute('href', destination)
+        await expect(policy).to_have_attribute('target', '_blank')
+        assert {'noopener', 'noreferrer'} <= set((await policy.get_attribute('rel')).split())
+    await page.keyboard.press('Tab')
+    await keyboard_focus(adult)
+    await page.keyboard.press('Space')
+    await expect(adult).to_be_checked()
+    contact = consent.locator('a[href^="mailto:"]')
+    await expect(contact).to_have_count(1)
+    await page.keyboard.press('Tab')
+    await keyboard_focus(contact)
+    contact_url = urlparse(await contact.get_attribute('href'))
+    assert contact_url.path
+    assert parse_qs(contact_url.query).get('subject') == ['未成年人使用 nuni 的同意確認']
+    await page.keyboard.press('Tab')
+    await keyboard_focus(google)
+
+    await expect(google).to_be_enabled()
+    action = urlparse(await google.evaluate('button => button.form.action'))
+    assert action.path == '/auth/platform/start'
+    assert parse_qs(action.query) == {'returnUrl': ['/']}
+    await check_primary_navigation(page, None)
+
     await google.focus()
     await page.keyboard.press('Tab')
     await keyboard_focus(school_summary)
@@ -2228,7 +2277,11 @@ async def main():
                     full_page=True,
                     animations='disabled',
                 )
-                results.append(f'login keeps Google first, shows the in-nuni Providence connect entry above the official portal, preserves scoped navigation, and reveals credential and work entries by keyboard at {width}px')
+                results.append(
+                    f'login keeps Google first, shows the in-nuni Providence connect entry above the official portal, '
+                    f'preserves scoped navigation, reaches every consent control before Google, '
+                    f'and reveals credential and work entries by keyboard at {width}px'
+                )
                 await check_merchant_entry_links(page)
                 results.append(f'merchant registration and returning sign-in preserve their destination at {width}px')
             await page.set_viewport_size({'width': 390, 'height': 844})

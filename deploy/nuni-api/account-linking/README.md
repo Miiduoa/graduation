@@ -1,13 +1,17 @@
 # Unified account: campus entry and Google linking candidates
 
-The API source overlay registers TronClass sign-in and optional Google linking on the existing Fastify host. Both use the same platform account and session store. The source overlay has been exercised against the reconstructible API tree `b0a10ac814cd03fbfb45132566035acce8339f17`. The dated sections below describe earlier candidate stages.
+The API source overlay registers TronClass sign-in and optional Google linking on the existing Fastify host. Both use the same platform account and session store. This directory packages that overlay for the current production API (image `sha256:8e615c8e…`, tree `ce60150a`). It does not deploy, migrate, grant, or push images. The dated sections below describe earlier candidate stages.
 
-## Prepare and exercise the host
+## Production packaging (288)
 
-From the graduation checkout, use a local nuni-api Git checkout and select its commit or tree. The command exports the chosen revision into a new directory, applies the host patch and stages migration `287_platform_tronclass_entry_and_google_link.sql`. Migration 286 is already allocated to school invitations. An occupied 287 or incompatible host patch stops assembly.
+`register-host.patch` is rebased for the production `app.ts` public-route block (lost-found, then assistant, then personal-import). The archived `b0a10ac` patch is kept at `testdata/register-host.b0a10ac.patch` and must fail `git apply --check` on that host. `prepare.py` copies migration `288_platform_tronclass_entry_and_google_link.sql` (SHA-256 `ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a`). PR #1137 keeps `287_platform_assistant_assignment_permission.sql`; an occupied 287 no longer stops assembly. An occupied 288 does.
+
+The migration runner applies missing files by id. Boot verify compares the on-disk migration file set with `schema_migrations`. A numeric gap is allowed, so 288 may ship before 286 or 287; later 287 applies independently. Extra database records without a matching file fail boot (`unexpected migration records`).
 
 ```sh
-python3 deploy/nuni-api/account-linking/prepare.py --source /path/to/nuni-api --out /tmp/nuni-entry
+python3 deploy/nuni-api/account-linking/prepare.py --verify-only
+python3 deploy/nuni-api/account-linking/prepare_test.py
+python3 deploy/nuni-api/build.py --campus-login-candidate --campus-login-source /path/to/ce60150a --prepare-only --output-dir /tmp/nuni-entry
 cd /tmp/nuni-entry
 pnpm --filter @campus/api... install --frozen-lockfile
 pnpm --filter @campus/api exec vitest run src/account-linking/platform-entry-host.test.ts
@@ -15,7 +19,58 @@ pnpm --filter @campus/api typecheck
 pnpm --filter @campus/api build
 ```
 
-To reproduce the archived base from a clean nuni-prod checkout at `9de47b4b`, apply `deploy/nuni-api/security/patches/0000-production-tree-b0a10ac.patch` with `git apply --index` there, run `git write-tree`, and pass its tree ID to `prepare.py --revision`. For release, the current production source is required. The most recent base recorded in [the host manifest](../security/current-base/source.json) is `6d4a898131e24530c7dac9eb70fb36243e825b14`. Its complete source, the deployed database role and any newer migrations must be checked against the release checkout.
+`--require-production-tree` / `build.py --campus-login-candidate` refuse any input tree other than `ce60150ace32def36e1565952e4b63313fb05794`. This repository cannot export `a5f9512c`; tests reconstruct the production public-route shape by applying `assistant.patch_app` then `lost-found.patch_app` onto the archived `b0a10ac` fixture. Security patches 0001/0003/0004 and the agent-awareness overlay do not touch `app.ts`.
+
+### Assertion keys
+
+Confirmed from `apps/web/src/lib/server/tronClassCampusSignIn.ts` and `platform-entry-host.mjs`:
+
+| Side | Names |
+| --- | --- |
+| Web | `NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY`, `NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID` |
+| API | `NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY`, `NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID` |
+
+Generate a dedicated Ed25519 pair in the deployment secret store. Do not reuse cookie, OAuth or session keys, and do not print key material.
+
+### Migration role, duplicate precheck, grants
+
+288 `ALTER`/`INDEX`/`REFERENCES` `platform_account_credentials` (and FKs to `platform_accounts` / `platform_account_sessions`). 285 run logs showed `nuni_migrator` is not the owner of those platform tables. Run 288 as that owner (recommended: `neondb_owner`). The unique index is created without `CONCURRENTLY`; duplicate TronClass credentials on one account fail the whole migration transaction. There is no silent dedupe.
+
+Read-only precheck (zero rows required) is `288_duplicate_precheck.sql`, also `apply-288-grants.mjs --precheck`. Grants are review-only and are not packaged into the image:
+
+```sh
+MIGRATION_DATABASE_URL=... node deploy/nuni-api/account-linking/apply-288-grants.mjs --precheck --confirm=apply-288-grants
+MIGRATION_DATABASE_URL=... node deploy/nuni-api/account-linking/apply-288-grants.mjs --section=B --confirm=apply-288-grants
+```
+
+Section A is empty: serving already has account/credential/session DML. Section B grants `SELECT, INSERT, UPDATE, DELETE` on the two new transaction tables to `neondb_owner`, only after 288 is recorded with checksum `ee03d488…`, and only as the owner of those tables.
+
+### Compatible rollback
+
+Once 288 is recorded, the current production image cannot boot in verify mode. Build the compatibility image from live digest `8e615c8e…` plus the same 288 SQL only. Do not reuse `composed/Dockerfile.rollback` or digest `be815455` / `a0b2bd6c`. This does not roll the database back and does not push an image. Read the full current digest from the registry at build time; do not paste it into this file:
+
+```sh
+python3 deploy/nuni-api/build.py --campus-login-compatible-rollback --prepare-only --output-dir /tmp/nuni-288-rollback
+# Image build (do not push from this tree):
+# NUNI_API_PRODUCTION_DIGEST=<current-production-image-digest> \
+#   python3 deploy/nuni-api/build.py --campus-login-compatible-rollback
+```
+
+### Recommended production order
+
+1. Build and keep the compatible rollback image (288 SQL on current digest). Do not enable flags.
+2. Read-only duplicate precheck. If any row exists, stop; reconcile by hand. Do not run 288.
+3. Run migration 288 as `neondb_owner` (not `nuni_migrator`) through the existing runner.
+4. Apply section B grants with `apply-288-grants.mjs`.
+5. Deploy the candidate API image with flags still off. Confirm boot against the new migration list.
+6. Set matching assertion `KEY_ID`, Web private key, API public key.
+7. Enable `NUNI_CAMPUS_LOGIN_ENABLED` then `NUNI_GOOGLE_ACCOUNT_LINK_ENABLED` on Web and API.
+
+This overlay still produces local source only.
+
+## Prepare and exercise the host
+
+The archived reconstruction from `Miiduoa/nuni-prod@9de47b4b` plus `deploy/nuni-api/security/patches/0000-production-tree-b0a10ac.patch` remains tree `b0a10ac814cd03fbfb45132566035acce8339f17`. That tree does not match current production and the rebased host patch will not apply to it. Use the production packaging commands above for release. The most recent production bind is [the current-base host manifest](../security/current-base/source.json): tree `ce60150ace32def36e1565952e4b63313fb05794`, image `sha256:8e615c8e…`.
 
 Set `NUNI_CAMPUS_LOGIN_ENABLED=true` on both Web and API to use the new platform routes. Use a matching assertion key ID on both, the Ed25519 private key on Web and its public key on API. Set `NUNI_GOOGLE_ACCOUNT_LINK_ENABLED=true` on both to enable the account page's optional Google OAuth flow. Configure the existing Google provider and its dedicated linking callback. The API host reuses its existing platform account session resolver, Google ID-token verifier and Fastify rate-limit plugin.
 

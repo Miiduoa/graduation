@@ -55,6 +55,20 @@ describe('cookie notice and preference controls', () => {
     opener.remove();
   });
 
+  it('points the first-visit notice and preferences dialog at a single cookie policy page', () => {
+    render(<CookieConsentNotice />);
+    const banner = screen.getByRole('complementary', { name: 'Cookie 與裝置儲存' });
+    const bannerPolicies = within(banner).getAllByRole('link');
+    expect(bannerPolicies).toHaveLength(1);
+    expect(bannerPolicies[0].getAttribute('href')).toBe('/cookies');
+    fireEvent.click(screen.getByRole('button', { name: 'Cookie 設定' }));
+    const dialog = screen.getByRole('dialog', { name: 'Cookie 設定' });
+    const dialogPolicies = within(dialog).getAllByRole('link');
+    expect(dialogPolicies).toHaveLength(1);
+    expect(dialogPolicies[0].getAttribute('href')).toBe('/cookies');
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  });
+
   it('records a necessary-only choice and reopens from the persistent control', () => {
     render(
       <>
