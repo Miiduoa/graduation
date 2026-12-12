@@ -45,7 +45,8 @@ it('shows matching content and a clearable empty search', () => {
     />,
   );
   expect(screen.getByText('第 6 週教材：關聯資料模型')).toBeTruthy();
-  expect(screen.getByText('符合關鍵字')).toBeTruthy();
+  expect(screen.getByText('教材')).toBeTruthy();
+  expect(screen.queryByText('符合關鍵字')).toBeNull();
   view.rerender(
     <CourseSearchResults courseTitle="資料庫系統" query="不存在" state={{ kind: 'ready', rows: [] }} onClear={clear} onRetry={() => {}} />,
   );

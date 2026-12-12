@@ -96,3 +96,11 @@ test('without a course platform connection nothing is fetched', async () => {
   expect(view.getByText('課程平台尚未連線')).toBeTruthy();
   expect(courses).not.toHaveBeenCalled();
 });
+
+test('an open quiz with no attempt is not shown as awaiting grading', async () => {
+  exams.mockResolvedValue([exam(13, '第十五週小考', { submitted_times: 0, is_closed: false })]);
+  subs.mockResolvedValue({ exam_score: null, exam_final_score: null, exam_score_rule: 'highest', submissions: [] });
+  const view = await mount();
+  expect(view.getByText('尚未作答')).toBeTruthy();
+  expect(view.queryByText('待批改')).toBeNull();
+});

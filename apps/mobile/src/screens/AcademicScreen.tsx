@@ -29,7 +29,7 @@ interface TabDef {
 // 「成績」分頁（舊版 GradesScreen）已於 2026-12 移除；成績改由 GradesAiFirstScreen（M24）提供。
 // 成績唯一入口改為 LearnStack 的 Grades 路由（GradesAiFirstScreen）。
 const ALL_TABS: TabDef[] = [
-  { key: 'insights', label: '學業分析', icon: 'analytics-outline' },
+  { key: 'insights', label: '學業分析', icon: 'stats-chart-outline' },
   { key: 'gradebook', label: '成績簿', icon: 'clipboard-outline' },
   { key: 'analytics', label: '學習分析', icon: 'analytics-outline' },
 ];

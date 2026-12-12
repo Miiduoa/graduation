@@ -121,6 +121,8 @@ export function FollowingListsScreen(props: any) {
     setRefreshing(false);
   };
 
+  /** Demo persona lists cannot be written; the button says so instead of doing nothing. */
+  const readOnly = !schoolId || isFirebaseMockMode();
   const nameOf = (uid: string) => profileMap[uid]?.displayName?.trim() || '同校成員';
 
   async function changeFollow(target: string, action: 'unfollow' | 'follow') {
@@ -219,7 +221,8 @@ export function FollowingListsScreen(props: any) {
               label={isFollowing ? '取消追蹤' : '追蹤'}
               variant={isFollowing ? 'danger' : 'secondary'}
               loading={write.kind === 'busy'}
-              disabled={write.kind === 'busy'}
+              disabled={write.kind === 'busy' || readOnly}
+              accessibilityHint={readOnly ? '示範名單無法變更追蹤' : undefined}
               onPress={() => void changeFollow(selected, isFollowing ? 'unfollow' : 'follow')}
             />
             <ActionButton

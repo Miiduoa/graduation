@@ -58,7 +58,8 @@ interface ScoreRow {
   score: number | null;
   totalScore: number | null;
   weight: number | null;
-  status: 'graded' | 'pending' | 'missing' | 'unknown';
+  /** open = 測驗仍開放且尚未作答（不是待批改，也不是未繳交）。 */
+  status: 'graded' | 'pending' | 'open' | 'missing' | 'unknown';
 }
 
 export default function CourseScoresScreen(props: RouteProps) {
@@ -74,10 +75,13 @@ export default function CourseScoresScreen(props: RouteProps) {
   const [rows, setRows] = useState<ScoreRow[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [selfFailed, setSelfFailed] = useState(false);
+  /** Every source failed: a read failure, not an incomplete list. */
+  const [loadFailed, setLoadFailed] = useState(false);
   const [showOutlook, setShowOutlook] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
+    setLoadFailed(false);
     setCheckedAt(null);
     if (!courseId) {
       setError('沒有提供課程 ID');
@@ -136,7 +140,15 @@ export default function CourseScoresScreen(props: RouteProps) {
           score,
           totalScore: e.total_score,
           weight: null,
-          status: unavailable ? 'unknown' : score !== null ? 'graded' : e.submitted_times > 0 ? 'pending' : 'missing',
+          status: unavailable
+            ? 'unknown'
+            : score !== null
+              ? 'graded'
+              : e.submitted_times > 0
+                ? 'pending'
+                : e.is_closed
+                  ? 'missing'
+                  : 'open',
         });
       }
 
@@ -159,10 +171,14 @@ export default function CourseScoresScreen(props: RouteProps) {
 
       setRows(out);
       setCheckedAt(new Date().toISOString());
+      if (['總成績', '評分項目', '測驗', '作業'].every((source) => failures.includes(source))) {
+        setLoadFailed(true);
+      }
       if (failures.length) setError(`${failures.join('、')}尚未取得；完整進度未知，請重新整理。`);
     } catch (e) {
       setSelfScore(null);
       setSelfFailed(true);
+      setLoadFailed(true);
       setRows([]);
       setError((e as Error)?.message ?? '載入失敗');
     } finally {
@@ -257,6 +273,16 @@ export default function CourseScoresScreen(props: RouteProps) {
   if (!courseId) {
     return page(<StatePanel kind="error" title="找不到這門課的成績" testID="course-scores-missing-course" />);
   }
+  if (loadFailed) {
+    return page(
+      <StatePanel
+        kind="error"
+        title="課內成績暫時無法讀取"
+        primaryAction={{ label: '重新整理', onPress: retry }}
+        testID="course-scores-failed"
+      />,
+    );
+  }
 
   const selectedRow = selected ? rows.find((r) => r.id === selected) : null;
   if (selectedRow) {
@@ -279,7 +305,11 @@ export default function CourseScoresScreen(props: RouteProps) {
             ]}
             testID="course-score-item"
           />
-          <ActionButton label="查看原始作業" icon="open-outline" onPress={() => openOriginal(r)} />
+          <ActionButton
+            label={r.category === 'homework' ? '查看原始作業' : r.category === 'item' ? '查看校方原頁' : '查看原始測驗'}
+            icon="open-outline"
+            onPress={() => openOriginal(r)}
+          />
           <ActionButton label="返回課內成績" variant="ghost" onPress={back} />
         </>,
       );
@@ -287,7 +317,9 @@ export default function CourseScoresScreen(props: RouteProps) {
     const title =
       r.status === 'pending'
         ? '這個評分項目尚未公布'
-        : r.status === 'missing'
+        : r.status === 'open'
+          ? '這份測驗尚未作答'
+          : r.status === 'missing'
           ? '這個評量尚未繳交'
           : '這個評量結果未知';
     return page(
@@ -431,6 +463,7 @@ export default function CourseScoresScreen(props: RouteProps) {
 const STATUS_PILL: Record<ScoreRow['status'], { status: StatusPillStatus; label: string }> = {
   graded: { status: 'done', label: '已批改' },
   pending: { status: 'pending', label: '待批改' },
+  open: { status: 'pending', label: '尚未作答' },
   missing: { status: 'error', label: '未繳交' },
   unknown: { status: 'unknown', label: '待確認' },
 };

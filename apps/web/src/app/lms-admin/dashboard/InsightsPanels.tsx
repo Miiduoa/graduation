@@ -192,7 +192,7 @@ export function CourseSearchResults({
             <span aria-label={`${hit.title}，${KIND_LABEL[hit.kind] ?? hit.kind}，${courseTitle}`}>
               <strong>{hit.title}</strong>
             </span>
-            <StatusPill status="done" label="符合關鍵字" icon={false} />
+            <StatusPill tone="neutral" label={KIND_LABEL[hit.kind] ?? '課程內容'} icon={false} />
           </li>
         ))}
       </ul>

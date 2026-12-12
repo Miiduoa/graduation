@@ -318,3 +318,11 @@ it('confirms an assignment edit only after the server saves it', async () => {
   fireEvent.click(screen.getByRole('button', { name: '儲存作業修改' }));
   expect(await screen.findByText('作業修改已儲存：練習一')).toBeTruthy();
 });
+
+it('a failed read of the assignment settings is not reported as a failed edit', async () => {
+  vi.mocked(loadEditableTeacherAssignment).mockRejectedValueOnce(new Error('連線中斷'));
+  render(<TeacherAssignments {...props} />);
+  fireEvent.click(screen.getAllByRole('button', { name: '編輯作業' })[0]);
+  expect(await screen.findByRole('heading', { name: '作業設定讀取失敗' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '修改已發布作業未完成' })).toBeNull();
+});

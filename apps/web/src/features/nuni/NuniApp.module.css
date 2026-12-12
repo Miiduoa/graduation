@@ -209,6 +209,10 @@
   gap: 18px;
   min-width: 0;
 }
+.form fieldset[hidden],
+.form .actions[hidden] {
+  display: none;
+}
 .form fieldset {
   display: grid;
   gap: 18px;

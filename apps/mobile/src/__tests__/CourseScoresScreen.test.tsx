@@ -79,3 +79,27 @@ test('an unreadable school total is 待確認, never 未公布, and a published 
   await next.findByText('課內成績目前不完整');
   expect(next.getByText('86')).toBeTruthy();
 });
+
+test('when every school source fails it is a read failure, not an incomplete list', async () => {
+  jest.mocked(tcFetchSelfScore).mockRejectedValueOnce(new Error('offline'));
+  jest.mocked(tcFetchScoreItems).mockRejectedValueOnce(new Error('offline'));
+  jest.mocked(tcFetchHomeworkActivities).mockRejectedValueOnce(new Error('offline'));
+  jest.mocked(tcFetchCourseExams).mockRejectedValueOnce(new Error('offline'));
+  const view = render(<CourseScoresScreen route={{ params: { groupId: 'tc:44', groupName: '線性代數' } }} />);
+  expect(await view.findByText('課內成績暫時無法讀取')).toBeTruthy();
+  expect(view.queryByText('課內成績目前不完整')).toBeNull();
+  expect(view.queryByText('線性代數課內成績')).toBeNull();
+});
+
+test('an open quiz without an attempt is 尚未作答, not 未繳交', async () => {
+  jest.mocked(tcFetchSelfScore).mockResolvedValue(null as never);
+  jest.mocked(tcFetchScoreItems).mockResolvedValue([] as never);
+  jest.mocked(tcFetchHomeworkActivities).mockResolvedValue([] as never);
+  jest.mocked(tcFetchCourseExams).mockResolvedValue([
+    { id: 9, title: '第十五週小考', total_score: 20, submitted_times: 0, is_closed: false, type: 'quiz' },
+  ] as never);
+  jest.mocked(tcFetchExamSubmissions).mockResolvedValue({ exam_score: null, exam_final_score: null } as never);
+  const view = render(<CourseScoresScreen route={{ params: { groupId: 'tc:45', groupName: '統計' } }} />);
+  expect(await view.findByText('尚未作答')).toBeTruthy();
+  expect(view.queryByText('未繳交')).toBeNull();
+});

@@ -69,6 +69,8 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
   const [saveSuccess, setSaveSuccess] = useState('');
   const [published, setPublished] = useState<{ title: string; points: string; dueAt: string; allowLate: boolean } | null>(null);
   const [editSaved, setEditSaved] = useState<string | null>(null);
+  /** A failed read of the editable copy is not a failed write. */
+  const [editErrorKind, setEditErrorKind] = useState<'load' | 'save'>('save');
   const assignmentIdRef = useRef<string | null>(null);
   const savingRef = useRef(false);
   const deepLinkOpened = useRef('');
@@ -293,6 +295,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
       setEditDraft({ ...draft, dueAt: draft.dueAt ? toTaipeiDateTimeInput(draft.dueAt) : '' });
       setEditingAssignment(id);
     } catch (error) {
+      setEditErrorKind('load');
       setEditError(message(error, '無法讀取作業設定。'));
     } finally {
       setEditBusy(false);
@@ -313,6 +316,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
       setEditingAssignment(null);
       refresh();
     } catch (error) {
+      setEditErrorKind('save');
       setEditError(message(error, '無法儲存作業變更。'));
     } finally {
       setEditBusy(false);
@@ -397,7 +401,7 @@ export function TeacherAssignments({ schoolId, courseId, assignments, refresh }:
       )}
       {editError ? (
         <div role="alert" className={styles.error}>
-          <h3>修改已發布作業未完成</h3>
+          <h3>{editErrorKind === 'load' ? '作業設定讀取失敗' : '修改已發布作業未完成'}</h3>
           <p>{editError}</p>
         </div>
       ) : null}

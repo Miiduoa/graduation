@@ -232,10 +232,7 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
   };
 
   return (
-    <SiteShell
-      title="找人"
-     
-    >
+    <SiteShell title="找人">
       <div className={styles.toolbar}>
         <button
           type="button"

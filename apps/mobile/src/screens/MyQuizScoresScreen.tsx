@@ -29,7 +29,8 @@ import {
   type TCExamInfo,
 } from '../services/tronClassClient';
 
-export type QuizResultState = 'graded' | 'pending' | 'missing' | 'unknown';
+/** open = 尚未作答且仍開放（不是待批改，也不是未繳交）。 */
+export type QuizResultState = 'graded' | 'pending' | 'open' | 'missing' | 'unknown';
 
 export interface ExamRow {
   courseName: string;
@@ -46,6 +47,7 @@ type Filter = 'all' | 'quiz' | 'exam';
 const STATE_PILL: Record<QuizResultState, { status: StatusPillStatus; label: string }> = {
   graded: { status: 'done', label: '已批改' },
   pending: { status: 'pending', label: '待批改' },
+  open: { status: 'pending', label: '尚未作答' },
   missing: { status: 'error', label: '未繳交' },
   unknown: { status: 'unknown', label: '待確認' },
 };
@@ -64,7 +66,7 @@ export function resultStateOf(
   const score = submission.exam_final_score ?? submission.exam_score ?? null;
   if (typeof score === 'number') return { state: 'graded', score };
   const submitted = (submission.submissions?.length ?? 0) > 0 || (exam.submitted_times ?? 0) > 0;
-  if (!submitted && exam.is_closed) return { state: 'missing', score: null };
+  if (!submitted) return { state: exam.is_closed ? 'missing' : 'open', score: null };
   return { state: 'pending', score: null };
 }
 
@@ -192,7 +194,7 @@ export default function MyQuizScoresScreen() {
       return (
         <>
           <SummaryCard
-            title={graded ? '測驗成績明細' : row.state === 'pending' ? '測驗尚待批改' : row.state === 'missing' ? '這個評量尚未繳交' : '這個評量結果未知'}
+            title={graded ? '測驗成績明細' : row.state === 'pending' ? '測驗尚待批改' : row.state === 'open' ? '這份測驗尚未作答' : row.state === 'missing' ? '這個評量尚未繳交' : '這個評量結果未知'}
             rows={[
               { label: '課程', value: row.courseName },
               { label: '測驗', value: row.exam.title },
