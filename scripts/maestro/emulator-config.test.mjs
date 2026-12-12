@@ -151,8 +151,10 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
     /sign-in-student.yaml/,
   );
   const me = readFileSync('apps/mobile/.maestro/flows/07_me_features.yaml', 'utf8');
-  assert.match(me, /id: nuni-ask/);
-  assert.match(me, /CAMPUS_LINK: campus:\/\/explore/);
+  // 頁首頭像選單已移除；QR 碼與成就紀錄由連結直接開啟。
+  assert.match(me, /CAMPUS_LINK: campus:\/\/qrcode/);
+  assert.match(me, /CAMPUS_LINK: campus:\/\/achievements/);
+  assert.doesNotMatch(me, /header-avatar-button|header-drawer/);
 });
 
 test('guest onboarding exposes five tabs, with nuni and notifications in the toolbar', () => {

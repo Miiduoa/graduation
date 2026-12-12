@@ -7,8 +7,9 @@ tags: [smoke, events]
     file: ../helpers/open-campus-link.yaml
     env:
       CAMPUS_LINK: campus://events
+# 活動頁的分頁標籤在新版設計中改為「探索」。
 - extendedWaitUntil:
-    visible: '探索活動'
+    visible: '^探索$'
     timeout: 20000
 - scrollUntilVisible:
     element:

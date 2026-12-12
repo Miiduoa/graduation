@@ -1,9 +1,9 @@
 # 07_me_features.yaml
-# 從已登入學生的頭像選單驗證名片與成就紀錄。
-# 頭像按鈕在校園分頁的探索畫面。
+# 已登入學生打開自己的 QR 碼與成就紀錄。
+# 新版設計移除了頁首頭像選單，這兩頁改由「我的」分頁與連結進入。
 
 appId: ${APP_ID}
-name: Me Features (Header Drawer)
+name: Me Features (QR code and achievements)
 tags:
   - smoke
   - me
@@ -11,109 +11,32 @@ tags:
 ---
 
 - runFlow: ../helpers/sign-in-student.yaml
-- tapOn:
-    id: nuni-ask
 - runFlow:
     file: ../helpers/open-campus-link.yaml
     env:
-      CAMPUS_LINK: campus://explore
-
-- waitForAnimationToEnd:
-    timeout: 2500
-
-- extendedWaitUntil:
-    visible:
-      id: 'header-avatar-button'
-    timeout: 120000
-
-- waitForAnimationToEnd:
-    timeout: 1500
-
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          id: 'header-avatar-button'
-      - waitForAnimationToEnd:
-          timeout: 1500
-      - extendedWaitUntil:
-          visible:
-            id: header-drawer-panel
-          timeout: 8000
-- assertVisible:
-    id: header-drawer-panel
-- assertVisible:
-    id: header-drawer-identity
-- assertVisible:
-    id: drawer-section-個人
-- assertVisible: '個人資料'
-
-- takeScreenshot: drawer_open
-
-- scrollUntilVisible:
-    element:
-      text: '我的 QR Code'
-    direction: DOWN
-    timeout: 20000
+      CAMPUS_LINK: campus://qrcode
 
 # The native header title can be grouped with the subtitle, so exact "QR 碼"
 # is not always in the tree even when the screen is open. Wait for the card
 # heading and keep the scan chip as the visible QR control.
-- retry:
-    maxRetries: 2
-    commands:
-      - runFlow:
-          when:
-            notVisible: '我的加好友連結'
-          commands:
-            - tapOn:
-                text: '我的 QR Code'
-            - waitForAnimationToEnd:
-                timeout: 1500
-      - extendedWaitUntil:
-          visible: '我的加好友連結'
-          timeout: 15000
+- extendedWaitUntil:
+    visible: '我的加好友連結'
+    timeout: 30000
 - assertVisible: '掃描 QR 碼'
 
 - takeScreenshot: qr_code_screen
 
 - tapOn: '返回'
+- assertNotVisible: '我的加好友連結'
 
-- tapOn:
-    id: nuni-ask
 - runFlow:
     file: ../helpers/open-campus-link.yaml
     env:
-      CAMPUS_LINK: campus://explore
-
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          id: 'header-avatar-button'
-      - waitForAnimationToEnd:
-          timeout: 1500
-      - extendedWaitUntil:
-          visible:
-            id: header-drawer-panel
-          timeout: 8000
-- assertVisible:
-    id: header-drawer-panel
-- assertVisible:
-    id: header-drawer-identity
-
-- scrollUntilVisible:
-    element:
-      text: '成就與積分'
-    direction: DOWN
-    timeout: 20000
-
-- tapOn:
-    text: '成就與積分'
+      CAMPUS_LINK: campus://achievements
 
 - extendedWaitUntil:
     visible: '成就紀錄'
-    timeout: 8000
+    timeout: 30000
 
 - takeScreenshot: achievements_screen
 

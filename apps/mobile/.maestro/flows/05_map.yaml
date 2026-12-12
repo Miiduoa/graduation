@@ -83,7 +83,7 @@ tags:
 
 # Both data-backed maps and explicit unavailable states are valid offline.
 - extendedWaitUntil:
-    visible: '校區位置|尚未提供校園地點|目前無法讀取校園地點'
+    visible: '校區位置|尚無這所學校的地點資料|校方地點資料暫時讀不到|目前無法讀取校園地點'
     timeout: 45000
 
 - takeScreenshot: map_guest_source_state

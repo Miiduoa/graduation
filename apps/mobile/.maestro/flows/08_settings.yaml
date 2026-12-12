@@ -48,7 +48,6 @@ tags: [smoke, settings]
 - assertVisible:
     id: settings-current-account
     text: '^測試學生甲，帳號狀態：學校帳號 已登入$'
-- assertVisible: '測試學生甲'
 - assertVisible:
     id: settings-login-methods
 # Campus browsing stays on this screen; do not center, or the control sits
@@ -121,9 +120,10 @@ tags: [smoke, settings]
     direction: DOWN
     centerElement: true
     timeout: 20000
+# The row is one accessibility element labelled 「語言，<目前語言>」.
 - assertVisible:
     id: settings-language
-- assertVisible: '語言'
+    text: '^語言，.*'
 - tapOn:
     id: settings-language
 - extendedWaitUntil:
@@ -149,9 +149,10 @@ tags: [smoke, settings]
       id: settings-current-account
     direction: UP
     timeout: 20000
+# The account row is one accessibility element; its label carries the name.
 - assertVisible:
     id: settings-current-account
-- assertVisible: '測試學生甲'
+    text: '^測試學生甲，帳號狀態：學校帳號 已登入$'
 # The account assertion above establishes a known position before export.
 # 匯出我的資料 sits in 設定 › 隱私與資料 › 申請匯出與刪除資料 (M47/M48). From that
 # known position, scroll toward 隱私與資料 with target-aware downward scrolling,
