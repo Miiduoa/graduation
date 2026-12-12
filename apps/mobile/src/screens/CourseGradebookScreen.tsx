@@ -22,6 +22,14 @@ import {
   resolveAssignmentFocus,
 } from './assignmentDeepLink';
 
+/** Route params that return to the course list (`courseId` is read as the selected course too). */
+const COURSE_PICKER_PARAMS = {
+  groupId: undefined,
+  courseId: undefined,
+  groupName: undefined,
+  assignmentId: undefined,
+};
+
 export function CourseGradebookScreen(props: any) {
   const nav = props?.navigation;
   const routeGroupId = (props?.route?.params?.groupId ?? props?.route?.params?.courseId) as
@@ -255,7 +263,7 @@ export function CourseGradebookScreen(props: any) {
           rows={[{ label: '課程', value: selectedCourseName }]}
           primaryAction={{
             label: '重新選擇授課課程',
-            onPress: () => nav?.navigate?.('CourseGradebook', { groupId: undefined, groupName: undefined }),
+            onPress: () => nav?.navigate?.('CourseGradebook', COURSE_PICKER_PARAMS),
           }}
         />
       </Screen>
@@ -338,7 +346,7 @@ export function CourseGradebookScreen(props: any) {
             }}
             secondaryAction={{
               label: '選擇其他課程',
-              onPress: () => nav?.navigate?.('CourseGradebook', { groupId: undefined, groupName: undefined }),
+              onPress: () => nav?.navigate?.('CourseGradebook', COURSE_PICKER_PARAMS),
             }}
           />
         ) : null}

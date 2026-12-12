@@ -317,7 +317,7 @@ export function AdminDashboardScreen(props: any) {
   const [roleChangeResult, setRoleChangeResult] = useState<
     | null
     | {
-        kind: 'done' | 'unconfirmed' | 'gone';
+        kind: 'done' | 'unconfirmed' | 'gone' | 'denied';
         displayName: string;
         oldRole: MemberRole;
         newRole: MemberRole;
@@ -1146,7 +1146,13 @@ export function AdminDashboardScreen(props: any) {
       const message = e?.message ?? '更新失敗';
       setRoleUpdateError(message);
       setRoleChangeResult({
-        kind: e?.code === 'functions/not-found' || e?.code === 'not-found' ? 'gone' : 'unconfirmed',
+        kind:
+          e?.code === 'functions/not-found' || e?.code === 'not-found'
+            ? 'gone'
+            : // A refusal means nothing was written: shown apart from an unconfirmed write.
+              e?.code === 'functions/permission-denied' || e?.code === 'permission-denied'
+              ? 'denied'
+              : 'unconfirmed',
         ...subject,
       });
     } finally {
@@ -2169,6 +2175,25 @@ export function AdminDashboardScreen(props: any) {
                 title="會員已不在本校名單"
                 message="沒有更新這個帳號的角色。"
                 rows={[{ label: '會員', value: roleChangeResult.displayName }]}
+                primaryAction={{
+                  label: '重新讀取會員名單',
+                  onPress: () => {
+                    setRoleChangeResult(null);
+                    setRoleUpdateError(null);
+                    void reloadMem();
+                  },
+                }}
+              />
+            ) : roleChangeResult?.kind === 'denied' ? (
+              <StatePanel
+                testID="member-role-denied"
+                kind="error"
+                title="目前帳號無法變更會員權限"
+                message={roleUpdateError ?? undefined}
+                rows={[
+                  { label: '會員', value: roleChangeResult.displayName },
+                  { label: '目前顯示', value: memberRoleLabel(roleChangeResult.oldRole) },
+                ]}
                 primaryAction={{
                   label: '重新讀取會員名單',
                   onPress: () => {

@@ -82,7 +82,8 @@ type Panel =
   | { step: 'updating'; member: SchoolMemberRow; role: SchoolMemberRole }
   | { step: 'done'; member: SchoolMemberRow; role: SchoolMemberRole }
   | { step: 'unconfirmed'; member: SchoolMemberRow; role: SchoolMemberRole; message: string }
-  | { step: 'gone'; member: SchoolMemberRow };
+  | { step: 'gone'; member: SchoolMemberRow }
+  | { step: 'denied'; member: SchoolMemberRow; message: string };
 
 function roleChange(member: SchoolMemberRow, role: SchoolMemberRole) {
   return `${SCHOOL_MEMBER_ROLE_LABELS[member.role]} → ${SCHOOL_MEMBER_ROLE_LABELS[role]}`;
@@ -167,6 +168,13 @@ export function MembersWorkspace({
       if (!mounted.current) return;
       const code = (failure as { code?: string } | null)?.code;
       if (code === 'functions/not-found' || code === 'not-found') setPanel({ step: 'gone', member });
+      else if (code === 'functions/permission-denied' || code === 'permission-denied')
+        // The server refused the change: nothing was written, so this is not "unconfirmed".
+        setPanel({
+          step: 'denied',
+          member,
+          message: failure instanceof Error && failure.message.trim() ? failure.message : '伺服器拒絕這次變更',
+        });
       else
         setPanel({
           step: 'unconfirmed',
@@ -182,16 +190,21 @@ export function MembersWorkspace({
     switch (panel.step) {
       case 'self':
         return (
-          <SummaryCard
-            title="目前帳號的管理權限"
-            items={[
-              { label: '帳號', value: member.displayName },
-              { label: '角色', value: SCHOOL_MEMBER_ROLE_LABELS[member.role] },
-            ]}
-          >
-            <p className={styles.note}>此處不提供變更自己的角色。</p>
-            <WriteFlowActions primary={{ label: '返回會員名單', onClick: () => setPanel(null) }} />
-          </SummaryCard>
+          <section aria-label="目前帳號的管理權限" aria-describedby="member-self-note">
+            <SummaryCard
+              title="目前帳號的管理權限"
+              as="div"
+              items={[
+                { label: '帳號', value: member.displayName },
+                { label: '角色', value: SCHOOL_MEMBER_ROLE_LABELS[member.role] },
+              ]}
+            >
+              <p id="member-self-note" hidden>
+                此處不提供變更自己的角色，伺服器也會拒絕管理員自行降權。
+              </p>
+              <WriteFlowActions primary={{ label: '返回會員名單', onClick: () => setPanel(null) }} />
+            </SummaryCard>
+          </section>
         );
       case 'choose':
         return (
@@ -286,6 +299,21 @@ export function MembersWorkspace({
                 secondary={{ label: '清除錯誤提示', onClick: () => setPanel(null) }}
                 primary={{ label: '重新讀取會員', onClick: reload }}
               />
+            </SummaryCard>
+          </section>
+        );
+      case 'denied':
+        return (
+          <section role="alert" aria-label="目前帳號無法變更會員權限">
+            <SummaryCard
+              title="目前帳號無法變更會員權限"
+              items={[
+                { label: '會員', value: member.displayName },
+                { label: '目前顯示', value: SCHOOL_MEMBER_ROLE_LABELS[member.role] },
+                { label: '錯誤', value: panel.message, tone: 'danger' },
+              ]}
+            >
+              <WriteFlowActions primary={{ label: '重新讀取會員名單', onClick: reload }} />
             </SummaryCard>
           </section>
         );

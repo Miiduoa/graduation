@@ -47,9 +47,9 @@ type Flow = {
 
 const QUEUE_COLUMNS_SELECT = 'id, title, push_dispatch_attempts, push_dispatch_error, push_dispatch_abandoned_at, created_at';
 
-function tableState<T>(load: Load<T>, emptyTitle: string, onRetry: () => void): DataTableState {
-  if (load.kind === 'loading') return { kind: 'loading', label: '正在讀取推播紀錄…' };
-  if (load.kind === 'error') return { kind: 'error', title: '推播紀錄暫時無法讀取', onRetry };
+function tableState<T>(load: Load<T>, subject: string, emptyTitle: string, onRetry: () => void): DataTableState {
+  if (load.kind === 'loading') return { kind: 'loading', label: `正在讀取${subject}…` };
+  if (load.kind === 'error') return { kind: 'error', title: `${subject}暫時無法讀取`, onRetry };
   return load.rows.length ? { kind: 'ready' } : { kind: 'empty', title: emptyTitle };
 }
 
@@ -394,6 +394,7 @@ export function PushLogsWorkspace() {
             getRowKey={(row) => row.id}
             state={tableState(
               logs,
+              '推播紀錄',
               trimmedFilter || statusFilter !== 'all' ? '沒有符合的推播紀錄' : '目前沒有推播紀錄',
               reloadLogs,
             )}
@@ -456,7 +457,7 @@ export function PushLogsWorkspace() {
             columns={queueColumns}
             rows={queueRows.kind === 'ready' ? queueRows.rows : []}
             getRowKey={(row) => row.id}
-            state={tableState(queueRows, queue === 'stuck' ? '目前沒有卡住的通知' : '目前沒有已放棄的通知', reloadQueue)}
+            state={tableState(queueRows, '待處理推播', queue === 'stuck' ? '目前沒有卡住的通知' : '目前沒有已放棄的通知', reloadQueue)}
           />
           <div className={styles.actions}>
             {queue === 'stuck' ? (

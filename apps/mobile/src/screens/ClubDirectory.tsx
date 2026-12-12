@@ -99,7 +99,7 @@ export function ClubDirectory({
               key={club.groupId}
               icon="people-outline"
               name={club.name}
-              trailing={<StatusPill status="done" label="已加入" icon={null} />}
+              trailing={<StatusPill status="done" label="已加入" />}
               accessibilityLabel={`查看社團：${club.name}`}
               accessibilityHint={JOINED_HINT}
               onPress={() => onOpen(club.groupId)}

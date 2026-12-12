@@ -62,11 +62,25 @@ it('reports a member who left the school', async () => {
   expect(await screen.findByRole('alert', { name: '會員已不在本校名單' })).toBeTruthy();
 });
 
+it('shows a server refusal as denied, not as an unconfirmed write', async () => {
+  vi.mocked(updateSchoolMemberRole).mockRejectedValue(
+    Object.assign(new Error('只有學校管理員可以調整成員權限。'), { code: 'functions/permission-denied' }),
+  );
+  renderWorkspace();
+  await chooseEditorFor('王老師');
+  const alert = await screen.findByRole('alert', { name: '目前帳號無法變更會員權限' });
+  expect(alert.textContent).toContain('只有學校管理員可以調整成員權限。');
+  expect(screen.queryByText('會員權限尚未確認更新')).toBeNull();
+  expect(screen.queryByText('會員權限已更新')).toBeNull();
+});
+
 it('does not offer changing the signed-in account role', async () => {
   renderWorkspace();
   fireEvent.click(await screen.findByText('我'));
   expect(screen.getByRole('heading', { name: '目前帳號的管理權限' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '檢查權限變更' })).toBeNull();
+  // The reason is for assistive tech only (AGENTS.md: no standing explanation on screen).
+  expect(screen.getByText(/此處不提供變更自己的角色/).hasAttribute('hidden')).toBe(true);
 });
 
 it('separates search misses from a failed list read', async () => {

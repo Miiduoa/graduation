@@ -207,3 +207,20 @@ test('成績簿已載入且確定沒有該作業時才提示找不到', () => {
   expect(view.getByText('選擇其他課程')).toBeTruthy();
   expect(view.getAllByText('期末作業').length).toBeGreaterThan(0);
 });
+
+test('選擇其他課程 clears every course param so the list opens instead of the same course', () => {
+  const navigate = jest.fn();
+  const view = render(
+    <CourseGradebookScreen
+      navigation={{ navigate }}
+      route={{ params: { courseId: 'course-1', assignmentId: 'missing-work' } }}
+    />,
+  );
+  fireEvent.press(view.getByText('選擇其他課程'));
+  expect(navigate).toHaveBeenCalledWith('CourseGradebook', {
+    groupId: undefined,
+    courseId: undefined,
+    groupName: undefined,
+    assignmentId: undefined,
+  });
+});

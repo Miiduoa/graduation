@@ -114,6 +114,19 @@ test('a member removed from the school is reported without claiming the role cha
   expect(view.getByText('重新讀取會員名單')).toBeTruthy();
 });
 
+test('a server refusal is shown as denied, not as an unconfirmed write', async () => {
+  (updateSchoolMemberRole as jest.Mock).mockRejectedValueOnce(
+    Object.assign(new Error('只有學校管理員可以調整成員權限。'), { code: 'functions/permission-denied' }),
+  );
+  const view = render(<AdminDashboardScreen />);
+  const confirm = await openMemberConfirmation(view);
+  await act(async () => confirm());
+  expect(view.getByText('目前帳號無法變更會員權限')).toBeTruthy();
+  expect(view.getByText('只有學校管理員可以調整成員權限。')).toBeTruthy();
+  expect(view.queryByText('會員權限尚未確認更新')).toBeNull();
+  expect(view.queryByText('會員權限已更新')).toBeNull();
+});
+
 test('searching loaded members with no match offers to clear the search', async () => {
   const view = render(<AdminDashboardScreen />);
   fireEvent.press(view.getByRole('tab', { name: '成員' }));
