@@ -1397,6 +1397,38 @@ async def visit_fresh_directory(page, journey):
         'A fresh directory visit must retain the document and its existing history state'
 
 
+async def check_connect_board(page, guest=True):
+    await expect(page.get_by_role('heading', name='交流', exact=True)).to_be_visible()
+    tools = page.get_by_role('navigation', name='交流工具')
+    await expect(tools.get_by_role('link', name='訊息', exact=True)).to_have_attribute(
+        'href', re.compile(r'^/dms(?:\?|$)')
+    )
+    await expect(tools.get_by_role('link', name='通知', exact=True)).to_have_attribute(
+        'href', re.compile(r'^/messages(?:\?|$)')
+    )
+    if guest:
+        await expect(page.get_by_role('heading', name='登入後參與公開交流', exact=True)).to_be_visible()
+    await check_primary_navigation(page, '交流')
+
+
+async def check_connect_board_history(page):
+    await goto_path(page, '/?campus=pu')
+    await visit_fresh_directory(page, 'connect')
+    await check_connect_board(page)
+    tools = page.get_by_role('navigation', name='交流工具')
+    messages = tools.get_by_role('link', name='訊息', exact=True)
+    board_url = page.url
+    await messages.click()
+    await page.wait_for_url(lambda value: urlparse(value).path == '/dms')
+    await page.go_back(wait_until='domcontentloaded')
+    await page.wait_for_url(board_url)
+    await check_connect_board(page)
+    await page.go_forward(wait_until='domcontentloaded')
+    await page.wait_for_url(lambda value: urlparse(value).path == '/dms')
+    await visit_fresh_directory(page, 'connect')
+    await check_connect_board(page)
+
+
 async def check_directory_keyboard_return(page, journey, group, query, service_path, title):
     """Real Next Back/Forward restores the selected result, not just its filters."""
     label = '生活' if journey == 'life' else '交流'
@@ -1816,7 +1848,7 @@ async def check_assistant_return_journey(page):
     await no_overflow(page)
     await page.screenshot(path=str(OUT / 'assistant-home-shared-draft-mobile.png'), full_page=True, animations='disabled')
     await page.get_by_role('form', name='開始校園任務', exact=True).get_by_role(
-        'button', name='接續任務', exact=True,
+        'button', name='開啟助理', exact=True,
     ).click()
     await expect(workspace).to_be_visible()
     await expect(field).to_be_focused()
@@ -1902,7 +1934,7 @@ async def main():
                 results.append(f'home reflows at {width}px')
 
                 await goto_path(page, '/connect?campus=pu')
-                await expect(page.get_by_role('heading', name='交流', exact=True)).to_be_visible()
+                await check_connect_board(page)
                 await expect(page.get_by_role('heading', name='找人與聊天', exact=True)).to_be_visible()
                 await expect(page.locator('#connect-service-results').get_by_role(
                     'link', name='校內私訊', exact=True
@@ -1915,7 +1947,7 @@ async def main():
                 await page.screenshot(path=str(OUT / f'connect-{label}.png'), full_page=True, animations='disabled')
                 if width <= 760:
                     await check_mobile_navigation(page)
-                results.append(f'connect directory separates notifications and conversations at {width}px')
+                results.append(f'connect board opens discussion tools and inbox links at {width}px')
 
                 await goto_path(page, '/life?campus=pu')
                 await expect(page.get_by_role('heading', name='生活', exact=True)).to_be_visible()
@@ -1966,6 +1998,8 @@ async def main():
             await page.set_viewport_size({'width': 390, 'height': 844})
             await check_directory_keyboard_return(page, 'life', '校園資源', '借書', '/library', '圖書館')
             results.append('life directory Back and Forward restore the result and keyboard position without affecting a fresh visit')
+            await check_connect_board_history(page)
+            results.append('connect board Back and Forward restore the discussion home')
             await check_directory_keyboard_return(page, 'connect', '找人與聊天', '好友', '/friends', '找人')
             results.append('connect directory Back and Forward restore the result and keyboard position without affecting a fresh visit')
             await check_directory_child_return(page)
@@ -2102,9 +2136,16 @@ async def main():
             await expect(settings_nav.get_by_role('button', name='外觀', exact=True)).to_have_attribute(
                 'aria-current', 'page'
             )
-            await expect(page.get_by_role('navigation', name='主要導覽').get_by_role(
-                'link', name='我的', exact=True
-            )).to_have_attribute('aria-current', 'page')
+            # Settings has its own header destination, not the profile tab.
+            settings_link = page.get_by_role('banner').get_by_role('link', name='設定', exact=True)
+            await expect(settings_link).to_be_visible()
+            await expect(settings_link).to_have_attribute('aria-current', 'page')
+            settings_destination = urlparse(await settings_link.get_attribute('href'))
+            assert settings_destination.path == '/settings'
+            assert parse_qs(settings_destination.query).get('campus') == ['pu']
+            await expect(page.get_by_role('navigation', name='主要導覽').locator(
+                'a[aria-current="page"]'
+            )).to_have_count(0)
             await no_overflow(page)
             await page.screenshot(path=str(OUT / 'settings-mobile.png'), full_page=True, animations='disabled')
             await settings_nav.get_by_role('button', name='隱私', exact=True).click()
@@ -2367,6 +2408,7 @@ async def main():
                 ('/school-info?campus=pu', {'campus': 'pu'}),
                 ('/events?campus=nthu', {'campus': 'nthu'}),
                 ('/life?campus=pu&group=resources&q=%E5%80%9F%E6%9B%B8#life-service-results', {'campus': 'pu'}),
+                ('/connect?campus=pu', {'campus': 'pu'}),
                 ('/connect?campus=pu&group=people&q=%E8%A8%8A%E6%81%AF#connect-service-results', {'campus': 'pu'}),
             ]:
                 await follow_account_return(signed_page, target, school_context=school_context)
@@ -2374,11 +2416,14 @@ async def main():
                 returned = urlparse(target)
                 if returned.path in ['/life', '/connect']:
                     query = parse_qs(returned.query)
-                    await expect(signed_page.get_by_role('searchbox', name='快速找服務')).to_have_value(query['q'][0])
-                    group = '校園資源' if returned.path == '/life' else '找人與聊天'
-                    await expect(signed_page.get_by_role('button', name=group, exact=True)).to_have_attribute(
-                        'aria-pressed', 'true'
-                    )
+                    if query.get('q'):
+                        await expect(signed_page.get_by_role('searchbox', name='快速找服務')).to_have_value(query['q'][0])
+                        group = '校園資源' if returned.path == '/life' else '找人與聊天'
+                        await expect(signed_page.get_by_role('button', name=group, exact=True)).to_have_attribute(
+                            'aria-pressed', 'true'
+                        )
+                if returned.path == '/connect':
+                    await check_connect_board(signed_page, guest=False)
             results.append('account return navigation preserves campus, tabs, directory search and category, and anchor position')
             await follow_account_return(
                 signed_page,
@@ -2447,11 +2492,27 @@ async def main():
                     await no_overflow(signed_page)
                 await signed_page.set_viewport_size({'width': 390, 'height': 844})
                 await goto_path(signed_page, f'/settings?campus={scope}&token=fixture-only&q=old-search#old-position')
-                breadcrumb = signed_page.get_by_role('navigation', name='目前位置').get_by_role(
+                # Settings is a header destination, so it no longer has a 我的 breadcrumb.
+                profile_tab = signed_page.get_by_role('navigation', name='主要導覽').get_by_role(
                     'link', name='我的', exact=True,
                 )
-                await expect(breadcrumb).to_be_visible()
-                await breadcrumb.click()
+                await expect(profile_tab).to_be_visible()
+                if scope == 'pu':
+                    # goto_path is a full page.goto. The primary nav copies campus=
+                    # from the URL on first paint, then schoolId/school after the
+                    # catalog hydrates the explicit URL browsing scope — the same
+                    # enrichment the desktop 返回個人資料 link waits for above.
+                    # Asserting the raw first-paint query would pass a campus-only
+                    # href and miss a later swap to the saved NTHU preference.
+                    await expect(profile_tab).to_have_attribute(
+                        'href', re.compile(r'(?:\?|&)schoolId=pu(?:&|$)'),
+                    )
+                profile_destination = urlparse(await profile_tab.get_attribute('href'))
+                assert profile_destination.path == '/profile'
+                assert parse_qs(profile_destination.query) == expected_scope, (
+                    profile_destination.geturl(), expected_scope,
+                )
+                await profile_tab.click()
                 await signed_page.wait_for_url(lambda value: urlparse(value).path == '/profile')
                 assert parse_qs(urlparse(signed_page.url).query) == expected_scope
                 assert not urlparse(signed_page.url).fragment

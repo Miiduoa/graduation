@@ -5,6 +5,7 @@ import { readLoginIssue, type LoginIssue } from '@/lib/loginIssue';
 
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { AccountRoleLinks } from '@/components/AccountRoleLinks';
 import { SiteShell } from '@/components/SiteShell';
 import { Input, Select } from '@/components/ui/Input';
@@ -128,6 +129,7 @@ function LoginForm({
   reconnect: boolean;
   issue?: LoginIssue;
 }) {
+  const t = useWebLanguage();
   const { user, loading: schoolLoading } = useAuth();
   const platformAuth = useNuniSession();
   const selection = useOptionalSelectedSchool();
@@ -545,7 +547,7 @@ function LoginForm({
           ? '重新連線學校帳號'
           : schoolTask
             ? '連線學校帳號'
-            : '登入'
+            : t('登入', 'Sign in')
       }
       subtitle={
         campusSignIn ? undefined : schoolRequired
@@ -557,8 +559,8 @@ function LoginForm({
             : destination !== '/'
               ? '登入後會返回原本的頁面。'
               : guestEntry
-                ? '選擇學校查看課程入口，也可以登入 nuni。'
-                : `不登入也能看校園資訊。需要課程、交流或店家服務時，登入 ${ACCOUNT_TERMS.platformAccount}。`
+                ? t('選擇學校查看課程入口，也可以登入 nuni。', 'Choose a school to see course entry points, or sign in to nuni.')
+                : t(`不登入也能看校園資訊。需要課程、交流或店家服務時，登入 ${ACCOUNT_TERMS.platformAccount}。`, `You can browse campus information without signing in. Sign in to ${ACCOUNT_TERMS.platformAccount} for courses, the campus board, or merchant services.`)
       }
     >
       <div className={loginStyles.flow}>
@@ -598,7 +600,7 @@ function LoginForm({
           </div>
           <Link href={guestDestination} className={loginStyles.rowLink}>
             <span className={loginStyles.rowText}>
-              <strong>不登入，繼續瀏覽</strong>
+              <strong>{t('不登入，繼續瀏覽', 'Continue as a guest')}</strong>
             </span>
             <RowChevron />
           </Link>

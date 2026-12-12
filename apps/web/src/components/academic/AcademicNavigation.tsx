@@ -13,9 +13,14 @@ import {
   academicNavigationPath,
 } from '@/lib/academicSections';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { CampusIcon } from '@/components/CampusIcon';
 import styles from './AcademicNavigation.module.css';
 
+const academicLabels: Record<string, string> = {
+  '/timetable': 'Timetable', '/classroom': 'Courses and assignments', '/grades': 'Grades', '/calendar': 'Calendar',
+  '/credit-planner': 'Credit planner', '/school-courses': 'School courses', '/school-lms': 'School coursework', '/tronclass': 'Connect TronClass',
+};
 function revealSection(list: HTMLUListElement, link: HTMLElement | null) {
   if (!link || !list.contains(link) || list.clientWidth === 0) return;
   // Leave room for the focus ring. Adjust only this strip: scrollIntoView can
@@ -47,6 +52,7 @@ function AcademicLinks({
   schoolLmsEnabled: boolean;
   tronClassConnectEnabled: boolean;
 }) {
+  const t = useWebLanguage();
   const sectionsRef = useRef<HTMLUListElement>(null);
   const params = useSearchParams();
   const campusSearch = useCampusNavigationSearch(params);
@@ -108,6 +114,7 @@ function AcademicLinks({
           }
         }}
       >
+        <li><Link className={styles.section} href={campusServiceHref('/ai-assistant?' + new URLSearchParams({ taskProfile: 'student', q: t('幫我整理接下來要準備的課程與作業', 'Help me plan my upcoming coursework and assignments') }), campusSearch)}>{t('課業助理', 'Study assistant')}</Link></li>
         {sections.map(({ path, label }) => (
           <li key={path}>
             <Link
@@ -115,7 +122,7 @@ function AcademicLinks({
               className={styles.section}
               aria-current={pathname === path ? 'page' : undefined}
             >
-              {label}
+              {t(label, academicLabels[path] ?? label)}
             </Link>
           </li>
         ))}
@@ -126,7 +133,7 @@ function AcademicLinks({
         aria-current={pathname === '/import' ? 'page' : undefined}
       >
         <CampusIcon name="import" size={17} />
-        匯入資料
+        {t('匯入資料', 'Import records')}
       </Link>
     </nav>
   );

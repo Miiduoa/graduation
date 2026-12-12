@@ -1,5 +1,7 @@
 'use client';
 
+import { useWebLanguage } from '@/lib/useWebLanguage';
+
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
@@ -125,6 +127,7 @@ export function NuniSignIn({
   /** Supplied by login pages that have already checked the selected campus. */
   campusLoginAvailable?: boolean;
 }) {
+  const t = useWebLanguage();
   const auth = useNuniSession();
   // A failed check is an error (Google may still be on); only the server's own
   // answer can say Google sign-in is unavailable.
@@ -249,7 +252,7 @@ export function NuniSignIn({
       >
         <AccountConsent disabled={disabled} onChange={setConsented} />
         <Button variant={campusAvailable ? 'default' : 'primary'} type="submit" fullWidth loading={starting} disabled={disabled || !consented}>
-          {starting ? '正在前往 Google…' : '使用 Google 帳號繼續'}
+          {starting ? t('正在前往 Google…', 'Opening Google…') : t('使用 Google 帳號繼續', 'Continue with Google')}
         </Button>
       </form>
     );

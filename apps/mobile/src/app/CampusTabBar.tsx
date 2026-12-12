@@ -17,8 +17,8 @@ import { useHaptics } from '../ui/haptics';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { motionDuration, motionEasing, motionSpring } from '../ui/motion/tokens';
 import { theme } from '../ui/theme';
-import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { useTabLabel } from '../i18n';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
 
 export type CampusTabItem = { key: string; label: string; icon: GeneratedButtonIconId };
 

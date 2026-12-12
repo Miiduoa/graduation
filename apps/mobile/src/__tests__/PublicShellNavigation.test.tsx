@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import {
   createNavigationContainerRef,
@@ -683,6 +683,28 @@ test('公開分頁與學校分頁一一對應', () => {
   expect(shellTabForPublicTab('Today')).toBeNull();
 });
 
+test('未選校仍可開啟裝置與語言設定並返回首頁', async () => {
+  mockBrowsingSchoolId = '';
+  const { view, navigation, onUnhandledAction } = renderShell();
+  fireEvent.press(await view.findByTestId('public-today-settings'));
+  expect(await view.findByTestId('device-settings')).toBeTruthy();
+  expect(await view.findByRole('radio', { name: '深色' })).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('DeviceSettings');
+  expect(view.queryByTestId('school-picker-search')).toBeNull();
+
+  fireEvent.press(view.getByText('其他語言'));
+  expect(await view.findByRole('radio', { name: 'English' })).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('LanguageSettings');
+  expect(view.queryByTestId('school-picker-search')).toBeNull();
+
+  act(() => navigation.goBack());
+  expect(await view.findByRole('radio', { name: '深色' })).toBeTruthy();
+  act(() => navigation.goBack());
+  expect(await view.findByTestId('public-today-settings')).toBeTruthy();
+  expect(mockSetSelection).not.toHaveBeenCalled();
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
 test('未選校可從我的開啟外觀與語言並返回原分頁', async () => {
   mockBrowsingSchoolId = '';
   const { view, navigation, onUnhandledAction } = renderShell();
@@ -704,10 +726,37 @@ test('未選校可從我的開啟外觀與語言並返回原分頁', async () =>
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
+test('四分頁訪客從今天開啟平台交流並返回，不需要先選校', async () => {
+  mockBrowsingSchoolId = '';
+  const { view, navigation, onUnhandledAction } = renderShell();
+  const openUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  try {
+    fireEvent.press(await view.findByTestId('public-today-community'));
+    const connect = await view.findByTestId('public-connect');
+    expect(navigation.getCurrentRoute()?.name).toBe('PublicConnectHome');
+    expect(view.queryByTestId('school-picker-search')).toBeNull();
+    fireEvent.press(within(connect).getByTestId('public-connect-board'));
+    fireEvent.press(within(connect).getByTestId('public-connect-dms'));
+    fireEvent.press(within(connect).getByTestId('public-connect-notifications'));
+    expect(openUrl.mock.calls).toEqual([
+      ['https://nuni.tw/connect'],
+      ['https://nuni.tw/dms?inbox=platform'],
+      ['https://nuni.tw/messages?inbox=platform'],
+    ]);
+    act(() => navigation.goBack());
+    expect(await view.findByTestId('public-today-community')).toBeTruthy();
+    expect(mockSetSelection).not.toHaveBeenCalled();
+    expect(useUnreadMessagingCount).not.toHaveBeenCalled();
+    expect(onUnhandledAction).not.toHaveBeenCalled();
+  } finally {
+    openUrl.mockRestore();
+  }
+});
+
 test('今天的外觀設定入口不要求選校且保留四分頁', async () => {
   mockBrowsingSchoolId = '';
   const { view, navigation, onUnhandledAction } = renderShell();
-  fireEvent.press(await view.findByTestId('public-today-settings'));
+  fireEvent.press(await view.findByTestId('public-today-appearance'));
   expect(await view.findByTestId('device-settings')).toBeTruthy();
   expect(navigation.getCurrentRoute()?.name).toBe('DeviceSettings');
   expect(view.getAllByRole('tab').map((tab) => tab.props.accessibilityLabel)).toEqual(['今天', '助理', '課務', '我的']);

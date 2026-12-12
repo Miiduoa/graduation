@@ -6,8 +6,8 @@ import { AppActionIcon } from '../ui/AppActionIcon';
 import { AssistantTabMark } from '../ui/AssistantTabMark';
 import type { GeneratedButtonIconId } from '../ui/generatedButtonIcons';
 import { theme } from '../ui/theme';
-import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { useTabLabel } from '../i18n';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
 
 export type ShellTab = { key: string; label: string; icon: GeneratedButtonIconId };
 

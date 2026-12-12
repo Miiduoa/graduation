@@ -2,14 +2,14 @@
 
 import { Suspense } from 'react';
 import { ServiceDirectory } from '@/components/ServiceDirectory';
-import { SiteShell } from '@/components/SiteShell';
+import { SocialWorkspace } from '@/features/social/SocialWorkspace';
 
 export default function ConnectPage() {
   return (
-    <SiteShell title="交流">
-      <Suspense fallback={<p role="status">正在載入交流服務…</p>}>
+    <Suspense fallback={<p role="status">正在載入交流看板…</p>}>
+      <SocialWorkspace boardHome>
         <ServiceDirectory journey="connect" />
-      </Suspense>
-    </SiteShell>
+      </SocialWorkspace>
+    </Suspense>
   );
 }

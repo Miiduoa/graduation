@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { buildPersonalToday } from '@campus/shared';
@@ -122,6 +123,7 @@ type BoundProps = {
 const forward = ['nav-forward'];
 
 export function StudentToday(props: Props) {
+  const t = useWebLanguage();
   const now = props.now ?? new Date();
   const focus = pickTodayFocus(props.classes, props.todos, now, { includeWork: !props.unsigned });
   const classes = sortTodayClasses(props.classes, now);
@@ -257,7 +259,7 @@ export function StudentToday(props: Props) {
               chosenCampus.current = null;
             }}
           >
-            今天
+            {t('今天', 'Today')}
           </h1>
           <p className={styles.date}>{props.now ? formatTodayHeaderDate(props.now) : ''}</p>
         </div>
