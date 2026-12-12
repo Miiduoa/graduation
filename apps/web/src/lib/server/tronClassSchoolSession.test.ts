@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createMemoryGroupStore } from './memoryGroupStore';
 import { cardIdentity } from './studentCard';
-import { handleTronClassSchoolSession, TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS } from './tronClassSchoolSession';
+import { handleTronClassSchoolSession, TRONCLASS_SCHOOL_IDENTITY_LIFETIME_MS, type CourseMatcher } from './tronClassSchoolSession';
 import type { TronClassBoundSession } from './tronClassBinding';
 import type { TronClassSchoolIdentity } from './tronClassSchoolIdentity';
 import type { TronClassActor } from './tronClassIntegrationAuth';
@@ -611,7 +611,7 @@ describe('TronClass verified school session', () => {
   it('matches TronClass courses after the response with the verified session, and never blocks sign-in on it', async () => {
     const test = setup();
     const scheduled: Array<() => Promise<void>> = [];
-    const matchCourses = vi.fn(async () => { throw new Error('cookie=server-only-cookie'); });
+    const matchCourses = vi.fn<CourseMatcher>(async () => { throw new Error('cookie=server-only-cookie'); });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     Object.assign(test.dependencies, { matchCourses, afterResponse: (task: () => Promise<void>) => { scheduled.push(task); } });
     const response = await test.request();
@@ -620,15 +620,19 @@ describe('TronClass verified school session', () => {
     expect(scheduled).toHaveLength(1);
     await scheduled[0]();
     expect(matchCourses).toHaveBeenCalledWith({
-      bound: test.bound, uid: UID, displayName: '同學甲', signal: expect.any(AbortSignal),
+      bound: test.bound, uid: UID, grantId: expect.any(String), issuanceId: expect.any(String), signal: expect.any(AbortSignal),
     });
+    // The background sync carries the exact grant this sign-in issued, so a later
+    // reconnect or revoke makes it stale instead of letting it write.
+    const { grantId, issuanceId } = matchCourses.mock.calls[0][0];
+    expect(test.store.docs.get(`_tronClassSchoolGrants/${grantId}`)).toMatchObject({ uid: UID, issuanceId, state: 'active' });
     expect(JSON.stringify(warn.mock.calls)).not.toContain('server-only-cookie');
   });
 
   it('matches courses with the rotated cookie jar the school exchange just verified', async () => {
     const test = setup();
     const scheduled: Array<() => Promise<void>> = [];
-    const matchCourses = vi.fn(async (_input: { bound: TronClassBoundSession }) => {});
+    const matchCourses = vi.fn<CourseMatcher>(async () => {});
     test.verifyIdentity.mockResolvedValue({ ...test.identity, updatedCookies: { session: 'rotated-cookie' } });
     Object.assign(test.dependencies, { matchCourses, afterResponse: (task: () => Promise<void>) => { scheduled.push(task); } });
     expect((await test.request()).status).toBe(200);

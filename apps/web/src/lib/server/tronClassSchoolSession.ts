@@ -29,7 +29,8 @@ type Mint = (uid: string, claims: Record<string, string>) => Promise<string>;
 export type CourseMatcher = (input: {
   bound: TronClassBoundSession;
   uid: string;
-  displayName: string;
+  grantId: string;
+  issuanceId: string;
   signal: AbortSignal;
 }) => Promise<unknown>;
 type AfterResponse = (task: () => Promise<void>) => void;
@@ -37,7 +38,7 @@ type AfterResponse = (task: () => Promise<void>) => void;
 const COURSE_MATCH_TIMEOUT_MS = 8_000;
 
 /** Read the user's own course list over the verified TronClass session and record their role per course. */
-async function matchCoursesFromTronClass({ bound, uid, displayName, signal }: Parameters<CourseMatcher>[0]) {
+async function matchCoursesFromTronClass({ bound, uid, grantId, issuanceId, signal }: Parameters<CourseMatcher>[0]) {
   const [{ tronClassLmsReadonlySource }, admin] = await Promise.all([
     import('./tronClassLmsSource'),
     getFirebaseAdmin(),
@@ -46,9 +47,9 @@ async function matchCoursesFromTronClass({ bound, uid, displayName, signal }: Pa
   const raw = await tronClassLmsReadonlySource.fetchCourses(
     bound.cookies, { userId: bound.userId, status: 'ongoing' }, { signal, timeoutMs: COURSE_MATCH_TIMEOUT_MS },
   );
-  const matches = matchTronClassCourses(raw, bound.userId);
   await recordTronClassCourseMatches(admin.db as unknown as CourseMatchFirestore, {
-    uid, tronClassUserId: bound.userId, displayName, matches,
+    uid, grantId, issuanceId, bindingRevision: bound.revision, tronClassUserId: bound.userId,
+    result: matchTronClassCourses(raw, bound.userId),
   });
 }
 
@@ -413,7 +414,7 @@ export async function handleTronClassSchoolSession(
         (dependencies.afterResponse ?? scheduleAfterResponse)(async () => {
           try {
             await matchCourses({
-              bound: matchedBound, uid: school.uid, displayName: identity.displayName ?? '',
+              bound: matchedBound, uid: school.uid, grantId: school.grantId, issuanceId: school.issuanceId,
               signal: AbortSignal.timeout(COURSE_MATCH_TIMEOUT_MS + 2_000),
             });
           } catch (error) {

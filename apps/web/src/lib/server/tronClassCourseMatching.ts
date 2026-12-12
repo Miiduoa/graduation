@@ -1,6 +1,5 @@
 import 'server-only';
 import { FieldValue } from 'firebase-admin/firestore';
-import { courseOfferingId } from '@campus/shared/src/timetable/course';
 import { parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 
 /**
@@ -9,6 +8,9 @@ import { parseTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole
  * the same TronClass course id. Teaching is decided by the course's
  * instructors[].id matching the verified TronClass user id, never by name.
  * No classmate roster is read or stored (TronClass refuses member lists to students).
+ *
+ * This record is course context only. It never writes courseTeachers or any
+ * other school permission, so admin-assigned review rights are untouched.
  */
 export type TronClassCourseMatch = {
   courseId: number;
@@ -16,11 +18,19 @@ export type TronClassCourseMatch = {
   code: string;
   semester: string | null;
   instructorIds: number[];
-  instructorNames: string[];
   role: 'teacher' | 'student';
 };
 
+export type TronClassCourseMatchResult = {
+  matches: TronClassCourseMatch[];
+  /** False when the course list may be partial; nothing is then written or revoked. */
+  complete: boolean;
+};
+
+const MAX_ROWS = 1000;
 const MAX_COURSES = 200;
+const MEMBER_STATE = (uid: string) => `schools/pu/tronClassMembers/${uid}`;
+const COURSE = (courseId: number) => `schools/pu/tronClassCourses/${courseId}`;
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -35,131 +45,129 @@ function positiveId(value: unknown): number | null {
   return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-export function matchTronClassCourses(raw: unknown, tronClassUserId: number): TronClassCourseMatch[] {
-  if (!Array.isArray(raw) || !Number.isSafeInteger(tronClassUserId) || tronClassUserId <= 0) return [];
+export function matchTronClassCourses(raw: unknown, tronClassUserId: number): TronClassCourseMatchResult {
+  if (!Array.isArray(raw) || raw.length > MAX_ROWS || !Number.isSafeInteger(tronClassUserId) || tronClassUserId <= 0) {
+    return { matches: [], complete: false };
+  }
   const seen = new Set<number>();
   const matches: TronClassCourseMatch[] = [];
-  for (const value of raw.slice(0, 1000)) {
+  for (const value of raw) {
     const row = record(value);
     const courseId = positiveId(row.id);
     const name = text(row.name);
-    if (!courseId || !name || seen.has(courseId)) continue;
+    // A row we cannot identify could be a course the user still teaches: never revoke on it.
+    if (!courseId || !name) return { matches: [], complete: false };
+    if (seen.has(courseId)) continue;
     seen.add(courseId);
     const people = Array.isArray(row.instructors) ? row.instructors : Array.isArray(row.teachers) ? row.teachers : [];
-    const instructors = people.slice(0, 30).map(record)
-      .map((person) => ({ id: positiveId(person.id), name: text(person.name, 100) }));
-    const instructorIds = [...new Set(instructors.map((person) => person.id).filter((id): id is number => id !== null))];
-    const instructorNames = [...new Set(instructors.map((person) => person.name).filter(Boolean))];
+    const instructorIds = [...new Set(people.slice(0, 30).map((person) => positiveId(record(person).id))
+      .filter((id): id is number => id !== null))];
     const explicit = ['role', 'enroll_role'].some((key) => Object.hasOwn(row, key));
     const courseRole = parseTronClassCourseRole(row);
+    const instructor = instructorIds.includes(tronClassUserId);
     let role: TronClassCourseMatch['role'] | null;
-    if (instructorIds.includes(tronClassUserId) || courseRole === 'teacher') role = 'teacher';
+    // An instructor id that conflicts with an explicit non-teacher role is left unmatched.
+    if (instructor) role = !explicit || courseRole === 'teacher' ? 'teacher' : null;
+    else if (courseRole === 'teacher') role = 'teacher';
     // With no role field (PU today), a course in the user's own list that they do not
     // teach is a course they take. An explicit role other than student or teacher (a TA
     // or a conflict) is left unmatched so it is never counted as a student.
     else if (!explicit || courseRole === 'student') role = 'student';
     else role = null;
     if (!role) continue;
+    if (matches.length >= MAX_COURSES) return { matches: [], complete: false };
     const semester = text(row.semester, 100) || text(record(row.semester).name, 100) || null;
-    matches.push({ courseId, name, code: text(row.course_code, 100), semester, instructorIds, instructorNames, role });
-    if (matches.length >= MAX_COURSES) break;
+    matches.push({ courseId, name, code: text(row.course_code, 100), semester, instructorIds, role });
   }
-  return matches;
+  return { matches, complete: true };
 }
 
-/** Offering ids ("course｜teacher") already used by leave and appeal review in courseTeachers. */
-export function teachingOfferingIds(match: TronClassCourseMatch, displayName: string): string[] {
-  const ids = new Set<string>();
-  const own = displayName.trim();
-  if (own) ids.add(courseOfferingId({ name: match.name, teacher: own }));
-  if (match.instructorNames.length > 1) {
-    ids.add(courseOfferingId({ name: match.name, teacher: match.instructorNames.join('、') }));
-  }
-  return [...ids].filter((id) => id.length > 0 && id.length <= 200);
-}
-
-type WriteRef = { set: (data: Record<string, unknown>, options: { merge: true }) => Promise<unknown> };
+type Snapshot = { exists: boolean; data: () => Record<string, unknown> | undefined };
+type Transaction = {
+  get: (ref: unknown) => Promise<Snapshot>;
+  set: (ref: unknown, data: Record<string, unknown>, options?: { merge: true }) => unknown;
+};
 export type CourseMatchFirestore = {
-  doc: (path: string) => WriteRef;
-  collection: (path: string) => {
-    where: (field: string, op: 'array-contains', value: unknown) => {
-      limit: (count: number) => { get: () => Promise<{ docs: Array<{ id: string }> }> };
-    };
-  };
+  doc: (path: string) => unknown;
+  runTransaction: <T>(work: (tx: Transaction) => Promise<T>) => Promise<T>;
 };
 
-export async function recordTronClassCourseMatches(
-  db: CourseMatchFirestore,
-  input: {
-    uid: string;
-    tronClassUserId: number;
-    displayName: string;
-    matches: TronClassCourseMatch[];
-    now?: Date;
-  },
-): Promise<{ teaching: number[]; studying: number[] }> {
-  const { uid, tronClassUserId, displayName, matches } = input;
-  const now = input.now ?? new Date();
-  const teaching = matches.filter((match) => match.role === 'teacher').map((match) => match.courseId);
-  const studying = matches.filter((match) => match.role === 'student').map((match) => match.courseId);
-  const writes: Promise<unknown>[] = [];
-  for (const match of matches) {
-    const teacher = match.role === 'teacher';
-    writes.push(db.doc(`schools/pu/tronClassCourses/${match.courseId}`).set({
-      courseId: match.courseId,
-      name: match.name,
-      code: match.code,
-      semester: match.semester,
-      instructorTronClassIds: match.instructorIds,
-      instructorNames: match.instructorNames,
-      teacherUids: teacher ? FieldValue.arrayUnion(uid) : FieldValue.arrayRemove(uid),
-      studentUids: teacher ? FieldValue.arrayRemove(uid) : FieldValue.arrayUnion(uid),
-      updatedAt: now,
-    }, { merge: true }));
-    if (!teacher) continue;
-    for (const offeringId of teachingOfferingIds(match, displayName)) {
-      writes.push(db.doc(`schools/pu/courseTeachers/${offeringId}`).set({
-        teacherUids: FieldValue.arrayUnion(uid),
-        tronClassCourseIds: FieldValue.arrayUnion(match.courseId),
-      }, { merge: true }));
-    }
-  }
-  // Courses that students' sign-ins recorded with this instructor id, but that this
-  // teacher's own list did not include, are linked too.
-  const listed = new Set(matches.map((match) => match.courseId));
-  const earlier = await db.collection('schools/pu/tronClassCourses')
-    .where('instructorTronClassIds', 'array-contains', tronClassUserId).limit(MAX_COURSES).get();
-  for (const row of earlier.docs) {
-    const courseId = positiveId(row.id);
-    if (!courseId || listed.has(courseId)) continue;
-    teaching.push(courseId);
-    writes.push(db.doc(`schools/pu/tronClassCourses/${courseId}`).set({
-      teacherUids: FieldValue.arrayUnion(uid),
-      studentUids: FieldValue.arrayRemove(uid),
-      updatedAt: now,
-    }, { merge: true }));
-  }
-  writes.push(db.doc(`users/${uid}`).set({
-    tronClassTeachingCourseIds: teaching,
-    tronClassStudyingCourseIds: studying,
-    tronClassCoursesMatchedAt: now,
-  }, { merge: true }));
-  await Promise.all(writes);
-  return { teaching, studying };
+function millis(value: unknown): number {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'number') return value;
+  const toMillis = record(value).toMillis;
+  return typeof toMillis === 'function' ? Number((toMillis as () => number).call(value)) : Number.NaN;
 }
 
-/** A matched teacher of the course reads its matched members; students never read classmates. */
-export async function readTronClassCourseMembers(
-  db: { doc: (path: string) => { get: () => Promise<{ exists: boolean; data: () => Record<string, unknown> | undefined }> } },
-  uid: string,
-  courseId: number,
-): Promise<{ teacherUids: string[]; studentUids: string[] } | null> {
-  if (!positiveId(courseId)) return null;
-  const snap = await db.doc(`schools/pu/tronClassCourses/${courseId}`).get();
-  if (!snap.exists) return null;
-  const data = snap.data() ?? {};
-  const list = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-  const teacherUids = list(data.teacherUids);
-  if (!teacherUids.includes(uid)) return null;
-  return { teacherUids, studentUids: list(data.studentUids) };
+function courseIds(value: unknown): number[] {
+  return Array.isArray(value) ? value.map(positiveId).filter((id): id is number => id !== null).slice(0, MAX_COURSES) : [];
+}
+
+export type RecordCourseMatchInput = {
+  uid: string;
+  grantId: string;
+  issuanceId: string;
+  bindingRevision: string;
+  tronClassUserId: number;
+  result: TronClassCourseMatchResult;
+  now?: Date;
+};
+
+/**
+ * Replace the user's own course membership in one transaction, only while the
+ * school grant that started this sync is still the current, active issuance on
+ * the same TronClass binding. Courses the user no longer has are removed.
+ */
+export async function recordTronClassCourseMatches(
+  db: CourseMatchFirestore,
+  input: RecordCourseMatchInput,
+): Promise<{ status: 'recorded' | 'incomplete' | 'stale'; teaching: number[]; studying: number[] }> {
+  const { uid, grantId, issuanceId, bindingRevision, tronClassUserId, result } = input;
+  const now = input.now ?? new Date();
+  const teaching = result.matches.filter((match) => match.role === 'teacher').map((match) => match.courseId);
+  const studying = result.matches.filter((match) => match.role === 'student').map((match) => match.courseId);
+  if (!result.complete) return { status: 'incomplete', teaching: [], studying: [] };
+  const bindingRef = db.doc(`_tronClassBindings/${grantId}`);
+  const grantRef = db.doc(`_tronClassSchoolGrants/${grantId}`);
+  const stateRef = db.doc(MEMBER_STATE(uid));
+  const status = await db.runTransaction(async (tx) => {
+    const [binding, grant, state] = await Promise.all([tx.get(bindingRef), tx.get(grantRef), tx.get(stateRef)]);
+    const bound = binding.exists ? binding.data() ?? {} : {};
+    const granted = grant.exists ? grant.data() ?? {} : {};
+    const current = bound.schoolId === 'pu' && bound.state === 'connected' && bound.revision === bindingRevision &&
+      bound.userId === tronClassUserId && millis(bound.expiresAt) > now.getTime() &&
+      granted.state === 'active' && granted.uid === uid && granted.issuanceId === issuanceId &&
+      granted.bindingRevision === bindingRevision && granted.sourceUserId === tronClassUserId &&
+      millis(granted.expiresAt) > now.getTime();
+    // A reconnect, a revoked grant or a newer sign-in makes this sync stale: write nothing.
+    if (!current) return 'stale' as const;
+    const previous = state.exists ? state.data() ?? {} : {};
+    const listed = new Set(result.matches.map((match) => match.courseId));
+    for (const match of result.matches) {
+      const teacher = match.role === 'teacher';
+      tx.set(db.doc(COURSE(match.courseId)), {
+        courseId: match.courseId,
+        name: match.name,
+        code: match.code,
+        semester: match.semester,
+        instructorTronClassIds: match.instructorIds,
+        teacherUids: teacher ? FieldValue.arrayUnion(uid) : FieldValue.arrayRemove(uid),
+        studentUids: teacher ? FieldValue.arrayRemove(uid) : FieldValue.arrayUnion(uid),
+        updatedAt: now,
+      }, { merge: true });
+    }
+    for (const courseId of new Set([...courseIds(previous.teaching), ...courseIds(previous.studying)])) {
+      if (listed.has(courseId)) continue;
+      tx.set(db.doc(COURSE(courseId)), {
+        teacherUids: FieldValue.arrayRemove(uid),
+        studentUids: FieldValue.arrayRemove(uid),
+        updatedAt: now,
+      }, { merge: true });
+    }
+    tx.set(stateRef, {
+      uid, tronClassUserId, bindingRevision, issuanceId, teaching, studying, updatedAt: now,
+    });
+    return 'recorded' as const;
+  });
+  return status === 'recorded' ? { status, teaching, studying } : { status, teaching: [], studying: [] };
 }

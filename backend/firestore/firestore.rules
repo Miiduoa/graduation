@@ -1717,10 +1717,7 @@ service cloud.firestore {
           'campusStoryBindingHaltAt',
           'campusStoryBindingHaltKind',
           'notificationDeliveryDisabled',
-          'accountDeletionInProgress',
-          'tronClassTeachingCourseIds',
-          'tronClassStudyingCourseIds',
-          'tronClassCoursesMatchedAt'
+          'accountDeletionInProgress'
         ]);
       // Update: denylist authority/security keys via affectedKeys so insert/change/remove
       // are all blocked even when the existing doc lacks those optional fields.
@@ -1745,10 +1742,7 @@ service cloud.firestore {
           'campusStoryBindingHaltKind',
           'notificationDeliveryDisabled',
           'accountDeletionInProgress',
-          'createdAt',
-          'tronClassTeachingCourseIds',
-          'tronClassStudyingCourseIds',
-          'tronClassCoursesMatchedAt'
+          'createdAt'
         ]);
       allow delete: if false;
 
@@ -2252,9 +2246,14 @@ service cloud.firestore {
         && resource.data.status == 'pending';
     }
 
-    // TronClass course membership matched at sign-in (who teaches and who takes each course).
-    // Written only by the server from each user's own verified course list; clients never read rosters directly.
+    // TronClass course membership matched at sign-in (who teaches and who takes each course),
+    // and each user's last matched set used to revoke courses they no longer have.
+    // Written only by the server from the user's own verified course list. Course context only:
+    // it grants no review or roster permission, and clients never read or write it.
     match /schools/{schoolId}/tronClassCourses/{courseId} {
+      allow read, write: if false;
+    }
+    match /schools/{schoolId}/tronClassMembers/{uid} {
       allow read, write: if false;
     }
 
