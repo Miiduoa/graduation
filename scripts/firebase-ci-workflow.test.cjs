@@ -38,6 +38,31 @@ test('a newer main run cannot cancel production; PR/develop validation remains c
   }
 });
 
+test('main push and manual production retain their original shared workflow lock', () => {
+  const renderGroup = (github) => workflow.concurrency.group.replace(/\$\{\{\s*(.*?)\s*\}\}/g, (_, source) =>
+    vm.runInNewContext(source, { github, format: (value, ...args) =>
+      value.replace(/\{(\d+)\}/g, (_, index) => String(args[Number(index)])) }));
+  const main = { workflow: 'CI', ref: 'refs/heads/main', event_name: 'workflow_dispatch', run_id: 101 };
+  assert.equal(renderGroup(main), 'CI-refs/heads/main');
+  assert.equal(renderGroup({ ...main, event_name: 'push', run_id: 102 }), 'CI-refs/heads/main');
+  assert.equal(job.concurrency, undefined, 'Production must not deadlock on a nested copy of the workflow lock');
+  const pr = { ...main, ref: 'refs/pull/1147/merge', event_name: 'pull_request' };
+  assert.notEqual(renderGroup(pr), renderGroup({ ...pr, run_id: 102 }));
+  assert.equal(job.environment, 'production');
+  const required = ['security-gates', 'lint-and-typecheck', 'test-mobile', 'test-web',
+    'test-nuni-assistant', 'test-functions', 'test-rules', 'build-mobile', 'build-web'];
+  for (const id of required) {
+    assert.ok(job.needs.includes(id), `Production still requires ${id}`);
+    assert.ok(workflow.jobs.summary.needs.includes(id), `CI Summary still requires ${id}`);
+  }
+  if (workflow.jobs['test-web-report']) {
+    assert.ok(job.needs.includes('test-web-report'), 'Production must wait for merged Web reports');
+    assert.ok(workflow.jobs.summary.needs.includes('test-web-report'), 'CI Summary must wait for merged Web reports');
+    assert.equal(workflow.jobs['test-web-report'].concurrency, undefined,
+      'The Web report verdict must not hold a cross-run cancellation lock');
+  }
+});
+
 test('only a manual run on main can enter the production deployment job', () => {
   for (const [ref, event_name, allowed] of [
     ['refs/heads/main', 'workflow_dispatch', true],

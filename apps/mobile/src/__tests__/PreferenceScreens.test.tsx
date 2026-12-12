@@ -317,7 +317,7 @@ test('unavailable system state and settings failures are visible instead of repo
   await waitFor(() => expect(view.getByRole('alert')).toHaveTextContent(/無法直接開啟設定/));
 });
 
-test('language choices use the actual saved language and explain the available translation coverage', async () => {
+test('language choices use the actual saved language without standing translation captions', async () => {
   const view = render(
     wrap(
       <I18nProvider>
@@ -334,6 +334,6 @@ test('language choices use the actual saved language and explain the available t
   );
   expect(AsyncStorage.setItem).toHaveBeenCalledWith('@app_language', 'en');
   expect(view.getByText('Language')).toBeTruthy();
-  expect(view.getByText(/尚未翻譯的頁面仍會顯示繁體中文/)).toBeTruthy();
+  expect(view.queryByText(/尚未翻譯的頁面仍會顯示繁體中文|翻譯範圍/)).toBeNull();
   expect(view.queryByText(/志工翻譯|翻譯貢獻者/)).toBeNull();
 });

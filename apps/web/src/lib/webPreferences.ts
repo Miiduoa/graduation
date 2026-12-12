@@ -31,7 +31,7 @@ export const webPreferencesStorageKey = 'campus-web-preferences';
 export const defaultThemeColor = '#314D40';
 
 /** Browser chrome matches the page background: theme-color meta, manifest and offline page. */
-export const themeChromeColors = { light: '#ffffff', dark: '#000000' } as const;
+export const themeChromeColors = { light: '#f7f8f4', dark: '#171f1b' } as const;
 
 export const defaultWebPreferences: StoredWebPreferences = {
   general: {

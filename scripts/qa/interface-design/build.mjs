@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { log } from 'node:console';
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -89,6 +89,17 @@ await copyFile(
   path.join(root, 'apps/web/public/icons/mark.svg'),
   path.join(output, 'icons/mark.svg'),
 );
+const nuniDesignSource = path.join(root, 'apps/web/public/design/nuni');
+const nuniDesignOutput = path.join(output, 'design/nuni');
+await mkdir(nuniDesignOutput, { recursive: true });
+const nuniDesignFiles = (await readdir(nuniDesignSource))
+  .filter((file) => file.endsWith('.svg'))
+  .sort();
+await Promise.all(
+  nuniDesignFiles.map((file) =>
+    copyFile(path.join(nuniDesignSource, file), path.join(nuniDesignOutput, file)),
+  ),
+);
 await writeFile(path.join(output, 'bundle-meta.json'), JSON.stringify(result.metafile, null, 2));
 await writeFile(
   path.join(output, 'task-flow-bundle-meta.json'),
@@ -118,6 +129,7 @@ const inputs = [
     'pnpm-lock.yaml',
     '.github/workflows/interface-design-browser.yml',
     'apps/web/public/icons/mark.svg',
+    ...nuniDesignFiles.map((file) => `apps/web/public/design/nuni/${file}`),
   ]),
 ].sort();
 const files = await Promise.all(

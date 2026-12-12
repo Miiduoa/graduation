@@ -8,7 +8,6 @@ import {
 } from '../app/publicShell';
 import { useShellTabMemory } from '../app/shellTabMemory';
 import { ShellTabBar } from '../components/ShellTabBar';
-import { TAB_BAR_SCROLL_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
 import { PreAuthStack } from './PreAuthStack';
 
@@ -32,7 +31,7 @@ function PublicTodayStack() {
   return <PreAuthStack initialRouteName="PublicTodayHome" />;
 }
 function PublicExploreStack() {
-  return <PreAuthStack initialRouteName="Explore" />;
+  return <PreAuthStack initialRouteName="AIChat" />;
 }
 function PublicLearnStack() {
   return <PreAuthStack initialRouteName="PublicLearnHome" />;
@@ -59,7 +58,6 @@ export function PublicTabNavigator() {
         headerShown: false,
         sceneStyle: {
           backgroundColor: theme.colors.bg,
-          paddingBottom: TAB_BAR_SCROLL_BOTTOM_PADDING,
         },
       }}
     >

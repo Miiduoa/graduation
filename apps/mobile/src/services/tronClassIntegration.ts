@@ -13,6 +13,11 @@ import {
   type TronClassAttendanceScope, type TronClassAttendanceCheckInInput,
 } from '@campus/shared/src/tronClassAttendance';
 import {
+  isTronClassAttendanceScope, isTronClassAttendanceCheckInInput,
+  parseTronClassAttendanceSnapshot, parseTronClassAttendanceCheckInResult,
+  type TronClassAttendanceScope, type TronClassAttendanceCheckInInput,
+} from '@campus/shared/src/tronClassAttendance';
+import {
   isTronClassSubmissionHistory,
   type TronClassSubmissionHistoryEntry,
 } from '@campus/shared/src/tronClassSubmissionHistory';

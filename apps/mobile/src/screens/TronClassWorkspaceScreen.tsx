@@ -1,3 +1,4 @@
+import { TronClassExamList } from './tronclass/TronClassExamList';
 import { canPreviewNativeTronClassMaterial, createNativeTronClassMaterialPreview, type NativeTronClassMaterialPreview } from '../services/tronClassNativeMaterialPreview';
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -1596,6 +1597,24 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, initialCourse
               })}
             </View> : null}
           </AICard> : null}
+          {courseId != null && tab === 'exams' && ready && connection?.revision ? (
+            <TronClassExamList
+              key={`${owner}:${connection.revision}:${courseId}`}
+              client={client}
+              courseId={courseId}
+              revision={connection.revision}
+              expiresAt={connection.expiresAt}
+              onAccessError={(failure) => {
+                if (!current()) return;
+                if (failure instanceof NuniError && failure.code === 'TRONCLASS_COURSE_NOT_FOUND') {
+                  revokeCourseAccess();
+                } else if (tronClassConnectionLost(failure) ||
+                  (failure instanceof NuniError && failure.code === 'TRONCLASS_BINDING_CHANGED')) {
+                  lost(failure);
+                }
+              }}
+            />
+          ) : null}
           {courseId != null && tab === 'announcements' ? (
             <AICard title="校方公告">
               {!announcements.length ? <Text style={copy}>{snapshot.partial

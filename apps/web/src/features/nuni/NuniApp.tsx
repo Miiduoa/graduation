@@ -45,7 +45,7 @@ import { LoginLink } from '@/components/LoginLink';
 import { StatusView } from '@/components/ui/StatusView';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { CourseAssignments } from './CourseAssignments';
-import { WorkspaceList } from './WorkspaceList';
+import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
 import { courseRoleLabels } from './courseTasks';
 import { CourseMaterials } from './CourseMaterials';
 import { MaterialBookmarks } from './MaterialBookmarks';
@@ -740,8 +740,11 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
     );
   else if (pathname === '/classroom')
     content = (
-      <WorkspaceList
+      <UnifiedWorkspaceList
         key={session.context}
+        session={session}
+        paused={loading || !!error || pendingLogout}
+        refreshSession={refresh}
         sidebarFooter={<TronClassEntry key={session.context} context={session.context} />}
       />
     );
