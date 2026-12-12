@@ -13,6 +13,11 @@ from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
 
+
+def new_tab(label):
+    """A link that opens a new tab ends its name with （另開分頁）. Chrome adds a space before it when the mark is laid out as a block (flex buttons, visually hidden text)."""
+    return re.compile('^' + re.escape(label) + r' ?（另開分頁）$')
+
 BASE = os.environ.get('CAMPUS_SERVICE_URL', 'http://127.0.0.1:3105')
 if urlparse(BASE).hostname not in ('localhost', '127.0.0.1'):
     raise RuntimeError('Service checks must run against a local server')
@@ -197,7 +202,7 @@ async def main():
             await expect(page.get_by_role('button', name='全部公告', exact=True)).to_have_attribute('aria-pressed', 'true')
             await expect(page.get_by_role('link', name='教師研習報名通知', exact=True)).to_be_visible()
             checks.append('official-only announcements remain reachable and the all-announcements view survives reload')
-            source = page.get_by_role('article').get_by_role('link', name='看原文', exact=True)
+            source = page.get_by_role('article').get_by_role('link', name=new_tab('看原文'))
             await expect(source).to_have_attribute('href', original)
             async with context.expect_page() as opening:
                 await source.click()

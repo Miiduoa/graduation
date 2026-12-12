@@ -358,7 +358,7 @@ it('treats imported data as pending review despite a verified field and preserve
   expect(await screen.findByText('待核對圖面')).toBeTruthy();
   expect(screen.getByText('圖面範圍：測試館（pu / test-building）')).toBeTruthy();
   const metadata = screen.getByRole('heading', { name: '匯入圖面' }).parentElement!;
-  const link = within(metadata).getByRole('link', { name: '圖面來源 ↗' });
+  const link = within(metadata).getByRole('link', { name: '圖面來源（另開分頁）' });
   expect(link.getAttribute('href')).toBe('https://www.pu.edu.tw/plan');
   expect(link.getAttribute('rel')).toBe('noreferrer');
   expect(screen.queryByText(/已驗證/)).toBeNull();

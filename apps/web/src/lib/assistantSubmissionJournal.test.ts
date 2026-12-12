@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   readAssistantSubmissionJournal,
+  locateAssistantSubmissionJournals,
   markAssistantSubmissionJournalVerified,
   removeAssistantSubmissionJournal,
   saveAssistantSubmissionJournal,
@@ -35,6 +36,83 @@ beforeEach(() => {
   vi.unstubAllGlobals();
   sessionStorage.clear();
   localStorage.clear();
+});
+
+it('locates only exact task locations in this account and context without exposing other-school content', () => {
+  saveAssistantSubmissionJournal(scope, input(), active);
+  const second = { ...scope, schoolId: 'nthu' };
+  saveAssistantSubmissionJournal(second, { ...input(), card: { ...input().card, schoolId: 'nthu' } }, active);
+  markAssistantSubmissionJournalVerified(second, input().card.mutationId, active);
+  const locations = locateAssistantSubmissionJournals({ owner: scope.owner, context: scope.context }, {
+    workspaceId: args.workspaceId, assignmentId: args.assignmentId,
+  });
+  expect(locations).toEqual(['nthu', 'pu']);
+  expect(JSON.stringify(locations)).not.toMatch(/token|第一段|signed_body|verified/);
+});
+
+it('does not read raw journal values belonging to another account or context during location lookup', () => {
+  saveAssistantSubmissionJournal(scope, input(), active);
+  const mine = storedKey();
+  saveAssistantSubmissionJournal({ ...scope, owner: 'platform:another_account' }, input(), active);
+  saveAssistantSubmissionJournal({ ...scope, context: 'B'.repeat(43) }, input(), active);
+  const read = vi.spyOn(methods(), 'getItem');
+  expect(locateAssistantSubmissionJournals({ owner: scope.owner, context: scope.context }, {
+    workspaceId: args.workspaceId, assignmentId: args.assignmentId,
+  })).toEqual(['pu']);
+  expect(read.mock.calls.map(call => call[0])).toEqual([mine]);
+});
+
+it.each(['workspaceId', 'assignmentId'] as const)('does not block an unrelated %s', field => {
+  saveAssistantSubmissionJournal(scope, input(), active);
+  expect(locateAssistantSubmissionJournals({ owner: scope.owner, context: scope.context }, {
+    workspaceId: args.workspaceId, assignmentId: args.assignmentId,
+    [field]: `${field === 'workspaceId' ? 'cw' : 'cwa'}_99999999-9999-4999-8999-999999999999`,
+  })).toEqual([]);
+});
+
+it('treats corrupt same-actor storage as a read failure instead of an empty lookup', () => {
+  saveAssistantSubmissionJournal(scope, input(), active);
+  sessionStorage.setItem(storedKey(), '{broken');
+  expect(() => locateAssistantSubmissionJournals({ owner: scope.owner, context: scope.context }, {
+    workspaceId: args.workspaceId, assignmentId: args.assignmentId,
+  })).toThrow('無法確認');
+});
+
+it('rejects noncanonical campus keys for the same actor without reading their values', () => {
+  const key = `campus.assistant-submission.v1:${encodeURIComponent(scope.owner)}:%70u:${scope.context}`;
+  sessionStorage.setItem(key, 'not readable');
+  const read = vi.spyOn(methods(), 'getItem');
+  expect(() => locateAssistantSubmissionJournals({ owner: scope.owner, context: scope.context }, {
+    workspaceId: args.workspaceId, assignmentId: args.assignmentId,
+  })).toThrow();
+  expect(read).not.toHaveBeenCalled();
+});
+
+it('bounds the number of matching campus journals', () => {
+  for (let index = 0; index < 65; index += 1) {
+    const schoolId = `school-${index}`;
+    saveAssistantSubmissionJournal({ ...scope, schoolId }, { ...input(), card: { ...input().card, schoolId } }, active);
+  }
+  expect(() => locateAssistantSubmissionJournals({ owner: scope.owner, context: scope.context }, {
+    workspaceId: args.workspaceId, assignmentId: args.assignmentId,
+  })).toThrow('範圍過多');
+});
+
+it('bounds aggregate data read from the same actor', () => {
+  for (let index = 0; index < 10; index += 1) {
+    const schoolId = `school-${index}`;
+    const value = input();
+    value.card.schoolId = schoolId;
+    value.card.args.body = '測'.repeat(8000);
+    saveAssistantSubmissionJournal({ ...scope, schoolId }, value, active);
+    const next = input('av2_other_1234567890abcdef1234567890');
+    next.card.schoolId = schoolId;
+    next.card.args.body = '測'.repeat(8000);
+    saveAssistantSubmissionJournal({ ...scope, schoolId }, next, active);
+  }
+  expect(() => locateAssistantSubmissionJournals({ owner: scope.owner, context: scope.context }, {
+    workspaceId: args.workspaceId, assignmentId: args.assignmentId,
+  })).toThrow('紀錄過多');
 });
 
 it('retains the exact reviewed text and original card across reload without making a request', async () => {

@@ -29,6 +29,9 @@ import { formatTaipeiDateTime, parseTaipeiInstant } from '@campus/shared/src/tai
 import { MutationForm, useClasses, type MutationFormIntent } from './CourseUI';
 import { CourseText } from './CourseMaterials';
 import { useNuniSession } from './Session';
+import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
+import { useAssignmentSubmissionRecovery } from './useAssignmentSubmissionRecovery';
+import { AssignmentSubmissionRecovery } from './AssignmentSubmissionRecovery';
 import {
   AssignmentFilePicker,
   AssignmentLateBanner,
@@ -104,18 +107,23 @@ function latestAssignment(
 }
 
 export function AssignmentCard(props: Props) {
-  const { session, pendingLogout } = useNuniSession();
+  const { session, pendingLogout, loading, error } = useNuniSession();
+  const school = useOptionalSelectedSchool();
   if (!session || pendingLogout) return null;
   const { workspace, item } = props;
+  const schoolId = school?.requestedUnavailable ? null : school?.selectedSchoolId ?? null;
   return (
     <Assignment
-      key={`${session.context}:${workspace.id}:${workspace.memberRole}:${workspace.state}:${item.id}`}
+      key={JSON.stringify([session.platformAccountId, session.context, schoolId, workspace.id, workspace.memberRole, workspace.state, item.id])}
       {...props}
+      recoverySchoolId={schoolId}
+      recoveryPaused={!!(loading || error || school?.loading || school?.requestedUnavailable)}
     />
   );
 }
 
-function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive = true, onOpenReceipts }: Props) {
+function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive = true, onOpenReceipts,
+  recoverySchoolId, recoveryPaused }: Props & { recoverySchoolId: string | null; recoveryPaused: boolean }) {
   const { session } = useNuniSession();
   const classes = useClasses();
   const fileSubmit = session?.assignmentFileSubmit === true;
@@ -221,6 +229,19 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
   const active = workspace.state === 'active';
   const open = assignment.state === 'open';
   const canRevise = assignmentCanRevise(assignment.dueAt);
+  const recovery = useAssignmentSubmissionRecovery({
+    accountId: session!.platformAccountId, context: session!.context, schoolId: recoverySchoolId,
+    workspaceId: workspace.id, assignmentId: item.id, enabled: student, paused: recoveryPaused,
+    loadCurrent: () => classes.assignments(workspace.id),
+    acceptCurrent: (fresh) => {
+      const latest = latestAssignment(latestSnapshot.current.assignment, assignment, withdrawnAt);
+      const confirmed = latestAssignment(latest, fresh, withdrawnAt);
+      latestSnapshot.current = { assignment: confirmed, syncVersion: latestSnapshot.current.syncVersion };
+      setSavedSnapshot({ value: confirmed, version: latestSnapshot.current.syncVersion });
+      onConfirmed?.(confirmed);
+      return confirmed;
+    },
+  });
 
   async function readSubmissions() {
     onOpenReceipts?.();
@@ -314,6 +335,8 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
         />
       ) : null}
       <CourseText text={assignment.instructions} />
+      {student && <AssignmentSubmissionRecovery recovery={recovery}
+        title={`${workspace.title} · ${assignment.title}`} workspaceId={workspace.id} assignmentId={item.id} />}
       {!active && <p className={styles.note}>課程已封存，目前只能查看已保留的作業資料。</p>}
       {assignment.mySubmission && (
         <section className={shared.receipt} aria-label="我的繳交紀錄">
@@ -355,7 +378,8 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
       )}
       {withdrawNotice && <p role="status">{withdrawNotice}</p>}
       {student && fileSubmit && assignment.mySubmission && active && open && canRevise && (
-        <MutationForm label="撤回繳交" success="已撤回，截止前可以重新繳交。" submit={async (_data, key) => {
+        <MutationForm label="撤回繳交" success="已撤回，截止前可以重新繳交。" submitDisabled={recovery.blocked} submit={async (_data, key) => {
+          recovery.assertCanMutate();
           const result = await classes.withdrawAssignment(workspace.id, item.id, assignment.mySubmission!.submittedAt, key);
           if (!mounted.current) throw new NuniError(409, 'SESSION_CHANGED');
           setWithdrawnAt(assignment.mySubmission!.submittedAt);
@@ -373,8 +397,9 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
           <MutationForm
             label={assignment.mySubmission ? '更新繳交內容' : '繳交作業'}
             success={submissionNotice}
-            submitDisabled={fileSubmit && fileReviewRequired}
+            submitDisabled={recovery.blocked || (fileSubmit && fileReviewRequired)}
             submit={async (data, key) => {
+              recovery.assertCanMutate();
               if (bodyChanged && bodyDispatched.current !== key)
                 throw new NuniError(409, 'ASSIGNMENT_SUBMISSION_CHANGED');
               const body = String(data.get('body') ?? '');
@@ -470,6 +495,7 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
                 <div className={styles.toolbar}>
                   <button
                     type="button"
+                    disabled={recovery.blocked}
                     className={`${shared.button} ${shared.secondary}`}
                     onClick={() => {
                       setBodyEditor({ version: bodyVersion, original: currentBody, text: currentBody });
@@ -483,6 +509,7 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
                   </button>
                   <button
                     type="button"
+                    disabled={recovery.blocked}
                     className={`${shared.button} ${shared.secondary}`}
                     onClick={() => {
                       setBodyEditor({ version: bodyVersion, original: currentBody, text: bodyDraft });
@@ -514,7 +541,7 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
                     setBodyEditor({ version: bodyVersion, original: currentBody, text: currentBody });
                   setLocalFiles(files);
                 }}
-                disabled={recovering}
+                disabled={recovering || recovery.blocked}
               />
             ) : null}
             <label>
@@ -522,6 +549,7 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
               <textarea
                 ref={bodyInput}
                 name="body"
+                disabled={recovery.blocked}
                 required={!fileSubmit || localFiles.length === 0}
                 maxLength={8000}
                 value={bodyDraft}

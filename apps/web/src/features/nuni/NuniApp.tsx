@@ -30,7 +30,7 @@ import { readLoginIssue } from '@/lib/loginIssue';
 import { SiteShell } from '@/components/SiteShell';
 import { PageLoadingCard } from '@/components/PageLoadingCard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
-import { TronClassTimetable } from '@/components/timetable/TronClassTimetable';
+import { LinkedSchoolTimetable } from '@/components/timetable/TronClassTimetable';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import { CampusIcon } from '@/components/CampusIcon';
 import studyStyles from './StudyWorkspace.module.css';
@@ -771,7 +771,7 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
         paused={loading || !!error || !!pendingLogout}
         refreshSession={refresh}
         sidebarFooter={<>
-          <TronClassTimetable connectWhenDisconnected={false} />
+          <LinkedSchoolTimetable connectWhenDisconnected={false} />
           <TronClassEntry key={session.context} context={session.context} />
         </>}
       />

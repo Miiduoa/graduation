@@ -8,6 +8,10 @@ import {
 import type { TronClassCourseGrade, TronClassCourseGradesResult } from '@campus/shared/src/tronClassCourseGrades';
 import { nativeTronClassError, type NativeTronClassClient } from '../../services/tronClassIntegration';
 import { AIButton, AICard, aiTokens } from '../../ui/aiFirst';
+import { useThemeVersion } from '../../ui/useThemeStyleSheet';
+import { tcBuildScoreUrl } from '@campus/shared/src/tronClassCourseLinks';
+import { isTronClassDataFetchEnabled } from '../../services/tronClassDataEnabled';
+import { TronClassSchoolForm } from './TronClassSchoolForm';
 import { tronClassNativeTime } from './TronClassAssignmentPanel';
 
 type Props = {
@@ -18,6 +22,7 @@ type Props = {
   tab: 'exams' | 'grades';
   student: boolean;
   coursePeriod?: 'ended';
+  account?: string | null;
   onAccessError(error: unknown): void;
 };
 
@@ -28,10 +33,14 @@ function gradeText(grade: TronClassCourseGrade) {
 
 // The parent keys this view by course, binding, role and tab. Private results are
 // discarded on blur, expiry and app background, including an in-flight response.
-export function CourseResults({ client, revision, courseId, expiresAt, tab, student, coursePeriod, onAccessError }: Props) {
+export function CourseResults({ client, revision, courseId, expiresAt, tab, student, coursePeriod, account, onAccessError }: Props) {
+  useThemeVersion();
   const [result, setResult] = useState<TronClassCourseExams | TronClassCourseGradesResult | null>(null);
   const [error, setError] = useState('');
   const retry = useRef<(() => void) | null>(null);
+  const activeResult = useRef<typeof result>(null);
+  const activeVisit = useRef<object | null>(null);
+  const [visit, setVisit] = useState<object | null>(null);
   const accessError = useRef(onAccessError);
   accessError.current = onAccessError;
 
@@ -41,6 +50,9 @@ export function CourseResults({ client, revision, courseId, expiresAt, tab, stud
     const clear = () => {
       pending?.abort();
       clearTimeout(timer);
+      activeResult.current = null;
+      activeVisit.current = null;
+      setVisit(null);
       setResult(null);
       setError('');
     };
@@ -55,13 +67,20 @@ export function CourseResults({ client, revision, courseId, expiresAt, tab, stud
       if (!client.isCurrent() || (tab === 'grades' && !student)) return;
       const controller = new AbortController();
       pending = controller;
-      timer = setTimeout(expire, Math.min(ttl, 2_147_483_647));
+      const schedule = () => {
+        if (controller.signal.aborted) return;
+        const remaining = Date.parse(expiresAt!) - Date.now();
+        if (!(remaining > 0)) { expire(); return; }
+        timer = setTimeout(schedule, Math.min(remaining, 2_147_483_647));
+      };
+      schedule();
       try {
         const value = tab === 'grades'
           ? await client.courseGrades({ courseId, revision, coursePeriod }, controller.signal)
           : await client.exams(revision, courseId, controller.signal, coursePeriod);
         if (controller.signal.aborted || !client.isCurrent()) return;
         if (Date.parse(expiresAt!) <= Date.now()) { expire(); return; }
+        activeResult.current = value;
         setResult(value);
       } catch (reason) {
         if (controller.signal.aborted || !client.isCurrent()) return;
@@ -77,6 +96,10 @@ export function CourseResults({ client, revision, courseId, expiresAt, tab, stud
     return () => { retry.current = null; subscription.remove(); clear(); };
   }, [client, revision, courseId, expiresAt, tab, student, coursePeriod]));
 
+  const current = () => result && activeResult.current === result && client.isCurrent() &&
+    Date.parse(expiresAt ?? '') > Date.now();
+  const canOpenGrades = () => Boolean(account && student && !coursePeriod && tab === 'grades' &&
+    current() && isTronClassDataFetchEnabled('student-workspace'));
   const copy = { color: aiTokens.text, marginBottom: 8 };
   return <AICard title={tab === 'grades' ? '本人成績' : '校方測驗'}>
     {error ? <>
@@ -96,6 +119,24 @@ export function CourseResults({ client, revision, courseId, expiresAt, tab, stud
       </> : <>
         <Text style={copy}>課程總成績 {gradeText(result.totalScore)}</Text>
         <Text style={copy}>原始成績 {gradeText(result.rawScore)}</Text>
+        <AIButton label="重新讀取本人成績" variant="ghost" onPress={() => {
+          if (current() && !activeVisit.current) retry.current?.();
+        }} />
+        {canOpenGrades() && <AIButton label="查看校方課程成績" variant="ghost" onPress={() => {
+          if (!canOpenGrades() || activeVisit.current) return;
+          const next = {};
+          activeVisit.current = next;
+          setVisit(next);
+        }} />}
+        {visit && canOpenGrades() && <TronClassSchoolForm kind="course" title="校方課程成績"
+          url={tcBuildScoreUrl(courseId)}
+          isCurrent={() => activeVisit.current === visit && canOpenGrades()}
+          onClose={() => {
+            if (activeVisit.current !== visit) return;
+            activeVisit.current = null;
+            setVisit(null);
+            if (canOpenGrades()) retry.current?.();
+          }} />}
       </>}
   </AICard>;
 }

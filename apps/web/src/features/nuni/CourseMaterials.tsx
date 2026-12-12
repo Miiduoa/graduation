@@ -42,12 +42,13 @@ import { useNuniSession } from './Session';
 import { classroomCourseHref, classroomDirectoryHref } from './studyNavigation';
 import shared from './NuniApp.module.css';
 import styles from './CourseLearning.module.css';
+import { ExternalMark, NEW_TAB_LABEL } from '@/components/ExternalMark';
 
 export function CourseText({ text }: { text: string }) {
   return (
     <div className={`${shared.prose} ${styles.body}`}>
       {courseMaterialTextParts(text).map((part, index) => part.href ? (
-        <a key={index} href={part.href} target="_blank" rel="noopener noreferrer">
+        <a key={index} href={part.href} target="_blank" rel="noopener noreferrer" aria-label={`${part.text}${NEW_TAB_LABEL}`}>
           {part.text}
         </a>
       ) : part.text)}
@@ -461,7 +462,7 @@ function Materials({
                                 download={described.open.downloadName || undefined}
                                 onClick={() => rememberRead(item.id)}
                               >
-                                {described.open.label}
+                                {described.open.label}<ExternalMark glyph={false} />
                               </a>
                             ) : (
                               <button

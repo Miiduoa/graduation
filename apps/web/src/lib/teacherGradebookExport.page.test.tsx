@@ -14,7 +14,7 @@ vi.mock('@/components/SchoolAccountRequired', () => ({ SchoolAccountRequired: ()
 function ready(courseId = 'synthetic-a'): ReturnType<typeof useTeacherCourse> {
   return {
     authLoading: false, signedIn: true, refresh: vi.fn(),
-    state: { scope: courseId, status: 'ready', data: {
+    state: { epoch: 0, scope: courseId, status: 'ready', data: {
       course: { id: courseId, name: '合成課程', description: '', role: 'instructor' },
       rows: [{ id: 'row', uid: `${courseId}-student`, name: null, finalScore: null,
         result: null, published: null, publishedAt: null }],
@@ -31,8 +31,8 @@ it.each(['scope', 'auth', 'signed-out', 'loading', 'error', 'wrong-course'])
     if (mode === 'scope') context.ready = false;
     if (mode === 'auth') value.authLoading = true;
     if (mode === 'signed-out') value.signedIn = false;
-    if (mode === 'loading') value.state = { scope: 'a', status: 'loading' };
-    if (mode === 'error') value.state = { scope: 'a', status: 'error', error: '合成錯誤' };
+    if (mode === 'loading') value.state = { epoch: 0, scope: 'a', status: 'loading' };
+    if (mode === 'error') value.state = { epoch: 0, scope: 'a', status: 'error', error: '合成錯誤' };
     vi.mocked(useTeacherCourse).mockReturnValue(value);
     await act(async () => {
       render(<TeacherGradebookPage params={Promise.resolve({ courseId: mode === 'wrong-course' ? 'synthetic-b' : 'synthetic-a' })} />);

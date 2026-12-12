@@ -13,7 +13,7 @@ import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { HomeCourse } from '@/lib/homeOverview';
 import { ACCOUNT_TERMS, TEACHING_ROLE_LABEL, schoolWorkLinks } from '@campus/shared/src/accountWork';
 import { StudentTodayPage } from '@/components/today/StudentToday';
-import { TronClassTimetable } from '@/components/timetable/TronClassTimetable';
+import { LinkedSchoolTimetable } from '@/components/timetable/TronClassTimetable';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
 import type { TodayWorkItem } from '@/components/today/todayTimeline';
@@ -295,7 +295,7 @@ export default function HomePage() {
           agent={agent}
           workspaces={workspaces}
           schoolTimetable={platformSession?.courseworkRevision && schoolCourseworkCampusId
-            ? <TronClassTimetable connectWhenDisconnected={false} /> : null}
+            ? <LinkedSchoolTimetable connectWhenDisconnected={false} /> : null}
           schoolCoursework={
             platformSession && schoolCourseworkCampusId ? (
               <TodaySchoolCoursework
@@ -321,7 +321,7 @@ export default function HomePage() {
           onRetryTodos={retryIncompleteSources}
         />
       )}
-      {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <TronClassTimetable />}
+      {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <LinkedSchoolTimetable />}
       {blocked && assistant}
       {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled && !schoolCoursework.view.connection?.connected ? (
         <p className={styles.todayNotice}>

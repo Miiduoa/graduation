@@ -3,6 +3,7 @@ import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 /** Navigation carries an entry intent only; school courses are verified in the workspace. */
 export type TronClassWorkspaceParams = {
   tab?: 'attendance';
+  timetableEntry?: string;
   courseId?: number | string;
   homeworkId?: number | string;
   view?: 'materials' | 'announcements' | 'exams' | 'school';
@@ -19,6 +20,7 @@ export type TronClassWorkspaceEntryTab = 'attendance' | 'homework' | 'announceme
  */
 export type TronClassWorkspaceEntry = {
   tab: TronClassWorkspaceEntryTab;
+  timetableToken?: string;
   /** Null opens the cross-course homework overview. */
   course?: number | null;
   homework?: number;
@@ -51,6 +53,13 @@ export function tronClassWorkspaceEntry(params: unknown, fallback: TronClassWork
   const { courseId, homeworkId, view, campus, schoolId, school } = record;
   if ([campus, schoolId, school].some(id =>
     id !== undefined && (typeof id !== 'string' || !isProvidenceSchoolId(id.toLowerCase())))) return null;
+  if (record.timetableEntry !== undefined) {
+    // A token cannot be combined with a competing, unverified course destination.
+    if (typeof record.timetableEntry !== 'string' || !record.timetableEntry || record.timetableEntry.length > 128 ||
+        courseId !== undefined || homeworkId !== undefined || view !== undefined || record.tab !== undefined ||
+        fallback.initialCourse !== undefined) return null;
+    return { tab: 'homework', timetableToken: record.timetableEntry };
+  }
   if (courseId === undefined && homeworkId === undefined && view === undefined) {
     if (tab === 'attendance' || fallback.initialCourse === undefined) return { tab };
     const course = fallback.initialCourse === null ? null : routeId(fallback.initialCourse);

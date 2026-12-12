@@ -12,6 +12,7 @@ import { useCampusBrowseContext, type CampusBrowseContext } from '@/lib/useCampu
 import styles from './library.module.css';
 import { LibraryLoanNotice } from './LibraryLoanNotice';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export default function LibraryPage(props: {
   searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string; loanId?: string }>;
@@ -188,7 +189,7 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
                     type="submit"
                     disabled={!catalogSearchUrl}
                   >
-                    直接搜尋本校館藏 ↗
+                    直接搜尋本校館藏<ExternalMark />
                   </button>
                 )}
                 <a
@@ -197,7 +198,7 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  前往官方館藏入口 ↗
+                  前往官方館藏入口<ExternalMark />
                 </a>
                 {!verifiedSearch && (
                   <button
@@ -226,11 +227,11 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
             </p>
             {library.accountUrl ? (
               <a className="btn" href={library.accountUrl} target="_blank" rel="noopener noreferrer">
-                前往我的借閱紀錄 ↗
+                前往我的借閱紀錄<ExternalMark />
               </a>
             ) : (
               <a className="btn" href={library.websiteUrl} target="_blank" rel="noopener noreferrer">
-                從本校圖書館官網登入 ↗
+                從本校圖書館官網登入<ExternalMark />
               </a>
             )}
           </div>
@@ -242,21 +243,21 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
             <div className={styles.entryLinks}>
               {library.hoursUrl && (
                 <a className="btn" href={library.hoursUrl} target="_blank" rel="noopener noreferrer">
-                  開館時間 ↗
+                  開館時間<ExternalMark />
                 </a>
               )}
               {library.spacesUrl && (
                 <a className="btn" href={library.spacesUrl} target="_blank" rel="noopener noreferrer">
-                  空間與設備預約 ↗
+                  空間與設備預約<ExternalMark />
                 </a>
               )}
               {library.electronicResourcesUrl && (
                 <a className="btn" href={library.electronicResourcesUrl} target="_blank" rel="noopener noreferrer">
-                  電子資源 ↗
+                  電子資源<ExternalMark />
                 </a>
               )}
               <a className="btn" href={library.websiteUrl} target="_blank" rel="noopener noreferrer">
-                {library.hoursUrl ? '圖書館官網 ↗' : '開館時間與服務資訊 ↗'}
+                {library.hoursUrl ? '圖書館官網' : '開館時間與服務資訊'}<ExternalMark />
               </a>
             </div>
           </div>

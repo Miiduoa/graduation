@@ -865,11 +865,11 @@ it('lets students open reference links from quiz prompts and feedback', async ()
   render(<CourseQuizzes workspace={workspace()} />);
   const article = await screen.findByRole('article', { name: '測驗：說明研究方法' });
   expect(
-    within(article).getByRole('link', { name: 'https://example.edu/readings' }).getAttribute('rel'),
+    within(article).getByRole('link', { name: 'https://example.edu/readings（另開分頁）' }).getAttribute('rel'),
   ).toBe('noopener noreferrer');
   expect(
     within(article)
-      .getByRole('link', { name: 'https://example.edu/feedback' })
+      .getByRole('link', { name: 'https://example.edu/feedback（另開分頁）' })
       .getAttribute('href'),
   ).toBe('https://example.edu/feedback');
 });

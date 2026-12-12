@@ -11,6 +11,7 @@ import * as nativeTransport from '../services/tronClassNativeTransport';
 import { TronClassWorkspaceScreen } from '../screens/TronClassWorkspaceScreen';
 import { retainNativeTronClassAttendanceRevision } from '../services/tronClassAttendanceAttempts';
 import type { PreAuthStackParamList } from '../screens/preAuthTypes';
+import { createNativeTronClassTimetableEntry, readNativeTronClassTimetableEntry } from '../services/tronClassTimetableEntry';
 import { safeNavigate } from '../utils/safeNavigate';
 import {
   saveNativeTronClassPending,
@@ -240,6 +241,67 @@ afterEach(() => {
 function actions(name: string) {
   return mockBffRequest.mock.calls.map((call) => call[2]).filter((input) => input.action === name);
 }
+it('rejects a competing course ID on a timetable link without opening either destination', async () => {
+  const timetableEntry = timetableIntent();
+  const view = render(<TronClassWorkspaceScreen route={{ params: { timetableEntry, courseId: 10 } }} />);
+  expect(view.getByText(/這個連結的校園、課程或作業資料無法辨識/)).toBeTruthy();
+  expect(mockBffRequest).not.toHaveBeenCalled();
+});
+
+function timetableIntent(overrides: Record<string, unknown> = {}) {
+  return createNativeTronClassTimetableEntry({ accountId: accountA, context: 'context-a', revision,
+    courseId: 10, expiresAt: Date.now() + 60_000, ...overrides })!;
+}
+
+it('a timetable intent waits for a fresh verified directory before opening the exact course exams', async () => {
+  let resolveIndex!: (value: unknown) => void;
+  const pending = new Promise(resolve => { resolveIndex = resolve; });
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === 'courses') return pending;
+    if (input.action === 'exams') return Promise.resolve({ kind: 'course-exams', revision, courseId: 10,
+      fetchedAt: snapshot.fetchedAt, partial: false, exams: [] });
+    return defaultRequest(path, context, input);
+  });
+  const timetableEntry = timetableIntent();
+  const view = render(<TronClassWorkspaceScreen route={{ params: { timetableEntry } }} />);
+  await waitFor(() => expect(actions('courses')).toHaveLength(1));
+  expect(actions('sync')).toHaveLength(0);
+  expect(actions('exams')).toHaveLength(0);
+  await act(async () => resolveIndex(await defaultRequest('tronclass', 'context-a', { action: 'courses' })));
+  await waitFor(() => expect(actions('sync')).toEqual([{ action: 'sync', courseContextVersion: 1, revision, courseId: 10 }]));
+  await view.findByText('這門課目前沒有測驗。');
+  expect(actions('exams')).toEqual([{ action: 'exams', revision, courseId: 10 }]);
+  expect(readNativeTronClassTimetableEntry(timetableEntry, accountA, 'context-a')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '返回課程清單' }));
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  expect(actions('sync')).toHaveLength(1);
+});
+
+it.each(['account', 'context', 'forged'])('a %s timetable intent cannot nominate a private course', async reason => {
+  const timetableEntry = reason === 'forged' ? 'invented-token' : timetableIntent(
+    reason === 'account' ? { accountId: accountB } : { context: 'context-b' });
+  const view = render(<TronClassWorkspaceScreen route={{ params: { timetableEntry } }} />);
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  expect(actions('sync')).toHaveLength(0);
+  expect(actions('exams')).toHaveLength(0);
+});
+
+it.each(['revision', 'membership', 'partial'])('a timetable intent rechecks %s and never falls through to another course', async reason => {
+  const timetableEntry = timetableIntent(reason === 'revision' ? { revision: nextRevision } : {});
+  mockBffRequest.mockImplementation(async (path, context, input) => {
+    if (input.action === 'courses' && reason !== 'revision') return {
+      kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt, courses: [],
+      partial: reason === 'partial', errors: reason === 'partial' ? [{ courseId: null, area: 'courses', message: '讀取未完成' }] : [],
+    };
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen route={{ params: { timetableEntry } }} />);
+  await view.findByText(reason === 'revision' ? '原課表來源已變更，請重新選擇校方課程。'
+    : reason === 'partial' ? '這次尚未取得原課程，請重新讀取課程清單。' : '原課程已不在目前清單，請重新選擇校方課程。');
+  expect(actions('sync')).toHaveLength(0);
+  expect(actions('exams')).toHaveLength(0);
+});
+
 function returnToCourses(view: ReturnType<typeof render>) {
   const back = view.queryByRole('button', { name: '返回課程清單' });
   if (back) fireEvent.press(back);
@@ -893,6 +955,13 @@ it('reads exam and released grade data when their course tabs open', async () =>
   expect(view.getByText(/原始成績.*尚未公布/)).toBeTruthy();
   expect(actions('exams')).toHaveLength(1);
   expect(actions('course-grades')).toEqual([{ action: 'course-grades', courseId: 10, revision }]);
+  fireEvent.press(view.getByRole('button', { name: '重新讀取本人成績' }));
+  await view.findByText(/課程總成績.*0 分/);
+  expect(actions('course-grades')).toHaveLength(2);
+  fireEvent.press(view.getByRole('button', { name: '查看校方課程成績' }));
+  expect((await view.findByTestId('tronclass-school-webview')).props.source.uri)
+    .toBe('https://tronclass.pu.edu.tw/course/10/score#/');
+  expect(actions('submit')).toHaveLength(0);
 });
 it('opens one historical course from its own directory without offering current-course writes or downloads', async () => {
   const earlier = { ...snapshot.courses[0], status: 'ended', courseRole: 'student', semester: '114-1',
@@ -2497,10 +2566,11 @@ it('does not share downloaded bytes after the school session expires while the n
 });
 it('refuses an already expired binding before dispatching a material download', async () => {
   mockSnapshot = { ...snapshot, materials: [material] };
-  mockConnection = { ...connection, expiresAt: '2026-11-18T09:59:59.000Z' };
+  mockConnection = { ...connection, expiresAt: '2026-11-18T10:00:01.000Z' };
   const view = render(<TronClassWorkspaceScreen />);
   await chooseCourse(view);
   fireEvent.press(await view.findByRole('button', { name: '教材' }));
+  jest.mocked(Date.now).mockReturnValue(Date.parse(mockConnection.expiresAt!));
   fireEvent.press(await view.findByRole('button', { name: '下載並分享：講義.pdf' }));
   await view.findByText('TronClass 登入已到期，請重新連接。');
   expect(mockDownload).not.toHaveBeenCalled();
@@ -2849,4 +2919,269 @@ it('hides the previously connected school account after an uncertain status refr
   expect(actions('status')).toHaveLength(3);
   expect(actions('connect')).toHaveLength(0);
   expect(actions('disconnect')).toHaveLength(0);
+});
+
+it.each(['elapsed', 'missing'] as const)(
+  'does not expose an initial connected status with %s expiry',
+  async expiry => {
+    mockConnection = { ...connection,
+      expiresAt: expiry === 'elapsed' ? '2026-11-18T10:00:00.000Z' : null };
+    const view = render(<TronClassWorkspaceScreen />);
+    await view.findByText('連接狀態待確認');
+    // The initial loading view already has the "unknown" heading. Wait for
+    // the expired response and unlocked retry before simulating recovery.
+    await view.findByText('TronClass 登入已到期，請重新連接。');
+    await waitFor(() => expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled());
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(actions('status')).toHaveLength(1);
+    expect(actions('courses')).toHaveLength(0);
+    expect(actions('sync')).toHaveLength(0);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(0);
+    mockConnection = { ...connection };
+    fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
+    await view.findByText('已連接 同學 A');
+    await waitFor(() => expect(actions('courses')).toHaveLength(1));
+    expect(actions('status')).toHaveLength(2);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('submit')).toHaveLength(0);
+  },
+);
+
+it.each(['elapsed', 'missing'] as const)(
+  'does not accept a successful login with %s expiry',
+  async expiry => {
+    mockConnection = { ...disconnected };
+    let finishConnect!: (value: unknown) => void;
+    mockBffRequest.mockImplementation((path, context, input) => {
+      if (input.action === 'connect') {
+        mockConnection = { ...connection, account: 'student-b', revision: nextRevision,
+          studentKey: 'f'.repeat(64), expiresAt: expiry === 'elapsed' ? '2026-11-18T10:00:01.000Z' : null };
+        return new Promise(resolve => { finishConnect = resolve; });
+      }
+      return defaultRequest(path, context, input);
+    });
+    const view = render(<TronClassWorkspaceScreen />);
+    fireEvent.changeText(await view.findByLabelText('TronClass 帳號'), 'student-a');
+    fireEvent.changeText(view.getByLabelText('TronClass 密碼'), 'synthetic-password');
+    fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
+    await waitFor(() => expect(typeof finishConnect).toBe('function'));
+    jest.mocked(Date.now).mockReturnValue(Date.parse('2026-11-18T10:00:01.000Z'));
+    await act(async () => { finishConnect(mockConnection); });
+    await view.findByText('連接狀態待確認');
+    expect(view.queryByText(/帳號：student-b/)).toBeNull();
+    expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(actions('status')).toHaveLength(1);
+    expect(actions('connect')).toHaveLength(1);
+    expect(actions('courses')).toHaveLength(0);
+    expect(actions('sync')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(0);
+    mockConnection = { ...mockConnection, expiresAt: connection.expiresAt };
+    fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
+    await view.findByRole('button', { name: '繼續讀取目前帳號的課程' });
+    expect(actions('status')).toHaveLength(2);
+    expect(actions('courses')).toHaveLength(0);
+    expect(actions('connect')).toHaveLength(1);
+    expect(actions('submit')).toHaveLength(0);
+  },
+);
+it.each([false, true])('checks binding expiration on foreground without replaying login (expired: %s)', async expired => {
+  const appState = jest.spyOn(AppState, 'addEventListener');
+  const view = render(<TronClassWorkspaceScreen />);
+  await loadOverview(view);
+  await view.findByRole('button', { name: homework.title });
+  const change = appState.mock.calls.find(([event]) => event === 'change')![1];
+  act(() => change('background'));
+  jest.spyOn(Date, 'now').mockReturnValue(Date.parse(
+    expired ? '2026-11-19T10:00:00.000Z' : '2026-11-19T09:59:59.000Z',
+  ));
+  act(() => change('active'));
+  if (expired) {
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+  } else {
+    expect(view.getByRole('button', { name: homework.title })).toBeTruthy();
+  }
+  expect(actions('status')).toHaveLength(1);
+  expect(actions('sync')).toHaveLength(1);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+  expect(actions('submit')).toHaveLength(0);
+  if (expired) {
+    mockConnection = { ...disconnected };
+    fireEvent.press(view.getByRole('button', { name: '重新讀取連接狀態' }));
+    await view.findByLabelText('TronClass 帳號');
+    expect(actions('status')).toHaveLength(2);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('sync')).toHaveLength(1);
+  }
+});
+
+it.each(['route focus', 'clock tick'] as const)(
+  'retires expired private coursework on %s without replaying requests',
+  async event => {
+    let focused = true;
+    const listeners: Record<string, () => void> = {};
+    const navigation = {
+      isFocused: () => focused,
+      addListener: jest.fn((name: string, listener: () => void) => {
+        listeners[name] = listener;
+        return jest.fn();
+      }),
+    } as unknown as React.ContextType<typeof NavigationContext>;
+    const clock = jest.spyOn(global, 'setInterval');
+    const view = render(<NavigationContext.Provider value={navigation}>
+      <TronClassWorkspaceScreen />
+    </NavigationContext.Provider>);
+    await loadOverview(view);
+    await view.findByRole('button', { name: homework.title });
+    const tick = clock.mock.calls.find(([, delay]) => delay === 60_000)?.[0];
+    if (typeof tick !== 'function') throw new Error('workspace expiry clock was not registered');
+    const runCheck = () => {
+      if (event === 'route focus') {
+        focused = false;
+        act(() => listeners.blur());
+        focused = true;
+        act(() => listeners.focus());
+      } else {
+        act(() => { tick(); });
+      }
+    };
+    const requestsBefore = mockBffRequest.mock.calls.length;
+    jest.mocked(Date.now).mockReturnValue(Date.parse(connection.expiresAt!) - 1);
+    runCheck();
+    expect(view.getByRole('button', { name: homework.title })).toBeTruthy();
+    jest.mocked(Date.now).mockReturnValue(Date.parse(connection.expiresAt!));
+    runCheck();
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.queryByLabelText('TronClass 密碼')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+    runCheck();
+    expect(mockBffRequest).toHaveBeenCalledTimes(requestsBefore);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(0);
+    expect(actions('submit')).toHaveLength(0);
+    view.unmount();
+  },
+);
+
+it.each([
+  ['courses', false], ['courses', true], ['sync', false], ['sync', true],
+] as const)('checks expiry when a delayed %s reply arrives (expired: %s)', async (action, expired) => {
+  mockConnection = { ...connection, expiresAt: '2026-11-18T10:00:01.000Z' };
+  let finish!: (value: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === action) return new Promise(resolve => { finish = resolve; });
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  if (action === 'sync') await loadOverview(view);
+  await waitFor(() => expect(actions(action)).toHaveLength(1));
+  expect(typeof finish).toBe('function');
+  const requestsBefore = mockBffRequest.mock.calls.length;
+  jest.mocked(Date.now).mockReturnValue(Date.parse(mockConnection.expiresAt!) - (expired ? 0 : 1));
+  await act(async () => { finish(await defaultRequest('', '', { action })); });
+  const privateButton = action === 'courses' ? '程式設計 · 115-1 · CS101' : homework.title;
+  if (expired) {
+    await view.findByText('連接狀態待確認');
+    expect(view.queryByRole('button', { name: privateButton })).toBeNull();
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+  } else {
+    await view.findByRole('button', { name: privateButton });
+    expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  }
+  expect(mockBffRequest).toHaveBeenCalledTimes(requestsBefore);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+  expect(actions('submit')).toHaveLength(0);
+});
+
+it.each([
+  ['courses', false], ['courses', true], ['sync', false], ['sync', true],
+] as const)('checks expiry when a delayed %s network error arrives (expired: %s)', async (action, expired) => {
+  mockConnection = { ...connection, expiresAt: '2026-11-18T10:00:01.000Z' };
+  let rejectRead!: (error: unknown) => void;
+  mockBffRequest.mockImplementation((path, context, input) => {
+    if (input.action === action) return new Promise((_resolve, reject) => { rejectRead = reject; });
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  if (action === 'sync') await loadOverview(view);
+  await waitFor(() => expect(actions(action)).toHaveLength(1));
+  expect(typeof rejectRead).toBe('function');
+  const requestsBefore = mockBffRequest.mock.calls.length;
+  jest.mocked(Date.now).mockReturnValue(Date.parse(mockConnection.expiresAt!) - (expired ? 0 : 1));
+  await act(async () => { rejectRead(new NuniError(0, 'NETWORK_ERROR')); });
+  if (expired) {
+    await view.findByText('連接狀態待確認');
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+  } else {
+    await view.findByText('目前無法連線，請確認網路後重試。');
+    expect(view.getByText('已連接 同學 A')).toBeTruthy();
+  }
+  expect(mockBffRequest).toHaveBeenCalledTimes(requestsBefore);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+  expect(actions('submit')).toHaveLength(0);
+});
+it.each(['course', 'assignment'] as const)(
+  'rejects an expired binding before opening a %s without replaying requests',
+  async target => {
+    const view = render(<TronClassWorkspaceScreen />);
+    const course = await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+    if (target === 'assignment') {
+      await loadOverview(view);
+      await view.findByRole('button', { name: homework.title });
+    }
+    const requestsBefore = mockBffRequest.mock.calls.length;
+    jest.mocked(Date.now).mockReturnValue(Date.parse(connection.expiresAt!));
+    fireEvent.press(target === 'course' ? course : view.getByRole('button', { name: homework.title }));
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.queryByLabelText('作業內容')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+    expect(mockBffRequest).toHaveBeenCalledTimes(requestsBefore);
+    expect(actions('prepare')).toHaveLength(0);
+    expect(actions('submit')).toHaveLength(0);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(0);
+  },
+);
+
+it.each([
+  ['course', false], ['course', true], ['assignment', false], ['assignment', true],
+] as const)('rechecks expiry before returning from private coursework (%s, expired: %s)', async (target, expired) => {
+  const view = render(<TronClassWorkspaceScreen />);
+  if (target === 'assignment') await openAssignment(view);
+  else {
+    await chooseCourse(view);
+    await view.findByRole('button', { name: homework.title });
+  }
+  const back = view.getByRole('button', { name: target === 'assignment' ? '返回作業清單' : '返回課程清單' });
+  expect(back).not.toBeDisabled();
+  const requestsBefore = mockBffRequest.mock.calls.length;
+  jest.mocked(Date.now).mockReturnValue(Date.parse(connection.expiresAt!) - (expired ? 0 : 1));
+  fireEvent.press(back);
+  if (expired) {
+    expect(view.queryByText('已連接 同學 A')).toBeNull();
+    expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
+    expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+    expect(view.queryByLabelText('作業內容')).toBeNull();
+    expect(view.getByRole('button', { name: '重新讀取連接狀態' })).not.toBeDisabled();
+  } else {
+    expect(view.getByText('已連接 同學 A')).toBeTruthy();
+    expect(view.getByRole('button', { name: target === 'assignment' ? homework.title : '程式設計 · 115-1 · CS101' })).toBeTruthy();
+  }
+  expect(mockBffRequest).toHaveBeenCalledTimes(requestsBefore);
+  expect(actions('connect')).toHaveLength(0);
+  expect(actions('disconnect')).toHaveLength(0);
+  expect(actions('submit')).toHaveLength(0);
 });

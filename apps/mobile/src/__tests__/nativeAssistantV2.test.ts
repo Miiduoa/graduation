@@ -197,3 +197,61 @@ test.each(['"', '\\'])('accepts the full 8,000-character literal body when JSON 
   expect(reply.cards[0].args.body).toBe(args.body);
   expect(request.mock.calls.at(-1)?.[2].task.body).toHaveLength(8000);
 });
+
+test.each(['body', 'target', 'tool', 'missing', 'multiple'])('assignment preview rejects a %s mismatch before issuing a confirmable card', async changed => {
+  const client = setup(assignmentCard as typeof nativeCard);
+  const altered = { ...assignmentCard, args: { ...assignmentArgs } };
+  if (changed === 'body') altered.args.body = '原文遭改寫';
+  if (changed === 'target') altered.args.assignmentId = assignmentArgs.assignmentId.replace('11111111', '22222222');
+  const cards = changed === 'tool' ? [nativeCard] : changed === 'missing' ? []
+    : changed === 'multiple' ? [altered, { ...altered, mutationId: 'av2_' + 'f'.repeat(32) }] : [altered];
+  request.mockResolvedValueOnce({ answer: '核對', cards });
+  await expect(client.previewAssignment({ workspaceId: assignmentArgs.workspaceId,
+    assignmentId: assignmentArgs.assignmentId, body: assignmentArgs.body })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  expect(request.mock.calls.some(call => call[0] === 'assistant-native/confirm')).toBe(false);
+});
+
+test.each(['absent', 'conflict'])('a %s write result cannot be cancelled or resubmitted through a captured handler', async status => {
+  const client = setup(assignmentCard as typeof nativeCard);
+  const [card] = (await client.previewAssignment({ workspaceId: assignmentArgs.workspaceId,
+    assignmentId: assignmentArgs.assignmentId, body: assignmentArgs.body })).cards;
+  const result = { version: 1, operation: 'assignment.submit', schoolId: 'pu', mutationId: nativeMutation,
+    workspaceId: assignmentArgs.workspaceId, assignmentId: assignmentArgs.assignmentId,
+    status, checkedAt: '2027-02-01T01:02:04.000Z', authorizationValid: true, retryable: false };
+  request.mockResolvedValueOnce(result);
+  expect(await client.perform('confirm', card)).toMatchObject({ state: status });
+  request.mockResolvedValueOnce(result);
+  await client.perform('cancel', card);
+  expect(request.mock.calls.at(-1)?.[0]).toBe('assistant-native/reconcile');
+  expect(request.mock.calls.some(call => call[0] === 'assistant-native/cancel')).toBe(false);
+  expect(request.mock.calls.filter(call => call[0] === 'assistant-native/confirm')).toHaveLength(1);
+});
+
+test('an unrelated read preserves the earlier unconfirmed card and duplicate target previews cannot replace it', async () => {
+  const client = setup(assignmentCard as typeof nativeCard);
+  const task = { workspaceId: assignmentArgs.workspaceId, assignmentId: assignmentArgs.assignmentId, body: assignmentArgs.body };
+  const [card] = (await client.previewAssignment(task)).cards;
+  request.mockResolvedValueOnce({ answer: '另一個唯讀回答', cards: [] });
+  await ask(client);
+  expect(client.isIssued(card)).toBe(true);
+  await expect(client.previewAssignment(task)).rejects.toThrow('先前操作');
+  expect(client.isIssued(card)).toBe(true);
+  expect(await client.perform('confirm', card)).toMatchObject({ state: 'submitted' });
+});
+
+test('an old session operation never lends its in-flight promise to the new session reconciliation', async () => {
+  const previous = setup();
+  const [card] = (await ask(previous)).cards;
+  let finish!: (raw: unknown) => void;
+  request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = previous.perform('confirm', card);
+  for (let i = 0; i < 20 && !finish; i++) await new Promise(resolve => setTimeout(resolve, 0));
+  previous.dispose();
+  const next = createNativeAssistantV2({ ...access(), context: 'different-session' });
+  const [restored] = await next.restore();
+  expect(await next.perform('reconcile', restored.card)).toMatchObject({ state: 'verified' });
+  finish(calendarReceipt());
+  await expect(pending).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  expect(request.mock.calls.filter(call => call[0] === 'assistant-native/confirm')).toHaveLength(1);
+  expect(request.mock.calls.filter(call => call[0] === 'assistant-native/reconcile')).toHaveLength(1);
+});

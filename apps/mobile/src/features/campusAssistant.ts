@@ -269,7 +269,7 @@ export async function askCampusAssistant(input: {
     // forwarded, together with their preceding question, to a later model.
     .filter((message, index, history) => {
       const privateRead = (item?: CampusAssistantMessage) => !!item &&
-        (!!item.nativeAssignmentDraft || !!item.nativeReply?.dataRead || !!item.nativeReply?.cards.length || !!item.agentReply || !!item.serviceSelection?.announcementTopic || !!item.serviceSelection?.lectureWatch || !!item.serviceSelection?.lectureWatchEdit || (item.serviceSelection?.kind === 'open' && item.serviceSelection.serviceIds.includes('assignment-due-watch')) || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness', 'native-v2', 'agent-device'].includes(item.tool ?? ''));
+        (!!item.nativeAssignmentDraft || (item.tool === 'native-v2' && !item.nativeReply) || !!item.nativeReply?.dataRead || !!item.nativeReply?.cards.length || !!item.agentReply || !!item.serviceSelection?.announcementTopic || !!item.serviceSelection?.lectureWatch || !!item.serviceSelection?.lectureWatchEdit || (item.serviceSelection?.kind === 'open' && item.serviceSelection.serviceIds.includes('assignment-due-watch')) || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness', 'native-v2', 'agent-device'].includes(item.tool ?? ''));
       return !privateRead(message) && !(message.role === 'user' && privateRead(history[index + 1]));
     })
     .map((message) => ({
@@ -312,12 +312,15 @@ export async function askCampusAssistant(input: {
   }
   const assignmentIntent = platform && input.nativeAssistant && parseAssistantAssignmentIntent(original);
   if (assignmentIntent && input.nativeAssistant) {
+    // Work context is not authority to read a different role's assignments.
+    if (profile?.id !== 'student') return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: '繳交自己的課堂作業前，請先切換到「學生與個人」工作情境。' };
     if (!assignmentIntent.supported) return { source: 'device', tool: 'native-v2', hasActions: false,
       content: '請提供要繳交的課堂作業與原文；目前僅能提交你提供的文字內容。' };
     const read = await input.nativeAssistant.assignmentTargets(input.signal);
     scopeCheck(input, false); assertNotCancelled();
-    const target = !read.partial || assignmentIntent.selector
-      ? selectAssistantAssignmentTarget(read.targets, assignmentIntent.selector) : null;
+    // A partial source is not proof that a named target is unique.
+    const target = !read.partial ? selectAssistantAssignmentTarget(read.targets, assignmentIntent.selector) : null;
     if (target && assignmentIntent.body) {
       const reply = await input.nativeAssistant.previewAssignment({ workspaceId: target.workspaceId,
         assignmentId: target.assignmentId, body: assignmentIntent.body }, input.signal);
@@ -325,7 +328,8 @@ export async function askCampusAssistant(input: {
       return { source: 'device', tool: 'native-v2', hasActions: false, content: reply.answer, nativeReply: reply };
     }
     return { source: 'device', tool: 'native-v2', hasActions: false,
-      content: read.targets.length ? '請選擇這次要繳交的作業並貼上原文。' : '目前沒有可核對的文字作業。',
+      content: read.targets.length ? '請選擇這次要繳交的作業並貼上原文。'
+        : read.partial ? '部分作業來源尚未完整讀取，請重新核對。' : '目前沒有可核對的文字作業。',
       nativeAssignmentDraft: { read, body: assignmentIntent.body } };
   }
   const perception = input.perception?.ready ? input.perception : null;
@@ -455,13 +459,6 @@ export async function askCampusAssistant(input: {
     const answer = await deviceReply();
     if (answer) return answer;
   }
-  if (platform && input.nativeAssistant && input.cloudConsent === true &&
-      !input.courseworkChoice && !input.courseworkStudyChoice && !explicitLocal) {
-    const reply = await input.nativeAssistant.ask(original.trim(), { consent: true, taskProfile: profile!.id,
-      history: messages.slice(0, -1).filter(message => !parseAssistantAssignmentIntent(message.content)), signal: input.signal });
-    scopeCheck(input, false); assertNotCancelled();
-    return { source: 'device', tool: 'native-v2', hasActions: false, content: reply.answer, nativeReply: reply };
-  }
   if (mode === 'device' && parseLibraryCatalogRead(original)) {
     const library = getAssistantLibraryCatalog(input.scope.schoolId);
     return {
@@ -500,6 +497,15 @@ export async function askCampusAssistant(input: {
       tool: 'public-course-catalog',
       ...(publicCourses.read ? { publicCourseRead: publicCourses.read } : {}),
     };
+  }
+  if (platform && input.nativeAssistant && input.cloudConsent === true &&
+      !input.courseworkChoice && !input.courseworkStudyChoice && !explicitLocal) {
+    const grounded = await deviceRead();
+    if (grounded) return grounded;
+    const reply = await input.nativeAssistant.ask(original.trim(), { consent: true, taskProfile: profile!.id,
+      history: messages.slice(0, -1).filter(message => !parseAssistantAssignmentIntent(message.content)), signal: input.signal });
+    scopeCheck(input, false); assertNotCancelled();
+    return { source: 'device', tool: 'native-v2', hasActions: false, content: reply.answer, nativeReply: reply };
   }
   const review = platform && teacherReviewRequest(original);
   if (platform && review) {

@@ -7,8 +7,14 @@ import {
   ServiceWorkspace,
 } from '@/components/services/ServiceWorkspace';
 import { BrowserPushUnsubscribe } from './BrowserPushUnsubscribe';
+import { publicPageMetadata } from '@/lib/publicPageMetadata';
 
-export const metadata: Metadata = { title: '通知與退訂 | nuni' };
+export const metadata: Metadata = publicPageMetadata({
+  title: '通知與行銷退訂',
+  description: '取消這個瀏覽器的推播、調整帳號通知，或提出行銷訊息退訂。',
+  path: '/unsubscribe',
+});
+
 export default function UnsubscribePage() {
   return (
     <SiteShell title="通知與退訂">

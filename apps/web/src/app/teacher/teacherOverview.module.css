@@ -1,0 +1,49 @@
+.overview { display: grid; gap: 24px; min-width: 0; }
+.toolbar, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.toolbar { justify-content: space-between; }
+.toolbar p { margin: 0; color: var(--muted); }
+.actions :global(.btn) { min-height: 48px; }
+.totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.totals > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  padding: 24px; border-radius: 14px; background: var(--surface); }
+.totals dt { color: var(--muted); }
+.totals dd { margin: 0; color: var(--brand); font-size: 1.75rem; font-weight: 700; }
+.columns { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(240px, 1fr); align-items: start; gap: 24px; }
+.courses, .attendance { display: grid; min-width: 0; gap: 16px; }
+.overview h2, .overview h3 { margin: 0; }
+.overview h2 { font-size: 1.125rem; }
+.overview h3 { font-size: 1.0625rem; overflow-wrap: anywhere; }
+.courseList { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); }
+.tableHeading, .courseRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, .8fr) minmax(88px, .75fr); gap: 12px; align-items: center; padding: 16px; }
+.tableHeading { background: var(--surface-soft, var(--bg-soft)); color: var(--muted); font-size: .875rem; }
+.courseRow { border-top: 1px solid var(--border); min-height: 88px; }
+.courseRow > div { min-width: 0; overflow-wrap: anywhere; }
+.courseRow > div:first-child { font-weight: 600; }
+.courseRow a { display: inline-flex; align-items: center; min-height: 44px; color: var(--brand); }
+.courseRow a:focus-visible, .links a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.pending { display: block; margin-top: 8px; color: var(--brand); font-size: .875rem; }
+.session, .startRow { display: grid; gap: 12px; padding: 20px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+.session { background: var(--bg-soft); }
+.session p, .attendance > p { margin: 0; }
+.active { color: var(--brand); font-weight: 600; }
+.session time { color: var(--muted); }
+.attendance :global(.btn) { min-height: 48px; }
+.error { color: var(--danger); margin: 0; }
+.links { display: flex; flex-wrap: wrap; gap: 12px; }
+.links a { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; border: 1px solid var(--border);
+  border-radius: 14px; padding: 10px 20px; background: var(--surface); color: var(--brand); flex: 1 1 180px; }
+@media (max-width: 900px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 540px) {
+  .overview { gap: 20px; }
+  .totals { gap: 12px; }
+  .totals > div { padding: 16px; }
+  .totals dd { font-size: 1.5rem; }
+  .tableHeading { display: none; }
+  .courseRow { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 16px; }
+  .courseRow:first-of-type { border-top: 0; }
+  .courseRow > div:last-child a { width: 100%; justify-content: center; border: 1px solid var(--border); border-radius: 10px; }
+  .courseRow > div:nth-child(3) { color: var(--muted); }
+  .pending { display: inline; margin-left: 8px; }
+}

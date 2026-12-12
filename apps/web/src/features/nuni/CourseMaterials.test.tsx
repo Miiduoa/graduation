@@ -235,7 +235,7 @@ it.each(['context', 'access'] as const)('discards a late progress-file read afte
 it('renders real reading content and safe links for students without publication controls', async () => {
   render(<CourseMaterials workspace={{ ...workspace, memberRole: 'student' }} />);
   expect(await screen.findByRole('heading', { name: '關聯與主鍵' })).toBeTruthy();
-  const link = screen.getByRole('link', { name: 'https://example.test/reading' });
+  const link = screen.getByRole('link', { name: 'https://example.test/reading（另開分頁）' });
   expect(link.getAttribute('href')).toBe('https://example.test/reading');
   expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   expect(screen.queryByRole('link', { name: /javascript/ })).toBeNull();
@@ -659,7 +659,7 @@ it('groups the cabinet by week, shows type and honest size, and opens the file i
   expect(await screen.findByRole('heading', { name: '第 03 週' })).toBeTruthy();
   expect(screen.getByText('PDF')).toBeTruthy();
   expect(screen.getByText('大小未提供')).toBeTruthy();
-  const open = screen.getByRole('link', { name: '下載' });
+  const open = screen.getByRole('link', { name: '下載（另開分頁）' });
   expect(open.getAttribute('href')).toBe('https://example.test/week3.pdf');
   expect(open.getAttribute('download')).toBe('week3.pdf');
 });
@@ -718,7 +718,7 @@ it('hydrates the cabinet loading markup, then shows unread until the file is ope
     expect(onRecoverableError).not.toHaveBeenCalled();
     const card = await screen.findByRole('article', { name: material.title });
     expect(within(card).getByText('未讀')).toBeTruthy();
-    fireEvent.click(within(card).getByRole('link', { name: '開啟' }));
+    fireEvent.click(within(card).getByRole('link', { name: '開啟（另開分頁）' }));
     expect(within(card).queryByText('未讀')).toBeNull();
   } finally {
     await act(async () => root?.unmount());
@@ -775,10 +775,10 @@ it('stops automatic target lookup on a repeated cursor', async () => {
 it.each(['student', 'owner-teacher'] as const)('lets %s open the same reading destinations as mobile and keeps unsafe URLs plain', async (memberRole) => {
   state.request.mockResolvedValue({ materials: [{ ...material, body: '課前閱讀：https://example.test/reading。\n補充 HTTP://example.test/notes，\n請讀完。\nhttps://user:pass@example.test/private javascript:alert(1) https://' }], nextCursor: null });
   render(<CourseMaterials workspace={{ ...workspace, memberRole }} />);
-  const reading = await screen.findByRole('link', { name: 'https://example.test/reading' });
+  const reading = await screen.findByRole('link', { name: 'https://example.test/reading（另開分頁）' });
   expect(reading.getAttribute('href')).toBe('https://example.test/reading');
   expect(reading.getAttribute('target')).toBe('_blank');
-  expect(screen.getByRole('link', { name: 'HTTP://example.test/notes' }).getAttribute('href'))
+  expect(screen.getByRole('link', { name: 'HTTP://example.test/notes（另開分頁）' }).getAttribute('href'))
     .toBe('http://example.test/notes');
   expect(screen.queryByRole('link', { name: /user:pass|javascript|^https:\/\/$/ })).toBeNull();
   expect(screen.getByText(/https:\/\/user:pass@example.test\/private/)).toBeTruthy();
@@ -795,7 +795,7 @@ const readingUrlCases = [
 it.each(readingUrlCases)('keeps the full web destination %s and trims only its suffix %s', (url, suffix) => {
   const text = `閱讀：${url}${suffix}\n結束`;
   const { container } = render(<CourseText text={text} />);
-  const link = screen.getByRole('link', { name: url });
+  const link = screen.getByRole('link', { name: `${url}（另開分頁）` });
   expect(link.getAttribute('href')).toBe(new URL(url).href);
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(container.textContent).toBe(text);

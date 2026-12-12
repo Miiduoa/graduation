@@ -1,341 +1,113 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { APPEAL_STATUS_COPY, type AppealStatus } from '@campus/shared';
+import { useState } from 'react';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
-import { useDemoRole } from '@/lib/demoRole';
-import {
-  decideCourseAppeal,
-  listTeacherAppeals,
-  type TeacherAppealRow,
-} from '@/lib/timetable/store';
-import styles from '@/components/academic/academic.module.css';
-import local from './teacherDesk.module.css';
+import { Button } from '@/components/ui/Button';
+import { teacherSubmissionListHref } from '@/components/teaching/assignmentDeepLink';
+import { isTeacherOverviewId } from '@/lib/teacherOverview';
+import { useTeacherOverview } from '@/lib/useTeacherOverview';
+import styles from './teacherOverview.module.css';
 
-const PAGE_TITLE = '課務申訴審核';
-const UNCONFIRMED_DECISION = '尚未確認這次處理結果，請先重新讀取申訴。';
-
-function ClassroomEntry() {
-  return (
-    <p className={styles.note}>
-      <Link href="/classroom">前往授課課程（課程與作業）→</Link>
-    </p>
-  );
+const PAGE_TITLE = '今天的教學';
+function dateLabel(value: string) {
+  return new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value));
+}
+function courseHref(courseId: string, schoolId: string, tail = '') {
+  return `/teacher/course/${encodeURIComponent(courseId)}${tail}?campus=${encodeURIComponent(schoolId)}`;
 }
 
-/** 「測試學生甲（S0000001）· 資料庫 · 期中考成績」 */
-function appealHeading(item: TeacherAppealRow) {
-  const who = item.studentNumber
-    ? `${item.studentName}（${item.studentNumber}）`
-    : item.studentName;
-  return `${who} · ${item.courseName} · ${item.title}`;
-}
-
-/** 「10 月 12 日 10:00 送出」，台北時間 */
-function submittedAt(item: TeacherAppealRow) {
-  if (!item.createdAt) return '';
-  const when = new Date(item.createdAt);
-  const parts = new Intl.DateTimeFormat('zh-TW', {
-    timeZone: 'Asia/Taipei',
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(when);
-  const get = (type: string) => parts.find((part) => part.type === type)?.value || '';
-  return `${get('month')} 月 ${get('day')} 日 ${get('hour')}:${get('minute')} 送出`;
-}
-
-export default function TeacherDeskPage() {
-  const { user, loading: authLoading } = useAuth();
+export default function TeacherOverviewPage() {
+  const { user, loading } = useAuth();
   const school = useSelectedSchool();
-  const [demoRole] = useDemoRole();
-  const schoolId = school.selectedSchoolId;
-
-  if (authLoading) {
-    return (
-      <SiteShell title={PAGE_TITLE}>
-        <p role="status">正在確認登入狀態…</p>
-      </SiteShell>
-    );
-  }
-
-  if (
-    school.loading ||
-    school.catalogStatus === 'loading' ||
-    school.catalogStatus === 'error' ||
-    !schoolId
-  ) {
-    return (
-      <SiteShell title={PAGE_TITLE}>
-        <SchoolScopePlaceholder />
-      </SiteShell>
-    );
-  }
-
-  if (!user) {
-    return (
-      <SiteShell title={PAGE_TITLE}>
-        <ClassroomEntry />
-        <SchoolAccountRequired
-          returnUrl={`/teacher?schoolId=${encodeURIComponent(schoolId)}&campus=${encodeURIComponent(schoolId)}`}
-          alternative="授課請先到課程與作業，從你負責的那門課進去。"
-        />
-      </SiteShell>
-    );
-  }
-
-  return <TeacherDeskContent key={`${user.uid}:${schoolId}:${demoRole}`} schoolId={schoolId} />;
+  const schoolId = school.selectedSchoolId ?? '';
+  const ready = !school.loading && school.catalogStatus !== 'loading' && school.catalogStatus !== 'error' && !!schoolId;
+  if (loading) return <SiteShell title={PAGE_TITLE}><p role="status">正在確認登入狀態…</p></SiteShell>;
+  if (!ready) return <SiteShell title={PAGE_TITLE}><SchoolScopePlaceholder /></SiteShell>;
+  if (!user || !isTeacherOverviewId(user.uid)) return <SiteShell title={PAGE_TITLE}>
+    <SchoolAccountRequired returnUrl={`/teacher?campus=${encodeURIComponent(schoolId)}`} alternative="請從課程與作業開啟你負責的課程。" />
+    <Link className="btn" href={`/classroom?campus=${encodeURIComponent(schoolId)}`}>課程與作業</Link>
+  </SiteShell>;
+  return <TeacherOverviewContent key={JSON.stringify([user.uid, schoolId])} schoolId={schoolId}
+    schoolName={school.selectedSchool?.name ?? ''} />;
 }
 
-function TeacherDeskContent({ schoolId }: { schoolId: string }) {
-  const [items, setItems] = useState<TeacherAppealRow[] | null>(null);
-  const [courses, setCourses] = useState<string[] | null>(null);
-  const [denied, setDenied] = useState(false);
-  const [loadError, setLoadError] = useState(false);
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const [busyId, setBusyId] = useState('');
-  const [notice, setNotice] = useState('');
-  const [view, setView] = useState<'pending' | 'done'>('pending');
-  const [refreshing, setRefreshing] = useState(false);
-  const [mustRefresh, setMustRefresh] = useState(false);
-  const mounted = useRef(false);
-  const generation = useRef(0);
-  const opLock = useRef(false);
-  const freshRead = useRef(false);
-  const queueHeading = useRef<HTMLHeadingElement>(null);
-
-  const load = useCallback(async () => {
-    if (!mounted.current) return;
-    const run = ++generation.current;
-    freshRead.current = false;
-    setRefreshing(true);
-    try {
-      const result = await listTeacherAppeals(schoolId);
-      if (!mounted.current || run !== generation.current) return;
-      const rows = [...result.rows];
-      rows.sort(
-        (a, b) =>
-          Date.parse(b.updatedAt || b.createdAt || '') -
-          Date.parse(a.updatedAt || a.createdAt || ''),
-      );
-      setCourses(result.courses);
-      setItems(rows);
-      setDenied(false);
-      setLoadError(false);
-      setMustRefresh(false);
-      setNotice((current) =>
-        current === UNCONFIRMED_DECISION ? '已重新讀取申訴，請依最新處理狀態繼續。' : current,
-      );
-      freshRead.current = true;
-      return true;
-    } catch (error) {
-      if (!mounted.current || run !== generation.current) return;
-      const code = (error as { code?: string })?.code || '';
-      if (code.includes('permission-denied')) setDenied(true);
-      else setLoadError(true);
-    } finally {
-      if (mounted.current && run === generation.current) setRefreshing(false);
-    }
-  }, [schoolId]);
-
-  useLayoutEffect(() => {
-    mounted.current = true;
-    void Promise.resolve().then(load);
-    return () => {
-      mounted.current = false;
-      generation.current += 1;
-      opLock.current = false;
-      freshRead.current = false;
-    };
-  }, [load]);
-
-  const decide = async (id: string, status: 'approved' | 'rejected') => {
-    if (opLock.current || !mounted.current || !freshRead.current) return;
-    opLock.current = true;
-    freshRead.current = false;
-    setBusyId(id);
-    setNotice('');
-    try {
-      // Server rules authorize via resource.data.schoolId; only id/status/note are written.
-      await decideCourseAppeal(id, status, notes[id] || '');
-      if (!mounted.current) return;
-      setNotice(
-        status === 'approved' ? '已核准，學生那邊會看到「老師已核准。」' : '已標成不核准。',
-      );
-      if (await load()) queueHeading.current?.focus();
-    } catch {
-      if (mounted.current) {
-        setMustRefresh(true);
-        setNotice(UNCONFIRMED_DECISION);
-      }
-    } finally {
-      if (mounted.current) {
-        setBusyId('');
-        opLock.current = false;
-      }
-    }
-  };
-
-  if (denied) {
-    return (
-      <SiteShell title={PAGE_TITLE}>
-        <ClassroomEntry />
-        <section className={styles.panel} aria-label="確認申訴審核權限">
-          <h2>目前帳號沒有這所學校的申訴審核權限</h2>
-          <p className={styles.notice}>若校方剛完成授課指派，可以重新確認目前帳號的權限。</p>
-          {loadError && (
-            <p className={styles.notice} role="alert">
-              目前無法確認授課權限，請稍後重試。
-            </p>
-          )}
-          <button className="btn" type="button" disabled={refreshing} onClick={() => void load()}>
-            {refreshing ? '正在確認權限…' : '重新確認授課權限'}
-          </button>
-        </section>
-      </SiteShell>
-    );
-  }
-
-  const open = (items || []).filter(
-    (item) => item.status === 'pending' || item.status === 'reviewing',
-  );
-  const done = (items || []).filter(
-    (item) => item.status === 'approved' || item.status === 'rejected',
-  );
-  const countsReady = items !== null && !loadError && !mustRefresh && !refreshing;
-
-  return (
-    <SiteShell title={PAGE_TITLE}>
-      <ClassroomEntry />
-      {notice && (
-        <p className={styles.note} role="status">
-          {notice}
-        </p>
-      )}
-      <div className={local.toolbar}>
-        <div className={styles.segment} role="group" aria-label="申訴狀態">
-          <button
-            type="button"
-            aria-pressed={view === 'pending'}
-            disabled={Boolean(busyId)}
-            onClick={() => setView('pending')}
-          >
-            待處理{countsReady ? ` ${open.length}` : ''}
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === 'done'}
-            disabled={Boolean(busyId)}
-            onClick={() => setView('done')}
-          >
-            已處理{countsReady ? ` ${done.length}` : ''}
-          </button>
+function TeacherOverviewContent({ schoolId, schoolName }: { schoolId: string; schoolName: string }) {
+  const { state, refresh } = useTeacherOverview(schoolId);
+  const [today] = useState(() => new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: 'long',
+    day: 'numeric', weekday: 'long' }).format(new Date()));
+  const data = state?.status === 'ready' ? state.data : undefined;
+  const pending = data?.courses.reduce((sum, course) => sum + course.assignments.reduce((count, item) => count + item.pending, 0), 0) ?? 0;
+  const sessions = data?.courses.flatMap(course => course.sessions.map(session => ({ ...session, course }))) ?? [];
+  const startable = data?.courses.filter(course => course.canStartAttendance && !course.sessions.length) ?? [];
+  const busy = !state || state.status === 'loading';
+  const count = (value: number) => data?.partial ? value > 0 ? `至少 ${value}` : '待確認' : String(value);
+  return <SiteShell title={PAGE_TITLE} showAcademicNavigation={false}>
+    <div className={styles.overview}>
+      <div className={styles.toolbar}>
+        <p>{today}{schoolName ? ` · ${schoolName}` : ''}</p>
+        <div className={styles.actions}>
+          <Button type="button" onClick={refresh} disabled={busy}>{busy ? '讀取中…' : '重新讀取'}</Button>
+          {!!startable.length && <a className="btn primary" href="#teacher-attendance">開始點名</a>}
         </div>
-        <button
-          className="btn"
-          type="button"
-          disabled={refreshing || Boolean(busyId)}
-          onClick={() => void load()}
-        >
-          {refreshing ? '讀取中…' : loadError || mustRefresh ? '重新讀取申訴' : '更新申訴'}
-        </button>
       </div>
-      <section
-        className={styles.panel}
-        aria-label={view === 'pending' ? '待處理申訴' : '處理過的申訴'}
-        aria-busy={refreshing}
-      >
-        <h2 ref={queueHeading} tabIndex={-1}>
-          {view === 'pending' ? '待處理申訴' : '處理過的申訴'}
-        </h2>
-        {courses && courses.length > 0 && (
-          <p className={styles.notice}>你教的課：{courses.join('、')}</p>
-        )}
-        {loadError ? (
-          <p className={styles.notice} role="alert">
-            現在讀不到申訴。請重新讀取，已填寫的回覆會保留。
-          </p>
-        ) : items === null ? (
-          <p className={styles.notice} role="status">
-            正在讀取申訴…
-          </p>
-        ) : mustRefresh ? (
-          <p className={styles.notice}>重新讀取後，再確認這筆申訴是否需要處理。</p>
-        ) : courses && courses.length === 0 ? (
-          <p className={styles.notice}>
-            你還沒有對應到任何一門課，所以看不到申訴。請學校管理者把你加到你教的課。
-          </p>
-        ) : view === 'done' ? (
-          done.length === 0 ? (
-            <p className={styles.notice}>目前沒有已處理的申訴。</p>
-          ) : (
-            <ul className={styles.list}>
-              {done.map((item) => (
-                <li key={item.id}>
-                  <div>
-                    <h3>{appealHeading(item)}</h3>
-                    <p>{submittedAt(item)}</p>
-                    <p>{APPEAL_STATUS_COPY[item.status as AppealStatus]?.detail}</p>
-                    {item.teacherNote && <p>給學生的回覆：{item.teacherNote}</p>}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )
-        ) : open.length === 0 ? (
-          <p className={styles.notice}>現在沒有待處理的申訴。</p>
-        ) : (
-          <ul className={styles.list}>
-            {open.map((item) => (
-              <li key={item.id} className={local.row}>
-                <div>
-                  <h3>{appealHeading(item)}</h3>
-                  <p>
-                    <time dateTime={item.createdAt || undefined}>{submittedAt(item)}</time>
-                  </p>
-                  <p>{item.body}</p>
-                  <label className={styles.field}>
-                    給學生的話（可不填）
-                    <input
-                      maxLength={500}
-                      disabled={refreshing || Boolean(busyId)}
-                      value={notes[item.id] || ''}
-                      onChange={(event) =>
-                        setNotes((current) => ({ ...current, [item.id]: event.target.value }))
-                      }
-                    />
-                  </label>
-                </div>
-                <div className={local.decisions}>
-                  <button
-                    type="button"
-                    className="btn primary"
-                    disabled={Boolean(busyId) || refreshing}
-                    onClick={() => void decide(item.id, 'approved')}
-                  >
-                    核准
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={Boolean(busyId) || refreshing}
-                    onClick={() => void decide(item.id, 'rejected')}
-                  >
-                    不核准
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </SiteShell>
-  );
+      {busy && <p role="status">正在確認授課課程與待批作業…</p>}
+      {state?.status === 'error' && <p role="alert" className={styles.error}>{state.error}</p>}
+      {data && <>
+        {data.partial && <p role="status" className={styles.error}>部分授課資料尚未完整取得，請重新讀取。</p>}
+        <dl className={styles.totals}>
+          <div><dt>待批繳交</dt><dd>{count(pending)}</dd></div>
+          <div><dt>點名進行中</dt><dd>{count(sessions.length)}</dd></div>
+        </dl>
+        <div className={styles.columns}>
+          <section aria-labelledby="teacher-courses-heading" className={styles.courses}>
+            <h2 id="teacher-courses-heading">授課課程</h2>
+            {data.courses.length === 0 ? <p>{data.partial ? '目前無法確認完整的授課課程。' : '目前沒有可確認的授課課程。'}</p> :
+              <div className={styles.courseList} role="table" aria-label="授課課程">
+                <div className={styles.tableHeading} role="row"><span role="columnheader">課程</span><span role="columnheader">今天的工作</span>
+                  <span role="columnheader">期限</span><span role="columnheader">操作</span></div>
+                {data.courses.map(course => {
+                  const work = course.assignments.find(item => item.pending > 0) ?? course.assignments[0];
+                  const href = work ? teacherSubmissionListHref(course.id, work.id, `campus=${encodeURIComponent(schoolId)}`)
+                    : courseHref(course.id, schoolId);
+                  return <div role="row" key={course.id} className={styles.courseRow}>
+                    <div role="cell"><Link href={courseHref(course.id, schoolId)}>{course.name}</Link></div>
+                    <div role="cell">{work ? <>{work.title}{work.pending > 0 && <span className={styles.pending}>待批 {work.partial ? '至少 ' : ''}{work.pending}</span>}</> : '課程與作業'}</div>
+                    <div role="cell">{work?.dueAt ? <time dateTime={work.dueAt}>{dateLabel(work.dueAt)}</time> : '未提供期限'}</div>
+                    <div role="cell"><Link href={href} aria-label={`${course.name}${work ? `・${work.title}` : ''}：${work?.pending ? '開始批改' : work ? '查看繳交' : '開啟課程'}`}>
+                      {work?.pending ? '開始批改' : work ? '查看繳交' : '開啟課程'}</Link></div>
+                  </div>;
+                })}
+              </div>}
+          </section>
+          <section aria-labelledby="teacher-attendance" className={styles.attendance}>
+            <h2 id="teacher-attendance" tabIndex={-1}>課堂點名</h2>
+            {sessions.map(session => <article key={`${session.course.id}:${session.id}`} className={styles.session}>
+              <h3>{session.course.name}</h3>
+              <p className={styles.active}>點名進行中</p>
+              {session.startedAt && <time dateTime={session.startedAt}>{dateLabel(session.startedAt)}</time>}
+              {session.attendeeCount !== null && <p>已簽到 {session.attendeeCount} 人</p>}
+              <Link className="btn primary" href={`${courseHref(session.course.id, schoolId, '/attendance')}&sessionId=${encodeURIComponent(session.id)}`}
+                aria-label={`${session.course.name}：查看這次點名`}>查看點名</Link>
+            </article>)}
+            {startable.map(course => <div key={course.id} className={styles.startRow}>
+              <h3>{course.name}</h3><Link className="btn" href={courseHref(course.id, schoolId, '/attendance')}
+                aria-label={`${course.name}：開始點名`}>開始點名</Link>
+            </div>)}
+            {!sessions.length && !startable.length && <p>目前沒有進行中的點名。</p>}
+          </section>
+        </div>
+      </>}
+      <nav className={styles.links} aria-label="教學工作">
+        <Link href={`/classroom?campus=${encodeURIComponent(schoolId)}`}>授課課程</Link>
+        <Link href={`/teacher/appeals?campus=${encodeURIComponent(schoolId)}`}>課務申訴審核</Link>
+        <Link href={`/timetable?campus=${encodeURIComponent(schoolId)}`}>課表</Link>
+      </nav>
+    </div>
+  </SiteShell>;
 }

@@ -1,0 +1,38 @@
+{
+  "codeTip": "618902474889f69fbe73f30e442cbfa0cb61dbcf",
+  "scope": "Changed product TS/TSX against integrated main using each package own ESLint config. Tests and QA scripts excluded. Existing warnings are retained, not disabled.",
+  "packages": [
+    {
+      "package": "web",
+      "workingDirectory": "apps/web",
+      "requestedProductFiles": 200,
+      "errors": 0,
+      "warnings": 27,
+      "exitCode": 0,
+      "report": "web-eslint.json",
+      "log": "web-eslint.log"
+    },
+    {
+      "package": "mobile",
+      "workingDirectory": "apps/mobile",
+      "requestedProductFiles": 59,
+      "errors": 0,
+      "warnings": 13,
+      "exitCode": 0,
+      "report": "mobile-eslint.json",
+      "log": "mobile-eslint.log"
+    },
+    {
+      "package": "shared",
+      "workingDirectory": "packages/shared",
+      "requestedProductFiles": 25,
+      "errors": 0,
+      "warnings": 0,
+      "exitCode": 0,
+      "report": "shared-eslint.json",
+      "log": "shared-eslint.log"
+    }
+  ],
+  "errors": 0,
+  "warnings": 40
+}

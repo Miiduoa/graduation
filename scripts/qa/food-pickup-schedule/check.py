@@ -59,6 +59,15 @@ def slot(page, time):
     return page.get_by_role('button', name=f'改成 2026-11-30 {time} 取餐，預留 15 分鐘', exact=True)
 
 
+async def tab_to(page, target):
+    # Chromium may expose several native date segments in the tab sequence.
+    for _ in range(8):
+        await page.keyboard.press('Tab')
+        if await target.evaluate('(node) => document.activeElement === node'):
+            return
+    await expect(target).to_be_focused()
+
+
 async def capture(page, result, phase):
     measured = await geometry(page)
     result['geometry'].append({'phase': phase, **measured})
@@ -96,14 +105,22 @@ async def order_scenario(browser, port, width, theme):
         await expect(page.get_by_role('alert')).to_contain_text('請選擇尚未過去的取餐時間。')
         assert not requests(await snapshot(page), 'createQuote')
 
-        # Enter opens the real disclosure; native Tab reaches the select then the
-        # first actual suggestion without injecting a synthetic onClick event.
+        # Open the full picker and traverse the date, durations and first suggestion.
         expand = page.get_by_role('button', name='依課表找取餐時間', exact=True)
         await expand.focus()
         await page.keyboard.press('Enter')
         await expect(slot(page, '11:10')).to_be_visible()
-        await page.keyboard.press('Tab')
-        await expect(page.get_by_label('預留取餐時間', exact=True)).to_be_focused()
+        await expect(quote).to_have_count(0)
+        date = page.get_by_label('日期', exact=True)
+        await tab_to(page, date)
+        await expect(date).to_have_value('2026-11-30')
+        durations = page.get_by_role('group', name='預留取餐時間', exact=True)
+        first_duration = durations.get_by_role('button', name='15 分鐘', exact=True)
+        await tab_to(page, first_duration)
+        await expect(first_duration).to_have_attribute('aria-pressed', 'true')
+        for minutes in (30, 45):
+            await page.keyboard.press('Tab')
+            await expect(durations.get_by_role('button', name=f'{minutes} 分鐘', exact=True)).to_be_focused()
         await page.keyboard.press('Tab')
         await expect(slot(page, '11:10')).to_be_focused()
         focus = await geometry(page)
@@ -112,7 +129,7 @@ async def order_scenario(browser, port, width, theme):
         await capture(page, result, 'keyboard-slot')
         await page.keyboard.press('Enter')
         await expect(page.get_by_label(PICKUP_LABEL, exact=True)).to_have_value('2026-11-30T11:10')
-        await expect(slot(page, '11:10')).to_have_attribute('aria-pressed', 'true')
+        await expect(slot(page, '11:10')).to_have_count(0)
         selected = await snapshot(page)
         assert selected['dataReads'] > 0 and not requests(selected, 'createQuote') and not selected['writes'], selected
 
@@ -131,7 +148,8 @@ async def order_scenario(browser, port, width, theme):
         # Choosing another schedule candidate invalidates both the old quote and
         # the user's prior checkbox confirmation. It does not issue a new quote.
         # Existing menu refresh remounts the cart after each successful quote.
-        await page.get_by_role('button', name='依課表找取餐時間', exact=True).click()
+        await expand.click()
+        await expect(slot(page, '11:10')).to_have_attribute('aria-pressed', 'true')
         await slot(page, '13:10').focus()
         await page.keyboard.press('Enter')
         await expect(page.get_by_label(PICKUP_LABEL, exact=True)).to_have_value('2026-11-30T13:10')
@@ -150,7 +168,6 @@ async def order_scenario(browser, port, width, theme):
         assert len(requests(second, 'createQuote')) == 2 and not requests(second, 'createOrder'), second
         assert requests(second, 'createQuote')[1]['input']['requestedPickupAt'] == '2026-11-30T05:10:00.000Z', second
 
-        await page.get_by_role('button', name='依課表找取餐時間', exact=True).click()
         await checkbox.focus()
         await page.keyboard.press('Space')
         confirm = page.get_by_role('button', name='確認送出訂單', exact=True)
@@ -158,7 +175,9 @@ async def order_scenario(browser, port, width, theme):
         await page.keyboard.press('Enter')
         await page.wait_for_function('window.__foodPickupQA.snapshot().orderPending')
         await expect(confirm).to_be_disabled()
-        await expect(slot(page, '11:10')).to_be_disabled()
+        await expect(expand).to_be_disabled()
+        await expect(page.get_by_label(PICKUP_LABEL, exact=True)).to_be_disabled()
+        await expect(slot(page, '11:10')).to_have_count(0)
         await page.keyboard.press('Enter')
         pending = await snapshot(page)
         assert len(requests(pending, 'createOrder')) == 1 and len(pending['writes']) == 0, pending
@@ -212,11 +231,22 @@ async def data_scenario(browser, port):
         await expect(slot(page, '11:10')).to_be_visible()
         assert (await snapshot(page))['retryCount'] == 1
         await slot(page, '11:10').click()
-        await page.evaluate("window.__foodPickupQA.setDataMode('overlap')")
-        await expect(page.get_by_text('所選取餐時間與課表、行程或前後 10 分鐘重疊。', exact=True)).to_be_visible()
-        await expect(slot(page, '11:10')).to_have_count(0)
         await expect(page.get_by_label(PICKUP_LABEL, exact=True)).to_have_value('2026-11-30T11:10')
+        await page.evaluate("window.__foodPickupQA.setDataMode('overlap')")
+        await page.get_by_role('button', name='依課表找取餐時間', exact=True).click()
+        await expect(page.get_by_role('heading', name='重新確認取餐時間', exact=True)).to_be_visible()
+        await expect(page.get_by_text('所選時間與課表、行程或前後預留時間重疊。請重新選擇。', exact=True)).to_be_visible()
+        await expect(slot(page, '11:10')).to_have_count(0)
+        assert (await snapshot(page))['cache']['food:cart:qa-food-tenant:store-1:time'] == '2026-11-30T11:10'
         await capture(page, result, 'fresh-overlap')
+        back = page.get_by_role('button', name='返回', exact=True)
+        await back.click()
+        await expect(slot(page, '11:10')).to_have_count(0)
+        await expect(slot(page, '13:10')).to_be_visible()
+        await back.click()
+        await expect(page.get_by_role('heading', name='店家列表', exact=True)).to_be_visible()
+        await page.get_by_role('button', name='重新開啟菜單', exact=True).click()
+        await expect(page.get_by_label(PICKUP_LABEL, exact=True)).to_have_value('2026-11-30T11:10')
         final = await snapshot(page)
         assert not requests(final, 'createQuote') and not requests(final, 'createOrder') and not final['writes'], final
         assert not final['violations'] and not errors and not external and not failures, result

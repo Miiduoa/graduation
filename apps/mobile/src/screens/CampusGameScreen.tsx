@@ -592,7 +592,7 @@ export function CampusGameScreen() {
                               <Text
                                 numberOfLines={1}
                                 style={{
-                                  fontSize: 10,
+                                  fontSize: 11,
                                   color: theme.colors.muted,
                                   marginTop: 2,
                                 }}

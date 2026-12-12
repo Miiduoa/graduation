@@ -25,7 +25,7 @@ beforeEach(() => vi.clearAllMocks());
 it('keeps missing and zero grades distinct without offering a fake publish action', async () => {
   vi.mocked(useTeacherCourse).mockReturnValue({
     state: {
-      scope: 'a',
+      epoch: 0, scope: 'a',
       status: 'ready',
       data: {
         course,
@@ -75,7 +75,7 @@ it('keeps missing and zero grades distinct without offering a fake publish actio
 it('shows source course content and working destinations with a dedicated permission-scoped assignment editor', async () => {
   vi.mocked(useTeacherCourse).mockReturnValue({
     state: {
-      scope: 'a',
+      epoch: 0, scope: 'a',
       status: 'ready',
       data: {
         course,
@@ -101,7 +101,7 @@ it('shows source course content and working destinations with a dedicated permis
   await act(async () => {
     render(<TeacherCoursePage params={Promise.resolve({ courseId: 'course-a' })} />);
   });
-  expect(screen.getByRole('link', { name: 'Lecture notes ↗' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: 'Lecture notes（另開分頁）' }).getAttribute('href')).toBe(
     'https://school.test/notes',
   );
   expect(screen.getByRole('link', { name: '課堂點名' }).getAttribute('href')).toContain(
@@ -112,7 +112,7 @@ it('shows source course content and working destinations with a dedicated permis
 });
 it('does not render records or tool links while access is denied', async () => {
   vi.mocked(useTeacherCourse).mockReturnValue({
-    state: { scope: 'a', status: 'error', error: '沒有課程權限' },
+    state: { epoch: 0, scope: 'a', status: 'error', error: '沒有課程權限' },
     refresh,
     authLoading: false,
     signedIn: true,

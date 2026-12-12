@@ -1,0 +1,132 @@
+{
+  "date": "2026-12-12",
+  "timezone": "Asia/Taipei",
+  "head": "dd242775f3fc5f84f878256777610e7c2d19a81e",
+  "productRoots": [
+    {
+      "path": "apps/web/src/lib/accountLoginCoordination.ts",
+      "sha256": "678aa926a7672aeeb35ae8bad913c9f78e73ba05f28562fc9c36f8a1595902d6"
+    },
+    {
+      "path": "apps/web/src/lib/googleLoginDeliveryContract.ts",
+      "sha256": "597b0398557f121e3aad53ef02da0719a28c7a417ba89bb4fdc3ab5241507b37"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/googleLoginDelivery.ts",
+      "sha256": "5548d2810cfbde68c144357bcbaf9f72a01b3a16a658362ff6e772e236cbff22"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/oauth.ts",
+      "sha256": "a46b4dd9c0c748d7a822dde963f530d77b73c9991781febad6c9794e23da86d8"
+    },
+    {
+      "path": "apps/web/src/lib/server/campusLoginHandoff.ts",
+      "sha256": "dff3ecc4ff22855d17a73e05a55150f0b523dd1bbbc85dcd23e9b602cb306aeb"
+    },
+    {
+      "path": "apps/web/src/app/auth/platform/google/complete/GoogleLoginComplete.tsx",
+      "sha256": "0269e99b09e4298ecbfbe9cbfd62c5572cffa74b61f95c520e8a108f1ebc491a"
+    },
+    {
+      "path": "apps/web/src/app/auth/platform/google/complete/page.tsx",
+      "sha256": "7b923dd7ff9923fcd00d33ed000ab817b689b329f47f9f4471e2a39f1d4378e8"
+    },
+    {
+      "path": "apps/web/src/app/auth/platform/google/deliver/route.ts",
+      "sha256": "5c02dbc5597e7ef1f7c8ac8e52e4fa2174acfeca61ca2c315fd4e57825881c78"
+    },
+    {
+      "path": "apps/web/src/app/auth/platform/campus/CampusAccountEntry.tsx",
+      "sha256": "b20390df033f1965b95742ba2f655ab304d24634d311838e1a865afdbea901ef"
+    }
+  ],
+  "protectedIntegrationSources": [
+    {
+      "path": "apps/web/src/lib/nuni/campusAccountLogin.ts",
+      "sha256": "518b4c2a6b535ede1e88f84c7843cf08b007c6bfea8f6ff35dc6d44a9f54a464"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/server.ts",
+      "sha256": "ded091791adcd13b355dab19a809922b813e81c45b09ba6873c4577c49e66e88"
+    },
+    {
+      "path": "apps/web/src/lib/accountConsent.ts",
+      "sha256": "5b1465e1b5e23729cd70d14c45b7f317e1f86470d53226073777bfc1a84d1c34"
+    },
+    {
+      "path": "apps/web/src/lib/server/accountConsent.ts",
+      "sha256": "a9e0d59b29d9f61749884738435af8198812231d546ce9418f20c424c473eb06"
+    },
+    {
+      "path": "apps/web/src/lib/accountDestination.ts",
+      "sha256": "5ff36b730e6ba368d38e5c3dcc53791f3b798f7aa397c2b343f18de47a591882"
+    },
+    {
+      "path": "apps/web/src/lib/legal.ts",
+      "sha256": "5c9dafeae59819896958d200c732474f3b9febab7929f84b3413e3a58a559ff5"
+    },
+    {
+      "path": "apps/web/src/components/NuniSignIn.tsx",
+      "sha256": "5821099188d0f5d33920276205740d24394263a127c21ec9293b9088c3a2354d"
+    }
+  ],
+  "testRoots": [
+    {
+      "path": "apps/web/src/lib/nuni/campusAccountLogin.test.ts",
+      "sha256": "342fdf93b45f86508d03f5b664412861451df23ef683028bd7b594958e3231ad"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/googleLoginDelivery.test.ts",
+      "sha256": "da4bbc56455d0c7934c197d4d456f741c858e2206458b098174d9248543f6568"
+    },
+    {
+      "path": "apps/web/src/lib/nuni/server.test.ts",
+      "sha256": "46ffd8fff656a87b8d5fd7316bce13680965a8348a0e1d6684def60933afa717"
+    },
+    {
+      "path": "apps/web/src/lib/server/campusLoginHandoff.test.ts",
+      "sha256": "9f496acb4bca352a0d3d04f389e57cdddbed8fbbc07651e18935b9cb0a5fe892"
+    },
+    {
+      "path": "apps/web/src/app/auth/platform/campus/CampusAccountEntry.test.tsx",
+      "sha256": "20ab557694687da0f3989746e44cf9590ce0eede16bd9b3bc4a2b0f26af7ddbf"
+    },
+    {
+      "path": "apps/web/src/app/auth/platform/google/complete/GoogleLoginComplete.test.tsx",
+      "sha256": "a1802c521b0bfb9818e8a931a7c3a09f3aacf7ac9b6a2b16770650b43a6434bf"
+    },
+    {
+      "path": "apps/web/src/app/auth/platform/google/complete/page.test.tsx",
+      "sha256": "d5ceb7b0f88d7c1f55842c9aac874eb7a0d104fcd5260f55311a4b93adc580a1"
+    }
+  ],
+  "verification": {
+    "vitest": {
+      "files": 7,
+      "total": 376,
+      "passed": 376,
+      "failed": 0,
+      "skipped": 0,
+      "report": {
+        "path": "artifacts/google-login-delivery/vitest-results.json",
+        "sha256": "28d050c9518255e3f6d09018791765b9f7d079eedd9b0afcec88861ed558cc3c"
+      }
+    },
+    "browser": {
+      "checks": 16,
+      "syntheticTransport": true,
+      "realSameOriginWebLocks": true,
+      "report": {
+        "path": "artifacts/google-login-delivery/browser-results.json",
+        "sha256": "6cc3c8d6276d14ebb62e95bfdc31c913063a55f8faf58e51903e733c9ddaca81"
+      }
+    },
+    "eslint": "0 errors, 0 warnings on affected product and test roots; exit 0",
+    "strictTypescript": "Coordinated parent integration gate; not run independently"
+  },
+  "limitations": [
+    "Unconsumed Google handles retain existing upstream <=24h TTL; encrypted BFF pending is <=60s.",
+    "Browser fixture uses actual product components and coordination APIs with synthetic session/fetch; no provider or production writes.",
+    "No rules, API session contract, deployment, background cleanup, push or commit performed by this agent."
+  ]
+}

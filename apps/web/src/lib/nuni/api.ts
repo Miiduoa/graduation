@@ -394,7 +394,10 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
         if (path.endsWith('/reviews') && response.requests.some(item => item.metadata.schoolId !== input.schoolId))
           throw new NuniError(502, 'INVALID_RESPONSE');
         // Never return reviewer-only identity fields on the applicant endpoint.
-        if (path.endsWith('/requests')) response.requests = response.requests.map(({ applicantId: _applicantId, ...item }) => item);
+        if (path.endsWith('/requests')) response.requests = response.requests.map(({ applicantId, ...item }) => {
+          void applicantId;
+          return item;
+        });
         return jsonResponse(response);
       }
       const response = parseCourseRequest(result);

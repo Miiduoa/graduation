@@ -162,8 +162,11 @@ it('warns when the chosen pickup window now overlaps a newly read event', () => 
     },
   ];
   view.rerender(<FoodPickupSchedule {...props} pickup="2026-11-30T11:10" onSelect={vi.fn()} />);
-  expect(screen.getByText('所選取餐時間與課表、行程或前後 10 分鐘重疊。')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '重新確認取餐時間' })).toBeTruthy();
+  expect(screen.getByText('所選時間與課表、行程或前後預留時間重疊。請重新選擇。')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /改成 2026-11-30 11:10/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取課表與行程' }));
+  expect(state.retry).toHaveBeenCalledOnce();
   expect(choice('12:10')).toBeTruthy();
 });
 
@@ -221,12 +224,18 @@ it('requires a selected pickup time, requotes a changed slot, and never orders w
   expect(client.createQuote).not.toHaveBeenCalled();
   expand();
   fireEvent.click(choice());
-  expect(time.value).toBe('2026-11-30T11:10');
+  expect((screen.getByLabelText('預計取餐時間（台灣時間）') as HTMLInputElement).value).toBe(
+    '2026-11-30T11:10',
+  );
   expect(client.createQuote).not.toHaveBeenCalled();
   expect(client.createOrder).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '計算金額與確認庫存' }));
   const first = await screen.findByRole('region', { name: '送出前確認' });
-  await waitFor(() => expect((choice('11:40') as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() =>
+    expect(
+      (screen.getByRole('button', { name: '依課表找取餐時間' }) as HTMLButtonElement).disabled,
+    ).toBe(false),
+  );
   expect(client.createQuote).toHaveBeenLastCalledWith(
     'campus-one',
     expect.objectContaining({
@@ -234,8 +243,11 @@ it('requires a selected pickup time, requotes a changed slot, and never orders w
     }),
   );
   fireEvent.click(within(first).getByRole('checkbox'));
+  expand();
   fireEvent.click(choice('11:40'));
-  expect(time.value).toBe('2026-11-30T11:40');
+  expect((screen.getByLabelText('預計取餐時間（台灣時間）') as HTMLInputElement).value).toBe(
+    '2026-11-30T11:40',
+  );
   expect(screen.queryByRole('region', { name: '送出前確認' })).toBeNull();
   expect(client.createOrder).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '計算金額與確認庫存' }));
@@ -252,3 +264,64 @@ it('requires a selected pickup time, requotes a changed slot, and never orders w
   await waitFor(() => expect(onOrder).toHaveBeenCalledExactlyOnceWith('new-order'));
   expect(client.createOrder).toHaveBeenCalledOnce();
 }, 15000);
+
+it('updates the selected date and duration without choosing a slot or sending an order', () => {
+  const select = vi.fn();
+  render(<FoodPickupSchedule {...props} onSelect={select} />);
+  expand();
+  fireEvent.click(screen.getByRole('button', { name: '30 分鐘' }));
+  expect(screen.getByRole('button', { name: '30 分鐘' }).getAttribute('aria-pressed')).toBe('true');
+  expect(
+    screen.getByRole('button', { name: '改成 2026-11-30 11:10 取餐，預留 30 分鐘' }).textContent,
+  ).toBe('11:10–11:40');
+  fireEvent.change(screen.getByLabelText('日期'), { target: { value: '2026-12-01' } });
+  expect(
+    screen.getByRole('button', { name: '改成 2026-12-01 08:00 取餐，預留 30 分鐘' }),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('日期'), { target: { value: '2026-12-07' } });
+  expect(screen.getByText('請選擇今天起七天內的取餐日期。')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /改成/ })).toBeNull();
+  expect(select).not.toHaveBeenCalled();
+});
+
+it('refreshes real sources without forcing a conflict or automatically selecting a slot', () => {
+  const select = vi.fn();
+  render(<FoodPickupSchedule {...props} onSelect={select} />);
+  expand();
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取課表與行程' }));
+  expect(state.retry).toHaveBeenCalledOnce();
+  expect(screen.getByRole('heading', { name: '找取餐空檔' })).toBeTruthy();
+  expect(choice()).toBeTruthy();
+  expect(select).not.toHaveBeenCalled();
+});
+
+it('returns from conflict to current choices, then back to the restaurant list', () => {
+  state.manual = [
+    {
+      ...base,
+      id: 'meeting',
+      kind: 'events',
+      title: '討論',
+      date: '2026-11-30',
+      startTime: '11:00',
+      endTime: '12:00',
+      allDay: false,
+    },
+  ];
+  const back = vi.fn();
+  render(
+    <FoodPickupSchedule
+      {...props}
+      pickup="2026-11-30T11:10"
+      initiallyExpanded
+      onBack={back}
+      onSelect={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole('heading', { name: '重新確認取餐時間' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '返回' }));
+  expect(back).not.toHaveBeenCalled();
+  expect(choice('12:10')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '返回' }));
+  expect(back).toHaveBeenCalledOnce();
+});

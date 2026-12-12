@@ -17,6 +17,7 @@ import {
   type InternshipCommand,
 } from '@campus/shared/src/careerInternship';
 import styles from './CareerWorkstudy.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 const OperationFeedback = React.createContext<{
   error: string;
   target: string;
@@ -101,7 +102,7 @@ function Field({
 function External({ label, url }: { label: string; url: string }) {
   return (
     <a href={url} target="_blank" rel="noopener noreferrer">
-      {label} ↗
+      {label}<ExternalMark />
     </a>
   );
 }

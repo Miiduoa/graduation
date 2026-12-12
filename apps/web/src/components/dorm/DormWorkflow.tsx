@@ -27,6 +27,7 @@ import {
 } from '@campus/shared/src/dormWorkflow';
 import { getAuth } from '@/lib/firebase';
 import { DormWorkflowRequestError, invokeDormWorkflow } from '@/lib/dormWorkflowClient';
+import { ExternalMark } from '@/components/ExternalMark';
 type FocusTarget = HTMLInputElement;
 const READ_FAILED = '讀取失敗，請重試。';
 /** 伺服器拒絕（403 permission-denied）是資格問題，不是服務中斷；重試不會改變結果。 */
@@ -99,7 +100,7 @@ function Photo({ url, label }: { url: string; label: string }) {
         src={url}
         alt={label}
         style={{ width: '100%', maxWidth: 280, maxHeight: 200, objectFit: 'contain' }}
-      />
+      /><ExternalMark glyph={false} />
     </a>
   );
 }

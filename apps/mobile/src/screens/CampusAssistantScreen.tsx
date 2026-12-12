@@ -223,12 +223,14 @@ function AssistantBlock({
   badge,
   badgeTone = 'muted',
   divider = true,
+  unframed = false,
   children,
 }: {
   title?: string;
   badge?: string;
   badgeTone?: 'ai' | 'success' | 'warning' | 'danger' | 'muted';
   divider?: boolean;
+  unframed?: boolean;
   children: React.ReactNode;
 }) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
@@ -238,12 +240,12 @@ function AssistantBlock({
         marginHorizontal: theme.layout.screenHorizontalPadding,
         marginBottom: 8,
         marginTop: divider ? 4 : 0,
-        padding: theme.layout.cardPadding,
+        padding: unframed ? 0 : theme.layout.cardPadding,
         gap: 12,
-        borderWidth: StyleSheet.hairlineWidth,
+        borderWidth: unframed ? 0 : StyleSheet.hairlineWidth,
         borderColor: aiTokens.border,
         borderRadius: theme.radius.lg,
-        backgroundColor: aiTokens.surface,
+        backgroundColor: unframed ? 'transparent' : aiTokens.surface,
       }}
     >
       {title || badge ? (
@@ -529,7 +531,9 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
   const platform = useOptionalNuniSession();
   // The global overlay and the ordinary assistant tab use AIChat, too. Bind
   // every entry to the current account instead of requiring a particular route.
-  const platformRoute = route?.name === 'NuniTimetableAssistant' || Boolean(platform?.session);
+  const platformReady = !platform?.loading && !platform?.pendingLogout && !platform?.error &&
+    !!platform?.session && !!platform?.isSessionCurrent?.(platform.session.platformAccountId, platform.session.context);
+  const platformRoute = route?.name === 'NuniTimetableAssistant' || platformReady;
   useAssistantSessionExpiry(platformRoute ? platform : null);
   const uid =
     loading ||
@@ -965,15 +969,21 @@ function AssistantConversation({
     mounted.current && isScopeCurrent() && (!platformTimetable || platformTimetable.isCurrent());
   const currentRef = useRef(current);
   currentRef.current = current;
-  const [nativeAssistant, setNativeAssistant] = useState<NativeAssistantV2Client>();
+  const [nativeBinding, setNativeBinding] = useState<{ scope: string; client: NativeAssistantV2Client }>();
   const nativeAccountId = platformTimetable?.accountId;
+  const nativeScope = JSON.stringify([nativeAccountId, platformContext, schoolId]);
+  const nativeAssistant = nativeBinding?.scope === nativeScope && nativeBinding.client.isCurrent()
+    ? nativeBinding.client : undefined;
+  const latestNativeClient = useRef(nativeAssistant);
+  latestNativeClient.current = nativeAssistant;
   useEffect(() => {
     if (!nativeAccountId || !platformContext || !nativeBffRequest) return;
     // Each effect lifetime owns its client. StrictMode's setup/cleanup replay
     // must not reuse an already disposed transport.
     const client = createNativeAssistantV2({ accountId: nativeAccountId, schoolId, context: platformContext,
       bffRequest: nativeBffRequest, isCurrent: () => currentRef.current() });
-    setNativeAssistant(client);
+    setNativeBinding({ scope: nativeScope, client });
+    setCloudConsent(false); setNativeBusy(false); setNativeRecovery([]); setNativeRecoveryError(''); nativeFailedAttempt.current = false;
     let active = true;
     void client.restore().then(tasks => {
       if (active && client.isCurrent()) setNativeRecovery(tasks);
@@ -981,9 +991,10 @@ function AssistantConversation({
       if (active && client.isCurrent()) setNativeRecoveryError(nativeAssistantError(failure));
     });
     return () => { active = false; client.dispose(); };
-  }, [nativeAccountId, platformContext, nativeBffRequest, schoolId]);
-  const changeNativeTask = (task: NativeAssistantTask) => {
-    if (!current() || !nativeAssistant?.isCurrent() || task.card.schoolId !== schoolId) return;
+  }, [nativeAccountId, platformContext, nativeBffRequest, schoolId, nativeScope]);
+  const changeNativeTask = (client: NativeAssistantV2Client, task: NativeAssistantTask) => {
+    if (!current() || latestNativeClient.current !== client || !client.isCurrent()) return;
+    if (task.card.schoolId !== schoolId) return;
     nativeFailedAttempt.current = false;
     setMessages(previous => previous.map(message => {
       if (!message.nativeReply) return message;
@@ -992,6 +1003,9 @@ function AssistantConversation({
     }));
     setNativeRecovery(previous => previous.map(item => item.card.mutationId === task.card.mutationId &&
       item.card.token === task.card.token && item.card.conversationId === task.card.conversationId ? task : item));
+  };
+  const changeNativeBusy = (client: NativeAssistantV2Client, value: boolean) => {
+    if (current() && latestNativeClient.current === client && client.isCurrent()) setNativeBusy(value);
   };
   const openWithContinuation = useAssistantContinuation(navigation, current);
   const openServiceRoute = (route: string, params?: Record<string, unknown>) =>
@@ -1187,7 +1201,13 @@ function AssistantConversation({
     current() && !lock.current && !syncLock.current && !studyLock.current && !calendarBusy;
   // Unsent reviews exist only in this thread. In-flight or uncertain writes must
   // keep their original confirmation/recheck controls until they are reconciled.
-  const pendingProfileAction = messages.some(
+  const nativePending = (task: NativeAssistantTask) =>
+    !['verified', 'submitted', 'revoked'].includes(task.state);
+  const pendingNativeAction = nativeRecovery.some(nativePending) ||
+    messages.some(message => !!message.nativeAssignmentDraft || message.nativeReply?.cards.some(card =>
+      ['propose_personal_event', 'propose_assignment_submission'].includes(card.tool) &&
+      nativePending(message.nativeReply?.tasks?.find(task => task.card.mutationId === card.mutationId) ?? { card, state: 'review' })));
+  const pendingProfileAction = pendingNativeAction || messages.some(
     ({ calendarTask, calendarBatch }) =>
       calendarTask?.state === 'review' ||
       (calendarTask?.state === 'unknown' && calendarTask.reason === 'unavailable') ||
@@ -1281,7 +1301,8 @@ function AssistantConversation({
           message.calendarBatch ||
           message.nativeReply || message.nativeAssignmentDraft ||
           (message.role === 'user' &&
-            (previous[index + 1]?.calendarTask || previous[index + 1]?.calendarBatch || previous[index + 1]?.nativeReply || previous[index + 1]?.nativeAssignmentDraft)),
+            (previous[index + 1]?.calendarTask || previous[index + 1]?.calendarBatch ||
+              previous[index + 1]?.nativeReply || previous[index + 1]?.nativeAssignmentDraft)),
       ),
     );
     setError('');
@@ -1769,7 +1790,7 @@ function AssistantConversation({
         return;
       }
       if (current()) {
-        for (const task of reply.nativeReply?.tasks ?? []) changeNativeTask(task);
+        if (nativeAssistant) for (const task of reply.nativeReply?.tasks ?? []) changeNativeTask(nativeAssistant, task);
         if (reply.calendarTask) calendarRecovery.updateTask(reply.calendarTask);
         if (reply.calendarBatch) calendarRecovery.updateBatch(reply.calendarBatch);
         const read = reply.courseworkRead;
@@ -2171,7 +2192,7 @@ function AssistantConversation({
         ? '正在查詢…'
         : null;
   const retrying = !!error && !activeShortcut;
-  const canSend = !busy && !syncBusy && !!draft.trim();
+  const canSend = !busy && !syncBusy && !calendarBusy && !!draft.trim();
   const pendingTitle = updatingReminder
     ? '正在處理作業提醒…'
     : platformTimetable && activeShortcut?.kind === 'brief'
@@ -2541,10 +2562,13 @@ function AssistantConversation({
         />
       ) : null}
       {nativeAssistant ? <NativeAssistantControls client={nativeAssistant} consent={cloudConsent}
-        disabled={busy || syncBusy || calendarBusy} onConsent={setCloudConsent} /> : null}
+        disabled={busy || syncBusy || calendarBusy}
+        onOpenPermissions={() => { if (canStartPlanAction()) openServiceRoute('AssistantPermissions'); }}
+        onConsent={value => { if (current() && latestNativeClient.current === nativeAssistant) setCloudConsent(value); }} /> : null}
       {nativeAssistant && nativeRecovery.length ? <AssistantBlock title="先前操作">
         <NativeAssistantReply client={nativeAssistant} recovered={nativeRecovery} disabled={busy || syncBusy || calendarBusy}
-          navigation={navigation} onBusy={setNativeBusy} onTaskChange={changeNativeTask} />
+          navigation={navigation} onBusy={value => changeNativeBusy(nativeAssistant, value)}
+          onTaskChange={task => changeNativeTask(nativeAssistant, task)} />
       </AssistantBlock> : null}
       {nativeRecoveryError ? <AssistantBlock><Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>{nativeRecoveryError}</Text></AssistantBlock> : null}
       {canSavePlans && savedPlans.plans.length > 0 ? (
@@ -2658,6 +2682,7 @@ function AssistantConversation({
           <ReplyEntrance key={index} onLayout={(event) => revealReply(index, event)}>
             <AssistantBlock
               divider={false}
+              unframed={!!message.publicCampusRead}
               title={
                 message.tool === 'native-v2'
                   ? undefined
@@ -2704,12 +2729,21 @@ function AssistantConversation({
             >
               {message.nativeReply && nativeAssistant ? (
                 <NativeAssistantReply reply={message.nativeReply} client={nativeAssistant}
-                  disabled={busy || syncBusy || calendarBusy} navigation={navigation} onBusy={setNativeBusy} onTaskChange={changeNativeTask} />
+                  disabled={busy || syncBusy || calendarBusy} navigation={navigation}
+                  onBusy={value => changeNativeBusy(nativeAssistant, value)}
+                  onTaskChange={task => changeNativeTask(nativeAssistant, task)} />
               ) : message.nativeAssignmentDraft && nativeAssistant ? (
                 <NativeAssignmentComposer draft={message.nativeAssignmentDraft} client={nativeAssistant}
-                  disabled={busy || syncBusy || calendarBusy} onBusy={setNativeBusy}
+                  disabled={busy || syncBusy || calendarBusy}
+                  onBusy={value => changeNativeBusy(nativeAssistant, value)}
+                  onDismiss={(body, selector) => {
+                    if (!current() || latestNativeClient.current !== nativeAssistant || !nativeAssistant.isCurrent()) return;
+                    const text = `幫我繳交${selector ? `作業「${selector}」` : '這份作業'}${body ? `，內容：${body}` : ''}`;
+                    draftRef.current = text; setDraft(text);
+                    setMessages(previous => previous.filter((_, at) => at !== index));
+                  }}
                   onReply={reply => {
-                    if (!current()) return;
+                    if (!current() || latestNativeClient.current !== nativeAssistant || !nativeAssistant.isCurrent()) return;
                     setMessages(previous => previous.map((item, at) => at === index
                       ? { ...item, content: reply.answer, nativeReply: reply, nativeAssignmentDraft: undefined } : item));
                   }} />
@@ -2726,6 +2760,11 @@ function AssistantConversation({
                 </View>
               ) : message.publicCampusRead ? (
                 <AssistantPublicCampusReply read={message.publicCampusRead} disabled={busy || syncBusy}
+                  onOpenEvents={canNavigateToMobileService(navigation, '活動總覽') ? () => {
+                    if (!current() || lock.current || syncLock.current || message.publicCampusRead?.schoolId !== schoolId ||
+                        !canNavigateToMobileService(navigation, '活動總覽')) return;
+                    openServiceRoute('活動總覽', { schoolId });
+                  } : undefined}
                   canOpen={(item) => canNavigateToMobileService(navigation,
                     item.source === 'school-announcement' ? '公告詳情' : '活動詳情')}
                   onOpen={navigation?.navigate ? (item) => {

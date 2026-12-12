@@ -27,6 +27,21 @@ import styles from './settings.module.css';
 
 const ACCOUNT = ACCOUNT_TERMS.platformAccount;
 
+const permissionCopy = {
+  createPersonalEvent: {
+    label: 'Add personal calendar events',
+    description: 'Nuni can prepare study sessions and events. Confirm each event before adding it.',
+  },
+  prepareFoodOrder: {
+    label: 'Prepare food order drafts',
+    description: 'Nuni can prepare a draft order. Review it before placing the order.',
+  },
+  submitAssignment: {
+    label: 'Submit course assignments',
+    description: 'Nuni can submit your text to a nuni course. Confirm the course, assignment and full text each time.',
+  },
+} satisfies Record<keyof PlatformAssistantPermissions, { label: string; description: string }>;
+
 const CHANGE_KEY = 'nuni.platform.assistant-permissions-changed';
 
 function samePermissions(a: PlatformAssistantPermissions, b: PlatformAssistantPermissions) {
@@ -139,7 +154,7 @@ function PlatformAssistantPermissionsEditor({
 }) {
   const t = useWebLanguage();
   const actionLabel = (row: typeof PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS[number]) =>
-    t(row.label, row.key === 'createPersonalEvent' ? 'Add personal calendar events' : 'Prepare food order drafts');
+    t(row.label, permissionCopy[row.key].label);
   const [snapshot, setSnapshot] = useState<PlatformAssistantPermissionState | null>(null);
   const [draft, setDraft] = useState(createDefaultPlatformAssistantPermissions);
   const [busy, setBusy] = useState<'load' | 'save' | null>('load');
@@ -280,7 +295,7 @@ function PlatformAssistantPermissionsEditor({
           <div className={styles.row} key={row.key}>
             <div className={styles.rowText}>
               <h3>{actionLabel(row)}</h3>
-              <p className={styles.srOnly} id={`platform-permission-${row.key}`}>{t(row.description, row.key === 'createPersonalEvent' ? 'Nuni can prepare study sessions and events. Confirm each event before adding it.' : 'Nuni can prepare a draft order. Review it before placing the order.')}</p>
+              <p className={styles.srOnly} id={`platform-permission-${row.key}`}>{t(row.description, permissionCopy[row.key].description)}</p>
             </div>
             <button
               type="button"

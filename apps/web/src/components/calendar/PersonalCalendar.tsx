@@ -1543,7 +1543,7 @@ function PersonalCalendarWorkspace({
                       href={tronClassActivityHref(Number(item.courseId), Number(item.id.slice(item.id.lastIndexOf(':') + 1)))}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`查看原作業：${item.title}`}
+                      aria-label={`查看原作業：${item.title}（另開分頁）`}
                     >
                       查看原作業 ↗
                     </a>

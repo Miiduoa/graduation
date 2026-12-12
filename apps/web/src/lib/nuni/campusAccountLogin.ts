@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { NuniError, parseNuniPrincipal } from '@campus/shared/src/nuni';
 import { platformDestination } from '../accountDestination';
+import { validAccountConsentReceipt } from '../accountConsent';
+import { readJsonAccountConsent } from '../server/accountConsent';
 import { getFirebaseAdmin } from '../server/firebaseAdmin';
 import { canonicalizePuCampusAccount } from '../server/puIdentity';
 import {
@@ -110,6 +112,7 @@ function pendingLogin(request: NextRequest, state: unknown, now: number): Pendin
   const value = openCookie(CAMPUS_LOGIN_COOKIE, request.cookies.get(CAMPUS_LOGIN_COOKIE)?.value);
   if (typeof state !== 'string' || !STATE.test(state) || !value ||
       !equalSecret(value.state, state) || !validSession(value.session, now, 180_000) ||
+      !validAccountConsentReceipt(value.session.consent, now) ||
       typeof value.browserFlow !== 'string' || !STATE.test(value.browserFlow) ||
       typeof value.platformAccountId !== 'string' || !ACCOUNT.test(value.platformAccountId) ||
       typeof value.issuedAt !== 'number' || !Number.isSafeInteger(value.issuedAt) || value.issuedAt > now ||
@@ -142,9 +145,10 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
           throw new NuniError(415, 'INVALID_REQUEST');
         const value = record(await boundedJson(request, 4096));
+        readJsonAccountConsent(value.accountConsent, deps.now());
         const enteredAccount = typeof value.account === 'string' ? value.account.trim() : '';
         const account = canonicalizePuCampusAccount(enteredAccount);
-        if (Object.keys(value).sort().join(',') !== 'account,consent,password,schoolId' ||
+        if (Object.keys(value).sort().join(',') !== 'account,accountConsent,consent,password,schoolId' ||
             value.schoolId !== 'pu' || !account || value.consent !== true ||
             typeof value.password !== 'string' || !value.password || value.password.length > 1024)
           throw new NuniError(400, 'INVALID_REQUEST');
@@ -178,7 +182,8 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
       let newSession: PlatformSession | null = null;
       try {
         const value = await input(request, `${CAMPUS_ACCOUNT_PAGE}/start`,
-          ['schoolId', 'account', 'password', 'consent', 'mode', 'returnUrl', 'browserFlow']);
+          ['schoolId', 'account', 'password', 'consent', 'accountConsent', 'mode', 'returnUrl', 'browserFlow']);
+        const accountConsent = readJsonAccountConsent(value.accountConsent, deps.now());
         const account = canonicalizePuCampusAccount(value.account);
         if (value.schoolId !== 'pu' || !account || value.consent !== true ||
             typeof value.browserFlow !== 'string' || !STATE.test(value.browserFlow) ||
@@ -235,7 +240,8 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         signal.throwIfAborted();
         const response = jsonResponse({ next: `${CAMPUS_ACCOUNT_PAGE}/complete`, state, mode: 'sign-in' });
         setCookie(response, CAMPUS_LOGIN_COOKIE, {
-          state, browserFlow: value.browserFlow, session: result.session, platformAccountId: result.platformAccountId,
+          state, browserFlow: value.browserFlow,
+          session: { ...result.session, consent: accountConsent }, platformAccountId: result.platformAccountId,
           issuedAt, expiresAt, returnUrl, lms,
           ...(result.lms.status === 'connected' ? { courseworkRevision: result.lms.revision } : {}),
         }, expiresAt);
@@ -283,6 +289,7 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         const response = jsonResponse({ returnUrl: pending.returnUrl, lms: pending.lms });
         setCookie(response, SESSION_COOKIE, {
           ...delivered,
+          consent: pending.session.consent,
           ...(pending.courseworkRevision ? { courseworkRevision: pending.courseworkRevision } : {}),
         }, delivered.expiresAt);
         // A concurrent start may already have delivered a newer pending cookie.

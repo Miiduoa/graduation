@@ -13,6 +13,7 @@ import {
 } from '@/lib/academicRecords';
 import styles from '@/components/academic/academic.module.css';
 import bookStyles from './grades.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 function Grades({ records }: { records: AcademicGradeResponse }) {
   const [semester, setSemester] = useState('');
@@ -122,7 +123,7 @@ function Grades({ records }: { records: AcademicGradeResponse }) {
                       {grade.credits} 學分
                     </p>
                     {grade.class && <p>{grade.class}</p>}
-                    <a href="https://ecampus.pu.edu.tw/" target="_blank" rel="noopener noreferrer">查看校方原始紀錄</a>
+                    <a href="https://ecampus.pu.edu.tw/" target="_blank" rel="noopener noreferrer">查看校方原始紀錄<ExternalMark glyph={false} /></a>
                   </div>
                   <div
                     className={`${bookStyles.score} ${typeof grade.score === 'string' && grade.score.length > 3 ? bookStyles.scoreText : ''}`}

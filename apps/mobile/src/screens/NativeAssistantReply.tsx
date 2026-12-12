@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { AIButton, aiTokens } from '../ui/aiFirst';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
@@ -11,46 +11,64 @@ import { safeNavigate } from '../utils/safeNavigate';
 import { useAssistantContinuation } from '../services/assistantContinuation';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 
-export function NativeAssistantReply({ reply, client, disabled, navigation, onBusy, recovered, onTaskChange }: {
+type Props = {
   reply?: Reply; recovered?: NativeAssistantTask[]; client: NativeAssistantV2Client; disabled: boolean;
-  navigation: ServiceScreenProps['navigation']; onBusy(value: boolean): void; onTaskChange?(task: NativeAssistantTask): void;
-}) {
+  navigation: ServiceScreenProps['navigation']; onBusy(value: boolean): void;
+  onTaskChange?(task: NativeAssistantTask): void;
+};
+export function NativeAssistantReply(props: Props) {
+  const binding = useRef({ client: props.client, generation: 0 });
+  if (binding.current.client !== props.client) binding.current = { client: props.client, generation: binding.current.generation + 1 };
+  // Hide private cards and receipts during the render that invalidates a scope,
+  // before passive cleanup disposes the previous request.
+  if (!props.client.isCurrent()) return null;
+  return <ScopedNativeAssistantReply key={binding.current.generation} {...props} />;
+}
+function ScopedNativeAssistantReply({ reply, client, disabled, navigation, onBusy, recovered, onTaskChange }: Props) {
   useThemeVersion();
   const [tasks, setTasks] = useState<NativeAssistantTask[]>(() => recovered ?? (reply ? nativeAssistantReplyTasks(reply) : []));
-  const [error, setError] = useState(''), mounted = useRef(true), lock = useRef(false);
+  const [error, setError] = useState(''), mounted = useRef(true), lock = useRef<symbol | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { setTasks(recovered ?? (reply ? nativeAssistantReplyTasks(reply) : [])); }, [recovered, reply]);
   const current = () => mounted.current && client.isCurrent();
   const open = useAssistantContinuation(navigation, current);
   const change = (task: NativeAssistantTask) => {
+    if (!current()) return;
     setTasks(items => items.map(item => item.card.mutationId === task.card.mutationId ? task : item));
     onTaskChange?.(task);
   };
   const execute = async (action: 'confirm' | 'cancel' | 'reconcile' | 'continue', task: NativeAssistantTask) => {
     if (disabled || lock.current || !current()) return;
-    lock.current = true; onBusy(true); setError('');
+    if ((action === 'confirm' || action === 'cancel') && !(['review', 'blocked'].includes(task.state) && client.isIssued(task.card))) return;
+    if (action === 'continue' && task.state !== 'verified') return;
+    const operation = Symbol('native-operation');
+    lock.current = operation; onBusy(true); setError('');
     change({ card: task.card, reminder: task.reminder, state: action === 'confirm' ? 'executing' : 'checking' });
     try {
       const result = await client.perform(action, task.card);
-      if (current()) change(result);
+      if (current() && lock.current === operation) change(result);
     } catch (failure) {
-      if (current()) { change({ card: task.card, reminder: task.reminder, state: 'unknown', message: '尚未確認原操作結果，請重新核對。' }); setError(nativeAssistantError(failure)); }
-    } finally { lock.current = false; if (current()) onBusy(false); }
+      if (current() && lock.current === operation) { change({ card: task.card, reminder: task.reminder, state: 'unknown', message: '尚未確認原操作結果，請重新核對。' }); setError(nativeAssistantError(failure)); }
+    } finally {
+      if (lock.current === operation) { lock.current = null; if (current()) onBusy(false); }
+    }
   };
   const openReminderSettings = async () => {
     if (disabled || lock.current || !current()) return;
-    lock.current = true; onBusy(true); setError('');
+    const operation = Symbol('reminder-settings');
+    lock.current = operation; onBusy(true); setError('');
     try { await openPersonalReminderSettings(); }
     catch { if (current()) setError('無法開啟通知設定，請稍後再試。'); }
-    finally { lock.current = false; if (current()) onBusy(false); }
+    finally { if (lock.current === operation) { lock.current = null; if (current()) onBusy(false); } }
   };
+  if (!client.isCurrent()) return null;
   return <View style={{ gap: 14 }}>
     {reply?.answer ? <Text style={{ color: aiTokens.text, fontSize: 16, lineHeight: 24 }}>{reply.answer}</Text> : null}
     {reply?.blockedReason ? <Text accessibilityRole="alert" style={{ color: aiTokens.warning }}>{reply.blockedReason}</Text> : null}
     {tasks.map(task => {
       const { card } = task;
       const assignment = card.tool === 'propose_assignment_submission', calendar = card.tool === 'propose_personal_event';
-      const reviewing = task.state === 'review' && client.isIssued(card);
+      const reviewing = ['review', 'blocked'].includes(task.state) && client.isIssued(card);
       const checking = task.state === 'executing' || task.state === 'checking';
       const service = card.tool === 'propose_food_order' ? 'food' : card.args.page;
       const handoff = !calendar && !assignment && mobileAssistantServiceDestination(service, 'platform', navigation, undefined, client.scope.schoolId);
@@ -73,9 +91,19 @@ export function NativeAssistantReply({ reply, client, disabled, navigation, onBu
         {task.reminder ? <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.text }}>{nativeAssistantReminderCopy(task.reminder)}</Text> : null}
         {task.state === 'verified' ? <>
           <Text style={{ color: aiTokens.text }}>已在雲端保存並核對行程。</Text>
+          {task.local === 'unavailable' ? <Text accessibilityRole="alert" style={{ color: aiTokens.warning }}>手機行事曆尚未同步</Text> : null}
+          {task.local === 'unavailable' ? <Text style={{ color: aiTokens.text }}>雲端個人行程已建立，手機行事曆副本尚未完成。</Text> : null}
           {task.local === 'ready' && canNavigateToMobileService(navigation, 'PersonalCalendar') ? <AIButton label="查看雲端已建立的行程" variant="ghost" disabled={disabled}
             onPress={() => { if (current() && !lock.current && canNavigateToMobileService(navigation, 'PersonalCalendar'))
               open(() => safeNavigate(navigation, 'PersonalCalendar', { eventId: task.receipt.record.id }, { fallbackMessage: null })); }} /> : null}
+          {task.local === 'unavailable' ? <AIButton label="查看雲端行事曆 ↗" variant="ghost" disabled={disabled}
+            onPress={() => {
+              if (!current() || lock.current) return;
+              // The native calendar is a local mirror. When that mirror failed,
+              // open the real calendar service instead of a missing local row.
+              open(() => { void Linking.openURL(`https://nuni.tw/calendar?schoolId=${encodeURIComponent(client.scope.schoolId)}`)
+                .catch(() => { if (current()) setError('暫時無法開啟雲端行事曆，請稍後重試。'); }); return true; });
+            }} /> : null}
         </> : task.state === 'submitted' ? <>
           <Text style={{ color: aiTokens.text }}>已讀回相同原文的繳交紀錄。</Text>
           <Text style={{ color: aiTokens.textSecondary }}>繳交時間：{new Date(task.receipt.submittedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false })}</Text>
@@ -102,8 +130,6 @@ export function NativeAssistantReply({ reply, client, disabled, navigation, onBu
             <AIButton label="繼續設定裝置提醒" disabled={disabled} onPress={() => void execute('continue', task)} /> : null}
           {!checking && !['review', 'revoked'].includes(task.state) ? <AIButton label="重新核對原操作" variant="ghost" disabled={disabled}
             onPress={() => void execute('reconcile', task)} /> : null}
-          {!checking && ['absent', 'conflict', 'blocked'].includes(task.state) ? <AIButton label="取消原提議" variant="ghost" disabled={disabled}
-            onPress={() => void execute('cancel', task)} /> : null}
           {!checking && ['unknown', 'absent', 'conflict'].includes(task.state) &&
             canNavigateToMobileService(navigation, assignment ? 'NuniWorkspace' : 'PersonalCalendar') ?
             <AIButton label={assignment ? '查看這份作業紀錄' : '查看個人行事曆'} variant="ghost" disabled={disabled}

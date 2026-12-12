@@ -4,6 +4,7 @@ import { NextRequest, type NextResponse } from 'next/server';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createCampusAccountLoginRoutes, CAMPUS_ACCOUNT_PAGE, CAMPUS_LOGIN_COOKIE } from './campusAccountLogin';
 import { COURSEWORK_SESSION_COOKIE, openCookie, readSession, sealCookie, SESSION_COOKIE, sessionContext, type PlatformSession } from './server';
+import { POLICY_VERSION } from '../legal';
 import { LoginRateLimitError, LoginRateStoreError } from '../server/loginRateLimit';
 import type { TronClassCampusSignInResult } from '../server/tronClassCampusSignIn';
 
@@ -19,7 +20,8 @@ const handle = 'ps_' + 'a'.repeat(43);
 const accountId = 'pa_11111111-1111-4111-8111-111111111111';
 const courseworkRevision = 'c'.repeat(32);
 const session = (): PlatformSession => ({ sessionHandle: handle, expiresAt: Date.now() + 180_000 });
-const body = () => ({ schoolId: 'pu', account: 's123456789', password: 'fixture-password', consent: true,
+const accountConsent = { policyVersion: POLICY_VERSION, termsAccepted: 'yes', adultConfirmed: 'yes' };
+const body = () => ({ schoolId: 'pu', account: 's123456789', password: 'fixture-password', consent: true, accountConsent,
   mode: 'sign-in', returnUrl: '/tronclass', browserFlow });
 const packed = (name: string, value: object) => `${name}=${sealCookie(name, value)}`;
 
@@ -87,7 +89,7 @@ describe('native campus account entry', () => {
   const native = (headers: Record<string, string> = {}) => new NextRequest('https://nuni.tw/auth/platform/campus/native', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-nuni-native': 'campus-login', ...headers },
-    body: JSON.stringify({ schoolId: 'pu', account: 's410000001', password: 'fixture', consent: true }),
+    body: JSON.stringify({ schoolId: 'pu', account: 's410000001', password: 'fixture', consent: true, accountConsent }),
   });
   it('delivers a verified platform session without installing a browser cookie', async () => {
     const f = fixture();
@@ -107,6 +109,33 @@ describe('native campus account entry', () => {
 });
 
 describe('campus account browser entry', () => {
+  it.each([
+    undefined, null, true, [], {},
+    { ...accountConsent, policyVersion: 'old-policy' },
+    { ...accountConsent, termsAccepted: 'no' },
+    { ...accountConsent, adultConfirmed: 'no' },
+    { ...accountConsent, adultConfirmed: true },
+    { ...accountConsent, acceptedAt: Date.now() },
+    { policyVersion: POLICY_VERSION, termsAccepted: 'yes' },
+  ])('requires the current policy and adult confirmation before processing browser or native credentials: %j', async (consent) => {
+    const f = fixture();
+    const browser = await f.start(request('start', { ...body(), accountConsent: consent }));
+    const native = await f.native(new NextRequest('https://nuni.tw/auth/platform/campus/native', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-nuni-native': 'campus-login' },
+      body: JSON.stringify({ schoolId: 'pu', account: 's410000001', password: 'fixture', consent: true, accountConsent: consent }),
+    }));
+    for (const response of [browser, native]) {
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: 'ACCOUNT_CONSENT_REQUIRED' });
+      expect(response.headers.has('set-cookie')).toBe(false);
+    }
+    expect(f.deps.capability).not.toHaveBeenCalled();
+    expect(f.deps.rateLimit).not.toHaveBeenCalled();
+    expect(f.deps.signIn).not.toHaveBeenCalled();
+    expect(f.deps.revoke).not.toHaveBeenCalled();
+  });
+
   it('creates a sealed one-time pending login; only a fresh finish request gets the platform cookie', async () => {
     const f = fixture();
     const start = await f.start(request('start', body()));
@@ -124,7 +153,7 @@ describe('campus account browser entry', () => {
     const finish = await f.complete(request('complete', { state }, { cookies: pending(start) }));
     expect(finish.status).toBe(200);
     expect(await finish.json()).toEqual({ returnUrl: '/tronclass', lms: { status: 'connected' } });
-    expect(openCookie(SESSION_COOKIE, finish.cookies.get(SESSION_COOKIE)?.value)).toMatchObject({ sessionHandle: handle });
+    expect(openCookie(SESSION_COOKIE, finish.cookies.get(SESSION_COOKIE)?.value)).toMatchObject({ sessionHandle: handle, consent: { version: POLICY_VERSION, audience: 'adult', acceptedAt: expect.any(Number) } });
     expect(finish.cookies.has(CAMPUS_LOGIN_COOKIE)).toBe(false);
     expect(f.deps.consumeHandoff).toHaveBeenCalledOnce();
     expect(f.deps.validateSession).toHaveBeenCalledOnce();

@@ -242,7 +242,7 @@ function Status({
         {value.verificationWarning && <p className={styles.reason}>{value.verificationWarning}</p>}
         {href && <AssistantReplyLink className={styles.pageLink} href={href}>查看這份作業的繳交紀錄</AssistantReplyLink>}
         {onReconcile && <button type="button" className={styles.secondary} disabled={pending}
-          onClick={() => onReconcile(card)}>重新核對結果</button>}
+          onClick={() => onReconcile(card)}>重新核對原操作</button>}
       </div>
     );
   }
@@ -321,7 +321,7 @@ function Status({
           disabled={pending}
           onClick={() => onReconcile(card)}
         >
-          重新核對結果
+          {card.tool === 'propose_assignment_submission' ? '重新核對原操作' : '重新核對結果'}
         </button>
       )}
       {value.status === 'conflict' && card.tool === 'propose_personal_event' && (
@@ -332,7 +332,7 @@ function Status({
           開啟個人行事曆
         </AssistantReplyLink>
       )}
-      {['conflict', 'historical'].includes(value.status) && card.tool === 'propose_assignment_submission' && (
+      {['unknown', 'absent', 'conflict', 'historical'].includes(value.status) && card.tool === 'propose_assignment_submission' && (
         <AssistantReplyLink className={styles.pageLink} href={courseWorkHrefFromData(card.args)!}>
           查看這份作業的繳交紀錄
         </AssistantReplyLink>
@@ -346,8 +346,11 @@ function AssignmentBody({ card, phase }: { card: V2Card; phase: CardPhase }) {
   return (
     <>
       <CardHeader kind="assignment" eyebrow={args.courseTitle} title={args.assignmentTitle} phase={phase} />
+      <dl className={styles.submissionFacts}>
+        <div><dt>來源</dt><dd>nuni 課程</dd></div>
+      </dl>
       {args.dueAt && <p className={styles.when}>截止：{formatTaipeiDateTime(args.dueAt)}（台灣時間）</p>}
-      <div className={styles.submissionBody} aria-label="待繳交原文">{args.body}</div>
+      <div className={styles.submissionBody} role="region" tabIndex={0} aria-label="待繳交原文">{args.body}</div>
     </>
   );
 }
@@ -492,6 +495,7 @@ export function AssistantCard({
     <article
       className={`${styles.card} ${compact ? styles.compactCard : ''}`}
       data-card-phase={phase}
+      data-assignment-submission={card.tool === 'propose_assignment_submission' || undefined}
       aria-label={
         card.tool === 'propose_food_order'
           ? '點餐確認卡'
@@ -542,7 +546,7 @@ export function AssistantCard({
               }
               onClick={() => onConfirm([card])}
             >
-              {card.tool === 'propose_assignment_submission' ? '確認繳交' : state ? '重試原確認' : '確認'}
+              {card.tool === 'propose_assignment_submission' ? '確認繳交這段原文' : state ? '重試原確認' : '確認'}
             </button>
           )}
           <button
@@ -551,7 +555,7 @@ export function AssistantCard({
             disabled={pending}
             onClick={() => onCancel(index)}
           >
-            取消
+            {card.tool === 'propose_assignment_submission' ? '取消這筆提議' : '取消'}
           </button>
         </div>
       )}

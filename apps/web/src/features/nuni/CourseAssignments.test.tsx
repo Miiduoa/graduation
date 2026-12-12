@@ -10,7 +10,7 @@ const request = vi.hoisted(() => vi.fn());
 vi.mock('./Session', () => ({
   browserRequest: request,
   useNuniSession: () => ({
-    session: { context: 'session', platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' },
+    session: { context: 'a'.repeat(43), platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' },
     pendingLogout: false,
     refresh: vi.fn(),
   }),

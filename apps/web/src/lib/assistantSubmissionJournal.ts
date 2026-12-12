@@ -148,6 +148,51 @@ export function readAssistantSubmissionJournal(scope: AssistantSubmissionJournal
   return readEntries(browserStorage(), keyFor(target), target).entries;
 }
 
+/** Only locations are exposed across campus selection. Never return another school's
+ * original text or token; verified markers still require authoritative readback. */
+export function locateAssistantSubmissionJournals(
+  identity: Pick<AssistantSubmissionJournalScope, 'owner' | 'context'>,
+  task: { workspaceId: string; assignmentId: string },
+): string[] {
+  const actor = dataObject(identity, ['owner', 'context']);
+  const target = dataObject(task, ['workspaceId', 'assignmentId']);
+  const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+  if (typeof actor.owner !== 'string' || !/^platform:[A-Za-z0-9_-]{1,128}$/.test(actor.owner) ||
+      typeof actor.context !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(actor.context) ||
+      typeof target.workspaceId !== 'string' || !new RegExp(`^cw_${uuid}$`).test(target.workspaceId) ||
+      typeof target.assignmentId !== 'string' || !new RegExp(`^cwa_${uuid}$`).test(target.assignmentId)) return invalid();
+  const storage = browserStorage();
+  const prefix = PREFIX + encodeURIComponent(actor.owner) + ':';
+  const context = encodeURIComponent(actor.context);
+  const schools = new Set<string>();
+  let count: number;
+  try { count = storage.length; }
+  catch { return invalid(); }
+  if (count > 4096) throw new Error('待核對作業的範圍暫時無法完整確認，請先回原校園核對。');
+  let scoped = 0, bytes = 0;
+  for (let index = 0; index < count; index += 1) {
+    let key: string | null;
+    try { key = storage.key(index); }
+    catch { return invalid(); }
+    if (!key?.startsWith(prefix) || !key.endsWith(':' + context)) continue;
+    const parts = key.slice(prefix.length).split(':');
+    if (parts.length !== 2 || parts[1] !== context) return invalid();
+    let schoolId: string;
+    try { schoolId = decodeURIComponent(parts[0]); }
+    catch { return invalid(); }
+    const scope = validatedScope({ owner: actor.owner, context: actor.context, schoolId });
+    if (key !== keyFor(scope)) return invalid();
+    scoped += 1;
+    if (scoped > 64) throw new Error('待核對作業的校園範圍過多，請先核對原有紀錄。');
+    const saved = readEntries(storage, key, scope);
+    bytes += saved.raw ? new TextEncoder().encode(saved.raw).byteLength : 0;
+    if (bytes > 256 * 1024) throw new Error('待核對作業的紀錄過多，請先核對原有紀錄。');
+    if (saved.entries.some(entry => entry.card.args.workspaceId === target.workspaceId &&
+        entry.card.args.assignmentId === target.assignmentId)) schools.add(schoolId);
+  }
+  return [...schools].sort();
+}
+
 /** Persist the exact reviewed card before dispatch. This is recovery evidence, not a write queue. */
 export function saveAssistantSubmissionJournal(
   scope: AssistantSubmissionJournalScope,

@@ -1,3 +1,4 @@
+import { clearTronClassDraftHandoffs } from './tronClassDraftHandoff';
 import type { TronClassConnection, TronClassSnapshot } from './tronClassIntegrationTypes';
 
 /** A session context is part of the identity; a later login cannot reuse earlier data. */
@@ -337,6 +338,7 @@ export function invalidateTronClassSnapshot(scope: TronClassSnapshotScope): void
 
 /** Clear browser memory when the overall authentication boundary is discarded. */
 export function clearTronClassSnapshotContinuity(): void {
+  clearTronClassDraftHandoffs();
   snapshots.clear();
   guards.clear();
   dispatchInvalidation(subscribers.keys(), 'local');

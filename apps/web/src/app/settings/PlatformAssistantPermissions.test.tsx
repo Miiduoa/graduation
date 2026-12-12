@@ -407,3 +407,20 @@ it.each(['wrong-value', 'legacy-shape'])('does not confirm assignment opt-in fro
   expect(saveStatus()).not.toContain('已儲存');
   expect(save().disabled).toBe(true);
 });
+
+it('identifies the assignment permission separately from order drafts in English', async () => {
+  const key = 'campus-web-preferences';
+  const previous = localStorage.getItem(key);
+  try {
+    localStorage.setItem(key, JSON.stringify({ general: { language: 'en-US' } }));
+    render(<PlatformAssistantPermissions />);
+    const submit = await screen.findByRole('switch', { name: 'Submit course assignments' });
+    expect(submit.getAttribute('aria-checked')).toBe('false');
+    const description = document.getElementById(submit.getAttribute('aria-describedby')!);
+    expect(description?.textContent).toContain('Confirm the course, assignment and full text');
+    expect(screen.getByRole('switch', { name: 'Prepare food order drafts' })).not.toBe(submit);
+  } finally {
+    if (previous === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, previous);
+  }
+});

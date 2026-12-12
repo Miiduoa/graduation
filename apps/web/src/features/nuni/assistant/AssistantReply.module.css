@@ -17,9 +17,28 @@
   overflow-y: auto;
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   color: var(--text);
   line-height: 1.65;
+}
+
+.submissionBody:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+
+.submissionFacts { margin: 0; }
+.submissionFacts > div { display: flex; justify-content: space-between; gap: 16px; }
+.submissionFacts dd { margin: 0; }
+
+.card[data-assignment-submission] {
+  padding: 16px;
+  border-radius: 14px;
+}
+
+.card[data-assignment-submission] :is(.primary, .secondary, .pageLink) {
+  min-height: 48px;
+  border-radius: 14px;
 }
 
 .intro {

@@ -184,12 +184,13 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
     check(signal);
     if (previewPending) throw new Error('請先完成或取消目前的查詢。');
     previewPending = true;
-    issued.clear(); reminderIntents.clear();
     try {
     const pending = (await readJournal(access)).filter(entry => !entry.terminal);
-    if (action === 'assignment-preview' && pending.some(entry => entry.card.tool === 'propose_assignment_submission' &&
-        entry.card.args.workspaceId === (input.task as AssistantAssignmentSubmissionTask).workspaceId &&
-        entry.card.args.assignmentId === (input.task as AssistantAssignmentSubmissionTask).assignmentId))
+    check(signal);
+    if (action === 'assignment-preview' && [...pending.map(entry => entry.card), ...issued.values()].some(card =>
+        card.tool === 'propose_assignment_submission' &&
+        card.args.workspaceId === (input.task as AssistantAssignmentSubmissionTask).workspaceId &&
+        card.args.assignmentId === (input.task as AssistantAssignmentSubmissionTask).assignmentId))
       throw new Error('這份作業的先前操作尚未核對，請先查閱原操作的結果。');
     let raw = record(await send(action, { ...input, ...(routeToken ? { routeToken } : {}) }, signal));
     if (raw.bootstrap === true) {
@@ -203,13 +204,22 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
     if (reminder && (reply.cards.length !== 1 || reply.cards[0].tool !== 'propose_personal_event' ||
         JSON.stringify(parseAssistantCalendarEvent(reply.cards[0].args)) !== JSON.stringify(reminder.event)))
       throw new Error('回覆中的行程與這次提醒要求不一致，請重新提供日期、時間與行程名稱。');
-    const safeCards = reply.cards.filter(card => !pending.some(entry => sameWriteTarget(entry.card, card)));
+    if (action === 'assignment-preview') {
+      const expected = input.task as AssistantAssignmentSubmissionTask;
+      if (reply.cards.length !== 1 || reply.cards[0].tool !== 'propose_assignment_submission' ||
+          ['workspaceId', 'assignmentId', 'body'].some(key =>
+            reply.cards[0].args[key] !== expected[key as keyof AssistantAssignmentSubmissionTask])) return invalid();
+    }
+    const safeCards = reply.cards.filter(card => !pending.some(entry => sameWriteTarget(entry.card, card)) &&
+      !issued.has(card.mutationId) && ![...issued.values()].some(previous => sameWriteTarget(previous, card)));
     if (safeCards.length !== reply.cards.length) {
       reply.cards = safeCards;
       reply.blockedReason = '這項要求的先前操作尚未核對，請先查閱原操作；沒有再次建立相同的寫入提議。';
     }
-    issued.clear();
-    reply.cards.forEach(card => issued.set(card.mutationId, card));
+    reply.cards.forEach(card => {
+      if (card.tool === 'propose_personal_event' || card.tool === 'propose_assignment_submission')
+        issued.set(card.mutationId, card);
+    });
     reply.tasks = reply.cards.map(card => {
       if (!reminder) return { card, state: 'review' };
       reminderIntents.set(card.mutationId, { leadMinutes: reminder.leadMinutes, authorized: true });
@@ -286,7 +296,7 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
     async perform(action: 'confirm' | 'cancel' | 'reconcile' | 'continue', card: NativeAssistantCard, signal?: AbortSignal): Promise<NativeAssistantTask> {
       check(signal);
       if (card.schoolId !== access.schoolId || !['propose_personal_event', 'propose_assignment_submission'].includes(card.tool)) return invalid();
-      const key = keyFor(access) + ':' + card.mutationId;
+      const key = keyFor(access) + ':' + encodeURIComponent(access.context) + ':' + card.mutationId;
       if (operations.has(key)) return operations.get(key)!;
       const task = (async (): Promise<NativeAssistantTask> => {
         let chosen = action === 'continue' ? 'reconcile' : action;
@@ -310,10 +320,14 @@ export function createNativeAssistantV2(access: NativeAssistantAccess) {
             reminder = reminderIntents.get(card.mutationId);
             if (!(await saveEntry(guarded, card, false, false, true, reminder))) chosen = 'reconcile';
             else executeReminder = !!reminder;
-            issued.delete(card.mutationId);
+            issued.delete(card.mutationId); reminderIntents.delete(card.mutationId);
           }
         } else if (chosen === 'cancel') {
-          await saveEntry(guarded, card, false); issued.delete(card.mutationId);
+          if (issued.get(card.mutationId) !== card) chosen = 'reconcile';
+          else {
+            await saveEntry(guarded, card, false);
+            issued.delete(card.mutationId); reminderIntents.delete(card.mutationId);
+          }
         }
         check(signal);
         let observed: NativeAssistantTask | undefined;

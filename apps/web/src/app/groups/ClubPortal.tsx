@@ -9,6 +9,7 @@ import { clubProfileFields, clubEventFields, clubEventInput } from '@campus/shar
 import { callClubPortal } from './clubPortalService';
 import { leaveMemberGroup } from './groupService';
 import { clubRoleLabel } from './clubService';
+import { ExternalMark } from '@/components/ExternalMark';
 
 const MEETING_TIME_PLACEHOLDER = '社課時間未提供';
 const roleOfficeLabel = (role: string) =>
@@ -549,12 +550,12 @@ export function ClubPortal({
             )}
             {club.instagram && (
               <a href={club.instagram} target="_blank" rel="noopener noreferrer">
-                IG ↗ 外部連結
+                IG<ExternalMark />
               </a>
             )}
             {club.line && (
               <a href={club.line} target="_blank" rel="noopener noreferrer">
-                LINE ↗ 外部連結
+                LINE<ExternalMark />
               </a>
             )}
           </section>

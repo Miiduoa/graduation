@@ -323,3 +323,55 @@ test('an explicit cloud calendar request without model consent retains the draft
   expect(view.queryByRole('button', { name: '確認加入個人行事曆' })).toBeNull();
   expect(mockBff).not.toHaveBeenCalled(); expect(AsyncStorage.setItem).not.toHaveBeenCalled();
 });
+
+test.each(['teacher', 'merchant', 'school', 'platform', 'club'] as const)('%s work context cannot read or prepare student assignment targets', async taskProfile => {
+  const client = createNativeAssistantV2({ accountId: nativeAccount, schoolId: 'pu', context: mockContext,
+    bffRequest: mockBff, isCurrent: () => true });
+  const result = await askCampusAssistant({ scope: { uid: '', schoolId: 'pu' }, isCurrent: () => true,
+    platformTimetable: { accountId: nativeAccount, isCurrent: () => true }, nativeAssistant: client,
+    cloudConsent: true, taskProfile,
+    messages: [{ role: 'user', content: `幫我繳交作業「期末報告」，內容：${assignmentArgs.body}` }] });
+  expect(result.content).toContain('學生與個人');
+  expect(result.nativeReply).toBeUndefined();
+  expect(mockBff).not.toHaveBeenCalled();
+  expect(mockCallable).not.toHaveBeenCalled();
+});
+
+test('partial assignment sources retain the literal text and require explicit selection even with an exact title', async () => {
+  const client = createNativeAssistantV2({ accountId: nativeAccount, schoolId: 'pu', context: mockContext,
+    bffRequest: mockBff, isCurrent: () => true });
+  mockBff.mockResolvedValueOnce({ ...assignmentTargets, partial: true });
+  const result = await askCampusAssistant({ scope: { uid: '', schoolId: 'pu' }, isCurrent: () => true,
+    platformTimetable: { accountId: nativeAccount, isCurrent: () => true }, nativeAssistant: client,
+    messages: [{ role: 'user', content: `幫我繳交作業「期末報告」，內容：${assignmentArgs.body}` }] });
+  expect(result.nativeAssignmentDraft).toMatchObject({ body: assignmentArgs.body, read: { partial: true } });
+  expect(result.nativeReply).toBeUndefined();
+  expect(mockBff.mock.calls.map(call => call[0])).toEqual(['assistant-native/assignment-targets']);
+});
+
+test('pending literal drafts lock role changes and explicit collapse preserves text in the composer', async () => {
+  backend(assignmentCard);
+  const view = render(<CampusAssistantScreen route={{ name: 'AIChat' }} />);
+  await send(view, '幫我繳交這份作業');
+  expect(view.getByRole('button', { name: '切換工作情境' })).toBeDisabled();
+  const original = '段落一\n\n\t  第二段保留縮排';
+  fireEvent.changeText(view.getByLabelText('要繳交的作業原文'), original);
+  fireEvent.press(view.getByRole('button', { name: '收起作業草稿' }));
+  expect(view.getByLabelText('詢問校園助理').props.value).toBe(`幫我繳交作業「資料庫／期末報告」，內容：${original}`);
+  expect(view.queryByLabelText('要繳交的作業原文')).toBeNull();
+  expect(view.getByRole('button', { name: '切換工作情境' })).not.toBeDisabled();
+});
+
+test('an unconfirmed or uncertain native card locks role changes until its original receipt is verified', async () => {
+  backend(assignmentCard);
+  const view = render(<CampusAssistantScreen route={{ name: 'AIChat' }} />);
+  await send(view, `幫我繳交作業「期末報告」，內容：${assignmentArgs.body}`);
+  expect(view.getByRole('button', { name: '切換工作情境' })).toBeDisabled();
+  mockBff.mockRejectedValueOnce(new Error('lost response'));
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '確認繳交這段原文' })));
+  expect(view.getByRole('button', { name: '切換工作情境' })).toBeDisabled();
+  expect(view.queryByRole('button', { name: '取消原提議' })).toBeNull();
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '重新核對原操作' })));
+  expect(view.getByRole('button', { name: '切換工作情境' })).not.toBeDisabled();
+  expect(mockBff.mock.calls.filter(call => call[0] === 'assistant-native/confirm')).toHaveLength(1);
+});

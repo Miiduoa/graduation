@@ -17,6 +17,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { useCampusBrowseContext, type CampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import styles from './schoolInfo.module.css';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export default function SchoolInfoPage(props: {
   searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string }>;
@@ -121,7 +122,7 @@ function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext
                 </button>
               )}
               <a className="btn" href={mapsUrl} target="_blank" rel="noopener noreferrer">
-                用地圖搜尋校名與地址 ↗
+                用地圖搜尋校名與地址<ExternalMark />
               </a>
             </div>
             {copyMessage ? (
@@ -148,7 +149,7 @@ function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext
                   : '職缺、實習與諮詢資訊請到所選學校官方網站查看。'}
               </p>
               <a className="btn" href={career.url} target="_blank" rel="noopener noreferrer">
-                {career.label} ↗
+                {career.label}<ExternalMark />
               </a>
               <p className={styles.meta}>來源：{career.sourceLabel}</p>
             </div>
@@ -176,7 +177,7 @@ function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext
               target="_blank"
               rel="noopener noreferrer"
             >
-              政府資料開放平台名錄 ↗
+              政府資料開放平台名錄<ExternalMark />
             </a>
           </div>
         </section>

@@ -2074,7 +2074,9 @@ test.each(['CampusAssistant', 'AIChat'])('the %s entry binds a nuni session with
   request.mockResolvedValueOnce({ content: '目前沒有可核對的課程。', source: 'device', tool: 'saved-timetable' });
   const view = render(<CampusAssistantScreen route={{ name }} />);
   await waitForCalendarRecovery(view);
+  expect(view.queryByRole('tab', { name: '已儲存計畫' })).toBeNull();
   expect(view.getByRole('tab', { name: '工作工具' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '切換工作情境' })).toBeTruthy();
   expect(view.queryByText('下載／管理免費 AI 模型')).toBeNull();
   expect(view.queryByText('重新檢查模型狀態')).toBeNull();
   expect(getOnDeviceAssistantReadiness).not.toHaveBeenCalled();

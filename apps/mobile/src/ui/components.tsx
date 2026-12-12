@@ -1459,7 +1459,7 @@ export function QuickAction(props: {
         >
           <Text
             maxFontSizeMultiplier={1.3}
-            style={{ fontSize: 10, fontWeight: '700', color: theme.colors.onDanger }}
+            style={{ fontSize: 11, fontWeight: '700', color: theme.colors.onDanger }}
           >
             {badgeText}
           </Text>

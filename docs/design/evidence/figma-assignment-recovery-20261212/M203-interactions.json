@@ -1,0 +1,10 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"mode\":\"detail\",\"rootNodeId\":\"79:6256\",\"sources\":[{\"id\":\"79:6259\",\"name\":\"action / 返回\",\"path\":[\"M203 · 核對原繳交操作 · 分支保留補稿\",\"header\",\"action / 返回\"],\"topLevelNode\":{\"id\":\"79:6256\",\"name\":\"M203 · 核對原繳交操作 · 分支保留補稿\"},\"interactions\":[{\"id\":\"81:7625\",\"trigger\":{\"type\":\"ON_CLICK\"},\"actions\":[{\"type\":\"NAVIGATE_TO\",\"destinationId\":\"79:6273\",\"transition\":{\"type\":\"INSTANT\"},\"resetScrollPosition\":false}]}]},{\"id\":\"79:6269\",\"name\":\"action / 重新核對原操作\",\"path\":[\"M203 · 核對原繳交操作 · 分支保留補稿\",\"scroll viewport\",\"scroll content\",\"section / 網頁程式設計 · 作業三\",\"action / 重新核對原操作\"],\"topLevelNode\":{\"id\":\"79:6256\",\"name\":\"M203 · 核對原繳交操作 · 分支保留補稿\"},\"interactions\":[{\"id\":\"81:7626\",\"trigger\":{\"type\":\"ON_CLICK\"},\"actions\":[{\"type\":\"NAVIGATE_TO\",\"destinationId\":\"79:6287\",\"transition\":{\"type\":\"INSTANT\"},\"resetScrollPosition\":false}]}]},{\"id\":\"79:6271\",\"name\":\"action / 查看這份作業紀錄\",\"path\":[\"M203 · 核對原繳交操作 · 分支保留補稿\",\"scroll viewport\",\"scroll content\",\"section / 網頁程式設計 · 作業三\",\"action / 查看這份作業紀錄\"],\"topLevelNode\":{\"id\":\"79:6256\",\"name\":\"M203 · 核對原繳交操作 · 分支保留補稿\"},\"interactions\":[{\"id\":\"81:7627\",\"trigger\":{\"type\":\"ON_CLICK\"},\"actions\":[{\"type\":\"NAVIGATE_TO\",\"destinationId\":\"79:6273\",\"transition\":{\"type\":\"INSTANT\"},\"resetScrollPosition\":false}]}]}],\"total\":3,\"emitted\":3,\"truncated\":false}"
+    }
+  ],
+  "structuredContent": null,
+  "isError": false
+}

@@ -37,6 +37,7 @@ import {
 } from './announcementListState';
 import styles from './announcements.module.css';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type Category = 'all' | 'academic' | 'event' | 'general';
 type ReadyState = {
@@ -84,7 +85,7 @@ function OfficeSourceLinks({
         <span key={item.sourceId}>
           {index > 0 ? '、' : null}
           <a href={item.listUrl} rel="noopener noreferrer" target="_blank">
-            {item.office}
+            {item.office}<ExternalMark glyph={false} />
           </a>
         </span>
       ))}
@@ -109,7 +110,7 @@ function OfficialSiteButton({
         rel="noopener noreferrer"
         target="_blank"
       >
-        {ANNOUNCEMENT_OFFICIAL_SITE_BUTTON}
+        {ANNOUNCEMENT_OFFICIAL_SITE_BUTTON}<ExternalMark glyph={false} />
       </a>
     </p>
   );
@@ -506,7 +507,7 @@ function AnnouncementReader({
                   rel="noreferrer"
                   target="_blank"
                 >
-                  看原文
+                  看原文<ExternalMark glyph={false} />
                 </a>
               ) : (
                 <button

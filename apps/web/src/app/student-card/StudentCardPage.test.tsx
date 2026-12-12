@@ -220,7 +220,7 @@ it('keeps unsupported identity out of a QR and provides the official destination
     '目前未通過學校登入資料或成員資格核對。重新驗證時會再次確認使用資格。',
   );
   expect(state.qr).not.toHaveBeenCalled();
-  expect(screen.getByRole('link', { name: '開啟校方服務' }).getAttribute('href')).toContain(
+  expect(screen.getByRole('link', { name: '開啟校方服務（另開分頁）' }).getAttribute('href')).toContain(
     'dorac.pu.edu.tw',
   );
 });
@@ -242,7 +242,7 @@ it.each([401, 403])('offers scoped school revalidation after HTTP %s without iss
     reconnect: 'school', returnUrl: '/student-card?campus=thu', campus: 'thu',
   });
   expect(within(dialog).getByRole('link', { name: '查看帳號設定' }).getAttribute('href')).toContain('campus=thu');
-  expect(within(dialog).getByRole('link', { name: '開啟校方學生證服務' }).getAttribute('href')).toContain('page.line.me');
+  expect(within(dialog).getByRole('link', { name: '開啟校方學生證服務（另開分頁）' }).getAttribute('href')).toContain('page.line.me');
   expect(state.qr).not.toHaveBeenCalled();
   expect(fetch).toHaveBeenCalledTimes(1);
 });
@@ -296,7 +296,7 @@ it.each(['closed', 'student-paused'])(
     await screen.findByRole('alert');
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。')).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '開啟校方學生證服務' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟校方學生證服務（另開分頁）' })).toBeTruthy();
     expect(within(dialog).queryByRole('link', { name: /登入學校帳號|驗證學校帳號/ })).toBeNull();
   },
 );
@@ -369,7 +369,7 @@ it.each(['closed', 'student-paused'])('does not send visitors into an unavailabl
   state.studentLoginEnabled = availability !== 'student-paused';
   render(<StudentCardPage />);
   expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
-  expect(screen.getByRole('link', { name: '開啟校方學生證服務' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '開啟校方學生證服務（另開分頁）' })).toBeTruthy();
   expect(state.read).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -409,7 +409,7 @@ it('leaves school services available to visitors and other roles', async () => {
   expect(screen.getByRole('link', { name: '登入學校帳號' }).getAttribute('href')).toContain(
     'student-card',
   );
-  expect(screen.getByRole('link', { name: '開啟校方服務' }).getAttribute('href')).toContain(
+  expect(screen.getByRole('link', { name: '開啟校方服務（另開分頁）' }).getAttribute('href')).toContain(
     'page.line.me',
   );
   expect(state.read).not.toHaveBeenCalled();
