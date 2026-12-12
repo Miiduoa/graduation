@@ -4,6 +4,8 @@ import { SiteShell } from '@/components/SiteShell';
 import { ServiceDirectory, ServiceDirectorySkeleton } from '@/components/ServiceDirectory';
 import { ServiceWorkspace } from '@/components/services/ServiceWorkspace';
 
+export const metadata = { title: '全部服務' };
+
 export default function AllServicesPage() {
   return (
     <SiteShell title="全部服務">

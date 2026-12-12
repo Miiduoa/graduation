@@ -500,7 +500,7 @@ it('keeps the official assignment link as a separate action beside the internal 
   render(element());
   const detail = await read();
   expect(detail.getAttribute('href')).toContain('courseId=12&homeworkId=51');
-  const original = screen.getByRole('link', { name: '在 TronClass 查看原作業：待交報告' });
+  const original = screen.getByRole('link', { name: '在 TronClass 查看原作業：待交報告（另開分頁）' });
   expect(original.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content#/activity/51');
   expect(original.getAttribute('target')).toBe('_blank');
 });

@@ -6,6 +6,8 @@ import {
   ServiceWorkspace,
 } from '@/components/services/ServiceWorkspace';
 
+export const metadata = { title: '政策與資料管理' };
+
 export default function PrivacyManagementPage() {
   return (
     <SiteShell title="政策與資料管理">
