@@ -352,3 +352,46 @@ it('does not expose a previous queue after a failed refresh or during a session 
   view.rerender(<AdminOverview context={context} suspended onNavigate={onNavigate} />);
   expect(screen.queryByText('北門咖啡')).toBeNull();
 });
+
+it('opens verified decisions with their source filters and keeps pending counts separate', async () => {
+  fetcher.mockImplementation(async (url: string) => {
+    if (url.endsWith('reports?state=hidden'))
+      return ok({
+        items: [{ ...report, state: 'hidden', canDecide: false, decisionReason: '重複刊登' }],
+      });
+    if (url.endsWith('reports?state=dismissed')) return ok({ items: [] });
+    if (url.endsWith('merchants'))
+      return ok({
+        interest: [{ ...interest, state: 'approved', decidedAt: createdAt }],
+        applications: [{ ...merchantApplication, state: 'unknown' }],
+        catalog: [],
+        honesty: '本次載入',
+      });
+    return ok(payload(url.replace('/api/platform-admin/', '')));
+  });
+  render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
+  await screen.findByText('山川大學');
+  fireEvent.click(screen.getByRole('button', { name: '已完成' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看檢舉結果：校園交流' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('reports', {
+    reportState: 'hidden',
+    reportId: report.id,
+  });
+  expect(screen.queryByText('南風食堂／生活館')).toBeNull();
+  expect(screen.queryByText('山川大學')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '查看店家結果：北門咖啡' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('merchants', { reviewId: 'interest:interest-one' });
+  fireEvent.click(screen.getByRole('button', { name: '待處理' }));
+  expect(screen.getByText('山川大學')).toBeTruthy();
+  expect(screen.queryByText('北門咖啡')).toBeNull();
+});
+
+it('does not count an unavailable history as empty', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    ok(url.includes('reports?state=') ? {} : payload(url.replace('/api/platform-admin/', ''))),
+  );
+  render(<AdminOverview context={context} suspended={false} onNavigate={onNavigate} />);
+  fireEvent.click(screen.getByRole('button', { name: '已完成' }));
+  await screen.findByText('部分審核結果讀取失敗，請更新案件。');
+  expect(screen.queryByText('目前沒有已完成的案件。')).toBeNull();
+});

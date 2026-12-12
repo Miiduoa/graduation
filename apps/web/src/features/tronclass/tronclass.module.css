@@ -892,3 +892,34 @@
 }
 .tabs button.tabActive { background: var(--brand); color: var(--on-brand, #fff); }
 .tabs button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+
+.form .attachmentPicker {
+  display: grid;
+  gap: 20px;
+  max-width: 760px;
+  min-width: 0;
+  padding: clamp(12px, 3vw, 24px);
+  background: var(--surface);
+  border-radius: 20px;
+}
+.form .attachmentPicker label {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.form .attachmentPicker input[type='file'],
+.form .attachmentPicker textarea {
+  border-radius: 12px;
+  background: var(--surface);
+  font-weight: 400;
+}
+.form .attachmentPicker input[type='file'] {
+  min-height: 60px;
+  font-size: 1rem;
+}
+.form .attachmentPicker textarea {
+  min-height: 112px;
+}
+.form .attachmentPicker button {
+  border-radius: 16px;
+  min-height: 52px;
+}

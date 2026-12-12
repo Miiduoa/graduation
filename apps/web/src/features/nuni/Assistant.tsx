@@ -3264,11 +3264,12 @@ function V2Conversation({
             />
           );
         }}
-        renderTronClass={(turn) =>
+        renderTronClass={(turn, composer) =>
           taskProfile === 'student' && turn.tronClass ? (
             <AssistantTronClassResult
               key={turn.tronClass.result?.requestId ?? turn.question}
               data={turn.tronClass}
+              composer={composer}
               question={turn.question}
               client={tronClassAgent}
               context={context}

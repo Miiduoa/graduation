@@ -39,3 +39,44 @@
   border-bottom: 1px solid var(--border);
   color: var(--brand);
 }
+
+.tabs, .controls, .heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tabs { margin-bottom: 20px; }
+.tabs a, .panel a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand);
+  font-weight: 600;
+}
+.tabs a { padding: 8px 18px; border-radius: 12px; }
+.tabs a[aria-current] { background: var(--brand); color: var(--on-brand); }
+.tabs a:not([aria-current]):hover { background: var(--bg-soft); }
+.panel { padding: clamp(16px, 2vw, 24px); border-radius: 18px; background: var(--surface); margin-bottom: 20px; min-width: 0; }
+.panel h2 { font-size: 1.125rem; margin: 0; }
+.panel [role='alert'] { color: var(--danger); }
+.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 16px; }
+.groups .directory { display: block; margin: 12px 0 0; }
+.directory a { width: 100%; justify-content: space-between; gap: 8px; }
+.directory svg { flex-shrink: 0; }
+.heading { justify-content: space-between; }
+.controls { margin-block: 16px; }
+.controls > div { flex: 1 1 220px; min-width: 0; }
+.scroll { overflow-x: auto; border-radius: 10px; }
+.table { width: 100%; border-collapse: collapse; min-width: 620px; font-size: .9375rem; }
+.table thead { background: var(--bg-soft); }
+.table td, .table th { padding: 12px; text-align: left; max-width: 240px; }
+.table tr { border-bottom: 1px solid var(--border); }
+.table tbody tr:nth-child(even) { background: var(--bg); }
+.table a { white-space: nowrap; }
+.workspace :is(a, button, .scroll):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+@media (max-width: 620px) {
+  .tabs a { flex: 1 1 96px; padding-inline: 8px; justify-content: center; }
+  .controls > div { flex-basis: 100%; }
+  .controls button { flex: 1 1 auto; }
+}

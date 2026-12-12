@@ -11,7 +11,7 @@ import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import { createTronClassDraftHandoff, discardTronClassDraftHandoff, readTronClassDraftHandoff,
   readTronClassPreparationHandoff, sameTronClassLocalDraft, type TronClassDraftHandoffScope } from '@/lib/tronClassDraftHandoff';
 import { TronClassAgentAccess } from '@/features/tronclass/TronClassAgentAccess';
-import { TronClassAssignment } from '@/features/tronclass/TronClassAssignment';
+import { TronClassAssignment, type AttachmentQuestion } from '@/features/tronclass/TronClassAssignment';
 import type { TronClassLocalDraft } from '@/features/tronclass/tronClassLocalDraft';
 import { SourceLink, tronClassTime } from '@/features/tronclass/TronClassSource';
 import type { V2Turn } from './types';
@@ -21,9 +21,10 @@ const noAgentWrite = async (): Promise<never> => {
   throw new TronClassRequestError('TRONCLASS_AGENT_WRITE_UNAVAILABLE', '助理目前可準備與預覽作業，正式繳交尚未開放。');
 };
 
-export function AssistantTronClassResult({ data, question, client, owner, context, pending, onAsk, onGrantRead, onAuthorityChanged }: {
+export function AssistantTronClassResult({ data, question, composer, client, owner, context, pending, onAsk, onGrantRead, onAuthorityChanged }: {
   data: NonNullable<V2Turn['tronClass']>;
   question: string;
+  composer?: AttachmentQuestion;
   client: TronClassAgentClient;
   owner: string;
   context: string;
@@ -191,6 +192,7 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
       {!!snapshot?.errors.length && <ul className={styles.meta}>{snapshot.errors.map((item, index) => <li key={index}>{item.message}</li>)}</ul>}
       {selected && !inactive && <TronClassAssignment key={`${owner}:${context}:${result.revision}:${selected.courseId}:${selected.id}`}
         client={preparationClient} revision={result.revision} owner={owner} homework={selected} prepareOnly
+        attachmentQuestion={composer}
         onContinueDraft={continueDraft} continueDraftDisabled={pending || continuing}
         initialDraft={returnDraft?.draft}
         canRestoreDraft={returnDraft ? draft => {

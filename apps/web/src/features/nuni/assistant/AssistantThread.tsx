@@ -317,7 +317,10 @@ export function AssistantThread({
   demoScope?: AccountDemoAssistantScope;
   renderPlanRevision?: (turn: V2Turn) => ReactNode;
   renderPlanComparison?: (turn: V2Turn) => ReactNode;
-  renderTronClass?: (turn: V2Turn) => ReactNode;
+  renderTronClass?: (
+    turn: V2Turn,
+    composer: { question: string; edit: (value: string) => void; fieldId: string },
+  ) => ReactNode;
   /** Extras of a turn the assistant answered from this device. */
   renderPerception?: (turn: V2Turn) => ReactNode;
   /** Sentences this device can answer or carry out by itself, with no consent or cloud needed. */
@@ -1034,7 +1037,14 @@ export function AssistantThread({
                   ) : (
                     <ReplyBody reply={turn.reply} />
                   )}
-                  {renderTronClass?.(turn)}
+                  {renderTronClass?.(turn, {
+                    question,
+                    edit: (value) => {
+                      setDraft(editComposerDraft(draft));
+                      onQuestion(value);
+                    },
+                    fieldId,
+                  })}
                   {renderPerception?.(turn)}
                   {onAssignmentSubmission && turn.reply.assignmentDraft && taskProfile === 'student' && (
                     <AssistantAssignmentComposer targets={turn.reply.assignmentDraft.targets}

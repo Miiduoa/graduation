@@ -1,0 +1,95 @@
+.search,
+.roster,
+.compare {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.searchRow,
+.heading,
+.profile,
+.choices {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.searchRow,
+.choices {
+  align-items: flex-end;
+}
+.searchRow label,
+.choices label {
+  flex: 1;
+  min-width: 0;
+}
+.searchRow input,
+.choices select {
+  min-width: 0;
+  font-size: 16px;
+}
+.heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 24px 0 0;
+}
+.title,
+.heading h2,
+.compare h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+.profile h3 {
+  margin: 0;
+}
+.avatar {
+  display: grid;
+  flex: 0 0 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+.compare {
+  margin: 20px 0;
+  background: var(--bg-soft);
+  padding: clamp(14px, 3vw, 24px);
+  border-radius: var(--radius);
+}
+.compare p {
+  margin: 8px 0;
+}
+.compare button,
+.compare a,
+.heading button,
+.searchRow button,
+.roster a {
+  min-height: 44px;
+}
+.choices {
+  margin: 16px 0;
+  flex-wrap: wrap;
+}
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  list-style: none;
+  gap: 8px;
+  padding: 0;
+}
+.slots li {
+  padding: 12px;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 480px) {
+  .choices label {
+    flex-basis: 100%;
+  }
+  .choices button {
+    width: 100%;
+  }
+}

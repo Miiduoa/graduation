@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import FriendsPage from './page';
+import { watchFriendAvailability } from './watchFriendAvailability';
+vi.mock('./watchFriendAvailability', () => ({ watchFriendAvailability: vi.fn() }));
 import {
   findByHandle,
   listAcceptedFriends,
@@ -156,7 +158,7 @@ it('discards delayed data from the previous account on the same campus', async (
   const view = render(<FriendsPage />);
   session.user = { uid: 'bob' };
   view.rerender(<FriendsPage />);
-  expect(await screen.findByText('Bob 的同學')).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Bob 的同學' })).toBeTruthy();
   await act(async () => oldFriends.resolve([friend('Alice 的同學')]));
   expect(screen.queryByText('Alice 的同學')).toBeNull();
   expect(screen.getByText('同學輸入 @bob_handle 就能找到你。')).toBeTruthy();
@@ -182,7 +184,7 @@ it('discards a delayed lookup after switching campuses', async () => {
   vi.mocked(findByHandle).mockReturnValue(oldSearch.promise);
   const view = render(<FriendsPage />);
   await screen.findByRole('button', { name: '關掉代號' });
-  fireEvent.change(screen.getByRole('textbox', { name: '同學的找人代號' }), {
+  fireEvent.change(screen.getByRole('textbox', { name: '搜尋朋友' }), {
     target: { value: '@friend_pu' },
   });
   fireEvent.click(screen.getByRole('button', { name: '查詢' }));
@@ -193,9 +195,7 @@ it('discards a delayed lookup after switching campuses', async () => {
     oldSearch.resolve({ uid: 'pu-person', name: '舊校園搜尋結果', handle: 'friend_pu' }),
   );
   expect(screen.queryByText('舊校園搜尋結果')).toBeNull();
-  expect((screen.getByRole('textbox', { name: '同學的找人代號' }) as HTMLInputElement).value).toBe(
-    '',
-  );
+  expect((screen.getByRole('textbox', { name: '搜尋朋友' }) as HTMLInputElement).value).toBe('');
 });
 
 it('ignores older search results after the input changes', async () => {
@@ -205,7 +205,7 @@ it('ignores older search results after the input changes', async () => {
     .mockResolvedValueOnce({ uid: 'new-person', name: '新同學', handle: 'new_friend' });
   render(<FriendsPage />);
   await screen.findByRole('button', { name: '關掉代號' });
-  const input = screen.getByRole('textbox', { name: '同學的找人代號' });
+  const input = screen.getByRole('textbox', { name: '搜尋朋友' });
   fireEvent.change(input, { target: { value: '@old_friend' } });
   fireEvent.click(screen.getByRole('button', { name: '查詢' }));
   fireEvent.change(input, { target: { value: '@new_friend' } });
@@ -216,4 +216,71 @@ it('ignores older search results after the input changes', async () => {
   );
   expect(screen.queryByText('舊同學')).toBeNull();
   expect(screen.getByText('新同學')).toBeTruthy();
+});
+
+it('filters accepted names locally and never offers pending peers for comparison', async () => {
+  vi.mocked(listAcceptedFriends).mockResolvedValue([friend('陳小雨'), friend('王同學')]);
+  vi.mocked(listPendingRequests).mockResolvedValue([
+    { ...friend('陳小明'), status: 'pending', incoming: true },
+  ]);
+  render(<FriendsPage />);
+  const input = await screen.findByRole('textbox', { name: '搜尋朋友' });
+  fireEvent.change(input, { target: { value: '陳' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(screen.getByRole('link', { name: '傳訊息給陳小雨' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '傳訊息給王同學' })).toBeNull();
+  expect(screen.queryByRole('option', { name: '陳小明' })).toBeNull();
+  expect(findByHandle).not.toHaveBeenCalled();
+  expect(watchFriendAvailability).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '清除' }));
+  expect(screen.getByRole('link', { name: '傳訊息給王同學' })).toBeTruthy();
+});
+
+it('checks both directions of friendship and avoids sending a second invitation', async () => {
+  vi.mocked(listAcceptedFriends).mockResolvedValue([
+    { ...friend('陳小雨'), uid: 'rain', incoming: true },
+  ]);
+  vi.mocked(findByHandle).mockResolvedValue({ uid: 'rain', handle: 'rain_1', name: '陳小雨' });
+  render(<FriendsPage />);
+  fireEvent.change(await screen.findByRole('textbox', { name: '搜尋朋友' }), {
+    target: { value: '@Rain_1' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '查詢' }));
+  expect(await screen.findByText('已是好友')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '傳訊息給陳小雨' }).getAttribute('href')).toBe(
+    '/dms/new?peer=rain',
+  );
+  expect(screen.queryByRole('button', { name: '加好友' })).toBeNull();
+  expect(findByHandle).toHaveBeenCalledWith('pu', 'rain_1');
+  expect(sentRequestState).not.toHaveBeenCalled();
+});
+
+it('starts a single comparison on demand and removes it when the friend, access or campus changes', async () => {
+  const stop = vi.fn();
+  vi.mocked(watchFriendAvailability).mockImplementation((_uid, _school, _peer, emit) => {
+    emit({ status: 'ready', windows: [{ day: 1, start: 720, end: 780, meal: 'lunch' }] });
+    return stop;
+  });
+  vi.mocked(listAcceptedFriends).mockResolvedValue([friend('bob'), friend('carol')]);
+  const view = render(<FriendsPage />);
+  const lookup = await screen.findByRole('button', { name: '查詢共同空堂' });
+  expect(watchFriendAvailability).not.toHaveBeenCalled();
+  fireEvent.click(lookup);
+  expect(watchFriendAvailability).toHaveBeenCalledWith('alice', 'pu', 'bob', expect.any(Function));
+  expect(screen.getByText(/星期一 12:00/)).toBeTruthy();
+  fireEvent.change(screen.getByRole('combobox', { name: '選擇朋友' }), {
+    target: { value: 'carol' },
+  });
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/星期一 12:00/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '查詢共同空堂' }));
+  expect(screen.getByRole('link', { name: '到課表選時間邀約' }).getAttribute('href')).toBe(
+    '/timetable?friend=carol&schoolId=pu',
+  );
+  act(() => vi.mocked(watchFriendAvailability).mock.calls[1][3]({ status: 'private' }));
+  expect(screen.getByText(/朋友尚未分享課表/)).toBeTruthy();
+  expect(screen.queryByText(/星期一 12:00/)).toBeNull();
+  school.loading = true;
+  view.rerender(<FriendsPage />);
+  expect(stop).toHaveBeenCalledTimes(2);
 });

@@ -154,6 +154,7 @@ function RowFields({
       {label}
       <input
         ref={name === 'title' ? titleRef : undefined}
+        data-import-field={name}
         type={type}
         aria-invalid={invalid(name) || undefined}
         value={String(row[name] ?? '')}
@@ -634,6 +635,8 @@ function ImportWorkspace({
     useState<PersonalImportDraft['documentSelection']>(null);
   const [documentVersion, setDocumentVersion] = useState(0);
   const [reviewPage, setReviewPage] = useState(0);
+  // A mark belongs to this exact draft row. Editing or replacing it requires a new look.
+  const [checkedRows, setCheckedRows] = useState<ReadonlySet<PersonalImportRow>>(() => new Set());
   // Hold the chosen issue list while a field is being fixed, so typing never
   // removes the focused row. Switching filters refreshes the list.
   const [reviewIssueIds, setReviewIssueIds] = useState<string[] | null>(null);
@@ -1439,6 +1442,23 @@ function ImportWorkspace({
   const filteredRows = reviewIssueIds
     ? rows.filter((row) => reviewIssueIds.includes(row.id))
     : rows;
+  const checkedCount = selected.filter((row) => checkedRows.has(row)).length;
+  const unresolvedRoom = (row: PersonalImportRow) =>
+    row.kind === 'timetable' && !checkedRows.has(row) && (
+      /[?？�]/u.test(row.location ?? '') ||
+      parseIssues.some((issue) => issue.rowId === row.id && issue.field === 'location' &&
+        (issue.code === 'ai-uncertain-field' || issue.code === 'unrecognized-field'))
+    );
+  const firstUncertainRoom = selected.find(unresolvedRoom);
+  function focusRoom(row: PersonalImportRow) {
+    setReviewIssueIds(null);
+    setReviewPage(Math.floor(rows.indexOf(row) / REVIEW_PAGE_SIZE));
+    requestAnimationFrame(() => {
+      const input = reviewRows.current.get(row.id)?.querySelector<HTMLInputElement>('[data-import-field="location"]');
+      input?.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
+      input?.focus();
+    });
+  }
   const currentReviewPage = Math.min(
     reviewPage,
     Math.max(0, Math.ceil(filteredRows.length / REVIEW_PAGE_SIZE) - 1),
@@ -2472,10 +2492,16 @@ function ImportWorkspace({
           <p className={styles.empty}>帶入資料後，會在這裡逐筆顯示。你也可以直接手動新增。</p>
         ) : (
           <>
+            {(preview || text) && (
+              <nav className={styles.compare} aria-label="核對匯入來源">
+                <a href="#import-review-source">{preview ? '原始檔' : '來源文字'}</a>
+                <a href="#import-review-results">辨識結果</a>
+              </nav>
+            )}
             <div className={styles.reviewSummary} aria-label="核對摘要">
               <div>
                 <strong>{rows.length}</strong>
-                <span>筆待核對</span>
+                <span>筆草稿</span>
               </div>
               <div data-warning={invalidRowIds.length > 0}>
                 <strong>{invalidRowIds.length}</strong>
@@ -2483,7 +2509,11 @@ function ImportWorkspace({
               </div>
               <div>
                 <strong>{selected.length}</strong>
-                <span>筆準備加入</span>
+                <span>筆已勾選</span>
+              </div>
+              <div aria-live="polite">
+                <strong>{checkedCount}</strong>
+                <span>筆已核對</span>
               </div>
               {invalidRowIds.length > 0 && (
                 <button
@@ -2496,6 +2526,16 @@ function ImportWorkspace({
                 </button>
               )}
             </div>
+            {firstUncertainRoom && (
+              <div className={styles.roomCheck}>
+                <p>
+                  <strong>教室需要確認</strong>
+                  {firstUncertainRoom.title} · {firstUncertainRoom.location || '地點未填'}
+                </p>
+                <button type="button" className="btn" disabled={saving || reading}
+                  onClick={() => focusRoom(firstUncertainRoom)}>核對教室</button>
+              </div>
+            )}
             <div className={styles.actions}>
               <strong>
                 {selected.length} / {rows.length} 筆已選擇
@@ -2573,7 +2613,7 @@ function ImportWorkspace({
             )}
             <div className={styles.reviewLayout} data-has-source={!!preview || !!text}>
               {(preview || text) && (
-                <aside className={styles.sourcePane} aria-label="匯入來源對照">
+                <aside id="import-review-source" tabIndex={-1} className={styles.sourcePane} aria-label="匯入來源對照">
                   <div className={styles.sourcePaneHeading}>
                     <strong>來源對照</strong>
                     <span>{source.name || '貼上的文字'}</span>
@@ -2604,7 +2644,7 @@ function ImportWorkspace({
                   )}
                 </aside>
               )}
-              <div className={styles.reviewContent}>
+              <div className={styles.reviewContent} id="import-review-results" tabIndex={-1}>
                 {timetableGrid}
                 {!filteredRows.length && (
                   <p className={styles.empty}>目前沒有需要修正的項目。切換「全部」繼續核對。</p>
@@ -2655,6 +2695,21 @@ function ImportWorkspace({
                             (issue) =>
                               issue.code === 'ai-review-required' && issue.rowId === row.id,
                           ) && <span>AI 草稿 · 請對照來源</span>}
+                          {!excluded.includes(row.id) && !invalidRowIds.includes(row.id) && (
+                            <button
+                              type="button"
+                              aria-pressed={checkedRows.has(row)}
+                              aria-label={`標記第 ${rows.indexOf(row) + 1} 筆已核對`}
+                              onClick={() => setCheckedRows((previous) => {
+                                const next = new Set(rows.filter((entry) => previous.has(entry)));
+                                if (next.has(row)) next.delete(row);
+                                else next.add(row);
+                                return next;
+                              })}
+                            >
+                              {checkedRows.has(row) ? '已核對' : '標記已核對'}
+                            </button>
+                          )}
                         </div>
                         {backup?.proposedLinks[row.id] && (
                           <p className={styles.note}>

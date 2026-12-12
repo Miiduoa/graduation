@@ -107,7 +107,7 @@ test('幹部可審核、編輯、建立活動；學生看不到管理與電話',
   render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
   fireEvent.click(await screen.findByRole('button', { name: '管理' }));
   expect(screen.getByText('編輯社團介紹')).toBeTruthy();
-  expect(screen.getByText('新增活動')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '新增活動' })).toBeTruthy();
   expect(screen.getByText(/電話 未提供/)).toBeTruthy();
   expect(screen.getByText(/社員 · 電話 未提供/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '通過' }));
@@ -163,6 +163,7 @@ test('分頁載入更多社員會保留先前名冊，失敗可重試', async ()
   await screen.findByText('暫時無法讀取');
   vi.mocked(callClubPortal).mockResolvedValue({
     ...profile,
+    role: 'admin', status: 'active',
     members: [{ ...first, id: 'two', name: '第二位社員' }],
   });
   fireEvent.click(screen.getByRole('button', { name: '載入更多社員' }));
@@ -247,6 +248,7 @@ test('待審申請分頁保留已載入名單，失敗可重試', async () => {
   expect(screen.getByText('第一位申請者')).toBeTruthy();
   vi.mocked(callClubPortal).mockResolvedValueOnce({
     ...profile,
+    role: 'admin', status: 'active',
     requests: [{ id: 'second', name: '第二位申請者' }],
   });
   fireEvent.click(screen.getByRole('button', { name: '載入更多待審申請' }));
@@ -298,6 +300,7 @@ test('活動報名名單獨立分頁並保留其他活動與已載入名單', as
   fireEvent.click(await screen.findByRole('button', { name: '管理' }));
   vi.mocked(callClubPortal).mockResolvedValueOnce({
     ...profile,
+    role: 'admin', status: 'active',
     events: [
       {
         ...event,
@@ -309,7 +312,7 @@ test('活動報名名單獨立分頁並保留其他活動與已載入名單', as
   fireEvent.click(screen.getByRole('button', { name: '載入更多報名名單' }));
   await screen.findByText(/最後一位參加者/);
   expect(screen.getByText(/第一位參加者/)).toBeTruthy();
-  expect(screen.getByText(/第二場活動/)).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '第二場活動' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '載入更多活動' })).toBeTruthy();
   expect(screen.queryByText('載入更多報名名單')).toBeNull();
   expect(callClubPortal).toHaveBeenLastCalledWith('one', 'pu', {
@@ -365,6 +368,7 @@ test('活動結束保留佇列管理；完整報名名單載入前不判定社�
   expect(screen.queryByText(/這位不在報名名單/)).toBeNull();
   vi.mocked(callClubPortal).mockResolvedValueOnce({
     ...profile,
+    role: 'admin', status: 'active',
     events: [
       {
         ...event,
@@ -549,4 +553,85 @@ test('學生申請失敗可重試，未通過後也能重新申請', async () =>
   fireEvent.click(screen.getByRole('button', { name: '申請加入' }));
   await screen.findByText('已送出申請，等幹部回覆');
   expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', { action: 'join', groupId: 'club' });
+});
+
+const deskView: ClubPortalView = {
+  ...profile, role: 'admin', status: 'active',
+  members: [{ id: 'person', name: '第一位社員', phone: '', role: 'member', duesPaid: false }],
+  events: [{
+    id: 'workshop', title: '資料庫工作坊', location: '資訊館 201',
+    startsAt: Date.parse('2099-12-19T06:00:00Z'), endsAt: Date.parse('2099-12-19T09:00:00Z'),
+    registrationDeadline: Date.parse('2099-12-18T06:00:00Z'),
+    cancellationDeadline: Date.parse('2099-12-18T06:00:00Z'),
+    visibility: 'members', capacity: 10, checkedIn: 0, registered: 1, mine: false, myCheckIn: false,
+  }],
+};
+
+test('社團工作台依臺灣時間搜尋活動，並能直接開啟該活動的報名與簽到', async () => {
+  vi.mocked(callClubPortal).mockResolvedValue(deskView);
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+  fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+  const table = screen.getByRole('table', { name: '近期活動' });
+  expect(table.textContent).toContain('12/19 14:00–17:00');
+  expect(table.textContent).toContain('報名中');
+  const link = screen.getByRole('link', { name: '報名與簽到' });
+  expect(link.getAttribute('href')).toBe('#club-event-workshop');
+  expect(document.getElementById('club-event-workshop')?.textContent).toContain('資料庫工作坊');
+  const search = screen.getByLabelText('搜尋近期活動');
+  fireEvent.change(search, { target: { value: '籃球場' } });
+  expect(screen.queryByRole('table')).toBeNull();
+  fireEvent.change(search, { target: { value: '資訊館' } });
+  expect(screen.getByRole('table')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '社員' }).getAttribute('href')).toBe('#club-members');
+});
+
+test('翻頁時失去幹部權限立即關閉工作台並移除舊名單', async () => {
+  vi.mocked(callClubPortal).mockResolvedValueOnce({ ...deskView, memberCursor: 'next' })
+    .mockResolvedValueOnce({ ...profile, role: 'member', status: 'active' });
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+  fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+  expect(screen.getByText(/第一位社員 · 社員 · 電話/)).toBeTruthy();
+  fireEvent.click(screen.getByText('載入更多社員'));
+  await waitFor(() => expect(screen.queryAllByText(/第一位社員/)).toHaveLength(0));
+  expect(screen.queryByText('匯出社團名冊與活動 CSV')).toBeNull();
+  expect(screen.queryByText('社團工作台')).toBeNull();
+});
+
+test('匯出重新驗證權限，每頁載入完整後才建立 CSV', async () => {
+  vi.mocked(callClubPortal).mockResolvedValueOnce(deskView)
+    .mockResolvedValueOnce({ ...deskView, memberCursor: 'm', eventCursor: 'e' })
+    .mockResolvedValueOnce({ ...deskView, members: [], events: [] })
+    .mockResolvedValueOnce({ ...deskView, members: [], events: [] });
+  const create = vi.fn(() => 'blob:club');
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  vi.stubGlobal('URL', { createObjectURL: create, revokeObjectURL: vi.fn() });
+  try {
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.click(await screen.findByText('匯出社團名冊與活動 CSV'));
+    await screen.findByText('社團 CSV 已準備完成。');
+    expect(callClubPortal).toHaveBeenNthCalledWith(3, 'one', 'pu', { action: 'read', groupId: 'club', memberCursor: 'm' });
+    expect(callClubPortal).toHaveBeenNthCalledWith(4, 'one', 'pu', { action: 'read', groupId: 'club', eventCursor: 'e' });
+    expect(click).toHaveBeenCalledOnce();
+    expect(create).toHaveBeenCalledOnce();
+  } finally {
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+test('匯出途中撤權不建立檔案', async () => {
+  vi.mocked(callClubPortal).mockResolvedValueOnce(deskView)
+    .mockResolvedValueOnce({ ...deskView, memberCursor: 'm' })
+    .mockResolvedValueOnce({ ...profile, role: 'member', status: 'active' });
+  const create = vi.fn();
+  vi.stubGlobal('URL', { createObjectURL: create });
+  try {
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.click(await screen.findByText('匯出社團名冊與活動 CSV'));
+    await screen.findByRole('alert');
+    expect(create).not.toHaveBeenCalled();
+    expect(screen.queryByText('匯出社團名冊與活動 CSV')).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -97,6 +97,13 @@ function confirmationScope(preparation: TronClassPreparation) {
   ]);
 }
 
+// Only the question is shared with the conversation. Files stay with this scoped homework.
+export type AttachmentQuestion = {
+  question: string;
+  edit: (value: string) => void;
+  fieldId: string;
+};
+
 export function TronClassAssignment({
   client,
   revision,
@@ -108,6 +115,7 @@ export function TronClassAssignment({
   onConnectionChanged,
   onSubmitted,
   prepareOnly = false,
+  attachmentQuestion,
   initialDraft,
   onDraftChange,
   onContinueDraft,
@@ -126,6 +134,7 @@ export function TronClassAssignment({
   onSubmitted: () => void;
   /** An Agent can prepare locally without inheriting manual submission authority. */
   prepareOnly?: boolean;
+  attachmentQuestion?: AttachmentQuestion;
   /** Only the enclosing verified school identity may supply a draft. */
   initialDraft?: TronClassLocalDraft;
   onDraftChange?: (draft: TronClassLocalDraft | null) => void;
@@ -147,6 +156,7 @@ export function TronClassAssignment({
   const [prepareError, setPrepareError] = useState('');
   const [error, setError] = useState('');
   const [content, setContent] = useState('');
+  const [pickingFiles, setPickingFiles] = useState(false);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [phase, setPhase] = useState<Phase>('editing');
   const [confirmed, setConfirmed] = useState(false);
@@ -878,6 +888,24 @@ export function TronClassAssignment({
   const blocked = !preparing && !submissionAllowed;
   const localPreview = phase === 'preview' && !submissionAllowed;
   const displayTitle = preparation?.title ?? homework.title;
+  const picker = handoffEditor && canAddAttachments && attachmentQuestion;
+  const pickerOpen = picker && pickingFiles && phase === 'editing';
+  const attachmentInput = (
+    <label htmlFor={`${fieldId}-attachments`}>
+      {picker ? '附件' : '作業附件'}
+      <input
+        id={`${fieldId}-attachments`}
+        type="file"
+        multiple
+        disabled={awaitingDraftRecovery || !canAddAttachments || (prepareOnly && continueDraftDisabled)}
+        accept={limits.contentTypes.length ? limits.contentTypes.join(',') : undefined}
+        onChange={(event) => {
+          addFiles(event.target.files);
+          event.target.value = '';
+        }}
+      />
+    </label>
+  );
   const displayDescription = preparation ? preparation.description : homework.description;
   const displayDeadline = preparation ? preparation.deadline : homework.deadline;
 
@@ -1029,20 +1057,28 @@ export function TronClassAssignment({
                 />
               </div>
               <p className={styles.characterCount}>{content.length.toLocaleString()} / 20,000 字</p>
-              <label htmlFor={`${fieldId}-attachments`}>
-                作業附件
-                <input
-                  id={`${fieldId}-attachments`}
-                  type="file"
-                  multiple
-                  disabled={awaitingDraftRecovery || !canAddAttachments || (prepareOnly && continueDraftDisabled)}
-                  accept={limits.contentTypes.length ? limits.contentTypes.join(',') : undefined}
-                  onChange={(event) => {
-                    addFiles(event.target.files);
-                    event.target.value = '';
-                  }}
-                />
-              </label>
+              {picker ? (
+                <>
+                  <button type="button" className="btn" aria-expanded={Boolean(pickerOpen)}
+                    aria-controls={pickerOpen ? fieldId + '-picker' : undefined} disabled={continueDraftDisabled || awaitingDraftRecovery}
+                    onClick={() => setPickingFiles(value => !value)}>
+                    選擇附件
+                  </button>
+                  {pickerOpen && <div id={fieldId + '-picker'} className={styles.attachmentPicker}>
+                    {attachmentInput}
+                    <label>
+                      問題
+                      <textarea rows={4} maxLength={1000} placeholder="請輸入問題"
+                        aria-label="對話問題" value={picker.question} disabled={continueDraftDisabled}
+                        onChange={event => picker.edit(event.target.value)} />
+                    </label>
+                    <button type="button" className="btn" onClick={() => {
+                      setPickingFiles(false);
+                      document.getElementById(picker.fieldId)?.focus();
+                    }}>返回對話</button>
+                  </div>}
+                </>
+              ) : attachmentInput}
               {(canAddAttachments || !hasSchoolSubmission) && <p className={styles.muted}>
                 {canAddAttachments
                   ? `${limits.confirmed ? '本次附件上限' : '本頁整理上限'}：最多 ${limits.maxFiles} 個附件，每個 ${sizeLabel(limits.maxFileBytes)}，合計 ${sizeLabel(limits.maxTotalBytes)}。`
@@ -1134,8 +1170,8 @@ export function TronClassAssignment({
           <div className={styles.actions}>
             {prepareOnly && onContinueDraft && <button className="btn primary"
               disabled={continueDraftDisabled || working || preparing || !!prepareError || !restored ||
-                awaitingDraftRecovery || (!content.trim() && !files.length)} onClick={continueDraft}>
-              帶著草稿繼續處理
+                awaitingDraftRecovery || (pickerOpen ? !files.length : !content.trim() && !files.length)} onClick={continueDraft}>
+              {pickerOpen ? '前往作業附件' : '帶著草稿繼續處理'}
             </button>}
             {handoffEditor && phase === 'editing' && <button className="btn"
               disabled={continueDraftDisabled || working} onClick={onClose}>關閉作業準備</button>}

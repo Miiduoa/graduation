@@ -1866,6 +1866,9 @@ it('runs actual AI image integration only on request and requires source review 
   const reviewed = screen.getByRole('checkbox', {
     name: '我已對照來源，逐筆核對這次 AI 整理的內容',
   });
+  fireEvent.click(screen.getByRole('button', { name: '標記第 1 筆已核對' }));
+  expect((reviewed as HTMLInputElement).checked).toBe(false);
+  expect(save.hasAttribute('disabled')).toBe(true);
   fireEvent.click(reviewed);
   expect(save.hasAttribute('disabled')).toBe(false);
   fireEvent.change(screen.getByLabelText('成績'), { target: { value: '88' } });
@@ -2418,6 +2421,33 @@ it('keeps a completed row excluded when retrying unfinished ranges', async () =>
   expect((screen.getByRole('checkbox', { name: /第 1 筆/ }) as HTMLInputElement).checked).toBe(
     false,
   );
+});
+
+it('jumps from a questionable room to its field and invalidates the review mark after an edit', async () => {
+  window.history.replaceState(null, '', '/import?kind=timetable');
+  vi.mocked(recognizePersonalImportImage).mockResolvedValue(
+    '課程名稱,星期,開始節次,結束節次,教室\n原型設計,一,1,2,資訊館20?',
+  );
+  render(<PersonalImportCenter />);
+  fireEvent.change(screen.getByLabelText('這份資料的學年度'), { target: { value: '115' } });
+  fireEvent.change(screen.getByLabelText('學期'), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText('選擇截圖或檔案'), {
+    target: { files: [new File(['fixture'], 'review.png', { type: 'image/png' })] },
+  });
+  const checkRoom = await screen.findByRole('button', { name: '核對教室' });
+  const source = screen.getByRole('link', { name: '原始檔' });
+  expect(document.querySelector(source.getAttribute('href')!)).toBe(screen.getByRole('complementary', { name: '匯入來源對照' }));
+  fireEvent.click(checkRoom);
+  const room = screen.getByLabelText('教室／地點');
+  await waitFor(() => expect(document.activeElement).toBe(room));
+  fireEvent.change(room, { target: { value: '資訊館201' } });
+  expect(screen.queryByRole('button', { name: '核對教室' })).toBeNull();
+  const mark = screen.getByRole('button', { name: '標記第 1 筆已核對' });
+  fireEvent.click(mark);
+  expect(mark.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.change(room, { target: { value: '資訊館202' } });
+  expect(mark.getAttribute('aria-pressed')).toBe('false');
+  expect(readPersonalImports(context)).toHaveLength(0);
 });
 
 it('corrects screenshot cells, splits periods, adds a missing class and only imports the restored reviewed draft', async () => {

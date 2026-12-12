@@ -5,10 +5,15 @@ import { Button } from '@/components/ui/Button';
 import { parseReports, parseSchools, schoolModuleIds, schoolModuleLabels } from './api';
 import {
   applicationStateLabel,
+  interestStateLabel,
   isMerchantApplicationReviewable,
   parseOversightMerchants,
 } from './oversightApi';
-import { parseAffiliationApplications, parseSchoolApplications } from './reviewApi';
+import {
+  adminReviewStateLabels,
+  parseAffiliationApplications,
+  parseSchoolApplications,
+} from './reviewApi';
 import { useAdminResource } from './hooks';
 import type { AdminLocation, AdminSection } from './adminNav';
 import { AdminResponsibilities } from './AdminResponsibilities';
@@ -33,6 +38,7 @@ export function AdminOverview({
   suspended: boolean;
   onNavigate: (section: AdminSection, patch?: Partial<AdminLocation>) => void;
 }) {
+  const [completed, setCompleted] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const schools = useAdminResource('schools', context, parseSchools, !suspended);
   const applications = useAdminResource(
@@ -49,7 +55,33 @@ export function AdminOverview({
     !suspended,
   );
   const reports = useAdminResource('reports?state=open', context, parseReports, !suspended);
-  const resources = [schools, applications, merchants, affiliations, reports];
+  const hidden = useAdminResource(
+    'reports?state=hidden',
+    context,
+    parseReports,
+    completed && !suspended,
+  );
+  const dismissed = useAdminResource(
+    'reports?state=dismissed',
+    context,
+    parseReports,
+    completed && !suspended,
+  );
+  const archives = [hidden, dismissed];
+  const resources = [
+    schools,
+    applications,
+    merchants,
+    affiliations,
+    reports,
+    ...(completed ? archives : []),
+  ];
+  function changeView(next: boolean) {
+    if (completed === next) return;
+    setExpanded(false);
+    if (next) archives.forEach((resource) => resource.reload());
+    setCompleted(next);
+  }
   const refreshing = resources.some((resource) => resource.loading);
   const tenants = (schools.value ?? []).filter((school) => school.kind === 'tenant');
   const provisioned = tenants.filter((school) => school.lifecycle === 'provisioned');
@@ -71,19 +103,25 @@ export function AdminOverview({
       date: row.createdAt,
       open: () => onNavigate('school-review', { reviewId: row.id }),
     }));
-  const pendingMerchants: QueueItem[] = [
+  const merchantRows = (history: boolean): QueueItem[] => [
     ...(merchants.value?.interest ?? [])
-      .filter((row) => row.state === 'submitted')
+      .filter((row) =>
+        history ? row.state === 'approved' || row.state === 'rejected' : row.state === 'submitted',
+      )
       .map((row) => ({
         id: 'interest:' + row.id,
         title: row.brandName,
         detail: '合作意向 · ' + row.schoolName,
-        state: '待審核',
+        state: interestStateLabel(row.state),
         date: row.createdAt,
         open: () => onNavigate('merchants', { reviewId: 'interest:' + row.id }),
       })),
     ...(merchants.value?.applications ?? [])
-      .filter((row) => isMerchantApplicationReviewable(row.state))
+      .filter((row) =>
+        history
+          ? row.state === 'approved' || row.state === 'rejected'
+          : isMerchantApplicationReviewable(row.state),
+      )
       .map((row) => ({
         id: 'application:' + row.tenantId + ':' + row.applicationId,
         title: row.brandName + '／' + row.locationName,
@@ -96,16 +134,17 @@ export function AdminOverview({
           }),
       })),
   ];
-  const pendingAffiliations: QueueItem[] = (affiliations.value ?? [])
-    .filter((row) => row.state === 'pending')
-    .map((row) => ({
-      id: row.id,
-      title: row.workspaceTitle,
-      detail: '課班掛靠 · ' + (schoolNames.get(row.tenantId) || row.tenantId),
-      state: '待核對',
-      date: row.createdAt,
-      open: () => onNavigate('affiliation', { reviewId: row.id }),
-    }));
+  const affiliationRows = (history: boolean): QueueItem[] =>
+    (affiliations.value ?? [])
+      .filter((row) => (history ? row.state !== 'pending' : row.state === 'pending'))
+      .map((row) => ({
+        id: row.id,
+        title: row.workspaceTitle,
+        detail: '課班掛靠 · ' + (schoolNames.get(row.tenantId) || row.tenantId),
+        state: history ? adminReviewStateLabels[row.state] : '待核對',
+        date: row.createdAt,
+        open: () => onNavigate('affiliation', { reviewId: row.id }),
+      }));
   const pendingReports: QueueItem[] = (reports.value ?? [])
     .filter((row) => row.state === 'open')
     .map((row) => ({
@@ -129,14 +168,14 @@ export function AdminOverview({
       title: '店家申請',
       action: '查看店家申請',
       resource: merchants,
-      items: pendingMerchants,
+      items: merchantRows(false),
       open: () => onNavigate('merchants'),
     },
     {
       title: '課班掛靠',
       action: '查看掛靠申請',
       resource: affiliations,
-      items: pendingAffiliations,
+      items: affiliationRows(false),
       open: () => onNavigate('affiliation'),
     },
     {
@@ -156,6 +195,34 @@ export function AdminOverview({
       queue.ready ? queue.items.map((item) => ({ ...item, action: queue.action })) : [],
     )
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  const historySources = [merchants, affiliations, ...archives];
+  const historyLoading = historySources.some((source) => source.loading);
+  const historyFailed = historySources.some((source) => source.error);
+  const visible = completed
+    ? [
+        ...(!merchants.loading && !merchants.error
+          ? merchantRows(true).map((item) => ({ ...item, action: '查看店家結果' }))
+          : []),
+        ...(!affiliations.loading && !affiliations.error
+          ? affiliationRows(true).map((item) => ({ ...item, action: '查看掛靠結果' }))
+          : []),
+        ...archives.flatMap((source) =>
+          source.loading || source.error
+            ? []
+            : (source.value ?? [])
+                .filter((row) => row.state === (source === hidden ? 'hidden' : 'dismissed'))
+                .map((row) => ({
+                  id: row.id,
+                  title: row.snapshot.communityName,
+                  action: '查看檢舉結果',
+                  detail: '社群檢舉 · ' + row.snapshot.tenantName,
+                  state: row.state === 'hidden' ? '已隱藏貼文' : '已駁回',
+                  date: row.createdAt,
+                  open: () => onNavigate('reports', { reportState: row.state, reportId: row.id }),
+                })),
+        ),
+      ].sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+    : pending;
   const allSchools = () =>
     onNavigate('schools', { schoolId: null, schoolQuery: '', schoolLifecycle: 'all' });
 
@@ -166,17 +233,54 @@ export function AdminOverview({
         <div className={styles.stack}>
           <section className={styles.card} aria-labelledby="work-queue-heading">
             <div className={styles.header}>
-              <h2 id="work-queue-heading">需要處理</h2>
+              <h2 id="work-queue-heading">{completed ? '已完成的審核' : '需要處理'}</h2>
               <Button
                 size="sm"
                 variant="ghost"
                 disabled={refreshing}
                 onClick={() => resources.forEach((resource) => resource.reload())}
               >
-                {refreshing ? '更新中…' : '更新待辦'}
+                {refreshing ? '更新中…' : completed ? '更新案件' : '更新待辦'}
               </Button>
             </div>
-            {pending.length > 0 ? (
+            <div role="group" aria-label="審核工作台" className={styles.header}>
+              <div>
+                <Button
+                  aria-pressed={!completed}
+                  variant={completed ? 'ghost' : 'primary'}
+                  onClick={() => changeView(false)}
+                >
+                  待處理
+                </Button>
+                <Button
+                  aria-pressed={completed}
+                  variant={completed ? 'primary' : 'ghost'}
+                  onClick={() => changeView(true)}
+                >
+                  已完成
+                </Button>
+              </div>
+              {completed && (
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    onNavigate('audit', { auditQuery: '', auditTenantId: '', auditSchoolName: '' })
+                  }
+                >
+                  查閱操作紀錄
+                </Button>
+              )}
+            </div>
+            {completed && (
+              <p className={styles.message}>顯示店家申請、課班掛靠與社群檢舉的審核結果。</p>
+            )}
+            {completed && historyFailed && (
+              <p role="alert" className={styles.error}>
+                部分審核結果讀取失敗，請更新案件。
+              </p>
+            )}
+            {completed && historyLoading && <p role="status">正在讀取審核結果…</p>}
+            {visible.length > 0 ? (
               <table
                 className={styles.table}
                 aria-labelledby="work-queue-heading"
@@ -191,7 +295,7 @@ export function AdminOverview({
                   </tr>
                 </thead>
                 <tbody>
-                  {(expanded ? pending : pending.slice(0, 4)).map((item) => (
+                  {(expanded ? visible : visible.slice(0, 4)).map((item) => (
                     <tr key={item.action + item.id}>
                       <th scope="row">
                         <button
@@ -207,7 +311,11 @@ export function AdminOverview({
                         <DeskTime value={item.date} />
                       </td>
                       <td>
-                        <span className={item.state === '僅供查看' ? styles.badge : styles.warning}>
+                        <span
+                          className={
+                            completed || item.state === '僅供查看' ? styles.badge : styles.warning
+                          }
+                        >
                           {item.state}
                         </span>
                       </td>
@@ -215,6 +323,13 @@ export function AdminOverview({
                   ))}
                 </tbody>
               </table>
+            ) : completed ? (
+              !historyFailed &&
+              !historyLoading && (
+                <p role="status" className={styles.message}>
+                  目前沒有已完成的案件。
+                </p>
+              )
             ) : (
               <p role="status" className={styles.message}>
                 {queues.some((queue) => queue.resource.loading)
@@ -224,14 +339,14 @@ export function AdminOverview({
                     : '待辦資料不完整，請重試。'}
               </p>
             )}
-            {pending.length > 4 && (
+            {visible.length > 4 && (
               <Button
                 variant="ghost"
                 aria-expanded={expanded}
                 aria-controls="platform-pending"
                 onClick={() => setExpanded(!expanded)}
               >
-                {expanded ? '收合案件' : '查看全部案件（' + pending.length + '）'}
+                {expanded ? '收合案件' : '查看全部案件（' + visible.length + '）'}
               </Button>
             )}
           </section>

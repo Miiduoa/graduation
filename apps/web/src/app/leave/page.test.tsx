@@ -612,7 +612,7 @@ it('keeps a withdrawn record in view when withdrawing from the open filter', asy
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
   try {
     render(<LeavePage />);
-    fireEvent.click(await screen.findByRole('button', { name: '處理中' }));
+    fireEvent.click(await screen.findByRole('button', { name: '進行中' }));
     fireEvent.click(screen.getByRole('button', { name: '撤回' }));
     expect(await screen.findByRole('button', { name: '收合明細' })).toBeTruthy();
     expect(withdrawLeaveRequest).toHaveBeenCalledWith('stu', record.id);
@@ -621,4 +621,43 @@ it('keeps a withdrawn record in view when withdrawing from the open filter', asy
   } finally {
     confirm.mockRestore();
   }
+});
+
+it('previews actual timetable dates, room and verified school times without submitting', async () => {
+  runtime.leaveApiEnabled = true;
+  vi.mocked(loadPersonalTimetable).mockResolvedValue({
+    ...timetable,
+    courses: [{ id: 'course', name: '資料庫系統', teacher: '王老師', day: 5, start: 3, end: 4, room: '主顧樓 306', color: 'blue' }],
+  });
+  render(<LeavePage />);
+  const start = await screen.findByLabelText('開始日期');
+  fireEvent.change(start, { target: { value: '2026-12-18' } });
+  expect(screen.getByLabelText('結束日期')).toHaveProperty('value', '2026-12-18');
+  const preview = within(screen.getByRole('region', { name: '影響課程' }));
+  expect(preview.getByText('資料庫系統・主顧樓 306')).toBeTruthy();
+  expect(preview.getByText('12/18 10:10–12:00')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('結束日期'), { target: { value: '2026-12-25' } });
+  expect(preview.getByText('2 堂')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '下午' }));
+  expect(screen.queryByRole('region', { name: '影響課程' })).toBeNull();
+  expect(submitLeaveRequest).not.toHaveBeenCalled();
+});
+
+it('combines ended records, handles partial reviews and keeps campus links scoped', async () => {
+  runtime.leaveApiEnabled = true;
+  vi.mocked(listMyLeaveRequests).mockResolvedValue([
+    record,
+    { ...record, id: 'partial', status: 'partial' },
+    { ...record, id: 'done', status: 'completed' },
+    { ...record, id: 'withdrawn', status: 'withdrawn' },
+  ]);
+  render(<LeavePage />);
+  fireEvent.click(await screen.findByRole('button', { name: '已結束' }));
+  expect(screen.getAllByRole('button', { name: '查看明細' })).toHaveLength(2);
+  expect(screen.queryByText('部分課程已核閱')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '進行中' }));
+  expect(screen.getByText('部分課程已核閱')).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: '撤回' })).toHaveLength(1);
+  expect(screen.getByRole('link', { name: '課務申訴' }).getAttribute('href')).toBe('/appeals?schoolId=pu');
+  expect(screen.getByRole('link', { name: '外宿申請' }).getAttribute('href')).toBe('/dormitory?schoolId=pu');
 });

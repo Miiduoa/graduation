@@ -1,6 +1,12 @@
 'use client';
 
 import { use, useState } from 'react';
+import Link from 'next/link';
+import { schoolEnglishNames } from '@campus/shared/src/schoolEnglishNames';
+import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
+import { CampusIcon } from '@/components/CampusIcon';
+import { Button } from '@/components/ui/Button';
+import { SchoolServiceStatus } from './SchoolServiceStatus';
 import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
 import {
   PUBLIC_SCHOOL_INFO_CATALOG_URL,
@@ -19,16 +25,18 @@ import styles from './schoolInfo.module.css';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 
 export default function SchoolInfoPage(props: {
-  searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string }>;
+  searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string; section?: string }>;
 }) {
   const searchParams = props.searchParams ? use(props.searchParams) : undefined;
   const context = useCampusBrowseContext(searchParams);
   // Include name so copy status/error remounts cleanly on same-ID identity change.
-  const contentKey = [context.status, context.schoolId ?? '', context.schoolName ?? ''].join('|');
-  return <SchoolInfoContent key={contentKey} {...context} />;
+  const detail = searchParams?.section === 'services';
+  const contentKey = JSON.stringify([context.status, context.schoolId, context.schoolName, detail]);
+  return <SchoolInfoContent key={contentKey} {...context} detail={detail} />;
 }
 
-function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext) {
+function SchoolInfoContent({ schoolId, schoolName, status, detail }: CampusBrowseContext & { detail: boolean }) {
+  const selection = useOptionalSelectedSchool();
   const [copyMessage, setCopyMessage] = useState('');
   const [copyError, setCopyError] = useState('');
 
@@ -47,6 +55,9 @@ function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext
                 : '選好學校，即可查看該校公開的聯絡與來源資訊。'}
           </p>
         </section>
+        {failed && selection?.onRetryCatalog && (
+          <Button type="button" onClick={selection.onRetryCatalog}>重新讀取校園</Button>
+        )}
         {status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}
       </SiteShell>
     );
@@ -69,7 +80,20 @@ function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext
   const mapsUrl = buildPublicSchoolMapsSearchUrl(info);
   const city = formatPublicSchoolCity(info);
   const address = formatPublicSchoolAddress(info);
-  const career = resolveSchoolPublicServices(schoolId)?.services.career;
+  const services = resolveSchoolPublicServices(schoolId)?.services;
+  const career = services?.career;
+  const englishName = schoolEnglishNames.find(([id, name]) => id === info.id && name === info.name)?.[2];
+  const selected = !!selection && !selection.loading && selection.catalogStatus === 'ready' &&
+    !selection.requestedUnavailable && selection.selectedSchoolId === schoolId &&
+    selection.selectedSchool?.id === schoolId && selection.selectedSchool.name === info.name;
+  const availability = selected ? selection?.selectedSchool?.status : undefined;
+  const identity = <SchoolServiceStatus schoolId={schoolId} schoolName={info.name}
+    selected={selected} status={availability} detail={detail} website={websiteUrl} />;
+  const campus = '?campus=' + encodeURIComponent(schoolId);
+
+  if (detail) return <SiteShell title={availability === 'not-open' ? '尚未開通' : '服務資訊'}>
+    <div className={styles.page}>{identity}</div>
+  </SiteShell>;
 
   async function copyTelephone() {
     setCopyMessage('');
@@ -92,18 +116,40 @@ function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext
       schoolName={info.name}
     >
       <div className={`pageStack ${styles.page}`}>
-        <div className={styles.plaque} data-testid="school-info-plaque">
+        <div className={styles.summary}>
+          <div className={styles.campus}>
+            <CampusIcon name="course" size={36} />
+            <div>
+              <h2>{info.name}</h2>
+              {englishName && <p lang="en">{englishName}</p>}
+            </div>
+          </div>
+          {identity}
+        </div>
+        <section className={styles.services} aria-labelledby="school-services">
+          <h2 id="school-services">服務資訊</h2>
+          <div className={styles.entries}>
+            <Link href={'/school-info' + campus + '&section=services'}>
+              <CampusIcon name="services" />
+              <span>服務狀態{availability === 'not-open' ? '（尚未開通）' : ''}</span>
+              <CampusIcon name="chevron" size={18} />
+            </Link>
+            {services && [services.courses, services.dormitory, services.health].map(service => (
+              <a key={service.label} href={service.url} target="_blank" rel="noopener noreferrer">
+                <CampusIcon name="arrow" />
+                <span>{service.label}</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            ))}
+          </div>
+        </section>
+        <div className={styles.plaque} data-testid="school-info-plaque" id="contact">
           <section className={styles.identity}>
-            <p className="eyebrow">{info.academicYear} 學年度名錄</p>
-            <h2>{info.name}</h2>
             <p className={styles.fieldLabel}>機構地址</p>
             <p className={styles.address}>
               {city}
               <br />
               {address}
-            </p>
-            <p className={styles.note}>
-              上述為名錄中的機構地址；若學校有多個校區，請至官方網站確認實際位置與交通資訊。
             </p>
           </section>
 
@@ -115,11 +161,8 @@ function SchoolInfoContent({ schoolId, schoolName, status }: CampusBrowseContext
                 <a className="btn" href={telHref}>
                   撥打學校總機
                 </a>
-              ) : (
-                <button type="button" className="btn" onClick={() => void copyTelephone()}>
-                  複製學校總機
-                </button>
-              )}
+              ) : null}
+              <Button type="button" onClick={() => void copyTelephone()}>複製學校總機</Button>
               <a className="btn" href={mapsUrl} target="_blank" rel="noopener noreferrer">
                 用地圖搜尋校名與地址 ↗
               </a>

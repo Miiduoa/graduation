@@ -1,0 +1,58 @@
+.notice {
+  display: grid;
+  gap: 16px;
+  padding-block: 16px 24px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.notice h3,
+.notice p {
+  margin: 0;
+}
+.notice h3 {
+  font-size: 1.375rem;
+  line-height: 1.45;
+}
+.notice p {
+  white-space: pre-wrap;
+  font-size: 1rem;
+}
+.top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.top span,
+.top button,
+.due {
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+}
+.top span,
+.top button {
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.top button {
+  cursor: pointer;
+  border: 1px solid var(--border);
+  min-height: 44px;
+}
+.top button[aria-pressed='true'] {
+  border-color: transparent;
+}
+.due {
+  display: grid;
+  gap: 6px;
+  border-radius: 18px;
+  padding: 16px;
+}
+.notice > button {
+  min-height: 52px;
+  border-radius: 16px;
+  white-space: normal;
+}

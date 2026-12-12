@@ -911,6 +911,34 @@ it('opens Google login management separately from coursework only when enabled f
     expect(screen.queryByText('已連接')).toBeNull();
   });
 
+  it('searches the notice body, marks it locally and opens the correct course homework', async () => {
+    fetchMock.mockImplementation((url, init) => {
+      if (body(init).action !== 'sync') return defaultResponse(url, init);
+      return Promise.resolve(json({
+        ...snapshot,
+        announcements: [{
+          id: 'course:12:1', courseId: 12, courseName: homework.courseName,
+          title: '繳交說明', content: '期中報告請附上研究摘要。', publishedAt: null,
+          href: 'https://tronclass.pu.edu.tw/course/12', source: 'course',
+        }],
+      }));
+    });
+    render(<TronClassWorkspace />);
+    fireEvent.change(await screen.findByLabelText('課程'), {target: {value: '12'}});
+    fireEvent.click(screen.getByRole('button', {name: '公告'}));
+    await screen.findByText('繳交說明');
+    fireEvent.change(screen.getByLabelText('搜尋'), {target: {value: '研究摘要'}});
+    const mark = screen.getByRole('button', {name:'在本頁標記已讀 繳交說明'});
+    const before = fetchMock.mock.calls.length;
+    fireEvent.click(mark);
+    expect(mark.getAttribute('aria-pressed')).toBe('true');
+    expect(fetchMock.mock.calls.length).toBe(before);
+    fireEvent.click(screen.getByRole('button', {name:'前往期中報告'}));
+    expect(await screen.findByLabelText('作業內容')).toBeTruthy();
+    await waitFor(() => expect(body(calls('prepare').at(-1)?.[1])).toMatchObject({ courseId: 12, homeworkId: 51 }));
+    expect(calls('submit')).toHaveLength(0);
+  });
+
   it('fetches selected-course announcements and ignores a late response from a previous course', async () => {
     const older = deferred<Response>();
     fetchMock.mockImplementation((url, init) => {
