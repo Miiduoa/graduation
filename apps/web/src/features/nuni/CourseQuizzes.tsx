@@ -37,6 +37,7 @@ import {
   taipeiWallTimeToIso,
 } from '@campus/shared/src/taipeiTime';
 import { useNuniSession } from './Session';
+import { linkedReviewHasFocus, useCourseReviewTarget } from './teacherReviewNavigation';
 import { gradeReadOwner, markPublishedGradeReadByLanding } from '@/lib/lmsStudentGrades';
 import styles from './NuniApp.module.css';
 import quizStyles from './CourseQuizzes.module.css';
@@ -161,6 +162,10 @@ function QuizList({
     )
       return;
     const frame = window.requestAnimationFrame(() => {
+      if (teacher && linkedReviewHasFocus(workspace.id, 'quiz', linked.id)) {
+        revealed.current = target;
+        return;
+      }
       if (!landOnCourseWork(target)) return;
       revealed.current = target;
       const current = items?.find((entry) => entry.id === linked.id);
@@ -175,7 +180,7 @@ function QuizList({
       }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [accountId, filter, query, items, linked?.id, linked?.kind, workspace.id]);
+  }, [accountId, filter, query, items, linked?.id, linked?.kind, workspace.id, teacher]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -456,6 +461,10 @@ function Quiz({
   const [feedbackFilter, setFeedbackFilter] = useState<FeedbackQueueFilter>('needs_feedback');
   const [focusReceiptId, setFocusReceiptId] = useState<string | null>(null);
   const [queueNotice, setQueueNotice] = useState('');
+  const linkedReview = useCourseReviewTarget('quiz', item.id);
+  const linkedReviewRef = useRef(linkedReview);
+  useLayoutEffect(() => { linkedReviewRef.current = linkedReview; }, [linkedReview]);
+  const handledReview = useRef<string | null>(null);
   const mounted = useRef(true);
   const readGeneration = useRef(0);
   const readLocked = useRef(false);
@@ -516,9 +525,15 @@ function Quiz({
       const result = await classes.quizResponses(workspace.id, item.id);
       if (mounted.current && run === readGeneration.current) {
         setResponses(result);
+        const target = linkedReviewRef.current;
         setFeedbackFilter(
-          result.some((entry) => needsFeedbackReview(entry)) ? 'needs_feedback' : 'all',
+          target ? 'all' : result.some((entry) => needsFeedbackReview(entry)) ? 'needs_feedback' : 'all',
         );
+        if (target) {
+          const found = result.some(entry => entry.platformAccountId === target);
+          setFocusReceiptId(found ? target : null);
+          setQueueNotice(found ? '' : '找不到指定的作答內容，請選擇其他學生。');
+        }
       }
     } catch (failure) {
       if (mounted.current && run === readGeneration.current) setError(nuniErrorMessage(failure));
@@ -527,6 +542,13 @@ function Quiz({
       if (mounted.current && run === readGeneration.current) setReading(false);
     }
   };
+  useEffect(() => {
+    if (!linkedReview) { handledReview.current = null; return; }
+    if (!teacher || !writable || handledReview.current === linkedReview) return;
+    handledReview.current = linkedReview;
+    void readResponses();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedReview, teacher, writable]);
   const updateResponse = (entry: NuniQuizResponse) => {
     if (!mounted.current) return;
     ++readGeneration.current;
@@ -724,6 +746,7 @@ function Quiz({
           )}
           {error && <p role="alert">{error}</p>}
           {reading && <p role="status">正在讀取學生作答…</p>}
+          {queueNotice && responses !== null ? <p role="status" className={styles.receipt}>{queueNotice}</p> : null}
           {responses &&
             (responses.length ? (
               <div>
@@ -745,11 +768,6 @@ function Quiz({
                   })}
                 </div>
                 <p className={styles.muted}>預設先看尚未回饋的作答。儲存後，學生才看得到。</p>
-                {queueNotice ? (
-                  <p role="status" className={styles.receipt}>
-                    {queueNotice}
-                  </p>
-                ) : null}
                 {visibleResponseCount === 0 ? (
                   <p role="status" className={styles.muted}>
                     「{feedbackQueueLabel(feedbackFilter)}

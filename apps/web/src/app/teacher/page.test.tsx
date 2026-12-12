@@ -243,9 +243,10 @@ it('uses the appeal-review title and keeps a visible classroom entry', async () 
   render(<TeacherDeskPage />);
   await screen.findByText(/學生甲.*期中成績A/);
   expect(screen.getByRole('heading', { name: '課務申訴審核' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: /前往授課課程/ }).getAttribute('href')).toBe(
-    '/classroom',
+  expect(screen.getByRole('link', { name: /授課課程/ }).getAttribute('href')).toBe(
+    '/classroom?courses=teaching',
   );
+  expect(screen.getByRole('link', { name: /批閱工作台/ }).getAttribute('href')).toBe('/classroom/review');
 });
 
 it('rejected decision isolates notice/busy from a later school', async () => {

@@ -175,7 +175,9 @@ function MerchantWorkspaceContent({ view }: { view: MerchantOverviewView }) {
     ) : null;
   return (
     <SiteShell
-      title={navigation.location.status === 'selected' ? '店家工作台' : entry.title}
+      title={navigation.location.status === 'selected'
+        ? navigation.location.section === 'menu' ? '菜單與庫存' : '店家工作台'
+        : entry.title}
       subtitle={
         navigation.location.status === 'selected' ? undefined : entry.subtitle
       }

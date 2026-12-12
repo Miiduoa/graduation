@@ -12,6 +12,8 @@ import { useNuniSession } from './Session';
 import { courseRoleLabels } from './courseTasks';
 import { CourseMaterialSearch } from './CourseMaterialSearch';
 import { StudyAgenda } from './StudyAgenda';
+import { isTeachingWorkspace } from './teacherReviewQueue';
+import { teacherReviewHref } from './teacherReviewNavigation';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import type { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { classroomCourses, classroomCourseInDirectory, manualClassroomSearch } from './unifiedCoursework';
@@ -160,6 +162,7 @@ export function WorkspaceList({
   const directory = classroomCourses(items ?? [], schoolCourses);
   const schoolBusy = schoolCoursework?.view.phase === 'checking' || schoolCoursework?.view.phase === 'reading';
   const directoryReady = items !== null || schoolSnapshot !== null || !!schoolCoursework?.view.courseIndex;
+  const hasTeachingCourse = !!items?.some(isTeachingWorkspace);
   const refreshCourses = () => {
     setEpoch(value => value + 1);
     if (schoolCoursework) void schoolCoursework.load(schoolCoursework.view.phase === 'ready');
@@ -238,6 +241,7 @@ export function WorkspaceList({
           setWorkspaceView('tasks'); replaceStudyQuery('workspace', 'tasks', 'courses');
         }}>待辦</button>
         <Link href={campusServiceHref('/timetable', campusSearch)}>課表</Link>
+        {hasTeachingCourse && <Link href={teacherReviewHref(context)}><CampusIcon name="course" size={18} />批閱工作台<span aria-hidden="true">→</span></Link>}
       </nav>
       {error && (
         <div className={shared.notice} role="alert">
@@ -285,8 +289,9 @@ export function WorkspaceList({
           {directoryReady && !items?.some(item => item.state === 'active' && item.memberRole === 'student') &&
             !schoolSnapshot?.courses.some(item => item.courseRole === 'student') && (
               <section className={styles.empty} role="status">
-                <h2>尚未取得修課待辦</h2>
-                <button type="button" className={shared.button} onClick={() => setWorkspaceView('courses')}>查看課程</button>
+                <h2>{hasTeachingCourse ? '授課待辦' : '尚未取得修課待辦'}</h2>
+                {hasTeachingCourse ? <Link className={shared.button} href={teacherReviewHref(context)}>批閱工作台</Link> :
+                  <button type="button" className={shared.button} onClick={() => setWorkspaceView('courses')}>查看課程</button>}
               </section>
             )}
           </div>

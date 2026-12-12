@@ -7,7 +7,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { AIScreen } from '../ui/aiFirst';
-import { AppActionIcon } from '../ui/AppActionIcon';
+import { FigmaAccountIcon } from '../components/FigmaAccountIcon';
 import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
@@ -45,17 +45,11 @@ function AccountRowItem({
       pressScale={1}
       style={({ pressed }) => [s.row, !first && s.rowBorder, pressed && s.rowPressed]}
     >
-      <View style={s.rowIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {row.glyph ? (
-          <Ionicons name={row.glyph} size={18} color={theme.colors.textSecondary} />
-        ) : (
-          <AppActionIcon name={row.icon} fallback="ionicon" size={18} color={theme.colors.textSecondary} />
-        )}
-      </View>
+      <FigmaAccountIcon name={row.id === 'friends' ? 'people' : row.id === 'socialAndMessages' || row.id === 'socialProfile' || row.id === 'publicSocialPage' ? 'social' : row.id === 'savedEvents' ? 'calendar' : row.id === 'timetableAssistant' ? 'course' : row.id === 'profile' ? 'profile' : 'services'} />
       <View style={s.rowCopy} accessible={false}>
         <Text accessible={false} style={s.rowTitle}>{row.title}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
+      <FigmaAccountIcon name="arrow" />
     </ActionPressable>
   );
 }
@@ -91,7 +85,6 @@ export default function MeAiFirstScreen() {
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const busy = Boolean(uid && busyUid === uid);
   const displayName = profile?.displayName?.trim() || auth.user?.displayName?.trim() || '我的帳號';
-  const monogram = displayName.charAt(0) || '帳';
   const details = [profile?.department, profile?.studentId ? `學號 ${profile.studentId}` : null]
     .filter(Boolean)
     .join(' · ');
@@ -102,6 +95,19 @@ export default function MeAiFirstScreen() {
   ].filter((chip): chip is string => Boolean(chip));
   const go = (screen: string) => () => safeNavigate(navigation, screen);
   const openRow = (row: AccountRow) => () => {
+    if (row.id === 'nfcAndScan') {
+      Alert.alert('NFC 與掃描', undefined, [
+        ...(isStudent && profile ? [{ text: 'NFC 學生證', onPress: go('StudentCard') }] : []),
+        { text: '掃描 QR 碼', onPress: () => safeNavigate(navigation, 'QRCode', { openScanMode: true }) },
+        { text: '取消', style: 'cancel' },
+      ]);
+      return;
+    }
+    if (row.id === 'socialAndMessages') { rootNavigateNested2('我的', '訊息', 'CampusSocialScreen'); return; }
+    if (row.id === 'friends') { rootNavigateNested2('我的', '訊息', 'FriendsManage'); return; }
+    if (row.id === 'dorm') { rootNavigateNested2('助理', '校園', 'Dormitory'); return; }
+    if (row.id === 'assistantAwareness') { rootNavigateNested('助理', 'AssistantAwareness'); return; }
+    if (row.id === 'assistantMemory') { rootNavigateNested('助理', 'AssistantMemory'); return; }
     if (row.id === 'publicSocialPage') {
       if (uid) rootNavigateNested2('我的', '訊息', 'CreatorProfile', { memberUid: uid });
       return;
@@ -157,72 +163,30 @@ export default function MeAiFirstScreen() {
       bottomPadding={bottomPadding}
       delayContentTouches={false}
     >
+      <Text accessibilityRole="header" style={s.pageTitle}>我的</Text>
       <View style={s.identityBlock}>
-        <View style={s.identityHeader}>
-          <View
-            style={s.monogram}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <Text style={s.monogramText}>{monogram}</Text>
-          </View>
-          <View style={s.identityCopy}>
-            <Text
-              accessibilityRole="header"
-              accessibilityLabel={displayName}
-              style={s.displayName}
-            >
-              {displayName}
-            </Text>
-            {details ? <Text style={s.details}>{details}</Text> : null}
-          </View>
+        <View style={s.identityCopy}>
+          <Text accessibilityRole="header" accessibilityLabel={displayName} style={s.displayName}>{displayName}</Text>
+          {details ? <Text style={s.details}>{details}</Text> : null}
         </View>
-
-        <View style={s.accountMeta}>
-          <Text style={s.metaLabel}>
-            {auth.profileLoading ? '正在讀取帳號資料' : '目前登入帳號'}
-          </Text>
-          <Text style={s.metaValue}>
-            {auth.user?.email || profile?.email || '尚未提供電子郵件'}
-          </Text>
-          {statusChips.length ? (
-            <View
-              testID="me-account-status"
-              style={s.chips}
-              accessible
-              accessibilityLabel={`帳號狀態：${statusChips.join('，')}`}
-            >
-              {statusChips.map((chip) => (
-                <StatusChip key={chip} label={chip} styles={s} />
-              ))}
-            </View>
-          ) : null}
-          {!profile && !auth.profileLoading ? (
-            <View style={s.profileAlert}>
-              <Text accessibilityRole="alert" style={s.profileAlertText}>
-                {uid && !auth.profile
-                  ? auth.error || loadFailureCopy()
-                  : '目前無法讀取個人檔案，請確認登入狀態。'}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-
-        {isStudent && profile ? (
-          <ActionPressable
+        {!profile ? <Text accessibilityRole={auth.profileLoading ? undefined : 'alert'} style={s.profileAlertText}>
+          {auth.profileLoading ? '正在讀取帳號資料' : uid && !auth.profile ? auth.error || loadFailureCopy() : '目前無法讀取個人檔案，請確認登入狀態。'}
+        </Text> : null}
+        <View style={s.list}>
+          {isStudent && profile ? <ActionPressable
             accessibilityRole="button"
             accessibilityLabel="數位學生證，查看卡面與出示學號"
             onPress={go('StudentCard')}
-            pressScale={0.985}
-            style={({ pressed }) => [s.primaryCardAction, pressed && s.primaryCardActionPressed]}
+            pressScale={1}
+            style={({ pressed }) => [s.row, pressed && s.rowPressed]}
           >
-            <Ionicons name="id-card-outline" size={20} color={theme.colors.onAccent} />
-            <View style={s.rowCopy}>
-              <Text style={s.primaryCardTitle}>數位學生證</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={theme.colors.onAccent} />
-          </ActionPressable>
-        ) : null}
+            <FigmaAccountIcon name="profile" />
+            <Text style={[s.rowTitle, s.rowCopy]}>數位學生證</Text>
+            <FigmaAccountIcon name="arrow" />
+          </ActionPressable> : null}
+          <AccountRowItem row={accountRows.nfcAndScan} onPress={openRow(accountRows.nfcAndScan)} styles={s} />
+          <AccountRowItem row={accountRows.schoolAccount} onPress={openRow(accountRows.schoolAccount)} styles={s} />
+        </View>
       </View>
 
       {meRowGroups.map((group) => {
@@ -232,10 +196,14 @@ export default function MeAiFirstScreen() {
         return (
           <View key={group.id} style={s.section} testID={`me-group-${group.id}`}>
             <Text accessibilityRole="header" style={s.sectionTitle}>{group.title}</Text>
+            {group.id === 'account' ? <View style={s.accountMeta}>
+              <Text style={s.metaValue}>{auth.user?.email || profile?.email || '尚未提供電子郵件'}</Text>
+              {statusChips.length ? <View testID="me-account-status" style={s.chips} accessible accessibilityLabel={`帳號狀態：${statusChips.join('，')}`}>
+                {statusChips.map(chip => <StatusChip key={chip} label={chip} styles={s} />)}
+              </View> : null}
+            </View> : null}
             <View style={s.list}>
-              {rows.map((row, index) => (
-                <AccountRowItem key={row.id} first={index === 0} row={row} onPress={openRow(row)} styles={s} />
-              ))}
+              {rows.map((row, index) => <AccountRowItem key={row.id} first={index === 0} row={row} onPress={openRow(row)} styles={s} />)}
             </View>
           </View>
         );
@@ -263,199 +231,49 @@ export default function MeAiFirstScreen() {
   );
 }
 
-const createStyles = () =>
-  StyleSheet.create({
-    content: {
-      width: '100%',
-      maxWidth: 680,
-      alignSelf: 'center',
-      paddingHorizontal: 22,
-      paddingTop: 20,
-    },
-    identityBlock: {
-      paddingBottom: 20,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.border,
-      gap: 16,
-    },
-    identityHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 14,
-    },
-    monogram: {
-      width: 48,
-      height: 48,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    monogramText: {
-      color: theme.colors.accent,
-      fontSize: 20,
-      fontWeight: '700',
-    },
-    identityCopy: {
-      flex: 1,
-      minWidth: 0,
-      gap: 3,
-    },
-    displayName: {
-      fontFamily: pageTitleFont,
-      color: theme.colors.text,
-      fontSize: 26,
-      lineHeight: 34,
-      fontWeight: '700',
-      letterSpacing: -0.4,
-    },
-    details: {
-      color: theme.colors.textSecondary,
-      fontSize: 13,
-      lineHeight: 20,
-      fontVariant: ['tabular-nums'],
-    },
-    accountMeta: {
-      paddingTop: 12,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
-      gap: 3,
-    },
-    metaLabel: {
-      color: theme.colors.muted,
-      fontSize: 12,
-      lineHeight: 18,
-      fontWeight: '500',
-    },
-    metaValue: {
-      color: theme.colors.text,
-      fontSize: 14,
-      lineHeight: 21,
-      fontWeight: '500',
-    },
-    chips: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: theme.space.sm,
-      marginTop: theme.space.sm,
-    },
-    chip: {
-      minHeight: 28,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.space.xs,
-      paddingHorizontal: 10,
-      borderRadius: theme.radius.full,
-      backgroundColor: theme.colors.successSoft,
-    },
-    chipText: {
-      color: theme.colors.text,
-      fontSize: 12,
-      lineHeight: 16,
-      fontWeight: '600',
-    },
-    profileAlert: {
-      marginTop: 8,
-      paddingLeft: 10,
-      paddingVertical: 4,
-      borderLeftWidth: 3,
-      borderLeftColor: theme.colors.danger,
-    },
-    profileAlertText: {
-      color: theme.colors.muted,
-      fontSize: 13,
-      lineHeight: 20,
-    },
-    primaryCardAction: {
-      minHeight: 58,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderRadius: 10,
-      backgroundColor: theme.colors.accent,
-    },
-    primaryCardActionPressed: {
-      backgroundColor: theme.colors.accentHover,
-    },
-    primaryCardTitle: {
-      color: theme.colors.onAccent,
-      fontSize: 15,
-      lineHeight: 21,
-      fontWeight: '600',
-    },
-    section: {
-      marginTop: theme.space.lg,
-      gap: 6,
-    },
-    sectionTitle: {
-      color: theme.colors.textSecondary,
-      fontSize: 13,
-      lineHeight: 19,
-      fontWeight: '600',
-    },
-    list: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.border,
-    },
-    row: {
-      minHeight: 54,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingVertical: 13,
-      paddingHorizontal: 2,
-    },
-    rowBorder: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.border,
-    },
-    rowIcon: {
-      width: 30,
-      height: 30,
-      borderRadius: theme.radius.sm,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.surface2,
-    },
-    rowCopy: {
-      flex: 1,
-      minWidth: 0,
-    },
-    rowTitle: {
-      color: theme.colors.text,
-      fontSize: 15,
-      lineHeight: 22,
-      fontWeight: '600',
-    },
-    signOutSection: {
-      marginTop: 28,
-      marginBottom: 12,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.colors.border,
-    },
-    signOutRow: {
-      minHeight: 50,
-      justifyContent: 'center',
-      paddingVertical: 12,
-      paddingHorizontal: 2,
-    },
-    signOutDisabled: {
-      opacity: 0.5,
-    },
-    signOutText: {
-      color: theme.colors.danger,
-      fontSize: 15,
-      lineHeight: 22,
-      fontWeight: '600',
-    },
-    rowPressed: {
-      backgroundColor: theme.colors.surfaceInteractive,
-    },
-  });
+const createStyles = () => StyleSheet.create({
+  content: {
+    width: '100%', maxWidth: 680, alignSelf: 'center',
+    paddingHorizontal: theme.layout.screenHorizontalPadding,
+    paddingTop: theme.layout.contentPaddingTop,
+  },
+  pageTitle: { fontFamily: pageTitleFont, color: theme.colors.text, fontSize: 20, lineHeight: 30, fontWeight: '700', marginBottom: theme.space.lg },
+  identityBlock: {
+    padding: theme.layout.cardPadding, borderWidth: 1, borderColor: theme.colors.border,
+    borderRadius: 14, backgroundColor: theme.colors.surface, gap: theme.space.md,
+  },
+  identityCopy: { minWidth: 0, gap: theme.space.sm },
+  displayName: { color: theme.colors.text, fontSize: 17, lineHeight: 26, fontWeight: '600' },
+  details: { color: theme.colors.text, fontSize: 16, lineHeight: 26 },
+  accountMeta: { gap: theme.space.sm },
+  metaValue: { color: theme.colors.text, fontSize: 16, lineHeight: 26 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.sm },
+  chip: {
+    minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: theme.space.xs,
+    paddingHorizontal: 10, borderRadius: theme.radius.full, backgroundColor: theme.colors.successSoft,
+  },
+  chipText: { color: theme.colors.text, fontSize: 13, lineHeight: 22, fontWeight: '500' },
+  profileAlertText: { color: theme.colors.danger, fontSize: 16, lineHeight: 26 },
+  section: {
+    marginTop: theme.space.md, padding: theme.layout.cardPadding,
+    gap: theme.space.sm, borderWidth: 1, borderColor: theme.colors.border,
+    borderRadius: 14, backgroundColor: theme.colors.surface,
+  },
+  sectionTitle: { color: theme.colors.text, fontSize: 17, lineHeight: 26, fontWeight: '600' },
+  list: { gap: 2 },
+  row: {
+    minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: theme.space.sm,
+    paddingVertical: 12, paddingHorizontal: 12, borderRadius: theme.radius.sm,
+  },
+  rowBorder: {},
+  rowCopy: { flex: 1, minWidth: 0 },
+  rowTitle: { color: theme.colors.text, fontSize: 15, lineHeight: 24, fontWeight: '500' },
+  signOutSection: {
+    marginTop: theme.space.md, marginBottom: theme.space.sm, borderWidth: 1,
+    borderColor: theme.colors.border, borderRadius: 14, backgroundColor: theme.colors.surface,
+  },
+  signOutRow: { minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: theme.space.md },
+  signOutDisabled: { opacity: 0.5 },
+  signOutText: { color: theme.colors.danger, fontSize: 15, lineHeight: 24, fontWeight: '500' },
+  rowPressed: { backgroundColor: theme.colors.surfaceInteractive },
+});

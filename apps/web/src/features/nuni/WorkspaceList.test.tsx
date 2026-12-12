@@ -66,6 +66,23 @@ beforeEach(() => {
   });
 });
 
+it('opens teacher feedback from the directory and does not show student empty copy for a teacher-only account', async () => {
+  window.history.replaceState({}, '', '/classroom?campus=pu&workspace=tasks');
+  state.request.mockResolvedValue({ workspaces: [memberships[1]] });
+  render(<WorkspaceList />);
+  expect(await screen.findByRole('heading', { name: '授課待辦' })).toBeTruthy();
+  expect(screen.queryByText('尚未取得修課待辦')).toBeNull();
+  const links = screen.getAllByRole('link', { name: /批閱工作台/ });
+  expect(links.every(link => link.getAttribute('href') === '/classroom/review?campus=pu&courses=teaching')).toBe(true);
+});
+
+it('does not expose the teacher review entry solely from a student membership', async () => {
+  state.request.mockResolvedValue({ workspaces: [memberships[0]] });
+  render(<WorkspaceList />);
+  await screen.findByRole('link', { name: /Data 資料庫系統/ });
+  expect(screen.queryByRole('link', { name: /批閱工作台/ })).toBeNull();
+});
+
 it('keeps the device bookmark list reachable even with no current courses', async () => {
   state.request.mockResolvedValue({ workspaces: [] });
   render(<WorkspaceList />);

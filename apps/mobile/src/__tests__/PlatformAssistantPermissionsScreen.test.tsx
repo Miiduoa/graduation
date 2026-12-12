@@ -1,10 +1,10 @@
 import React, { StrictMode } from 'react';
-import { Switch } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { NuniError } from '@campus/shared/src/nuni';
 import { createDefaultAssistantWritePermissions } from '@campus/shared/src/assistantPermissions';
 import type { PlatformAssistantPermissionState } from '@campus/shared/src/platformAssistantPermissions';
 import { AssistantPermissionsScreen } from '../screens/AssistantPermissionsScreen';
+import { AssistantToggleField } from '../components/AssistantSettingsForm';
 import type { useOptionalNuniSession } from '../state/nuniSession';
 import {
   loadAssistantWritePermissionsState,
@@ -97,16 +97,16 @@ test('Google-only users can save both account preferences without a school login
     .mockResolvedValueOnce(state(accountA, 1, true, true));
   mockPlatform = auth(request);
   const view = render(<AssistantPermissionsScreen />);
-  await waitFor(() => expect(view.getByLabelText('新增個人行程').props.disabled).toBe(false));
+  await waitFor(() => expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(false));
   expect(view.queryByText('請先登入')).toBeNull();
-  expect(view.queryByText('學校帳號的寫入動作')).toBeNull();
+  expect(view.queryByText('學校帳號')).toBeNull();
   expect(view.getAllByRole('switch')).toHaveLength(2);
-  expect(view.getByLabelText('新增個人行程').props.value).toBe(false);
-  expect(view.getByLabelText('整理訂餐草稿').props.value).toBe(false);
-  fireEvent(view.getByLabelText('新增個人行程'), 'valueChange', true);
-  fireEvent(view.getByLabelText('整理訂餐草稿'), 'valueChange', true);
-  fireEvent.press(view.getByText('儲存 AI 代辦權限'));
-  await waitFor(() => expect(view.getByText('AI 代辦權限已儲存。')).toBeTruthy());
+  expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(false);
+  expect(view.getByLabelText('整理訂餐草稿').props.accessibilityState.checked).toBe(false);
+  fireEvent.press(view.getByLabelText('新增個人行程'));
+  fireEvent.press(view.getByLabelText('整理訂餐草稿'));
+  fireEvent.press(view.getByText('儲存代辦權限'));
+  await waitFor(() => expect(view.getByText('代辦權限已儲存。')).toBeTruthy());
   expect(request.mock.calls).toEqual([
     ['assistant-permissions', 'context-a'],
     [
@@ -124,13 +124,13 @@ test('dual identities show independent Google and school groups and retain the 1
   const request = jest.fn().mockResolvedValue(state());
   mockPlatform = auth(request);
   const view = render(<AssistantPermissionsScreen />);
-  await waitFor(() => expect(view.getByLabelText('送出請假申請').props.disabled).toBe(false));
-  expect(view.getByText('Google 帳號的代辦動作')).toBeTruthy();
-  expect(view.getByText('學校帳號的寫入動作')).toBeTruthy();
+  await waitFor(() => expect(view.getByLabelText('送出請假申請').props.accessibilityState.disabled).toBe(false));
+  expect(view.getByText('平台帳號')).toBeTruthy();
+  expect(view.getByText('學校帳號')).toBeTruthy();
   expect(view.getAllByRole('switch')).toHaveLength(15);
-  expect(view.getByLabelText('取消洗衣預約').props.value).toBe(false);
-  fireEvent(view.getByLabelText('取消洗衣預約'), 'valueChange', true);
-  fireEvent(view.getByLabelText('預約座位'), 'valueChange', true);
+  expect(view.getByLabelText('取消洗衣預約').props.accessibilityState.checked).toBe(false);
+  fireEvent.press(view.getByLabelText('取消洗衣預約'));
+  fireEvent.press(view.getByLabelText('預約座位'));
   fireEvent.press(view.getByText('儲存助理權限'));
   await waitFor(() =>
     expect(saveSchool).toHaveBeenCalledWith(
@@ -139,7 +139,7 @@ test('dual identities show independent Google and school groups and retain the 1
     ),
   );
   expect(request).toHaveBeenCalledTimes(1);
-  expect(view.getByLabelText('新增個人行程').props.value).toBe(false);
+  expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(false);
 });
 
 test('a failed read disables editing until a successful retry', async () => {
@@ -150,14 +150,14 @@ test('a failed read disables editing until a successful retry', async () => {
   mockPlatform = auth(request);
   const view = render(<AssistantPermissionsScreen />);
   await waitFor(() => expect(view.getByText('重新讀取權限')).toBeTruthy());
-  expect(view.getByLabelText('新增個人行程').props.disabled).toBe(true);
-  expect(view.getByLabelText('新增個人行程').props.value).toBe(true);
-  fireEvent.press(view.getByText('儲存 AI 代辦權限'));
+  expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(true);
+  expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(true);
+  fireEvent.press(view.getByText('儲存代辦權限'));
   expect(request).toHaveBeenCalledTimes(1);
   fireEvent.press(view.getByText('重新讀取權限'));
-  await waitFor(() => expect(view.getByLabelText('新增個人行程').props.disabled).toBe(false));
-  expect(view.getByLabelText('新增個人行程').props.value).toBe(true);
-  expect(view.queryByText('AI 代辦權限已儲存。')).toBeNull();
+  await waitFor(() => expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(false));
+  expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(true);
+  expect(view.queryByText('代辦權限已儲存。')).toBeNull();
 });
 
 test.each([
@@ -171,12 +171,12 @@ test.each([
   const second = jest.fn().mockResolvedValue(state(nextAccount, 5, false, true));
   mockPlatform = auth(second, nextAccount, nextContext);
   view.rerender(<AssistantPermissionsScreen />);
-  await waitFor(() => expect(view.getByLabelText('整理訂餐草稿').props.value).toBe(true));
+  await waitFor(() => expect(view.getByLabelText('整理訂餐草稿').props.accessibilityState.checked).toBe(true));
   await act(async () => {
     late.resolve(state(accountA, 3, true));
   });
-  expect(view.getByLabelText('新增個人行程').props.value).toBe(false);
-  expect(view.getByLabelText('整理訂餐草稿').props.value).toBe(true);
+  expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(false);
+  expect(view.getByLabelText('整理訂餐草稿').props.accessibilityState.checked).toBe(true);
   expect(second).toHaveBeenCalledWith('assistant-permissions', nextContext);
 });
 
@@ -187,19 +187,19 @@ test.each(['resolve', 'reject'] as const)(
     const first = jest.fn().mockResolvedValueOnce(state()).mockReturnValueOnce(late.promise);
     mockPlatform = auth(first);
     const view = render(<AssistantPermissionsScreen />);
-    await waitFor(() => expect(view.getByLabelText('新增個人行程').props.disabled).toBe(false));
-    fireEvent(view.getByLabelText('新增個人行程'), 'valueChange', true);
-    fireEvent.press(view.getByText('儲存 AI 代辦權限'));
+    await waitFor(() => expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(false));
+    fireEvent.press(view.getByLabelText('新增個人行程'));
+    fireEvent.press(view.getByText('儲存代辦權限'));
     expect(first).toHaveBeenCalledTimes(2);
     mockPlatform = auth(jest.fn().mockResolvedValue(state(accountB)), accountB, 'context-b');
     view.rerender(<AssistantPermissionsScreen />);
-    await waitFor(() => expect(view.getByLabelText('新增個人行程').props.disabled).toBe(false));
+    await waitFor(() => expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(false));
     await act(async () => {
       if (outcome === 'resolve') late.resolve(state(accountA, 1, true));
       else late.reject(new NuniError(409, 'ASSISTANT_PERMISSION_REVISION_CONFLICT'));
     });
-    expect(view.getByLabelText('新增個人行程').props.value).toBe(false);
-    expect(view.queryByText('AI 代辦權限已儲存。')).toBeNull();
+    expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(false);
+    expect(view.queryByText('代辦權限已儲存。')).toBeNull();
     expect(view.queryByText('重新讀取權限')).toBeNull();
   },
 );
@@ -209,14 +209,14 @@ test('clears unsaved choices on logout and ignores responses or handlers from th
   const request = jest.fn().mockResolvedValueOnce(state()).mockReturnValueOnce(late.promise);
   mockPlatform = auth(request);
   const view = render(<AssistantPermissionsScreen />);
-  await waitFor(() => expect(view.getByLabelText('新增個人行程').props.disabled).toBe(false));
+  await waitFor(() => expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(false));
   const toggle = view
-    .UNSAFE_getAllByType(Switch)
-    .find((row) => row.props.accessibilityLabel === '新增個人行程')!.props.onValueChange;
-  fireEvent(view.getByLabelText('新增個人行程'), 'valueChange', true);
-  fireEvent.press(view.getByText('儲存 AI 代辦權限'));
+    .UNSAFE_getAllByType(AssistantToggleField)
+    .find((row) => row.props.label === '新增個人行程')!.props.onChange;
+  fireEvent.press(view.getByLabelText('新增個人行程'));
+  fireEvent.press(view.getByText('儲存代辦權限'));
   act(() => toggle(false));
-  expect(view.getByLabelText('新增個人行程').props.value).toBe(true);
+  expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(true);
   mockPlatform = null;
   view.rerender(<AssistantPermissionsScreen />);
   expect(view.getByText('請先登入')).toBeTruthy();
@@ -224,12 +224,12 @@ test('clears unsaved choices on logout and ignores responses or handlers from th
     late.resolve(state(accountA, 1, true));
     toggle(true);
   });
-  expect(view.queryByText('AI 代辦權限已儲存。')).toBeNull();
+  expect(view.queryByText('代辦權限已儲存。')).toBeNull();
   expect(request).toHaveBeenCalledTimes(2);
   mockPlatform = auth(jest.fn().mockResolvedValue(state()), accountA, 'new-login');
   view.rerender(<AssistantPermissionsScreen />);
-  await waitFor(() => expect(view.getByLabelText('新增個人行程').props.disabled).toBe(false));
-  expect(view.getByLabelText('新增個人行程').props.value).toBe(false);
+  await waitFor(() => expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(false));
+  expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(false);
 });
 
 test.each([
@@ -249,26 +249,26 @@ test.each([
       .mockResolvedValueOnce(state(accountA, 5, true, true));
     mockPlatform = auth(request);
     const view = render(<AssistantPermissionsScreen />);
-    await waitFor(() => expect(view.getByLabelText('新增個人行程').props.disabled).toBe(false));
-    fireEvent(view.getByLabelText('新增個人行程'), 'valueChange', true);
-    const save = view.getByText('儲存 AI 代辦權限');
+    await waitFor(() => expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(false));
+    fireEvent.press(view.getByLabelText('新增個人行程'));
+    const save = view.getByText('儲存代辦權限');
     act(() => {
       fireEvent.press(save);
       fireEvent.press(save);
     });
     await waitFor(() => expect(view.getByText('重新讀取權限')).toBeTruthy());
-    expect(view.queryByText('AI 代辦權限已儲存。')).toBeNull();
-    expect(view.getByLabelText('新增個人行程').props.disabled).toBe(true);
-    fireEvent.press(view.getByText('儲存 AI 代辦權限'));
+    expect(view.queryByText('代辦權限已儲存。')).toBeNull();
+    expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(view.getByText('儲存代辦權限'));
     expect(request).toHaveBeenCalledTimes(2);
     fireEvent.press(view.getByText('重新讀取權限'));
-    await waitFor(() => expect(view.getByLabelText('新增個人行程').props.disabled).toBe(false));
-    expect(view.getByLabelText('新增個人行程').props.value).toBe(false);
-    expect(view.getByLabelText('整理訂餐草稿').props.value).toBe(true);
-    expect(view.queryByText('AI 代辦權限已儲存。')).toBeNull();
-    fireEvent(view.getByLabelText('新增個人行程'), 'valueChange', true);
-    fireEvent.press(view.getByText('儲存 AI 代辦權限'));
-    await waitFor(() => expect(view.getByText('AI 代辦權限已儲存。')).toBeTruthy());
+    await waitFor(() => expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(false));
+    expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(false);
+    expect(view.getByLabelText('整理訂餐草稿').props.accessibilityState.checked).toBe(true);
+    expect(view.queryByText('代辦權限已儲存。')).toBeNull();
+    fireEvent.press(view.getByLabelText('新增個人行程'));
+    fireEvent.press(view.getByText('儲存代辦權限'));
+    await waitFor(() => expect(view.getByText('代辦權限已儲存。')).toBeTruthy());
     expect(request.mock.calls[3]).toEqual([
       'assistant-permissions',
       'context-a',
@@ -300,9 +300,9 @@ test('StrictMode effect replay isolates late load results and keeps the newer ed
   await act(async () => {
     oldRead.resolve(state(accountA, 1, true));
   });
-  expect(view.getByLabelText('新增個人行程').props.disabled).toBe(false);
-  expect(view.getByLabelText('新增個人行程').props.value).toBe(false);
-  expect(view.getByLabelText('整理訂餐草稿').props.value).toBe(true);
+  expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(false);
+  expect(view.getByLabelText('新增個人行程').props.accessibilityState.checked).toBe(false);
+  expect(view.getByLabelText('整理訂餐草稿').props.accessibilityState.checked).toBe(true);
 });
 
 test.each(['loading', 'error', 'pendingLogout'] as const)(
@@ -317,15 +317,15 @@ test.each(['loading', 'error', 'pendingLogout'] as const)(
     expect(view.queryByLabelText('新增個人行程')).toBeNull();
     expect(request).not.toHaveBeenCalled();
     if (condition === 'error') {
-      fireEvent.press(view.getByText('重新確認 Google 帳號'));
+      fireEvent.press(view.getByText('重新確認 nuni 帳號'));
       expect(mockPlatform.refresh).toHaveBeenCalledTimes(1);
     }
     if (condition === 'pendingLogout') {
-      fireEvent.press(view.getByText('重試登出 Google 帳號'));
+      fireEvent.press(view.getByText('重試登出 nuni 帳號'));
       expect(mockPlatform.logout).toHaveBeenCalledTimes(1);
     }
     mockPlatform = auth(request);
     view.rerender(<AssistantPermissionsScreen />);
-    await waitFor(() => expect(view.getByLabelText('新增個人行程').props.disabled).toBe(false));
+    await waitFor(() => expect(view.getByLabelText('新增個人行程').props.accessibilityState.disabled).toBe(false));
   },
 );

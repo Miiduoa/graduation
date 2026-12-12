@@ -4,6 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { APPEAL_STATUS_COPY, type AppealStatus } from '@campus/shared';
 import { SiteShell } from '@/components/SiteShell';
+import { CampusIcon } from '@/components/CampusIcon';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useAuth } from '@/components/AuthGuard';
@@ -22,9 +23,10 @@ const UNCONFIRMED_DECISION = '尚未確認這次處理結果，請先重新讀�
 
 function ClassroomEntry() {
   return (
-    <p className={styles.note}>
-      <Link href="/classroom">前往授課課程（課程與作業）→</Link>
-    </p>
+    <nav className={local.classroomEntries} aria-label="授課工作區">
+      <Link href="/classroom?courses=teaching"><CampusIcon name="course" size={20} />授課課程<span aria-hidden="true">→</span></Link>
+      <Link href="/classroom/review"><CampusIcon name="calendar" size={20} />批閱工作台<span aria-hidden="true">→</span></Link>
+    </nav>
   );
 }
 
