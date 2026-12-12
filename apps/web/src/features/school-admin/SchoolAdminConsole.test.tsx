@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SchoolAdminConsole } from './SchoolAdminConsole';
 import { parseSchoolAdminSchool, parseSchoolAdminStores, parseSchoolAdminWorkspace } from './api';
@@ -230,6 +230,11 @@ it('says how to get access when the account belongs to no school, and checks aga
   render(<SchoolAdminConsole />);
   await screen.findByRole('heading', { name: '目前無法使用校方管理' });
   expect(screen.queryByText(/用你的 Google\s*信箱把你加入/)).toBeNull();
+  // Which account to use is still announced with the retry button.
+  const recheck = screen.getByRole('button', { name: '重新確認帳號' });
+  expect(
+    document.getElementById(recheck.getAttribute('aria-describedby')!)?.textContent,
+  ).toContain('請使用具有本校管理員或職員身分的帳號');
   expect(screen.queryByRole('link', { name: '前往平台管理' })).toBeNull();
   // Once someone has added them, one click is enough.
   fireEvent.click(screen.getByRole('button', { name: '重新確認帳號' }));
@@ -702,6 +707,8 @@ it('holds a role for a colleague who has not signed in yet, through the school�
 it('does not read held roles on an older service', async () => {
   render(<SchoolAdminConsole page="members" />);
   await screen.findByText('王主任');
+  // The sign-in prerequisite moved from a paragraph to the address field's hint.
+  expect(screen.getByText('對方必須先用這個 Google 帳號登入過一次，系統才找得到。')).toBeTruthy();
   expect(fetcher.mock.calls.some(([url]) => String(url).includes('/invites'))).toBe(false);
 });
 
@@ -767,6 +774,17 @@ it('reads each school source once and keeps shortcuts tied to the nearest expiri
     '/api/school-admin/workspace',
   ]);
   expect(posts()).toHaveLength(0);
+  // Every work row still lands on an element that exists on the page it links to.
+  const targets = table.getAllByRole('link').map((link) => link.getAttribute('href')!);
+  expect(targets).toHaveLength(5);
+  cleanup();
+  render(<SchoolAdminConsole page="members" />);
+  await screen.findByText('teacher20@one.edu.tw');
+  for (const target of targets) {
+    const [path, fragment] = target.split('#');
+    expect(path).toBe('/school/admin/members');
+    expect(document.getElementById(fragment)).toBeTruthy();
+  }
 });
 
 it('keeps draft changes separate from server-confirmed school service settings', async () => {
@@ -810,11 +828,18 @@ it('keeps unavailable school services unknown and exposes an actionable retry', 
   render(<SchoolAdminConsole page="settings" />);
   const retryRead = await screen.findByRole('button', { name: '重新讀取學校資料' });
   const settingsServices = within(screen.getByRole('region', { name: '服務狀態' }));
+  expect(settingsServices.queryByText('未啟用')).toBeNull();
   expect(settingsServices.queryByText('已啟用')).toBeNull();
+  // One workspace read per mounted page; the retry itself only re-reads the school settings.
+  const workspaceReads = () => reads().filter((url) => url.endsWith('/workspace')).length;
+  expect(workspaceReads()).toBe(2);
+  const schoolReads = reads().filter((url) => url.includes('/school?')).length;
   capableSchool(['school-detail']);
   fireEvent.click(retryRead);
   await settingsServices.findByText('未啟用');
-  expect(reads().filter((url) => url.endsWith('/workspace'))).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: '重新讀取學校資料' })).toBeNull();
+  expect(reads().filter((url) => url.includes('/school?')).length).toBe(schoolReads + 1);
+  expect(workspaceReads()).toBe(2);
 });
 
 it('filters only this school’s roster without changing permissions or issuing writes', async () => {

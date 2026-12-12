@@ -58,7 +58,9 @@ tags: [smoke, auth]
 - extendedWaitUntil:
     visible: '測試學生甲'
     timeout: 15000
-- assertVisible: '校園身分已確認'
+- assertVisible:
+    id: me-identity-status
+    text: '^校園身分已確認$'
 # 個人資料 and sign-out live in 設定 (M47).
 - scrollUntilVisible:
     element:
@@ -72,6 +74,15 @@ tags: [smoke, auth]
     visible:
       id: settings-screen
     timeout: 15000
+# 設定的帳號列確認登入的是替換後的測試帳號，再開個人資料。
+- scrollUntilVisible:
+    element:
+      id: settings-current-account
+    direction: UP
+    timeout: 20000
+- assertVisible:
+    id: settings-current-account
+    text: '^測試學生甲，帳號狀態：學校帳號 已登入$'
 - scrollUntilVisible:
     element:
       text: '^個人資料$'

@@ -94,18 +94,27 @@ test.each(['', 'demo', '71378', 'tc:123'])(
 );
 
 test.each([
-  { ...session, groupId: 'another-course' },
-  { ...session, id: 'another-session' },
-  { ...session, active: false },
-  { ...session, sourceSystem: 'tronclass' as const },
+  [{ ...session, groupId: 'another-course' }, false],
+  [{ ...session, id: 'another-session' }, true],
+  [{ ...session, active: false }, true],
+  [{ ...session, sourceSystem: 'tronclass' as const }, false],
 ])(
   'a mismatched, ended or external session cannot become a classroom action: %j',
-  async (record) => {
+  async (record, listed) => {
     jest.mocked(listAttendanceSessions).mockResolvedValue([record]);
     const view = render(<AttendanceMultiMethodScreen route={route} />);
     await view.findByText('找不到原點名場次');
     const row = view.queryByTestId(`attendance-session-${record.id}`);
-    if (row) fireEvent.press(row);
+    // Another course or TronClass sessions are never listed; a listed but
+    // unfocused or ended session only leads to the attendance history.
+    expect(!!row).toBe(listed);
+    if (row) {
+      fireEvent.press(row);
+      expect(safeNavigate).toHaveBeenCalledTimes(1);
+      expect(safeNavigate).toHaveBeenCalledWith({}, 'MyAttendanceHistory');
+    } else {
+      expect(safeNavigate).not.toHaveBeenCalled();
+    }
     expect(safeNavigate).not.toHaveBeenCalledWith(expect.anything(), 'ClassCheckIn', expect.anything());
     expect(safeNavigate).not.toHaveBeenCalledWith(expect.anything(), 'Classroom', expect.anything());
     expect(httpsCallable).not.toHaveBeenCalled();

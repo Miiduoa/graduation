@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { DormWorkflow } from '@/components/dorm/DormWorkflow';
 import { useAuth } from '@/components/AuthGuard';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
@@ -19,7 +20,12 @@ export default function DormStaffPage() {
       ) : status !== 'ready' || !schoolId ? (
         <SchoolScopePlaceholder />
       ) : !user ? (
-        <SchoolAccountRequired returnUrl={returnUrl} />
+        <>
+          <SchoolAccountRequired returnUrl={returnUrl} />
+          <p>
+            <Link href={`/dormitory${schoolSearch}`}>宿舍服務</Link>
+          </p>
+        </>
       ) : (
         <DormWorkflow
           key={`${user.uid}:${schoolId}`}

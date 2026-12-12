@@ -48,7 +48,7 @@ await writeFile(path.join(dist, 'index.html'), `<!doctype html>
 <html lang="zh-Hant"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>平台管理工作台介面驗收</title><link rel="stylesheet" href="/entry.css">
-<style>body{margin:0;font-family:system-ui,"Noto Sans CJK TC",sans-serif}.fixture-note{margin:0;padding:6px 16px;text-align:center;font-size:12px;color:var(--muted);background:var(--bg-soft)}</style>
+<style>body{margin:0;font-family:system-ui,"Noto Sans CJK TC",sans-serif}.fixture-note{margin:0;padding:6px 16px;text-align:center;font-size:12px;color:var(--muted);background:var(--bg-soft)}.fixture-platform-rail{display:none}@media screen and (min-width:1024px){body.fixture-has-rail{padding-left:220px}.fixture-platform-rail{position:fixed;left:0;top:28px;width:220px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;padding:16px}.fixture-platform-rail a{min-height:48px;display:flex;align-items:center;gap:10px;padding:0 16px;border-radius:16px;color:var(--muted);text-decoration:none;font-size:16px}.fixture-platform-rail a[aria-current='page']{background:var(--accent-soft);color:var(--brand);font-weight:600}}</style>
 </head><body><p class="fixture-note">介面驗收 · 合成學校、帳號與申請資料</p>
 <div id="root"></div><script type="module" src="/entry.js"></script></body></html>`);
 

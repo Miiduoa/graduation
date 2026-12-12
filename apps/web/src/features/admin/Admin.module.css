@@ -1573,9 +1573,10 @@
   }
 }
 
-/* From 1024px the site shell's rail lists the same five platform areas, so the
-   in-page sidebar only serves narrower windows. */
-@media screen and (min-width: 1024px) {
+/* From 1140px the site shell's rail lists the same five platform areas, so the
+   in-page sidebar only serves narrower windows. Keep this in step with the
+   rail's breakpoint in AppHeader.module.css, or 1024–1139px has no navigation. */
+@media screen and (min-width: 1140px) {
   .workbench {
     grid-template-columns: minmax(0, 1fr);
   }

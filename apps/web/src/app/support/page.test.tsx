@@ -89,6 +89,21 @@ it('an unconfirmed send keeps the draft and retries with the same request id', a
   expect(screen.getByText('支援請求已送出')).toBeTruthy();
 });
 
+it('signed-in users keep the refunds/licenses pages and can still attach screenshots by email', () => {
+  render(<SupportClient />);
+  expect(screen.getByRole('link', { name: '退款政策' }).getAttribute('href')).toBe('/refunds');
+  expect(screen.getByRole('link', { name: '素材與授權' }).getAttribute('href')).toBe('/licenses');
+  expect(screen.queryByLabelText(/附上畫面/, { selector: 'input' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '改用電子郵件附上畫面' }));
+  expect(screen.getByRole('heading', { name: '以電子郵件附上畫面' })).toBeTruthy();
+  const file = new File(['data'], 'shot.png', { type: 'image/png' });
+  fireEvent.change(screen.getByLabelText(/附上畫面/, { selector: 'input' }), { target: { files: [file] } });
+  expect(screen.getByRole('button', { name: '移除 shot.png' })).toBeTruthy();
+  // The tracked form stays available next to the email draft.
+  expect(screen.getByRole('button', { name: '建立支援請求' })).toBeTruthy();
+  expect(document.querySelectorAll('#support-form')).toHaveLength(1);
+});
+
 it('signed-out visitors are asked to sign in and get the email draft instead of the tracked form', () => {
   state.user = null;
   render(<SupportClient />);

@@ -21,7 +21,6 @@ export function TodayClassCalendarConflict({ conflict, now }: { conflict: TodayC
         課程「{conflict.classTitle}」與個人行程「{conflict.eventTitle}」重疊：
         {formatClock(conflict.startAt)}–{formatClock(conflict.endAt)}（台北時間）
       </p>
-      <p className={styles.conflictSource}>來自你儲存的個人課表與行事曆</p>
       <Link className={styles.conflictLink} prefetch={false} href={conflict.href}>
         查看這筆行程
       </Link>

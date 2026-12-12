@@ -266,7 +266,7 @@ it('connects home coursework only to the confirmed platform account and selected
   expect(courseworkProps.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
   expect(courseworkProps.schoolId).toBe('pu');
   expect(courseworkProps.onSessionInvalidated).toBeTypeOf('function');
-  expect(TodayAgent).not.toHaveBeenCalled();
+  expect(vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks).toMatchObject([{ id: '51', courseId: '12', schoolId: 'pu' }]);
   const schoolCourseworkProps = vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0];
   expect(schoolCourseworkProps.session).toEqual({ accountId: 'platform-alice', context: 'platform-context' });
   expect(schoolCourseworkProps.schoolId).toBe('pu');
@@ -332,7 +332,7 @@ it.each(['session-error', 'catalog-loading'])(
   },
 );
 
-it('keeps Firebase tasks on Today without the feedback list or the TronClass caption', async () => {
+it('keeps Firebase tasks and published feedback on Today without the TronClass caption', async () => {
   vi.mocked(loadHomeData).mockResolvedValue(
     data('Firebase 課程', {
       recentFeedback: [
@@ -352,9 +352,15 @@ it('keeps Firebase tasks on Today without the feedback list or the TronClass cap
   );
   render(<HomePage />);
   expect((await screen.findAllByText('Firebase 課程 作業')).length).toBeGreaterThan(0);
-  // Feedback lives with grades, and the TronClass note with the 課務 not-connected state.
-  expect(screen.queryByRole('link', { name: /分析完整/ })).toBeNull();
+  expect(screen.getByRole('link', { name: /分析完整/ }).getAttribute('href')).toBe(
+    '/course/firebase#assignment-reviewed',
+  );
+  // The standing TronClass blurb is gone (AGENTS.md: no section blurbs).
   expect(screen.queryByText(/E 校園資料擷取暫停/)).toBeNull();
+  // The nuni course entry stays on Today as the work section's 「全部」 link
+  // (TronClass is reached from 課務 › 靜宜玩課雲課程).
+  const courseEntry = within(screen.getByTestId('today-work')).getByRole('link', { name: '待處理，全部' });
+  expect(courseEntry.getAttribute('href')).toBe('/classroom');
   expect(loadHomeData).toHaveBeenCalledWith('alice');
 });
 
@@ -375,6 +381,8 @@ it('hides the home TronClass connect entry from guests and when the workspace is
   );
   expect(await screen.findByRole('link', { name: '加入 nuni 課程' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看玩課雲課程' })).toBeNull();
+  expect(screen.getAllByRole('link').some((link) => (link.getAttribute('href') ?? '').startsWith('/tronclass'))).toBe(false);
 });
 
 it('shows a TronClass connect entry on the main home shell for a signed-in platform student', async () => {
@@ -386,9 +394,9 @@ it('shows a TronClass connect entry on the main home shell for a signed-in platf
     </TronClassConnectProvider>,
   );
   expect(await screen.findByRole('link', { name: '加入 nuni 課程' })).toBeTruthy();
-  // The TronClass entry lives in the Today setup / 課務 rows, not a standing notice.
-  const entries = screen.getAllByRole('link');
-  expect(entries.some((link) => (link.getAttribute('href') ?? '').startsWith('/tronclass'))).toBe(true);
+  // The TronClass entry lives in the Today setup row, not a standing notice.
+  const entry = screen.getByRole('link', { name: '查看玩課雲課程' });
+  expect(new URL(entry.getAttribute('href')!, 'https://campus.local').pathname).toBe('/tronclass');
   expect(screen.queryByText(/E 校園資料擷取暫停/)).toBeNull();
 });
 
@@ -1312,6 +1320,8 @@ it.each([
       );
     render(<HomePage />);
     expect((await screen.findAllByText('已撤權課程 作業')).length).toBeGreaterThan(0);
+    expect(screen.getByText('成績：92')).toBeTruthy();
+    expect(screen.getByText('老師評語：撤權評語')).toBeTruthy();
     await act(async () => window.dispatchEvent(new Event('pageshow')));
     await screen.findByRole('button', { name: '重試校園課程' });
     expect(screen.queryByText('已撤權課程 作業')).toBeNull();
@@ -1479,13 +1489,43 @@ it('keeps the active question on screen while a late course load resolves the te
   expect(screen.getByText('打字或語音詢問').closest('details')!.open).toBe(false);
 });
 
-it('keeps the platform agent and its tasks off the student Today page', async () => {
+it('does not treat independent Firebase coursework as platform task identities when a read is partial', async () => {
   state.session = { context: 'a'.repeat(43), platformAccountId: 'alice-platform' };
+  const platform = data('平台課程', {
+    courses: [{ id: 'platform-course', name: '平台課程', role: 'student', unreadCount: 0 }],
+    tasksError: '部分作業還沒讀到',
+    tasks: [
+      {
+        kind: 'quiz',
+        id: 'source-task-id',
+        courseId: 'platform-course',
+        courseName: '平台課程',
+        title: '平台未完成測驗',
+        dueAt: '2099-01-02T12:00:00+08:00',
+      },
+    ],
+  });
   vi.mocked(loadHomeData).mockResolvedValue(data('學校課程'));
-  vi.mocked(loadNuniHomeSections).mockResolvedValue(data('平台課程'));
+  vi.mocked(loadNuniHomeSections).mockResolvedValue(platform);
   render(<HomePage />);
-  expect((await screen.findAllByText('平台課程 作業')).length).toBeGreaterThan(0);
-  expect(TodayAgent).not.toHaveBeenCalled();
+  await waitFor(() =>
+    expect(
+      vi
+        .mocked(TodayAgent)
+        .mock.calls.some(([input]) => input.tasks.some((task) => task.id === 'source-task-id')),
+    ).toBe(true),
+  );
+  const input = vi.mocked(TodayAgent).mock.calls.at(-1)![0];
+  expect(input).toMatchObject({
+    context: state.session.context,
+    accountId: 'alice-platform',
+    loading: false,
+    compact: true,
+    partialError: '部分作業還沒讀到',
+  });
+  expect(input.error).toBeUndefined();
+  expect(input.tasks).toEqual(platform.tasks);
+  expect(input.tasks.some((task) => task.courseName === '學校課程')).toBe(false);
 });
 
 it.each([false, true])('keeps school student work in the unified home when platform teaching is %s', async platformTeaching => {
@@ -1503,14 +1543,16 @@ it.each([false, true])('keeps school student work in the unified home when platf
   vi.mocked(loadNuniHomeSections).mockResolvedValue({ courses: platformTeaching
     ? [{ id: 'teach', name: '教學實習', role: 'co-teacher', unreadCount: 0 }] : [], tasks: [], unreadCount: 0 });
   render(<TronClassConnectProvider enabled={true}><HomePage /></TronClassConnectProvider>);
-  const link = await screen.findByRole('link', { name: /校方期末報告/ });
-  expect(link.getAttribute('href')).toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
+  await waitFor(() => expect(vi.mocked(TodayAgent).mock.calls.at(-1)?.[0].tasks).toHaveLength(1));
+  const task = vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks[0];
+  expect(task).toMatchObject({ schoolId: 'pu', id: '51', courseId: '12', title: '校方期末報告',
+    studyTarget: { source: 'tronclass', courseId: 12, homeworkId: 51, revision, kind: 'assignment' } });
+  expect(task.href).toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
   expect(vi.mocked(TodaySchoolCoursework).mock.calls.at(-1)![0].coursework).toBe(state.coursework);
+  expect(screen.getByRole('link', { name: /校方期末報告/ }).getAttribute('href')).toContain('/tronclass?');
   expect(state.coursework.load).not.toHaveBeenCalled();
   expect(screen.queryByTestId('teacher-today')).toBeNull();
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
-  // The platform agent card is not part of the 2026.12 Today page.
-  expect(TodayAgent).not.toHaveBeenCalled();
 });
 
 it('keeps the student card entry off Today; it lives in 我的', async () => {
@@ -1547,7 +1589,9 @@ it('uses the shared school read once for Today and exact planning targets, then 
   const view = render(<HomePage />);
   await screen.findByText('校方期末實作');
   expect(screen.getAllByText('校方期末實作')).toHaveLength(1);
-  expect(TodayAgent).not.toHaveBeenCalled();
+  const planned = vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks;
+  expect(planned).toHaveLength(1);
+  expect(planned[0].studyTarget).toEqual({ source: 'tronclass', courseId: 12, homeworkId: 51, revision, kind: 'assignment' });
   expect(screen.getAllByRole('link').some(link => {
     const href = link.getAttribute('href') ?? '';
     return href.startsWith('/tronclass?') && href.includes('homeworkId=51') && href.includes(`revision=${revision}`);
@@ -1555,6 +1599,7 @@ it('uses the shared school read once for Today and exact planning targets, then 
   state.coursework.view = { ...state.coursework.view, phase: 'checking', snapshot: null };
   await act(async () => view.rerender(<HomePage />));
   expect(screen.queryByText('校方期末實作')).toBeNull();
+  expect(vi.mocked(TodayAgent).mock.calls.at(-1)![0].tasks).toEqual([]);
 });
 
 
@@ -1570,8 +1615,11 @@ it.each(['ready', 'reading'] as const)('keeps the school connection entry off a 
   const view = render(element);
   await waitFor(() => expect(loadNuniHomeSections).toHaveBeenCalled());
   expect(screen.queryByRole('link', { name: '開啟玩課雲' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '查看玩課雲課程' })).toBeNull();
   state.coursework.view = { ...state.coursework.view, phase: 'disconnected', connection: null };
   await act(async () => view.rerender(<TronClassConnectProvider enabled={true}><HomePage /></TronClassConnectProvider>));
   // A disconnected school source is handled by the 課務 not-connected state, not a Today notice.
   expect(screen.queryByText(/E 校園資料擷取暫停/)).toBeNull();
+  // The TronClass entry returns as a Today setup row once the school source disconnects.
+  expect(new URL(screen.getByRole('link', { name: '查看玩課雲課程' }).getAttribute('href')!, 'https://campus.local').pathname).toBe('/tronclass');
 });

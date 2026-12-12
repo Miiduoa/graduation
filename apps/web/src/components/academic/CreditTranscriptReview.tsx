@@ -123,7 +123,8 @@ function Review({ snapshot }: Props) {
       .map((item) => ({ item, row: review.rows.find((row) => row.key === item.key) }))
       .filter(({ item, row }) => row && (item.category === 'other' || row.duplicateCount > 1))
     : [];
-  const sourceHref = '/grades?tab=semester';
+  // Keep the reviewed campus when returning to the source grades.
+  const sourceHref = `/grades?tab=semester&school=${encodeURIComponent(schoolId)}`;
 
   if (receipt) return <section className={styles.root} aria-label="學分採計核對結果">
     <SummaryCard title="已更新個人規劃" headingLevel={2} items={[
@@ -142,6 +143,7 @@ function Review({ snapshot }: Props) {
     {!records.grades.length ? <div className={styles.card}><h2>目前沒有可核對的成績</h2>
       <div className={styles.actions}>
         <Link className={buttonClassName({ variant: 'secondary', size: 'action' })} href={sourceHref}>回到來源資料</Link>
+        <Link className={buttonClassName({ variant: 'ghost', size: 'action' })} href={planHref}>返回規劃</Link>
       </div>
     </div> : preview && totals ? <>
       <div className={styles.card}>
@@ -182,6 +184,9 @@ function Review({ snapshot }: Props) {
           {passMark === null ? <option value="">請選擇</option> : null}
           {[60, 70].map((mark) => <option key={mark} value={mark}>{mark} 分</option>)}
         </select>
+        <div className={styles.actions}>
+          <Link className={buttonClassName({ variant: 'ghost', size: 'action' })} href={planHref}>返回規劃</Link>
+        </div>
       </SummaryCard>
       {review ? <>
         <div className={styles.card}>
@@ -191,7 +196,8 @@ function Review({ snapshot }: Props) {
             tabs={[{ id: 'all', label: '全部' }, { id: 'review', label: '需核對' }, { id: 'selected', label: '已選' }]}
             onSelect={(value) => { setFilter(value); setLimit(25); }} />
           <div className={styles.actions}>
-            <Button type="button" variant="ghost" onClick={() => setSelected((old) => [...old, ...suggestedTranscriptSelection(review).filter((item) => !old.some((entry) => entry.key === item.key))])} aria-description="僅選取明確通過且沒有同名或同課號疑義的校務紀錄">選取建議課程</Button>
+            <Button type="button" variant="ghost" onClick={() => setSelected((old) => [...old, ...suggestedTranscriptSelection(review).filter((item) => !old.some((entry) => entry.key === item.key))])} aria-describedby="credit-suggest-hint">選取建議課程</Button>
+            <span id="credit-suggest-hint" className={styles.srOnly}>僅選取明確通過且沒有同名或同課號疑義的校務紀錄</span>
             <Button type="button" variant="ghost" disabled={!selected.length} onClick={() => { setSelected([]); setClassified([]); }}>取消全部選取</Button>
           </div>
         </div>

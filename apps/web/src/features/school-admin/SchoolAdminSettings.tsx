@@ -62,7 +62,6 @@ export function SchoolAdminSettings({
       <div className={styles.stack}>
         <div className={styles.sectionIntro}>
           <h2 id="school-admin-settings-heading">學校資料與服務</h2>
-          <p className={styles.muted}>這裡的內容學生看得到，修改後立即生效。</p>
         </div>
         {resource.loading && !resource.value && <p role="status">正在讀取學校資料…</p>}
         {resource.error && (

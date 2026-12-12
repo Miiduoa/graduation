@@ -326,9 +326,12 @@ export function DmsScreen(props: any) {
       ) : null}
     </View>
   );
+  // 群組 is the only way into Groups from 訊息, so it stays reachable even with no conversations.
   const footer = (
     <View style={s.footer}>
-      <ActionButton label="建立對話" onPress={newConversation} testID="dms-new" />
+      {filteredRows.length > 0 ? (
+        <ActionButton label="建立對話" onPress={newConversation} testID="dms-new" />
+      ) : null}
       <EntryGroup>
         <EntryRow name="群組" icon="chatbubbles-outline" onPress={() => nav?.navigate?.('Groups')} />
       </EntryGroup>
@@ -363,7 +366,7 @@ export function DmsScreen(props: any) {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           ListHeaderComponent={header}
-          ListFooterComponent={filteredRows.length > 0 ? footer : null}
+          ListFooterComponent={footer}
           ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
           contentContainerStyle={s.list}
           refreshControl={

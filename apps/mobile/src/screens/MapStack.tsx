@@ -2,6 +2,7 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { CampusHubScreen } from './CampusHubScreen';
+import { CampusDirectoryScreen } from './CampusDirectoryScreen';
 import { ExploreScreen } from './ExploreScreen';
 import { AccessibleRouteScreen } from './AccessibleRouteScreen';
 import { OnBusModeScreen } from './OnBusModeScreen';
@@ -52,8 +53,8 @@ export function MapStack() {
 
   return (
     <Stack.Navigator id={undefined} initialRouteName="CampusDirectory" screenOptions={screenOptions} screenLayout={screenLayout}>
-      {/* 校園分頁首頁（Figma M26）：沿用 CampusDirectory 路由名稱，畫面為 ExploreScreen。 */}
-      <Stack.Screen name="CampusDirectory" component={ExploreScreen} options={{ title: '校園', headerShown: false }} />
+      {/* 校園分頁首頁（Figma M26 樣式）：服務目錄、搜尋與在地圖搜尋。 */}
+      <Stack.Screen name="CampusDirectory" component={CampusDirectoryScreen} options={{ title: '校園', headerShown: false }} />
       <Stack.Screen
         name="Explore"
         component={ExploreScreen}

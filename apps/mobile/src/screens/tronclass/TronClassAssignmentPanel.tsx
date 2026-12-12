@@ -773,8 +773,7 @@ export function TronClassAssignmentPanel({
         </AICard>
       ) : null}
       {phase === 'unknown' ? (
-        <AICard title="核對繳交結果">
-          <Text accessibilityRole="header" style={{ ...body, fontWeight: '700' }}>已送出，正在確認收件</Text>
+        <AICard title="前次送出結果待確認">
           <Text style={body}>目前還沒取得課程的收件紀錄。</Text>
           <Text selectable style={body}>
             操作編號：{operation.current}
@@ -962,6 +961,9 @@ export function TronClassAssignmentPanel({
               />
             </>
           )}
+          <Text style={{ ...body, marginTop: 12 }}>
+            關閉 App 後草稿不會恢復；離開此工作區會清除附件暫存。
+          </Text>
           {content ? (
             <AIButton
               label="複製作業文字"

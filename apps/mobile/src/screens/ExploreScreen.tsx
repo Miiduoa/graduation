@@ -2,11 +2,16 @@
  * 校園分頁首頁（Figma M26）。
  * 標題「校園」、目前學校、搜尋欄與 10 個服務方塊。搜尋時改列完整服務目錄的相符項目
  * （與「搜尋校園服務」同一份目錄），只有搜尋中才顯示筆數。
- * 「可以請 nuni 做的事」已移到助理（頂部列「問 nuni」）。
+ * 「可以請 nuni 做的事」已移到助理（頂部列「問 nuni」）；從工作區的「探索更多用法」
+ * 帶 workContext 進來時，仍在上方列出該情境的用法（只有名稱），點選後帶入助理草稿。
  */
 import React, { useState } from 'react';
 import { Keyboard, StyleSheet, Text, View } from 'react-native';
+import { filterAssistantExperiences } from '@campus/shared/src/assistantExperiences';
+import { ASSISTANT_ROLE_WORKFLOWS, type AssistantWorkContext } from '@campus/shared/src/assistantRoleWorkflows';
+import { useOptionalNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
+import { mobileWorkspaceExperience, workspaceDraftParams } from '../services/workspaceEntry';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { ServiceTile, ServiceTileGrid } from '../components/campus/ServiceTile';
 import { AIScreen } from '../ui/aiFirst';
@@ -29,8 +34,21 @@ type SearchResult = { key: string; name: string; icon: IconName; route: string; 
 
 export function ExploreScreen(props: ExploreProps) {
   const { school, selectionReady } = useSchool();
+  const platform = useOptionalNuniSession();
+  const readyPlatform =
+    !platform?.loading && !platform?.error && !platform?.pendingLogout ? platform?.session : null;
+  const workContext = ASSISTANT_ROLE_WORKFLOWS.find(
+    (workflow) => workflow.id === props.route?.params?.workContext,
+  )?.id;
   // A school change starts a fresh search.
-  return <ExploreContent key={JSON.stringify([school.id, selectionReady])} {...props} />;
+  return (
+    <ExploreContent
+      key={JSON.stringify([school.id, selectionReady, readyPlatform?.platformAccountId, readyPlatform?.context])}
+      {...props}
+      workContext={workContext}
+      platform={!!readyPlatform}
+    />
+  );
 }
 
 function firstRoute(navigation: Navigation, routes: readonly string[]) {
@@ -69,7 +87,47 @@ function searchServices(navigation: Navigation, terms: string[], schoolId: strin
   return results;
 }
 
-function ExploreContent({ navigation, nativeHeaderShown }: ExploreProps) {
+/** Name-only examples for the workspace that opened Explore; each only prefills a draft. */
+function WorkContextExamples({
+  navigation,
+  workContext,
+  platform,
+}: {
+  navigation: Navigation;
+  workContext: AssistantWorkContext;
+  platform: boolean;
+}) {
+  const assistantRoute = platform ? 'NuniTimetableAssistant' : 'AIChat';
+  const examples = filterAssistantExperiences({ workContext }).map((experience) =>
+    mobileWorkspaceExperience(experience, platform),
+  );
+  if (!examples.length) return null;
+  return (
+    <EntryGroup testID="explore-work-examples">
+      {examples.map((experience) => (
+        <EntryRow
+          key={experience.id}
+          icon="chatbubble-ellipses-outline"
+          name={experience.title}
+          accessibilityLabel={`試著問 nuni：${experience.title}`}
+          accessibilityHint={experience.description}
+          onPress={() => {
+            Keyboard.dismiss();
+            const context = experience.workContext === 'all' ? workContext : experience.workContext;
+            safeNavigate(navigation, assistantRoute, workspaceDraftParams(experience.prompt, context));
+          }}
+        />
+      ))}
+    </EntryGroup>
+  );
+}
+
+function ExploreContent({
+  navigation,
+  nativeHeaderShown,
+  workContext,
+  platform,
+}: ExploreProps & { workContext?: AssistantWorkContext; platform: boolean }) {
   const s = useThemeStyleSheet(createStyles);
   const bottomPadding = useTabBarContentBottomPadding() + theme.space.xl;
   const animateNext = useAnimateNextLayout();
@@ -163,6 +221,9 @@ function ExploreContent({ navigation, nativeHeaderShown }: ExploreProps) {
         )
       ) : (
         <View style={s.section}>
+          {workContext ? (
+            <WorkContextExamples navigation={navigation} workContext={workContext} platform={platform} />
+          ) : null}
           <ServiceTileGrid testID="campus-service-grid">
             {tiles.map(({ service, route }) => (
               <ServiceTile

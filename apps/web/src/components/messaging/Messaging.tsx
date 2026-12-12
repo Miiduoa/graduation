@@ -1169,6 +1169,8 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
               符合 {rows.length} 則，共載入 {loaded.length} 則
             </p>
           )}
+          {/* Some notifications are left out of this list; say so only while that is true. */}
+          {!!state.data?.unscopedCount && <p role="status">部分通知尚未標示學校，未列入本頁。</p>}
           {rows.length ? (
             groups.map((group) => (
               <section

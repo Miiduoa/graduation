@@ -130,11 +130,16 @@ export function TodayWelcome({
         <div className={styles.accountStep}>
           <Link href={login}>登入查看作業與通知</Link>
         </div>
-      ) : !unsigned && needsCourse ? (
+      ) : !unsigned ? (
+        // Signed-in setup keeps the campus calendar reachable, with or without a course yet.
         <div className={styles.accountStep}>
-          <Link href={campusServiceHref('/classroom', campusSearch)}>加入 nuni 課程</Link>
-          {tronClassConnectEnabled ? (
-            <Link href={campusServiceHref('/tronclass', campusSearch)}>查看玩課雲課程</Link>
+          {needsCourse ? (
+            <>
+              <Link href={campusServiceHref('/classroom', campusSearch)}>加入 nuni 課程</Link>
+              {tronClassConnectEnabled ? (
+                <Link href={campusServiceHref('/tronclass', campusSearch)}>查看玩課雲課程</Link>
+              ) : null}
+            </>
           ) : null}
           <Link href={campusServiceHref('/calendar', campusSearch)}>查看行事曆</Link>
         </div>

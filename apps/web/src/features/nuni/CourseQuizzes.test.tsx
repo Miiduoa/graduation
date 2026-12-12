@@ -386,6 +386,8 @@ it('shows a passed suggested date truthfully while an open quiz remains answerab
   render(<CourseQuizzes workspace={workspace()} />);
   await screen.findByText('已過建議完成時間');
   expect(screen.getByLabelText('你的回答')).toBeTruthy();
+  // Still answerable: the submit action is offered and not disabled.
+  expect((screen.getByRole('button', { name: '送出作答' }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 it('treats a quiz dueAt without offset as Taipei time', async () => {

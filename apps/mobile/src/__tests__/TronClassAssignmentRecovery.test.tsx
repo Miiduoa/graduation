@@ -23,8 +23,11 @@ jest.mock('../ui/aiFirst', () => {
     AICard: ({ title, children }: { title?: string; children: React.ReactNode }) => (
       <View>{title && <Text>{title}</Text>}{children}</View>
     ),
-    AIButton: ({ label, disabled, onPress }: { label: string; disabled?: boolean; onPress(): void }) => (
-      <Pressable accessibilityRole="button" accessibilityLabel={label}
+    // Like the real AIButton, the spoken name may extend the visible label.
+    AIButton: ({ label, accessibilityLabel, disabled, onPress }: {
+      label: string; accessibilityLabel?: string; disabled?: boolean; onPress(): void;
+    }) => (
+      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
         accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}>
         <Text>{label}</Text>
       </Pressable>
@@ -69,8 +72,8 @@ function pending() {
 async function ready(view: ReturnType<typeof render>, name: string | RegExp = '找回先前的繳交操作') {
   await waitFor(() => expect(view.getByRole('button', { name })).toBeEnabled());
 }
-/** The pending-result check (its spoken name adds that it never resubmits). */
-const CHECK_RESULT = /^核對結果/;
+/** The pending-result check: its spoken name says it only checks and never resubmits. */
+const CHECK_RESULT = '核對結果，只核對原紀錄，不會重送作業';
 function expectNoWrite(test: ReturnType<typeof fixture>) {
   expect(test.request.mock.calls.map(([input]) => input.action)).not.toContain('submit');
   expect(test.request.mock.calls.map(([input]) => input.action)).not.toContain('cancel-preparation');

@@ -73,7 +73,8 @@ export function ConnectHome() {
     );
   }
 
-  const composeHref = `/community/post/new?schoolId=${encodeURIComponent(schoolId)}`;
+  // Keep the browsing campus with the composer, as the previous 交流 page did.
+  const composeHref = href(`/community/post/new?schoolId=${encodeURIComponent(schoolId)}`);
 
   function select(next: ConnectTab) {
     const query = new URLSearchParams(params?.toString() ?? '');

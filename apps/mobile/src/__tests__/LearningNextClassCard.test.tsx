@@ -117,6 +117,9 @@ test('an import error remains explicit and retryable, rather than falsely report
   const view = renderCard();
   expect(view.getByText('課表暫時無法讀取')).toBeTruthy();
   expect(view.queryByText(/並不代表今天沒有課/)).toBeNull();
+  // A read failure must not be presented as an empty day or a missing timetable.
+  expect(view.queryByText(/今天沒有可確認時間的課程|上課時段已結束|尚未建立課表/)).toBeNull();
+  expect(view.queryByText('匯入課表')).toBeNull();
   fireEvent.press(view.getByText('重新讀取課表'));
   expect(retry).toHaveBeenCalledTimes(1);
 });

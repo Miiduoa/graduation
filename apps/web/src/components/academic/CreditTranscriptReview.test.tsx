@@ -84,6 +84,8 @@ describe('Web transcript review', () => {
     const input = sample(); input.records.grades = [];
     render(<CreditTranscriptReview snapshot={input} />);
     expect(screen.getByText('目前沒有可核對的成績')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '回到來源資料' }).getAttribute('href')).toBe('/grades?tab=semester&school=pu');
+    expect(screen.getByRole('link', { name: '返回規劃' }).getAttribute('href')).toBe('/credit-planner?school=pu');
     expect(screen.queryByRole('button', { name: /^採計已核對的/ })).toBeNull();
     expect(JSON.parse(localStorage.getItem(key)!).recognized).toBe('90');
   });
@@ -151,6 +153,8 @@ describe('Web transcript review', () => {
   it('shows the 學分採計核對 layout without standing explanations', () => {
     render(<CreditTranscriptReview snapshot={sample()} />);
     expect(screen.getByRole('heading', { name: '選擇及格標準' })).toBeTruthy();
+    // Leaving without applying stays possible before any choice is made.
+    expect(screen.getByRole('link', { name: '返回規劃' }).getAttribute('href')).toBe('/credit-planner?school=pu');
     for (const text of [
       '核對已修學分', '先核對，再更新個人規劃；不更動校方成績。', '1 · 選擇核對標準',
       '已保存至此瀏覽器', '預覽套用差異',
@@ -158,6 +162,6 @@ describe('Web transcript review', () => {
     expect(document.body.textContent).not.toMatch(/只使用這次成功讀取|原成績與核對選項僅在本次頁面記憶體|依自己的學制選擇/);
     pick();
     expect(screen.getByRole('button', { name: '採計已核對的 3 學分' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: '回到來源資料' }).getAttribute('href')).toBe('/grades?tab=semester');
+    expect(screen.getByRole('link', { name: '回到來源資料' }).getAttribute('href')).toBe('/grades?tab=semester&school=pu');
   });
 });

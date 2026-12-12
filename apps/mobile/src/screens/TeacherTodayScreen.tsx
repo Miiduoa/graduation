@@ -338,7 +338,7 @@ export default function TeacherTodayScreen({
                   <ButtonPair>
                     {!activeSession?.sessionId && !canStartAttendance(course.role) ? (
                       // 助教可進入已開始的課堂，但點名由授課教師開始（伺服器同樣拒絕）。
-                      <Text style={s.note}>點名由授課教師開始</Text>
+                      <StatusPill label="點名由授課教師開始" tone="neutral" icon="lock-closed-outline" />
                     ) : (
                       <ActionButton
                         label={
@@ -387,11 +387,6 @@ const createStyles = () =>
     empty: {
       ...kitType.small,
       color: theme.colors.textSecondary,
-    },
-    note: {
-      ...kitType.small,
-      color: theme.colors.textSecondary,
-      alignSelf: 'center',
     },
     course: { gap: 12 },
     error: {
