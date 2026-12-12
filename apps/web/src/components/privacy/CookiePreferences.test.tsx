@@ -55,6 +55,19 @@ describe('cookie notice and preference controls', () => {
     opener.remove();
   });
 
+  it('keeps a single policy destination in the notice, dialog and standalone settings', () => {
+    const notice = render(<CookieConsentNotice />);
+    const banner = screen.getByRole('complementary', { name: 'Cookie 與裝置儲存' });
+    expect(within(banner).getByRole('link').getAttribute('href')).toBe('/cookies/policy');
+    fireEvent.click(within(banner).getByRole('button', { name: 'Cookie 設定' }));
+    const dialog = screen.getByRole('dialog', { name: 'Cookie 設定' });
+    expect(within(dialog).getByRole('link').getAttribute('href')).toBe('/cookies/policy');
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    notice.unmount();
+    render(<CookiePreferences />);
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/cookies/policy');
+  });
+
   it('records a necessary-only choice and reopens from the persistent control', () => {
     render(
       <>
