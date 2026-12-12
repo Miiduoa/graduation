@@ -1,5 +1,6 @@
 import { maskMessages } from './privacy';
 import {
+  assistantModelConfig,
   bounded,
   bytes,
   object,
@@ -160,8 +161,8 @@ export function groqModel(key: string | undefined, fetcher: typeof fetch = fetch
         body: JSON.stringify({
           ...payload,
           messages: formatProviderMessages(maskMessages(payload.messages)),
-          model: 'openai/gpt-oss-120b',
-          reasoning_effort: 'low',
+          model: assistantModelConfig().model,
+          reasoning_effort: assistantModelConfig().reasoningEffort,
           include_reasoning: false,
         }),
       });

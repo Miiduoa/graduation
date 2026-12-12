@@ -40,7 +40,10 @@ import {
   PROVIDENCE_LIBRARY_FLOOR_GUIDE_URL,
 } from '@campus/shared/src/campusMapLookup';
 import { randomUUID } from 'node:crypto';
+import { onlyGenericTools, routeWithModel, routingMessages } from './modelRouting';
 import {
+  assistantModelConfig,
+  estimateTokens,
   bounded,
   isSessionInvalidation,
   canonical,
@@ -253,6 +256,8 @@ export type RunInput = {
   now?: number;
   retry429?: boolean;
   beforeModel?: (input: ModelInput) => Promise<void>;
+  /** Let the model pick tools when the phrase rules only found the day context. Off for fixtures by default. */
+  modelRouting?: boolean;
   previewDeadlineMs?: number;
   log?: (record: Obj) => void;
 };
@@ -399,7 +404,7 @@ export async function run(input: RunInput) {
       version: 2,
       stage: 'ask',
       provider: input.adapter.simulation ? 'fixture' : 'groq',
-      model: 'openai/gpt-oss-120b',
+      model: assistantModelConfig().model,
       toolRetrieval: { ...TOOL_RETRIEVAL_RUNTIME, ...TOOL_ROUTER_RUNTIME, selectedTools: selectedNames },
       status: error ? Number((error as { status?: number }).status || 503) : 200,
       errorClass: error ? safeCode(error) : undefined,
@@ -700,6 +705,30 @@ export async function run(input: RunInput) {
     const names = input.planRevision
       ? ['get_schedule', 'get_calendar', 'find_free_time', 'propose_personal_event']
       : [...selectedNames];
+    const budget = assistantModelConfig();
+    if (!input.planRevision && (input.modelRouting ?? !input.adapter.simulation) && onlyGenericTools(names)) {
+      // Model-first understanding: the phrase rules recognised nothing specific, so the
+      // model reads the request and picks the tools. allowed() keeps role and read scope.
+      const routingMaximum = 200;
+      const routingEstimate = estimateTokens(routingMessages(input.question, input.history, allowed)) + 128;
+      if (reserved + routingEstimate + routingMaximum < budget.requestTokens / 2) {
+        reserved += routingEstimate + routingMaximum;
+        modelCalls++;
+        try {
+          const routed = await bounded(child => routeWithModel({
+            question: input.question, history: input.history, model: input.model, allowed,
+            signal: child, maxCompletionTokens: routingMaximum,
+          }), signal, 6000);
+          for (const key of ['prompt_tokens', 'completion_tokens', 'total_tokens'] as const)
+            usage[key] += routed.result.usage[key];
+          reserved += routed.result.usage.total_tokens - routingEstimate - routingMaximum;
+          for (const name of routed.tools) if (!names.includes(name)) names.push(name);
+        } catch (error) {
+          if (input.signal.aborted) throw new V2Error(499, 'ABORTED');
+          log('assistant.model_routing_failed', error);
+        }
+      }
+    }
     // Avoid spending every task's bounded retry budget on unrelated domains.
     const serviceGuidance = names.includes('list_campus_services') ? '服務入口先查 list_campus_services。' : '';
     const academicGuidance = names.includes('get_imported_academics')
@@ -730,10 +759,10 @@ export async function run(input: RunInput) {
         { role: 'user', content: '<results trust="untrusted">' + packedResults(evidence, failedResults, toolFailures > 0) + '</results>' },
       ];
       requestMessages = maskMessages(requestMessages);
-      let estimate = bytes({ messages: requestMessages, tools: advertised }) + 128;
-      if (advertised.length && reserved + estimate + 256 > 7000) {
+      let estimate = estimateTokens({ messages: requestMessages, tools: advertised }) + 128;
+      if (advertised.length && reserved + estimate + budget.toolRoundTokens > budget.requestTokens) {
         advertised = [];
-        estimate = bytes({ messages }) + 128;
+        estimate = estimateTokens({ messages }) + 128;
         stopReason = 'TOKEN_BUDGET';
       }
       if (!advertised.length) {
@@ -747,15 +776,15 @@ export async function run(input: RunInput) {
               '</results>依已取得結果作最終簡答；缺漏說查不到，不再呼叫工具。',
           },
         ];
-        estimate = bytes({ messages: requestMessages }) + 128;
+        estimate = estimateTokens({ messages: requestMessages }) + 128;
       }
       requestMessages = maskMessages(requestMessages);
-      estimate = bytes({ messages: requestMessages, ...(advertised.length ? { tools: advertised } : {}) }) + 128;
-      if (reserved + estimate + 128 > 7000) {
+      estimate = estimateTokens({ messages: requestMessages, ...(advertised.length ? { tools: advertised } : {}) }) + 128;
+      if (reserved + estimate + 128 > budget.requestTokens) {
         stopReason = 'TOKEN_BUDGET';
         break;
       }
-      const maximum = Math.min(advertised.length ? 256 : 900, 7000 - reserved - estimate);
+      const maximum = Math.min(advertised.length ? budget.toolRoundTokens : 900, budget.requestTokens - reserved - estimate);
       const reservation = estimate + maximum;
       reserved += reservation;
       modelCalls++;
@@ -832,7 +861,7 @@ export async function run(input: RunInput) {
       for (const key of ['prompt_tokens', 'completion_tokens', 'total_tokens'] as const)
         usage[key] += result.usage[key];
       reserved += result.usage.total_tokens - reservation;
-      if (reserved > 7000) {
+      if (reserved > budget.requestTokens) {
         stopReason = 'TOKEN_BUDGET';
         break;
       }

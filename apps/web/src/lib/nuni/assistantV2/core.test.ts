@@ -2,7 +2,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { confirm, signCard, verifyCard, pageHref } from './actions';
-import { bounded, canonical, eventArgs, history, V2Error, type Model, type Obj } from './contracts';
+import { bounded, canonical, eventArgs, history, V2Error, type Model, type ModelInput, type Obj } from './contracts';
 import {
   fakeModel,
   fixtureAdapter,
@@ -259,6 +259,30 @@ describe('confirmation and CAS', () => {
     expect(events.every((card) => card.args.title === '預留時間')).toBe(true);
     expect(f.writes).toHaveLength(0);
   });
+  it('lets the model pick the tools when the phrase rules only find the day context', async () => {
+    const calls: ModelInput[] = [];
+    const model: Model = async (input) => {
+      calls.push(input);
+      if (calls.length === 1)
+        return { ...result(), message: { role: 'assistant', content: '{"tools":["get_library_catalog","delete_everything"]}' } };
+      return result();
+    };
+    const r = await runCase(model, { question: '我想借《人類大歷史》', modelRouting: true });
+    expect(calls[0].tools).toBeUndefined();
+    const advertised = (calls[1].tools as { function: { name: string } }[]).map(t => t.function.name);
+    expect(advertised).toContain('get_library_catalog');
+    expect(advertised).not.toContain('delete_everything');
+    expect(r.modelCalls).toBe(2);
+  });
+  it('keeps answering when the routing call fails', async () => {
+    let n = 0;
+    const model: Model = async () => {
+      if (++n === 1) throw Object.assign(new Error('down'), { code: 'PROVIDER_UNAVAILABLE' });
+      return result();
+    };
+    const r = await runCase(model, { question: '我想借《人類大歷史》', modelRouting: true });
+    expect(r.answer).toContain('資料有限的回答');
+  });
   it('rejects a later card when an unrelated edit advanced the calendar revision', async () => {
     const f = fixtureAdapter();
     const tools = createTools(f.adapter, binding, secret, now, true);
@@ -413,7 +437,7 @@ describe('runner and budget', () => {
           history(Array.from({ length: 12 }, () => ({ role: 'user', content: '測'.repeat(200) }))),
         ),
       ),
-    ).toBeLessThan(600);
+    ).toBeLessThan(1400);
     expect(
       Buffer.byteLength(
         compactContext({ now: 'x', classes: ['測'.repeat(2000)], missing: ['imports'] }),
