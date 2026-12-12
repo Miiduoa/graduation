@@ -12,8 +12,9 @@ import { isAssistantCalendarActionReady } from '@/features/nuni/assistant/execut
 import type { V2ActionStates, V2Card, V2Reply } from '@/features/nuni/assistant/types';
 import { todayAgentTaskKey, todayAgentFollowupTaskKey, todayAgentTaskHref, unresolvedTronClassArrangement,
   type TodayAgentTask as HomeTask } from '@/lib/todayAgentTasks';
-import { textId } from '@/lib/courseWorkLanding';
 import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
+import { textId } from '@/lib/courseWorkLanding';
+import { courseTaskHref } from '@/lib/todayCourseWork';
 import styles from './TodayAgentPanel.module.css';
 
 export const COURSEWORK_PREVIEW_WINDOW_MS = 7 * 86_400_000;
@@ -22,6 +23,7 @@ export type TodayAgentPanelProps = {
   /** Today already displays the task list; keep its planning picker secondary. */
   compact?: boolean;
   tasks: HomeTask[];
+  schoolCoursework?: { source: 'tronclass'; tasks: readonly HomeTask[]; loading: boolean; error?: string };
   now: Date | null;
   loading?: boolean;
   error?: string;
@@ -126,7 +128,7 @@ function TrackedArrangement({ row, showTitle = false, onRecover, disabled }: {
     '&eventId=' + encodeURIComponent(row.mutationId);
   // The source identity comes from the verified follow-up, never a title or a supplied URL.
   const taskHref = row.task
-    ? row.task.source === 'tronclass'
+    ? 'source' in row.task && row.task.source === 'tronclass'
       ? row.schoolId === 'pu' ? buildTronClassWorkHref(row.task) : null
       : `/classroom/course/${encodeURIComponent(row.task.workspaceId)}#${row.task.kind}-${encodeURIComponent(row.task.taskId)}`
     : null;
@@ -214,6 +216,17 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
     ? unique.filter((task) => !taskFollowups.has(todayAgentTaskKey(task)))
     : unique;
   const tasks = candidates.slice(0, 3);
+  const actionableSchool = new Set(props.tasks.filter(task => task.studyTarget)
+    .map(task => `${task.courseId}:${task.id}`));
+  const schoolTasks = (props.schoolCoursework?.tasks ?? [])
+    .filter(task => !actionableSchool.has(`${task.courseId}:${task.id}`)).flatMap(task => {
+    const href = courseTaskHref(task);
+    return href.startsWith('/classroom/school/') ? [{ task, href,
+      due: task.dueAt ? parseTaipeiInstant(task.dueAt) : null }] : [];
+  }).sort((first, second) => (first.due ?? -Infinity) - (second.due ?? -Infinity));
+  const firstDue = tasks[0]?.dueAt ? parseTaipeiInstant(tasks[0].dueAt) : null;
+  const schoolPriority = props.compact && !props.reply && props.pending !== 'plan'
+    ? schoolTasks.find(item => item.due === null || firstDue === null || item.due <= firstDue) : undefined;
   const visibleKeys = new Set(waiting || props.compact ? [] : tasks.map(todayAgentTaskKey));
   const otherFollowups = followups.filter((row) => {
     const key = followupTaskKey(row);
@@ -264,7 +277,7 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
   const compacted = cards.length - detailedCards.length;
   const showReply = props.reply && (!calendarOnly || !cards.length || detailedCards.length > 0);
 
-  if (props.compact && !waiting && !props.error && !tasks.length && !props.reply &&
+  if (props.compact && !waiting && !props.error && !tasks.length && !schoolPriority && !props.reply &&
       !followups.length && !props.pending && !tracking && !unresolved) return null;
 
   // A recovered or manually selected preview belongs only to its original task.
@@ -273,7 +286,7 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
     ? candidates.find(task => todayAgentTaskKey(task) === props.selectedTaskId)
     : undefined;
   const candidate = props.reply || props.pending === 'plan' ? selected : tasks[0];
-  const brief = props.compact && !waiting && !tracking && !attentionCount
+  const brief = props.compact && !waiting && !tracking && !attentionCount && !schoolPriority
     ? upcomingCourseworkBrief(candidate, clock)
     : null;
 
@@ -312,7 +325,6 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
     <details className={styles.taskPicker}>
       <summary className={styles.pickerSummary}>
         選一件待辦，找 30 分鐘空檔
-        <span className={styles.pickerCount}>近期 {tasks.length} 件</span>
       </summary>
       {taskList}
     </details>
@@ -322,11 +334,16 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
     <section className={styles.panel} data-compact={props.compact || undefined} data-brief={brief ? true : undefined} aria-labelledby={titleId}>
       <header className={styles.header}>
         <div>
-          <h2 id={titleId} className={styles.title}>{props.compact ? '課務助理' : '替待辦安排時間'}</h2>
+          <h2 id={titleId} className={styles.title}>{props.compact ? '先處理這件事' : '替待辦安排時間'}</h2>
         </div>
         <Link className={styles.settings} href="/settings?section=assistant">代辦權限</Link>
       </header>
-      {brief ? <div className={styles.brief} role="group" aria-label="近期截止提醒">
+      {schoolPriority ? <div className={styles.brief}>
+        <Link prefetch={false} href={schoolPriority.href}>查看作業 · {schoolPriority.task.title}</Link>
+        {schoolPriority.task.dueAt && schoolPriority.due !== null && <p>
+          <time dateTime={schoolPriority.task.dueAt}>{formatTaipeiDateTime(schoolPriority.task.dueAt, { seconds: false })}</time> 截止
+        </p>}
+      </div> : brief ? <div className={styles.brief} role="group" aria-label="近期截止提醒">
         <h3>{brief.task.title}</h3>
         <p>「{brief.task.courseName}」的{brief.kind}{brief.task.kind === 'quiz' ? '待作答' : '待繳交'}，七天內截止。</p>
         <p><time dateTime={brief.dueAt}>{formatTaipeiDateTime(brief.dueAt, { seconds: false })}</time> 截止（台北時間）</p>
@@ -338,10 +355,8 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
             查看這份{brief.kind}
           </Link>
         </div>
-      </div> : <p className={styles.description}>
-        依作業期限、已同步課表與個人行程找出準備時間，確認後替你加入行事曆。
-      </p>}
-      {(!props.compact || cards.length > 0 || props.pending === 'plan') &&
+      </div> : null}
+      {!props.compact &&
         (!followups.length || cards.length > 0 || props.pending === 'plan') && <ol className={styles.progress} aria-label="代辦步驟">
         {['讀取待辦', '安排空檔', '加入行事曆'].map((label, index) => {
           const done = index === 0 ? sourceReady : index === 1 ? cards.length > 0 : completed;
@@ -366,15 +381,17 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
 
       {waiting && <p className={styles.message} role="status">正在讀取可安排的課程待辦…</p>}
       {showReply && props.reply && <div className={styles.result} aria-label="這次代辦結果">
-        {props.reply.answer && <div className={styles.answer}><AssistantMarkdown text={props.reply.answer} /></div>}
-        {props.reply.steps.length > 0 && <ul className={styles.checks} aria-label="本次已執行的檢查">
-          {props.reply.steps.map((item, index) => (
+        {props.reply.answer && (!props.compact || !cards.length || props.reply.steps.some(item => item.status === 'error')) &&
+          <div className={styles.answer}><AssistantMarkdown text={props.reply.answer} /></div>}
+        {props.reply.steps.some(item => !props.compact || item.status === 'error') && <ul className={styles.checks} aria-label="本次已執行的檢查">
+          {props.reply.steps.filter(item => !props.compact || item.status === 'error').map((item, index) => (
             <li key={`${item.name}:${index}`} data-failed={item.status === 'error' || undefined}>
               {item.status === 'error' ? '這一步尚未完成，請依上方說明處理。' : item.summary}
             </li>
           ))}
         </ul>}
         {calendarOnly ? <AssistantCardStack
+          compact={props.compact}
           cards={detailedCards}
           states={states}
           pending={!!props.pending}
@@ -407,12 +424,12 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
         ) : null}
 
       {props.pending ? <p className={styles.pending} role="status">{pendingLabels[props.pending]}</p>
-        : (activePlan || unresolved) && <p className={styles.message}>
+        : !props.compact && (activePlan || unresolved) && <p className={styles.message}>
           先完成或取消下方安排，再選下一件。結果尚未確認時，請先核對原操作。
         </p>}
 
       {otherFollowups.length > 0 && <details className={styles.recent}
-        open={props.compact && attentionCount > 0 ? true : undefined}>
+        open={props.compact && (attentionCount > 0 || compacted > 0) ? true : undefined}>
         <summary className={styles.recentSummary}>
           <span>最近安排（{otherFollowups.length}）</span>
           {attentionCount > 0 && <span className={styles.needsAttention}>需要確認 {attentionCount} 件</span>}
@@ -425,11 +442,9 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
       </details>}
 
       {(followups.length > 0 || tracking) && <div className={styles.trackingFooter}>
-        <p id={trackingId} className={styles.followupNote}>
-          {tracking ? '正在核對這台裝置保留的安排…' : '這台裝置保留的安排，會在開啟首頁或回到前景時核對。'}
-        </p>
+        {tracking && <p id={trackingId} className={styles.followupNote}>正在核對已安排的事項…</p>}
         {props.onRefreshFollowups && <button type="button" className={styles.textButton}
-          aria-describedby={trackingId} disabled={!!props.pending}
+          aria-describedby={tracking ? trackingId : undefined} disabled={!!props.pending}
           onClick={props.onRefreshFollowups}>更新安排狀態</button>}
       </div>}
 

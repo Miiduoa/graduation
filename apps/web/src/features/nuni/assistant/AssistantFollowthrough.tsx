@@ -60,7 +60,7 @@ function fresh(value: string | null, now: number): boolean {
 
 function sourceHref(item: Followup): string | null {
   if (!item.task) return null;
-  if (item.task.source === 'tronclass')
+  if ('source' in item.task && item.task.source === 'tronclass')
     return item.schoolId === 'pu' ? buildTronClassWorkHref(item.task) : null;
   const path = courseWorkHrefFromData({ workspaceId: item.task.workspaceId, kind: item.task.kind,
     [item.task.kind === 'quiz' ? 'quizId' : 'assignmentId']: item.task.taskId });

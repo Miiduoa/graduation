@@ -499,7 +499,10 @@
   border-bottom: 1px solid var(--border);
   margin-top: 26px;
 }
-.tabs button {
+.tabs button,
+.tabs a {
+  display: inline-flex;
+  align-items: center;
   white-space: normal;
   overflow-wrap: anywhere;
   background: transparent;
@@ -513,8 +516,10 @@
   max-width: 100%;
   box-sizing: border-box;
   cursor: pointer;
+  text-decoration: none;
 }
-.tabs button.tabActive {
+.tabs button.tabActive,
+.tabs a.tabActive {
   color: var(--text);
   font-weight: 600;
   border-bottom-color: var(--brand);
@@ -564,11 +569,6 @@
 .homeworkFilters button span {
   font-variant-numeric: tabular-nums;
   font-size: 12px;
-}
-.panel .sortHint {
-  color: var(--muted);
-  font-size: 12px;
-  margin: 10px 0 0;
 }
 .resultCount {
   color: var(--muted);
@@ -883,12 +883,15 @@
   padding-block: 4px;
   min-width: 0;
 }
-.tabs button {
+.tabs button,
+.tabs a {
   flex: 0 1 auto;
   padding: 12px 8px;
   min-height: 48px;
   border-radius: var(--radius-sm, 8px);
   border-bottom: 0;
 }
-.tabs button.tabActive { background: var(--brand); color: var(--on-brand, #fff); }
-.tabs button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+.tabs button.tabActive,
+.tabs a.tabActive { background: var(--brand); color: var(--on-brand, #fff); }
+.tabs button:focus-visible,
+.tabs a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }

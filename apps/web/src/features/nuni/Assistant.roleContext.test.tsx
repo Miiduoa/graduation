@@ -231,12 +231,24 @@ describe('Assistant role task interaction', () => {
       if (path.endsWith('/quizzes')) return { quizzes: [] };
       throw new Error('Unexpected read: ' + path);
     });
-    const fetcher = vi.fn(async (_url: string) => json({ enabled: true, ready: false, planning: true, version: 2 }));
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.endsWith('capability')) return json({ enabled: true, ready: false, planning: true, version: 2 });
+      if (url === '/api/tronclass') {
+        return json({
+          schoolId: 'pu', connected: false, revision: null, account: null, userName: null, expiresAt: null,
+        });
+      }
+      throw new Error('Unexpected request: ' + url);
+    });
     vi.stubGlobal('fetch', fetcher);
     await mountAssistant();
     await send('我有哪些未交作業？');
     await screen.findByRole('button', { name: '替資料庫管理的期末資料模型安排30分鐘' });
     const sourceReads = vi.mocked(browserRequest).mock.calls.length;
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/api/nuni/assistant/capability',
+      '/api/tronclass',
+    ]);
     const sourceFetches = fetcher.mock.calls.length;
     expect(fetcher).toHaveBeenCalledWith('/api/nuni/assistant/capability', expect.any(Object));
     expect(fetcher.mock.calls.some(([url]) => url === '/api/tronclass')).toBe(true);
@@ -246,6 +258,10 @@ describe('Assistant role task interaction', () => {
     await send('幫這份作業明天找半小時');
     await screen.findByText(/授課工作從你有權限的課程開始/);
     expect(browserRequest).toHaveBeenCalledTimes(sourceReads);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+      '/api/nuni/assistant/capability',
+      '/api/tronclass',
+    ]);
     expect(fetcher).toHaveBeenCalledTimes(sourceFetches);
     expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
   });

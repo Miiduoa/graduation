@@ -1,5 +1,7 @@
 'use client';
 
+import { useWebLanguage } from '@/lib/useWebLanguage';
+
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from 'react';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
@@ -600,6 +602,7 @@ function ImportWorkspace({
   schoolName: string;
   paused: boolean;
 }) {
+  const t = useWebLanguage();
   const ledger = usePersonalImports(scope);
   useEffect(() => {
     if (!window.location.hash.startsWith('#record-')) return;
@@ -1766,6 +1769,13 @@ function ImportWorkspace({
             <span>1</span> 帶入資料
           </h2>
         </div>
+        {kind === 'timetable' && (
+          <ol>
+            <li>{t('在校務系統開啟本學期課表，連同星期、節次與課名一起複製。', 'Copy the current timetable from your school portal, including course names, days and periods.')}</li>
+            <li>{t('點「貼上學校網頁表格」，貼上後按「整理成待確認清單」。', 'Choose Paste school timetable, paste the table, then select Prepare for review.')}</li>
+            <li>{t('核對每堂課的時間和教室，勾選要保留的課程，再按「確認匯入」。', 'Check the academic year, semester, room and time. Select your courses and confirm the import.')}</li>
+          </ol>
+        )}
         <div className={styles.sourceChoices} role="group" aria-label="選擇匯入方式">
           <button
             type="button"
@@ -1776,7 +1786,7 @@ function ImportWorkspace({
               requestAnimationFrame(() => originalText.current?.focus());
             }}
           >
-            <strong>貼上學校網頁表格</strong>
+            <strong>{t('貼上學校網頁表格', 'Paste school timetable')}</strong>
           </button>
           <button
             type="button"
@@ -1800,7 +1810,7 @@ function ImportWorkspace({
             disabled={reading || saving || rows.length > 0 || !!importDocument}
             onClick={() => fileInput.current?.click()}
           >
-            <strong>匯入檔案或還原備份</strong>
+            <strong>{t('匯入檔案或還原備份', 'Import a file or restore a backup')}</strong>
           </button>
         </div>
         <p id="import-ai-download-note" className={styles.note}>
@@ -2056,7 +2066,7 @@ function ImportWorkspace({
               disabled={!text.trim()}
               onClick={() => parse(text)}
             >
-              整理成待確認清單
+              {t('整理成待確認清單', 'Prepare for review')}
             </button>
             <p className={styles.note}>
               {source.type === 'screenshot'

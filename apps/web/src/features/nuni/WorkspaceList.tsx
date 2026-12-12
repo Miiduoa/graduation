@@ -277,6 +277,9 @@ export function WorkspaceList({
                 onClick={() => void schoolCoursework.load(schoolCoursework.view.phase === 'ready')}>
                 {schoolCoursework.view.phase === 'error' ? '重新確認學校連接' : schoolSnapshot ? '重試學校課務' : '讀取學校課務'}
               </button>}
+              {schoolCoursework.view.reconnect && (
+                <Link href="/auth/platform/campus?returnUrl=%2Fclassroom">重新登入學校帳號</Link>
+              )}
               {(schoolCoursework.view.phase === 'disconnected' || schoolCoursework.view.reconnect) && (
                 <Link href="/tronclass?campus=pu">{schoolCoursework.view.reconnect ? '重新連接玩課雲' : '連接玩課雲'}</Link>
               )}
@@ -450,16 +453,25 @@ export function WorkspaceList({
                             : undefined
                         }
                         aria-current={fromTimetable && matchKind === 'unique' ? 'page' : undefined}
-                        aria-label={`${item.title}，${item.source === 'school' ? '玩課雲課程' : 'nuni 課程'}${item.source === 'nuni' ? `，${courseRoleLabels[item.course.memberRole]}` : ''}`}
+                        aria-label={
+                          item.source === 'school'
+                            ? `${item.title}，玩課雲課程${item.course.schedule ? ` ${item.course.schedule}` : ''}`
+                            : `${item.title}，nuni 課程，${item.course.state === 'archived' ? '已封存' : courseRoleLabels[item.course.memberRole]}`
+                        }
                       >
                         <span className={styles.courseIdentity}>
                           <CampusIcon
                             name={item.source === 'school' ? item.course.courseRole === 'teacher' ? 'people' : 'library' : item.course.memberRole === 'student' ? 'library' : 'people'}
                             size={21}
                           />
-
+                          {item.source === 'nuni' && <span>
+                            {item.course.state === 'archived'
+                              ? '已封存'
+                              : courseRoleLabels[item.course.memberRole]}
+                          </span>}
                         </span>
                         <h3>{item.title}</h3>
+                        {item.source === 'school' && item.course.schedule && <span>{item.course.schedule}</span>}
                         <CampusIcon name="arrow" size={18} />
                       </Link>
                     </li>

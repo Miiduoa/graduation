@@ -5,6 +5,7 @@ import {
   courseworkStudyTarget,
   assistantCourseworkSourcePath,
   parseAssistantCourseworkTargets,
+  assistantCourseworkSourcePath,
 } from './assistantCoursework';
 
 const now = new Date('2026-11-11T16:30:00Z');
@@ -34,6 +35,15 @@ it('preserves a school identity without converting it to native IDs or retaining
 });
 
 describe('source-bound study follow-ups', () => {
+  it('opens school homework in its native namespace and never parses it as a nuni planning target', () => {
+    const source = { ...target, source: 'tronclass' as const, schoolId: 'pu' as const,
+      revision: 'a'.repeat(32), workspaceId: '12', taskId: '51' };
+    expect(assistantCourseworkSourcePath(source)).toBe('/classroom/school/12?campus=pu&homework=51');
+    expect(parseAssistantCourseworkTargets([source])).toEqual([]);
+    expect(assistantCourseworkSourcePath({ ...source, kind: 'quiz' })).toBeNull();
+    expect(assistantCourseworkSourcePath({ ...source, workspaceId: '12/another' })).toBeNull();
+    expect(assistantCourseworkSourcePath({ ...source, revision: 'not-verified' })).toBeNull();
+  });
   it.each(['不要幫我查這份要去哪裡交', '這份作業在哪裡交然後幫我繳', '請翻譯「這份要去哪裡交」',
     '這份作業在哪裡作答', '明天我要去哪裡交作業'])('does not turn a different request into a source link: %s', question => {
     expect(courseworkLocationQuestion(question)).toBeNull();

@@ -23,18 +23,52 @@ export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarF
   const importPu = isProvidenceSchoolId(scope.schoolId) || scope.schoolId === 'pu';
   const schoolId = selectedPu || importPu ? 'pu' : null;
   const invalidated = useCallback(() => { void refreshSession(); }, [refreshSession]);
-  const schoolCoursework = useTronClassCoursework({
+  const coursework = useTronClassCoursework({
     session: matchesOwner ? { accountId: session.platformAccountId, context: session.context } : null,
     schoolId,
     ...(session.courseworkRevision ? { loginRevision: session.courseworkRevision } : {}),
     paused: paused || loading,
+    autoRead: true,
+    onSessionInvalidated: invalidated,
+  });
+  const overview = useTronClassCoursework({
+    session: { accountId: session.platformAccountId, context: session.context },
+    schoolId,
+    loginRevision: session.courseworkRevision,
+    paused,
     overviewContents: true,
     autoRead: true,
     onSessionInvalidated: invalidated,
   });
+  const homework = coursework.view.snapshot ? coursework : overview.view.snapshot ? overview : coursework;
+  const directory = useTronClassCoursework({
+    session: { accountId: session.platformAccountId, context: session.context },
+    schoolId,
+    loginRevision: session.courseworkRevision,
+    timetableOnly: true,
+    paused: paused || !!homework.view.snapshot,
+    onSessionInvalidated: () => void refreshSession(),
+  });
+  const index = directory.view.courseIndex;
+  const verifiedIndex = index
+    && (!session.courseworkRevision || index.revision === session.courseworkRevision)
+    && !homework.view.reconnect
+    && !directory.view.reconnect
+      ? index
+      : undefined;
+  const view = verifiedIndex && !homework.view.snapshot
+    ? {
+        ...homework.view,
+        connection: homework.view.connection ?? directory.view.connection,
+        courseIndex: verifiedIndex,
+        phase: homework.view.phase === 'checking' || homework.view.phase === 'disabled'
+          ? 'reading' as const
+          : homework.view.phase,
+      }
+    : homework.view;
   // The hook first verifies the existing platform-owned school binding. Replacement,
   // expired and disconnected bindings never reuse the previous account's coursework.
   return <WorkspaceList key={JSON.stringify([session.platformAccountId, session.context, schoolId, scope.schoolId])}
     sidebarFooter={sidebarFooter}
-    schoolCoursework={schoolId && matchesOwner && !paused ? schoolCoursework : undefined} />;
+    schoolCoursework={schoolId && matchesOwner && !paused ? { ...homework, view } : undefined} />;
 }

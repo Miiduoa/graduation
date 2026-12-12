@@ -570,7 +570,7 @@ export function AssistantCardStack({
           {unverified ? ` · 其他 ${unverified} 項尚未確認完成` : ''}
           {stopped ? ` · 已停止 ${stopped} 項提議` : ''}。服務入口不代表訂單、付款或作業已完成。
         </p>
-      ) : calendar.length > 0 ? (
+      ) : calendar.length > 0 && (!compact || cards.length > 1 || uncertain > 0) ? (
         <p className={styles.executionSummary} role="status" aria-label="行程執行進度">
           已核對 {verified}/{calendar.length} 項{uncertain ? ` · 待核對 ${uncertain} 項` : ''}
           {calendar.length - verified - uncertain - retired

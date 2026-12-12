@@ -86,6 +86,7 @@ it('removes invalidated school data immediately while retaining the independent 
   result.rerender(<WorkspaceList schoolCoursework={{ view: cleared, load: state.load }} />);
   expect(screen.queryByRole('link', { name: /學校資料庫/ })).toBeNull();
   expect(screen.getByRole('link', { name: /平台程式設計/ })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '重新登入學校帳號' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '重新連接玩課雲' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '先加入你的第一門課' })).toBeNull();
 });
@@ -106,10 +107,10 @@ it('disables school reads when browsing another campus', async () => {
   expect(screen.queryByRole('link', { name: /學校資料庫/ })).toBeNull();
 });
 
-it('keeps one shared reader and passes it to the directory without an automatic homework sync', async () => {
+it('keeps the shared readers and passes them to the directory without an automatic homework sync', async () => {
   render(<UnifiedWorkspaceList session={session} paused={false} refreshSession={state.refresh} />);
   await screen.findByRole('link', { name: /學校資料庫/ });
-  expect(state.hook).toHaveBeenCalledTimes(1);
+  expect(state.hook).toHaveBeenCalledTimes(3);
   expect(state.hook.mock.calls[0][0]).not.toHaveProperty('loginRevision');
   expect(state.hook.mock.calls[0][0]).not.toHaveProperty('timetableOnly');
   expect(state.load).not.toHaveBeenCalled();

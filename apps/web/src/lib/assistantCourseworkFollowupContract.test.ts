@@ -78,4 +78,17 @@ describe('strict coursework followup read contract', () => {
     expect(() => read(missing)).toThrow();
     expect(() => read({ ...original, [Symbol('hidden')]: true })).toThrow();
   });
+  it('keeps exact TronClass identity separate from legacy workspace identities and scoped to PU', () => {
+    const task = { source: 'tronclass', courseId: 12, homeworkId: 51, revision: 'a'.repeat(32), kind: 'assignment' };
+    expect(read({ ...original, task }).task).toEqual(task);
+    for (const changed of [{ ...task, workspaceId: '12' }, { ...task, taskId: '51' }, { ...task, kind: 'quiz' },
+      { ...task, revision: undefined }, { ...task, courseId: '12' }, { ...task, homeworkId: 0 },
+      { ...task, source: 'nuni' }, { ...task, revision: 'a'.repeat(31) }, { ...task, grantVersion: 'b'.repeat(32) }])
+      expect(() => read({ ...original, task: changed })).toThrow();
+    expect(() => parseAssistantCourseworkFollowup({ ...original, schoolId: 'ntu', task }, { ...expected, schoolId: 'ntu' })).toThrow();
+    let called = false;
+    const accessor = Object.defineProperty({ ...task }, 'source', { get() { called = true; return 'tronclass'; } });
+    expect(() => read({ ...original, task: accessor })).toThrow();
+    expect(called).toBe(false);
+  });
 });

@@ -139,6 +139,14 @@ describe('dedicated Google account linking', () => {
     outcome(await finishGoogleLink(callback(duplicate)), 'invalid');
     expect(fetcher).not.toHaveBeenCalled();
   });
+  it('carries the campus return path through Google in the sealed link transaction', async () => {
+    fetcher.mockResolvedValueOnce(json({ id_token: idToken })).mockResolvedValueOnce(json({ status: 'linked', platformAccountId: accountId }));
+    const response = await finishGoogleLink(callback(validQuery(), pending({ returnUrl: '/tronclass?campus=pu' })));
+    const target = new URL(response.headers.get('location')!);
+    expect(target.pathname).toBe(GOOGLE_LINK_PAGE);
+    expect(target.searchParams.get('returnUrl')).toBe('/tronclass?campus=pu');
+    unchanged(response);
+  });
   it('uses the existing platform session for completion, never mints or replaces a session', async () => {
     fetcher.mockResolvedValueOnce(json({ id_token: idToken })).mockResolvedValueOnce(json({ status: 'linked', platformAccountId: accountId }));
     const response = await finishGoogleLink(callback(validQuery()));

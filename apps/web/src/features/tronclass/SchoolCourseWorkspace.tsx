@@ -16,17 +16,25 @@ export function SchoolCourseWorkspace({ destination }: { destination: SchoolCour
       return;
     }
     router.replace(schoolCourseHref(target.courseId, {
-      tab: target.view === 'school' ? 'activities' : target.view ?? 'homework',
+      tab: target.view === 'school'
+        ? (destination.tab === 'grades' ? 'grades' : 'activities')
+        : target.view ?? 'homework',
       homeworkId: target.homeworkId,
       revision: destination.revision,
     }), { scroll: false });
   }, [router, destination.revision]);
   const view = destination.tab === 'homework' ? undefined
     : destination.tab === 'activities' || destination.tab === 'grades' ? 'school' : destination.tab;
-  const workLanding = destination.revision
-    ? { campus: 'pu' as const, ...destination }
+  const workLanding = destination.revision && destination.homeworkId
+    ? { campus: 'pu' as const, courseId: destination.courseId, homeworkId: destination.homeworkId, revision: destination.revision }
     : null;
-  return <TronClassWorkspace fixedDestination onNavigate={navigate}
-    destination={{ courseId: destination.courseId, homeworkId: destination.homeworkId, view }}
-    workLanding={workLanding} />;
+  return (
+    <TronClassWorkspace
+      key={`${destination.courseId}:${destination.tab}:${destination.homeworkId ?? ''}`}
+      fixedDestination
+      onNavigate={navigate}
+      destination={{ courseId: destination.courseId, homeworkId: destination.homeworkId, view }}
+      workLanding={workLanding}
+    />
+  );
 }

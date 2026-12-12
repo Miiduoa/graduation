@@ -10,7 +10,7 @@ export type AssistantCourseworkTarget = AssistantCourseworkSource & { dueAt: str
 export type AssistantSchoolCourseworkSource = Extract<AssistantCourseworkSource, { source: 'tronclass' }>;
 export const assistantCourseworkKey = courseworkWorkloadKey;
 
-export function assistantCourseworkSource(task: NuniStudyTask): AssistantCourseworkSource {
+export function assistantCourseworkSource(task: NuniStudyTask): AssistantNuniCourseworkSource {
   return { workspaceId: task.courseId, taskId: task.id, title: task.title, courseTitle: task.courseTitle, kind: task.kind };
 }
 

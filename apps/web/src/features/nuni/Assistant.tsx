@@ -3148,6 +3148,7 @@ function V2Conversation({
               question={turn.question}
               client={tronClassAgent}
               owner={localScope.owner}
+              context={context}
               pending={pending}
               onAuthorityChanged={() => invalidateTronClassAuthority()}
               onGrantRead={(grant, acceptedCurrent) => {

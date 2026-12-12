@@ -11,7 +11,7 @@ vi.mock('./Session', () => ({
 }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/useCampusBrowseContext', () => ({
-  useCampusBrowseContext: () => ({ status: 'ready', schoolId: 'pu' }),
+  useCampusBrowseContext: () => ({ status: 'ready', schoolId: 'nthu' }),
 }));
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
@@ -26,7 +26,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-it('shows source text literally and keeps deterministic private reads out of later model history', async () => {
+it('keeps the nuni fallback literal and private on a campus without the school integration', async () => {
   const bodies: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('capability')) return json({ enabled: true, ready: true, version: 2 });
