@@ -4,11 +4,13 @@ import io
 import json
 from pathlib import Path
 import re
+import tempfile
 from types import SimpleNamespace
 import unittest
 
 HERE = Path(__file__).resolve().parent
 SQL_SHA256 = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a'
+OWNER_URI = 'postgresql://neondb_owner:placeholder@ep-direct.neon.tech/nuni_database'
 
 
 def load():
@@ -22,51 +24,45 @@ oneoff = load()
 
 
 class FakeFly:
-    def __init__(self, logs_by_mode):
+    def __init__(self, logs_by_mode, exit_code=0, wait_ok=True, status_payload=None):
         self.logs_by_mode = logs_by_mode
+        self.exit_code = exit_code
+        self.wait_ok = wait_ok
+        self.status_payload = status_payload
         self.calls = []
         self._next_id = 0
 
+    def _mode_from_last_run(self):
+        mode = 'precheck'
+        for call in reversed(self.calls):
+            if call[:3] == ['fly', 'machine', 'run']:
+                name = call[call.index('--name') + 1]
+                if 'precheck' in name:
+                    mode = 'precheck'
+                elif 'readonly' in name:
+                    mode = 'readonly'
+                elif 'grants' in name:
+                    mode = 'grantsB'
+                else:
+                    mode = 'migrate'
+                break
+        return mode
+
     def __call__(self, argv):
         self.calls.append(list(argv))
-        joined = ' '.join(argv)
         if argv[:3] == ['fly', 'machine', 'run']:
             self._next_id += 1
             machine = f'{self._next_id:014x}'
             return SimpleNamespace(returncode=0, stdout=f'Machine {machine} started\n', stderr='')
         if argv[:3] == ['fly', 'machine', 'wait']:
-            return SimpleNamespace(returncode=0, stdout='', stderr='')
+            return SimpleNamespace(returncode=0 if self.wait_ok else 1, stdout='', stderr='')
+        if argv[:3] == ['fly', 'machine', 'status']:
+            payload = self.status_payload or {
+                'events': [{'type': 'exit', 'request': {'exit_event': {'exit_code': self.exit_code}}}],
+            }
+            return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr='')
         if argv[:2] == ['fly', 'logs']:
-            mode = 'precheck'
-            if any('readonly' in part for call in self.calls for part in call if False):
-                pass
-            name = ''
-            for call in self.calls:
-                if call[:3] == ['fly', 'machine', 'run']:
-                    name = call[call.index('--name') + 1]
-            if 'readonly' in name:
-                mode = 'readonly'
-            elif 'grants' in name:
-                mode = 'grantsB'
-            elif 'migrate' in name and 'precheck' not in name:
-                mode = 'migrate'
-            elif 'precheck' in name:
-                mode = 'precheck'
-            if '--name' in joined:
-                pass
-            # Infer from the most recent run's --name
-            for call in reversed(self.calls):
-                if call[:3] == ['fly', 'machine', 'run']:
-                    name = call[call.index('--name') + 1]
-                    if 'precheck' in name:
-                        mode = 'precheck'
-                    elif 'readonly' in name:
-                        mode = 'readonly'
-                    elif 'grants' in name:
-                        mode = 'grantsB'
-                    else:
-                        mode = 'migrate'
-                    break
+            mode = self._mode_from_last_run()
             return SimpleNamespace(returncode=0, stdout=self.logs_by_mode[mode], stderr='')
         if argv[:3] == ['fly', 'machine', 'destroy']:
             return SimpleNamespace(returncode=0, stdout='', stderr='')
@@ -88,6 +84,25 @@ class Oneoff288Tests(unittest.TestCase):
                 rows.append(json.loads(line))
         return rows
 
+    def owner_url(self, directory):
+        path = Path(directory) / 'owner-url'
+        path.write_text(OWNER_URI + '\n')
+        path.chmod(0o600)
+        return path
+
+    def neon_files(self, directory):
+        token = Path(directory) / 'neon.token'
+        token.write_text('neon-token-placeholder\n')
+        token.chmod(0o600)
+        request = Path(directory) / 'neon-owner-request.json'
+        request.write_text(json.dumps({
+            'projectId': 'proj',
+            'branchId': 'br-main',
+            'databaseName': 'nuni_database',
+            'roleName': 'neondb_owner',
+        }) + '\n')
+        return token, request
+
     def test_dry_run_precheck_prints_fly_commands_only(self):
         code, output = self.capture(['--mode=precheck', '--dry-run'])
         self.assertEqual(code, 0)
@@ -101,8 +116,7 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertNotIn('placeholder', output)
         events = self.events(output)
         self.assertTrue(any(row.get('event') == 'oneoff.288.dry_run' for row in events))
-        self.assertFalse(any('fly-failed' in json.dumps(row) and row.get('event') != 'oneoff.288.dry_run'
-                             for row in events))
+        self.assertTrue(any(row.get('waitIsNotSuccess') for row in events))
 
     def test_dry_run_readonly_reports_expected_checksum(self):
         code, output = self.capture(['--mode=readonly', '--dry-run'])
@@ -112,37 +126,63 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('ee03d488', output)
         self.assertIn(oneoff.PRODUCTION_IMAGE, output)
 
-    def test_dry_run_migrate_prints_gated_sequence_and_requires_candidate_image(self):
+    def test_dry_run_migrate_requires_owner_credential_and_candidate_image(self):
         code, output = self.capture(['--mode=migrate', '--dry-run'])
         self.assertEqual(code, 1)
         self.assertIn('migrate-image-required', output)
 
         image = 'registry.fly.io/nuni-api@sha256:' + 'ab' * 32
         code, output = self.capture(['--mode=migrate', '--dry-run', f'--image={image}'])
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 1)
+        self.assertIn('owner-credential-required', output)
+
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            code, output = self.capture([
+                '--mode=migrate', '--dry-run', f'--image={image}', f'--owner-url-file={owner}',
+            ])
+        self.assertEqual(code, 0, output)
         self.assertIn('precheck', output)
         self.assertIn('readonly', output)
         self.assertIn('fly-migrate-288.mjs', output)
+        self.assertIn('inject-owner-url.mjs', output)
         self.assertIn('verify-288-owner.mjs', output)
         self.assertIn('verify-migration-session.mjs', output)
         self.assertIn('/app/apps/api/dist/migrate.js', Path(HERE / 'fly-migrate-288.mjs').read_text())
         self.assertIn(oneoff.REQUIRED_ROLE, output)
         self.assertIn(oneoff.FORBIDDEN_ROLE, output)
         self.assertIn(image, output)
+        self.assertIn('owner-database-url', output)
+        self.assertNotIn('placeholder', output)
+        self.assertNotIn(OWNER_URI, output)
         plan_modes = [row['mode'] for row in self.events(output) if row.get('event') == 'oneoff.288.plan']
         self.assertEqual(plan_modes, ['precheck', 'readonly', 'migrate'])
+        migrate_plan = [row for row in self.events(output)
+                        if row.get('event') == 'oneoff.288.plan' and row.get('mode') == 'migrate'][0]
+        self.assertEqual(migrate_plan['ownerSource'], 'file')
+        self.assertTrue(migrate_plan['waitIsNotSuccess'])
 
-    def test_dry_run_grants_b_uses_section_b_confirm_token(self):
-        code, output = self.capture(['--mode=grantsB', '--dry-run'])
-        self.assertEqual(code, 0)
+    def test_dry_run_grants_b_uses_section_b_confirm_token_and_owner_inject(self):
+        with tempfile.TemporaryDirectory() as directory:
+            token, request = self.neon_files(directory)
+            code, output = self.capture([
+                '--mode=grantsB', '--dry-run',
+                f'--neon-token-file={token}', f'--neon-owner-request={request}',
+            ])
+        self.assertEqual(code, 0, output)
         self.assertIn('--section=B', output)
         self.assertIn(f'--confirm={oneoff.GRANTS_CONFIRM}', output)
         self.assertIn('288_runtime_grants.review-only.sql', output)
+        self.assertIn('inject-owner-url.mjs', output)
+        self.assertIn('neon-api-token', output)
+        self.assertIn('neon-owner-request.json', output)
+        self.assertNotIn('neon-token-placeholder', output)
+        grants_plan = [row for row in self.events(output)
+                       if row.get('event') == 'oneoff.288.plan'][0]
+        self.assertEqual(grants_plan['ownerSource'], 'neon-api')
 
     def test_dry_run_never_prints_secrets_or_connection_strings(self):
-        code, output = self.capture(
-            ['--mode=precheck', '--dry-run'],
-        )
+        code, output = self.capture(['--mode=precheck', '--dry-run'])
         self.assertEqual(code, 0)
         self.assertNotIn('postgresql://', output)
         self.assertNotIn('postgres://', output)
@@ -199,6 +239,33 @@ class Oneoff288Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'precheck-failed'):
             oneoff.parse_precheck_logs(leaked)
 
+    def test_parse_migrate_and_grants_and_machine_exit(self):
+        self.assertEqual(
+            oneoff.parse_migrate_logs(json.dumps({'event': 'migration.job.exit', 'code': 0}) + '\n'),
+            {'jobExit': 0},
+        )
+        with self.assertRaisesRegex(ValueError, 'migrate-exit-nonzero'):
+            oneoff.parse_migrate_logs(json.dumps({'event': 'migration.job.exit', 'code': 1}) + '\n')
+        with self.assertRaisesRegex(ValueError, 'migrate-exit-unconfirmed'):
+            oneoff.parse_migrate_logs('wait succeeded but runner was silent\n')
+        with self.assertRaisesRegex(ValueError, 'grants-failed'):
+            oneoff.parse_grants_logs('\n'.join((
+                json.dumps({'event': 'grants.completed', 'section': 'B'}),
+                json.dumps({'event': 'grants.failed', 'code': 'x'}),
+            )))
+        with self.assertRaisesRegex(ValueError, 'grants-unconfirmed'):
+            oneoff.parse_grants_logs('fly machine wait returned 0\n')
+        self.assertEqual(
+            oneoff.parse_grants_logs(json.dumps({'event': 'grants.completed', 'section': 'B'}) + '\n'),
+            {'completed': True},
+        )
+        status = json.dumps({
+            'events': [{'type': 'exit', 'request': {'exit_event': {'exit_code': 0}}}],
+        })
+        self.assertEqual(oneoff.parse_machine_exit(status), 0)
+        with self.assertRaisesRegex(ValueError, 'machine-exit-nonzero'):
+            oneoff.evaluate_job('migrate', json.dumps({'event': 'migration.job.exit', 'code': 0}), 1)
+
     def test_live_migrate_refuses_when_precheck_finds_duplicates(self):
         logs = {
             'precheck': json.dumps({'event': 'grants.duplicate_precheck', 'duplicateAccounts': 2}) + '\n'
@@ -209,18 +276,16 @@ class Oneoff288Tests(unittest.TestCase):
         }
         fly = FakeFly(logs)
         image = 'registry.fly.io/nuni-api@sha256:' + 'cd' * 32
-        code, output = self.capture(
-            ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}'],
-            runner=fly,
-        )
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
         self.assertEqual(code, 1)
         self.assertIn('precheck-failed', output)
-        self.assertFalse(any('fly-migrate-288.mjs' in ' '.join(call) and call[:3] == ['fly', 'machine', 'run']
-                             and 'migrate' in ' '.join(call) and 'precheck' not in ' '.join(call)
-                             and 'readonly' not in ' '.join(call)
-                             for call in fly.calls if call[:3] == ['fly', 'machine', 'run']
-                             and any(part.endswith('fly-migrate-288.mjs') or 'fly-migrate-288.mjs' in part
-                                     for part in call)))
         migrate_runs = [call for call in fly.calls
                         if call[:3] == ['fly', 'machine', 'run']
                         and any('fly-migrate-288.mjs' in part for part in call)]
@@ -240,10 +305,14 @@ class Oneoff288Tests(unittest.TestCase):
         }
         fly = FakeFly(logs)
         image = 'registry.fly.io/nuni-api@sha256:' + 'ef' * 32
-        code, output = self.capture(
-            ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}'],
-            runner=fly,
-        )
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
         self.assertEqual(code, 1)
         self.assertIn('migrate_refused', output)
         migrate_runs = [call for call in fly.calls
@@ -264,27 +333,197 @@ class Oneoff288Tests(unittest.TestCase):
         }
         fly = FakeFly(logs)
         image = 'registry.fly.io/nuni-api@sha256:' + 'aa' * 32
-        code, output = self.capture(
-            ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}'],
-            runner=fly,
-        )
-        self.assertEqual(code, 0, output)
-        self.assertIn('migrate_completed', output)
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+            self.assertEqual(code, 0, output)
+            self.assertIn('migrate_completed', output)
+            self.assertTrue((record / 'migrate.log').is_file())
+            self.assertNotIn('placeholder', (record / 'migrate.log').read_text())
         migrate_runs = [call for call in fly.calls
                         if call[:3] == ['fly', 'machine', 'run']
                         and any('fly-migrate-288.mjs' in part for part in call)]
         self.assertEqual(len(migrate_runs), 1)
-        self.assertTrue(any(oneoff.REQUIRED_ROLE in json.dumps(job) for job in [oneoff.machine_env('migrate')]))
+        self.assertTrue(any('inject-owner-url.mjs' in part for part in migrate_runs[0]))
         self.assertEqual(oneoff.machine_env('migrate')['NUNI_288_FORBIDDEN_ROLE'], 'nuni_migrator')
+        wait_index = next(i for i, call in enumerate(fly.calls) if call[:3] == ['fly', 'machine', 'wait']
+                          and fly.calls[i - 1][:3] == ['fly', 'machine', 'run']
+                          and any('fly-migrate-288.mjs' in part for part in fly.calls[i - 1]))
+        destroy_index = next(i for i, call in enumerate(fly.calls) if i > wait_index
+                             and call[:3] == ['fly', 'machine', 'destroy'])
+        logs_index = next(i for i, call in enumerate(fly.calls) if i > wait_index and call[:2] == ['fly', 'logs'])
+        status_index = next(i for i, call in enumerate(fly.calls)
+                            if i > wait_index and call[:3] == ['fly', 'machine', 'status'])
+        self.assertLess(status_index, logs_index)
+        self.assertLess(logs_index, destroy_index)
+
+    def test_live_migrate_fails_when_job_exit_nonzero_even_if_wait_succeeds(self):
+        logs = {
+            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
+            'readonly': json.dumps({
+                'event': 'migration.288.readonly_completed',
+                'registered': False, 'checksum': None, 'matchesExpected': False,
+            }) + '\n',
+            'migrate': json.dumps({'event': 'migration.job.exit', 'code': 1}) + '\n',
+        }
+        fly = FakeFly(logs)
+        image = 'registry.fly.io/nuni-api@sha256:' + '11' * 32
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+            self.assertEqual(code, 1, output)
+            self.assertIn('migrate-exit-nonzero', output)
+            self.assertNotIn('migrate_completed', output)
+            self.assertTrue((record / 'migrate.log').is_file())
+            self.assertTrue(any(call[:3] == ['fly', 'machine', 'destroy'] for call in fly.calls))
+
+    def test_live_migrate_fails_when_job_exit_missing(self):
+        logs = {
+            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
+            'readonly': json.dumps({
+                'event': 'migration.288.readonly_completed',
+                'registered': False, 'checksum': None, 'matchesExpected': False,
+            }) + '\n',
+            'migrate': 'fly machine wait returned 0 with no runner event\n',
+        }
+        fly = FakeFly(logs)
+        image = 'registry.fly.io/nuni-api@sha256:' + '22' * 32
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+        self.assertEqual(code, 1)
+        self.assertIn('migrate-exit-unconfirmed', output)
+        self.assertNotIn('migrate_completed', output)
+
+    def test_live_migrate_fails_when_machine_exit_nonzero(self):
+        logs = {
+            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
+            'readonly': json.dumps({
+                'event': 'migration.288.readonly_completed',
+                'registered': False, 'checksum': None, 'matchesExpected': False,
+            }) + '\n',
+            'migrate': json.dumps({'event': 'migration.job.exit', 'code': 0}) + '\n',
+        }
+        fly = FakeFly(logs, exit_code=1)
+        image = 'registry.fly.io/nuni-api@sha256:' + '33' * 32
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+        self.assertEqual(code, 1)
+        self.assertIn('machine-exit-nonzero', output)
+        self.assertNotIn('migrate_completed', output)
+
+    def test_live_grants_b_requires_completed_and_fails_on_grants_failed(self):
+        image_unused = oneoff.PRODUCTION_IMAGE
+        with tempfile.TemporaryDirectory() as directory:
+            token, request = self.neon_files(directory)
+            record = Path(directory) / 'record'
+            ok = FakeFly({
+                'grantsB': json.dumps({'event': 'grants.completed', 'section': 'B'}) + '\n',
+            })
+            code, output = self.capture(
+                ['--mode=grantsB', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--neon-token-file={token}', f'--neon-owner-request={request}',
+                 f'--record-dir={record}'],
+                runner=ok,
+            )
+            self.assertEqual(code, 0, output)
+            self.assertIn('grantsB_completed', output)
+            self.assertTrue((record / 'grantsB.log').is_file())
+
+            failed = FakeFly({
+                'grantsB': json.dumps({'event': 'grants.failed', 'code': 'section-b-owner-required'}) + '\n',
+            })
+            code, output = self.capture(
+                ['--mode=grantsB', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--neon-token-file={token}', f'--neon-owner-request={request}',
+                 f'--record-dir={record / "fail"}'],
+                runner=failed,
+            )
+            self.assertEqual(code, 1)
+            self.assertIn('grants-failed', output)
+            self.assertNotIn('grantsB_completed', output)
+
+            missing = FakeFly({'grantsB': 'wait ok\n'})
+            code, output = self.capture(
+                ['--mode=grantsB', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--neon-token-file={token}', f'--neon-owner-request={request}',
+                 f'--record-dir={record / "missing"}'],
+                runner=missing,
+            )
+            self.assertEqual(code, 1)
+            self.assertIn('grants-unconfirmed', output)
+            self.assertNotIn('grantsB_completed', output)
+        self.assertEqual(image_unused, oneoff.PRODUCTION_IMAGE)
+
+    def test_wait_failure_still_saves_logs_then_destroys_and_does_not_complete(self):
+        logs = {
+            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
+        }
+        fly = FakeFly(logs, wait_ok=False)
+        with tempfile.TemporaryDirectory() as directory:
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=precheck', f'--confirm={oneoff.LIVE_CONFIRM}', f'--record-dir={record}'],
+                runner=fly,
+            )
+            self.assertEqual(code, 1)
+            self.assertIn('wait-unsuccessful', output)
+            self.assertTrue((record / 'precheck.log').is_file())
+            self.assertTrue(any(call[:3] == ['fly', 'machine', 'destroy'] for call in fly.calls))
+            kinds = [tuple(call[:3]) if call[1:2] == ['machine'] else tuple(call[:2]) for call in fly.calls]
+            self.assertEqual(kinds, [
+                ('fly', 'machine', 'run'),
+                ('fly', 'machine', 'wait'),
+                ('fly', 'machine', 'status'),
+                ('fly', 'logs'),
+                ('fly', 'machine', 'destroy'),
+            ])
+
+    def test_record_dir_redacts_urls_before_destroy(self):
+        leaked = 'connect ' + OWNER_URI + '\n' + json.dumps({
+            'event': 'grants.precheck_completed', 'duplicateAccounts': 0,
+        }) + '\n'
+        fly = FakeFly({'precheck': leaked})
+        with tempfile.TemporaryDirectory() as directory:
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=precheck', f'--confirm={oneoff.LIVE_CONFIRM}', f'--record-dir={record}'],
+                runner=fly,
+            )
+            self.assertEqual(code, 0, output)
+            saved = (record / 'precheck.log').read_text()
+            self.assertNotIn('placeholder', saved)
+            self.assertNotIn('postgresql://', saved)
+            self.assertIn('[redacted]', saved)
 
     def test_oneoff_files_are_not_in_the_packaged_overlay(self):
-        import importlib.util
         spec = importlib.util.spec_from_file_location('prepare', HERE / 'prepare.py')
         prepare = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(prepare)
         for name in (
             'run_oneoff_288.py', 'readonly-288.mjs', 'fly-migrate-288.mjs',
-            'verify-288-owner.mjs', 'create_restore_point.py',
+            'verify-288-owner.mjs', 'create_restore_point.py', 'inject-owner-url.mjs',
         ):
             self.assertTrue((HERE / name).is_file(), name)
             self.assertNotIn(f'deploy/nuni-api/account-linking/{name}', prepare.OVERLAY_PATHS)
@@ -305,6 +544,20 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('create_restore_point.py', readme)
         self.assertIn('no down sql', readme.lower())
         self.assertIn('run_oneoff_288.py', readme)
+        self.assertIn('inject-owner-url.mjs', readme)
+        self.assertIn('--owner-url-file', readme)
+        self.assertIn('--neon-token-file', readme)
+        self.assertIn('migration.job.exit', readme)
+        self.assertIn('只表示狀態，不能當 runner 退出碼', readme)
+        self.assertIn('44963b6d1b9e85219f7b18612c7b75ee7d64c008', readme)
+        self.assertIn('apps/web/src/lib/server/tronClassCampusSignIn.ts', readme)
+        self.assertIn('1–64', readme)
+        order = readme.split('### Recommended production order', 1)[1].split('This overlay', 1)[0]
+        migrate_at = order.index('--mode=migrate')
+        switch_at = order.index('fly machine update 857656ef1e7798')
+        grants_at = order.index('--mode=grantsB')
+        self.assertLess(migrate_at, switch_at)
+        self.assertLess(switch_at, grants_at)
         self.assertIsNone(re.search(r'NUNI_API_PRODUCTION_DIGEST=[0-9a-fA-F]{64}', readme))
         host = (HERE / 'platform-entry-host.mjs').read_text()
         self.assertIn('env.NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY', host)
@@ -316,6 +569,11 @@ class Oneoff288Tests(unittest.TestCase):
         owner = (HERE / 'verify-288-owner.mjs').read_text()
         self.assertIn("REQUIRED_ROLE = 'neondb_owner'", owner)
         self.assertIn("FORBIDDEN_ROLE = 'nuni_migrator'", owner)
+        inject = (HERE / 'inject-owner-url.mjs').read_text()
+        self.assertIn('owner-database-url', inject)
+        self.assertIn('console.neon.tech', inject)
+        self.assertIn('connection_uri', inject)
+        self.assertFalse((HERE.parents[2] / 'apps/web/src/lib/server/tronClassCampusSignIn.ts').exists())
 
 
 if __name__ == '__main__':

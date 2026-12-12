@@ -28,7 +28,9 @@ pnpm --filter @campus/api build
 | Web | `NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY`, `NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID` |
 | API | `NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY`, `NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID` |
 
-The API host reads both names from `process.env` in `platform-entry-host.mjs` (`env.NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY` / `env.NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID`, defaulting to `process.env`). Web documents the private key and key ID in `apps/web/nuni.env.example`. The Web signer module (`tronClassCampusSignIn.ts`) is not on this tree yet; when it lands it must keep the same `process.env` names. Fly secrets and per-machine `--env` are the same at runtime: both become `process.env`. The process does not distinguish how a variable was injected.
+The API host reads both names from `process.env` in `platform-entry-host.mjs` (`env.NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY` / `env.NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID`, defaulting to `process.env`). This repository's `main` still has no Web signer file. Production **nuni-web** currently runs `44963b6d1b9e85219f7b18612c7b75ee7d64c008` (`fix/tronclass-school-session-mobile`). On that tree the campus-login JWT is signed only by `apps/web/src/lib/server/tronClassCampusSignIn.ts` (`readConfiguration` / `assertion`): `process.env.NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY` (Ed25519 PKCS#8 PEM) and `process.env.NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID` (`/^[A-Za-z0-9_-]{1,64}$/`). `campusLoginHandoff.ts` does not sign. Fly secrets and per-machine `--env` are the same at runtime: both become `process.env`. The process does not distinguish how a variable was injected.
+
+Web on that production commit is **code-ready** for these names: setting the staged secrets and running the existing Web release is enough for the signer to see them. It is not flag-ready by secrets alone. `getTronClassCampusLoginCapability()` still returns `available: false` unless `NUNI_CAMPUS_LOGIN_ENABLED=true`, TronClass integration + retention are on, session secrets / Firebase Admin / closure worker config are already valid, and KEY_ID is 1–64 of `A–Z a–z 0–9 _ -`. Do not enable campus-login until those are already true on the serving Web image.
 
 #### Production key-setup plan
 
@@ -37,7 +39,7 @@ The API host reads both names from `process.env` in `platform-entry-host.mjs` (`
 ```sh
 openssl genpkey -algorithm Ed25519 -out /path/outside/repo/campus-login.p8
 openssl pkey -in /path/outside/repo/campus-login.p8 -pubout -out /path/outside/repo/campus-login.pub
-# Choose a short KEY_ID (1–80 of A–Z a–z 0–9 _ -). Keep the files off the checkout.
+# Choose a short KEY_ID (1–64 of A–Z a–z 0–9 _ -; production signer rejects longer or '/'). Keep the files off the checkout.
 ```
 
 2. **nuni-api** — public key and key ID as **per-machine env** on the two serving machines only. Never `fly secrets set`, never `fly secrets deploy`, never plain `fly deploy` on nuni-api (any of those creates an app-wide release and can restart every machine, including the do-not-touch box). Never touch `8303d0c7191918`.
@@ -71,6 +73,7 @@ Do this after the candidate API image is serving with flags still off. An unreco
 - `--stage` secrets are invisible until the next Web deploy. Staging KEY_ID on web and setting KEY_ID on API machines in different windows leaves a mismatch.
 - PEM newlines: keep the public key in a file and let `$(cat …)` pass it; do not paste private key material into argv or this README.
 - Runtime equality of secret vs env does not make them equal operationally. A machine `--env` of the same name as a secret is overridden by the secret on Fly. Do not set the API public key both ways.
+- Production Web KEY_ID is 1–64 (`A–Z a–z 0–9 _ -`). A longer id that this README previously allowed would fail closed in `tronClassCampusSignIn.ts`.
 
 ### Migration role, duplicate precheck, grants
 
@@ -115,30 +118,49 @@ The created name is `pre-288-prod-<Taipei time>` (Asia/Taipei `YYYYMMDD-HHMM`). 
 
 `run_oneoff_288.py` is the 288 counterpart of the 285 one-off path (`fly machine run` + `--file-local`, modeled on `composed/fly-migrate.mjs` → `dist/migrate.js`). It never prints secrets or connection strings, never targets serving machines `857656ef1e7798` / `d897e35f345428` or do-not-touch `8303d0c7191918`, and `--dry-run` prints planned fly commands only.
 
+`fly machine wait` 只表示狀態，不能當 runner 退出碼（同 `composed/RUNBOOK.md` 與 285 grants runbook）。成功必須同時有：stopped machine 的 exit code 0，以及日誌事件 `migration.job.exit` code 0（migrate）或 `grants.completed` 且沒有 `grants.failed`（grantsB）。缺事件、非零、wait 失敗都不發 `*_completed`。redacted 日誌先寫入 `--record-dir`，然後才 `fly machine destroy`。
+
 | Mode | What it does |
 | --- | --- |
-| `precheck` | `apply-288-grants.mjs --precheck` (read-only; must be 0 rows) |
-| `readonly` | `readonly-288.mjs` (read-only; registered? checksum vs `ee03d488…`) |
-| `migrate` | runs precheck then readonly first; applies 288 only if precheck=0 and 288 is unregistered; owner preload refuses `nuni_migrator` |
-| `grantsB` | `apply-288-grants.mjs --section=B --confirm=apply-288-grants` |
+| `precheck` | `apply-288-grants.mjs --precheck` (read-only; must be 0 rows; inherited migrator URL is enough) |
+| `readonly` | `readonly-288.mjs` (read-only; registered? checksum vs `ee03d488…`; inherited migrator URL is enough) |
+| `migrate` | runs precheck then readonly first; applies 288 only if precheck=0 and 288 is unregistered; `inject-owner-url.mjs` then owner preload refuses `nuni_migrator` |
+| `grantsB` | `inject-owner-url.mjs` then `apply-288-grants.mjs --section=B --confirm=apply-288-grants` |
 
 ```sh
 export EXPO_NO_DOTENV=1
 python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=precheck --dry-run
 python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly --dry-run
-# migrate needs the candidate image that already contains 288 SQL (not the current serving digest):
+# migrate/grantsB need an owner credential file (see below) and the candidate image with 288 SQL:
 python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=migrate --dry-run \
-  --image registry.fly.io/nuni-api@sha256:<candidate-with-288>
-python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=grantsB --dry-run
-# Live one-offs (operator with Fly + injected MIGRATION_DATABASE_URL; migrate URL must be neondb_owner):
+  --image registry.fly.io/nuni-api@sha256:<candidate-with-288> \
+  --owner-url-file /path/outside/repo/neondb-owner-url
+python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=grantsB --dry-run \
+  --neon-token-file /path/outside/repo/neon.token \
+  --neon-owner-request /path/outside/repo/neon-owner-request.json
+# Live one-offs:
 # python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=precheck --confirm=run-288-oneoff
 # python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly --confirm=run-288-oneoff
 # python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=migrate --confirm=run-288-oneoff \
-#   --image registry.fly.io/nuni-api@sha256:<candidate-with-288>
-# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=grantsB --confirm=run-288-oneoff
+#   --image registry.fly.io/nuni-api@sha256:<candidate-with-288> \
+#   --owner-url-file /path/outside/repo/neondb-owner-url \
+#   --record-dir "$RECORD"
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=grantsB --confirm=run-288-oneoff \
+#   --neon-token-file /path/outside/repo/neon.token \
+#   --neon-owner-request /path/outside/repo/neon-owner-request.json \
+#   --record-dir "$RECORD"
 ```
 
-The one-off inherits the app's already-injected `MIGRATION_DATABASE_URL`. For **migrate** that URL must already be the `neondb_owner` direct (non-pooler) connection. Do not `fly secrets set` a new URL for this window. If the injected role is `nuni_migrator`, `verify-288-owner.mjs` fails closed and 288 is not applied.
+#### Owner URL for migrate / grantsB
+
+The one-off **inherits** the app's already-injected `MIGRATION_DATABASE_URL`. That secret is `nuni_migrator`. 288 DDL and grants B must run as `neondb_owner` (285 showed `nuni_migrator` does not own `platform_account_credentials`). Do not `fly secrets set` / `fly secrets deploy` a replacement URL on nuni-api (app-wide, can restart `8303d0c7191918`). Do not put the URI on fly argv, machine env, or logs.
+
+`inject-owner-url.mjs` overwrites `MIGRATION_DATABASE_URL` inside the one-off only. Choose **one**:
+
+1. **`--owner-url-file`** — operator writes the **direct** (non-pooler) `neondb_owner` URI to a `0600` file outside the checkout; `--file-local` copies it to `/opt/release/owner-database-url`. Python never reads the file bytes.
+2. **`--neon-token-file` + `--neon-owner-request`** — token file (`0600`) plus a JSON of ids only (`projectId`, `branchId`, `databaseName`, `roleName: neondb_owner`). The one-off `GET https://console.neon.tech/api/v2/projects/{id}/connection_uri?role_name=neondb_owner&pooled=false`. The request JSON must not contain `uri` / password / token. Needs egress from the one-off to `console.neon.tech`; if that is blocked, use option 1 (fetch the URI on an operator machine that can reach Neon, then inject the file).
+
+`verify-288-owner.mjs` still fails closed if `current_user` is not `neondb_owner`. Inherited `nuni_migrator` is ignored for migrate/grantsB.
 
 ### Recommended production order
 
@@ -146,11 +168,17 @@ The one-off inherits the app's already-injected `MIGRATION_DATABASE_URL`. For **
 2. Create Neon restore point `pre-288-prod-<Taipei time>` with `create_restore_point.py`.
 3. `run_oneoff_288.py --mode=precheck`. If any row exists, stop; reconcile by hand. Do not run 288.
 4. `run_oneoff_288.py --mode=readonly` must show 288 unregistered.
-5. `run_oneoff_288.py --mode=migrate` as `neondb_owner` (not `nuni_migrator`) through `fly-migrate-288.mjs` → `dist/migrate.js`. The migrate mode itself re-runs precheck and readonly and refuses unless precheck=0 and 288 is still unregistered.
-6. `run_oneoff_288.py --mode=grantsB`.
-7. Deploy the candidate API image with flags still off (`fly machine update` on the two serving machines only). Confirm boot against the new migration list.
+5. `run_oneoff_288.py --mode=migrate` as `neondb_owner` (not `nuni_migrator`) through `inject-owner-url.mjs` → `fly-migrate-288.mjs` → `dist/migrate.js`. The migrate mode itself re-runs precheck and readonly and refuses unless precheck=0 and 288 is still unregistered. Success is `migration.job.exit` code 0 **and** machine exit 0, not `fly machine wait`.
+6. **Immediately** switch both serving machines to the candidate image that contains 288. Flags stay off. 288 一登記，缺 288 SQL 的舊映像重啟會失敗（同 285 runbook：先 migration、立刻切 API）。Never touch `8303d0c7191918`.
+
+```sh
+fly machine update 857656ef1e7798 -a nuni-api --image registry.fly.io/nuni-api@sha256:<candidate-with-288>
+fly machine update d897e35f345428 -a nuni-api --image registry.fly.io/nuni-api@sha256:<candidate-with-288>
+```
+
+7. `run_oneoff_288.py --mode=grantsB` as `neondb_owner`. Success is `grants.completed` with no `grants.failed`, and machine exit 0.
 8. Set matching assertion `KEY_ID`, Web private key (`fly secrets set --stage` + Web release), API public key (`fly machine update --env` on the two serving machines). See key-setup plan above.
-9. Enable `NUNI_CAMPUS_LOGIN_ENABLED` then `NUNI_GOOGLE_ACCOUNT_LINK_ENABLED` on Web and API.
+9. Enable `NUNI_CAMPUS_LOGIN_ENABLED` then `NUNI_GOOGLE_ACCOUNT_LINK_ENABLED` on Web and API. Web also needs the TronClass integration/retention/closure config already required by `tronClassCampusSignIn.ts` on `44963b6d`.
 
 This overlay still produces local source only. The one-off runner plans Fly commands; it does not push images.
 

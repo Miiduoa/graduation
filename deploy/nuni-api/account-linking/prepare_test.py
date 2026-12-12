@@ -111,10 +111,11 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY', example)
         self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID', example)
         web = HERE.parents[2] / 'apps/web/src/lib/server/tronClassCampusSignIn.ts'
-        if web.exists():
-            text = web.read_text()
-            self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', text)
-            self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID', text)
+        self.assertFalse(web.exists())
+        readme = (HERE / 'README.md').read_text()
+        self.assertIn('apps/web/src/lib/server/tronClassCampusSignIn.ts', readme)
+        self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', readme)
+        self.assertIn('44963b6d1b9e85219f7b18612c7b75ee7d64c008', readme)
         self.assertEqual(prepare.ASSERTION_ENV['webPrivateKey'], 'NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY')
         self.assertEqual(prepare.ASSERTION_ENV['apiPublicKey'], 'NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY')
 
@@ -162,7 +163,8 @@ class PackagingTests(unittest.TestCase):
     def test_grants_script_unit_suite(self):
         result = subprocess.run(
             ['node', '--test', str(HERE / 'apply-288-grants.test.mjs'),
-             str(HERE / 'readonly-288.test.mjs')],
+             str(HERE / 'readonly-288.test.mjs'),
+             str(HERE / 'inject-owner-url.test.mjs')],
             cwd=HERE, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
