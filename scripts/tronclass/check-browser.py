@@ -563,7 +563,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
 
     # Restore a verified directory and course before exercising concurrent reads.
     await page.get_by_role('button', name='返回課程清單', exact=True).click()
-    await page.get_by_role('button', name='重新讀取課程清單', exact=True).click()
+    await reload_course_index(page)
     await expect(current).to_be_visible()
     await current.click()
     await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
@@ -572,7 +572,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     if denied_action == 'sync':
         fixture.plan_read('courses', tag='late-directory')
         fixture.plan_read('sync', status=status)
-        await page.get_by_role('button', name='重新讀取課程清單', exact=True).click()
+        await reload_course_index(page)
         await fixture.wait_for_read('late-directory')
         await page.get_by_role('button', name='重新讀取這門課', exact=True).click()
         await expect_kept_coursework(page, status)
@@ -580,7 +580,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     else:
         fixture.plan_read('courses', tag='denied-directory', status=status)
         fixture.plan_read('sync', tag='late-course')
-        await page.get_by_role('button', name='重新讀取課程清單', exact=True).click()
+        await reload_course_index(page)
         await fixture.wait_for_read('denied-directory')
         await page.get_by_role('button', name='重新讀取這門課', exact=True).click()
         await fixture.wait_for_read('late-course')
@@ -909,6 +909,14 @@ async def expand_course_switcher(page):
         await summary.press('Enter')
     await expect(selector).to_be_visible()
     return selector
+
+
+async def reload_course_index(page):
+    # Outside the directory, the course-list reload sits in the collapsed course switcher.
+    button = page.get_by_role('button', name='重新讀取課程清單', exact=True)
+    if not await button.is_visible():
+        await expand_course_switcher(page)
+    await button.click()
 
 
 async def expand_connection_settings(page):
