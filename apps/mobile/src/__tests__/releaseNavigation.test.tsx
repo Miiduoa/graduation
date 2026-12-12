@@ -7,7 +7,7 @@ import {
   type ParamListBase,
 } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { primaryTabRouter } from '../app/primaryNavigation';
+import { primaryTabRouter, schoolNotificationAction } from '../app/primaryNavigation';
 import { schoolLinking } from '../app/schoolLinking';
 import {
   rootNavigateNested2,
@@ -2023,3 +2023,38 @@ test.each(['clubs', 'clubs/photo'])(
     expect(onUnhandledAction).not.toHaveBeenCalled();
   },
 );
+
+test('school bell returns to the same account screen and keeps the exchange inbox intact', async () => {
+  const { onUnhandledAction } = await mountRootTabs();
+  act(() => rootNavigationRef.navigate('訊息', { screen: 'Inbox', initial: false }));
+  const inbox = rootNavigationRef.getCurrentRoute()?.key;
+  act(() => rootNavigationRef.navigate('我的', { screen: 'Settings', initial: false }));
+  const settings = rootNavigationRef.getCurrentRoute()?.key;
+
+  const ring = () => {
+    const state = rootNavigationRef.getRootState();
+    rootNavigationRef.dispatch(schoolNotificationAction(state.routes[state.index].name));
+  };
+  act(ring);
+  const state = rootNavigationRef.getRootState();
+  expect(state.routes[state.index].name).toBe('我的');
+  expect(rootNavigationRef.getCurrentRoute()?.name).toBe('Notifications');
+  const notice = rootNavigationRef.getCurrentRoute()?.key;
+  act(ring);
+  expect(rootNavigationRef.getCurrentRoute()?.key).toBe(notice);
+  act(() => rootNavigationRef.goBack());
+  expect(rootNavigationRef.getCurrentRoute()?.key).toBe(settings);
+  act(() => rootNavigationRef.navigate('訊息'));
+  expect(rootNavigationRef.getCurrentRoute()?.key).toBe(inbox);
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
+test('school bell opens the exchange notifications from a tab without that screen', async () => {
+  const { onUnhandledAction } = await mountRootTabs();
+  act(() => rootNavigationRef.navigate('學習'));
+  act(() => rootNavigationRef.dispatch(schoolNotificationAction('學習')));
+  const state = rootNavigationRef.getRootState();
+  expect(state.routes[state.index].name).toBe('訊息');
+  expect(rootNavigationRef.getCurrentRoute()?.name).toBe('Notifications');
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});

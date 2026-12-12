@@ -1,4 +1,5 @@
-import type { NavigationAction, NavigationState, Router } from '@react-navigation/native';
+import { CommonActions, type NavigationAction, type NavigationState, type Router } from '@react-navigation/native';
+import type { RootTabName } from './rootNavigation';
 
 /**
  * Older notification, assistant and shortcut actions address 校園 below 助理
@@ -32,4 +33,14 @@ export function primaryTabRouter<State extends NavigationState, Action extends N
     getStateForAction: (state, action, options) =>
       router.getStateForAction(state, primaryNavigationAction(action), options),
   };
+}
+
+/** Account and exchange both host notifications. Keep account settings on its original stack. */
+export function schoolNotificationAction(activeTab: RootTabName) {
+  const fromAccount = activeTab === '我的';
+  return CommonActions.navigate(fromAccount ? '我的' : '訊息', {
+    screen: 'Notifications',
+    initial: false,
+    pop: !fromAccount,
+  });
 }

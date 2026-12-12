@@ -117,7 +117,7 @@ import { initCrossModuleConnections } from './src/services/crossModuleConnector'
 import { registerCompanionCampusBusBridge } from './src/services/companionBusBridge';
 import { schoolLinking } from './src/app/schoolLinking';
 import { resolveDeprecatedNavigation } from './src/app/deprecatedRouteRedirect';
-import { primaryTabRouter } from './src/app/primaryNavigation';
+import { primaryTabRouter, schoolNotificationAction } from './src/app/primaryNavigation';
 import { CampusTabBar } from './src/app/CampusTabBar';
 import { getTabsForRole, type AppRole } from './src/services/permissions';
 import { AppErrorBoundary } from './src/app/AppErrorBoundary';
@@ -344,9 +344,7 @@ function AppTabNavigator() {
               else if (navigation.canGoBack()) navigation.goBack();
               else navigation.navigate('Today');
             }}
-            onNotifications={() => navigation.navigate('訊息', {
-              screen: 'Notifications', initial: false, pop: true,
-            })}
+            onNotifications={() => navigation.dispatch(schoolNotificationAction(current.name))}
           >
             {children}
           </NuniShell>
