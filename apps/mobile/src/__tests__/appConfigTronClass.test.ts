@@ -102,11 +102,16 @@ describe.each(['development', 'preview', 'production'])('TronClass build-to-runt
     if (scenario.data !== undefined) process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED = scenario.data;
     if (scenario.workspace !== undefined) process.env.EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED = scenario.workspace;
     const config = build();
+    // Release builds open the student workspace by default when neither
+    // setting carries a value; explicit settings keep the scenario result.
+    const productionDefault = environment === 'production' &&
+      (scenario.workspace === undefined || scenario.workspace.trim() === '') &&
+      !(scenario.data?.trim() && scenario.data !== 'true');
     expect(config.extra.tronClassDataEnabled).toBe(scenario.legacy);
-    expect(config.extra.tronClassWorkspaceEnabled).toBe(scenario.workspaceFlag);
+    expect(config.extra.tronClassWorkspaceEnabled).toBe(scenario.workspaceFlag || productionDefault);
     expect(isTronClassDataFetchEnabled()).toBe(scenario.legacy);
     expect(isTronClassDataFetchEnabled('legacy')).toBe(scenario.legacy);
-    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(scenario.workspaceGate);
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(scenario.workspaceGate || productionDefault);
   });
 
   test.each(['false', 'invalid'])('does not let inherited extra flags bypass DATA=%s', data => {

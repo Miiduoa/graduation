@@ -43,15 +43,18 @@ const directoryFilters: [CourseDirectoryFilter, string][] = [
 
 
 export function WorkspaceList({
-  schoolCoursework,
   sidebarFooter,
   schoolCoursework,
 }: {
-  schoolCoursework?: ReactNode;
   /** Optional entries that may arrive late; rendered last so nothing above moves. */
   sidebarFooter?: ReactNode;
-  schoolCoursework?: Pick<ReturnType<typeof useTronClassCoursework>, 'view' | 'load'>;
+  // Either the live coursework state, or a plain entry link to the school
+  // workspace when no coursework state is available.
+  schoolCoursework?: ReactNode | Pick<ReturnType<typeof useTronClassCoursework>, 'view' | 'load'>;
 } = {}) {
+  const schoolWork = schoolCoursework && typeof schoolCoursework === 'object' &&
+    'view' in schoolCoursework ? schoolCoursework : undefined;
+  const schoolEntry = schoolWork ? null : schoolCoursework as ReactNode;
   const classes = useClasses();
   const { refresh: refreshSession } = useNuniSession();
   const router = useRouter();
@@ -158,14 +161,14 @@ export function WorkspaceList({
     .map((item) => `${item.id}:${item.memberRole}:${item.state}:${item.title}`)
     .sort()
     .join('|');
-  const schoolSnapshot = schoolCoursework?.view.snapshot ?? null;
-  const schoolCourses = schoolSnapshot?.courses ?? schoolCoursework?.view.courseIndex?.courses ?? [];
+  const schoolSnapshot = schoolWork?.view.snapshot ?? null;
+  const schoolCourses = schoolSnapshot?.courses ?? schoolWork?.view.courseIndex?.courses ?? [];
   const directory = classroomCourses(items ?? [], schoolCourses);
-  const schoolBusy = schoolCoursework?.view.phase === 'checking' || schoolCoursework?.view.phase === 'reading';
-  const directoryReady = items !== null || schoolSnapshot !== null || !!schoolCoursework?.view.courseIndex;
+  const schoolBusy = schoolWork?.view.phase === 'checking' || schoolWork?.view.phase === 'reading';
+  const directoryReady = items !== null || schoolSnapshot !== null || !!schoolWork?.view.courseIndex;
   const refreshCourses = () => {
     setEpoch(value => value + 1);
-    if (schoolCoursework) void schoolCoursework.load(schoolCoursework.view.phase === 'ready');
+    if (schoolWork) void schoolWork.load(schoolWork.view.phase === 'ready');
   };
   const inScope = directory.filter(item => classroomCourseInDirectory(item, filter));
   const shown = fromTimetable ? filterCoursesByClassroomQuery(inScope, query, {
@@ -209,7 +212,7 @@ export function WorkspaceList({
     clearSearch();
     changeFilter('all');
   };
-  const schoolOnly = Boolean(schoolCoursework) && items?.length === 0 && !error;
+  const schoolOnly = Boolean(schoolEntry) && items?.length === 0 && !error;
   const selectCourseAction = (value: 'join' | 'create') => {
     setNativeEntryExpanded(true);
     setAction((current) => (current === value ? null : value));
@@ -262,21 +265,21 @@ export function WorkspaceList({
         </div>
       )}
 
-      {schoolCoursework ? <div className={styles.schoolCoursework}>{schoolCoursework}</div> : null}
+      {schoolEntry ? <div className={styles.schoolCoursework}>{schoolEntry}</div> : null}
 
       <div className={`${styles.homeGrid}${schoolOnly ? ` ${styles.schoolOnlyGrid}` : ''}`}>
         {!schoolOnly && (
         <div className={styles.mainColumn}>
-          {schoolCoursework?.view.phase === 'ready' && !schoolSnapshot && !schoolBusy && (
-            <button type="button" className={shared.button} onClick={() => void schoolCoursework.load(true)}>確認並重新讀取學校課程</button>
+          {schoolWork?.view.phase === 'ready' && !schoolSnapshot && !schoolBusy && (
+            <button type="button" className={shared.button} onClick={() => void schoolWork.load(true)}>確認並重新讀取學校課程</button>
           )}
-          {schoolCoursework && (schoolBusy || schoolCoursework.view.message || schoolCoursework.view.reconnect || schoolSnapshot?.partial) && (
-            <div className={shared.notice} role={schoolCoursework.view.phase === 'error' ? 'alert' : 'status'}>
+          {schoolWork && (schoolBusy || schoolWork.view.message || schoolWork.view.reconnect || schoolSnapshot?.partial) && (
+            <div className={shared.notice} role={schoolWork.view.phase === 'error' ? 'alert' : 'status'}>
               {schoolBusy ? '正在更新學校課程與作業…'
-                : schoolCoursework.view.message || (schoolCoursework.view.reconnect ? '學校連線已失效，請重新登入。' : '部分學校課務尚未取得。')}
+                : schoolWork.view.message || (schoolWork.view.reconnect ? '學校連線已失效，請重新登入。' : '部分學校課務尚未取得。')}
               {!schoolBusy && <button type="button" className={styles.textButton}
-                onClick={() => void schoolCoursework.load(schoolCoursework.view.phase === 'ready')}>重試學校課務</button>}
-              {schoolCoursework.view.reconnect && <Link href="/tronclass?campus=pu">重新連接學校帳號</Link>}
+                onClick={() => void schoolWork.load(schoolWork.view.phase === 'ready')}>重試學校課務</button>}
+              {schoolWork.view.reconnect && <Link href="/tronclass?campus=pu">重新連接學校帳號</Link>}
             </div>
           )}
           <div hidden={workspaceView !== 'tasks'}>
@@ -285,9 +288,9 @@ export function WorkspaceList({
               workspaces={items ?? emptyWorkspaces}
               schoolSnapshot={schoolSnapshot}
               schoolPending={schoolBusy}
-              schoolIncomplete={!!schoolCoursework && !schoolSnapshot}
+              schoolIncomplete={!!schoolWork && !schoolSnapshot}
               platformIncomplete={items === null || !!error}
-              onRefreshSchool={schoolCoursework ? () => void schoolCoursework.load(schoolCoursework.view.phase === 'ready') : undefined}
+              onRefreshSchool={schoolWork ? () => void schoolWork.load(schoolWork.view.phase === 'ready') : undefined}
               filter={taskFilter}
               onFilter={changeTaskFilter}
               context={context}
@@ -303,7 +306,7 @@ export function WorkspaceList({
           </div>
           <section hidden={workspaceView !== 'courses'} className={styles.directory} aria-labelledby="course-directory-title">
             <div className={styles.sectionHeading}>
-              <h2 id="course-directory-title">{schoolCoursework ? 'nuni 課程' : '課程列表'}</h2>
+              <h2 id="course-directory-title">{schoolEntry ? 'nuni 課程' : '課程列表'}</h2>
               {items && (
                 <span className={styles.resultCount}>
                   {query ? `${shown.length} 門符合搜尋` : ''}
@@ -486,7 +489,7 @@ export function WorkspaceList({
                 <CampusIcon name="search" size={20} />
                 <h2>找教材</h2>
               </div>
-              <CourseMaterialSearch key={membershipKey} compact context={context} schoolCoursework={schoolCoursework?.view} />
+              <CourseMaterialSearch key={membershipKey} compact context={context} schoolCoursework={schoolWork?.view} />
             </section>
           )}
           <details

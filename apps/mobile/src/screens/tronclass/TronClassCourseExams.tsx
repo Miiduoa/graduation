@@ -207,6 +207,16 @@ export function TronClassCourseExams({ visible, client, courseId, revision, cour
                 {tronClassExamKindLabel(item)} · {tronClassExamWindowLabel(item)} · {period(item)}
               </Text>
               {canShowPersonalResults ? <Text style={{ ...body, marginBottom: 4 }}>{tronClassExamResultLabel(item)}</Text> : null}
+              {canShowPersonalResults && item.attempted === true && item.receipts !== undefined ? (item.receipts?.length ? (
+                <View accessibilityLabel="校方交卷紀錄">
+                  <Text style={{ ...body, fontWeight: '600', marginBottom: 4 }}>校方交卷紀錄</Text>
+                  {item.receipts.map(receipt => (
+                    <Text key={receipt.id} style={{ ...body, marginBottom: 4 }}>
+                      {time(receipt.submittedAt)} · {receipt.method === 'time-limit' ? '時間到自動交卷' : '校方已確認交卷'}（編號 {receipt.id}）
+                    </Text>
+                  ))}
+                </View>
+              ) : <Text style={{ ...body, marginBottom: 4 }}>{item.receipts === null ? '交卷回條尚未核對' : '尚無已確認交卷回條'}</Text>) : null}
               <AIButton
                 label={`${courseRole === 'student' && item.window === 'open' && item.attempted !== true
                   ? '到玩課雲作答' : '在玩課雲查看'}：${item.title}`}

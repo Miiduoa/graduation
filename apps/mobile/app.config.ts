@@ -167,10 +167,10 @@ export default ({ config, projectRoot = __dirname }: any) => {
   // Preserve an explicit legacy offline setting even when the new workspace opts in.
   const tronClassExplicitOffline = Boolean(tronClassDataSetting?.trim()) && !tronClassDataEnabled;
   // Release builds open the student workspace by default; an explicit
-  // WORKSPACE setting or a nonempty DATA setting overrides that default.
+  // WORKSPACE setting overrides that default, and an explicit legacy
+  // offline DATA setting keeps both paths closed.
   const tronClassWorkspaceEnabled = !tronClassExplicitOffline &&
-    parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED,
-      isProduction && !tronClassDataSetting?.trim());
+    parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED, isProduction);
 
   const firebase = {
     apiKey: requireReleaseValue(

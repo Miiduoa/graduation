@@ -317,7 +317,7 @@ it('attendance entry requires a verified school course choice and never waits fo
   expect(openURL).not.toHaveBeenCalled();
   expect(isTronClassDataFetchEnabled).toHaveBeenCalledWith('student-workspace');
   fireEvent.press(view.getByRole('button', { name: '作業' }));
-  expect(actions('sync')).toEqual([{ action: 'sync', courseId: 10, revision }]);
+  expect(actions('sync')).toEqual([{ action: 'sync', courseId: 10, courseContextVersion: 1, revision }]);
   expect(view.getByLabelText('正在讀取所選課程')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '點名' }));
   await view.findByLabelText('課堂點名的點名碼');
@@ -337,7 +337,7 @@ it('locks course, tab and account navigation during attendance writes and defers
   fireEvent.changeText(await view.findByLabelText('課堂點名的點名碼'), '0123');
   fireEvent.press(view.getByRole('button', { name: '簽到：課堂點名' }));
   const signal = mockBffRequest.mock.calls.find(call => call[2].action === 'attendance-check-in')![5] as AbortSignal;
-  for (const name of ['作業', '公告', '教材', '測驗', '返回課程清單', '重新連接或切換校方帳號', '解除 TronClass 連接', '重新整理課程清單']) {
+  for (const name of ['作業', '公告', '教材', '測驗', '返回課程清單', '管理校方連線']) {
     const control = view.getByRole('button', { name });
     expect(control).toBeDisabled();
     fireEvent.press(control);
@@ -400,7 +400,7 @@ it.each(['tab', 'course', 'workspace'] as const)('requires a fresh manual result
   expect(actions('attendance-check-in')).toHaveLength(1);
 });
 
-it.each([undefined, { tab: 'unknown' }, { tab: ['attendance'] }, { courseId: 10 }])(
+it.each([undefined, { tab: 'unknown' }, { tab: ['attendance'] }])(
   'normal or malformed entry stays on homework (%p)', async (params) => {
     const view = render(<TronClassWorkspaceScreen route={{ params: params as { tab?: 'attendance' } }} />);
     await chooseCourse(view);
@@ -707,7 +707,7 @@ it('opens the selected course score page inside the app, including courses picke
   await chooseCourse(view);
   const tabs = await view.findByTestId('tronclass-course-tabs');
   expect(tabs.props.horizontal).toBe(true);
-  expect(within(tabs).getAllByRole('button')).toHaveLength(5);
+  expect(within(tabs).getAllByRole('button')).toHaveLength(6);
   expect(within(tabs).getByRole('button', { name: '作業' })).toHaveAccessibilityState({ selected: true });
   fireEvent.press(await view.findByRole('button', { name: '成績與其他活動' }));
   expect(within(tabs).getByRole('button', { name: '成績與其他活動' })).toHaveAccessibilityState({ selected: true });
@@ -778,7 +778,7 @@ describe('scoped other-activity discovery', () => {
     };
     const view = render(<TronClassWorkspaceScreen route={route} />);
     await view.findByRole('button', { name: `${activity.title}，點名` });
-    expect(view.getByText('點名')).toBeTruthy();
+    expect(view.getAllByText('點名').length).toBeGreaterThan(0);
     expect(view.getByText('討論區')).toBeTruthy();
     expect(view.queryByText('點名 · 開啟校方課程活動')).toBeNull();
     expect(view.queryByText('討論區 · 開啟校方課程活動')).toBeNull();
@@ -1484,11 +1484,13 @@ it('opens a homework deep link after the course directory confirms its string id
 });
 
 it.each([['materials', '校方教材'], ['announcements', '校方公告']])(
-  'opens the %s tab from a school course link and defaults to homework on subsequent course selection', async (tab, heading) => {
+  'opens the %s tab from a school course link and keeps it on subsequent course selection', async (tab, heading) => {
     const view = render(<TronClassWorkspaceScreen route={{ params: { schoolId: 'tw-pu', courseId: '10', view: tab } }} />);
     await view.findByText(heading);
     expect(actions('prepare')).toHaveLength(0);
     await chooseCourse(view);
+    expect(await view.findByText(heading)).toBeTruthy();
+    fireEvent.press(view.getByRole('button', { name: '作業' }));
     expect(await view.findByRole('button', { name: homework.title })).toBeTruthy();
     expect(view.queryByText(heading)).toBeNull();
   },
