@@ -787,6 +787,18 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
     if (value !== 'attendance' && value !== 'exams' && value !== 'grades' && courseId != null && !snapshot && !courseLoading && connection)
       void readCourseData(connection, courseId, coursePeriod);
   }
+  function selectTab(value: CourseTab) {
+    if (!current() || lock.current || assignmentBusy || attendanceWriteBusy.current) return;
+    if (tab !== value) clearMaterialPreview();
+    setTab(value);
+    if (value === 'attendance' && tab !== value) {
+      ++courseRequest.current;
+      setCourseLoading(false);
+      setError('');
+    }
+    if (value !== 'attendance' && courseId != null && !snapshot && !courseLoading && connection)
+      void readCourseData(connection, courseId);
+  }
   function showCourseDirectory() {
     if (!current() || lock.current || assignmentBusy || attendanceWriteBusy.current) return;
     // A late course response must not reopen private content after returning.

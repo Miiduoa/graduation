@@ -53,6 +53,8 @@ const SCHOOL_INDEPENDENT_ROUTES = new Set<keyof PreAuthStackParamList>([
   'PublicTodayHome',
   'PublicLearnHome',
   'PublicConnectHome',
+  'DeviceSettings',
+  'LanguageSettings',
   'SchoolConnection',
   'Explore',
   'AIChat',
