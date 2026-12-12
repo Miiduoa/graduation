@@ -29,6 +29,15 @@ MATERIAL_FILES = {
 }
 REVISION = 'a' * 32
 STAMP = '2026-11-18T06:30:00.000Z'
+# The workspace layout checks measure the signed-in workspace, not the
+# first-visit cookie notice. Seed a saved necessary-only choice (relative to
+# the fixed page clock) so the static banner does not push content down.
+_CONSENT_SAVED_AT = int(datetime.fromisoformat(
+    STAMP.replace('Z', '+00:00')).timestamp() * 1000) - 24 * 60 * 60 * 1000
+COOKIE_CONSENT_INIT = 'localStorage.setItem("nuni-cookie-preferences-v1", ' + json.dumps(json.dumps(dict(
+    version='2026-12-03', necessary=True, analytics=False, advertising=False,
+    savedAt=_CONSENT_SAVED_AT,
+    expiresAt=_CONSENT_SAVED_AT + 180 * 24 * 60 * 60 * 1000))) + ');'
 CONNECTION = dict(schoolId='pu', connected=True, revision=REVISION, account='visual-only',
                   userName='合成驗收同學', expiresAt='2026-11-18T18:30:00.000Z', studentKey='d' * 64)
 EMPTY = dict(schoolId='pu', connected=False, revision=None, account=None, userName=None, expiresAt=None)
@@ -489,6 +498,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     prefix = f'{width}-{theme}-text200-clarity'
     context = await browser.new_context(viewport=dict(width=width, height=740),
         color_scheme=theme, reduced_motion='reduce', service_workers='block', locale='zh-TW', timezone_id='Asia/Taipei')
+    await context.add_init_script(COOKIE_CONSENT_INIT)
     await context.add_init_script('localStorage.setItem("campus-web-preferences", JSON.stringify({appearance:{theme:'+json.dumps(theme)+',animations:false}}));')
     fixture = Fixture('clarity', origin)
     await context.route('**/*', fixture.handle)
@@ -686,7 +696,9 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
 
 
 async def consenting_context(browser, **options):
-    return await browser.new_context(**options)
+    context = await browser.new_context(**options)
+    await context.add_init_script(COOKIE_CONSENT_INIT)
+    return context
 
 
 async def expect_activity_index(page):
@@ -810,6 +822,7 @@ async def run_two_tab_scenario(browser, origin, report, width, theme):
     prefix = f'{width}-{theme}-two-tabs-binding'
     context = await browser.new_context(viewport=dict(width=width, height=1000 if width > 500 else 844),
         color_scheme=theme, reduced_motion='reduce', service_workers='block', locale='zh-TW', timezone_id='Asia/Taipei')
+    await context.add_init_script(COOKIE_CONSENT_INIT)
     await context.add_init_script('localStorage.setItem("campus-web-preferences", JSON.stringify({appearance:{theme:'+json.dumps(theme)+',animations:false}}));')
     # Observe native messages without replacing their transport or injecting events.
     await context.add_init_script('''(() => {
@@ -1352,6 +1365,7 @@ async def run_browser(origin):
                 for mode in ['guest', 'connect', 'blocked', 'flow']:
                     context = await browser.new_context(viewport=dict(width=width, height=1000 if width>500 else 844),
                         color_scheme=theme, reduced_motion='reduce', service_workers='block', locale='zh-TW', timezone_id='Asia/Taipei')
+                    await context.add_init_script(COOKIE_CONSENT_INIT)
                     await context.add_init_script('localStorage.setItem("campus-web-preferences", JSON.stringify({appearance:{theme:'+json.dumps(theme)+',animations:false}}));')
                     await context.add_init_script('''(() => {
                         const events = [];
