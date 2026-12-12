@@ -8,6 +8,7 @@ import {
   type SchoolPublicServices,
 } from '@campus/shared/src/schoolPublicServices';
 import { CampusIcon, type CampusIconName } from '@/components/CampusIcon';
+import { ExternalMark } from '@/components/ExternalMark';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 import { SiteShell } from '@/components/SiteShell';
@@ -175,7 +176,7 @@ function SchoolLink({ url, label }: { url: string; label: string }) {
         onClick={open}
         aria-disabled={state === 'opening' ? true : undefined}
       >
-        {label} <span aria-hidden="true">↗</span>
+        {label}<ExternalMark />
       </a>
       {state === 'opening' && <p role="status">正在開啟校方服務…</p>}
       {state === 'blocked' && (

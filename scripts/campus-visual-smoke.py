@@ -314,6 +314,22 @@ def assert_login_destination(href, return_path, school_context=None):
     assert not destination.fragment, href
 
 
+async def check_campus_tiles(page):
+    """Unfiltered campus services use tiles, with categories available as filters."""
+    await expect(page.get_by_role('heading', level=1, name='校園', exact=True)).to_be_visible()
+    categories = page.get_by_role('group', name='服務分類', exact=True)
+    await expect(categories.get_by_role('button', name='全部', exact=True)).to_have_attribute(
+        'aria-pressed', 'true'
+    )
+    for name in ('出門與交通', '吃飯與住宿', '校園資源'):
+        await expect(categories.get_by_role('button', name=name, exact=True)).to_be_visible()
+    results = page.locator('#life-service-results')
+    for name, path in [('地圖', '/map'), ('附近餐廳', '/cafeteria'), ('圖書館', '/library')]:
+        tile = results.get_by_role('link', name=link_name(name))
+        await expect(tile).to_be_visible()
+        assert urlparse(await tile.get_attribute('href')).path == path
+
+
 async def check_life_navigation_continuity(page, results):
     """Exercise the built Next routes and history, not a simulated router."""
     scope = {'school': 'PU', 'schoolId': 'pu', 'campus': 'pu', 'term': '115|2'}
@@ -450,7 +466,7 @@ async def check_life_navigation_continuity(page, results):
         'aria-pressed', 'true',
     )
     await expect_address()
-    await expect(page.get_by_role('heading', name='校園資源', exact=True)).to_be_visible()
+    await check_campus_tiles(page)
     results.append('life clear and Escape retain category; composition and full-width search keep usable text and scoped URLs')
 
 
@@ -632,14 +648,17 @@ async def check_today_navigation_continuity(page, results):
     await page.set_viewport_size({'width': 390, 'height': 844})
     # The preceding directory test covers the full school/schoolId/term deep link.
     await goto_path(page, '/life?campus=pu')
-    await expect(page.get_by_role('heading', name='生活', exact=True)).to_be_visible()
+    await expect(page.get_by_role('heading', level=1, name='校園', exact=True)).to_be_visible()
     previous = await page.evaluate('''() => {
         const saved = sessionStorage.getItem('campus-today-scroll');
         sessionStorage.setItem('campus-today-scroll', '960');
         return saved;
     }''')
     try:
-        await page.get_by_role('heading', name='校園資源', exact=True).scroll_into_view_if_needed()
+        # Scroll to a lower resource tile before leaving, as the old grouped heading did.
+        resource = page.locator('#life-service-results a[data-service-href="/career"]')
+        await expect(resource).to_be_visible()
+        await resource.scroll_into_view_if_needed()
         navigation = page.get_by_role('navigation', name='主要導覽')
         today = navigation.get_by_role("link", name=link_name('今天'))
         await today.click()
@@ -660,7 +679,7 @@ async def check_today_navigation_continuity(page, results):
         # unverified pixel-for-pixel restoration policy on the life page.
         await page.go_back()
         await page.wait_for_url(lambda value: urlparse(value).path == '/life')
-        await expect(page.get_by_role('heading', name='生活', exact=True)).to_be_visible()
+        await expect(page.get_by_role('heading', level=1, name='校園', exact=True)).to_be_visible()
         assert parse_qs(urlparse(page.url).query).get('campus') == ['pu']
         await page.go_forward()
         await page.wait_for_url(lambda value: urlparse(value).path == '/')
@@ -1485,7 +1504,7 @@ async def check_connect_board_history(page):
 
 async def check_directory_keyboard_return(page, journey, group, query, service_path, title):
     """Real Next Back/Forward restores the selected result, not just its filters."""
-    label = '生活' if journey == 'life' else '交流'
+    label = '校園' if journey == 'life' else '交流'
     await goto_path(page, '/?campus=pu')
     await visit_fresh_directory(page, journey)
     await expect(page.get_by_role('heading', level=1, name=label, exact=True)).to_be_visible()
@@ -1505,7 +1524,7 @@ async def check_directory_keyboard_return(page, journey, group, query, service_p
         await expect(search).to_have_value(query)
         await expect(page.get_by_role('button', name=group, exact=True)).to_have_attribute('aria-pressed', 'true')
         await expect(link).to_be_focused()
-        await check_primary_navigation(page, '校園' if journey == 'life' else label)
+        await check_primary_navigation(page, label)
         if attempt == 0:
             await page.screenshot(
                 path=str(OUT / f'{journey}-directory-history-mobile.png'),
@@ -1538,9 +1557,9 @@ async def check_directory_child_return(page):
     await child.focus()
     await child.press('Enter')
     await page.wait_for_url(lambda value: urlparse(value).path == '/cafeteria')
-    await expect(page.get_by_role('heading', level=1, name='餐廳', exact=True)).to_be_visible()
+    await expect(page.get_by_role('heading', level=1, name='附近餐廳', exact=True)).to_be_visible()
     await page.go_back(wait_until='domcontentloaded')
-    await expect(page.get_by_role('heading', level=1, name='生活', exact=True)).to_be_visible()
+    await expect(page.get_by_role('heading', level=1, name='校園', exact=True)).to_be_visible()
     await expect(page.get_by_role('button', name='吃飯與住宿', exact=True)).to_have_attribute('aria-pressed', 'true')
     await expect(summary.locator('..')).to_have_js_property('open', True)
     await expect(child).to_be_visible()
@@ -1552,8 +1571,13 @@ async def check_directory_child_return(page):
     await page.go_forward(wait_until='domcontentloaded')
     await page.wait_for_url(lambda value: urlparse(value).path == '/cafeteria')
     await visit_fresh_directory(page, 'life')
-    await expect(page.get_by_role('heading', level=1, name='生活', exact=True)).to_be_visible()
-    await expect(summary.locator('..')).to_have_js_property('open', False)
+    await expect(page.get_by_role('heading', level=1, name='校園', exact=True)).to_be_visible()
+    # A fresh visit promotes the public restaurant catalog to the tile and
+    # nests ordering under it. Neither the old disclosure nor focus carries over.
+    fresh_summary = page.get_by_label('附近餐廳的其他入口', exact=True)
+    await expect(fresh_summary).to_be_visible()
+    await expect(fresh_summary.locator('..')).to_have_js_property('open', False)
+    await expect(child).to_be_visible()
     await expect(child).not_to_be_focused()
 
 
@@ -1575,17 +1599,17 @@ async def check_career_directory_return(page):
     await career.press('Enter')
     await page.wait_for_url(lambda value: urlparse(value).path == '/career')
     assert parse_qs(urlparse(page.url).query) == scope
-    heading = page.get_by_role('heading', name='職涯', exact=True, level=1)
+    heading = page.get_by_role('heading', name='職涯與實習', exact=True, level=1)
     await expect(heading).to_have_count(1)
     await expect(heading).to_be_visible()
-    await check_primary_navigation(page, '探索')
+    await check_primary_navigation(page, '校園')
     await expect(page.get_by_role(
         'navigation', name='課務導覽', exact=True, include_hidden=True
     )).to_have_count(0)
     breadcrumb = page.get_by_role('navigation', name='目前位置', exact=True)
     await expect(breadcrumb).to_have_count(1)
     filtered_scope = {**scope, 'group': ['resources'], 'q': ['校內工讀']}
-    back = breadcrumb.get_by_role("link", name=link_name('返回生活目錄'))
+    back = breadcrumb.get_by_role("link", name=link_name('返回校園目錄'))
     await expect(back).to_have_count(1)
     await expect(back).to_be_visible()
     await expect(page.get_by_role('navigation', name='麵包屑', exact=True)).to_have_count(0)
@@ -1618,10 +1642,10 @@ async def check_career_directory_return(page):
 
     # A shared career link belongs to the campus, without a previous visitor's filters.
     await goto_path(page, destination.geturl() + '&q=old-search&source=shared')
-    direct = breadcrumb.get_by_role("link", name=link_name('探索'))
+    direct = breadcrumb.get_by_role("link", name=link_name('校園'))
     await expect(direct).to_be_visible()
     direct_destination = urlparse(await direct.get_attribute('href'))
-    assert direct_destination.path == '/explore'
+    assert direct_destination.path == '/life'
     assert parse_qs(direct_destination.query) == scope
 
 
@@ -2004,8 +2028,7 @@ async def main():
                 results.append(f'connect board opens discussion tools and inbox links at {width}px')
 
                 await goto_path(page, '/life?campus=pu')
-                await expect(page.get_by_role('heading', name='生活', exact=True)).to_be_visible()
-                await expect(page.get_by_role('heading', name='出門與交通', exact=True)).to_be_visible()
+                await check_campus_tiles(page)
                 await check_primary_navigation(page, '校園')
                 await no_overflow(page)
                 await page.screenshot(path=str(OUT / f'life-{label}.png'), full_page=True, animations='disabled')
@@ -2028,7 +2051,7 @@ async def main():
             await expect(page.get_by_role('heading', name='沒有找到符合的服務')).to_be_visible()
             await page.get_by_role('button', name='清除關鍵字').click()
             await expect(search).to_be_focused()
-            await expect(page.get_by_role('heading', name='出門與交通', exact=True)).to_be_visible()
+            await check_campus_tiles(page)
             await page.get_by_role('button', name='吃飯與住宿', exact=True).click()
             # 食堂與訂單收在點餐主入口下；點餐關閉時沒有訂單。
             await expect(page.locator('#life-service-results').get_by_role('link')).to_have_count(2)
@@ -2069,7 +2092,7 @@ async def main():
             club_path = '/groups/journey-club/club/overview'
             await goto_path(page, club_path + '?campus=pu&schoolId=pu')
             await expect(page.get_by_role('heading', name='社團', exact=True)).to_be_visible()
-            await check_primary_navigation(page, '探索')
+            await check_primary_navigation(page, '校園')
             club_breadcrumb = page.get_by_role('navigation', name='目前位置').get_by_role("link", name=link_name('社團活動'))
             await expect(club_breadcrumb).to_be_visible()
             club_destination = urlparse(await club_breadcrumb.get_attribute('href'))
@@ -2164,13 +2187,13 @@ async def main():
             library_scope = parse_qs(urlparse(page.url).query)
             assert library_scope.get('campus') == ['pu']
             assert library_scope.get('schoolId') == ['pu']
-            await check_primary_navigation(page, '探索')
-            back_to_explore = page.get_by_role('navigation', name='目前位置').get_by_role(
-                'link', name=link_name('探索')
+            await check_primary_navigation(page, '校園')
+            back_to_campus = page.get_by_role('navigation', name='目前位置').get_by_role(
+                'link', name=link_name('校園')
             )
-            await expect(back_to_explore).to_be_visible()
-            back_destination = urlparse(await back_to_explore.get_attribute('href'))
-            assert back_destination.path == '/explore'
+            await expect(back_to_campus).to_be_visible()
+            back_destination = urlparse(await back_to_campus.get_attribute('href'))
+            assert back_destination.path == '/life'
             assert parse_qs(back_destination.query).get('campus') == ['pu']
             await page.keyboard.press('Control+k')
             await expect(menu_search).to_be_focused()
@@ -2231,7 +2254,7 @@ async def main():
             assert parse_qs(urlparse(href).query).get('campus') == ['nthu']
             results.append('campus selection closes the picker and preserves navigation scope')
 
-            for route, heading in [('/', '今天'), ('/life', '生活'), ('/connect', '交流')]:
+            for route, heading in [('/', '今天'), ('/life', '校園'), ('/connect', '交流')]:
                 await page.emulate_media(color_scheme='dark', reduced_motion='reduce')
                 await goto_path(page, route + '?campus=pu')
                 if route == '/':

@@ -132,10 +132,11 @@ it('shows the correct source page for an official facility even when the live di
   vi.mocked(loadMapLocations).mockRejectedValue(new Error());
   await mount({ campus: 'pu', facility: JSON.stringify(['pu-zhugu', 'official', 'ramp']) });
   expect(await screen.findByText('1 樓西側')).toBeTruthy();
-  await waitFor(() =>
-    expect(
-      screen.getByRole('link', { name: '查看校方原表（PDF）' }).getAttribute('href'),
-    ).toContain('.pdf#page=4'),
-  );
+  await waitFor(() => {
+    const source = screen.getByRole('link', { name: '查看校方原表（PDF）（另開分頁）' });
+    expect(source.getAttribute('href')).toContain('.pdf#page=4');
+    expect(source.getAttribute('target')).toBe('_blank');
+    expect(source.getAttribute('rel')).toBe('noopener noreferrer');
+  });
   await screen.findByText('無法讀取最新設施資訊');
 });

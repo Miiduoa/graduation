@@ -44,6 +44,7 @@ const withTopic = (service: string, campus = 'pu') => (
   <HealthPage searchParams={Promise.resolve({ service, campus })} />
 );
 const link = (name: string) => screen.getByRole('link', { name });
+const externalLink = (name: string) => link(name + '（另開分頁）');
 
 it('links every Providence topic with its campus and keeps the browser address independent of the official URL', () => {
   render(<HealthPage />);
@@ -73,8 +74,10 @@ it.each([
     await act(async () => {
       render(withTopic(topic, 'tw-pu'));
     });
-    expect(link(action).getAttribute('href')).toBe('https://osachc.pu.edu.tw/' + path);
-    expect(link(action).getAttribute('rel')).toBe('noopener noreferrer');
+    const destination = externalLink(action);
+    expect(destination.getAttribute('href')).toBe('https://osachc.pu.edu.tw/' + path);
+    expect(destination.getAttribute('target')).toBe('_blank');
+    expect(destination.getAttribute('rel')).toBe('noopener noreferrer');
     expect(link('返回校園健康').getAttribute('href')).toBe('/health?schoolId=pu&campus=pu');
     expect(document.body.textContent).not.toMatch(/預約成功|健檢結果已|已完成申請/);
   },
@@ -95,16 +98,16 @@ it('recovers a blocked external hand-off, detaches the new tab and clears the er
   await act(async () => {
     render(withTopic('counselling'));
   });
-  fireEvent.click(link('查看諮商申請方式'));
+  fireEvent.click(externalLink('查看諮商申請方式'));
   expect(screen.getByRole('alert').textContent).toContain('校方網頁無法開啟');
   const url = 'https://osachc.pu.edu.tw/p/412-1067-1754.php?Lang=zh-tw';
   expect(link('在此分頁開啟').getAttribute('href')).toBe(url);
-  fireEvent.click(link('查看諮商申請方式'));
+  fireEvent.click(externalLink('查看諮商申請方式'));
   expect(child.opener).toBeNull();
   expect(replace).toHaveBeenCalledWith(url);
   expect(screen.getByRole('status').textContent).toContain('正在開啟校方服務');
   expect(screen.queryByRole('alert')).toBeNull();
-  fireEvent.click(link('查看諮商申請方式'));
+  fireEvent.click(externalLink('查看諮商申請方式'));
   expect(open).toHaveBeenCalledTimes(2);
 });
 
@@ -116,7 +119,7 @@ it('drops old links and errors when the selected school changes under a stale to
   await act(async () => {
     view.rerender(withTopic('aed'));
   });
-  fireEvent.click(link('開啟校方 AED 分布圖'));
+  fireEvent.click(externalLink('開啟校方 AED 分布圖'));
   expect(screen.getByRole('alert')).toBeTruthy();
   state.selectedSchool = { id: 'ntu', name: '國立臺灣大學' };
   await act(async () => {
@@ -129,7 +132,7 @@ it('drops old links and errors when the selected school changes under a stale to
     view.rerender(withTopic('center', 'ntu'));
   });
   expect(screen.getByText(/在臺大學生專區查找/)).toBeTruthy();
-  expect(link('開啟校方網站').getAttribute('href')).toBe('https://www.ntu.edu.tw/student.html');
+  expect(externalLink('開啟校方網站').getAttribute('href')).toBe('https://www.ntu.edu.tw/student.html');
 });
 
 it('unknown school, unselected campus and invalid URLs never show a default university', async () => {

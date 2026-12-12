@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
+import { ExternalMark } from '@/components/ExternalMark';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 import { Button } from '@/components/ui/Button';
@@ -138,7 +139,7 @@ function FacilityDirectory({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                查看校方原表（PDF）
+                查看校方原表（PDF）<ExternalMark glyph={false} />
               </a>
             )}
           </>

@@ -83,7 +83,7 @@ async def assert_results_visible(page, target, report):
 
 
 async def check_directory_submit(page, config, report, capture):
-    for destination, name, term in [('生活', '生活服務搜尋', '借書'), ('交流', '交流服務搜尋', '訊息')]:
+    for destination, name, term in [('生活', '校園服務搜尋', '借書'), ('交流', '交流服務搜尋', '訊息')]:
         if destination == '生活':
             await page.get_by_role('button', name='查看生活服務', exact=True).click()
         else:
