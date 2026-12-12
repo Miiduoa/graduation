@@ -1,10 +1,15 @@
 import HomeworkSubmitScreen from './HomeworkSubmitScreen';
 import { MessagesLandingScreen } from './MessagesLandingScreen';
+import { meHomePopFromMessages } from './meHomePopFromMessages';
 /* eslint-disable */
 import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useThemeMode } from '../state/theme';
-import { useAppStackChrome } from '../components/AppTopBar';
+import { useAppStackChrome, useAppTopBarPresent } from '../components/AppTopBar';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
+import { theme } from '../ui/theme';
 // 訊息 Tab 主入口（舊版 InboxScreen / MessagesHomeScreen /
 // AssignmentDetailScreen 已下架）
 import { GroupsScreen } from './GroupsScreen';
@@ -40,6 +45,44 @@ function GuardedMessagesAdminCourseVerify(props: any) {
   );
 }
 
+/** Drawer / 深連結的 Inbox 開 DMs；從「我的」進來時保留返回 MeHome。 */
+function InboxDmsScreen(props: any) {
+  const topBarPresent = useAppTopBarPresent();
+  const parentIsTab = props?.navigation?.getParent?.()?.getState?.()?.type === 'tab';
+  const popToMeHome =
+    topBarPresent && !parentIsTab ? null : meHomePopFromMessages(props?.navigation);
+  return (
+    <View style={inboxStyles.page}>
+      {popToMeHome ? (
+        <ActionPressable
+          testID="messages-back"
+          collapsable={false}
+          accessibilityRole="button"
+          accessibilityLabel="返回"
+          onPress={popToMeHome}
+          pressScale={1}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          style={inboxStyles.backBtn}
+        >
+          <Ionicons name="chevron-back" size={24} color={theme.colors.text} accessible={false} />
+        </ActionPressable>
+      ) : null}
+      <DmsScreen {...props} />
+    </View>
+  );
+}
+
+const inboxStyles = StyleSheet.create({
+  page: { flex: 1 },
+  backBtn: {
+    width: 44,
+    height: 44,
+    marginLeft: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
+
 export function MessagesStack() {
   useThemeMode();
   const { screenOptions, screenLayout } = useAppStackChrome();
@@ -50,8 +93,8 @@ export function MessagesStack() {
       <Stack.Screen name="ConnectHome" component={MessagesLandingScreen} options={{ title: '交流', headerShown: false }} />
       <Stack.Screen
         name="Inbox"
-        component={MessagesLandingScreen}
-        options={{ title: '交流', headerShown: false }}
+        component={InboxDmsScreen}
+        options={{ title: '訊息', headerShown: false }}
       />
       <Stack.Screen
         name="MessagesHome"
