@@ -8,11 +8,11 @@ import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import { AdminHeader } from '@/features/admin/AdminHeader';
 import {
-  AdminSchoolPeople,
+  SchoolPeopleEditor,
   SCHOOL_ADMIN_PATH,
   type SchoolPeopleTransport,
 } from '@/features/admin/AdminSchoolPeople';
-import type { SchoolInvitesDoor } from '@/features/admin/AdminSchoolInvites';
+import { useSchoolInvites, type SchoolInvitesDoor } from '@/features/admin/AdminSchoolInvites';
 import { adminError } from '@/features/admin/api';
 import { useNuniSession } from '@/features/nuni/Session';
 import { loginHref } from '@/lib/navigation';
@@ -25,8 +25,10 @@ import {
   schoolAdminRequest,
   type SchoolAdminWorkspace,
 } from './api';
-import { SchoolAdminSettings } from './SchoolAdminSettings';
-import { SchoolAdminStores } from './SchoolAdminStores';
+import { SchoolAdminSettings, useSchoolSettings } from './SchoolAdminSettings';
+import { SchoolAdminStores, useSchoolStores } from './SchoolAdminStores';
+import { SchoolAdminOverview } from './SchoolAdminOverview';
+import desk from '@/features/admin/ManagementDesk.module.css';
 
 const SIGN_IN_HREF = loginHref(SCHOOL_ADMIN_PATH);
 
@@ -118,6 +120,7 @@ function Console({
       controller.signal,
     )
       .then((result) => {
+        if (!live) return;
         if (result.status === 401) {
           window.location.replace(SIGN_IN_HREF);
           return;
@@ -143,7 +146,10 @@ function Console({
               ),
             ),
           });
-        settle({ status: 'ready', workspace: parseSchoolAdminWorkspace(result.body) });
+        const workspace = parseSchoolAdminWorkspace(result.body);
+        if (tenantId && workspace.school.tenantId !== tenantId)
+          throw new NuniError(502, 'INVALID_RESPONSE');
+        settle({ status: 'ready', workspace });
       })
       .catch((failure) => settle({ status: 'error', message: adminError(failure) }));
     return () => {
@@ -187,7 +193,10 @@ function Console({
     [school, context],
   );
   const canHoldRoles =
-    shown.status === 'ready' && shown.workspace.capabilities.includes('school-invites');
+    shown.status === 'ready' &&
+    school?.role === 'school_admin' &&
+    school.tenantId !== 'campus-demo' &&
+    shown.workspace.capabilities.includes('school-invites');
   const invitesTenant = canHoldRoles && school ? school.tenantId : null;
   const invitesDoor = useMemo<SchoolInvitesDoor | undefined>(
     () =>
@@ -247,10 +256,21 @@ function Console({
   const canManageStores = isAdmin && workspace.capabilities.includes('school-merchants');
   return (
     <div className={styles.stack}>
-      <header className={styles.workspaceHeader}>
-        <div className={styles.sectionIntro}>
-          <span className={styles.eyebrow}>學校管理</span>
-          <h1 className={styles.workspaceTitle}>{workspace.school.schoolName}</h1>
+      <header className={desk.stack}>
+        <div className={desk.header}>
+          <div className={styles.sectionIntro}>
+            <span className={styles.eyebrow}>校方工作台</span>
+            <h1 className={styles.workspaceTitle}>{workspace.school.schoolName}</h1>
+          </div>
+          {isAdmin && (
+            <Button
+              variant="primary"
+              aria-controls="school-work"
+              onClick={() => document.getElementById('school-work')?.focus()}
+            >
+              查看待辦
+            </Button>
+          )}
         </div>
         <p className={styles.sectionDescription}>
           你的身分：{isAdmin ? '學校管理員' : '學校職員'}
@@ -278,33 +298,22 @@ function Console({
       </header>
 
       {isAdmin && workspace.people && transport ? (
-        <section className={styles.panel} aria-label="校方人員管理">
-          <AdminSchoolPeople
-            key={workspace.school.tenantId}
-            transport={transport}
-            invitesDoor={invitesDoor}
-            context={context}
-            tenantId={workspace.school.tenantId}
-            schoolName={workspace.school.schoolName}
-            people={{
-              value: workspace.people,
-              loading: current.status === 'loading',
-              reload,
-            }}
-            canEdit
-            disabled={false}
-            showSignInGuide={false}
-            onChanged={reload}
-            onDraftChange={setPeopleDirty}
-          />
-          <p className={styles.muted}>
-            {invitesDoor
-              ? '同事還沒登入過 nuni 也可以先保留身分，等他第一次用那個 Google 帳號登入後生效。'
-              : '要新增的同事必須先用自己的 Google 帳號登入 nuni 一次。'}
-            把他設為學校管理員後，他也可以到這一頁（
-            <code>{SCHOOL_ADMIN_PATH}</code>）管理校方人員。
-          </p>
-        </section>
+        <SchoolDesk
+          key={workspace.school.tenantId}
+          context={context}
+          workspace={workspace}
+          people={workspace.people}
+          transport={transport}
+          invitesDoor={invitesDoor}
+          loading={current.status === 'loading'}
+          reload={reload}
+          canEditSchool={canEditSchool}
+          canManageStores={canManageStores}
+          settingsDirty={settingsDirty}
+          peopleDirty={peopleDirty}
+          setSettingsDirty={setSettingsDirty}
+          setPeopleDirty={setPeopleDirty}
+        />
       ) : (
         <section className={styles.panel}>
           <div className={styles.stack}>
@@ -314,23 +323,6 @@ function Console({
             </p>
           </div>
         </section>
-      )}
-
-      {canEditSchool && (
-        <SchoolAdminSettings
-          key={`settings:${workspace.school.tenantId}`}
-          tenantId={workspace.school.tenantId}
-          context={context}
-          onSaved={reload}
-          onDraftChange={setSettingsDirty}
-        />
-      )}
-      {canManageStores && (
-        <SchoolAdminStores
-          key={`stores:${workspace.school.tenantId}`}
-          tenantId={workspace.school.tenantId}
-          context={context}
-        />
       )}
 
       <section className={styles.panel} aria-labelledby="school-admin-scope-heading">
@@ -359,5 +351,89 @@ function Console({
         </p>
       )}
     </div>
+  );
+}
+
+function SchoolDesk({
+  context,
+  workspace,
+  people,
+  transport,
+  invitesDoor,
+  loading,
+  reload,
+  canEditSchool,
+  canManageStores,
+  settingsDirty,
+  peopleDirty,
+  setSettingsDirty,
+  setPeopleDirty,
+}: {
+  context: string;
+  workspace: SchoolAdminWorkspace;
+  people: NonNullable<SchoolAdminWorkspace['people']>;
+  transport: SchoolPeopleTransport;
+  invitesDoor?: SchoolInvitesDoor;
+  loading: boolean;
+  reload: () => void;
+  canEditSchool: boolean;
+  canManageStores: boolean;
+  settingsDirty: boolean;
+  peopleDirty: boolean;
+  setSettingsDirty: (value: boolean) => void;
+  setPeopleDirty: (value: boolean) => void;
+}) {
+  // Mounted only for school administrators, and remounted for each school/session.
+  const { tenantId } = workspace.school;
+  const invites = useSchoolInvites(invitesDoor, tenantId, context, !!invitesDoor);
+  const settings = useSchoolSettings(tenantId, context, canEditSchool);
+  const stores = useSchoolStores(tenantId, context, canManageStores);
+  return (
+    <>
+      <SchoolAdminOverview
+        people={people}
+        invites={invitesDoor ? invites : undefined}
+        settings={canEditSchool ? settings : undefined}
+        stores={canManageStores ? stores : undefined}
+        peopleDirty={peopleDirty}
+        settingsDirty={settingsDirty}
+      />
+      <section id="school-people" tabIndex={-1} className={styles.panel} aria-label="校方人員管理">
+        <SchoolPeopleEditor
+          transport={transport}
+          invites={invites}
+          tenantId={tenantId}
+          schoolName={workspace.school.schoolName}
+          people={{
+            value: people,
+            loading,
+            reload,
+          }}
+          canEdit
+          disabled={false}
+          showSignInGuide={false}
+          onChanged={reload}
+          onDraftChange={setPeopleDirty}
+        />
+        <p className={styles.muted}>
+          {invitesDoor
+            ? '同事還沒登入過 nuni 也可以先保留身分，等他第一次用那個 Google 帳號登入後生效。'
+            : '要新增的同事必須先用自己的 Google 帳號登入 nuni 一次。'}
+          把他設為學校管理員後，他也可以到這一頁（
+          <code>{SCHOOL_ADMIN_PATH}</code>）管理校方人員。
+        </p>
+      </section>
+
+      {canEditSchool && (
+        <SchoolAdminSettings
+          tenantId={tenantId}
+          context={context}
+          resource={settings}
+          onSaved={reload}
+          onDraftChange={setSettingsDirty}
+        />
+      )}
+      {canManageStores && <SchoolAdminStores stores={stores} />}
+    </>
   );
 }

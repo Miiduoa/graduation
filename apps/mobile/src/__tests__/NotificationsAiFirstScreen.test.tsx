@@ -258,8 +258,7 @@ test('opens only the signed-in subscription page from an older menu notice', asy
       {
         ok: true,
         mode: 'nested',
-        tab: '助理',
-        nest: '校園',
+        tab: '校園',
         screen: 'MenuSubscription',
         summary: '查看我的菜單訂閱',
       },

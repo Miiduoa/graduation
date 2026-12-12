@@ -41,7 +41,8 @@ const MULTILINGUAL_ALIASES = [
   { match: /\bac\s+(broken|not\s+working)\b/gi, replace: '冷氣壞了' },
   { match: /冷氣寄掉了?/g, replace: '冷氣壞了' }, // 網路用語
   { match: /\b(dorm|dormitory|room)\b/gi, replace: '宿舍' },
-  // 圖書館
+  // 圖書館（book a seat 是預約，先於 book → 圖書館）
+  { match: /\b(?:book|reserve) (?:a |an )?(?:library )?seat\b/gi, replace: '預約圖書館座位' },
   { match: /\b(library|book|borrow)\b/gi, replace: '圖書館' },
   // 健康 / 心理
   { match: /\b(sick|ill|headache|fever)\b/gi, replace: '不舒服' },
@@ -116,7 +117,7 @@ function mapRichCategoryToAssistantIntent(category, rawMessage, richSubIntent) {
     case 'library': {
       if (/預約.*座位|座位.*預約|自習室|圖書館.*座位|搶座/.test(m)) return 'reserve_seat';
       if (/續借|延長.*借|再借|renew/i.test(m)) return 'renew_book';
-      if (/還書|歸還|return/i.test(m)) return 'return_book';
+      if (/還書|歸還|還.{0,6}書|return/i.test(m)) return 'return_book';
       if (/借書|借閱|幫我借|我要借/.test(m)) return 'borrow_book';
       return 'pois';
     }

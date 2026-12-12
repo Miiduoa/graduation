@@ -1,0 +1,16 @@
+{
+  "startedAt": "2026-12-12T09:55:31.295973+08:00",
+  "finishedAt": "2026-12-12T09:56:01.116126+08:00",
+  "exitCode": 0,
+  "command": [
+    "/tmp/node-v22.23.5-linux-x64/bin/node",
+    "../../node_modules/typescript/bin/tsc",
+    "-p",
+    "tsconfig.json",
+    "--noEmit"
+  ],
+  "workingDirectory": "apps/mobile",
+  "strict": false,
+  "codeTip": "618902474889f69fbe73f30e442cbfa0cb61dbcf",
+  "note": "完整原生產品 tsconfig，包含最終 SchoolForm Strict Effects 修正；原 tsconfig strict=false，測試檔不在型別檢查範圍。"
+}

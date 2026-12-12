@@ -20,8 +20,8 @@ const cart = {
   items: [{ menuItemId: 'veggie', quantity: 1, selectedOptionIds: ['regular'] }],
 };
 const raw = (card: Card) => ({ token: card.token, args: card.args });
-const all = { createPersonalEvent: true, prepareFoodOrder: true };
-const none = { createPersonalEvent: false, prepareFoodOrder: false };
+const all = { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false };
+const none = { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false };
 const signedEvent = () => signCard(binding, 'propose_personal_event', event, 1, secret, now);
 const toolsFor = (adapter: Adapter) => createTools(adapter, binding, secret, now, true);
 async function foodCard(adapter: Adapter) {

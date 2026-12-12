@@ -95,7 +95,7 @@
 }
 .quickDates button, .periods button, .kindGrid button, .filters button {
   cursor: pointer;
-  min-height: 41px;
+  min-height: 44px;
   background: var(--bg-soft);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -265,7 +265,7 @@
 .secondary:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 1000px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
-  .history { order: -1; }
+
 }
 @media (max-width: 660px) {
   .workspace { padding-bottom: 90px; }
@@ -283,4 +283,84 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .primary, .kindGrid button, .quickDates button, .periods button { transition: none; }
+}
+
+.affected {
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.affected h3 {
+  margin: 0;
+  font-size: var(--font-body-size);
+  color: var(--text);
+}
+
+.affected .requestHead {
+  flex-direction: row;
+  align-items: center;
+  font-size: var(--font-label-size);
+}
+
+.affected > div + div {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.affected time {
+  font-variant-numeric: tabular-nums;
+  color: var(--brand);
+}
+
+.request .recordCourses {
+  font-size: var(--font-body-size);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.history .sectionHead {
+  margin-bottom: 0;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.destinations {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.destinations a,
+.sectionHead .textLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand);
+  font-size: var(--font-label-size);
+}
+
+.history h2,
+.panel h2 {
+  scroll-margin-block-start: 90px;
+}
+
+@media (max-width: 660px) {
+  .field input,
+  .field textarea {
+    font-size: 16px;
+  }
+}
+
+.history .requestActions button,
+.history .refresh,
+.selectionSummary button {
+  min-height: 44px;
 }

@@ -131,7 +131,7 @@ export function PendingSchoolInvites({
     );
   if (state.invites.length === 0) return null;
   return (
-    <div aria-labelledby="school-invites-heading" role="group">
+    <div id="school-invites" tabIndex={-1} aria-labelledby="school-invites-heading" role="group">
       <h4 id="school-invites-heading">等待對方第一次登入</h4>
       <p className={styles.muted}>
         下列信箱的身分已經保留。對方用這個 Google 帳號登入後自動生效，並出現在上方名單。
@@ -148,7 +148,7 @@ export function PendingSchoolInvites({
           </thead>
           <tbody>
             {state.invites.map((invite) => (
-              <tr key={invite.inviteId}>
+              <tr key={invite.inviteId} id={'school-invite-' + invite.inviteId} tabIndex={-1}>
                 <td>{invite.email}</td>
                 <td>{inviteRoleLabels[invite.role]}</td>
                 <td>{inviteDay(invite.expiresAt)}</td>

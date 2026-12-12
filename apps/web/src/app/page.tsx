@@ -13,13 +13,14 @@ import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { HomeCourse } from '@/lib/homeOverview';
 import { ACCOUNT_TERMS, TEACHING_ROLE_LABEL, schoolWorkLinks } from '@campus/shared/src/accountWork';
 import { StudentTodayPage } from '@/components/today/StudentToday';
-import { TronClassTimetable } from '@/components/timetable/TronClassTimetable';
+import { LinkedSchoolTimetable } from '@/components/timetable/TronClassTimetable';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
 import type { TodayWorkItem } from '@/components/today/todayTimeline';
 import { formatUpdatedAt } from '@campus/shared/src/pickNextAction';
 import { todayTodosFromHomeTasks } from '@/lib/todayScreen';
 import { useTodaySnapshot } from '@/lib/useTodaySnapshot';
+import { todayAgentTaskKey, tronClassTodayAgentTasks } from '@/lib/todayAgentTasks';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import styles from './home.module.css';
 
@@ -36,6 +37,7 @@ export default function HomePage() {
     session,
     mergedHomeData: data,
     sourceRows: rows,
+    schoolCoursework,
     now,
     loading,
     failed,
@@ -102,8 +104,16 @@ export default function HomePage() {
     setOpenAssistantScope(null);
   }
 
+  const refreshSchoolSession = useCallback(() => { void refreshSession(); }, [refreshSession]);
+  const schoolTasks = useMemo(
+    () => platformSession && schoolCourseworkCampusId === 'pu' && !blocked && !sessionLoading
+      ? tronClassTodayAgentTasks(schoolCoursework.view, now?.getTime() ?? NaN) : [],
+    [schoolCoursework.view, platformSession, schoolCourseworkCampusId, blocked, sessionLoading, now],
+  );
+
+
   const teaching = data?.courses.filter((course) => teachingRoles.includes(course.role)) ?? [];
-  const studying = data?.courses.filter((course) => !teachingRoles.includes(course.role)) ?? [];
+  const studying = data?.courses.filter((course) => course.role === 'student' || course.role === 'member') ?? [];
 
   const [presentation, setPresentation] = useState<{ owner: string; teacherOnly: boolean } | null>(
     null,
@@ -118,7 +128,9 @@ export default function HomePage() {
     const nextTeacherOnly =
       Boolean(teaching.length) &&
       !studying.length &&
+      !data?.courses.some(course => course.role === 'unknown') &&
       !data?.tasks.length &&
+      !schoolTasks.length &&
       (!failed || presentationReady);
     if (!presentationReady || presentation.teacherOnly !== nextTeacherOnly) {
       setPresentation({ owner, teacherOnly: nextTeacherOnly });
@@ -126,18 +138,31 @@ export default function HomePage() {
   }
   const teacherOnly = presentationReady && presentation.teacherOnly;
 
+
   // Each to-do keeps the source it was read from, so Today can label it when
   // sources are mixed. Removed to-dos leave through the list's own exit animation.
   const nuniTasks = rows.nuni?.data?.tasks;
+  const schoolLmsTasks = rows.tronclass?.data?.tasks;
   const todos = useMemo<TodayWorkItem[]>(() => {
     const fromNuni = new Set(nuniTasks ?? []);
-    return (data?.tasks ?? []).flatMap((task) =>
+    // School LMS rows reach the list once, through the verified agent tasks below.
+    const fromSchoolLms = new Set(schoolLmsTasks ?? []);
+    const existing = (data?.tasks ?? []).filter((task) => !fromSchoolLms.has(task)).flatMap((task) =>
       todayTodosFromHomeTasks([task]).map((todo) => ({
         ...todo,
+        kind: task.kind ?? 'assignment',
+        acceptsLate: task.acceptsLate,
         source: fromNuni.has(task) ? ('nuni' as const) : ('school' as const),
       })),
     );
-  }, [data, nuniTasks]);
+    return [...existing, ...schoolTasks.flatMap(task => todayTodosFromHomeTasks([task]).map(todo => ({
+      ...todo, id: todayAgentTaskKey(task), href: task.href, source: 'school' as const,
+    })))];
+  }, [data, nuniTasks, schoolLmsTasks, schoolTasks]);
+  const agentTasks = useMemo(() => [
+    ...(!rows.nuni?.loading && !rows.nuni?.error ? nuniTasks ?? [] : []),
+    ...schoolTasks,
+  ], [nuniTasks, rows.nuni?.loading, rows.nuni?.error, schoolTasks]);
   const refreshing = loading && Boolean(data);
 
   const assistant = (
@@ -163,12 +188,15 @@ export default function HomePage() {
       compact
       context={platformSession.context}
       accountId={platformSession.accountId}
-      tasks={rows.nuni?.data?.tasks ?? []}
+      tasks={agentTasks}
       now={now}
-      loading={!rows.nuni || rows.nuni.loading}
-      error={rows.nuni?.error ?? undefined}
-      partialError={rows.nuni?.data?.tasksError || undefined}
-      onRetry={() => retrySource('nuni')}
+      loading={!agentTasks.length && (!rows.nuni || rows.nuni.loading ||
+        schoolCoursework.view.phase === 'checking' || schoolCoursework.view.phase === 'reading')}
+      error={!schoolTasks.length ? rows.nuni?.error ?? undefined : undefined}
+      partialError={[rows.nuni?.data?.tasksError, schoolTasks.length && rows.nuni?.error,
+        schoolCoursework.view.phase === 'error' && schoolCoursework.view.message,
+        schoolCoursework.view.snapshot?.partial && '部分校方作業仍待核對。'].filter(Boolean).join(' ') || undefined}
+      onRetry={() => { retrySource('nuni'); void schoolCoursework.load(schoolCoursework.view.phase === 'ready'); }}
     />
   ) : null;
 
@@ -264,15 +292,21 @@ export default function HomePage() {
       ) : (
         <StudentTodayPage
           platformSession={platformSession ?? undefined}
+          courseworkScopeKey={JSON.stringify([owner, schoolCourseworkCampusId, rows.tronclass?.revision])}
           assistant={assistant}
           agent={agent}
           workspaces={workspaces}
+          schoolTimetable={platformSession?.courseworkRevision && schoolCourseworkCampusId
+            ? <LinkedSchoolTimetable connectWhenDisconnected={false} /> : null}
           schoolCoursework={
             platformSession && schoolCourseworkCampusId ? (
               <TodaySchoolCoursework
                 session={platformSession}
                 schoolId={schoolCourseworkCampusId}
-                onSessionInvalidated={() => void refreshSession()}
+                coursework={schoolCoursework}
+                integrated
+                loginRevision={platformSession.courseworkRevision}
+                onSessionInvalidated={refreshSchoolSession}
               />
             ) : null
           }
@@ -282,19 +316,19 @@ export default function HomePage() {
           unsigned={!signedIn}
           skeleton={busy}
           refreshing={refreshing}
-          courseDataResolved={courseDataResolved}
+          courseDataResolved={courseDataResolved || schoolCoursework.view.phase === 'ready'}
           todos={todos}
           todosError={error || data?.tasksError || ''}
-          lmsUnconnected={lmsUnconnected}
+          lmsUnconnected={lmsUnconnected && !schoolCoursework.view.connection?.connected}
           onRetryTodos={retryIncompleteSources}
         />
       )}
-      {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <TronClassTimetable />}
+      {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <LinkedSchoolTimetable />}
       {blocked && assistant}
-      {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled ? (
+      {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled && !schoolCoursework.view.connection?.connected ? (
         <p className={styles.todayNotice}>
           <Link className="btn" href="/tronclass">
-            開啟玩課雲
+            {platformSession.courseworkRevision ? 'TronClass 課務' : '開啟玩課雲'}
           </Link>
         </p>
       ) : !sessionLoading && uid && !platformSession ? (
@@ -340,23 +374,28 @@ export default function HomePage() {
           ) : null}
           {sources.map((source) => {
             const row = rows[source];
-            const label = source === 'nuni' ? 'nuni 課程' : '校園課程';
+            const label = source === 'nuni' ? 'nuni 課程' : source === 'tronclass' ? '學校課程' : '校園課程';
+            const sourceError = row?.error || (source === 'tronclass' ? row?.data?.tasksError : null);
             return (
               <section
                 key={source}
                 className={styles.sourceStatus}
-                aria-label={source === 'nuni' ? 'nuni 課程讀取狀態' : '校園課程讀取狀態'}
+                aria-label={`${label}讀取狀態`}
                 aria-busy={row?.loading ?? true}
               >
                 <div aria-live="polite">
                   {!row || row.loading ? (
                     <p className={refreshing ? styles.loadedStatus : undefined}>{label}讀取中…</p>
-                  ) : row.error ? (
+                  ) : sourceError ? (
                     <>
-                      <p>{row.error}</p>
-                      <button type="button" onClick={() => retrySource(source)}>
-                        重試{source === 'nuni' ? ' nuni ' : '校園'}課程
-                      </button>
+                      <p>{sourceError}</p>
+                      {row.requiresConnection ? (
+                        <Link href="/classroom?campus=pu">連接學校帳號</Link>
+                      ) : (
+                        <button type="button" onClick={() => retrySource(source)}>
+                          重試{source === 'nuni' ? ' nuni ' : source === 'tronclass' ? '學校' : '校園'}課程
+                        </button>
+                      )}
                     </>
                   ) : (
                     <p className={styles.loadedStatus}>{label}已更新。</p>

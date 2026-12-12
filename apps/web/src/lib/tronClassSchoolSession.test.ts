@@ -19,7 +19,7 @@ function receipt(uid = 'school-a') {
 }
 function user(uid = 'school-a', ownerKey: string | null = 'platform:a'): SchoolSessionUser {
   return { uid, getIdTokenResult: vi.fn(async () => ({ claims: ownerKey ? {
-    schoolId: 'pu', schoolIdentitySource: 'tronclass', tronClassOwnerKey: ownerKey,
+    schoolId: 'pu', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: ownerKey,
     tronClassGrantId: sha256(ownerKey),
     bindingRevision: revision, role: 'student', schoolIdentityExpiresAt: String(expiresAt),
   } : {} })) };
@@ -60,6 +60,24 @@ function fixture(initial: SchoolSessionUser | null = null) {
 }
 
 describe('TronClass school session bridge', () => {
+  it('never admits a newly exchanged Firebase token with legacy authority metadata', async () => {
+    const f = fixture();
+    f.signIn.mockImplementationOnce(async () => {
+      const issued = user();
+      const original = await issued.getIdTokenResult();
+      delete original.claims.schoolIdentityAuthorityVersion;
+      issued.getIdTokenResult = async () => original;
+      f.setCurrent(issued);
+      return issued;
+    });
+    f.controller.setScope(f.scope('a'));
+    await f.controller.refresh(true);
+    expect(f.current()).toBeNull();
+    expect(f.refresh).not.toHaveBeenCalled();
+    expect(f.signOut).toHaveBeenCalledTimes(1);
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
+  });
+
   it('restores the real school session and refreshes the existing profile once', async () => {
     const f = fixture();
     f.controller.setScope(f.scope('a'));
@@ -183,6 +201,46 @@ describe('TronClass school session bridge', () => {
     expect(f.signOut).not.toHaveBeenCalled();
     expect(scope.exchange).not.toHaveBeenCalled();
     expect(f.changes).toHaveBeenLastCalledWith({ status: 'ready', message: '' });
+  });
+
+  it.each(['TRONCLASS_CAMPUS_ACCOUNT_CONFLICT', 'ACCOUNT_UNAVAILABLE', 'SCHOOL_MEMBERSHIP_UNAVAILABLE'])(
+    'clears only a derived school session after a deterministic authority rejection: %s', async code => {
+      const initial = user();
+      const f = fixture(initial);
+      const scope = f.scope('a');
+      scope.status = vi.fn(async () => { throw new TronClassSchoolSessionError(403, code, false); });
+      f.controller.setScope(scope);
+      await f.controller.refresh(true);
+      expect(f.signOut).toHaveBeenCalledWith(initial);
+      expect(f.current()).toBeNull();
+      expect(scope.exchange).not.toHaveBeenCalled();
+      expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
+    },
+  );
+
+  it.each(['TRONCLASS_CAMPUS_ACCOUNT_CONFLICT', 'ACCOUNT_UNAVAILABLE', 'SCHOOL_MEMBERSHIP_UNAVAILABLE'])(
+    'preserves an independently signed-in Firebase user when platform authority fails: %s', async code => {
+      const initial = user('independent', null);
+      const f = fixture(initial);
+      const scope = f.scope('a');
+      scope.status = vi.fn(async () => { throw new TronClassSchoolSessionError(403, code, false); });
+      f.controller.setScope(scope);
+      await f.controller.refresh(true);
+      expect(f.signOut).not.toHaveBeenCalled();
+      expect(f.current()).toBe(initial);
+    },
+  );
+
+  it('keeps a derived Firebase login during a retryable authority outage', async () => {
+    const initial = user();
+    const f = fixture(initial);
+    const scope = f.scope('a');
+    scope.status = vi.fn(async () => { throw new TronClassSchoolSessionError(503, 'TRONCLASS_AUTH_UNAVAILABLE', false); });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(f.signOut).not.toHaveBeenCalled();
+    expect(f.current()).toBe(initial);
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
   });
 
   it('treats an unknown campus role as connected but unverified, without retrying automatically', async () => {

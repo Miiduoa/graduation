@@ -87,6 +87,17 @@ it('uses original task and event identifiers for both assignment and quiz naviga
     .toEqual(['/calendar?schoolId=pu&eventId=original-quiz-plan', '/calendar?schoolId=pu&eventId=original-arrangement']);
 });
 
+it('opens the exact school assignment from a followup and rejects another campus', () => {
+  const revision = 'a'.repeat(32);
+  const schoolTask = { source: 'tronclass' as const, courseId: 12, homeworkId: 51, revision, kind: 'assignment' as const };
+  const view = show(<AssistantFollowthrough {...props({ items: [item('elapsed', { task: schoolTask })] })} />);
+  expect(screen.getByRole('link', { name: '查看作業：資料庫期末報告' }).getAttribute('href'))
+    .toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
+  view.rerender(<AssistantFollowthrough {...props({ items: [item('elapsed', { schoolId: 'ntu', task: schoolTask })] })} />);
+  expect(screen.queryByRole('link', { name: '查看作業：資料庫期末報告' })).toBeNull();
+  expect(screen.getByRole('link', { name: '查看原安排：資料庫期末報告' })).toBeTruthy();
+});
+
 it('does not turn a partial source read into completed work even when a submission field is present', () => {
   const unknown = item('unavailable', { source: { ...item().source!, submitted: true } });
   show(<AssistantFollowthrough {...props({ items: [unknown] })} />);

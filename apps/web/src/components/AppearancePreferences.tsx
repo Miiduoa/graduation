@@ -1,5 +1,6 @@
 'use client';
 
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { useEffect } from 'react';
 import {
   applyWebAppearancePreferences,
@@ -9,6 +10,8 @@ import {
 } from '@/lib/webPreferences';
 
 export function AppearancePreferences() {
+  const t = useWebLanguage();
+  useEffect(() => { document.documentElement.lang = t('zh-Hant-TW', 'en'); }, [t]);
   useEffect(() => {
     const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
     const applyStored = () => {

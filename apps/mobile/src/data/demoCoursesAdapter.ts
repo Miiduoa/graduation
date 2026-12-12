@@ -10,6 +10,7 @@
  * - 任何「找不到」一律回空陣列/null，避免 throw 讓 screen 處理空狀態
  */
 import type { TCCourse, TCDiscussionPost } from '../services/tronClassClient';
+import { getReleaseConfig } from '../services/release';
 
 import {
   DEMO_COURSES,
@@ -32,9 +33,23 @@ import {
 
 const DEMO_COURSE_IDS = new Set(DEMO_COURSES.map((c) => c.id));
 
+/**
+ * 示範課程只在本機開發版提供。這 5 個 ID 取自真實學期的課程編號，
+ * preview／商店版若也比對 ID，修這些課的學生會看到示範教材與成績取代自己的課。
+ */
+export function demoCoursesEnabled(): boolean {
+  const config = getReleaseConfig();
+  return (
+    typeof __DEV__ !== 'undefined' &&
+    __DEV__ &&
+    config.appEnv === 'development' &&
+    !config.isReleaseLike
+  );
+}
+
 /** True if the given courseId is one of the 5 demo courses (71378/71282/71240/71393/77418) */
 export function isDemoCourseId(courseId: number | string | undefined | null): boolean {
-  if (courseId == null) return false;
+  if (courseId == null || !demoCoursesEnabled()) return false;
   const id = typeof courseId === 'string' ? Number(courseId.replace(/^tc:/, '')) : Number(courseId);
   return DEMO_COURSE_IDS.has(id);
 }

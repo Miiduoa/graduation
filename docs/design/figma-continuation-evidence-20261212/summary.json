@@ -1,0 +1,45 @@
+{
+  "candidateOnly": true,
+  "productionValidated": false,
+  "baseCommit": "17cadee324e5b288bba28740c326f42021f07255",
+  "runtime": {
+    "node": "22.23.5",
+    "pnpm": "10.28.2"
+  },
+  "tests": {
+    "merchant": 391,
+    "teacher": 182,
+    "native": 136,
+    "upstreamSqlAdapter": 16,
+    "upstreamPrepare": 8
+  },
+  "browserScenarios": {
+    "merchant": 3,
+    "teacher": 4,
+    "nativeReactNativeWeb": 9
+  },
+  "typechecks": {
+    "web": "passed",
+    "shared": "passed",
+    "mobile": "passed"
+  },
+  "coverage": {
+    "figmaFrames": 298,
+    "webRoutes": 142,
+    "mappedWebRoutes": 134,
+    "nativeCanonicalRoutes": 137,
+    "proposalFrames": 29
+  },
+  "sourceDrift": [],
+  "remoteActions": {
+    "push": false,
+    "newPullRequest": false,
+    "merge": false,
+    "deployment": false
+  },
+  "limits": [
+    "All 298 Figma frames are statically mapped, not individually accepted.",
+    "Browser and SQL checks use synthetic data; no production writes or real-device validation.",
+    "Merchant API is a pinned upstream candidate with remaining build/grant/concurrency/release gates."
+  ]
+}

@@ -5,6 +5,7 @@ import {
   isTronClassDataFetchEnabled,
   isTronClassPuHostedUrl,
   TRONCLASS_DATA_DISABLED_MESSAGE,
+  type TronClassAccessScope,
 } from './tronClassDataEnabled';
 
 /**
@@ -13,8 +14,8 @@ import {
  *
  * @returns `true` 表示可繼續開啟 TronClass 相關 URL。
  */
-export function guardTronClassWebAccessOrAlert(): boolean {
-  if (isTronClassDataFetchEnabled()) return true;
+export function guardTronClassWebAccessOrAlert(scope: TronClassAccessScope = 'legacy'): boolean {
+  if (isTronClassDataFetchEnabled(scope)) return true;
   Alert.alert('LMS（TronClass）已關閉', TRONCLASS_DATA_DISABLED_MESSAGE);
   return false;
 }
@@ -67,11 +68,11 @@ export async function linkingOpenWithPuTronClassGate(url: string): Promise<boole
 /**
  * `expo-web-browser` in-app／SFSafari／Chrome Custom Tab；TronClass 站台與 `linkingOpenWithPuTronClassGate` 同一套 LMS 開關。
  */
-export async function webBrowserOpenWithPuTronClassGate(url: string): Promise<boolean> {
+export async function webBrowserOpenWithPuTronClassGate(url: string, scope: TronClassAccessScope = 'legacy'): Promise<boolean> {
   if (!url || typeof url !== 'string') return false;
   const trimmed = url.trim();
   if (!trimmed) return false;
-  if (isTronClassPuHostedUrl(trimmed) && !guardTronClassWebAccessOrAlert()) return false;
+  if (isTronClassPuHostedUrl(trimmed) && !guardTronClassWebAccessOrAlert(scope)) return false;
   try {
     await WebBrowser.openBrowserAsync(trimmed);
     return true;

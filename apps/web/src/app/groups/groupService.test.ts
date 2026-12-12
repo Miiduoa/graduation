@@ -263,3 +263,19 @@ it.each([
   });
   expect(getDocFromServer).toHaveBeenCalledTimes(2);
 });
+
+it('distinguishes an explicit invitation rejection from a network failure', async () => {
+  const { GroupJoinRejectedError } = await import('./groupService');
+  fetchMock.mockResolvedValueOnce({
+    ok: false,
+    status: 403,
+    json: async () => ({ error: { status: 'PERMISSION_DENIED' } }),
+  });
+  await expect(joinByCode('alice', 'pu', 'ABCD1234', () => true)).rejects.toBeInstanceOf(
+    GroupJoinRejectedError,
+  );
+  fetchMock.mockRejectedValueOnce(new Error('network'));
+  await expect(joinByCode('alice', 'pu', 'ABCD1234', () => true)).rejects.not.toBeInstanceOf(
+    GroupJoinRejectedError,
+  );
+});

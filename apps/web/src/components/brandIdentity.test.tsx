@@ -76,6 +76,6 @@ it('publishes nuni in root layout metadata and open graph', () => {
   expect(source).toContain("applicationName: 'nuni'");
   expect(source).toContain("title: 'nuni｜課程與校園生活'");
   expect(source).toContain("siteName: 'nuni'");
-  expect(source).toContain("content=\"nuni\"");
+  expect(source).toMatch(/appleWebApp: \{[^}]*title: 'nuni'/);
   expect(source).not.toMatch(/Campus One|CampusOne/);
 });

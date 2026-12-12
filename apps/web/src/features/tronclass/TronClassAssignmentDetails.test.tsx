@@ -108,7 +108,7 @@ describe('current school settings in the assignment editor', () => {
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
-    expect(screen.getByRole('link', { name: '在 TronClass 查看原作業' }).getAttribute('href')).toBe(homework.href);
+    expect(screen.getByRole('link', { name: '在 TronClass 查看原作業（另開分頁）' }).getAttribute('href')).toBe(homework.href);
     expect(client.submit).not.toHaveBeenCalled();
     expect(client.upload).not.toHaveBeenCalled();
     expect(client.prepare).toHaveBeenCalledTimes(2);

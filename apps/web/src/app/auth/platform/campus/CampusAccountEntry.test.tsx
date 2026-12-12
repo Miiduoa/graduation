@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { POLICY_VERSION } from '@/lib/legal';
 import { CampusAccountEntry, type CampusLoginCapability } from './CampusAccountEntry';
 
 const accountA = 'pa_11111111-1111-4111-8111-111111111111';
@@ -14,8 +15,8 @@ const capability: CampusLoginCapability = {
   provider: 'tronclass',
 };
 const syntheticPassword = 'synthetic-password-not-a-real-account';
-const signInConsent = '我同意使用本人的 TronClass 帳號登入或建立 nuni 帳號，並連接我的課務資料。';
-const linkConsent = '我同意將本人的 TronClass 登入方式與課務資料連結到目前的 nuni 帳號。';
+const signInConsent = '我確認這是自己的校園帳號，並同意用它登入或建立 nuni 帳號，連接我的 TronClass 課務資料。';
+const linkConsent = '我確認這是自己的校園帳號，並同意將 TronClass 登入方式與課務資料連結到目前的 nuni 帳號。';
 const unknownMessage = '目前無法確認這次操作結果。請先重新確認帳號狀態，再決定是否繼續。';
 const browserRequired = '目前瀏覽器無法安全協調校園登入，請改用支援的瀏覽器，或使用其他登入方式。';
 const anotherWindow = '另一個視窗正在處理校園登入，請等候該操作完成後再試。';
@@ -73,7 +74,9 @@ function entry(props: Partial<Parameters<typeof CampusAccountEntry>[0]> = {}) {
 function fill(confirm = true) {
   fireEvent.change(screen.getByLabelText('校園帳號'), { target: { value: 'synthetic.user' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: syntheticPassword } });
-  if (confirm) fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('checkbox', { name: /我已閱讀/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已滿 18 歲。' }));
+  if (confirm) fireEvent.click(screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }));
 }
 function submit() {
   fireEvent.submit(screen.getByRole('form'));
@@ -86,7 +89,9 @@ function fillForm(form: HTMLElement) {
   const fields = within(form);
   fireEvent.change(fields.getByLabelText('校園帳號'), { target: { value: 'synthetic.user' } });
   fireEvent.change(fields.getByLabelText('密碼'), { target: { value: syntheticPassword } });
-  fireEvent.click(fields.getByRole('checkbox'));
+  fireEvent.click(fields.getByRole('checkbox', { name: /我已閱讀/ }));
+  fireEvent.click(fields.getByRole('checkbox', { name: '我已滿 18 歲。' }));
+  fireEvent.click(fields.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }));
 }
 
 beforeEach(() => {
@@ -142,7 +147,7 @@ describe('campus account entry boundaries', () => {
       ).toBeTruthy();
       expect(screen.queryByLabelText('校園帳號')).toBeNull();
       expect(screen.queryByLabelText('密碼')).toBeNull();
-      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(screen.queryByRole('checkbox', { name: /我確認這是自己的校園帳號/ })).toBeNull();
       expect(mocks.fetch).not.toHaveBeenCalled();
     },
   );
@@ -169,12 +174,12 @@ describe('campus account entry boundaries', () => {
     );
     submit();
     expect(mocks.fetch).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }));
     expect(screen.getByRole('button', { name: '使用校園帳號登入' }).hasAttribute('disabled')).toBe(
       false,
     );
     fireEvent.change(screen.getByLabelText('校園帳號'), { target: { value: 'synthetic.second' } });
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
     expect((screen.getByLabelText('校園帳號') as HTMLInputElement).maxLength).toBe(100);
     expect((screen.getByLabelText('密碼') as HTMLInputElement).maxLength).toBe(1024);
   });
@@ -192,7 +197,7 @@ describe('campus account entry boundaries', () => {
       fireEvent.submit(form);
     });
     expect(input.value).toBe('');
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
     const [url, options] = mocks.fetch.mock.calls[0];
     expect(url).toBe('/auth/platform/campus/start');
@@ -210,6 +215,7 @@ describe('campus account entry boundaries', () => {
       account: 'synthetic.user',
       password: syntheticPassword,
       consent: true,
+      accountConsent: { policyVersion: POLICY_VERSION, termsAccepted: 'yes', adultConfirmed: 'yes' },
       mode: 'sign-in',
       returnUrl: destination,
       browserFlow: localStorage.getItem(browserFlowKey),
@@ -253,6 +259,21 @@ describe('campus account entry boundaries', () => {
     );
   });
 
+  it('preserves a school course and homework through sign-in start and completion', async () => {
+    const returnUrl = '/classroom/school/41?campus=pu&homework=7';
+    mocks.fetch
+      .mockResolvedValueOnce(response(started()))
+      .mockResolvedValueOnce(response(completed({ returnUrl, lms: { status: 'connected' } })));
+    render(entry({ returnUrl }));
+    fill();
+    submit();
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(returnUrl));
+    expect(JSON.parse(mocks.fetch.mock.calls[0][1].body).returnUrl).toBe(returnUrl);
+    expect(mocks.fetch.mock.calls[1][0]).toBe('/auth/platform/campus/complete');
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('only announces connected coursework when the server explicitly reports it', async () => {
     signedIn();
     mocks.fetch.mockResolvedValue(
@@ -273,6 +294,8 @@ describe('campus account entry boundaries', () => {
     '//other.example.test',
     '/auth/platform/campus/start',
     '/login',
+    '/classroom/school/41?campus=nthu&homework=7',
+    '/classroom/school/41?campus=pu&homework=7&homework=8',
   ])('sanitizes initial destination %s before submitting', (returnUrl) => {
     mocks.fetch.mockReturnValue(pending<Response>().promise);
     render(entry({ returnUrl }));
@@ -315,6 +338,8 @@ describe('campus account entry boundaries', () => {
     '/\\other.example.test',
     '/auth/platform/campus',
     '/login',
+    '/classroom/school/41?campus=nthu&homework=7',
+    '/classroom/school/41?campus=pu&homework=7&homework=8',
   ])('does not navigate to an unsafe completion destination %s', async (returnUrl) => {
     mocks.fetch
       .mockResolvedValueOnce(response(started()))
@@ -343,7 +368,7 @@ describe('campus account entry boundaries', () => {
     );
     expect(screen.queryByText('private-provider-details')).toBeNull();
     expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
     expect(screen.getByRole('button', { name: '使用校園帳號登入' }).hasAttribute('disabled')).toBe(
       true,
     );
@@ -363,6 +388,19 @@ describe('campus account entry boundaries', () => {
     expect(mocks.fetch).toHaveBeenCalledOnce();
     expect(mocks.replace).not.toHaveBeenCalled();
     expect(mocks.auth.session?.platformAccountId).toBe(accountA);
+    expect(screen.getByRole('heading', { name: '確認帳號歸屬' })).toBeTruthy();
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(screen.getByRole('link', { name: '返回登入' }).getAttribute('href')).toContain(encodeURIComponent(destination));
+    expect(screen.getByRole('link', { name: '聯絡支援' }).getAttribute('href')).toBe('/support');
+  });
+
+  it.each([/我已閱讀/, /我已滿 18 歲/])('does not submit campus credentials without the required account confirmation %s', (label) => {
+    render(entry());
+    fill();
+    fireEvent.click(screen.getByRole('checkbox', { name: label }));
+    expect(screen.getByRole('button', { name: '使用校園帳號登入' }).hasAttribute('disabled')).toBe(true);
+    submit();
+    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -462,8 +500,8 @@ describe('campus credential and request lifetime', () => {
       if (change === 'error') mocks.auth.error = 'private-error';
       view.rerender(entry());
       expect(signal.aborted).toBe(true);
-      if (screen.queryByRole('checkbox')) {
-        expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+      if (screen.queryByRole('checkbox', { name: /我確認這是自己的校園帳號/ })) {
+        expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
         expect((screen.getByLabelText('校園帳號') as HTMLInputElement).value).toBe('');
         expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
       }
@@ -485,7 +523,7 @@ describe('campus credential and request lifetime', () => {
     expect(mocks.fetch).toHaveBeenCalledOnce();
     expect(mocks.replace).not.toHaveBeenCalled();
     expect(screen.getByRole('checkbox', { name: linkConsent })).toBeTruthy();
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
   });
 
   it('does not revive the old request after leaving and returning to the same account', async () => {
@@ -501,7 +539,7 @@ describe('campus credential and request lifetime', () => {
     view.rerender(entry());
     await resolve(request, { ...completed(), linked: true });
     expect(mocks.replace).not.toHaveBeenCalled();
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
     expect(mocks.fetch).toHaveBeenCalledOnce();
   });
 
@@ -513,7 +551,7 @@ describe('campus credential and request lifetime', () => {
     view.rerender(entry());
     expect(previousPassword.value).toBe('');
     expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
@@ -526,7 +564,7 @@ describe('campus credential and request lifetime', () => {
     } else fireEvent(window, new PageTransitionEvent('pagehide', { persisted: true }));
     expect((screen.getByLabelText('密碼') as HTMLInputElement).value).toBe('');
     expect((screen.getByLabelText('校園帳號') as HTMLInputElement).value).toBe('');
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
@@ -626,7 +664,7 @@ describe('origin-wide campus login coordination', () => {
       expect(mocks.requestLock).toHaveBeenCalledTimes(2);
       expect(lockState.held).toBe(true);
       expect((within(second).getByLabelText('密碼') as HTMLInputElement).value).toBe('');
-      expect((within(second).getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+      expect((within(second).getByRole('checkbox', { name: /我確認這是自己的校園帳號/ }) as HTMLInputElement).checked).toBe(false);
       mocks.replace.mockImplementation(() => {
         expect(lockState.held).toBe(true);
       });

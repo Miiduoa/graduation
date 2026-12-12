@@ -150,7 +150,20 @@ export function toolSummary(raw: unknown, max?: number, tool?: string): string {
   }
   raw = maskMessages(raw);
   const academic = !!raw && typeof raw === 'object' && (raw as Obj).source === 'personal-import';
+  const courseCatalog = (tool === 'list_courses' || tool === 'get_materials') &&
+    !!raw && typeof raw === 'object' && Array.isArray((raw as Obj).courses);
   const value: unknown = JSON.parse(JSON.stringify(raw, (key, v) => {
+    if (courseCatalog && key === 'courses' && Array.isArray(v)) {
+      // Keep every authorized catalog ID visible for the next tool call. The
+      // generic 550-byte summary otherwise drops later courses a second time.
+      return v.map((course: Obj) => {
+        const original = typeof course.title === 'string' ? course.title : '';
+        let title = clip(original, 100);
+        // Escaped quotes and backslashes also consume the JSON budget.
+        while (bytes(title) > 102) title = [...title].slice(0, -1).join('');
+        return { id: course.id, title, ...(title !== original ? { titleTruncated: true } : {}) };
+      });
+    }
     if (tool === 'list_food_orders' && key === 'orders' && Array.isArray(v)) {
       // The order list projects the store's name into title. Items come from order detail.
       return v.map((order: Obj) => {
@@ -164,6 +177,7 @@ export function toolSummary(raw: unknown, max?: number, tool?: string): string {
   const transit = isTransitSummary(value);
   const limit = transit
     ? TRANSIT_COMPACT_MAX_BYTES
+    : courseCatalog ? 1800
     : max ??
       (value && typeof value === 'object' && ('pending' in value || 'schedule' in value) ? 900 : 550);
   let truncated = false;
@@ -567,7 +581,10 @@ export async function run(input: RunInput) {
       /作業|要交|測驗|待繳/.test(executionQuestion) &&
       !scheduleIntent(executionQuestion) &&
       !/有空|行程|課表/.test(executionQuestion);
-    const context = allowed('get_today_context') && !hasRoleReads && !requestedPublicCourses.length && !reads.length && !requiredReads.length && !explicitPageRequest(executionQuestion) && !workOnly && /課|有空|行程|規劃|排|安排|剛剛/.test(executionQuestion)
+    // A materials request needs course discovery followed by its selected
+    // reader. Preloading every course's assignments can consume the complete
+    // API allowance before that requested operation starts.
+    const context = allowed('get_today_context') && !selectedNames.includes('get_materials') && !hasRoleReads && !requestedPublicCourses.length && !reads.length && !requiredReads.length && !explicitPageRequest(executionQuestion) && !workOnly && /課|有空|行程|規劃|排|安排|剛剛/.test(executionQuestion)
       ? await bounded((child) => tools.withSignal(child, () => tools.context()), signal, 15000)
       : {
           now: new Date(now).toISOString(),

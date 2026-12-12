@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { materialFailureMessage } from '@campus/shared/src/materialAccess';
 import { useTheme } from '../../state/theme';
@@ -38,6 +38,7 @@ export function CrossCourseMaterialSearch({
   const [error, setError] = useState('');
   const epoch = useRef(0);
   const locked = useRef(false);
+  const input = useRef<TextInput>(null);
   useEffect(
     () => () => {
       epoch.current += 1;
@@ -46,7 +47,7 @@ export function CrossCourseMaterialSearch({
   );
   const latest = useRef(courses);
   latest.current = courses;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (active && latest.current) void search(true, undefined, true);
     return () => {
       epoch.current += 1;
@@ -85,7 +86,17 @@ export function CrossCourseMaterialSearch({
       }
     }
   }
-  const hits = (courses ?? []).flatMap((course) =>
+  function clearSearch() {
+    epoch.current += 1;
+    locked.current = false;
+    setBusy(false);
+    setError('');
+    setCourses(null);
+    setSubmitted('');
+    setQuery('');
+    input.current?.focus();
+  }
+  const hits = (active ? courses ?? [] : []).flatMap((course) =>
     course.items
       .filter((item) =>
         materialMatchesQuery({ ...item, body: `${course.title}\n${item.body}` }, submitted),
@@ -109,9 +120,10 @@ export function CrossCourseMaterialSearch({
       <Text accessibilityRole="header" style={{ ...copy, fontSize: 20, fontWeight: '600' }}>
         跨課找教材
       </Text>
-      <Text style={copy}>輸入教材、單元或課名，再按搜尋。只搜尋你已加入的未封存課程。</Text>
       <TextInput
+        ref={input}
         accessibilityLabel="跨課教材關鍵字"
+        maxLength={120}
         placeholder="例如：期中複習"
         placeholderTextColor={theme.colors.muted}
         value={query}
@@ -127,6 +139,11 @@ export function CrossCourseMaterialSearch({
         }}
       />
       {button('搜尋教材', () => void search())}
+      {(query || submitted) ? (
+        <Pressable accessibilityRole="button" onPress={clearSearch} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text style={{ ...copy, color: theme.colors.accent }}>清除關鍵字</Text>
+        </Pressable>
+      ) : null}
       {submitted ? <Text style={copy}>目前搜尋：{submitted}</Text> : null}
       {busy ? (
         <Text accessibilityLiveRegion="polite" style={copy}>

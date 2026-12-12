@@ -1,0 +1,72 @@
+.desk {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 760px);
+  margin-inline: auto;
+}
+.panel {
+  display: grid;
+  gap: 12px;
+  padding: clamp(16px, 3vw, 24px);
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.panel p,
+.panel h2 {
+  margin: 0;
+}
+.actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.image {
+  display: block;
+  width: min(240px, 100%);
+  height: auto;
+  margin-inline: auto;
+  background: white;
+}
+.field {
+  display: grid;
+  gap: 8px;
+}
+.field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  padding: 12px;
+  font: inherit;
+  resize: vertical;
+}
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  text-align: start;
+  padding-inline: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+@media (max-width: 560px) {
+  .actions > * {
+    width: 100%;
+  }
+}

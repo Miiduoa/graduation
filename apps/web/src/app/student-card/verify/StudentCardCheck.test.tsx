@@ -221,3 +221,12 @@ it.each(['unmasked ID', 'stale receipt', 'oversized body', 'invalid JSON'])(
     expect(screen.queryByText('412345678')).toBeNull();
   },
 );
+
+it('rejects a receipt at the exact end of the display window', async () => {
+  vi.useFakeTimers();
+  fetchMock.mockResolvedValue(receipt(Date.now() - 60_000));
+  render(<StudentCardCheck />);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '核對這張卡' })); });
+  expect(screen.getByText('需要新的驗證碼')).toBeTruthy();
+  expect(screen.queryByText('•••• 6789')).toBeNull();
+});

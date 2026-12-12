@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { NuniError, parseNuniPrincipal } from '@campus/shared/src/nuni';
 import { platformDestination } from '../accountDestination';
+import { validAccountConsentReceipt } from '../accountConsent';
+import { readJsonAccountConsent } from '../server/accountConsent';
 import { getFirebaseAdmin } from '../server/firebaseAdmin';
 import { canonicalizePuCampusAccount } from '../server/puIdentity';
 import {
@@ -17,7 +19,7 @@ import {
 import {
   apiOrigin, boundedJson, equalSecret, errorResponse, fetchJson, HANDLE, jsonResponse, openCookie,
   readSession, requireSameOrigin, requireSession, revokeSession,
-  SESSION_COOKIE, setCookie, type PlatformSession,
+  COURSEWORK_SESSION_COOKIE, SESSION_COOKIE, sessionContext, setCookie, type PlatformSession,
 } from './server';
 
 export const CAMPUS_ACCOUNT_PAGE = '/auth/platform/campus';
@@ -33,6 +35,7 @@ type PendingLogin = {
   platformAccountId: string;
   issuedAt: number;
   expiresAt: number;
+  courseworkRevision?: string;
   returnUrl: string;
   lms: LmsStatus;
 };
@@ -109,6 +112,7 @@ function pendingLogin(request: NextRequest, state: unknown, now: number): Pendin
   const value = openCookie(CAMPUS_LOGIN_COOKIE, request.cookies.get(CAMPUS_LOGIN_COOKIE)?.value);
   if (typeof state !== 'string' || !STATE.test(state) || !value ||
       !equalSecret(value.state, state) || !validSession(value.session, now, 180_000) ||
+      !validAccountConsentReceipt(value.session.consent, now) ||
       typeof value.browserFlow !== 'string' || !STATE.test(value.browserFlow) ||
       typeof value.platformAccountId !== 'string' || !ACCOUNT.test(value.platformAccountId) ||
       typeof value.issuedAt !== 'number' || !Number.isSafeInteger(value.issuedAt) || value.issuedAt > now ||
@@ -130,11 +134,56 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
   // Cleanup is best effort. Never put an opaque handle or upstream response in a log.
   const discard = async (session: PlatformSession) => { try { await deps.revoke(session); } catch { /* expires upstream */ } };
   return {
+    async native(request: NextRequest) {
+      let staged: PlatformSession | null = null;
+      try {
+        // A bearer handoff is only for the native client. Browser requests use the cookie flow.
+        if (request.method !== 'POST' || request.nextUrl.search ||
+            ['origin', 'sec-fetch-site', 'authorization', 'cookie'].some(name => request.headers.has(name)) ||
+            request.headers.get('x-nuni-native') !== 'campus-login')
+          throw new NuniError(403, 'ORIGIN_REJECTED');
+        if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json')
+          throw new NuniError(415, 'INVALID_REQUEST');
+        const value = record(await boundedJson(request, 4096));
+        readJsonAccountConsent(value.accountConsent, deps.now());
+        const enteredAccount = typeof value.account === 'string' ? value.account.trim() : '';
+        const account = canonicalizePuCampusAccount(enteredAccount);
+        if (Object.keys(value).sort().join(',') !== 'account,accountConsent,consent,password,schoolId' ||
+            value.schoolId !== 'pu' || !account || value.consent !== true ||
+            typeof value.password !== 'string' || !value.password || value.password.length > 1024)
+          throw new NuniError(400, 'INVALID_REQUEST');
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(65_000)]);
+        if (!(await deps.capability()).available) throw new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE');
+        await deps.rateLimit(request, account);
+        signal.throwIfAborted();
+        const result = await deps.signIn({
+          mode: 'sign-in', schoolId: 'pu', account: enteredAccount, password: value.password, consent: true,
+        }, { signal });
+        staged = result.session;
+        if (!validSession(staged, deps.now(), 180_000) || !ACCOUNT.test(result.platformAccountId) ||
+            await deps.validateSession(staged, signal) !== result.platformAccountId)
+          throw new NuniError(502, 'CAMPUS_LOGIN_INVALID_RESPONSE');
+        signal.throwIfAborted();
+        const delivered = await deps.deliverSession(staged, { signal });
+        signal.throwIfAborted();
+        if (!validSession(delivered, deps.now()) || delivered.sessionHandle !== staged.sessionHandle)
+          throw new NuniError(502, 'CAMPUS_LOGIN_INVALID_RESPONSE');
+        return jsonResponse({
+          sessionHandle: delivered.sessionHandle, platformAccountId: result.platformAccountId,
+          expiresInSeconds: Math.floor((delivered.expiresAt - deps.now()) / 1000),
+          courseworkRevision: result.lms.status === 'connected' ? result.lms.revision : null,
+        });
+      } catch (error) {
+        if (staged) await discard(staged);
+        return responseError(error);
+      }
+    },
     async start(request: NextRequest) {
       let newSession: PlatformSession | null = null;
       try {
         const value = await input(request, `${CAMPUS_ACCOUNT_PAGE}/start`,
-          ['schoolId', 'account', 'password', 'consent', 'mode', 'returnUrl', 'browserFlow']);
+          ['schoolId', 'account', 'password', 'consent', 'accountConsent', 'mode', 'returnUrl', 'browserFlow']);
+        const accountConsent = readJsonAccountConsent(value.accountConsent, deps.now());
         const account = canonicalizePuCampusAccount(value.account);
         if (value.schoolId !== 'pu' || !account || value.consent !== true ||
             typeof value.browserFlow !== 'string' || !STATE.test(value.browserFlow) ||
@@ -165,10 +214,25 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         const lms = lmsStatus(result.lms);
         const returnUrl = platformDestination(value.returnUrl as string | undefined);
         if (existing) {
-          if (result.session.sessionHandle !== existing.sessionHandle)
+          if (result.session.sessionHandle !== existing.sessionHandle || result.created !== false ||
+              await deps.validateSession(existing, signal) !== result.platformAccountId)
             throw new NuniError(409, 'SESSION_CHANGED');
+          signal.throwIfAborted();
+          if (!validSession(existing, deps.now(), 31 * 86400_000))
+            throw new NuniError(401, 'SIGN_IN_REQUIRED');
           // Linking never replaces the existing session cookie, even if another tab changes accounts.
-          return jsonResponse({ linked: true, returnUrl, lms });
+          const response = jsonResponse({ linked: true, returnUrl, lms });
+          if (result.lms.status === 'connected') {
+            if (typeof result.lms.revision !== 'string' || !/^[a-f0-9]{32}$/.test(result.lms.revision))
+              throw new NuniError(502, 'INVALID_RESPONSE');
+            // This proof comes only from the trusted, same-account campus login.
+            // A late link response cannot replace another tab's platform login.
+            setCookie(response, COURSEWORK_SESSION_COOKIE, {
+              context: sessionContext(existing), schoolId: 'pu', revision: result.lms.revision,
+              expiresAt: existing.expiresAt,
+            }, existing.expiresAt);
+          }
+          return response;
         }
         const issuedAt = deps.now();
         const expiresAt = issuedAt + CAMPUS_LOGIN_HANDOFF_TTL_MS;
@@ -176,8 +240,10 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         signal.throwIfAborted();
         const response = jsonResponse({ next: `${CAMPUS_ACCOUNT_PAGE}/complete`, state, mode: 'sign-in' });
         setCookie(response, CAMPUS_LOGIN_COOKIE, {
-          state, browserFlow: value.browserFlow, session: result.session, platformAccountId: result.platformAccountId,
+          state, browserFlow: value.browserFlow,
+          session: { ...result.session, consent: accountConsent }, platformAccountId: result.platformAccountId,
           issuedAt, expiresAt, returnUrl, lms,
+          ...(result.lms.status === 'connected' ? { courseworkRevision: result.lms.revision } : {}),
         }, expiresAt);
         newSession = null; // Only the short-lived pending cookie is delivered here.
         return response;
@@ -221,7 +287,11 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
         signal.throwIfAborted();
         if (pending.expiresAt <= deps.now()) throw new NuniError(409, 'CAMPUS_LOGIN_EXPIRED');
         const response = jsonResponse({ returnUrl: pending.returnUrl, lms: pending.lms });
-        setCookie(response, SESSION_COOKIE, delivered, delivered.expiresAt);
+        setCookie(response, SESSION_COOKIE, {
+          ...delivered,
+          consent: pending.session.consent,
+          ...(pending.courseworkRevision ? { courseworkRevision: pending.courseworkRevision } : {}),
+        }, delivered.expiresAt);
         // A concurrent start may already have delivered a newer pending cookie.
         // Leave this one to its 60-second TTL; the shared ledger prevents replay.
         owned = null;
@@ -236,5 +306,6 @@ export function createCampusAccountLoginRoutes(overrides: Partial<typeof default
 }
 
 const routes = createCampusAccountLoginRoutes();
+export const nativeCampusAccountLogin = routes.native;
 export const startCampusAccountLogin = routes.start;
 export const completeCampusAccountLogin = routes.complete;

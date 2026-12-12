@@ -1,0 +1,19 @@
+{
+  "command": [
+    "/tmp/node-v22.23.5-linux-x64/bin/node",
+    "../../node_modules/jest/bin/jest.js",
+    "--runInBand",
+    "--runTestsByPath",
+    "src/__tests__/nativeGoogleAccountLink.test.ts",
+    "src/__tests__/CampusGoogleLink.test.tsx",
+    "src/__tests__/NuniWorkspaceScreen.test.tsx",
+    "src/__tests__/nuniClient.test.ts",
+    "src/__tests__/services/nuniGoogle.test.ts",
+    "--json",
+    "--outputFile=/workspace/scratch/14ba0b9080df/graduation/docs/design/evidence/figma-native-google-link-20261212/google-link-final.json"
+  ],
+  "cwd": "/workspace/scratch/14ba0b9080df/graduation/apps/mobile",
+  "startedAt": "2026-12-12T09:25:52.033203+08:00",
+  "finishedAt": "2026-12-12T09:26:02.550696+08:00",
+  "exitCode": 0
+}

@@ -392,7 +392,7 @@ it('uses the selected city and radius when location succeeds', async () => {
   fireEvent.click(screen.getByRole('button', { name: '使用我的位置' }));
   await waitFor(() => expect(queryTransit).toHaveBeenCalledWith({ action: 'nearby', city: 'Taipei', lat: 24.22, lon: 120.58, radius: 300 }, expect.any(AbortSignal)));
   fireEvent.click(screen.getByRole('button', { name: '學校站牌' }));
-  expect(screen.getByRole('link', { name: '官方公車網站 ↗' }).getAttribute('href')).toBe('https://citybus.taichung.gov.tw/');
+  expect(screen.getByRole('link', { name: '官方公車網站（另開分頁）' }).getAttribute('href')).toBe('https://citybus.taichung.gov.tw/');
 });
 
 it('does not send a station-name query for every keystroke', async () => {
@@ -598,7 +598,7 @@ it('shows a missing integration honestly with retry and official fallback', asyn
   renderExplorer();
   expect(await screen.findByText('暫時讀不到資料，請稍後再試')).toBeTruthy();
   expect(screen.getByRole('button', { name: '再試一次' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '官方公車網站 ↗' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '官方公車網站（另開分頁）' })).toBeTruthy();
   expect(screen.queryByText('正在讀取站牌…')).toBeNull();
   expect(screen.queryByText('這間學校附近還沒有站牌資料。')).toBeNull();
   expect(screen.queryByText(/約 8 分鐘/)).toBeNull();
@@ -815,7 +815,7 @@ it('lets a Providence student type or tap a destination and see the next direct 
   expect(await screen.findByTestId('direct-no-result')).toBeTruthy();
   expect(screen.getByText('沒有直達車')).toBeTruthy();
   expect(screen.queryByText(/末班/)).toBeNull();
-  const maps = screen.getByRole('link', { name: '用 Google 地圖看更多路線 ↗' });
+  const maps = screen.getByRole('link', { name: '用 Google 地圖看更多路線（另開分頁）' });
   expect(maps.getAttribute('href')).toContain('https://www.google.com/maps/dir/?');
   expect(maps.getAttribute('href')).toContain('travelmode=transit');
 });
@@ -917,9 +917,9 @@ it('shows catalog directions and source instead of polling or presenting the sna
   expect(screen.queryByText(/到站時間為預估值/)).toBeNull();
   expect(screen.getByText('去程 · 往 臺中車站(A月台)')).toBeTruthy();
   expect(screen.getByText(/資料快照：2026\/10\/18/)).toBeTruthy();
-  expect(screen.getByRole('link', { name: '臺中市政府公車路線站牌資料 ↗' }).getAttribute('href')).toBe('https://data.gov.tw/dataset/81555');
-  expect(screen.getByRole('link', { name: '前往臺中公車查即時到站 ↗' }).getAttribute('href')).toBe('https://citybus.taichung.gov.tw/');
-  expect(screen.getByRole('link', { name: '開啟步行導航 ↗' }).getAttribute('href')).toContain('destination=24.226,120.576');
+  expect(screen.getByRole('link', { name: '臺中市政府公車路線站牌資料（另開分頁）' }).getAttribute('href')).toBe('https://data.gov.tw/dataset/81555');
+  expect(screen.getByRole('link', { name: '前往臺中公車查即時到站（另開分頁）' }).getAttribute('href')).toBe('https://citybus.taichung.gov.tw/');
+  expect(screen.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')).toContain('destination=24.226,120.576');
   expect(screen.queryByRole('button', { name: '更新班次' })).toBeNull();
   expect(screen.queryByText(/站牌代碼 TCOD_/)).toBeNull();
   await act(async () => {

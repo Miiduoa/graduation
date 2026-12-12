@@ -12,7 +12,10 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ClassroomMapButton } from '../components/ClassroomMapButton';
+import { CampusSessionGoogleLink } from './tronclass/CampusAccountEntry';
+import { CampusTimetable } from './tronclass/CampusTimetable';
 import { NextTimetableDayPreview } from '../components/NextTimetableDayPreview';
+import { ServiceSection } from '../components/ServiceSection';
 import { QuickCampusEntry } from '../components/QuickCampusEntry';
 import { TodayClassCalendarOverlap } from '../components/TodayClassCalendarOverlap';
 import { AgentNoticedCard } from '../components/agentPerception/AgentNoticedCard';
@@ -48,7 +51,8 @@ import {
 } from '../ui/motion';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { useAnimatedValue } from '../hooks/useAnimatedValue';
-import { taipeiParts } from '@campus/shared/src/taipeiTime';
+import { personalEventsOnDate } from '@campus/shared/src/imports/monthCalendar';
+import { taipeiDayKey, taipeiParts } from '@campus/shared/src/taipeiTime';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { navigateFromInboxTask, resolveInboxAction } from '../services/inboxActions';
@@ -151,8 +155,10 @@ export default function StudentTodayScreen() {
   // the same campus by another alias, and a reading under the wrong alias would never be found.
   const agentScope = usePersonalImportScope();
   const readingSchool = useRef<string | undefined>(schoolId);
-  readingSchool.current = agentScope && schoolId &&
-    toPublicSchoolId(agentScope.schoolId) === toPublicSchoolId(schoolId) ? agentScope.schoolId : schoolId;
+  readingSchool.current =
+    agentScope && schoolId && toPublicSchoolId(agentScope.schoolId) === toPublicSchoolId(schoolId)
+      ? agentScope.schoolId
+      : schoolId;
   const [state, setState] = useState<HomeState>({ scope, status: 'loading' });
   const [now, setNow] = useState(() => new Date());
   const [refreshState, setRefreshState] = useState<{ scope: string; request: number } | null>(null);
@@ -295,7 +301,7 @@ export default function StudentTodayScreen() {
   const firstTodo = todos.find(
     (item) => item.id === nextTodo?.id && item.courseId === nextTodo.courseId,
   );
-  const verifiedCoursework =
+  const verifiedStudent =
     uid &&
     schoolId &&
     profile?.role === 'student' &&
@@ -303,7 +309,9 @@ export default function StudentTodayScreen() {
     !auth.profileLoading &&
     !auth.tokenExpired &&
     !auth.tokenError &&
-    !auth.error &&
+    !auth.error;
+  const verifiedCoursework =
+    verifiedStudent &&
     timetableScope?.owner === `firebase:${uid}` &&
     toPublicSchoolId(timetableScope.schoolId) === toPublicSchoolId(schoolId) &&
     data?.tasksComplete &&
@@ -391,9 +399,32 @@ export default function StudentTodayScreen() {
     }
   };
 
-  const urgentWorkFirst = todos.some(
-    (todo) => isDueWithinHours(todo, now, 24) || isTodoOverdue(todo, now),
-  );
+  const schedule =
+    verifiedStudent &&
+    personalSchedule?.scope.owner === `firebase:${uid}` &&
+    toPublicSchoolId(personalSchedule.scope.schoolId) === toPublicSchoolId(schoolId)
+      ? personalSchedule
+      : null;
+  const upcomingEvent =
+    schedule &&
+    personalEventsOnDate(schedule.records, taipeiDayKey(now)!).find(
+      (row) =>
+        row.schoolId === schedule.scope.schoolId &&
+        row.title.trim() &&
+        (row.allDay ||
+          (row.endTime &&
+            Date.parse((row.endDate || row.date) + 'T' + row.endTime + ':00+08:00') >
+              now.getTime())),
+    );
+  const openEvent = (eventId: string) => {
+    if (!schedule || scope !== currentScope.current) return;
+    rootNavigateNested('學習', 'PersonalCalendar', {
+      eventId,
+      eventScope: JSON.stringify(schedule.scope),
+    });
+  };
+  const urgentWorkFirst =
+    !showHero && todos.some((todo) => isDueWithinHours(todo, now, 24) || isTodoOverdue(todo, now));
   const scheduleSection = (
     <TodayClassList
       key={JSON.stringify([
@@ -462,25 +493,6 @@ export default function StudentTodayScreen() {
               : undefined
           }
         />
-        <AgentNoticedCard
-          placement="today"
-          nav="school"
-          onOpenSettings={() => rootNavigateNested('我的', 'AgentPerceptionSettings')}
-          onAsk={(question) =>
-            safeNavigate(navigation, 'AIChat', { prompt: question }, { fallbackMessage: null })
-          }
-        />
-        <QuickCampusEntry
-          key={scope}
-          uid={uid}
-          schoolId={schoolId}
-          presentation="workspace"
-          greeting={todayGreeting(now)}
-          navigation={navigation}
-          onOpen={openQuickAction}
-          onOpenAssistantRoute={(route) => safeNavigate(navigation, route)}
-          onExplore={() => safeNavigate(navigation, 'Explore', { workContext: 'student' })}
-        />
         {showHero && reminder?.task && updatedAt ? (
           <FadeIn delay={stagger(0).delay} disabled={!heroFirst}>
             <View style={s.reminder} testID="today-next-up">
@@ -488,11 +500,12 @@ export default function StudentTodayScreen() {
                 {conflict ? '下一件事' : '下一件事 · 最近到期'}
               </Text>
               <Text style={s.reminderHeading}>
-                {conflict ? reminder.title : `先看「${reminder.title}」`}
+                {conflict
+                  ? reminder.title
+                  : [reminder.courseName, reminder.title].filter(Boolean).join('\n')}
               </Text>
               <Text style={s.reminderReason}>
-                {conflict?.reason ??
-                  [reminder.courseName, formatUpcomingDueLine(reminder)].filter(Boolean).join('｜')}
+                {conflict?.reason ?? formatUpcomingDueLine(reminder)}
               </Text>
               <Text style={s.reminderSource}>
                 依據{conflict ? '你的課表與' : ''}課程待辦 · {formatUpdatedAt(updatedAt)}
@@ -513,38 +526,15 @@ export default function StudentTodayScreen() {
                 style={({ pressed }) => [s.reminderAction, pressed && s.reminderActionPressed]}
               >
                 <Text style={s.reminderActionText}>
-                  {reminder.task.kind === 'quiz' ? '查看測驗' : '查看作業'}
+                  {reminder.task.kind === 'quiz' ? '查看測驗' : '繼續準備作業'}
                 </Text>
-                <Ionicons name="arrow-forward" size={16} color={theme.colors.onAccent} />
+                <Ionicons name="arrow-forward" size={16} color={theme.colors.accent} />
               </ActionPressable>
             </View>
           </FadeIn>
         ) : heroChecking ? (
           <HeroPlaceholder styles={s} />
         ) : null}
-        {uid &&
-          schoolId &&
-          !auth.loading &&
-          !auth.profileLoading &&
-          !auth.tokenExpired &&
-          !auth.tokenError &&
-          !auth.error &&
-          profile?.role === 'student' &&
-          personalSchedule?.scope.owner === `firebase:${uid}` &&
-          toPublicSchoolId(personalSchedule.scope.schoolId) === toPublicSchoolId(schoolId) && (
-            <TodayClassCalendarOverlap
-              records={personalSchedule.records}
-              schoolId={personalSchedule.scope.schoolId}
-              now={now}
-              onOpenEvent={(eventId) =>
-                rootNavigateNested('學習', 'PersonalCalendar', {
-                  eventId,
-                  eventScope: JSON.stringify(personalSchedule.scope),
-                })
-              }
-            />
-          )}
-        <TronClassTimetableCourses schoolId={timetableScope?.schoolId} />
         {firstLoad ? (
           <TodaySkeleton styles={s} />
         ) : (
@@ -556,10 +546,98 @@ export default function StudentTodayScreen() {
             ),
           )
         )}
+        {schedule && (
+          <TodayClassCalendarOverlap
+            records={schedule.records}
+            schoolId={schedule.scope.schoolId}
+            now={now}
+            onOpenEvent={openEvent}
+          />
+        )}
+        {upcomingEvent && (
+          <View style={s.section}>
+            <View style={s.sectionHeader}>
+              <Text accessibilityRole="header" style={s.sectionTitle}>
+                進行中
+              </Text>
+              <LinkButton
+                label="看全部"
+                onPress={() => rootNavigateNested('學習', 'PersonalCalendar')}
+                styles={s}
+              />
+            </View>
+            <ActionPressable
+              accessibilityRole="button"
+              accessibilityLabel={'開啟行程「' + upcomingEvent.title + '」'}
+              onPress={() => openEvent(upcomingEvent.id)}
+              style={({ pressed }) => [s.event, pressed && s.rowPressed]}
+            >
+              <View style={s.sectionHeader}>
+                <Text style={[s.rowTitle, s.rowBody]}>{upcomingEvent.title}</Text>
+                <Text style={s.added}>已加入</Text>
+              </View>
+              <Text style={s.rowMeta}>
+                {[
+                  upcomingEvent.allDay
+                    ? '全天'
+                    : [
+                        upcomingEvent.startTime,
+                        (upcomingEvent.endDate && upcomingEvent.endDate !== upcomingEvent.date
+                          ? upcomingEvent.endDate + ' '
+                          : '') + upcomingEvent.endTime,
+                      ].join('–'),
+                  upcomingEvent.location,
+                ]
+                  .filter(Boolean)
+                  .join('・')}
+              </Text>
+            </ActionPressable>
+          </View>
+        )}
+        <CampusSessionGoogleLink schoolId={schoolId} />
+        <CampusTimetable schoolId={schoolId} />
+        <TronClassTimetableCourses schoolId={timetableScope?.schoolId} />
+        <AgentNoticedCard
+          placement="today"
+          nav="school"
+          onOpenSettings={() => rootNavigateNested('我的', 'AgentPerceptionSettings')}
+          onAsk={(question) =>
+            safeNavigate(navigation, 'AIChat', { prompt: question }, { fallbackMessage: null })
+          }
+        />
+        <QuickCampusEntry
+          key={scope}
+          uid={uid}
+          schoolId={schoolId}
+          presentation="workspace"
+          greeting={todayGreeting(now)}
+          navigation={navigation}
+          onOpen={openQuickAction}
+          onOpenAssistantRoute={(route) => safeNavigate(navigation, route)}
+          onExplore={() => safeNavigate(navigation, 'Explore', { workContext: 'student' })}
+        />
+        <ServiceSection
+          title="常用"
+          items={[
+            { label: '課表', icon: 'calendar-outline', onPress: openWeek },
+            {
+              label: '校園服務',
+              icon: 'grid-outline',
+              onPress: () => safeNavigate(navigation, 'CampusHome'),
+            },
+            {
+              label: '社群',
+              icon: 'people-outline',
+              onPress: () => safeNavigate(navigation, 'CampusSocialScreen'),
+            },
+            {
+              label: '通知',
+              icon: 'notifications-outline',
+              onPress: () => safeNavigate(navigation, 'Notifications'),
+            },
+          ]}
+        />
         <View style={s.section} testID="today-service-shortcuts">
-          <Text accessibilityRole="header" style={s.sectionTitle}>
-            校園服務
-          </Text>
           <View style={s.shortcutGrid}>
             {TODAY_SERVICE_SHORTCUTS.map((item) => (
               <ActionPressable
@@ -608,10 +686,10 @@ function TodayHeader({
   return (
     <View style={s.dayHeader}>
       <View style={s.dayTitleBlock}>
-        <Text style={s.date}>{formatTodayHeaderDate(now)}</Text>
         <Text accessibilityRole="header" style={s.heading}>
           {title}
         </Text>
+        <Text style={s.date}>{formatTodayHeaderDate(now)}</Text>
         {/* The update line keeps its height while coursework loads, so nothing below shifts. */}
         {updatedAt ? (
           <Text style={s.updated}>{formatUpdatedAt(updatedAt)}</Text>
@@ -850,9 +928,9 @@ function TodayClassList({
     <View style={s.section}>
       <View style={s.sectionHeader}>
         <Text accessibilityRole="header" style={s.sectionTitle}>
-          今天課表
+          接下來
         </Text>
-        <LinkButton label={TODAY_COPY.viewFullTimetable} onPress={onOpenTimetable} styles={s} />
+        <LinkButton label="看課表" onPress={onOpenTimetable} styles={s} />
       </View>
       {status === 'loading' ? (
         <View accessible accessibilityLabel="正在讀取今天課表" accessibilityState={{ busy: true }}>
@@ -1172,12 +1250,12 @@ const createStyles = () =>
   StyleSheet.create({
     page: { flex: 1, backgroundColor: theme.colors.bg },
     content: {
-      paddingHorizontal: 22,
-      paddingTop: 18,
+      paddingHorizontal: 20,
+      paddingTop: 16,
       width: '100%',
       maxWidth: 680,
       alignSelf: 'center',
-      gap: 26,
+      gap: 18,
       // The tab bar sits below the screen now; only modest breathing room is needed.
       paddingBottom: theme.space.xl,
     },
@@ -1252,42 +1330,50 @@ const createStyles = () =>
       backgroundColor: theme.colors.surface,
     },
     shortcutPressed: { backgroundColor: theme.colors.surfaceInteractive },
+    event: { borderRadius: 20, backgroundColor: theme.colors.surface, padding: 16, gap: 8 },
+    added: {
+      color: theme.colors.accent,
+      fontSize: 13,
+      fontWeight: '600',
+      backgroundColor: theme.colors.accentSoft,
+      borderRadius: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
     reminder: {
       gap: 6,
       paddingVertical: 16,
       paddingHorizontal: 16,
-      borderRadius: theme.radius.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
+      borderRadius: 20,
+      backgroundColor: theme.colors.accent,
     },
     reminderTitle: {
-      color: theme.colors.accent,
+      color: theme.colors.onAccent,
       fontSize: 12,
       lineHeight: 18,
       fontWeight: '600',
     },
     reminderHeading: {
-      color: theme.colors.text,
+      color: theme.colors.onAccent,
       fontSize: 20,
       lineHeight: 26,
       fontWeight: '700',
     },
     reminderSource: {
-      color: theme.colors.muted,
+      color: theme.colors.onAccent,
       fontSize: 12,
       lineHeight: 18,
       fontVariant: ['tabular-nums'],
     },
     reminderReason: {
-      color: theme.colors.textSecondary,
+      color: theme.colors.onAccent,
       fontSize: 13,
       lineHeight: 20,
       fontVariant: ['tabular-nums'],
     },
     reminderAction: {
-      minHeight: 44,
-      alignSelf: 'flex-start',
+      minHeight: 52,
+      alignSelf: 'stretch',
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
@@ -1295,15 +1381,15 @@ const createStyles = () =>
       paddingHorizontal: 16,
       paddingVertical: 10,
       marginTop: 6,
-      borderRadius: 8,
-      backgroundColor: theme.colors.accent,
+      borderRadius: 16,
+      backgroundColor: theme.colors.onAccent,
     },
     reminderActionPressed: {
-      backgroundColor: theme.colors.accentHover,
+      opacity: 0.82,
     },
     reminderActionText: {
-      color: theme.colors.onAccent,
-      fontSize: 14,
+      color: theme.colors.accent,
+      fontSize: 16,
       fontWeight: '600',
     },
     sectionHeader: {
@@ -1337,7 +1423,15 @@ const createStyles = () =>
       paddingHorizontal: 8,
       borderRadius: theme.radius.sm,
     },
-    classActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8 },
+    classActions: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: 20,
+      paddingHorizontal: 14,
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      columnGap: 8,
+    },
     courseAction: { flexGrow: 1, flexShrink: 1, flexBasis: 210 },
     rowBorder: {
       borderTopWidth: StyleSheet.hairlineWidth,

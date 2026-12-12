@@ -1,5 +1,6 @@
 """Isolated browser checks for the real profile UI; no production network."""
 
+import re
 import asyncio
 import functools
 import http.server
@@ -11,6 +12,11 @@ from urllib.parse import urlencode, urlparse
 from xml.etree import ElementTree
 
 from playwright.async_api import async_playwright, expect
+
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
 
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / 'artifacts/profile-design'
@@ -73,8 +79,8 @@ async def run_scenario(browser, base, scenario):
         elif state == 'loading':
             await expect(page.locator('#profile-personal')).to_contain_text('正在確認帳號')
         elif scenario.get('role') == 'guest':
-            await expect(page.get_by_role('link', name='登入帳號', exact=True)).to_be_visible()
-            await expect(page.get_by_role('link', name='記憶', exact=True)).to_have_count(0)
+            await expect(page.get_by_role("link", name=link_name('登入帳號'))).to_be_visible()
+            await expect(page.get_by_role("link", name=link_name('記憶'))).to_have_count(0)
         elif scenario.get('role') != 'platform':
             await expect(page.locator('#profile-personal')).to_contain_text('資訊管理學系')
         checks.append('identity/loading/error/empty boundary matches fixture state')
@@ -129,7 +135,7 @@ async def run_scenario(browser, base, scenario):
                 ('記憶', '/settings', 'assistant', '#agent-memory-settings'),
                 ('持續留意', '/settings', 'assistant', '#agent-perception-settings'),
             ]:
-                link = page.get_by_role('link', name=label, exact=True)
+                link = page.get_by_role("link", name=link_name(label))
                 href = await link.get_attribute('href')
                 parsed = urlparse(href)
                 assert parsed.path == path and ('#' + parsed.fragment if parsed.fragment else '') == fragment, href
@@ -137,7 +143,7 @@ async def run_scenario(browser, base, scenario):
                 assert 'schoolId=pu' in parsed.query and 'campus=pu' in parsed.query, href
                 if section:
                     assert 'section=' + section in parsed.query, href
-            memory = page.get_by_role('link', name='記憶', exact=True)
+            memory = page.get_by_role("link", name=link_name('記憶'))
             await memory.click()
             await expect(page.get_by_role('heading', name='已開啟目的地')).to_be_visible()
             assert '#agent-memory-settings' in page.url, page.url

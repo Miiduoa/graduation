@@ -14,7 +14,8 @@ import { CareerWorkstudy } from './CareerWorkstudy';
 import { CareerInternship } from './CareerInternship';
 import { buildCampusEventListHref, buildCampusEventDetailHref } from '../events/eventPresentation';
 
-export function CareerHost({ schoolId }: { schoolId: string }) {
+type CareerView = 'career' | 'internship';
+export function CareerHost({ schoolId, view }: { schoolId: string; view?: CareerView }) {
   const { user } = useAuth();
   const loginUrl = loginHref(`/career?${new URLSearchParams({ schoolId })}`);
   return user ? (
@@ -23,7 +24,14 @@ export function CareerHost({ schoolId }: { schoolId: string }) {
       uid={user.uid}
       schoolId={schoolId}
       loginUrl={loginUrl}
+      view={view}
     />
+  ) : view === 'internship' ? (
+    <>
+      <h2>我的實習</h2>
+      <p>登入後可查看系所規則、登錄實習時數與追蹤應繳文件。</p>
+      <a href={loginUrl}>登入查看實習</a>
+    </>
   ) : (
     <>
       <p>登入後查看本校工讀、實習與校徵</p>
@@ -35,10 +43,12 @@ function Workspace({
   uid,
   schoolId,
   loginUrl,
+  view,
 }: {
   uid: string;
   schoolId: string;
   loginUrl: string;
+  view?: CareerView;
 }) {
   const [review, setReview] = useState(false);
   const [operate, setOperate] = useState(false);
@@ -92,12 +102,17 @@ function Workspace({
   );
   return (
     <>
-      {workstudy('student')}
-      {internship('student')}
-      {review && workstudy('staff')}
-      {operate && workstudy('ops')}
-      {internshipStaff && internship('staff')}
-      {internshipStaff && operate && internship('ops')}
+      {/* Keep both authenticated workspaces mounted so incomplete forms survive a view change. */}
+      <div hidden={view === 'internship'}>
+        {workstudy('student')}
+        {review && workstudy('staff')}
+        {operate && workstudy('ops')}
+      </div>
+      <div hidden={view === 'career'}>
+        {internship('student')}
+        {internshipStaff && internship('staff')}
+        {internshipStaff && operate && internship('ops')}
+      </div>
     </>
   );
 }

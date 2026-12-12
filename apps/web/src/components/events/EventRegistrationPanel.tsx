@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ConfirmModal } from '@/components/ui/Modal';
+import { CampusIcon } from '@/components/CampusIcon';
+import { EventRegistrationDialog } from './EventRegistrationDialog';
 import {
   campusEventIntentsStorageKey,
   finalizeCampusEventIntent,
@@ -50,14 +51,6 @@ type MutationView =
   | { status: 'blocked'; message: string }
   | { status: 'read-error'; message: string }
   | { status: 'done'; message: string; state: EventRegistrationState };
-
-type CancelConfirmation = {
-  uid: string;
-  schoolId: string;
-  eventId: string;
-  action: 'cancel';
-  title: string;
-};
 
 /** Login school form currently supports Providence (`pu`) only when studentId is enabled. */
 const PROVIDENCE_SCHOOL_ID = 'pu';
@@ -180,7 +173,7 @@ function MembershipNotice({
     return (
       <section className={styles.panel} role="status">
         <h3>目前帳號無法報名這所學校的活動</h3>
-        <p>請確認你的學校資格，或重新連線學校帳號。</p>
+        <p>目前帳號無法確認此報名。請確認你的學校資格，或重新連線學校帳號。</p>
         <Link className="btn" href={buildCampusEventLoginHref(returnPath)}>
           重新連線學校帳號
         </Link>
@@ -207,9 +200,20 @@ function MembershipNotice({
 
 function InformationalRegistrationPanel({ event }: { event: CampusEvent }) {
   const titleId = useId();
+  if (event.source === 'school-events' && event.registrationUrl) {
+    return (
+      <section className={styles.panel} aria-labelledby={titleId}>
+        <h3 id={titleId}>官方活動報名</h3>
+        <p>報名與結果查詢請至學校網站完成。</p>
+        <a className="btn primary" href={event.registrationUrl} target="_blank" rel="noopener noreferrer">
+          前往官方活動報名<span className={styles.srOnly}>（另開新視窗）</span>
+        </a>
+      </section>
+    );
+  }
   return (
     <section className={styles.panel} aria-labelledby={titleId}>
-      <h3 id={titleId}>僅供瀏覽</h3>
+      <h3 id={titleId}>{event.registrationDeadline ? '尚無可開啟的報名入口' : '僅供瀏覽'}</h3>
       <p>
         這筆「{campusEventSourceLabel(event.source)}
         」目前只提供活動資訊。報名方式請查看主辦單位公告。
@@ -233,12 +237,16 @@ function AuthorizedRegistrationPanel({
 }) {
   const [view, setView] = useState<RegistrationView>({ status: 'loading' });
   const [mutation, setMutation] = useState<MutationView>({ status: 'reading' });
-  const [cancelConfirm, setCancelConfirm] = useState<CancelConfirmation | null>(null);
+  const [review, setReview] = useState<{
+    action: 'register' | 'cancel';
+    event: CampusEvent;
+    state: EventRegistrationState;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
   const mounted = useRef(false);
   const mutationPhase = useRef<'idle' | 'submitting'>('idle');
-  const cancelTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const preparing = useRef(false);
   const titleId = useId();
   const homeEpoch = useRef(authorizationEpoch);
   const ledgerKey = campusEventIntentsStorageKey({ uid, schoolId });
@@ -251,23 +259,31 @@ function AuthorizedRegistrationPanel({
     return scopeAlive() && isAuthorized();
   }, [scopeAlive, isAuthorized]);
 
-  const loadState = useCallback(async () => {
+  const loadState = useCallback(() => {
     const scope = { uid, schoolId };
     const request = ++generation.current;
+    return loadEventRegistrationStates(scope, [event.id], current).then(
+      ([state]) => {
+        if (!current() || request !== generation.current) return;
+        // Ordinary status reads never clear a pending mutation receipt.
+        setView({ status: 'ready', state });
+      },
+      (error) => {
+        if (!current() || request !== generation.current) return;
+        setView({
+          status: 'error',
+          message: userFacingCampusEventError(error, '暫時無法確認報名狀態，請稍後重試。'),
+        });
+      },
+    );
+  }, [uid, schoolId, event.id, current]);
+
+  function refreshRegistration() {
     setView({ status: 'loading' });
-    try {
-      const [state] = await loadEventRegistrationStates(scope, [event.id], () => current());
-      if (!scopeAlive() || request !== generation.current) return;
-      // Ordinary status reads never clear a pending mutation receipt.
-      setView({ status: 'ready', state });
-    } catch (error) {
-      if (!scopeAlive() || request !== generation.current) return;
-      setView({
-        status: 'error',
-        message: userFacingCampusEventError(error, '暫時無法確認報名狀態，請稍後重試。'),
-      });
-    }
-  }, [uid, schoolId, event.id, current, scopeAlive]);
+    setReview(null);
+    setMutation((value) => value.status === 'done' ? { status: 'idle' } : value);
+    void loadState();
+  }
 
   const restorePending = useCallback(
     async (options?: { force?: boolean }) => {
@@ -341,21 +357,18 @@ function AuthorizedRegistrationPanel({
 
   useEffect(() => {
     const onStorage = (storageEvent: StorageEvent) => {
-      if (storageEvent.key !== ledgerKey) return;
+      if (storageEvent.key !== ledgerKey && storageEvent.key !== null) return;
+      if (!preparing.current && mutationPhase.current === 'idle') {
+        setReview(null);
+        setView({ status: 'loading' });
+        setMutation({ status: 'reading' });
+        void loadState();
+      }
       void restorePending();
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [ledgerKey, restorePending]);
-
-  // Cancel confirmation is scoped to this keyed mount; parent unmounts on auth loss.
-  const activeCancel =
-    cancelConfirm &&
-    cancelConfirm.uid === uid &&
-    cancelConfirm.schoolId === schoolId &&
-    cancelConfirm.eventId === event.id
-      ? cancelConfirm
-      : null;
+  }, [ledgerKey, loadState, restorePending]);
 
   async function refreshAfterStaleFinalize(scope: { uid: string; schoolId: string }) {
     const pending = await readPendingCampusEventIntent(scope, event.id, () => current());
@@ -417,11 +430,11 @@ function AuthorizedRegistrationPanel({
         status: 'done',
         state: result.state,
         message:
-          intent.action === 'register'
-            ? result.state.status === 'cancelled'
-              ? '這次待確認的報名已對應到目前狀態：已取消報名。'
-              : '報名已確認。'
-            : '取消報名已確認。',
+          result.state.status === 'registered'
+            ? intent.action === 'register' ? '報名已確認。' : '目前仍為已報名。'
+            : result.state.status === 'cancelled'
+              ? intent.action === 'cancel' ? '取消報名已確認。' : '這次待確認的報名已對應到目前狀態：已取消報名。'
+              : '目前沒有報名紀錄。',
       });
     } catch (error) {
       if (!mounted.current || request !== generation.current) return;
@@ -454,16 +467,18 @@ function AuthorizedRegistrationPanel({
     return false;
   }
 
-  async function startRegister() {
-    if (busy || !current()) return;
-    if (mutation.status === 'reading' || mutation.status === 'read-error') return;
+  async function confirmAction() {
+    if (!review || !activeReview || preparing.current || !current()) return;
+    const { action } = review;
+    preparing.current = true;
+    setReview(null);
     const scope = { uid, schoolId };
     const request = generation.current;
     setBusy(true);
     try {
       const intent = await prepareCampusEventIntent(
         scope,
-        { eventId: event.id, action: 'register' },
+        { eventId: event.id, action },
         () => current(),
       );
       if (!mounted.current || request !== generation.current || !current()) {
@@ -471,7 +486,6 @@ function AuthorizedRegistrationPanel({
         return;
       }
       setMutation({ status: 'pending', intent });
-      setBusy(false);
       await runMutation(intent);
     } catch (error) {
       if (!mounted.current || request !== generation.current) return;
@@ -483,73 +497,16 @@ function AuthorizedRegistrationPanel({
         status: 'blocked',
         message: userFacingCampusEventError(
           error,
-          '這次沒有建立報名紀錄，也尚未送出網路請求。',
-        ),
-      });
-      setBusy(false);
-    }
-  }
-
-  function requestCancel() {
-    if (!current() || busy) return;
-    if (mutation.status === 'reading' || mutation.status === 'read-error') return;
-    setCancelConfirm({
-      uid,
-      schoolId,
-      eventId: event.id,
-      action: 'cancel',
-      title: event.title,
-    });
-  }
-
-  async function confirmCancel() {
-    const confirmation = cancelConfirm;
-    setCancelConfirm(null);
-    if (
-      !confirmation ||
-      confirmation.uid !== uid ||
-      confirmation.schoolId !== schoolId ||
-      confirmation.eventId !== event.id ||
-      !current()
-    ) {
-      return;
-    }
-    const scope = { uid, schoolId };
-    const request = generation.current;
-    setBusy(true);
-    try {
-      const intent = await prepareCampusEventIntent(
-        scope,
-        { eventId: event.id, action: 'cancel' },
-        () => current(),
-      );
-      if (!mounted.current || request !== generation.current || !current()) {
-        if (mounted.current && request === generation.current) setBusy(false);
-        return;
-      }
-      setMutation({ status: 'pending', intent });
-      setBusy(false);
-      await runMutation(intent);
-    } catch (error) {
-      if (!mounted.current || request !== generation.current) return;
-      if (await recoverExistingPending()) {
-        setBusy(false);
-        return;
-      }
-      setMutation({
-        status: 'blocked',
-        message: userFacingCampusEventError(
-          error,
-          '這次沒有建立取消報名紀錄，也尚未送出網路請求。',
+          '這次操作尚未送出，請重試。',
         ),
       });
       setBusy(false);
     } finally {
-      cancelTriggerRef.current?.focus();
+      preparing.current = false;
     }
   }
 
-  const state = view.status === 'ready' ? view.state : mutation.status === 'done' ? mutation.state : null;
+  const state = view.status === 'ready' ? view.state : null;
   const pendingIntent =
     mutation.status === 'pending' ||
     mutation.status === 'submitting' ||
@@ -560,6 +517,8 @@ function AuthorizedRegistrationPanel({
   // Auth loss unmounts this keyed panel; avoid ref-backed current() during render.
   const canRegister = ledgerReady && !pendingIntent && !busy && state?.canRegister === true;
   const canCancel = ledgerReady && !pendingIntent && !busy && state?.canCancel === true;
+  const activeReview = review && review.event === event && review.state === state &&
+    (review.action === 'register' ? canRegister : canCancel);
   const showTicket =
     view.status === 'ready' &&
     view.state.status === 'registered' &&
@@ -567,9 +526,10 @@ function AuthorizedRegistrationPanel({
     !pendingIntent &&
     !busy;
 
+  const showCancellation = state?.status === 'cancelled' && ledgerReady && !pendingIntent && !busy;
   return (
     <section className={styles.panel} aria-labelledby={titleId}>
-      <h3 id={titleId}>報名</h3>
+      <h3 id={titleId}>{showTicket ? '活動報名票根' : showCancellation ? '活動報名已取消' : '報名狀態'}</h3>
       {view.status === 'loading' && !state ? (
         <p className={styles.notice} role="status">
           正在向伺服器確認報名狀態…
@@ -578,29 +538,42 @@ function AuthorizedRegistrationPanel({
       {view.status === 'error' ? (
         <div role="alert">
           <p>{view.message}</p>
-          <button type="button" className="btn" onClick={() => void loadState()} disabled={busy}>
+          <button type="button" className="btn" onClick={refreshRegistration} disabled={busy}>
             重新確認報名狀態
           </button>
         </div>
       ) : null}
-      {showTicket ? <EventRegistrationTicket event={event} /> : null}
+      {showTicket && <EventRegistrationTicket event={event} />}
+      {showCancellation && (
+        <>
+          <dl className={styles.facts}>
+            <div><dt>活動</dt><dd>{event.title}</dd></div>
+            <div><dt>報名狀態</dt><dd>已取消</dd></div>
+          </dl>
+          <a className="btn" href="#event-information">重新查看活動</a>
+        </>
+      )}
       {state ? (
         <div className={styles.registrationMeta}>
-          <p>
-            <strong>{campusEventAvailabilityCopy(state)}</strong>
-          </p>
+          {!showTicket && !showCancellation && !pendingIntent && ledgerReady && !busy && (
+            <div className={styles.statusRow}>
+              <CampusIcon name="calendar" size={24} />
+              <strong>{campusEventAvailabilityCopy(state)}</strong>
+            </div>
+          )}
           {campusEventRegistrationCountLabel(state) ? (
             <p>{campusEventRegistrationCountLabel(state)}</p>
           ) : (
             <p className={styles.notice}>本系統報名人數尚無法確認。</p>
           )}
-          {state.availability === 'unavailable' ? (
-            <p className={styles.notice}>目前未開放線上報名。</p>
+          {state.availability === 'unavailable' && !pendingIntent ? (
+            showTicket || showCancellation ? <p className={styles.notice}>目前未開放線上報名。</p> : null
           ) : null}
           {state.opensAt ? <p>報名開始：{formatCampusEventDateTime(state.opensAt)}</p> : null}
-          {state.closesAt ? <p>報名截止：{formatCampusEventDateTime(state.closesAt)}</p> : null}
+          {state.closesAt && state.closesAt !== event.registrationDeadline
+            ? <p>報名截止：{formatCampusEventDateTime(state.closesAt)}</p> : null}
           {state.cancellationClosesAt ? (
-            <p>取消截止：{formatCampusEventDateTime(state.cancellationClosesAt)}</p>
+            <p>{showTicket && !state.canCancel ? '目前無法取消，取消截止' : '取消截止'}：{formatCampusEventDateTime(state.cancellationClosesAt)}</p>
           ) : null}
         </div>
       ) : null}
@@ -625,6 +598,7 @@ function AuthorizedRegistrationPanel({
 
       {mutation.status === 'read-error' ? (
         <div role="alert">
+          <h4>無法讀取報名結果</h4>
           <p>{mutation.message}</p>
           <button
             type="button"
@@ -643,15 +617,20 @@ function AuthorizedRegistrationPanel({
       {pendingIntent ? (
         <section className={styles.recovery} role="status">
           <h4>
-            {pendingIntent.action === 'register' ? '尚有待確認的報名' : '尚有待確認的取消'}
+            {pendingIntent.action === 'register' ? '報名結果待確認' : '取消結果待確認'}
           </h4>
           <p>
             {mutation.status === 'submitting'
               ? '正在確認這次操作，請勿重複送出。'
               : mutation.status === 'unknown'
                 ? mutation.message
-                : '重新開啟頁面後仍保留同一筆待確認的報名；一般狀態刷新不會清除它。'}
+                : '已找到原操作，請接續確認。'}
           </p>
+          <dl className={styles.facts}>
+            <div><dt>活動</dt><dd>{event.title}</dd></div>
+            <div><dt>原操作</dt><dd>{pendingIntent.action === 'register' ? '報名' : '取消報名'}</dd></div>
+            <div><dt>建立時間</dt><dd>{formatCampusEventDateTime(pendingIntent.createdAt)}</dd></div>
+          </dl>
           <button
             type="button"
             className="btn primary"
@@ -664,50 +643,40 @@ function AuthorizedRegistrationPanel({
             type="button"
             className="btn"
             disabled={busy || mutation.status === 'submitting'}
-            onClick={() => void loadState()}
+            onClick={refreshRegistration}
           >
             更新報名狀態
           </button>
         </section>
       ) : mutation.status !== 'reading' && mutation.status !== 'read-error' ? (
         <div className={styles.actions}>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!canRegister}
-            onClick={() => void startRegister()}
-          >
-            報名
-          </button>
-          <button
-            ref={cancelTriggerRef}
-            type="button"
-            className="btn"
-            disabled={!canCancel}
-            onClick={requestCancel}
-          >
-            取消報名
-          </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => void loadState()}>
+          {state?.canRegister && (
+            <button type="button" className="btn primary" disabled={!canRegister}
+              onClick={() => setReview({ action: 'register', event, state })}>
+              我要報名
+            </button>
+          )}
+          {state?.canCancel && (
+            <button type="button" className="btn" disabled={!canCancel}
+              onClick={() => setReview({ action: 'cancel', event, state })}>
+              取消報名
+            </button>
+          )}
+          <button type="button" className="btn" disabled={busy} onClick={refreshRegistration}>
             更新報名狀態
           </button>
         </div>
       ) : null}
 
-      <ConfirmModal
-        isOpen={!!activeCancel}
-        onClose={() => {
-          setCancelConfirm(null);
-          cancelTriggerRef.current?.focus();
-        }}
-        onConfirm={() => confirmCancel()}
-        title="確認取消報名"
-        message={`確定要取消「${activeCancel?.title || event.title}」的報名嗎？取消後若要再參加，需要重新報名。`}
-        confirmText="確認取消報名"
-        cancelText="返回"
-        variant="danger"
-        loading={busy}
-      />
+      {activeReview && review && (
+        <EventRegistrationDialog
+          event={event}
+          action={review.action}
+          state={review.state}
+          onDismiss={() => setReview(null)}
+          onConfirm={() => void confirmAction()}
+        />
+      )}
     </section>
   );
 }

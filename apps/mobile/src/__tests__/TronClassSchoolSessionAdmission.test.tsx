@@ -76,7 +76,7 @@ const renders: { owner: string | null; uid: string | null; profileUid: string | 
 const reads: { owner: string | null; uid: string }[] = [];
 function makeUser(account = 'pa_a') {
   return { uid: `school-${account}`, isAnonymous: false, email: 'student@gm.pu.edu.tw', getIdTokenResult: async () => ({ claims: {
-    schoolId: 'pu', role: 'student', schoolIdentitySource: 'tronclass', tronClassOwnerKey: `platform:${account}`,
+    schoolId: 'pu', role: 'student', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: `platform:${account}`,
     tronClassGrantId: sha256(`platform:${account}`), bindingRevision: revision, schoolIdentityExpiresAt: String(expiresAt),
   } }) } as User;
 }
@@ -237,7 +237,7 @@ test('retains a server-verified App identity after expired binding retention wit
   mockCurrentUser = makeUser();
   mockRequest.mockResolvedValue({ connected: false, revision: null, account: null, expiresAt: null });
   mockServerProfile.mockResolvedValue({ data: () => ({ tronClassSchoolGrants: {
-    [sha256('platform:pa_a')]: { ownerKey: 'platform:pa_a', bindingRevision: revision, role: 'student', expiresAt: new Date(expiresAt) },
+    [sha256('platform:pa_a')]: { authorityVersion: '2', ownerKey: 'platform:pa_a', bindingRevision: revision, role: 'student', expiresAt: new Date(expiresAt) },
   } }) });
   const view = render(<View />);
   await view.findByText('school-pa_a');

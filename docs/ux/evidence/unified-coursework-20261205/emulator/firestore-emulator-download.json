@@ -1,0 +1,14 @@
+{
+  "verifiedAt": "2026-12-05T05:10:51.846619+00:00",
+  "source": "https://storage.googleapis.com/firebase-preview-drop/emulator/cloud-firestore-emulator-v1.22.0.jar",
+  "metadataSource": "node_modules/firebase-tools/lib/emulator/downloadableEmulatorInfo.json",
+  "firebaseToolsVersion": "15.34.1",
+  "emulatorVersion": "1.22.0",
+  "expectedBytes": 136707194,
+  "actualBytes": 136707194,
+  "expectedSha256": "9b6498b7f62714d67f48f59b3818883cd682dbcd46b9f59511de81c97bb5166c",
+  "actualSha256": "9b6498b7f62714d67f48f59b3818883cd682dbcd46b9f59511de81c97bb5166c",
+  "target": "/home/agent/.cache/firebase/emulators/cloud-firestore-emulator-v1.22.0.jar",
+  "reused": false,
+  "started": false
+}

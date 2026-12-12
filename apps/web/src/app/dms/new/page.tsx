@@ -12,7 +12,7 @@ export default function NewDmPage({ searchParams }: {
   const returnUrl = peerUid ? `/dms/new?peer=${encodeURIComponent(peerUid)}` : '/dms/new';
   return (
     <MessagingShell
-      title="新增訊息"
+      title={peerUid ? '對話' : '選擇對話對象'}
       returnUrl={returnUrl}
     >
       {(session) => <NewPrivateConversation session={session} peerUid={peerUid} />}

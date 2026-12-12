@@ -1,3 +1,5 @@
+import { useCampusLmsMode } from './SchoolLmsReadonlyProvider';
+import { campusLmsServicePath, TRONCLASS_WORKSPACE_SERVICE } from '@/lib/campusServices';
 import { AssistantReplyLink } from '@/components/AssistantReplyLink';
 import {
   assistantServiceHref,
@@ -10,6 +12,7 @@ import { AssignmentWatchEditor } from '@/app/settings/AssignmentWatchEditor';
 import { LectureWatchEditor } from '@/app/settings/LectureWatchEditor';
 import { AnnouncementTopicEditor } from '@/app/settings/AnnouncementTopicEditor';
 import { assistantCourseworkSourcePath } from '@/lib/assistantCoursework';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { campusServiceHref } from '@/lib/campusNavigationLinks';
 import { courseWorkOpenLabel } from '@/lib/courseWorkLanding';
 import type { LocalAssistantResult } from '@/lib/assistantLocalActions';
@@ -24,10 +27,19 @@ export function AssistantServiceLinks({
   schoolId: string;
   audience?: 'school' | 'platform';
 }) {
+  const scope = new URLSearchParams({ schoolId }).toString();
+  const mode = useCampusLmsMode(scope);
+  let hasWorkspace = false;
   const services = [...new Set(serviceIds)].flatMap((id) => {
     const service = getAssistantService(id);
     const href = assistantServiceHref(id, schoolId, audience);
-    return service && href ? [{ ...service, href }] : [];
+    if (!service || !href) return [];
+    if (campusLmsServicePath(service.href, mode) === '/tronclass') {
+      if (hasWorkspace) return [];
+      hasWorkspace = true;
+      return [{ ...service, label: TRONCLASS_WORKSPACE_SERVICE.name, href: campusServiceHref(TRONCLASS_WORKSPACE_SERVICE.href, scope) }];
+    }
+    return [{ ...service, href }];
   });
   if (!services.length) return null;
   const links = (items: typeof services) => (
@@ -74,8 +86,19 @@ export function LocalAssistantLinks({ result, schoolId, audience = 'school' }: {
   audience?: 'school' | 'platform';
 }) {
   const calendarEvents = result.calendarEvents ?? [];
-  const task = audience === 'platform' && result.kind === 'personal' ? result.sourceCoursework : undefined;
-  const taskHref = assistantCourseworkSourcePath(task);
+  const candidates = audience === 'platform' && result.kind === 'personal'
+    ? result.courseworkSources === undefined ? (result.sourceCoursework ? [result.sourceCoursework] : [])
+      : Array.isArray(result.courseworkSources) && result.courseworkSources.length <= 12 ? result.courseworkSources : []
+    : [];
+  const seen = new Set<string>();
+  const tasks = candidates.slice(0, 12).flatMap(task => {
+    const href = assistantCourseworkSourcePath(task);
+    if (!href || seen.has(href)) return [];
+    if (task.source === 'tronclass' && !isProvidenceSchoolId(schoolId)) return [];
+    seen.add(href);
+    return [{ task, href: task.source === 'tronclass' ? href
+      : campusServiceHref(href, new URLSearchParams({ schoolId }).toString()) }];
+  });
   return <>
     {audience === 'school' && result.kind === 'services' && result.serviceIds.length === 1 && (
       <>
@@ -89,12 +112,9 @@ export function LocalAssistantLinks({ result, schoolId, audience = 'school' }: {
     {audience === 'school' && result.announcementTopic && (
       <SchoolTopicDraft schoolId={schoolId} topic={result.announcementTopic} />
     )}
-    {task && taskHref && (
-      <AssistantReplyLink className={styles.link} prefetch={false}
-        href={campusServiceHref(taskHref, new URLSearchParams({ schoolId }).toString())}>
-        {courseWorkOpenLabel(taskHref)} · {task.title}
-      </AssistantReplyLink>
-    )}
+    {tasks.map(({ task, href }) => <AssistantReplyLink key={href} className={styles.link} prefetch={false} href={href}>
+      {task.source === 'tronclass' ? '查看作業' : courseWorkOpenLabel(href)} · {task.title}
+    </AssistantReplyLink>)}
     {calendarEvents.length > 0 && (
       <nav className={styles.grid} aria-label="重疊的個人行程">
         {calendarEvents.map(event => (

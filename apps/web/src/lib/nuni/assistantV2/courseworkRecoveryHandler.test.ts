@@ -138,7 +138,7 @@ it.each(['account', 'school', 'conversation', 'issued context', 'arguments', 'se
 it('requires current session headers and createPersonalEvent permission', async () => {
   const proof = await original();
   expect((await send('plan', planInput(proof), { 'X-Campus-Session': proof.issuedContext })).status).toBe(409);
-  f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true });
+  f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
   expect(await preview(proof)).toMatchObject({ cards: [], stopReason: 'ASSISTANT_PERMISSION_DENIED' });
 });
 
@@ -162,7 +162,7 @@ it.each(['source changed', 'permission removed', 'calendar changed', 'original m
   const proof = await original();
   const card = (await preview(proof)).cards[0];
   if (mode === 'source changed') { const work = f.adapter.work; f.adapter.work = async id => (await work(id)).map(row => ({ ...row, submitted: true })); }
-  if (mode === 'permission removed') f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true });
+  if (mode === 'permission removed') f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
   if (mode === 'calendar changed') await alterLedger(ledger => { ledger.records.find(row => row.title === proof.args.title)!.title = 'changed'; });
   if (mode === 'original missing') {
     const snapshot = f.snapshot();

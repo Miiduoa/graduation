@@ -1,0 +1,99 @@
+{
+  "name": "main",
+  "commit": {
+    "sha": "c56477b38524471b79b8a889ff2b6265a9d663a6",
+    "node_id": "C_kwDORvCyI9oAKGM1NjQ3N2IzODUyNDQ3MWI3OWI4YTg4OWZmMmI2MjY1YTlkNjYzYTY",
+    "commit": {
+      "author": {
+        "name": "Miiduoa",
+        "email": "107848266+Miiduoa@users.noreply.github.com",
+        "date": "2026-12-06T02:33:11Z"
+      },
+      "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-06T02:33:11Z"
+      },
+      "message": "fix(map): 避免逾時 Overpass 回應覆寫已核對建築備援",
+      "tree": {
+        "sha": "4568077d4c7051530824537b026d93b5e1e51f5c",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/git/trees/4568077d4c7051530824537b026d93b5e1e51f5c"
+      },
+      "url": "https://api.github.com/repos/Miiduoa/graduation/git/commits/c56477b38524471b79b8a889ff2b6265a9d663a6",
+      "comment_count": 0,
+      "verification": {
+        "verified": true,
+        "reason": "valid",
+        "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrFMlnCRC1aQ7uu5UhlAAAk9gQACEQD8qjrGS1J3ACw+oWkWoR\niUeFbaRErQtNPqe8Nb/c6GspbVYb2eT0QlkQKtO4TenYrN/rwEA7PG393sbADjvZ\nqJanlsWh0JzzW15f3+JmjMpuf7wuTn8GZodQMK60UoCn178kMJqYXT9kzirkHSst\nxNarLK23eofm5TbegiLyHrDaXjC4DwQll9HFi3dnyeVOk6J3/ba5bkPh7qP2QaGJ\nUiWeO1OxSk6vn1flUolAtJYcukLxZYdtVYe813wCZErwEgEm918EMIVngZyo4mau\nx+BJa7FGMdrKe+AmxnHGOvICjQAmFgwGi2FtYeZW3PoBkG1GBDxCccU1STnjB+hK\nWIAsuNaaCoAB7paaK0MUS8JydbUKGxZxOurQVtDIURaMkI4CHHH0pnI6MFQfuYNO\ntEjZFXxcpoLSCALAVoo2JaXb5gpb6Pa1Lq+96KafP0UPlTJQd81m+zatawBxaA1o\nm6QnLyALEbNflBtAVMyr58SDNsUJ+s/jGcFGGr/KPQ04Y+TbeDfq+1/+IGOOgJVM\nR6BwaFqVSmeCZRk/5OjlBoPuJR77VFHmkLBCw28UtLMt025hvo3EVPXKYGb0t4pM\nHOF2HBwRVxO5nUrz3PYAlMUz47dM0gg63Wp1Ce8XintO67uNFWWh0ZGsYv8/76l0\nmTyeCEujglkh5jXy1kwe\n=mqoK\n-----END PGP SIGNATURE-----\n",
+        "payload": "tree 4568077d4c7051530824537b026d93b5e1e51f5c\nparent 99e4718141ad9a4874f0fa836cef9778366dc23d\nauthor Miiduoa <107848266+Miiduoa@users.noreply.github.com> 1796524391 +0800\ncommitter GitHub <noreply@github.com> 1796524391 +0800\n\nfix(map): 避免逾時 Overpass 回應覆寫已核對建築備援",
+        "verified_at": "2026-12-06T02:33:11Z"
+      }
+    },
+    "url": "https://api.github.com/repos/Miiduoa/graduation/commits/c56477b38524471b79b8a889ff2b6265a9d663a6",
+    "html_url": "https://github.com/Miiduoa/graduation/commit/c56477b38524471b79b8a889ff2b6265a9d663a6",
+    "comments_url": "https://api.github.com/repos/Miiduoa/graduation/commits/c56477b38524471b79b8a889ff2b6265a9d663a6/comments",
+    "author": {
+      "login": "Miiduoa",
+      "id": 107848266,
+      "node_id": "U_kgDOBm2iSg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/107848266?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/Miiduoa",
+      "html_url": "https://github.com/Miiduoa",
+      "followers_url": "https://api.github.com/users/Miiduoa/followers",
+      "following_url": "https://api.github.com/users/Miiduoa/following{/other_user}",
+      "gists_url": "https://api.github.com/users/Miiduoa/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/Miiduoa/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/Miiduoa/subscriptions",
+      "organizations_url": "https://api.github.com/users/Miiduoa/orgs",
+      "repos_url": "https://api.github.com/users/Miiduoa/repos",
+      "events_url": "https://api.github.com/users/Miiduoa/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/Miiduoa/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "web-flow",
+      "id": 19864447,
+      "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/web-flow",
+      "html_url": "https://github.com/web-flow",
+      "followers_url": "https://api.github.com/users/web-flow/followers",
+      "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+      "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+      "organizations_url": "https://api.github.com/users/web-flow/orgs",
+      "repos_url": "https://api.github.com/users/web-flow/repos",
+      "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/web-flow/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "99e4718141ad9a4874f0fa836cef9778366dc23d",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/commits/99e4718141ad9a4874f0fa836cef9778366dc23d",
+        "html_url": "https://github.com/Miiduoa/graduation/commit/99e4718141ad9a4874f0fa836cef9778366dc23d"
+      }
+    ]
+  },
+  "_links": {
+    "self": "https://api.github.com/repos/Miiduoa/graduation/branches/main",
+    "html": "https://github.com/Miiduoa/graduation/tree/main"
+  },
+  "protected": true,
+  "protection": {
+    "enabled": false,
+    "required_status_checks": {
+      "enforcement_level": "off",
+      "contexts": [],
+      "checks": []
+    }
+  },
+  "protection_url": "https://api.github.com/repos/Miiduoa/graduation/branches/main/protection"
+}

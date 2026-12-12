@@ -522,6 +522,16 @@ export function createNuniClasses(
       if (!item.mySubmission) throw new NuniError(502, 'INVALID_RESPONSE');
       return item;
     },
+    /** Separate route: older hosts must reject this rather than silently update an existing submission. */
+    async submitFirst(id: string, assignmentId: string, body: string, idempotencyKey: string) {
+      const item = await assignment(
+        await transport(`${path(id)}/assignments/${nuniId(assignmentId, 'cwa')}/submit-first`, {
+          body, idempotencyKey,
+        }), id, assignmentId,
+      );
+      if (!item.mySubmission) throw new NuniError(502, 'INVALID_RESPONSE');
+      return item;
+    },
     async createAssignmentFileIntent(
       id: string,
       assignmentId: string,

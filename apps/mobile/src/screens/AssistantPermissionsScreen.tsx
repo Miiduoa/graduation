@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import {
   ASSISTANT_WRITE_PERMISSION_DEFINITIONS,
   type AssistantWritePermissionKey,
   type AssistantWritePermissions,
 } from '@campus/shared/src/assistantPermissions';
-import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
+import { AIDetailScreen, AIButton } from '../ui/aiFirst';
 import { getThemeVersion, subscribeToTheme } from '../ui/theme';
 import { useAuth } from '../state/auth';
 import { useOptionalNuniSession } from '../state/nuniSession';
 import { PlatformAssistantPermissions } from './PlatformAssistantPermissions';
+import { AssistantSettingsCard, AssistantToggleField, useAssistantSettingsStyles } from '../components/AssistantSettingsForm';
 import {
   loadAssistantWritePermissionsState,
   saveAssistantWritePermissions,
@@ -31,11 +32,10 @@ export function AssistantPermissionsScreen({ navigation }: Props) {
   return (
     <AIDetailScreen title="助理權限" onBack={() => navigation?.goBack?.()}>
       {!user && !hasPlatformState ? (
-        <AICard title="請先登入">
-          <Text style={{ color: aiTokens.muted }}>登入後即可調整助理可執行的寫入動作。</Text>
-        </AICard>
+        <AssistantSettingsCard title="請先登入">
+          <AIButton label="返回" variant="ghost" onPress={() => navigation?.goBack?.()} />
+        </AssistantSettingsCard>
       ) : null}
-      {hasPlatformState && platform ? <PlatformAssistantPermissions auth={platform} /> : null}
       {user ? (
         <AssistantPermissionsEditor
           key={scope}
@@ -43,6 +43,7 @@ export function AssistantPermissionsScreen({ navigation }: Props) {
           isScopeCurrent={() => active.current === scope}
         />
       ) : null}
+      {hasPlatformState && platform ? <PlatformAssistantPermissions auth={platform} /> : null}
     </AIDetailScreen>
   );
 }
@@ -54,11 +55,14 @@ function AssistantPermissionsEditor({
   uid: string;
   isScopeCurrent: () => boolean;
 }) {
+  const s = useAssistantSettingsStyles();
   const [state, setState] = useState<AssistantPermissionState | null>(null);
   const [busy, setBusy] = useState<'load' | 'save' | null>('load');
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [needsReload, setNeedsReload] = useState(false);
+  const baseline = useRef<AssistantWritePermissions | null>(null);
   const lock = useRef(false);
   const mounted = useRef(true);
   const current = () => mounted.current && isScopeCurrent();
@@ -72,14 +76,19 @@ function AssistantPermissionsEditor({
       const result = await loadAssistantWritePermissionsState(uid);
       if (current()) {
         setState(result);
+        baseline.current = result.permissions;
         setDirty(false);
         setSaved(false);
+        setNeedsReload(result.source === 'unavailable');
         if (result.source === 'unavailable') {
           setError('無法讀取助理權限，已視為全部關閉。請確認網路後重試。');
         }
       }
     } catch {
-      if (current()) setError('無法讀取助理權限，請確認網路後重試。');
+      if (current()) {
+        setNeedsReload(true);
+        setError('無法讀取助理權限，請確認網路後重試。');
+      }
     } finally {
       lock.current = false;
       if (current()) setBusy(null);
@@ -96,18 +105,19 @@ function AssistantPermissionsEditor({
   }, []);
 
   const update = (key: AssistantWritePermissionKey, value: boolean) => {
-    if (lock.current || !current() || !state || state.source === 'unavailable') return;
+    if (lock.current || !current() || !state || state.source === 'unavailable' || needsReload) return;
+    const permissions = { ...state.permissions, [key]: value };
     setState({
       ...state,
-      permissions: { ...state.permissions, [key]: value },
+      permissions,
     });
-    setDirty(true);
+    setDirty(ASSISTANT_WRITE_PERMISSION_DEFINITIONS.some(row => permissions[row.key] !== baseline.current?.[row.key]));
     setSaved(false);
     setError('');
   };
 
   const save = async () => {
-    if (lock.current || !current() || !state || state.source === 'unavailable') return;
+    if (lock.current || !current() || !state || state.source === 'unavailable' || needsReload || !dirty) return;
     lock.current = true;
     setBusy('save');
     setError('');
@@ -117,10 +127,14 @@ function AssistantPermissionsEditor({
       if (current()) {
         setSaved(true);
         setDirty(false);
+        baseline.current = state.permissions;
         setState({ ...state, source: 'server' });
       }
     } catch {
-      if (current()) setError('尚未確認設定已儲存，變更已保留在此頁。請重試儲存。');
+      if (current()) {
+        setNeedsReload(true);
+        setError('尚未確認設定已儲存。請重新讀取目前權限，再決定是否調整。');
+      }
     } finally {
       lock.current = false;
       if (current()) setBusy(null);
@@ -128,68 +142,30 @@ function AssistantPermissionsEditor({
   };
 
   const prefs: AssistantWritePermissions | undefined = state?.permissions;
-  const disabled = !!busy || !prefs || state?.source === 'unavailable';
+  const disabled = !!busy || !prefs || state?.source === 'unavailable' || needsReload;
 
   return (
-    <View style={{ gap: 12 }}>
-      <AICard title="學校帳號的寫入動作">
-        <Text style={{ color: aiTokens.muted, lineHeight: 22, marginBottom: 8 }}>
-          預設全部關閉。開啟後，助理仍須每次請你確認才會執行。涵蓋服務寫入、助理餐廳草稿下單，以及拆待辦／設提醒等個人待辦佇列；學餐頁一般下單不受「餐廳下單」開關影響。網頁與手機共用同一份設定。
-        </Text>
-        <View style={{ gap: 4 }}>
+    <View>
+      <AssistantSettingsCard title="學校帳號">
+        {busy === 'load' ? <Text accessibilityLiveRegion="polite" style={s.status}>正在讀取設定…</Text> : null}
+        {dirty && !error ? <Text accessibilityLiveRegion="polite" style={s.status}>尚未儲存</Text> : null}
+        <View style={s.fields}>
           {ASSISTANT_WRITE_PERMISSION_DEFINITIONS.map((row) => (
-            <View
+            <AssistantToggleField
               key={row.key}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                paddingVertical: 10,
-                borderTopWidth: 1,
-                borderTopColor: aiTokens.border,
-              }}
-            >
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={{ color: aiTokens.text, fontWeight: '600' }}>{row.label}</Text>
-                <Text style={{ color: aiTokens.muted, lineHeight: 20, fontSize: 13 }}>
-                  {row.description}
-                </Text>
-              </View>
-              <Switch
-                accessibilityLabel={row.label}
-                value={prefs?.[row.key] ?? false}
-                disabled={disabled}
-                onValueChange={(value) => update(row.key, value)}
-              />
-            </View>
+              label={row.label}
+              accessibilityHint={row.description}
+              value={prefs?.[row.key] ?? false}
+              disabled={disabled}
+              onChange={(value) => update(row.key, value)}
+            />
           ))}
         </View>
-      </AICard>
-
-      {error ? (
-        <AICard>
-          <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
-            {error}
-          </Text>
-        </AICard>
-      ) : null}
-      {saved ? (
-        <AICard>
-          <Text accessibilityRole="text" style={{ color: aiTokens.muted }}>
-            助理權限已儲存。
-          </Text>
-        </AICard>
-      ) : null}
-
-      <AIButton
-        label={busy === 'save' ? '儲存中…' : dirty ? '儲存助理權限' : '儲存助理權限'}
-        disabled={disabled || !dirty}
-        onPress={() => void save()}
-      />
-      {busy === 'load' ? (
-        <Text style={{ color: aiTokens.muted, textAlign: 'center' }}>正在讀取設定…</Text>
-      ) : null}
+        {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
+        {saved ? <Text accessibilityLiveRegion="polite" style={s.success}>助理權限已儲存。</Text> : null}
+        <AIButton label={busy === 'save' ? '儲存中…' : '儲存助理權限'} disabled={disabled || !dirty} onPress={() => void save()} />
+        <AIButton label="重新讀取權限" variant="ghost" disabled={!!busy} onPress={() => void load()} />
+      </AssistantSettingsCard>
     </View>
   );
 }

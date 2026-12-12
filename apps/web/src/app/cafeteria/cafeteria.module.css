@@ -43,7 +43,7 @@
   display: grid;
   gap: 14px;
   padding: 16px 0 18px;
-  border-top: 2px solid var(--text);
+  border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
 .search {
@@ -184,14 +184,18 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 28px 40px;
+  align-items: stretch;
+  gap: 16px;
 }
 .restaurant {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border-top: 2px solid var(--text);
+  background: var(--surface);
+  padding: 0 clamp(12px, 2vw, 20px) 12px;
+  border-radius: 20px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
 }
 .restaurantHeader {
   display: flex;
@@ -424,7 +428,7 @@
   justify-items: start;
   gap: 12px;
   padding: 24px 0;
-  border-top: 2px solid var(--text);
+  border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
 .empty > svg {
@@ -560,4 +564,50 @@
   .categories button {
     transition: none;
   }
+}
+
+.scopes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+}
+.scopes button,
+.bookmark {
+  color: var(--muted);
+  font: inherit;
+  background: transparent;
+  min-height: 44px;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.scopes button[aria-pressed='true'] {
+  font-weight: 650;
+  background: var(--surface);
+  color: var(--brand);
+}
+.cardTools,
+.bookmark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cardTools {
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.bookmark {
+  min-width: 44px;
+}
+.bookmark[aria-pressed='true'],
+.bookmark:hover {
+  background: var(--accent-soft);
+  color: var(--brand);
+}
+.bookmark:disabled {
+  opacity: 0.6;
+  cursor: default;
 }

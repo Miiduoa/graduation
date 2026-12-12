@@ -72,11 +72,11 @@ it('retry starts a fresh server read and permission subscription after a failure
   vi.mocked(loadTeacherWorkspace).mockRejectedValueOnce(new Error('offline'));
   const { result } = renderHook(() => useTeacherCourse('pu', 'course-a', 'workspace'));
   await waitFor(() => expect(result.current.state?.status).toBe('error'));
-  const unsubscribe = vi.mocked(watchTeacherAccess).mock.results[0].value;
+  expect(watchTeacherAccess).not.toHaveBeenCalled();
   act(() => result.current.refresh());
   await waitFor(() => expect(result.current.state?.status).toBe('ready'));
-  expect(unsubscribe).toHaveBeenCalledTimes(1);
-  expect(watchTeacherAccess).toHaveBeenCalledTimes(2);
+  expect(watchTeacherAccess).toHaveBeenCalledTimes(1);
+  expect(watchTeacherAccess).toHaveBeenCalledWith({ uid: 'a', schoolId: 'pu', courseId: 'course-a' }, expect.any(Function), 'instructor');
 });
 it('an old permission callback cannot clear the next course data', async () => {
   const { result, rerender } = renderHook(
@@ -93,6 +93,35 @@ it('an old permission callback cannot clear the next course data', async () => {
 
 it('starts no reads or membership watch until there is a selected campus', () => {
   renderHook(() => useTeacherCourse('', 'course-a', 'workspace'));
+  expect(loadTeacherWorkspace).not.toHaveBeenCalled();
+  expect(watchTeacherAccess).not.toHaveBeenCalled();
+});
+
+it('does not revive old A data or permission callbacks after A → B → A', async () => {
+  const old = deferred<typeof data>();
+  vi.mocked(loadTeacherWorkspace).mockReturnValueOnce(old.promise);
+  const { result, rerender } = renderHook(({ course }) => useTeacherCourse('pu', course, 'workspace'),
+    { initialProps: { course: 'course-a' } });
+  const oldGuard = vi.mocked(loadTeacherWorkspace).mock.calls[0][1]!;
+  rerender({ course: 'course-b' });
+  await waitFor(() => expect(result.current.state?.status).toBe('ready'));
+  const previousInvalidation = vi.mocked(watchTeacherAccess).mock.calls[0][1];
+  const next = deferred<typeof data>();
+  vi.mocked(loadTeacherWorkspace).mockReturnValueOnce(next.promise);
+  rerender({ course: 'course-a' });
+  expect(result.current.state?.data).toBeUndefined();
+  expect(oldGuard()).toBe(false);
+  await act(async () => old.resolve({ ...data, course: { ...data.course, name: '過期的 A' } }));
+  expect(result.current.state?.data).toBeUndefined();
+  await act(async () => next.resolve(data));
+  act(() => previousInvalidation());
+  expect(result.current.state?.status).toBe('ready');
+  expect(result.current.state?.data?.course.name).toBe('資料結構');
+});
+it('never starts Firebase course reads for platform workspace identities', () => {
+  auth.user = { uid: 'cw_platform' };
+  const { result } = renderHook(() => useTeacherCourse('pu', 'course-a', 'workspace'));
+  expect(result.current.state).toBeNull();
   expect(loadTeacherWorkspace).not.toHaveBeenCalled();
   expect(watchTeacherAccess).not.toHaveBeenCalled();
 });

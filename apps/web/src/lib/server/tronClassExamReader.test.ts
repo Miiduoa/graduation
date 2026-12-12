@@ -24,13 +24,23 @@ function setup(exams: unknown[] = [practice, formal]) {
     fetchCourses: vi.fn().mockImplementation(async (_cookie, opts) => opts.status === 'ongoing' ? [course] : []),
     fetchHomeworkPage: vi.fn(), fetchActivities: vi.fn(), fetchCourseAnnouncements: vi.fn(), fetchSiteAnnouncements: vi.fn(),
     fetchExams: vi.fn().mockResolvedValue({ ok: true, value: exams }),
-    fetchExamSubmissions: vi.fn().mockResolvedValue({ ok: true, value: submissions }),
+    fetchExamSubmissions: vi.fn().mockImplementation(async (_cookies, examId) => ({
+      ok: true, value: { ...submissions, submissions: [{ ...submissions.submissions[0], exam_id: examId }] },
+    })),
     fetchCoursePage: vi.fn().mockResolvedValue({ ok: true, value: studentPage }),
   };
   return { reader: createTronClassExamReader({ bindings, source, now: () => Date.parse('2026-06-20T03:00:00Z') }), bindings, source };
 }
 
 describe('TronClass exam reader', () => {
+  it('rechecks historical student membership before disclosing historical exam scores', async () => {
+    const { source, reader } = setup([practice]);
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, { status }) => status === 'ended' ? [course] : []);
+    const result = await reader('platform:owner', { courseId: course.id, revision: binding.revision, coursePeriod: 'ended' });
+    expect(vi.mocked(source.fetchCourses).mock.calls.map(call => call[1].status)).toEqual(['ended', 'ended']);
+    expect(result.exams[0].score).toBe('87.5');
+  });
+
   it('reports exam windows, own attempts and the published score without exposing cookies', async () => {
     const { reader, source } = setup();
     const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });
@@ -177,12 +187,39 @@ describe('TronClass exam reader', () => {
   it.each([
     ['announce_score_status', { announce_score_status: 'no_announce' }],
     ['is_announce_score_time_passed', { is_announce_score_time_passed: false }],
+    ['timed publication without a confirmed release', { announce_score_status: 'timed_announce' }],
+    ['unrecognized publication mode', { announce_score_status: 'unknown' }],
   ])('reads receipt metadata but never releases a score withheld by %s', async (_name, flag) => {
     const { reader, source } = setup([{ ...practice, ...flag }]);
     const result = await reader('platform:pa_fixture', { courseId: 101 });
     expect(result.exams[0]).toMatchObject({ attempted: true, score: null, scoreStatus: 'unpublished', receipts: [] });
     expect(source.fetchExamSubmissions).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(result)).not.toContain('87.5');
+  });
+
+
+  it.each([
+    { exam_id: 402 }, { course_id: 102 }, { student_id: 13 }, { user_id: 14 },
+    { errors: [] }, { announce_score_status: 'no_announce' }, { student: { id: 13 } }, { user: { id: 13 } },
+    { submissions: [{ exam_id: 401, user_id: 14 }] }, { submissions: [{ exam_id: 402 }] },
+  ])('withholds a score from an unverified submissions response (%j)', async fields => {
+    const { reader, source } = setup([practice]);
+    vi.mocked(source.fetchExamSubmissions!).mockResolvedValue({ ok: true, value: { ...submissions, ...fields } });
+    const result = await reader('platform:pa_fixture', { courseId: 101 });
+    expect(result).toMatchObject({ partial: true, exams: [{ score: null, scoreStatus: 'unread' }] });
+  });
+
+  it.each([
+    { student_id: 13 }, { user_id: 14 }, { exam_id: 402 }, { course_id: 102 },
+    { student: { id: 13 } }, { user: { id: 14 } },
+  ])('keeps the exam but withholds only its personal results for a conflicting list attempt (%j)', async fields => {
+    const { reader, source } = setup([{ ...practice, exam_submissions: [9001, { id: 9002, ...fields }] },
+      { ...formal, exam_submissions: [{ id: 9003 }] }]);
+    const result = await reader('platform:owner', { courseId: course.id, revision: binding.revision });
+    expect(result.partial).toBe(true);
+    expect(result.exams[0]).toMatchObject({ id: practice.id, attempted: null, attempts: null, score: null, scoreStatus: 'unread' });
+    expect(result.exams[1]).toMatchObject({ id: formal.id, attempted: true, attempts: 1, score: '87.5' });
+    expect(vi.mocked(source.fetchExamSubmissions!).mock.calls.map(call => call[1])).toEqual([formal.id]);
   });
 
   it('keeps the exam and marks the result partial when its score cannot be read', async () => {

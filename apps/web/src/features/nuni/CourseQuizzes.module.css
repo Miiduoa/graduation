@@ -74,3 +74,10 @@ label.confirmation input {
     gap: 12px;
   }
 }
+
+.draft {
+  margin: 0;
+  color: var(--brand);
+  font-size: var(--font-label-size);
+  line-height: 1.6;
+}

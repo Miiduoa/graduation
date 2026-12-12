@@ -90,7 +90,7 @@ it('automatically displays session courses, confirmed schedule text and unschedu
   expect(page.getByText('上課時間待確認')).toBeTruthy();
   expect(request.mock.calls.map(([, context, input]) => [context, input])).toEqual([
     ['login-a', { action: 'status' }],
-    ['login-a', { action: 'courses', revision: connected.revision, includeSchedule: true }],
+    ['login-a', { action: 'courses', revision: connected.revision, courseContextVersion: 1, includeSchedule: true }],
   ]);
 });
 
