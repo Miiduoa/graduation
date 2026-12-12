@@ -123,7 +123,10 @@ export function GradingWorkspace({
   const [selected, setSelected] = useState(initialStudent);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<GradeQueueFilter>('all');
-  const [drafts, setDrafts] = useState<Record<string, GradingDraft>>({});
+  // Drafts are device data for this assignment; the workspace is keyed by course and assignment.
+  const [drafts, setDrafts] = useState<Record<string, GradingDraft>>(() =>
+    readGradingDrafts(draftScope),
+  );
   const [values, setValues] = useState<Record<string, { score: string; feedback: string }>>({});
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -159,13 +162,11 @@ export function GradingWorkspace({
   useLayoutEffect(() => {
     mounted.current = true;
     void Promise.resolve().then(load);
-    // Drafts are device data for this assignment; read once per mount.
-    setDrafts(readGradingDrafts(draftScope));
     return () => {
       mounted.current = false;
       generation.current += 1;
     };
-  }, [load, draftScope]);
+  }, [load]);
 
   const review = state.status === 'ready' ? state.review : null;
   const names = state.status === 'ready' ? state.names : {};
