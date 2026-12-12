@@ -112,7 +112,8 @@ test('unidentified courses and signed-out accounts never acquire default course 
   mockUser = null;
   view.rerender(<CourseHub route={route} />);
   expect(view.getByText('登入後查看課程')).toBeTruthy();
-  expect(view.getByText('nuni 課程')).toBeTruthy();
+  // No source eyebrow on the page (AGENTS.md: name only).
+  expect(view.queryByText('nuni 課程')).toBeNull();
   expect(loadCourseHub).not.toHaveBeenCalled();
 });
 test('read failures offer retry and are not described as empty coursework', async () => {

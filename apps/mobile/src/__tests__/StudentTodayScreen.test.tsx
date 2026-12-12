@@ -754,7 +754,9 @@ test('a quiz due after Taipei midnight shows its actual date while it is still t
   };
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<StudentTodayScreen />);
-  expect(within(await view.findByTestId('today-next-up')).getByText('11/4 週三 00:05 截止')).toBeVisible();
+  // The next-up card names the real day (明天), and the to-do row shows its date.
+  expect(within(await view.findByTestId('today-next-up')).getByText('明天 00:05 截止')).toBeVisible();
+  expect(view.getByText('11/4 週三 00:05 截止')).toBeVisible();
   expect(view.queryByText(TODAY_COPY.dueToday)).toBeNull();
   expect(view.getByRole('button', { name: '去作答，排序測驗' })).toBeVisible();
 });

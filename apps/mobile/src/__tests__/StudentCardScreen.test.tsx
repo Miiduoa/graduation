@@ -650,7 +650,7 @@ test('NFC 捷徑優先顯示感應控制，開啟頁面不核發憑證或啟動�
   const view = render(<StudentCardScreen route={{ params: { section: 'nfc' } }} />);
   const present = await view.findByText('感應出示');
   const nodes = view.root.findAll(() => true);
-  expect(nodes.indexOf(present)).toBeLessThan(nodes.indexOf(view.getByText('出示學生證')));
+  expect(nodes.indexOf(present)).toBeLessThan(nodes.indexOf(view.getByText('出示 QR 身分碼')));
   expect(requestStudentCardCode).not.toHaveBeenCalled();
   expect(beginStudentCardNfcPresentation).not.toHaveBeenCalled();
 });

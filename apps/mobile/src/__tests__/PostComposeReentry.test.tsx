@@ -62,7 +62,7 @@ test('從舊匿名草稿進入署名板，先確認校園署名，再發布原�
   fireEvent.press(screen.getByText('改為署名發表'));
   expect(createCampusPost).not.toHaveBeenCalled();
   expect(screen.getByDisplayValue('一起複習')).toBeTruthy();
-  fireEvent.press(screen.getByText('發布'));
+  fireEvent.press(screen.getByText('發表'));
   await waitFor(() => expect(createCampusPost).toHaveBeenCalledWith(expect.objectContaining({
     schoolId: 'pu', boardId: 'signed', anonymous: false, authorUid: 'alice', content: '一起複習',
   })));
@@ -78,11 +78,14 @@ test('輸入未列出的看板代碼時，確認來源政策後才可改為署�
       </Stack.Navigator>
     </NavigationContainer>,
   );
+  // Boards and the manual board code live in the 「發表到」 sheet.
+  fireEvent.press(await screen.findByTestId('compose-board'));
   await screen.findByText('綜合');
   fireEvent.changeText(screen.getByPlaceholderText('看板編號（例：general）'), 'archive');
+  fireEvent.press(screen.getByText('返回'));
   fireEvent.changeText(screen.getByPlaceholderText('一句話描述你的貼文'), '畢業專題');
   fireEvent.changeText(screen.getByPlaceholderText('想分享什麼？'), '一起複習');
-  fireEvent.press(screen.getByText('發布'));
+  fireEvent.press(screen.getByText('發表'));
   await screen.findByRole('button', { name: '改為署名發表' });
   expect(createCampusPost).not.toHaveBeenCalled();
   jest.mocked(getBoardById).mockReset().mockResolvedValue(null);
@@ -180,18 +183,21 @@ test('按返回保留文字草稿、重新進入同看板後可接續及放棄',
     </NavigationContainer>,
   );
   fireEvent.press(screen.getByText('一般發文'));
+  fireEvent.press(await screen.findByTestId('compose-board'));
   fireEvent.press(await screen.findByText('綜合'));
   fireEvent.changeText(screen.getByPlaceholderText('一句話描述你的貼文'), '明天在哪裡集合');
   act(() => rootNavigationRef.goBack());
-  const decision = () => dialog.mock.calls.filter(([label]) => label === '保留這篇貼文草稿').at(-1)?.[2];
-  expect(decision()?.map(action => action.text)).toEqual(['繼續編輯', '離開並保留草稿', '放棄草稿']);
-  await act(async () => { decision()?.find(item => item.text === '離開並保留草稿')?.onPress?.(); });
+  // Leaving asks in the 「保留這篇貼文草稿？」 sheet: 繼續編輯 | 離開並保留草稿 | 放棄草稿.
+  expect(await screen.findByText('繼續編輯')).toBeTruthy();
+  expect(screen.getByText('放棄草稿')).toBeTruthy();
+  await act(async () => { fireEvent.press(screen.getByText('離開並保留草稿')); });
   fireEvent.press(await screen.findByText('一般發文'));
   fireEvent.press(await screen.findByRole('button', { name: /繼續上次草稿/ }));
   expect(screen.getByDisplayValue('明天在哪裡集合')).toBeTruthy();
   act(() => rootNavigationRef.goBack());
-  await act(async () => { decision()?.find(item => item.text === '放棄草稿')?.onPress?.(); });
+  await act(async () => { fireEvent.press(await screen.findByText('放棄草稿')); });
   fireEvent.press(await screen.findByText('一般發文'));
-  await screen.findByText('綜合');
+  await screen.findByTestId('compose-board');
   expect(screen.queryByText(/繼續上次草稿/)).toBeNull();
+  expect(dialog).not.toHaveBeenCalled();
 });

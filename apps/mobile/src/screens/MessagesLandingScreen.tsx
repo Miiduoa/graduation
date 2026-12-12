@@ -137,9 +137,8 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
         <View style={s.actions}>
           <View style={s.actionCell}>
             <ActionButton
-              label="發表"
+              label={crossCampus ? '跨校發表（網頁）' : '發表'}
               onPress={compose}
-              accessibilityLabel={crossCampus ? '跨校發表（網頁）' : '發表'}
               testID="community-compose"
             />
           </View>

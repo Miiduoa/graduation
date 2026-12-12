@@ -258,7 +258,7 @@ def guest_welcome_title(campus):
     return '選擇你的學校' if campus == 'all' else GUEST_SCHOOL_NAMES[campus]
 
 
-TODAY_DATE = re.compile(r'^\d{1,2}月\d{1,2}日 週[日一二三四五六]$')
+TODAY_DATE = re.compile(r'^\d{1,2} 月 \d{1,2} 日・星期[日一二三四五六]$')
 OLD_ACCOUNT_COPY = [
     '示意',
     '資料庫系統',

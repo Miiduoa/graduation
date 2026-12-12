@@ -566,7 +566,7 @@ it('keeps the chosen tab when selecting another course, then lazily reads course
   expect(actions('attendance').map((input) => input.courseId)).toEqual([10, 11]);
   expect(actions('sync')).toHaveLength(0);
   fireEvent.press(view.getByRole('button', { name: '公告' }));
-  await view.findByText('這門課目前沒有公告。');
+  await view.findByText('尚無課程公告');
   expect(actions('sync').map((input) => input.courseId)).toEqual([11]);
   await chooseCourse(view);
   await waitFor(() => expect(actions('sync').map((input) => input.courseId)).toEqual([11, 10]));

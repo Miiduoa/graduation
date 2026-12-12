@@ -66,9 +66,11 @@ function fixture(options: {
 function pending() {
   return readNativeTronClassPending(owner, studentKey, homework.courseId, homework.id);
 }
-async function ready(view: ReturnType<typeof render>, name = '找回先前的繳交操作') {
+async function ready(view: ReturnType<typeof render>, name: string | RegExp = '找回先前的繳交操作') {
   await waitFor(() => expect(view.getByRole('button', { name })).toBeEnabled());
 }
+/** The pending-result check (its spoken name adds that it never resubmits). */
+const CHECK_RESULT = /^核對結果/;
 function expectNoWrite(test: ReturnType<typeof fixture>) {
   expect(test.request.mock.calls.map(([input]) => input.action)).not.toContain('submit');
   expect(test.request.mock.calls.map(([input]) => input.action)).not.toContain('cancel-preparation');
@@ -84,7 +86,7 @@ afterEach(() => jest.restoreAllMocks());
 
 it('finds an operation without device storage and waits for an explicit check of the original result', async () => {
   const test = fixture({ lookup: async () => recoveryReply(operationId), canSubmit: true });
-  await ready(test.view, '查詢原送出結果');
+  await ready(test.view, CHECK_RESULT);
   expect(test.lookup).toHaveBeenCalledWith({ action: 'recover-operation', courseId: homework.courseId,
     homeworkId: homework.id, revision }, expect.any(AbortSignal));
   expect(await pending()).toBe(operationId);
@@ -94,7 +96,7 @@ it('finds an operation without device storage and waits for an explicit check of
   expectNoWrite(test);
 
   test.reconcile.mockResolvedValueOnce(acknowledged());
-  fireEvent.press(test.view.getByRole('button', { name: '查詢原送出結果' }));
+  fireEvent.press(test.view.getByRole('button', { name: CHECK_RESULT }));
   expect(await test.view.findByText('已確認校方版本')).toBeTruthy();
   expect(test.reconcile).toHaveBeenCalledWith({ action: 'reconcile', operationId, revision });
   await waitFor(async () => expect(await pending()).toBeNull());
@@ -105,7 +107,7 @@ it('finds an operation without device storage and waits for an explicit check of
 it('retains ordinary pending recovery on reopening the same student and does not need another lookup', async () => {
   await saveNativeTronClassPending(owner, studentKey, homework.courseId, homework.id, operationId);
   const test = fixture();
-  await ready(test.view, '查詢原送出結果');
+  await ready(test.view, CHECK_RESULT);
   expect(test.lookup).not.toHaveBeenCalled();
   expect(test.reconcile).toHaveBeenCalledWith({ action: 'reconcile', operationId, revision });
   expect(await pending()).toBe(operationId);
@@ -121,10 +123,10 @@ it('can manually find a later server claim without turning a prior miss into evi
   expect(test.view.queryByText(/不代表/)).toBeNull();
   await ready(test.view);
   expect(test.view.getByLabelText('作業內容').props.value).toBe('這份草稿仍留在本頁');
-  expect(test.view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
+  expect(test.view.queryByRole('button', { name: '確認繳交' })).toBeNull();
   test.lookup.mockResolvedValueOnce(recoveryReply(operationId));
   fireEvent.press(test.view.getByRole('button', { name: '找回先前的繳交操作' }));
-  await ready(test.view, '查詢原送出結果');
+  await ready(test.view, CHECK_RESULT);
   expect(test.lookup).toHaveBeenCalledTimes(3);
   expect(test.reconcile).not.toHaveBeenCalled();
   expect(test.callbacks.onDraftChange).toHaveBeenLastCalledWith(expect.objectContaining({ content: '這份草稿仍留在本頁' }));
@@ -139,15 +141,15 @@ it.each(['failure', 'missing', 'foreign'] as const)('blocks a new dispatch after
   } });
   await ready(test.view);
   expect(test.view.getByText(homework.description)).toBeTruthy();
-  expect(test.view.getByRole('button', { name: '預覽並重新核對' })).toBeDisabled();
-  expect(test.view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
+  expect(test.view.getByRole('button', { name: '預覽並送出' })).toBeDisabled();
+  expect(test.view.queryByRole('button', { name: '確認繳交' })).toBeNull();
   expect(test.view.queryByRole('button', { name: '開啟校方作業表單' })).toBeNull();
   expect(await pending()).toBeNull();
   expectNoWrite(test);
 
   test.lookup.mockResolvedValueOnce(recoveryReply(null));
   fireEvent.press(test.view.getByRole('button', { name: '找回先前的繳交操作' }));
-  await ready(test.view, '預覽並重新核對');
+  await ready(test.view, '預覽並送出');
   expectNoWrite(test);
 });
 
@@ -185,11 +187,11 @@ it.each([null, operationId])('keeps an operation reserved locally while the serv
   await waitFor(() => expect(test.lookup).toHaveBeenCalledTimes(1));
   await saveNativeTronClassPending(owner, studentKey, homework.courseId, homework.id, otherOperation);
   await act(async () => { finish(recoveryReply(remoteId)); });
-  await ready(test.view, '查詢原送出結果');
+  await ready(test.view, CHECK_RESULT);
   expect(test.view.getByText(`操作編號：${otherOperation}`)).toBeTruthy();
   expect(await pending()).toBe(otherOperation);
   expect(test.reconcile).not.toHaveBeenCalled();
-  fireEvent.press(test.view.getByRole('button', { name: '查詢原送出結果' }));
+  fireEvent.press(test.view.getByRole('button', { name: CHECK_RESULT }));
   await waitFor(() => expect(test.reconcile).toHaveBeenCalledWith({ action: 'reconcile', operationId: otherOperation, revision }));
   expectNoWrite(test);
 });
@@ -197,10 +199,10 @@ it.each([null, operationId])('keeps an operation reserved locally while the serv
 it('retains a recovered server operation in memory if its device marker cannot be saved', async () => {
   jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('device storage unavailable'));
   const test = fixture({ lookup: async () => recoveryReply(operationId) });
-  await ready(test.view, '查詢原送出結果');
+  await ready(test.view, CHECK_RESULT);
   expect(test.view.getByText('已找回原操作，但裝置未能保留查證編號。請先查詢原送出結果；重新開啟後可再次找回。')).toBeTruthy();
   expect(await pending()).toBeNull();
-  fireEvent.press(test.view.getByRole('button', { name: '查詢原送出結果' }));
+  fireEvent.press(test.view.getByRole('button', { name: CHECK_RESULT }));
   await waitFor(() => expect(test.reconcile).toHaveBeenCalledWith({ action: 'reconcile', operationId, revision }));
   expect(test.view.queryByLabelText('作業內容')).toBeNull();
   expectNoWrite(test);
@@ -208,10 +210,10 @@ it('retains a recovered server operation in memory if its device marker cannot b
 
 it('keeps server-confirmed recovery available for an older binding without a local student key', async () => {
   const test = fixture({ student: null, lookup: async () => recoveryReply(operationId), canSubmit: true });
-  await ready(test.view, '查詢原送出結果');
+  await ready(test.view, CHECK_RESULT);
   expect(await pending()).toBeNull();
-  expect(test.view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
-  fireEvent.press(test.view.getByRole('button', { name: '查詢原送出結果' }));
+  expect(test.view.queryByRole('button', { name: '確認繳交' })).toBeNull();
+  fireEvent.press(test.view.getByRole('button', { name: CHECK_RESULT }));
   await waitFor(() => expect(test.reconcile).toHaveBeenCalledTimes(1));
   expectNoWrite(test);
 });

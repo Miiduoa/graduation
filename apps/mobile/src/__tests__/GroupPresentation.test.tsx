@@ -207,9 +207,10 @@ test('the officer entry opens joined clubs directly and selects the club detail 
   const view = render(
     <GroupsScreen navigation={navigation} route={{ name: 'Clubs', params: { initialSegment: 'mine' } }} />,
   );
-  fireEvent.changeText(await view.findByLabelText('搜尋我的社團'), '攝影');
+  // 社團 (Figma M44) opens on 已加入 when the member has a club.
+  expect(await view.findByRole('tab', { name: '已加入' })).toHaveAccessibilityState({ selected: true });
   expect(view.queryByLabelText('群組加入碼')).toBeNull();
-  fireEvent.press(view.getByRole('button', { name: '查看社團：攝影社' }));
+  fireEvent.press(view.getByRole('button', { name: '查看活動：攝影社' }));
   expect(navigation.navigate).toHaveBeenCalledWith('ClubDetail', { groupId: 'photo' });
 });
 

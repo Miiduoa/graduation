@@ -307,8 +307,13 @@ test('platform service discovery reaches the real calendar and course workspace 
     </NuniSessionProvider>,
   );
   await screen.findByRole('button', { name: '開啟課表助理' });
-  act(() => navigation.navigate('Explore'));
-  fireEvent.press(await screen.findByRole('button', { name: '試著問 nuni：下一堂課的教室與時間' }));
+  // 「可以請 nuni 做的事」 now live in the assistant itself; open it with the same draft entry.
+  act(() =>
+    navigation.navigate(
+      'NuniTimetableAssistant',
+      require('../services/workspaceEntry').workspaceDraftParams('下一堂課在哪裡', 'student'),
+    ),
+  );
   const input = await screen.findByLabelText('詢問校園助理');
   expect(input.props.value).toBe('下一堂課在哪裡');
   expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
@@ -1963,7 +1968,13 @@ test('campus me stack account connection opens the assistant and returns to the 
     name: 'NuniWorkspace',
     params: { tab: 'account' },
   });
-  fireEvent.press(await screen.findByRole('button', { name: '問課表' }));
+  // headerRight renders in the shared top bar; the hidden native header config keeps a
+  // second, invisible copy in the test tree, so press the one inside the top bar.
+  const topBarAction = async () =>
+    within((await screen.findAllByTestId('app-top-bar')).at(-1)!).getByRole('button', {
+      name: '問課表',
+    });
+  fireEvent.press(await topBarAction());
   expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
   await screen.findByText('資料庫管理');
   act(() => navigation.goBack());
@@ -1971,7 +1982,7 @@ test('campus me stack account connection opens the assistant and returns to the 
     name: 'NuniWorkspace',
     params: { tab: 'account' },
   });
-  await screen.findByRole('button', { name: '問課表' });
+  expect(await topBarAction()).toBeTruthy();
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
   expect(screen.getByRole('button', { name: '設定' })).toBeTruthy();
