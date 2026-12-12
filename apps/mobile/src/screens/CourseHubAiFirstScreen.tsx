@@ -613,7 +613,7 @@ function CourseContent({
             testID="course-info"
             rows={data.details.map(({ label, value }) => ({ label, value }))}
           >
-            {data.description ? <Text style={s.courseDescription}>{data.description}</Text> : null}
+            {data.description ? <Text style={s.courseBody}>{data.description}</Text> : null}
           </SummaryCard>
         </View>
       ) : null}
@@ -733,7 +733,7 @@ const createStyles = () => {
     status: { ...kitType.small, color: theme.colors.textSecondary },
     panel: { gap: 24 },
     section: { gap: 12 },
-    courseDescription: { ...kitType.body, color: theme.colors.text },
+    courseBody: { ...kitType.body, color: theme.colors.text },
     card: {
       paddingHorizontal: 16,
       borderRadius: kitSize.cardRadius,
