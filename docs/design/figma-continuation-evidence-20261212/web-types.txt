@@ -1,0 +1,9 @@
+(node:5) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+> web@0.1.0 typecheck /workspace/scratch/08b8b4f33c74/graduation-figma/apps/web
+> node ../../scripts/build-functions-shared.cjs && tsc -p tsconfig.json --noEmit
+
+Built shared runtime modules inside backend/functions/generated/shared.
+(node:18) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)

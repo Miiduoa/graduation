@@ -20,11 +20,9 @@ function setup(audience: InternshipAudience = 'student', uid: string | null = 's
   };
   const service = {
     load: vi.fn(async () => snapshot),
-    execute: vi.fn(
-      async (
-        _command: Exclude<InternshipCommand, { action: 'list' }>,
-      ): Promise<InternshipReply> => ({ id: 'record' }),
-    ),
+    execute: vi.fn<
+      (command: Exclude<InternshipCommand, { action: 'list' }>) => Promise<InternshipReply>
+    >(async () => ({ id: 'record' })),
   };
   const props = {
     schoolId: 'pu',
@@ -861,3 +859,63 @@ it.each(['unchanged', 'date', 'hours', 'note', 'rejected'] as const)(
     }
   },
 );
+
+it('reflects preparation drafts without claiming that a school application was submitted', async () => {
+  const { view, props } = setup();
+  const panel = within(await view.findByRole('region', { name: '申請準備' }));
+  expect(panel.getByText('待選擇系所規則')).toBeTruthy();
+  fireEvent.click(view.getByText('選擇測試系規則'));
+  change(view.getByLabelText('實習機構'), '草稿機構');
+  expect(panel.getByText('草稿機構')).toBeTruthy();
+  expect(panel.getByText('115-1 · 測試系')).toBeTruthy();
+  expect(panel.getByRole('link', { name: /查看申請資料/ }).getAttribute('href')).toBe(
+    'https://cdif.pu.edu.tw/',
+  );
+  expect(props.service.execute).not.toHaveBeenCalled();
+});
+
+it('separates confirmed and pending hours and allows cancellation before removing only a pending entry', async () => {
+  const { view, record, props } = setup();
+  record.hours = [
+    { id: 'approved', date: '2026-10-10', hours: 12, note: '甲', verified: true },
+    { id: 'pending', date: '2026-10-11', hours: 7.5, note: '乙', verified: false },
+  ];
+  const stats = within(await view.findByLabelText('實習時數統計'));
+  expect(stats.getByText('12 小時')).toBeTruthy();
+  expect(stats.getByText('7.5 小時')).toBeTruthy();
+  expect(stats.getByText('40.5 小時')).toBeTruthy();
+  expect(view.queryByText('移除2026-10-10未確認時數')).toBeNull();
+  fireEvent.click(view.getByText('移除2026-10-11未確認時數'));
+  fireEvent.click(view.getByText('取消'));
+  expect(props.service.execute).not.toHaveBeenCalled();
+  fireEvent.click(view.getByText('移除2026-10-11未確認時數'));
+  await act(async () => fireEvent.click(view.getByText('確認移除')));
+  expect(props.service.execute).toHaveBeenCalledWith({
+    action: 'removeHours',
+    id: 'record',
+    revision: 1,
+    entryId: 'pending',
+  });
+});
+
+it('shows correction feedback and confirms document withdrawal against the record revision', async () => {
+  const { view, record, props } = setup();
+  record.documents[0] = {
+    url: 'https://example.org/a',
+    verified: false,
+    submitted: true,
+    message: '請補文件',
+  };
+  expect(await view.findByText(/需修正/)).toBeTruthy();
+  fireEvent.click(view.getByText('撤回申請繳交登錄'));
+  expect(props.service.execute).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(view.getByText('確認撤回')));
+  expect(props.service.execute).toHaveBeenCalledWith({
+    action: 'document',
+    id: 'record',
+    revision: 1,
+    index: 0,
+    submitted: false,
+    url: '',
+  });
+});

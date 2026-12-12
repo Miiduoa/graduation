@@ -188,3 +188,7 @@ test('事件回條factory仍需通過expected比對，不能把不同讀回內�
   }));
   assert.deepEqual(parseAssistantCalendarExecutionResult(receipt(), expected), receipt());
 });
+
+// Keep delegation and first-submission regressions in the reviewed CI entry point.
+require('./assistantDelegationIntent.test.cjs');
+require('./nuniAssignmentFirstSubmission.test.cjs');

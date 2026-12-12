@@ -65,6 +65,8 @@ function setup(initial: string | null = null, initialFence = false, now = () => 
       return {};
     },
   );
+  const campusLogin = jest.fn(async (_credentials: nuniClient.NativeCampusCredentials, _signal: AbortSignal) =>
+    ({ platformAccountId: account, sessionHandle: handle, expiresInSeconds: 60 }));
   const credential = jest.fn(async () => 'verified-by-server-id-token');
   const clearCredential = jest.fn(async () => {});
   const savedPlansCleanup = {
@@ -78,6 +80,7 @@ function setup(initial: string | null = null, initialFence = false, now = () => 
     savedPlansCleanup,
     invalidateLocalDrafts,
     request,
+    campusLogin,
     credential,
     clearCredential,
     now,
@@ -87,6 +90,7 @@ function setup(initial: string | null = null, initialFence = false, now = () => 
     storage,
     logoutFence,
     request,
+    campusLogin,
     credential,
     clearCredential,
     savedPlansCleanup,
@@ -315,6 +319,37 @@ it('aborts and rejects a read whose result arrives after logout', async () => {
   expect(signal.aborted).toBe(true);
   late.resolve({ workspaces: [] });
   await result;
+});
+it('restores the school login revision only after verifying its platform account', async () => {
+  const { controller, credential, campusLogin, request, persisted } = setup();
+  campusLogin.mockResolvedValueOnce({
+    platformAccountId: account,
+    sessionHandle: handle,
+    expiresInSeconds: 60,
+    campusLogin: true,
+    courseworkRevision: 'a'.repeat(32),
+  });
+  await controller.refresh();
+  request.mockResolvedValueOnce({ sessionHandle: handle, expiresInSeconds: 86400 })
+    .mockResolvedValueOnce(principal);
+  await controller.signInCampus('fixture', 'fixture');
+  expect(JSON.parse(persisted()!)).toMatchObject({
+    sessionHandle: handle,
+    platformAccountId: account,
+    campusLogin: true,
+    courseworkRevision: 'a'.repeat(32),
+  });
+  await controller.refresh();
+  expect(campusLogin).toHaveBeenCalledWith(
+    { account: 'fixture', password: 'fixture', consent: true },
+    expect.anything(),
+  );
+  expect(controller.state.session).toMatchObject({
+    platformAccountId: account,
+    campusLogin: true,
+    courseworkRevision: 'a'.repeat(32),
+  });
+  expect(credential).not.toHaveBeenCalled();
 });
 it('uses the same consumer transaction as Web, verifies current session, and stores no cached principal role', async () => {
   const { controller, request, credential, persisted } = setup();
@@ -1017,4 +1052,62 @@ it.each(['cancel', 'logout'] as const)('aborts an in-flight cloud image request 
     global.fetch = originalFetch;
     controller.dispose();
   }
+});
+
+const campusCredentials: nuniClient.NativeCampusCredentials = { account: 'fixture', password: 'test-only', consent: true };
+test('delivers a campus receipt and stores only the verified platform session', async () => {
+  const f = setup();
+  await f.controller.refresh();
+  f.request.mockResolvedValueOnce({ sessionHandle: handle, expiresInSeconds: 86400 })
+    .mockResolvedValueOnce(principal);
+  await expect(f.controller.signIn(campusCredentials)).resolves.toBe('signed-in');
+  expect(f.campusLogin).toHaveBeenCalledWith(campusCredentials, expect.anything());
+  expect(f.credential).not.toHaveBeenCalled();
+  expect(f.request.mock.calls.map(([path, owner]) => [path, owner])).toEqual([
+    ['campus-login/deliver', handle], ['sessions/current', handle],
+  ]);
+  expect(JSON.parse(f.persisted()!)).toEqual({
+    sessionHandle: handle, platformAccountId: account, expiresAt: 86401000, pendingLogout: false,
+  });
+});
+
+test('rejects mismatched campus delivery and revokes the known pending handle', async () => {
+  const f = setup();
+  await f.controller.refresh();
+  f.request.mockResolvedValueOnce({ sessionHandle: 'ps_' + 'z'.repeat(43), expiresInSeconds: 86400 });
+  await expect(f.controller.signIn(campusCredentials)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  expect(f.request.mock.calls.map(([path, owner]) => [path, owner])).toEqual([
+    ['campus-login/deliver', handle], ['logout', handle],
+  ]);
+  expect(f.persisted()).toBeNull();
+});
+
+const linkTx = { ...transaction, kind: undefined, transactionId: 'gl_' + 'b'.repeat(43) };
+const linkInventory = { platformAccountId: account, currentMethod: 'tronclass', methods: ['tronclass'], googleLink: 'available' };
+test('binds Google to the current TronClass owner only after account confirmation', async () => {
+  const f = setup(stored());
+  await f.controller.refresh();
+  const context = f.controller.state.session!.context;
+  f.request.mockResolvedValueOnce(linkInventory).mockResolvedValueOnce(linkTx)
+    .mockResolvedValueOnce({ platformAccountId: account, status: 'linked' });
+  await expect(f.controller.linkGoogle(context)).resolves.toBe('linked');
+  expect(f.request.mock.calls.slice(1).map(([path, owner]) => [path, owner])).toEqual([
+    ['account-links/google/status', handle], ['account-links/google/start', handle], ['account-links/google/complete', handle],
+  ]);
+  expect(f.request.mock.calls.at(-1)?.[2]).toEqual({
+    transactionId: linkTx.transactionId, nonce: linkTx.nonce, idToken: 'verified-by-server-id-token',
+  });
+  expect(f.controller.state.session!.context).toBe(context);
+});
+
+test('cancels only the pending Google link if the user dismisses Google', async () => {
+  const f = setup(stored());
+  await f.controller.refresh();
+  f.request.mockResolvedValueOnce(linkInventory).mockResolvedValueOnce(linkTx);
+  f.credential.mockRejectedValueOnce({ code: 'CANCELLED' });
+  await expect(f.controller.linkGoogle(f.controller.state.session!.context)).resolves.toBe('cancelled');
+  expect(f.request.mock.calls.at(-1)?.slice(0, 3)).toEqual([
+    'account-links/google/cancel', handle, { transactionId: linkTx.transactionId, nonce: linkTx.nonce },
+  ]);
+  expect(f.controller.state.session?.platformAccountId).toBe(account);
 });

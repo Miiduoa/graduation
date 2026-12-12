@@ -1,0 +1,75 @@
+{
+  "startedAtUtc": "2026-12-06T03:57:45.738862+00:00",
+  "finishedAtUtc": "2026-12-06T03:57:45.834795+00:00",
+  "base": "b9678673ee4792217b3fd29ea219dee6c929eb60",
+  "upstream": "93da8c6e41cca483206e3afba49193671311d66e",
+  "branch": "dev/coursework-main-video-20261206",
+  "head": "2d8b8b1e2a622d8f6fcf2ce1865910249cfec544",
+  "tree": "74bf9537c3d8084c27fbcae18f6b855224b5c4db",
+  "parents": [
+    "b9678673ee4792217b3fd29ea219dee6c929eb60",
+    "93da8c6e41cca483206e3afba49193671311d66e"
+  ],
+  "commands": [
+    {
+      "command": [
+        "git",
+        "switch",
+        "--create",
+        "dev/coursework-main-video-20261206",
+        "b9678673ee4792217b3fd29ea219dee6c929eb60"
+      ],
+      "exitCode": 0
+    },
+    {
+      "command": [
+        "git",
+        "merge",
+        "--no-ff",
+        "93da8c6e41cca483206e3afba49193671311d66e",
+        "-m",
+        "Merge main video duration confirmation into coursework integration"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "conflicts": [],
+  "changedPathsExactlyUpstreamFour": true,
+  "fourMergedBlobsEqualUpstream": true,
+  "allOtherPathsEqualBase": true,
+  "sources": [
+    {
+      "path": "apps/mobile/src/__tests__/screens/VideoMaterialScreen.session.test.tsx",
+      "baseBlob": "ae8500c2ca8a3e9526f464f988cb439abb9f4a6c",
+      "upstreamBlob": "b339daba7b253d8aade206c3cafdfba54a1e2cf3",
+      "mergedBlob": "b339daba7b253d8aade206c3cafdfba54a1e2cf3",
+      "sha256": "sha256:084d940bc932a06218df86d3afd5bfaed31db41f5d55cf9db26e0c926c958dac",
+      "bytes": 13498
+    },
+    {
+      "path": "apps/mobile/src/__tests__/utils/videoPlaybackState.test.ts",
+      "baseBlob": "b1ed3cda221f43062f2ad5cd3a8adf5990210e40",
+      "upstreamBlob": "f09de15b012f8608edad2df29458cfbbcca4a738",
+      "mergedBlob": "f09de15b012f8608edad2df29458cfbbcca4a738",
+      "sha256": "sha256:6fe1b7e5f9ae653bf5b26798b69d37df2f70d414489035f4636dbe43a901173b",
+      "bytes": 2260
+    },
+    {
+      "path": "apps/mobile/src/screens/VideoMaterialScreen.tsx",
+      "baseBlob": "e0f90615c9f54d256c280e5aad466912c3daeba9",
+      "upstreamBlob": "fbefeef84591b5bbd403c041ce24408c2bc461a8",
+      "mergedBlob": "fbefeef84591b5bbd403c041ce24408c2bc461a8",
+      "sha256": "sha256:a3270a37788f2451984229e8c075b07b362bf7761e4600e1d530bb0f74461f86",
+      "bytes": 11045
+    },
+    {
+      "path": "apps/mobile/src/utils/videoPlaybackState.ts",
+      "baseBlob": "3411ecde92379a53ae195de41d75712e908bb61d",
+      "upstreamBlob": "845e5e1e305cc221f6da7dc3fe7acee53eb5c69c",
+      "mergedBlob": "845e5e1e305cc221f6da7dc3fe7acee53eb5c69c",
+      "sha256": "sha256:b2fc35eae8da41f3e65047ae252a43a46e6b6325255b83730dd0af59ff5eed40",
+      "bytes": 1330
+    }
+  ],
+  "workingTreeStatus": ""
+}

@@ -13,6 +13,7 @@ import { CampusBusBoard } from './CampusBusBoard';
 import { DirectBusSearch } from './DirectBusSearch';
 import { CatalogRouteList, catalogDirection } from './CatalogRouteList';
 import css from './transit.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 const SAVED_KEY = 'campus-one:transit-stops:v1';
 const stopKey = (stop: TransitStop) => `${stop.city}:${stop.id}`;
@@ -151,7 +152,7 @@ function StopArrivals({ stop, groupLabel }: { stop: TransitStop; groupLabel?: st
         </button>
       </div>
       <p className={css.note}>同名站牌可能位於道路兩側。上車前請核對車頭方向，勿只看站名。</p>
-      <a className={css.mapLink} href={stopMapUrl(stop)} target="_blank" rel="noopener noreferrer">開啟步行導航 ↗</a>
+      <a className={css.mapLink} href={stopMapUrl(stop)} target="_blank" rel="noopener noreferrer">開啟步行導航<ExternalMark /></a>
       {offline && <p className={css.message} role="status">目前離線，恢復網路後會重新查詢。請勿依舊資料趕車。</p>}
       {!result && <p className={css.empty} role="status">正在取得這個站牌的班次…</p>}
       {result?.status === 'unavailable' && <p className={css.message} role="status">{TRANSIT_MESSAGES[result.reason]}{result.reason === 'rate-limited' ? ' 約 1 分鐘後會自動再查，這段時間先不要連續按更新。' : ''}</p>}
@@ -204,17 +205,17 @@ function StaticStopDetails({ stop, onFindStops }: { stop: TransitStop; onFindSto
       ) : (
         <>
           <p className={css.note}>同名站牌可能位於道路兩側。上車前請核對車頭方向。</p>
-          <a className={css.mapLink} href={stopMapUrl(stop)} target="_blank" rel="noopener noreferrer">開啟步行導航 ↗</a>
+          <a className={css.mapLink} href={stopMapUrl(stop)} target="_blank" rel="noopener noreferrer">開啟步行導航<ExternalMark /></a>
           <div className={css.message} role="status">
             <strong>班次時間請至官方網站確認</strong>
-            <p><a href={TAICHUNG_BUS_URL} target="_blank" rel="noopener noreferrer">前往臺中公車查即時到站 ↗</a></p>
+            <p><a href={TAICHUNG_BUS_URL} target="_blank" rel="noopener noreferrer">前往臺中公車查即時到站<ExternalMark /></a></p>
           </div>
           <h4 className={css.routeHeading}>行經路線與方向</h4>
           <CatalogRouteList stopName={stop.name} routes={stop.routes ?? []} />
         </>
       )}
       <p className={css.note}>
-        <a href={TAICHUNG_CATALOG_URL} target="_blank" rel="noopener noreferrer">臺中市政府公車路線站牌資料 ↗</a><br />
+        <a href={TAICHUNG_CATALOG_URL} target="_blank" rel="noopener noreferrer">臺中市政府公車路線站牌資料<ExternalMark /></a><br />
         {stop.catalogDate && <>資料快照：{new Date(stop.catalogDate).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' })}。</>}
         來源不定期更新，路線可能調整；收藏會保留當時的資料。
       </p>
@@ -398,7 +399,7 @@ function TransitExplorerContent({ schoolId, schoolName, legacy }: { schoolId: st
         search({ action: 'search', city: 'Taichung', text: '靜宜大學' });
       }} /> : <p className={css.empty}>{locating ? '正在取得你的位置；也可以切回學校站牌，不需等待定位。' : mode === 'nearby' ? '選好縣市與範圍後，按「使用我的位置」查詢。' : '輸入站名後按搜尋，不會在每次打字時傳送查詢。'}</p>}
     </>}
-    <footer className={css.footer}><a href={city === 'Taichung' ? TAICHUNG_BUS_URL : 'https://www.taiwanbus.tw/'} target="_blank" rel="noopener noreferrer">官方公車網站 ↗</a></footer>
+    <footer className={css.footer}><a href={city === 'Taichung' ? TAICHUNG_BUS_URL : 'https://www.taiwanbus.tw/'} target="_blank" rel="noopener noreferrer">官方公車網站<ExternalMark /></a></footer>
     {legacy && <details className={css.legacy}><summary>已登錄校園路線 · 備用查詢</summary>{legacy}</details>}
   </div>;
 }

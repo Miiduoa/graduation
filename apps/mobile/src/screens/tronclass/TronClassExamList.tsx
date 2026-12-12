@@ -6,13 +6,18 @@ import { AIButton, AICard, aiTokens } from '../../ui/aiFirst';
 import { nativeTronClassError, tronClassConnectionLost, type NativeTronClassClient } from '../../services/tronClassIntegration';
 import { tronClassNativeTime } from './TronClassAssignmentPanel';
 import { useThemeVersion } from '../../ui/useThemeStyleSheet';
+import { tcBuildExamViewUrl } from '@campus/shared/src/tronClassCourseLinks';
+import type { TronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { isTronClassDataFetchEnabled } from '../../services/tronClassDataEnabled';
+import { TronClassExamForm } from './TronClassExamForm';
 
-export function TronClassExamList({ client, courseId, revision, expiresAt, onAccessError }: {
+export function TronClassExamList({ client, courseId, revision, expiresAt, account = null, courseRole, onAccessError }: {
   client: NativeTronClassClient; courseId: number; revision: string; expiresAt: string | null;
+  account?: string | null; courseRole?: TronClassCourseRole;
   onAccessError: (failure: unknown) => void;
 }) {
   useThemeVersion();
-  const scope = useMemo(() => ({ client, courseId, revision, expiresAt }), [client, courseId, revision, expiresAt]);
+  const scope = useMemo(() => ({ client, courseId, revision, expiresAt, account, courseRole }), [client, courseId, revision, expiresAt, account, courseRole]);
   const [attempt, setAttempt] = useState(0);
   const [read, setRead] = useState<{
     scope: typeof scope;
@@ -28,11 +33,15 @@ export function TronClassExamList({ client, courseId, revision, expiresAt, onAcc
   const onError = useRef(onAccessError);
   onError.current = onAccessError;
   const liveRetryRead = useRef<typeof activeRead>(null);
+  type Visit = { scope: typeof scope; read: NonNullable<typeof activeRead>; item: TronClassCourseExams['exams'][number]; id: number };
+  const visitSequence = useRef(0);
+  const [visit, setVisit] = useState<Visit | null>(null);
+  const liveVisit = useRef<Visit | null>(null);
   // Native touch callbacks may be delivered after a refresh or scope change.
   // Authorize only the snapshot that is currently idle and visible.
   useLayoutEffect(() => {
     liveRetryRead.current = !loading ? activeRead : null;
-    return () => { liveRetryRead.current = null; };
+    return () => { liveRetryRead.current = null; liveVisit.current = null; };
   }, [activeRead, loading]);
 
   useLayoutEffect(() => {
@@ -126,6 +135,8 @@ export function TronClassExamList({ client, courseId, revision, expiresAt, onAcc
     return () => {
       clearTimeout(timeout);
       abort.abort();
+      // This ref is an async request epoch, not a mounted view instance.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       ++generation.current;
     };
   }, [scope, attempt]);
@@ -139,31 +150,62 @@ export function TronClassExamList({ client, courseId, revision, expiresAt, onAcc
 
   const visible = scope.client.isCurrent() && Date.parse(scope.expiresAt ?? '') > Date.now()
     && value?.revision === scope.revision && value.courseId === scope.courseId ? value : null;
+  const canShowPersonalResults = !courseRole || courseRole === 'student';
+  const canOpen = !!scope.account && !!scope.courseRole && scope.courseRole !== 'unknown' && !!visible && !loading && !error &&
+    isTronClassDataFetchEnabled('student-workspace');
+  const currentVisit = visit?.scope === scope && visit.read === activeRead && canOpen ? visit : null;
+  const ownsVisit = (entry: Visit) => liveVisit.current === entry && liveRetryRead.current === entry.read &&
+    entry.scope.client.isCurrent() && Date.parse(entry.scope.expiresAt ?? '') > Date.now() &&
+    isTronClassDataFetchEnabled('student-workspace');
   const copy = { color: aiTokens.text, lineHeight: 23, marginBottom: 8 };
-  return <AICard title="校方測驗">
+  return <><AICard title="校方測驗">
     {loading ? <ActivityIndicator accessibilityLabel="正在讀取這門課的測驗" /> : null}
     {error ? <Text accessibilityRole="alert" style={copy}>{error}</Text> : null}
     {visible ? <Text style={copy}>更新時間：{tronClassNativeTime(visible.fetchedAt)}</Text> : null}
     {visible && error ? <Text style={copy}>重新讀取失敗，顯示上次取得的測驗資料。</Text> : null}
-    {visible?.partial ? <Text style={copy}>部分資料尚未讀取，請重新整理。</Text> : null}
+    {canShowPersonalResults && visible?.partial ? <Text style={copy}>部分資料尚未讀取，請重新整理。</Text> : null}
     {visible && !visible.exams.length && !loading ? <Text style={copy}>這門課目前沒有測驗。</Text> : null}
     {visible ? [...visible.exams].sort(compareTronClassExams).map(item => <View key={item.id} style={{ marginBottom: 12 }}>
       <Text style={{ ...copy, fontWeight: '600' }}>{item.title}</Text>
       <Text style={copy}>{tronClassExamKindLabel(item)} · {tronClassExamWindowLabel(item)}</Text>
       {item.opensAt ? <Text style={copy}>開始：{tronClassNativeTime(item.opensAt)}</Text> : null}
       {item.closesAt ? <Text style={copy}>截止：{tronClassNativeTime(item.closesAt)}</Text> : null}
-      <Text style={copy}>{tronClassExamResultLabel(item)}</Text>
-      {item.attempted === true && item.receipts !== undefined ? (item.receipts?.length ? <View accessibilityLabel="校方交卷紀錄">
+      {canShowPersonalResults && <Text style={copy}>{tronClassExamResultLabel(item)}</Text>}
+      {canShowPersonalResults && item.attempted === true && item.receipts !== undefined ? (item.receipts?.length ? <View accessibilityLabel="校方交卷紀錄">
         <Text style={{ ...copy, fontWeight: '600' }}>校方交卷紀錄</Text>
         {item.receipts.map(receipt => <Text key={receipt.id} style={copy}>{tronClassNativeTime(receipt.submittedAt)} · {receipt.method === 'time-limit' ? '時間到自動交卷' : '校方已確認交卷'}（編號 {receipt.id}）</Text>)}
       </View> : <Text style={copy}>{item.receipts === null ? '交卷回條尚未核對' : '尚無已確認交卷回條'}</Text>) : null}
+      {canOpen ? <AIButton label="開啟校方測驗" accessibilityLabel={`開啟校方測驗：${item.title}`} variant="ghost"
+        style={{ minHeight: 48, borderRadius: 14 }} onPress={() => {
+          if (!activeRead || liveRetryRead.current !== activeRead || liveVisit.current || !canRetry() ||
+              !isTronClassDataFetchEnabled('student-workspace')) return;
+          const next = { scope, read: activeRead, item, id: ++visitSequence.current };
+          // Consume the visible snapshot synchronously, before a duplicate native tap.
+          liveVisit.current = next;
+          setVisit(next);
+        }} /> : null}
     </View>) : null}
     <AIButton label="重新讀取測驗" variant="ghost" disabled={loading || !scope.client.isCurrent() || !(Date.parse(scope.expiresAt ?? '') > Date.now())}
       onPress={() => {
         // A queued or duplicate tap must not refresh a different account.
         if (!activeRead || liveRetryRead.current !== activeRead || !canRetry()) return;
         liveRetryRead.current = null;
+        liveVisit.current = null;
+        setVisit(null);
         setAttempt(count => count + 1);
       }} />
-  </AICard>;
+  </AICard>
+    {currentVisit ? <TronClassExamForm key={currentVisit.id}
+      url={tcBuildExamViewUrl(scope.courseId, currentVisit.item.id)} title={currentVisit.item.title}
+      courseName={currentVisit.item.courseName} account={scope.account} expiresAt={scope.expiresAt}
+      isCurrent={() => ownsVisit(currentVisit)} onClose={() => {
+        // Closing is a read-back request, never evidence of a submitted exam.
+        if (liveVisit.current !== currentVisit) return;
+        const mayRead = ownsVisit(currentVisit);
+        liveVisit.current = null;
+        liveRetryRead.current = null;
+        setVisit(null);
+        if (mayRead) setAttempt(count => count + 1);
+      }} /> : null}
+  </>;
 }

@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sha256 } from 'js-sha256';
+import { notifyTronClassConnectionSettled } from '@/lib/tronClassSnapshotContinuity';
+import { StudentCardPage } from '@/app/student-card/StudentCardPage';
 import { AuthProvider, useAuth } from './AuthGuard';
 import { SchoolSessionOwnerContext } from './SchoolSessionOwnerContext';
 import { TronClassSchoolSessionBridge } from './TronClassSchoolSessionBridge';
@@ -20,9 +22,16 @@ const fixture = vi.hoisted(() => ({
   authChanged: null as null | ((user: TestUser | null) => Promise<void>),
   status: vi.fn(), signIn: vi.fn(), signOut: vi.fn(), profile: vi.fn(),
 }));
-vi.mock('@/features/nuni/Session', () => ({ useNuniSession: () => ({
-  session: fixture.account ? { platformAccountId: fixture.account, context: `context-${fixture.account}` } : null,
-  loading: fixture.platformLoading, pendingLogout: false, error: '',
+vi.mock('@/features/nuni/Session', () => {
+  const useSession = () => ({
+    session: fixture.account ? { platformAccountId: fixture.account, context: `context-${fixture.account}` } : null,
+    loading: fixture.platformLoading, pendingLogout: false, error: '',
+  });
+  return { useNuniSession: useSession, useOptionalNuniSession: useSession, browserRequest: async () => ({ demo: null }) };
+});
+vi.mock('@/components/SiteShell', () => ({ SiteShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
+vi.mock('@/components/SelectedSchoolProvider', () => ({ useSelectedSchool: () => ({
+  selectedSchoolId: 'pu', selectedSchool: { id: 'pu', name: '靜宜大學' }, catalogStatus: 'ready', loading: false,
 }) }));
 vi.mock('@/features/auth/client', () => ({ getAuth: () => fixture.firebase }));
 vi.mock('@/lib/firebase', () => ({ getAuth: () => fixture.firebase, getDb: () => ({}) }));
@@ -40,9 +49,6 @@ vi.mock('@/lib/supabaseClient', () => ({ getSupabaseClient: () => null }));
 vi.mock('@/lib/clearOwnedPuCampusSessions', () => ({ clearOwnedPuCampusSessions: async () => {} }));
 vi.mock('@/lib/campusStoryBinding', () => ({ ensureCampusStoryBinding: async () => {} }));
 vi.mock('@/lib/tronClassIntegrationClient', () => ({ createTronClassClient: () => ({ status: fixture.status }) }));
-vi.mock('@/lib/tronClassSnapshotContinuity', () => ({
-  clearTronClassSnapshotContinuity: () => {}, subscribeTronClassConnectionSettled: () => () => {},
-}));
 
 const revision = 'a'.repeat(32);
 const expiresAt = Date.now() + 86_400_000;
@@ -50,7 +56,7 @@ const renders: { owner: string | null; uid: string | null; loading: boolean }[] 
 const reads: { owner: string | null; uid: string }[] = [];
 function makeUser(account = 'pa_a'): TestUser {
   return { uid: `school-${account}`, reload: vi.fn(async () => {}), getIdTokenResult: async () => ({ claims: {
-    schoolId: 'pu', role: 'student', schoolIdentitySource: 'tronclass', tronClassOwnerKey: `platform:${account}`,
+    schoolId: 'pu', role: 'student', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: `platform:${account}`,
     tronClassGrantId: sha256(`platform:${account}`), bindingRevision: revision, schoolIdentityExpiresAt: String(expiresAt),
   } }) };
 }
@@ -66,12 +72,12 @@ function Reader() {
   }, [auth.user, auth.loading]);
   return <output>{auth.loading ? '確認校園身分中' : auth.user?.uid ?? '需要登入學校帳號'}</output>;
 }
-function View({ enabled = true }: { enabled?: boolean }) {
+function View({ enabled = true, children = <Reader /> }: { enabled?: boolean; children?: React.ReactNode }) {
   const owner = fixture.account && !fixture.platformLoading
     ? JSON.stringify([fixture.account, `context-${fixture.account}`]) : null;
   return <AuthProvider><SchoolSessionOwnerContext.Provider value={owner}>
     <TronClassIntegrationProvider enabled={enabled}><SchoolSessionNoticeProvider>
-      <TronClassSchoolSessionBridge /><SchoolSessionNotice /><Reader />
+      <TronClassSchoolSessionBridge /><SchoolSessionNotice />{children}
     </SchoolSessionNoticeProvider></TronClassIntegrationProvider>
   </SchoolSessionOwnerContext.Provider></AuthProvider>;
 }
@@ -119,6 +125,23 @@ it('keeps an empty Firebase session loading while an existing binding is exchang
   await screen.findByText('school-pa_a');
 });
 
+it('opens the PU student card after the workspace reports a new binding in the same tab', async () => {
+  fixture.status.mockResolvedValueOnce({ connected: false, revision: null, account: null, expiresAt: null });
+  fixture.profile.mockResolvedValue({ exists: () => true, data: () => ({
+    schoolId: 'pu', role: 'student', studentId: '410000001', displayName: '測試同學',
+  }) });
+  render(<View><StudentCardPage /></View>);
+  const link = await screen.findByRole('link', { name: '使用 TronClass 驗證學校帳號' });
+  expect(link.getAttribute('href')).toBe('/tronclass?campus=pu&from=student-card');
+  expect(fixture.signIn).not.toHaveBeenCalled();
+
+  act(() => notifyTronClassConnectionSettled({ kind: 'platform', accountId: 'pa_a', context: 'context-pa_a', schoolId: 'pu' }));
+  await screen.findByRole('article', { name: '學生證個人資料' });
+  expect((screen.getByRole('button', { name: '取得驗證碼' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
+  expect(fixture.signIn).toHaveBeenCalledTimes(1);
+});
+
 it('never renders or starts a private read for A in the first B render', async () => {
   const view = render(<View />);
   await screen.findByText('school-pa_a');
@@ -138,7 +161,7 @@ it('restores a retained school grant from a live profile mirror after the LMS bi
   fixture.firebase.currentUser = makeUser();
   fixture.status.mockResolvedValue({ connected: false, revision: null, account: null, expiresAt: null });
   fixture.profile.mockResolvedValue({ data: () => ({ tronClassSchoolGrants: {
-    [sha256('platform:pa_a')]: { ownerKey: 'platform:pa_a', bindingRevision: revision, role: 'student', expiresAt: new Date(expiresAt) },
+    [sha256('platform:pa_a')]: { authorityVersion: '2', ownerKey: 'platform:pa_a', bindingRevision: revision, role: 'student', expiresAt: new Date(expiresAt) },
   } }) });
   render(<View />);
   await screen.findByText('school-pa_a');

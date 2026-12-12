@@ -1,0 +1,23 @@
+{
+  "reason": "Final-source Mobile product TypeScript gate at final integration commit, using verified Node 22 runtime. No Jest or lint reruns.",
+  "command": [
+    "/workspace/scratch/30d0447134ca/node-v22.23.5-linux-x64/bin/node",
+    "--max-old-space-size=4096",
+    "node_modules/typescript/bin/tsc",
+    "-p",
+    "apps/mobile/tsconfig.json",
+    "--noEmit",
+    "--incremental",
+    "false"
+  ],
+  "cwd": "/workspace/scratch/30d0447134ca/graduation",
+  "runtime": "v22.23.5",
+  "headBefore": "4b8f12e0909f77c95d669c83dc64b513bd619858",
+  "sourceFingerprintBefore": "8ef4f3e6ecaa35e484ddc05af00a7959a118579131f98280708035cf99f80c2c",
+  "exitCode": 0,
+  "durationSeconds": 35.339,
+  "sourceStableDuringTypecheck": true,
+  "headAfter": "4b8f12e0909f77c95d669c83dc64b513bd619858",
+  "sourceFingerprintAfter": "8ef4f3e6ecaa35e484ddc05af00a7959a118579131f98280708035cf99f80c2c",
+  "logBytes": 0
+}

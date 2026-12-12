@@ -105,7 +105,9 @@ function isAccessDenied(cause: unknown): boolean {
   return code.endsWith('permission-denied') || code.endsWith('unauthenticated');
 }
 
-export function HomeFeedScreen() {
+type FeedProps = { landing?: { filter: 'all' | 'following'; header: React.ReactElement } };
+
+export function HomeFeedScreen({ landing }: FeedProps = {}) {
   const { user, loading } = useAuth();
   const { school } = useSchool();
   if (loading) {
@@ -116,10 +118,10 @@ export function HomeFeedScreen() {
       </View>
     );
   }
-  return <HomeFeedContent key={JSON.stringify([user?.uid, school?.id])} />;
+  return <HomeFeedContent landing={landing} key={JSON.stringify([user?.uid, school?.id])} />;
 }
 
-function HomeFeedContent() {
+function HomeFeedContent({ landing }: FeedProps) {
   const styles = useThemeStyleSheet(createStyles);
   const injectedNav = useCampusSocialStackNav();
   const fallbackNav = useNavigation<any>();
@@ -144,7 +146,8 @@ function HomeFeedContent() {
   const [nameByUid, setNameByUid] = useState<Record<string, string>>({});
   const [avatarByUid, setAvatarByUid] = useState<Record<string, string>>({});
   const uid = isDemoUid(auth.user?.uid) || isFirebaseMockMode() ? null : auth.user?.uid;
-  const [filter, setFilter] = useFeedChoice(feedChoiceKey(uid, school?.id, 'filter'), FEED_FILTERS);
+  const [preferredFilter, setFilter] = useFeedChoice(feedChoiceKey(uid, school?.id, 'filter'), FEED_FILTERS);
+  const filter = landing?.filter ?? preferredFilter;
   const [order, setOrder] = useFeedChoice(feedChoiceKey(uid, school?.id, 'order'), FEED_ORDERS);
   const [search, setSearch] = useState('');
   const [pageLimit, setPageLimit] = useState(MOBILE_FEED_PAGE_SIZE);
@@ -606,7 +609,7 @@ function HomeFeedContent() {
           </Pressable>
         </View>
       )}
-      {!!followingError && (
+      {!!followingError && (!landing || followingView) && (
         <View style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 2 }}>
           <Text accessibilityRole="alert" style={{ color: theme.colors.danger }}>{followingError}</Text>
           <Pressable
@@ -632,6 +635,7 @@ function HomeFeedContent() {
           </Pressable>
         </View>
       )}
+      {loading && landing?.header}
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={theme.colors.accent} />
@@ -648,7 +652,7 @@ function HomeFeedContent() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          ListHeaderComponent={
+          ListHeaderComponent={landing ? landing.header : (
             <>
             <FeedHeader
               stories={stories}
@@ -742,7 +746,7 @@ function HomeFeedContent() {
               </Text>}
             </View>
             </>
-          }
+          )}
           ListEmptyComponent={
             loadError || (savedView && !!bookmarksError) || (followingView && !!followingError) ? null : (
               (savedView && (bookmarksLoading || !validBookmarks)) ||
@@ -801,12 +805,12 @@ function HomeFeedContent() {
                     : '尚無校園貼文'}
                 subtitle={
                   filter === 'following'
-                    ? '先到「全部」動態追蹤感興趣的作者；目前只篩選已載入貼文。'
+                    ? (landing ? '在校園動態追蹤作者後，可以在這裡看到他們的貼文。' : '先到「全部」動態追蹤感興趣的作者；目前只篩選已載入貼文。')
                     : filter === 'saved'
                       ? '到校園動態收藏有用的內容，之後可跨裝置找回。'
                   : filter === 'subscribed'
                     ? '到「看板」訂閱你想追的版面，或點右下角發第一篇。'
-                    : '點右下角的鉛筆，發出你的第一篇貼文。'
+                    : landing ? '點選「發表」，分享第一篇貼文。' : '點右下角的鉛筆，發出你的第一篇貼文。'
                 }
               />
             )
@@ -942,10 +946,18 @@ function HomeFeedContent() {
                       {likesDisplay(item)}
                     </Text>
                   </Pressable>
-                  <View style={styles.statHit}>
+                  <Pressable
+                    style={styles.statHit}
+                    accessibilityRole="button"
+                    accessibilityLabel="回覆"
+                    onPress={(event) => {
+                      event.stopPropagation?.();
+                      nav?.navigate?.('PostDetail' as never, { postId: item.id });
+                    }}
+                  >
                     <Ionicons name="chatbubble-outline" size={16} color={theme.colors.textSecondary} />
-                    <Text style={styles.statLabel}>{repliesDisplay(item)}</Text>
-                  </View>
+                    <Text style={styles.statLabel}>{landing ? '回覆' : repliesDisplay(item)}</Text>
+                  </Pressable>
                   <View style={{ flexGrow: 1 }} />
                   <Pressable
                     accessibilityRole="button"
@@ -990,8 +1002,7 @@ function HomeFeedContent() {
 
       <CampusStoryViewer deck={storyDeck} names={nameByUid} />
 
-      {/* FAB：右下角 + 發文 */}
-      <Pressable
+      {!landing && <Pressable
         accessibilityRole="button"
         accessibilityLabel="撰寫新貼文"
         onPress={goCompose}
@@ -1003,7 +1014,7 @@ function HomeFeedContent() {
         ]}
       >
         <Ionicons name="create" size={22} color={theme.colors.onAccent} />
-      </Pressable>
+      </Pressable>}
     </View>
   );
 }

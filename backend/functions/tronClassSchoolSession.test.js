@@ -8,7 +8,7 @@ const hash = createHash('sha256').update(owner).digest('hex');
 const revision = 'a'.repeat(32);
 const now = Date.parse('2026-12-08T01:00:00Z');
 const identity = {
-  uid: 'pu-123456789', schoolIdentitySource: 'tronclass', tronClassOwnerKey: owner,
+  uid: 'pu-123456789', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: owner,
   tronClassGrantId: hash, bindingRevision: revision, schoolId: 'pu', role: 'student',
   campusCardStudentId: '123456789', schoolIdentityExpiresAt: String(now + 60_000),
   firebase: { sign_in_provider: 'custom' },
@@ -16,7 +16,7 @@ const identity = {
 
 function setup() {
   const data = new Map([
-    [`_tronClassSchoolGrants/${hash}`, { uid: identity.uid, ownerKey: owner, schoolId: 'pu', sourceUserId: 51,
+    [`_tronClassSchoolGrants/${hash}`, { authorityVersion: '2', uid: identity.uid, ownerKey: owner, schoolId: 'pu', sourceUserId: 51,
       role: 'student', studentId: '123456789', bindingRevision: revision, verifiedAt: new Date(now),
       expiresAt: new Date(now + 60_000), state: 'active' }],
     [`_tronClassBindings/${hash}`, { ownerKey: owner, schoolId: 'pu', userId: 51, revision, state: 'connected', expiresAt: now - 1 }],
@@ -108,13 +108,27 @@ test('HTTP identity helper applies the same grant guard with its supplied databa
   await expect(verifyRequestFirebaseUser(request, verify, db)).rejects.toMatchObject({ statusCode: 401 });
 });
 
-test.each([{ schoolIdentitySource: 'unknown' }, { tronClassOwnerKey: owner }, { schoolIdentityExpiresAt: 'invalid' }])(
+test.each([{ schoolIdentitySource: 'unknown' }, { schoolIdentityAuthorityVersion: '2' }, { tronClassOwnerKey: owner }, { schoolIdentityExpiresAt: 'invalid' }])(
   'malformed derived metadata does not fall back to legacy access %#', async (partial) => {
     const { db } = setup();
     await expect(assertTronClassSchoolSession(db, { uid: identity.uid, ...partial })).rejects.toMatchObject({ code: 'unauthenticated' });
     expect(db.doc).not.toHaveBeenCalled();
   },
 );
+
+test.each([undefined, null, '1', 2])('callable admission rejects a legacy authority token even when its grant was renewed: %s', async version => {
+  const { db } = setup();
+  await expect(assertTronClassSchoolSession(db, { ...identity, schoolIdentityAuthorityVersion: version }))
+    .rejects.toMatchObject({ code: 'unauthenticated', details: { reason: 'school-session' } });
+  expect(db.doc).not.toHaveBeenCalled();
+});
+
+test.each([undefined, null, '1', 2])('callable admission requires a current-version authoritative grant: %s', async version => {
+  const { data, db } = setup();
+  data.set(`_tronClassSchoolGrants/${hash}`, { ...data.get(`_tronClassSchoolGrants/${hash}`), authorityVersion: version });
+  await expect(assertTronClassSchoolSession(db, identity))
+    .rejects.toMatchObject({ code: 'unauthenticated', details: { reason: 'school-session' } });
+});
 
 test('legacy independent school sessions do not read or depend on any bridge grant', async () => {
   const { db } = setup();

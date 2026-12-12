@@ -259,7 +259,7 @@ export function mergeTodaySnapshots(
 
   const courses = Array.from(courseMap.values());
   const teachingCourses = courses.filter((c) => c.isTeaching);
-  const studyingCourses = courses.filter((c) => !c.isTeaching);
+  const studyingCourses = courses.filter((c) => c.role === 'student' || c.role === 'member');
 
   const tasks = Array.from(taskMap.values()).sort((a, b) => {
     const rankDiff = URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency];

@@ -3,7 +3,7 @@ import { SchoolCourseWorkspace } from '@/features/tronclass/SchoolCourseWorkspac
 import { parseSchoolCourseDestination } from '@/lib/schoolCourseRoutes';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: '課程 · nuni' };
+export const metadata = { title: '課程' };
 
 export default async function SchoolCoursePage({ params, searchParams }: {
   params: Promise<{ courseId: string }>;

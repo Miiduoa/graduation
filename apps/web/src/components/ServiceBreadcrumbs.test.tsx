@@ -16,8 +16,8 @@ beforeEach(() => {
 it('offers a direct return to life from a service while preserving only campus context', () => {
   render(<ServiceBreadcrumbs title="點餐與取餐" />);
   const nav = screen.getByRole('navigation', { name: '目前位置' });
-  expect(within(nav).getByRole('link', { name: '探索' }).getAttribute('href')).toBe(
-    '/explore?campus=nthu',
+  expect(within(nav).getByRole('link', { name: '校園' }).getAttribute('href')).toBe(
+    '/life?campus=nthu',
   );
   expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('點餐與取餐');
   expect(within(nav).getAllByRole('link')).toHaveLength(1);
@@ -40,7 +40,7 @@ it.each(['/social', '/community/post/topic-1', '/dms/chat-1', '/messages'])(
     expect(screen.getByRole('link', { name: '交流' }).getAttribute('href')).toBe(
       '/connect?campus=nthu',
     );
-    expect(screen.queryByRole('link', { name: '探索' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '校園' })).toBeNull();
   },
 );
 
@@ -61,13 +61,22 @@ it('returns a personal document to the account center', () => {
   );
 });
 
+it('returns from the timetable to the course overview with only the browsing campus', () => {
+  navigation.pathname = '/timetable';
+  navigation.search = 'campus=pu&term=115%7C1&token=private';
+  render(<ServiceBreadcrumbs title="課表" />);
+  const nav = screen.getByRole('navigation', { name: '目前位置' });
+  expect(within(nav).getByRole('link', { name: '課務' }).getAttribute('href')).toBe('/classroom?campus=pu');
+  expect(within(nav).getByText('課表').getAttribute('aria-current')).toBe('page');
+});
+
 it('keeps career in campus life and returns with the selected school', () => {
   navigation.pathname = '/career';
   navigation.search = 'schoolId=pu&campus=pu&session=private';
   render(<ServiceBreadcrumbs title="職涯" />);
   const nav = screen.getByRole('navigation', { name: '目前位置' });
-  expect(within(nav).getByRole('link', { name: '探索' }).getAttribute('href')).toBe(
-    '/explore?schoolId=pu&campus=pu',
+  expect(within(nav).getByRole('link', { name: '校園' }).getAttribute('href')).toBe(
+    '/life?schoolId=pu&campus=pu',
   );
   expect(within(nav).getAllByRole('link')).toHaveLength(1);
   expect(within(nav).getByText('職涯').getAttribute('aria-current')).toBe('page');
@@ -84,9 +93,9 @@ it.each(['/groups/club-1/club', '/groups/club-1/club/overview', '/groups/club-1/
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['探索', '社團活動']);
-    expect(within(nav).getByRole('link', { name: '探索' }).getAttribute('href')).toBe(
-      '/explore?school=PU&schoolId=pu&campus=pu',
+    ).toEqual(['校園', '社團活動']);
+    expect(within(nav).getByRole('link', { name: '校園' }).getAttribute('href')).toBe(
+      '/life?school=PU&schoolId=pu&campus=pu',
     );
     expect(within(nav).getByRole('link', { name: '社團活動' }).getAttribute('href')).toBe(
       '/clubs?school=PU&schoolId=pu&campus=pu',
@@ -110,7 +119,7 @@ it('keeps ordinary group pages inside the coursework journey and returns to scho
   expect(screen.queryByRole('link', { name: '社團活動' })).toBeNull();
 });
 
-it('keeps a teaching workspace in coursework without directing it to Google courses or appeals', () => {
+it('keeps a teaching workspace in coursework without adding an unrelated source or appeals parent', () => {
   navigation.pathname = '/teacher/course/cs101';
   navigation.search = 'schoolId=pu&campus=pu&session=private';
   render(<ServiceBreadcrumbs title="資料庫系統" />);
@@ -162,7 +171,7 @@ it.each(['/groups', '/course/course%20one'])(
   },
 );
 
-it('keeps the real Google course return inside Google Classroom', () => {
+it('returns a native course to the course overview without repeating the same destination', () => {
   navigation.pathname = '/classroom/course/google-course';
   navigation.search = 'campus=nthu&session=private';
   render(<ServiceBreadcrumbs title="Google 課程" />);
@@ -170,6 +179,7 @@ it('keeps the real Google course return inside Google Classroom', () => {
     '/classroom?campus=nthu',
   );
   expect(screen.queryByRole('link', { name: '課程與群組' })).toBeNull();
+  expect(screen.getAllByRole('link')).toHaveLength(1);
 });
 
 it('keeps the separate teacher appeals desk in its original place', () => {

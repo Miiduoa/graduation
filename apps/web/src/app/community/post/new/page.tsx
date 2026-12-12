@@ -24,10 +24,13 @@ import {
   listBoards,
   getBoardById,
   getOrCreateBoardAlias,
+  fetchSchoolDirectoryProfiles,
   CAMPUS_BOARD_TYPE_LABEL,
   type CampusBoard,
   type CampusBoardType,
 } from '@/lib/community/firestore';
+import { Modal } from '@/components/ui/Modal';
+import { keepPostDraft, postDraftScope, readPostDraft, removePostDraft, type CampusPostDraft } from '@campus/shared/src/campusPostDraft';
 import { uploadCampusMedia } from '@/lib/community/media';
 
 const MAX_MEDIA = 4;
@@ -37,11 +40,14 @@ const MAX_TAGS = 5;
 
 export default function PostComposePage() {
   const { schoolId, schoolName, ready } = useBrowsingSchoolPageContext();
+  const { user } = useAuth();
+  const search = useSearchParams();
+  const editorKey = JSON.stringify([user?.uid, schoolId, search?.get('boardId'), search?.get('source')]);
   return (
     <SiteShell title="發文" schoolName={ready ? schoolName : undefined}>
       {ready ? (
         <CommunityAccess>
-          <PostComposeInner key={schoolId} schoolId={schoolId} />
+          <PostComposeInner key={editorKey} schoolId={schoolId} />
         </CommunityAccess>
       ) : (
         <SchoolScopePlaceholder />
@@ -63,12 +69,87 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
   const [boards, setBoards] = useState<CampusBoard[]>([]);
   const [boardsLoaded, setBoardsLoaded] = useState(false);
   const [boardId, setBoardId] = useState(routeBoardId);
+  const selectedBoard = useMemo(() => boards.find((b) => b.id === boardId), [boards, boardId]);
+  const signedOnly = selectedBoard?.requiresSignedPosts === true;
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [anonymous, setAnonymous] = useState(!fromCreatorProfile);
+  const [byline, setByline] = useState({ boardId: routeBoardId, anonymous: !fromCreatorProfile, explicit: false });
+  const anonymous = byline.explicit && byline.boardId === boardId
+    ? byline.anonymous
+    : (!fromCreatorProfile && !signedOnly ? selectedBoard?.defaultAnonymous : undefined) ?? byline.anonymous;
+  const [bylineEdited, setBylineEdited] = useState(false);
   const [tagsRaw, setTagsRaw] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
+  const [postHref, setPostHref] = useState('');
+  const scope = postDraftScope(user?.uid ?? '', schoolId, fromCreatorProfile);
+  const [draftLookup, setDraftLookup] = useState<{ boardId: string; draft: CampusPostDraft } | null>(null);
+  const availableDraft = draftLookup?.boardId === boardId ? draftLookup.draft : null;
+  const [restored, setRestored] = useState<CampusPostDraft | null>(null);
+  const current = useRef(false);
+  const locked = useRef(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [leaveError, setLeaveError] = useState('');
+  const dirty = Boolean(title || content || tagsRaw || bylineEdited || files.length || restored);
+  useLayoutEffect(() => {
+    current.current = true;
+    return () => { current.current = false; };
+  }, []);
+  useEffect(() => {
+    let live = true;
+    if (user?.uid && !authLoading && boardsLoaded) {
+      void (async () => {
+        const draft = await readPostDraft(window.localStorage, scope, boardId || undefined);
+        if (!live) return;
+        if (!draft) {
+          setDraftLookup(null);
+          return;
+        }
+        if (draft.boardId && !boards.some(board => board.id === draft.boardId)) {
+          const visible = await getBoardById(schoolId, draft.boardId);
+          if (!live) return;
+          if (visible?.id !== draft.boardId) {
+            setDraftLookup(null);
+            return;
+          }
+          setBoards(previous => previous.some(board => board.id === visible.id) ? previous : [...previous, visible]);
+        }
+        setDraftLookup({ boardId, draft });
+      })().catch(() => { if (live) setDraftLookup(null); });
+    }
+    return () => { live = false; };
+  }, [scope, schoolId, user?.uid, authLoading, boardId, boards, boardsLoaded]);
+  useEffect(() => {
+    if (postHref || (!dirty && !sending)) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, sending, postHref]);
+
+  function resumeDraft(draft: CampusPostDraft) {
+    setRestored(draft);
+    setBoardId(draft.boardId);
+    setTitle(draft.title);
+    setContent(draft.content);
+    setTagsRaw(draft.tagsRaw);
+    setByline({ boardId: draft.boardId, anonymous: draft.anonymous, explicit: true });
+  }
+
+  async function leave(keep: boolean) {
+    if (!user || !current.current || locked.current) return;
+    locked.current = true;
+    try {
+      if (keep) await keepPostDraft(window.localStorage, scope, { boardId, title, content, tagsRaw, anonymous });
+      else await removePostDraft(window.localStorage, scope, restored);
+      if (!current.current) return;
+      router.push(communityHref);
+    } catch {
+      if (current.current) setLeaveError('無法更新這台裝置的草稿，內容仍在編輯器中。');
+    } finally {
+      locked.current = false;
+    }
+  }
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const emptyRetryRef = useRef<HTMLButtonElement | null>(null);
   const emptyRetryFlight = useRef(false);
@@ -113,13 +194,16 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
     }
   }
 
-  const selectedBoard = useMemo(() => boards.find((b) => b.id === boardId), [boards, boardId]);
-
+  const [publicByline, setPublicByline] = useState('');
   useEffect(() => {
-    if (!fromCreatorProfile && selectedBoard?.defaultAnonymous != null) {
-      setAnonymous(selectedBoard.defaultAnonymous);
-    }
-  }, [fromCreatorProfile, selectedBoard?.defaultAnonymous]);
+    if (!signedOnly || !user?.uid) return;
+    const uid = user.uid;
+    let live = true;
+    void fetchSchoolDirectoryProfiles(schoolId, [uid]).then((profiles) => {
+      if (live) setPublicByline(profiles.find(profile => profile.uid === uid)?.displayName?.trim() || uid.slice(0, 8));
+    }).catch(() => { if (live) setPublicByline(uid.slice(0, 8)); });
+    return () => { live = false; };
+  }, [signedOnly, schoolId, user?.uid]);
 
   const onPickFiles = (list: FileList | null) => {
     if (!list) return;
@@ -141,6 +225,11 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
       alert('請先選擇要發布的看板。');
       return;
     }
+    if (signedOnly && anonymous) {
+      setByline({ boardId, anonymous: false, explicit: true });
+      setBylineEdited(true);
+      return;
+    }
     if (!title.trim()) {
       alert('請填標題');
       return;
@@ -155,6 +244,8 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
       .filter(Boolean)
       .slice(0, MAX_TAGS);
 
+    if (locked.current || !current.current) return;
+    locked.current = true;
     setSending(true);
     try {
       let mediaUrls: string[] = [];
@@ -165,6 +256,7 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
         mediaUrls = uploaded.map((u) => u.url);
       }
 
+      if (!current.current) return;
       let aliasSnap: string | undefined;
       if (anonymous) {
         try {
@@ -174,6 +266,7 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
         }
       }
 
+      if (!current.current) return;
       const postId = await createCampusPost({
         schoolId,
         boardId: bid,
@@ -184,14 +277,37 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
         mediaUrls,
         ...(anonymous ? { aliasSnapshot: aliasSnap } : { authorUid: user.uid }),
       });
+      // A confirmed publication stays successful even if local cleanup is denied.
+      try {
+        await removePostDraft(window.localStorage, scope, restored);
+      } catch {
+        // Storage can become unavailable after the server has accepted the post.
+      }
+      if (!current.current) return;
+      const publishedHref = `/community/post/${encodeURIComponent(postId)}?schoolId=${encodeURIComponent(schoolId)}`;
+      setPostHref(publishedHref);
       alert('已發佈');
-      router.push(`/community/post/${postId}?schoolId=${encodeURIComponent(schoolId)}`);
-    } catch {
+      try {
+        router.push(publishedHref);
+      } catch {
+        // The receipt contains a working link even if client-side navigation fails.
+      }
+    } catch (error) {
+      locked.current = false;
+      if (!current.current) return;
+      if (anonymous && (error as { code?: string })?.code?.endsWith('permission-denied')) {
+        const latest = await getBoardById(schoolId, bid).catch(() => null);
+        if (!current.current) return;
+        if (latest?.requiresSignedPosts === true) {
+          setBoards(previous => previous.map(board => board.id === bid ? latest : board));
+          setSending(false);
+          return;
+        }
+      }
       alert('這次未能發佈，請稍後再試。');
-    } finally {
       setSending(false);
     }
-  }, [user, schoolId, boardId, selectedBoard, title, content, anonymous, tagsRaw, files, router]);
+  }, [user, schoolId, boardId, selectedBoard, signedOnly, title, content, anonymous, tagsRaw, files, router, scope, restored]);
 
   if (authLoading) {
     return (
@@ -208,6 +324,15 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
           前往登入
         </Link>
       </div>
+    );
+  }
+
+  if (postHref) {
+    return (
+      <section className="card" style={{ padding: 18, maxWidth: 720 }}>
+        <h2>貼文已發布</h2>
+        <Link className="btn primary" href={postHref}>查看貼文</Link>
+      </section>
     );
   }
 
@@ -241,6 +366,22 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
 
   return (
     <div className="card" style={{ padding: 18, maxWidth: 720 }}>
+      {signedOnly && <h2>此看板使用署名發表</h2>}
+      {availableDraft && !dirty && (!boardId || availableDraft.boardId === boardId) && (
+        <button type="button" className="btn" onClick={() => resumeDraft(availableDraft)}>
+          繼續上次草稿{availableDraft.title && ' · ' + availableDraft.title}
+        </button>
+      )}
+      <Modal isOpen={confirmLeave} size="sm" title="保留這篇貼文草稿" onClose={() => setConfirmLeave(false)}>
+        <dl><dt>標題</dt><dd>{title || '未填寫'}</dd></dl>
+        {files.length > 0 && <p>若保留草稿，下次編輯時請重新選取圖片。</p>}
+        {leaveError && <p role="alert">{leaveError}</p>}
+        <div style={{ display: 'grid', gap: 8 }}>
+          <button type="button" className="btn primary" onClick={() => setConfirmLeave(false)}>繼續編輯</button>
+          <button type="button" className="btn" onClick={() => void leave(true)}>離開並保留草稿</button>
+          <button type="button" className="btn" onClick={() => void leave(false)}>放棄草稿</button>
+        </div>
+      </Modal>
       <label htmlFor="post-board" style={{ display: 'block', marginBottom: 8, fontWeight: 700 }}>
         發布看板
       </label>
@@ -254,8 +395,12 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
           id="post-board"
           className="input"
           value={boardId}
-          disabled={!!routeBoardId}
-          onChange={(event) => setBoardId(event.target.value)}
+          disabled={!!routeBoardId || sending}
+          onChange={(event) => {
+            const nextId = event.target.value;
+            setByline({ boardId: nextId, anonymous, explicit: false });
+            setBoardId(nextId);
+          }}
           style={{ width: '100%' }}
         >
           <option value="">選擇看板</option>
@@ -285,7 +430,7 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
           }}
         >
           {CAMPUS_BOARD_TYPE_LABEL[(selectedBoard.type ?? 'topic') as CampusBoardType]}板
-          {selectedBoard.defaultAnonymous ? ' · 預設匿名' : ''}
+          {!signedOnly && selectedBoard.defaultAnonymous ? ' · 預設匿名' : ''}
         </div>
       )}
 
@@ -302,12 +447,14 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
       >
         <input
           type="checkbox"
-          checked={anonymous}
-          onChange={(e) => setAnonymous(e.target.checked)}
+          checked={!signedOnly && anonymous}
+          disabled={signedOnly || sending}
+          onChange={(e) => { setBylineEdited(true); setByline({ boardId, anonymous: e.target.checked, explicit: true }); }}
         />
         匿名貼文
       </label>
-      {fromCreatorProfile && (
+      {signedOnly && <p role="status">發表署名：{publicByline || '正在讀取校園署名…'}</p>}
+      {fromCreatorProfile && !signedOnly && (
         <p style={{ marginTop: 5, marginBottom: 0, fontSize: 13, color: 'var(--muted)', lineHeight: 1.5 }}>
           {anonymous
             ? '匿名貼文不會出現在個人作品中。'
@@ -315,10 +462,12 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
         </p>
       )}
 
-      <Label>標題</Label>
+      <Label htmlFor="post-title">標題</Label>
       <input
         ref={titleInputRef}
+        id="post-title"
         className="input"
+        disabled={sending}
         value={title}
         onChange={(e) => setTitle(e.target.value.slice(0, MAX_TITLE))}
         placeholder="一句話描述你的貼文"
@@ -326,9 +475,11 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
       />
       <Counter current={title.length} max={MAX_TITLE} />
 
-      <Label>內文</Label>
+      <Label htmlFor="post-content">內文</Label>
       <textarea
+        id="post-content"
         className="input"
+        disabled={sending}
         value={content}
         onChange={(e) => setContent(e.target.value.slice(0, MAX_BODY))}
         rows={8}
@@ -342,10 +493,12 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
       />
       <Counter current={content.length} max={MAX_BODY} />
 
-      <Label>圖片（最多 {MAX_MEDIA} 張）</Label>
+      <Label htmlFor="post-files">圖片（最多 {MAX_MEDIA} 張）</Label>
       <input
         ref={fileInputRef}
+        id="post-files"
         type="file"
+        disabled={sending}
         accept="image/*"
         multiple
         hidden
@@ -367,6 +520,7 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
             <PostImagePreview file={file} />
             <button
               type="button"
+              disabled={sending}
               onClick={() => removeFile(i)}
               aria-label="移除圖片"
               style={{
@@ -390,6 +544,7 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
         {files.length < MAX_MEDIA && (
           <button
             type="button"
+            disabled={sending}
             onClick={() => fileInputRef.current?.click()}
             style={{
               width: 84,
@@ -414,9 +569,11 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
         )}
       </div>
 
-      <Label>標籤（逗號分隔，最多 {MAX_TAGS} 個）</Label>
+      <Label htmlFor="post-tags">標籤（逗號分隔，最多 {MAX_TAGS} 個）</Label>
       <input
         className="input"
+        disabled={sending}
+        id="post-tags"
         value={tagsRaw}
         onChange={(e) => setTagsRaw(e.target.value)}
         placeholder="例：分享, 學期心得, 程設"
@@ -424,25 +581,28 @@ function PostComposeInner({ schoolId }: { schoolId: string }) {
       />
 
       <div style={{ marginTop: 20, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-        <Link href="/community" className="btn">
-          取消
-        </Link>
+        <button type="button" className="btn" disabled={sending} onClick={() => {
+          if (locked.current) return;
+          if (dirty) { setLeaveError(''); setConfirmLeave(true); }
+          else router.push(communityHref);
+        }}>取消</button>
         <button
           type="button"
           className="btn primary"
           disabled={sending || boardsLoading || !!boardsError || !selectedBoard}
           onClick={submit}
         >
-          {sending ? '發佈中…' : '發布'}
+          {sending ? '發佈中…' : signedOnly && anonymous ? '改為署名發表' : '發布'}
         </button>
       </div>
     </div>
   );
 }
 
-function Label({ children }: { children: React.ReactNode }) {
+function Label({ children, htmlFor }: { children: React.ReactNode; htmlFor: string }) {
   return (
     <label
+      htmlFor={htmlFor}
       style={{ display: 'block', fontSize: 13, fontWeight: 700, marginTop: 14, marginBottom: 6 }}
     >
       {children}

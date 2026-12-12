@@ -171,3 +171,25 @@
     transition: none;
   }
 }
+
+.toolList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.toolList li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+  padding: 16px;
+  background: var(--surface);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.toolList li div { display: grid; gap: 4px; }
+.toolList time { font-size: .9375rem; color: var(--muted); }

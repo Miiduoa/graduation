@@ -114,7 +114,7 @@ function expectAnnouncementReadFailure() {
   expect(screen.queryByText('本站還沒接上這間學校的公告。')).toBeNull();
   expect(screen.queryByText('學校網站暫時連不上')).toBeNull();
   expect(screen.queryByText(/共 0 則公告/)).toBeNull();
-  expect(screen.queryByRole('link', { name: '教務處' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '教務處（另開分頁）' })).toBeNull();
   expect(screen.queryByText('目前沒有公開公告')).toBeNull();
   expect(screen.queryByRole('article')).toBeNull();
 }
@@ -183,10 +183,10 @@ it('shows unpublished copy when the school collection is empty even if a root qu
   vi.mocked(getDocsFromServer).mockImplementation(productionEmptySchoolRead('pu') as never);
   render(<AnnouncementsPage />);
   expect(await screen.findByRole('heading', { name: '本站還沒接上這間學校的公告。' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '前往學校官方公告' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '前往學校官方公告（另開分頁）' }).getAttribute('href')).toBe(
     'https://dorac.pu.edu.tw/p/403-1059-719-1.php',
   );
-  expect(screen.getByRole('link', { name: '教務處' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '教務處（另開分頁）' })).toBeTruthy();
   expect(screen.queryByText('暫時讀不到資料，請稍後再試')).toBeNull();
   expect(screen.queryByRole('button', { name: '再試一次' })).toBeNull();
   expect(getDocsFromServer).toHaveBeenCalledWith({
@@ -504,7 +504,7 @@ it('uses the announcement empty state when switching to a school with no announc
       name: '本站還沒接上這間學校的公告。',
     }),
   ).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '前往學校官方公告' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '前往學校官方公告（另開分頁）' })).toBeNull();
   expect(screen.queryByText('暫時讀不到資料，請稍後再試')).toBeNull();
   expect(getDocsFromServer).toHaveBeenCalledWith(
     expect.objectContaining({ path: 'schools/cgu/announcements' }),
@@ -596,14 +596,14 @@ it('keeps official links secondary when the school site is down and there is no 
   render(<AnnouncementsPage />);
   expect(await screen.findByRole('heading', { name: '暫時讀不到資料，請稍後再試' })).toBeTruthy();
   expectSourceScrapeFailure();
-  expect(screen.getByRole('link', { name: '前往學校官方公告' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '前往學校官方公告（另開分頁）' }).getAttribute('href')).toBe(
     'https://dorac.pu.edu.tw/p/403-1059-719-1.php',
   );
-  expect(screen.getByRole('link', { name: '前往學校官方公告' }).className).not.toBe('btn');
-  expect(screen.getByRole('link', { name: '教務處' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '前往學校官方公告（另開分頁）' }).className).not.toBe('btn');
+  expect(screen.getByRole('link', { name: '教務處（另開分頁）' }).getAttribute('href')).toBe(
     'https://acd.pu.edu.tw/p/403-1042-885-1.php',
   );
-  expect(screen.getByRole('link', { name: '教務處' }).getAttribute('rel')).toBe(
+  expect(screen.getByRole('link', { name: '教務處（另開分頁）' }).getAttribute('rel')).toBe(
     'noopener noreferrer',
   );
   expect(screen.queryByText('目前沒有公開公告')).toBeNull();
@@ -646,8 +646,8 @@ it.each([
     });
     expect(await screen.findByRole('heading', { name: '暫時讀不到資料，請稍後再試' })).toBeTruthy();
     expectSourceScrapeFailure();
-    expect(screen.getByRole('link', { name: office }).getAttribute('href')).toBe(url);
-    expect(screen.queryByRole('link', { name: '前往學校官方公告' })).toBeNull();
+    expect(screen.getByRole('link', { name: `${office}（另開分頁）` }).getAttribute('href')).toBe(url);
+    expect(screen.queryByRole('link', { name: '前往學校官方公告（另開分頁）' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '再試一次' }));
     await waitFor(() => expect(vi.mocked(getDocsFromServer).mock.calls.length).toBeGreaterThan(2));
   },
@@ -674,8 +674,8 @@ it.each([
     ).toBeTruthy();
     expect(screen.queryByText('暫時讀不到資料，請稍後再試')).toBeNull();
     expect(screen.queryByRole('button', { name: '再試一次' })).toBeNull();
-    expect(screen.getByRole('link', { name: '前往學校官方公告' }).getAttribute('href')).toBe(url);
-    expect(screen.getByRole('link', { name: office }).getAttribute('href')).toBe(url);
+    expect(screen.getByRole('link', { name: '前往學校官方公告（另開分頁）' }).getAttribute('href')).toBe(url);
+    expect(screen.getByRole('link', { name: `${office}（另開分頁）` }).getAttribute('href')).toBe(url);
   },
 );
 
@@ -698,7 +698,7 @@ it.each([
     expect(
       await screen.findByRole('heading', { name: '本站還沒接上這間學校的公告。' }),
     ).toBeTruthy();
-    expect(screen.getByRole('link', { name: office }).getAttribute('href')).toBe(url);
+    expect(screen.getByRole('link', { name: `${office}（另開分頁）` }).getAttribute('href')).toBe(url);
     expect(screen.queryByText('暫時讀不到資料，請稍後再試')).toBeNull();
     expect(screen.queryByRole('button', { name: '再試一次' })).toBeNull();
     expect(getDocsFromServer).toHaveBeenCalledWith({
@@ -726,7 +726,7 @@ it.each(['tmu', 'thu'] as const)(
     expect(
       await screen.findByRole('heading', { name: '本站還沒接上這間學校的公告。' }),
     ).toBeTruthy();
-    expect(screen.queryByRole('link', { name: '前往學校官方公告' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '前往學校官方公告（另開分頁）' })).toBeNull();
     expect(screen.queryByRole('button', { name: '再試一次' })).toBeNull();
     expect(screen.queryByText('暫時讀不到資料，請稍後再試')).toBeNull();
   },
@@ -758,16 +758,16 @@ it('links catalog office sites when the school has never been fetched', async ()
       name: '本站還沒接上這間學校的公告。',
     }),
   ).toBeTruthy();
-  expect(screen.getByRole('link', { name: '前往學校官方公告' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '前往學校官方公告（另開分頁）' }).getAttribute('href')).toBe(
     'https://dorac.pu.edu.tw/p/403-1059-719-1.php',
   );
-  expect(screen.getByRole('link', { name: '教務處' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '教務處（另開分頁）' }).getAttribute('href')).toBe(
     'https://acd.pu.edu.tw/p/403-1042-885-1.php',
   );
-  expect(screen.getByRole('link', { name: '教務處' }).getAttribute('rel')).toBe(
+  expect(screen.getByRole('link', { name: '教務處（另開分頁）' }).getAttribute('rel')).toBe(
     'noopener noreferrer',
   );
-  expect(screen.getByRole('link', { name: '綜合業務組' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '綜合業務組（另開分頁）' })).toBeTruthy();
   expect(screen.queryByText('目前沒有公開公告')).toBeNull();
   expect(
     screen.queryByRole('heading', {
@@ -799,10 +799,10 @@ it('shows no public announcements only after a successful empty fetch', async ()
   }) as never);
   render(<AnnouncementsPage />);
   expect(await screen.findByRole('heading', { name: '目前沒有學生日常公告。' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '前往學校官方公告' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '前往學校官方公告（另開分頁）' }).getAttribute('href')).toBe(
     'https://dorac.pu.edu.tw/p/403-1059-719-1.php',
   );
-  expect(screen.getByRole('link', { name: '教務處' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '教務處（另開分頁）' }).getAttribute('href')).toBe(
     'https://acd.pu.edu.tw/p/403-1042-885-1.php',
   );
   expect(screen.queryByText('學校網站暫時連不上')).toBeNull();

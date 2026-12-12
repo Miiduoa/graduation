@@ -13,23 +13,7 @@ import { useAdminMutation, useAdminResource } from '@/features/admin/hooks';
 import styles from '@/features/admin/Admin.module.css';
 import { parseSchoolAdminSchool, schoolAdminJson } from './api';
 
-/**
- * The school's own administrator edits what students see about the school and
- * which services it offers. Opening or closing the school stays with the
- * platform operator.
- */
-export function SchoolAdminSettings({
-  tenantId,
-  context,
-  onSaved,
-  onDraftChange,
-}: {
-  tenantId: string;
-  context: string;
-  /** The name students see may have changed. */
-  onSaved: () => void;
-  onDraftChange?: (dirty: boolean) => void;
-}) {
+export function useSchoolSettings(tenantId: string, context: string, enabled: boolean) {
   const parse = useCallback(
     (value: unknown) => parseSchoolAdminSchool(value, tenantId),
     [tenantId],
@@ -38,11 +22,43 @@ export function SchoolAdminSettings({
     `school?tenantId=${encodeURIComponent(tenantId)}`,
     context,
     parse,
-    true,
+    enabled,
     schoolAdminJson,
   );
+  const [saved, setSaved] = useState<{ base: AdminSchool | undefined; updated: AdminSchool }>();
+  return {
+    ...resource,
+    value: saved && saved.base === resource.value ? saved.updated : resource.value,
+    commit: (updated: AdminSchool) => setSaved({ base: resource.value, updated }),
+  };
+}
+
+/**
+ * The school's own administrator edits what students see about the school and
+ * which services it offers. Opening or closing the school stays with the
+ * platform operator.
+ */
+export function SchoolAdminSettings({
+  resource,
+  tenantId,
+  context,
+  onSaved,
+  onDraftChange,
+}: {
+  resource: ReturnType<typeof useSchoolSettings>;
+  tenantId: string;
+  context: string;
+  /** The name students see may have changed. */
+  onSaved: () => void;
+  onDraftChange?: (dirty: boolean) => void;
+}) {
   return (
-    <section className={styles.panel} aria-labelledby="school-admin-settings-heading">
+    <section
+      id="school-settings"
+      tabIndex={-1}
+      className={styles.panel}
+      aria-labelledby="school-admin-settings-heading"
+    >
       <div className={styles.stack}>
         <div className={styles.sectionIntro}>
           <h2 id="school-admin-settings-heading">學校資料與服務</h2>
@@ -65,7 +81,10 @@ export function SchoolAdminSettings({
             tenantId={tenantId}
             context={context}
             initial={resource.value}
-            onSaved={onSaved}
+            onSaved={(updated) => {
+              resource.commit(updated);
+              onSaved();
+            }}
             onDraftChange={onDraftChange}
           />
         )}
@@ -84,7 +103,7 @@ function SettingsForms({
   tenantId: string;
   context: string;
   initial: AdminSchool;
-  onSaved: () => void;
+  onSaved: (updated: AdminSchool) => void;
   onDraftChange?: (dirty: boolean) => void;
 }) {
   const mutation = useAdminMutation(context, true, schoolAdminJson);
@@ -129,7 +148,7 @@ function SettingsForms({
         setModules(updated.modules);
       }
       setNotice(kind === 'profile' ? '學校資料已儲存。' : '服務設定已儲存。');
-      onSaved();
+      onSaved(updated);
     } catch (failure) {
       setResponseError(adminError(failure));
     }

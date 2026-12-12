@@ -20,9 +20,9 @@ describe('natural-language campus shortcuts', () => {
     expect(getQuickCampusActions(utterance)[0]?.href).toBe(href);
   });
 
-  it('keeps an account requirement when opening orders in the platform food workspace', () => {
+  it('uses the Google account condition when opening orders in the platform food workspace', () => {
     expect(getQuickCampusActions('開啟我的訂單', false, 'platform')[0]).toMatchObject({
-      href: '/food', access: 'account', serviceId: 'orders',
+      href: '/food', access: 'platform', serviceId: 'orders',
     });
   });
 
@@ -79,6 +79,7 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
     '/staff/dorm',
     '/student-card',
     '/tronclass',
+    '/tronclass?tab=attendance',
     '/unsubscribe',
   ]);
 });
@@ -103,6 +104,24 @@ it.each([
   expect(getQuickCampusActions(utterance)).toEqual([
     expect.objectContaining({ href: '/school-courses', name: '校方課程', access: 'public' }),
   ]);
+});
+
+it('opens the nuni workspace when the catalog name 玩課雲課程 is requested', () => {
+  expect(getQuickCampusActions('打開玩課雲課程', false, 'school', true)).toEqual([
+    expect.objectContaining({ href: '/tronclass', name: '玩課雲課程', serviceId: 'tronclass' }),
+  ]);
+  expect(getQuickCampusActions('打開玩課雲課程')).toEqual([]);
+});
+
+it.each([
+  '打開 WOW Class',
+  '查看 TronClass',
+  '我要看玩課雲',
+])('opens the bound workspace for an explicit platform name in tronclass mode: %s', (utterance) => {
+  expect(getQuickCampusActions(utterance, 'tronclass')[0]).toMatchObject({
+    href: '/tronclass',
+    name: '玩課雲課程',
+  });
 });
 
 it('prioritizes a named school platform while preserving generic course suggestions', () => {

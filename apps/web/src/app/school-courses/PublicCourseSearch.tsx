@@ -20,6 +20,7 @@ import { formatSemester } from '@/lib/academicRecords';
 import { campusServiceHref } from '@/lib/campusNavigation';
 import styles from '@/components/academic/academic.module.css';
 import courseStyles from './schoolCourses.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type CourseSearch = { query: string; filters?: PublicCourseFilters };
 type SearchResult = CourseSearch & (
@@ -593,7 +594,7 @@ function PublicCourseSearchForm({
       {result?.status === 'loading' && <p role="status">正在查詢{term}開課資料…</p>}
       {result?.status === 'cancelled' && <p role="status">已取消查詢，搜尋條件已保留，可重新查詢。</p>}
       {result?.status === 'error' && (
-        <p role="alert">暫時無法取得校方課程資料，請重新查詢{catalog && <>或前往<a href={catalog.url} target="_blank" rel="noopener noreferrer">校方課程目錄</a></>}。</p>
+        <p role="alert">暫時無法取得校方課程資料，請重新查詢{catalog && <>或前往<a href={catalog.url} target="_blank" rel="noopener noreferrer">校方課程目錄<ExternalMark glyph={false} /></a></>}。</p>
       )}
       {result?.status === 'ready' && (
         <>
@@ -607,15 +608,15 @@ function PublicCourseSearchForm({
           {result.fetchedAt && <p>校方資料擷取：{formatPublicCatalogFetchedAt(result.fetchedAt)}（台灣時間；非校方更新時間）</p>}
           {!result.fetchedAt && <p aria-live="polite">
             目前沒有校方資料的擷取時間。加入個人課表前，請先至
-            {catalog ? <a href={catalog.url} target="_blank" rel="noopener noreferrer">官方課程目錄</a> : '官方課程目錄'}核對。
+            {catalog ? <a href={catalog.url} target="_blank" rel="noopener noreferrer">官方課程目錄<ExternalMark glyph={false} /></a> : '官方課程目錄'}核對。
           </p>}
           {fetchIsOld && <p aria-live="polite">
             距離伺服器上次取得校方資料已超過 24 小時，課程與教室可能變動。加入前請先查看
-            {catalog ? <a href={catalog.url} target="_blank" rel="noopener noreferrer">官方課程目錄</a> : '官方課程目錄'}。
+            {catalog ? <a href={catalog.url} target="_blank" rel="noopener noreferrer">官方課程目錄<ExternalMark glyph={false} /></a> : '官方課程目錄'}。
           </p>}
           {fetchIsFuture && <p aria-live="polite">
             伺服器提供的擷取時間比此裝置時間晚超過 5 分鐘，無法確認課程資料時效。加入前請先查看
-            {catalog ? <a href={catalog.url} target="_blank" rel="noopener noreferrer">官方課程目錄</a> : '官方課程目錄'}。
+            {catalog ? <a href={catalog.url} target="_blank" rel="noopener noreferrer">官方課程目錄<ExternalMark glyph={false} /></a> : '官方課程目錄'}。
           </p>}
           {result.courses.length > 0 && (
             <div className={courseStyles.searchActions}>

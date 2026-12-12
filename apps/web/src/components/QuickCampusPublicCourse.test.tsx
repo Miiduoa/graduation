@@ -74,7 +74,7 @@ it('lets a guest query another school from the current page, with a real result 
   );
   expect(href.searchParams.get('schoolId')).toBe('nthu');
   expect(href.searchParams.get('q')).toBe('資料庫');
-  expect(screen.getByRole('link', { name: '校方資料來源' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '校方資料來源（另開分頁）' }).getAttribute('href')).toBe(
     resolvePublicCourseOperation('nthu')!.sourceUrl,
   );
 });

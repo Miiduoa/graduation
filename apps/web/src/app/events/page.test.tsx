@@ -48,7 +48,7 @@ it('requires a selected school before listing events', () => {
 
 it('renders the school-scoped list when browse context is ready', () => {
   render(<CampusEventsPage />);
-  expect(screen.getByRole('heading', { name: '校園活動' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '活動' })).toBeTruthy();
   expect(screen.getByTestId('event-list').textContent).toBe('nthu');
 });
 
@@ -62,9 +62,9 @@ it('opens the saved view from saved=1 without waiting for or fetching the browse
     render(<CampusEventsPage searchParams={Promise.resolve({ schoolId: 'nthu', campus: 'nthu', saved: '1' })} />);
   });
   expect(screen.getByRole('region', { name: '我的收藏活動' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: /我的收藏/ }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: '已收藏' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.queryByTestId('event-list')).toBeNull();
-  fireEvent.click(within(screen.getByRole('group', { name: '活動檢視' })).getByRole('button', { name: '瀏覽活動' }));
+  fireEvent.click(within(screen.getByRole('group', { name: '活動檢視' })).getByRole('button', { name: '探索' }));
   expect(screen.getByTestId('event-list').textContent).toBe('nthu');
   expect(new URLSearchParams(window.location.search).has('saved')).toBe(false);
   expect(new URLSearchParams(window.location.search).get('campus')).toBe('nthu');

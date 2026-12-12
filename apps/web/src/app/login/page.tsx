@@ -5,6 +5,7 @@ import { readLoginIssue, type LoginIssue } from '@/lib/loginIssue';
 
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { AccountRoleLinks } from '@/components/AccountRoleLinks';
 import { SiteShell } from '@/components/SiteShell';
 import { Input, Select } from '@/components/ui/Input';
@@ -30,7 +31,7 @@ import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import loginStyles from './login.module.css';
 import { GoogleSignInFacts, NuniSignIn, SignInPolicyLinks } from '@/components/NuniSignIn';
 import { useNuniSession } from '@/features/nuni/Session';
-import { platformDestination } from '@/lib/accountDestination';
+import { isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
 import { isPublicCampusPath, publicCampusServices } from '@/lib/publicCampusServices';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { SchoolLoginHttpError, schoolLoginFailureCopy } from '@/lib/schoolLoginErrorCopy';
@@ -41,6 +42,7 @@ import {
   useCampusNavigationSearch,
 } from '@/lib/campusNavigation';
 import { isLoginTronClassWorkspaceAvailable } from '@/lib/tronClassConnectEntry';
+import { ExternalMark } from '@/components/ExternalMark';
 
 function loginDestination(value: string | null): string {
   const safe = collapseInternalPathHash(
@@ -128,6 +130,7 @@ function LoginForm({
   reconnect: boolean;
   issue?: LoginIssue;
 }) {
+  const t = useWebLanguage();
   const { user, loading: schoolLoading } = useAuth();
   const platformAuth = useNuniSession();
   const selection = useOptionalSelectedSchool();
@@ -173,6 +176,10 @@ function LoginForm({
     selection.selectedSchool?.id === selectedSchoolId
       ? selection.selectedSchool
       : null;
+  const campusSignIn = confirmedSchool?.id === 'pu' && options.campusAccountLogin &&
+    !options.loading && !options.error && !platformAuth.loading && !platformAuth.error && !platformAuth.pendingLogout &&
+    !platformAuth.session && platformDestination(destination) === destination &&
+    isStudentLoginDestination(taskPath);
   const generalEntry = !schoolTask && taskPath === '/';
   const guestEntry = generalEntry && !platformAuth.session && !platformAuth.loading &&
     !platformAuth.error && !platformAuth.pendingLogout;
@@ -318,6 +325,7 @@ function LoginForm({
       issue={issue}
       disabled={busy}
       showFacts={false}
+      campusLoginAvailable={selectedSchoolId ? Boolean(campusSignIn) : undefined}
       onStart={() => {
         if (busyRef.current) return false;
         busyRef.current = 'platform';
@@ -348,19 +356,19 @@ function LoginForm({
       rel="noopener noreferrer"
       referrerPolicy="no-referrer"
     >
-      {label} <span aria-hidden="true">↗</span>
+      {label}<ExternalMark />
     </a>
   );
   const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';
   const nuniWorkspaceLink = workspaceAvailable ? (
     <Link className="btn primary" href="/tronclass" transitionTypes={['nav-forward']}>
-      在 nuni 連接靜宜玩課雲
+      {campusSignIn ? '查看靜宜玩課雲' : '在 nuni 連接靜宜玩課雲'}
     </Link>
   ) : null;
   const schoolPortals = officialLms ? (
     <div className={loginStyles.portal}>
       <p className={loginStyles.note}>
-        {workspaceAvailable
+        {campusSignIn ? '使用 TronClass 登入後，可從課程清單選擇要讀取的資料。' : workspaceAvailable
           ? '登入 nuni 並連接自己的靜宜帳號後，可從課程清單選擇要讀取的資料。'
           : '在校方網站登入即可查看自己的課程。此入口不會將資料同步到 nuni。'}
       </p>
@@ -541,10 +549,10 @@ function LoginForm({
           ? '重新連線學校帳號'
           : schoolTask
             ? '連線學校帳號'
-            : '登入'
+            : t('登入', 'Sign in')
       }
       subtitle={
-        schoolRequired
+        campusSignIn ? undefined : schoolRequired
           ? publicDestination
             ? '你選擇的個人功能仍使用學校帳號；瀏覽校園資訊不需登入。'
             : '驗證學校帳號後，返回你原本的頁面。'
@@ -553,8 +561,8 @@ function LoginForm({
             : destination !== '/'
               ? '登入後會返回原本的頁面。'
               : guestEntry
-                ? '選擇學校查看課程入口，或使用 Google 登入 nuni。'
-                : `不登入也能看校園資訊。需要課程、交流或店家服務時，用 Google 登入 ${ACCOUNT_TERMS.platformAccount}。`
+                ? t('選擇學校查看課程入口，也可以登入 nuni。', 'Choose a school to see course entry points, or sign in to nuni.')
+                : t(`不登入也能看校園資訊。需要課程、交流或店家服務時，登入 ${ACCOUNT_TERMS.platformAccount}。`, `You can browse campus information without signing in. Sign in to ${ACCOUNT_TERMS.platformAccount} for courses, the campus board, or merchant services.`)
       }
     >
       <div className={loginStyles.flow}>
@@ -594,7 +602,7 @@ function LoginForm({
           </div>
           <Link href={guestDestination} className={loginStyles.rowLink}>
             <span className={loginStyles.rowText}>
-              <strong>不登入，繼續瀏覽</strong>
+              <strong>{t('不登入，繼續瀏覽', 'Continue as a guest')}</strong>
             </span>
             <RowChevron />
           </Link>

@@ -1,4 +1,4 @@
-import { makeScopedStorageKey } from './tenant';
+import { makeScopedStorageKey, makeScopedStoragePrefix } from './tenant';
 import { formatTaipeiDateTime, type SenseCard } from './todaySense';
 
 export const AGENT_CONSENT_VERSION = 1 as const;
@@ -111,7 +111,7 @@ export function listAcceptedAgentConsentKeys(
   const keys: string[] = [];
   for (let index = 0; index < storage.length; index += 1) {
     const key = storage.key(index);
-    if (!key || !key.includes('todaySenseAgent')) continue;
+    if (!key?.startsWith(makeScopedStoragePrefix('todaySenseAgent'))) continue;
     if (parseAgentConsent(storage.getItem(key)) === 'accepted') keys.push(key);
   }
   return keys;
@@ -331,9 +331,24 @@ export function buildOrderPrompt(cards: SenseCard[]): string {
   ].join('\n');
 }
 
+// Linear scan instead of a lazy regex: repeated '<think>' openers would make
+// /<think>[\s\S]*?<\/think>/g backtrack quadratically on model output.
+function removeThinkBlocks(text: string): string {
+  let out = '';
+  let index = 0;
+  while (index < text.length) {
+    const open = text.indexOf('<think>', index);
+    if (open === -1) break;
+    const close = text.indexOf('</think>', open + 7);
+    if (close === -1) break;
+    out += text.slice(index, open);
+    index = close + 8;
+  }
+  return out + text.slice(index);
+}
+
 function stripThink(raw: string): string {
-  return String(raw || '')
-    .replace(/<think>[\s\S]*?<\/think>/g, '')
+  return removeThinkBlocks(String(raw || ''))
     .replace(/```(?:json)?/gi, '')
     .trim();
 }

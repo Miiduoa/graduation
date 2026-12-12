@@ -1,8 +1,8 @@
-import {
-  UnavailableCourseTool,
-  type CourseToolProps,
-} from '@/components/teaching/UnavailableCourseTool';
+import type { Metadata } from 'next';
+import { CourseList, type CourseListProps } from '../CourseList';
 
-export default function Page(props: CourseToolProps) {
-  return <UnavailableCourseTool {...props} title="測驗管理" />;
+export const metadata: Metadata = { title: '測驗與題庫' };
+
+export default function QuizzesPage(props: CourseListProps) {
+  return <CourseList {...props} kind="quizzes" />;
 }

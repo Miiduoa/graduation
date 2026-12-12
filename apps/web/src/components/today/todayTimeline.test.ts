@@ -1,8 +1,45 @@
 import { expect, it } from 'vitest';
 import { TODAY_COPY, type TodayClass, type TodayTodo } from '@campus/shared/src/pickNextAction';
-import { pickTodayFocus, todayGreeting, todoViewKey } from './todayTimeline';
+import type { PersonalImportRecord } from '@campus/shared/src/imports/types';
+import { pickTodayFocus, todayEvents, todayGreeting, todoViewKey } from './todayTimeline';
 
 const at = (time: string) => new Date(`2026-10-25T${time}:00+08:00`);
+
+it('uses Taipei calendar boundaries, validates dates and excludes other campuses and ended events', () => {
+  const make = (id: string, changes: Partial<PersonalImportRecord>): PersonalImportRecord => ({
+    id,
+    kind: 'events',
+    schoolId: 'pu',
+    title: id,
+    date: '2026-10-24',
+    endDate: '2026-10-25',
+    startTime: '23:00',
+    endTime: '02:00',
+    academicYear: '',
+    semester: '',
+    batchId: 'test',
+    importedAt: at('00:00').toISOString(),
+    source: { type: 'paste', line: 1, rawText: '' },
+    ...changes,
+  });
+  const allDay = { allDay: true, startTime: undefined, endTime: undefined };
+  const records = [
+    make('overnight', {}),
+    make('past', { endTime: '01:00' }),
+    make('midnight', { endTime: '00:00' }),
+    make('exclusive', allDay),
+    make('multi', { ...allDay, endDate: '2026-10-26' }),
+    make('day', { ...allDay, date: '2026-10-25', endDate: undefined }),
+    make('other', { schoolId: 'ntu' }),
+    make('bad', { startTime: '29:00' }),
+    make('tomorrow', { date: '2026-10-26', endDate: '2026-10-27' }),
+  ];
+  const events = todayEvents(records, 'pu', new Date('2026-10-24T17:00:00Z'));
+  expect(events.map((event) => event.id)).toEqual(['multi', 'overnight', 'day']);
+  expect(events[1].endAt).toBe(at('02:00').getTime());
+  expect(events[0].endAt).toBe(events[2].endAt);
+  expect(todayEvents(records, 'pu', new Date(NaN))).toEqual([]);
+});
 
 const lesson: TodayClass = {
   id: 'class-db',

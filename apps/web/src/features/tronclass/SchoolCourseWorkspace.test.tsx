@@ -31,3 +31,13 @@ it('retains the workspace boundary during a permission recheck and exits only on
   fireEvent.click(screen.getByRole('button', { name: '返回課程清單' }));
   expect(navigation.push).toHaveBeenCalledExactlyOnceWith('/classroom?campus=pu');
 });
+
+it('keeps the source revision on classroom tab changes', () => {
+  const revision = 'a'.repeat(32);
+  render(<SchoolCourseWorkspace destination={{ courseId: 12, tab: 'homework', revision }} />);
+  fireEvent.click(screen.getByRole('button', { name: '點名' }));
+  expect(navigation.replace).toHaveBeenLastCalledWith(
+    `/classroom/school/12?campus=pu&tab=attendance&revision=${revision}`,
+    { scroll: false },
+  );
+});

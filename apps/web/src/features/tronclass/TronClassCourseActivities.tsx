@@ -36,6 +36,7 @@ function CourseActivityLinks({ client, courseId, courseName, revision, courseRol
   const waitForReturn = useTronClassSchoolReturn();
   const [visit, setVisit] = useState<'waiting' | 'returned' | null>(null);
   const [gradeRefreshKey, setGradeRefreshKey] = useState(0);
+  const [discussionsOnly, setDiscussionsOnly] = useState(false);
   const currentReturn = useRef(onReturn);
   useLayoutEffect(() => { currentReturn.current = onReturn; }, [onReturn]);
   // A directory or account transition must not display a previous course read.
@@ -45,6 +46,7 @@ function CourseActivityLinks({ client, courseId, courseName, revision, courseRol
   const suppliedActivities = currentSnapshot?.otherActivities;
   const activities = suppliedActivities?.every(item => item.courseId === courseId)
     ? suppliedActivities : undefined;
+  const visibleActivities = discussionsOnly ? activities?.filter(item => item.type === 'discussion' || item.type === 'forum') : activities;
   const sourceErrors = activities === undefined ? [...new Set(currentSnapshot?.errors
     .filter(issue => issue.courseId === courseId && (issue.area === 'materials' || issue.area === 'announcements'))
     .map(issue => issue.message))] : [];
@@ -63,8 +65,12 @@ function CourseActivityLinks({ client, courseId, courseName, revision, courseRol
       courseRole={courseRole} coursePeriod={coursePeriod} onConnectionChanged={onConnectionChanged} refreshKey={gradeRefreshKey} />
     <section aria-labelledby={headingId} aria-busy={loading}>
     <div className={`${styles.heading} ${styles.activityHeading}`}>
-      <h3 id={headingId}>活動清單</h3>
+      <h3 id={headingId}>{discussionsOnly ? '課程討論' : '活動清單'}</h3>
       <button className={styles.textButton} disabled={loading} onClick={onRefresh}>重新讀取活動清單</button>
+    </div>
+    <div className={styles.actions} aria-label="活動範圍">
+      <button className={styles.textButton} aria-pressed={!discussionsOnly} onClick={() => setDiscussionsOnly(false)}>全部活動</button>
+      <button className={styles.textButton} aria-pressed={discussionsOnly} onClick={() => setDiscussionsOnly(true)}>課程討論</button>
     </div>
     {loading ? <p role="status">正在讀取活動清單…</p>
       : readError ? <p className={styles.error} role="alert">活動清單讀取失敗：{readError}</p>
@@ -72,12 +78,12 @@ function CourseActivityLinks({ client, courseId, courseName, revision, courseRol
           <p>部分課程來源未完整讀取，活動清單仍無法確認。</p>
           <ul>{sourceErrors.map(message => <li key={message}>{message}</li>)}</ul>
         </div>
-        : activities === undefined ? <p role="status">目前無法確認這門課的其他活動。可重新讀取，或到校方課程查看。</p>
-          : activities.length === 0 ? <p role="status">這次同步沒有列出其他活動。完整內容請到校方課程查看。</p>
+        : visibleActivities === undefined ? <p role="status">{discussionsOnly ? '課程討論尚未連接，請查看校方課程來源。' : '目前無法確認這門課的其他活動。可重新讀取，或到校方課程查看。'}</p>
+          : visibleActivities.length === 0 ? <p role="status">{discussionsOnly ? '這次同步沒有列出討論串。完整內容請到校方課程查看。' : '這次同步沒有列出其他活動。完整內容請到校方課程查看。'}</p>
             : <>
               <p>請在校方課程中選擇要操作的活動。</p>
               <ul className={`${styles.list} ${styles.activityList}`} aria-label="其他活動清單">
-                {activities.map(item => <li key={`${item.courseId}:${item.id}`} className={styles.contentRow}>
+                {visibleActivities.map(item => <li key={`${item.courseId}:${item.id}`} className={styles.contentRow}>
                   <div className={styles.itemContent}>
                     <h4>{item.title}</h4>
                     <p className={styles.state}>{activityTypeLabels[item.type] ?? '其他活動'}</p>

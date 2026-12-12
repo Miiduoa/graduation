@@ -1,10 +1,15 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { BrowserPushUnsubscribe } from './BrowserPushUnsubscribe';
-import { unsubscribeBrowserPush, type BrowserPushUnsubscribeResult } from '@/lib/browserPushSubscription';
+import {
+  unsubscribeBrowserPush,
+  type BrowserPushUnsubscribeResult,
+} from '@/lib/browserPushSubscription';
 
 vi.mock('@/lib/browserPushSubscription', () => ({ unsubscribeBrowserPush: vi.fn() }));
-beforeEach(() => { vi.mocked(unsubscribeBrowserPush).mockReset(); });
+beforeEach(() => {
+  vi.mocked(unsubscribeBrowserPush).mockReset();
+});
 
 it.each([
   ['unsubscribed', '已取消這個瀏覽器的 nuni 推播訂閱。'],
@@ -23,7 +28,12 @@ it.each([
 
 it('shows a pending state without claiming success before the browser responds', async () => {
   let finish!: (value: BrowserPushUnsubscribeResult) => void;
-  vi.mocked(unsubscribeBrowserPush).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  vi.mocked(unsubscribeBrowserPush).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
   render(<BrowserPushUnsubscribe />);
   fireEvent.click(screen.getByRole('button', { name: '取消此瀏覽器推播' }));
   expect((screen.getByRole('button') as HTMLButtonElement).disabled).toBe(true);

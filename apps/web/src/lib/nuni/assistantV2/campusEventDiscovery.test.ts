@@ -122,7 +122,7 @@ describe('activity discovery to source-bound calendar preparation', () => {
 
   it('checks the creation permission before discovering source details', async () => {
     const { fixture, input } = setup();
-    fixture.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true });
+    fixture.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
     expect(await prepareCampusEventDiscovery(input)).toMatchObject({ cards: [], stopReason: 'ASSISTANT_PERMISSION_DENIED' });
     expect(fixture.adapter.publicCampus).not.toHaveBeenCalled();
     expect(fixture.adapter.publicEvent).not.toHaveBeenCalled();

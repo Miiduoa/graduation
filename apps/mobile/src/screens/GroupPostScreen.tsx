@@ -829,7 +829,7 @@ export function GroupPostScreen(props: any) {
                                   <Text
                                     style={{
                                       color: theme.colors.accent,
-                                      fontSize: 10,
+                                      fontSize: 11,
                                       fontWeight: '600',
                                     }}
                                   >
@@ -924,7 +924,7 @@ export function GroupPostScreen(props: any) {
                             </Text>
                             {c.updatedAt && (
                               <Text
-                                style={{ color: theme.colors.muted, fontSize: 10, marginTop: 4 }}
+                                style={{ color: theme.colors.muted, fontSize: 11, marginTop: 4 }}
                               >
                                 （已編輯）
                               </Text>

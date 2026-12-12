@@ -1,6 +1,10 @@
 import type { SVGProps } from 'react';
 
 export type CampusIconName =
+  | 'home'
+  | 'bell'
+  | 'chevron'
+  | 'settings'
   | 'map'
   | 'bus'
   | 'announcements'
@@ -25,6 +29,15 @@ export type CampusIconName =
   | 'arrow';
 
 const paths: Record<CampusIconName, React.ReactNode> = {
+  home: <path d="m2 11 10-9 10 9M5 9v12h5v-7h4v7h5V9M17 6V3h2v5" />,
+  bell: <path d="M18 9a6 6 0 0 0-5-6V2h-2v1a6 6 0 0 0-5 6c0 6-3 6-3 8a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1c0-2-3-2-3-8ZM9 20a3.25 3.25 0 0 0 6 0" />,
+  chevron: <path d="m9 5 7 7-7 7" />,
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="m10 2-.7 2.5-2.2 1.3-2.5-.6-2 3.6L4.3 11v2l-1.7 2.2 2 3.6 2.5-.6 2.2 1.3L10 22h4l.7-2.5 2.2-1.3 2.5.6 2-3.6-1.7-2.2v-2l1.7-2.2-2-3.6-2.5.6-2.2-1.3L14 2Z" />
+    </>
+  ),
   map: (
     <>
       <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z" />

@@ -183,7 +183,7 @@ it('does not invent free time from a missing synced timetable', async () => {
 
 it.each(['permission', 'permission-store', 'writes-disabled', 'revoked-course'] as const)(
   'preserves the %s boundary without falling back to chat or writing', async (boundary) => {
-    if (boundary === 'permission') f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true });
+    if (boundary === 'permission') f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
     if (boundary === 'permission-store') f.adapter.permissions = async () => { throw new Error('Unavailable'); };
     if (boundary === 'writes-disabled') vi.stubEnv('CAMPUS_ASSISTANT_V2_WRITES_ENABLED', 'false');
     if (boundary === 'revoked-course') f.adapter.course = async () => null;

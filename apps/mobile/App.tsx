@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   CommonActions,
+  getFocusedRouteNameFromRoute,
   NavigationContainer,
   DefaultTheme,
   DarkTheme,
@@ -39,8 +40,9 @@ import {
 } from './src/app/publicNavigation';
 import { NuniSessionProvider, useNuniSession } from './src/state/nuniSession';
 import { TronClassSchoolSessionBridge } from './src/components/TronClassSchoolSessionBridge';
+import { TronClassWorkspaceCapabilityProvider } from './src/components/TronClassWorkspaceCapabilityProvider';
 import { ThemeProvider, useThemeMode } from './src/state/theme';
-import { NotificationsProvider } from './src/state/notifications';
+import { NotificationsProvider, useOptionalNotifications } from './src/state/notifications';
 import { SearchHistoryProvider } from './src/state/searchHistory';
 import { GuestCampusHandoffProvider, useGuestCampusHandoff } from './src/app/guestCampusHandoff';
 import { ScheduleProvider } from './src/state/schedule';
@@ -65,6 +67,9 @@ import { ConflictResolutionModal } from './src/ui/ConflictResolutionModal';
 
 import { HomeStack } from './src/screens/HomeStack';
 import { LearnStack } from './src/screens/LearnStack';
+import { MapStack } from './src/screens/MapStack';
+import { MessagesStack } from './src/screens/MessagesStack';
+import { NuniShell } from './src/components/NuniShell';
 import { AssistantStack } from './src/screens/AssistantStack';
 import { MeStack } from './src/screens/MeStack';
 import { PublicTabNavigator } from './src/screens/PublicTabNavigator';
@@ -112,20 +117,21 @@ import { initCrossModuleConnections } from './src/services/crossModuleConnector'
 import { registerCompanionCampusBusBridge } from './src/services/companionBusBridge';
 import { schoolLinking } from './src/app/schoolLinking';
 import { resolveDeprecatedNavigation } from './src/app/deprecatedRouteRedirect';
+import { primaryTabRouter, schoolNotificationAction } from './src/app/primaryNavigation';
 import { CampusTabBar } from './src/app/CampusTabBar';
 import { getTabsForRole, type AppRole } from './src/services/permissions';
 import { AppErrorBoundary } from './src/app/AppErrorBoundary';
 import { TokenExpiredModal } from './src/app/TokenExpiredModal';
 
 /**
- * 主導覽：今天｜助理｜課務｜我的。
- * 導覽名稱與網頁一致，既有 route key 保持相容。
+ * 主導覽（Figma 2026-12）：今天｜課務｜校園｜交流｜我的。
+ * 助理不在分頁列上，由頂部列「問 nuni」開啟；既有 route key 保持相容。
  */
 const Tab = createBottomTabNavigator<RootTabParamList, undefined>();
 
 type TabKey = keyof RootTabParamList;
 
-const SCHOOL_TAB_KEYS: readonly TabKey[] = ['Today', '助理', '學習', '我的'];
+const SCHOOL_TAB_KEYS: readonly TabKey[] = ['Today', '學習', '校園', '訊息', '我的', '助理'];
 function shellTabForSchoolRoute(name: string | undefined): TabKey | null {
   return SCHOOL_TAB_KEYS.find((tab) => tab === name) ?? null;
 }
@@ -311,10 +317,12 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * 主導覽：今天｜助理｜課務｜我的（沿用所有既有 route key）。
- * 校園探索由助理開啟、訊息收進「我的」，兩者皆以巢狀堆疊保留。
+ * 主導覽：今天｜課務｜校園｜交流｜我的（沿用所有既有 route key：學習＝課務、訊息＝交流）。
+ * 「助理」註冊為分頁但不顯示在分頁列（CampusTabBar 只畫 permissions.tabs），
+ * 由頂部列「問 nuni」開啟；backBehavior history 讓返回鍵回到開啟前的畫面。
  */
 function AppTabNavigator() {
+  const unreadCount = useOptionalNotifications()?.unreadCount ?? 0;
   const memory = useShellTabMemory();
   // 學校連線就緒前使用者所在的分頁（公開殼層）就是學校殼層的起始分頁。
   const [initialTab] = useState(() => memory.initial());
@@ -322,6 +330,26 @@ function AppTabNavigator() {
     <Tab.Navigator
       id={undefined}
       initialRouteName={initialTab}
+      backBehavior="history"
+      UNSTABLE_router={primaryTabRouter}
+      layout={({ children, state, navigation }) => {
+        const current = state.routes[state.index];
+        const asking = current.name === '助理' && (getFocusedRouteNameFromRoute(current) ?? 'AIChat') === 'AIChat';
+        return (
+          <NuniShell
+            asking={asking}
+            unreadCount={unreadCount}
+            onAsk={() => {
+              if (!asking) navigation.navigate('助理', { screen: 'AIChat', pop: true });
+              else if (navigation.canGoBack()) navigation.goBack();
+              else navigation.navigate('Today');
+            }}
+            onNotifications={() => navigation.dispatch(schoolNotificationAction(current.name))}
+          >
+            {children}
+          </NuniShell>
+        );
+      }}
       tabBar={(props) => <CampusTabBar {...props} />}
       screenOptions={() => ({
         headerShown: false,
@@ -331,9 +359,11 @@ function AppTabNavigator() {
       })}
     >
       <Tab.Screen name="Today" component={HomeStack} />
-      <Tab.Screen name="助理" component={AssistantStack} />
       <Tab.Screen name="學習" component={LearnStack} />
+      <Tab.Screen name="校園" component={MapStack} />
+      <Tab.Screen name="訊息" component={MessagesStack} />
       <Tab.Screen name="我的" component={MeStack} />
+      <Tab.Screen name="助理" component={AssistantStack} />
     </Tab.Navigator>
   );
 }
@@ -432,7 +462,7 @@ function SchoolNavigation() {
         isTeachingRole: authTeachingRef.current,
       });
       if (!ok) {
-        rootNavigateNested2('我的', '訊息', 'AssignmentDetail', {
+        rootNavigateNested('訊息', 'AssignmentDetail', {
           groupId: parsedAssignment.groupId,
           assignmentId: parsedAssignment.assignmentId,
         });
@@ -483,7 +513,7 @@ function SchoolNavigation() {
                 isTeachingRole: authTeachingRef.current,
               });
               if (!ok) {
-                rootNavigateNested2('我的', '訊息', 'AssignmentDetail', {
+                rootNavigateNested('訊息', 'AssignmentDetail', {
                   groupId: parsedAssignment.groupId,
                   assignmentId: parsedAssignment.assignmentId,
                 });
@@ -590,15 +620,15 @@ function SchoolNavigation() {
             AcademicInsights: '學習',
             AcademicOverview: '學習',
             LearningAnalytics: '學習',
-            GroupDetail: '我的',
-            Groups: '我的',
-            Chat: '我的',
-            Inbox: '我的',
-            FriendsManage: '我的',
-            餐廳總覽: '助理',
-            MenuDetail: '助理',
-            Map: '助理',
-            BusSchedule: '助理',
+            GroupDetail: '訊息',
+            Groups: '訊息',
+            Chat: '訊息',
+            Inbox: '訊息',
+            FriendsManage: '訊息',
+            餐廳總覽: '校園',
+            MenuDetail: '校園',
+            Map: '校園',
+            BusSchedule: '校園',
             公告總覽: 'Today',
             活動總覽: 'Today',
             SmartCalendarScreen: 'Today',
@@ -614,7 +644,7 @@ function SchoolNavigation() {
               { text: '取消', style: 'cancel' },
               hint
                 ? {
-                    // Name the tab the way the tab bar shows it (今天／助理／課務／我的).
+                    // Name the tab the way the tab bar shows it (今天／課務／校園／交流／我的).
                     text: `前往${
                       getTabsForRole((authRoleRef.current ?? 'student') as AppRole).find(
                         (tab) => tab.key === hint,
@@ -694,31 +724,33 @@ function AppInner() {
     <SchoolProvider>
       <NuniSessionProvider>
         <AuthProvider>
-          <TronClassSchoolSessionBridge />
-          <PersonalImportAuthorityProvider>
-            <LectureWatchSyncBridge />
-            <PersonalImportSyncBridge />
-            <PersonalEventReminderBridge />
-            <StudentCardLinkHandler />
-            <NotificationsProvider>
-              <ToastProvider>
-                <ShellTabMemoryProvider>
-                  <AuthAwareStateProviders>
-                    <DemoProvider>
-                      <DemoRoleProvider>
-                        <DemoStoreProvider>
-                          <AgentPerceptionProvider>
-                            <AgentNotificationTapBridge />
-                            <AppNavigation />
-                          </AgentPerceptionProvider>
-                        </DemoStoreProvider>
-                      </DemoRoleProvider>
-                    </DemoProvider>
-                  </AuthAwareStateProviders>
-                </ShellTabMemoryProvider>
-              </ToastProvider>
-            </NotificationsProvider>
-          </PersonalImportAuthorityProvider>
+          <TronClassWorkspaceCapabilityProvider>
+            <TronClassSchoolSessionBridge />
+            <PersonalImportAuthorityProvider>
+              <LectureWatchSyncBridge />
+              <PersonalImportSyncBridge />
+              <PersonalEventReminderBridge />
+              <StudentCardLinkHandler />
+              <NotificationsProvider>
+                <ToastProvider>
+                  <ShellTabMemoryProvider>
+                    <AuthAwareStateProviders>
+                      <DemoProvider>
+                        <DemoRoleProvider>
+                          <DemoStoreProvider>
+                            <AgentPerceptionProvider>
+                              <AgentNotificationTapBridge />
+                              <AppNavigation />
+                            </AgentPerceptionProvider>
+                          </DemoStoreProvider>
+                        </DemoRoleProvider>
+                      </DemoProvider>
+                    </AuthAwareStateProviders>
+                  </ShellTabMemoryProvider>
+                </ToastProvider>
+              </NotificationsProvider>
+            </PersonalImportAuthorityProvider>
+          </TronClassWorkspaceCapabilityProvider>
         </AuthProvider>
       </NuniSessionProvider>
     </SchoolProvider>

@@ -20,12 +20,15 @@ import {
   isTronClassBackendMutation,
   isTronClassDataFetchEnabled,
   isTronClassPuHostedUrl,
+  isTronClassWorkspaceServerEnabled,
+  setTronClassWorkspaceServerEnabled,
   tronClassBackendReadWhenDisabled,
 } from '../../services/tronClassDataEnabled';
 
 describe('tronClassDataEnabled', () => {
   beforeEach(() => {
     mockExpoConfig.extra = {};
+    setTronClassWorkspaceServerEnabled(null);
   });
 
   test('isTronClassDataFetchEnabled defaults to false when extra omits flag', () => {
@@ -52,6 +55,23 @@ describe('tronClassDataEnabled', () => {
   test('student-workspace stays off when both extra flags are omitted or false', () => {
     mockExpoConfig.extra = { tronClassDataEnabled: false, tronClassWorkspaceEnabled: false };
     expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
+  });
+
+  test('student-workspace follows the server sign-in-options flag when build extras stay off', () => {
+    mockExpoConfig.extra = { tronClassDataEnabled: false, tronClassWorkspaceEnabled: false };
+    setTronClassWorkspaceServerEnabled(true);
+    expect(isTronClassWorkspaceServerEnabled()).toBe(true);
+    expect(isTronClassDataFetchEnabled()).toBe(false);
+    expect(isTronClassDataFetchEnabled('legacy')).toBe(false);
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(true);
+    setTronClassWorkspaceServerEnabled(false);
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(false);
+  });
+
+  test('DATA=true keeps student-workspace on without the server sign-in-options flag', () => {
+    mockExpoConfig.extra = { tronClassDataEnabled: true, tronClassWorkspaceEnabled: false };
+    expect(isTronClassDataFetchEnabled('student-workspace')).toBe(true);
+    expect(isTronClassDataFetchEnabled('legacy')).toBe(true);
   });
 
   test('tronClassBackendReadWhenDisabled returns null for single-object reads', () => {

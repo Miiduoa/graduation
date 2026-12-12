@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDocument';
 import { SERVICE_OPERATOR, SUPPORT_EMAIL } from '@/lib/legal';
-import styles from './privacy.module.css';
+import { ServiceLink, ServiceSection } from '@/components/services/ServiceWorkspace';
+import { publicPageMetadata } from '@/lib/publicPageMetadata';
 
-export const metadata: Metadata = {
-  title: '隱私權政策 | nuni',
+export const metadata: Metadata = publicPageMetadata({
+  title: '隱私權政策',
   description: 'nuni 的資料用途、第三方服務、保存範圍，以及查詢、更正與刪除申請方式。',
-};
+  path: '/privacy',
+});
 
 const sections: PolicySection[] = [
   {
@@ -205,26 +207,12 @@ const sections: PolicySection[] = [
 export default function PrivacyPage() {
   return (
     <PolicyDocument title="隱私權政策" sections={sections}>
-      <nav className={styles.actions} aria-label="資料與通知管理">
-        <h2>管理資料與通知</h2>
-        <ul>
-          <li>
-            <Link href="/privacy/requests">
-              <strong>管理個人資料 <span aria-hidden="true">→</span></strong>
-            </Link>
-          </li>
-          <li>
-            <Link href="/cookies">
-              <strong>Cookie 設定 <span aria-hidden="true">→</span></strong>
-            </Link>
-          </li>
-          <li>
-            <Link href="/unsubscribe">
-              <strong>通知與行銷退訂 <span aria-hidden="true">→</span></strong>
-            </Link>
-          </li>
-        </ul>
-      </nav>
+      <ServiceSection title="管理資料與通知">
+        <ServiceLink href="/privacy/manage" icon="profile">隱私與資料管理</ServiceLink>
+        <ServiceLink href="/privacy/requests" icon="profile">個人資料申請</ServiceLink>
+        <ServiceLink href="/cookies">Cookie 設定</ServiceLink>
+        <ServiceLink href="/unsubscribe">通知與退訂</ServiceLink>
+      </ServiceSection>
     </PolicyDocument>
   );
 }

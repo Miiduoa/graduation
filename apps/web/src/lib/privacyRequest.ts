@@ -12,7 +12,7 @@ export const PRIVACY_REQUEST_RIGHTS = [
 export const PRIVACY_REQUEST_SCOPES = [
   { value: 'account', label: '帳號與個人檔案' },
   { value: 'school', label: '學校連線與匯入課務' },
-  { value: 'assistant', label: 'AI 對話、檔案與任務紀錄' },
+  { value: 'assistant', label: '助理對話、檔案與任務紀錄' },
   { value: 'social', label: '社群、訊息與共同內容' },
   { value: 'all', label: '我在 nuni 的全部個人資料' },
   { value: 'other', label: '其他或尚不確定的範圍' },
@@ -36,10 +36,16 @@ export function getPrivacyRequestPreset(params: {
   scope?: string | string[];
 }): PrivacyRequestPreset {
   return {
-    right: typeof params.right === 'string' &&
-      PRIVACY_REQUEST_RIGHTS.some((item) => item.value === params.right) ? params.right : '',
-    scope: typeof params.scope === 'string' &&
-      PRIVACY_REQUEST_SCOPES.some((item) => item.value === params.scope) ? params.scope : '',
+    right:
+      typeof params.right === 'string' &&
+      PRIVACY_REQUEST_RIGHTS.some((item) => item.value === params.right)
+        ? params.right
+        : '',
+    scope:
+      typeof params.scope === 'string' &&
+      PRIVACY_REQUEST_SCOPES.some((item) => item.value === params.scope)
+        ? params.scope
+        : '',
   };
 }
 
@@ -66,10 +72,12 @@ export function preparePrivacyRequest(input: PrivacyRequestInput): PrivacyReques
   if (typeof input.detail !== 'string' || input.detail.length > PRIVACY_REQUEST_DETAIL_LIMIT) {
     return { ok: false, error: `補充說明請保持在 ${PRIVACY_REQUEST_DETAIL_LIMIT} 字以內。` };
   }
-  if ([...input.detail].some((character) => {
-    const code = character.charCodeAt(0);
-    return (code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127;
-  })) {
+  if (
+    [...input.detail].some((character) => {
+      const code = character.charCodeAt(0);
+      return (code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127;
+    })
+  ) {
     return { ok: false, error: '補充說明包含無法用於信件的控制字元，請移除後再試。' };
   }
   const detail = input.detail.trim().replace(/\r\n?/g, '\n');

@@ -1,0 +1,2109 @@
+{
+  "schema": "nuni.figma-coverage-audit.v1",
+  "checkedAt": "2026-12-12T09:55:50+08:00",
+  "timezone": "Asia/Taipei",
+  "scope": "Source inventory and scoped implementation evidence; not a completion rate or production acceptance.",
+  "originalSources": {
+    "frames": 298,
+    "featureGroups": 263,
+    "sourceReferences": 298,
+    "uniqueHistoricalSourcePaths": 212,
+    "pageSourceSha256": "1b47150192f93061609853ad36fb5375a0a696c5792971fae977371532620ada",
+    "pageSourceDate": "2026-12-11",
+    "featureSourceDate": "2026-12-11T07:36:57+08:00",
+    "featureHistoricalBaseline": "b10eb24bd94867e1114c4dcad83365afc4820178",
+    "originalPageFieldsPreserved": true,
+    "originalFeatureRequirementsPreserved": true
+  },
+  "frames": {
+    "total": 298,
+    "currentRoundTouched": 39,
+    "currentRoundScopedImplementation": 34,
+    "currentRoundExplicitPartial": 5,
+    "currentRoundExplicitPartialCodes": [
+      "D02",
+      "D05",
+      "M08",
+      "M70",
+      "N12"
+    ],
+    "liveDesignLimitedCodes": [
+      "M166",
+      "M167",
+      "M168"
+    ],
+    "otherFramesNotIndividuallyReverified": 259,
+    "remainingFullAcceptance": 298,
+    "fullyVerified": 0,
+    "productionVerified": 0,
+    "sourceMapped": 126,
+    "sourceMappingPending": 172,
+    "statusCounts": {
+      "preserved_not_individually_reverified": 259,
+      "partial_scope_not_fully_verified": 5,
+      "implemented_scope_not_fully_verified": 31,
+      "implemented_scope_live_design_pending": 3
+    },
+    "currentRoundCodes": [
+      "M08",
+      "M70",
+      "N12",
+      "N16",
+      "N17",
+      "N18",
+      "M153",
+      "M156",
+      "M157",
+      "N19",
+      "N20",
+      "M159",
+      "M161",
+      "M162",
+      "M163",
+      "M164",
+      "M166",
+      "M167",
+      "M168",
+      "N32",
+      "N36",
+      "M200",
+      "M201",
+      "M202",
+      "M203",
+      "M204",
+      "M205",
+      "M206",
+      "M207",
+      "N43",
+      "N44",
+      "M208",
+      "M209",
+      "N45",
+      "N46",
+      "D02",
+      "D03",
+      "D05",
+      "D42"
+    ],
+    "interpretation": "39 touched includes partial entries and live-limited designs; 259 are outside this round’s scoped frame work. All 298 still require full per-frame acceptance. These values must not be reported as 39 completed or as a completion percentage."
+  },
+  "featureGroups": {
+    "total": 263,
+    "currentRoundScoped": 29,
+    "preservedNotIndividuallyReverified": 234,
+    "remainingFullAcceptance": 263,
+    "fullyVerified": 0,
+    "productionVerified": 0,
+    "currentRoundIds": [
+      "AC-A02",
+      "AC-TC01",
+      "AC-TC02",
+      "AC-TC03",
+      "AC-TC04",
+      "AC-TC05",
+      "AC-TC06",
+      "AC-TC07",
+      "AC-N01",
+      "AC-N09",
+      "AC-N10",
+      "AC-N12",
+      "AC-T01",
+      "AC-E01",
+      "AC-E04",
+      "AC-R04",
+      "SVC-FOOD-01",
+      "SVC-FOOD-02",
+      "SVC-FOOD-03",
+      "SVC-SET-03",
+      "A001",
+      "A002",
+      "A003",
+      "A006",
+      "A007",
+      "A011",
+      "A018",
+      "A019",
+      "A020"
+    ]
+  },
+  "sourceAudit": {
+    "checkedAt": "2026-12-12T09:55:50+08:00",
+    "timezone": "Asia/Taipei",
+    "phase": "source_frozen",
+    "identityBasis": "working_tree_file_sha256_at_checkedAt; no unverified tip or deployment claim",
+    "sourceDigest": "1e09e7181cb56630bf337efcf056d8eba9165d274dfeb4fa3d02e900cb9e36aa",
+    "uniqueSourcePaths": 275,
+    "sourcePresenceIsCompletion": false,
+    "existing": 275,
+    "missing": 0,
+    "missingPaths": [],
+    "files": [
+      {
+        "path": "apps/mobile/App.tsx",
+        "exists": true,
+        "sha256": "225624c37fc3c0b106a3e619f18e9292026366f2266e8d567a8b747bab74d191"
+      },
+      {
+        "path": "apps/mobile/src/app/deprecatedRouteRedirect.ts",
+        "exists": true,
+        "sha256": "0fdd517c96b5cb412d7a062bbab6e5a2f832b6476ad57b631106cc741521f03a"
+      },
+      {
+        "path": "apps/mobile/src/app/useOfflineSyncToasts.ts",
+        "exists": true,
+        "sha256": "0703e3b2962d8a83851eb3b4aa69b4f461481e316fb0a83c7c816c7fec49e0ec"
+      },
+      {
+        "path": "apps/mobile/src/components/AgentAwarenessSettings.tsx",
+        "exists": true,
+        "sha256": "6036b53c3a6a2521f0e8f9e74b8495d58b94a20fe20ef88be7c9e0415a9b41b2"
+      },
+      {
+        "path": "apps/mobile/src/components/StudentCardNfc.tsx",
+        "exists": true,
+        "sha256": "44f23ce823383e0712e1c6d75865ee711f2519b9e9573360e4be5cd48debea6d"
+      },
+      {
+        "path": "apps/mobile/src/features/qrActions.ts",
+        "exists": true,
+        "sha256": "897bbd47bc6c538ddddfff22bf11324596e83ec452319667ea30a651b9173502"
+      },
+      {
+        "path": "apps/mobile/src/i18n/index.ts",
+        "exists": true,
+        "sha256": "aea74e3a557ae8442d46aa808564b4d690b5ffe2c7dadf1af397aaa9334fed07"
+      },
+      {
+        "path": "apps/mobile/src/screens/AIModelManagerScreen.tsx",
+        "exists": true,
+        "sha256": "3b4453a10db0c066daa5b50bfb6ed1172e10c8f532c8f28f5574147743aeb822"
+      },
+      {
+        "path": "apps/mobile/src/screens/ARNavigationScreen.tsx",
+        "exists": true,
+        "sha256": "7913a4ad677879ac660155540e0b9cbf9ea1371e4f2b107d7e58ee9ad217ea8f"
+      },
+      {
+        "path": "apps/mobile/src/screens/AccessibilitySettingsScreen.tsx",
+        "exists": true,
+        "sha256": "c50103547979636aaba69d43c5128ecfa53ca0c9a0085797490069f166768788"
+      },
+      {
+        "path": "apps/mobile/src/screens/AccessibleRouteScreen.tsx",
+        "exists": true,
+        "sha256": "9ddad55833a349aae36d48b2028083649235505eed574da7fedfe02c1ec9faf7"
+      },
+      {
+        "path": "apps/mobile/src/screens/AnnouncementTopicEditor.tsx",
+        "exists": true,
+        "sha256": "31d9f4ecc23cc14faf672004cef956e106bc1bbc02ee65334a306ef8994d965c"
+      },
+      {
+        "path": "apps/mobile/src/screens/AssignmentWatchEditor.tsx",
+        "exists": true,
+        "sha256": "61b5bd0b98a4641bf2644797c7825ab2c99958ac43bc90acbb57be7c4c903134"
+      },
+      {
+        "path": "apps/mobile/src/screens/AssistantCalendarBatchRecovery.tsx",
+        "exists": true,
+        "sha256": "0c4b2835f0604e6ef8575f310f34909ec59450abcd3ad2480549df2d4e90b0e6"
+      },
+      {
+        "path": "apps/mobile/src/screens/AssistantCalendarRecovery.tsx",
+        "exists": true,
+        "sha256": "c8dbe6a5b1748feba34cd10e61f7b1858014a3bb31ffbf215ae8af8956086f32"
+      },
+      {
+        "path": "apps/mobile/src/screens/AssistantPermissionsScreen.tsx",
+        "exists": true,
+        "sha256": "6dcb3f3aeb7dabf6b2fb37cc649f6b5517add9649226fb668b996c66a8eb064d"
+      },
+      {
+        "path": "apps/mobile/src/screens/AssistantPublicCampusReply.tsx",
+        "exists": true,
+        "sha256": "9ec80fe0d71c82435634dfd8c259f97a9e7c4ada0f04acfb956af9d38ee61074"
+      },
+      {
+        "path": "apps/mobile/src/screens/AssistantStack.tsx",
+        "exists": true,
+        "sha256": "1feae52be57153273cb90773f68936845a1f49aa11b38b39fb7d87847481e93e"
+      },
+      {
+        "path": "apps/mobile/src/screens/AssistantWorkContextPicker.tsx",
+        "exists": true,
+        "sha256": "0107d18297c69672864fc6528446019f8036fc6cf9cabf08bdbc7c2a7b9bf8ad"
+      },
+      {
+        "path": "apps/mobile/src/screens/CampusAgentActionReview.tsx",
+        "exists": true,
+        "sha256": "f16eeef3c0afdb1e9577d86239b300d9f56f91b18fad0859de10db18f4cc83c8"
+      },
+      {
+        "path": "apps/mobile/src/screens/CampusAssistantScreen.tsx",
+        "exists": true,
+        "sha256": "703ed13aa980b6d41fd384bcd45ff6499d26df2e964a06609ba224f6257518aa"
+      },
+      {
+        "path": "apps/mobile/src/screens/CampusGameScreen.tsx",
+        "exists": true,
+        "sha256": "ecf617e9d0c2326d8370dbed27cc14fed127abbf2fde05f6273b4ab94bf1f707"
+      },
+      {
+        "path": "apps/mobile/src/screens/CampusGardenScreen.tsx",
+        "exists": true,
+        "sha256": "236de97a442987f389bcabf9b251ede67187b8382edc7248c9fce585aadd428f"
+      },
+      {
+        "path": "apps/mobile/src/screens/CompanionScreen.tsx",
+        "exists": true,
+        "sha256": "c037b1dc2997f17bc83eb53c30ed789125576e00296602484f179caa117b4642"
+      },
+      {
+        "path": "apps/mobile/src/screens/ConstellationScreen.tsx",
+        "exists": true,
+        "sha256": "b8e9f465c251d568069675e313236090bfcf5de6e75addbad7d5ef8733138f30"
+      },
+      {
+        "path": "apps/mobile/src/screens/HealthScreen.tsx",
+        "exists": true,
+        "sha256": "4521beb080ed6a4bbccb885d1f78c02448c58058d7de217b120a1e163142e01d"
+      },
+      {
+        "path": "apps/mobile/src/screens/HomeStack.tsx",
+        "exists": true,
+        "sha256": "dcedd4a9ef88396a0ef3e56535bbe6f952810fb9df7e932c7d355939932243ab"
+      },
+      {
+        "path": "apps/mobile/src/screens/IndoorFloorMapScreen.tsx",
+        "exists": true,
+        "sha256": "24e15644840aaa45274a690968d2c6b595346212b54ca95bb86b097d6d20eda4"
+      },
+      {
+        "path": "apps/mobile/src/screens/LectureWatchEditor.tsx",
+        "exists": true,
+        "sha256": "599178b8ec1c9cc0394fcf172362c1d8c809a1b76fec6adb124c7427cc128c52"
+      },
+      {
+        "path": "apps/mobile/src/screens/MapStack.tsx",
+        "exists": true,
+        "sha256": "baac728ad8486d7edeee977c1b847e5ea4bfef9f1bafd76a267bb175eb50accf"
+      },
+      {
+        "path": "apps/mobile/src/screens/MeStack.tsx",
+        "exists": true,
+        "sha256": "b82708d3b6d7055207a4fe671b302cbad48fd45ea50170559b1382359da30464"
+      },
+      {
+        "path": "apps/mobile/src/screens/NativeAssignmentComposer.tsx",
+        "exists": true,
+        "sha256": "b9adfc479caf5b88cec5beeb725cf8572d068fc58cfabf0ccce502021c861951"
+      },
+      {
+        "path": "apps/mobile/src/screens/NativeAssistantControls.tsx",
+        "exists": true,
+        "sha256": "88191882a8c85472d2d38ba21c223dc916ba86c0d2aec95979c9f556fd2800be"
+      },
+      {
+        "path": "apps/mobile/src/screens/NativeAssistantReply.tsx",
+        "exists": true,
+        "sha256": "771f4e124b85e188f2e1750e40999eff4b7669f37442d2f31852a8f3a53d3a8a"
+      },
+      {
+        "path": "apps/mobile/src/screens/NotificationSettingsScreen.tsx",
+        "exists": true,
+        "sha256": "0cf7e80325b9536a27f1eb5c3d667d6ec4c8f352650b88f707e0be9c927f0423"
+      },
+      {
+        "path": "apps/mobile/src/screens/NuniTimetableAssistantScreen.tsx",
+        "exists": true,
+        "sha256": "47541fb9834aa29356a19ceaf9020cceb92360e256bff651ec2d7b6d11226dd4"
+      },
+      {
+        "path": "apps/mobile/src/screens/NuniWorkspaceScreen.tsx",
+        "exists": true,
+        "sha256": "7540434af442f2f95490b53257c72a5f3abc4352971edaef0f7e0d7de07a014b"
+      },
+      {
+        "path": "apps/mobile/src/screens/OralExamDemoScreen.tsx",
+        "exists": true,
+        "sha256": "818bf7c51040a7ab25748ee469e1f7703044fde8197f18e06c8e0506f04a3de0"
+      },
+      {
+        "path": "apps/mobile/src/screens/PersonalImportScreen.tsx",
+        "exists": true,
+        "sha256": "1dfd1bd7df01958983e5852bc2d1d876d9e0245792dac4a41c31c9c5bc43bfc9"
+      },
+      {
+        "path": "apps/mobile/src/screens/PersonalTimetableScreen.tsx",
+        "exists": true,
+        "sha256": "32cc123342d5e7aa1ad457a65330f8cf0f4f44545192c01bd13243f4bd6bae48"
+      },
+      {
+        "path": "apps/mobile/src/screens/PlatformAssistantPermissions.tsx",
+        "exists": true,
+        "sha256": "082d15880a8e997d24d387440f4ea63076fa8f1994b720c80c836c902ceab200"
+      },
+      {
+        "path": "apps/mobile/src/screens/PomodoroSessionScreen.tsx",
+        "exists": true,
+        "sha256": "837cf3a214c2339a1bb5a03247cfe6176f850362998059c1839540ac7f97b6fa"
+      },
+      {
+        "path": "apps/mobile/src/screens/PreAuthStack.tsx",
+        "exists": true,
+        "sha256": "c7a83042e7a925e23001ab55b9ba46dccae3992a20e3abd80b48c709f2e545d7"
+      },
+      {
+        "path": "apps/mobile/src/screens/PrintServiceScreen.tsx",
+        "exists": true,
+        "sha256": "2d5a7c2f30a6f2607077d3755e09f97af85ccc8b4e3fe1f60e96a7008931cef2"
+      },
+      {
+        "path": "apps/mobile/src/screens/PublicTabNavigator.tsx",
+        "exists": true,
+        "sha256": "94fbfbde0e89f07f7d48a33907e946a95cad21ae17dfaa3c11f9a0abb6392886"
+      },
+      {
+        "path": "apps/mobile/src/screens/QRCodeScreen.tsx",
+        "exists": true,
+        "sha256": "fd4d11a23670b8b6f7bd8940cf7abe545da4862ef20fed07198b3280c1f50324"
+      },
+      {
+        "path": "apps/mobile/src/screens/SavedCampusPlansPanel.tsx",
+        "exists": true,
+        "sha256": "88cde5b5771a56012a4620585e776fea74e05cfd0b75b36aba4fdd64f257e131"
+      },
+      {
+        "path": "apps/mobile/src/screens/SettingsAiFirstScreen.tsx",
+        "exists": true,
+        "sha256": "c476edf57b40f312dad92c8b6593a150ff3b6f4338962c2f79810cf614d7f122"
+      },
+      {
+        "path": "apps/mobile/src/screens/StudentCardScreen.tsx",
+        "exists": true,
+        "sha256": "feeb04bdb1c1acbab5cbfe19a1c9dff0ec9598771314aa3701fa93981ca461b2"
+      },
+      {
+        "path": "apps/mobile/src/screens/TronClassWorkspaceScreen.tsx",
+        "exists": true,
+        "sha256": "b0607c989d9da04c5cf3e291122177529c47c0f2105e3843e144951dfd817fdd"
+      },
+      {
+        "path": "apps/mobile/src/screens/WidgetPreviewScreen.tsx",
+        "exists": true,
+        "sha256": "17f7249098a533afb2ebc6f428699df7214cbfdf3e2cf2b10b916f4cb85d90bc"
+      },
+      {
+        "path": "apps/mobile/src/screens/tronclass/CampusGoogleLink.tsx",
+        "exists": true,
+        "sha256": "0609990050c84a65d3e11e00b4ab02bf1d9bf3e1951c0a7384ca62a6611b5635"
+      },
+      {
+        "path": "apps/mobile/src/screens/tronclass/TronClassExamList.tsx",
+        "exists": true,
+        "sha256": "629cadabd004bcb81d9435cd373fa341a49a32e96dbcfb74863a6a3568a6b735"
+      },
+      {
+        "path": "apps/mobile/src/screens/tronclass/TronClassSchoolForm.tsx",
+        "exists": true,
+        "sha256": "5cf00769eb7f7ad7402b1650bea4af895aa8c9a0c580d3068b470f844c90ba91"
+      },
+      {
+        "path": "apps/mobile/src/screens/tronclass/TronClassTimetableCourses.tsx",
+        "exists": true,
+        "sha256": "5fbc360743e8bdd2d74372889761950a0bd7ced82997014b2712a05f1c9b8d64"
+      },
+      {
+        "path": "apps/mobile/src/services/assistantPublicCampusRead.ts",
+        "exists": true,
+        "sha256": "996ccd70a1aa4670590a01862293e4b36e62e0b38f7256603ab26caf0ea77821"
+      },
+      {
+        "path": "apps/mobile/src/services/nativeAssistantCalendarReceipt.ts",
+        "exists": true,
+        "sha256": "b7b96489113535a103c2dbc6474f3f34dd4fade02585e150afdf34f8f99aa3e4"
+      },
+      {
+        "path": "apps/mobile/src/services/nativeAssistantV2.ts",
+        "exists": true,
+        "sha256": "8fda4e4ea40b979dc24f8e36c63de4171e1a2e1d711c5fd0e619325b5b00dbca"
+      },
+      {
+        "path": "apps/mobile/src/services/nativeGoogleAccountLink.ts",
+        "exists": true,
+        "sha256": "b4a895b7ded90d7a8a8e97cc8b7add8c60262fa9af5807ae54a75d2223e90d87"
+      },
+      {
+        "path": "apps/mobile/src/services/permissions.ts",
+        "exists": true,
+        "sha256": "9f5494ccba54bff04421e883c8b4fb2641e46c640c71fa1fa3d3ed9efe23492d"
+      },
+      {
+        "path": "apps/mobile/src/services/studentCardNfc.ts",
+        "exists": true,
+        "sha256": "70ea098bc3946586d3d1ee28fcb231c28760cb759e46e6e9e53b6933a7a27362"
+      },
+      {
+        "path": "apps/mobile/src/services/tronClassTimetableEntry.ts",
+        "exists": true,
+        "sha256": "7afe24c3d5bc4b34508c6c83cec10213fe8b74dcc8199e1fd9ba27c065369ce1"
+      },
+      {
+        "path": "apps/mobile/src/services/tronClassWebUiGate.ts",
+        "exists": true,
+        "sha256": "b47f597c5447e2e562fc1389611319b6a06dfa4c82e44c41c4b215f6e1d97ef1"
+      },
+      {
+        "path": "apps/mobile/src/ui/OfflineBanner.tsx",
+        "exists": true,
+        "sha256": "7bbda25c528628e2e8c1985e99dd37baaacc4371e2f344bc6e1aa86fec70d540"
+      },
+      {
+        "path": "apps/web/src/app/account-deletion/page.tsx",
+        "exists": true,
+        "sha256": "4a9be262a5381bb5b3ed1c9865ede8771ab8fc7a9ec9f2da7a569c5a3bc1bb8e"
+      },
+      {
+        "path": "apps/web/src/app/account-deletion/status/DeletionStatusView.tsx",
+        "exists": true,
+        "sha256": "e87799963685b332391fd512546ceffc39b1d68353ebbbab75423f9aca4bbac4"
+      },
+      {
+        "path": "apps/web/src/app/ai-assistant/page.tsx",
+        "exists": true,
+        "sha256": "1c8fce01433a0ec15c3c07246141f53c588656daeabf3d5566dde9a1d599e493"
+      },
+      {
+        "path": "apps/web/src/app/appeals/page.tsx",
+        "exists": true,
+        "sha256": "64671831fb0e0155b3700684f240ed9b2c9ea068cfdc35c226d38630e8a571b9"
+      },
+      {
+        "path": "apps/web/src/app/auth/account/AccountEntry.tsx",
+        "exists": true,
+        "sha256": "dc87a4f867106bd8014933dc066cf401315da16032fb99fd856f64aca6c888f1"
+      },
+      {
+        "path": "apps/web/src/app/auth/platform/campus/CampusAccountEntry.module.css",
+        "exists": true,
+        "sha256": "9902dd05c85c7baaf24e9be18a1df73e890792be4994d60e810c2a1dd1cfaabc"
+      },
+      {
+        "path": "apps/web/src/app/auth/platform/campus/CampusAccountEntry.tsx",
+        "exists": true,
+        "sha256": "b20390df033f1965b95742ba2f655ab304d24634d311838e1a865afdbea901ef"
+      },
+      {
+        "path": "apps/web/src/app/auth/platform/campus/page.tsx",
+        "exists": true,
+        "sha256": "e74100b9b6a2cc2c07c3fa574bc2a2813686138f95ee2718361d0ba72989efba"
+      },
+      {
+        "path": "apps/web/src/app/auth/platform/link/google/GoogleLinkEntry.tsx",
+        "exists": true,
+        "sha256": "a7c231bba184e974a35b1828a5f96287a3ca615cb08c16116c22d700370447c3"
+      },
+      {
+        "path": "apps/web/src/app/bus/registered/page.tsx",
+        "exists": true,
+        "sha256": "e2f374d8369a313d5f5a27899aab8a2f3cfdacb10d48c1998b0c372bf484281a"
+      },
+      {
+        "path": "apps/web/src/app/cafeteria/[id]/edit/page.tsx",
+        "exists": true,
+        "sha256": "30793ea0ba770556e1c02cedb15fcfa33d318d56fc31286b42e61eb13bff89d2"
+      },
+      {
+        "path": "apps/web/src/app/cafeteria/[id]/order/page.tsx",
+        "exists": true,
+        "sha256": "b60a38f9b20bc01b6b0cbc57bebece3628db98fdc2d39a7c587b7c9507bb3401"
+      },
+      {
+        "path": "apps/web/src/app/cafeteria/[id]/page.tsx",
+        "exists": true,
+        "sha256": "7a334a1970c2f432270e8ffd6572331733a12633d0b048a1209784b8e916e1ad"
+      },
+      {
+        "path": "apps/web/src/app/cafeteria/page.tsx",
+        "exists": true,
+        "sha256": "1ac793b382634c80686a67c0d438b5f75e3a7d5f33a19dc675c65ff0c948a6c3"
+      },
+      {
+        "path": "apps/web/src/app/career/page.tsx",
+        "exists": true,
+        "sha256": "f92517de33c02f8898fbdf3cb14ac945ac2f9a24c558f60fecb1bbc1cf0400de"
+      },
+      {
+        "path": "apps/web/src/app/community/_components/BoardsTab.tsx",
+        "exists": true,
+        "sha256": "e7710afa673e2623e6c12ff59863ff40b75d1c9ea61c88db521d318ed57b82b1"
+      },
+      {
+        "path": "apps/web/src/app/community/_components/CreatorCardPanel.tsx",
+        "exists": true,
+        "sha256": "abfdfa3e6fbaf6106dce190a87acc4063eac85047b163e318c99731ce8b72ca9"
+      },
+      {
+        "path": "apps/web/src/app/community/_components/CreatorHighlight.tsx",
+        "exists": true,
+        "sha256": "94d3b4877e21ae2b4c3b962386493b734109562b4e6b11d3ed2792c0477b5ddb"
+      },
+      {
+        "path": "apps/web/src/app/community/_components/CreatorProfile.tsx",
+        "exists": true,
+        "sha256": "77787d21e62f9c4e29465a8241311a30eae98f7b91a4c915bc71c42db489fc7c"
+      },
+      {
+        "path": "apps/web/src/app/community/_components/FeedTab.tsx",
+        "exists": true,
+        "sha256": "40ce8a6bdcef5240140e5c7eb3f8654438f7fea9b478302e17392a5efa4f2640"
+      },
+      {
+        "path": "apps/web/src/app/community/_components/RealtimeTab.tsx",
+        "exists": true,
+        "sha256": "f9f94eee2797a219a680b0c00932b55bad4b5902ad46416856604f7817834d6e"
+      },
+      {
+        "path": "apps/web/src/app/community/_components/StoryViewer.tsx",
+        "exists": true,
+        "sha256": "c75ed66a7c95e5da06e6f7c5f155c84ff8cbbf0869e31bd712e4cdfc9a042ce6"
+      },
+      {
+        "path": "apps/web/src/app/community/_components/StudyBuddyTab.tsx",
+        "exists": true,
+        "sha256": "7ed9bc0ef82acdaf7d453beb1b54071ec39bd153540728459be5cb9189177981"
+      },
+      {
+        "path": "apps/web/src/app/community/post/[postId]/page.tsx",
+        "exists": true,
+        "sha256": "b9aa44e084ee6a666a95cf77c4a396ece6bb14ee979a94ab24fbe3c622b37a33"
+      },
+      {
+        "path": "apps/web/src/app/community/post/new/page.tsx",
+        "exists": true,
+        "sha256": "02177d5afacb2fa70eb17595ff9fab904daad23914de9ba605a2cf6076b10ec9"
+      },
+      {
+        "path": "apps/web/src/app/community/story/new/page.tsx",
+        "exists": true,
+        "sha256": "a7ded492538d22dbf9caa00adca20190a80412f17b7f6a0a91f3bf8ff2cf4d6b"
+      },
+      {
+        "path": "apps/web/src/app/course/[courseId]/page.tsx",
+        "exists": true,
+        "sha256": "1d4778a4b6fcb76898e273768cd6eceee8221d12fdf814fba210a76ae6697af8"
+      },
+      {
+        "path": "apps/web/src/app/dormitory/page.tsx",
+        "exists": true,
+        "sha256": "111e007783f41d63d94689e176898e3367e644c118977db164c5e93b3e702224"
+      },
+      {
+        "path": "apps/web/src/app/friends/page.tsx",
+        "exists": true,
+        "sha256": "ea1c32b2c96cfb420bd4e727e1bbe31167273b6e31ffcac9c7565b311d3cd25e"
+      },
+      {
+        "path": "apps/web/src/app/grades/page.tsx",
+        "exists": true,
+        "sha256": "2a790352f7cdedeb4301369f8f2e115e5625936efe86222d045d25ca5821424d"
+      },
+      {
+        "path": "apps/web/src/app/groups/ClubCheckIn.tsx",
+        "exists": true,
+        "sha256": "b2747993f5254ff0ad9ced01921520cacfbd1e7badf1bf78c68c4d6cc64b108e"
+      },
+      {
+        "path": "apps/web/src/app/groups/ClubPortal.tsx",
+        "exists": true,
+        "sha256": "e05cb0b811a01abce3d61212ce9860d03d8f1d5d3260408fc513e39f4065d846"
+      },
+      {
+        "path": "apps/web/src/app/groups/ClubProfile.tsx",
+        "exists": true,
+        "sha256": "333321fb2e4cab6f7da8bd1bdccef4e8e988bc26dc3b72af9dc2d7158c0a2729"
+      },
+      {
+        "path": "apps/web/src/app/groups/GroupDirectory.tsx",
+        "exists": true,
+        "sha256": "56b1b4a866d897057443902fa23a47a82f5f1e22a5ad00c0d9ee6457f5586534"
+      },
+      {
+        "path": "apps/web/src/app/groups/GroupDiscussion.tsx",
+        "exists": true,
+        "sha256": "4a41f7951d555a71f203dda7d29c788df3970e245e1349ba253a6dbd0ce21960"
+      },
+      {
+        "path": "apps/web/src/app/leave/LeavePageClient.tsx",
+        "exists": true,
+        "sha256": "d3e2b2a9f9da1ab92be08462aadd2f266e87203958ec9ee3882f4842b6012419"
+      },
+      {
+        "path": "apps/web/src/app/library/page.tsx",
+        "exists": true,
+        "sha256": "6978a85435bb1b9c46d07093a3d4cee53f907ec2901a57275dbac07ef6156c3f"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/ai-compliance/page.tsx",
+        "exists": true,
+        "sha256": "8fb42e5568817a7ec065e1c029fa4c1d6c82735ddf657eb4d81a37f00e927132"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/audit/page.tsx",
+        "exists": true,
+        "sha256": "eb86d928a111b4d88371c4f5dbb4852aa284e9997f9b8091d42c3bfefe5f929d"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/bulk-import/page.tsx",
+        "exists": true,
+        "sha256": "dcfa732020808312a895725d596a31702757997b479b8aa6c96f3a8ba3c500f5"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/dashboard/page.tsx",
+        "exists": true,
+        "sha256": "b2c3b80ed4c3093b15999bdae3d9e506b1053935739a59cafa5918bf80b0e511"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/export-jobs/page.tsx",
+        "exists": true,
+        "sha256": "fae229a368fbc6109f00c2b03a079abea54e958b4ce40bce7b1cb24b24bcac0c"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/members/page.tsx",
+        "exists": true,
+        "sha256": "1d007308ce983cc7868df5a3390f8e0c6464236e3707e306bfefc36f0640f05c"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/notify/page.tsx",
+        "exists": true,
+        "sha256": "3a82f395f2cf57f34bb4af5948af9635fd81a20fa55f58a98ab3bf1e5842f4f2"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/page.tsx",
+        "exists": true,
+        "sha256": "ad6ad5482bb22c13f7475e7a1026ad640d84b4e154892c8c83207584ce8afdd0"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/push-logs/page.tsx",
+        "exists": true,
+        "sha256": "8fbdf3abf220737a572f6b247afaf799fc9873000591c5d2fe4d425f2dd222a8"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/reports/page.tsx",
+        "exists": true,
+        "sha256": "f535dd391523897cb5fdb3d8437f1bac861a3ddd3d151f2572fa831a43e9c3c0"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/role-matrix/page.tsx",
+        "exists": true,
+        "sha256": "bed298fda5636055234b1655d81681c79166d03c7d9444433498cb4e0bdf9b9a"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/wave5/page.tsx",
+        "exists": true,
+        "sha256": "05835b9372d162fd4580d28f653b53181ad0897c13da777ef05608f4d31ac035"
+      },
+      {
+        "path": "apps/web/src/app/lms-admin/wave6/page.tsx",
+        "exists": true,
+        "sha256": "06da77b4cf7684fad7e5900680461b9045c3aafefc5900b7a7689dabe07b9b17"
+      },
+      {
+        "path": "apps/web/src/app/login/page.tsx",
+        "exists": true,
+        "sha256": "e98aa903409a2b63bb01a83570ff4a84dcad55941c49462cb1b73b535a1bcb2c"
+      },
+      {
+        "path": "apps/web/src/app/lost-found/[id]/page.tsx",
+        "exists": true,
+        "sha256": "6ec8eaa080a3d4f8a52a9999c5db2be29e8002a23d2cc979376f855ef658670d"
+      },
+      {
+        "path": "apps/web/src/app/lost-found/page.tsx",
+        "exists": true,
+        "sha256": "612d315b45295968f55c1ef30f3d041d2881de88479cc7501752b3dae58ff85d"
+      },
+      {
+        "path": "apps/web/src/app/lost-found/post/page.tsx",
+        "exists": true,
+        "sha256": "363217b1d24dea871aa1bd55a953a87593ed35c76ed0208e2e77d8bb6d55bd42"
+      },
+      {
+        "path": "apps/web/src/app/map/CampusSpatialExplorer.tsx",
+        "exists": true,
+        "sha256": "e6a6587fbe56e15f4ce5f4d07562dd07d190c7e8ab3adb33ba42fc19cff8e9f7"
+      },
+      {
+        "path": "apps/web/src/app/map/MapClient.tsx",
+        "exists": true,
+        "sha256": "1e3353f5b28749909fa5bc9b6c2ea03f94e0410b9a54cc46998f2aa628628d29"
+      },
+      {
+        "path": "apps/web/src/app/map/PublicNavigationTask.tsx",
+        "exists": true,
+        "sha256": "0caab7f5bf707ba1a83408979222995d822d19de3be524aea815f881a390775a"
+      },
+      {
+        "path": "apps/web/src/app/map/buildingPlans/BuildingPlanFloorImporter.tsx",
+        "exists": true,
+        "sha256": "3586f78198937a46506b24123c6928e4332cd372e852708d9ef22756a1e031a7"
+      },
+      {
+        "path": "apps/web/src/app/map/buildingPlans/BuildingPlanPreview.tsx",
+        "exists": true,
+        "sha256": "f2d2a1237a2e0c1ea0b2a4ff5a44e9ea76eed7989083f259e4bda271edfb9ab2"
+      },
+      {
+        "path": "apps/web/src/app/map/buildingPlans/BuildingPlanTracer.tsx",
+        "exists": true,
+        "sha256": "153ff41cab853b8d64e0df4609bcfd6ec09b8e9bab6871eacf1f857744df3356"
+      },
+      {
+        "path": "apps/web/src/app/orders/page.tsx",
+        "exists": true,
+        "sha256": "6ad149c8d83edb19003d35d49b831aaf3b909aa79c3ed1ed5917f6c641d59458"
+      },
+      {
+        "path": "apps/web/src/app/school-courses/PublicCourseSearch.tsx",
+        "exists": true,
+        "sha256": "dd9f08690721e8557d64ac78823f5a7342c11a4e351497ec30b2118b38110514"
+      },
+      {
+        "path": "apps/web/src/app/school-courses/page.tsx",
+        "exists": true,
+        "sha256": "06e62577e368df5c6f63ca9a2c98f3fdead2e85bad0f2d86d1c7c4ba836a51e6"
+      },
+      {
+        "path": "apps/web/src/app/school/account/page.tsx",
+        "exists": true,
+        "sha256": "a221011e9e2f4996f762a4972f6b0fdced6de6b4285fd47f9f47980248c3326f"
+      },
+      {
+        "path": "apps/web/src/app/settings/AgentMemorySettings.tsx",
+        "exists": true,
+        "sha256": "38e486899fcf49c2d962c2668dde4702ed52ab4f960df720e6a6b3a03572b915"
+      },
+      {
+        "path": "apps/web/src/app/settings/AnnouncementTopicEditor.tsx",
+        "exists": true,
+        "sha256": "af49129fd4f9bcbf36618998771cacd42ca0b43d0559e09706b4ea2d3b5629ee"
+      },
+      {
+        "path": "apps/web/src/app/settings/AssignmentWatchEditor.tsx",
+        "exists": true,
+        "sha256": "b6deadb0c69b9cdd05a3c567d6b81ae6cab77dad1f8de3fc11316a11259bfdbe"
+      },
+      {
+        "path": "apps/web/src/app/settings/LectureWatchEditor.tsx",
+        "exists": true,
+        "sha256": "7a67c5817cd3018d727935940c2a8b2209116a9debd81b9d0a6a7b18fd09ae89"
+      },
+      {
+        "path": "apps/web/src/app/settings/PlatformAssistantPermissions.tsx",
+        "exists": true,
+        "sha256": "4459b8f1d71f894ea3f1109cae0382615e15de095caa54c82163a32d624674dd"
+      },
+      {
+        "path": "apps/web/src/app/settings/PlatformServiceControls.tsx",
+        "exists": true,
+        "sha256": "7b4abe3db167495822d6305cdac0bcfb26bcc7366e180c50331f1bc0c3f558ec"
+      },
+      {
+        "path": "apps/web/src/app/settings/page.tsx",
+        "exists": true,
+        "sha256": "9db5c2847230db57e866ea27ec7e5e47ffc8244a5b4583eaa79bb843c6f35ac8"
+      },
+      {
+        "path": "apps/web/src/app/student-card/StudentCardPage.tsx",
+        "exists": true,
+        "sha256": "0889f64f850370be1ef29b6013bd9ab2c99fd8cace82d163c657c2a0eb7ad37b"
+      },
+      {
+        "path": "apps/web/src/app/student-card/verify/StudentCardCheck.tsx",
+        "exists": true,
+        "sha256": "6eb7b9ac7058ae67f5afac0f4003b8d76362474098b7f63fd3500cafb5448ec4"
+      },
+      {
+        "path": "apps/web/src/app/support/page.tsx",
+        "exists": true,
+        "sha256": "b947de2abebd4549eef80c2a9a98b7f8e53d92643184a74a30feabe1c0ffb670"
+      },
+      {
+        "path": "apps/web/src/app/teacher/appeals/page.tsx",
+        "exists": true,
+        "sha256": "8a5072689ed265c7361b4f3190a97e5ed0ff5e7201b2c779cba9908d5e7287de"
+      },
+      {
+        "path": "apps/web/src/app/teacher/course/[courseId]/gradebook/page.tsx",
+        "exists": true,
+        "sha256": "199d34f91c75e993028fcebdc2b9d709f2630158b2e840a51f6266355ad010ad"
+      },
+      {
+        "path": "apps/web/src/app/teacher/course/[courseId]/page.tsx",
+        "exists": true,
+        "sha256": "8a1bc52fdefd0ba62aea1282ed7c4e4e3feaa4a6797bc170ecb1e4b51a8c5120"
+      },
+      {
+        "path": "apps/web/src/app/teacher/course/[courseId]/question-banks/page.tsx",
+        "exists": true,
+        "sha256": "de7cd0b7c05f273bc033d41c4c22842cecd6374eafeaec65e5e186d9f7b854e2"
+      },
+      {
+        "path": "apps/web/src/app/teacher/page.tsx",
+        "exists": true,
+        "sha256": "ad8a644fef7146ecee34dcfd70ef132b1a9b00fac46c457edf9141bd7a554fe9"
+      },
+      {
+        "path": "apps/web/src/app/teacher/teacherOverview.module.css",
+        "exists": true,
+        "sha256": "ba2ec573c94e1e8137e1ecf70f63b226083fc85e1588e394634bf287b9d1cae5"
+      },
+      {
+        "path": "apps/web/src/app/timetable/page.tsx",
+        "exists": true,
+        "sha256": "443cab87c97d2564e9e9dfa02c6b0bb6940564920985ad73fabeeb9d9b457d68"
+      },
+      {
+        "path": "apps/web/src/app/timetable/s/[token]/page.tsx",
+        "exists": true,
+        "sha256": "8b22d009ed47f9a27344b7e113a2480c9490e2e640ab43e3fafc9801e7e616c5"
+      },
+      {
+        "path": "apps/web/src/components/AssistantWorkspaceProvider.tsx",
+        "exists": true,
+        "sha256": "171eba943030a0c7e1b7aada3caf04463d1b61008f48b549878618150d8b7ff7"
+      },
+      {
+        "path": "apps/web/src/components/AttendanceCorrectionPanel.tsx",
+        "exists": true,
+        "sha256": "21fc68fa8d0159352f27a7c497bf8a5a7d140dabe7515d98e7debc1785899c3a"
+      },
+      {
+        "path": "apps/web/src/components/AttendanceMissingNotices.tsx",
+        "exists": true,
+        "sha256": "bf82de05135c268c457f8780a7b9afd39737d5782dc438ea694cf200ee66e1d3"
+      },
+      {
+        "path": "apps/web/src/components/AttendanceRegisterPanel.tsx",
+        "exists": true,
+        "sha256": "ff96c63b9c22adb4cb9c021223cf87ad009c4754dbef600fee2ef778e8af3dc8"
+      },
+      {
+        "path": "apps/web/src/components/CampusBusBoard.tsx",
+        "exists": true,
+        "sha256": "28f468bd3929c4c6368eb62f2fda136c7a244fc3abeae33c54227373e9ac9dd8"
+      },
+      {
+        "path": "apps/web/src/components/CourseAttendance.tsx",
+        "exists": true,
+        "sha256": "f915bdc2c5a1466e4072c98af841f7b724412c5043d6ca4c2425005cac16ee15"
+      },
+      {
+        "path": "apps/web/src/components/DirectBusSearch.tsx",
+        "exists": true,
+        "sha256": "79ed7f149c81615c883286529e8fba4e8cef99ec9cf8349d9d1b15222e597fab"
+      },
+      {
+        "path": "apps/web/src/components/SchoolAccountRequired.tsx",
+        "exists": true,
+        "sha256": "d909149c4c81a6be27b32dc576075daaa2394c8dce1b758cfc2fa5d0cf8f3523"
+      },
+      {
+        "path": "apps/web/src/components/SpokenReply.tsx",
+        "exists": true,
+        "sha256": "d149772cbfd593c49e5f0fb300c079806ffa5c55009e45b50df897d97dd24a1d"
+      },
+      {
+        "path": "apps/web/src/components/VoiceDictationButton.tsx",
+        "exists": true,
+        "sha256": "66f0d85178f19f2238eab7eb8347d9ea89c3cb9af1a5ced2a02f425ae4aeeb86"
+      },
+      {
+        "path": "apps/web/src/components/academic/AcademicPage.tsx",
+        "exists": true,
+        "sha256": "e43e1a3635e660617938f4ea4a999714bfbadddc91d0bae29f43806e7e3b0196"
+      },
+      {
+        "path": "apps/web/src/components/academic/CreditPlanScenarios.tsx",
+        "exists": true,
+        "sha256": "f1af93601b093a29d466f4b72efe7c1461a319d4ad0a4599376833a6fba62ce2"
+      },
+      {
+        "path": "apps/web/src/components/academic/CreditPlannerRequirements.tsx",
+        "exists": true,
+        "sha256": "795f8dbd530b7382942ee28132670cf1450b8227de9790ffc5e34fe75f55f4a1"
+      },
+      {
+        "path": "apps/web/src/components/academic/CreditPlannerWorkspace.tsx",
+        "exists": true,
+        "sha256": "3ed487f7b51c80750fac48f32e5744b2eb19371640494f647d4350d0019d808b"
+      },
+      {
+        "path": "apps/web/src/components/academic/CreditScenarioAdoptionActions.tsx",
+        "exists": true,
+        "sha256": "29f4308e989d0254728b2540c267c7d9d57af1ab956e13838df2ee7de2df4652"
+      },
+      {
+        "path": "apps/web/src/components/academic/CreditScenarioDeadline.tsx",
+        "exists": true,
+        "sha256": "89b49fe5d1e8304ed6f24e05c80a00566540299f2d8e07bc4eb4eda5c185e525"
+      },
+      {
+        "path": "apps/web/src/components/academic/CreditTranscriptReview.tsx",
+        "exists": true,
+        "sha256": "ebb4a565021b03e1b568cbb5db27a97e1da9dcaded03876a96521990cb25ea94"
+      },
+      {
+        "path": "apps/web/src/components/academic/SchoolCourseReconciliation.tsx",
+        "exists": true,
+        "sha256": "fc2bba56f3d0d9d745ed2dd4f5f98daa5dea723961c7c977595a1499a89fbbc0"
+      },
+      {
+        "path": "apps/web/src/components/calendar/PersonalCalendar.tsx",
+        "exists": true,
+        "sha256": "ba9ebdee5f1ddf0645c1de0295f65fb3fff9add1d1ce6385c7650aa69c919196"
+      },
+      {
+        "path": "apps/web/src/components/career/CareerInternship.tsx",
+        "exists": true,
+        "sha256": "7417aef73ee9e14c16a7ef871f2780aa24d0ee676c856d4e08add29c98069e30"
+      },
+      {
+        "path": "apps/web/src/components/career/CareerWorkstudy.tsx",
+        "exists": true,
+        "sha256": "b5a3c8bd92cc20de3a9c109dacbb82828b4a35e247a98265ff689724a885299d"
+      },
+      {
+        "path": "apps/web/src/components/dorm/DormWorkflow.tsx",
+        "exists": true,
+        "sha256": "11f81c4a5c3d2818a63106f53fd85371f63a2e275d8bf891908b1932e66dfa82"
+      },
+      {
+        "path": "apps/web/src/components/events/CampusEventsWorkspace.tsx",
+        "exists": true,
+        "sha256": "0bafbf1c1e77d8aef5604ca5c3d5c703dbaaac1daf50dd0a90e27c5c9b03a2b2"
+      },
+      {
+        "path": "apps/web/src/components/events/EventDetail.tsx",
+        "exists": true,
+        "sha256": "9c64bb1a7ec03b347a19ea57ccd5348df541c4fd582a84bd908d212e19c47fa2"
+      },
+      {
+        "path": "apps/web/src/components/events/EventRegistrationPanel.tsx",
+        "exists": true,
+        "sha256": "43284607fc1ff44c0858c2e589228a4043fa50dd7ebf3c90540b0c6e08cf4298"
+      },
+      {
+        "path": "apps/web/src/components/imports/PersonalImportCenter.tsx",
+        "exists": true,
+        "sha256": "bb99c2d5a58fea94ea44a40d5924398d0dfda7e2f6900eb884ea7447dbc83994"
+      },
+      {
+        "path": "apps/web/src/components/imports/PersonalImportSync.tsx",
+        "exists": true,
+        "sha256": "0ef2a7a85b9a3ae072d65d578322bc15b7d09f5e5fd0f21520db83e19f3fb54d"
+      },
+      {
+        "path": "apps/web/src/components/lost-found/LostFoundForm.tsx",
+        "exists": true,
+        "sha256": "84f75dff40ce40c2fab6aeb534cabe507a4dbf3e493b1136f8ec2ab9965a36e6"
+      },
+      {
+        "path": "apps/web/src/components/messaging/Messaging.tsx",
+        "exists": true,
+        "sha256": "00cdce55fb0afd78573557dd9c775d7a5031df805618ee36e0b63933bb7745bb"
+      },
+      {
+        "path": "apps/web/src/components/teaching/TeacherAssignments.tsx",
+        "exists": true,
+        "sha256": "3f52ddc185a46889336dde087eeadfd0057ac04f35c680c40db92fd2767e1894"
+      },
+      {
+        "path": "apps/web/src/components/timetable/ClassExceptions.tsx",
+        "exists": true,
+        "sha256": "137a17b1adc2bd74c7c81ca4ca2d26f6754be8835c3bd2394cf5b6aa7a66f53d"
+      },
+      {
+        "path": "apps/web/src/components/timetable/CourseEditor.tsx",
+        "exists": true,
+        "sha256": "0de9f3eaf086c0bb855850a87ba1180ee1053603120a0332e26776be5d1f1f14"
+      },
+      {
+        "path": "apps/web/src/components/timetable/PersonalCalendarExport.tsx",
+        "exists": true,
+        "sha256": "b2f4a8974bd38630b3e47d1079380d014905917de3d54a5191805972f4e31562"
+      },
+      {
+        "path": "apps/web/src/components/timetable/PersonalTimetable.tsx",
+        "exists": true,
+        "sha256": "580cf06e58ba7477d2f64fd1ae98ecd2f57af4994758434dd24a477a6f44bef0"
+      },
+      {
+        "path": "apps/web/src/components/timetable/TronClassTimetable.module.css",
+        "exists": true,
+        "sha256": "1b3779e7188dcd48aa9acd7a550e123c33b6946460dcf5c63481faadf228d22b"
+      },
+      {
+        "path": "apps/web/src/components/timetable/TronClassTimetable.tsx",
+        "exists": true,
+        "sha256": "e54aa96d05671a0651aadc276b047274a9fd877c84b39f3064419f337faa6448"
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminAffiliationReview.tsx",
+        "exists": true,
+        "sha256": "6a9285882f186d39359d39c7be403a97d9875e07759d52572d608ca677fe72a3"
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminBoards.tsx",
+        "exists": true,
+        "sha256": "21360d593a3318b0b3dfefc0615fb5bde7fc43870e13138e71acc7fa8534545b"
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminLogin.tsx",
+        "exists": true,
+        "sha256": "fd117d8e3403d30c098f46706551416ab5ae376fc985f11033f77f4aaf041d41"
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminMerchantOnBehalf.tsx",
+        "exists": true,
+        "sha256": "e28b94ad45efac2445a39706e0d6582de5d2be60deac8b7e146691349921efcc"
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminMerchantReview.tsx",
+        "exists": true,
+        "sha256": "3b4d982e494b04e76abf57f0bc40cbc35e7c1dfc34744c27cfd387cf277003bb"
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminMerchants.tsx",
+        "exists": true,
+        "sha256": "6b8b75790d19fe123bc3d6f66c8635192f6f5f8c33be231e4efadf630927b966"
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminReports.tsx",
+        "exists": true,
+        "sha256": "8c0ba95685156be7914ff755367fe2c08b9fa633b6a60a207c1651a30a66ef8b"
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminSchoolCreate.tsx",
+        "exists": true,
+        "sha256": "68a7a1b4ab0355dde85e46b93709e0e0f8bc760ca3cf53f2a22a96dbe548fbd4"
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminSchoolDetail.tsx",
+        "exists": true,
+        "sha256": "6d9a280503db483f2882378abdea2bab1254e361d76d0133af22c68fa15c94bc"
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminSchoolPeople.tsx",
+        "exists": true,
+        "sha256": "6e7b7218f2cfc0503a7fe06170a429982a92278146e81c6d0d793ef696aae028"
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminSchoolReview.tsx",
+        "exists": true,
+        "sha256": "5f8b3e48d80b6118c43331e7c632c914773c597deafb6b5426149137d5aaf4ea"
+      },
+      {
+        "path": "apps/web/src/features/admin/AdminSchoolStoreOnboarding.tsx",
+        "exists": true,
+        "sha256": "937f6792122a93b231b8af82436cfbf51226e6f882f5f5645670792d40e09848"
+      },
+      {
+        "path": "apps/web/src/features/food/AccountDemoDiningPanel.tsx",
+        "exists": true,
+        "sha256": "e83113d0e8add20e278323fb5433438f17e8f3161f3c543d445d45a1bbc1bfb5"
+      },
+      {
+        "path": "apps/web/src/features/food/FoodMenu.tsx",
+        "exists": true,
+        "sha256": "a434e9af7b42dfc66ce6d701f8723359277ce05d728ea37da38b1cb1ff7e0fbd"
+      },
+      {
+        "path": "apps/web/src/features/food/FoodOrders.tsx",
+        "exists": true,
+        "sha256": "53f3c90c8db4b2d9c0f6a4120e0a0e466142c4a13a0bced17cc68ce8d439d25e"
+      },
+      {
+        "path": "apps/web/src/features/food/FoodPickupAgent.tsx",
+        "exists": true,
+        "sha256": "23912f39b58549d881ccbfa8ff7187f78b73ab77a6e868ea999a8f200e47804b"
+      },
+      {
+        "path": "apps/web/src/features/food/FoodPickupSchedule.module.css",
+        "exists": true,
+        "sha256": "fe8cfa8d7b6dd04ed96283e3de86f66dbd3fe9a0cb786cda7cdc57fef88befa3"
+      },
+      {
+        "path": "apps/web/src/features/food/FoodPickupSchedule.tsx",
+        "exists": true,
+        "sha256": "5e202879ad3d3cae3a4cdc08365d379f4fbcca9b709fbc8aa69d237c4b993cdc"
+      },
+      {
+        "path": "apps/web/src/features/food/FoodQuickAdd.tsx",
+        "exists": true,
+        "sha256": "5c7765e2fa5befbb9ad1a6cc1c98bf221f4ca95819cda04458507ad22ed8e4e1"
+      },
+      {
+        "path": "apps/web/src/features/food/FoodWorkspace.tsx",
+        "exists": true,
+        "sha256": "6b1cf7f84461009d8e1abb950fbe9923e95898660d2aaba4dc7d1305aea436ec"
+      },
+      {
+        "path": "apps/web/src/features/food/foodPickupSlots.ts",
+        "exists": true,
+        "sha256": "33ff7482301f83982544b2164e8c4048113d4d9d7085d744afdc2912ec7a5a14"
+      },
+      {
+        "path": "apps/web/src/features/lost-found/PlatformLostFoundDetail.tsx",
+        "exists": true,
+        "sha256": "f7120bc4bd223ceec28d43beae1ef53df921a532371ef12924cf3743ab6e874e"
+      },
+      {
+        "path": "apps/web/src/features/merchant/MerchantOperations.tsx",
+        "exists": true,
+        "sha256": "184ec636f07fc331b15972eb75a1e70a0fb0cdb02f605742e6c61eb7a615c442"
+      },
+      {
+        "path": "apps/web/src/features/merchant/MerchantOrderDesk.tsx",
+        "exists": true,
+        "sha256": "b9e22f70d0103090a3ca05f8bf27a7776fcf701daeaf4ee290f45abfa7c8beab"
+      },
+      {
+        "path": "apps/web/src/features/merchant/MerchantWorkspace.tsx",
+        "exists": true,
+        "sha256": "32a80a7039945a0bd1127a4fe59475c585bf7a1ef9428d67abf6eb6de08c37e5"
+      },
+      {
+        "path": "apps/web/src/features/nuni/AssignmentCard.tsx",
+        "exists": true,
+        "sha256": "9a14ac0c6664ada4172bb27ed9588150eb9d704d2a9956e0478f3557ebc532a4"
+      },
+      {
+        "path": "apps/web/src/features/nuni/AssignmentSubmissionRecovery.module.css",
+        "exists": true,
+        "sha256": "21f0da780ec0c408d29d8101cd32b3e0550de33fdf1767186e2ce4fe6bfeec7b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/AssignmentSubmissionRecovery.tsx",
+        "exists": true,
+        "sha256": "6ce6f1b626d5430893e4271dd7e51f90e07a5c5117281145a1007f2de570171d"
+      },
+      {
+        "path": "apps/web/src/features/nuni/Assistant.tsx",
+        "exists": true,
+        "sha256": "fedc983abd30810ca42250771bf1eb12a84ccbed2830b8e3a49c5d0529d6ac77"
+      },
+      {
+        "path": "apps/web/src/features/nuni/CourseAssignments.tsx",
+        "exists": true,
+        "sha256": "448aba39ac5fc65f52643cfd5538678485ff653c0acb3f9aeab6c106d54515bf"
+      },
+      {
+        "path": "apps/web/src/features/nuni/CourseLearningPath.tsx",
+        "exists": true,
+        "sha256": "7d072b6aff8bf424d3a8f767b3180e6d250fe30dd5e8b5f2dc8dc58c37871715"
+      },
+      {
+        "path": "apps/web/src/features/nuni/CourseMaterials.tsx",
+        "exists": true,
+        "sha256": "3996e186f9a8bdd10624c479d02813c4b8a9d4cdefb5bec25d018e6b33e9f4a7"
+      },
+      {
+        "path": "apps/web/src/features/nuni/CourseMembers.tsx",
+        "exists": true,
+        "sha256": "befd416602f6631de659ad9e00ef6f9ca7abb4ff983f0f52334ec00265f75ad4"
+      },
+      {
+        "path": "apps/web/src/features/nuni/CourseQuizzes.tsx",
+        "exists": true,
+        "sha256": "994469b084f896a1121fac22f6329149255e31096f4b5bae894e83cbc1329de2"
+      },
+      {
+        "path": "apps/web/src/features/nuni/CourseStudyPanel.tsx",
+        "exists": true,
+        "sha256": "de014b4c330f097a949dba88c5a6a9c46157b96136e030ad9a44ed4774ab7e6d"
+      },
+      {
+        "path": "apps/web/src/features/nuni/CourseStudyPracticeView.tsx",
+        "exists": true,
+        "sha256": "a9d111727581a9f56077acdfb9b6c56399466df894c081e9b6a56ffa8a734e41"
+      },
+      {
+        "path": "apps/web/src/features/nuni/NuniApp.tsx",
+        "exists": true,
+        "sha256": "7ad9f8520a39f05213d506b68458838fcec4b26e9b8de8043bb35845ad0e0b72"
+      },
+      {
+        "path": "apps/web/src/features/nuni/PhotoPdfEditor.tsx",
+        "exists": true,
+        "sha256": "2532e8fb12c782e4c5b097852f4c4cf5e733c4805a2a75f1aced1b203ae23518"
+      },
+      {
+        "path": "apps/web/src/features/nuni/StudentGrades.tsx",
+        "exists": true,
+        "sha256": "a1c7f466f2d5113570bfac4b0429ca2d655b9b598dbad1a5d68a18152e6f1888"
+      },
+      {
+        "path": "apps/web/src/features/nuni/StudyDeadlineExport.tsx",
+        "exists": true,
+        "sha256": "95893a01d29fed83aa5d8edc08c07b09bc6b13cbfa2f8c42dc03bf41d1b3306f"
+      },
+      {
+        "path": "apps/web/src/features/nuni/StudyReadAloud.tsx",
+        "exists": true,
+        "sha256": "82bbfdb4c05a73e0512db3eb1fbad2edc169ea2bd4c0852c8c0ad5dcbb82274e"
+      },
+      {
+        "path": "apps/web/src/features/nuni/StudyWorkloadCards.tsx",
+        "exists": true,
+        "sha256": "36ac5071547ee2286facbca60e233bfb5299c33253d612774e5c2348d7420ec6"
+      },
+      {
+        "path": "apps/web/src/features/nuni/StudyWorkloadPlanner.module.css",
+        "exists": true,
+        "sha256": "61796b8176fa3b31729188f777855e3e34f7afb987b1a7006f229d2fa4ff59ee"
+      },
+      {
+        "path": "apps/web/src/features/nuni/StudyWorkloadPlanner.tsx",
+        "exists": true,
+        "sha256": "3ef93cebf823b62a723350c9e5e78c34c7c5b207fb5c5b6ea59407a1c1ab892e"
+      },
+      {
+        "path": "apps/web/src/features/nuni/WorkspaceList.tsx",
+        "exists": true,
+        "sha256": "a2f830896e53697fc79889348b343ef8e55add6706b6eaa6896c5c0a84d106b3"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantAssignmentComposer.module.css",
+        "exists": true,
+        "sha256": "9321094c546fa634e2cbefeeda6538aff6a3fbe15fa5e45b486a674576503c90"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantAssignmentComposer.tsx",
+        "exists": true,
+        "sha256": "9d80f374edacad7234ecb50d51d85df1d4b1ee7baa72df4681c2397c20fe7c12"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantCampusEvents.tsx",
+        "exists": true,
+        "sha256": "3bf3e10d2b9c58734e6525ab2338df901a4ed234170716fa83622eb52bc8be9c"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantCards.tsx",
+        "exists": true,
+        "sha256": "2b47a7fa4700fc4e71b1f9b6a26fe1dd3540666b43d9421880209b5543f4f547"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantFollowthrough.tsx",
+        "exists": true,
+        "sha256": "2781daf4211400578ef1bd4d8c57d27e52b268b340dc5a1bb05cf32932955514"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanDraftRecovery.tsx",
+        "exists": true,
+        "sha256": "91f607dcdea7cbd2bf974fc8c17ca084cb46eb977c00c94507bd82ace0f23a0b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanSelection.tsx",
+        "exists": true,
+        "sha256": "304f2c521ce7229113e4d69d1f5cdaa0f83195cb2cb0aa3acab480e847053bd4"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPlanShift.tsx",
+        "exists": true,
+        "sha256": "e7a567dca722ba28e1d49bb70bd03922bed9531783c35df6b830bf5692002765"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantPrecisePlanRevision.tsx",
+        "exists": true,
+        "sha256": "1ee3aef5ee32d76277ca7ce2d257064ad5a5123fbd4b321484023ee7f2d6f90c"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantTaskPlan.tsx",
+        "exists": true,
+        "sha256": "175ba22d91cd40f361230d338d0bf87f137234dae448e638af95e9d52a05049b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantThread.tsx",
+        "exists": true,
+        "sha256": "aa297ed409edbcefdd0fc9e1371ec5914a3d5a9f7aafe5161f14025691eedfe0"
+      },
+      {
+        "path": "apps/web/src/features/nuni/assistant/AssistantTronClassResult.tsx",
+        "exists": true,
+        "sha256": "613982c9e3ee2732e18280f5b1bf1d8dd6f65871f3adbeeab529dc50b6c4317b"
+      },
+      {
+        "path": "apps/web/src/features/nuni/studyWorkloadClient.ts",
+        "exists": true,
+        "sha256": "5b209387a3e53a89c534a00b92f8c78980ca4c38820d6e6a123cc54f729913c6"
+      },
+      {
+        "path": "apps/web/src/features/nuni/studyWorkloadSources.ts",
+        "exists": true,
+        "sha256": "269d2f12011ab1055b067d224093d528a08b2620d73a0210927403bf0656b010"
+      },
+      {
+        "path": "apps/web/src/features/nuni/useAssignmentSubmissionRecovery.ts",
+        "exists": true,
+        "sha256": "d2be3032e8f088fcea0d47892956b3a715b36c3c6ae3b3cf1f958eb1a4ec2575"
+      },
+      {
+        "path": "apps/web/src/features/nuni/useStudyWorkloadExecution.ts",
+        "exists": true,
+        "sha256": "040b2dba4c0802039fe39b1a5857613d0fce91abe761fb800dd716302b890cb5"
+      },
+      {
+        "path": "apps/web/src/features/school-admin/SchoolAdminConsole.tsx",
+        "exists": true,
+        "sha256": "ddfbc4f8328564943138a26d3de800e29e765b70d9de1d9bfc9f517d9e97f7da"
+      },
+      {
+        "path": "apps/web/src/features/school-admin/SchoolAdminSettings.tsx",
+        "exists": true,
+        "sha256": "8b6c4779ed9816d3f917fef71826e395b70975258b0ee32cee34cb43d8feccfa"
+      },
+      {
+        "path": "apps/web/src/features/school-admin/SchoolAdminStores.tsx",
+        "exists": true,
+        "sha256": "6a138dc43dfda7f2279020335560a946803357797ab3135779d05e28ea0a1899"
+      },
+      {
+        "path": "apps/web/src/features/social/SocialWorkspace.tsx",
+        "exists": true,
+        "sha256": "536e432a1893fb1eabd99991b9785fda231888108525b3ce355505ad9b8e4eb9"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassAssignment.tsx",
+        "exists": true,
+        "sha256": "b1bbe6bcbc7ed1f1b8c633220430cb624c2f0fe5e85c75cf85d2519b00e4af1c"
+      },
+      {
+        "path": "apps/web/src/features/tronclass/TronClassWorkspace.tsx",
+        "exists": true,
+        "sha256": "a2bd8530d9b268bade5f5b444dd58d5c7c76cdf5c795526bc1e85b89a0704949"
+      },
+      {
+        "path": "apps/web/src/lib/accountLoginCoordination.ts",
+        "exists": true,
+        "sha256": "678aa926a7672aeeb35ae8bad913c9f78e73ba05f28562fc9c36f8a1595902d6"
+      },
+      {
+        "path": "apps/web/src/lib/assistantSubmissionJournal.ts",
+        "exists": true,
+        "sha256": "182d532961500c0b2533709eb5f791a23702ce7868602576618de211a7a09271"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/assignmentSubmission.ts",
+        "exists": true,
+        "sha256": "092337169657fd04350bc4e5b7d6302144da45325cc1f439114609c50952ec8e"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/assignmentTargets.ts",
+        "exists": true,
+        "sha256": "5aac2777f2e97aa8b3e451697ded24bfd0f5c6e8983eb2cd29217ed232891aa1"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/courseworkWorkload.ts",
+        "exists": true,
+        "sha256": "ed3f12ba1308260a640fcdba9b192f96c5df44c58392a1b435ae80b8f3913789"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/assistantV2/tronClassCourseworkAdapter.ts",
+        "exists": true,
+        "sha256": "f3e0834c40bb2967f8f9ee129aa8b555e46aab05f5c092fe77290224e344fdbe"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/campusAccountLogin.ts",
+        "exists": true,
+        "sha256": "518b4c2a6b535ede1e88f84c7843cf08b007c6bfea8f6ff35dc6d44a9f54a464"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/platformAssistantPermissionStore.ts",
+        "exists": true,
+        "sha256": "43e227d8ffdd51f0a7f2d6c61bbed75dcfa3ca79b4f0e4e9298d939fa9c6a53e"
+      },
+      {
+        "path": "apps/web/src/lib/nuni/platformAssistantPermissions.ts",
+        "exists": true,
+        "sha256": "08d8b20b9714dae3271dcaa147cf422701c23de7add8f18ed829307ec9a99bec"
+      },
+      {
+        "path": "apps/web/src/lib/server/campusLoginHandoff.ts",
+        "exists": true,
+        "sha256": "dff3ecc4ff22855d17a73e05a55150f0b523dd1bbbc85dcd23e9b602cb306aeb"
+      },
+      {
+        "path": "apps/web/src/lib/teacherCourse.ts",
+        "exists": true,
+        "sha256": "231fb0456cefd02f23dbb67a3b6d8c11fa9f6614c7283fd6801ab621eea1e7d1"
+      },
+      {
+        "path": "apps/web/src/lib/teacherOverview.ts",
+        "exists": true,
+        "sha256": "752ade1928b1c1b8fedde30448a97fdbde7b0d5c36ae85c4659a90c9f93cb44c"
+      },
+      {
+        "path": "apps/web/src/lib/tronClassDraftHandoff.ts",
+        "exists": true,
+        "sha256": "7f50b26d67356ddc36fc42dc5f39e6750ed9f5a99285260c8fb38614d33def1d"
+      },
+      {
+        "path": "apps/web/src/lib/tronClassWorkLanding.ts",
+        "exists": true,
+        "sha256": "fa1e311d9799800653c4d6ac8a5d47fb8923426398687a3845b90b9ed0d9999f"
+      },
+      {
+        "path": "apps/web/src/lib/useTeacherCourse.ts",
+        "exists": true,
+        "sha256": "f10a908b02079f6db5dc6cb6bbc82241189c99ed808afd13f655f8635027eff6"
+      },
+      {
+        "path": "apps/web/src/lib/useTeacherOverview.ts",
+        "exists": true,
+        "sha256": "a28f60e172dd6ebfc136788e1fac8819e0a25721de174c4d2d411be3c58c3e38"
+      },
+      {
+        "path": "apps/web/src/lib/useTronClassCoursework.ts",
+        "exists": true,
+        "sha256": "b240d5a8405200f4b53fd4421371d4c2ec1d948f27e64a47e4101addad838d32"
+      },
+      {
+        "path": "deploy/nuni-api/assignment-first-submission/assignment-first-submission.ts",
+        "exists": true,
+        "sha256": "5103190f2798fd28508fa00afa713d7bdf435964c3427a3bd7f1d7284164b61f"
+      },
+      {
+        "path": "deploy/nuni-api/assistant-permissions/287_platform_assistant_assignment_permission.sql",
+        "exists": true,
+        "sha256": "b3b2b66d013df5a5a988032fafd45b1823bc41c75e03a6b05abc83c2cec85aaf"
+      },
+      {
+        "path": "packages/shared/src/agentAwareness.ts",
+        "exists": true,
+        "sha256": "23e8e30608847b44dcb2802429a7e0d7766668aeac591a442ba2e6fedb2bdcb1"
+      },
+      {
+        "path": "packages/shared/src/agentAwarenessIntent.ts",
+        "exists": true,
+        "sha256": "b767da6463a44909314b0bda4dc9def95471468c76af5e39f74a9336b3596264"
+      },
+      {
+        "path": "packages/shared/src/assistantAssignmentSubmission.ts",
+        "exists": true,
+        "sha256": "4dc51431369481dffa5d2a55d41b471020d217488743ddff0f5ae5e3ad0d00ae"
+      },
+      {
+        "path": "packages/shared/src/assistantPermissions.ts",
+        "exists": true,
+        "sha256": "7f90d968d045b480b9b83378e7386d0c9cb37b6b596a9f5d058bc15ffe769f29"
+      },
+      {
+        "path": "packages/shared/src/courseworkWorkload.ts",
+        "exists": true,
+        "sha256": "e8045be9a10c8ccc25cd5b08233ee66707ccfad116b0b29ea9fe45ff5441cd0d"
+      },
+      {
+        "path": "packages/shared/src/lms/studyPlanner.ts",
+        "exists": true,
+        "sha256": "668bd489396b38ef3403b1c288031b33f8a6391cadb8730e91b843a3e80d74c4"
+      },
+      {
+        "path": "packages/shared/src/platformAssistantPermissions.ts",
+        "exists": true,
+        "sha256": "751c8abbab7149c2c5e062de29fe98ed6a84487dd1f55a57fc1568a0ca561554"
+      }
+    ]
+  },
+  "evidenceAudit": {
+    "files": [
+      {
+        "path": "scripts/qa/tronclass-draft-handoff/README.md",
+        "exists": true,
+        "sha256": "497f879f95f3b4201f820c11ab4126cbd0a9cca3fc6b36f9cc501acba0f189b5"
+      },
+      {
+        "path": "artifacts/tronclass-draft-handoff/vitest-results.json",
+        "exists": true,
+        "sha256": "bf2c43ad701edf7cf04fca2086c7652f914ffc66b886ed66f6a265d0f7537828"
+      },
+      {
+        "path": "artifacts/tronclass-draft-handoff/browser-results.json",
+        "exists": true,
+        "sha256": "08f16259ed162c5e904de24b9106bc1a16c79571091e2dc5dab05ea586d24d63"
+      },
+      {
+        "path": "artifacts/tronclass-draft-handoff/source-sha256.json",
+        "exists": true,
+        "sha256": "021fb638bac14541e51d55299d427b9f4290427f52c636a15c6615f00e240bf9"
+      },
+      {
+        "path": "docs/design/evidence/figma-assignment-20261212/unit-results.json",
+        "exists": true,
+        "sha256": "ac872144c30539530244c3f170655ab4ebacf45e38ab29e68f50aed9ee2044df"
+      },
+      {
+        "path": "docs/design/evidence/figma-assignment-20261212/browser-results/report.json",
+        "exists": true,
+        "sha256": "366da3abc8f5cca491055ec1ae76432041b057ca30c46ff01f4c9d26798f69a3"
+      },
+      {
+        "path": "docs/design/evidence/figma-assignment-20261212/permission-database-results.json",
+        "exists": true,
+        "sha256": "c9a77fb0c14cbc2dfbbc2934deed082aa8187cc85fb516c8c4e76fe269a83df6"
+      },
+      {
+        "path": "scripts/figma-assignment-browser-check.mjs",
+        "exists": true,
+        "sha256": "308ff87a335fce199de3c828a270a6f21c9e16d9fde7d58270913b644379e56b"
+      },
+      {
+        "path": "docs/design/evidence/figma-assignment-recovery-20261212/README.md",
+        "exists": true,
+        "sha256": "b437b5bb56ce886a31ac3c4ef72f4d5dc7589a058a978755771ec1c209d60d1d"
+      },
+      {
+        "path": "docs/design/evidence/figma-assignment-recovery-20261212/M203.json",
+        "exists": true,
+        "sha256": "a97c11658e7785a349e54384b3ce09697327ff008918addd05d9fa169c7866b1"
+      },
+      {
+        "path": "docs/design/evidence/figma-assignment-recovery-20261212/M204.json",
+        "exists": true,
+        "sha256": "95f316ad2cf926a8ca958bdd2a1133b82325370b948ae71da9f0e15b18fc8433"
+      },
+      {
+        "path": "docs/design/evidence/figma-assignment-recovery-20261212/M203-interactions.json",
+        "exists": true,
+        "sha256": "207c9fc8ff8ac48761d7adfae10e4e45b6265a4e1e1f625c99ea8c93b6ad073e"
+      },
+      {
+        "path": "docs/design/evidence/figma-assignment-recovery-20261212/M204-interactions.json",
+        "exists": true,
+        "sha256": "425da782cd720bf3a953ec8f1afc35e2790d3c9e91ab0f977611aa6cebbf2645"
+      },
+      {
+        "path": "docs/design/evidence/figma-assignment-recovery-20261212/unit-results.json",
+        "exists": true,
+        "sha256": "c94ff0de31b5e016f5a911538c25e78f21015c83e7d4d57a8f1a3d0a19244027"
+      },
+      {
+        "path": "docs/design/evidence/figma-assignment-recovery-20261212/browser-check.json",
+        "exists": true,
+        "sha256": "1e1daf62b12f538c6639c9ccf6f23603f9726ce840ea2d5ce8083466768ab41d"
+      },
+      {
+        "path": "docs/design/evidence/figma-assignment-recovery-20261212/source-manifest.json",
+        "exists": true,
+        "sha256": "735e08dfd5d82666ec0857269ba5c2fec1ca492049bcd286a22194e24cc0d477"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-assistant-20261212/README.md",
+        "exists": true,
+        "sha256": "cac9d30b0b4f28f5f1fa8d0df16b81a5d25b421dc5d4c4ad64ee8c0608daec1b"
+      },
+      {
+        "path": "apps/web/src/app/settings/PlatformAssistantPermissions.test.tsx",
+        "exists": true,
+        "sha256": "e1c9e4f88f0c8798500a93ad8341ec694dad37c517f46593bc53b2fc518cb212"
+      },
+      {
+        "path": "apps/mobile/src/__tests__/PlatformAssistantPermissionsScreen.test.tsx",
+        "exists": true,
+        "sha256": "b460726fa29b2df1ed2303367f44e60e94f28b18ebf73f87c35f842452b58914"
+      },
+      {
+        "path": "docs/design/evidence/figma-campus-account-20261212/campus-and-existing-login-results.json",
+        "exists": true,
+        "sha256": "467415ba50279891372544d681af73111494927a3829d2ea95757e1d7d0904b5"
+      },
+      {
+        "path": "docs/design/evidence/figma-campus-account-20261212/gateway-results.json",
+        "exists": true,
+        "sha256": "6c0e332002fd8426625ebda2946bb334390ee62410cdaac40d0187fef766eb40"
+      },
+      {
+        "path": "docs/design/evidence/figma-campus-account-20261212/browser-results/report.json",
+        "exists": true,
+        "sha256": "0b6d75d72a862416fd5b74bdff07ae917792bb5eb1e13002e32ea2ad22aa1744"
+      },
+      {
+        "path": "artifacts/google-login-delivery/README.md",
+        "exists": true,
+        "sha256": "8d6c83b47495de1643688f8b1ba891db989decc37650c60d58721b73cf0d1839"
+      },
+      {
+        "path": "artifacts/google-login-delivery/browser-results.json",
+        "exists": true,
+        "sha256": "6cc3c8d6276d14ebb62e95bfdc31c913063a55f8faf58e51903e733c9ddaca81"
+      },
+      {
+        "path": "docs/design/evidence/figma-workload-pickup-20261212/README.md",
+        "exists": true,
+        "sha256": "78418d6a9d5a3fbbaa270edc10ba35f593e7d85a22abf22ceee0835e37cac917"
+      },
+      {
+        "path": "docs/design/evidence/figma-workload-pickup-20261212/M159.json",
+        "exists": true,
+        "sha256": "e5b88c2ae40036de2be80979d23f7c559d1bce45a916f1cdd8215846a50fa32d"
+      },
+      {
+        "path": "docs/design/evidence/figma-workload-pickup-20261212/M159-interactions.json",
+        "exists": true,
+        "sha256": "fba9973818500a9d70965cda15223b6358477a365a375121a50200d4c319222e"
+      },
+      {
+        "path": "docs/design/evidence/figma-workload-pickup-20261212/unit-results.json",
+        "exists": true,
+        "sha256": "49b9d4082774fd8444caa346090efa1f918e11c09f5c58ca053f47cb5fae87b0"
+      },
+      {
+        "path": "docs/design/evidence/figma-workload-pickup-20261212/browser-check.json",
+        "exists": true,
+        "sha256": "ffb815e0e37b50f8687f7c41acb3410e84f0f479f9b11ebe6946d1f842d07ac0"
+      },
+      {
+        "path": "docs/design/evidence/figma-workload-pickup-20261212/source-manifest.json",
+        "exists": true,
+        "sha256": "0c074f216dd1130ed4ad7777368fa97640d5b81d967ae4ee12c42cf1692c758e"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-timetable-20261212/README.md",
+        "exists": true,
+        "sha256": "1d9168f2cd05546a6b6d2ae34c49edcbb923f8f88ebfa2cf8c6e2118931a3afe"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-timetable-20261212/timetable-verified.json",
+        "exists": true,
+        "sha256": "9b3b301fa7bb8dc17c51df8f78dc10997977127536377e1569d9ee9dd4c3ba90"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-timetable-20261212/workspace-full-final.json",
+        "exists": true,
+        "sha256": "b87769b38161e18170277ed9dde873d1fceb26d2b210bfa8107a9884441421f5"
+      },
+      {
+        "path": "docs/design/evidence/figma-workload-pickup-20261212/M161.json",
+        "exists": true,
+        "sha256": "3717b7edfc24e9eeb8fe58694e7a80a883510082d22bb7b43294568d97eb3539"
+      },
+      {
+        "path": "docs/design/evidence/figma-workload-pickup-20261212/M162.json",
+        "exists": true,
+        "sha256": "c87338f6581891ebd6b48ac80b958dddaae9caa05dad278cb5d71998c1f29ab7"
+      },
+      {
+        "path": "docs/design/evidence/figma-workload-pickup-20261212/D42.json",
+        "exists": true,
+        "sha256": "3f95cf6b312dbb9f1b777c638d057298847d4c32645b80dcb18b9e8ad470d755"
+      },
+      {
+        "path": "docs/design/evidence/figma-workload-pickup-20261212/M166.json",
+        "exists": true,
+        "sha256": "d3eff7cb4e2a5bdd254fa6d631810baecbd6d82d492f8c75cc9e17b744a99a8d"
+      },
+      {
+        "path": "docs/design/evidence/figma-workload-pickup-20261212/M167.json",
+        "exists": true,
+        "sha256": "d1d503dddb233ec8ae96003eb7d5d16cc22bf97f209e4a3a7386142198d3eac6"
+      },
+      {
+        "path": "docs/design/evidence/figma-workload-pickup-20261212/M168.json",
+        "exists": true,
+        "sha256": "2d1a6952f00b79facfd94d30da140c24cd9fc948c03e6f855044f7dce6dc7aa3"
+      },
+      {
+        "path": "scripts/qa/teacher-overview/README.md",
+        "exists": true,
+        "sha256": "04933ac079b0f186579374afc8aee91c103b5b319c0649d2522eea904160b163"
+      },
+      {
+        "path": "artifacts/teacher-overview/vitest-results.json",
+        "exists": true,
+        "sha256": "dc5f99d71857aed4c1fe82d795c4644e0ff6aa91be5d9ff156a3d5a084297ea8"
+      },
+      {
+        "path": "artifacts/teacher-overview/browser-results.json",
+        "exists": true,
+        "sha256": "60efd6d92dae148e812a982efb8e61eaffbe6525541b5a9dcea45dc74de97501"
+      },
+      {
+        "path": "artifacts/teacher-overview/source-sha256.json",
+        "exists": true,
+        "sha256": "b892fb63114fc9bc2cbf8fd748111710e7c30fb5179d7bcb16120ea010fd58c3"
+      },
+      {
+        "path": "artifacts/teacher-overview/appeals-vitest-results.json",
+        "exists": true,
+        "sha256": "3cf8bf3df45db87807321c8e5659c2dd8795e798e9b2f9c03bb37ed6d2362a19"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-google-link-20261212/README.md",
+        "exists": true,
+        "sha256": "cce080a47d2891b99ac2384b8a10bc1e45293d19256b42ea5249f0926839c90a"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-google-link-20261212/N19.json",
+        "exists": true,
+        "sha256": "55e7cf1c3387365f000a29d9e934044f0ce1b641dfc46b50afab7c10e9d4ad98"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-google-link-20261212/N20.json",
+        "exists": true,
+        "sha256": "c5026d396fc3be995f12953c52635d4c366782f181316fc0bbc319248eb41748"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-google-link-20261212/google-link-final.json",
+        "exists": true,
+        "sha256": "e341e3535f64e188670aacba8f902d9a75f08b85a2d95bf8088c11a99ebf2e73"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-google-link-20261212/verified-source-sha256.json",
+        "exists": true,
+        "sha256": "ca9b0084e173ffcb58bd3629a3261352ae969badd4cf47fdfdfc30869a196e04"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-google-link-20261212/mobile-typecheck-final-result.json",
+        "exists": true,
+        "sha256": "c183cabf8e3d7ab2ffc57bc12a53f72a2402ee65f1bdc5aa6d57fd04f400df0d"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-school-exam-20261212/README.md",
+        "exists": true,
+        "sha256": "08b1bb9b4f89b6cbb38728edabe05c439771ed6ab14314c1dc699ef924f7ce91"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-school-exam-20261212/figma-context.json",
+        "exists": true,
+        "sha256": "e64cf6901d4e83d86ff4db654657354fc2309c9e2aedc5f311e9e69097e83c2b"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-school-exam-20261212/unit-results.json",
+        "exists": true,
+        "sha256": "2853af9a93e5a17735484257860fb64e2a9328191b07f91c4ffa69464f68e294"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-google-link-20261212/N17.json",
+        "exists": true,
+        "sha256": "d5e2fcddf202ac867a41467fce0594eaa50c4ca92704d0756caaafe289e0bc35"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-assistant-20261212/N32.json",
+        "exists": true,
+        "sha256": "3f68065709fbb621c06bd0f5cd8da35f355eae264267710cf64a38545baed322"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-assistant-20261212/N43.json",
+        "exists": true,
+        "sha256": "f0311b6d4300218d604d6ad580331c95398b510feaec40be2e2d3c1a51d8d5a8"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-assistant-20261212/N44.json",
+        "exists": true,
+        "sha256": "7b70f7fca3e450646cbd26a9783a8c961753dca29e915068e1972b845979864e"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-assistant-20261212/N45.json",
+        "exists": true,
+        "sha256": "bb0c2a797687ca60943aa40ccd575e0328ad8e3d5109b005b1533150be8522ac"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-assistant-20261212/N46.json",
+        "exists": true,
+        "sha256": "9a0d13af920cb659562beba9ad13936860e005e25c3e3537948833ac380d74ee"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-assistant-20261212/final-complete-entry.json",
+        "exists": true,
+        "sha256": "56932438e979020333326b4890197acfa8507dca79c5beae6e4af0b2a94ee09a"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-assistant-20261212/native-safety-final.json",
+        "exists": true,
+        "sha256": "37ffbd1444aa87a9ba3b0a3f08a857890f4f0afe1fbcf0fda5d62c9fca524875"
+      },
+      {
+        "path": "docs/design/evidence/figma-native-timetable-20261212/N12.json",
+        "exists": true,
+        "sha256": "2fc997a2d04ab96caa0414be434c0c22b9e98c6ae157144b80076331acecf08f"
+      }
+    ],
+    "digest": "1caa8b897bd0829f05b41e14810a36f6a1fa99f02c28d1d0b352e2acfe80cee4",
+    "missingPaths": [],
+    "sharedReportsNotPerFramePasses": true
+  },
+  "currentRoundGroups": [
+    {
+      "id": "tronclass_draft_handoff",
+      "frameCodes": [
+        "M153",
+        "M163",
+        "M164",
+        "M200"
+      ],
+      "scope": "助理編輯／唯讀預覽到既有校方作業草稿；同 document 的文字與 File 交接、衝突選擇、保留／使用／返回接續。",
+      "evidencePaths": [
+        "scripts/qa/tronclass-draft-handoff/README.md",
+        "artifacts/tronclass-draft-handoff/vitest-results.json",
+        "artifacts/tronclass-draft-handoff/browser-results.json",
+        "artifacts/tronclass-draft-handoff/source-sha256.json"
+      ],
+      "verificationBoundary": "實際產品元件與合成登入／HTTP 的單元及 Chromium 驗證；沒有正式校方上傳或繳交。"
+    },
+    {
+      "id": "web_assignment_submission",
+      "frameCodes": [
+        "M201",
+        "M202",
+        "M205",
+        "M207"
+      ],
+      "scope": "課程／作業選擇、使用者原文預覽、明確確認、簽章與原 mutation、首次繳交能力檢查、未知結果只核對原操作與真實回執。",
+      "evidencePaths": [
+        "docs/design/evidence/figma-assignment-20261212/unit-results.json",
+        "docs/design/evidence/figma-assignment-20261212/browser-results/report.json",
+        "docs/design/evidence/figma-assignment-20261212/permission-database-results.json",
+        "scripts/figma-assignment-browser-check.mjs"
+      ],
+      "verificationBoundary": "單元／合約與真實元件的合成 transport Chromium；未開啟正式寫入能力，未向正式課程繳交。"
+    },
+    {
+      "id": "assignment_record_recovery",
+      "frameCodes": [
+        "M203",
+        "M204"
+      ],
+      "scope": "正常作業紀錄頁顯示原操作核對；同 owner/context/workspace/assignment 的跨校園有限阻擋，核對原 proof 與最新確切 submission 後才解鎖。",
+      "evidencePaths": [
+        "docs/design/evidence/figma-assignment-recovery-20261212/README.md",
+        "docs/design/evidence/figma-assignment-recovery-20261212/M203.json",
+        "docs/design/evidence/figma-assignment-recovery-20261212/M204.json",
+        "docs/design/evidence/figma-assignment-recovery-20261212/M203-interactions.json",
+        "docs/design/evidence/figma-assignment-recovery-20261212/M204-interactions.json",
+        "docs/design/evidence/figma-assignment-recovery-20261212/unit-results.json",
+        "docs/design/evidence/figma-assignment-recovery-20261212/browser-check.json",
+        "docs/design/evidence/figma-assignment-recovery-20261212/source-manifest.json"
+      ],
+      "verificationBoundary": "本輪 live Figma context／截圖／互動、實際 CourseAssignments／AssignmentCard、合成 API 的 8 條瀏覽器流程；未觸及正式作業。"
+    },
+    {
+      "id": "assignment_permissions",
+      "frameCodes": [
+        "M206",
+        "M208",
+        "M209"
+      ],
+      "scope": "獨立 submitAssignment 權限預設關閉；儲存失敗、版本衝突與重新讀取沿用真實權限契約，Web／native 接線。",
+      "evidencePaths": [
+        "docs/design/evidence/figma-assignment-20261212/unit-results.json",
+        "docs/design/evidence/figma-assignment-20261212/permission-database-results.json",
+        "docs/design/evidence/figma-native-assistant-20261212/README.md",
+        "apps/web/src/app/settings/PlatformAssistantPermissions.test.tsx",
+        "apps/mobile/src/__tests__/PlatformAssistantPermissionsScreen.test.tsx"
+      ],
+      "verificationBoundary": "權限 parser、UI、資料庫 fixture 與原生元件回歸；沒有把本機測試當成正式權限已發布。"
+    },
+    {
+      "id": "campus_login_states",
+      "frameCodes": [
+        "M156",
+        "M157"
+      ],
+      "scope": "校園登入表單、無法確認與帳號歸屬衝突狀態、同意與原任務返回；跨校園／Google 流程共用鎖並防止晚到 callback 覆蓋新帳號。",
+      "evidencePaths": [
+        "docs/design/evidence/figma-campus-account-20261212/campus-and-existing-login-results.json",
+        "docs/design/evidence/figma-campus-account-20261212/gateway-results.json",
+        "docs/design/evidence/figma-campus-account-20261212/browser-results/report.json",
+        "artifacts/google-login-delivery/README.md",
+        "artifacts/google-login-delivery/browser-results.json"
+      ],
+      "verificationBoundary": "合成 localhost 認證邊界下的登入／gateway 測試及實際元件 Chromium；沒有以正式校園帳密完成登入。"
+    },
+    {
+      "id": "school_timetable",
+      "frameCodes": [
+        "M159"
+      ],
+      "scope": "Web／native 新增校方課程索引區，真實學期與排課文字、缺時間／partial／錯誤狀態、重讀與精確課程入口；保留個人課表。",
+      "evidencePaths": [
+        "docs/design/evidence/figma-workload-pickup-20261212/README.md",
+        "docs/design/evidence/figma-workload-pickup-20261212/M159.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/M159-interactions.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/unit-results.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/browser-check.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/source-manifest.json",
+        "docs/design/evidence/figma-native-timetable-20261212/README.md",
+        "docs/design/evidence/figma-native-timetable-20261212/timetable-verified.json",
+        "docs/design/evidence/figma-native-timetable-20261212/workspace-full-final.json"
+      ],
+      "verificationBoundary": "live M159、Web 實際元件 Chromium、native Jest／typecheck；未讀正式校方課表，未做 iOS／Android 裝置視覺。"
+    },
+    {
+      "id": "preorder_pickup_slots",
+      "frameCodes": [
+        "M161",
+        "M162"
+      ],
+      "scope": "下單前找空檔、日期與 15／30／45 分鐘、實際課表／行程衝突、重新讀取與回填 FoodMenu；清除舊 quote 後仍正式計價確認。",
+      "evidencePaths": [
+        "docs/design/evidence/figma-workload-pickup-20261212/README.md",
+        "docs/design/evidence/figma-workload-pickup-20261212/M161.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/M162.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/unit-results.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/browser-check.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/source-manifest.json"
+      ],
+      "verificationBoundary": "live Figma、演算法及合成資料的真實 FoodMenu Chromium；沒有正式訂餐。既有已訂單 FoodPickupAgent 不被取代。"
+    },
+    {
+      "id": "seven_day_workload",
+      "frameCodes": [
+        "M166",
+        "M167",
+        "M168",
+        "D42"
+      ],
+      "scope": "七日規劃設定、來源與估時、容量／衝突預覽、單筆／批次簽章確認、跨來源精確 identity 與未知結果 journal 復原。",
+      "evidencePaths": [
+        "docs/design/evidence/figma-workload-pickup-20261212/README.md",
+        "docs/design/evidence/figma-workload-pickup-20261212/D42.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/M166.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/M167.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/M168.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/unit-results.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/browser-check.json",
+        "docs/design/evidence/figma-workload-pickup-20261212/source-manifest.json"
+      ],
+      "verificationBoundary": "D42 live 設計及真實元件合成 API Chromium／單元整合；M166–168 本輪 live context／interaction 遭額度限制，不能宣稱完成手機逐圖比對。"
+    },
+    {
+      "id": "teacher_overview_and_grading_entry",
+      "frameCodes": [
+        "D03",
+        "D05"
+      ],
+      "scope": "教師授課總覽、真實待批與進行中點名、權限／帳號／學校隔離；D05 僅精確 assignmentId 深連既有批改工作區；原申訴保留。",
+      "evidencePaths": [
+        "scripts/qa/teacher-overview/README.md",
+        "artifacts/teacher-overview/vitest-results.json",
+        "artifacts/teacher-overview/browser-results.json",
+        "artifacts/teacher-overview/source-sha256.json",
+        "artifacts/teacher-overview/appeals-vitest-results.json"
+      ],
+      "verificationBoundary": "真實元件與合成 Firebase transport 的單元、16 項 Chromium 檢查；沒有正式教師／Firestore 操作。"
+    },
+    {
+      "id": "native_google_link",
+      "frameCodes": [
+        "N19",
+        "N20"
+      ],
+      "scope": "既有原生 Account 內的 Google 綁定、已核對登入方式與成功狀態、未知結果只重讀、系統 chooser 及背景／帳號生命週期隔離。",
+      "evidencePaths": [
+        "docs/design/evidence/figma-native-google-link-20261212/README.md",
+        "docs/design/evidence/figma-native-google-link-20261212/N19.json",
+        "docs/design/evidence/figma-native-google-link-20261212/N20.json",
+        "docs/design/evidence/figma-native-google-link-20261212/google-link-final.json",
+        "docs/design/evidence/figma-native-google-link-20261212/verified-source-sha256.json",
+        "docs/design/evidence/figma-native-google-link-20261212/mobile-typecheck-final-result.json"
+      ],
+      "verificationBoundary": "live context／截圖／互動、5 suites 203 項 Jest 與原 tsconfig typecheck；沒有正式 Google 綁定或 iOS／Android 實機視覺。"
+    },
+    {
+      "id": "native_school_form",
+      "frameCodes": [
+        "N16",
+        "N17",
+        "N18",
+        "N36"
+      ],
+      "scope": "核對目前校方帳號後開啟精確測驗的官方原頁；N18 離開確認保留同一 WebView，真正關閉後只 read-back，不推定交卷。",
+      "evidencePaths": [
+        "docs/design/evidence/figma-native-school-exam-20261212/README.md",
+        "docs/design/evidence/figma-native-school-exam-20261212/figma-context.json",
+        "docs/design/evidence/figma-native-school-exam-20261212/unit-results.json",
+        "docs/design/evidence/figma-native-google-link-20261212/N17.json",
+        "docs/design/evidence/figma-native-google-link-20261212/mobile-typecheck-final-result.json"
+      ],
+      "verificationBoundary": "live 節點／互動及 4 suites 68 項元件／gate tests；只有 N17 另存獨立 PNG，不宣稱四張均已匯出圖。未正式校方相容性或裝置視覺驗收。"
+    },
+    {
+      "id": "native_cloud_assistant",
+      "frameCodes": [
+        "N32",
+        "N43",
+        "N44",
+        "N45",
+        "N46"
+      ],
+      "scope": "雲端同意與使用方式、公開公告／活動分源、首次文字作業與原文核對、單次確認／未知復原、雲端行程回執與手機副本分離。",
+      "evidencePaths": [
+        "docs/design/evidence/figma-native-assistant-20261212/README.md",
+        "docs/design/evidence/figma-native-assistant-20261212/N32.json",
+        "docs/design/evidence/figma-native-assistant-20261212/N43.json",
+        "docs/design/evidence/figma-native-assistant-20261212/N44.json",
+        "docs/design/evidence/figma-native-assistant-20261212/N45.json",
+        "docs/design/evidence/figma-native-assistant-20261212/N46.json",
+        "docs/design/evidence/figma-native-assistant-20261212/final-complete-entry.json",
+        "docs/design/evidence/figma-native-assistant-20261212/native-safety-final.json",
+        "docs/design/evidence/figma-native-google-link-20261212/mobile-typecheck-final-result.json"
+      ],
+      "verificationBoundary": "live 設計、完整入口 Jest 139 項與其他安全回歸、原 tsconfig typecheck；沒有正式助理寫入及 iOS／Android 實機視覺。"
+    },
+    {
+      "id": "existing_timetable_partial",
+      "frameCodes": [
+        "M08",
+        "M70",
+        "D02"
+      ],
+      "scope": "部分涉及：只新增校方課表區，保留既有個人課表、匯入、分享與行事曆；不是重做或完整重驗 M08／M70／D02。",
+      "evidencePaths": [
+        "docs/design/evidence/figma-workload-pickup-20261212/README.md",
+        "docs/design/evidence/figma-workload-pickup-20261212/unit-results.json",
+        "docs/design/evidence/figma-native-timetable-20261212/README.md",
+        "docs/design/evidence/figma-native-timetable-20261212/timetable-verified.json"
+      ],
+      "verificationBoundary": "新校方區與既有個人課表回歸的相關證據；沒有逐張重讀／重驗這三張舊課表畫板。"
+    },
+    {
+      "id": "native_timetable_entry_partial",
+      "frameCodes": [
+        "N12"
+      ],
+      "scope": "僅課務頁的課表入口部分驗證：沿用 PersonalTimetable 路由並接上校方區，精確課程 token 進入既有工作區。",
+      "evidencePaths": [
+        "docs/design/evidence/figma-native-timetable-20261212/README.md",
+        "docs/design/evidence/figma-native-timetable-20261212/N12.json",
+        "docs/design/evidence/figma-native-timetable-20261212/timetable-verified.json",
+        "docs/design/evidence/figma-native-timetable-20261212/workspace-full-final.json"
+      ],
+      "verificationBoundary": "N12 live context／互動、入口與工作區單元回歸；沒有整張課務首頁或實機視覺驗收。"
+    }
+  ],
+  "outputs": {
+    "pages.json": {
+      "path": "docs/design/evidence/figma-complete-20261212/pages.json",
+      "exists": true,
+      "sha256": "75aaecd1f32d91cb1a753dd2962042d034dee4ede2d6752b6f19da9f708e702d"
+    },
+    "feature-requirements.json": {
+      "path": "docs/design/evidence/figma-complete-20261212/feature-requirements.json",
+      "exists": true,
+      "sha256": "bc77ee04c65c9d4715663d5bd0bb58da08e4c19131f846424aba3991b10577d7"
+    },
+    "coverage.csv": {
+      "path": "docs/design/evidence/figma-complete-20261212/coverage.csv",
+      "exists": true,
+      "sha256": "1b7825e19e1c34b7ccc5951643c97b44efa2c1e2ca37294ca471589bfb29e0c0"
+    }
+  },
+  "limitations": [
+    "No file-presence check is treated as feature completion.",
+    "No current Git tip is guessed or embedded; source identity is checkedAt plus SHA-256.",
+    "Unit/browser fixture evidence uses synthetic service boundaries and is not production acceptance.",
+    "Native groups have no iOS/Android device visual acceptance.",
+    "M166/M167/M168 live design context remains rate limited.",
+    "Historical unmapped frames are explicitly retained as source-mapping gaps rather than assigned guessed source files."
+  ]
+}

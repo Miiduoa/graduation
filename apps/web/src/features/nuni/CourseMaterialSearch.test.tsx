@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest';
 import { NuniError, type NuniMaterial } from '@campus/shared/src/nuni';
 import { CourseMaterialSearch } from './CourseMaterialSearch';
+import type { TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 
 const state = vi.hoisted(() => ({ context: 'session-a', request: vi.fn() }));
 vi.mock('./Session', () => ({
@@ -34,6 +35,13 @@ const olderMaterial: NuniMaterial = {
   createdAt: '2026-09-01T08:00:00.000Z',
 };
 
+const schoolSnapshot: TronClassSnapshot = {
+  revision: 'a'.repeat(32), fetchedAt: '2026-12-11T00:00:00.000Z', partial: false, errors: [], homework: [], announcements: [],
+  courses: [{ id: 12, name: '學校資料庫', code: 'DB', teachers: [], semester: '115-1', status: 'ongoing', courseRole: 'student', href: '' }],
+  materials: [{ id: 51, courseId: 12, courseName: '學校資料庫', title: '學校主鍵講義', type: 'file', href: 'https://untrusted.invalid',
+    files: [{ name: '主鍵教材.pdf', allowDownload: false, downloadHref: null }] }],
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   state.context = 'session-a';
@@ -63,6 +71,47 @@ it('does not read courses until the student types a query', async () => {
   );
   expect(link.textContent).toContain('資料庫系統');
   expect(link.textContent).toContain('第 03 週｜資料模型');
+});
+
+it('searches school and nuni materials together without another school fetch or an external link', async () => {
+  render(<CourseMaterialSearch schoolCoursework={{ phase: 'ready', snapshot: schoolSnapshot }} />);
+  expect(state.request).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  await screen.findByRole('link', { name: /關聯與主鍵/ });
+  const school = screen.getByRole('link', { name: /學校主鍵講義/ });
+  expect(school.getAttribute('href')).toBe('/classroom/school/12?campus=pu&tab=materials');
+  expect(school.getAttribute('target')).toBeNull();
+  expect(screen.getAllByRole('list')).toHaveLength(1);
+  expect(state.request.mock.calls.every(([path]) => !String(path).includes('tronclass'))).toBe(true);
+});
+
+it('keeps verified school materials searchable when the independent nuni catalogue fails', async () => {
+  state.request.mockRejectedValue(new TypeError('Failed to fetch'));
+  render(<CourseMaterialSearch schoolCoursework={{ phase: 'ready', snapshot: schoolSnapshot }} />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  await screen.findByRole('alert');
+  expect(screen.getByRole('link', { name: /學校主鍵講義/ })).toBeTruthy();
+  expect(screen.queryByText(/還沒搜到任何課的教材/)).toBeNull();
+});
+
+it('immediately removes school hits when the verified source is revoked while retaining nuni results', async () => {
+  const view = render(<CourseMaterialSearch schoolCoursework={{ phase: 'ready', snapshot: schoolSnapshot }} />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  await screen.findByRole('link', { name: /關聯與主鍵/ });
+  expect(screen.getByRole('link', { name: /學校主鍵講義/ })).toBeTruthy();
+  view.rerender(<CourseMaterialSearch schoolCoursework={{ phase: 'disconnected', snapshot: null }} />);
+  expect(screen.queryByRole('link', { name: /學校主鍵講義/ })).toBeNull();
+  expect(screen.getByRole('link', { name: /關聯與主鍵/ })).toBeTruthy();
+  expect(screen.getByText(/部分學校教材尚未納入搜尋/)).toBeTruthy();
+});
+
+it('does not report a complete empty search while school materials are still loading', async () => {
+  state.request.mockResolvedValue({ workspaces: [] });
+  render(<CourseMaterialSearch schoolCoursework={{ phase: 'reading', snapshot: null }} />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '其他教材' } });
+  await waitFor(() => expect(state.request).toHaveBeenCalled());
+  expect(screen.getByText('正在更新學校教材…')).toBeTruthy();
+  expect(screen.queryByText(/找不到符合/)).toBeNull();
 });
 
 it('keeps a typed query working after a one-character typo', async () => {
@@ -347,4 +396,113 @@ it('suppresses a late continue page after the account switches', async () => {
   await act(async () => finishOlder({ materials: [olderMaterial], nextCursor: null }));
   expect(screen.queryByRole('link', { name: /較早的主鍵講義/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /關聯與主鍵/ })).toBeNull();
+});
+
+it('keeps the successful course and retries only the failed first page', async () => {
+  const other = 'cw_22222222-2222-4222-8222-222222222222';
+  let retry = false;
+  state.request.mockImplementation(async (path: string) => {
+    if (path === 'class-workspaces') return { workspaces: [
+      { id: workspaceId, title: '資料庫系統', state: 'active', memberRole: 'student' },
+      { id: other, title: '專題研究', state: 'active', memberRole: 'student' },
+    ] };
+    if (path.includes(other)) {
+      if (!retry) throw new TypeError('Failed to fetch');
+      return { materials: [{ ...olderMaterial, workspaceId: other }], nextCursor: null };
+    }
+    return { materials: [material], nextCursor: null };
+  });
+  render(<CourseMaterialSearch />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  expect(await screen.findByRole('link', { name: /關聯與主鍵/ })).toBeTruthy();
+  expect(screen.getByText('課程空間已搜完 1／2 門')).toBeTruthy();
+  retry = true;
+  fireEvent.click(screen.getByRole('button', { name: '重試專題研究' }));
+  expect(await screen.findByRole('link', { name: /較早的主鍵講義/ })).toBeTruthy();
+  expect(screen.getByText('課程空間已搜完 2／2 門')).toBeTruthy();
+  expect(state.request.mock.calls.filter(([path]) => String(path).includes(workspaceId))).toHaveLength(1);
+});
+
+it('drops a revoked course while another continuation is still pending', async () => {
+  const other = 'cw_22222222-2222-4222-8222-222222222222';
+  let settle!: () => void;
+  state.request.mockImplementation(async (path: string, _ctx, _input, _method, query) => {
+    if (path === 'class-workspaces') return { workspaces: [
+      { id: workspaceId, title: '資料庫系統', state: 'active', memberRole: 'student' },
+      { id: other, title: '專題研究', state: 'active', memberRole: 'student' },
+    ] };
+    if (query?.cursor) {
+      if (path.includes(workspaceId)) throw new NuniError(403, 'FORBIDDEN');
+      await new Promise<void>((resolve) => { settle = resolve; });
+      return { materials: [], nextCursor: null };
+    }
+    return {
+      materials: [path.includes(workspaceId) ? material : { ...olderMaterial, workspaceId: other }],
+      nextCursor: 'older',
+    };
+  });
+  render(<CourseMaterialSearch />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  await screen.findByRole('link', { name: /關聯與主鍵/ });
+  fireEvent.click(screen.getByRole('button', { name: '繼續載入較早教材' }));
+  await waitFor(() => expect(screen.queryByRole('link', { name: /關聯與主鍵/ })).toBeNull());
+  expect(screen.getByRole('link', { name: /較早的主鍵講義/ })).toBeTruthy();
+  await act(async () => settle());
+});
+
+it('restoring a page rereads memberships without displaying seed rows from a revoked course', async () => {
+  const onJoin = vi.fn();
+  const seed = { items: [{ ...material, courseTitle: '資料庫系統' }], courseIds: [workspaceId], truncated: false };
+  render(<CourseMaterialSearch seed={seed} onJoin={onJoin} />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  await screen.findByRole('link', { name: /關聯與主鍵/ });
+  let settle!: (result: { workspaces: never[] }) => void;
+  state.request.mockImplementationOnce(() => new Promise(resolve => { settle = resolve; }));
+  act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await waitFor(() => expect(screen.queryByRole('link', { name: /關聯與主鍵/ })).toBeNull());
+  await act(async () => settle({ workspaces: [] }));
+  fireEvent.click(await screen.findByRole('button', { name: '加入課程' }));
+  expect(onJoin).toHaveBeenCalledTimes(1);
+});
+
+it('shows a finished course before a slower first page and cancels its late result when the query is cleared', async () => {
+  const other = 'cw_22222222-2222-4222-8222-222222222222';
+  let settle!: () => void;
+  state.request.mockImplementation(async (path: string) => {
+    if (path === 'class-workspaces') return { workspaces: [
+      { id: workspaceId, title: '資料庫系統', state: 'active', memberRole: 'student' },
+      { id: other, title: '專題研究', state: 'active', memberRole: 'student' },
+    ] };
+    if (path.includes(other)) {
+      await new Promise<void>(resolve => { settle = resolve; });
+      return { materials: [{ ...olderMaterial, workspaceId: other }], nextCursor: null };
+    }
+    return { materials: [material], nextCursor: null };
+  });
+  render(<CourseMaterialSearch />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  await screen.findByRole('link', { name: /關聯與主鍵/ });
+  expect(screen.getByText('課程空間已搜完 1／2 門')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '清除關鍵字' }));
+  await act(async () => settle());
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByLabelText('搜尋教材')).toHaveProperty('value', '');
+});
+
+it.each(['same', 'different'])('restores the search phrase only for the %s session after opening a material', async (account) => {
+  const original = render(<CourseMaterialSearch />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  const link = await screen.findByRole('link', { name: /關聯與主鍵/ });
+  // Keep the real click handler, but let the test perform the route unmount/remount.
+  const preventNavigation = (event: Event) => event.preventDefault();
+  document.addEventListener('click', preventNavigation, { once: true });
+  fireEvent.click(link);
+  original.unmount();
+  if (account === 'different') state.context = 'session-b';
+  state.request.mockResolvedValue({ workspaces: [] });
+  render(<CourseMaterialSearch />);
+  expect(screen.getByLabelText('搜尋教材')).toHaveProperty('value', account === 'same' ? '主鍵' : '');
+  expect(screen.queryByRole('link', { name: /關聯與主鍵/ })).toBeNull();
+  if (account === 'same') await screen.findByText('目前沒有可搜尋的課程空間');
 });

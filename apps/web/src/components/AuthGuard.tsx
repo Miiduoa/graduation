@@ -60,11 +60,18 @@ function createAuthStore(initialState: AuthState) {
 }
 
 type AuthStore = ReturnType<typeof createAuthStore>;
-const AuthContext = createContext<{
+type AuthContextValue = {
   store: AuthStore;
   signOutUser: AuthContextType['signOutUser'];
   refreshUser: AuthContextType['refreshUser'];
-} | null>(null);
+};
+const AuthContext = createContext<AuthContextValue | null>(null);
+const absentAuthStore = createAuthStore({ user: null, loading: false, error: null });
+const absentAuthValue: AuthContextValue = {
+  store: absentAuthStore,
+  signOutUser: async () => {},
+  refreshUser: async () => {},
+};
 
 export function GuestAuthProvider({ children }: { children: ReactNode }) {
   const [store] = useState(() => createAuthStore({ user: null, loading: false, error: null }));
@@ -81,20 +88,29 @@ export function GuestAuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useAuth(): AuthContextType & { authReady: boolean } {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  const { store, signOutUser, refreshUser } = context;
+function useAuthValue(context: AuthContextValue | null): (AuthContextType & { authReady: boolean }) | null {
+  const value = context ?? absentAuthValue;
+  const { store, signOutUser, refreshUser } = value;
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
   const authReady = useSyncExternalStore(store.subscribe, store.getReadySnapshot, store.getServerReadySnapshot);
   const hidden = useSyncExternalStore(subscribeSchoolSessionVisibility, readHiddenSchoolSessionUsers, readServerHiddenSchoolSessionUsers);
   const pending = useSyncExternalStore(subscribeSchoolSessionVisibility, readSchoolSessionPending, readServerSchoolSessionPending);
   const scope = useContext(SchoolSessionOwnerContext);
+  if (!context) return null;
   if ((state.user && (hidden.includes(state.user.uid) || !canReadSchoolSession(state.user, scope))) || (!state.user && pending))
     return { ...state, user: null, loading: true, authReady, signOutUser, refreshUser };
   return { ...state, authReady, signOutUser, refreshUser };
+}
+
+export function useAuth(): AuthContextType & { authReady: boolean } {
+  const auth = useAuthValue(useContext(AuthContext));
+  if (!auth) throw new Error('useAuth must be used within an AuthProvider');
+  return auth;
+}
+
+/** 沒有 AuthProvider 時回傳 null（例如單獨測試頁面）。 */
+export function useOptionalAuth() {
+  return useAuthValue(useContext(AuthContext));
 }
 
 interface AuthProviderProps {
@@ -368,9 +384,17 @@ export function GuestOnly({ children, redirectTo = '/' }: GuestOnlyProps) {
   useEffect(() => {
     if (!loading && user) {
       const searchParams = new URLSearchParams(window.location.search);
-      window.location.replace(
-        sanitizeInternalPath(readLoginReturnParam(searchParams), redirectTo),
+      const fallback = sanitizeInternalPath(redirectTo);
+      const target = new URL(
+        sanitizeInternalPath(readLoginReturnParam(searchParams), fallback),
+        window.location.origin,
       );
+      // Validate the browser-normalized destination, not just its raw prefix.
+      if (target.origin !== window.location.origin) {
+        window.location.replace('/');
+        return;
+      }
+      window.location.replace(target.href);
     }
   }, [user, loading, redirectTo]);
 

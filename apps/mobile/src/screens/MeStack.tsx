@@ -129,8 +129,6 @@ function CreditAuditMeBlockedScreen({
         >
           目前身份為{' '}
           <Text style={{ fontWeight: '700', color: theme.colors.text }}>{roleLabel}</Text>。
-          學分試算是學生個人選課與畢業進度規劃工具 —
-          教師/職員請使用「教學工作台」,系主任/管理員請使用「管理後台」。
         </Text>
         <Pressable
           onPress={() => navigation?.goBack?.()}
@@ -159,7 +157,9 @@ function GuardedAchievementsAiFirst(props: any) {
   );
 }
 
-export function MeStack() {
+export function MeStack({ navigation }: {
+  navigation?: { getState: () => { routeNames: readonly string[] } };
+} = {}) {
   useThemeMode();
   const screenOptions = useStackScreenOptions();
   const platform = useOptionalNuniSession();
@@ -292,6 +292,11 @@ export function MeStack() {
         options={{ title: '設定', headerShown: false }}
       />
       <Stack.Screen
+        name="PrivacySettings"
+        component={SettingsAiFirstScreen}
+        options={{ title: '隱私與資料', headerShown: false }}
+      />
+      <Stack.Screen
         name="AgentPerceptionSettings"
         component={AgentPerceptionSettingsScreen}
         options={{ title: 'nuni 注意到', headerShown: false }}
@@ -360,12 +365,14 @@ export function MeStack() {
         component={GuardedAdminCourseVerify}
         options={{ title: '課程認證' }}
       />
-      {/* 訊息收進「我的」：分頁收斂後，私訊／群組／社群與通知走此巢狀堆疊 */}
-      <Stack.Screen
-        name="訊息"
-        component={MessagesStack}
-        options={{ title: '訊息', headerShown: false }}
-      />
+      {/* 新分頁已註冊時，不讓相同名稱的舊堆疊攔截跨分頁導覽。 */}
+      {!navigation?.getState().routeNames.includes('訊息') && (
+        <Stack.Screen
+          name="訊息"
+          component={MessagesStack}
+          options={{ title: '訊息', headerShown: false }}
+        />
+      )}
     </Stack.Navigator>
   );
 }

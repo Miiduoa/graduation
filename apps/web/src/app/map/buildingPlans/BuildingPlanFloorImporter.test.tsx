@@ -112,7 +112,7 @@ describe('joining completed floor files', () => {
     await candidate(incoming);
     fireEvent.change(screen.getByLabelText('加入哪一層'), { target: { value: 'example-2' } });
     expect((screen.getByLabelText('新增樓層名稱') as HTMLInputElement).value).toBe('2F');
-    expect(screen.getByRole('link', { name: '二樓測繪 ↗' }).getAttribute('href')).toBe('https://example.com/floor-two');
+    expect(screen.getByRole('link', { name: '二樓測繪（另開分頁）' }).getAttribute('href')).toBe('https://example.com/floor-two');
     fireEvent.change(screen.getByLabelText('樓底標高（公尺）'), { target: { value: '4' } });
     preview(); fireEvent.click(screen.getByRole('button', { name: '加入這個樓層' }));
     expect(onChange.mock.calls[0][0].floors).toHaveLength(2);

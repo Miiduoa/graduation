@@ -26,6 +26,8 @@ import {
   type FriendRow,
 } from '@/lib/timetable/friends';
 import { listMyMeetups, respondMeetup } from '@/lib/timetable/store';
+import { FriendAvailability } from './FriendAvailability';
+import layout from './friends.module.css';
 import styles from '@/components/academic/academic.module.css';
 
 type Meetup = {
@@ -65,7 +67,7 @@ export default function FriendsPage() {
   }
   if (!user) {
     return (
-      <SiteShell title="找人" subtitle="用同學給你的找人代號加好友。">
+      <SiteShell title="找人">
         <SchoolAccountRequired
           returnUrl={`/friends?schoolId=${encodeURIComponent(selectedSchoolId)}`}
           alternative="找同學請先用課堂或通訊軟體聯絡。"
@@ -114,7 +116,16 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
     ]).then(
       ([accepted, waiting, mine, invites]) => {
         if (!mounted.current || run !== generation.current) return;
-        setFriends(accepted);
+        setFriends([
+          ...new Map(
+            accepted
+              .filter(
+                (row) =>
+                  row.status === 'accepted' && row.uid && row.uid !== uid && !row.uid.includes('/'),
+              )
+              .map((row) => [row.uid, row]),
+          ).values(),
+        ]);
         setPending(waiting);
         setMyHandle(mine.handle);
         setHandleInput((current) => current || mine.handle);
@@ -140,6 +151,10 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
   }, [reload]);
 
   function refresh() {
+    ++searchGeneration.current;
+    setHit(null);
+    setSearched(false);
+    setSearching(false);
     setLoading(true);
     setLoadError(false);
     void reload();
@@ -177,7 +192,7 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
 
   if (loading || loadError) {
     return (
-      <SiteShell title="找人" subtitle="用同學給你的找人代號加好友。">
+      <SiteShell title="朋友">
         {loading ? (
           <p role="status">正在讀取好友與找人代號…</p>
         ) : (
@@ -197,11 +212,23 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
   const outgoing = pending.filter((row) => !row.incoming);
   const meetupText = (item: Meetup) => meetupLabel(item);
 
+  const term = needle.trim().normalize('NFKC').toLowerCase();
+  const matches =
+    term && !term.startsWith('@')
+      ? friends.filter((row) => row.name.normalize('NFKC').toLowerCase().includes(term))
+      : [];
+  const knownFriend = friends.find((row) => row.uid === hit?.uid);
+  const visible = knownFriend ? [knownFriend] : term ? matches : friends;
+  const received = incoming.some((row) => row.uid === hit?.uid);
+  const localSearch =
+    !term.startsWith('@') && (matches.length > 0 || (!!term && !isValidHandle(term)));
+
   const search = async () => {
     const run = ++searchGeneration.current;
     setSearched(false);
     setHit(null);
-    const handle = normalizeHandle(needle);
+    if (localSearch) return;
+    const handle = normalizeHandle(term);
     if (!isValidHandle(handle)) {
       setNotice('請輸入完整的找人代號，例如 @wei_0312。');
       setFailure(true);
@@ -212,10 +239,20 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
     setNotice('');
     try {
       const found = await findByHandle(schoolId, handle);
-      const usable = found && found.uid !== uid ? found : null;
-      const state = usable
-        ? await sentRequestState(schoolId, uid, usable.uid)
-        : ({ kind: 'none' } as const);
+      if (!mounted.current || run !== searchGeneration.current) return;
+      if (found?.uid === uid) {
+        setNotice('這是你的找人代號。');
+        return;
+      }
+      const usable =
+        found?.uid && !found.uid.includes('/') && found.handle === handle ? found : null;
+      const state: SentState = !usable
+        ? { kind: 'none' }
+        : friends.some((row) => row.uid === usable.uid)
+          ? { kind: 'accepted' }
+          : pending.some((row) => row.uid === usable.uid)
+            ? { kind: 'pending' }
+            : await sentRequestState(schoolId, uid, usable.uid);
       if (!mounted.current || run !== searchGeneration.current) return;
       setHit(usable);
       setHitState(state);
@@ -232,20 +269,7 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
   };
 
   return (
-    <SiteShell
-      title="找人"
-      subtitle="用同學給你的找人代號加好友。課表只有在對方開放分享時才能查看。"
-    >
-      <div className={styles.toolbar}>
-        <button
-          type="button"
-          className="btn"
-          disabled={pendingAction || searching}
-          onClick={refresh}
-        >
-          更新好友資料
-        </button>
-      </div>
+    <SiteShell title="朋友">
       {notice && (
         <p className={styles.note} role={failure ? 'alert' : 'status'}>
           {notice}
@@ -253,103 +277,70 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
       )}
 
       {pendingAction && <p role="status">正在確認操作結果…</p>}
-      <section className={styles.panel} aria-label="我的找人代號" aria-busy={pendingAction}>
-        <h2>我的找人代號</h2>
-        <p className={styles.notice}>
-          {myHandle
-            ? `同學輸入 @${myHandle} 就能找到你。`
-            : '還沒開放。設一個代號給同學，對方才找得到你；不會列出全校名單。'}
-        </p>
-        <label className={styles.field}>
-          代號
-          <input
-            value={handleInput}
-            disabled={pendingAction}
-            onChange={(event) => setHandleInput(event.target.value)}
-            placeholder="英文小寫、數字、底線、點或連字號，3 到 32 字"
-          />
-        </label>
-        <div className={styles.toolbar}>
+      <section className={layout.search} aria-label="搜尋朋友">
+        <div className={layout.searchRow}>
+          <label className={styles.field}>
+            <span className={layout.title}>搜尋朋友</span>
+            <input
+              value={needle}
+              disabled={pendingAction}
+              onChange={(event) => {
+                ++searchGeneration.current;
+                setSearching(false);
+                setNotice('');
+                setFailure(false);
+                setNeedle(event.target.value);
+                setHit(null);
+                setSearched(false);
+              }}
+              onKeyDown={(event) => {
+                if (
+                  event.key === 'Enter' &&
+                  !event.nativeEvent.isComposing &&
+                  !!term &&
+                  !searching &&
+                  !pendingAction &&
+                  !localSearch
+                ) {
+                  event.preventDefault();
+                  void search();
+                }
+              }}
+              autoComplete="off"
+              maxLength={100}
+              placeholder="姓名或好友代號"
+            />
+          </label>
           <button
             type="button"
-            className="btn"
-            disabled={pendingAction || !handleInput.trim()}
-            onClick={() =>
-              void perform(
-                () => publishHandle(schoolId, uid, handleInput),
-                (handle) => {
-                  setMyHandle(handle);
-                  setHandleInput(handle);
-                  setNotice(`已開放，同學輸入 @${handle} 就能找到你。`);
-                },
-                '未能確認代號更新結果，原本輸入已保留。請確認連線後重試。',
-              )
-            }
+            className="btn primary"
+            disabled={searching || pendingAction || !term}
+            onClick={() => {
+              if (localSearch || searched) {
+                setNeedle('');
+                setSearched(false);
+                setHit(null);
+                setNotice('');
+              } else void search();
+            }}
           >
-            {myHandle ? '更新代號' : '開放代號'}
+            {searching ? '查詢中…' : localSearch || searched ? '清除' : '查詢'}
           </button>
-          {myHandle && (
-            <button
-              type="button"
-              className="btn"
-              disabled={pendingAction}
-              onClick={() =>
-                void perform(
-                  () => unpublishHandle(schoolId, uid),
-                  () => {
-                    setMyHandle('');
-                    setNotice('已關掉，同學查不到你的代號了。');
-                  },
-                  '未能確認代號已關閉，同學可能仍找得到你。請確認連線後再試一次。',
-                )
-              }
-            >
-              關掉代號
-            </button>
-          )}
         </div>
-      </section>
-
-      <section className={styles.panel} aria-label="加好友">
-        <h2>加好友</h2>
-        <label className={styles.field}>
-          同學的找人代號
-          <input
-            value={needle}
-            disabled={pendingAction}
-            onChange={(event) => {
-              ++searchGeneration.current;
-              setSearching(false);
-              setNeedle(event.target.value);
-              setHit(null);
-              setSearched(false);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !searching && !pendingAction) {
-                event.preventDefault();
-                void search();
-              }
-            }}
-            placeholder="@代號"
-          />
-        </label>
-        <button
-          type="button"
-          className="btn"
-          disabled={searching || pendingAction}
-          onClick={() => void search()}
-        >
-          {searching ? '查詢中…' : '查詢'}
-        </button>
+        {term && !term.startsWith('@') && !searched && !searching && !matches.length && (
+          <p role="status">朋友中找不到這個姓名。加好友請輸入完整的 @代號。</p>
+        )}
         {searched && !hit && <p className={styles.notice}>找不到這個代號。請跟同學確認一下。</p>}
-        {hit && (
+        {hit && !knownFriend && (
           <ul className={styles.list}>
             <li>
               <div>
                 <h3>{hit.name}</h3>
                 <p>@{hit.handle}</p>
               </div>
-              {hitState.kind === 'declined' ? (
+              {received ? (
+                <span>已收到邀請</span>
+              ) : hitState.kind === 'declined' ? (
                 <div>
                   <button type="button" className="btn" disabled>
                     加好友
@@ -392,6 +383,63 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
           </ul>
         )}
       </section>
+
+      <section className={layout.roster} aria-label="我的朋友">
+        <div className={layout.heading}>
+          <h2>我的朋友</h2>
+          <div className={styles.toolbar}>
+            <button
+              type="button"
+              className="btn"
+              disabled={pendingAction || searching}
+              onClick={refresh}
+            >
+              更新好友資料
+            </button>
+          </div>
+        </div>
+        {knownFriend && <p role="status">已是好友</p>}
+        {friends.length === 0 ? (
+          <p className={styles.notice}>
+            還沒有好友。對方接受邀請並開放課表分享後，就能查看共同空堂。
+          </p>
+        ) : !visible.length ? (
+          <p className={styles.notice}>清除搜尋即可查看所有朋友。</p>
+        ) : (
+          <ul className={styles.list}>
+            {visible.map((friend) => (
+              <li key={friend.id} className={styles.friendRow}>
+                <div className={layout.profile}>
+                  <span className={layout.avatar} aria-hidden="true">
+                    {Array.from(friend.name.trim())[0]}
+                  </span>
+                  <h3>{friend.name}</h3>
+                </div>
+                <div className={`${styles.actions} ${styles.friendActions}`}>
+                  <Link
+                    className="btn primary"
+                    href={`/dms/new?peer=${encodeURIComponent(friend.uid)}`}
+                    aria-label={`傳訊息給${friend.name}`}
+                  >
+                    傳訊息
+                  </Link>
+                  <Link
+                    className="btn"
+                    prefetch={false}
+                    href={`/timetable?friend=${encodeURIComponent(friend.uid)}&schoolId=${encodeURIComponent(schoolId)}`}
+                  >
+                    看共同空堂
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {visible.length > 0 && (
+        <FriendAvailability key={term} uid={uid} schoolId={schoolId} friends={visible} />
+      )}
 
       {incoming.length > 0 && (
         <section className={styles.panel} aria-label="好友邀請">
@@ -538,38 +586,61 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
         )}
       </section>
 
-      <section className={styles.panel} aria-label="好友">
-        <h2>好友</h2>
-        {friends.length === 0 ? (
-          <p className={styles.notice}>
-            還沒有好友。對方接受邀請並開放課表分享後，就能查看共同空堂。
-          </p>
-        ) : (
-          <ul className={styles.list}>
-            {friends.map((friend) => (
-              <li key={friend.id} className={styles.friendRow}>
-                <div>
-                  <h3>{friend.name}</h3>
-                </div>
-                <div className={`${styles.actions} ${styles.friendActions}`}>
-                  <Link
-                    className="btn primary"
-                    href={`/dms/new?peer=${encodeURIComponent(friend.uid)}`}
-                    aria-label={`傳訊息給${friend.name}`}
-                  >
-                    傳訊息
-                  </Link>
-                  <Link
-                    className="btn"
-                    href={`/timetable?friend=${encodeURIComponent(friend.uid)}&schoolId=${encodeURIComponent(schoolId)}`}
-                  >
-                    看共同空堂
-                  </Link>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+      <section className={styles.panel} aria-label="我的找人代號" aria-busy={pendingAction}>
+        <h2>我的找人代號</h2>
+        <p className={styles.notice}>
+          {myHandle
+            ? `同學輸入 @${myHandle} 就能找到你。`
+            : '還沒開放。設一個代號給同學，對方才找得到你；不會列出全校名單。'}
+        </p>
+        <label className={styles.field}>
+          代號
+          <input
+            value={handleInput}
+            disabled={pendingAction}
+            onChange={(event) => setHandleInput(event.target.value)}
+            placeholder="英文小寫、數字、底線、點或連字號，3 到 32 字"
+          />
+        </label>
+        <div className={styles.toolbar}>
+          <button
+            type="button"
+            className="btn"
+            disabled={pendingAction || !handleInput.trim()}
+            onClick={() =>
+              void perform(
+                () => publishHandle(schoolId, uid, handleInput),
+                (handle) => {
+                  setMyHandle(handle);
+                  setHandleInput(handle);
+                  setNotice(`已開放，同學輸入 @${handle} 就能找到你。`);
+                },
+                '未能確認代號更新結果，原本輸入已保留。請確認連線後重試。',
+              )
+            }
+          >
+            {myHandle ? '更新代號' : '開放代號'}
+          </button>
+          {myHandle && (
+            <button
+              type="button"
+              className="btn"
+              disabled={pendingAction}
+              onClick={() =>
+                void perform(
+                  () => unpublishHandle(schoolId, uid),
+                  () => {
+                    setMyHandle('');
+                    setNotice('已關掉，同學查不到你的代號了。');
+                  },
+                  '未能確認代號已關閉，同學可能仍找得到你。請確認連線後再試一次。',
+                )
+              }
+            >
+              關掉代號
+            </button>
+          )}
+        </div>
       </section>
     </SiteShell>
   );

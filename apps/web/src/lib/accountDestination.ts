@@ -1,7 +1,27 @@
 import { sanitizeInternalPath } from './navigation';
 import { isPublicCampusPath } from './publicCampusServices';
+import { parseSchoolCourseDestination } from './schoolCourseRoutes';
 
 const PLATFORM_LOST_FOUND_ITEM = /^\/lost-found\/platform\/plf_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function isSchoolCourseReturnPath(safe: string, destination: URL): boolean {
+  // Check the original path too: URL normalization must not admit dot segments or encoded IDs.
+  const match = /^\/classroom\/school\/([1-9]\d*)(?=[?#]|$)/.exec(safe);
+  if (!match) return false;
+  const params: Record<string, string | string[]> = {};
+  for (const key of ['campus', 'school', 'schoolId', 'tab', 'homework']) {
+    const values = destination.searchParams.getAll(key);
+    if (values.length) params[key] = values.length === 1 ? values[0] : values;
+  }
+  // Preserve duplicate values so the route validator rejects ambiguous scope or task IDs.
+  // This selects a destination only; the verified course index still controls access.
+  return parseSchoolCourseDestination(match[1], params) !== null;
+}
+
+/** These workspaces use the merchant or administrator's existing platform account. */
+export function isStudentLoginDestination(pathname: string): boolean {
+  return !/^\/(?:merchant|admin|school\/admin)(?:\/|$)/.test(pathname);
+}
 
 /** Return to an existing platform or personal tool without granting school identity. */
 export function platformDestination(value?: string | null): string {
@@ -22,6 +42,9 @@ export function platformDestination(value?: string | null): string {
       '/student-card',
       '/ai-assistant',
       '/social',
+      '/connect',
+      '/dms',
+      '/messages',
       '/timetable',
       '/calendar',
       '/import',
@@ -47,7 +70,8 @@ export function platformDestination(value?: string | null): string {
       '/school/admin',
     ].includes(path) ||
     /^\/cafeteria\/[^/]+$/.test(path) ||
-    /^\/classroom\/course\/cw_[0-9a-f-]{36}$/.test(path)
+    /^\/classroom\/course\/cw_[0-9a-f-]{36}$/.test(path) ||
+    isSchoolCourseReturnPath(safe, destination)
   )
     return safe;
   return '/classroom';

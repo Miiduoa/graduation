@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -7,11 +7,13 @@ import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import { getPublicSchoolInfo } from '@campus/shared/src/publicSchoolInfo';
 import { getSchoolTronClassEntry } from '@campus/shared/src/schoolLearningPlatforms';
 import { isProvidenceSchoolId, toPublicSchoolId } from '@campus/shared/src/schoolIds';
+import { useI18n } from '../i18n';
 import { useAuth } from '../state/auth';
 import { useNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
-import { useI18n } from '../i18n';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
+import { CampusSessionGoogleLink } from './tronclass/CampusAccountEntry';
+import { CampusTimetable } from './tronclass/CampusTimetable';
 import { TodayTimetablePanel } from '../components/TodayTimetablePanel';
 import { WorkspaceStart } from '../components/WorkspaceStart';
 import {
@@ -27,8 +29,8 @@ import type { PreAuthStackParamList } from './preAuthTypes';
 
 /*
  * 訪客與只登入 nuni 帳號時，四個分頁的首頁（「助理」沿用 ExploreScreen，「我的」沿用 LoginLanding）。
- * 這些畫面只放公開內容、本機資料與 nuni 帳號內容；學校資料一律由學校 session 守門，
- * 這裡只說明需要學校連線並提供入口，不讀任何學校私人資料。
+ * 這些畫面只放公開內容、本機資料與 nuni 帳號內容；學校資料一律由學校 session 守門。
+ * 校方課表與課務由 CampusTimetable 核對 TronClass 登入工作階段後顯示。
  */
 
 type Navigation = Parameters<typeof safeNavigate>[0];
@@ -321,7 +323,15 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
         <View style={s.control}>
           <SchoolBrowsingControl compact />
         </View>
-        <PageHeading title="今天" />
+        <PageHeading title={language === 'en' ? 'Today' : '今天'} />
+        <View style={s.list}>
+          <Row title={language === 'en' ? 'Ask Nuni' : '問 nuni'} testID="public-today-ask" onPress={() => safeNavigate(navigation, platformReady ? 'NuniTimetableAssistant' : 'AIChat')} />
+          <Row title={language === 'en' ? 'Settings' : '設定'} testID="public-today-settings" onPress={() => safeNavigate(navigation, 'DeviceSettings')} />
+        </View>
+        {selectionReady && <>
+          <CampusSessionGoogleLink schoolId={school.id} />
+          <CampusTimetable schoolId={school.id} />
+        </>}
         {!platformReady ? (
           <View style={s.notice} testID="public-today-account">
             <Text
@@ -370,7 +380,7 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
             行事曆與校園消息
           </Text>
           <View style={s.list}>
-            <Row testID="public-today-settings" title={language === 'en' ? 'Appearance and language' : '外觀與語言'} onPress={() => safeNavigate(navigation, 'DeviceSettings')} />
+            <Row testID="public-today-appearance" title={language === 'en' ? 'Appearance and language' : '外觀與語言'} onPress={() => safeNavigate(navigation, 'DeviceSettings')} />
             <Row testID="public-today-calendar" title="個人行事曆" onPress={() => safeNavigate(navigation, 'PersonalCalendar')} />
             <Row
               testID="public-today-announcements"
@@ -383,6 +393,12 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
               title="校園活動"
               divider
               onPress={() => safeNavigate(navigation, '活動總覽')}
+            />
+            <Row
+              testID="public-today-community"
+              title={language === 'en' ? 'Community' : '交流'}
+              divider
+              onPress={() => safeNavigate(navigation, 'PublicConnectHome')}
             />
           </View>
         </View>
@@ -405,18 +421,22 @@ export function PublicTodayHomeScreen({ navigation }: HomeProps<'PublicTodayHome
   );
 }
 
-/** 「課務」：nuni 課程工作區、課表助理、個人課表；學校課表與成績需要學校連線。 */
+/** 「課務」包含 TronClass 課程、nuni 課程工作區、課表助理和個人課表。 */
 export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome'>) {
   const s = useThemeStyleSheet(createStyles);
-  const { ready: platformReady } = usePlatformReady();
-  const { school, hasSchool } = useBrowsingSchool();
+  const { platform, ready: platformReady } = usePlatformReady();
+  const { school, selectionReady, hasSchool } = useBrowsingSchool();
   const tronClass = hasSchool ? getSchoolTronClassEntry(school.id, school.name) : null;
-  const hasWorkspace = !!tronClass && isProvidenceSchoolId(school.id) && isTronClassDataFetchEnabled('student-workspace');
+  const campusLogin = selectionReady && platformReady && !!platform.session?.courseworkRevision &&
+    (!hasSchool || isProvidenceSchoolId(school.id));
+  const hasWorkspace = isTronClassDataFetchEnabled('student-workspace') &&
+    (campusLogin || (!!tronClass && isProvidenceSchoolId(school.id)));
 
   return (
     <SafeAreaView testID="public-learn" edges={['top', 'left', 'right']} style={s.page}>
       <ScrollView contentContainerStyle={s.content}>
         <PageHeading title="課務" />
+        {hasWorkspace && <CampusTimetable schoolId={school.id} view="coursework" />}
         <View style={s.section}>
           <Text accessibilityRole="header" style={s.sectionTitle}>
             {ACCOUNT_TERMS.dailyWork}
@@ -435,7 +455,7 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
             {platformReady ? (
               <Row
                 testID="public-learn-assistant"
-                title="課表助理"
+                title="課業助理"
                 detail="問今天的課與作業"
                 divider
                 onPress={() => safeNavigate(navigation, 'NuniTimetableAssistant')}
@@ -446,7 +466,7 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
                 <Row
                   testID="public-learn-tronclass"
                   title="在 nuni 連接靜宜玩課雲"
-                  detail="需登入 nuni 並連接靜宜帳號。"
+                  detail="使用靜宜 TronClass 帳號登入後查看課程。"
                   divider
                   onPress={() => safeNavigate(navigation, 'TronClassWorkspace')}
                 />
@@ -488,21 +508,30 @@ export function PublicLearnHomeScreen({ navigation }: HomeProps<'PublicLearnHome
           </View>
         </View>
         <View style={s.section}>
-          <SchoolConnectionCard navigation={navigation} feature="學校課表、成績、學業總覽與校內課程群組" />
+          <SchoolConnectionCard navigation={navigation}
+            feature={campusLogin ? '學業總覽與校內課程群組' : '學校課表、成績、學業總覽與校內課程群組'} />
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-/** 「交流」：訊息、通知、群組與社群都需要學校連線；公開公告與活動仍可查看。 */
+/** 平台交流不需要先連接學校帳號；校園公告與活動沿用各目的頁的校園範圍。 */
 export function PublicConnectHomeScreen({ navigation }: HomeProps<'PublicConnectHome'>) {
   const s = useThemeStyleSheet(createStyles);
+  const { language } = useI18n();
+  const english = language === 'en';
+  const open = (path: string) => Linking.openURL('https://nuni.tw' + path).catch(() =>
+    Alert.alert(english ? 'Could not open the page' : '無法開啟頁面'));
   return (
     <SafeAreaView testID="public-connect" edges={['top', 'left', 'right']} style={s.page}>
       <ScrollView contentContainerStyle={s.content}>
-        <PageHeading title="交流" />
-        <SchoolConnectionCard navigation={navigation} feature="訊息、通知、群組與校園社群" />
+        <PageHeading title={english ? 'Community' : '交流'} />
+        <View style={s.list}>
+          <Row testID="public-connect-board" title={english ? 'Campus board' : '交流看板'} onPress={() => void open('/connect')} />
+          <Row testID="public-connect-dms" title={english ? 'Platform messages' : '平台訊息'} onPress={() => void open('/dms?inbox=platform')} />
+          <Row testID="public-connect-notifications" title={english ? 'Notifications' : '通知'} onPress={() => void open('/messages?inbox=platform')} />
+        </View>
         <View style={s.section}>
           <Text accessibilityRole="header" style={s.sectionTitle}>
             不必登入也能看

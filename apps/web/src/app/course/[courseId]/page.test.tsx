@@ -674,3 +674,79 @@ it('closes a past-due assignment that does not accept late work', async () => {
   expect(within(screen.getByRole('region', { name: '作業 late' })).getByText('作業已截止。如需補交，請聯絡授課教師。')).toBeTruthy();
   expect(within(screen.getByRole('region', { name: '作業 open' })).getByRole('button', { name: '繳交作業' })).toBeTruthy();
 });
+
+it('keeps text drafts while filtering, then reveals linked work and a confirmed receipt', async () => {
+  vi.mocked(loadCourseWork).mockResolvedValue(coursework({
+    assignments: [
+      assignment('A'),
+      assignment('B', { type: 'exam', closed: true }),
+      assignment('C', { submittedAt: '2026-12-09T12:00:00Z' }),
+    ],
+  }));
+  await mount();
+  const filters = within(screen.getByRole('group', { name: '篩選作業與評量' }));
+  write('A', '草稿還在');
+  fireEvent.click(filters.getByRole('button', { name: '測驗' }));
+  expect(screen.queryByRole('region', { name: '作業 A' })).toBeNull();
+  expect(screen.getByText('測驗已結束。')).toBeTruthy();
+  act(() => {
+    window.history.replaceState({}, '', '/course/course#assignment-A');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region', { name: '作業 A' })));
+  expect(answer('A').value).toBe('草稿還在');
+  fireEvent.click(filters.getByRole('button', { name: '待完成' }));
+  expect(screen.queryByRole('region', { name: '作業 B' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '作業 C' })).toBeNull();
+  submit('A');
+  await screen.findByText('草稿還在');
+  expect(filters.getByRole('button', { name: '已繳交' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('region', { name: '作業 C' })).toBeTruthy();
+});
+
+it('lists selected file sizes and uploads only attachments remaining after removal', async () => {
+  vi.stubEnv('NEXT_PUBLIC_FILE_STORAGE_BACKEND', 'supabase');
+  const upload = vi.spyOn(privateFileService, 'uploadPrivateFile').mockResolvedValue({ path: 'test' });
+  try {
+    await mount();
+    const region = within(screen.getByRole('region', { name: '作業 A' }));
+    const files = ['draft.pdf', 'final.pdf'].map((name) =>
+      new File(['data'], name, { type: 'application/pdf' }),
+    );
+    fireEvent.change(region.getByLabelText('作業附件'), { target: { files } });
+    expect(region.getAllByText('1 KB')).toHaveLength(2);
+    fireEvent.click(region.getByRole('button', { name: '移除附件 draft.pdf' }));
+    expect(region.queryByText('draft.pdf')).toBeNull();
+    submit('A');
+    await waitFor(() => expect(submitCourseText).toHaveBeenCalledOnce());
+    expect(upload).toHaveBeenCalledOnce();
+    expect(upload.mock.calls[0][0].originalFilename).toBe('final.pdf');
+  } finally {
+    upload.mockRestore();
+    vi.unstubAllEnvs();
+  }
+});
+
+it('opens the discussion for this exact course and selected campus', async () => {
+  window.history.replaceState(null, '', '/course/course?schoolId=pu&campus=pu');
+  await mount();
+  const href = (await screen.findByRole('link', { name: '課程討論' })).getAttribute('href');
+  expect(href).toBeTruthy();
+  const link = new URL(href!, 'https://nuni.test');
+  expect(link.pathname).toBe('/course/course/discussion');
+  expect(link.searchParams.get('schoolId')).toBe('pu');
+});
+
+it('uses the authorized course school for discussion when a course was opened from all campuses', async () => {
+  window.history.replaceState(null, '', '/course/course?campus=all');
+  vi.mocked(loadCourseWork).mockResolvedValue(coursework({ schoolId: 'course-school' }));
+  await mount();
+  const href = (await screen.findByRole('link', { name: '課程討論' })).getAttribute('href')!;
+  expect(new URL(href, 'https://nuni.test').searchParams.get('campus')).toBe('course-school');
+});
+
+it('opens the notebook in the verified course school from the actual group course', async () => {
+  vi.mocked(loadCourseWork).mockResolvedValue(coursework({schoolId:'school-a'}));
+  await mount();
+  expect((await screen.findByRole('link',{name:'課程筆記'})).getAttribute('href')).toBe('/course/course/notes?schoolId=school-a&campus=school-a');
+});

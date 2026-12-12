@@ -1,6 +1,8 @@
 'use client';
 import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
-import { clubRosterCsv } from '@campus/shared/src/clubExport';
+import { ClubDesk } from './ClubDesk';
+import { canManageClub, exportClubDesk } from './clubDeskExport';
+import styles from './ClubDesk.module.css';
 import { ClubCheckIn } from './ClubCheckIn';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -9,6 +11,7 @@ import { clubProfileFields, clubEventFields, clubEventInput } from '@campus/shar
 import { callClubPortal } from './clubPortalService';
 import { leaveMemberGroup } from './groupService';
 import { clubRoleLabel } from './clubService';
+import { ExternalMark } from '@/components/ExternalMark';
 
 const MEETING_TIME_PLACEHOLDER = '社課時間未提供';
 const roleOfficeLabel = (role: string) =>
@@ -45,7 +48,7 @@ export function ClubPortal({
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
     [search, setSearch] = useState(''),
-    [manage, setManage] = useState(false),
+    [managing, setManage] = useState(false),
     [showPastEvents, setShowPastEvents] = useState(false),
     [office, setOffice] = useState(false),
     [confirmCancelJoin, setConfirmCancelJoin] = useState(false),
@@ -53,7 +56,7 @@ export function ClubPortal({
     [revision, setRevision] = useState(0);
   const generation = useRef(0),
     lock = useRef(false),
-    operation = useRef<string | null>(null);
+    operations = useRef(new Map<string, string>());
   const [clock, setClock] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => setClock(Date.now()), 15000);
@@ -72,7 +75,7 @@ export function ClubPortal({
     setShowPastEvents(false);
     setConfirmLeave(false);
     setConfirmCancelJoin(false);
-    operation.current = null;
+    operations.current.clear();
     callClubPortal(
       uid,
       schoolId,
@@ -106,8 +109,13 @@ export function ClubPortal({
         groupId: selected,
         [`${kind}Cursor`]: cursor,
       });
-      if (generation.current === current)
-        setView(
+      if (generation.current !== current) return;
+      if (next.role !== view.role || next.office !== view.office || next.status !== view.status) {
+        setManage(false);
+        setView(next);
+        return;
+      }
+      setView(
           (previous) =>
             previous && {
               ...previous,
@@ -132,6 +140,10 @@ export function ClubPortal({
             },
         );
     } catch (err) {
+      if (generation.current === current && err instanceof Error && err.name === 'ClubAccessDenied') {
+        setView(null);
+        setManage(false);
+      }
       if (generation.current === current)
         setError(err instanceof Error ? err.message : '讀取失敗，請重試');
     } finally {
@@ -154,6 +166,13 @@ export function ClubPortal({
         rosterEventId: eventId,
         registrationCursor: cursor,
       });
+      if (generation.current !== current) return;
+      if (!canManageClub(next) || next.role !== view?.role) {
+        setView(null);
+        setManage(false);
+        setError('社團權限已變更，請重新讀取社團資料。');
+        return;
+      }
       const row = next.events?.find((event) => event.id === eventId);
       if (generation.current === current && row)
         setView(
@@ -171,6 +190,10 @@ export function ClubPortal({
             },
         );
     } catch (err) {
+      if (generation.current === current && err instanceof Error && err.name === 'ClubAccessDenied') {
+        setView(null);
+        setManage(false);
+      }
       if (generation.current === current)
         setError(err instanceof Error ? err.message : '讀取失敗，請重試');
     } finally {
@@ -192,7 +215,10 @@ export function ClubPortal({
         await leaveMemberGroup(uid, schoolId, selected, () => generation.current === current);
       else await callClubPortal(uid, schoolId, { ...input, groupId: selected });
       if (generation.current !== current) return;
-      operation.current = null;
+      if (input.operationId) {
+        for (const [key, value] of operations.current)
+          if (value === input.operationId) operations.current.delete(key);
+      }
       if (['join', 'leave', 'review', 'profile', 'cancelJoin'].includes(String(input.action)))
         onChanged?.();
       if (input.action === 'leave') {
@@ -216,6 +242,10 @@ export function ClubPortal({
         if (input.action === 'leave') onLeft?.();
       }
     } catch (err) {
+      if (generation.current === current && err instanceof Error && err.name === 'ClubAccessDenied') {
+        setView(null);
+        setManage(false);
+      }
       if (generation.current === current)
         setError(err instanceof Error ? err.message : '伺服器尚未確認，請重新整理');
     } finally {
@@ -226,7 +256,8 @@ export function ClubPortal({
     }
   }
   const club = view?.club,
-    officer = ['owner', 'admin'].includes(view?.role || '');
+    officer = !!view && canManageClub(view);
+  const manage = officer && managing;
   const events = view?.events || [];
   const visibleEvents = events.filter((event) => manage || showPastEvents || event.endsAt >= clock);
   const hasPastEvents = events.some((event) => event.endsAt < clock);
@@ -247,13 +278,55 @@ export function ClubPortal({
       string,
       string
     >;
-    if (['createEvent', 'announcement'].includes(action)) operation.current ??= crypto.randomUUID();
-    void act({
-      ...(action === 'createEvent' ? clubEventInput(values) : values),
-      recruiting: values.recruiting === 'on',
-      action,
-      ...(operation.current ? { operationId: operation.current } : {}),
-    });
+    try {
+      const fields = action === 'createEvent' ? clubEventInput(values) : values;
+      if (action === 'createEvent') {
+        const start = Number(fields.startsAt);
+        const end = Number(fields.endsAt);
+        const deadline = Number(fields.registrationDeadline);
+        const cancellation = Number(fields.cancellationDeadline);
+        const capacity = Number(fields.capacity);
+        if (![start, end, deadline, cancellation, capacity].every(Number.isSafeInteger)
+          || !values.title.trim() || !values.location.trim() || capacity < 1 || capacity > 1000
+          || start >= end || deadline > start || cancellation > start
+          || Math.min(deadline, cancellation) <= Date.now()) {
+          throw new Error('請修正活動時間、截止時間、地點與名額。');
+        }
+      }
+      const input: Record<string, unknown> = { ...fields, recruiting: values.recruiting === 'on', action };
+      if (action === 'createEvent' || action === 'announcement') {
+        const key = JSON.stringify(input);
+        const operationId = operations.current.get(key) ?? crypto.randomUUID();
+        operations.current.set(key, operationId);
+        input.operationId = operationId;
+      }
+      void act(input);
+    } catch (reason) {
+      setNotice('');
+      setError(reason instanceof Error ? reason.message : '請修正活動時間。');
+    }
+  }
+  async function download() {
+    if (lock.current || !view || (!officer && !view.office)) return;
+    const current = generation.current;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await exportClubDesk(uid, schoolId, selected, () => current === generation.current);
+      if (current === generation.current) setNotice('社團 CSV 已準備完成。');
+    } catch {
+      if (current !== generation.current) return;
+      setManage(false);
+      setView(null);
+      setError('匯出社團名冊與活動未完成，請重新讀取社團資料。');
+    } finally {
+      if (current === generation.current) {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
   }
   return (
     <section aria-label="社團服務" style={{ display: 'grid', gap: 12 }}>
@@ -420,8 +493,9 @@ export function ClubPortal({
               )}
             </>
           )}
-          <section>
-            <h2>近期活動</h2>
+          {manage && <ClubDesk events={events} clock={clock} />}
+          <section id="club-events" className={manage ? styles.work : undefined} tabIndex={-1}>
+            <h2>{manage ? '活動與報名' : '近期活動'}</h2>
             {!visibleEvents.length && <p>目前沒有即將舉行的活動</p>}
             {hasPastEvents && !manage && (
               <button className="btn" onClick={() => setShowPastEvents(!showPastEvents)}>
@@ -429,10 +503,10 @@ export function ClubPortal({
               </button>
             )}
             {visibleEvents.map((e) => (
-              <article key={e.id}>
+              <article key={e.id} id={'club-event-' + e.id} tabIndex={-1}>
                 <h3>{e.title}</h3>
                 <p>
-                  {new Date(e.startsAt).toLocaleString('zh-TW')} · {e.location}
+                  {new Date(e.startsAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })} · {e.location}
                 </p>
                 <p>
                   報名 {e.registered}／{e.capacity} · 簽到 {e.checkedIn}
@@ -549,17 +623,17 @@ export function ClubPortal({
             )}
             {club.instagram && (
               <a href={club.instagram} target="_blank" rel="noopener noreferrer">
-                IG ↗ 外部連結
+                IG<ExternalMark />
               </a>
             )}
             {club.line && (
               <a href={club.line} target="_blank" rel="noopener noreferrer">
-                LINE ↗ 外部連結
+                LINE<ExternalMark />
               </a>
             )}
           </section>
           {manage && officer && (
-            <section aria-label="幹部管理">
+            <section id="club-members" className={styles.management} aria-label="幹部管理" tabIndex={-1}>
               <h2>社員與申請</h2>
               {view.requests?.map((r) => (
                 <form
@@ -600,7 +674,7 @@ export function ClubPortal({
                   })}
                 </article>
               ))}
-              <form onSubmit={(e) => submit(e, 'profile')}>
+              <form id="club-profile" tabIndex={-1} onSubmit={(e) => submit(e, 'profile')}>
                 <h2>編輯社團介紹</h2>
                 {clubProfileFields.map(([key, label]) => (
                   <label key={key} style={{ display: 'block' }}>
@@ -640,7 +714,7 @@ export function ClubPortal({
                   發布公告
                 </button>
               </form>
-              <form onSubmit={(e) => submit(e, 'createEvent')}>
+              <form id="club-create" tabIndex={-1} onSubmit={(e) => submit(e, 'createEvent')}>
                 <h2>新增活動</h2>
                 {clubEventFields.map(([key, label]) => (
                   <label key={key} style={{ display: 'block' }}>
@@ -670,21 +744,13 @@ export function ClubPortal({
             </section>
           )}
           {(officer || view.office) && (
-            <button
-              className="btn"
-              onClick={() => {
-                const url = URL.createObjectURL(
-                  new Blob([clubRosterCsv(view)], { type: 'text/csv;charset=utf-8' }),
-                );
-                const anchor = document.createElement('a');
-                anchor.href = url;
-                anchor.download = `${club.name}-名冊與活動.csv`;
-                anchor.click();
-                URL.revokeObjectURL(url);
-              }}
-            >
-              匯出已載入的名冊與活動 CSV
-            </button>
+            <section className={styles.exports} id="club-export" tabIndex={-1}>
+              <h2>紀錄與匯出</h2>
+              {(view.memberCursor || view.eventCursor) && <p>名冊仍有資料尚未載入，匯出時會讀取完整清單。</p>}
+              <button className="btn" disabled={busy} onClick={() => void download()}>
+                匯出社團名冊與活動 CSV
+              </button>
+            </section>
           )}
           {view.officialOfficers?.map((m) => (
             <p key={`official-${m.id}`}>

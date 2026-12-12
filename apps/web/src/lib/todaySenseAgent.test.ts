@@ -8,6 +8,7 @@ import {
   listAcceptedAgentConsentKeys,
   orderedSenseCards,
   parseAgentConsent,
+  parseJsonObject,
   serializeAgentConsent,
   validateExtract,
   validateJudgement,
@@ -248,5 +249,17 @@ describe('同意與是否出現下載', () => {
     expect(listAcceptedAgentConsentKeys(storage)).toEqual([
       'campus.scope.todaySenseAgent.u:alice.s:default',
     ]);
+  });
+});
+
+describe('parseJsonObject', () => {
+  it('drops think blocks before reading the JSON object', () => {
+    expect(parseJsonObject('<think>{"x":1}</think>{"order":["a"]}')).toEqual({ order: ['a'] });
+  });
+
+  it('stays fast on many unclosed think openers', () => {
+    const started = Date.now();
+    parseJsonObject('<think>'.repeat(50_000) + '{"order":[]}');
+    expect(Date.now() - started).toBeLessThan(500);
   });
 });
