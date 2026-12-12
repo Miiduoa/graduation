@@ -249,6 +249,8 @@ test('a reply without a re-read role stays unconfirmed and offers no second tran
   expect(view.getAllByText('待確認').length).toBeGreaterThan(0);
   expect(view.queryByText('已轉讓擁有權')).toBeNull();
   expect(view.queryByText('用同一操作重試')).toBeNull();
+  // Not a dead end: the member list stays reachable without claiming success.
+  expect(view.getByRole('button', { name: '返回成員名單' })).toBeTruthy();
   membershipState.aliceRole = 'member';
   await act(async () => {
     fireEvent.press(view.getByText('更新成員名單'));

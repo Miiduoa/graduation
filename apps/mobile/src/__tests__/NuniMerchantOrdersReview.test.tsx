@@ -256,7 +256,9 @@ test('a counted cash difference is named in the review before handover (R175)', 
   fireEvent.press(view.getByRole('button', { name: '檢查交班' }));
   expect(view.getByText('交班現金有差額')).toBeTruthy();
   expect(view.getByText('差額 短少 100 元')).toBeTruthy();
-  expect(view.getByRole('button', { name: '確認含差額交班' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '確認含差額交班' })).toBeDisabled();
+  fireEvent.press(view.getByRole('checkbox', { name: '已重新清點並確認差額' }));
+  expect(view.getByRole('button', { name: '確認含差額交班' })).not.toBeDisabled();
 });
 
 test('the handover receipt comes from the server projection (R173)', async () => {

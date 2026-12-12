@@ -304,6 +304,11 @@ export function GroupOwnershipTransfer({
         ]}
         message={phase.checking ? undefined : phase.message}
         messageTone="error"
+        secondary={
+          phase.checking
+            ? undefined
+            : { label: '返回成員名單', onClick: () => setPhase({ kind: 'closed' }) }
+        }
         primary={{
           label: '更新成員名單',
           loading: phase.checking,

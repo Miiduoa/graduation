@@ -64,6 +64,15 @@ export function GroupOwnershipStatePage({
           status={{ status: 'unknown' }}
           message={view.kind === 'unconfirmed' ? view.message : undefined}
           messageTone="error"
+          secondary={
+            view.kind === 'unconfirmed'
+              ? {
+                  label: '返回成員名單',
+                  onPress: onReloadScope,
+                  accessibilityHint: '目前角色仍待確認，成員名單會重新讀取',
+                }
+              : undefined
+          }
           primary={{
             label: '更新成員名單',
             loading: view.kind === 'checking',

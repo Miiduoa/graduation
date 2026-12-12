@@ -954,9 +954,11 @@ export function DormWorkflow({
           {tab === 'residents' && config.packages && (
             <>
               <DormResidentsPanel
+                key={capabilityKey}
                 residents={rows.residents}
                 call={call}
                 refresh={() => refresh()}
+                rosterComplete={rowsLoaded && !rows.nextCursors?.residents}
                 disabled={busy}
               />
               <Label strong>本棟公告</Label>

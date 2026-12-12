@@ -150,6 +150,7 @@ export function AuditExportStatePanel({
           status={{ status: 'error', label: '已停止' }}
           message="這次匯出已停止。請重新確認學校管理員身分後再試。"
           messageTone="error"
+          secondary={back}
           primary={{ label: '重新確認本校管理身分', onPress: onRecheckRole }}
         />
       );

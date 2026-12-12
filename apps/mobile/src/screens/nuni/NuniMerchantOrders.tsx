@@ -10,6 +10,7 @@ import type {
 } from '@campus/shared/src/nuniFoodTypes';
 import { useNuniDraftState } from '../../state/nuniDrafts';
 import { NuniPickupScanner } from './NuniPickupScanner';
+import { FlowCheck } from '../../components/flow/FlowCheck';
 import {
   FOOD_POLL_MS,
   FoodButton,
@@ -83,6 +84,9 @@ export function NuniMerchantOrders({
     {},
   );
   const [review, setReview] = useState<Intent | null>(null);
+  /** R175: a cash difference needs an explicit recount confirmation before handover. */
+  const [varianceChecked, setVarianceChecked] = useState(false);
+  useEffect(() => setVarianceChecked(false), [review]);
   const [notice, setNotice] = useState('');
   /** Shift receipts (R169 / R173) are built only from the server's returned projection. */
   const [shiftReceipt, setShiftReceipt] = useState<
@@ -352,11 +356,24 @@ export function NuniMerchantOrders({
               <FoodText>{`應有現金 ${money(expectedCash!)}`}</FoodText>
               <FoodText>{`實點現金 ${money({ ...expectedCash!, amountMinor: review.cash })}`}</FoodText>
               <FoodText alert>{`差額 ${varianceLabel(handoverVariance)}`}</FoodText>
+              <FlowCheck
+                label="已重新清點並確認差額"
+                checked={varianceChecked}
+                disabled={mutation.locked}
+                onChange={setVarianceChecked}
+              />
             </>
           ) : null}
           <FoodButton
-            disabled={mutation.locked || !reviewAllowed || resource.loading || !!resource.error}
+            disabled={
+              mutation.locked ||
+              !reviewAllowed ||
+              resource.loading ||
+              !!resource.error ||
+              (!!handoverVariance && !varianceChecked)
+            }
             onPress={() => {
+              if (handoverVariance && !varianceChecked) return;
               if (reviewAllowed) void mutation.send(review);
             }}
           >

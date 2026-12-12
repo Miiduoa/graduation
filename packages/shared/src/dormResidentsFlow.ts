@@ -78,16 +78,46 @@ export function checkDormResidentsCsv(
   return { rows, problems };
 }
 
-/** Every imported bed is now listed in the roster (ids are masked, so match on placement). */
+/**
+ * The roster shows this student id: exact, or masked (「***123」) with a matching
+ * visible suffix. A bed alone is not enough — it may belong to someone else.
+ */
+function dormStudentIdMatches(shown: string, studentId: string): boolean {
+  if (shown === studentId) return true;
+  const visible = shown.replace(/^\*+/, '');
+  return visible.length > 0 && visible.length < shown.length && studentId.endsWith(visible);
+}
+
+/** Every imported student is now listed in the roster at the imported bed. */
 export function dormImportVisible(rows: DormResidentImportRow[], residents: DormResident[]): boolean {
   return rows.every((row) =>
     residents.some(
-      (r) => r.building === row.building && r.room === row.room && r.bed === row.bed,
+      (r) =>
+        r.building === row.building &&
+        r.room === row.room &&
+        r.bed === row.bed &&
+        dormStudentIdMatches(r.studentId, row.studentId),
     ),
   );
 }
 
-/** The removed resident no longer appears in the active roster. */
-export function dormRemovalVisible(residentId: string, residents: DormResident[]): boolean {
-  return !residents.some((r) => r.id === residentId);
+/** Case-insensitive name / student-id filter for the roster list (R507). */
+export function filterDormResidents(residents: DormResident[], query: string): DormResident[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return residents;
+  return residents.filter(
+    (r) => r.name.toLowerCase().includes(q) || r.studentId.toLowerCase().includes(q),
+  );
+}
+
+/**
+ * The removed resident no longer appears in the active roster. Only meaningful when
+ * the whole roster is loaded: a paged roster may simply not include them yet.
+ */
+export function dormRemovalVisible(
+  residentId: string,
+  residents: DormResident[],
+  rosterComplete: boolean,
+): boolean {
+  return rosterComplete && !residents.some((r) => r.id === residentId);
 }

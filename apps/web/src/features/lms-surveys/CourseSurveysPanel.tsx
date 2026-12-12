@@ -58,6 +58,8 @@ export function CourseSurveysPanel({ courseId, courseTitle }: { courseId: string
   const [view, setView] = useState<View>({ kind: 'list' });
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const scope = useRef(0);
+  /** Survey ids listed before the last create; a later match must be a new id (R410D). */
+  const knownIds = useRef<Set<string> | null>(null);
 
   const load = useCallback(async () => {
     const token = ++scope.current;
@@ -90,6 +92,7 @@ export function CourseSurveysPanel({ courseId, courseTitle }: { courseId: string
       return;
     }
     const token = scope.current;
+    knownIds.current = list.status === 'ready' ? new Set(list.surveys.map((s) => s.id)) : null;
     setView({ kind: 'saving' });
     try {
       const survey = await createCourseSurvey({ courseId, title, isAnonymous: draft.anonymous });
@@ -106,7 +109,12 @@ export function CourseSurveysPanel({ courseId, courseTitle }: { courseId: string
   async function checkStatus() {
     setView({ kind: 'failed', message: '', checking: true });
     const surveys = await load();
-    const found = surveys?.find((s) => s.title === draft.title.trim());
+    const before = knownIds.current;
+    // Only a row that was not listed before this create counts; a same-titled older
+    // survey is not a receipt. Without a prior list we cannot tell, so stay unconfirmed.
+    const found = before
+      ? surveys?.find((s) => s.title === draft.title.trim() && !before.has(s.id))
+      : undefined;
     if (found) {
       setDraft(EMPTY_DRAFT);
       setView({ kind: 'done', survey: found });
@@ -114,7 +122,11 @@ export function CourseSurveysPanel({ courseId, courseTitle }: { courseId: string
     }
     setView({
       kind: 'failed',
-      message: surveys ? '目前列表中沒有這份問卷' : '目前無法讀取問卷列表',
+      message: !surveys
+        ? '目前無法讀取問卷列表'
+        : before
+          ? '目前列表中沒有這份問卷'
+          : '無法確認是否已建立，請查看問卷列表',
       checked: true,
     });
   }
@@ -125,7 +137,7 @@ export function CourseSurveysPanel({ courseId, courseTitle }: { courseId: string
     return (
       <FlowStatePanel
         role="status"
-        title="匿名問卷已建立"
+        title={view.survey.is_anonymous ? '匿名問卷已建立' : '問卷已建立'}
         status={{ status: 'done' }}
         items={[
           { label: '課程', value: courseTitle },
@@ -172,7 +184,9 @@ export function CourseSurveysPanel({ courseId, courseTitle }: { courseId: string
         title="問卷設定摘要"
         status={(() => {
           const state = surveyOpenState(view.survey);
-          return { status: state.label === '開放中' ? 'done' : 'cancelled', label: state.label };
+          const status =
+            state.label === '開放中' ? 'done' : state.label === '尚未開放' ? 'pending' : 'cancelled';
+          return { status, label: state.label } as const;
         })()}
         items={[
           { label: '課程', value: courseTitle },

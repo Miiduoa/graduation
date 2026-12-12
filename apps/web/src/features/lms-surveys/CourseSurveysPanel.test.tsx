@@ -72,3 +72,21 @@ it('keeps the draft after a failed write and can check the current state (R410D)
   fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
   expect((screen.getByLabelText(/問卷標題/) as HTMLInputElement).value).toBe('期末學習回饋');
 });
+
+it('does not treat an older survey with the same title as the created one', async () => {
+  const older = { ...survey, id: 'old', title: '期末學習回饋' };
+  vi.mocked(listCourseSurveys).mockResolvedValueOnce([older]).mockResolvedValueOnce([older]);
+  vi.mocked(createCourseSurvey).mockRejectedValue(new Error('network down'));
+  render(<CourseSurveysPanel courseId="c1" courseTitle="資料庫系統" />);
+  await screen.findByRole('button', { name: /期末學習回饋/ });
+  fireEvent.click(screen.getAllByRole('button', { name: /建立問卷/ })[0]);
+  fireEvent.change(screen.getByLabelText(/問卷標題/), { target: { value: '期末學習回饋' } });
+  fireEvent.click(screen.getByRole('button', { name: '建立問卷' }));
+  expect(await screen.findByRole('heading', { name: '建立匿名問卷未完成' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
+  expect(await screen.findByText('目前列表中沒有這份問卷')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '匿名問卷已建立' })).toBeNull();
+  vi.mocked(listCourseSurveys).mockResolvedValueOnce([{ ...older, id: 'new' }, older]);
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
+  expect(await screen.findByRole('heading', { name: '匿名問卷已建立' })).toBeTruthy();
+});

@@ -10,12 +10,13 @@ import {
   checkDormResidentsCsv,
   dormImportVisible,
   dormRemovalVisible,
+  filterDormResidents,
   type DormResidentCsvProblem,
   type DormResidentImportRow,
 } from '@campus/shared/src/dormResidentsFlow';
 import type { DormResident, DormWorkflowCall } from '@campus/shared/src/dormWorkflow';
 import { Button } from '@/components/ui/Button';
-import { Textarea } from '@/components/ui/Input';
+import { Input, Textarea } from '@/components/ui/Input';
 import { SectionHeading } from '@/components/ui/Headings';
 import { SummaryCard } from '@/components/ui/Summary';
 import { FlowStatePanel } from '@/components/flow/FlowStatePanel';
@@ -40,6 +41,8 @@ type Props = {
   building?: string;
   call: DormWorkflowCall;
   refresh: () => Promise<void>;
+  /** Every roster page is loaded; a removal is only confirmed against a complete roster. */
+  rosterComplete?: boolean;
   disabled?: boolean;
 };
 
@@ -49,9 +52,18 @@ const ACCOUNT_RULE = '學號對應本校已啟用且完成校方身分同步的�
 const errorMessage = (error: unknown) =>
   error instanceof Error && error.message ? error.message : '這次變更未完成';
 
-export function DormResidentsPanel({ residents, building, call, refresh, disabled }: Props) {
+export function DormResidentsPanel({
+  residents,
+  building,
+  call,
+  refresh,
+  rosterComplete = false,
+  disabled,
+}: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: 'list' });
   const [csv, setCsv] = useState('');
+  const [query, setQuery] = useState('');
+  const shown = filterDormResidents(residents, query);
   const scopeItems = building ? [{ label: '管理棟別', value: building }] : [];
   const place = (r: { building: string; room: string; bed: string }) =>
     `${r.building} · ${r.room} · ${r.bed} 床`;
@@ -309,7 +321,10 @@ export function DormResidentsPanel({ residents, building, call, refresh, disable
       );
     case 'remove-failed': {
       const visible =
-        !phase.checking && !phase.message && dormRemovalVisible(phase.resident.id, residents);
+        !phase.checking &&
+        !phase.message &&
+        dormRemovalVisible(phase.resident.id, residents, rosterComplete);
+      const stillListed = residents.some((r) => r.id === phase.resident.id);
       if (visible) {
         return (
           <FlowStatePanel
@@ -327,7 +342,12 @@ export function DormResidentsPanel({ residents, building, call, refresh, disable
           srHint="資料未確認儲存，已保留本次內容。"
           status={{ status: 'unknown', label: '未確認儲存' }}
           items={residentItems(phase.resident)}
-          message={phase.checking ? undefined : phase.message || '名冊中仍有這位住宿生'}
+          message={
+            phase.checking
+              ? undefined
+              : phase.message ||
+                (stillListed || rosterComplete ? '名冊中仍有這位住宿生' : '名冊尚未全部載入，無法確認')
+          }
           messageTone="error"
           secondary={{
             label: '查詢目前狀態',
@@ -349,11 +369,21 @@ export function DormResidentsPanel({ residents, building, call, refresh, disable
             title="本棟住宿名冊"
             action={{ label: '匯入住宿名冊', onClick: () => setPhase({ kind: 'import-edit' }) }}
           />
+          {residents.length > 0 ? (
+            <Input
+              label="搜尋姓名或學號"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          ) : null}
           {residents.length === 0 ? (
             <SummaryCard as="div" title="名冊中目前沒有住宿生" headingLevel={3} />
+          ) : shown.length === 0 ? (
+            <SummaryCard as="div" title="沒有符合的住宿生" headingLevel={3} />
           ) : (
             <ul aria-label="住宿生" style={{ display: 'grid', gap: 8, margin: 0, padding: 0, listStyle: 'none' }}>
-              {residents.map((r) => (
+              {shown.map((r) => (
                 <li key={r.id}>
                   <SummaryCard
                     as="div"

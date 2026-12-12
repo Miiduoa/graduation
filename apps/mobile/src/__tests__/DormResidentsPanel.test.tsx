@@ -34,7 +34,12 @@ test('a failed removal stays unconfirmed until the roster no longer lists the re
     throw new Error('網路中斷');
   });
   const ui = render(
-    <DormResidentsPanel residents={[lin]} call={call as never} refresh={async () => undefined} />,
+    <DormResidentsPanel
+      residents={[lin]}
+      rosterComplete
+      call={call as never}
+      refresh={async () => undefined}
+    />,
   );
   fireEvent.press(ui.getByLabelText('移出住宿生：林同學'));
   fireEvent.press(ui.getByText('確認內容'));
@@ -44,10 +49,44 @@ test('a failed removal stays unconfirmed until the roster no longer lists the re
   expect(ui.getByText('網路中斷')).toBeTruthy();
   await act(async () => fireEvent.press(ui.getByText('查詢目前狀態')));
   await waitFor(() => expect(ui.getByText('名冊中仍有這位住宿生')).toBeTruthy());
+  // A partly loaded roster that does not list the resident proves nothing.
   ui.rerender(
-    <DormResidentsPanel residents={[]} call={call as never} refresh={async () => undefined} />,
+    <DormResidentsPanel
+      residents={[]}
+      rosterComplete={false}
+      call={call as never}
+      refresh={async () => undefined}
+    />,
+  );
+  expect(ui.getByText('名冊尚未全部載入，無法確認')).toBeTruthy();
+  expect(ui.queryByText('住宿生已移出名冊')).toBeNull();
+  ui.rerender(
+    <DormResidentsPanel
+      residents={[]}
+      rosterComplete
+      call={call as never}
+      refresh={async () => undefined}
+    />,
   );
   expect(ui.getByText('住宿生已移出名冊')).toBeTruthy();
+});
+
+test('a bed already held by someone else does not confirm an import', () => {
+  const other: DormResident = { ...lin, id: 'h2', studentId: '***999', name: '陳同學' };
+  const { dormImportVisible } = jest.requireActual('@campus/shared/src/dormResidentsFlow');
+  const rows = [{ studentId: '411000123', building: '善牧樓', room: 'A302', bed: '1' }];
+  expect(dormImportVisible(rows, [other])).toBe(false);
+  expect(dormImportVisible(rows, [lin])).toBe(true);
+});
+
+test('the roster can be searched by name or student id (R507)', () => {
+  const chen: DormResident = { ...lin, id: 'h2', studentId: '***145', name: '陳同學', bed: '2' };
+  const ui = render(
+    <DormResidentsPanel residents={[lin, chen]} call={jest.fn() as never} refresh={async () => undefined} />,
+  );
+  fireEvent.changeText(ui.getByLabelText('搜尋姓名或學號'), '145');
+  expect(ui.queryByLabelText('移出住宿生：林同學')).toBeNull();
+  expect(ui.getByLabelText('移出住宿生：陳同學')).toBeTruthy();
 });
 
 test('CSV problems are listed per line without sending (R512)', () => {
