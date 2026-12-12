@@ -101,8 +101,8 @@ test('iOS includes the reader capability and a user-facing usage explanation', (
 test('the new native runtime is synchronized with tracked iOS and production preparation', () => {
   const production = require('../../scripts/prepare-native-release.cjs').production;
   const updates = plist.parse(readApp('ios/mobile/Supporting/Expo.plist'));
-  const preview = 'campus-preview-native-photo-pdf-widget-live-nfc-3';
-  assert.equal(production.runtimeVersion, 'campus-one-native-photo-pdf-widget-live-nfc-3');
+  const preview = 'campus-preview-native-photo-pdf-widget-live-nfc-privacy-4';
+  assert.equal(production.runtimeVersion, 'campus-one-native-photo-pdf-widget-live-nfc-privacy-4');
   assert.equal(updates.EXUpdatesRuntimeVersion, preview);
   assert.ok(readApp('app.config.ts').includes(`'${production.runtimeVersion}'`));
   assert.ok(readApp('app.config.ts').includes(`'${preview}'`));

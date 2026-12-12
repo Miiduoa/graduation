@@ -1270,6 +1270,15 @@ function SettingsContent({
           <SettingRow title="外觀偏好">
             <span className={styles.value}>僅存於此瀏覽器</span>
           </SettingRow>
+          <SettingRow title="Cookie 與裝置儲存">
+            <Link className="btn" href="/cookies">管理 Cookie</Link>
+          </SettingRow>
+          <SettingRow title="查詢、匯出與刪除資料">
+            <Link className="btn" href="/privacy/requests">申請管理或刪除資料</Link>
+          </SettingRow>
+          <SettingRow title="取消通知訂閱">
+            <Link className="btn" href="/unsubscribe">取消通知訂閱</Link>
+          </SettingRow>
           {agentModelInstalled ? (
             <SettingRow
               title="裝置端模型"
@@ -1414,7 +1423,8 @@ function SettingsContent({
           <div>
             <h3 className={styles.groupHeading}>個人資料</h3>
             <p className={styles.description}>
-              學號、系所與年級是你提供的資料；課程與成績仍以學校紀錄為準。
+              學號、系所、年級、電話與自我介紹都是選填；不填不影響瀏覽與帳號登入。
+              只有需要聯絡的服務才需提供電話。請勿填入身分證字號、住址或健康資料；課程與成績依學校紀錄顯示。
             </p>
           </div>
           <div className={styles.fields}>

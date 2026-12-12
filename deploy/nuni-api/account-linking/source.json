@@ -1,0 +1,80 @@
+{
+  "schema": "campus.platform-campus-login-source/v1",
+  "adapterSha256": "8304c542a81c1dc17eac97a284ac8c5c14e9bf0e6ee6c49dae7ef35e7f62d413",
+  "sourceFiles": {
+    "apps/api/src/migrations/288_platform_tronclass_entry_and_google_link.sql": {
+      "source": "deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql",
+      "sha256": "ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a"
+    },
+    "apps/api/src/app.ts": {
+      "source": "deploy/nuni-api/account-linking/register-host.patch",
+      "sha256": "12835abfc4340974585587ce17a69eb99cb8ed81d63edceb3c10af5a332c4dff",
+      "patch": "register-host.patch"
+    },
+    "apps/api/src/account-linking/campus-login-assertion.mjs": {
+      "source": "deploy/nuni-api/account-linking/campus-login-assertion.mjs",
+      "sha256": "2b580be7ed32c20397f89b2d477e6420eecdffd273db7c6733cece42fe7f99f9"
+    },
+    "apps/api/src/account-linking/campus-login-host.mjs": {
+      "source": "deploy/nuni-api/account-linking/campus-login-host.mjs",
+      "sha256": "28773e0882cdeb36c77685526d5cf155eb358da60a825f8f297bca02097c00c6"
+    },
+    "apps/api/src/account-linking/campus-login-retention.mjs": {
+      "source": "deploy/nuni-api/account-linking/campus-login-retention.mjs",
+      "sha256": "45a1a902d2506d68f1095d3707c695483d84960de595e012fcd78133368d8505"
+    },
+    "apps/api/src/account-linking/campus-login-routes.mjs": {
+      "source": "deploy/nuni-api/account-linking/campus-login-routes.mjs",
+      "sha256": "b86bcb1e0ae51e54ea6565505769c316f3e10e29c2a5bd00dc16657f1d98559e"
+    },
+    "apps/api/src/account-linking/campus-login-service.mjs": {
+      "source": "deploy/nuni-api/account-linking/campus-login-service.mjs",
+      "sha256": "b43ce81d690c61d05b30edc74e038521fc393edf0717f234d1959983701f3cf3"
+    },
+    "apps/api/src/account-linking/google-link-routes.mjs": {
+      "source": "deploy/nuni-api/account-linking/google-link-routes.mjs",
+      "sha256": "8c13a1cdfd4a95cf2ffe8f5307a79a5fa094f6e855027aac1de736de7810e80b"
+    },
+    "apps/api/src/account-linking/google-link-service.mjs": {
+      "source": "deploy/nuni-api/account-linking/google-link-service.mjs",
+      "sha256": "db2a37c093fc3822eb03fe9ea2162e09afef968ce930329a3ab8207a9849fca9"
+    },
+    "apps/api/src/account-linking/platform-entry-credential.mjs": {
+      "source": "deploy/nuni-api/account-linking/platform-entry-credential.mjs",
+      "sha256": "bb9de0961c84097e3182485d127ab4e09b1818a33ec3b22e6d5623a362543beb"
+    },
+    "apps/api/src/account-linking/platform-entry-host.mjs": {
+      "source": "deploy/nuni-api/account-linking/platform-entry-host.mjs",
+      "sha256": "ad159df700da8f5cfe2c476cd60150365c07141b49ba318ca889c9b3cb9f5b94"
+    },
+    "apps/api/src/account-linking/platform-entry-host.d.mts": {
+      "source": "deploy/nuni-api/account-linking/platform-entry-host.d.mts",
+      "sha256": "591d24420bd3eee023100a82aa87c66b96abef8cbc16c1e632a21ebce9cf93e4"
+    },
+    "apps/api/src/account-linking/platform-entry-host.test.ts": {
+      "source": "deploy/nuni-api/account-linking/platform-entry-host.test.ts",
+      "sha256": "c786798a7f4cfeef078b57d998aba898f1a176e5608a47ce5c87b42776fac9d9"
+    }
+  },
+  "migration": "288_platform_tronclass_entry_and_google_link",
+  "migrationSha256": "ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a",
+  "expectedProductionInputTree": "ce60150ace32def36e1565952e4b63313fb05794",
+  "expectedProductionImageDigest": "8e615c8eb44e9d9d4ec0fe97bc707eddaff65aed7cd5fecbdc9bd0af22823ba7",
+  "allowsPriorMigrationPrefix": "287_",
+  "refusesOwnMigrationPrefix": "288_",
+  "preservesOpenAssistantPermissionMigration": "287_platform_assistant_assignment_permission.sql",
+  "numberingPolicy": "PR #1137 keeps 287_platform_assistant_assignment_permission. Campus login is 288. The runner applies missing files by id; boot verify compares the on-disk migration set with schema_migrations. A gap is allowed, so 288 may ship before 286 or 287. Extra DB records without a matching file fail boot (\"unexpected migration records\").",
+  "reviewOnlyGrantFile": "deploy/nuni-api/account-linking/288_runtime_grants.review-only.sql",
+  "duplicatePrecheckFile": "deploy/nuni-api/account-linking/288_duplicate_precheck.sql",
+  "grantsScript": "deploy/nuni-api/account-linking/apply-288-grants.mjs",
+  "hostPatch": "deploy/nuni-api/account-linking/register-host.patch",
+  "staleHostPatch": "deploy/nuni-api/account-linking/testdata/register-host.b0a10ac.patch",
+  "assertionEnv": {
+    "webPrivateKey": "NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY",
+    "webKeyId": "NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID",
+    "apiPublicKey": "NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY",
+    "apiKeyId": "NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID"
+  },
+  "migrationRole": "Run 288 as the owner of platform_account_credentials (recommended: neondb_owner). nuni_migrator is not that owner (285 run logs).",
+  "candidateTreePolicy": "Derived only after the production-shaped host (lost-found then assistant public routes, matching image 8e615c8e / tree ce60150a) accepts register-host.patch, 288 SQL checksum ee03d488 is copied, and 287_* is allowed. Full a5f9512c is not in this repository. No runtime build receipt is implied."
+}
