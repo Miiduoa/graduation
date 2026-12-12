@@ -664,6 +664,16 @@ describe('tronClassScraper', () => {
     expect(https.request.mock.calls[0][0].path).toBe('/api/courses/10001/activities');
   });
 
+  test('reads course notices from the bulletins endpoint the student page uses', async () => {
+    mockHttpsResponse({
+      body: JSON.stringify({ bulletins: [{ id: 50001, title: '期末報告繳交方式', content: '<p>內容</p>' }] }),
+    });
+    await expect(tcFetchCourseAnnouncementsStrict({ session: 'cookie' }, 10001)).resolves.toEqual([
+      { id: 50001, title: '期末報告繳交方式', content: '<p>內容</p>' },
+    ]);
+    expect(https.request.mock.calls[0][0].path).toBe('/api/courses/10001/bulletins');
+  });
+
 
   test('legacy homework page keeps rows within the requested page size when school page_size is smaller', async () => {
     const homework = [{ id: 20001 }, { id: 20002 }];

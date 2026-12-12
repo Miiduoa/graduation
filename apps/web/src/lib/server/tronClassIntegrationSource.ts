@@ -178,7 +178,7 @@ function announcement(raw: unknown, course: TronClassCourseSummary, source: 'cou
   return {
     id: `${source}:${course.id}:${id}`, courseId: course.id, courseName: course.name, title,
     content: homeworkDescriptionText(row.content ?? record(row.data).description ?? row.description),
-    publishedAt: time(row.created_at) || time(row.publish_time), source,
+    publishedAt: time(row.created_at) || time(row.publish_time) || time(row.start_time), source,
     href: source === 'activity' ? tronClassActivityHref(course.id, id) : tronClassCourseHref(course.id),
   };
 }

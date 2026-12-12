@@ -1319,15 +1319,18 @@ async function tcFetchAnnouncementsStrict(cookies, readOptions) {
   return items;
 }
 
-/** @param {TronClassReadOptions=} readOptions */
+/**
+ * 課程公告。TronClass 學生端「公告」分頁讀的是 `/api/courses/{id}/bulletins`
+ *（2026-12-12 線上確認回 `{ bulletins: [...] }`）；`/announcements` 在靜宜回 404。
+ * @param {TronClassReadOptions=} readOptions
+ */
 async function tcFetchCourseAnnouncementsStrict(cookies, courseId, readOptions) {
-  const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/announcements`, cookies,
+  const data = await tcFetchJson(`${TC_BASE}/api/courses/${courseId}/bulletins`, cookies,
     readOptions === undefined ? {}
       : { ...checkedReadOptions(readOptions, 8_000), maxResponseBytes: 2 * 1024 * 1024 });
   const items =
+    data?.bulletins ??
     data?.announcements ??
-    data?.notifications ??
-    data?.activities ??
     (Array.isArray(data) ? data : null);
   if (!Array.isArray(items)) throw httpError(200);
   return items;
@@ -1539,6 +1542,7 @@ async function tcFetchDiscussionPosts(cookies, courseId, discussionId) {
  */
 async function tcFetchCourseAnnouncements(cookies, courseId) {
   const endpoints = [
+    `${TC_BASE}/api/courses/${courseId}/bulletins`,
     `${TC_BASE}/api/courses/${courseId}/announcements`,
     `${TC_BASE}/api/courses/${courseId}/notifications`,
     `${TC_BASE}/api/courses/${courseId}/activities?type=announcement`,
@@ -1549,6 +1553,7 @@ async function tcFetchCourseAnnouncements(cookies, courseId) {
       const data = await tcFetchJson(url, cookies);
       if (data) {
         const items =
+          data.bulletins ??
           data.announcements ??
           data.notifications ??
           data.activities ??
