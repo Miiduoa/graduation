@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ORAL_EXAM_ACCOUNTS,
-  ORAL_EXAM_AI_CONTEXT,
+  oralExamAssistantSummary,
+  ORAL_EXAM_MAINTENANCE_NOTICE,
   ORAL_EXAM_ANNOUNCEMENTS,
   ORAL_EXAM_ASSIGNMENTS,
   ORAL_EXAM_ATTENDANCE,
@@ -70,17 +71,6 @@ export default function OralExamDemoScreen() {
     void writeOralExamPlayState(play).catch(() => {});
   }, [play, hydrated, dirty]);
 
-  const assistant = useMemo(() => {
-    const extras = [
-      play.attendanceCheckedIn ? '王小明已簽到。' : null,
-      play.assignmentSubmitted ? '鏈結串列作業已繳交。' : null,
-      play.gradePublished ? '作業二 82 分已發布。' : null,
-      play.leaveApproved ? '病假已核准。' : null,
-      play.orderReady ? '示範訂單可取餐。' : null,
-    ].filter(Boolean);
-    return extras.length ? `${ORAL_EXAM_AI_CONTEXT[role]} ${extras.join(' ')}` : ORAL_EXAM_AI_CONTEXT[role];
-  }, [play, role]);
-
   return (
     <SafeAreaView testID="oral-exam-demo" style={s.page}>
       {/* Each role is a distinct workspace; keep shared play state above the scroll view. */}
@@ -127,7 +117,7 @@ export default function OralExamDemoScreen() {
         ) : null}
         <View style={s.card}>
           <Text style={s.cardTitle}>校園助理（示範脈絡）</Text>
-          <Text style={s.body}>{assistant}</Text>
+          <Text style={s.body}>{oralExamAssistantSummary(role, play)}</Text>
         </View>
         <View style={s.card}>
           <Text style={s.cardTitle}>這角色接下來點什麼</Text>
@@ -175,6 +165,7 @@ function StudentBlocks({ play, update, styles: s }: BlockProps) {
           <Text key={item.id} style={s.body}>
             {item.title}
             {item.id === 'oral-exam-hw-list' && play.assignmentSubmitted ? ' · 已繳交' : ''}
+            {item.id === 'oral-exam-hw-er' && play.gradePublished ? ' · 82 分已發布' : ''}
           </Text>
         ))}
         <Pressable
@@ -216,6 +207,7 @@ function StudentBlocks({ play, update, styles: s }: BlockProps) {
       </View>
       <View style={s.card}>
         <Text style={s.cardTitle}>行事曆與餐飲</Text>
+        {play.announcementPosted ? <Text style={s.body}>{ORAL_EXAM_MAINTENANCE_NOTICE}</Text> : null}
         {ORAL_EXAM_CALENDAR.map((item) => (
           <Text key={item.id} style={s.body}>
             {item.title} · {item.when}
@@ -236,6 +228,7 @@ function TeacherBlocks({ play, update, styles: s }: BlockProps) {
           <Text key={row.demoId} style={s.body}>
             {row.studentName} 作業二 {row.hw2}
             {row.studentName === '示範學生王小明' && play.gradePublished ? ' · 已發布' : ''}
+            {row.studentName === '示範學生王小明' && play.assignmentSubmitted ? ' · 作業三已繳交待批' : ''}
           </Text>
         ))}
         <Pressable
@@ -277,7 +270,7 @@ function AdminBlocks({ play, update, styles: s }: BlockProps) {
           {item.title}
         </Text>
       ))}
-      {play.announcementPosted ? <Text style={s.body}>已發布示範公告</Text> : null}
+      {play.announcementPosted ? <Text style={s.body}>已發布：{ORAL_EXAM_MAINTENANCE_NOTICE}</Text> : null}
       <Text style={s.muted}>人員僅限示範租戶。</Text>
       <Pressable
         accessibilityRole="button"

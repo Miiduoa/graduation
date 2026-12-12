@@ -196,6 +196,23 @@ test('the life club route reuses the authorized directory without loading or pre
   expect(navigation.navigate).toHaveBeenCalledWith('ClubDetail', { groupId: 'photo' });
 });
 
+test('the officer entry opens joined clubs directly and selects the club detail route', async () => {
+  (getDocs as jest.Mock).mockResolvedValueOnce({
+    docs: [{ data: () => ({ groupId: 'photo', name: '攝影社', type: 'club' }) }],
+  });
+  const navigation = {
+    navigate: jest.fn(),
+    getState: () => ({ routeNames: ['Clubs', 'ClubDetail'] }),
+  };
+  const view = render(
+    <GroupsScreen navigation={navigation} route={{ name: 'Clubs', params: { initialSegment: 'mine' } }} />,
+  );
+  fireEvent.changeText(await view.findByLabelText('搜尋我的社團'), '攝影');
+  expect(view.queryByLabelText('群組加入碼')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '查看社團：攝影社' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('ClubDetail', { groupId: 'photo' });
+});
+
 test('the life club directory withdraws old-school data while a new browsing school is unresolved', async () => {
   (callClubPortal as jest.Mock)
     .mockResolvedValueOnce({
