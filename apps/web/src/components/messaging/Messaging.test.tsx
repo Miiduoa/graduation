@@ -321,6 +321,7 @@ it('allows returning to all notifications when the unread filter has no results'
   });
   render(<MessagesPage />);
   await screen.findByText('成績已公布');
+  expect(screen.queryByText('部分通知尚未標示學校，未列入本頁。')).toBeNull();
   fireEvent.click(screen.getByRole('checkbox', { name: '只看未讀' }));
   expect(screen.queryByText('成績已公布')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '查看全部通知' }));
@@ -495,7 +496,10 @@ it('notifications contain real task links and no local approval, purchase or rep
   expect(screen.getByRole('link', { name: '查看課業成績與回饋' }).getAttribute('href')).toBe(
     '/grades?tab=feedback',
   );
-  expect(screen.queryByText('部分通知尚未標示學校，未列入本頁。')).toBeNull();
+  // The fixture has one notification without a school; the page says it is left out.
+  expect(
+    screen.getAllByRole('status').some((node) => node.textContent === '部分通知尚未標示學校，未列入本頁。'),
+  ).toBe(true);
   expect(screen.queryByRole('button', { name: /核准|退回|訂單|回覆|加好友/ })).toBeNull();
 });
 it('a failed notification read update preserves its unread status until the server confirms', async () => {
@@ -753,7 +757,7 @@ it('combines notification text, type and unread filters with recoverable empty r
   fireEvent.change(search, { target: { value: '原校務服務' } });
   expect(screen.getByText('請假待確認')).toBeTruthy();
   expect(screen.queryByText('成績已公布')).toBeNull();
-  expect(screen.getByRole('status').textContent).toContain('符合 1 則，共載入 2 則');
+  expect(screen.getByText('符合 1 則，共載入 2 則').getAttribute('role')).toBe('status');
   fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
   expect(document.activeElement).toBe(search);
   fireEvent.change(screen.getByRole('combobox', { name: '通知類型' }), {

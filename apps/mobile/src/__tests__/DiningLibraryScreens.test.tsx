@@ -826,7 +826,6 @@ test('the 可取餐 segment keeps only restaurants with a menu', async () => {
   const view = render(<CafeteriaAiFirstScreen />);
   await act(async () => {});
   expect(view.getByText('空菜單餐廳')).toBeTruthy();
-  expect(view.queryByText('100 元內')).toBeNull();
   fireEvent.press(view.getByText('可取餐'));
   expect(view.queryByText('空菜單餐廳')).toBeNull();
   expect(view.getByText('校園餐廳甲')).toBeTruthy();
@@ -892,6 +891,64 @@ test('back from the menu returns to the list, and a school change resets the flo
   expect(view.getByText('附近餐廳')).toBeTruthy();
   expect(view.getByText('另一校的餐廳')).toBeTruthy();
   expect(view.queryByText('今日餐點')).toBeNull();
+  // The new school's search and storefront point at its own restaurant, never the old one.
+  fireEvent.changeText(view.getByLabelText('搜尋'), '新校');
+  expect(view.getByText('另一校的餐廳')).toBeTruthy();
+  fireEvent.press(view.getByText('另一校的餐廳'));
+  expect(view.getByText('新校餐點')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('另一校的餐廳的店家資訊'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('校園', {
+    initial: false,
+    screen: 'Storefront',
+    params: { cafeteriaId: 'new-venue' },
+  });
+});
+
+test('budget filtering excludes unknown prices and clears cleanly', async () => {
+  jest.mocked(loadDiningCatalog).mockResolvedValueOnce({
+    venues: [
+      catalog.venues[0],
+      { ...catalog.venues[0], id: 'dear-venue', name: '高價餐廳' },
+      { ...catalog.venues[0], id: 'unknown-venue', name: '未標價餐廳' },
+    ],
+    menus: [
+      { ...menu, name: '百元餐' },
+      { ...menu, id: 'dear', name: '豪華餐', price: 150 },
+      { ...menu, id: 'unknown-a', name: '甲未標價餐', price: null },
+      { ...menu, id: 'dear-only', cafeteriaId: 'dear-venue', name: '套餐', price: 150 },
+      { ...menu, id: 'unknown', cafeteriaId: 'unknown-venue', name: '未標價餐', price: null },
+    ],
+  });
+  const view = render(<CafeteriaAiFirstScreen />);
+  await act(async () => {});
+  fireEvent.press(view.getByText('100 元內'));
+  expect(view.getByText('校園餐廳甲')).toBeTruthy();
+  expect(view.queryByText('高價餐廳')).toBeNull();
+  expect(view.queryByText('未標價餐廳')).toBeNull();
+  fireEvent.press(view.getByText('校園餐廳甲'));
+  expect(view.getByText('百元餐')).toBeTruthy();
+  expect(view.queryByText('豪華餐')).toBeNull();
+  expect(view.queryByText('甲未標價餐')).toBeNull();
+});
+
+test('clearing the budget filter shows every restaurant and dish again', async () => {
+  jest.mocked(loadDiningCatalog).mockResolvedValueOnce({
+    venues: [catalog.venues[0], { ...catalog.venues[0], id: 'unknown-venue', name: '未標價餐廳' }],
+    menus: [
+      { ...menu, name: '百元餐' },
+      { ...menu, id: 'dear', name: '豪華餐', price: 150 },
+      { ...menu, id: 'unknown', cafeteriaId: 'unknown-venue', name: '未標價餐', price: null },
+    ],
+  });
+  const view = render(<CafeteriaAiFirstScreen />);
+  await act(async () => {});
+  fireEvent.press(view.getByText('100 元內'));
+  expect(view.queryByText('未標價餐廳')).toBeNull();
+  fireEvent.press(view.getByText('全部'));
+  expect(view.getByText('未標價餐廳')).toBeTruthy();
+  fireEvent.press(view.getByText('校園餐廳甲'));
+  expect(view.getByText('百元餐')).toBeTruthy();
+  expect(view.getByText('豪華餐')).toBeTruthy();
 });
 
 test('a school without a catalog can open its official website and a mismatched name removes the link', async () => {

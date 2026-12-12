@@ -25,7 +25,11 @@ export function CampusServiceGrid({ scope, label = '校園服務' }: { scope: st
       <ul className={styles.grid}>
         {CAMPUS_HOME_TILES.map((tile) => (
           <li key={tile.href}>
-            <Link className={styles.tile} href={campusServiceHref(tile.href, scope)}>
+            <Link
+              className={styles.tile}
+              href={campusServiceHref(tile.href, scope)}
+              data-service-href={tile.href}
+            >
               <span className={styles.icon} aria-hidden="true">
                 <CampusIcon name={tile.icon} size={26} />
               </span>

@@ -307,13 +307,13 @@ test('platform service discovery reaches the real calendar and course workspace 
     </NuniSessionProvider>,
   );
   await screen.findByRole('button', { name: '開啟課表助理' });
-  // 「可以請 nuni 做的事」 now live in the assistant itself; open it with the same draft entry.
-  act(() =>
-    navigation.navigate(
-      'NuniTimetableAssistant',
-      require('../services/workspaceEntry').workspaceDraftParams('下一堂課在哪裡', 'student'),
-    ),
-  );
+  // 「可以請 nuni 做的事」 left Explore; the landing's own example list fills the same draft
+  // and hands it to the verified assistant.
+  fireEvent.press(screen.getByRole('button', { name: '問題範例' }));
+  fireEvent.press(await screen.findByRole('button', { name: '填入問題：下一堂課在哪裡' }));
+  expect(screen.getByLabelText('想交給 nuni 的事').props.value).toBe('下一堂課在哪裡');
+  fireEvent.press(screen.getByRole('button', { name: '帶著問題開啟 nuni' }));
+  expect(navigation.getCurrentRoute()?.name).toBe('NuniTimetableAssistant');
   const input = await screen.findByLabelText('詢問校園助理');
   expect(input.props.value).toBe('下一堂課在哪裡');
   expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(LANDING_READS);
@@ -1943,7 +1943,9 @@ test('campus me stack opens the same verified timetable assistant', async () => 
   // account workspace's top-bar action.
   await screen.findByTestId('me-home');
   expect(screen.queryByText('開啟課表助理')).toBeNull();
-  act(() => navigation.navigate('NuniWorkspace' as never, { tab: 'account' } as never));
+  fireEvent.press(screen.getByRole('button', { name: '設定' }));
+  fireEvent.press(await screen.findByTestId('settings-privacy'));
+  fireEvent.press(await screen.findByTestId('privacy-school-connection'));
   fireEvent.press(
     within((await screen.findAllByTestId('app-top-bar')).at(-1)!).getByRole('button', { name: '問課表' }),
   );
@@ -1963,7 +1965,9 @@ test('campus me stack account connection opens the assistant and returns to the 
   );
   await screen.findByTestId('me-home');
   // The account connection moved to 設定 › 隱私與資料 › 管理學校連線 (M48).
-  act(() => navigation.navigate('NuniWorkspace' as never, { tab: 'account' } as never));
+  fireEvent.press(screen.getByRole('button', { name: '設定' }));
+  fireEvent.press(await screen.findByTestId('settings-privacy'));
+  fireEvent.press(await screen.findByTestId('privacy-school-connection'));
   expect(navigation.getCurrentRoute()).toMatchObject({
     name: 'NuniWorkspace',
     params: { tab: 'account' },
@@ -1984,8 +1988,8 @@ test('campus me stack account connection opens the assistant and returns to the 
   });
   expect(await topBarAction()).toBeTruthy();
   act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
-  expect(screen.getByRole('button', { name: '設定' })).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('PrivacyData');
+  expect(await screen.findByTestId('privacy-school-connection')).toBeTruthy();
 });
 
 test('campus me stack requires a verified nuni session for the timetable assistant', async () => {

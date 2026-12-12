@@ -104,7 +104,29 @@ it('沒有對應老師：處理對象為學校，送出後說只有學校看得�
   );
   await waitFor(() => expect(screen.getByText(NO_TEACHER)).toBeTruthy());
   expect(screen.getByText('課務申訴紀錄')).toBeTruthy();
+  // The receipt names the course, subject and state of the appeal just sent.
+  expect(screen.getByTestId('appeal-receipt')).toBeTruthy();
+  expect(screen.getByText('資料庫')).toBeTruthy();
+  expect(screen.getByText('出缺席紀錄')).toBeTruthy();
+  expect(screen.getByText('待處理')).toBeTruthy();
   expect(screen.queryByText(/會通知/)).toBeNull();
+  expect(createCourseAppeal).toHaveBeenCalledTimes(1);
+  // Past appeals (status, teacher reply, withdraw) live in 申請進度.
+  fireEvent.press(screen.getByText('申請進度'));
+  expect(jest.mocked(require('../app/rootNavigation').rootNavigateNested)).toHaveBeenCalledWith(
+    '學習',
+    'RequestProgress',
+  );
+});
+
+it('before sending, the composer shows the school as handler when the course has no teacher', async () => {
+  render(<CourseAppealsScreen />);
+  await waitFor(() => expect(screen.getByTestId('appeal-course')).toBeTruthy());
+  fireEvent.press(screen.getByTestId('appeal-course'));
+  fireEvent.press(screen.getByTestId('appeal-course-sheet-c1'));
+  await waitFor(() => expect(screen.getByText('學校')).toBeTruthy());
+  expect(screen.queryByText('此課程老師')).toBeNull();
+  expect(createCourseAppeal).not.toHaveBeenCalled();
 });
 
 it('有對應老師：處理對象為此課程老師，送出後是「已送出，等老師看。」', async () => {

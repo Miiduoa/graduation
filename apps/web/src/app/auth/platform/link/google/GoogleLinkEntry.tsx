@@ -213,9 +213,18 @@ function VerifiedGoogleLinkEntry({
                 />
                 <span>我確認要將接下來選擇的 Google 帳號連結到目前的 nuni 帳號。</span>
               </label>
-              <button type="submit" className="btn primary" disabled={!canSubmit}>
+              <button
+                type="submit"
+                className="btn primary"
+                disabled={!canSubmit}
+                aria-describedby="google-link-replaces-pending"
+              >
                 {busy ? '正在前往 Google…' : '前往 Google 授權'}
               </button>
+              {/* Consequence of starting over, for screen readers; no visible caption (AGENTS.md). */}
+              <span id="google-link-replaces-pending" className={linkStyles.srOnly}>
+                開始新流程會取代此帳號尚未完成的 Google 綁定
+              </span>
             </form>
           )}
         </>

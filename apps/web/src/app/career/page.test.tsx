@@ -150,6 +150,19 @@ it('does not display PU feeds or Shalu jobs for other schools', async () => {
   expect(screen.queryByRole('link', { name: /靜宜職涯/ })).toBeNull();
   expect(screen.getByRole('link', { name: /臺大學生專區/ })).toBeTruthy();
 });
+// Moved here from /school-info: each school keeps its existing official career destination.
+it.each([
+  ['ncku', '成大生涯發展與就業輔導組', 'https://grad-osa.ncku.edu.tw/'],
+  ['ntpu', '北大職涯發展中心', 'https://career.ntpu.edu.tw/cht/index.php'],
+  ['ntu', '臺大學生專區（職涯資訊入口）', 'https://www.ntu.edu.tw/student.html'],
+])('keeps the existing official career destination for %s', async (schoolId, label, url) => {
+  campus.schoolId = schoolId;
+  render(<CareerPage />);
+  const link = await screen.findByRole('link', { name: `${label}（另開分頁）` });
+  expect(link.getAttribute('href')).toBe(url);
+  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(link.getAttribute('target')).toBe('_blank');
+});
 it.each(['network', 'settings'])(
   'shows a total feed failure and recovers on retry: %s',
   async (failure) => {

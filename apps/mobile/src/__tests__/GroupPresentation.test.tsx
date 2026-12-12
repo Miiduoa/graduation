@@ -198,7 +198,10 @@ test('the life club route reuses the authorized directory without loading or pre
 
 test('the officer entry opens joined clubs directly and selects the club detail route', async () => {
   (getDocs as jest.Mock).mockResolvedValueOnce({
-    docs: [{ data: () => ({ groupId: 'photo', name: '攝影社', type: 'club' }) }],
+    docs: [
+      { data: () => ({ groupId: 'photo', name: '攝影社', type: 'club' }) },
+      { data: () => ({ groupId: 'guitar', name: '吉他社', type: 'club' }) },
+    ],
   });
   const navigation = {
     navigate: jest.fn(),
@@ -207,9 +210,11 @@ test('the officer entry opens joined clubs directly and selects the club detail 
   const view = render(
     <GroupsScreen navigation={navigation} route={{ name: 'Clubs', params: { initialSegment: 'mine' } }} />,
   );
-  // 社團 (Figma M44) opens on 已加入 when the member has a club.
+  // 社團 (Figma M44) opens on 已加入 for the officer entry.
   expect(await view.findByRole('tab', { name: '已加入' })).toHaveAccessibilityState({ selected: true });
   expect(view.queryByLabelText('群組加入碼')).toBeNull();
+  fireEvent.changeText(view.getByLabelText('搜尋我的社團'), '攝影');
+  expect(view.queryByRole('button', { name: '查看活動：吉他社' })).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '查看活動：攝影社' }));
   expect(navigation.navigate).toHaveBeenCalledWith('ClubDetail', { groupId: 'photo' });
 });

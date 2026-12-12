@@ -152,7 +152,7 @@ export function StudyAgenda({
       ) : null}
       {failedCourseIds.length ? (
         <Text accessibilityRole="alert" style={{ ...copy, color: theme.colors.danger }}>
-          部分課程未讀取
+          有 {failedCourseIds.length} 門課程尚未完整載入，以下保留已確認的項目。
         </Text>
       ) : null}
       {error || failedCourseIds.length ? (

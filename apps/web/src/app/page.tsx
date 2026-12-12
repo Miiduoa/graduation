@@ -8,6 +8,7 @@ import { TodayAssistantDisclosure, type TodayAssistantHandle } from '@/component
 import { AccountIdentity } from '@/components/AccountIdentity';
 import { AccountWorkspaces } from '@/components/AccountWorkspaces';
 import type { IdentityPart, TeachingIdentity } from '@/lib/accountIdentity';
+import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { HomeCourse } from '@/lib/homeOverview';
 import {
   ACCOUNT_TERMS,
@@ -158,6 +159,10 @@ export default function HomePage() {
       ...todo, id: todayAgentTaskKey(task), href: task.href, source: 'school' as const,
     })))];
   }, [data, nuniTasks, schoolLmsTasks, schoolTasks]);
+  const agentTasks = useMemo(() => [
+    ...(!rows.nuni?.loading && !rows.nuni?.error ? nuniTasks ?? [] : []),
+    ...schoolTasks,
+  ], [nuniTasks, rows.nuni?.loading, rows.nuni?.error, schoolTasks]);
   const refreshing = loading && Boolean(data);
 
   const assistant = (
@@ -176,6 +181,25 @@ export default function HomePage() {
       onOpenChange={handleAssistantToggle}
     />
   );
+
+  // The planning agent keeps its exact-task 安排 flow, confirmation and receipts on Today.
+  const agent = platformSession ? (
+    <TodayAgent
+      key={JSON.stringify(['agent', owner, assistantCampusId, blocked])}
+      compact
+      context={platformSession.context}
+      accountId={platformSession.accountId}
+      tasks={agentTasks}
+      now={now}
+      loading={!agentTasks.length && (!rows.nuni || rows.nuni.loading ||
+        schoolCoursework.view.phase === 'checking' || schoolCoursework.view.phase === 'reading')}
+      error={!schoolTasks.length ? rows.nuni?.error ?? undefined : undefined}
+      partialError={[rows.nuni?.data?.tasksError, schoolTasks.length && rows.nuni?.error,
+        schoolCoursework.view.phase === 'error' && schoolCoursework.view.message,
+        schoolCoursework.view.snapshot?.partial && '部分校方作業仍待核對。'].filter(Boolean).join(' ') || undefined}
+      onRetry={() => { retrySource('nuni'); void schoolCoursework.load(schoolCoursework.view.phase === 'ready'); }}
+    />
+  ) : null;
 
   const teachingIdentity: IdentityPart<TeachingIdentity[]> =
     teaching.length || (!busy && !failed)
@@ -270,6 +294,7 @@ export default function HomePage() {
           platformSession={platformSession ?? undefined}
           courseworkScopeKey={JSON.stringify([owner, schoolCourseworkCampusId, rows.tronclass?.revision])}
           assistant={assistant}
+          agent={agent}
           workspaces={workspaces}
           schoolTimetable={platformSession?.courseworkRevision && schoolCourseworkCampusId
             ? <LinkedSchoolTimetable connectWhenDisconnected={false} /> : null}
@@ -300,6 +325,25 @@ export default function HomePage() {
       )}
       {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <LinkedSchoolTimetable />}
       {blocked && assistant}
+      {data?.recentFeedback?.length ? (
+        // Published grades stay reachable from Today: one row per assignment, score and comment only.
+        <section className={styles.todayFeedback} aria-labelledby="feedback-title">
+          <h2 id="feedback-title">最近公布的成績與回饋</h2>
+          <ul>
+            {data.recentFeedback.map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} transitionTypes={['nav-forward']}>
+                  <span>
+                    {item.courseName} · {item.title}
+                  </span>
+                  {item.score !== null ? <span>成績：{item.score}</span> : null}
+                  {item.feedback ? <span>老師評語：{item.feedback}</span> : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {signedIn ? (
         // One stable slot: a refresh is announced, and only a failure is shown.
         <div className={styles.sourceSlot}>

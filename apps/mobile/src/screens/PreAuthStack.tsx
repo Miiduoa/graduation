@@ -13,6 +13,7 @@ import {
   SchoolConnectionScreen,
 } from './PublicHomeScreens';
 import { ExploreScreen } from './ExploreScreen';
+import { CampusDirectoryScreen } from './CampusDirectoryScreen';
 import { GoogleMapsLikeScreen } from './GoogleMapsLikeScreen';
 import BusAiFirstScreen from './BusAiFirstScreen';
 import LibraryAiFirstScreen from './LibraryAiFirstScreen';
@@ -160,7 +161,7 @@ export function PreAuthStack({
       <Stack.Screen name="PublicTodayHome" component={PublicTodayHomeScreen} options={{ headerShown: false, title: '今天' }} />
       <Stack.Screen name="PublicLearnHome" component={PublicLearnHomeScreen} options={{ headerShown: false, title: '課務' }} />
       <Stack.Screen name="CampusDirectory" options={{ headerShown: false, title: '校園' }}>
-        {(props) => <ExploreScreen {...props} />}
+        {(props) => <CampusDirectoryScreen {...props} guest />}
       </Stack.Screen>
       <Stack.Screen name="DeviceSettings" getComponent={() => require('./DeviceSettingsScreen').DeviceSettingsScreen} options={{ headerShown: false }} />
       <Stack.Screen name="LanguageSettings" getComponent={() => require('./LanguageSettingsScreen').LanguageSettingsScreen} options={{ headerShown: false }} />

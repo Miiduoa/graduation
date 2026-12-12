@@ -22,6 +22,8 @@ import {
 } from './AssistantActionStatus';
 import { AssistantPendingDots } from './AssistantReplyPending';
 
+/** Receipt fact: adding a calendar entry never schedules a phone reminder. */
+const NO_PHONE_REMINDER = '沒有排程手機通知';
 
 /** Badge for each state: words and an icon, so the state never depends on colour. */
 export function assistantCalendarTaskStatus(task: AssistantCalendarTask): {
@@ -186,8 +188,8 @@ export function AssistantCalendarAction({
                 label="確認加入個人行事曆"
                 accessibilityHint={
                   hasAssistantCalendarAvailabilityCheck(task.proposal)
-                    ? '確認時會重新核對權限、課表與個人行程，時段仍可用才會加入'
-                    : '加入目前帳號的個人行事曆，並檢查個人行程是否重疊'
+                    ? `確認時會重新核對權限、課表與個人行程，時段仍可用才會加入；${NO_PHONE_REMINDER}`
+                    : `加入目前帳號的個人行事曆，並檢查個人行程是否重疊；${NO_PHONE_REMINDER}`
                 }
                 disabled={disabled}
                 onPress={() => void execute('confirm')}
@@ -231,6 +233,9 @@ export function AssistantCalendarAction({
                 }}
               >
                 核對時間：{verifiedAt(task.receipt.verifiedAt)}
+              </Text>
+              <Text style={{ color: aiTokens.muted, fontSize: 13, lineHeight: 21 }}>
+                {NO_PHONE_REMINDER}
               </Text>
             </View>
             {task.warning ? (

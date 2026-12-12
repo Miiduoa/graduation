@@ -72,10 +72,10 @@ describe('fresh preparation accepts a local draft without accepting old submissi
     expect(f.client.upload).not.toHaveBeenCalled();
     expect(f.client.submit).not.toHaveBeenCalled();
     expect(f.client.reconcile).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
     expect((screen.getByLabelText('我已確認課程、作業內容與附件正確') as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '確認繳交' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('keeps the handoff hidden after failed prepare and restores it after an explicit successful retry', async () => {
@@ -164,7 +164,7 @@ describe('fresh preparation accepts a local draft without accepting old submissi
     expect(restored).not.toHaveBeenCalled();
     expect(canRestore).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(key)).toBe(oldOperation);
-    fireEvent.click(screen.getByRole('button', { name: '查證繳交結果' }));
+    fireEvent.click(screen.getByRole('button', { name: '核對結果' }));
     await screen.findByRole('heading', { name: 'TronClass 已確認收到' });
     expect(sessionStorage.getItem(key)).toBeNull();
     expect(f.props.onDraftChange).toHaveBeenCalledWith(null);

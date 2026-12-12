@@ -177,7 +177,7 @@ function LostFoundPageContent({
               <div className={styles.toolbar}>
                 <div>
                   <h2>校內</h2>
-                  <p className={styles.srOnly}>{scopeText}</p>
+                  <p className={styles.scopeNote}>{scopeText}</p>
                 </div>
                 <div className={styles.actions} style={{ marginTop: 0 }}>
                   <Button

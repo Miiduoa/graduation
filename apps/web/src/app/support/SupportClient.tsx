@@ -67,6 +67,8 @@ export function SupportClient() {
   const [fieldError, setFieldError] = useState('');
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
+  // Signed-in users can still send screenshots: the email draft (with attachments) opens on demand.
+  const [emailDraft, setEmailDraft] = useState(false);
   const request = useRef<{ id: string; fingerprint: string } | null>(null);
 
   useEffect(() => {
@@ -75,6 +77,7 @@ export function SupportClient() {
     setOutcome(null);
     setDescription('');
     setFieldError('');
+    setEmailDraft(false);
     // A send from the previous scope cannot clear busy (its result is dropped), so release it here.
     setBusy(false);
   }, [scope]);
@@ -259,10 +262,18 @@ export function SupportClient() {
             {form}
           </div>
         ) : (
-          <section id="support-form" aria-labelledby="support-contact" className={styles.page}>
-            <SectionHeading id="support-contact" title="聯絡支援" />
-            {form}
-          </section>
+          <>
+            <section id="support-form" aria-labelledby="support-contact" className={styles.page}>
+              <SectionHeading id="support-contact" title="聯絡支援" />
+              {form}
+              {!loading && !emailDraft ? (
+                <Button variant="default" size="action" onClick={() => setEmailDraft(true)}>
+                  改用電子郵件附上畫面
+                </Button>
+              ) : null}
+            </section>
+            {!loading && emailDraft ? <SupportRequest headingId="support-email" title="以電子郵件附上畫面" /> : null}
+          </>
         )}
 
         <section aria-labelledby="support-docs" className={styles.page}>
@@ -273,6 +284,8 @@ export function SupportClient() {
             <EntryRow href="/privacy/requests" name="個人資料申請" icon={<CampusIcon name="import" />} />
             <EntryRow href="/account-deletion/status" name="刪除進度" icon={<CampusIcon name="search" />} />
             <EntryRow href="/unsubscribe" name="通知與行銷退訂" icon={<CampusIcon name="bell" />} />
+            <EntryRow href="/refunds" name="退款政策" icon={<CampusIcon name="orders" />} />
+            <EntryRow href="/licenses" name="素材與授權" icon={<CampusIcon name="announcements" />} />
           </EntryGroup>
         </section>
       </div>

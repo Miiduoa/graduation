@@ -10,8 +10,10 @@ import type { StatusPillTone } from '@campus/shared/src/statusPill';
 import { DORM_LEAVE_LABELS, type DormLeave } from '@campus/shared/src/dormWorkflow';
 import {
   APPEAL_STATUS_COPY,
+  appealHasTeacher,
   appealTimeValue,
   type AppealStatus,
+  type AppealTeacherMap,
   type CourseAppeal,
 } from '@campus/shared/src/timetable/appeals';
 import {
@@ -28,7 +30,7 @@ import {
 import { useAuth } from '../../state/auth';
 import { useSchool } from '../../state/school';
 import { withdrawLeaveRequest, leaveFailureKind } from '../../services/leaveRequests';
-import { withdrawCourseAppeal } from '../../services/personalTimetable';
+import { loadAppealTeacherStatus, withdrawCourseAppeal } from '../../services/personalTimetable';
 import {
   loadAppealSource,
   loadDormLeaveSource,
@@ -112,6 +114,9 @@ export default function RequestProgressScreen({ navigation, route }: Props) {
   const [leave, setLeave] = useState<SourceState<LeaveRequest>>({ status: 'loading' });
   const [dorm, setDorm] = useState<SourceState<DormLeave>>({ status: 'loading' });
   const [appeals, setAppeals] = useState<SourceState<CourseAppeal>>({ status: 'loading' });
+  // Whether each appeal's course has a mapped teacher; null until read. Unread or unmapped
+  // pending appeals are handled by the school only, so the card names who handles them.
+  const [appealTeachers, setAppealTeachers] = useState<AppealTeacherMap | null>(null);
   const [revision, setRevision] = useState({ leave: 0, dorm: 0, appeals: 0 });
   const [detail, setDetail] = useState<Detail | null>(null);
   const [busy, setBusy] = useState(false);
@@ -158,9 +163,18 @@ export default function RequestProgressScreen({ navigation, route }: Props) {
     let active = true;
     if (!ready) return;
     setAppeals({ status: 'loading' });
+    setAppealTeachers(null);
     loadAppealSource(uid, schoolId).then(
       (rows) => {
-        if (active) setAppeals({ status: 'ready', rows });
+        if (!active) return;
+        setAppeals({ status: 'ready', rows });
+        const offeringIds = [...new Set(rows.map((row) => row.offeringId || '').filter(Boolean))];
+        Promise.resolve()
+          .then(() => loadAppealTeacherStatus(schoolId, offeringIds))
+          .catch(() => ({}))
+          .then((assigned) => {
+            if (active) setAppealTeachers(assigned ?? {});
+          });
       },
       () => {
         if (active) setAppeals({ status: 'error' });
@@ -486,6 +500,9 @@ export default function RequestProgressScreen({ navigation, route }: Props) {
           rows={[
             { label: '課程', value: row.courseName || '待確認' },
             { label: '主旨', value: row.title },
+            ...(row.status === 'pending' && appealTeachers
+              ? [{ label: '處理對象', value: appealHasTeacher(row, appealTeachers) ? '此課程老師' : '學校' }]
+              : []),
             ...(row.teacherNote ? [{ label: '老師回覆', value: row.teacherNote }] : []),
           ]}
           testID={`request-appeal-${row.id}`}

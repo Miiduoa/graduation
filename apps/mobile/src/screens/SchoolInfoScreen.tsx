@@ -3,10 +3,13 @@ import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import {
+  buildPublicSchoolMapsSearchUrl,
+  formatPublicSchoolAddress,
   getPublicSchoolInfo,
   getPublicSchoolTelHref,
   getSafePublicSchoolWebsiteUrl,
 } from '@campus/shared/src/publicSchoolInfo';
+import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
 import { schoolEnglishName } from '@campus/shared/src/schools';
 import { Screen } from '../ui/components';
 import {
@@ -148,6 +151,9 @@ function SchoolInfoContent({
   const websiteUrl = info ? getSafePublicSchoolWebsiteUrl(info.websiteUrl) : null;
   const telHref = info ? getPublicSchoolTelHref(info.telephone) : null;
   const englishName = info ? schoolEnglishName(schoolId) : null;
+  const mapsUrl = info ? buildPublicSchoolMapsSearchUrl(info) : null;
+  // Official housing and career pages for this school only — never another school's.
+  const publicServices = info ? resolveSchoolPublicServices(schoolId) : null;
 
   const profile = auth.profile;
   const role = profile?.role
@@ -231,6 +237,45 @@ function SchoolInfoContent({
               }}
             />
           ) : null}
+          {info && mapsUrl ? (
+            <EntryRow
+              icon="map-outline"
+              name="用地圖搜尋校名與地址"
+              external
+              accessibilityHint={formatPublicSchoolAddress(info)}
+              onPress={() => {
+                if (!isCurrent()) return;
+                void open(mapsUrl);
+              }}
+            />
+          ) : null}
+          {publicServices
+            ? (['dormitory', 'career'] as const).map((kind) => {
+                const link = publicServices.services[kind];
+                return (
+                  <EntryRow
+                    key={kind}
+                    icon={kind === 'dormitory' ? 'bed-outline' : 'briefcase-outline'}
+                    name={`前往${link.label}`}
+                    external
+                    accessibilityHint={[
+                      link.entryKind === 'student-portal-fallback'
+                        ? kind === 'dormitory'
+                          ? '請在臺大學生專區查找住宿相關資訊。'
+                          : '請在臺大學生專區查找職涯與實習資訊。'
+                        : null,
+                      `來源：${link.sourceLabel}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    onPress={() => {
+                      if (!isCurrent()) return;
+                      void open(link.url);
+                    }}
+                  />
+                );
+              })
+            : null}
         </EntryGroup>
         {copyNotice ? (
           <Text accessibilityLiveRegion="polite" style={styles.notice}>

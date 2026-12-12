@@ -77,8 +77,12 @@ const TABS: { id: CommunityTab; label: string }[] = [
 export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps) {
   const s = useThemeStyleSheet(createStyles);
   const topBarPresent = useAppTopBarPresent();
-  // The shared top bar already offers 返回 when this stack sits inside 我的.
-  const popToMeHome = topBarPresent ? null : meHomePopFromMessages(navigation);
+  // The shared top bar already offers 返回 when this stack sits inside 我的. As the 交流
+  // tab's root it shows the wordmark, so a cross-tab visit from 我的 keeps its own 返回.
+  const parentIsTab =
+    asParentStack((navigation as { getParent?: () => unknown } | undefined)?.getParent?.())?.getState?.()
+      ?.type === 'tab';
+  const popToMeHome = topBarPresent && !parentIsTab ? null : meHomePopFromMessages(navigation);
   const auth = useAuth();
   const { school } = useSchool();
   const unread = useUnreadMessagingCount();

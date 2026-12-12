@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import CourseHub from '../screens/CourseHubAiFirstScreen';
 import { loadCourseHub, type CourseHubData } from '../features/courseHub';
 import { safeNavigate } from '../utils/safeNavigate';
@@ -79,10 +79,11 @@ test('uses real course name with scoped useful actions and no invented outcomes'
   expect(view.queryByText('nuni 課程')).toBeNull();
   expect(view.getByRole('header', { name: '資訊倫理，nuni 課程' })).toBeTruthy();
   expect(view.getByText('目前沒有待處理的作業')).toBeTruthy();
-  // No course info card, read timestamp or course advisor in the course page.
+  // No read timestamp or course advisor; the 課程資訊 card keeps the course description.
   expect(view.queryByText(/本次讀取/)).toBeNull();
   expect(view.queryByText('課程顧問')).toBeNull();
-  expect(view.queryByText('課程資訊')).toBeNull();
+  expect(view.getByRole('header', { name: '課程資訊' })).toBeTruthy();
+  expect(view.getByText('課程說明')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '測驗與結果' }));
   expect(safeNavigate).toHaveBeenLastCalledWith(navigation, 'QuizCenter', {
     groupId: 'course-a',
@@ -90,6 +91,12 @@ test('uses real course name with scoped useful actions and no invented outcomes'
   });
   fireEvent.press(view.getByRole('button', { name: '課程公告' }));
   expect(safeNavigate).toHaveBeenLastCalledWith(navigation, 'CourseAnnouncements', {
+    groupId: 'course-a',
+    groupName: '資訊倫理',
+  });
+  // The course group (posts and discussion) stays one press away from the course page.
+  fireEvent.press(view.getByRole('button', { name: '課程群組' }));
+  expect(safeNavigate).toHaveBeenLastCalledWith(navigation, 'GroupDetail', {
     groupId: 'course-a',
     groupName: '資訊倫理',
   });
@@ -157,6 +164,13 @@ test('partial read failures stay distinct and published files open in the existi
     courseName: '資訊倫理',
   });
   expect(webBrowserOpenWithPuTronClassGate).not.toHaveBeenCalled();
+  // The failed assignment read has its own retry button (not only pull-to-refresh).
+  jest.mocked(loadCourseHub).mockResolvedValueOnce(data);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
+  await act(async () => fireEvent.press(view.getByText('重新載入作業')));
+  expect(await view.findByText('尚未發布作業')).toBeTruthy();
+  expect(view.queryByText('作業讀取失敗，請更新課程資料後重試。')).toBeNull();
+  expect(loadCourseHub).toHaveBeenCalledTimes(2);
 });
 
 test('a partial material list keeps its working links and can be reloaded', async () => {
@@ -206,6 +220,32 @@ test('TronClass course links use the bound in-app course and never report an unr
   view.rerender(<CourseHub route={{ params }} />);
   expect(view.queryByText('校方課程 321')).toBeNull();
   expect(loadCourseHub).not.toHaveBeenCalled();
+});
+test('課程資訊 lists course code, semester, teachers and credits as name/value rows', async () => {
+  jest.mocked(loadCourseHub).mockResolvedValue({
+    ...data,
+    description: '',
+    details: [
+      { label: '課程代碼', value: 'ETH1' },
+      { label: '學期', value: '115-1' },
+      { label: '授課教師', value: '王老師、李老師' },
+      { label: '學分', value: '3 學分' },
+    ],
+  });
+  const view = render(<CourseHub route={route} />);
+  await view.findByText('資訊倫理');
+  const card = view.getByTestId('course-info');
+  expect(within(card).getByRole('header', { name: '課程資訊' })).toBeTruthy();
+  expect(within(card).getByLabelText('課程代碼：ETH1')).toBeTruthy();
+  expect(within(card).getByLabelText('學期：115-1')).toBeTruthy();
+  expect(within(card).getByLabelText('授課教師：王老師、李老師')).toBeTruthy();
+  expect(within(card).getByLabelText('學分：3 學分')).toBeTruthy();
+});
+test('課程資訊 is omitted when the course has no details or description', async () => {
+  jest.mocked(loadCourseHub).mockResolvedValue({ ...data, description: '' });
+  const view = render(<CourseHub route={route} />);
+  await view.findByText('資訊倫理');
+  expect(view.queryByText('課程資訊')).toBeNull();
 });
 test('section week scrolls to the week block', async () => {
   const view = render(

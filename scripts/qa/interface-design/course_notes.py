@@ -222,10 +222,27 @@ async def run(browser, config, result):
         assert await page.evaluate('window.__noteBrowser.clipboardCalls.length') == 0
         await button('返回筆記').click()
         await expect(body).to_have_value(DRAFT)
+        draft_note = root.get_by_role('button', name=re.compile('尚未儲存的查詢索引'))
+        # Reloading after a failed write must restore the unsaved text in the editor, not drop it.
+        await render_again()
+        await expect(body).to_have_value(DRAFT)
+        await expect(draft_note).to_have_count(0)
+        await page.evaluate("""marker => {
+          const keys=Object.keys(localStorage).filter(k => (localStorage.getItem(k) || '').includes(marker));
+          if(keys.length !== 1) throw new Error('Expected exactly one persisted course note collection');
+          window.__noteBrowser.failKey=keys[0];
+        }""", EDIT)
+        await button('儲存筆記').click()
+        await expect(button('重新儲存')).to_be_visible()
+        await expect(body).to_have_value(DRAFT)
         await page.evaluate('window.__noteBrowser.failKey = null')
         await keyboard_activate(page, button('重新儲存'))
+        # The list recovers only once the retried write has finished; reloading earlier
+        # cancels it and correctly reopens the retained draft instead.
+        await expect(root.get_by_text('筆記已儲存。', exact=True)).to_be_visible()
+        await expect(draft_note).to_have_count(1)
+        assert await page.evaluate("marker => (localStorage.getItem(Object.keys(localStorage).find(k => (localStorage.getItem(k) || '').includes(marker))) || '').includes('尚未儲存的查詢索引')", EDIT)
         await render_again()
-        draft_note = root.get_by_role('button', name=re.compile('尚未儲存的查詢索引'))
         await expect(draft_note).to_have_count(1)
         await expect(first).to_have_count(1)
         await expect(second).to_have_count(1)

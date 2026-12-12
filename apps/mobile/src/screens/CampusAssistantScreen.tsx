@@ -1826,7 +1826,7 @@ function AssistantConversation({
           );
         } else if (failure instanceof OnDeviceAssistantError) {
           if (failure.code === 'model-required') {
-            setError('手機尚未下載本機模型，請先安裝免費模型。訊息已保留，不會自動改用雲端。');
+            setError('手機尚未下載本機模型，請先安裝免費模型。訊息已保留，未改用雲端。');
           } else if (failure.code === 'native-unavailable') {
             setError(
               '目前 App 沒有本地推論引擎。請使用包含 llama.rn 的 iOS／Android 原生版本，Expo Go 不支援。',
@@ -2951,7 +2951,16 @@ function AssistantConversation({
                   }}
                 />
               ) : (
-                <Text selectable style={{ color: aiTokens.text, fontSize: 16, lineHeight: 26 }}>
+                <Text
+                  selectable
+                  style={{ color: aiTokens.text, fontSize: 16, lineHeight: 26 }}
+                  // A reply about an application or payment never submits it; say so to screen readers.
+                  accessibilityHint={
+                    message.requiresService && !message.proposals?.length
+                      ? '尚未送出任何申請或交易，請到對應服務確認辦理'
+                      : undefined
+                  }
+                >
                   {message.plan ? message.plan.overview : message.content}
                 </Text>
               )}

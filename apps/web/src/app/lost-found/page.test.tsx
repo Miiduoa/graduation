@@ -95,7 +95,9 @@ it('offers posting, visible filter scope, and load-failure retry', async () => {
   expect(screen.getByRole('link', { name: '刊登物品' }).getAttribute('href')).toContain(
     '/lost-found/post',
   );
-  expect(screen.getByText(/範圍：靜宜大學/)).toBeTruthy();
+  // The filter scope names a place, so it stays visible rather than screen-reader only.
+  const scope = screen.getByText(/範圍：靜宜大學/);
+  expect(scope.closest('[class*="srOnly"]')).toBeNull();
 
   fireEvent.change(screen.getByLabelText('類型'), { target: { value: 'found' } });
   await waitFor(() => expect(screen.getByText('沒有符合的失物刊登')).toBeTruthy());

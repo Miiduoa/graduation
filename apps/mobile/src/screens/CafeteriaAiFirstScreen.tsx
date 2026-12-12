@@ -60,7 +60,9 @@ type Props = {
   navigation?: Navigation;
   route?: { params?: { cafeteriaId?: string } };
 };
-type Segment = 'all' | 'open';
+type Segment = 'all' | 'open' | 'budget';
+/** 100 元內: only dishes with a known price of NT$100 or less (unknown prices are excluded). */
+const withinBudget = (menu: DiningMenu) => menu.price !== null && menu.price <= 100;
 
 /**
  * M29 附近餐廳 → M30 餐點選擇 → SV999 確認餐點 for the school cafeteria catalog
@@ -225,6 +227,7 @@ function DiningContent({
       (catalog?.venues ?? []).filter((venue) => {
         const menus = menusByVenue.get(venue.id) ?? [];
         if (segment === 'open' && !menus.length) return false;
+        if (segment === 'budget' && !menus.some(withinBudget)) return false;
         if (!needle) return true;
         return (
           normalize(`${venue.name} ${venue.location}`).includes(needle) ||
@@ -266,7 +269,9 @@ function DiningContent({
   }, [receiptId, receiptOpen]);
 
   const venue = venueId ? (catalog?.venues.find((item) => item.id === venueId) ?? null) : null;
-  const venueMenus = venueId ? (menusByVenue.get(venueId) ?? []) : [];
+  const venueMenus = venueId
+    ? (menusByVenue.get(venueId) ?? []).filter((menu) => segment !== 'budget' || withinBudget(menu))
+    : [];
   const canOrder = (menu: DiningMenu) =>
     Boolean(scope.userId) && menu.orderable && menu.price !== null;
   const focusMenu =
@@ -396,6 +401,7 @@ function DiningContent({
         tabs={[
           { id: 'all', label: '全部' },
           { id: 'open', label: '可取餐' },
+          { id: 'budget', label: '100 元內' },
         ]}
         selected={segment}
         onSelect={setSegment}
@@ -436,7 +442,7 @@ function DiningContent({
           ))
         )
       ) : null}
-      {isMobileOnlineOrderingEnabled() && scope.userId ? (
+      {isMobileOnlineOrderingEnabled() && scope.userId && segment !== 'budget' ? (
         <NuniFoodLocationCards navigation={navigation} keyword={needle} segment={segment} />
       ) : null}
       {ordersEntry}

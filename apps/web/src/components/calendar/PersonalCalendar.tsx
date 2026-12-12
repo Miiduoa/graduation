@@ -85,6 +85,7 @@ import {
 } from '@/lib/todayCourseWork';
 import styles from '@/components/imports/PersonalImport.module.css';
 import workspaceStyles from './PersonalCalendar.module.css';
+import kit from '@/components/ui/Kit.module.css';
 
 function CalendarDateField({
   label,
@@ -1226,6 +1227,9 @@ function PersonalCalendarWorkspace({
             </Link>
           </div>
         </div>
+        {ledger.ready && !ledger.syncEnabled && (
+          <p className={kit.srOnly}>裝置同步尚未開啟，新增、編輯或刪除的行程只保留在這台裝置</p>
+        )}
         {exportNotice && <p role="status">{exportNotice}</p>}
         {!paused && ledger.ready && requestedEventId && (
           <p role="status">

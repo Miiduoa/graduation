@@ -444,6 +444,9 @@ test('pending optimistic read stays unread and ignores duplicate presses until c
   view.rerender(<NotificationsAiFirstScreen />);
   expect(view.getByText('未讀')).toBeTruthy();
   expect(view.queryByText(/則未讀/)).toBeNull();
+  // The unread count (now on the filter chip) still counts the unconfirmed row.
+  openFilters(view);
+  expect(view.getByText('未讀（1）')).toBeTruthy();
   fireEvent.press(view.getByText('等待確認'));
   expect(mockNotifs.markAsRead).toHaveBeenCalledTimes(1);
   await act(async () => pending.resolve(true));

@@ -169,7 +169,11 @@ function cachedMessageLabel(item: Msg): string {
   return '';
 }
 
-const REACTION_LABEL: Record<string, string> = { '👍': '讚', '❤️': '愛心' };
+// Reaction keys stored on messages (shared with web). Written as escapes:
+// they are data values, not icons shown in the interface.
+const REACTION_LIKE = '\u{1F44D}';
+const REACTION_HEART = '\u2764\uFE0F';
+const REACTION_LABEL: Record<string, string> = { [REACTION_LIKE]: '讚', [REACTION_HEART]: '愛心' };
 
 // ═══════ Main Component ═══════
 
@@ -1443,8 +1447,8 @@ export function ChatScreen(props: any) {
           cancelLabel="返回對話"
           onClose={() => setActionTarget(null)}
           items={actionTarget && convoKey && myUid ? [
-            { label: '讚', onPress: () => runMessageAction(() => toggleMessageReaction(convoKey, actionTarget.id, myUid, '👍')) },
-            { label: '愛心', onPress: () => runMessageAction(() => toggleMessageReaction(convoKey, actionTarget.id, myUid, '❤️')) },
+            { label: '讚', onPress: () => runMessageAction(() => toggleMessageReaction(convoKey, actionTarget.id, myUid, REACTION_LIKE)) },
+            { label: '愛心', onPress: () => runMessageAction(() => toggleMessageReaction(convoKey, actionTarget.id, myUid, REACTION_HEART)) },
             ...((actionTarget.content ?? actionTarget.text)
               ? [{ label: '複製文字', onPress: () => {
                   const value = String(actionTarget.content ?? actionTarget.text ?? '');

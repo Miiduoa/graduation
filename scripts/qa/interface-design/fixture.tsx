@@ -80,6 +80,13 @@ function Controls() {
         <Button
           type="button"
           variant="outline"
+          onClick={() => navigate('/life/services?schoolId=pu&campus=pu')}
+        >
+          查看校園服務目錄
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
           onClick={() => navigate('/connect?schoolId=pu&campus=pu')}
         >
           查看交流服務

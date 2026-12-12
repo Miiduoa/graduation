@@ -179,11 +179,16 @@ async def start_handoff(page, fixture, report, name, theme, status=200):
     editor = page.get_by_label('作業內容', exact=True).filter(visible=True)
     await expect(editor).to_be_enabled()
     await editor.fill(CONTENT)
-    await expect(page.get_by_label('作業附件', exact=True)).to_be_enabled()
-    await page.get_by_label('作業附件', exact=True).set_input_files(dict(
+    # In the assistant the attachment input sits behind the conversation's
+    # attachment picker (labelled 附件); it closes back to the composer.
+    await page.get_by_role('button', name='選擇附件', exact=True).click()
+    await expect(page.get_by_label('附件', exact=True)).to_be_enabled()
+    await page.get_by_label('附件', exact=True).set_input_files(dict(
         name=FILE_NAME, mimeType='text/plain', buffer=FILE_BYTES))
     await expect(page.get_by_role('button', name='移除 ' + FILE_NAME, exact=True)).to_be_visible()
-    await expect(page.get_by_role('button', name='確認送出到 TronClass', exact=True)).to_have_count(0)
+    await page.get_by_role('button', name='返回對話', exact=True).click()
+    await expect(page.get_by_label('附件', exact=True)).to_have_count(0)
+    await expect(page.get_by_role('button', name='確認繳交', exact=True)).to_have_count(0)
     fixture.assert_no_writes()
     await assert_storage_excludes_draft(page)
     await base.capture(page, name + '-source', report, theme)
@@ -223,19 +228,19 @@ async def expect_restored(page, fixture, report, name, theme):
 
 async def confirm_once(page, fixture, report, name, theme):
     await page.get_by_role('button', name='預覽繳交內容', exact=True).click()
-    await expect(page.get_by_role('heading', name='確認繳交內容', exact=True)).to_be_visible()
-    submit = page.get_by_role('button', name='確認送出到 TronClass', exact=True)
+    await expect(page.get_by_role('heading', name='確認繳交', exact=True)).to_be_visible()
+    submit = page.get_by_role('button', name='確認繳交', exact=True)
     await expect(submit).to_be_disabled()
     fixture.assert_no_writes()
     await page.get_by_label('我已確認課程、作業內容與附件正確', exact=True).check()
     await expect(submit).to_be_enabled()
     fixture.assert_no_writes()
     await submit.click()
-    await expect(page.get_by_role('heading', name='繳交結果待確認', exact=True)).to_be_visible()
+    await expect(page.get_by_role('heading', name='核對繳交結果', exact=True)).to_be_visible()
     assert len(fixture.uploads) == len(fixture.submissions) == 1
     assert fixture.uploads[0]['sha256'] == FILE_SHA256
     assert fixture.submissions[0]['operationId'] == fixture.uploads[0]['operationId']
-    await page.get_by_role('button', name='查證繳交結果', exact=True).click()
+    await page.get_by_role('button', name='核對結果', exact=True).click()
     await expect(page.get_by_role('heading', name='已確認校方版本', exact=True)).to_be_visible()
     assert len(fixture.uploads) == len(fixture.submissions) == 1, 'reconciliation repeated a write'
     await base.capture(page, name + '-confirmed', report, theme)
@@ -283,10 +288,10 @@ async def scenario(browser, origin, report, width, theme, variant):
             await fixture.release_read('destination')
             if variant == 'pending-operation':
                 await expect(page.get_by_text('帶入的草稿尚未接手', exact=False)).to_be_visible()
-                await expect(page.get_by_role('heading', name='繳交結果待確認', exact=True)).to_be_visible()
+                await expect(page.get_by_role('heading', name='核對繳交結果', exact=True)).to_be_visible()
                 await assert_private_draft_absent(page)
                 fixture.assert_no_writes()
-                await page.get_by_role('button', name='查證繳交結果', exact=True).click()
+                await page.get_by_role('button', name='核對結果', exact=True).click()
                 await expect(page.get_by_role('heading', name='已確認校方版本', exact=True)).to_be_visible()
                 fixture.assert_no_writes()
                 await expect(page.get_by_text('已取回本頁保留的文字與附件。', exact=False)).to_have_count(0)
