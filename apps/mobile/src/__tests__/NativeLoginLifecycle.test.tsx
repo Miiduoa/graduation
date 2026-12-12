@@ -70,9 +70,13 @@ beforeEach(() => {
     if (path === 'memberships') return { memberships: [] };
     return {};
   });
+  // Screens inside the provider add their own AppState listeners; deliver each change to all of them.
+  const listeners = new Set<(state: string) => void>();
+  mockAppActive = (state) => listeners.forEach((listener) => listener(state));
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_name, listener) => {
-    mockAppActive = listener as (state: string) => void;
-    return { remove: jest.fn() };
+    const handler = listener as (state: string) => void;
+    listeners.add(handler);
+    return { remove: jest.fn(() => listeners.delete(handler)) };
   });
 });
 afterEach(() => jest.restoreAllMocks());
