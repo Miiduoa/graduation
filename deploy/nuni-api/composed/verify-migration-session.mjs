@@ -10,11 +10,44 @@ export const EXPECTED_TIMEOUTS = Object.freeze({
   statement_timeout: '60000',
   idle_in_transaction_session_timeout: '90000',
 });
+export const UNVERIFIED_START = 'migration-transaction-start-unverified';
+
+const MODE = String.raw`ISOLATION LEVEL (?:SERIALIZABLE|REPEATABLE READ|READ COMMITTED|READ UNCOMMITTED)|READ (?:ONLY|WRITE)|(?:NOT )?DEFERRABLE`;
+const START = /^(?:BEGIN(?: (?:WORK|TRANSACTION))?|START TRANSACTION)(?: (.*))?$/iu;
+const LOOKS_LIKE_START = /^(?:BEGIN|START)\b/iu;
+const MODE_AT = new RegExp(`^(?:${MODE})`, 'iu');
+
+export function sqlTextFromQueryArgs(args) {
+  const first = args[0];
+  if (typeof first === 'string') return first;
+  if (first && typeof first === 'object' && typeof first.text === 'string') return first.text;
+  return null;
+}
+
+function consumeTransactionModes(rest) {
+  let left = String(rest ?? '').trim();
+  while (left) {
+    left = left.replace(/^,\s*/u, '');
+    if (!left) return true;
+    const match = left.match(MODE_AT);
+    if (!match) return false;
+    left = left.slice(match[0].length).trim();
+  }
+  return true;
+}
+
+export function classifyTransactionStart(sql) {
+  const text = String(sql ?? '').trim().replace(/;+\s*$/u, '').trim().replace(/\s+/gu, ' ');
+  if (!text || !LOOKS_LIKE_START.test(text)) return null;
+  const match = text.match(START);
+  if (!match || !consumeTransactionModes(match[1] ?? '')) return 'unverified';
+  return 'apply';
+}
 
 export async function applyAndVerifyMigrationSessionTimeouts(query) {
   // Transaction-scoped only. The production parser has no lock-timeout env
   // and forbids libpq options / URL query; serving shares this login, so do not
-  // change role defaults.
+  // change role defaults. SET LOCAL does not survive COMMIT.
   await query(LOCK_TIMEOUT_SQL);
   const result = await query(TIMEOUT_SETTINGS_SQL);
   const rows = result?.rows;
@@ -28,25 +61,32 @@ export async function applyAndVerifyMigrationSessionTimeouts(query) {
   return rows;
 }
 
-function installOnPgClient() {
-  const require = createRequire(resolve('apps/api/dist/migrate.js'));
-  const { Client } = require('pg');
-  const originalQuery = Client.prototype.query;
-  const checked = new WeakSet();
-  Client.prototype.query = function (...args) {
+export function interceptClientQuery(originalQuery) {
+  return function (...args) {
+    const sql = sqlTextFromQueryArgs(args);
+    const kind = sql === null ? null : classifyTransactionStart(sql);
+    if (kind === 'unverified') {
+      return Promise.reject(new Error(UNVERIFIED_START));
+    }
     const result = originalQuery.apply(this, args);
-    if (typeof args[0] !== 'string' || args[0].trim().toUpperCase() !== 'BEGIN' || checked.has(this)) {
-      return result;
+    if (kind !== 'apply') return result;
+    if (!result || typeof result.then !== 'function') {
+      return Promise.reject(new Error(UNVERIFIED_START));
     }
     return result.then(async (value) => {
       const rows = await applyAndVerifyMigrationSessionTimeouts(
         (text) => originalQuery.call(this, text),
       );
-      checked.add(this);
       console.log(JSON.stringify({ event: 'migration.session_timeouts_verified', settings: rows }));
       return value;
     });
   };
+}
+
+function installOnPgClient() {
+  const require = createRequire(resolve('apps/api/dist/migrate.js'));
+  const { Client } = require('pg');
+  Client.prototype.query = interceptClientQuery(Client.prototype.query);
 }
 
 function importedAsPreload() {
