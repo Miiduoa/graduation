@@ -1592,31 +1592,45 @@ export function createTools(
         const blockTitle = typeof a.blockTitle === 'string' ? a.blockTitle.trim().slice(0, 40) : '';
         if (!selected.length && !blockTitle)
           return { planned: [], unplanned: 0, note: '目前期間沒有未交作業可安排' };
-        if (String(a.from || '08:00') >= String(a.to || '22:00'))
-          return { planned: [], unplanned: selected.length, note: '指定時段沒有可安排空檔' };
         const days = [...new Set(Array.isArray(a.dates) && a.dates.length ? (a.dates as string[]) : [String(a.date)])]
           .filter((day) => day >= taipeiDate(now))
           .sort()
           .slice(0, 7);
+        if (String(a.from || '08:00') >= String(a.to || '22:00'))
+          return selected.length
+            ? { planned: [], unplanned: selected.length, note: '指定時段沒有可安排空檔' }
+            : { planned: [], unplanned: days.length, unplannedDates: days.map(day => ({ date: day, reason: 'no_free_time' })),
+              note: '指定時段沒有可安排空檔' };
         const ledger = await getLedger();
         const slots = days.flatMap((day) => freeTime(ledger, { ...a, date: day }, now).slots);
         const minutes = Number(a.minMinutes || 60),
           planned: unknown[] = [];
+        // Only a signed confirmation card counts as planned. A write-disabled
+        // result is a page link, not a proposal, and is reported separately.
+        const isProposal = (value: unknown) => !!value && typeof value === 'object' && (value as Obj).proposed === true;
         if (!selected.length) {
           // 「幫我安排空檔」with nothing due: keep the first free hour of each day
           // asked for, as a personal event the person confirms before it is written.
+          const unplannedDates: { date: string; reason: 'no_free_time' | 'writes_disabled' | 'card_limit' }[] = [];
+          let unavailable: unknown;
           for (const day of days) {
-            if (planned.length >= 4) break;
+            if (planned.length >= 4) { unplannedDates.push({ date: day, reason: 'card_limit' }); continue; }
             const slot = slots.find((s) => s.date === day && s.minutes >= minutes);
-            if (!slot) continue;
+            if (!slot) { unplannedDates.push({ date: day, reason: 'no_free_time' }); continue; }
             const start = Date.parse(`${slot.date}T${slot.startTime}:00+08:00`);
             const endTime = new Date(start + minutes * 60000 + 28800000).toISOString().slice(11, 16);
-            planned.push(await propose({
+            const result = await propose({
               title: blockTitle, date: slot.date, startTime: slot.startTime, endTime, allDay: false,
-            }));
+            });
+            if (isProposal(result)) planned.push(result);
+            else { unavailable = result; unplannedDates.push({ date: day, reason: 'writes_disabled' }); }
           }
-          return { planned, unplanned: planned.length ? 0 : 1, ...(planned.length ? {} : { note: '指定時段沒有可安排空檔' }) };
+          return { planned, unplanned: days.length - planned.length,
+            ...(unplannedDates.length ? { unplannedDates } : {}),
+            ...(unavailable ? { unavailable } : {}),
+            ...(planned.length ? {} : { note: unavailable ? '目前無法建立確認卡' : '指定時段沒有可安排空檔' }) };
         }
+        let unavailable: unknown;
         for (const task of selected) {
           const slot = slots.find(
             (s) =>
@@ -1628,19 +1642,19 @@ export function createTools(
           if (!slot) continue;
           const start = Date.parse(`${slot.date}T${slot.startTime}:00+08:00`);
           const endTime = new Date(start + minutes * 60000 + 28800000).toISOString().slice(11, 16);
-          planned.push(
-            await propose({
-              title: studyTitle(task!.title),
-              date: slot.date,
-              startTime: slot.startTime,
-              endTime,
-              allDay: false,
-            }, task),
-          );
+          const result = await propose({
+            title: studyTitle(task!.title),
+            date: slot.date,
+            startTime: slot.startTime,
+            endTime,
+            allDay: false,
+          }, task);
+          if (!isProposal(result)) { unavailable = result; continue; }
+          planned.push(result);
           slot.startTime = endTime;
           slot.minutes -= minutes;
         }
-        return { planned, unplanned: selected.length - planned.length };
+        return { planned, unplanned: selected.length - planned.length, ...(unavailable ? { unavailable } : {}) };
       }
     }
     return fail('UNKNOWN_TOOL');

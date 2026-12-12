@@ -1162,7 +1162,7 @@ export async function run(input: RunInput) {
         if (tool !== 'propose_study_plan') return false;
         const row = result as Obj;
         const plan = (row.data || row) as Obj;
-        return Array.isArray(plan.planned) && !plan.planned.length && Number(plan.unplanned) > 0;
+        return Array.isArray(plan.planned) && !plan.planned.length && Number(plan.unplanned) > 0 && !plan.unavailable;
       })) {
         finalAnswer = planningAnswer(evidence, tools.cards, executionQuestion, now) +
           '\n指定時段內找不到能在作業截止前完成的空檔，可以換個時段再安排。';

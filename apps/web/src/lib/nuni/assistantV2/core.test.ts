@@ -237,6 +237,48 @@ describe('confirmation and CAS', () => {
       await confirm(binding, { token: card.token, args: card.args }, secret, now, f.adapter, true);
     expect(f.writes).toHaveLength(2);
   });
+  describe('multi-day free blocks report every day that did not get a card', () => {
+    const day = (offset: number) => new Date(now + offset * 86400000 + 28800000).toISOString().slice(0, 10);
+    const week = [1, 2, 3, 4, 5, 6, 7].map(day);
+    type Plan = { planned: unknown[]; unplanned: number; unplannedDates?: { date: string; reason: string }[];
+      unavailable?: unknown };
+    async function plan(args: Obj, writes = true) {
+      const f = fixtureAdapter(),
+        tools = createTools(f.adapter, binding, secret, now, writes);
+      f.adapter.work = async () => [];
+      const value = ((await tools.call('propose_study_plan', { date: week[0], blockTitle: '讀書時間', ...args })) as
+        { value: Plan }).value;
+      return { value, cards: tools.cards, writes: f.writes };
+    }
+    it('seven free days keep the four-card limit and count three days as unplanned', async () => {
+      const { value, cards } = await plan({ dates: week, from: '18:00', to: '22:00' });
+      expect(cards).toHaveLength(4);
+      expect(value.planned).toHaveLength(4);
+      expect(value.unplanned).toBe(3);
+      expect(value.unplannedDates).toEqual(week.slice(4).map(date => ({ date, reason: 'card_limit' })));
+    });
+    it('days without a free hour are unplanned', async () => {
+      const { value, cards } = await plan({ dates: week.slice(0, 3), from: '21:30', to: '22:00' });
+      expect(cards).toHaveLength(0);
+      expect(value.planned).toHaveLength(0);
+      expect(value.unplanned).toBe(3);
+      expect(value.unplannedDates?.map(item => item.reason)).toEqual(['no_free_time', 'no_free_time', 'no_free_time']);
+    });
+    it('an invalid window counts every asked day', async () => {
+      const { value, cards } = await plan({ dates: week.slice(0, 3), from: '20:00', to: '20:00' });
+      expect(cards).toHaveLength(0);
+      expect(value.unplanned).toBe(3);
+    });
+    it('with writes off no card is signed and no day counts as planned', async () => {
+      const { value, cards, writes } = await plan({ dates: week.slice(0, 3), from: '18:00', to: '22:00' }, false);
+      expect(cards).toHaveLength(0);
+      expect(writes).toHaveLength(0);
+      expect(value.planned).toHaveLength(0);
+      expect(value.unplanned).toBe(3);
+      expect(value.unplannedDates?.map(item => item.reason)).toEqual(['writes_disabled', 'writes_disabled', 'writes_disabled']);
+      expect(value.unavailable).toMatchObject({ unavailable: 'WRITES_DISABLED' });
+    });
+  });
   it('still says there is nothing to plan when only homework was asked for', async () => {
     const f = fixtureAdapter(),
       tools = createTools(f.adapter, binding, secret, now, true);
