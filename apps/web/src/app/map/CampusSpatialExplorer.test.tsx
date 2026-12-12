@@ -708,8 +708,13 @@ it.each([
   const dialog = within(await open());
   const search = dialog.getByRole('searchbox', { name: '搜尋導覽地點' });
   const picker = dialog.getByRole('combobox', { name: '想去哪裡' }) as HTMLSelectElement;
-  const directions = () => new URL(dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' }).getAttribute('href')!)
-    .searchParams.get('destination');
+  // Look the link up by its accessible name only when the previous one has left the document:
+  // dozens of searches each recomputing every accessible name made this test outlast its timeout.
+  let walkingLink: HTMLElement | null = null;
+  const directions = () => {
+    if (!walkingLink?.isConnected) walkingLink = dialog.getByRole('link', { name: '開啟步行導航（另開分頁）' });
+    return new URL(walkingLink.getAttribute('href')!).searchParams.get('destination');
+  };
   for (const value of ['討論室', '數位學習中心', '蓋夏廳', '自習室 B2F', '自習室地下2樓', '自習室 B2', '自習室 Ｂ２',
     '期刊室 B1', '期刊室 B2', '蓋夏圖書館 自習室 B2',
     '自習室B2', '自習室Ｂ２', '期刊室B1', '期刊室B2', '蓋夏圖書館 自習室B2',

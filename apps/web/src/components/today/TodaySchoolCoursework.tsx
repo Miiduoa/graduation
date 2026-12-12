@@ -9,6 +9,7 @@ import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { useTronClassCoursework, type TronClassCourseworkOptions } from '@/lib/useTronClassCoursework';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
+import { NEW_TAB_LABEL } from '@/components/ExternalMark';
 import { TronClassCourseList } from '@/components/timetable/TronClassTimetable';
 import styles from './TodaySchoolCoursework.module.css';
 
@@ -176,7 +177,7 @@ function HomeworkList({ title, items, now, revision }: { title: string; items: T
         <span className={styles.link}>處理作業</span>
       </Link>
       <a className={styles.link} href={tronClassActivityHref(item.courseId, item.id)} target="_blank" rel="noopener noreferrer"
-        aria-label={`在 TronClass 查看原作業：${item.title}（另開分頁）`}>校方原作業</a>
+        aria-label={`在 TronClass 查看原作業：${item.title}${NEW_TAB_LABEL}`}>校方原作業</a>
     </li>)}</ul>}
     {items.length > 4 && <button className={styles.link} type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       {expanded ? '收起作業' : `顯示其餘 ${items.length - 4} 份作業`}

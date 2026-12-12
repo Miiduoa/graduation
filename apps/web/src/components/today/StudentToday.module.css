@@ -1138,7 +1138,7 @@
     align-self: start;
     justify-self: start;
     max-width: calc(100% - 24px);
-    margin: -4px 12px 8px;
+    margin: 4px 12px 8px;
   }
 }
 
