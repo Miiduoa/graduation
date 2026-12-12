@@ -33,6 +33,14 @@ vi.mock('./studyWorkloadClient', () => ({ requestStudyWorkload: mocks.request })
 vi.mock('./useStudyWorkloadExecution', () => ({ useStudyWorkloadExecution: mocks.hook }));
 vi.mock('./Session', () => ({ useNuniSession: vi.fn() }));
 vi.mock('@/lib/usePersonalImports', () => ({ usePersonalImportScope: vi.fn() }));
+vi.mock('@/lib/usePersonalTodayRecords', () => ({
+  usePersonalTodayRecords: () => ({
+    context: usePersonalImportScope(),
+    schoolId: scope.schoolId,
+    imported: { ready: true, records: [] },
+    loaded: true,
+  }),
+}));
 vi.mock('@/lib/useTronClassCoursework', () => ({ useTronClassCoursework: mocks.schoolReader }));
 
 const NOW = Date.parse('2026-12-11T08:00:00+08:00');
@@ -1157,6 +1165,7 @@ it('uses the parent verified school reader without mounting another source lifec
   render(<StudyWorkloadPlanner tasks={TASKS} school={school} />);
   await screen.findByRole('button', { name: '安排讀書時間' });
   open();
+  expect(await screen.findByRole('region', { name: '讀書計畫' })).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: `安排${schoolLabel}` })).toBeTruthy();
   expect(mocks.schoolReader).not.toHaveBeenCalled();
 });
@@ -1196,9 +1205,7 @@ it('disables both one-card and batch confirmation immediately after an external 
   view.rerender(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
   noEnabledConfirm();
   fireEvent.click(screen.getByRole('button', { name: '依序確認 2 筆個人行程' }));
-  screen
-    .getAllByRole('button', { name: /^確認$/ })
-    .forEach((button) => fireEvent.click(button));
+  screen.getAllByRole('button', { name: /^確認$/ }).forEach((button) => fireEvent.click(button));
   expect(mocks.confirm).not.toHaveBeenCalled();
 });
 

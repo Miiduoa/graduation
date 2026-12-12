@@ -3,7 +3,9 @@ import {
   parseAssistantAssignmentSubmissionArgs,
   parseAssistantAssignmentSubmissionResult,
 } from '@campus/shared/src/assistantAssignmentSubmission';
-import { displayStep, hasMatchingCalendarReceipt, STATUS_LABELS } from './AssistantTaskPlan';
+import {
+  assistantTaskDisplayStep as displayStep, hasMatchingCalendarReceipt, ASSISTANT_TASK_STATUS_LABELS as STATUS_LABELS,
+} from './taskPresentation';
 import type { V2ActionState, V2ActionStates, V2Card, V2Turn } from './types';
 
 type Scope = { schoolId: string; accountId: string };
@@ -16,7 +18,7 @@ export type TaskRecord = RecordStatus & {
 
 const pending = (label: string): RecordStatus => ({ label, completed: false });
 
-function cardStatus(card: V2Card, state: V2ActionState | undefined, scope?: Scope): RecordStatus {
+export function cardStatus(card: V2Card, state: V2ActionState | undefined, scope?: Scope): RecordStatus {
   if (!state) return pending('待確認');
   if (scope && scope.schoolId !== card.schoolId) return pending('待核對');
   switch (state.status) {

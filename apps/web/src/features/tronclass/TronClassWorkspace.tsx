@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { currentReturnPath } from '@/lib/navigation';
 import { useLocationHash } from '@/lib/useLocationHash';
+import { CourseAnnouncement } from './CourseAnnouncement';
 import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import { schoolCourseHref, type SchoolCourseDestination } from '@/lib/schoolCourseRoutes';
 import {
@@ -1276,6 +1277,11 @@ function ConnectedWorkspace({
       : navigation.initialView,
   );
   const [query, setQuery] = useState('');
+  // Local reading marks never imply acknowledgement by the school's service.
+  const [reading, setReading] = useState<{ source: TronClassSnapshot | null; ids: Set<string> }>(
+    { source: snapshot, ids: new Set() },
+  );
+  if (reading.source !== snapshot) setReading({ source: snapshot, ids: new Set() });
   const usesSnapshot = tab !== 'exams' && tab !== 'school' && tab !== 'attendance' && tab !== 'grades';
   const [courseQuery, setCourseQuery] = useState('');
   const [semester, setSemester] = useState('all');
@@ -1840,7 +1846,10 @@ function ConnectedWorkspace({
   const homework = matchingHomework
     .filter((item) => homeworkFilter === 'all' || homeworkState(item) === homeworkFilter)
     .sort((left, right) => compareTronClassCoursework(left, right, now, courseworkRoles));
-  const announcements = snapshot?.announcements.filter(includes) ?? [];
+  const announcements = snapshot?.announcements.filter(item =>
+    includes(item) || (String(item.courseId) === course &&
+      item.content.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  ) ?? [];
   const materials = snapshot?.materials.filter(includes) ?? [];
   const count =
     tab === 'homework'
@@ -2644,19 +2653,34 @@ function ConnectedWorkspace({
           )}
           {(campusOverview || course !== 'all') && tab === 'announcements' && (
             <ul className={styles.list}>
-              {announcements.map((item) => (
-                <li key={`${item.courseId}:${item.id}`}>
-                  <article className={styles.contentRow}>
-                    <p className={styles.eyebrow}>
-                      {item.courseName || '學校公告'}
-                      {item.publishedAt ? ` · ${tronClassTime(item.publishedAt)}` : ''}
-                    </p>
-                    <h3>{item.title}</h3>
-                    <p className={styles.bodyText}>{item.content}</p>
-                    <SourceLink href={item.href}>查看原始公告</SourceLink>
-                  </article>
-                </li>
-              ))}
+              {announcements.map((item) => {
+                const key = JSON.stringify([item.courseId, item.id]);
+                return (
+                  <li key={key}>
+                    <CourseAnnouncement
+                      item={item}
+                      snapshot={coursePeriod || loading || syncError || snapshot?.revision !== revision ? null : snapshot}
+                      read={reading.source === snapshot && reading.ids.has(key)}
+                      mark={value => setReading(previous => {
+                        const ids = new Set(previous.source === snapshot ? previous.ids : []);
+                        if (value) ids.add(key);
+                        else ids.delete(key);
+                        return {source: snapshot, ids};
+                      })}
+                      disabled={submissionBusy || loading}
+                      onHomework={target => {
+                        setQuery('');
+                        setHomeworkFilter('all');
+                        openHomework(target);
+                      }}
+                      onMaterial={title => {
+                        showTab('materials');
+                        setQuery(title);
+                      }}
+                    />
+                  </li>
+                );
+              })}
             </ul>
           )}
           {(campusOverview || course !== 'all') && tab === 'materials' && (

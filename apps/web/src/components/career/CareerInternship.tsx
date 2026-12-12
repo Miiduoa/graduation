@@ -81,6 +81,78 @@ function Button({
     </>
   );
 }
+function ConfirmAction({
+  label,
+  actionId,
+  detail,
+  confirm,
+  disabled,
+  onConfirm,
+}: {
+  label: string;
+  actionId: string;
+  detail: string;
+  confirm: string;
+  disabled: boolean;
+  onConfirm: () => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!open)
+    return (
+      <Button label={label} actionId={actionId} disabled={disabled} onPress={() => setOpen(true)} />
+    );
+  return (
+    <div role="group" aria-label={label} className={styles.confirm}>
+      <Body>{detail}</Body>
+      <div className={styles.row}>
+        <Button label="取消" disabled={disabled} onPress={() => setOpen(false)} />
+        <Button
+          label={confirm}
+          actionId={actionId}
+          disabled={disabled}
+          onPress={() =>
+            void onConfirm().then((saved) => {
+              if (saved) setOpen(false);
+            })
+          }
+        />
+      </div>
+    </div>
+  );
+}
+
+function Preparation({
+  rule,
+  organization,
+  teacher,
+}: {
+  rule?: InternshipRule;
+  organization: string;
+  teacher: string;
+}) {
+  return (
+    <section className={styles.preparation} aria-label="申請準備">
+      <p>{rule ? `${rule.term} · ${rule.department}` : '準備開始實習'}</p>
+      <h3>申請準備</h3>
+      <dl>
+        <div>
+          <dt>實習申請資料</dt>
+          <dd>
+            {rule ? <External label="查看申請資料" url={rule.applicationUrl} /> : '待選擇系所規則'}
+          </dd>
+        </div>
+        <div>
+          <dt>實習機構</dt>
+          <dd>{organization.trim() || '待填寫'}</dd>
+        </div>
+        <div>
+          <dt>指導老師</dt>
+          <dd>{teacher || '待選擇'}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
 function Field({
   label,
   value,
@@ -322,7 +394,12 @@ function Content({ schoolId, uid, audience, service, onLogin, onAddCalendar }: P
                       ...record,
                       documents: record.documents.map((document, index) =>
                         index === command.index
-                          ? { ...document, url: command.url, submitted: command.submitted }
+                          ? {
+                              ...document,
+                              url: command.url,
+                              submitted: command.submitted,
+                              message: '',
+                            }
                           : document,
                       ),
                     }
@@ -374,6 +451,13 @@ function Content({ schoolId, uid, audience, service, onLogin, onAddCalendar }: P
               ? '實習規則與操作紀錄'
               : '實習紀錄確認'}
         </Heading>
+        {studentUI && snapshot.rules.length > 0 && (
+          <Preparation
+            rule={snapshot.rules.find((rule) => rule.id === selectedRuleId)}
+            organization={organization}
+            teacher={teacherUid ? teacher : ''}
+          />
+        )}
         {studentUI && <Body>實習申請目前在產業實習網，這裡只幫你記進度。</Body>}
         {studentUI && official && <External label="前往校方實習服務入口" url={official.url} />}
         <Body>
@@ -428,7 +512,7 @@ function Content({ schoolId, uid, audience, service, onLogin, onAddCalendar }: P
                 )}
               </Card>
             ))}
-            {studentUI && (
+            {studentUI && snapshot.rules.length > 0 && (
               <Card>
                 <Heading>建立實習紀錄</Heading>
                 <Field
@@ -750,6 +834,20 @@ function RecordCard({
           {r.rule.credits} 學分
         </Body>
         <Progress value={p.percent} />
+        <dl className={styles.stats} aria-label="實習時數統計">
+          <div>
+            <dt>已確認</dt>
+            <dd>{p.verified} 小時</dd>
+          </div>
+          <div>
+            <dt>待確認</dt>
+            <dd>{p.logged - p.verified} 小時</dd>
+          </div>
+          <div>
+            <dt>尚需登錄</dt>
+            <dd>{Math.max(0, p.required - p.logged)} 小時</dd>
+          </div>
+        </dl>
         <Body>
           {r.confirmed
             ? '已結案。指導老師已確認；學分仍以教務認定為準。'
@@ -764,7 +862,17 @@ function RecordCard({
             （臺灣時間）
           </Body>
         )}
-        <External label="查看這筆實習適用規則" url={r.rule.sourceUrl} />
+        <details className={styles.rule}>
+          <summary>本次實習適用規則</summary>
+          <Body>
+            {r.rule.term} · {r.rule.department} · 第 {r.rule.revision} 版
+          </Body>
+          <Body>
+            {r.rule.credits} 學分，每學分 {r.rule.hoursPerCredit} 小時，共 {p.required} 小時。
+          </Body>
+          <External label="查看這筆實習適用規則" url={r.rule.sourceUrl} />
+        </details>
+        <Heading>實習應繳文件</Heading>
         {r.rule.documents.map((d, i) => (
           <Box key={i}>
             <Body>
@@ -773,9 +881,11 @@ function RecordCard({
               （臺灣時間） ·{' '}
               {r.documents[i].verified
                 ? '已確認'
-                : r.documents[i].submitted
-                  ? '已登錄繳交，待確認'
-                  : internshipDeadlineState(d.deadline)}
+                : r.documents[i].message
+                  ? '需修正'
+                  : r.documents[i].submitted
+                    ? '已登錄繳交，待確認'
+                    : internshipDeadlineState(d.deadline)}
             </Body>
             {r.documents[i].message && <Body>承辦回覆：{r.documents[i].message}</Body>}
             {r.documents[i].url && <External label={`查看${d.title}`} url={r.documents[i].url} />}
@@ -818,12 +928,15 @@ function RecordCard({
                         }
                       />
                       {r.documents[i].submitted && (
-                        <Button
+                        <ConfirmAction
+                          key={r.revision}
+                          detail={`撤回「${d.title}」的繳交登錄與連結？校方收到的文件不會因此撤回。`}
+                          confirm="確認撤回"
                           label={`撤回${d.title}繳交登錄`}
                           actionId={`document:${i}:withdraw`}
                           disabled={busy}
-                          onPress={() =>
-                            void execute({
+                          onConfirm={() =>
+                            execute({
                               ...base,
                               action: 'document',
                               index: i,
@@ -883,7 +996,11 @@ function RecordCard({
                   ))}
           </Box>
         ))}
-        <Heading>時數明細</Heading>
+        <Heading>實習時數紀錄</Heading>
+        {!r.hours.length && <Body>還沒有登錄實習時數。</Body>}
+        {owner && r.hours.some((hour) => hour.verified) && (
+          <Body>已確認的實習時數如需更正，請洽承辦人。</Body>
+        )}
         {r.hours.map((h) => (
           <Box key={h.id}>
             <Body>
@@ -893,13 +1010,14 @@ function RecordCard({
               (owner ? (
                 !h.verified && (
                   <Box>
-                    <Button
+                    <ConfirmAction
+                      key={r.revision}
+                      detail={`確定移除 ${h.date} 的 ${h.hours} 小時紀錄？`}
+                      confirm="確認移除"
                       label={`移除${h.date}未確認時數`}
                       actionId={`removeHours:${h.id}`}
                       disabled={busy}
-                      onPress={() =>
-                        void execute({ ...base, action: 'removeHours', entryId: h.id })
-                      }
+                      onConfirm={() => execute({ ...base, action: 'removeHours', entryId: h.id })}
                     />
                     <Button
                       label={`更正${h.date}時數`}
@@ -933,6 +1051,8 @@ function RecordCard({
         ))}
         {owner && !r.confirmed && (
           <Box>
+            <Heading>登錄實習時數</Heading>
+            <Body>請以 15 分鐘為單位填寫，例如 7.5 小時。</Body>
             {(['date', 'hours', 'note'] as const).map((k, i) => (
               <Field
                 key={k}

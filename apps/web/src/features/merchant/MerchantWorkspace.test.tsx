@@ -72,6 +72,10 @@ beforeEach(() => {
   mocks.auth.error = '';
   mocks.request.mockImplementation(respond);
 });
+function reviewApplication() {
+  fireEvent.click(screen.getByRole('checkbox', { name: /我已核對資料/ }));
+  fireEvent.click(screen.getByRole('button', { name: '核對進駐申請' }));
+}
 async function fillApplication() {
   await screen.findByLabelText('申請場域');
   fireEvent.change(screen.getByLabelText('申請場域'), { target: { value: 'campus-one' } });
@@ -115,9 +119,11 @@ it('lets a new applicant submit without a workspace and continue to their receip
     'merchant-onboarding-programs',
     'merchant-applications',
   ]);
+  reviewApplication();
   fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
   const receipt = await screen.findByRole('link', { name: '查看收件進度' });
-  expect(receipt.getAttribute('href')).toBe('/merchant/workspace');
+  expect(receipt.getAttribute('href')).toBe('/merchant/workspace?view=applications#merchant-applications-title');
+  expect(screen.getByText('申請編號：application-1')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '送出進駐申請' })).toBeNull();
 });
 
@@ -153,7 +159,7 @@ it('does not offer a second application as the way to answer a needs-information
   expect(screen.queryByRole('button', { name: '申請另一間門市' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '申請不同地點的門市' }));
   await fillApplication();
-  fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
+  reviewApplication();
   // 同一場域、同一門市名稱：擋下重複申請，指向回覆原申請。
   expect(
     await screen.findByText(
@@ -163,6 +169,7 @@ it('does not offer a second application as the way to answer a needs-information
   expect(mocks.request.mock.calls.filter((call) => call[2])).toHaveLength(0);
   // 不同地點仍可申請。
   fireEvent.change(screen.getByLabelText('門市／櫃位名稱'), { target: { value: '圖書館櫃位' } });
+  reviewApplication();
   fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
   await waitFor(() => expect(mocks.request.mock.calls.filter((call) => call[2])).toHaveLength(1));
 });
@@ -219,6 +226,7 @@ it('shows existing applications independently of open enrollment and offers acco
 it('submits only the applicant information and displays the confirmed receipt', async () => {
   render(<MerchantWorkspace />);
   await fillApplication();
+  reviewApplication();
   fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
   await screen.findByText('申請已收件。審核通過後仍需完成營運設定，才會開放店家服務。');
   const submission = mocks.request.mock.calls.find((call) => call[2]);
@@ -230,6 +238,8 @@ it('submits only the applicant information and displays the confirmed receipt', 
     legalName: '測試商號',
     serviceModes: ['pickup'],
   });
+  expect(submission?.[2]).not.toHaveProperty('acknowledged');
+  expect(submission?.[2]).not.toHaveProperty('termsVersion');
   expect(submission?.[2]).not.toHaveProperty('role');
   expect(submission?.[2]).not.toHaveProperty('platformAccountId');
   expect(screen.getByRole('heading', { name: '測試餐坊／學生餐廳' })).toBeTruthy();
@@ -247,11 +257,12 @@ it('keeps exactly the same request and idempotency key after an uncertain respon
   );
   render(<MerchantWorkspace />);
   await fillApplication();
+  reviewApplication();
   fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
   await screen.findByText(/尚未確認是否收件/);
-  expect(
-    (screen.getByLabelText('對外品牌名稱').closest('fieldset') as HTMLFieldSetElement).disabled,
-  ).toBe(true);
+  expect(screen.queryByLabelText('對外品牌名稱')).toBeNull();
+  expect(screen.queryByRole('button', { name: '返回修改' })).toBeNull();
+  expect(screen.getByText('測試餐坊')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '重試同一份申請' }));
   await screen.findByText(/申請已收件/);
   const submissions = mocks.request.mock.calls.filter((call) => call[2]);
@@ -265,6 +276,7 @@ it('keeps a rejected draft editable and validates service modes before sending',
   );
   render(<MerchantWorkspace />);
   await fillApplication();
+  reviewApplication();
   fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
   await screen.findByText(/申請未被接受/);
   expect(
@@ -272,7 +284,7 @@ it('keeps a rejected draft editable and validates service modes before sending',
   ).toBe(false);
   expect((screen.getByLabelText('對外品牌名稱') as HTMLInputElement).value).toBe('測試餐坊');
   fireEvent.click(screen.getByLabelText('外帶自取'));
-  fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
+  reviewApplication();
   await screen.findByText(/至少選擇一種服務方式/);
   expect(mocks.request.mock.calls.filter((call) => call[2])).toHaveLength(1);
 });
@@ -333,6 +345,7 @@ it('clears account drafts and ignores a prior account response after switching',
   );
   const view = render(<MerchantWorkspace />);
   await fillApplication();
+  reviewApplication();
   fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
   mocks.auth.session = { platformAccountId: 'account-b', context: 'context-b' };
   view.rerender(<MerchantWorkspace />);
@@ -358,6 +371,7 @@ it('does not retain a form after a session change error', async () => {
   );
   render(<MerchantWorkspace />);
   await fillApplication();
+  reviewApplication();
   fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
   await waitFor(() => expect(mocks.auth.refresh).toHaveBeenCalledOnce());
   expect(screen.queryByLabelText('聯絡信箱')).toBeNull();
@@ -423,6 +437,7 @@ it('sends one mutation while a submission is already in flight', async () => {
   );
   render(<MerchantWorkspace />);
   await fillApplication();
+  reviewApplication();
   const form = screen.getByRole('button', { name: '送出進駐申請' }).closest('form')!;
   fireEvent.submit(form);
   fireEvent.submit(form);
@@ -436,6 +451,7 @@ it('can reload after a session error even when verification keeps the same accou
   );
   render(<MerchantWorkspace />);
   await fillApplication();
+  reviewApplication();
   fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
   await screen.findByText('登入或帳號已變更，這次店家資料與草稿已清除。');
   mocks.request.mockImplementation(respond);
@@ -453,12 +469,13 @@ it('keeps an uncertain application locked when the program closes before retry',
   );
   render(<MerchantWorkspace />);
   await fillApplication();
+  reviewApplication();
   fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
   await screen.findByText(/尚未確認是否收件/);
   fireEvent.click(screen.getByRole('button', { name: '重試同一份申請' }));
   await waitFor(() => expect(writes).toBe(2));
   await screen.findByText(/尚未確認是否收件/);
-  expect(screen.getByLabelText('對外品牌名稱').closest('fieldset')?.disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: '返回修改' })).toBeNull();
   expect(screen.queryByText(/申請未被接受/)).toBeNull();
   const requests = mocks.request.mock.calls.filter((call) => call[2]);
   expect(requests[1][2]).toEqual(requests[0][2]);
@@ -712,7 +729,7 @@ it('keeps an in-progress application editable when refreshing reveals another ap
   fireEvent.click(screen.getByRole('button', { name: '重新載入' }));
   await screen.findByRole('heading', { name: '查看這次進駐申請' });
   expect((screen.getByLabelText('對外品牌名稱') as HTMLInputElement).value).toBe('測試餐坊');
-  expect(screen.getByRole('button', { name: '送出進駐申請' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '核對進駐申請' })).toBeTruthy();
   expect(mocks.request.mock.calls.filter((call) => call[2])).toHaveLength(0);
 });
 
@@ -810,6 +827,7 @@ it.each([403, 404, 503])(
     if (status !== 503)
       expect(screen.queryByRole('link', { name: '管理門市：第一門市' })).toBeNull();
 
+    reviewApplication();
     const submit = screen.getByRole<HTMLButtonElement>('button', { name: '送出進駐申請' });
     expect(submit.disabled).toBe(false);
     fireEvent.click(submit);
@@ -861,6 +879,7 @@ it.each([
     showStore = true;
     fireEvent.click(screen.getByRole('button', { name: '重新載入' }));
     const storeLink = await screen.findByRole('link', { name: '管理門市：第一門市' });
+    reviewApplication();
     fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
     await screen.findByRole('button', { name: '正在確認收件…' });
     fireEvent.click(storeLink);
@@ -926,6 +945,7 @@ it('keeps review progress for an application received inside a store until a lis
   showStore = true;
   fireEvent.click(screen.getByRole('button', { name: '重新載入' }));
   const storeLink = await screen.findByRole('link', { name: '管理門市：第一門市' });
+  reviewApplication();
   fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
   await screen.findByRole('button', { name: '正在確認收件…' });
   fireEvent.click(storeLink);
@@ -974,6 +994,8 @@ it.each([
     if (path === 'merchant-applications' && input && ++submissionAttempts === 1) {
       return Promise.reject(new NuniError(0, 'NETWORK_ERROR'));
     }
+    if (path === 'merchant-applications' && input)
+      return Promise.resolve({ ...application, applicationId: 'new-application', brandName: input.brandName });
     if (path === 'merchant-onboarding-programs')
       return openPrograms
         ? Promise.resolve({ programs: openPrograms })
@@ -1005,6 +1027,8 @@ it.each([
   expect(window.location.pathname).toBe('/merchant');
   expect(brand.value).toBe('測試餐坊');
   fireEvent.change(brand, { target: { value: '更新餐坊' } });
+  await waitFor(() => expect(screen.getByRole('button', { name: '核對進駐申請' })).toHaveProperty('disabled', false));
+  reviewApplication();
   const submit = screen.getByRole('button', { name: '送出進駐申請' });
   await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false));
   fireEvent.click(submit);
@@ -1022,7 +1046,7 @@ it.each([
   expect(screen.getByRole('link', { name: '管理門市：第一門市' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: '測試餐坊／學生餐廳' })).toBeTruthy();
   await screen.findByText(/尚未確認是否收件/);
-  expect((screen.getByLabelText('對外品牌名稱') as HTMLInputElement).value).toBe('更新餐坊');
+  expect(screen.getByText('更新餐坊')).toBeTruthy();
   const retry = screen.getByRole('button', { name: '重試同一份申請' });
   await waitFor(() => expect(retry.hasAttribute('disabled')).toBe(false));
   fireEvent.click(retry);
@@ -1229,6 +1253,7 @@ it('removes a submitted application and its review note after a successful empty
 
   render(<MerchantWorkspace />);
   await fillApplication();
+  reviewApplication();
   fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
   await screen.findByText(/申請已收件/);
   expect(screen.getByRole('heading', { name: '測試餐坊／學生餐廳' })).toBeTruthy();
@@ -1243,4 +1268,87 @@ it('removes a submitted application and its review note after a successful empty
   expect(screen.queryByText(/申請已收件/)).toBeNull();
   expect(screen.queryByRole('heading', { name: '測試餐坊／學生餐廳' })).toBeNull();
   expect(screen.queryByText('審核說明：請補營業登記資料')).toBeNull();
+});
+
+it('shows the normalized application before writing and lets the applicant go back to edit it', async () => {
+  render(<MerchantApplyPage />);
+  await fillApplication();
+  fireEvent.change(screen.getByLabelText('食品業者登錄字號'), { target: { value: ' T-12345 ' } });
+  fireEvent.click(screen.getByLabelText('內用'));
+  expect(screen.getByRole('link', { name: 'nuni 服務條款（另開分頁）' }).getAttribute('href')).toBe('/terms');
+  expect(screen.queryByRole('button', { name: '送出進駐申請' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '核對進駐申請' }));
+  expect(screen.getByLabelText('聯絡人')).toBeTruthy();
+  reviewApplication();
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: '核對進駐申請' }));
+  const details = within(screen.getByLabelText('申請內容'));
+  for (const value of ['開放申請校園', '主校區', '測試餐坊', 'T-12345', '外帶自取、內用', 'merchant@example.test']) {
+    expect(details.getByText(value)).toBeTruthy();
+  }
+  expect(mocks.request.mock.calls.filter((call) => call[2])).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
+  expect(screen.getByLabelText('食品業者登錄字號')).toHaveProperty('value', ' T-12345 ');
+  expect(screen.getByLabelText('內用')).toHaveProperty('checked', true);
+  expect(screen.getByLabelText('校區／營運區域')).toHaveProperty('value', 'main-campus');
+  fireEvent.change(screen.getByLabelText('聯絡人'), { target: { value: '新的聯絡人' } });
+  expect(screen.getByRole('checkbox', { name: /我已核對資料/ })).toHaveProperty('checked', false);
+  reviewApplication();
+  expect(screen.getByText('新的聯絡人')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
+  await screen.findByText('申請編號：application-1');
+  expect(mocks.request.mock.calls.filter((call) => call[2])).toHaveLength(1);
+  expect(mocks.request.mock.calls.find((call) => call[2])?.[2]).toMatchObject({
+    contactName: '新的聯絡人',
+    foodBusinessRegistrationNumber: 'T-12345',
+    serviceModes: ['pickup', 'dine-in'],
+  });
+});
+
+it('rejects whitespace-only required fields before review', async () => {
+  render(<MerchantApplyPage />);
+  await fillApplication();
+  fireEvent.change(screen.getByLabelText('聯絡人'), { target: { value: '   ' } });
+  reviewApplication();
+  expect(screen.getByRole('alert').textContent).toContain('必填資料');
+  expect(screen.queryByRole('button', { name: '送出進駐申請' })).toBeNull();
+  expect(mocks.request.mock.calls.filter((call) => call[2])).toHaveLength(0);
+});
+
+it('prevents sending after changed campus instructions until a fresh review', async () => {
+  render(<MerchantApplyPage />);
+  await fillApplication();
+  reviewApplication();
+  mocks.request.mockImplementation((path, context, input) =>
+    path === 'merchant-onboarding-programs'
+      ? Promise.resolve({ programs: [{ ...programs[0], note: '限第一餐廳' }] })
+      : respond(path, context, input),
+  );
+  fireEvent.click(screen.getByRole('button', { name: '重新載入' }));
+  await screen.findByText('場域或營運區域已變更，請返回修改並重新核對。');
+  expect(screen.getByRole('button', { name: '送出進駐申請' })).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
+  expect(screen.getByText('限第一餐廳')).toBeTruthy();
+  expect(screen.getByLabelText('聯絡人')).toHaveProperty('value', '測試聯絡人');
+  expect(mocks.request.mock.calls.filter((call) => call[2])).toHaveLength(0);
+});
+
+it.each(['tenantId', 'locationName', 'brandName'])('never confirms a receipt with a different %s', async (field) => {
+  let mismatched = true;
+  mocks.request.mockImplementation((path, context, input) =>
+    input && mismatched
+      ? Promise.resolve({ ...application, [field]: 'another-merchant' })
+      : respond(path, context, input),
+  );
+  render(<MerchantApplyPage />);
+  await fillApplication();
+  reviewApplication();
+  fireEvent.click(screen.getByRole('button', { name: '送出進駐申請' }));
+  await screen.findByText(/尚未確認是否收件/);
+  expect(screen.queryByText(/申請已收件/)).toBeNull();
+  expect(screen.queryByText(/another-merchant/)).toBeNull();
+  mismatched = false;
+  fireEvent.click(screen.getByRole('button', {name: '重試同一份申請'}));
+  await screen.findByText('申請編號：application-1');
+  const requests = mocks.request.mock.calls.filter((call) => call[2]);
+  expect(requests[0][2]).toEqual(requests[1][2]);
 });

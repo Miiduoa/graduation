@@ -6,10 +6,10 @@ const navigation = vi.hoisted(() => ({ search: '' }));
 const academic = vi.hoisted(() => ({ records: null as AcademicGradeResponse | null }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(navigation.search) }));
 vi.mock('@/components/academic/AcademicPage', () => ({
-  AcademicPage: ({ children }: { children: (snapshot: { records: AcademicGradeResponse }) => ReactNode }) => (
+  AcademicPage: ({ children }: { children: (snapshot: { records: AcademicGradeResponse; schoolId: string }) => ReactNode }) => (
     <>
       <h1>學期成績頁</h1>
-      {academic.records ? children({ records: academic.records }) : null}
+      {academic.records ? children({ records: academic.records, schoolId: 'pu' }) : null}
     </>
   ),
 }));
@@ -54,6 +54,29 @@ function gradeRecords(): AcademicGradeResponse {
 it('opens nuni grades by default', () => {
   render(<GradesPage />);
   expect(screen.getByRole('heading', { name: 'nuni 課程成績' })).toBeTruthy();
+});
+
+it('uses the Taiwan term boundary for the shortcut and links directly to the verified review', () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-07-31T16:00:00Z'));
+  try {
+    navigation.search = 'tab=semester&school=pu&token=private';
+    academic.records = gradeRecords();
+    const view = render(<GradesPage />);
+    fireEvent.click(screen.getByRole('button', { name: '本學期' }));
+    expect((screen.getByLabelText('學期') as HTMLSelectElement).value).toBe('1151');
+    expect(screen.getByText('程式設計')).toBeTruthy();
+    expect(screen.queryByText('體育')).toBeNull();
+    expect(screen.getByRole('link', { name: '學分規劃' }).getAttribute('href')).toBe('/credit-planner?school=pu');
+    expect(screen.getByRole('link', { name: '學分採計核對' }).getAttribute('href')).toBe('/credit-planner/review?school=pu');
+    academic.records = { ...academic.records, semesters: ['1142'], grades: academic.records.grades.filter((row) => row.semester === '1142') };
+    view.rerender(<GradesPage />);
+    expect(screen.getByText('校方這次沒有提供本學期的成績紀錄。')).toBeTruthy();
+    expect(screen.queryByText('體育')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '本學期' }));
+    expect(screen.getByText('體育')).toBeTruthy();
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 it('opens the requested semester tab', () => {

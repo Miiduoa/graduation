@@ -462,7 +462,8 @@
   color: var(--success);
 }
 
-.phase_unknown {
+.phase_unknown,
+.phase_pending {
   background: var(--warning-soft);
   color: var(--warning);
 }

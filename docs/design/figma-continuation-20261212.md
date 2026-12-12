@@ -2,6 +2,8 @@
 
 這輪依 [nuni Figma](https://www.figma.com/design/0rOjDd7VMebeofIgRALBRJ/nuni) 接續實作原生帳號與設定、教師跨課程批閱、店家菜單與庫存，並建立完整的畫面／路由對照。**本輪有實際程式、互動與測試成果；298 個畫面尚未全部逐一驗收，也尚未發布本輪變更。**
 
+**後續更新：**使用者於同日明確要求繼續開發並解決推送。這份完整成果已透過已授權 GitHub 連線保存於 `task/figma-complete-pages-20261212`，遠端提交 [`d5838398`](https://github.com/Miiduoa/graduation/commit/d58383983c6b9814bb49ca8c737e4a98da34afc4) 的整棵內容樹與本機 `907cedce` 完全相同。下文「未推送」及 CI 狀態保留為本輪結束當時的歷史紀錄；最新續作與驗證見 [同日後續紀錄](figma-followup-20261212.md)。尚未合併 main 或部署。
+
 ## 來源與範圍
 
 - 開發分支：`task/figma-complete-pages-20261212`。
