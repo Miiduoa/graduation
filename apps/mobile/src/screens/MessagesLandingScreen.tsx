@@ -7,10 +7,33 @@ import { DmsScreen } from './DmsScreen';
 import { theme } from '../ui/theme';
 import { pageTitleFont } from '../ui/styles';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { ActionPressable } from '../ui/interactive/ActionPressable';
 import { safeNavigate } from '../utils/safeNavigate';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 
 const NOTIFY_SECTION = MESSAGING_NAV_SECTIONS[0];
+
+type ParentStack = {
+  canGoBack?: () => boolean;
+  goBack?: () => void;
+  getState?: () => { routes?: ReadonlyArray<{ name?: string }> };
+};
+
+function asParentStack(value: unknown): ParentStack | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  return value as ParentStack;
+}
+
+/** 交流是「我的」巢狀堆疊的根頁：只有底下還有 MeHome 時才提供返回。 */
+export function meHomePopFromMessages(
+  navigation: { getParent?: () => unknown } | null | undefined,
+): (() => void) | null {
+  const parent = asParentStack(navigation?.getParent?.());
+  if (!parent?.getState?.()?.routes?.some((route) => route.name === 'MeHome')) return null;
+  if (!parent.canGoBack?.() || typeof parent.goBack !== 'function') return null;
+  const goBack = parent.goBack;
+  return () => goBack();
+}
 
 /** Above this text scale (or on short screens) the header gives room back to the inbox. */
 const COMPACT_FONT_SCALE = 1.25;
@@ -21,6 +44,7 @@ export function MessagesLandingScreen({ navigation }: ServiceScreenProps) {
   const insets = useSafeAreaInsets();
   const { fontScale, height } = useWindowDimensions();
   const compact = fontScale > COMPACT_FONT_SCALE || height < COMPACT_HEIGHT;
+  const popToMeHome = meHomePopFromMessages(navigation);
   const actions = [
     {
       label: '校園社群',
@@ -53,9 +77,24 @@ export function MessagesLandingScreen({ navigation }: ServiceScreenProps) {
       <View
         style={[
           s.header,
+          popToMeHome && s.headerWithBack,
           { paddingTop: Math.max(insets.top, 8) + (compact ? 4 : 10) },
         ]}
       >
+        {popToMeHome ? (
+          <ActionPressable
+            testID="messages-back"
+            collapsable={false}
+            accessibilityRole="button"
+            accessibilityLabel="返回"
+            onPress={popToMeHome}
+            pressScale={1}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={({ pressed }) => [s.backBtn, pressed && s.pressed]}
+          >
+            <Ionicons name="chevron-back" size={26} color={theme.colors.accent} accessible={false} />
+          </ActionPressable>
+        ) : null}
         <Text
           accessibilityRole="header"
           maxFontSizeMultiplier={1.4}
@@ -105,6 +144,19 @@ const createStyles = () =>
   StyleSheet.create({
     page: { flex: 1, backgroundColor: theme.colors.bg },
     header: { paddingHorizontal: 18, paddingBottom: 4 },
+    headerWithBack: {
+      paddingHorizontal: 6,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    backBtn: {
+      width: 44,
+      height: 44,
+      flexShrink: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     title: {
       fontFamily: pageTitleFont,
       fontSize: 30,
