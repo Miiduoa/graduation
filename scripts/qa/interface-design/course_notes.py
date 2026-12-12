@@ -232,6 +232,8 @@ async def run(browser, config, result):
         await draft_note.click()
         await button('刪除筆記').click()
         await button('刪除筆記').click()
+        # Remounting while the delete is still writing cancels it; wait for the confirmation first.
+        await expect(root.get_by_text('筆記已刪除。', exact=True)).to_be_visible()
         await render_again()
         await expect(draft_note).to_have_count(0)
         await expect(first).to_have_count(1)
