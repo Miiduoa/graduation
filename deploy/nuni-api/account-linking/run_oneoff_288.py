@@ -10,6 +10,10 @@ Must run on a new Fly one-off machine (same pattern as 285 / composed RUNBOOK).
 Never prints secrets or connection strings. Never targets serving or do-not-touch
 machines. --dry-run prints the planned fly commands only.
 
+Fly init chowns --file-local files to 1000:1000. migrate starts as root, copies
+owner/session preloads into /opt/release/root-readonly (0444, root:root), then
+drops to node before fly-migrate-288.mjs. The writable check is not removed.
+
 `fly machine wait` is not success. Logs must show migration.job.exit code 0
 (migrate) or grants.completed without grants.failed (grantsB), and the machine
 exit code must be 0 (from `fly machines list --json` on flyctl v0.4.118, which
@@ -176,8 +180,13 @@ def inner_cmd(mode):
 def machine_cmd(mode, inject=True):
     inner = inner_cmd(mode)
     if inject:
-        return ['node', '/opt/release/inject-owner-url.mjs', *inner]
-    return ['node', *inner]
+        cmd = ['node', '/opt/release/inject-owner-url.mjs', *inner]
+    else:
+        cmd = ['node', *inner]
+    if mode == 'migrate':
+        # Root launcher copies preloads to /opt/release/root-readonly then drops to node.
+        return ['node', '/opt/release/launch-288-migrate.mjs', *cmd[1:]]
+    return cmd
 
 
 def neonctl_connection_string_argv(branch=NEON_PRODUCTION_BRANCH, database='<db>'):
@@ -276,6 +285,7 @@ def file_locals(mode, files=None):
     sql = HERE / '288_runtime_grants.review-only.sql'
     readonly = HERE / 'readonly-288.mjs'
     wrapper = HERE / 'fly-migrate-288.mjs'
+    launcher = HERE / 'launch-288-migrate.mjs'
     owner = HERE / 'verify-288-owner.mjs'
     inject_js = HERE / 'inject-owner-url.mjs'
     fly_migrate = COMPOSED / 'fly-migrate.mjs'
@@ -291,6 +301,7 @@ def file_locals(mode, files=None):
         ]
     elif mode == 'migrate':
         rows = [
+            ('/opt/release/launch-288-migrate.mjs', launcher),
             ('/opt/release/fly-migrate-288.mjs', wrapper),
             ('/opt/release/verify-288-owner.mjs', owner),
             ('/opt/release/verify-migration-session.mjs', verifier),
@@ -322,6 +333,10 @@ def machine_config(mode, inject=True):
         'restart': {'policy': 'no'},
         'env': machine_env(mode),
     }
+    if mode == 'migrate':
+        # Fly init chowns --file-local to image USER 1000:1000. Start as root so
+        # launch-288-migrate.mjs can re-own the preloads, then drop to node.
+        config['processes'] = [{'user': 'root'}]
     dumped = json.dumps(config)
     refuse_forbidden_target(dumped)
     if URL_RE.search(dumped):
@@ -568,6 +583,9 @@ def parse_migrate_logs(text, machine_id=None):
     job_exit = None
     for event in iter_events(text, machine_id=machine_id):
         if event.get('event') == 'migration.job.precondition_failed':
+            reason = event.get('reason')
+            if isinstance(reason, str) and reason:
+                raise ValueError(f'migrate-precondition-failed:{reason}')
             raise ValueError('migrate-precondition-failed')
         if event.get('event') == 'migration.job.exit':
             job_exit = event.get('code')
@@ -705,10 +723,20 @@ def parse_machine_exit(text, machine_id=None):
 
 
 def evaluate_job(mode, logs, machine_exit, machine_id=None):
+    if mode == 'migrate':
+        try:
+            report = parse_migrate_logs(logs, machine_id=machine_id)
+        except ValueError as error:
+            if str(error).startswith('migrate-precondition-failed'):
+                raise
+            if machine_exit != 0:
+                raise ValueError('machine-exit-nonzero')
+            raise
+        if machine_exit != 0:
+            raise ValueError('machine-exit-nonzero')
+        return report
     if machine_exit != 0:
         raise ValueError('machine-exit-nonzero')
-    if mode == 'migrate':
-        return parse_migrate_logs(logs, machine_id=machine_id)
     if mode == 'grantsB':
         return parse_grants_logs(logs, machine_id=machine_id)
     if mode == 'precheck':
@@ -734,6 +762,7 @@ def print_plan(jobs, owner_source=None, record_dir=None):
             'image': job['image'],
             'argv': job['argv'],
             'init': job['config']['init']['cmd'],
+            'processUser': (job['config'].get('processes') or [{}])[0].get('user'),
             'envKeys': sorted(job['config']['env']),
             'requiredRole': REQUIRED_ROLE if job['mode'] in ('migrate', 'grantsB') else None,
             'forbiddenRole': FORBIDDEN_ROLE if job['mode'] in ('migrate', 'grantsB') else None,

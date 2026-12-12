@@ -164,8 +164,18 @@ class PackagingTests(unittest.TestCase):
         result = subprocess.run(
             ['node', '--test', str(HERE / 'apply-288-grants.test.mjs'),
              str(HERE / 'readonly-288.test.mjs'),
-             str(HERE / 'inject-owner-url.test.mjs')],
+             str(HERE / 'inject-owner-url.test.mjs'),
+             str(HERE / 'fly-migrate-288.test.mjs'),
+             str(HERE / 'launch-288-migrate.test.mjs')],
             cwd=HERE, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_oneoff_runner_unit_suite(self):
+        result = subprocess.run(
+            ['python3', '-m', 'unittest',
+             str(HERE / 'run_oneoff_288_test.py'),
+             str(HERE / 'create_restore_point_test.py')],
+            cwd=HERE.parents[2], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_source_drift_stops_before_clone_or_build(self):

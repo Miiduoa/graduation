@@ -127,6 +127,8 @@ The created name is `pre-288-prod-<Taipei time>` (Asia/Taipei `YYYYMMDD-HHMM`). 
 
 `run_oneoff_288.py` is the 288 counterpart of the 285 one-off path (`fly machine run` + `--file-local`, modeled on `composed/fly-migrate.mjs` → `dist/migrate.js`). It never prints secrets or connection strings, never targets serving machines `857656ef1e7798` / `d897e35f345428` or do-not-touch `8303d0c7191918`, and `--dry-run` prints planned fly commands only.
 
+Fly init chowns every `--file-local` file to the image user `1000:1000` (log: `chowning file, /opt/release/verify-288-owner.mjs, to 1000:1000`, same for `verify-migration-session.mjs`). The image still runs as `node` (uid 1000), so those copies are writable and `fly-migrate-288.mjs` must refuse them (`verifier-is-writable`). The writable check stays. Migrate does **not** bake the verifiers into the candidate image (no image rebuild). Instead the migrate one-off sets `processes[].user=root` so init starts as root, `launch-288-migrate.mjs` copies the owner/session preloads into `/opt/release/root-readonly` (`chown root:root`, `chmod 0444`), then drops to uid 1000 (`setpriv` / `su-exec` / `process.setuid`) before `inject-owner-url.mjs` → `fly-migrate-288.mjs`. If the launcher is not root it exits 1 with `{"event":"migration.job.precondition_failed","reason":"launcher-not-root"}`. The wrapper still checks `W_OK` on the root-owned copies and logs a non-secret reason, e.g. `{"event":"migration.job.precondition_failed","reason":"verifier-is-writable"}`.
+
 `fly machine wait` 只表示狀態，不能當 runner 退出碼（同 `composed/RUNBOOK.md` 與 285 grants runbook）。成功必須同時有：stopped machine 的 exit code 0，以及日誌事件 `migration.job.exit` code 0（migrate）或 `grants.completed` 且沒有 `grants.failed`（grantsB）。缺事件、非零、wait 失敗都不發 `*_completed`。redacted 日誌先寫入 `--record-dir`，然後才 `fly machine destroy`。
 
 flyctl v0.4.118 的 `fly machine status` **沒有** `--json`（unknown flag）。runner 用 `fly machines list -a nuni-api --json` 依本次 one-off id 過濾，讀最後一次 exit event 的 `exit_code`（fly-go `omitempty` 時 0 會省略，視為 0）。讀不到再解析 `fly machine status <id>` 的 Event Logs 表（`exit_code=N`）。`status -d` 只印 config、沒有 exit。無法判定則 fail closed（`machine-exit-unconfirmed`）。若 flyctl 回 unknown flag，事件為 `oneoff.288.fly_unknown_flag`／`fly-unknown-flag`。
@@ -137,7 +139,7 @@ flyctl v0.4.118 的 `fly machine status` **沒有** `--json`（unknown flag）�
 | --- | --- |
 | `precheck` | `inject-owner-url.mjs` then `apply-288-grants.mjs --precheck` (read-only; must be 0 rows) |
 | `readonly` | `inject-owner-url.mjs` then `readonly-288.mjs` (read-only; registered? checksum vs `ee03d488…`) |
-| `migrate` | runs precheck then readonly first; applies 288 only if precheck=0 and 288 is unregistered; `inject-owner-url.mjs` then owner preload refuses `nuni_migrator` |
+| `migrate` | runs precheck then readonly first; applies 288 only if precheck=0 and 288 is unregistered; root `launch-288-migrate.mjs` then `inject-owner-url.mjs` then owner preload refuses `nuni_migrator` |
 | `grantsB` | `inject-owner-url.mjs` then `apply-288-grants.mjs --section=B --confirm=apply-288-grants` |
 
 nuni-api has **no** `MIGRATION_DATABASE_URL` secret (285 fetched a per-run URI with `neonctl` and passed it in). Every mode requires `--owner-url-file` or `--neon-token-file` + `--neon-owner-request`. Missing credentials fail closed (`owner-credential-required`). Never fall back to `DATABASE_URL`.
@@ -194,7 +196,7 @@ Do not `fly secrets set` / `fly secrets deploy` a replacement URL on nuni-api (a
 2. Create Neon restore point `pre-288-prod-<Taipei time>` with `create_restore_point.py`, or `neonctl branches create --project-id orange-breeze-10512949 --parent br-broad-cell-b33p2qst --name pre-288-prod-<Taipei YYYYMMDD-HHMM>` when `NEON_API_KEY` is absent.
 3. `run_oneoff_288.py --mode=precheck`. If any row exists, stop; reconcile by hand. Do not run 288.
 4. `run_oneoff_288.py --mode=readonly` must show 288 unregistered.
-5. `run_oneoff_288.py --mode=migrate` as `neondb_owner` (not `nuni_migrator`) through `inject-owner-url.mjs` → `fly-migrate-288.mjs` → `dist/migrate.js`. The migrate mode itself re-runs precheck and readonly and refuses unless precheck=0 and 288 is still unregistered. Success is `migration.job.exit` code 0 **and** machine exit 0, not `fly machine wait`.
+5. `run_oneoff_288.py --mode=migrate` as `neondb_owner` (not `nuni_migrator`) through root `launch-288-migrate.mjs` → `inject-owner-url.mjs` → `fly-migrate-288.mjs` → `dist/migrate.js`. The migrate mode itself re-runs precheck and readonly and refuses unless precheck=0 and 288 is still unregistered. Success is `migration.job.exit` code 0 **and** machine exit 0, not `fly machine wait`. If logs show `migration.job.precondition_failed` with `reason: verifier-is-writable` or `launcher-not-root`, stop; do not rebuild the candidate solely to embed the verifiers.
 6. **Immediately** switch both serving machines to the candidate image that contains 288. Flags stay off. 288 一登記，缺 288 SQL 的舊映像重啟會失敗（同 285 runbook：先 migration、立刻切 API）。Never touch `8303d0c7191918`.
 
 ```sh

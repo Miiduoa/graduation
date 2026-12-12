@@ -345,10 +345,13 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('precheck', output)
         self.assertIn('readonly', output)
         self.assertIn('fly-migrate-288.mjs', output)
+        self.assertIn('launch-288-migrate.mjs', output)
         self.assertIn('inject-owner-url.mjs', output)
         self.assertIn('verify-288-owner.mjs', output)
         self.assertIn('verify-migration-session.mjs', output)
         self.assertIn('/app/apps/api/dist/migrate.js', Path(HERE / 'fly-migrate-288.mjs').read_text())
+        self.assertIn('root-readonly', Path(HERE / 'fly-migrate-288.mjs').read_text())
+        self.assertIn('verifier-is-writable', Path(HERE / 'fly-migrate-288.mjs').read_text())
         self.assertIn(oneoff.REQUIRED_ROLE, output)
         self.assertIn(oneoff.FORBIDDEN_ROLE, output)
         self.assertIn(image, output)
@@ -360,7 +363,13 @@ class Oneoff288Tests(unittest.TestCase):
         plans = [row for row in self.events(output) if row.get('event') == 'oneoff.288.plan']
         for plan in plans:
             self.assertEqual(plan['ownerSource'], 'file')
-            self.assertEqual(plan['init'][1], '/opt/release/inject-owner-url.mjs')
+            if plan['mode'] == 'migrate':
+                self.assertEqual(plan['init'][1], '/opt/release/launch-288-migrate.mjs')
+                self.assertEqual(plan['init'][2], '/opt/release/inject-owner-url.mjs')
+                self.assertEqual(plan['processUser'], 'root')
+            else:
+                self.assertEqual(plan['init'][1], '/opt/release/inject-owner-url.mjs')
+                self.assertIsNone(plan.get('processUser'))
         migrate_plan = [row for row in plans if row.get('mode') == 'migrate'][0]
         self.assertTrue(migrate_plan['waitIsNotSuccess'])
 
@@ -491,6 +500,38 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertNotIn('inject-owner-url.mjs', argv)
         self.assertNotIn('owner-database-url', argv)
         self.assertEqual(jobs[0]['config']['init']['cmd'][1], '/opt/release/apply-288-grants.mjs')
+
+    def test_migrate_oneoff_starts_root_launcher_then_inject(self):
+        image = 'registry.fly.io/nuni-api@sha256:' + 'ab' * 32
+        jobs = oneoff.planned_jobs(
+            'migrate', image, files={'url': Path('/tmp/owner-url'), 'token': None, 'request': None})
+        migrate = [job for job in jobs if job['mode'] == 'migrate'][0]
+        self.assertEqual(migrate['config']['init']['cmd'], [
+            'node',
+            '/opt/release/launch-288-migrate.mjs',
+            '/opt/release/inject-owner-url.mjs',
+            '/opt/release/fly-migrate-288.mjs',
+        ])
+        self.assertEqual(migrate['config']['processes'], [{'user': 'root'}])
+        argv = ' '.join(migrate['argv'])
+        self.assertIn('launch-288-migrate.mjs', argv)
+        self.assertIn('verify-288-owner.mjs', argv)
+        self.assertIn('verify-migration-session.mjs', argv)
+        self.assertNotIn('placeholder', argv)
+        precheck = [job for job in jobs if job['mode'] == 'precheck'][0]
+        self.assertNotIn('processes', precheck['config'])
+
+    def test_parse_migrate_logs_includes_non_secret_precondition_reason(self):
+        logs = json.dumps({
+            'event': 'migration.job.precondition_failed',
+            'reason': 'verifier-is-writable',
+        }) + '\n' + json.dumps({'event': 'migration.job.exit', 'code': 1}) + '\n'
+        with self.assertRaisesRegex(ValueError, r'migrate-precondition-failed:verifier-is-writable'):
+            oneoff.parse_migrate_logs(logs)
+        with self.assertRaisesRegex(ValueError, r'^migrate-precondition-failed$'):
+            oneoff.parse_migrate_logs(json.dumps({
+                'event': 'migration.job.precondition_failed',
+            }))
 
     def test_neonctl_connection_string_and_restore_argv(self):
         argv = oneoff.neonctl_connection_string_argv('br-broad-cell-b33p2qst', 'nuni_database')
@@ -951,6 +992,7 @@ class Oneoff288Tests(unittest.TestCase):
                         if call[:3] == ['fly', 'machine', 'run']
                         and any('fly-migrate-288.mjs' in part for part in call)]
         self.assertEqual(len(migrate_runs), 1)
+        self.assertTrue(any('launch-288-migrate.mjs' in part for part in migrate_runs[0]))
         self.assertTrue(any('inject-owner-url.mjs' in part for part in migrate_runs[0]))
         self.assertEqual(oneoff.machine_env('migrate')['NUNI_288_FORBIDDEN_ROLE'], 'nuni_migrator')
         wait_index = next(i for i, call in enumerate(fly.calls) if call[:3] == ['fly', 'machine', 'wait']
@@ -990,6 +1032,34 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertNotIn('migrate_completed', output)
             self.assertTrue((record / 'migrate.log').is_file())
             self.assertTrue(any(call[:3] == ['fly', 'machine', 'destroy'] for call in fly.calls))
+
+    def test_live_migrate_fails_when_verifier_is_writable(self):
+        logs = {
+            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
+            'readonly': json.dumps({
+                'event': 'migration.288.readonly_completed',
+                'registered': False, 'checksum': None, 'matchesExpected': False,
+            }) + '\n',
+            'migrate': json.dumps({
+                'event': 'migration.job.precondition_failed',
+                'reason': 'verifier-is-writable',
+            }) + '\n' + json.dumps({'event': 'migration.job.exit', 'code': 1}) + '\n',
+        }
+        fly = FakeFly(logs)
+        image = 'registry.fly.io/nuni-api@sha256:' + '44' * 32
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+            self.assertEqual(code, 1, output)
+            self.assertIn('migrate-precondition-failed:verifier-is-writable', output)
+            self.assertNotIn('migrate_completed', output)
+            self.assertNotIn('placeholder', output)
+            self.assertTrue((record / 'migrate.log').is_file())
 
     def test_live_migrate_fails_when_job_exit_missing(self):
         logs = {
@@ -1133,6 +1203,7 @@ class Oneoff288Tests(unittest.TestCase):
         spec.loader.exec_module(prepare)
         for name in (
             'run_oneoff_288.py', 'readonly-288.mjs', 'fly-migrate-288.mjs',
+            'launch-288-migrate.mjs',
             'verify-288-owner.mjs', 'create_restore_point.py', 'inject-owner-url.mjs',
         ):
             self.assertTrue((HERE / name).is_file(), name)
@@ -1155,6 +1226,11 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('no down sql', readme.lower())
         self.assertIn('run_oneoff_288.py', readme)
         self.assertIn('inject-owner-url.mjs', readme)
+        self.assertIn('launch-288-migrate.mjs', readme)
+        self.assertIn('root-readonly', readme)
+        self.assertIn('1000:1000', readme)
+        self.assertIn('verifier-is-writable', readme)
+        self.assertIn('chmod 0444', readme)
         self.assertIn('--owner-url-file', readme)
         self.assertIn('--neon-token-file', readme)
         self.assertIn('neonctl connection-string', readme)
@@ -1194,7 +1270,14 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('env = process.env', host)
         wrapper = (HERE / 'fly-migrate-288.mjs').read_text()
         self.assertIn('/app/apps/api/dist/migrate.js', wrapper)
-        self.assertIn('verify-288-owner.mjs', wrapper)
+        self.assertIn('root-readonly/verify-288-owner.mjs', wrapper)
+        self.assertIn('reason', wrapper)
+        launcher = (HERE / 'launch-288-migrate.mjs').read_text()
+        self.assertIn('chown', launcher)
+        self.assertIn('0o444', launcher)
+        self.assertIn('setpriv', launcher)
+        self.assertIn('setuid', launcher)
+        self.assertIn('launcher-not-root', launcher)
         owner = (HERE / 'verify-288-owner.mjs').read_text()
         self.assertIn("REQUIRED_ROLE = 'neondb_owner'", owner)
         self.assertIn("FORBIDDEN_ROLE = 'nuni_migrator'", owner)
