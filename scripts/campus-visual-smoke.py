@@ -779,9 +779,6 @@ async def check_unsigned_login_entry(page):
     # The button stays enabled; the required confirmations block the native submit.
     await expect(google).to_be_enabled()
     assert await google.evaluate('button => button.form.checkValidity()') is False
-    await accept_account_consent(page)
-    await expect(google).to_be_enabled()
-    assert await google.evaluate('button => button.form.checkValidity()') is True
     action = urlparse(await google.evaluate('button => button.form.action'))
     assert action.path == '/auth/platform/start'
     assert parse_qs(action.query) == {'returnUrl': ['/']}
@@ -848,6 +845,7 @@ async def check_unsigned_login_entry(page):
     await keyboard_focus(adult)
     await page.keyboard.press('Space')
     await expect(adult).to_be_checked()
+    assert await google.evaluate('button => button.form.checkValidity()') is True
     contact = consent.locator('a[href^="mailto:"]')
     await expect(contact).to_have_count(1)
     await page.keyboard.press('Tab')
