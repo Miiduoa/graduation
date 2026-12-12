@@ -22,6 +22,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, ErrorState } from '../ui/components';
+import * as Clipboard from 'expo-clipboard';
+import { StatePanel, StatusPill } from '../ui/kit';
+import { ActionSheet, AvatarInitial } from '../ui/social';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useAuth } from '../state/auth';
@@ -140,7 +143,7 @@ function formatDateHeader(ts: any): string {
   const isYesterday = d.toDateString() === yesterday.toDateString();
   if (isToday) return '今天';
   if (isYesterday) return '昨天';
-  return `${d.getMonth() + 1}/${d.getDate()}`;
+  return `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
 }
 
 function shouldShowDateHeader(current: Msg, previous: Msg | undefined): boolean {
@@ -157,13 +160,15 @@ function matchesOutboundText(message: Msg, draft: DmOutboundDraft) {
 }
 
 function cachedMessageLabel(item: Msg): string {
-  if (item.recalledAt) return '訊息已撤回';
+  if (item.recalledAt) return '訊息已收回';
   const body = item.content ?? item.text;
   if (body) return body;
   if (item.type === 'image') return '照片';
   if (item.type === 'file') return item.fileName ?? '檔案';
   return '';
 }
+
+const REACTION_LABEL: Record<string, string> = { '👍': '讚', '❤️': '愛心' };
 
 // ═══════ Main Component ═══════
 
@@ -197,6 +202,13 @@ export function ChatScreen(props: any) {
   const [peerTyping, setPeerTyping] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [actionTarget, setActionTarget] = useState<Msg | null>(null);
+  const [actionNotice, setActionNotice] = useState('');
+  const runMessageAction = (task: () => Promise<unknown>) => {
+    setActionTarget(null);
+    setActionNotice('');
+    task().catch(() => setActionNotice('訊息操作未完成，請重試'));
+  };
   const [userNames, setUserNames] = useState<Record<string, string>>({});
   const fetchedUids = useRef<Set<string>>(new Set());
   const flatListRef = useRef<FlatList>(null);
@@ -499,23 +511,14 @@ export function ChatScreen(props: any) {
   // ── 設定導航標題 ──
   useEffect(() => {
     if (peerName) {
+      // 頁面標題維持「對話」；對象顯示在內容區的聯絡人列。
       props?.navigation?.setOptions?.({
-        headerTitle: () => (
-          <View style={{ alignItems: 'center' }}>
-            <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 16 }}>
-              {peerName}
-            </Text>
-            {peerTyping ? (
-              <Text style={{ color: theme.colors.accent, fontSize: 11 }}>正在輸入⋯</Text>
-            ) : peerOnline ? (
-              <Text style={{ color: '#34C759', fontSize: 11 }}>在線</Text>
-            ) : null}
-          </View>
-        ),
         headerRight: () => (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="搜尋最近訊息"
             onPress={() => setSearchVisible((v) => !v)}
-            style={{ padding: 8, marginRight: 4 }}
+            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
           >
             <Ionicons name="search" size={22} color={theme.colors.text} />
           </Pressable>
@@ -1151,9 +1154,26 @@ export function ChatScreen(props: any) {
   };
 
   // ── Guard ──
-  if (shouldBlockForNoLogin({ uid: auth.user?.uid ?? null, hasUser: !!auth.user })) return <ErrorState title="對話" subtitle="尚未登入" hint="請先登入" />;
-  if (!convoKey) return <ErrorState title="對話" subtitle="無法開啟對話" hint="請從對話列表進入" />;
-  if (displayCurrentScope && accessError) return <ErrorState title="對話" subtitle={accessError} hint="請從你的對話列表開啟對話" />;
+  const backToInbox = () => {
+    const nav = props?.navigation;
+    if (nav?.canGoBack?.()) nav.goBack();
+    else nav?.navigate?.('Dms');
+  };
+  const blocked = (title: string, message?: string) => (
+    <Screen>
+      <View style={{ padding: 20 }}>
+        <StatePanel
+          kind="unavailable"
+          title={title}
+          message={message}
+          primaryAction={{ label: '返回我的訊息', onPress: backToInbox }}
+        />
+      </View>
+    </Screen>
+  );
+  if (shouldBlockForNoLogin({ uid: auth.user?.uid ?? null, hasUser: !!auth.user })) return blocked('登入學校以使用校園訊息');
+  if (!convoKey) return blocked('無法開啟對話');
+  if (displayCurrentScope && accessError) return blocked('目前無權查看此對話', accessError);
 
   // ── Render ──
 
@@ -1178,31 +1198,11 @@ export function ChatScreen(props: any) {
         )}
         <Pressable
           onLongPress={() => {
-            if (!convoKey || !myUid || isFirebaseMockMode()) return;
-            const actions: { text: string; onPress?: () => void; style?: 'destructive' | 'cancel' }[] = [];
-            if (!item.recalledAt) {
-              actions.push({
-                text: '👍',
-                onPress: () =>
-                  toggleMessageReaction(convoKey, item.id, myUid, '👍').catch(() => {}),
-              });
-              actions.push({
-                text: '❤️',
-                onPress: () =>
-                  toggleMessageReaction(convoKey, item.id, myUid, '❤️').catch(() => {}),
-              });
-            }
-            if (mine && !item.recalledAt) {
-              actions.push({
-                text: '撤回',
-                style: 'destructive',
-                onPress: () =>
-                  recallChatMessage(convoKey, item.id, myUid).catch(() => {}),
-              });
-            }
-            actions.push({ text: '取消', style: 'cancel' });
-            Alert.alert('訊息', undefined, actions as any);
+            if (!convoKey || !myUid || isFirebaseMockMode() || item.recalledAt) return;
+            setActionNotice('');
+            setActionTarget(item);
           }}
+          accessibilityHint={item.recalledAt ? undefined : '長按開啟訊息操作'}
           accessible={canOpenPhoto ? false : undefined}
           delayLongPress={380}
           style={[s.bubble, mine ? s.bubbleMine : s.bubblePeer]}
@@ -1225,9 +1225,12 @@ export function ChatScreen(props: any) {
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
                 {Object.entries(item.reactions).map(([emoji, uids]) =>
                   (uids?.length ?? 0) > 0 ? (
-                    <Text key={emoji} style={{ fontSize: 12, color: theme.colors.muted }}>
-                      {emoji} {uids!.length}
-                    </Text>
+                    <StatusPill
+                      key={emoji}
+                      label={`${REACTION_LABEL[emoji] ?? '回應'} ${uids!.length}`}
+                      tone="neutral"
+                      icon={null}
+                    />
                   ) : null,
                 )}
               </View>
@@ -1290,12 +1293,16 @@ export function ChatScreen(props: any) {
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="搜尋訊息..."
+              accessibilityLabel="搜尋最近訊息"
+              placeholder="搜尋訊息"
               placeholderTextColor={theme.colors.muted}
               autoFocus
               style={s.searchInput}
             />
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="關閉搜尋"
+              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
               onPress={() => {
                 setSearchVisible(false);
                 setSearchQuery('');
@@ -1305,6 +1312,23 @@ export function ChatScreen(props: any) {
             </Pressable>
           </View>
         )}
+
+        {/* 聯絡人列（在線狀態只放在無障礙標籤） */}
+        {peerName ? (
+          <View
+            accessible
+            accessibilityLabel={`${peerName}${peerTyping ? '，正在輸入' : peerOnline ? '，在線' : ''}`}
+            style={s.contactRow}
+          >
+            <AvatarInitial name={peerName} size={44} />
+            <Text numberOfLines={1} style={s.contactName}>{peerName}</Text>
+          </View>
+        ) : null}
+        {actionNotice ? (
+          <View style={{ paddingHorizontal: 16 }}>
+            <StatePanel kind={actionNotice === '已複製文字' ? 'done' : 'error'} variant="plain" title={actionNotice} />
+          </View>
+        ) : null}
 
         {/* 引用貼文提示 */}
         {refPostId && (
@@ -1357,7 +1381,7 @@ export function ChatScreen(props: any) {
             ListEmptyComponent={
               <View style={s.center}>
                 <Ionicons name="chatbubble-outline" size={48} color={theme.colors.border} />
-                <Text style={s.emptyText}>{peerRoute && !liveThread ? '傳送第一則訊息，或分享一張照片。' : '尚無訊息，開始對話吧'}</Text>
+                <Text accessibilityRole="header" style={s.emptyText}>開始這段私人對話</Text>
               </View>
             }
           />
@@ -1380,7 +1404,8 @@ export function ChatScreen(props: any) {
           <TextInput
             value={displayCurrentScope ? text : ''}
             onChangeText={handleTextChange}
-            placeholder="輸入訊息..."
+            accessibilityLabel="訊息"
+            placeholder="輸入訊息"
             placeholderTextColor={theme.colors.muted}
             multiline
             maxLength={DM_SEND_CONTENT_MAX}
@@ -1402,14 +1427,37 @@ export function ChatScreen(props: any) {
             {sending ? (
               <ActivityIndicator size="small" color={theme.colors.onAccent} />
             ) : (
-              <Ionicons
-                name="send"
-                size={20}
-                color={text.trim() ? theme.colors.onAccent : theme.colors.muted}
-              />
+              <Text
+                maxFontSizeMultiplier={1.3}
+                style={[s.sendLabel, { color: text.trim() ? theme.colors.onAccent : theme.colors.muted }]}
+              >
+                傳送
+              </Text>
             )}
           </Pressable>
         </DmPhotoComposer>
+        <ActionSheet
+          visible={!!actionTarget}
+          title="訊息操作"
+          cancelLabel="返回對話"
+          onClose={() => setActionTarget(null)}
+          items={actionTarget && convoKey && myUid ? [
+            { label: '讚', onPress: () => runMessageAction(() => toggleMessageReaction(convoKey, actionTarget.id, myUid, '👍')) },
+            { label: '愛心', onPress: () => runMessageAction(() => toggleMessageReaction(convoKey, actionTarget.id, myUid, '❤️')) },
+            ...((actionTarget.content ?? actionTarget.text)
+              ? [{ label: '複製文字', onPress: () => {
+                  const value = String(actionTarget.content ?? actionTarget.text ?? '');
+                  setActionTarget(null);
+                  Clipboard.setStringAsync(value)
+                    .then(() => setActionNotice('已複製文字'))
+                    .catch(() => setActionNotice('無法複製文字'));
+                } }]
+              : []),
+            ...(actionTarget.senderId === myUid
+              ? [{ label: '收回', danger: true, onPress: () => runMessageAction(() => recallChatMessage(convoKey, actionTarget.id, myUid)) }]
+              : []),
+          ] : []}
+        />
       </KeyboardAvoidingView>
     </Screen>
   );
@@ -1471,24 +1519,22 @@ const createStyles = () => StyleSheet.create({
   bubbleMine: { alignSelf: 'flex-end' },
   bubblePeer: { alignSelf: 'flex-start' },
   senderName: { color: theme.colors.muted, fontSize: 11, marginBottom: 2, marginLeft: 6 },
-  msgBox: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20 },
+  msgBox: { paddingHorizontal: 16, paddingVertical: 12, borderRadius: 16 },
   msgBoxMine: {
-    backgroundColor: theme.colors.accent,
-    borderBottomRightRadius: 4,
+    backgroundColor: theme.colors.accentSoft,
   },
   msgBoxPeer: {
-    backgroundColor: theme.colors.surface2,
-    borderWidth: 1,
+    backgroundColor: theme.colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: theme.colors.border,
-    borderBottomLeftRadius: 4,
   },
   storyReplyLabel: { fontSize: 12, fontWeight: '600', marginBottom: 4 },
-  msgText: { fontSize: 15, lineHeight: 21 },
-  msgTextMine: { color: theme.colors.onAccent },
+  msgText: { fontSize: 16, lineHeight: 24 },
+  msgTextMine: { color: theme.colors.text },
   msgTextPeer: { color: theme.colors.text },
   metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2, paddingHorizontal: 6, gap: 6 },
-  timeText: { color: theme.colors.muted, fontSize: 10 },
-  readReceipt: { fontSize: 10, color: theme.colors.muted },
+  timeText: { color: theme.colors.textSecondary, fontSize: 12, lineHeight: 18 },
+  readReceipt: { fontSize: 12, lineHeight: 18, color: theme.colors.textSecondary },
   readReceiptRead: { color: theme.colors.accent },
   sendStatusFailed: { color: theme.colors.danger, fontWeight: '700' },
   sendStatusUnconfirmed: { color: theme.colors.warning, fontWeight: '600' },
@@ -1534,9 +1580,10 @@ const createStyles = () => StyleSheet.create({
     fontSize: 15,
   },
   sendBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    minWidth: 84,
+    height: 52,
+    paddingHorizontal: 16,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1556,6 +1603,15 @@ const createStyles = () => StyleSheet.create({
     fontSize: 14,
     paddingVertical: 4,
   },
+  contactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  contactName: { flex: 1, fontSize: 18, lineHeight: 28, fontWeight: '500', color: theme.colors.text },
+  sendLabel: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
   refBanner: {
     flexDirection: 'row',
     alignItems: 'center',

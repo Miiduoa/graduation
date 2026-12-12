@@ -38,6 +38,12 @@ import { BugReportScreen } from './BugReportScreen';
 import { ThemePreviewScreen } from './ThemePreviewScreen';
 import { FeedbackScreen } from './FeedbackScreen';
 import { HelpScreen } from './HelpScreen';
+import { AppearanceSettingsScreen } from './AppearanceSettingsScreen';
+import { SupportScreen } from './SupportScreen';
+import { RecordsHomeScreen } from './RecordsHomeScreen';
+import WorkspaceSwitchScreen from './WorkspaceSwitchScreen';
+import { DataRightsScreen, PrivacyDataScreen, ServicesAuthorizationScreen } from './PrivacyDataScreen';
+import SchoolInfoScreen from './SchoolInfoScreen';
 import { PostLoginDebugScreen } from './PostLoginDebugScreen';
 import { CreditAuditStack } from './CreditAuditStack';
 import { useThemeMode } from '../state/theme';
@@ -249,7 +255,7 @@ export function MeStack() {
       <Stack.Screen
         name="StudentCard"
         getComponent={() => require('./StudentCardScreen').default}
-        options={{ title: '數位學生證' }}
+        options={{ title: '學生證', headerShown: false }}
       />
       <Stack.Screen
         name="QRCode"
@@ -328,6 +334,46 @@ export function MeStack() {
         />
       ) : null}
 
+      <Stack.Screen
+        name="AppearanceSettings"
+        component={AppearanceSettingsScreen}
+        options={{ title: '外觀', headerShown: false }}
+      />
+      <Stack.Screen
+        name="SchoolInfo"
+        component={SchoolInfoScreen}
+        options={{ title: '學校資訊', headerShown: false }}
+      />
+      <Stack.Screen
+        name="PrivacyData"
+        component={PrivacyDataScreen}
+        options={{ title: '隱私與資料', headerShown: false }}
+      />
+      <Stack.Screen
+        name="DataRights"
+        component={DataRightsScreen}
+        options={{ title: '申請匯出與刪除資料', headerShown: false }}
+      />
+      <Stack.Screen
+        name="ServicesAuthorization"
+        component={ServicesAuthorizationScreen}
+        options={{ title: '服務與授權', headerShown: false }}
+      />
+      <Stack.Screen
+        name="Support"
+        component={SupportScreen}
+        options={{ title: '支援', headerShown: false }}
+      />
+      <Stack.Screen
+        name="RecordsHome"
+        component={RecordsHomeScreen}
+        options={{ title: '任務與申請紀錄', headerShown: false }}
+      />
+      <Stack.Screen
+        name="WorkspaceSwitch"
+        component={WorkspaceSwitchScreen}
+        options={{ title: '切換工作', headerShown: false }}
+      />
       <Stack.Screen
         name="Help"
         component={HelpScreen}

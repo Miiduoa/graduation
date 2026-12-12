@@ -139,6 +139,7 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   Inbox: '訊息',
   Chat: '訊息',
   Dms: '訊息',
+  DmNew: '訊息',
   Groups: '訊息',
   GroupDetail: '訊息',
   GroupMembers: '訊息',

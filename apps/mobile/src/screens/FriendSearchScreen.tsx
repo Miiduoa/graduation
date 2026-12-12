@@ -21,6 +21,7 @@ import { useSchool } from '../state/school';
 import { isFirebaseMockMode } from '../firebase';
 import type { SchoolDirectoryProfile } from '../services/memberDirectory';
 import { searchSchoolDirectoryByDisplayNamePrefix } from '../services/memberDirectory';
+import { EntryGroup, EntryRow } from '../ui/kit';
 import { RelationshipButtons } from '../components/RelationshipButtons';
 import { PeerFollowButton } from '../components/PeerFollowButton';
 import { getFriendshipBetween, type Friendship } from '../services/friends';
@@ -185,7 +186,7 @@ function FriendSearchContent({
   }, [prefilledName, initialQuerySerial]);
 
   useEffect(() => {
-    nav?.setOptions?.({ title: '尋找同校成員' });
+    nav?.setOptions?.({ title: '新增朋友' });
   }, [nav]);
 
   const fetchResults = useCallback(async () => {
@@ -261,6 +262,7 @@ function FriendSearchContent({
               value={text}
               onChangeText={setText}
               accessibilityLabel="搜尋同校成員"
+              accessibilityHint="只會顯示同校且允許被搜尋的成員"
               placeholder="輸入名字開頭，或貼上對方帳號 ID"
               maxLength={SEARCH_MAX_LENGTH}
               placeholderTextColor={theme.colors.muted}
@@ -279,9 +281,6 @@ function FriendSearchContent({
               </Pressable>
             )}
           </View>
-          <Text style={styles.hint}>
-            只會顯示同校且允許被搜尋的成員。也可以請對方分享好友 QR Code。
-          </Text>
         </View>
 
         {isFirebaseMockMode() ? (
@@ -330,6 +329,17 @@ function FriendSearchContent({
                         ? `找不到名字開頭是「${prefilledName}」的同校成員。對方可能還沒有使用這個 App，或在 App 裡用了不同的名稱。`
                         : '找不到符合的成員。請確認名字或帳號 ID，對方也可能尚未開啟搜尋。'}
                 </Text>
+              </View>
+            }
+            ListFooterComponent={
+              <View style={{ marginHorizontal: 16, marginTop: 16 }}>
+                <EntryGroup>
+                  <EntryRow
+                    name="追蹤與粉絲"
+                    icon="pulse-outline"
+                    onPress={() => nav?.navigate?.('FollowingLists')}
+                  />
+                </EntryGroup>
               </View>
             }
             renderItem={({ item }) => (

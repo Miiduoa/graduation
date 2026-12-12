@@ -1,122 +1,88 @@
 'use client';
 
+/**
+ * /community: the campus feed now lives in 交流 (`/connect?tab=campus`).
+ * Secondary community areas (看板, 限時與打卡, 學習夥伴) keep their `?tab=` links.
+ */
 import Link from 'next/link';
+import { useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CommunityAccess } from './_components/CommunityAccess';
-import { FeedTab } from './_components/FeedTab';
 import { BoardsTab } from './_components/BoardsTab';
 import { RealtimeTab } from './_components/RealtimeTab';
 import { StudyBuddyTab } from './_components/StudyBuddyTab';
 import { SiteShell } from '@/components/SiteShell';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
-import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './community.module.css';
 
-type TabKey = 'feed' | 'boards' | 'realtime' | 'buddy';
+type SecondaryTab = 'boards' | 'realtime' | 'buddy';
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'feed', label: '校園動態' },
-  { key: 'boards', label: '主題看板' },
-  { key: 'realtime', label: '限時與打卡' },
-  { key: 'buddy', label: '學習夥伴' },
-];
+const SECONDARY: Record<SecondaryTab, string> = {
+  boards: '校園看板',
+  realtime: '限時與打卡',
+  buddy: '學習夥伴',
+};
 
-function activeTabFor(value: string | null): TabKey {
-  return TABS.find((tab) => tab.key === value)?.key ?? 'feed';
+function secondaryTabFor(value: string | null | undefined): SecondaryTab | null {
+  return value && Object.hasOwn(SECONDARY, value) ? (value as SecondaryTab) : null;
+}
+
+/** `/connect?tab=campus` keeping the campus scope of the original link. */
+function connectFeedHref(search: string): string {
+  const next = new URLSearchParams(search);
+  next.delete('tab');
+  next.set('tab', 'campus');
+  return `/connect?${next.toString()}`;
 }
 
 export default function CommunityPage() {
-  const { schoolId, schoolName, schoolSearch, ready, requiresSchoolSelection } = useBrowsingSchoolPageContext();
+  const searchParams = useSearchParams();
+  const tab = secondaryTabFor(searchParams?.get('tab'));
+  if (!tab) return <RedirectToConnect search={searchParams?.toString() ?? ''} />;
+  return <CommunitySecondary tab={tab} />;
+}
+
+function RedirectToConnect({ search }: { search: string }) {
+  const router = useRouter();
+  const target = connectFeedHref(search);
+  useEffect(() => {
+    router.replace(target);
+  }, [router, target]);
   return (
-    <SiteShell
-      title="校園交流"
-      schoolName={ready ? schoolName : undefined}
-    >
+    <SiteShell title="交流">
+      <p role="status">
+        正在前往 <Link href={target}>交流</Link>…
+      </p>
+    </SiteShell>
+  );
+}
+
+function CommunitySecondary({ tab }: { tab: SecondaryTab }) {
+  const { schoolId, schoolName, schoolSearch, ready, requiresSchoolSelection } =
+    useBrowsingSchoolPageContext();
+  return (
+    <SiteShell title={SECONDARY[tab]} schoolName={ready ? schoolName : undefined}>
       {ready ? (
         <CommunityAccess>
-          <CommunityPageInner key={schoolId} schoolId={schoolId} schoolSearch={schoolSearch} />
+          <div className={styles.content} key={schoolId}>
+            {tab === 'boards' && <BoardsTab schoolId={schoolId} schoolSearch={schoolSearch} />}
+            {tab === 'realtime' && <RealtimeTab schoolId={schoolId} />}
+            {tab === 'buddy' && <StudyBuddyTab schoolId={schoolId} />}
+          </div>
         </CommunityAccess>
       ) : (
         <>
           {requiresSchoolSelection && (
             <section className={styles.status}>
-              <h2>先逛跨校公開交流</h2>
-              <p>使用 {ACCOUNT_TERMS.platformAccount}閱讀公開貼文、參與開放看板，不需要先選學校。</p>
-              <Link className="btn primary" href="/social?campus=all">前往公開交流</Link>
+              <Link className="btn primary" href="/social?campus=all">
+                前往公開交流
+              </Link>
             </section>
           )}
           <SchoolScopePlaceholder />
         </>
       )}
     </SiteShell>
-  );
-}
-
-function CommunityPageInner({ schoolId, schoolSearch }: { schoolId: string; schoolSearch: string }) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const activeTab = activeTabFor(searchParams?.get('tab'));
-  const newPostHref = `/community/post/new?schoolId=${encodeURIComponent(schoolId)}`;
-  const boardsParams = new URLSearchParams(schoolSearch.startsWith('?') ? schoolSearch.slice(1) : schoolSearch);
-  boardsParams.set('tab', 'boards');
-  const boardsHref = `/community?${boardsParams.toString()}`;
-
-  function switchTab(tab: TabKey) {
-    const next = new URLSearchParams(searchParams?.toString() ?? '');
-    next.set('tab', tab);
-    router.replace(`/community?${next.toString()}`, { scroll: false });
-  }
-
-  return (
-    <div className={styles.content}>
-      <nav className={styles.introActions} aria-label="校園交流操作">
-        <Link href={newPostHref} className={styles.primaryLink}>
-          發表貼文
-        </Link>
-        <Link href={boardsHref} className={styles.secondaryLink}>
-          逛逛看板
-        </Link>
-        <Link href={`/community/me?schoolId=${encodeURIComponent(schoolId)}`} className={styles.secondaryLink}>
-          我的頁面
-        </Link>
-      </nav>
-
-      <section className={styles.communitySection} aria-label="校內社群內容">
-        <nav className={styles.tabs} aria-label="校園交流分類">
-          {TABS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              aria-pressed={activeTab === tab.key}
-              onClick={() => switchTab(tab.key)}
-            >
-              <strong>{tab.label}</strong>
-            </button>
-          ))}
-        </nav>
-        <div className={styles.tabContent}>
-          {activeTab === 'feed' && <FeedTab schoolId={schoolId} schoolSearch={schoolSearch} />}
-          {activeTab === 'boards' && <BoardsTab schoolId={schoolId} schoolSearch={schoolSearch} />}
-          {activeTab === 'realtime' && <RealtimeTab schoolId={schoolId} />}
-          {activeTab === 'buddy' && <StudyBuddyTab schoolId={schoolId} />}
-        </div>
-      </section>
-
-      <nav className={styles.quickLinks} aria-label="延伸交流服務">
-        <Link href="/dms">
-          <strong>私人訊息</strong>
-        </Link>
-        <Link href="/groups">
-          <strong>課程與興趣群組</strong>
-        </Link>
-        <Link href="/friends">
-          <strong>尋找同學</strong>
-        </Link>
-        <Link href="/social">
-          <strong>跨校公開交流</strong>
-        </Link>
-      </nav>
-    </div>
   );
 }

@@ -93,6 +93,10 @@ export type MeTabParamList = {
   GoogleSignIn: Record<string, unknown> | undefined;
   LoginMethods: Record<string, unknown> | undefined;
   NuniWorkspace: Record<string, unknown> | undefined;
+  PrivacyData: Record<string, unknown> | undefined;
+  Support: Record<string, unknown> | undefined;
+  RecordsHome: Record<string, unknown> | undefined;
+  WorkspaceSwitch: Record<string, unknown> | undefined;
 };
 
 /**

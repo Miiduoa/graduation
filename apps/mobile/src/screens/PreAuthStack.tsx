@@ -182,7 +182,7 @@ export function PreAuthStack({
       <Stack.Screen
         name="StudentCard"
         getComponent={() => require('./StudentCardScreen').default}
-        options={{ title: '數位學生證' }}
+        options={{ title: '學生證' }}
       />
       <Stack.Screen
         name="SchoolInfo"

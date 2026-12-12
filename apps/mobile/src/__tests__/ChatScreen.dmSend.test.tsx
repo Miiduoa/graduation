@@ -189,7 +189,7 @@ test('pending writes do not mark a message as delivered and keep retryable outbo
   );
   await act(async () => emitMessages([]));
 
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '弱網測試');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '弱網測試');
   await act(async () => {
     fireEvent.press(view.getByLabelText('傳送訊息'));
   });
@@ -258,7 +258,7 @@ test('confirmed server snapshot shows delivered and drops local status', async (
   verifyPhotoChat();
   await act(async () => emitMessages([]));
 
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '確認送達');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '確認送達');
   await act(async () => {
     fireEvent.press(view.getByLabelText('傳送訊息'));
   });
@@ -386,7 +386,7 @@ test('failure after unmount persists failed draft for later retry', async () => 
   verifyPhotoChat();
   await act(async () => emitMessages([]));
 
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '離房後失敗');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '離房後失敗');
   await act(async () => {
     fireEvent.press(view.getByLabelText('傳送訊息'));
   });
@@ -435,7 +435,8 @@ test('a story reply shows only its origin label, and recall removes the label an
   expect(view.getByText('回覆了限時動態')).toBeTruthy();
   expect(view.getByText('操場見')).toBeTruthy();
   await act(async () => emitMessages([{ id: 'm1', data: { ...message, recalledAt: 1 } }]));
-  expect(view.getByText('訊息已撤回')).toBeTruthy();
+  expect(view.getByText('訊息已收回')).toBeTruthy();
+  expect(view.queryByText('訊息已撤回')).toBeNull();
   expect(view.queryByText('回覆了限時動態')).toBeNull();
   expect(view.queryByText('操場見')).toBeNull();
 });
@@ -554,7 +555,7 @@ test('pending typing and presence writes preserve a verified photo draft after s
   await act(async () => {
     fireEvent.press(view.getByLabelText('加入照片'));
   });
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '搭配照片的文字');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '搭配照片的文字');
   verifyPhotoChat(false, true, { typingUsers: { alice: { seconds: 12 } } });
   expect(view.getByLabelText('待傳送照片預覽')).toBeTruthy();
   expect(view.getByDisplayValue('搭配照片的文字')).toBeTruthy();
@@ -603,7 +604,7 @@ test('offline cache preserves loaded messages, a photo draft, and verified acces
   const received = { id: 'received', data: { senderId: 'bob', content: '離線仍可閱讀', readBy: ['alice'] } };
   await act(async () => emitMessages([received]));
   await act(async () => fireEvent.press(view.getByLabelText('加入照片')));
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '保留文字草稿');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '保留文字草稿');
   const messagesPath = `conversations/${photoConvo}/messages`;
   const listener = mockSnapshotHandlers.get(messagesPath);
 
@@ -673,7 +674,8 @@ test('only canonical message photos open on tap, close at expiry, and disappear 
     await act(async () => emitMessages([{ id: photoId, data: { ...row, attachmentPath: published, recalledAt: { seconds: 2 } } }]));
     expect(view.queryByLabelText('對話中的照片')).toBeNull();
     expect(view.queryByText('查看照片')).toBeNull();
-    expect(view.getByText('訊息已撤回')).toBeTruthy();
+    expect(view.getByText('訊息已收回')).toBeTruthy();
+  expect(view.queryByText('訊息已撤回')).toBeNull();
   } finally {
     view.unmount();
     jest.useRealTimers();
@@ -691,7 +693,7 @@ test('a new peer is prepared before reads or writes, and selecting or canceling 
   jest.mocked(Photos.confirmDmPhoto).mockReset();
   const view = render(firstChat());
   expect(view.getByText('正在確認對話…')).toBeTruthy();
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '等你一起吃飯');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '等你一起吃飯');
   fireEvent.press(view.getByLabelText('傳送訊息'));
   expect(DmConversations.sendDmText).not.toHaveBeenCalled();
   expect(mockSnapshotHandlers.size).toBe(0);
@@ -723,7 +725,7 @@ test('the first text retries its stable ID and starts direct listeners only afte
   jest.mocked(DmConversations.sendDmText).mockRejectedValueOnce({ code: 'unavailable' });
   const view = render(firstChat());
   await waitFor(() => expect(view.getByLabelText('加入照片')).toBeTruthy());
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '第一則訊息');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '第一則訊息');
   await act(async () => { fireEvent.press(view.getByLabelText('傳送訊息')); });
   expect(view.getByText('未確認')).toBeTruthy();
   expect(view.getByDisplayValue('第一則訊息')).toBeTruthy();
@@ -754,7 +756,7 @@ test.each([
   jest.mocked(DmConversations.sendDmText).mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectReceipt = reject; }));
   const view = render(firstChat());
   await waitFor(() => expect(view.getByLabelText('加入照片')).toBeTruthy());
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '已抵達伺服器');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '已抵達伺服器');
   await act(async () => { fireEvent.press(view.getByLabelText('傳送訊息')); });
   act(() => mockIncomingThread?.());
   await act(async () => emitMessages([{ id: documentId ?? 'fixed-msg-1', data: {
@@ -763,7 +765,7 @@ test.each([
   if (confirmed) {
     expect(view.getByText('已送達')).toBeTruthy();
     expect(readOutboundDrafts(photoConvo, 'alice')).toEqual([]);
-    fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '接著要說的內容');
+    fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '接著要說的內容');
   } else {
     expect(view.getByText('送出中')).toBeTruthy();
     expect(readOutboundDrafts(photoConvo, 'alice')).toHaveLength(1);
@@ -787,19 +789,19 @@ test.each(['unchanged', 'new text after error', 'edited back after error', 'new 
     jest.mocked(DmConversations.sendDmText).mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectReceipt = reject; }));
     const view = render(firstChat());
     await waitFor(() => expect(view.getByLabelText('加入照片')).toBeTruthy());
-    fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '第一則原稿');
+    fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '第一則原稿');
     await act(async () => { fireEvent.press(view.getByLabelText('傳送訊息')); });
     if (editing === 'new text while sending') {
-      fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '新的文字草稿');
+      fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '新的文字草稿');
     }
     await act(async () => rejectReceipt({ code: 'unavailable' }));
     expect(view.getByText('未確認')).toBeTruthy();
     if (editing === 'new text after error') {
-      fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '新的文字草稿');
+      fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '新的文字草稿');
     }
     if (editing === 'edited back after error') {
-      fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '重新編輯');
-      fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '第一則原稿');
+      fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '重新編輯');
+      fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '第一則原稿');
     }
     const beforeConfirmation = editing.startsWith('new text') ? '新的文字草稿' : '第一則原稿';
     expect(view.getByDisplayValue(beforeConfirmation)).toBeTruthy();
@@ -815,7 +817,7 @@ test.each(['unchanged', 'new text after error', 'edited back after error', 'new 
     expect(view.getByText('已送達')).toBeTruthy();
     expect(view.queryByText('未確認')).toBeNull();
     expect(readOutboundDrafts(photoConvo, 'alice')).toEqual([]);
-    expect(view.getByPlaceholderText('輸入訊息...').props.value).toBe(
+    expect(view.getByPlaceholderText('輸入訊息').props.value).toBe(
       editing === 'unchanged' ? '' : beforeConfirmation,
     );
     expect(DmConversations.sendDmText).toHaveBeenCalledTimes(1);
@@ -829,7 +831,7 @@ test('an incoming first message keeps a declined first photo and its text draft 
   const view = render(firstChat());
   await waitFor(() => expect(view.getByLabelText('加入照片')).toBeTruthy());
   await act(async () => { fireEvent.press(view.getByLabelText('加入照片')); });
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '照片留給你');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '照片留給你');
   await act(async () => { fireEvent.press(view.getByText('傳送照片')); });
   expect(view.getByText('照片私訊尚未開通')).toBeTruthy();
   expect(mockSnapshotHandlers.size).toBe(0);
@@ -858,7 +860,7 @@ test('sending a first photo is declined and later server photos do not mark it s
   const view = render(firstChat());
   await waitFor(() => expect(view.getByLabelText('加入照片')).toBeTruthy());
   await act(async () => { fireEvent.press(view.getByLabelText('加入照片')); });
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '照片旁的文字草稿');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '照片旁的文字草稿');
   await act(async () => { fireEvent.press(view.getByText('傳送照片')); });
   expect(view.getByText('照片私訊尚未開通')).toBeTruthy();
   expect(view.getByLabelText('待傳送照片預覽')).toBeTruthy();
@@ -899,7 +901,7 @@ test('a declined first photo can be replaced without a late snapshot marking it 
   });
   jest.mocked(Photos.localPhoto).mockReturnValueOnce({ uri: 'file:///next-photo.png', contentType: 'image/png', size: 20 });
   await act(async () => { fireEvent.press(view.getByLabelText('加入照片')); });
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '稍後才傳的新文字');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '稍後才傳的新文字');
   act(() => mockIncomingThread?.());
   await act(async () => emitMessages([{ id: photoId, data: {
     senderId: 'alice', type: 'image', attachmentPath: published, readBy: ['alice'],
@@ -918,7 +920,7 @@ test('declining a first photo keeps the typed message and does not start a live 
   const view = render(firstChat());
   await waitFor(() => expect(view.getByLabelText('加入照片')).toBeTruthy());
   await act(async () => { fireEvent.press(view.getByLabelText('加入照片')); });
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '接著說的話');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '接著說的話');
   await act(async () => { fireEvent.press(view.getByText('傳送照片')); });
   expect(view.getByText('照片私訊尚未開通')).toBeTruthy();
   expect(view.getByDisplayValue('接著說的話')).toBeTruthy();
@@ -944,7 +946,7 @@ test('a peer who transferred schools can still read and message an existing memb
   } }]));
   expect(view.getByText('轉校以前的訊息')).toBeTruthy();
   expect(view.queryByText('目前無法與此對象開啟私訊，請確認登入帳號與所屬學校。')).toBeNull();
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '繼續既有對話');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '繼續既有對話');
   await act(async () => { fireEvent.press(view.getByLabelText('傳送訊息')); });
   expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({
     conversationId: photoConvo, senderId: 'alice', content: '繼續既有對話',
@@ -1013,7 +1015,7 @@ test.each([false, true].flatMap(fromCache => [
   } as any);
   const view = render(firstChat());
   await waitFor(() => expect(view.getByLabelText('重新確認對話')).toBeTruthy());
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '不可新建');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '不可新建');
   fireEvent.press(view.getByLabelText('傳送訊息'));
   expect(mockSnapshotHandlers.size).toBe(0);
   expect(mockSend).not.toHaveBeenCalled();
@@ -1054,7 +1056,7 @@ test('prepare rejection stays explicit and can be retried while preserving typed
   await waitFor(() => expect(view.getByLabelText('重新確認對話')).toBeTruthy());
   expect(view.queryByLabelText('加入照片')).toBeNull();
   expect(DmConversations.watchNewDm).not.toHaveBeenCalled();
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '尚未送出的內容');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '尚未送出的內容');
   fireEvent.press(view.getByLabelText('傳送訊息'));
   expect(DmConversations.sendDmText).not.toHaveBeenCalled();
   await act(async () => { fireEvent.press(view.getByLabelText('重新確認對話')); });
@@ -1089,7 +1091,7 @@ test('leaving a recipient aborts a pending first-text receipt without activating
   jest.mocked(DmConversations.sendDmText).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   const view = render(firstChat());
   await waitFor(() => expect(view.getByLabelText('加入照片')).toBeTruthy());
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '傳給第一位同學');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '傳給第一位同學');
   await act(async () => { fireEvent.press(view.getByLabelText('傳送訊息')); });
   jest.mocked(DmConversations.prepareDmConversation).mockResolvedValueOnce({
     conversationId: 'dm_pu_alice_charlie', peerUid: 'charlie', exists: false,
@@ -1110,7 +1112,7 @@ test('a previous account failure cannot restore its draft or unlock the current 
     .mockImplementationOnce(() => new Promise(resolve => { finishCurrent = resolve; }));
   const view = render(firstChat());
   await waitFor(() => expect(view.getByLabelText('加入照片')).toBeTruthy());
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '前一個帳號的草稿');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '前一個帳號的草稿');
   await act(async () => { fireEvent.press(view.getByLabelText('傳送訊息')); });
 
   mockViewer = 'bob';
@@ -1119,14 +1121,14 @@ test('a previous account failure cannot restore its draft or unlock the current 
   });
   view.rerender(firstChat('alice'));
   await waitFor(() => expect(view.getByLabelText('加入照片')).toBeTruthy());
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '現在帳號的訊息');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '現在帳號的訊息');
   await act(async () => { fireEvent.press(view.getByLabelText('傳送訊息')); });
   await act(async () => rejectPrevious({ code: 'permission-denied' }));
 
   expect(readOutboundDrafts(photoConvo, 'alice')).toEqual([]);
   expect(view.queryByText('前一個帳號的草稿')).toBeNull();
   expect(view.getByLabelText('訊息送出中')).toBeTruthy();
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '還在等待上一則');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '還在等待上一則');
   fireEvent.press(view.getByLabelText('訊息送出中'));
   expect(DmConversations.sendDmText).toHaveBeenCalledTimes(2);
   await act(async () => finishCurrent({ conversationId: photoConvo, messageId: 'fixed-msg-1' }));
@@ -1139,7 +1141,7 @@ test('cached received messages neither mark read nor replace the current outboun
   verifyPhotoChat();
   const received = { id: 'received', data: { senderId: 'bob', content: '伺服器訊息', readBy: ['alice'] } };
   await act(async () => emitMessages([received]));
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '等待確認的草稿');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '等待確認的草稿');
   await act(async () => { fireEvent.press(view.getByLabelText('傳送訊息')); });
   jest.mocked(updateDoc).mockClear();
   jest.mocked(fetchSchoolDirectoryProfiles).mockClear();
@@ -1267,15 +1269,15 @@ test('the first commit for another account contains no previous messages, outbou
   await act(async () => emitMessages([{ id: 'private', data: {
     senderId: 'bob', type: 'text', content: '上一帳號收到的內容', readBy: ['alice'],
   } }]));
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '上一帳號送出中的內容');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '上一帳號送出中的內容');
   await act(async () => { fireEvent.press(view!.getByLabelText('傳送訊息')); });
-  fireEvent.changeText(view.getByPlaceholderText('輸入訊息...'), '上一帳號尚未送出的草稿');
+  fireEvent.changeText(view.getByPlaceholderText('輸入訊息'), '上一帳號尚未送出的草稿');
   commits.length = 0;
   mockViewer = 'charlie';
   view.rerender(chat());
   expect(commits.length).toBeGreaterThan(0);
   expect(commits.every((commit) => !commit.includes('上一帳號'))).toBe(true);
-  expect(view.getByPlaceholderText('輸入訊息...').props.value).toBe('');
+  expect(view.getByPlaceholderText('輸入訊息').props.value).toBe('');
 });
 
 test.each([false, true])('offline re-entry restores cached text with pending=%s without receipts or photo authorization', async (pending) => {

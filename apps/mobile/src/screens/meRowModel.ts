@@ -5,7 +5,7 @@ import type { GeneratedButtonIconId } from '../ui/generatedButtonIcons';
  * Account and settings rows shared by the 我的 tab and the header drawer.
  *
  * Each surface keeps its own layout and navigation call, but a row that appears in
- * both has one label, one icon and one destination, so 「使用設定」 never turns into
+ * both has one label, one icon and one destination, so 「設定」 never turns into
  * 「一般設定」 one screen later.
  */
 export type AccountRowId =
@@ -55,7 +55,7 @@ export const accountRows = {
   },
   settings: {
     id: 'settings',
-    title: '使用設定',
+    title: '設定',
     icon: 'ic_settings',
     screen: 'Settings',
     testID: 'me-open-settings',
@@ -91,28 +91,8 @@ export const accountRows = {
   help: { id: 'help', title: '幫助與回饋', icon: 'ic_help', screen: 'Help' },
 } as const satisfies Readonly<Record<AccountRowId, AccountRow>>;
 
-export type MeRowGroup = {
-  id: 'account' | 'content';
-  title: string;
-  rows: readonly AccountRowId[];
-};
-
-/** 我的: two groups — the account itself, then what you keep and how the app behaves. */
-export const meRowGroups: readonly MeRowGroup[] = [
-  { id: 'account', title: '帳號', rows: ['profile', 'googleAccount', 'timetableAssistant'] },
-  {
-    id: 'content',
-    title: '內容與設定',
-    rows: ['settings', 'saved', 'savedEvents', 'socialProfile', 'publicSocialPage', 'help'],
-  },
-];
-
-/** Rows that depend on verified state; everything else is always shown. */
-export function isMeRowVisible(
-  id: AccountRowId,
-  state: { platformReady: boolean; signedIn: boolean },
-): boolean {
-  if (id === 'timetableAssistant') return state.platformReady;
-  if (id === 'publicSocialPage') return state.signedIn;
-  return true;
-}
+/**
+ * 我的 (M45) no longer lists account rows in groups: it shows 學生證, two shortcuts,
+ * 任務與申請紀錄, 切換工作 and 設定. Profile, Google, notifications, accessibility and help
+ * live in 設定 (M47); these rows stay for the header drawer.
+ */

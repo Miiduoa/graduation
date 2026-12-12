@@ -1,30 +1,33 @@
-import { NextClassLiveActivitySetting } from '../widgets/NextClassLiveActivitySetting';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { hasAdmittedTronClassSchoolSession } from '@campus/shared/src/tronClassSchoolSession';
 import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
 import { clearAllFoodPendingForAccount } from '../state/foodPersistence';
 
-import { Alert, Linking, Text, View } from 'react-native';
-import Constants from 'expo-constants';
-import { AIDetailScreen, AISection, AIRow, AICard, AIButton, aiTokens } from '../ui/aiFirst';
-import { SegmentedControl } from '../ui/interactive/SegmentedControl';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActionButton, EntryGroup, EntryRow, PageTitle, SectionHeading, kitType } from '../ui/kit';
+import { theme } from '../ui/theme';
+import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
+import { useOptionalAccessibility } from '../state/accessibility';
+import { useOptionalPreferences } from '../state/preferences';
+import { useI18n, LANGUAGE_OPTIONS } from '../i18n';
 import { useAuth } from '../state/auth';
 import { useOptionalNuniSession } from '../state/nuniSession';
 import { useThemeMode } from '../state/theme';
-import { getLegalUrl } from '../services/release';
-import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
-import { AgentAwarenessSettings } from '../components/AgentAwarenessSettings';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { useSignOutFeedback } from './useSignOutFeedback';
 
-type Navigation = { goBack?: () => void; navigate?: (screen: string, params?: Record<string, unknown>) => void };
+type Navigation = {
+  goBack?: () => void;
+  navigate?: (screen: string, params?: Record<string, unknown>) => void;
+};
 
 export default function SettingsAiFirstScreen({ navigation }: { navigation?: Navigation }) {
   const auth = useAuth();
   const confirmSignedOut = useSignOutFeedback();
   const bottomPadding = useTabBarContentBottomPadding();
   const platform = useOptionalNuniSession();
-  const { mode, appearanceMode, setMode } = useThemeMode();
+  const { appearanceMode } = useThemeMode();
+  const styles = useThemeStyleSheet(createStyles);
   const uid = auth.user?.uid;
   // A cached session is not authority while refresh or logout is unresolved.
   const platformAccountStatus = platform?.pendingLogout
@@ -37,53 +40,44 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
           ? 'ready'
           : 'guest';
   const hasPlatformSession = platformAccountStatus === 'ready';
-  const platformAccountSubtitle = platformAccountStatus === 'ready'
-    ? '已登入 nuni 帳號；管理學校資格與連線狀態'
-    : platformAccountStatus === 'logout-pending'
-      ? '登出尚未完成；前往帳號管理重試'
-      : platformAccountStatus === 'checking'
-        ? '正在確認登入狀態'
-        : platformAccountStatus === 'unverified'
-          ? '無法確認登入狀態；前往帳號管理重試'
-          : '登入 nuni 帳號或管理學校資格';
-  const accountHeading = uid
-    ? '目前登入帳號'
-    : platformAccountStatus === 'logout-pending'
-      ? 'nuni 帳號登出處理中'
-      : platformAccountStatus === 'checking'
-        ? '正在確認 nuni 帳號'
-        : platformAccountStatus === 'unverified'
-          ? '無法確認 nuni 帳號'
-          : hasPlatformSession
-            ? 'nuni 帳號已登入'
-            : '尚未登入';
-  const accountDescription = hasPlatformSession
-    ? '尚未登入學校帳號'
-    : platformAccountStatus === 'logout-pending'
-      ? '請完成 nuni 帳號登出後再使用助理權限。'
-      : platformAccountStatus === 'checking'
-        ? '正在確認登入狀態，學校登入仍可使用。'
-        : platformAccountStatus === 'unverified'
-          ? '請確認連線，並前往 Google 帳號與連線管理登入狀態。'
-          : '';
-  const profile = auth.profile?.uid === uid ? auth.profile : null;
+  const platformAccountHint =
+    platformAccountStatus === 'ready'
+      ? '已登入 nuni 帳號'
+      : platformAccountStatus === 'logout-pending'
+        ? 'nuni 帳號登出尚未完成'
+        : platformAccountStatus === 'checking'
+          ? '正在確認登入狀態'
+          : platformAccountStatus === 'unverified'
+            ? '無法確認 nuni 帳號登入狀態'
+            : undefined;
   // A return to the same UID is still a new identity scope after a switch.
   const schoolScope = useContext(SchoolSessionOwnerContext);
   const unified = hasPlatformSession && hasAdmittedTronClassSchoolSession(auth.user, schoolScope);
   const identity = useRef({ uid, schoolScope, unified });
-  if (identity.current.uid !== uid || identity.current.schoolScope !== schoolScope || identity.current.unified !== unified)
+  if (
+    identity.current.uid !== uid ||
+    identity.current.schoolScope !== schoolScope ||
+    identity.current.unified !== unified
+  )
     identity.current = { uid, schoolScope, unified };
   const scope = identity.current;
   const mounted = useRef(true);
   const signingOut = useRef(false);
   const [busyUid, setBusyUid] = useState<string | null>(null);
-  const legalRequest = useRef(0);
-  const [legalError, setLegalError] = useState<{ scope: typeof scope; message: string } | null>(null);
-  const [logoutError, setLogoutError] = useState<{ scope: typeof scope; message: string } | null>(null);
+  const [logoutError, setLogoutError] = useState<{ scope: typeof scope; message: string } | null>(
+    null,
+  );
   const busy = Boolean(uid && busyUid === uid);
-  const version = Constants.expoConfig?.version;
-  const privacyUrl = getLegalUrl('privacy');
-  const termsUrl = getLegalUrl('terms');
+  const accessibility = useOptionalAccessibility();
+  const preferences = useOptionalPreferences();
+  const { language } = useI18n();
+  const languageLabel =
+    LANGUAGE_OPTIONS.find((option) => option.code === language)?.nativeName ?? '繁體中文';
+  const appearanceLabel =
+    appearanceMode === 'dark' ? '深色' : appearanceMode === 'light' ? '淺色' : '跟隨系統';
+  const reduceMotion =
+    accessibility?.settings.reduceMotion === true || preferences?.preferences.reduceMotion === true;
+  const hapticsOn = accessibility?.settings.hapticFeedback !== false;
 
   useEffect(() => {
     mounted.current = true;
@@ -99,233 +93,187 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
     if (params) navigation.navigate(screen, params);
     else navigation.navigate(screen);
   };
-  const openLegal = async (url: string | null) => {
-    if (!url) return;
-    const requestedScope = scope;
-    const request = ++legalRequest.current;
-    setLegalError(null);
-    try {
-      await Linking.openURL(url);
-    } catch {
-      if (mounted.current && identity.current === requestedScope && legalRequest.current === request) {
-        setLegalError({ scope: requestedScope, message: '無法開啟網頁，請確認網路連線後重試。' });
-      }
-    }
-  };
-
   const confirmLogout = () => {
     if (!uid || signingOut.current) return;
     const requestedUid = uid;
     const requestedScope = scope;
     const session = unified ? platform?.session : null;
-    Alert.alert(unified ? '登出帳號' : '登出學校帳號', unified ? '將結束本次 nuni 與校園登入，不會解除帳號連結。' : '確定要登出學校帳號嗎？不會登出 Google 帳號。', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '確定登出',
-        style: 'destructive',
-        onPress: async () => {
-          if (!mounted.current || identity.current !== requestedScope || signingOut.current) return;
-          if (unified && (!session || !platform?.isSessionCurrent(session.platformAccountId, session.context))) return;
-          signingOut.current = true;
-          setBusyUid(requestedUid);
-          setLogoutError(null);
-          try {
-            // An outcome only once the sign-out has completed; its own dialogs cover the rest.
-            if (unified && session && platform) {
-              // The platform logout fence hides the derived school session and prevents re-admission.
-              const [result, cleanup] = await Promise.allSettled([
-                platform.logout(), clearAllFoodPendingForAccount(session.platformAccountId),
-              ]);
-              if (result.status === 'rejected') throw result.reason;
-              if (cleanup.status === 'rejected') throw cleanup.reason;
-              return; // The controller reports pending/error state; resolution alone is not success.
+    Alert.alert(
+      unified ? '登出帳號' : '登出學校帳號',
+      unified
+        ? '將結束本次 nuni 與校園登入，不會解除帳號連結。'
+        : '確定要登出學校帳號嗎？不會登出 Google 帳號。',
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '確定登出',
+          style: 'destructive',
+          onPress: async () => {
+            if (!mounted.current || identity.current !== requestedScope || signingOut.current)
+              return;
+            if (
+              unified &&
+              (!session || !platform?.isSessionCurrent(session.platformAccountId, session.context))
+            )
+              return;
+            signingOut.current = true;
+            setBusyUid(requestedUid);
+            setLogoutError(null);
+            try {
+              // An outcome only once the sign-out has completed; its own dialogs cover the rest.
+              if (unified && session && platform) {
+                // The platform logout fence hides the derived school session and prevents re-admission.
+                const [result, cleanup] = await Promise.allSettled([
+                  platform.logout(),
+                  clearAllFoodPendingForAccount(session.platformAccountId),
+                ]);
+                if (result.status === 'rejected') throw result.reason;
+                if (cleanup.status === 'rejected') throw cleanup.reason;
+                return; // The controller reports pending/error state; resolution alone is not success.
+              }
+              if (await auth.signOutWithWarning()) confirmSignedOut();
+            } catch {
+              if (mounted.current && identity.current === requestedScope) {
+                setLogoutError({ scope: requestedScope, message: '無法登出，請稍後重試。' });
+              }
+            } finally {
+              signingOut.current = false;
+              if (mounted.current) setBusyUid((value) => (value === requestedUid ? null : value));
             }
-            if (await auth.signOutWithWarning()) confirmSignedOut();
-          } catch {
-            if (mounted.current && identity.current === requestedScope) {
-              setLogoutError({ scope: requestedScope, message: '無法登出，請稍後重試。' });
-            }
-          } finally {
-            signingOut.current = false;
-            if (mounted.current) setBusyUid((value) => (value === requestedUid ? null : value));
-          }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
+  const signOutLabel = busy ? '正在登出…' : unified ? '登出帳號' : '登出學校帳號';
+  const valueText = (value: string) => <Text style={styles.value}>{value}</Text>;
+
   return (
-    <AIDetailScreen
-      testID="settings-screen"
-      title="設定"
-      keyboardShouldPersistTaps="handled"
-      bottomPadding={bottomPadding}
-      onBack={() => navigation?.goBack?.()}
-    >
-      <AICard
-        title={accountHeading}
-        titleTestID="settings-current-account"
+    <View style={styles.screen}>
+      <ScrollView
+        testID="settings-screen"
+        style={styles.page}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]}
       >
-        <View style={{ gap: 8 }}>
-          {uid || accountDescription ? (
-            <Text style={{ color: aiTokens.text, fontSize: 17, fontWeight: '600' }}>
-              {uid
-                ? profile?.displayName?.trim() || auth.user?.displayName?.trim() || '我的帳號'
-                : accountDescription}
-            </Text>
-          ) : null}
-          {uid ? (
-            <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-              {auth.user?.email || profile?.email || '尚未提供電子郵件'}
-            </Text>
-          ) : (
-            <>
-              {hasPlatformSession ? (
-                <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-                  仍可管理助理權限；登入學校帳號後可管理校園個人資料。
-                </Text>
-              ) : null}
-              <AIButton label="學校登入" onPress={go('SSOLogin')} />
-            </>
-          )}
-        </View>
-      </AICard>
+        <PageTitle title="設定" />
 
-      {platform ? (
-        <AIRow
-          testID="settings-google-account"
-          title="Google 帳號與連線"
-          subtitle={platformAccountSubtitle}
-          onPress={go('NuniWorkspace', { tab: 'account' })}
-        />
-      ) : null}
-
-      {uid && Constants.expoConfig?.extra?.release?.features?.widgets === true ? (
-        <NextClassLiveActivitySetting />
-      ) : null}
-
-      <AISection title="校園">
-        <SchoolBrowsingControl />
-      </AISection>
-
-      <AISection title="外觀與閱讀">
-        <AICard title="介面主題">
-          <View style={{ gap: 12 }}>
-            <Text style={{ color: aiTokens.muted }}>
-              目前使用{mode === 'dark' ? '深色' : '淺色'}模式。
-            </Text>
-            <SegmentedControl
-              selected={appearanceMode}
-              options={[
-                { id: 'system', label: '跟隨系統' },
-                { id: 'light', label: '淺色' },
-                { id: 'dark', label: '深色' },
-              ]}
-              onChange={setMode}
+        <SectionHeading title="帳號" />
+        {!uid ? (
+          <ActionButton label="登入" testID="settings-sign-in" onPress={go('SSOLogin')} />
+        ) : null}
+        <EntryGroup testID="settings-account">
+          {uid || platform ? (
+            <EntryRow
+              testID="settings-login-methods"
+              icon="key-outline"
+              name="登入方式"
+              accessibilityHint={platformAccountHint}
+              onPress={go('LoginMethods')}
             />
-          </View>
-        </AICard>
-        <AIRow
-          testID="settings-accessibility"
-          title="無障礙設定"
-          hint="查看裝置輔助功能與閱讀設定"
-          onPress={go('AccessibilitySettings')}
-        />
-        <AIRow
-          testID="settings-language"
-          title="介面語言"
-          onPress={go('LanguageSettings')}
-        />
-      </AISection>
-
-      {uid || hasPlatformSession ? (
-        <AISection title="AI 助理">
-          <AIRow
-            title="nuni 注意到"
-            hint="只在這支手機：留意課表、截止與你交代的事。調整留意、提醒與系統通知"
-            onPress={go('AgentPerceptionSettings')}
+          ) : null}
+          <EntryRow
+            testID="settings-school-info"
+            icon="school-outline"
+            name="學校資訊"
+            onPress={go('SchoolInfo')}
           />
-          {hasPlatformSession ? <AgentAwarenessSettings /> : null}
-          <AIRow
-            title="助理權限"
-            hint="逐項開關助理可執行的代辦動作（預設開啟，每次執行仍需確認）"
-            onPress={go('AssistantPermissions')}
-          />
-        </AISection>
-      ) : null}
+        </EntryGroup>
 
-      {uid ? (
-        <>
-          <AISection title="通知與個人資料">
-            <AIRow
-              title="通知設定"
+        <SectionHeading title="偏好" />
+        <EntryGroup testID="settings-preferences">
+          <EntryRow
+            testID="settings-appearance"
+            name="外觀"
+            accessibilityLabel={`外觀，${appearanceLabel}`}
+            trailing={valueText(appearanceLabel)}
+            onPress={go('AppearanceSettings')}
+          />
+          <EntryRow
+            testID="settings-language"
+            name="語言"
+            accessibilityLabel={`語言，${languageLabel}`}
+            trailing={valueText(languageLabel)}
+            onPress={go('LanguageSettings')}
+          />
+          <EntryRow
+            testID="settings-reduce-motion"
+            name="減少動態"
+            accessibilityLabel={`減少動態，${reduceMotion ? '開啟' : '關閉'}`}
+            trailing={valueText(reduceMotion ? '開啟' : '關閉')}
+            onPress={go('AccessibilitySettings')}
+          />
+          <EntryRow
+            testID="settings-haptics"
+            name="觸覺回饋"
+            accessibilityLabel={`觸覺回饋，${hapticsOn ? '開啟' : '關閉'}`}
+            trailing={valueText(hapticsOn ? '開啟' : '關閉')}
+            onPress={go('AccessibilitySettings')}
+          />
+        </EntryGroup>
+
+        <EntryGroup testID="settings-more">
+          {uid ? (
+            <EntryRow
+              testID="settings-notifications"
+              icon="notifications-outline"
+              name="查看通知"
               onPress={go('NotificationSettings')}
             />
-            <AIRow
-              title="個人資料"
-              onPress={go('ProfileEdit')}
-            />
-            <AIRow
-              testID="settings-blocked-users"
-              title="已封鎖的對象"
-              hint="查看你封鎖的人，或移除封鎖"
-              onPress={go('BlockedUsers')}
-            />
-            <AIRow
-              testID="settings-export-data"
-              title="匯出我的資料"
-              onPress={go('DataExport')}
-            />
-          </AISection>
-          <AICard title="學校帳號與密碼">
-            <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-              學校帳號的密碼由校方管理。如需變更或重設，請使用學校帳號服務。
-            </Text>
-          </AICard>
-        </>
-      ) : null}
-
-      <AISection title="關於 nuni">
-        {version ? <AIRow title="版本" tag={version} static /> : null}
-        <AIRow
-          title="服務條款"
-          subtitle={termsUrl ? undefined : '目前無法提供條款連結'}
-          disabled={!termsUrl}
-          onPress={() => void openLegal(termsUrl)}
-        />
-        <AIRow
-          title="隱私政策"
-          subtitle={privacyUrl ? undefined : '目前無法提供隱私政策連結'}
-          disabled={!privacyUrl}
-          onPress={() => void openLegal(privacyUrl)}
-        />
-        {legalError?.scope === scope ? (
-          <Text testID="settings-legal-error" accessibilityRole="alert" style={{ color: aiTokens.danger, padding: 12 }}>
-            {legalError.message}
-          </Text>
-        ) : null}
-        <AIRow title="意見回饋" onPress={go('Feedback')} />
-      </AISection>
-
-      {uid ? (
-        <AISection title="帳號管理">
-          <AIRow
-            title={busy ? '正在登出…' : unified ? '登出帳號' : '登出學校帳號'}
-            disabled={busy}
-            onPress={confirmLogout}
-          />
-          {logoutError?.scope === scope ? (
-            <Text testID="settings-logout-error" accessibilityRole="alert" style={{ color: aiTokens.danger, padding: 12 }}>
-              {logoutError.message}
-            </Text>
           ) : null}
-          <AIRow
-            title="刪除帳號"
-            disabled={busy}
-            onPress={go('AccountDeletion')}
+          {uid || hasPlatformSession ? (
+            <EntryRow
+              testID="settings-privacy"
+              icon="shield-checkmark-outline"
+              name="隱私與資料"
+              onPress={go('PrivacyData')}
+            />
+          ) : null}
+          <EntryRow
+            testID="settings-support"
+            icon="help-buoy-outline"
+            name="支援"
+            onPress={go('Support')}
           />
-        </AISection>
-      ) : null}
-    </AIDetailScreen>
+        </EntryGroup>
+
+        {uid ? (
+          <View style={styles.signOut}>
+            <ActionButton
+              variant="danger"
+              testID="settings-sign-out"
+              label={signOutLabel}
+              accessibilityLabel={signOutLabel}
+              disabled={busy}
+              loading={busy}
+              onPress={confirmLogout}
+            />
+            {logoutError?.scope === scope ? (
+              <Text testID="settings-logout-error" accessibilityRole="alert" style={styles.error}>
+                {logoutError.message}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+      </ScrollView>
+    </View>
   );
 }
+
+const createStyles = () =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: theme.colors.bg },
+    page: { backgroundColor: theme.colors.bg },
+    content: {
+      width: '100%',
+      maxWidth: 680,
+      alignSelf: 'center',
+      paddingHorizontal: theme.layout.screenHorizontalPadding,
+      paddingTop: theme.space.md,
+      gap: 16,
+    },
+    value: { ...kitType.small, color: theme.colors.textSecondary },
+    signOut: { marginTop: 8, gap: 8 },
+    error: { ...kitType.small, color: theme.colors.danger },
+  });

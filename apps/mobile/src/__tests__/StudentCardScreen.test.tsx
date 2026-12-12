@@ -42,7 +42,11 @@ jest.mock('../state/school', () => ({
     school: { id: mockSchoolId, name: '目前學校' },
   }),
 }));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused }));
+jest.mock('@react-navigation/native', () => ({
+  useIsFocused: () => mockFocused,
+  useNavigation: () => ({ navigate: jest.fn() }),
+}));
+jest.mock('../utils/safeNavigate', () => ({ safeNavigate: jest.fn() }));
 jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 88 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock(
@@ -138,13 +142,13 @@ test.each(['503', 'network', 'schema', 'revalidation'])(
     expect(v.queryByText('展示同學')).toBeNull();
     expect(v.queryByText('DEMO20261112')).toBeNull();
     expect(v.queryByTestId('demo-student-card-presentation')).toBeNull();
-    fireEvent.press(v.getByText('取得驗證碼'));
+    fireEvent.press(v.getByText('出示 QR 身分碼'));
     expect(await v.findByText('S0003141')).toBeTruthy();
     expect(requestStudentCardCode).toHaveBeenCalledWith(mockUser, 'pu', expect.any(AbortSignal));
     fireEvent.press(v.getByText('收起學生證'));
     mockDemoRequest.mockImplementationOnce(() => new Promise(() => {}));
     fireEvent.press(v.getByText('重新讀取'));
-    expect(v.getByText('取得驗證碼')).toBeTruthy();
+    expect(v.getByText('出示 QR 身分碼')).toBeTruthy();
     expect(v.queryByLabelText('展示學生證')).toBeNull();
   },
 );
@@ -155,7 +159,7 @@ test('keeps school login required when the demo API fails without an official ac
   const v = render(<StudentCardScreen />);
   expect(await v.findByText('請先登入學校帳號。')).toBeTruthy();
   expect(v.queryByLabelText('展示學生證')).toBeNull();
-  expect(v.queryByText('取得驗證碼')).toBeNull();
+  expect(v.queryByText('出示 QR 身分碼')).toBeNull();
   expect(v.queryByText('出示學號')).toBeNull();
 });
 
@@ -326,7 +330,7 @@ test.each(['disabled', 'expired', 'other-school'] as const)(
     expect(v.getByLabelText('學號已隱藏')).toBeTruthy();
     expect(v.queryByText('展示同學')).toBeNull();
     expect(v.queryByText('出示展示 QR Code')).toBeNull();
-    fireEvent.press(v.getByText('取得驗證碼'));
+    fireEvent.press(v.getByText('出示 QR 身分碼'));
     expect(await v.findByText('S0003141')).toBeTruthy();
   },
 );
@@ -429,7 +433,7 @@ test('the QR uses only the issued token and the server number, and closes on exp
       .mocked(requestStudentCardCode)
       .mockResolvedValue({ token, studentId: 'S0003141', expiresAt: Date.now() + 5000 });
     const v = render(<StudentCardScreen />);
-    await act(async () => fireEvent.press(v.getByText('取得驗證碼')));
+    await act(async () => fireEvent.press(v.getByText('出示 QR 身分碼')));
     expect(v.getByText(`https://nuni.tw/student-card/verify#${token}`)).toBeTruthy();
     expect(v.getByText('S0003141')).toBeTruthy();
     expect(v.queryByText(/A1234567/)).toBeNull();
@@ -448,7 +452,7 @@ test('changing school while the code is loading clears the request and previous 
     }),
   );
   const v = render(<StudentCardScreen />);
-  fireEvent.press(v.getByText('取得驗證碼'));
+  fireEvent.press(v.getByText('出示 QR 身分碼'));
   const signal = jest.mocked(requestStudentCardCode).mock.calls[0][2];
   mockSchoolId = 'fcu';
   v.rerender(<StudentCardScreen />);
@@ -458,7 +462,7 @@ test('changing school while the code is loading clears the request and previous 
   );
   expect(v.queryByText('S0003141')).toBeNull();
   expect(v.getByText('行動逢甲')).toBeTruthy();
-  expect(v.queryByText('取得驗證碼')).toBeNull();
+  expect(v.queryByText('出示 QR 身分碼')).toBeNull();
 });
 
 test('a guest can open a school service without seeing any account details', () => {
