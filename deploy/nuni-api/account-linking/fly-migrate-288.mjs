@@ -10,6 +10,8 @@ import { ownerChildEnv } from './inject-owner-url.mjs';
 export const OWNER_PRELOAD = '/opt/release/root-readonly/verify-288-owner.mjs';
 export const SESSION_VERIFIER = '/opt/release/root-readonly/verify-migration-session.mjs';
 export const MIGRATE_JS = '/app/apps/api/dist/migrate.js';
+export const TIMEOUT_PREFLIGHT_FLAG = '--timeout-preflight';
+export const TIMEOUT_PREFLIGHT_JS = '/opt/release/timeout-preflight-288.mjs';
 export const NODE_UID = 1000;
 export const NODE_GID = 1000;
 export const SECRET_PATHS = [
@@ -97,6 +99,8 @@ export function run({
   owner = OWNER_PRELOAD,
   verifier = SESSION_VERIFIER,
   migrateJs = MIGRATE_JS,
+  timeoutPreflightJs = TIMEOUT_PREFLIGHT_JS,
+  argv = process.argv.slice(2),
   cwd = '/app',
   execPath = process.execPath,
   getuid = () => process.getuid(),
@@ -111,10 +115,12 @@ export function run({
     assertSecretsUnreadable(secretPaths, { exists, access });
     assertVerifiersNotWritable([owner, verifier], access);
     const childEnv = ownerChildEnv(env, env.MIGRATION_DATABASE_URL);
+    const preflight = argv.includes(TIMEOUT_PREFLIGHT_FLAG);
+    const child = preflight ? timeoutPreflightJs : migrateJs;
     const result = spawn(execPath, [
       '--import', owner,
       '--import', verifier,
-      migrateJs,
+      child,
     ], {
       cwd,
       stdio: 'inherit',

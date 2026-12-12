@@ -8,8 +8,14 @@ Modes:
                launcher's Node drop, then the dropped child prints uid/gid/groups.
                No secrets, owner URL, or DB env. No auto_destroy: record logs and
                exit, then destroy like other modes.
+  timeout-preflight — candidate-image machine, same root drop / inject / owner+session
+               preloads as migrate. fly-migrate-288.mjs --timeout-preflight connects as
+               neondb_owner, BEGIN, SET LOCAL the three timeouts, checks pg_settings,
+               ROLLBACK. Does not apply 288. Live migrate runs this immediately before
+               migrate.
   migrate    — apply 288 via fly-migrate.mjs → dist/migrate.js as neondb_owner, not nuni_migrator.
                Refuses unless a successful probe-root record for the same image digest exists.
+               Sequence is precheck, readonly, timeout-preflight, migrate.
   grantsB    — apply-288-grants.mjs --section=B --confirm=apply-288-grants.
 
 Must run on a new Fly one-off machine (same pattern as 285 / composed RUNBOOK).
@@ -83,8 +89,9 @@ REQUIRED_ROLE = 'neondb_owner'
 FORBIDDEN_ROLE = 'nuni_migrator'
 LIVE_CONFIRM = 'run-288-oneoff'
 GRANTS_CONFIRM = 'apply-288-grants'
-MODES = ('precheck', 'readonly', 'probe-root', 'migrate', 'grantsB')
-OWNER_MODES = ('precheck', 'readonly', 'migrate', 'grantsB')
+MODES = ('precheck', 'readonly', 'probe-root', 'timeout-preflight', 'migrate', 'grantsB')
+OWNER_MODES = ('precheck', 'readonly', 'timeout-preflight', 'migrate', 'grantsB')
+TIMEOUT_PREFLIGHT_FLAG = '--timeout-preflight'
 NODE_UID = 1000
 NODE_GID = 1000
 PROBE_ROOT_EXEC = ['node', '/opt/release/launch-288-migrate.mjs', '--probe-root']
@@ -169,8 +176,12 @@ def parse_args(argv=None):
 def default_image(mode, explicit):
     if explicit:
         return explicit
-    if mode in ('migrate', 'probe-root'):
-        raise ValueError('migrate-image-required' if mode == 'migrate' else 'probe-root-image-required')
+    if mode == 'migrate':
+        raise ValueError('migrate-image-required')
+    if mode == 'probe-root':
+        raise ValueError('probe-root-image-required')
+    if mode == 'timeout-preflight':
+        raise ValueError('timeout-preflight-image-required')
     return PRODUCTION_IMAGE
 
 
@@ -255,6 +266,7 @@ def machine_env(mode, tls_env=None):
     name = {
         'precheck': 'nuni-288-precheck',
         'readonly': 'nuni-288-readonly',
+        'timeout-preflight': 'nuni-288-timeout-preflight',
         'migrate': 'nuni-288-migrate',
         'grantsB': 'nuni-288-grants-b',
     }[mode]
@@ -273,7 +285,7 @@ def machine_env(mode, tls_env=None):
         for key, value in tls_env.items():
             if str(key).startswith(TLS_ENV_PREFIX):
                 env[key] = value
-    if mode == 'migrate':
+    if mode in ('migrate', 'timeout-preflight'):
         env['NUNI_288_REQUIRED_ROLE'] = REQUIRED_ROLE
         env['NUNI_288_FORBIDDEN_ROLE'] = FORBIDDEN_ROLE
     assert_tls_enforced(env)
@@ -285,6 +297,8 @@ def inner_cmd(mode):
         return ['/opt/release/apply-288-grants.mjs', '--precheck', f'--confirm={GRANTS_CONFIRM}']
     if mode == 'readonly':
         return ['/opt/release/readonly-288.mjs']
+    if mode == 'timeout-preflight':
+        return ['/opt/release/fly-migrate-288.mjs', TIMEOUT_PREFLIGHT_FLAG]
     if mode == 'migrate':
         return ['/opt/release/fly-migrate-288.mjs']
     if mode == 'grantsB':
@@ -296,7 +310,7 @@ def machine_cmd(mode, inject=True):
     if mode == 'probe-root':
         return list(PROBE_ROOT_EXEC)
     inner = inner_cmd(mode)
-    if mode == 'migrate':
+    if mode in ('migrate', 'timeout-preflight'):
         # Root launcher copies preloads, reads the owner URL, then drops to node
         # and runs only fly-migrate-288.mjs. Inject logic lives in the launcher.
         return ['node', '/opt/release/launch-288-migrate.mjs', *inner]
@@ -479,6 +493,7 @@ def file_locals(mode, files=None):
     inject_js = HERE / 'inject-owner-url.mjs'
     fly_migrate = COMPOSED / 'fly-migrate.mjs'
     verifier = COMPOSED / 'verify-migration-session.mjs'
+    timeout_preflight = HERE / 'timeout-preflight-288.mjs'
     files = files or {'url': None, 'token': None, 'request': None}
     inject = bool(files['url'] or files['token'] or files['request'])
     if mode == 'precheck':
@@ -487,6 +502,15 @@ def file_locals(mode, files=None):
         rows = [
             ('/opt/release/readonly-288.mjs', readonly),
             ('/opt/release/apply-288-grants.mjs', grants),
+        ]
+    elif mode == 'timeout-preflight':
+        rows = [
+            ('/opt/release/launch-288-migrate.mjs', launcher),
+            ('/opt/release/fly-migrate-288.mjs', wrapper),
+            ('/opt/release/timeout-preflight-288.mjs', timeout_preflight),
+            ('/opt/release/verify-288-owner.mjs', owner),
+            ('/opt/release/verify-migration-session.mjs', verifier),
+            ('/opt/release/fly-migrate.mjs', fly_migrate),
         ]
     elif mode == 'migrate':
         rows = [
@@ -539,7 +563,7 @@ def root_exec_config(cmd, env, *, ignore_app_secrets=False):
 def machine_config(mode, inject=True, tls_env=None):
     cmd = machine_cmd(mode, inject=inject)
     env = machine_env(mode, tls_env=tls_env)
-    if mode in ('migrate', 'probe-root'):
+    if mode in ('migrate', 'timeout-preflight', 'probe-root'):
         # flyctl v0.4.118 MachineInit has no user field. processes[].user must
         # sit on the same process that has the full exec override. Empty
         # entrypoint/cmd so the image default CMD cannot run as a second process.
@@ -586,9 +610,14 @@ def planned_jobs(mode, image, name=None, files=None, owner_source='file', tls_en
     jobs = []
     inject = owner_source != 'inherit-migrator'
     empty = {'url': None, 'token': None, 'request': None}
-    sequence = ('precheck', 'readonly', 'migrate') if mode == 'migrate' else (mode,)
+    sequence = (
+        ('precheck', 'readonly', 'timeout-preflight', 'migrate') if mode == 'migrate' else (mode,)
+    )
+    candidate_steps = ('migrate', 'timeout-preflight')
     for step in sequence:
-        step_image = image if step == 'migrate' else (image if mode != 'migrate' else PRODUCTION_IMAGE)
+        step_image = image if step in candidate_steps else (
+            image if mode != 'migrate' else PRODUCTION_IMAGE
+        )
         step_name = name if (name and step == mode) else f'nuni-288-{step}-{when}'
         step_files = files if inject else empty
         jobs.append({
@@ -798,6 +827,51 @@ def parse_readonly_logs(text, machine_id=None):
     if report is None:
         raise ValueError('readonly-unconfirmed')
     return report
+
+
+def parse_timeout_preflight_logs(text, machine_id=None):
+    job_exit = None
+    verified = False
+    preflight_ok = False
+    mismatch = False
+    migrated = False
+    settings = None
+    for event in iter_events(text, machine_id=machine_id):
+        name = event.get('event')
+        if name == 'migration.job.precondition_failed':
+            reason = event.get('reason')
+            if isinstance(reason, str) and reason:
+                raise ValueError(f'timeout-preflight-precondition-failed:{reason}')
+            raise ValueError('timeout-preflight-precondition-failed')
+        if name == 'migration.session_timeouts_mismatch':
+            mismatch = True
+        if name == 'migration.session_timeouts_verified':
+            verified = True
+            settings = event.get('settings')
+        if name == 'migration.session_timeouts_preflight_ok':
+            preflight_ok = True
+        if name == 'database.migrate.completed':
+            migrated = True
+        if name == 'migration.job.exit':
+            job_exit = event.get('code')
+    if migrated:
+        raise ValueError('timeout-preflight-wrote')
+    if mismatch:
+        raise ValueError('timeout-preflight-mismatch')
+    if job_exit is None:
+        raise ValueError('timeout-preflight-exit-unconfirmed')
+    if int(job_exit) != 0:
+        raise ValueError('timeout-preflight-exit-nonzero')
+    if not verified:
+        raise ValueError('timeout-preflight-unverified')
+    if not preflight_ok:
+        raise ValueError('timeout-preflight-unconfirmed')
+    return {
+        'jobExit': 0,
+        'verified': True,
+        'preflightOk': True,
+        'settings': settings,
+    }
 
 
 def parse_migrate_logs(text, machine_id=None):
@@ -1058,6 +1132,25 @@ def evaluate_job(mode, logs, machine_exit, machine_id=None):
         if machine_exit != 0:
             raise ValueError('machine-exit-nonzero')
         return report
+    if mode == 'timeout-preflight':
+        try:
+            report = parse_timeout_preflight_logs(logs, machine_id=machine_id)
+        except ValueError as error:
+            specific = str(error)
+            if (
+                specific.startswith('timeout-preflight-precondition-failed')
+                or specific in {
+                    'timeout-preflight-mismatch',
+                    'timeout-preflight-wrote',
+                }
+            ):
+                raise
+            if machine_exit != 0:
+                raise ValueError('machine-exit-nonzero')
+            raise
+        if machine_exit != 0:
+            raise ValueError('machine-exit-nonzero')
+        return report
     if machine_exit != 0:
         raise ValueError('machine-exit-nonzero')
     if mode == 'grantsB':
@@ -1097,8 +1190,12 @@ def print_plan(jobs, owner_source=None, record_dir=None):
             'processCount': len(job['config'].get('processes') or []),
             'autoDestroy': job['config'].get('auto_destroy'),
             'envKeys': sorted(job['config']['env']),
-            'requiredRole': REQUIRED_ROLE if job['mode'] in ('migrate', 'grantsB') else None,
-            'forbiddenRole': FORBIDDEN_ROLE if job['mode'] in ('migrate', 'grantsB') else None,
+            'requiredRole': REQUIRED_ROLE if job['mode'] in (
+                'migrate', 'timeout-preflight', 'grantsB',
+            ) else None,
+            'forbiddenRole': FORBIDDEN_ROLE if job['mode'] in (
+                'migrate', 'timeout-preflight', 'grantsB',
+            ) else None,
             'ownerSource': owner_source,
             'expectedChecksum': MIGRATION_CHECKSUM if job['mode'] == 'readonly' else None,
             'wait': job['wait'],
@@ -1291,7 +1388,7 @@ def main(argv=None, runner=default_runner, env=None):
             return 0
         if args.mode == 'migrate':
             require_probe_record(record_dir, image)
-            precheck_job, readonly_job, migrate_job = jobs
+            precheck_job, readonly_job, preflight_job, migrate_job = jobs
             precheck = execute_job(precheck_job, runner, args.wait_timeout, record_dir)
             precheck_report = precheck['evaluation']
             log_event('oneoff.288.precheck', precheck_report)
@@ -1310,6 +1407,13 @@ def main(argv=None, runner=default_runner, env=None):
                     'registered': readonly_report['registered'],
                 })
                 return 1
+            preflight = execute_job(preflight_job, runner, args.wait_timeout, record_dir)
+            log_event('oneoff.288.timeout_preflight', {
+                'jobExit': preflight['evaluation']['jobExit'],
+                'verified': preflight['evaluation']['verified'],
+                'preflightOk': preflight['evaluation']['preflightOk'],
+                'machineExit': preflight['exit'],
+            })
             migrated = execute_job(migrate_job, runner, args.wait_timeout, record_dir)
             log_event('oneoff.288.migrate_completed', {
                 'requiredRole': REQUIRED_ROLE,
@@ -1330,6 +1434,15 @@ def main(argv=None, runner=default_runner, env=None):
                 'checksum': report['checksum'],
                 'matchesExpected': report['matchesExpected'],
                 'expectedChecksum': MIGRATION_CHECKSUM,
+            })
+            return 0
+        if args.mode == 'timeout-preflight':
+            log_event('oneoff.288.timeout_preflight', {
+                'jobExit': result['evaluation']['jobExit'],
+                'verified': result['evaluation']['verified'],
+                'preflightOk': result['evaluation']['preflightOk'],
+                'machineExit': result['exit'],
+                'recordDir': record_dir,
             })
             return 0
         if args.mode == 'probe-root':

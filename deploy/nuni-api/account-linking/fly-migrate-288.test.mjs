@@ -9,6 +9,8 @@ import {
   NODE_UID,
   OWNER_PRELOAD,
   SESSION_VERIFIER,
+  TIMEOUT_PREFLIGHT_FLAG,
+  TIMEOUT_PREFLIGHT_JS,
   assertDroppedPrivileges,
   assertSecretsUnreadable,
   assertVerifiersNotWritable,
@@ -112,6 +114,35 @@ test('chmod 0444 preloads pass the writable check and spawn dist/migrate.js', ()
   assert.deepEqual(seen[0].argv, ['--import', owner, '--import', verifier, MIGRATE_JS]);
   assert.equal(seen[0].env.DATABASE_URL, OWNER_URI);
   assert.equal(seen[0].env.MIGRATION_DATABASE_URL, OWNER_URI);
+  assert.equal(seen[0].env.DATABASE_TLS_MODE, 'verify-full');
+});
+
+test('--timeout-preflight spawns the preflight script with the same owner and verifier imports', () => {
+  const { owner, verifier } = uid1000Preloads(0o444);
+  const access = process.getuid() === 0
+    ? (_path, mode) => {
+      if (mode === constants.W_OK) {
+        throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      }
+    }
+    : undefined;
+  const seen = [];
+  const { code, err } = captureRun({
+    owner,
+    verifier,
+    access,
+    argv: [TIMEOUT_PREFLIGHT_FLAG],
+    env: { MIGRATION_DATABASE_URL: OWNER_URI, DATABASE_URL: OWNER_URI },
+    spawn: (_bin, argv, options) => {
+      seen.push({ argv, env: options.env });
+      return { status: 0 };
+    },
+  });
+  assert.equal(code, 0, err);
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].argv, ['--import', owner, '--import', verifier, TIMEOUT_PREFLIGHT_JS]);
+  assert.equal(seen[0].argv.includes(MIGRATE_JS), false);
+  assert.equal(TIMEOUT_PREFLIGHT_JS, '/opt/release/timeout-preflight-288.mjs');
   assert.equal(seen[0].env.DATABASE_TLS_MODE, 'verify-full');
 });
 
