@@ -56,7 +56,7 @@ const renders: { owner: string | null; uid: string | null; loading: boolean }[] 
 const reads: { owner: string | null; uid: string }[] = [];
 function makeUser(account = 'pa_a'): TestUser {
   return { uid: `school-${account}`, reload: vi.fn(async () => {}), getIdTokenResult: async () => ({ claims: {
-    schoolId: 'pu', role: 'student', schoolIdentitySource: 'tronclass', tronClassOwnerKey: `platform:${account}`,
+    schoolId: 'pu', role: 'student', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: `platform:${account}`,
     tronClassGrantId: sha256(`platform:${account}`), bindingRevision: revision, schoolIdentityExpiresAt: String(expiresAt),
   } }) };
 }
@@ -161,7 +161,7 @@ it('restores a retained school grant from a live profile mirror after the LMS bi
   fixture.firebase.currentUser = makeUser();
   fixture.status.mockResolvedValue({ connected: false, revision: null, account: null, expiresAt: null });
   fixture.profile.mockResolvedValue({ data: () => ({ tronClassSchoolGrants: {
-    [sha256('platform:pa_a')]: { ownerKey: 'platform:pa_a', bindingRevision: revision, role: 'student', expiresAt: new Date(expiresAt) },
+    [sha256('platform:pa_a')]: { authorityVersion: '2', ownerKey: 'platform:pa_a', bindingRevision: revision, role: 'student', expiresAt: new Date(expiresAt) },
   } }) });
   render(<View />);
   await screen.findByText('school-pa_a');

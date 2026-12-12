@@ -1,7 +1,7 @@
 import { isProfileRole, type ProfileRole } from './roles';
 import { NuniError } from './nuni';
 import { sha256 } from 'js-sha256';
-import { hasTronClassSchoolSessionClaims as hasBridgeMetadata, isTronClassSchoolGrantMirrorValid } from './tronClassSchoolSessionGrant';
+import { hasTronClassSchoolSessionClaims as hasBridgeMetadata, isTronClassSchoolGrantMirrorValid, TRONCLASS_SCHOOL_AUTHORITY_VERSION } from './tronClassSchoolSessionGrant';
 
 /** Client-only coordination. The server remains the authority for campus roles and tokens. */
 export type TronClassSchoolSession = {
@@ -115,7 +115,8 @@ function serialize<T>(work: () => Promise<T>): Promise<T> {
   return result;
 }
 function bridgeClaims(claims: Claims) {
-  return claims.schoolId === 'pu' && claims.schoolIdentitySource === 'tronclass' && typeof claims.tronClassOwnerKey === 'string' &&
+  return claims.schoolId === 'pu' && claims.schoolIdentitySource === 'tronclass' &&
+    claims.schoolIdentityAuthorityVersion === TRONCLASS_SCHOOL_AUTHORITY_VERSION && typeof claims.tronClassOwnerKey === 'string' &&
     claims.tronClassGrantId === sha256(claims.tronClassOwnerKey);
 }
 
@@ -340,7 +341,8 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
         if (!current()) return;
         const code = record(failure)?.code;
         const roleUnverified = code === 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED';
-        if (roleUnverified || ['TRONCLASS_RECONNECT_REQUIRED', 'TRONCLASS_BINDING_CHANGED', 'SIGN_IN_REQUIRED', 'SESSION_CHANGED'].includes(String(code))) {
+        if (roleUnverified || ['TRONCLASS_RECONNECT_REQUIRED', 'TRONCLASS_BINDING_CHANGED', 'SIGN_IN_REQUIRED', 'SESSION_CHANGED',
+          'TRONCLASS_CAMPUS_ACCOUNT_CONFLICT', 'ACCOUNT_UNAVAILABLE', 'SCHOOL_MEMBERSHIP_UNAVAILABLE'].includes(String(code))) {
           try { await this.clearDerived(current); } catch {
             if (current()) this.port.changed({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
             return;
