@@ -33,6 +33,8 @@ def parse_args(argv=None):
     extensions.add_argument('--tronclass-account-closure-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 284 SQL; never roll back data')
     extensions.add_argument('--platform-awareness-candidate', action='store_true', help='Add migration 285 and the notification delivery guard to the current production API tree; never deploy or migrate')
     extensions.add_argument('--platform-awareness-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 285 SQL; never roll back data')
+    extensions.add_argument('--campus-login-candidate', action='store_true', help='Add migration 288 and the TronClass/Google-link host overlay; never deploy or migrate')
+    extensions.add_argument('--campus-login-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 288 SQL; never roll back data')
     extensions.add_argument('--tronclass-entry-source', type=Path, metavar='API_CHECKOUT',
                             help='Build TronClass platform sign-in and Google linking on the supplied API checkout')
     parser.add_argument('--tronclass-entry-revision', help='Commit or tree of the supplied API checkout (defaults to HEAD)')
@@ -41,6 +43,7 @@ def parse_args(argv=None):
     parser.add_argument('--lost-found-source', type=Path, help='Local authorized archived source for a lost-found candidate or compatible rollback')
     parser.add_argument('--tronclass-account-closure-source', type=Path, help='Local authorized production API checkout for the TronClass closure candidate')
     parser.add_argument('--platform-awareness-source', type=Path, help='Local authorized production API checkout that already contains 284 for the 285 candidate')
+    parser.add_argument('--campus-login-source', type=Path, help='Local authorized production API checkout (tree ce60150a) for the campus-login candidate')
     parser.add_argument('--prepare-only', action='store_true', help='Write verified build context without building, pushing, deploying or migrating')
     parser.add_argument('--output-dir', type=Path, help='New directory for --prepare-only build context')
     args = parser.parse_args(argv)
@@ -60,9 +63,13 @@ def parse_args(argv=None):
         parser.error('--platform-awareness-source requires --platform-awareness-candidate')
     if args.platform_awareness_candidate and not args.platform_awareness_source:
         parser.error('--platform-awareness-candidate requires --platform-awareness-source')
+    if args.campus_login_source and not args.campus_login_candidate:
+        parser.error('--campus-login-source requires --campus-login-candidate')
+    if args.campus_login_candidate and not args.campus_login_source:
+        parser.error('--campus-login-candidate requires --campus-login-source')
     if args.tronclass_entry_revision and not args.tronclass_entry_source:
         parser.error('--tronclass-entry-revision requires --tronclass-entry-source')
-    if args.prepare_only and not (args.imports_candidate or args.imports_compatible_rollback or args.assistant_candidate or args.assistant_permissions_candidate or args.teacher_review_queue_candidate or args.lost_found_candidate or args.lost_found_compatible_rollback or args.tronclass_account_closure_candidate or args.tronclass_account_closure_compatible_rollback or args.platform_awareness_candidate or args.platform_awareness_compatible_rollback or args.tronclass_entry_source):
+    if args.prepare_only and not (args.imports_candidate or args.imports_compatible_rollback or args.assistant_candidate or args.assistant_permissions_candidate or args.teacher_review_queue_candidate or args.lost_found_candidate or args.lost_found_compatible_rollback or args.tronclass_account_closure_candidate or args.tronclass_account_closure_compatible_rollback or args.platform_awareness_candidate or args.platform_awareness_compatible_rollback or args.campus_login_candidate or args.campus_login_compatible_rollback or args.tronclass_entry_source):
         parser.error('--prepare-only requires a build candidate or compatible rollback that supports context export')
     return args
 
@@ -72,13 +79,67 @@ def build(args):
         args.output_dir = args.output_dir.resolve()
         if args.output_dir.exists():
             raise SystemExit('Output directory must not exist')
+    if args.campus_login_candidate:
+        spec = importlib.util.spec_from_file_location(
+            'campus_login_prepare', root / 'account-linking/prepare.py')
+        extension = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(extension)
+        context = contextlib.nullcontext(None) if args.prepare_only else tempfile.TemporaryDirectory(prefix='campus-login-build-')
+        with context as scratch:
+            checkout = args.output_dir if args.prepare_only else Path(scratch) / 'source'
+            tree = extension.prepare(checkout, args.campus_login_source, require_production_tree=True)
+            print(json.dumps({'candidateTree': tree, 'buildsImage': not args.prepare_only,
+                              'deploys': False, 'runsMigrations': False}))
+            if not args.prepare_only:
+                subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', 'apps/api/Dockerfile',
+                                '--label', 'org.opencontainers.image.revision=' + tree,
+                                '-t', 'nuni-api:campus-login-candidate', '.'], cwd=checkout, check=True)
+        return
+    if args.campus_login_compatible_rollback:
+        rollback = json.loads((root / 'account-linking/rollback-source.json').read_text())
+        project = root.parents[1]
+        dockerfile = root / 'account-linking/Dockerfile.rollback'
+        text = dockerfile.read_text()
+        if 'be815455' in text or rollback['staleRollbackDockerfile'] in text:
+            raise SystemExit('Rollback Dockerfile must not reuse the stale be815455 image')
+        if text.count('COPY ') != 1:
+            raise SystemExit('Rollback image must COPY only the 288 SQL')
+        sql_copy = (
+            'COPY deploy/nuni-api/account-linking/288_platform_tronclass_entry_and_google_link.sql '
+            '/app/apps/api/dist/migrations/288_platform_tronclass_entry_and_google_link.sql'
+        )
+        if sql_copy not in text or 'ARG NUNI_API_PRODUCTION_DIGEST' not in text:
+            raise SystemExit('Rollback Dockerfile must FROM the live digest ARG and COPY only 288')
+        for name, checksum in rollback['migrations'].items():
+            if hashlib.sha256((project / name).read_bytes()).hexdigest() != checksum:
+                raise SystemExit('Rollback migration checksum mismatch')
+        if args.prepare_only:
+            args.output_dir.mkdir(parents=True)
+            for name in rollback['migrations']:
+                destination = args.output_dir / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(project / name, destination)
+            shutil.copyfile(dockerfile, args.output_dir / 'Dockerfile')
+            (args.output_dir / 'release-source.json').write_text(json.dumps(rollback, indent=2) + '\n')
+            return
+        digest = os.environ.get('NUNI_API_PRODUCTION_DIGEST', '')
+        if not re.fullmatch('[a-f0-9]{64}', digest):
+            raise SystemExit('NUNI_API_PRODUCTION_DIGEST must be the current production nuni-api image digest (64 hex, no sha256: prefix)')
+        if digest == 'be815455fbb2ccce844b69f004e416e44465e3421f9da654d0cd5db8379c3dc2':
+            raise SystemExit('Refusing stale imports rollback digest be815455')
+        if digest == 'a0b2bd6c5e28919438c4e8d954b671ecbe5585228333351d33314299af172b9a':
+            raise SystemExit('Refusing stale awareness-only digest a0b2bd6c')
+        subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', str(dockerfile),
+                        '--build-arg', 'NUNI_API_PRODUCTION_DIGEST=' + digest,
+                        '--label', 'org.opencontainers.image.base.digest=sha256:' + digest,
+                        '-t', 'nuni-api:campus-login-compatible-rollback', str(project)], check=True)
     if args.tronclass_entry_source:
         spec = importlib.util.spec_from_file_location('tronclass_entry_prepare', root / 'account-linking/prepare.py')
         extension = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(extension)
         with tempfile.TemporaryDirectory(prefix='campus-tronclass-entry-') as scratch:
             checkout = args.output_dir if args.prepare_only else Path(scratch) / 'source'
-            tree = extension.prepare(args.tronclass_entry_source.resolve(), args.tronclass_entry_revision or 'HEAD', checkout)
+            tree = extension.prepare(checkout, args.tronclass_entry_source.resolve(), args.tronclass_entry_revision or 'HEAD')
             if not args.prepare_only:
                 subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', 'apps/api/Dockerfile',
                                 '--label', 'org.opencontainers.image.revision=' + tree,

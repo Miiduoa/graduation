@@ -560,11 +560,11 @@ function PostDetailInner({ schoolId }: { schoolId: string }) {
               overflow: 'hidden',
             }}
           >
-            {media.map((u) => (
+            {media.map((u, index) => (
               <img
                 key={u}
                 src={u}
-                alt=""
+                alt={`「${post.title?.trim() || '未命名貼文'}」的第 ${index + 1} 張附圖`}
                 style={{
                   width: '100%',
                   height: media.length === 1 ? 'auto' : undefined,

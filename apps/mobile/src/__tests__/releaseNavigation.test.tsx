@@ -1127,7 +1127,10 @@ test.each([
   mockAuth.profile = { ...mockAuth.profile, role, roleGroup: role === 'vendor' ? 'staff' : role };
   const { view } = await mount(HomeStack);
   if (role === 'teacher') expect(view.getByText('TeacherTodayScreen')).toBeTruthy();
-  else if (role === 'admin') expect(view.getByText('管理公告與活動')).toBeTruthy();
+  else if (role === 'admin') {
+    expect(view.queryByText('管理公告與活動')).toBeNull();
+    expect(view.getByText('開啟校園服務')).toBeTruthy();
+  }
   else if (role === 'vendor') {
     expect(view.getByText('這個帳號尚未獲指派門市')).toBeTruthy();
     expect(view.getByText('前往店家進駐與門市管理')).toBeTruthy();
@@ -1181,10 +1184,10 @@ test.each(['student', 'staff', 'alumni', 'guest'])(
   },
 );
 
-test.each(['teacher', 'ta'])(
+test.each(['teacher', 'professor', 'ta'])(
   '%s learning tab defaults to teaching and can switch to their own enrolled coursework',
   async (role) => {
-    mockAuth.profile = { ...mockAuth.profile, role, roleGroup: role };
+    mockAuth.profile = { ...mockAuth.profile, role, roleGroup: role === 'professor' ? 'teacher' : role };
     const { view } = await mount(LearnStack);
     expect(view.getByText('TeacherTodayScreen')).toBeTruthy();
     expect(view.getByRole('tab', { name: '授課' }).props.accessibilityState.selected).toBe(true);
@@ -1214,6 +1217,41 @@ test('the explicit teaching deep link still opens teaching work directly', async
   fireEvent.press(view.getByRole('tab', { name: '修課' }));
   act(() => navigation.navigate('TeachingHub'));
   expect(view.getByText('TeacherTodayScreen')).toBeTruthy();
+});
+
+test.each([
+  ['club_officer', 'club_officer', '我的社團', 'Clubs'],
+  ['principal', 'department_head', '查看校方公告', '公告總覽'],
+  ['department', 'department_head', '查詢開課與課綱', 'CourseCatalog'],
+  ['department_head', 'department_head', '查詢開課與課綱', 'CourseCatalog'],
+  ['school', 'admin', '管理公告與活動', 'AdminDashboard'],
+  ['alumni', 'alumni', '查看校園活動', '活動總覽'],
+  ['guest', 'guest', '查看校方公告', '公告總覽'],
+  ['parent', '', '查看校方公告', '公告總覽'],
+])('%s opens its daily task from Today', async (role, roleGroup, action, destination) => {
+  mockAuth.profile = { ...mockAuth.profile, role, roleGroup };
+  mockAuth.isAdmin = role === 'school';
+  const { view, navigation, onUnhandledAction } = await mountRootTabs();
+  if (role === 'principal' || role === 'department') {
+    expect(view.getByRole('header', { name: role === 'principal' ? '校務工作' : '系所工作' })).toBeTruthy();
+    expect(view.queryByText('查看教學待辦')).toBeNull();
+  }
+  fireEvent.press(view.getByText(action));
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe(destination));
+  if (role === 'club_officer') {
+    expect(navigation.getCurrentRoute()?.params).toEqual({ initialSegment: 'mine' });
+  }
+  expect(onUnhandledAction).not.toHaveBeenCalled();
+});
+
+test.each(['staff', 'department', 'principal'])('school-assigned %s editor opens management from Today', async (role) => {
+  mockAuth.profile = { ...mockAuth.profile, role, roleGroup: role === 'staff' ? 'staff' : 'department_head' };
+  mockAuth.isEditor = true;
+  const { view, navigation, onUnhandledAction } = await mountRootTabs();
+  fireEvent.press(view.getByText('管理公告與活動'));
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('AdminDashboard'));
+  expect(view.getByText('AdminDashboardScreen')).toBeTruthy();
+  expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
 test('club officer can resume personal coursework from the work landing', async () => {
@@ -1373,11 +1411,21 @@ test('message landing reaches live private conversations and its old alias has n
   // The live conversation list is embedded on the landing page, not behind the old button.
   expect(view.getByText('DmsScreen')).toBeTruthy();
   expect(view.getByText('我的群組')).toBeTruthy();
+  expect(view.queryByTestId('messages-back')).toBeNull();
   act(() => navigation.navigate('MessagesHome'));
   await waitFor(() => expect(view.getAllByText('DmsScreen').length).toBeGreaterThan(0));
   expect(view.queryByText('林助教')).toBeNull();
   fireEvent.press(view.getAllByText('我的群組').at(-1)!);
   await waitFor(() => expect(view.getByText('GroupsScreen')).toBeTruthy());
+});
+test('從我的開啟交流後，返回控制會回到 MeHome', async () => {
+  const { view, navigation } = await mount(MeStack);
+  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
+  act(() => navigation.navigate('訊息', { screen: 'Inbox' }));
+  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
+  fireEvent.press(view.getByTestId('messages-back'));
+  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
+  expect(view.queryByTestId('messages-back')).toBeNull();
 });
 test('HomeworkSubmit mounts the live text submission page', async () => {
   const { view, navigation } = await mount(LearnStack);
@@ -1517,6 +1565,7 @@ test.each([
   ['community', 'CampusSocialScreen', '我的', 'Inbox'],
   ['post/shared-post', 'PostDetail', '我的', 'Inbox'],
   ['notifications', 'Notifications', '我的', 'Inbox'],
+  ['inbox', 'Inbox', '我的', 'MeHome'],
   ['career?schoolId=pu', 'Career', '助理', 'Explore'],
   ['settings', 'Settings', '我的', 'MeHome'],
   ['personal-timetable', 'PersonalTimetable', '學習', 'LearnHome'],
@@ -1552,6 +1601,39 @@ test.each([
   expect(navigation.getCurrentRoute()?.name).toBe(home);
   state = navigation.getRootState();
   expect(state.routes[state.index].name).toBe(tab);
+});
+
+test('從我的首頁開啟收件匣深連結後可返回 MeHome', async () => {
+  const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
+  const navigation = createNavigationContainerRef<RootTabParamList>();
+  const inboxState = schoolLinking.getStateFromPath?.('inbox', schoolLinking.config);
+  expect(inboxState).toBeDefined();
+  if (!inboxState) throw new Error('inbox linking must resolve to a navigation state');
+  const inboxAction = getActionFromState(inboxState, schoolLinking.config);
+  expect(inboxAction).toBeDefined();
+  if (!inboxAction) throw new Error('inbox linking must resolve to a navigation action');
+  render(
+    <mockAuthContext.Provider value={mockAuth}>
+      <NavigationContainer ref={navigation}>
+        <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+          <Tabs.Screen name="Today" component={HomeStack} />
+          <Tabs.Screen name="助理" component={AssistantStack} />
+          <Tabs.Screen name="學習" component={LearnStack} />
+          <Tabs.Screen name="我的" component={MeStack} />
+        </Tabs.Navigator>
+      </NavigationContainer>
+    </mockAuthContext.Provider>,
+  );
+  await waitFor(() => expect(navigation.isReady()).toBe(true));
+  act(() => navigation.navigate('我的', { screen: 'MeHome' }));
+  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
+  act(() => navigation.dispatch(inboxAction));
+  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
+  expect(navigation.canGoBack()).toBe(true);
+  act(() => navigation.goBack());
+  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
+  const me = navigation.getRootState().routes.find((route) => route.name === '我的');
+  expect(me?.state?.routes.map((route) => route.name)).toEqual(['MeHome']);
 });
 
 test('explore 深連結後切到我的分頁落在 MeHome，不是訊息巢狀堆疊', async () => {
