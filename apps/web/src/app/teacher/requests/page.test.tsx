@@ -228,7 +228,7 @@ it('presentation role changes clear prior teacher notes and recheck server autho
   act(() => writeDemoRole('student'));
   expect(screen.queryByDisplayValue('原角色私有備註')).toBeNull();
   expect(screen.queryByText(/學生甲.*期中成績A/)).toBeNull();
-  await screen.findByText('目前帳號沒有這所學校的申訴審核權限');
+  await screen.findByText('授課權限已變更');
   expect(store.listTeacherAppeals).toHaveBeenLastCalledWith('pu');
 });
 
@@ -239,13 +239,14 @@ it('null selected school does not call stores with pu', async () => {
   expect(store.listTeacherAppeals).not.toHaveBeenCalled();
 });
 
-it('uses the appeal-review title and keeps a visible classroom entry', async () => {
+it('uses the request-review title, links class leave and drops the classroom caption', async () => {
   render(<TeacherDeskPage />);
   await screen.findByText(/學生甲.*期中成績A/);
-  expect(screen.getByRole('heading', { name: '課務申訴審核' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: /前往授課課程/ }).getAttribute('href')).toBe(
-    '/classroom',
-  );
+  expect(screen.getByRole('heading', { name: '申請審核' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /課堂請假/ }).getAttribute('href')).toBe('/leave/review');
+  expect(screen.queryByRole('link', { name: /前往授課課程/ })).toBeNull();
+  expect(screen.queryByText(/你教的課/)).toBeNull();
+  expect(screen.queryByText(/若校方剛完成授課指派/)).toBeNull();
 });
 
 it('rejected decision isolates notice/busy from a later school', async () => {
@@ -286,13 +287,13 @@ it('permission-denied read shows teacher-only copy without leaking other school 
     Object.assign(new Error('denied'), { code: 'functions/permission-denied' }),
   );
   const view = render(<TeacherDeskPage />);
-  await screen.findByText('目前帳號沒有這所學校的申訴審核權限');
+  await screen.findByText('授課權限已變更');
   expect(screen.queryByText(/學生甲/)).toBeNull();
 
   school.selectedSchoolId = 'nthu';
   view.rerender(<TeacherDeskPage />);
   await screen.findByText(/學生乙.*期中成績B/);
-  expect(screen.queryByText('目前帳號沒有這所學校的申訴審核權限')).toBeNull();
+  expect(screen.queryByText('授課權限已變更')).toBeNull();
 });
 
 it('rechecks denied access in the same school and recovers from a transient authorization read failure', async () => {
@@ -300,12 +301,12 @@ it('rechecks denied access in the same school and recovers from a transient auth
     Object.assign(new Error('denied'), { code: 'functions/permission-denied' }),
   );
   render(<TeacherDeskPage />);
-  await screen.findByRole('button', { name: '重新確認授課權限' });
+  await screen.findByRole('button', { name: '重新確認權限' });
   store.listTeacherAppeals.mockRejectedValueOnce(new Error('offline'));
-  fireEvent.click(screen.getByRole('button', { name: '重新確認授課權限' }));
+  fireEvent.click(screen.getByRole('button', { name: '重新確認權限' }));
   await screen.findByRole('alert');
   expect(screen.queryByRole('button', { name: '核准' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '重新確認授課權限' }));
+  fireEvent.click(screen.getByRole('button', { name: '重新確認權限' }));
   await screen.findByText(/學生甲.*期中成績A/);
   expect(store.listTeacherAppeals.mock.calls.map(([schoolId]) => schoolId)).toEqual([
     'pu',
@@ -319,11 +320,11 @@ it('recovers a failed initial read without showing a zero-count queue', async ()
   store.listTeacherAppeals.mockRejectedValueOnce(new Error('offline'));
   render(<TeacherDeskPage />);
   await screen.findByRole('alert');
-  expect(screen.queryByRole('button', { name: '待處理 0' })).toBeNull();
+  expect(screen.queryByText(/待處理\s*0/)).toBeNull();
   expect(screen.queryByText('現在沒有待處理的申訴。')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新讀取申訴' }));
   await screen.findByText(/學生甲.*期中成績A/);
-  expect(screen.getByRole('button', { name: '待處理 1' }).getAttribute('aria-pressed')).toBe(
+  expect(screen.getByRole('button', { name: '待處理' }).getAttribute('aria-pressed')).toBe(
     'true',
   );
   expect(store.listTeacherAppeals).toHaveBeenCalledTimes(2);
@@ -333,9 +334,9 @@ it('keeps a draft through status filters and a failed same-school refresh', asyn
   render(<TeacherDeskPage />);
   const note = await screen.findByLabelText('給學生的話（可不填）');
   fireEvent.change(note, { target: { value: '請補上計算過程' } });
-  fireEvent.click(screen.getByRole('button', { name: '已處理 0' }));
+  fireEvent.click(screen.getByRole('button', { name: '已處理' }));
   expect(screen.queryByRole('button', { name: '核准' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '待處理 1' }));
+  fireEvent.click(screen.getByRole('button', { name: '待處理' }));
   expect(screen.getByDisplayValue('請補上計算過程')).toBeTruthy();
 
   store.listTeacherAppeals.mockRejectedValueOnce(new Error('offline'));
@@ -359,7 +360,7 @@ it('moves the refreshed decision to completed work and restores keyboard focus',
   fireEvent.click(screen.getByRole('button', { name: '核准' }));
   await screen.findByText('現在沒有待處理的申訴。');
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: '待處理申訴' }));
-  fireEvent.click(screen.getByRole('button', { name: '已處理 1' }));
+  fireEvent.click(screen.getByRole('button', { name: '已處理' }));
   expect(screen.getByText('給學生的回覆：已核對原始答案')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '核准' })).toBeNull();
   expect(store.decideCourseAppeal).toHaveBeenCalledWith('a1', 'approved', '已核對原始答案');
@@ -381,7 +382,7 @@ it('reads back an unknown decision before allowing further work', async () => {
   fireEvent.click(screen.getByRole('button', { name: '重新讀取申訴' }));
   await screen.findByText('現在沒有待處理的申訴。');
   expect(screen.queryByText('尚未確認這次處理結果，請先重新讀取申訴。')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '已處理 1' }));
+  fireEvent.click(screen.getByRole('button', { name: '已處理' }));
   expect(await screen.findByText(/學生甲.*期中成績A/)).toBeTruthy();
   expect(store.decideCourseAppeal).toHaveBeenCalledTimes(1);
 });
