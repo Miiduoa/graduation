@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   tronClassStatus: vi.fn(),
   tronClassCourses: vi.fn(),
+  tronClassSync: vi.fn(),
+  courseworkRevision: undefined as string | undefined,
   platformFetch: vi.fn(),
   refresh: vi.fn(),
   signedIn: true,
@@ -40,7 +42,7 @@ it('opens the independent device bookmark route inside the signed-in course shel
 
 vi.mock('@/lib/tronClassIntegrationClient', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/tronClassIntegrationClient')>()),
-  createTronClassClient: () => ({ status: mocks.tronClassStatus, courses: mocks.tronClassCourses }),
+  createTronClassClient: () => ({ status: mocks.tronClassStatus, courses: mocks.tronClassCourses, sync: mocks.tronClassSync }),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -56,12 +58,16 @@ vi.mock('./Session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./Session')>()),
   NuniSessionProvider: ({ children }: { children: unknown }) => children,
   useOptionalNuniSession: () => ({
-    session: mocks.signedIn ? { platformAccountId: principalId, context: mocks.context } : null,
+    session: mocks.signedIn ? {
+      platformAccountId: principalId,
+      context: mocks.context,
+      ...(mocks.courseworkRevision ? { courseworkRevision: mocks.courseworkRevision } : {}),
+    } : null,
     loading: mocks.loading, pendingLogout: false, error: '', refresh: mocks.refresh,
   }),
   useNuniSession: () => ({
     session: mocks.signedIn
-      ? { platformAccountId: principalId, context: mocks.context, isPlatformOperator: false }
+      ? { platformAccountId: principalId, context: mocks.context, courseworkRevision: mocks.courseworkRevision, isPlatformOperator: false }
       : null,
     loading: mocks.loading,
     error: '',
@@ -109,6 +115,9 @@ beforeEach(() => {
   window.history.replaceState({}, '', mocks.pathname);
   mocks.refresh.mockReset();
   mocks.tronClassStatus.mockReset().mockResolvedValue({ connected: false });
+  mocks.tronClassCourses.mockReset().mockResolvedValue({ courses: [], partial: false, errors: [] });
+  mocks.tronClassSync.mockReset();
+  mocks.courseworkRevision = undefined;
   mocks.platformFetch.mockReset().mockImplementation(async (path: string) => ({
     ok: true,
     status: 200,
@@ -191,6 +200,32 @@ it('offers one compact way in on the signed-out course list and keeps the list a
   // The course list never asks for data while signed out.
   expect(mocks.request).not.toHaveBeenCalledWith('class-workspaces', expect.anything());
   expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '連接靜宜玩課雲' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'TronClass 點名' })).toBeNull();
+});
+
+it('shows verified school courses in the shared directory before coursework finishes', async () => {
+  mocks.pathname = '/classroom';
+  mocks.courseworkRevision = 'a'.repeat(32);
+  mocks.request.mockResolvedValue({ workspaces: [] });
+  mocks.tronClassStatus.mockResolvedValue({ schoolId: 'pu', connected: true, revision: mocks.courseworkRevision,
+    userName: '測試學生', account: 'student', expiresAt: new Date(Date.now() + 60_000).toISOString() });
+  mocks.tronClassCourses.mockResolvedValue({ kind: 'course-index', revision: mocks.courseworkRevision,
+    fetchedAt: new Date().toISOString(), courses: [{ id: 101, name: '資料庫設計', schedule: '週二 10:00',
+      teachers: [], code: '', status: 'ongoing', semester: null, href: 'https://tronclass.pu.edu.tw/course/101/content' }],
+    partial: false, errors: [] });
+  mocks.tronClassSync.mockReturnValue(new Promise(() => {}));
+
+  renderEligiblePuStudentApp();
+
+  const course = await screen.findByRole('link', { name: '資料庫設計 週二 10:00' });
+  expect(course.getAttribute('href')).toBe('/classroom/school/101?campus=pu');
+  expect(screen.getAllByRole('heading', { name: '課程列表' })).toHaveLength(1);
+  expect(screen.queryByRole('region', { name: 'TronClass 課表' })).toBeNull();
+  expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), mocks.courseworkRevision);
+  expect(mocks.tronClassSync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), mocks.courseworkRevision);
+  expect(screen.getAllByRole('main')).toHaveLength(1);
 });
 
 it('adds the TronClass entry at the end of the side column so it never moves the courses', async () => {
@@ -206,6 +241,10 @@ it('adds the TronClass entry at the end of the side column so it never moves the
   const entry = await within(aside).findByRole('link', { name: '連接靜宜玩課雲' });
   expect(aside.contains(entry)).toBe(true);
   expect(aside.lastElementChild?.contains(entry)).toBe(true);
+  const attendanceEntry = within(aside).getByRole('link', { name: 'TronClass 點名' });
+  expect(attendanceEntry.getAttribute('href')).toBe('/tronclass?tab=attendance');
+  expect(attendanceEntry.textContent).toBe('TronClass 點名');
+  expect(aside.lastElementChild?.contains(attendanceEntry)).toBe(true);
   expect(
     new URL(
       within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
@@ -229,6 +268,9 @@ it('shows the current TronClass courses on the signed-in classroom landing page'
   expect(await screen.findByText('週二 10:00')).toBeTruthy();
   expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), 'a'.repeat(32), true);
   expect(screen.queryByRole('link', { name: '連接靜宜玩課雲' })).toBeNull();
+  const attendanceEntry = within(screen.getByRole('complementary', { name: '教材搜尋與課程操作' }))
+    .getByRole('link', { name: 'TronClass 點名' });
+  expect(attendanceEntry.getAttribute('href')).toBe('/tronclass?tab=attendance');
 });
 
 it.each([
@@ -245,6 +287,8 @@ it.each([
   await act(async () => { renderEligiblePuStudentApp(); });
   expect(mocks.tronClassStatus).toHaveBeenCalled();
   const aside = screen.getByRole('complementary', { name: '教材搜尋與課程操作' });
+  expect(Boolean(within(aside).queryByRole('link', { name: '連接靜宜玩課雲' }))).toBe(visible);
+  expect(Boolean(within(aside).queryByRole('link', { name: 'TronClass 點名' }))).toBe(visible);
   expect(Boolean(within(aside).queryByRole('button', { name: '重試載入課表' }))).toBe(visible);
   expect(
     within(screen.getByRole('navigation', { name: '課務導覽' })).getByRole('link', {
@@ -314,6 +358,28 @@ it.each(
   },
 );
 
+it.each([
+  ['/classroom/login', '/timetable?campus=pu#today'],
+  [`/classroom/course/${workspaceId}`, `/classroom/course/${workspaceId}?campus=tw-pu#assignments`],
+])('opens TronClass first at %s and retains the requested page', async (path, destination) => {
+  mocks.signedIn = false;
+  mocks.pathname = path;
+  const url = new URL(destination, window.location.origin);
+  mocks.search = path === '/classroom/login' ? new URLSearchParams({ returnUrl: destination }).toString() : url.search.slice(1);
+  window.history.replaceState({}, '', `${path}?${mocks.search}${path === url.pathname ? url.hash : ''}`);
+  mocks.request.mockImplementation(async (service: string, ...args: unknown[]) => {
+    if (service !== 'sign-in-options') throw new Error(`Unexpected request: ${service}`);
+    return (args[3] as { scope?: string } | undefined)?.scope === 'school'
+      ? { studentId: false, campusAccountLogin: true } : { google: true };
+  });
+  render(<NuniApp />);
+  const link = await screen.findByRole('link', { name: '使用靜宜 TronClass 登入' });
+  const target = new URL(link.getAttribute('href')!, window.location.origin);
+  expect(target.pathname).toBe('/auth/platform/campus');
+  expect(target.searchParams.get('returnUrl')).toBe(destination);
+  expect(screen.getByText('使用既有 nuni 帳號').closest('details')?.open).toBe(false);
+});
+
 it('keeps the guest course query and linked assignment through Google sign-in', async () => {
   mocks.signedIn = false;
   mocks.search = 'campus=tw-pu';
@@ -335,7 +401,7 @@ it('keeps the guest course query and linked assignment through Google sign-in', 
   expect(new URL(form.action).searchParams.get('returnUrl')).toBe(nextDestination);
 });
 
-it.each(['/admin', '/merchant?application=current#status', '/tronclass'])(
+it.each(['/admin', '/merchant?application=current#status', '/tronclass', '/tronclass?tab=attendance'])(
   'preserves the explicit task destination %s at the shared sign-in page',
   async (destination) => {
     mocks.signedIn = false;
@@ -643,10 +709,38 @@ it('never displays or reads a roster for a student, including a teacher-only pan
   expect(screen.getByRole('tab', { name: '作業' }).getAttribute('aria-selected')).toBe('true');
   expect(mocks.platformFetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('tab', { name: '點名' }));
+  const attendanceEntry = await within(screen.getByRole('tabpanel', { name: '點名' }))
+    .findByRole('link', { name: 'TronClass 點名' });
+  expect(attendanceEntry.getAttribute('href')).toBe('/tronclass?tab=attendance');
+  expect(attendanceEntry.textContent).toBe('TronClass 點名');
+  expect(attendanceEntry.getAttribute('href')).not.toContain(workspaceId);
+  expect(attendanceEntry.getAttribute('href')).not.toContain(mocks.context);
   await screen.findByRole('button', { name: '簽到' });
   expect(mocks.platformFetch.mock.calls.some(([path]) => /\/(members|roster)$/.test(path))).toBe(
     false,
   );
+});
+
+it.each([
+  { state: 'available', code: null, visible: true },
+  { state: 'disabled', code: 'TRONCLASS_DISABLED', visible: false },
+  { state: 'temporarily unavailable', code: 'TRONCLASS_STORE_UNAVAILABLE', visible: true },
+])('gates the course attendance entry consistently when TronClass is $state', async ({ code, visible }) => {
+  memberRole = 'student';
+  if (code) mocks.tronClassStatus.mockRejectedValue(new TronClassRequestError(code, '', 503));
+  render(<NuniApp />);
+  const attendanceTab = await screen.findByRole('tab', { name: '點名' });
+  expect(mocks.tronClassStatus).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(attendanceTab));
+  await screen.findByRole('button', { name: '簽到' });
+  const entry = within(screen.getByRole('tabpanel', { name: '點名' }))
+    .queryByRole('link', { name: 'TronClass 點名' });
+  expect(Boolean(entry)).toBe(visible);
+  expect(mocks.tronClassStatus).toHaveBeenCalledTimes(1);
+  if (entry) {
+    expect(entry.textContent).toBe('TronClass 點名');
+    expect(entry.getAttribute('href')).toBe('/tronclass?tab=attendance');
+  }
 });
 
 it.each(['owner-teacher', 'co-teacher'])('shows the course roster for %s', async (role) => {

@@ -16,6 +16,20 @@ import {
 
 const now = new Date('2026-10-22T04:00:00.000Z');
 
+it('preserves a native school homework destination only for its exact school, course and assignment', () => {
+  const value: HomeTask = { id: '51', courseId: '12', schoolId: 'pu', title: '校方報告',
+    courseName: '資料庫', dueAt: null, href: '/classroom/school/12?campus=pu&homework=51' };
+  expect(courseTaskHref(value)).toBe(value.href);
+  for (const href of [
+    '/classroom/school/13?campus=pu&homework=51',
+    '/classroom/school/12?campus=pu&homework=52',
+    '/classroom/school/12?campus=nchu&homework=51',
+    '/classroom/school/12?campus=pu&homework=51&homework=52',
+    '/classroom/school/12?campus=pu&homework=51&tab=grades',
+  ]) expect(courseTaskHref({ ...value, href })).toBe('/course/12#assignment-51');
+  expect(courseTaskHref({ ...value, schoolId: 'nchu' })).toBe('/course/12#assignment-51');
+});
+
 function task(overrides: Partial<HomeTask>): HomeTask {
   return {
     id: 'hw-1',

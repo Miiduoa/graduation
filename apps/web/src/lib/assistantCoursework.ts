@@ -1,5 +1,6 @@
 import type { NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
 import { courseWorkHrefFromData } from './courseWorkLanding';
+import { schoolCourseHref } from './schoolCourseRoutes';
 
 /** A selection hint, never proof of current course access or permission to write. */
 export type AssistantCourseworkTarget = {
@@ -11,16 +12,30 @@ export type AssistantCourseworkTarget = {
   dueAt: string;
 };
 
-export type AssistantCourseworkSource = Omit<AssistantCourseworkTarget, 'dueAt'>;
+type CourseworkSource = Omit<AssistantCourseworkTarget, 'dueAt'>;
+export type AssistantNuniCourseworkSource = CourseworkSource & { source?: 'nuni' };
+export type AssistantSchoolCourseworkSource = CourseworkSource & {
+  source: 'tronclass';
+  schoolId: 'pu';
+  revision: string;
+};
+export type AssistantCourseworkSource = AssistantNuniCourseworkSource | AssistantSchoolCourseworkSource;
 
-export function assistantCourseworkSource(task: NuniStudyTask): AssistantCourseworkSource {
+export function assistantCourseworkSource(task: NuniStudyTask): AssistantNuniCourseworkSource {
   return { workspaceId: task.courseId, taskId: task.id, title: task.title, courseTitle: task.courseTitle, kind: task.kind };
 }
 
-/** Navigation accepts only the platform course namespace, including tasks without a due date. */
+/** Display destinations preserve their source namespace; a link never authorizes a write. */
 export function assistantCourseworkSourcePath(source?: AssistantCourseworkSource): string | null {
   if (!source || !plainLabel(source.title) || !plainLabel(source.courseTitle) ||
     (source.kind !== 'assignment' && source.kind !== 'quiz')) return null;
+  if (source.source === 'tronclass') {
+    if (source.schoolId !== 'pu' || source.kind !== 'assignment' || !/^[a-f0-9]{32}$/.test(source.revision) ||
+      !/^[1-9]\d*$/.test(source.workspaceId) || !/^[1-9]\d*$/.test(source.taskId) ||
+      !Number.isSafeInteger(Number(source.workspaceId)) || !Number.isSafeInteger(Number(source.taskId))) return null;
+    return schoolCourseHref(Number(source.workspaceId), { homeworkId: Number(source.taskId) });
+  }
+  if (source.source !== undefined && source.source !== 'nuni') return null;
   const path = courseWorkHrefFromData({
     workspaceId: source.workspaceId, kind: source.kind,
     [source.kind === 'quiz' ? 'quizId' : 'assignmentId']: source.taskId,
@@ -49,6 +64,7 @@ export function parseAssistantCourseworkTargets(value: unknown): AssistantCourse
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
     const row = raw as Record<string, unknown>;
     if (
+      (row.source !== undefined && row.source !== 'nuni') ||
       typeof row.workspaceId !== 'string' ||
       !identifier.test(row.workspaceId) ||
       typeof row.taskId !== 'string' ||

@@ -128,6 +128,15 @@ export const CAMPUS_SERVICES = [
     parentHref: '/classroom',
   },
   {
+    name: 'TronClass 點名',
+    text: '選擇校方課程並查看本人點名',
+    href: '/tronclass?tab=attendance',
+    access: 'platform',
+    keywords: '點名 簽到 出席 數字點名 自主簽到 TronClass 玩課雲 WOW Class attendance',
+    category: 'study',
+    parentHref: '/classroom',
+  },
+  {
     name: '教材收藏',
     text: '開啟這台裝置上以目前帳號收藏的課程教材',
     href: '/classroom/material-bookmarks',
@@ -522,7 +531,7 @@ export function flattenCampusServices(schoolLmsEnabled = false, tronClassConnect
   return CAMPUS_SERVICES.filter(
     (service) =>
       (schoolLmsEnabled || service.href !== '/school-lms') &&
-      (tronClassConnectEnabled || service.href !== '/tronclass') &&
+      (tronClassConnectEnabled || service.href.split('?')[0] !== '/tronclass') &&
       (service.href !== '/orders' || isWebOnlineOrderingEnabled()),
   );
 }

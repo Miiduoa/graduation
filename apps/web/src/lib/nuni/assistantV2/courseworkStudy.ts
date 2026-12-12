@@ -1,5 +1,6 @@
 import { buildPersonalToday } from '@campus/shared/src/imports/today';
 import { parsePersonalImportSnapshot } from '@campus/shared/src/imports/sync';
+import { parseAssistantCourseworkIdentity, type AssistantCourseworkIdentity } from '@campus/shared/src/assistantCourseworkFollowup';
 import {
   addDays,
   date,
@@ -27,33 +28,59 @@ const DURATION = 30 * MINUTE;
 const GRID = 5 * MINUTE;
 type Interval = { start: number; end: number };
 
+function sourceObject(raw: unknown): Record<string, unknown> {
+  const value = object(raw);
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return fail();
+  const output: Record<string, unknown> = Object.create(null);
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== 'string') return fail();
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+    if (!descriptor.enumerable || !('value' in descriptor)) return fail();
+    output[key] = descriptor.value;
+  }
+  return output;
+}
+
 export function courseworkStudyTarget(raw: unknown): CourseworkStudyTarget {
-  const value = object(raw, ['workspaceId', 'taskId', 'kind', 'date']);
-  if (value.kind !== 'assignment' && value.kind !== 'quiz') return fail();
-  return {
-    workspaceId: id(value.workspaceId),
-    taskId: id(value.taskId),
-    kind: value.kind,
-    ...(value.date === undefined ? {} : { date: date(value.date) }),
-  };
+  const value = sourceObject(raw);
+  const { date: selectedDate, ...identity } = value;
+  try {
+    return { ...parseAssistantCourseworkIdentity(identity),
+      ...(selectedDate === undefined ? {} : { date: date(selectedDate) }) };
+  } catch { return fail(); }
 }
 
 export function courseworkStudyGuard(raw: unknown): CourseworkStudyGuard {
-  const value = object(raw, ['workspaceId', 'taskId', 'kind', 'fingerprint', 'policy']);
+  const value = sourceObject(raw);
+  const { fingerprint, policy, grantVersion, ...identity } = value;
   if (
-    (value.kind !== 'assignment' && value.kind !== 'quiz') ||
-    (value.policy !== 'coursework-gap' && value.policy !== 'study') ||
-    typeof value.fingerprint !== 'string' ||
-    !/^[a-f0-9]{64}$/.test(value.fingerprint)
+    (policy !== 'coursework-gap' && policy !== 'study') ||
+    typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)
   )
     return fail();
-  return {
-    workspaceId: id(value.workspaceId),
-    taskId: id(value.taskId),
-    kind: value.kind,
-    fingerprint: value.fingerprint,
-    policy: value.policy,
-  };
+  let source: AssistantCourseworkIdentity;
+  try { source = parseAssistantCourseworkIdentity(identity); } catch { return fail(); }
+  if (source.source === 'tronclass') {
+    if (typeof grantVersion !== 'string' || !/^[a-f0-9]{32}$/.test(grantVersion)) return fail();
+  } else if (Object.hasOwn(value, 'grantVersion')) return fail();
+  return { ...source, fingerprint, policy, ...(source.source === 'tronclass' ? { grantVersion: grantVersion as string } : {}) };
+}
+
+/** Strip proposal-only fields without ever translating school IDs into workspaces. */
+export function courseworkIdentity(value: CourseworkStudyTarget | CourseworkStudyGuard): AssistantCourseworkIdentity {
+  return value.source === 'tronclass'
+    ? { source: 'tronclass', courseId: value.courseId, homeworkId: value.homeworkId, revision: value.revision, kind: 'assignment' }
+    : { workspaceId: value.workspaceId, taskId: value.taskId, kind: value.kind };
+}
+
+export async function assertCourseworkSourceCurrent(adapter: Adapter, guard: CourseworkStudyGuard): Promise<void> {
+  if (guard.source !== 'tronclass') return;
+  if (!adapter.assertTronClassCourseworkCurrent || !guard.grantVersion) return fail('COURSEWORK_UNAVAILABLE', 503);
+  const identity = courseworkIdentity(guard);
+  if (identity.source !== 'tronclass') return fail();
+  await adapter.assertTronClassCourseworkCurrent(identity, guard.grantVersion);
+  operationSignal()?.throwIfAborted();
 }
 
 function deadline(task: Task): number | null {
@@ -86,16 +113,21 @@ export function studyGuardForTask(
     (task.kind !== undefined && task.kind !== 'assignment' && task.kind !== 'quiz')
   )
     return fail('COURSEWORK_CHANGED', 409);
+  const source = task.courseworkSource;
+  if (source && (typeof task.courseworkGrantVersion !== 'string' || !/^[a-f0-9]{32}$/.test(task.courseworkGrantVersion) ||
+      typeof task.courseworkContentHash !== 'string' || !/^[a-f0-9]{64}$/.test(task.courseworkContentHash)))
+    return fail('COURSEWORK_UNAVAILABLE', 502);
   return {
-    workspaceId: id(task.courseId),
-    taskId: id(task.id),
-    kind: task.kind || 'assignment',
+    ...(source ? courseworkIdentity(source)
+      : { workspaceId: id(task.courseId), taskId: id(task.id), kind: task.kind || 'assignment' }),
     policy,
+    ...(source ? { grantVersion: task.courseworkGrantVersion } : {}),
     fingerprint: hash({
       title: text(task.title, 1000),
       dueAt: deadline(task),
       state: task.state,
       submitted: task.submitted,
+      ...(source ? { source, grantVersion: task.courseworkGrantVersion, contentHash: task.courseworkContentHash } : {}),
     }),
   };
 }
@@ -106,6 +138,22 @@ export async function readCourseworkStudySource(
   raw: CourseworkStudyTarget,
 ): Promise<{ course: Course; task: Task }> {
   const target = courseworkStudyTarget(raw);
+  if (target.source === 'tronclass') {
+    if (!adapter.tronClassCoursework) return fail('COURSEWORK_UNAVAILABLE', 503);
+    const identity = courseworkIdentity(target);
+    if (identity.source !== 'tronclass') return fail();
+    const result = await adapter.tronClassCoursework(identity);
+    operationSignal()?.throwIfAborted();
+    if (!result.task.courseworkSource ||
+        hash(courseworkIdentity(result.task.courseworkSource)) !== hash(courseworkIdentity(target)) ||
+        result.task.id !== String(target.homeworkId) || result.task.courseId !== String(target.courseId) ||
+        result.course.id !== String(target.courseId) || result.task.kind !== 'assignment' ||
+        !['open', 'closed'].includes(result.task.state) || typeof result.task.submitted !== 'boolean')
+      return fail('COURSEWORK_UNAVAILABLE', 502);
+    deadline(result.task);
+    return { course: { id: result.course.id, title: text(result.course.title, 1000) },
+      task: { ...result.task, title: text(result.task.title, 1000) } };
+  }
   const checkCourse = async () => {
     operationSignal()?.throwIfAborted();
     const course = adapter.course
@@ -276,11 +324,8 @@ export async function verifyCourseworkStudyGuard(
   ledger: Ledger,
   now: number,
 ): Promise<void> {
-  const task = await readCourseworkStudyTask(adapter, {
-    workspaceId: guard.workspaceId,
-    taskId: guard.taskId,
-    kind: guard.kind,
-  });
+  if (guard.source === 'tronclass' && binding.schoolId !== 'pu') return fail('FORBIDDEN_SCOPE', 403);
+  const task = await readCourseworkStudyTask(adapter, courseworkIdentity(guard));
   if (studyGuardForTask(task, guard.policy).fingerprint !== guard.fingerprint)
     return fail('COURSEWORK_CHANGED', 409);
   const span = eventSpan(event),

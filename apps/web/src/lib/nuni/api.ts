@@ -86,6 +86,16 @@ function studentIdSignInOption(schoolId: string | null): boolean {
   return isSchoolLoginOffered(schoolId ?? 'pu');
 }
 
+async function campusAccountSignInOption(schoolId: string | null): Promise<boolean> {
+  if (!isProvidenceSchoolId(schoolId) || process.env.NUNI_CAMPUS_LOGIN_ENABLED !== 'true') return false;
+  try {
+    const { getTronClassCampusLoginCapability } = await import('../server/tronClassCampusSignIn');
+    return (await getTronClassCampusLoginCapability()).available;
+  } catch {
+    return false;
+  }
+}
+
 const WORKSPACE = /^cw_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ASSIGNMENT = /^cwa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const QUIZ = /^cwq_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -152,15 +162,11 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
     if (signInQuery?.schoolOnly) {
       const tronClassWorkspace = isProvidenceSchoolId(signInQuery.schoolId) &&
         isTronClassIntegrationEnabled();
-      let campusAvailable = false;
-      if (tronClassWorkspace && process.env.NUNI_CAMPUS_LOGIN_ENABLED === 'true') {
-        const { getTronClassCampusLoginCapability } = await import('../server/tronClassCampusSignIn');
-        campusAvailable = (await getTronClassCampusLoginCapability()).available;
-      }
+      const campusAccountLogin = await campusAccountSignInOption(signInQuery.schoolId);
       return jsonResponse({
-        ...(campusAvailable ? { campusAccountLogin: true } : {}),
         studentId: studentIdSignInOption(signInQuery.schoolId),
         ...(tronClassWorkspace ? { tronClassWorkspace: true } : {}),
+        ...(campusAccountLogin ? { campusAccountLogin: true } : {}),
       });
     }
     if (!nuniEnabled() && path !== 'session' && path !== 'logout') {
@@ -267,6 +273,7 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
         return jsonResponse({
           authenticated: true,
           ...principal,
+          ...(session.courseworkRevision ? { courseworkRevision: session.courseworkRevision } : {}),
           context: sessionContext(session),
           ...(assignmentFileSubmitEnabled() ? { assignmentFileSubmit: true } : {}),
           ...(schoolRoles.length ? { schoolRoles } : {}),

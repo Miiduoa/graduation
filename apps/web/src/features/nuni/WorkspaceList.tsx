@@ -265,7 +265,10 @@ export function WorkspaceList({
                 : schoolCoursework.view.message || (schoolCoursework.view.reconnect ? '學校連線已失效，請重新登入。' : '部分學校課務尚未取得。')}
               {!schoolBusy && <button type="button" className={styles.textButton}
                 onClick={() => void schoolCoursework.load(schoolCoursework.view.phase === 'ready')}>重試學校課務</button>}
-              {schoolCoursework.view.reconnect && <Link href="/tronclass?campus=pu">重新連接學校帳號</Link>}
+              {schoolCoursework.view.reconnect && <>
+                <Link href="/auth/platform/campus?returnUrl=%2Fclassroom">重新登入學校帳號</Link>
+                <Link href="/tronclass?campus=pu">重新連接學校帳號</Link>
+              </>}
             </div>
           )}
           <div hidden={workspaceView !== 'tasks'}>
@@ -434,16 +437,25 @@ export function WorkspaceList({
                             : undefined
                         }
                         aria-current={fromTimetable && matchKind === 'unique' ? 'page' : undefined}
-                        aria-label={`${item.title}，${item.source === 'school' ? '學校課程' : 'nuni 課程'}${item.source === 'nuni' ? `，${courseRoleLabels[item.course.memberRole]}` : ''}`}
+                        aria-label={
+                          item.source === 'school'
+                            ? `${item.title}${item.course.schedule ? ` ${item.course.schedule}` : ''}`
+                            : `${item.title}，nuni 課程，${item.course.state === 'archived' ? '已封存' : courseRoleLabels[item.course.memberRole]}`
+                        }
                       >
                         <span className={styles.courseIdentity}>
                           <CampusIcon
                             name={item.source === 'school' ? item.course.courseRole === 'teacher' ? 'people' : 'library' : item.course.memberRole === 'student' ? 'library' : 'people'}
                             size={21}
                           />
-
+                          {item.source === 'nuni' && <span>
+                            {item.course.state === 'archived'
+                              ? '已封存'
+                              : courseRoleLabels[item.course.memberRole]}
+                          </span>}
                         </span>
                         <h3>{item.title}</h3>
+                        {item.source === 'school' && item.course.schedule && <span>{item.course.schedule}</span>}
                         <CampusIcon name="arrow" size={18} />
                       </Link>
                     </li>

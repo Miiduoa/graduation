@@ -269,7 +269,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
         }
       }
     }
-  }, [client, loginRevision, overviewContents, publish, snapshotScope, timetableOnly]);
+  }, [autoRead, automaticallyRead, client, loginRevision, overviewContents, publish, snapshotScope, timetableOnly]);
 
   useEffect(() => {
     if (!snapshotScope) return;

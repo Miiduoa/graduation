@@ -1,6 +1,7 @@
 import { signCard } from './actions';
 import {
   courseworkStudyTarget,
+  assertCourseworkSourceCurrent,
   readCourseworkStudyTask,
   selectCourseworkStudyEvent,
   studyGuardForTask,
@@ -26,6 +27,14 @@ export const COURSEWORK_STUDY_MESSAGES: Record<string, string> = {
     '這份作業或測驗的內容、期限或完成狀態已變更，請重新讀取後安排。這次沒有建立行程。',
   COURSEWORK_UNAVAILABLE:
     '目前無法核對這份作業或測驗的課程資格與原始資料，請重新查詢。這次沒有建立行程。',
+  TRONCLASS_AGENT_PERMISSION_REQUIRED:
+    '請先在 [TronClass](/tronclass?campus=pu) 開啟讀取課程資料權限，再安排這份作業。',
+  TRONCLASS_AGENT_PERMISSION_CHANGED:
+    'TronClass 讀取權限已變更，請重新讀取作業後安排。這次沒有建立行程。',
+  TRONCLASS_BINDING_CHANGED:
+    'TronClass 綁定已變更，請重新讀取目前帳號的作業。這次沒有建立行程。',
+  TRONCLASS_RECONNECT_REQUIRED:
+    '請先到 [TronClass](/tronclass?campus=pu) 重新連接學校帳號，再安排作業。',
   COURSEWORK_DEADLINE_REQUIRED:
     '這份作業或測驗沒有可核對的未來截止時間，請先確認期限，再尋找準備時段。',
   STUDY_DATE_OUT_OF_RANGE: '請選擇今天起七天內的日期，再尋找準備時段。',
@@ -47,6 +56,7 @@ export async function prepareCourseworkStudyRequest(input: {
   signal: AbortSignal;
 }): Promise<{ answer: string; cards: Card[]; steps: Step[]; stopReason: string; dataRead: true }> {
   const target = courseworkStudyTarget(input.target);
+  if (target.source === 'tronclass' && input.binding.schoolId !== 'pu') return fail('FORBIDDEN_SCOPE', 403);
   const steps: Step[] = [];
   try {
     const result = await bounded(
@@ -74,6 +84,8 @@ export async function prepareCourseworkStudyRequest(input: {
             status: 'ok',
             summary: '已核對課間空堂與個人行程',
           });
+          if (!event || !input.writes)
+            await assertCourseworkSourceCurrent(input.adapter, studyGuardForTask(task, 'coursework-gap'));
           if (!event)
             return {
               answer: `${task.title}\n${target.date ? `${target.date} 當天` : '今天起七天內'}、截止前的已知課間空堂，沒有符合條件的 30 分鐘。已避開上課與個人行程，前後各保留 10 分鐘；尚未建立行程。`,
@@ -92,6 +104,9 @@ export async function prepareCourseworkStudyRequest(input: {
             };
           await requireAssistantPermission(input.adapter, 'createPersonalEvent');
           signal.throwIfAborted();
+          const guard = studyGuardForTask(task, 'coursework-gap');
+          await assertCourseworkSourceCurrent(input.adapter, guard);
+          signal.throwIfAborted();
           const card = signCard(
             input.binding,
             'propose_personal_event',
@@ -101,7 +116,7 @@ export async function prepareCourseworkStudyRequest(input: {
             input.now,
             undefined,
             undefined,
-            studyGuardForTask(task, 'coursework-gap'),
+            guard,
           );
           steps.push({
             name: 'propose_personal_event',
