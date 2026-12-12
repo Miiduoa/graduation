@@ -975,7 +975,8 @@ function AccountWorkspace({
             connection.revision,
             navigation.entry,
             coursePeriod ?? 'current',
-            navigation.initialView,
+            // A shallow tab change rewrites ?view= and must keep the open course;
+            // a new entry (including /tronclass?tab=attendance) advances `entry`.
             (workLanding && (homeworkLanding(workLanding)
               ? buildTronClassWorkHref(homeworkLanding(workLanding)!)
               : schoolCourseLandingHref(workLanding))) ?? '',
