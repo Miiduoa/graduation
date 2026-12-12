@@ -365,18 +365,38 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
       if (controller.signal.aborted) throw failure ?? timeout();
       if (now() >= deadline) throw stop(timeout());
     };
+    // Recheck the captured LMS user on every school call. A legacy snapshot
+    // without userId keeps boundUserId unset so assertCurrent skips that
+    // comparison and an already-connected owner is not kicked off.
+    let boundUserId: number | undefined;
+    let boundRevision: string;
     const checkBinding = async (revision: string) => {
       active();
-      await bindings.assertCurrent(ownerKey, revision);
+      try {
+        await bindings.assertCurrent(ownerKey, revision, boundUserId);
+      } catch (error) {
+        // A failed binding check is never an ordinary partial school-feed error.
+        // Abort siblings even when the session expires or its store is unavailable.
+        throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_SOURCE_UNAVAILABLE'));
+      }
+      active();
+    };
+    const checkGrant = async (grant: TronClassSnapshotAuthorization) => {
+      active();
+      try {
+        await grant.assertGrant();
+      } catch (error) {
+        // A revoked or unverifiable Agent grant is not a partial school-feed
+        // failure. Cancel siblings before another request can use that grant.
+        throw stop(error instanceof NuniError ? error : new NuniError(503, 'TRONCLASS_AGENT_UNAVAILABLE'));
+      }
       active();
     };
     const read: ReadStep = async request => {
       active();
-      if (authorization) {
-        await authorization.assertGrant();
-        await checkBinding(authorization.binding.revision);
-        active();
-      }
+      if (authorization) await checkGrant(authorization);
+      // Direct Web/App reads need the same per-request identity boundary as Agent reads.
+      await checkBinding(boundRevision);
       try {
         const result = await request({ signal: controller.signal, timeoutMs: Math.max(1, Math.ceil(deadline - now())) });
         active();
@@ -393,7 +413,10 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         active();
         const binding = authorization?.binding ?? await bindings.requireBinding(ownerKey, revision);
         if (revision !== undefined && binding.revision !== revision) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
-        const check = () => checkBinding(binding.revision);
+        // The captured authorization snapshot is checked against the current store below.
+        boundUserId = binding.userId;
+        boundRevision = binding.revision;
+        const check = () => checkBinding(boundRevision);
         await check();
         const deniedStudentRoles = new Set<number>();
         const courses = parseCourses(await read(readOptions => source.fetchCourses(binding.cookies, { userId: binding.userId, status: 'ongoing' }, readOptions)), deniedStudentRoles);
@@ -420,6 +443,9 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
         // Do not classify membership from a directory belonging to a replaced binding.
         await check();
         const result = await readResult({ binding, courses, deniedStudentRoles, errors, check, read, source, now });
+        // Consent can change while the last school response is in flight.
+        // Do not release the assembled snapshot without rechecking the grant.
+        if (authorization) await checkGrant(authorization);
         await check();
         return result;
       } catch (error) {
