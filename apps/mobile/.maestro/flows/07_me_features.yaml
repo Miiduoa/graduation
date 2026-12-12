@@ -1,6 +1,9 @@
 # 07_me_features.yaml
-# 已登入學生打開自己的 QR 碼與成就紀錄。
-# 新版設計移除了頁首頭像選單，這兩頁改由「我的」分頁與連結進入。
+# 已登入學生從「我的」實際找到 QR 碼與成就紀錄，並能返回原頁。
+# 新版設計移除了頁首頭像選單：
+# - QR：我的 › 朋友 › 我的好友 QR（顯示自己的 QR）› 掃描加好友（開啟 QR 掃描頁）
+# - 成就：我的 › 成就紀錄
+# 最後再用連結確認兩個路由仍可直接開啟。
 
 appId: ${APP_ID}
 name: Me Features (QR code and achievements)
@@ -11,11 +14,75 @@ tags:
 ---
 
 - runFlow: ../helpers/sign-in-student.yaml
+
+# --- QR 碼：從「我的」經朋友頁進入 ---
+- tapOn:
+    id: tab-我的
+- extendedWaitUntil:
+    visible:
+      id: me-home
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: me-friends
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: me-friends
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: '^我的好友 QR$'
+    timeout: 30000
+- assertNotVisible:
+    id: me-home
+- tapOn: '^我的好友 QR$'
+# The sheet shows the student's own add-friend code and the scan action.
+- extendedWaitUntil:
+    visible: '^我的好友 QR Code$'
+    timeout: 10000
+- takeScreenshot: friends_qr_sheet
+- tapOn: '^掃描加好友$'
+- extendedWaitUntil:
+    visible: '掃描或貼上內容'
+    timeout: 15000
+- assertVisible: '掃描 QR 碼'
+- takeScreenshot: qr_code_scan_screen
+- tapOn: '^返回$'
+- extendedWaitUntil:
+    visible:
+      id: me-home
+    timeout: 15000
+- assertNotVisible: '掃描或貼上內容'
+
+# --- 成就紀錄：「我的」上的入口 ---
+- scrollUntilVisible:
+    element:
+      id: me-achievements
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: me-achievements
+    retryTapIfNoChange: true
+# The 我的 row is also named 成就紀錄, so wait for the page's own section.
+- extendedWaitUntil:
+    visible: '^我的成就$'
+    timeout: 15000
+- assertNotVisible:
+    id: me-home
+- takeScreenshot: achievements_screen
+- tapOn: '^返回$'
+- extendedWaitUntil:
+    visible:
+      id: me-home
+    timeout: 15000
+
+# --- 路由補充：連結直接開啟仍可用 ---
 - runFlow:
     file: ../helpers/open-campus-link.yaml
     env:
       CAMPUS_LINK: campus://qrcode
-
 # The native header title can be grouped with the subtitle, so exact "QR 碼"
 # is not always in the tree even when the screen is open. Wait for the card
 # heading and keep the scan chip as the visible QR control.
@@ -23,21 +90,15 @@ tags:
     visible: '我的加好友連結'
     timeout: 30000
 - assertVisible: '掃描 QR 碼'
-
 - takeScreenshot: qr_code_screen
-
-- tapOn: '返回'
+- tapOn: '^返回$'
 - assertNotVisible: '我的加好友連結'
 
 - runFlow:
     file: ../helpers/open-campus-link.yaml
     env:
       CAMPUS_LINK: campus://achievements
-
 - extendedWaitUntil:
-    visible: '成就紀錄'
+    visible: '^我的成就$'
     timeout: 30000
-
-- takeScreenshot: achievements_screen
-
-- tapOn: '返回'
+- tapOn: '^返回$'

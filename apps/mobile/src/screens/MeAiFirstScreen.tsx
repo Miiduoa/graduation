@@ -20,6 +20,7 @@ import { rootNavigateNested } from '../app/rootNavigation';
 import { ActionButton, ButtonPair, EntryGroup, EntryRow, PageTitle, kitSize, kitType } from '../ui/kit';
 import { accountRows } from './meRowModel';
 import { useWorkspaceRoles } from './workspaceRoles';
+import { hasPermission } from '../services/permissions';
 
 type IdentityState = 'loading' | 'verified' | 'unverified' | 'error' | 'signedOut';
 
@@ -51,6 +52,9 @@ export default function MeAiFirstScreen() {
         ? 'loading'
         : 'signedOut';
   const signedIn = Boolean(uid) || platformReady;
+  // 成就紀錄 needs achievements.view; a role without it would only reach the route guard.
+  const canViewAchievements =
+    signedIn && hasPermission(auth.profile?.role ?? 'student', 'achievements.view');
 
   const displayName =
     profile?.displayName?.trim() ||
@@ -164,6 +168,14 @@ export default function MeAiFirstScreen() {
             icon="chatbubbles-outline"
             name="我的社群"
             onPress={go('MySocialProfile')}
+          />
+        ) : null}
+        {canViewAchievements ? (
+          <EntryRow
+            testID="me-achievements"
+            icon="trophy-outline"
+            name="成就紀錄"
+            onPress={go('Achievements')}
           />
         ) : null}
         {signedIn && workspaces.entries.length ? (

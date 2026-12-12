@@ -292,6 +292,15 @@ test('my account uses the signed-in profile without invented grades, identity or
   // Own campus posts stay reachable from 我的 (the old 個人社群首頁 row).
   fireEvent.press(view.getByText('我的社群'));
   expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'MySocialProfile');
+  // 成就紀錄 left the removed header drawer and now lives on 我的.
+  fireEvent.press(view.getByTestId('me-achievements'));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'Achievements');
+});
+
+test('a role without achievements.view gets no 成就紀錄 entry', () => {
+  mockAuth.profile = { ...mockAuth.profile!, role: 'guest' as never };
+  const view = render(<MeAiFirstScreen />);
+  expect(view.queryByTestId('me-achievements')).toBeNull();
 });
 
 test.each([32, 66])('my account preserves the full %i dp scroll-end padding', (padding) => {

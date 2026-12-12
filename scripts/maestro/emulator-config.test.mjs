@@ -151,9 +151,18 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
     /sign-in-student.yaml/,
   );
   const me = readFileSync('apps/mobile/.maestro/flows/07_me_features.yaml', 'utf8');
-  // 頁首頭像選單已移除；QR 碼與成就紀錄由連結直接開啟。
+  // 頁首頭像選單已移除：QR 碼與成就紀錄要從「我的」實際點入，連結只是路由補充。
+  for (const id of ['tab-我的', 'me-friends', 'me-achievements']) {
+    assert.match(me, new RegExp(`- tapOn:\\n\\s+id: ${id}`));
+  }
+  assert.match(me, /tapOn: '\^我的好友 QR\$'[\s\S]+tapOn: '\^掃描加好友\$'[\s\S]+掃描或貼上內容/);
+  assert.ok(me.indexOf('id: me-friends') < me.indexOf('campus://qrcode'), 'real QR entry runs before the link');
+  assert.ok(me.indexOf('id: me-achievements') < me.indexOf('campus://achievements'), 'real entry runs before the link');
   assert.match(me, /CAMPUS_LINK: campus:\/\/qrcode/);
   assert.match(me, /CAMPUS_LINK: campus:\/\/achievements/);
+  const meScreen = readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8');
+  assert.match(meScreen, /testID="me-achievements"/);
+  assert.match(meScreen, /hasPermission\([^)]*'achievements\.view'\)/);
   assert.doesNotMatch(me, /header-avatar-button|header-drawer/);
 });
 
