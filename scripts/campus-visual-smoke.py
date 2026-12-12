@@ -771,6 +771,9 @@ async def check_unsigned_login_entry(page):
     # Consent controls precede the Google submit control. Check every stop and
     # use Space to confirm; never skip them by focusing Google directly.
 
+    # Consent controls precede the Google submit control. Check every stop and
+    # use Space to confirm; never skip them by focusing Google directly.
+
     async def keyboard_focus(target):
         await expect(target).to_be_focused()
         await expect(target).to_be_in_viewport(ratio=1)
