@@ -84,7 +84,7 @@ describe('Agent preparation hands off local work without school write authority'
     expect(draft.files[0]).toBe(file);
     expect(Object.keys(draft).sort()).toEqual(['content', 'courseId', 'files', 'homeworkId']);
     expect(f.prepare).toHaveBeenCalledOnce();
-    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
   });
 
   it('discards only a failed navigation handoff and retains the editable text and attachment', async () => {
