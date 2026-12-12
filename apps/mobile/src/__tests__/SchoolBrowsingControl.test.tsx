@@ -60,7 +60,7 @@ test('搜尋正規化代號、中文名與簡稱，完全相符優先且不自�
   fireEvent.changeText(input, '台 大');
   expect(view.getByLabelText('選擇國立臺灣大學')).toBeTruthy();
   fireEvent.changeText(input, 'missing');
-  expect(view.getByText('找不到符合的學校，請換個關鍵字。')).toBeTruthy();
+  expect(view.getByText('找不到符合的學校')).toBeTruthy();
   fireEvent.changeText(input, 'Providence');
   expect(view.getByText('Providence University')).toBeTruthy();
   expect(view.getByText('Providence University')).toBeTruthy();
@@ -125,7 +125,7 @@ test('the inline service picker searches immediately and cancels without selecti
     '選擇學校後，直接開啟該校的圖書館。',
   );
   fireEvent.changeText(view.getByTestId('school-picker-search'), 'missing');
-  expect(view.getByText('找不到符合的學校，請換個關鍵字。')).toBeTruthy();
+  expect(view.getByText('找不到符合的學校')).toBeTruthy();
   fireEvent.press(view.getByLabelText('取消開啟圖書館'));
   expect(onCancel).toHaveBeenCalledTimes(1);
   expect(mockSetSelection).not.toHaveBeenCalled();

@@ -164,7 +164,7 @@ test.each(['owner', 'admin', 'member'])(
     jest.mocked(clubSummaryEnabled).mockReturnValue(true);
     jest.mocked(loadClubProfile).mockResolvedValue({ ...profile, role, description: '' });
     render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
-    await screen.findByText('社團尚未提供介紹。');
+    await screen.findByText('社團介紹待補齊');
     if (role === 'member') {
       expect(screen.queryByText('填寫社課時間')).toBeNull();
       expect(screen.queryByText('填寫社團介紹')).toBeNull();
@@ -172,7 +172,7 @@ test.each(['owner', 'admin', 'member'])(
       fireEvent.press(screen.getByText('填寫社團介紹'));
       expect(screen.getByText('管理入口：one/pu/club')).toBeTruthy();
       fireEvent.press(screen.getByText('回社團介紹'));
-      await screen.findByText('社團尚未提供介紹。');
+      await screen.findByText('社團介紹待補齊');
       fireEvent.press(screen.getByText('填寫社課時間'));
       expect(screen.getByText('管理入口：one/pu/club')).toBeTruthy();
     }
@@ -211,7 +211,7 @@ test.each([false, true])(
           expect(entry !== null).toBe(show);
         }
         expect(screen.queryByText(/社課時間未提供$/) !== null).toBe(missingTime);
-        expect(screen.queryByText('社團尚未提供介紹。') !== null).toBe(missingIntro);
+        expect(screen.queryByText('社團介紹待補齊') !== null).toBe(missingIntro);
         if (!missingTime) expect(screen.getByText(new RegExp(meetingTime.trim()))).toBeTruthy();
         if (!missingIntro) expect(screen.getByText(description.trim())).toBeTruthy();
       }

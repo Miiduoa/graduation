@@ -323,7 +323,7 @@ function CampusMapContent({
       if (mounted.current)
         setLocation({ lat: result.coords.latitude, lng: result.coords.longitude });
     } catch {
-      if (mounted.current) setLocationError('目前無法取得位置。請確認定位與網路已開啟，再試一次。');
+      if (mounted.current) setLocationError('請確認定位與網路已開啟，再試一次。');
     } finally {
       locationLock.current = false;
       if (mounted.current) setLocating(false);
@@ -437,7 +437,7 @@ function CampusMapContent({
           {officialPlanAction}
         </MapBlock>
       ) : loadError ? (
-        <MapBlock title="目前無法讀取校園地點">
+        <MapBlock title="地點讀取失敗">
           <Text accessibilityRole="alert" style={textStyle}>
             請確認登入狀態與網路連線後重試。
           </Text>
@@ -660,9 +660,10 @@ function CampusMapContent({
               />
             )}
             {locationError ? (
-              <Text accessibilityRole="alert" style={textStyle}>
-                {locationError}
-              </Text>
+              <View accessibilityRole="alert" style={{ gap: 4 }}>
+                <Text style={{ ...theme.typography.h3, color: theme.colors.text }}>無法取得位置</Text>
+                <Text style={textStyle}>{locationError}</Text>
+              </View>
             ) : null}
             {!sourcePending && !sourceFailed ? officialPlanAction : null}
           </MapBlock>

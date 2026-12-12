@@ -7,7 +7,7 @@ import type { CourseGradebookData, CourseSpace } from '../data';
 import { Button, Card, LoadingState, Pill, Screen } from '../ui/components';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
-import { StatePanel } from '../ui/kit';
+import { StatePanel, SummaryRow } from '../ui/kit';
 import { useAuth } from '../state/auth';
 import { shouldBlockForNoLogin, isDemoUid } from '../services/demoSession';
 import { useSchool } from '../state/school';
@@ -351,11 +351,14 @@ export function CourseGradebookScreen(props: any) {
           />
         ) : null}
 
-        <Card
-          title="評分項目"
-          subtitle={`最後發布：${formatDateTime(gradebook.finalScoresPublishedAt, '尚未發布')}`}
-        >
+        <Card title="評分項目">
           <View style={{ gap: 10 }}>
+            {gradebook.finalScoresPublishedAt ? (
+              <SummaryRow
+                label="最後發布"
+                value={formatDateTime(gradebook.finalScoresPublishedAt, '—')}
+              />
+            ) : null}
             {gradebook.assignments.length === 0 ? (
               <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
                 這門課目前還沒有可計算的評分項目。先在作業或測驗中心建立評量即可開始累積成績。
@@ -424,7 +427,6 @@ export function CourseGradebookScreen(props: any) {
           <Card
             key={row.uid}
             title={isTeacher ? row.displayName : '我的課程成績'}
-            subtitle={row.department ?? (isTeacher ? `UID ${row.uid.slice(0, 8)}` : undefined)}
           >
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               <Pill

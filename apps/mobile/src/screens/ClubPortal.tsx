@@ -566,7 +566,7 @@ export function ClubPortal({
           )}
           <Text style={style}>介紹</Text>
           <Text style={style}>
-            {normalizeClubProfileText(club.description) || '社團尚未提供介紹。'}
+            {normalizeClubProfileText(club.description) || '社團介紹待補齊'}
           </Text>
           {officer && !normalizeClubProfileText(club.description) ? (
             <Button text="填寫社團介紹" onPress={() => setManage(true)} />

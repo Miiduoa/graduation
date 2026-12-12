@@ -464,7 +464,7 @@ describe.each(['owner', 'admin', 'member', 'visitor'])(
         club: { ...profile.club!, meetingTime, description },
       });
       render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
-      await screen.findByText('社團尚未提供介紹。');
+      await screen.findByText('社團介紹待補齊');
       expect(screen.getByText(/社課時間未提供/)).toBeTruthy();
       if (role === 'owner' || role === 'admin') {
         fireEvent.click(screen.getByRole('button', { name: '填寫社課時間' }));
@@ -498,7 +498,7 @@ test.each(['未提供', '社課時間未提供', '社團尚未提供介紹', '�
     expect(screen.getAllByText(content, { exact: false })).toHaveLength(2);
     expect(screen.queryByText('填寫社課時間')).toBeNull();
     expect(screen.queryByText('填寫社團介紹')).toBeNull();
-    expect(screen.queryByText('社團尚未提供介紹。')).toBeNull();
+    expect(screen.queryByText('社團介紹待補齊')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '管理' }));
     for (const label of ['社課時間', '介紹']) {
       expect((screen.getByLabelText(label) as HTMLInputElement).value).toBe(content);

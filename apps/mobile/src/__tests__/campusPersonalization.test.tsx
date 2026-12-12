@@ -141,9 +141,8 @@ test('expired manual phases show their dates after Taipei midnight and do not re
     phaseOverride: { kind: 'finals', startDate: '2026-11-01', endDate: '2026-11-12' },
   });
   const view = render(<CampusPersonalization now={new Date('2026-11-12T16:00:00Z')} />);
-  await view.findByText(
-    '你設定的期末準備期間為 2026-11-01 至 2026-11-12，已結束；目前依個人行程與偏好推薦。',
-  );
+  await view.findByText('設定的期間已結束');
+  expect(view.getByText('期末準備 2026-11-01 至 2026-11-12')).toBeTruthy();
   expect(view.getByText('日常安排')).toBeTruthy();
 });
 
@@ -237,6 +236,7 @@ test('save failure keeps the editor and chosen stage, then succeeds on retry', a
   jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
   fireEvent.press(view.getByText('儲存偏好'));
   await view.findByText(/這次沒有存成/);
+  expect(view.getByText('這次偏好沒有存成')).toBeTruthy();
   expect(view.getByLabelText(`目前就讀階段：${stage.label}`).props.accessibilityState.checked).toBe(
     true,
   );
@@ -295,7 +295,7 @@ test('setup can be skipped and reopened without changing account permissions', a
 
 test('three goals are allowed and impossible phase dates do not become a successful save', async () => {
   const view = render(<CampusPersonalization now={now} />);
-  fireEvent.press(await view.findByText('住宿、通勤與近期目標（選填）'));
+  fireEvent.press(await view.findByText('住宿與近期目標'));
   for (const option of CAMPUS_GOAL_OPTIONS.slice(0, 3))
     fireEvent.press(view.getByLabelText(option.label));
   expect(view.getByLabelText(CAMPUS_GOAL_OPTIONS[3].label).props.accessibilityState.disabled).toBe(
@@ -307,6 +307,7 @@ test('three goals are allowed and impossible phase dates do not become a success
   fireEvent.changeText(view.getByLabelText('階段結束日期'), '2026-03-03');
   fireEvent.press(view.getByText('儲存偏好'));
   await view.findByText(/請填入有效的開始與結束日期/);
+  expect(view.getByText('請調整偏好期間')).toBeTruthy();
   expect(await AsyncStorage.getItem(campusPreferencesStorageKey(first))).toBeNull();
 });
 
@@ -315,5 +316,16 @@ test('an events failure is visible without suppressing editable preferences', as
   const view = render(<CampusPersonalization now={now} />);
   await view.findByText('讓今天更適合你');
   expect(view.getByText(/個人行程暫時讀不到/)).toBeTruthy();
+  expect(view.getByText('個人行程尚未讀取')).toBeTruthy();
+  expect(view.queryByText('選擇目前階段與最近的重點，之後隨時可以更改。')).toBeNull();
   expect(view.getByText('重試讀取行程')).toBeTruthy();
+});
+
+test('unreadable preferences show a titled failed state with reset and reload', async () => {
+  await AsyncStorage.setItem(campusPreferencesStorageKey(first), '{broken');
+  const view = render(<CampusPersonalization now={now} />);
+  expect(await view.findByText('首頁偏好暫時讀不到')).toBeTruthy();
+  expect(view.getByText('重新讀取首頁偏好')).toBeTruthy();
+  expect(view.getByText('重新設定首頁偏好')).toBeTruthy();
+  expect(view.queryByText('接下來可以做')).toBeNull();
 });

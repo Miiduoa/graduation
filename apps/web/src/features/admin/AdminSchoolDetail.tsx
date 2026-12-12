@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input, Textarea } from '@/components/ui/Input';
+import { ReviewConfirm, WriteResult } from '@/components/ui/ConfirmedWrite';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { SummaryCard, type SummaryItem } from '@/components/ui/Summary';
 import { ADMIN_ANNOUNCEMENTS_HREF } from '@/lib/adminNav';
 import {
   adminError,
@@ -58,6 +61,44 @@ const lifecycleCopy: Record<
 function clock(value: string) {
   return new Date(value).toLocaleTimeString('zh-TW', { hour12: false });
 }
+
+/** 「12/11 10:15」 */
+function shortDateTime(value: string | number) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '—';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getMonth() + 1}/${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+const PROXY_MINUTES = 15;
+type ProxyKind = 'start' | 'extend' | 'end';
+type ProxyFlow =
+  | { kind: ProxyKind; phase: 'review' }
+  | { kind: ProxyKind; phase: 'done'; expiresAt: string }
+  | { kind: ProxyKind; phase: 'failed'; message: string };
+const proxyCopy: Record<
+  ProxyKind,
+  { review: string; confirm: string; done: string; failed: string }
+> = {
+  start: {
+    review: '確認開始學校代操作',
+    confirm: '確認開始代操作',
+    done: '學校代操作已開始',
+    failed: '開始學校代操作未完成',
+  },
+  extend: {
+    review: '延長代操作',
+    confirm: '確認延長',
+    done: '代操作已延長',
+    failed: '延長代操作未完成',
+  },
+  end: {
+    review: '結束代操作',
+    confirm: '確認結束代操作',
+    done: '代操作已結束',
+    failed: '結束代操作未完成',
+  },
+};
 
 /**
  * Everything about one school on one page: where it stands, who runs it,
@@ -148,24 +189,105 @@ export function AdminSchoolDetail({
   const hasRoleAdmin = adminsKnown && people.value!.hasRoleAdmin;
   const enabledModules = moduleIds.filter((id) => savedModules[id]).map((id) => moduleLabels[id]);
 
-  async function proxyAction(kind: 'start' | 'extend' | 'end') {
+  const [proxyFlow, setProxyFlow] = useState<ProxyFlow | null>(null);
+  const proxyExpired =
+    !proxy.loading &&
+    !!proxy.value &&
+    !proxy.value.ended &&
+    Date.parse(proxy.value.expiresAt) <= now;
+
+  async function proxyAction(kind: ProxyKind) {
     setNotice('');
     setResponseError('');
     const result = await mutation.run(`${base}/proxy/${kind}`, {}, false);
-    if (result === undefined) return;
-    try {
-      parseProxy(result, tenantId);
-      proxy.reload();
-      setNotice(
-        kind === 'end'
-          ? '代操作已結束，這所學校回到唯讀。'
-          : kind === 'extend'
-            ? '代操作已延長 15 分鐘。'
-            : '代操作已開始，現在可以修改設定與校方人員。',
-      );
-    } catch (error) {
-      setResponseError(adminError(error));
+    if (result === undefined) {
+      setProxyFlow({ kind, phase: 'failed', message: '代操作狀態未確認，請重新確認後再試。' });
+      return;
     }
+    try {
+      const confirmed = parseProxy(result, tenantId);
+      proxy.reload();
+      setProxyFlow({ kind, phase: 'done', expiresAt: confirmed.expiresAt });
+    } catch (error) {
+      setProxyFlow({ kind, phase: 'failed', message: adminError(error) });
+    }
+  }
+
+  const proxyScopeItems: SummaryItem[] = [
+    { label: '學校', value: savedProfile.displayName },
+    { label: '學校代號', value: tenantId },
+  ];
+  function proxyItems(kind: ProxyKind): SummaryItem[] {
+    if (kind === 'start')
+      return [
+        ...proxyScopeItems,
+        { label: '可修改範圍', value: '學校資料、服務設定與校方人員' },
+        { label: '期限', value: `${PROXY_MINUTES} 分鐘` },
+      ];
+    if (kind === 'extend') {
+      const current = proxy.value ? Date.parse(proxy.value.expiresAt) : NaN;
+      return [
+        ...proxyScopeItems,
+        { label: '目前到期時間', value: Number.isFinite(current) ? shortDateTime(current) : '—' },
+        {
+          label: '延長後',
+          value: Number.isFinite(current)
+            ? shortDateTime(current + PROXY_MINUTES * 60_000)
+            : '—',
+        },
+      ];
+    }
+    return [...proxyScopeItems, { label: '結束後', value: '學校資料恢復唯讀' }];
+  }
+
+  function renderProxyFlow(flow: ProxyFlow) {
+    const copy = proxyCopy[flow.kind];
+    if (flow.phase === 'review')
+      return (
+        <ReviewConfirm
+          key={flow.kind}
+          title={copy.review}
+          items={proxyItems(flow.kind)}
+          checkLabel={flow.kind === 'start' ? '已核對學校與代操作範圍' : '我已核對內容'}
+          confirmLabel={copy.confirm}
+          confirmVariant={flow.kind === 'end' ? 'danger' : 'primary'}
+          busy={mutation.busy}
+          onConfirm={() => void proxyAction(flow.kind)}
+          backLabel="返回"
+          onBack={() => setProxyFlow(null)}
+        />
+      );
+    if (flow.phase === 'done')
+      return (
+        <WriteResult
+          kind="done"
+          title={copy.done}
+          items={[
+            ...proxyScopeItems,
+            flow.kind === 'end'
+              ? { label: '結束後', value: '學校資料恢復唯讀' }
+              : { label: '到期時間', value: shortDateTime(flow.expiresAt) },
+            { label: '處理狀態', value: copy.done },
+          ]}
+          primary={{ label: '完成', onClick: () => setProxyFlow(null) }}
+        />
+      );
+    return (
+      <WriteResult
+        kind="failed"
+        title={copy.failed}
+        items={[...proxyItems(flow.kind), { label: '處理狀態', value: '未完成', tone: 'danger' }]}
+        message={mutation.error || flow.message}
+        primary={{
+          label: '查詢目前狀態',
+          onClick: () => {
+            setProxyFlow(null);
+            proxy.reload();
+          },
+        }}
+        secondary={{ label: '返回', onClick: () => setProxyFlow(null) }}
+      />
+    );
   }
 
   async function save(kind: 'profile' | 'modules') {
@@ -320,7 +442,7 @@ export function AdminSchoolDetail({
               </span>
             </div>
 
-            {mutation.error || responseError ? (
+            {(mutation.error && proxyFlow?.phase !== 'failed') || responseError ? (
               <p role="alert" className={styles.error}>
                 {mutation.error || responseError}
               </p>
@@ -336,15 +458,42 @@ export function AdminSchoolDetail({
               </p>
             )}
 
-            {isOpen ? (
+            {isOpen && proxyFlow ? (
+              renderProxyFlow(proxyFlow)
+            ) : isOpen && proxyExpired ? (
+              <SummaryCard
+                as="div"
+                headingLevel={3}
+                title="代操作已到期"
+                titleAccessory={<StatusPill label="已到期" tone="warning" />}
+                items={[
+                  ...proxyScopeItems,
+                  { label: '狀態', value: '唯讀' },
+                  {
+                    label: '未儲存變更',
+                    value: dirty ? '已保留草稿' : '無',
+                    tone: dirty ? 'warning' : 'default',
+                  },
+                ]}
+              >
+                <div className={styles.actions}>
+                  <Button
+                    variant="primary"
+                    size="action"
+                    disabled={mutation.busy}
+                    onClick={() => setProxyFlow({ kind: 'start', phase: 'review' })}
+                  >
+                    重新開始代操作
+                  </Button>
+                </div>
+              </SummaryCard>
+            ) : isOpen ? (
               <div className={styles.proxyBar} data-active={proxyActive ? 'true' : undefined}>
                 <div className={styles.sectionIntro}>
                   <strong>{proxyActive ? '代操作進行中' : '已開通的學校預設唯讀'}</strong>
-                  <p className={styles.muted}>
-                    {proxyActive
-                      ? `到 ${clock(proxy.value!.expiresAt)} 為止可以修改設定與校方人員，變更都會記入操作紀錄。`
-                      : '日常設定由校方自己管理。需要協助修改設定或新增人員時，先開始 15 分鐘的代操作。'}
-                  </p>
+                  {proxyActive ? (
+                    <p className={styles.muted}>到期時間 {clock(proxy.value!.expiresAt)}</p>
+                  ) : null}
                   {proxy.error && (
                     <p role="alert" className={styles.error}>
                       {proxy.error}
@@ -360,11 +509,14 @@ export function AdminSchoolDetail({
                     <>
                       <Button
                         disabled={mutation.busy || proxy.value!.extended}
-                        onClick={() => void proxyAction('extend')}
+                        onClick={() => setProxyFlow({ kind: 'extend', phase: 'review' })}
                       >
                         {proxy.value!.extended ? '本次已延長' : '延長 15 分鐘'}
                       </Button>
-                      <Button disabled={mutation.busy} onClick={() => void proxyAction('end')}>
+                      <Button
+                        disabled={mutation.busy}
+                        onClick={() => setProxyFlow({ kind: 'end', phase: 'review' })}
+                      >
                         結束代操作
                       </Button>
                     </>
@@ -372,7 +524,7 @@ export function AdminSchoolDetail({
                     <Button
                       variant="primary"
                       disabled={mutation.busy}
-                      onClick={() => void proxyAction('start')}
+                      onClick={() => setProxyFlow({ kind: 'start', phase: 'review' })}
                     >
                       開始代操作
                     </Button>

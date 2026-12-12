@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Text } from 'react-native';
 import { getDormWorkflowConfig } from '../services/dormitoryCloud';
 import { useSchool } from '../state/school';
 import { useAuth } from '../state/auth';
-import { AICard, AIButton } from '../ui/aiFirst';
+import { EntryGroup, EntryRow, StatePanel } from '../ui/kit';
 import { DormWorkflow } from '../components/dorm/DormWorkflow';
-import { DORM_ACCESS_DENIED_COPY, isDormAccessDeniedError } from '@campus/shared/src/dormWorkflow';
+import { isDormAccessDeniedError } from '@campus/shared/src/dormWorkflow';
 
 /** dorm_staff remains a staff subtype; confirmed service capabilities add to the existing workspace. */
 export function DormStaffHome({
@@ -21,6 +20,8 @@ export function DormStaffHome({
   const [capability, setCapability] = useState<{
     key: string;
     available: boolean;
+    /** Whether the school turned the dorm workflow on (R461D when it did not). */
+    enabled?: boolean;
     /** 讀不到資格時要說明原因：被伺服器拒絕（資格）與暫時讀不到（網路／服務）分開。 */
     failure?: 'denied' | 'error';
   } | null>(null);
@@ -40,6 +41,7 @@ export function DormStaffHome({
           setCapability({
             key: capabilityKey,
             available: config.enabled && (config.repairs || config.packages),
+            enabled: config.enabled,
           });
       })
       .catch((error: unknown) => {
@@ -55,26 +57,46 @@ export function DormStaffHome({
     };
   }, [school.id, user?.uid, capabilityKey, attempt]);
   const retry = () => setAttempt((value) => value + 1);
+  const serviceEnabled = capability?.key === capabilityKey ? capability.enabled : undefined;
+  const openResidentService = () => onOpen('Dormitory');
   if (available !== true)
     return (
       <>
-        {fallback(capability?.key !== capabilityKey || !user?.uid ? undefined : failure === 'denied' ? (
-          <AICard title={DORM_ACCESS_DENIED_COPY.staff.title}>
-            <Text>{DORM_ACCESS_DENIED_COPY.staff.body}</Text>
-            <AIButton label={DORM_ACCESS_DENIED_COPY.recheck} variant="ghost" onPress={retry} />
-            <AIButton label="需要服務請到宿舍頁" variant="ghost" onPress={() => onOpen('Dormitory')} />
-          </AICard>
-        ) : failure === 'error' ? (
-          <AICard>
-            <Text>暫時無法確認宿舍輔導員工作台，請確認網路後重試。</Text>
-            <AIButton label="重新確認" variant="ghost" onPress={retry} />
-          </AICard>
-        ) : (
-          <AICard>
-            <Text>此頁供宿舍輔導員使用；你的帳號目前沒有輔導員工作台；需要服務請到宿舍頁。</Text>
-            <AIButton label="需要服務請到宿舍頁" onPress={() => onOpen('Dormitory')} />
-          </AICard>
-        ))}
+        {fallback(
+          capability?.key !== capabilityKey || !user?.uid ? undefined : failure === 'error' ? (
+            // R462D
+            <StatePanel
+              kind="error"
+              title="無法讀取宿舍紀錄"
+              rows={[{ label: '資料狀態', value: '目前無法確認最新工單與權限' }]}
+              primaryAction={{ label: '重新讀取', onPress: retry }}
+            />
+          ) : failure !== 'denied' && serviceEnabled === false ? (
+            // R461D
+            <StatePanel
+              kind="unavailable"
+              title="本校宿舍服務尚未開通"
+              rows={[{ label: '服務狀態', value: '校方尚未啟用此項宿舍工作流程。' }]}
+            />
+          ) : (
+            // R460D: refused by the server, or signed in without a counselor assignment.
+            <StatePanel
+              kind="unavailable"
+              title="沒有此棟工作權限"
+              rows={[{ label: '存取狀態', value: '此帳號尚未取得此棟宿舍輔導員授權。' }]}
+              primaryAction={{ label: '重新確認權限', onPress: retry }}
+            >
+              <EntryGroup>
+                <EntryRow
+                  name="宿舍服務"
+                  icon="home-outline"
+                  onPress={openResidentService}
+                  accessibilityHint="報修、包裹與外宿申請"
+                />
+              </EntryGroup>
+            </StatePanel>
+          ),
+        )}
       </>
     );
   return (
@@ -82,9 +104,9 @@ export function DormStaffHome({
       {fallback(
         <>
           <DormWorkflow schoolId={school.id} uid={user?.uid} initialStaff />
-          <AICard>
-            <AIButton label="宿舍服務" onPress={() => onOpen('Dormitory')} />
-          </AICard>
+          <EntryGroup>
+            <EntryRow name="宿舍服務" icon="home-outline" onPress={openResidentService} />
+          </EntryGroup>
         </>,
       )}
     </>

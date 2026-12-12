@@ -46,7 +46,6 @@ export default function TeacherGradebookPage(props: {
       ) : !signedIn ? (
         <SchoolAccountRequired
           returnUrl={`${path}/gradebook${q}`}
-          alternative="授課請先到課程空間，從你負責的那門課進去。"
         />
       ) : state?.status === 'error' ? (
         <StatusView
@@ -100,7 +99,6 @@ export default function TeacherGradebookPage(props: {
                         <tr key={row.id}>
                           <th scope="row">
                             {row.name ?? '未提供姓名'}
-                            <span className={local.identity}>使用者編號：{row.uid}</span>
                           </th>
                           <td>{row.finalScore ?? '未登錄'}</td>
                           <td>

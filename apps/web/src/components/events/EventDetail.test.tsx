@@ -162,7 +162,7 @@ it('withdraws the visible suggestion when a reload finds that the selected event
   await screen.findByRole('region', { name: 'nuni 建議' });
   fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
   expect(screen.queryByRole('region', { name: 'nuni 建議' })).toBeNull();
-  await screen.findByRole('heading', { name: '找不到這場活動' });
+  await screen.findByRole('heading', { name: '這場活動無法開啟' });
   expect(screen.queryByRole('region', { name: 'nuni 建議' })).toBeNull();
 });
 
@@ -290,10 +290,10 @@ it('keeps read failure distinct from missing event and preserves school on back 
       sourceParam="school-club-events"
     />,
   );
-  expect(await screen.findByRole('heading', { name: '無法讀取這場活動' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '活動讀取失敗' })).toBeTruthy();
   loadCampusEvent.mockResolvedValueOnce(null);
   fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
-  expect(await screen.findByRole('heading', { name: '找不到這場活動' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '這場活動無法開啟' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '回到活動列表' }).getAttribute('href')).toBe(
     '/events?schoolId=nthu&campus=nthu',
   );
@@ -429,7 +429,7 @@ it('lets a student remove a saved event whose live record is gone', async () => 
   loadCampusEvent.mockResolvedValue(null);
   render(<EventDetail schoolId={schoolId} schoolSearch={`?schoolId=${schoolId}`} eventId="deleted"
     sourceParam="school-club-events" listFilters={{ q: '', view: 'all', saved: true }} />);
-  expect(await screen.findByRole('heading', { name: '找不到這場活動' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '這場活動無法開啟' })).toBeTruthy();
   const remove = await screen.findByRole('button', { name: '取消收藏「已刪除的社團活動」' });
   fireEvent.click(remove);
   expect(await screen.findByText('已取消收藏「已刪除的社團活動」。')).toBeTruthy();

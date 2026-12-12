@@ -4,6 +4,7 @@ import { FormEvent, useRef, useState } from 'react';
 import Link from 'next/link';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
+import { LmsAdminTabs } from '../LmsAdminTabs';
 import { RichTextEditor } from '@/components/RichTextEditor';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
@@ -162,6 +163,7 @@ export default function AdminNotifyPage() {
 
   return (
     <RequireAdmin>
+      <LmsAdminTabs current="notify" />
       <h2>{notice ? '發送課程通知' : '發布課程公告'}</h2>
 
       {step === 'edit' ? (

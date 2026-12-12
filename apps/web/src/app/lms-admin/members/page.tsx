@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 
+import { useSearchParams } from 'next/navigation';
 import { RequireAdmin } from '@/components/RequireAdmin';
+import { LmsAdminTabs } from '../LmsAdminTabs';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
 
 type Row = {
@@ -16,16 +18,17 @@ type Row = {
 export default function AdminMembersPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const courseFilter = useSearchParams().get('course') ?? '';
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const supabase = getBrowserSupabase();
-      const { data, error: qErr } = await supabase
+      let query = supabase
         .from('course_members')
-        .select('course_id, user_id, role, profiles(display_name), courses(title)')
-        .limit(300)
-        .order('course_id');
+        .select('course_id, user_id, role, profiles(display_name), courses(title)');
+      if (courseFilter) query = query.eq('course_id', courseFilter);
+      const { data, error: qErr } = await query.limit(300).order('course_id');
       if (cancelled) return;
       if (qErr) setError(qErr.message);
       setRows((data ?? []) as unknown as Row[]);
@@ -33,12 +36,12 @@ export default function AdminMembersPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [courseFilter]);
 
   return (
     <RequireAdmin>
-      <h2>課程成員（快照）</h2>
-      <p style={{ color: 'var(--muted)' }}>上限 300 筆；如需完整報表請在 SQL／BI 工具處理。</p>
+      <LmsAdminTabs current="members" />
+      <h2>課程成員</h2>
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
       <div style={{ overflowX: 'auto', background: 'var(--surface)', borderRadius: 12, border: '1px solid var(--border)' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>

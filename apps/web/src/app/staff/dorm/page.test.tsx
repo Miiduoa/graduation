@@ -27,7 +27,12 @@ vi.mock('@/components/SchoolScopePlaceholder', () => ({
   SchoolScopePlaceholder: () => <p role="status">請確認或重新選擇校園</p>,
 }));
 vi.mock('@/components/dorm/DormWorkflow', () => ({
-  DormWorkflow: (props: { schoolId: string; uid: string; initialStaff: boolean }) => {
+  DormWorkflow: (props: {
+    schoolId: string;
+    uid: string;
+    initialStaff: boolean;
+    residentHref?: string;
+  }) => {
     workflow(props);
     const [note, setNote] = useState('');
     return (
@@ -58,9 +63,8 @@ it('keeps the selected campus in login and resident-service return paths', () =>
   expect(new URL(href, 'https://nuni.test').searchParams.get('returnUrl')).toBe(
     '/staff/dorm?schoolId=pu&campus=pu',
   );
-  expect(screen.getByRole('link', { name: '需要服務請到宿舍頁' }).getAttribute('href')).toBe(
-    '/dormitory?schoolId=pu&campus=pu',
-  );
+  expect(screen.queryByRole('link', { name: '需要服務請到宿舍頁' })).toBeNull();
+  expect(screen.queryByText(/輔導員工作台使用已獲校方指派的工作帳號/)).toBeNull();
   expect(workflow).not.toHaveBeenCalled();
 });
 
@@ -86,7 +90,12 @@ it('waits for authentication without flashing a signed-out action or loading wor
 
 it('remounts the authorized-workspace boundary when campus or staff account changes', () => {
   const view = render(<DormStaffPage />);
-  expect(workflow).toHaveBeenLastCalledWith({ schoolId: 'pu', uid: 'staff-a', initialStaff: true });
+  expect(workflow).toHaveBeenLastCalledWith({
+    schoolId: 'pu',
+    uid: 'staff-a',
+    initialStaff: true,
+    residentHref: '/dormitory?schoolId=pu&campus=pu',
+  });
   fireEvent.change(screen.getByLabelText('處理備註'), { target: { value: 'A 校值班記錄' } });
   Object.assign(campus, { schoolId: 'nthu', schoolSearch: '?schoolId=nthu&campus=nthu' });
   view.rerender(<DormStaffPage />);
@@ -95,6 +104,7 @@ it('remounts the authorized-workspace boundary when campus or staff account chan
     schoolId: 'nthu',
     uid: 'staff-a',
     initialStaff: true,
+    residentHref: '/dormitory?schoolId=nthu&campus=nthu',
   });
   fireEvent.change(screen.getByLabelText('處理備註'), { target: { value: 'B 校值班記錄' } });
   auth.user = { uid: 'staff-b' };
@@ -104,5 +114,6 @@ it('remounts the authorized-workspace boundary when campus or staff account chan
     schoolId: 'nthu',
     uid: 'staff-b',
     initialStaff: true,
+    residentHref: '/dormitory?schoolId=nthu&campus=nthu',
   });
 });

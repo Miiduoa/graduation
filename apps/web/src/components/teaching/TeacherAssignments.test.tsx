@@ -68,6 +68,8 @@ it('publishes once with a reserved assignment id and confirms success', async ()
   fireEvent.change(screen.getByPlaceholderText('例如：資料結構分析報告'), {
     target: { value: '樹狀結構作業' },
   });
+  expect((screen.getByRole('button', { name: '發布作業' }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
   fireEvent.click(screen.getByRole('button', { name: '發布作業' }));
   await waitFor(() => expect(publishTeacherAssignment).toHaveBeenCalledTimes(1));
   expect(newTeacherAssignmentId).toHaveBeenCalledWith('course');
@@ -109,10 +111,10 @@ it('defaults the review queue to ungraded work and keeps graded rows behind the 
   fireEvent.click(screen.getByRole('button', { name: '查看繳交' }));
   await waitFor(() => expect(screen.getByText('待評內容')).toBeTruthy());
   expect(screen.queryByText('已評內容')).toBeNull();
-  expect(screen.getByRole('button', { name: '尚未評分 1' }).getAttribute('aria-pressed')).toBe(
+  expect(screen.getByRole('button', { name: '尚未評分' }).getAttribute('aria-pressed')).toBe(
     'true',
   );
-  fireEvent.click(screen.getByRole('button', { name: '已評分 1' }));
+  fireEvent.click(screen.getByRole('button', { name: '已評分' }));
   expect(screen.getByText('已評內容')).toBeTruthy();
   expect(screen.queryByText('待評內容')).toBeNull();
 });
@@ -145,8 +147,8 @@ it('loads real submissions and publishes grading without changing course totals'
     'work', 'student', 0, '需訂正',
   ));
   // After publish, the row leaves the default「尚未評分」queue.
-  await waitFor(() => expect(screen.getByRole('button', { name: '已評分 1' })).toBeTruthy());
-  fireEvent.click(screen.getByRole('button', { name: '已評分 1' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '已評分' })).toBeTruthy());
+  fireEvent.click(screen.getByRole('button', { name: '已評分' }));
   await waitFor(() => expect(screen.getByText('已發布：0 / 100 分')).toBeTruthy());
 });
 

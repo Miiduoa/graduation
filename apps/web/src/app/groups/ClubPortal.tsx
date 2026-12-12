@@ -603,7 +603,7 @@ export function ClubPortal({
           <section>
             <h2>介紹</h2>
             <p style={{ whiteSpace: 'pre-wrap' }}>
-              {normalizeClubProfileText(club.description) || '社團尚未提供介紹。'}
+              {normalizeClubProfileText(club.description) || '社團介紹待補齊'}
             </p>
             {officer && !normalizeClubProfileText(club.description) && (
               <button className="btn" onClick={() => setManage(true)}>

@@ -123,8 +123,9 @@ it('updates teacher counts without reading the complete class register', async (
   render(<CourseAttendance courseId="course" audience="teacher" />); await waitForSubscription();
   expect(liveSubscription().canReadRoster).toBe(true);
   await publish([session({ attendeeCount: 40 })]);
-  expect(screen.getAllByText('40')).toHaveLength(2);
-  expect(screen.getByText('點名場次與人數自動更新；詳細名冊仍以各次查核時間為準。')).toBeTruthy();
+  expect(screen.getAllByText('40')).toHaveLength(1);
+  expect(screen.queryByText('已保存的點名')).toBeNull();
+  expect(screen.queryByText(/詳細名冊仍以各次查核時間為準/)).toBeNull();
   expect(loadCourseAttendance).toHaveBeenCalledTimes(1);
 });
 

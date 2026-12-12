@@ -117,7 +117,7 @@ export function ClubProfile({
             顯示最近 20 則討論中的最新 3 則公告；更多公告請查看下方討論。
           </Text>
           <Text style={textStyle}>介紹</Text>
-          <Text style={textStyle}>{description || '社團尚未提供介紹。'}</Text>
+          <Text style={textStyle}>{description || '社團介紹待補齊'}</Text>
           {clubSummaryEnabled() && ['owner', 'admin'].includes(profile.role) && !description ? (
             <Button text="填寫社團介紹" onPress={() => setManage(true)} />
           ) : null}

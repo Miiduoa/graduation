@@ -801,24 +801,6 @@ function Workspace({
             sessions={data.sessions}
             meeting={meeting}
           />
-          <section className={styles.overview} aria-label="課堂點名概況">
-            <div>
-              <span>已保存的點名</span>
-              <strong>{data.sessions.length}</strong>
-            </div>
-            <div>
-              <span>目前進行中</span>
-              <strong>{data.sessions.filter((session) => session.active).length}</strong>
-            </div>
-            <div>
-              <span>{data.canReadRoster ? '已確認簽到筆數' : '我的已確認簽到'}</span>
-              <strong>
-                {data.canReadRoster
-                  ? data.sessions.reduce((sum, session) => sum + session.attendeeCount, 0)
-                  : data.sessions.filter((session) => session.ownRecord).length}
-              </strong>
-            </div>
-          </section>
           {data.canStart && (
             <section className={styles.startPanel} aria-labelledby="attendance-start-heading">
               <div>
@@ -996,7 +978,7 @@ export function CourseAttendance({
     return text ? `?${text}` : '';
   })();
   return (
-    <SiteShell title={audience === 'teacher' ? '點名' : '課堂點名'}>
+    <SiteShell title={audience === 'teacher' ? '點名管理' : '課堂點名'}>
       <nav className={styles.navigation} aria-label="課程導覽">
         <Link href={`${path}${schoolSearch}`}>
           <span aria-hidden="true">←</span>

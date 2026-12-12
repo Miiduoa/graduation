@@ -64,6 +64,9 @@ it('downloads only on click and follows the current course through a loading tra
   let view!: ReturnType<typeof render>;
   await act(async () => { view = render(<TeacherGradebookPage params={a} />); });
   expect(createObjectURL).not.toHaveBeenCalled();
+  expect(screen.queryByText(/CSV 匯出：/)).toBeNull();
+  expect(screen.queryByText(/共 1 筆紀錄/)).toBeNull();
+  expect(screen.queryByText(/使用者編號/)).toBeNull();
   fireEvent.click(button()!);
   expect(screen.getByText('5 個')).toBeTruthy();
   expect(screen.getByRole('button', { name: '下載 CSV' })).toHaveProperty('disabled', true);

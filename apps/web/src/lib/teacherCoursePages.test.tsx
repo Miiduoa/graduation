@@ -68,7 +68,8 @@ it('keeps missing and zero grades distinct without offering a fake publish actio
     render(<TeacherGradebookPage params={Promise.resolve({ courseId: 'course-a' })} />);
   });
   expect(screen.getByText('未登錄')).toBeTruthy();
-  expect(screen.getByText(/平均 40.0 分/)).toBeTruthy();
+  expect(screen.queryByText(/平均/)).toBeNull();
+  expect(screen.queryByText(/成績以課程儲存的紀錄為準/)).toBeNull();
   expect(screen.getByRole('cell', { name: '0' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /發布|撤回/ })).toBeNull();
 });

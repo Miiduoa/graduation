@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { DormWorkflow } from '@/components/dorm/DormWorkflow';
 import { useAuth } from '@/components/AuthGuard';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
@@ -12,7 +11,7 @@ export default function DormStaffPage() {
   const returnUrl = `/staff/dorm${schoolSearch}`;
   return (
     <SiteShell
-      title="輔導員工作台"
+      title="宿舍服務台"
       schoolName={schoolName}
     >
       {authLoading ? (
@@ -20,21 +19,16 @@ export default function DormStaffPage() {
       ) : status !== 'ready' || !schoolId ? (
         <SchoolScopePlaceholder />
       ) : !user ? (
-        <SchoolAccountRequired
-          returnUrl={returnUrl}
-          alternative="輔導員工作台使用已獲校方指派的工作帳號。需要報修、查包裹或申請外宿，請前往宿舍服務。"
-        />
+        <SchoolAccountRequired returnUrl={returnUrl} />
       ) : (
         <DormWorkflow
           key={`${user.uid}:${schoolId}`}
           schoolId={schoolId}
           uid={user.uid}
           initialStaff
+          residentHref={`/dormitory${schoolSearch}`}
         />
       )}
-      <p>
-        <Link href={`/dormitory${schoolSearch}`}>需要服務請到宿舍頁</Link>
-      </p>
     </SiteShell>
   );
 }

@@ -9,6 +9,7 @@ import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext
 import { useTeacherCourse } from '@/lib/useTeacherCourse';
 import { parseAssignmentFocusId, teacherSubmissionListHref } from '@/components/teaching/assignmentDeepLink';
 import { TeacherAssignments } from '@/components/teaching/TeacherAssignments';
+import { teacherGradingHref } from '@/lib/teacherDesk';
 import styles from '../../../home.module.css';
 import local from './teacherCourse.module.css';
 
@@ -40,7 +41,6 @@ export default function TeacherCoursePage(props: {
       ) : !signedIn ? (
         <SchoolAccountRequired
           returnUrl={assignmentId ? teacherSubmissionListHref(courseId, assignmentId, q) : `${path}${q}`}
-          alternative="授課請先到課程空間，從你負責的那門課進去。"
         />
       ) : state?.status === 'error' ? (
         <section className={styles.section}>
@@ -60,21 +60,20 @@ export default function TeacherCoursePage(props: {
             <a className={styles.secondary} href={`${path}/attendance${q}`}>
               課堂點名
             </a>
-            <Link className={styles.secondary} href={`${path}/gradebook${q}`}>
-              查看成績簿
+            <Link className={styles.secondary} href={teacherGradingHref({ courseId })}>
+              批改與成績
+            </Link>
+            <Link className={styles.secondary} href={`${path}/members${q}`}>
+              課程名冊
             </Link>
             <button className={styles.secondary} onClick={() => void refresh()}>
               更新資料
             </button>
           </nav>
-          {workspace.course.description ? (
-            <p className={local.description}>{workspace.course.description}</p>
-          ) : null}
           <div className={local.columns}>
             <section className={styles.section}>
               <div className={styles.sectionHeading}>
                 <h2>課程教材</h2>
-                <span>{workspace.modules.length} 個單元</span>
               </div>
               {workspace.modules.length === 0 ? (
                 <p>目前沒有可查看的教材。</p>
@@ -104,7 +103,6 @@ export default function TeacherCoursePage(props: {
             <section className={styles.section}>
               <div className={styles.sectionHeading}>
                 <h2>課程作業</h2>
-                <span>{workspace.assignments.length} 項</span>
               </div>
               {workspace.assignments.length === 0 ? (
                 <p>目前沒有可查看的作業。</p>
@@ -139,7 +137,6 @@ export default function TeacherCoursePage(props: {
             assignments={workspace.assignments}
             refresh={refresh}
           />
-          <p className={local.muted}>作業評分屬於單筆繳交紀錄；學期總成績仍請以課程成績簿為準。</p>
         </>
       )}
     </SiteShell>

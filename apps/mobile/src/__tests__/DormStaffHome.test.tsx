@@ -8,6 +8,7 @@ jest.mock('../firebase', () => ({ getFunctionsInstance: () => ({}) }));
 jest.mock('../state/school', () => ({ useSchool: () => ({ school: { id: mockSchoolId } }) }));
 jest.mock('../state/auth', () => ({ useAuth: () => ({ user: { uid: mockUid } }) }));
 jest.mock('../ui/theme', () => ({
+  ...jest.requireActual('../ui/theme'),
   getThemeVersion: () => 0,
   subscribeToTheme: () => () => {},
 }));
@@ -100,8 +101,9 @@ test('一般帳號可看到工作台說明並前往宿舍頁', async () => {
   mockCall.mockResolvedValue({ data: { enabled: true, repairs: false, packages: false } });
   const onOpen = jest.fn();
   const view = render(<DormStaffHome fallback={(children) => <>{children}</>} onOpen={onOpen} />);
-  expect(await view.findByText('此頁供宿舍輔導員使用；你的帳號目前沒有輔導員工作台；需要服務請到宿舍頁。')).toBeTruthy();
-  fireEvent.press(view.getByText('需要服務請到宿舍頁'));
+  expect(await view.findByText('沒有此棟工作權限')).toBeTruthy();
+  expect(view.queryByText(/此頁供宿舍輔導員使用/)).toBeNull();
+  fireEvent.press(view.getByText('宿舍服務'));
   expect(onOpen).toHaveBeenCalledWith('Dormitory');
   expect(view.queryByText('實際宿舍工作台')).toBeNull();
 });
@@ -112,13 +114,15 @@ test('a refused capability check explains the missing counselor access instead o
   );
   const onOpen = jest.fn();
   const view = render(<DormStaffHome fallback={(children) => <>{children}</>} onOpen={onOpen} />);
-  expect(await view.findByText(/輔導員工作台只開放給校方指派的宿舍工作人員/)).toBeTruthy();
-  expect(view.queryByText(/暫時無法確認/)).toBeNull();
-  fireEvent.press(view.getByText('需要服務請到宿舍頁'));
+  expect(await view.findByText('沒有此棟工作權限')).toBeTruthy();
+  expect(view.getByText('此帳號尚未取得此棟宿舍輔導員授權。')).toBeTruthy();
+  expect(view.queryByText(/輔導員工作台只開放給校方指派的宿舍工作人員/)).toBeNull();
+  expect(view.queryByText('無法讀取宿舍紀錄')).toBeNull();
+  fireEvent.press(view.getByText('宿舍服務'));
   expect(onOpen).toHaveBeenCalledWith('Dormitory');
   // 校方調整指派後可直接重新確認。
   mockCall.mockResolvedValueOnce({ data: { enabled: true, repairs: true } });
-  fireEvent.press(view.getByText('資格更新後重新確認'));
+  fireEvent.press(view.getByText('重新確認權限'));
   expect(await view.findByText('實際宿舍工作台')).toBeTruthy();
   expect(mockCall).toHaveBeenCalledTimes(2);
 });
@@ -126,10 +130,11 @@ test('a refused capability check explains the missing counselor access instead o
 test('a network failure is reported as temporary with a retry, not as missing access', async () => {
   mockCall.mockRejectedValueOnce(Object.assign(new Error('Failed to fetch'), { code: 'functions/unavailable' }));
   const view = render(home());
-  expect(await view.findByText('暫時無法確認宿舍輔導員工作台，請確認網路後重試。')).toBeTruthy();
-  expect(view.queryByText(/輔導員工作台只開放給/)).toBeNull();
+  expect(await view.findByText('無法讀取宿舍紀錄')).toBeTruthy();
+  expect(view.getByText('目前無法確認最新工單與權限')).toBeTruthy();
+  expect(view.queryByText('沒有此棟工作權限')).toBeNull();
   expectOriginalEntries(view);
   mockCall.mockResolvedValueOnce({ data: { enabled: true, packages: true } });
-  fireEvent.press(view.getByText('重新確認'));
+  fireEvent.press(view.getByText('重新讀取'));
   expect(await view.findByText('實際宿舍工作台')).toBeTruthy();
 });

@@ -407,6 +407,11 @@ jest.mock('../screens/DiscussionThreadDetailScreen', () => {
     default: () => React.createElement(Text, null, 'DiscussionThreadDetailScreen'),
   };
 });
+jest.mock('../screens/social/CampusFeedSection', () => {
+  const React = require('react');
+  const { Text } = require('react-native');
+  return { __esModule: true, CampusFeedSection: () => React.createElement(Text, null, 'CampusFeedSection') };
+});
 jest.mock('../screens/DmsScreen', () => {
   const React = require('react');
   const { Text } = require('react-native');
@@ -1370,14 +1375,17 @@ test('Notifications mounts the live inbox instead of hardcoded samples', async (
 });
 test('message landing reaches live private conversations and its old alias has no synthetic people', async () => {
   const { view, navigation } = await mount(MessagesStack);
-  // The live conversation list is embedded on the landing page, not behind the old button.
-  expect(view.getByText('DmsScreen')).toBeTruthy();
-  expect(view.getByText('我的群組')).toBeTruthy();
+  // 交流首頁以發表／訊息為主要動作；對話清單在「訊息」頁，不再嵌在首頁。
+  expect(view.getByTestId('community-messages')).toBeTruthy();
+  expect(view.queryByText('DmsScreen')).toBeNull();
   expect(view.queryByTestId('messages-back')).toBeNull();
+  fireEvent.press(view.getByTestId('community-messages'));
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Dms'));
+  expect(view.getAllByText('DmsScreen').length).toBeGreaterThan(0);
   act(() => navigation.navigate('MessagesHome'));
-  await waitFor(() => expect(view.getAllByText('DmsScreen').length).toBeGreaterThan(0));
+  await waitFor(() => expect(view.getAllByTestId('community-messages').length).toBeGreaterThan(0));
   expect(view.queryByText('林助教')).toBeNull();
-  fireEvent.press(view.getAllByText('我的群組').at(-1)!);
+  act(() => navigation.navigate('Groups'));
   await waitFor(() => expect(view.getByText('GroupsScreen')).toBeTruthy());
 });
 test('交流不再收在我的堆疊內：我的沒有訊息巢狀堆疊，也沒有交流的返回控制', async () => {
@@ -1496,7 +1504,8 @@ test.each([HomeStack, MessagesStack])(
 test('交流首頁開啟社群與貼文後，返回仍在原來的交流堆疊', async () => {
   const { view, navigation } = await mount(MessagesStack);
   expect(view.getByText('交流')).toBeTruthy();
-  fireEvent.press(view.getByRole('button', { name: '前往校園社群' }));
+  expect(view.queryByRole('button', { name: '前往校園社群' })).toBeNull();
+  act(() => navigation.navigate('CampusSocialScreen'));
   expect(navigation.getCurrentRoute()?.name).toBe('CampusSocialScreen');
   expect(view.getByText('CommunityScreen')).toBeTruthy();
   act(() => navigation.navigate('BoardDetail', { boardId: 'campus-board', boardName: '校園板' }));
@@ -1509,17 +1518,18 @@ test('交流首頁開啟社群與貼文後，返回仍在原來的交流堆疊',
   expect(navigation.getCurrentRoute()?.name).toBe('CampusSocialScreen');
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
-  expect(view.getByText('DmsScreen')).toBeTruthy();
+  expect(view.getByTestId('community-compose')).toBeTruthy();
 });
 
 test('交流的通知入口留在同一堆疊，返回仍保有對話入口', async () => {
   const { view, navigation } = await mount(MessagesStack);
-  fireEvent.press(view.getByRole('button', { name: '前往通知' }));
+  expect(view.queryByRole('button', { name: '前往通知' })).toBeNull();
+  fireEvent.press(view.getAllByRole('button', { name: /^通知/ }).at(-1)!);
   expect(navigation.getCurrentRoute()?.name).toBe('Notifications');
   expect(view.getByText('NotificationsAiFirstScreen')).toBeTruthy();
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
-  expect(view.getByText('DmsScreen')).toBeTruthy();
+  expect(view.getByTestId('community-messages')).toBeTruthy();
 });
 
 test.each([

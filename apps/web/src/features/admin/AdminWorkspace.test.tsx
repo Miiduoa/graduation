@@ -129,7 +129,7 @@ afterEach(() => {
 
 function renderSchools() {
   const view = render(<AdminWorkspace />);
-  const button = screen.queryByRole('button', { name: '學校' });
+  const button = screen.queryByRole('button', { name: '學校與成員' });
   if (button) fireEvent.click(button);
   return view;
 }
@@ -140,7 +140,8 @@ it('does not request management data for guests or non-operators', () => {
   expect(screen.getByText('請先登入管理員帳號')).toBeTruthy();
   mocks.auth.session = { ...principal, isPlatformOperator: false };
   view.rerender(<AdminWorkspace />);
-  expect(screen.getByText('沒有管理權限')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '目前帳號沒有管理權限' })).toBeTruthy();
+  expect(screen.queryByText(/這個帳號不是平台管理員/)).toBeNull();
   // A school's own administrator lands here by mistake: point to their page.
   expect(screen.getByRole('link', { name: '前往學校管理頁' }).getAttribute('href')).toBe(
     '/school/admin',
@@ -173,6 +174,15 @@ it('uses the current operator session and keeps an open school read-only until p
     screen.getByText('已開通的學校要先在上方開始代操作，才能新增或調整校方人員。'),
   ).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: '開始代操作' }));
+  // Nothing is sent until the scope is reviewed.
+  expect(await screen.findByRole('heading', { name: '確認開始學校代操作' })).toBeTruthy();
+  expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/proxy/start'))).toBe(false);
+  const confirmStart = screen.getByRole('button', { name: '確認開始代操作' });
+  expect(confirmStart).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByLabelText('已核對學校與代操作範圍'));
+  fireEvent.click(confirmStart);
+  expect(await screen.findByRole('heading', { name: '學校代操作已開始' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '完成' }));
   await waitFor(() =>
     expect(
       (screen.getByLabelText('學校名稱') as HTMLInputElement).closest('fieldset')!.disabled,
@@ -184,7 +194,57 @@ it('uses the current operator session and keeps an open school read-only until p
     credentials: 'same-origin',
     headers: { 'X-Campus-Session': context },
   });
-  expect(screen.getByText('已使用平台管理員帳號登入')).toBeTruthy();
+  expect(screen.queryByText('已使用平台管理員帳號登入')).toBeNull();
+});
+
+it('keeps the proxy unconfirmed when starting it fails, and says nothing started', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    url.endsWith('/proxy/start') ? new Response('{}', { status: 503 }) : standard(url),
+  );
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  fireEvent.click(await screen.findByRole('button', { name: '開始代操作' }));
+  fireEvent.click(screen.getByLabelText('已核對學校與代操作範圍'));
+  fireEvent.click(screen.getByRole('button', { name: '確認開始代操作' }));
+  expect(await screen.findByRole('heading', { name: '開始學校代操作未完成' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '學校代操作已開始' })).toBeNull();
+  expect(
+    (screen.getByLabelText('學校名稱') as HTMLInputElement).closest('fieldset')!.disabled,
+  ).toBe(true);
+});
+
+it('reviews ending the proxy and shows the receipt only after the server answers', async () => {
+  let proxy = { ...inactiveProxy, ended: false, expiresAt: new Date(Date.now() + 900000).toISOString() };
+  fetcher.mockImplementation(async (url: string) => {
+    if (url.endsWith('/proxy/end')) {
+      proxy = { ...proxy, ended: true };
+      return ok(proxy);
+    }
+    if (url.endsWith('/proxy')) return ok(proxy);
+    return standard(url);
+  });
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  fireEvent.click(await screen.findByRole('button', { name: '結束代操作' }));
+  expect(screen.getByText('學校資料恢復唯讀')).toBeTruthy();
+  expect(posts()).toHaveLength(0);
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認結束代操作' }));
+  expect(await screen.findByRole('heading', { name: '代操作已結束' })).toBeTruthy();
+  expect(posts().map(([url]) => url)).toEqual(['/api/platform-admin/schools/school-one/proxy/end']);
+});
+
+it('shows an expired proxy as read-only and keeps the draft', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    url.endsWith('/proxy')
+      ? ok({ ...inactiveProxy, ended: false, expiresAt: new Date(Date.now() - 1000).toISOString() })
+      : standard(url),
+  );
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  expect(await screen.findByRole('heading', { name: '代操作已到期' })).toBeTruthy();
+  expect(screen.getByText('唯讀')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重新開始代操作' })).toBeTruthy();
 });
 
 it('requires a reason and confirmation before closing a school', async () => {
@@ -252,7 +312,7 @@ it('masks previous account data and rejects a late response after account change
     context: 'b'.repeat(43),
   };
   view.rerender(<AdminWorkspace />);
-  fireEvent.click(screen.getByRole('button', { name: '學校' }));
+  fireEvent.click(screen.getByRole('button', { name: '學校與成員' }));
   await screen.findByRole('button', { name: '管理第二帳號學校' });
   await act(async () => first.resolve(ok({ schools: [tenant] })));
   expect(screen.queryByText('第一學校')).toBeNull();
@@ -322,7 +382,7 @@ it('recovers from load errors and reads the actual audit response shape', async 
       ],
     }),
   );
-  fireEvent.click(screen.getByRole('button', { name: '操作紀錄' }));
+  fireEvent.click(screen.getByRole('button', { name: '稽核紀錄' }));
   await screen.findByText('改學校資料');
   expect(screen.getByText('營運人員 · 第一學校 · 代為操作')).toBeTruthy();
   expect(screen.getByText('查看變更內容')).toBeTruthy();
@@ -531,7 +591,7 @@ it('loads real report snapshots and sends one version-bound decision after confi
     return ok({ schools: [tenant] });
   });
   renderSchools();
-  fireEvent.click(screen.getByRole('button', { name: '社群檢舉' }));
+  fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   await screen.findByText('檢舉時的公開內容');
   fireEvent.click(screen.getByRole('button', { name: '檢舉：校園交流' }));
   fireEvent.click(await screen.findByRole('button', { name: '隱藏貼文' }));
@@ -574,7 +634,7 @@ it('keeps the decision draft and shows a distinct write-failed state when the se
     return ok({ schools: [tenant] });
   });
   renderSchools();
-  fireEvent.click(screen.getByRole('button', { name: '社群檢舉' }));
+  fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   fireEvent.click(await screen.findByRole('button', { name: '檢舉：校園交流' }));
   fireEvent.click(await screen.findByRole('button', { name: '駁回檢舉' }));
   fireEvent.change(screen.getByLabelText('處理原因'), { target: { value: '內容未違反社群規範' } });
@@ -594,7 +654,7 @@ it('does not offer a report decision when the server denies that operator action
       : ok({ schools: [tenant] }),
   );
   renderSchools();
-  fireEvent.click(screen.getByRole('button', { name: '社群檢舉' }));
+  fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   fireEvent.click(await screen.findByRole('button', { name: '檢舉：校園交流' }));
   await screen.findByText('這筆檢舉目前無法由你的帳號處理。');
   expect(screen.queryByRole('button', { name: '隱藏貼文' })).toBeNull();
@@ -639,7 +699,7 @@ it('rejects mismatched tenant data in a report snapshot', async () => {
       : ok({ schools: [tenant] }),
   );
   renderSchools();
-  fireEvent.click(screen.getByRole('button', { name: '社群檢舉' }));
+  fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   await screen.findByText('收到的資料不完整，請重新讀取。');
   expect(screen.queryByText('檢舉時的公開內容')).toBeNull();
   expect(screen.queryByRole('button', { name: '隱藏貼文' })).toBeNull();
@@ -669,6 +729,7 @@ it('creates one real public board for a provisioned school and refreshes the lis
     });
   });
   renderSchools();
+  fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   fireEvent.click(screen.getByRole('button', { name: '公開看板' }));
   await screen.findByText('目前沒有公開看板。建立後，使用者即可選擇看板發文。');
   fireEvent.click(screen.getByRole('button', { name: '建立公開看板' }));
@@ -705,6 +766,7 @@ it('does not create a public board without an eligible school or a valid name', 
       : ok({ schools: [{ ...tenant, lifecycle: 'suspended' }] }),
   );
   renderSchools();
+  fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   fireEvent.click(screen.getByRole('button', { name: '公開看板' }));
   fireEvent.click(screen.getByRole('button', { name: '建立公開看板' }));
   await screen.findByText(/目前沒有可選擇的學校，請搜尋學校名稱/);
@@ -712,7 +774,7 @@ it('does not create a public board without an eligible school or a valid name', 
   expect(fetcher.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
 });
 
-it('opens with scoped responsibilities and server-backed pending work', async () => {
+it('opens on one server-backed work table without counts or responsibility essays', async () => {
   fetcher.mockImplementation(async (url: string) => {
     if (url.includes('/reports?')) return ok({ items: [report] });
     if (url.includes('/school-applications?'))
@@ -740,16 +802,14 @@ it('opens with scoped responsibilities and server-backed pending work', async ()
     return ok({ schools: [tenant] });
   });
   render(<AdminWorkspace />);
-  expect(screen.getByRole('heading', { name: '管理範圍與權責' })).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1, name: '平台管理' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '管理範圍與權責' })).toBeNull();
   await screen.findByText('待審學校');
-  expect(
-    within(screen.getByRole('region', { name: '學校申請' })).getByLabelText('1 件待處理'),
-  ).toBeTruthy();
-  expect(
-    within(screen.getByRole('region', { name: '社群檢舉' })).getByLabelText('1 件待處理'),
-  ).toBeTruthy();
+  const cases = within(screen.getByRole('table', { name: '需要處理的案件' }));
+  expect(cases.getByText('待審學校')).toBeTruthy();
+  expect(screen.queryByLabelText(/件待處理/)).toBeNull();
   expect(screen.queryByRole('link', { name: '課程系統管理' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '處理社群檢舉' }));
+  fireEvent.click(screen.getByRole('button', { name: '內容檢舉' }));
   expect(screen.getByLabelText('檢舉狀態')).toBeTruthy();
 });
 
@@ -757,8 +817,8 @@ it('does not turn failed overview reads into zero pending tasks and retries safe
   fetcher.mockResolvedValue(new Response('{}', { status: 503 }));
   render(<AdminWorkspace />);
   await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(5));
-  expect(screen.queryByLabelText('0 件待處理')).toBeNull();
-  expect(screen.getAllByLabelText('件數尚未確認')).toHaveLength(4);
+  // Failed reads are never shown as an empty queue.
+  expect(screen.queryByText('目前沒有需要處理的案件')).toBeNull();
   fetcher.mockImplementation(async (url: string) => {
     if (url.includes('/reports?')) return ok({ items: [] });
     if (
@@ -770,8 +830,9 @@ it('does not turn failed overview reads into zero pending tasks and retries safe
       return ok({ interest: [], applications: [], catalog: [], honesty: '本次載入' });
     return ok({ schools: [tenant] });
   });
-  fireEvent.click(screen.getByRole('button', { name: '更新待辦' }));
-  await screen.findByText('目前沒有待處理的社群檢舉。');
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取需要處理的案件' }));
+  fireEvent.click(screen.getByRole('button', { name: '再試一次' }));
+  await screen.findByText('目前沒有需要處理的案件');
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -785,9 +846,9 @@ it('restores the section and selected school from the URL hash after remount', a
 
 it('keeps section navigation recoverable through history back', async () => {
   render(<AdminWorkspace />);
-  fireEvent.click(screen.getByRole('button', { name: '學校' }));
+  fireEvent.click(screen.getByRole('button', { name: '學校與成員' }));
   await waitFor(() => expect(window.location.hash).toBe('#schools'));
-  fireEvent.click(screen.getByRole('button', { name: '社群檢舉' }));
+  fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   await waitFor(() => expect(window.location.hash).toBe('#reports'));
   await act(async () => {
     window.history.back();
@@ -823,6 +884,7 @@ it('keeps board create input after a failed create response', async () => {
     return ok({ schools: [{ ...tenant, lifecycle: 'provisioned' }] });
   });
   renderSchools();
+  fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   fireEvent.click(screen.getByRole('button', { name: '公開看板' }));
   fireEvent.click(await screen.findByRole('button', { name: '建立公開看板' }));
   await screen.findByLabelText('看板所屬學校');
@@ -1183,12 +1245,12 @@ it('warns before discarding changes and supports a clean reset', async () => {
   });
   expect(screen.getByText(/有尚未儲存的變更/)).toBeTruthy();
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  fireEvent.click(screen.getByRole('button', { name: '社群檢舉' }));
+  fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   expect(confirm).toHaveBeenCalledOnce();
   expect(window.location.hash).toBe('#schools/school-one');
   fireEvent.click(screen.getByRole('button', { name: '捨棄學校資料變更' }));
   expect((screen.getByLabelText('學校名稱') as HTMLInputElement).value).toBe('第一學校');
-  fireEvent.click(screen.getByRole('button', { name: '社群檢舉' }));
+  fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   await waitFor(() => expect(window.location.hash).toBe('#reports'));
   expect(posts()).toHaveLength(0);
 });
@@ -1196,7 +1258,7 @@ it('warns before discarding changes and supports a clean reset', async () => {
 it('masks an operator workbench while a logout is pending', () => {
   mocks.auth.pendingLogout = true;
   render(<AdminWorkspace />);
-  expect(screen.queryByRole('button', { name: '學校' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '學校與成員' })).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();
 });
 
@@ -1410,7 +1472,7 @@ it('preserves an unfinished report decision when leaving or refreshing is cancel
     target: { value: '尚未完成核對的處理理由' },
   });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  fireEvent.click(screen.getByRole('button', { name: '學校' }));
+  fireEvent.click(screen.getByRole('button', { name: '學校與成員' }));
   expect(confirm).toHaveBeenCalledOnce();
   expect(window.location.hash).toBe('#reports/report-1');
   expect((screen.getByLabelText('處理原因') as HTMLTextAreaElement).value).toBe(
@@ -1500,34 +1562,39 @@ it('does not read management data while logout confirmation is pending', () => {
   expect(fetcher).not.toHaveBeenCalled();
 });
 
-it('groups the sidebar into reviews, management and records, all inside one workbench', async () => {
+it('keeps a flat five-item sidebar and opens grouped sections as tabs, with old hashes intact', async () => {
   render(<AdminWorkspace />);
   const nav = within(screen.getByRole('navigation', { name: '平台管理項目' }));
   expect(nav.getAllByRole('button').map((button) => button.textContent)).toEqual([
-    '工作總覽',
-    '學校申請',
-    '店家申請',
-    '課班掛靠',
-    '社群檢舉',
-    '學校',
-    '店家目錄',
-    '公開看板',
-    '操作紀錄',
+    '營運總覽',
+    '資格審核',
+    '學校與成員',
+    '內容與檢舉',
+    '稽核紀錄',
   ]);
-  for (const group of ['待審核', '管理', '紀錄']) expect(nav.getByText(group)).toBeTruthy();
+  for (const group of ['待審核', '管理', '紀錄']) expect(nav.queryByText(group)).toBeNull();
+  expect(screen.queryByText(/平台管理 \//)).toBeNull();
+  expect(screen.queryByRole('button', { name: '回工作總覽' })).toBeNull();
   // People and announcements belong to a school, so they are not separate destinations.
   expect(nav.queryByRole('button', { name: /人員|公告/ })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '查看學校與校方人員' }));
-  expect(window.location.pathname + window.location.hash).toBe('/admin#schools');
-  expect(screen.getByRole('heading', { level: 1, name: '學校' })).toBeTruthy();
-  fireEvent.click(nav.getByRole('button', { name: '店家申請' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看審核佇列' }));
+  expect(window.location.pathname + window.location.hash).toBe('/admin#school-review');
+  const tabs = within(screen.getByRole('group', { name: '資格審核' }));
+  fireEvent.click(tabs.getByRole('button', { name: '店家申請' }));
   expect(window.location.pathname + window.location.hash).toBe('/admin#merchants');
-  fireEvent.click(nav.getByRole('button', { name: '店家目錄' }));
-  expect(window.location.pathname + window.location.hash).toBe('/admin#merchant-directory');
-  fireEvent.click(nav.getByRole('button', { name: '課班掛靠' }));
+  fireEvent.click(tabs.getByRole('button', { name: '課班掛靠' }));
   expect(window.location.pathname + window.location.hash).toBe('/admin#affiliation');
   expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
-  expect(screen.getByText('核准只建立課班與學校的關係，不會更改正式選課或學籍。')).toBeTruthy();
+  expect(screen.queryByText('核准只建立課班與學校的關係，不會更改正式選課或學籍。')).toBeNull();
+  fireEvent.click(nav.getByRole('button', { name: '學校與成員' }));
+  expect(window.location.pathname + window.location.hash).toBe('/admin#schools');
+  expect(screen.getByRole('heading', { level: 1, name: '學校' })).toBeTruthy();
+  fireEvent.click(
+    within(screen.getByRole('group', { name: '學校與成員' })).getByRole('button', {
+      name: '店家目錄',
+    }),
+  );
+  expect(window.location.pathname + window.location.hash).toBe('/admin#merchant-directory');
 });
 
 it.each(['school', 'tenantId'])(
