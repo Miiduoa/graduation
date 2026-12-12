@@ -663,7 +663,7 @@ describe('AgentNoticed: what the user asked it to do, and what it can see', () =
   it('lists watches and reminders, each with a control that names it', () => {
     const value = perception();
     show(value);
-    expect(screen.getByText('1 個留意・1 個提醒・記得 0 件事')).toBeTruthy();
+    expect(screen.queryByText(/個留意・/)).toBeNull();
     const [watchList, reminderList] = screen
       .getAllByRole('list')
       .filter((list) => list.closest('details'));

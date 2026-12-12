@@ -1,5 +1,6 @@
 import { AssignmentReplyActions } from './AssignmentReplyActions';
 import { useAssistantContinuation } from '../services/assistantContinuation';
+import { takeSubmittedWorkspaceEntry } from '../services/workspaceEntry';
 import { LegacyAssignmentReminders } from './LegacyAssignmentReminders';
 import {
   TODAY_CONFLICT_QUESTION,
@@ -565,6 +566,11 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
     handoffs.current.pendingEntryId = null;
   }
   const acceptsDraft = resolved && handoffs.current.acceptedEntryId === entryId;
+  // Decided once per accepted entry, so a remount or a return never asks it again.
+  const sendEntry = useRef<{ entryId: string; send: boolean } | null>(null);
+  if (acceptsDraft && entryId && sendEntry.current?.entryId !== entryId)
+    sendEntry.current = { entryId, send: takeSubmittedWorkspaceEntry(entryId) };
+  const sendOnArrival = acceptsDraft && sendEntry.current?.entryId === entryId && sendEntry.current.send;
   return (
     <ScopedAssistantConversation
       key={JSON.stringify([
@@ -593,6 +599,7 @@ export function CampusAssistantScreen({ navigation, route }: ServiceScreenProps)
       initialPrompt={acceptsDraft ? prompt : ''}
       initialTaskProfile={acceptsDraft ? profile : 'student'}
       initialDraftBlocked={!!entryId && !!prompt.trim() && resolved && !acceptsDraft}
+      initialSend={sendOnArrival}
       isScopeCurrent={() => active.current === scope && resolved}
       navigation={navigation}
     />
@@ -627,6 +634,8 @@ type ConversationProps = {
   initialPrompt: string;
   initialTaskProfile?: AssistantRoleProfileId;
   initialDraftBlocked?: boolean;
+  /** The question was submitted on Today: ask it once, as if 送出 had been pressed here. */
+  initialSend?: boolean;
   isScopeCurrent: () => boolean;
   navigation: ServiceScreenProps['navigation'];
 };
@@ -742,6 +751,7 @@ function AssistantConversation({
   schoolName,
   initialPrompt,
   initialDraftBlocked,
+  initialSend,
   isScopeCurrent,
   navigation,
   workChoices,
@@ -2167,6 +2177,15 @@ function AssistantConversation({
         : null;
   const retrying = !!error && !activeShortcut;
   const canSend = !busy && !syncBusy && !calendarBusy && !!draft.trim();
+  // Asked once on arrival; a question that cannot be sent stays in the field.
+  const pendingAutoSend = useRef(initialSend === true);
+  useEffect(() => {
+    if (!pendingAutoSend.current || !canSend) return;
+    pendingAutoSend.current = false;
+    void send();
+    // `send` reads this render's state; only readiness decides when to ask.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canSend]);
   const pendingTitle = updatingReminder
     ? '正在處理作業提醒…'
     : platformTimetable && activeShortcut?.kind === 'brief'

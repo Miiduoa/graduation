@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { AIOverlayHost } from '../components/AIOverlayHost';
 import { CampusAssistantScreen } from '../screens/CampusAssistantScreen';
+import { workspaceQuestionParams } from '../services/workspaceEntry';
 import { askCampusAssistant, getOnDeviceAssistantReadiness } from '../features/campusAssistant';
 import { confirmCampusAgentWrite } from '../features/campusAssistantActions';
 import { refreshCampusSenseSnapshot } from '../services/campusSenseSnapshot';
@@ -3481,6 +3482,23 @@ test('an exploration entry opens the selected platform context with a draft and 
   fireEvent.press(view.getByRole('button', { name: '送出問題' }));
   await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
   expect(request.mock.calls[0][0]).toMatchObject({ taskProfile: 'teacher', platformTimetable: { accountId: 'member' } });
+});
+
+test('a question submitted on Today is asked on arrival, once; an unsubmitted handoff stays a draft', async () => {
+  setWorkingPlatformFixture('member');
+  const params = workspaceQuestionParams('下一堂課在哪裡', 'student');
+  const route = { name: 'NuniTimetableAssistant', params };
+  const view = render(<CampusAssistantScreen route={route} />);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  view.rerender(<CampusAssistantScreen route={{ ...route }} />);
+  await waitForConversation(view);
+  expect(request).toHaveBeenCalledTimes(1);
+  view.unmount();
+  // The same entry opened again (for example from a link) is only a draft.
+  const again = render(<CampusAssistantScreen route={route} />);
+  await waitForConversation(again);
+  expect(again.getByLabelText('詢問校園助理').props.value).toBe('下一堂課在哪裡');
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
 test('returning from exploration replaces the intended draft in an existing conversation without a send', async () => {

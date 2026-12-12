@@ -400,12 +400,7 @@ export function AgentNoticed({
             )}
           </div>
           <details className={styles.more}>
-            <summary>
-              交代給我的事與資料來源
-              <span>
-                {state.watches.length} 個留意・{reminders.length} 個提醒・記得 {state.memories.length} 件事
-              </span>
-            </summary>
+            <summary>交代給我的事與資料來源</summary>
             <div className={styles.moreBody}>
               {state.watches.length > 0 && (
                 <>
