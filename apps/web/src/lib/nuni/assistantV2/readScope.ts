@@ -97,7 +97,7 @@ const declinedTools: Record<Exclude<DeclinedRead, 'account' | 'memory'>, Readonl
   schedule: new Set(['get_schedule', 'get_calendar', 'get_imported_academics',
     'find_free_time', 'propose_personal_event']),
   coursework: new Set(['list_courses', 'get_due_work', 'get_course_work',
-    'get_materials', 'get_teaching_overview']),
+    'get_materials', 'get_teaching_overview', 'get_tronclass']),
   orders: new Set(['list_food_orders', 'get_food_order', 'reorder_last_food_order', 'get_merchant_overview']),
 };
 
