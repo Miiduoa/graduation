@@ -1421,7 +1421,7 @@ async def run_browser(origin):
                             await expect(page.get_by_role('heading', name='作業草稿預覽', exact=True)).to_be_visible()
                             await expect(page.get_by_role('heading', name='確認繳交內容', exact=True)).to_have_count(0)
                             await expect(page.get_by_label('我已確認課程、作業內容與附件正確')).to_have_count(0)
-                            await expect(page.get_by_role('button', name='確認送出到 TronClass', exact=True)).to_have_count(0)
+                            await expect(page.get_by_role('button', name='確認繳交', exact=True)).to_have_count(0)
                             await expect(page.get_by_role('link', name='在 TronClass 查看原作業')).to_be_visible()
                             assert not any(item['action'] in ('upload', 'submit') for item in fixture.actions)
                             await capture(page, prefix+'-preview', report, theme)
@@ -1429,13 +1429,13 @@ async def run_browser(origin):
                             await expect(page.get_by_role('heading', name='確認繳交內容', exact=True)).to_be_visible()
                             await capture(page, prefix+'-preview', report, theme)
                             await page.get_by_label('我已確認課程、作業內容與附件正確').check()
-                            await page.get_by_role('button', name='確認送出到 TronClass', exact=True).click()
-                            await expect(page.get_by_role('heading', name='繳交結果待確認', exact=True)).to_be_visible()
+                            await page.get_by_role('button', name='確認繳交', exact=True).click()
+                            await expect(page.get_by_role('heading', name='核對繳交結果', exact=True)).to_be_visible()
                             await capture(page, prefix+'-unknown', report, theme)
                             retained = await page.evaluate('Object.entries(sessionStorage).filter(([key])=>key.startsWith("nuni.tronclass.pending:"))')
                             assert len(retained) == 1 and retained[0][1] == fixture.last_operation
                             assert [item['action'] for item in fixture.actions].count('submit') == 1
-                            await page.get_by_role('button', name='查證繳交結果', exact=True).click()
+                            await page.get_by_role('button', name='核對結果', exact=True).click()
                             await expect(page.get_by_role('heading', name='已確認校方版本', exact=True)).to_be_visible()
                             await capture(page, prefix+'-confirmed', report, theme)
                             assert [item['action'] for item in fixture.actions].count('submit') == 1

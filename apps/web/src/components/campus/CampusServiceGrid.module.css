@@ -33,6 +33,9 @@
 .tile:hover {
   background: var(--accent-soft);
 }
+.tile:active {
+  background: var(--panel2);
+}
 .tile:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;

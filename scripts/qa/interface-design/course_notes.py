@@ -224,6 +224,9 @@ async def run(browser, config, result):
         await expect(body).to_have_value(DRAFT)
         await page.evaluate('window.__noteBrowser.failKey = null')
         await keyboard_activate(page, button('重新儲存'))
+        # Reloading while the save is still writing would restore the draft
+        # editor instead of proving the note reached the list.
+        await expect(root.get_by_text('筆記已儲存。', exact=True)).to_be_visible()
         await render_again()
         draft_note = root.get_by_role('button', name=re.compile('尚未儲存的查詢索引'))
         await expect(draft_note).to_have_count(1)

@@ -1190,7 +1190,7 @@
    columns dissolve so the reading order becomes next action, time, work,
    progress. */
 .title {
-  font: 700 30px / 40px var(--font-heading);
+  font: 700 calc(var(--font-h1-size) * 1.25) / 1.333 var(--font-heading);
 }
 
 .titleRow {

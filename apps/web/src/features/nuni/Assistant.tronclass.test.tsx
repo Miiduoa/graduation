@@ -503,7 +503,7 @@ it('opens the existing preview for Agent preparation without resuming or executi
   expect((screen.getByRole('button', { name: '帶著草稿繼續處理' }) as HTMLButtonElement).disabled).toBe(false);
   expect(navigation.push).not.toHaveBeenCalled();
   expect(screen.queryByText('核對繳交結果')).toBeNull();
-  expect(screen.queryByText('繳交結果待確認')).toBeNull();
+  expect(screen.queryByText('核對繳交結果')).toBeNull();
   expect(fetch.mock.calls.every(([, init]) => ['ask', 'prepare'].includes(String(body(init).action)))).toBe(true);
   expect(fetch.mock.calls.map(([, init]) => body(init))).toContainEqual({ action: 'prepare', courseId: 12, homeworkId: 51, revision });
   expect(sessionStorage.getItem('nuni.tronclass.pending:platform:alice:12:51')).toBe('manual-operation-123456');

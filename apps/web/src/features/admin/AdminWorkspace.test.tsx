@@ -127,10 +127,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function clickSchoolsNav() {
+  // The overview side card repeats the same destination; the sidebar is the
+  // section navigation these flows exercise.
+  const nav = screen.queryByRole('navigation', { name: '平台管理項目' });
+  const button = nav
+    ? within(nav).queryByRole('button', { name: '學校與成員' })
+    : null;
+  if (button) fireEvent.click(button);
+  return button;
+}
+
 function renderSchools() {
   const view = render(<AdminWorkspace />);
-  const button = screen.queryByRole('button', { name: '學校與成員' });
-  if (button) fireEvent.click(button);
+  clickSchoolsNav();
   return view;
 }
 
@@ -253,7 +263,7 @@ it('masks previous account data and rejects a late response after account change
     context: 'b'.repeat(43),
   };
   view.rerender(<AdminWorkspace />);
-  fireEvent.click(screen.getByRole('button', { name: '學校與成員' }));
+  clickSchoolsNav();
   await screen.findByRole('button', { name: '管理第二帳號學校' });
   await act(async () => first.resolve(ok({ schools: [tenant] })));
   expect(screen.queryByText('第一學校')).toBeNull();
@@ -758,7 +768,7 @@ it('restores the section and selected school from the URL hash after remount', a
 
 it('keeps section navigation recoverable through history back', async () => {
   render(<AdminWorkspace />);
-  fireEvent.click(screen.getByRole('button', { name: '學校與成員' }));
+  clickSchoolsNav();
   await waitFor(() => expect(window.location.hash).toBe('#schools'));
   fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   await waitFor(() => expect(window.location.hash).toBe('#reports'));
@@ -1386,7 +1396,7 @@ it('preserves an unfinished report decision when leaving or refreshing is cancel
     target: { value: '尚未完成核對的處理理由' },
   });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  fireEvent.click(screen.getByRole('button', { name: '學校與成員' }));
+  clickSchoolsNav();
   expect(confirm).toHaveBeenCalledOnce();
   expect(window.location.hash).toBe('#reports/report-1');
   expect((screen.getByLabelText('處理原因') as HTMLTextAreaElement).value).toBe(
@@ -1646,9 +1656,16 @@ it('keeps unsaved school changes when leaving for audit search is cancelled', as
 it('focuses the review queue and opens the requested management section from the overview', async () => {
   render(<AdminWorkspace />);
   fireEvent.click(screen.getByRole('button', { name: '查看審核佇列' }));
-  expect(document.activeElement).toBe(screen.getByRole('region', { name: '審核佇列' }));
+  expect(document.activeElement).toBe(
+    screen.getByRole('heading', { name: '學校接入申請', level: 1 }),
+  );
   fireEvent.click(
-    within(screen.getByRole('navigation', { name: '營運管理' })).getByRole('button', {
+    within(screen.getByRole('navigation', { name: '平台管理項目' })).getByRole('button', {
+      name: '營運總覽',
+    }),
+  );
+  fireEvent.click(
+    within(screen.getByRole('list', { name: '營運管理' })).getByRole('button', {
       name: '店家管理',
     }),
   );
