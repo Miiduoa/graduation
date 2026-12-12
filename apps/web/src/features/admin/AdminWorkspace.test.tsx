@@ -244,6 +244,7 @@ it('shows an expired proxy as read-only and keeps the draft', async () => {
   fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
   expect(await screen.findByRole('heading', { name: '代操作已到期' })).toBeTruthy();
   expect(screen.getByText('唯讀')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重新開始代操作' })).toBeTruthy();
 });
 
 it('requires a reason and confirmation before closing a school', async () => {

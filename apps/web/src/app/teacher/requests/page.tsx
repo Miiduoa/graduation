@@ -257,6 +257,11 @@ function TeacherRequestsContent({ schoolId }: { schoolId: string }) {
               { label: '處理狀態', value: '結果尚未確認', tone: 'warning' },
             ]}
             message={notice}
+            primary={{
+              label: refreshing ? '讀取中…' : '確認原操作結果',
+              disabled: refreshing,
+              onClick: () => void load(),
+            }}
           />
         ) : notice ? (
           <p className={local.stateLine} role="status">

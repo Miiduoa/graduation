@@ -574,6 +574,17 @@ it('keeps unsaved school settings from being lost by accident, and can discard t
   expect(posts()).toHaveLength(0);
 });
 
+it('discards every unsaved school change from the unsaved-changes card', async () => {
+  capableSchool(['school-detail']);
+  render(<SchoolAdminConsole page="settings" />);
+  const name = (await screen.findByLabelText('學校名稱')) as HTMLInputElement;
+  fireEvent.change(name, { target: { value: '打錯的名稱' } });
+  fireEvent.click(screen.getByRole('button', { name: '捨棄變更' }));
+  expect(name.value).toBe('第一學校');
+  expect(screen.queryByRole('heading', { name: '保留尚未儲存的變更' })).toBeNull();
+  expect(posts()).toHaveLength(0);
+});
+
 it('explains a refused school change and keeps what was typed', async () => {
   capableSchool(['school-detail'], () => ok({ error: 'SCHOOL_ADMIN_REQUIRED' }, 403));
   render(<SchoolAdminConsole page="settings" />);

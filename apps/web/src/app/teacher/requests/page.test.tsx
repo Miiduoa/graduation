@@ -261,6 +261,7 @@ it('rejected decision isolates notice/busy from a later school', async () => {
 
   await act(async () => pendingDecide.reject(new Error('unavailable')));
   expect(screen.getByRole('heading', { name: '重新確認申訴審核結果' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '確認原操作結果' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '申訴審核已完成' })).toBeNull();
   expect(within(screen.getByRole('main')).getByRole('status').textContent).toContain(
     '尚未確認這次處理結果，請先重新讀取申訴。',

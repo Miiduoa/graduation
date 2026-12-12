@@ -61,4 +61,6 @@ test('an identity without academic permission sees the denied state, not an erro
   const view = render(<AcademicAccessDenied />);
   expect(view.getByText('此身分無法開啟學業總覽')).toBeTruthy();
   expect(view.getByText('目前工作身分尚未獲授權使用學業總覽。')).toBeTruthy();
+  // The guarded route has no stack header: the panel itself must offer a way out.
+  expect(view.getByText('返回')).toBeTruthy();
 });

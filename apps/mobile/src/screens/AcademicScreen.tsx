@@ -7,6 +7,7 @@
  */
 import React, { useState, useEffect, useMemo } from 'react';
 import { View } from 'react-native';
+import { NavigationContext } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '../ui/theme';
 import { useThemeMode } from '../state/theme';
@@ -36,6 +37,20 @@ const ALL_TABS: TabDef[] = [
 /** R727: the current work identity may not open 學業總覽 (permission, not an error). */
 export function AcademicAccessDenied() {
   useThemeMode();
+  // The guarded route hides the stack header, so this panel must carry its own way out.
+  const navigation = React.useContext(NavigationContext) as
+    | {
+        canGoBack?: () => boolean;
+        goBack?: () => void;
+        navigate?: (route: string, params?: Record<string, unknown>) => void;
+      }
+    | undefined;
+  const { can } = usePermissions();
+  const leave = () => {
+    if (navigation?.canGoBack?.()) navigation.goBack?.();
+    else navigation?.navigate?.('LearnHome');
+  };
+  const catalog = can('courses.catalog');
   return (
     <View
       style={{
@@ -49,6 +64,12 @@ export function AcademicAccessDenied() {
         kind="unavailable"
         title="此身分無法開啟學業總覽"
         message="目前工作身分尚未獲授權使用學業總覽。"
+        primaryAction={
+          catalog
+            ? { label: '開啟課綱查詢', onPress: () => navigation?.navigate?.('CourseCatalog') }
+            : { label: '返回', onPress: leave }
+        }
+        secondaryAction={catalog ? { label: '返回', onPress: leave } : undefined}
         testID="academic-access-denied"
       />
     </View>

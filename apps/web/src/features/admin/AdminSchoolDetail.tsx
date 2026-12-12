@@ -279,7 +279,7 @@ export function AdminSchoolDetail({
         items={[...proxyItems(flow.kind), { label: '處理狀態', value: '未完成', tone: 'danger' }]}
         message={mutation.error || flow.message}
         primary={{
-          label: '重新確認代操作',
+          label: '查詢目前狀態',
           onClick: () => {
             setProxyFlow(null);
             proxy.reload();
@@ -483,7 +483,7 @@ export function AdminSchoolDetail({
                     disabled={mutation.busy}
                     onClick={() => setProxyFlow({ kind: 'start', phase: 'review' })}
                   >
-                    開始代操作
+                    重新開始代操作
                   </Button>
                 </div>
               </SummaryCard>

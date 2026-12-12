@@ -213,7 +213,23 @@ function SettingsForms({
             { label: '變更項目', value: changed.join('、') },
             { label: '草稿狀態', value: '尚未儲存', tone: 'warning' },
           ]}
-        />
+        >
+          <div className={styles.actions}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={mutation.busy}
+              onClick={() => {
+                setDisplayName(savedProfile.displayName);
+                setDescription(savedProfile.description);
+                setModules(savedModules);
+                setReviewingModules(false);
+              }}
+            >
+              捨棄變更
+            </Button>
+          </div>
+        </SummaryCard>
       )}
       <div className={styles.split}>
         <form
