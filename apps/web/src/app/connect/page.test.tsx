@@ -1,156 +1,114 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import ConnectPage from './page';
 
 const state = vi.hoisted(() => ({
   auth: { user: null as { uid: string } | null, loading: false, error: null as unknown },
-  platform: {
-    session: null as { platformAccountId: string } | null,
-    loading: false,
-    error: '',
-    pendingLogout: false,
-  },
-  school: { selectedSchool: { id: 'nthu' }, loading: false, catalogStatus: 'ready' },
-  hydrated: true,
+  ready: true,
   query: '',
+  replace: vi.fn(),
+  feed: vi.fn(),
 }));
 
 vi.mock('@/components/SiteShell', () => ({
-  SiteShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
+  SiteShell: ({ children, title }: { children: ReactNode; title?: string }) => (
+    <main>
+      <h1>{title}</h1>
+      {children}
+    </main>
+  ),
 }));
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => state.auth }));
-vi.mock('@/features/nuni/Session', () => ({ useOptionalNuniSession: () => state.platform }));
-vi.mock('@/lib/useClientHydrated', () => ({ useClientHydrated: () => state.hydrated }));
-vi.mock('@/components/SelectedSchoolProvider', () => ({
-  useOptionalSelectedSchool: () => state.school,
+vi.mock('@/components/SchoolScopePlaceholder', () => ({
+  SchoolScopePlaceholder: () => <p>選擇學校清單</p>,
 }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(state.query) }));
+vi.mock('@/lib/campusNavigation', () => ({
+  useCampusNavigationSearch: () => (state.ready ? 'schoolId=nthu&campus=nthu' : ''),
+  campusServiceHref: (path: string, search: string) => (search ? `${path}?${search}` : path),
+}));
+vi.mock('@/lib/useBrowsingSchoolPageContext', () => ({
+  useBrowsingSchoolPageContext: () => ({ schoolId: 'nthu', ready: state.ready }),
+}));
+vi.mock('@/features/connect/ConnectFeed', () => ({
+  ConnectFeed: (props: { mode: string; schoolId: string }) => {
+    state.feed(props);
+    return <p>feed:{props.mode}</p>;
+  },
+}));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(state.query),
+  useRouter: () => ({ replace: state.replace }),
+}));
 
-beforeEach(() => {
-  window.history.replaceState({}, '', '/connect');
-});
 afterEach(() => {
   cleanup();
   state.auth = { user: null, loading: false, error: null };
-  state.platform = { session: null, loading: false, error: '', pendingLogout: false };
-  state.school = { selectedSchool: { id: 'nthu' }, loading: false, catalogStatus: 'ready' };
-  state.hydrated = true;
+  state.ready = true;
   state.query = '';
+  state.replace.mockReset();
+  state.feed.mockReset();
 });
 
-it('把私人對話與服務通知分開，保留同一個已選校園', () => {
+it('交流首頁：發表、訊息、三個分類與我的社團／朋友入口', () => {
+  state.auth.user = { uid: 'student-a' };
   render(<ConnectPage />);
-  for (const [name, pathname] of [
-    ['訊息', '/dms'],
-    ['通知', '/messages'],
-    ['公告', '/announcements'],
-  ]) {
-    const href = new URL(
-      screen.getByRole('link', { name }).getAttribute('href')!,
-      'https://campus.example',
-    );
-    expect(href.pathname).toBe(pathname);
-    expect(href.searchParams.get('schoolId')).toBe('nthu');
-    expect(href.searchParams.get('campus')).toBe('nthu');
-  }
-  expect(screen.getByRole('heading', { name: '服務目錄', level: 2 })).toBeTruthy();
-  const idleCount = screen.getByRole('status');
-  expect(idleCount.textContent).toBe('共 6 項服務');
-  expect(idleCount.className).toMatch(/srOnly/);
+  expect(screen.getByRole('heading', { name: '交流', level: 1 })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '發表' }).getAttribute('href')).toBe(
+    '/community/post/new?schoolId=nthu',
+  );
+  const dms = new URL(screen.getByRole('link', { name: '訊息' }).getAttribute('href')!, 'https://x');
+  expect(dms.pathname).toBe('/dms');
+  expect(dms.searchParams.get('schoolId')).toBe('nthu');
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['校園', '跨校', '追蹤']);
+  expect(screen.getByRole('tab', { name: '校園' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByText('feed:campus')).toBeTruthy();
+  expect(new URL(screen.getByRole('link', { name: '我的社團' }).getAttribute('href')!, 'https://x').pathname).toBe('/clubs');
+  expect(new URL(screen.getByRole('link', { name: '朋友' }).getAttribute('href')!, 'https://x').pathname).toBe('/friends');
 });
 
-it('服務列只顯示名稱，不在每列附帳號小字或頁首導語', () => {
+it('通知改由頂部鈴鐺開啟，列表不再顯示服務目錄、項目數或說明小字', () => {
   render(<ConnectPage />);
-  for (const name of ['公告', '跨校公開交流', '校園交流']) {
-    const link = screen.getByRole('link', { name });
-    expect(link.querySelector('h3, h4')?.textContent).toBe(name);
-  }
-  const described = (name: string) =>
-    document.getElementById(screen.getByRole('link', { name }).getAttribute('aria-describedby')!);
-  expect(described('公告')?.textContent).toContain('可直接瀏覽');
-  expect(described('跨校公開交流')?.textContent).toContain('nuni 帳號');
-  expect(described('校園交流')?.textContent).toContain('學校帳號');
-  for (const caption of ['可直接瀏覽', 'nuni 帳號', '學校帳號']) {
+  expect(screen.queryByRole('link', { name: '通知' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '服務目錄' })).toBeNull();
+  expect(screen.queryByText(/共 \d+ 項服務/)).toBeNull();
+  for (const caption of ['可直接瀏覽', 'Google 帳號', '儲存在此裝置']) {
     for (const node of screen.queryAllByText(caption, { exact: false })) {
       expect(node.className).toMatch(/srOnly/);
     }
   }
-  expect(screen.queryByText('從這裡開始', { exact: false })).toBeNull();
-  expect(screen.queryByText('公告可直接閱讀', { exact: false })).toBeNull();
 });
 
-it.each([
-  [
-    'nuni 帳號',
-    () => {
-      state.platform.session = { platformAccountId: 'platform-a' };
-    },
-  ],
-  [
-    '學校帳號',
-    () => {
-      state.auth.user = { uid: 'student-a' };
-    },
-  ],
-] as const)('%s 登入後列表維持相同順序，不另外插入推薦標籤', (_label, signIn) => {
-  const guest = render(<ConnectPage />);
-  const guestOrder = screen.getAllByRole('link').map((link) => link.textContent);
-  guest.unmount();
-  signIn();
-  render(<ConnectPage />);
-  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(guestOrder);
-  expect(screen.queryByText('從這裡開始')).toBeNull();
-});
-
-it('nuni 帳號登入後仍可前往跨校公開交流，不標示校內社群已可用', () => {
-  state.platform.session = { platformAccountId: 'platform-a' };
-  render(<ConnectPage />);
-  const social = screen.getByRole('link', { name: '跨校公開交流' });
-  expect(screen.queryByText('從這裡開始')).toBeNull();
-  expect(
-    screen.queryByText('從跨校公開交流開始。校內話題、訊息與好友會另外確認學校帳號。'),
-  ).toBeNull();
-  expect(new URL(social.getAttribute('href')!, 'https://campus.example').pathname).toBe('/social');
-});
-
-it('學校帳號可進入校內動態，公開交流仍保留', () => {
+it('分類切換寫入 ?tab=，追蹤分頁讀取追蹤動態', () => {
   state.auth.user = { uid: 'student-a' };
+  state.query = 'campus=nthu&tab=following';
   render(<ConnectPage />);
-  expect(screen.getByRole('link', { name: '校園交流' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '跨校公開交流' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '找人' })).toBeTruthy();
-  expect(screen.queryByText('從這裡開始')).toBeNull();
+  expect(screen.getByText('feed:following')).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab', { name: '跨校' }));
+  expect(state.replace).toHaveBeenCalledWith('/connect?campus=nthu&tab=public', { scroll: false });
 });
 
-it.each(['loading', 'error', 'pendingLogout'] as const)('平台 %s 狀態不沿用舊帳號推薦', (mode) => {
-  state.platform.session = { platformAccountId: 'platform-a' };
-  if (mode === 'error') state.platform.error = 'session expired';
-  else state.platform[mode] = true;
+it('跨校分頁連到公開交流，不讀取校內貼文', () => {
+  state.auth.user = { uid: 'student-a' };
+  state.query = 'tab=public';
   render(<ConnectPage />);
-  expect(screen.queryByText('從這裡開始')).toBeNull();
+  expect(new URL(screen.getByRole('link', { name: '跨校公開交流' }).getAttribute('href')!, 'https://x').pathname).toBe('/social');
+  expect(state.feed).not.toHaveBeenCalled();
+});
+
+it('未登入學校帳號時不讀取校內貼文，顯示登入入口', () => {
+  render(<ConnectPage />);
+  expect(screen.getByText('登入學校以查看校園貼文')).toBeTruthy();
+  expect(state.feed).not.toHaveBeenCalled();
+});
+
+it('尚未選擇學校時顯示公開入口、登入後開啟訊息與選擇學校', () => {
+  state.ready = false;
+  render(<ConnectPage />);
+  expect(screen.getByRole('link', { name: '校園活動' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '公告' })).toBeTruthy();
-});
-
-it('尚未 hydration 或學校狀態未確認時，不推論舊的學校登入仍有效', () => {
-  state.auth.user = { uid: 'old-user' };
-  state.hydrated = false;
-  const view = render(<ConnectPage />);
-  expect(screen.queryByText('從這裡開始')).toBeNull();
-  state.hydrated = true;
-  state.auth.loading = true;
-  view.rerender(<ConnectPage />);
-  expect(screen.queryByText('從這裡開始')).toBeNull();
-});
-
-it('可依需求找到好友，清空分類後能搜尋 Google 公開話題', () => {
-  render(<ConnectPage />);
-  fireEvent.click(screen.getByRole('button', { name: '找人與聊天' }));
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '好友' } });
-  expect(screen.getAllByRole('link')).toHaveLength(1);
-  expect(screen.getByRole('link', { name: '找人' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '全部' }));
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Google' } });
-  expect(screen.getAllByRole('link')).toHaveLength(1);
-  expect(screen.getByRole('link', { name: '跨校公開交流' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '登入後開啟訊息' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '選擇學校' })).toBeTruthy();
+  expect(screen.getByText('選擇學校清單')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '發表' })).toBeNull();
 });
