@@ -22,6 +22,8 @@ const state = vi.hoisted(() => ({
 vi.mock('@/components/AuthGuard', () => ({
   useAuth: () => ({ user: state.uid ? { uid: state.uid } : null }),
 }));
+// 到店付款的接單狀態另有測試（src/features/foodCounter）。
+vi.mock('@/features/foodCounter/useCounterAccepting', () => ({ useCounterAccepting: () => new Set<string>() }));
 vi.mock('@/features/nuni/Session', () => ({
   useOptionalNuniSession: () => ({
     session: state.uid ? { platformAccountId: state.uid, context: 'ctx' } : null,

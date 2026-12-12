@@ -13,6 +13,7 @@ import {
 } from 'react';
 import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
+import { CounterMerchantEntry } from '@/features/foodCounter/CounterMerchantEntry';
 import { AccountDemoDiningPanel } from '@/features/food/AccountDemoDiningPanel';
 import { NuniSignIn } from '@/components/NuniSignIn';
 import { Button } from '@/components/ui/Button';
@@ -191,6 +192,7 @@ function MerchantWorkspaceContent({ view }: { view: MerchantOverviewView }) {
       }
     >
       {cleanupError ? <p role="alert">{cleanupError}</p> : null}
+      {navigation.location.status !== 'selected' ? <CounterMerchantEntry /> : null}
       {!navigation.hydrated ? (
         <p role="status">正在確認工作位置…</p>
       ) : auth.session && !auth.pendingLogout && !auth.error ? (

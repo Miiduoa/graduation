@@ -1483,6 +1483,7 @@ it('groups the sidebar into reviews, management and records, all inside one work
     '社群檢舉',
     '學校',
     '店家目錄',
+    '店員',
     '公開看板',
     '操作紀錄',
   ]);

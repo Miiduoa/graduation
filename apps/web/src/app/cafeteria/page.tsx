@@ -33,6 +33,7 @@ import {
   type DiningFilters,
   type DiningSection,
 } from './cafeteriaBrowse';
+import { useCounterAccepting } from '@/features/foodCounter/useCounterAccepting';
 import styles from './cafeteria.module.css';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
 
@@ -83,6 +84,7 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
   const hydrated = useSyncExternalStore(subscribeToHydration, clientHydrated, serverHydrated);
   const [scope, setScope] = useState<'全部' | '可取餐' | '收藏'>('全部');
   const options = useRestaurantOptions(schoolId, scope === '可取餐');
+  const counterAccepting = useCounterAccepting(schoolId);
   const [restored, setRestored] = useState(false);
   const [filters, setFilters] = useState<DiningFilters>({ ...DEFAULT_DINING_FILTERS });
   const [catalog, setCatalog] = useState<{
@@ -365,6 +367,7 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
                       options.disabled ? undefined : () => options.toggle(section.cafeteria.id)
                     }
                     tenant={scope === '可取餐' ? options.pickupInfo?.tenant : undefined}
+                    counterAccepting={counterAccepting.has(section.cafeteria.id)}
                   />
                 ))}
               </div>
@@ -397,7 +400,9 @@ function RestaurantCard({
   favorite,
   toggleFavorite,
   tenant,
+  counterAccepting = false,
 }: {
+  counterAccepting?: boolean;
   section: DiningSection;
   schoolId: string;
   filtered: boolean;
@@ -533,7 +538,14 @@ function RestaurantCard({
           進入店面
           <CampusIcon name="arrow" size={18} />
         </Link>
-        {tenant ? (
+        {counterAccepting ? (
+          <Link
+            className={styles.externalLink}
+            href={`/cafeteria/${encodeURIComponent(cafeteria.id)}/order?schoolId=${encodeURIComponent(schoolId)}`}
+          >
+            點餐
+          </Link>
+        ) : tenant ? (
           <Link
             className={styles.externalLink}
             href={`/food?${new URLSearchParams({ campus: schoolId, tenant, location: cafeteria.id })}`}
