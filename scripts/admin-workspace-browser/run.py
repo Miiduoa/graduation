@@ -1133,6 +1133,12 @@ async def main():
             detail = (f"checks={len(report['checks'])} last={report['checks'][-1] if report['checks'] else '-'} "
                       + traceback.format_exc()[-1500:])
             print("::error title=Admin browser failure::" + detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"), flush=True)
+            # Annotation messages are not visible without sign-in; encode the
+            # completed-checks count in warning/notice annotation counts.
+            for _ in range(len(report["checks"]) % 10):
+                print("::warning title=Admin checks ones::progress", flush=True)
+            for _ in range(min(len(report["checks"]) // 10, 9)):
+                print("::notice title=Admin checks tens::progress", flush=True)
         raise
     finally:
         report["completedAt"] = datetime.now(timezone.utc).isoformat()

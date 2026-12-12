@@ -396,7 +396,7 @@ it('puts an actionable arrangement before the day, school coursework and workspa
     ).toBeTruthy();
   }
   expect(screen.getByTestId('today-notifications')).toBeTruthy();
-  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
+  expect(screen.getByRole('navigation', { name: '常用校園服務' })).toBeTruthy();
   expect(screen.queryByTestId('today-conflict')).toBeNull();
   expect(screen.getByRole('link', { name: '課程空間' }).getAttribute('href')).toBe('/classroom');
 });
@@ -524,10 +524,9 @@ it('replaces confirmed empty setup with one starting point while keeping signed-
   expect(screen.queryByRole('link', { name: /登入/ })).toBeNull();
   expect(screen.queryByTestId('today-classes')).toBeNull();
   expect(screen.queryByTestId('today-work')).toBeNull();
-  // Campus services live in 校園 and notifications behind the bell, not on Today.
   expect(screen.getByTestId('today-notifications')).toBeTruthy();
-  expect(screen.queryByRole('searchbox', { name: '搜尋校園服務' })).toBeNull();
-  expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
+  expect(screen.getByRole('searchbox', { name: '搜尋校園服務' })).toBeTruthy();
+  expect(screen.getByRole('navigation', { name: '常用校園服務' })).toBeTruthy();
 });
 
 it('shows the school schedule without asking the student to import a first personal timetable', () => {
