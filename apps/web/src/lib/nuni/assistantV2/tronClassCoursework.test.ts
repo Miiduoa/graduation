@@ -4,12 +4,14 @@ import type { TronClassSnapshot } from '../../tronClassIntegrationTypes';
 import type { TronClassBoundSession } from '../../server/tronClassBinding';
 import type { TronClassSchoolIdentity } from '../../server/tronClassSchoolIdentity';
 import type { TronClassAgentGrant, TronClassRequiredAgentGrant } from '@campus/shared/src/tronClassAgentPermissions';
-import { assertTronClassCourseworkSourceCurrent, readTronClassCourseworkSource,
+import type { CourseworkWorkloadRequest } from '@campus/shared/src/courseworkWorkload';
+import { assertTronClassCourseworkSourceCurrent, readTronClassCourseworkBatch, readTronClassCourseworkSource,
   type TronClassCourseworkDependencies } from './tronClassCourseworkAdapter';
-import { confirm, reconcile } from './actions';
+import { confirm, eventRecord, reconcile } from './actions';
 import { courseworkStudyGuard, courseworkStudyTarget } from './courseworkStudy';
 import { readCourseworkFollowup } from './courseworkFollowup';
 import { prepareCourseworkRecoveryRequest } from './courseworkRecovery';
+import { prepareCourseworkWorkload } from './courseworkWorkload';
 import { FIXTURE_NOW as now, FIXTURE_SECRET as secret, fixtureAdapter, fixtureBinding } from './fixtures';
 import { run } from './runner';
 import { V2Error, eventArgs, type Card, type Ledger, type Obj, type TronClassCourseworkSource } from './contracts';
@@ -30,7 +32,7 @@ function schoolSource() {
   const identity: TronClassSchoolIdentity = { schoolId: 'pu', issuer: 'https://tronclass.pu.edu.tw', subject: '7',
     account: '1234567@pu.edu.tw', role: 'student', studentId: '1234567', displayName: '合成學生' };
   const snapshot: TronClassSnapshot = { revision, fetchedAt: new Date(now).toISOString(), partial: false, errors: [],
-    courses: [{ id: 12, name: '合成資料結構', code: 'CS301', teachers: [], semester: '115-1', status: 'ongoing',
+    courses: [{ id: 12, name: '合成資料結構', code: 'CS301', teachers: [], semester: '115-1', status: 'ongoing', courseRole: 'student',
       href: 'https://tronclass.pu.edu.tw/course/12' }],
     homework: [{ id: 51, courseId: 12, courseName: '合成資料結構', title: '樹與圖作業',
       deadline: '2026-11-05T23:59:00+08:00', deadlineLabel: '11/5 23:59', description: '完成樹與圖練習',
@@ -80,6 +82,42 @@ function schoolSource() {
 }
 
 describe('TronClass exact coursework authority', () => {
+  it.each(['teacher', 'unknown', undefined] as const)('does not treat per-course role %s as a student assignment', async role => {
+    const f = schoolSource();
+    if (role === undefined) delete f.snapshot.courses[0].courseRole;
+    else f.snapshot.courses[0].courseRole = role;
+    await expect(readTronClassCourseworkSource(f.input, f.dependencies))
+      .rejects.toMatchObject({ status: 403, code: 'COURSEWORK_UNAVAILABLE' });
+    const options = f.read.mock.calls[0][1]!;
+    expect(options.acceptCourseIndex?.(f.snapshot)).toBe(false);
+  });
+
+  it('reads one complete course snapshot for several exact homework selections', async () => {
+    const f = schoolSource();
+    f.snapshot.homework.push({ ...f.snapshot.homework[0], id: 52, title: '第二份作業' });
+    const targets = [target, { ...target, homeworkId: 52 }];
+    const result = await readTronClassCourseworkBatch({ ...f.input, targets }, f.dependencies);
+    expect(result.tasks.map(task => task.courseworkSource)).toEqual(targets);
+    expect(result.tasks.map(task => task.id)).toEqual(['51', '52']);
+    expect(f.read).toHaveBeenCalledOnce();
+    expect(f.verifyIdentity).toHaveBeenCalledOnce();
+    expect(f.revalidateAccount).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [], [target, target], [target, { ...target, courseId: 13, homeworkId: 52 }],
+    [target, { ...target, revision: 'c'.repeat(32), homeworkId: 52 }],
+    [{ ...target, courseId: '12' }], [{ ...target, homeworkId: 0 }],
+    Array.from({ length: 7 }, (_, index) => ({ ...target, homeworkId: 51 + index })),
+  ])('rejects an invalid or mixed batch before any school data read: %j', async (...targets) => {
+    const f = schoolSource();
+    await expect(readTronClassCourseworkBatch({ ...f.input,
+      targets: targets as unknown as TronClassCourseworkSource[] }, f.dependencies)).rejects.toThrow();
+    expect(f.read).not.toHaveBeenCalled();
+    expect(f.verifyIdentity).not.toHaveBeenCalled();
+    expect(f.revalidateAccount).not.toHaveBeenCalled();
+  });
+
   it('persists a verified profile rotation before coursework reads so the next request receives the current school session', async () => {
     const f = schoolSource(), original = structuredClone(f.bound);
     const updatedCookies = { session: 'rotated-profile-session', 'XSRF-TOKEN': 'rotated-profile-xsrf' };
@@ -162,7 +200,8 @@ describe('TronClass exact coursework authority', () => {
     expect(f.revalidateAccount).toHaveBeenCalledTimes(2);
     expect(f.bindings.refreshCookies).not.toHaveBeenCalled();
     expect(f.read).toHaveBeenCalledWith('platform:pa_synthetic-student', {
-      courseId: 12, revision, requireCompleteCourses: true, include: { homework: true, announcements: false, materials: false },
+      courseId: 12, revision, requireCompleteCourses: true, acceptCourseIndex: expect.any(Function),
+      include: { homework: true, announcements: false, materials: false },
     }, f.controller.signal, expect.objectContaining({ binding: f.bound, assertGrant: expect.any(Function) }));
   });
 
@@ -228,6 +267,18 @@ describe('TronClass exact coursework authority', () => {
     expect(f.read).not.toHaveBeenCalled();
     expect(f.verifyIdentity).not.toHaveBeenCalled();
   });
+
+  it('checks the grant after the final binding await before releasing a source snapshot', async () => {
+    const f = schoolSource();
+    const checkBinding = f.bindings.assertCurrent.getMockImplementation()!;
+    f.bindings.assertCurrent.mockImplementation(async (...args) => {
+      await checkBinding(...args);
+      if (f.revalidateAccount.mock.calls.length === 2) f.grant.permissions.readCourseData = false;
+    });
+    await expect(readTronClassCourseworkSource(f.input, f.dependencies))
+      .rejects.toMatchObject({ code: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
+    expect(f.read).toHaveBeenCalledOnce();
+  });
 });
 
 function lifecycle() {
@@ -248,6 +299,7 @@ function lifecycle() {
   adapter.course = vi.fn(async () => { throw new Error('TC IDs cannot enter nuni course access'); });
   adapter.work = vi.fn(async () => { throw new Error('TC IDs cannot enter nuni work'); });
   adapter.tronClassCoursework = vi.fn(selected => readTronClassCourseworkSource({ ...school.input, target: selected }, school.dependencies));
+  adapter.tronClassCourseworkBatch = vi.fn(targets => readTronClassCourseworkBatch({ ...school.input, targets }, school.dependencies));
   adapter.assertTronClassCourseworkCurrent = vi.fn((selected, version) =>
     assertTronClassCourseworkSourceCurrent({ ...school.input, target: selected, grantVersion: version }, school.dependencies));
   const model = vi.fn(async () => { throw new Error('Selected school task never goes to a model'); });
@@ -258,8 +310,237 @@ function lifecycle() {
   const recover = (card: Card, selected = target) => prepareCourseworkRecoveryRequest({ target: selected,
     recovery: { issuedContext: binding.session, conversationId: binding.conversationId, token: card.token, args: eventArgs(card.args) },
     adapter, binding, secret, writes: true, now: now + 40 * 60_000, signal: school.controller.signal });
-  return { ...school, sourceSnapshot: school.snapshot, adapter, writes, model, prepare, save, followup, recover, snapshot: () => ledger };
+  const workload = (patch: Partial<CourseworkWorkloadRequest> = {}, writes = true) => prepareCourseworkWorkload({
+    workload: { tasks: [{ ...target, estimatedMinutes: 90 }], dailyBudgetMinutes: 180,
+      sessionMinutes: 30, fromTime: '18:00', toTime: '21:00', ...patch },
+    adapter, binding, secret, writes, now, signal: school.controller.signal,
+  });
+  return { ...school, sourceSnapshot: school.snapshot, adapter, writes, model, prepare, save, followup, recover, workload, snapshot: () => ledger };
 }
+
+describe('TronClass batch workload with verified reservations', () => {
+  const savedProof = (card: Card) => ({ issuedContext: binding.session, conversationId: binding.conversationId,
+    token: card.token, args: eventArgs(card.args) });
+
+  it('plans two selected homework items from one source read and confirms every signed event in sequence', async () => {
+    const f = lifecycle();
+    f.sourceSnapshot.homework.push({ ...f.sourceSnapshot.homework[0], id: 52, title: '第二份作業' });
+    const result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 60 }, { ...target, homeworkId: 52, estimatedMinutes: 30 }] });
+    expect(result.workload).toMatchObject({ sourceCoverage: 'complete', plannedMinutes: 90, unplannedMinutes: 0 });
+    expect(result.workload.tasks.map(task => task.source)).toEqual(['tronclass', 'tronclass']);
+    expect(result.workload.sessions.every(session => !('workspaceId' in session) && !('taskId' in session))).toBe(true);
+    expect(result.cards).toHaveLength(3);
+    expect(f.read).toHaveBeenCalledOnce();
+    expect(f.verifyIdentity).toHaveBeenCalledOnce();
+    expect(f.adapter.assertTronClassCourseworkCurrent).toHaveBeenCalledOnce();
+    expect(f.writes).toHaveLength(0);
+    for (const card of result.cards) expect(await f.save(card)).toMatchObject({ status: 'verified' });
+    expect(f.writes).toHaveLength(3);
+    expect(f.read).toHaveBeenCalledTimes(4);
+    expect(await f.followup(result.cards[0])).toMatchObject({ task: target, calendar: 'matching', status: 'scheduled' });
+    expect(f.adapter.course).not.toHaveBeenCalled(); expect(f.adapter.work).not.toHaveBeenCalled();
+    expect(f.model).not.toHaveBeenCalled();
+  });
+
+  it('covers a 90-minute request with its existing verified 30 minutes and proposes only the missing 60', async () => {
+    const f = lifecycle(), first = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    await f.save(first.cards[0]);
+    const result = await f.workload({ existingPlans: [savedProof(first.cards[0])] });
+    expect(result.workload).toMatchObject({ reservedMinutes: 30, plannedMinutes: 60, unplannedMinutes: 0 });
+    expect(result.cards).toHaveLength(2);
+    expect(result.workload.tasks[0]).toMatchObject({ ...target, reservedMinutes: 30 });
+  });
+
+  it('keeps native IDs separate from an identically numbered TronClass course and homework', async () => {
+    const f = lifecycle();
+    f.adapter.workloadCourse = vi.fn(async id => ({ id, title: '平台課程' }));
+    f.adapter.work = vi.fn(async (id: string) => [{ id: '51', courseId: id, kind: 'assignment' as const, title: '平台作業',
+      dueAt: '2026-11-05T23:59:00+08:00', submitted: false, state: 'open' }]);
+    const result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 },
+      { workspaceId: '12', taskId: '51', kind: 'assignment', estimatedMinutes: 30 }] });
+    expect(result.workload.tasks).toMatchObject([{ ...target, title: '樹與圖作業', plannedMinutes: 30 },
+      { workspaceId: '12', taskId: '51', title: '平台作業', plannedMinutes: 30 }]);
+    expect(result.cards).toHaveLength(2);
+    expect(f.adapter.work).toHaveBeenCalledExactlyOnceWith('12');
+    expect(f.adapter.tronClassCourseworkBatch).toHaveBeenCalledOnce();
+  });
+
+  it('does not credit or silently replan an old-binding proof with the same numeric homework IDs', async () => {
+    const f = lifecycle(), first = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    await f.save(first.cards[0]);
+    const nextRevision = 'c'.repeat(32);
+    f.bound.revision = nextRevision; f.grant.revision = nextRevision; f.sourceSnapshot.revision = nextRevision;
+    const result = await f.workload({ tasks: [{ ...target, revision: nextRevision, estimatedMinutes: 90 }],
+      existingPlans: [savedProof(first.cards[0])] });
+    expect(result.workload).toMatchObject({ reservedMinutes: 0, plannedMinutes: 0, unplannedMinutes: 90 });
+    expect(result.workload.tasks[0].reasons).toContain('existing_source_changed');
+    expect(result.cards).toEqual([]);
+    expect(f.writes).toHaveLength(1);
+  });
+
+  it.each(['description', 'grant-version'] as const)('rejects reservation coverage after the source %s changes', async change => {
+    const f = lifecycle(), first = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    await f.save(first.cards[0]);
+    if (change === 'description') f.sourceSnapshot.homework[0].description = '老師已更換題目';
+    else f.grant.version = 'c'.repeat(32);
+    const result = await f.workload({ existingPlans: [savedProof(first.cards[0])] });
+    expect(result.workload.tasks[0]).toMatchObject({ reservedMinutes: 0, plannedMinutes: 0 });
+    expect(result.workload.tasks[0].reasons).toContain('existing_source_changed');
+    expect(result.cards).toEqual([]);
+  });
+
+  it.each([true, false])('rechecks a revoked read grant after the final permission await, including writes=%s', async writes => {
+    const f = lifecycle();
+    let permissions = 0;
+    f.adapter.permissions = async () => {
+      if (++permissions === 2) f.grant.permissions.readCourseData = false;
+      return { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false };
+    };
+    const result = await f.workload({}, writes);
+    expect(result.workload.tasks[0]).toMatchObject({ title: null, courseTitle: null, plannedMinutes: 0, reservedMinutes: 0 });
+    expect(result.workload.sourceCoverage).toBe('partial');
+    expect(result.cards).toEqual([]);
+    expect(f.writes).toHaveLength(0);
+  });
+
+  it('revalidates an entirely covered request even when it needs no new cards', async () => {
+    const f = lifecycle(), first = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    await f.save(first.cards[0]);
+    let permissions = 0;
+    f.adapter.permissions = async () => {
+      if (++permissions === 2) f.grant.permissions.readCourseData = false;
+      return { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false };
+    };
+    const result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }], existingPlans: [savedProof(first.cards[0])] });
+    expect(result.workload.tasks[0]).toMatchObject({ title: null, reservedMinutes: 0, plannedMinutes: 0 });
+    expect(result.workload.tasks[0].reasons).toContain('existing_plan_unavailable');
+    expect(result.cards).toEqual([]);
+  });
+
+  it('withdraws an unconfirmed workload card when the school source changes after another session was saved', async () => {
+    const f = lifecycle(), result = await f.workload();
+    await f.save(result.cards[0]);
+    f.sourceSnapshot.homework[0].submitted = true;
+    await expect(f.save(result.cards[1])).rejects.toThrow();
+    expect(f.writes).toHaveLength(1);
+    expect(await f.followup(result.cards[0])).toMatchObject({ status: 'submitted', calendar: 'matching' });
+  });
+
+  it('rejects confirmation when consent is revoked inside the final binding check', async () => {
+    const f = lifecycle(), result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    const checkBinding = f.bindings.assertCurrent.getMockImplementation()!;
+    f.bindings.assertCurrent.mockImplementation(async (...args) => {
+      await checkBinding(...args);
+      if (args[2] === undefined) f.grant.permissions.readCourseData = false;
+    });
+    await expect(f.save(result.cards[0])).rejects.toMatchObject({ code: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
+    expect(f.writes).toHaveLength(0);
+  });
+
+  it.each(['revoked', 'version-changed'] as const)(
+    'hides source details when consent is %s while followup waits for a slower ledger', async change => {
+      const f = lifecycle(), result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+      await f.save(result.cards[0]);
+      f.sourceSnapshot.homework[0].submitted = true;
+      const readSource = f.adapter.tronClassCoursework!, readLedger = f.adapter.ledger;
+      let sourceFinished = false;
+      f.adapter.tronClassCoursework = async selected => {
+        const current = await readSource(selected);
+        sourceFinished = true;
+        return current;
+      };
+      f.adapter.ledger = async () => {
+        await vi.waitFor(() => expect(sourceFinished).toBe(true));
+        if (change === 'revoked') f.grant.permissions.readCourseData = false;
+        else f.grant.version = 'c'.repeat(32);
+        return readLedger();
+      };
+      expect(await f.followup(result.cards[0])).toMatchObject({ status: 'unavailable', source: null,
+        calendar: 'matching', task: target });
+      expect(f.writes).toHaveLength(1);
+    },
+  );
+
+  it('preserves platform-session failure after a slow followup ledger instead of reporting an ordinary unavailable source', async () => {
+    const f = lifecycle(), result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    await f.save(result.cards[0]);
+    const readSource = f.adapter.tronClassCoursework!, readLedger = f.adapter.ledger;
+    let sourceFinished = false;
+    f.adapter.tronClassCoursework = async selected => {
+      const current = await readSource(selected);
+      sourceFinished = true;
+      return current;
+    };
+    f.adapter.ledger = async () => {
+      await vi.waitFor(() => expect(sourceFinished).toBe(true));
+      f.revalidateAccount.mockRejectedValue(new V2Error(401, 'SESSION_CHANGED'));
+      return readLedger();
+    };
+    await expect(f.followup(result.cards[0])).rejects.toMatchObject({ status: 401, code: 'SESSION_CHANGED' });
+    expect(f.writes).toHaveLength(1);
+  });
+
+  it('checks a freshly reauthorized submitted source using its current grant rather than the old proposal grant', async () => {
+    const f = lifecycle(), result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    await f.save(result.cards[0]);
+    f.grant.version = 'c'.repeat(32);
+    f.sourceSnapshot.homework[0].submitted = true;
+    expect(await f.followup(result.cards[0])).toMatchObject({ status: 'submitted', calendar: 'matching',
+      source: { submitted: true }, task: target });
+    expect(f.writes).toHaveLength(1);
+  });
+
+  it.each([
+    { name: 'read-only', writes: false, noSlots: false },
+    { name: 'no-slot', writes: true, noSlots: true },
+  ])('rechecks school consent before the recovery $name result', async ({ writes, noSlots }) => {
+    const f = lifecycle(), { cards: [card] } = await f.prepare();
+    await f.save(card);
+    f.adapter.ledger = async () => {
+      f.grant.permissions.readCourseData = false;
+      const ledger = structuredClone(f.snapshot());
+      if (noSlots) ledger.records.push(eventRecord({ title: '已有其他安排', date: '2026-11-04',
+        allDay: false, startTime: '11:20', endTime: '13:10' }, 'pu', 'av2_' + 'f'.repeat(32), now));
+      return ledger;
+    };
+    const result = await prepareCourseworkRecoveryRequest({ target,
+      recovery: { issuedContext: binding.session, conversationId: binding.conversationId,
+        token: card.token, args: eventArgs(card.args) }, adapter: f.adapter, binding,
+      secret, writes, now: now + 40 * 60_000, signal: f.controller.signal });
+    expect(result).toMatchObject({ cards: [], stopReason: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
+    expect(result.steps.some(step => step.name === 'get_coursework_recovery' && step.status === 'ok')).toBe(false);
+    expect(f.writes).toHaveLength(1);
+  });
+
+  it('abandons the whole preview when cancellation interrupts a later course that ignores its signal', async () => {
+    const f = lifecycle();
+    f.sourceSnapshot.courses.push({ ...f.sourceSnapshot.courses[0], id: 13 });
+    f.sourceSnapshot.homework.push({ ...f.sourceSnapshot.homework[0], courseId: 13 });
+    f.read.mockImplementation(async (_owner, options) => options?.courseId === 13
+      ? new Promise<TronClassSnapshot>(() => {}) : structuredClone(f.sourceSnapshot));
+    const rejected = expect(f.workload({ tasks: [{ ...target, estimatedMinutes: 30 },
+      { ...target, courseId: 13, estimatedMinutes: 30 }] })).rejects.toThrow();
+    await vi.waitFor(() => expect(f.read).toHaveBeenCalledTimes(2));
+    f.controller.abort();
+    await rejected;
+    expect(f.adapter.assertTronClassCourseworkCurrent).not.toHaveBeenCalled();
+    expect(f.writes).toHaveLength(0);
+  });
+
+  it('times out an uncooperative school read without producing an actionable preview', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const f = lifecycle();
+      f.read.mockImplementation(() => new Promise<TronClassSnapshot>(() => {}));
+      const rejected = expect(f.workload()).rejects.toThrow();
+      await vi.waitFor(() => expect(f.read).toHaveBeenCalledOnce());
+      await vi.advanceTimersByTimeAsync(40_001);
+      await rejected;
+      expect(f.adapter.assertTronClassCourseworkCurrent).not.toHaveBeenCalled();
+      expect(f.writes).toHaveLength(0);
+    } finally { vi.useRealTimers(); }
+  });
+});
 
 describe('TronClass plan, confirmation, followup and recovery', () => {
   it('schedules a true source, freshly rechecks it on confirmation, and recovers the same receipt without another write', async () => {

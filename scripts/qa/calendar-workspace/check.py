@@ -358,7 +358,7 @@ async def check_tronclass(page, report, capture):
     refresh = due.get_by_role('button', name='更新課務', exact=True)
     classroom = due.get_by_role('link', name='查看課堂', exact=True)
     classroom_href = '/classroom?schoolId=pu&campus=pu&school=PU'
-    assignment_href = '/classroom/school/81?campus=pu&homework=91'
+    assignment_href = '/classroom/school/81?campus=pu&homework=91&revision=' + 'a' * 32
     original_href = 'https://tronclass.pu.edu.tw/course/81/content#/activity/91'
     await expect(refresh).to_be_enabled()
     await expect(page.get_by_role('region', name='靜宜玩課雲期限', exact=True)).to_have_count(0)

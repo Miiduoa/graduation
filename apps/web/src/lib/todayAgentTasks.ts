@@ -1,9 +1,8 @@
 import type { AssistantCourseworkFollowup } from '@campus/shared/src/assistantCourseworkFollowup';
-import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import type { HomeTask } from './homeOverview';
 import type { TronClassCourseworkView } from './useTronClassCoursework';
 import { buildTronClassWorkHref } from './tronClassWorkLanding';
-import { TRONCLASS_SNAPSHOT_MAX_AGE_MS, TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS } from './tronClassSnapshotContinuity';
+import { tronClassTodaySource } from './tronClassTodaySnapshot';
 
 /** A navigation/selection hint. Only the server can authorize the source or an action. */
 export type TronClassStudyTarget = {
@@ -59,31 +58,14 @@ export function todayAgentTaskHref(task: TodayAgentTask): string | null {
 
 /** Reuse the home read; never fetch a second snapshot or interpret unknown submissions as pending. */
 export function tronClassTodayAgentTasks(view: TronClassCourseworkView, now: number): TodayAgentTask[] {
-  const { connection, snapshot } = view;
-  if (view.phase !== 'ready' || !connection?.connected || connection.schoolId !== 'pu' ||
-    !connection.revision || !revisionPattern.test(connection.revision) || !snapshot ||
-    snapshot.revision !== connection.revision || !Number.isFinite(now) ||
-    (connection.expiresAt !== null && (!Number.isFinite(Date.parse(connection.expiresAt)) || Date.parse(connection.expiresAt) <= now))) return [];
-  const fetchedAt = Date.parse(snapshot.fetchedAt);
-  if (!Number.isFinite(fetchedAt) || fetchedAt > now + TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS ||
-    now - fetchedAt >= TRONCLASS_SNAPSHOT_MAX_AGE_MS) return [];
-  const courses = new Set(snapshot.courses.map(course => course.id));
-  const seen = new Set<string>();
-  const tasks: TodayAgentTask[] = [];
-  for (const item of snapshot.homework) {
-    if (!positiveId(item.id) || !positiveId(item.courseId) || !courses.has(item.courseId)) return [];
-    const key = `${item.courseId}:${item.id}`;
-    // A malformed or duplicate source cannot create a second actionable task.
-    if (seen.has(key)) return [];
-    seen.add(key);
-    if (item.submitted !== false) continue;
-    if (item.deadline && parseTaipeiInstant(item.deadline) === null) continue;
-    const studyTarget: TronClassStudyTarget = { source: 'tronclass', courseId: item.courseId,
-      homeworkId: item.id, revision: connection.revision, kind: 'assignment' };
+  if (view.phase !== 'ready') return [];
+  const source = tronClassTodaySource(view, now);
+  if (!source?.data || !source.revision) return [];
+  return source.data.tasks.flatMap(task => {
+    const studyTarget: TronClassStudyTarget = { source: 'tronclass', courseId: Number(task.courseId),
+      homeworkId: Number(task.id), revision: source.revision!, kind: 'assignment' };
+    // Home work opens the exact revision-bound work landing, the same target planning uses.
     const href = buildTronClassWorkHref(studyTarget);
-    if (!href) continue;
-    tasks.push({ id: String(item.id), courseId: String(item.courseId), courseName: item.courseName,
-      title: item.title, kind: 'assignment', schoolId: 'pu', dueAt: item.deadline, href, studyTarget });
-  }
-  return tasks;
+    return href ? [{ ...task, href, studyTarget }] : [];
+  });
 }

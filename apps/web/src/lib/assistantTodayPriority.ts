@@ -3,12 +3,12 @@ import type { NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
 import { pickTodayPriority } from '@campus/shared/src/todayPriority';
 import { formatTaipeiDateTime, parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { validClassDate } from '@campus/shared/src/timetable/classExceptions';
-import { assistantCourseworkSource, parseAssistantCourseworkTargets } from './assistantCoursework';
+import { assistantCourseworkKey, assistantCourseworkSource, parseAssistantCourseworkTargets } from './assistantCoursework';
 import type { LocalAssistantResult } from './assistantLocalActions';
 import type { AssistantSchoolCoursework, AssistantSchoolTask } from './assistantSchoolCoursework';
 
 const taskKey = (task: NuniStudyTask) => JSON.stringify([task.courseId, task.kind, task.id]);
-const schoolTaskKey = (task: AssistantSchoolTask) => JSON.stringify(['tronclass', task.source.workspaceId, task.source.taskId]);
+const schoolTaskKey = (task: AssistantSchoolTask) => assistantCourseworkKey(task.source);
 
 type SourceStatus = 'partial' | 'missing' | 'ready';
 
@@ -40,7 +40,7 @@ export function assistantTodayPriority({
     const dueAt = task.dueAt && validClassDate(task.dueAt.slice(0, 10)) ? parseTaipeiInstant(task.dueAt) : null;
     if (dueAt === null) { undated = true; continue; }
     todos.push({ id: schoolTaskKey(task), title: task.source.title, courseName: task.source.courseTitle,
-      courseId: task.source.workspaceId, dueAt });
+      courseId: String(task.source.courseId), dueAt });
   }
   const priority = pickTodayPriority(classes, todos, now);
   const lines = priority ? [priority.title, priority.reason]
@@ -65,9 +65,10 @@ export function assistantTodayPriority({
     kind: 'personal', content: lines.join('\n'),
     serviceIds: scheduleStatus === 'missing' ? ['import', 'classroom'] : ['timetable', 'classroom'],
     sourceCoursework,
+    ...(courseworkStatus === 'partial' ? { courseworkSelectionRequired: true as const } : {}),
     ...(schoolCoursework?.binding ? { schoolCoursework: schoolCoursework.binding }
       : schoolCoursework ? { schoolCourseworkUnavailable: true } : {}),
-    courseworkTargets: sourceCoursework && sourceCoursework.source !== 'tronclass' && priority?.todo?.dueAt != null && priority.todo.dueAt > now.getTime()
-      ? parseAssistantCourseworkTargets([{ ...sourceCoursework, dueAt: task?.dueAt }]) : [],
+    courseworkTargets: sourceCoursework && priority?.todo?.dueAt != null && priority.todo.dueAt > now.getTime()
+      ? parseAssistantCourseworkTargets([{ ...sourceCoursework, dueAt: task?.dueAt ?? selectedSchool?.dueAt }]) : [],
   };
 }

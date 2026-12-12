@@ -3897,3 +3897,39 @@ describe('native school course destination continuity', () => {
     expect(calls('sync')).toHaveLength(1);
   });
 });
+
+describe('TronClass bound course-tab landing', () => {
+  it.each([['homework', '作業'], ['announcements', '公告'], ['materials', '教材']] as const)(
+    'opens only the bound %s course tab without preparing or submitting homework', async (tab, label) => {
+      render(<TronClassWorkspace workLanding={{ campus: 'pu', courseId: 12, revision, tab }} />);
+      await waitFor(() => expect(calls('sync')).toHaveLength(1));
+      await screen.findByLabelText('課程');
+      expect(body(calls('sync')[0][1])).toEqual({ action: 'sync', courseId: 12, revision, courseContextVersion: 1 });
+      expect(screen.getByRole('button', { name: label }).getAttribute('aria-pressed')).toBe('true');
+      expect(calls('prepare')).toHaveLength(0);
+      expect(calls('submit')).toHaveLength(0);
+    },
+  );
+
+  it('does not restore an old course tab after the binding changes', async () => {
+    const nextRevision = 'b'.repeat(32);
+    fetchMock.mockImplementation((url, init) => body(init).action === 'status'
+      ? Promise.resolve(json({ ...connection, revision: nextRevision }))
+      : body(init).action === 'courses' ? Promise.resolve(json({ ...courseIndex(), revision: nextRevision }))
+        : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={{ campus: 'pu', courseId: 12, revision, tab: 'materials' }} />);
+    await screen.findByText('這個課程入口的學校連接已更新，請從目前課程重新開啟。');
+    expect(calls('sync')).toHaveLength(0);
+    expect(calls('prepare')).toHaveLength(0);
+  });
+
+  it('keeps an incomplete course tab retryable without selecting another course', async () => {
+    fetchMock.mockImplementation((url, init) => body(init).action === 'sync'
+      ? Promise.resolve(json({ ...snapshot, partial: true, errors: [{ courseId: 12, area: 'materials', message: '教材尚未完整取得' }] }))
+      : defaultResponse(url, init));
+    render(<TronClassWorkspace workLanding={{ campus: 'pu', courseId: 12, revision, tab: 'materials' }} />);
+    await screen.findByRole('button', { name: '重新開啟課程' });
+    expect((screen.getByLabelText('課程') as HTMLSelectElement).value).toBe('12');
+    expect(calls('prepare')).toHaveLength(0);
+  });
+});

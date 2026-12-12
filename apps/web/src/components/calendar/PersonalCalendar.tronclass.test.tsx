@@ -101,7 +101,7 @@ afterEach(() => {
 
 it('displays homework dates automatically for an enabled, connected TronClass workspace', async () => {
   render(<TronClassConnectProvider enabled={true}><PersonalCalendar /></TronClassConnectProvider>);
-  expect(await screen.findByRole('link', { name: '查看原作業：校方報告' })).toBeTruthy();
+  expect(await screen.findByRole('link', { name: '查看作業：校方報告' })).toBeTruthy();
   expect(state.sync).toHaveBeenCalledTimes(1);
 });
 
@@ -130,7 +130,7 @@ it('requires an explicit school read and never treats an unread school source as
   expect(state.sync).not.toHaveBeenCalled();
   expect(screen.queryByText(/沒有作業或測驗截止/)).toBeNull();
   const link = await readSchool();
-  expect(link.getAttribute('href')).toBe(schoolCourseHref(12, { homeworkId: 51 }));
+  expect(link.getAttribute('href')).toBe(schoolCourseHref(12, { homeworkId: 51, revision }));
   expect(link.getAttribute('target')).toBeNull();
   expect(link.getAttribute('href')).not.toContain('tronclass.pu.edu.tw');
   expect(state.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), revision);

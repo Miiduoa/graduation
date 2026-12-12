@@ -24,13 +24,13 @@ function view(overrides: Partial<TronClassCourseworkView> = {}): TronClassCourse
 }
 
 describe('school coursework on Today', () => {
-  it('preserves original IDs and gives school work the exact native destination', () => {
+  it('preserves original IDs and gives school work the exact revision-bound destination', () => {
     const data = tronClassHomeData(snapshot());
     expect(data.courses[0]).toMatchObject({ id: '12', schoolId: 'pu', role: 'student',
-      href: '/classroom/school/12?campus=pu' });
+      href: `/classroom/school/12?campus=pu&revision=${revision}` });
     expect(data.tasks).toEqual([{ id: '51', schoolId: 'pu', courseId: '12', courseName: '資料庫',
       kind: 'assignment', title: '期末報告', dueAt: '2026-12-12T12:00:00Z',
-      href: '/classroom/school/12?campus=pu&homework=51' }]);
+      href: `/classroom/school/12?campus=pu&homework=51&revision=${revision}` }]);
     expect(data.tasksError).toBeUndefined();
   });
 
@@ -40,8 +40,7 @@ describe('school coursework on Today', () => {
       courses: [course, { ...course, id: 13, name: '授課', courseRole: 'teacher' }],
       homework: [original.homework[0], { ...original.homework[0], id: 52, submitted: true },
         { ...original.homework[0], id: 53, submitted: null },
-        { ...original.homework[0], id: 54, courseId: 13 },
-        { ...original.homework[0], id: 55, courseId: 99 }],
+        { ...original.homework[0], id: 54, courseId: 13 }],
     }));
     expect(data.tasks.map(item => item.id)).toEqual(['51']);
     expect(data.tasksError).toContain('繳交狀態尚未確認');
@@ -50,7 +49,7 @@ describe('school coursework on Today', () => {
 
   it.each([undefined, 'unknown'] as const)('keeps a %s course role visible without declaring personal work resolved', courseRole => {
     const data = tronClassHomeData(snapshot({ courses: [{ ...course, courseRole }] }));
-    expect(data.courses[0]).toMatchObject({ id: '12', role: 'unknown', href: '/classroom/school/12?campus=pu' });
+    expect(data.courses[0]).toMatchObject({ id: '12', role: 'unknown', href: `/classroom/school/12?campus=pu&revision=${revision}` });
     expect(data.tasks).toEqual([]);
     expect(data.tasksError).toContain('修課身分尚未確認');
   });

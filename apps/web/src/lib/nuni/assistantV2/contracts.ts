@@ -230,9 +230,13 @@ export type Adapter = {
   }>;
   /** A fresh school-scoped student membership check for a specifically selected course. */
   course?(courseId: string): Promise<Course | null>;
+  /** Exact reviewed, active student membership; bounded workload reads check before and after. */
+  workloadCourse?(courseId: string): Promise<Course | null>;
   work(courseId: string): Promise<Task[]>;
   /** Exact PU source, independent of nuni workspace IDs and course access. */
   tronClassCoursework?(target: TronClassCourseworkSource): Promise<{ course: Course; task: Task }>;
+  /** One complete source read for up to six selected tasks in the same course and binding revision. */
+  tronClassCourseworkBatch?(targets: readonly TronClassCourseworkSource[]): Promise<{ course: Course; tasks: Task[] }>;
   assertTronClassCourseworkCurrent?(target: TronClassCourseworkSource, grantVersion: string): Promise<void>;
   materials(courseId: string, cursor?: string): Promise<unknown>;
   /** Reviewed anonymous catalogs; this never changes the private school binding. */

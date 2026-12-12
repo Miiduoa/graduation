@@ -181,12 +181,14 @@ it('preserves the student coursework reader and reports its actual source failur
     : { enabled: true, ready: false, version: 2 })));
   await open('student');
   send('查我的待辦');
-  const answer = await screen.findByText(/仍有課程未查完整，不能判定全部完成/);
+  // An unbound school source is a failed read, not an empty success.
+  const answer = await screen.findByText(/這次無法讀取課程與作業資料/);
   expect(answer.textContent).toContain('學校課程尚未連接');
   expect(answerAssistantPersonalQuestion).toHaveBeenCalledOnce();
   expect(browserRequest).toHaveBeenCalledOnce();
   expect(answerAssistantLocally).not.toHaveBeenCalled();
   expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(['/api/nuni/assistant/capability', '/api/tronclass']);
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
 });
 
 it('keeps unrelated model questions disabled without consent instead of swallowing a submit', async () => {

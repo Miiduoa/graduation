@@ -2,6 +2,7 @@ import { TronClassWorkspace } from '@/features/tronclass/TronClassWorkspace';
 import { getTronClassCampusLoginCapability } from '@/lib/server/tronClassCampusSignIn';
 import { googleAccountManagementEnabled } from '@/lib/nuni/googleAccountLink';
 import { parseTronClassWorkLanding } from '@/lib/tronClassWorkLanding';
+import { parseSchoolCourseQuery } from '@/lib/schoolCourseRoutes';
 import { parseTronClassWorkspaceDestination } from '@/lib/tronClassWorkspaceLink';
 
 export const dynamic = 'force-dynamic';
@@ -19,12 +20,13 @@ export default async function TronClassPage({ searchParams }: {
   const fromStudentCard = values.from === 'student-card';
   // A navigation hint never supplies a school course, student or binding identity.
   const initialTab = values.tab === 'attendance' ? 'attendance' : 'homework';
+  const workLanding = parseTronClassWorkLanding(search) ?? parseSchoolCourseQuery(search);
   const { available } = await getTronClassCampusLoginCapability();
   return <TronClassWorkspace
     campusLoginAvailable={available}
     googleManagementEnabled={googleAccountManagementEnabled()}
     fromStudentCard={fromStudentCard}
-    workLanding={parseTronClassWorkLanding(search)}
+    workLanding={workLanding}
     destination={parseTronClassWorkspaceDestination(values)}
     initialTab={initialTab}
   />;

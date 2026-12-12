@@ -32,6 +32,9 @@ export type V2Reply = {
   local?: import('@/lib/assistantLocalActions').LocalAssistantResult;
   demo?: import('@/lib/accountDemoAssistant').AccountDemoAssistantAnswer;
   courseworkTargets?: import('@/lib/assistantCoursework').AssistantCourseworkTarget[];
+  courseworkSelectionRequired?: true;
+  /** Retired school-source display; original dispatched cards remain readable/cancellable. */
+  courseworkInactive?: true;
   courseworkDate?: string;
   /** Exact public records offered for an explicit, independently re-read selection. */
   eventTargets?: import('@/lib/assistantCampusEvent').AssistantCampusEventTarget[];

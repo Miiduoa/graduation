@@ -144,7 +144,7 @@ function ScopedTodayAgent({ scope, ...props }: ScopedProps) {
   const followupQueued = useRef(false);
   const trackingWriter = useRef(Symbol('today-arrangement'));
   const selected = state.selectedTask;
-  const sourceCurrent = !props.compact || !selected || props.tasks.some(task =>
+  const sourceCurrent = (!props.compact && !selected?.studyTarget) || !selected || props.tasks.some(task =>
     todayAgentTaskKey(task) === todayAgentTaskKey(selected) && task.dueAt === selected.dueAt && task.title === selected.title);
   const currentSource = useRef(sourceCurrent);
   useLayoutEffect(() => { currentSource.current = sourceCurrent; }, [sourceCurrent]);

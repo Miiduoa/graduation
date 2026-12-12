@@ -1,3 +1,4 @@
+import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import type { PersonalImportScope } from './personalImports';
 import type { AssistantSchoolCourseworkSource } from './assistantCoursework';
@@ -68,13 +69,16 @@ export async function readAssistantSchoolCoursework(
     const students = new Map(verified.courses.filter(course => course.courseRole === 'student')
       .map(course => [course.id, course]));
     const projection = tronClassHomeData(verified);
+    if (!projection.courses.length && (verified.courses.length || verified.homework.length))
+      return unavailable('學校課程來源無法核對，請重新讀取。');
     return {
       tasks: verified.homework.flatMap(item => {
         const course = students.get(item.courseId);
-        if (!course || item.submitted === null) return [];
+        if (!course || (item.submitted !== true && item.submitted !== false) ||
+          (item.deadline && parseTaipeiInstant(item.deadline) === null)) return [];
         return [{ source: {
-          source: 'tronclass' as const, schoolId: 'pu' as const, revision: verified.revision,
-          workspaceId: String(item.courseId), taskId: String(item.id), kind: 'assignment' as const,
+          source: 'tronclass' as const, revision: verified.revision,
+          courseId: item.courseId, homeworkId: item.id, kind: 'assignment' as const,
           title: clean(item.title), courseTitle: clean(course.name),
         }, dueAt: item.deadline, submitted: item.submitted }];
       }),

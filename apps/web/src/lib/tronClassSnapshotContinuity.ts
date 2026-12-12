@@ -235,6 +235,39 @@ export function readTronClassSnapshot(
   return copySnapshot(entry.snapshot);
 }
 
+/** A matching course read may retain an existing overview, never create or refresh one. */
+export function canRetainTronClassSnapshotAfterCourseRead(
+  scope: TronClassSnapshotScope,
+  connection: TronClassConnection,
+  courseId: number,
+  incoming: TronClassSnapshot,
+): boolean {
+  if (!Number.isSafeInteger(courseId) || courseId <= 0 || incoming.revision !== connection.revision) return false;
+  const cached = readTronClassSnapshot(scope, connection);
+  if (!cached) return false;
+  const now = Date.now();
+  const age = now - Date.parse(incoming.fetchedAt);
+  if (!Number.isFinite(age) || age >= TRONCLASS_SNAPSHOT_MAX_AGE_MS || age < -TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS ||
+    Date.parse(incoming.fetchedAt) < Date.parse(cached.fetchedAt)) return false;
+  const complete = (value: TronClassSnapshot) => value.partial === false && Array.isArray(value.errors) &&
+    value.errors.length === 0 && Array.isArray(value.courses) && Array.isArray(value.homework) &&
+    new Set(value.courses.map(course => course.id)).size === value.courses.length &&
+    value.courses.every(course => Number.isSafeInteger(course.id) && course.id > 0 &&
+      (course.courseRole === 'student' || course.courseRole === 'teacher'));
+  if (!complete(cached) || !complete(incoming) ||
+    incoming.courses.filter(course => course.id === courseId).length !== 1 ||
+    incoming.homework.some(item => item.courseId !== courseId)) return false;
+  const courses = (value: TronClassSnapshot) => JSON.stringify([...value.courses].sort((a, b) => a.id - b.id));
+  if (courses(cached) !== courses(incoming)) return false;
+  const previous = cached.homework.filter(item => item.courseId === courseId);
+  const current = incoming.homework;
+  const confirmed = (items: typeof current) => new Set(items.map(item => item.id)).size === items.length &&
+    items.every(item => Number.isSafeInteger(item.id) && item.id > 0 && typeof item.submitted === 'boolean');
+  if (!confirmed(previous) || !confirmed(current)) return false;
+  return JSON.stringify([...previous].sort((a, b) => a.id - b.id)) ===
+    JSON.stringify([...current].sort((a, b) => a.id - b.id));
+}
+
 /**
  * Call only for a validated, still-active response. Single-course requests cannot
  * stand in for an all-course read. An 'overview' also requested announcements,

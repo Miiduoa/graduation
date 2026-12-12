@@ -61,9 +61,10 @@ vi.mock('./Session', async (importOriginal) => ({
     session: mocks.signedIn ? {
       platformAccountId: principalId,
       context: mocks.context,
+      isPlatformOperator: false,
       ...(mocks.courseworkRevision ? { courseworkRevision: mocks.courseworkRevision } : {}),
     } : null,
-    loading: mocks.loading, pendingLogout: false, error: '', refresh: mocks.refresh,
+    loading: mocks.loading, pendingLogout: false, error: '', refresh: mocks.refresh, logout: vi.fn(),
   }),
   useNuniSession: () => ({
     session: mocks.signedIn

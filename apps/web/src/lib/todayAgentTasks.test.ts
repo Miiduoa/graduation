@@ -9,7 +9,7 @@ function view(): TronClassCourseworkView {
   return { phase: 'ready', reconnect: false, message: '',
     connection: { schoolId: 'pu', connected: true, revision, account: 'student', userName: '同學', expiresAt: null },
     snapshot: { revision, fetchedAt: new Date(now).toISOString(), partial: false, errors: [],
-      courses: [{ id: 12, name: '資料庫', code: '', teachers: [], semester: null, status: 'ongoing', href: '' }],
+      courses: [{ id: 12, courseRole: 'student', name: '資料庫', code: '', teachers: [], semester: null, status: 'ongoing', href: '' }],
       homework: [{ id: 51, courseId: 12, courseName: '資料庫', title: '期末報告',
         submitted: false, deadline: '2026-12-12T23:59:00+08:00', deadlineLabel: '', description: '', href: 'https://untrusted.example' }],
       announcements: [], materials: [] } };

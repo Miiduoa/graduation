@@ -27,7 +27,7 @@ import { formatCampusMapRead, parseCampusMapArguments, parseCampusMapResult, typ
 import type { AssistantCampusEventTarget } from '../../assistantCampusEvent';
 import { publicCampusEventTargets } from './publicCampusSelection';
 import { parsePublicEventTarget, type PublicEventTarget } from './publicEvent';
-import type { AssistantCourseworkTarget } from '../../assistantCoursework';
+import { assistantCourseworkKey, type AssistantCourseworkTarget } from '../../assistantCoursework';
 import type { createTools } from './tools';
 import type { CrossServiceOperation, CrossServiceRequest } from './crossServiceRequest';
 
@@ -273,7 +273,7 @@ function readPlanCourseworkTargets(
     // Pass one node and its own evidence together: another date/kind's cached
     // get_due_work result is not a substitute for this requested source.
     for (const target of directReadCourseworkTargets([read], [{ tool: 'get_due_work', result: { ...value, pending } }], now))
-      targets.set(JSON.stringify([target.workspaceId, target.kind, target.taskId]), target);
+      targets.set(assistantCourseworkKey(target), target);
   }
   return [...targets.values()].sort((left, right) => Date.parse(left.dueAt) - Date.parse(right.dueAt)).slice(0, 12);
 }

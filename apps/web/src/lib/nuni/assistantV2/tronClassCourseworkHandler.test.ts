@@ -2,20 +2,23 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { NuniError } from '@campus/shared/src/nuni';
+import type { CourseworkWorkloadRequest } from '@campus/shared/src/courseworkWorkload';
 import { handleNuni } from '../api';
 import { readPlatformAssistantPermissions } from '../platformAssistantPermissionStore';
 import { sealCookie, SESSION_COOKIE, sessionContext } from '../server';
 import { issueRoute } from './actions';
 import { createAdapter } from './adapter';
+import { prepareCourseworkWorkload } from './courseworkWorkload';
 import { FIXTURE_NOW as now, FIXTURE_SECRET as secret } from './fixtures';
 import type { Ledger } from './contracts';
 
 const school = vi.hoisted(() => ({ requireBinding: vi.fn(), assertBinding: vi.fn(), requireGrant: vi.fn(),
-  assertGrant: vi.fn(), identity: vi.fn(), courses: vi.fn(), homework: vi.fn(), model: vi.fn() }));
+  assertGrant: vi.fn(), refreshCookies: vi.fn(), identity: vi.fn(), courses: vi.fn(), homework: vi.fn(), model: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('../../server/tronClassBinding', async original => ({
   ...(await original<typeof import('../../server/tronClassBinding')>()),
-  createTronClassBindingService: () => ({ requireBinding: school.requireBinding, assertCurrent: school.assertBinding }),
+  createTronClassBindingService: () => ({ requireBinding: school.requireBinding,
+    assertCurrent: school.assertBinding, refreshCookies: school.refreshCookies }),
 }));
 vi.mock('../../server/tronClassAgentGrants', async original => ({
   ...(await original<typeof import('../../server/tronClassAgentGrants')>()),
@@ -42,6 +45,7 @@ let accountSequence = 7000;
 let account: string, currentAccount: string, currentRevision: string;
 let readAllowed: boolean, writes: number, revokeOnLedger: boolean, switchOnSource: boolean;
 let submitted: unknown, deadline: string;
+let boundCookies: Record<string, string>;
 let ledger: Ledger;
 let fetcher: ReturnType<typeof vi.fn>;
 const binding = () => ({ account, session: sessionContext(session), conversationId: 'tc-coursework-flow', schoolId: 'pu' });
@@ -55,6 +59,12 @@ function request(action: string, input: object) {
 const send = (action: string, input: object) => handleNuni(request(action, input), ['assistant', action]);
 const plan = (task: object = target, schoolId = 'pu') => send('plan', { schoolId, conversationId: binding().conversationId,
   routeToken: issueRoute({ ...binding(), schoolId }, secret), task });
+const workloadRequest = (patch: Partial<CourseworkWorkloadRequest> = {}): CourseworkWorkloadRequest => ({
+  tasks: [{ ...target, estimatedMinutes: 90 }], dailyBudgetMinutes: 180, sessionMinutes: 30,
+  fromTime: '18:00', toTime: '21:00', ...patch,
+});
+const workload = (selected = workloadRequest(), schoolId = 'pu') => send('workload', { schoolId,
+  conversationId: binding().conversationId, routeToken: issueRoute({ ...binding(), schoolId }, secret), workload: selected });
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -68,6 +78,7 @@ beforeEach(async () => {
   currentAccount = account; currentRevision = revision;
   readAllowed = true; writes = 0; revokeOnLedger = false; switchOnSource = false;
   submitted = false; deadline = '2026-11-05T23:59:00+08:00';
+  boundCookies = { session: 'synthetic-school-cookie' };
   const check = (owner: string, expected = revision) => {
     expect(owner).toBe(`platform:${account}`);
     if (expected !== currentRevision) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
@@ -77,7 +88,12 @@ beforeEach(async () => {
   school.requireBinding.mockImplementation(async (owner, expected) => {
     check(owner, expected);
     return { schoolId: 'pu', revision: currentRevision, account: 's1234567', userId: 7, userName: '合成學生',
-      cookies: { session: 'synthetic-school-cookie' }, expiresAt: new Date(now + 3600000).toISOString() };
+      cookies: { ...boundCookies }, expiresAt: new Date(now + 3600000).toISOString() };
+  });
+  school.refreshCookies.mockImplementation(async (owner, previous, next) => {
+    check(owner, previous.revision);
+    expect(previous.cookies).toEqual(boundCookies);
+    boundCookies = { ...next };
   });
   school.assertBinding.mockImplementation(async (owner, expected) => { check(owner, expected); });
   school.requireGrant.mockImplementation(async (owner, scope, expected) => {
@@ -96,9 +112,9 @@ beforeEach(async () => {
       role: 'student', studentId: '1234567', displayName: '合成學生' };
   });
   school.courses.mockImplementation(async (cookies, options) => {
-    expect(cookies).toEqual({ session: 'synthetic-school-cookie' });
+    expect(cookies).toEqual(boundCookies);
     expect(options.userId).toBe(7);
-    return options.status === 'ongoing' ? [{ id: 12, name: '真來源格式課程', status: 'ongoing' }] : [];
+    return options.status === 'ongoing' ? [{ id: 12, name: '真來源格式課程', status: 'ongoing', role: 'student' }] : [];
   });
   school.homework.mockImplementation(async (_cookies, courseId, page, pageSize) => {
     expect(courseId).toBe(12); expect(page).toBe(1); expect(pageSize).toBeGreaterThan(0);
@@ -168,6 +184,34 @@ it('uses the real adapter and school parser from planning through verified write
   expect(writes).toBe(1);
 });
 
+it.each(['teacher', 'unknown', undefined])('rejects per-course role %s before reading private homework or planning', async role => {
+  school.courses.mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+    ? [{ id: 12, name: '角色待核對課程', status: 'ongoing', ...(role === undefined ? {} : { role }) }] : []);
+  const response = await plan();
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ cards: [], stopReason: 'COURSEWORK_UNAVAILABLE' });
+  expect(school.homework).not.toHaveBeenCalled();
+  const remaining = await workload();
+  expect(remaining.status).toBe(200);
+  expect(await remaining.json()).toMatchObject({ cards: [], workload: { plannedMinutes: 0, sourceCoverage: 'partial' } });
+  expect(school.homework).not.toHaveBeenCalled();
+  expect(writes).toBe(0);
+});
+
+it('rejects confirmation when authenticated course membership becomes unknown', async () => {
+  const result = await (await plan()).json();
+  expect(result.cards).toHaveLength(1);
+  const card = result.cards[0];
+  school.courses.mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+    ? [{ id: 12, name: '真來源格式課程', status: 'ongoing', role: 'student', enroll_role: 'teacher' }] : []);
+  school.homework.mockClear();
+  const response = await send('confirm', { schoolId: 'pu', conversationId: binding().conversationId, token: card.token, args: card.args });
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({ error: 'COURSEWORK_UNAVAILABLE' });
+  expect(school.homework).not.toHaveBeenCalled();
+  expect(writes).toBe(0);
+});
+
 it.each(['submitted', 'deadline', 'rebind'] as const)('rereads and withdraws an old card after a %s change', async change => {
   const result = await (await plan()).json();
   expect(result.cards).toHaveLength(1);
@@ -219,5 +263,79 @@ it('rejects non-PU and missing verified platform principals before any school re
   const source = createAdapter(session, 'pu', new AbortController().signal);
   await expect(source.adapter.tronClassCoursework!(target)).rejects.toMatchObject({ status: 401 });
   expect(school.requireBinding).not.toHaveBeenCalled(); expect(school.homework).not.toHaveBeenCalled();
+  expect(writes).toBe(0);
+});
+
+it('runs a real batch workload route and saves all sessions with fresh school checks and receipts', async () => {
+  school.homework.mockImplementation(async (_cookies, courseId, page) => {
+    expect(courseId).toBe(12); expect(page).toBe(1);
+    return { ok: true, value: { homework_activities: [51, 52].map(id => ({ id, course_id: 12,
+      title: `作業${id}`, deadline, submitted: false, data: { description: `題目${id}` } })), total: 2 } };
+  });
+  const response = await workload(workloadRequest({ tasks: [{ ...target, estimatedMinutes: 60 },
+    { ...target, homeworkId: 52, estimatedMinutes: 30 }] }));
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result).toMatchObject({ modelCalls: 0, simulation: false,
+    workload: { plannedMinutes: 90, unplannedMinutes: 0, sourceCoverage: 'complete' } });
+  expect(result.cards).toHaveLength(3);
+  expect(school.homework).toHaveBeenCalledOnce();
+  expect(school.courses).toHaveBeenCalledTimes(2);
+  expect(school.identity).toHaveBeenCalledOnce();
+  expect(writes).toBe(0);
+  expect(fetcher.mock.calls.every(([url]) => !String(url).includes('class-workspaces'))).toBe(true);
+  for (const card of result.cards) {
+    const saved = await send('confirm', { schoolId: 'pu', conversationId: binding().conversationId,
+      token: card.token, args: card.args });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ status: 'verified', mutationId: card.mutationId });
+  }
+  expect(writes).toBe(3);
+  expect(school.homework).toHaveBeenCalledTimes(4);
+});
+
+it.each([false, true])('keeps the 12-unit adapter budget with two course reads, rotations=%s, and reports the third unplanned', async rotate => {
+  school.courses.mockImplementation(async (cookies, options) => {
+    expect(cookies).toEqual(boundCookies);
+    return options.status === 'ongoing' ? [12, 13, 14].map(id => ({ id, name: `課程${id}`, status: 'ongoing', role: 'student' })) : [];
+  });
+  school.homework.mockImplementation(async (cookies, courseId, page) => {
+    expect(cookies).toEqual(boundCookies); expect(page).toBe(1);
+    return { ok: true, value: { homework_activities: [{ id: 51, course_id: courseId, title: `作業${courseId}`,
+      deadline, submitted: false, data: { description: '合成題目' } }], total: 1 } };
+  });
+  if (rotate) school.identity.mockImplementation(async bound => ({ schoolId: 'pu', issuer: 'https://tronclass.pu.edu.tw',
+    subject: String(bound.userId), account: bound.account, role: 'student', studentId: '1234567', displayName: '合成學生',
+    updatedCookies: { session: bound.cookies.session + '-rotated' } }));
+  const runtime = createAdapter(session, 'pu', new AbortController().signal);
+  await runtime.principal();
+  const result = await prepareCourseworkWorkload({ workload: workloadRequest({ tasks: [12, 13, 14]
+    .map(courseId => ({ ...target, courseId, estimatedMinutes: 30 })) }), adapter: runtime.adapter,
+    binding: binding(), secret, now, writes: true, signal: new AbortController().signal });
+  expect(result.workload).toMatchObject({ plannedMinutes: 60, unplannedMinutes: 30, sourceCoverage: 'partial' });
+  expect(result.workload.tasks[2]).toMatchObject({ courseId: 14, plannedMinutes: 0, reasons: ['api_budget'] });
+  expect(runtime.apiCalls()).toBe(rotate ? 11 : 9);
+  expect(school.homework).toHaveBeenCalledTimes(2);
+  expect(school.identity).toHaveBeenCalledTimes(2);
+  expect(school.refreshCookies).toHaveBeenCalledTimes(rotate ? 2 : 0);
+  expect(writes).toBe(0);
+});
+
+it.each(['unknown-submitted', 'partial-feed', 'missing-task'] as const)('does not infer a complete batch from %s', async failure => {
+  school.homework.mockResolvedValue({ ok: true, value: { homework_activities: [{ id: 51, course_id: 12,
+    title: '作業51', deadline, submitted: failure === 'unknown-submitted' ? null : false,
+    data: { description: '合成題目' } }], total: failure === 'partial-feed' ? 3 : 1 } });
+  const response = await workload(workloadRequest({ tasks: [{ ...target, estimatedMinutes: 30 },
+    { ...target, homeworkId: 52, estimatedMinutes: 30 }] }));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ cards: [], workload: { plannedMinutes: 0, sourceCoverage: 'partial' } });
+  expect(writes).toBe(0);
+});
+
+it('rejects a TronClass workload outside PU before reading its sources', async () => {
+  const response = await workload(workloadRequest(), 'ntu');
+  expect(response.status).toBe(403);
+  expect(school.requireBinding).not.toHaveBeenCalled();
+  expect(school.homework).not.toHaveBeenCalled();
   expect(writes).toBe(0);
 });
