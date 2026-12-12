@@ -4,9 +4,10 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import type { CourseGradebookData, CourseSpace } from '../data';
-import { Button, Card, ErrorState, LoadingState, Pill, Screen } from '../ui/components';
+import { Button, Card, LoadingState, Pill, Screen } from '../ui/components';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
+import { StatePanel } from '../ui/kit';
 import { useAuth } from '../state/auth';
 import { shouldBlockForNoLogin, isDemoUid } from '../services/demoSession';
 import { useSchool } from '../state/school';
@@ -163,11 +164,7 @@ export function CourseGradebookScreen(props: any) {
   if (shouldBlockForNoLogin({ uid: auth.user?.uid ?? null, hasUser: !!auth.user })) {
     return (
       <Screen>
-        <Card title="課內成績簿" subtitle="登入後即可查看課程內評分與總成績">
-          <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-            這裡承接每門課的評分進度、各作業分解與期末總分，不再只有總成績查詢。
-          </Text>
-        </Card>
+        <StatePanel kind="unavailable" title="登入後查看課內成績簿" />
       </Screen>
     );
   }
@@ -179,13 +176,24 @@ export function CourseGradebookScreen(props: any) {
   const combinedError = membershipsError ?? gradebookError;
   if (combinedError) {
     return (
-      <ErrorState
-        title="課內成績簿"
-        subtitle="讀取成績簿失敗"
-        hint={combinedError}
-        actionText="重試"
-        onAction={() => { reloadMemberships(); reloadGradebook(); }}
-      />
+      <Screen>
+        <StatePanel
+          testID="gradebook-error"
+          kind="error"
+          title="成績簿讀取失敗"
+          message={combinedError}
+          primaryAction={{
+            label: '重新讀取',
+            onPress: () => {
+              reloadMemberships();
+              reloadGradebook();
+            },
+          }}
+          secondaryAction={
+            nav?.goBack ? { label: '返回授課課程', onPress: () => nav.goBack() } : undefined
+          }
+        />
+      </Screen>
     );
   }
 
@@ -203,7 +211,13 @@ export function CourseGradebookScreen(props: any) {
           <Text accessibilityRole="header" style={{ ...theme.typography.h2, color: theme.colors.text }}>
             課內成績簿
           </Text>
-          {memberships.length === 0 ? <Text style={{ color: theme.colors.muted }}>目前沒有已加入的課程。</Text> : null}
+          {memberships.length === 0 ? (
+            <StatePanel
+              kind="empty"
+              title="目前沒有可查看的課程"
+              primaryAction={nav?.goBack ? { label: '返回授課工作台', onPress: () => nav.goBack() } : undefined}
+            />
+          ) : null}
 
           {memberships.map((membership) => (
             <Card
@@ -231,7 +245,21 @@ export function CourseGradebookScreen(props: any) {
   }
 
   if (!gradebook) {
-    return <ErrorState title="課內成績簿" subtitle="找不到課程成績資料" />;
+    // The course is not in this account's course list or has no gradebook: never show another course.
+    return (
+      <Screen>
+        <StatePanel
+          testID="gradebook-unavailable"
+          kind="unavailable"
+          title="無法開啟這門課的成績"
+          rows={[{ label: '課程', value: selectedCourseName }]}
+          primaryAction={{
+            label: '重新選擇授課課程',
+            onPress: () => nav?.navigate?.('CourseGradebook', { groupId: undefined, groupName: undefined }),
+          }}
+        />
+      </Screen>
+    );
   }
 
   const hasFinalScore = (row: CourseGradebookData['rows'][number]) =>
@@ -260,7 +288,12 @@ export function CourseGradebookScreen(props: any) {
         <Card
           title={`${selectedCourseName} 成績簿`}
         >
-          <Text style={{ color: theme.colors.muted }}>來源：nuni 課程 · 更新時間：未知 · 期末公布：{formatDateTime(gradebook.finalScoresPublishedAt, '未知（尚未發布）')}。待評與未取得的分數不算零分。已公布的總分另列，評分進度顯示已評／全部項目。</Text>
+          <Text
+            style={{ color: theme.colors.muted }}
+            accessibilityHint="待評與尚未取得的分數不視為零分；已公布的總分與評分進度分開呈現"
+          >
+            來源：nuni 課程 · 期末公布：{formatDateTime(gradebook.finalScoresPublishedAt, '尚未發布')}
+          </Text>
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
             <Pill text={`${gradebook.assignments.length} 項評分項目`} kind="accent" />
             <Pill
@@ -276,11 +309,8 @@ export function CourseGradebookScreen(props: any) {
         </Card>
 
         {isTeacher ? (
-          <Card title="教師操作" subtitle="期末總分的計算與發布仍沿用課程作業頁的權重邏輯">
+          <Card title="課程作業與批改">
             <View style={{ gap: 10 }}>
-              <Text style={{ color: theme.colors.muted, lineHeight: 22 }}>
-                當各作業評分完成後，可到作業頁執行期末成績發布。成績簿會自動同步顯示最終結果。
-              </Text>
               <Button
                 text="前往作業與期末發布"
                 kind="primary"
@@ -296,11 +326,21 @@ export function CourseGradebookScreen(props: any) {
         ) : null}
 
         {assignmentFocus.missing ? (
-          <Card title="通知作業">
-            <Text accessibilityRole="text" style={{ color: theme.colors.muted, lineHeight: 22 }}>
-              {ASSIGNMENT_FOCUS_MISSING}
-            </Text>
-          </Card>
+          <StatePanel
+            testID="gradebook-focus-missing"
+            kind="unavailable"
+            title="通知中的作業無法定位"
+            message={ASSIGNMENT_FOCUS_MISSING}
+            rows={[{ label: '課程', value: selectedCourseName }]}
+            primaryAction={{
+              label: '查看整份成績簿',
+              onPress: () => scrollRef.current?.scrollTo?.({ y: 0, animated: true }),
+            }}
+            secondaryAction={{
+              label: '選擇其他課程',
+              onPress: () => nav?.navigate?.('CourseGradebook', { groupId: undefined, groupName: undefined }),
+            }}
+          />
         ) : null}
 
         <Card

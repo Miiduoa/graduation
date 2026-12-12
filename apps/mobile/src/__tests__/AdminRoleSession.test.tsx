@@ -83,3 +83,43 @@ test('a pending role change from a previous school cannot disable the new school
   await view.findByText('陳怡君');
   expect(view.getByRole('button', { name: '設為管理員' }).props.accessibilityState.disabled).toBe(false);
 });
+
+test('a role change shows its receipt only for success: true, and unconfirmed otherwise', async () => {
+  (updateSchoolMemberRole as jest.Mock)
+    .mockResolvedValueOnce({ success: false })
+    .mockResolvedValueOnce({ success: true });
+  const view = render(<AdminDashboardScreen />);
+  let confirm = await openMemberConfirmation(view);
+  await act(async () => confirm());
+  expect(view.getByText('會員權限尚未確認更新')).toBeTruthy();
+  expect(view.queryByText('會員權限已更新')).toBeNull();
+  fireEvent.press(view.getByText('清除錯誤提示'));
+  (Alert.alert as jest.Mock).mockClear();
+  confirm = await openMemberConfirmation(view);
+  await act(async () => confirm());
+  expect(view.getByText('會員權限已更新')).toBeTruthy();
+  expect(Alert.alert).not.toHaveBeenCalledWith('成功', expect.anything());
+  fireEvent.press(view.getByText('返回會員名單'));
+  expect(view.queryByText('會員權限已更新')).toBeNull();
+});
+
+test('a member removed from the school is reported without claiming the role changed', async () => {
+  (updateSchoolMemberRole as jest.Mock).mockRejectedValueOnce(
+    Object.assign(new Error('找不到成員'), { code: 'functions/not-found' }),
+  );
+  const view = render(<AdminDashboardScreen />);
+  const confirm = await openMemberConfirmation(view);
+  await act(async () => confirm());
+  expect(view.getByText('會員已不在本校名單')).toBeTruthy();
+  expect(view.getByText('重新讀取會員名單')).toBeTruthy();
+});
+
+test('searching loaded members with no match offers to clear the search', async () => {
+  const view = render(<AdminDashboardScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '成員' }));
+  await view.findByText('陳怡君');
+  fireEvent.changeText(view.getByPlaceholderText('搜尋目前已載入的姓名、系所、UID 或角色'), '不存在');
+  expect(view.getByText('已載入會員中找不到結果')).toBeTruthy();
+  fireEvent.press(view.getByText('清除搜尋'));
+  expect(view.getByText('陳怡君')).toBeTruthy();
+});

@@ -16,6 +16,7 @@ import { theme } from '../ui/theme';
 import { useThemeStyleSheet, useThemeVersion } from '../ui/useThemeStyleSheet';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { usePermissions } from '../hooks/usePermissions';
+import { StatePanel } from '../ui/kit';
 import {
   type StudentAnalytics,
   type TeacherAnalytics,
@@ -166,8 +167,10 @@ export default function AttendanceAnalyticsScreen({ route, navigation }: Props) 
   const [teacherData, setTeacherData] = useState<TeacherAnalytics | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
+    setLoadError(null);
     try {
       if (isTeacher) {
         const data = await getTeacherAnalytics(route?.params?.courseId);
@@ -177,7 +180,8 @@ export default function AttendanceAnalyticsScreen({ route, navigation }: Props) 
         setStudentData(data);
       }
     } catch (e) {
-      console.log('Analytics load error:', e);
+      // A failed read is shown as its own state, never as an empty analysis.
+      setLoadError(e instanceof Error && e.message.trim() ? e.message : '出席分析讀取失敗');
     } finally {
       setLoading(false);
     }
@@ -209,8 +213,9 @@ export default function AttendanceAnalyticsScreen({ route, navigation }: Props) 
       {/* Header */}
       <View style={s.header}>
         <View style={s.headerContent}>
-          <Text accessibilityRole="header" style={s.headerTitle}>出席分析</Text>
-          <Text style={s.headerSubtitle}>{isTeacher ? '班級出席狀況一覽' : '個人出席追蹤'}</Text>
+          <Text accessibilityRole="header" style={s.headerTitle}>
+            {isTeacher ? '班級出席分析' : '我的出席分析'}
+          </Text>
         </View>
       </View>
 
@@ -224,6 +229,25 @@ export default function AttendanceAnalyticsScreen({ route, navigation }: Props) 
         {/* ══════════════════════════════════════════════════════
            TEACHER VIEW
         ══════════════════════════════════════════════════════ */}
+        {(isTeacher ? !teacherData : !studentData) ? (
+          <View style={{ padding: 20 }}>
+            <StatePanel
+              testID="attendance-analytics-missing"
+              kind={loadError ? 'error' : 'empty'}
+              title="尚未取得出席分析"
+              message={loadError ?? undefined}
+              primaryAction={{ label: '重新讀取', onPress: () => void onRefresh() }}
+              secondaryAction={
+                navigation?.goBack
+                  ? {
+                      label: isTeacher ? '返回點名管理' : '返回出席紀錄',
+                      onPress: () => navigation.goBack(),
+                    }
+                  : undefined
+              }
+            />
+          </View>
+        ) : null}
         {isTeacher && teacherData ? (
           <>
             {/* Overall rate */}

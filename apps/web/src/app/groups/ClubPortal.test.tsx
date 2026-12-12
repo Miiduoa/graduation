@@ -53,7 +53,10 @@ test('找社團清單可用連結進入明細，搜尋無結果時顯示空態',
     '/clubs/club-a?schoolId=pu&tab=discover',
   );
   fireEvent.change(screen.getByLabelText('搜尋學校社團'), { target: { value: '不存在' } });
-  expect(screen.getByText('找不到符合「不存在」的社團，請試試其他關鍵字。')).toBeTruthy();
+  expect(screen.getByText('找不到符合的學校社團')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
+  expect((screen.getByLabelText('搜尋學校社團') as HTMLInputElement).value).toBe('');
+  expect(screen.getByRole('link', { name: '查看社團：攝影社' })).toBeTruthy();
 });
 
 test('開放社團一鍵加入，伺服器確認後才呈現已加入', async () => {

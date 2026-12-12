@@ -274,10 +274,18 @@ test('content editors publish announcements and events without querying school a
   fireEvent.press(view.getByRole('button', { name: '發布公告' }));
   fireEvent.changeText(view.getByPlaceholderText('輸入公告標題'), '內容編輯發布的公告');
   fireEvent.changeText(view.getByPlaceholderText('輸入公告內容'), '已確認的校內消息');
-  await act(async () => fireEvent.press(view.getByText('儲存')));
+  fireEvent.press(view.getByText('確認內容'));
+  expect(view.getByText('確認發布校園公告')).toBeTruthy();
+  expect(upsertSchoolAnnouncement).not.toHaveBeenCalled();
+  fireEvent.press(view.getByTestId('announcement-review-check'));
+  await act(async () => fireEvent.press(view.getByTestId('announcement-review-submit')));
   expect(upsertSchoolAnnouncement).toHaveBeenCalledWith(
     expect.objectContaining({ schoolId: 'pu', title: '內容編輯發布的公告' }),
   );
+  // The mock returns no announcement id: never reported as published.
+  expect(view.getByText('校園公告變更未完成')).toBeTruthy();
+  expect(view.queryByText('校園公告已發布')).toBeNull();
+  fireEvent.press(view.getByText('取消'));
 
   fireEvent.press(view.getByRole('tab', { name: '活動' }));
   fireEvent.press(view.getByRole('button', { name: '建立新活動' }));

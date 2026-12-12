@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Text, TextInput, View } from 'react-native';
 import { Button, Card } from '../ui/components';
 import { theme } from '../ui/theme';
+import { StatePanel } from '../ui/kit';
 import { callClubPortal } from '../services/clubPortal';
 import { clubRoleLabel } from '../services/clubSummary';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
@@ -25,6 +26,7 @@ export function ClubPortal({
   onChanged,
   onBack,
   searchQuery,
+  onClearSearch,
   onOpen,
 }: {
   uid: string;
@@ -33,6 +35,8 @@ export function ClubPortal({
   onChanged?: () => void;
   onBack?: () => void;
   searchQuery?: string;
+  /** Clears the outer search field (when `searchQuery` comes from the parent). */
+  onClearSearch?: () => void;
   onOpen?: (groupId: string) => void;
 }) {
   const [view, setView] = useState<ClubPortalView | null>(null),
@@ -290,10 +294,24 @@ export function ClubPortal({
       {view?.eventCursor ? (
         <Button text="載入更多活動" disabled={busy} onPress={() => void loadMore('event')} />
       ) : null}
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+      {error && !view ? (
+        <StatePanel
+          kind="error"
+          title="社團資料暫時無法讀取"
+          message={error}
+          primaryAction={{
+            label: '重新讀取社團資料',
+            onPress: () => setRevision((n) => n + 1),
+          }}
+        />
+      ) : error ? (
+        <Text accessibilityRole="alert">{error}</Text>
+      ) : null}
       {notice ? <Text accessibilityRole="alert">{notice}</Text> : null}
-      {!view && !error ? <Text style={style}>正在讀取社團資料…</Text> : null}
-      <Button text="重新讀取社團資料" disabled={busy} onPress={() => setRevision((n) => n + 1)} />
+      {!view && !error ? <StatePanel kind="loading" title="正在讀取社團資料" variant="plain" /> : null}
+      {!view && error ? null : (
+        <Button text="重新讀取社團資料" disabled={busy} onPress={() => setRevision((n) => n + 1)} />
+      )}
       {selected && !groupId ? (
         <Button text="回找社團" disabled={busy} onPress={() => setSelected('')} />
       ) : null}
@@ -314,7 +332,13 @@ export function ClubPortal({
               style={style}
             />
           )}
-          {!view.clubs?.length ? <Text style={style}>學校還沒提供社團名單。</Text> : null}
+          {!view.clubs?.length ? (
+            <StatePanel
+              kind="unavailable"
+              title="學校尚未提供社團名單"
+              primaryAction={{ label: '重新讀取社團', onPress: () => setRevision((n) => n + 1) }}
+            />
+          ) : null}
           {directoryClubs.map((c) => (
             <View key={c.id} style={{ minHeight: 64, paddingVertical: 8 }}>
               <Text style={style}>
@@ -335,9 +359,15 @@ export function ClubPortal({
             </View>
           ))}
           {!!view.clubs?.length && !directoryClubs.length && !!directorySearch.trim() && (
-            <Text
-              style={style}
-            >{`找不到符合「${directorySearch.trim()}」的社團，請試試其他關鍵字。`}</Text>
+            <StatePanel
+              kind="empty"
+              title="找不到符合的學校社團"
+              rows={[{ label: '搜尋', value: directorySearch.trim() }]}
+              primaryAction={{
+                label: '清除搜尋',
+                onPress: () => (searchQuery === undefined ? setSearch('') : onClearSearch?.()),
+              }}
+            />
           )}
           {office ? (
             <>

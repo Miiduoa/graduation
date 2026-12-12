@@ -44,6 +44,9 @@ export default function AdminHomePage() {
           <Link href="/lms-admin/wave5">行事曆、問卷、小組與徽章</Link>
         </li>
         <li>
+          <Link href="/lms-admin/lti">外部教學工具</Link>
+        </li>
+        <li>
           <Link href="/lms-admin/wave6">教學工具、直播與工作量</Link>
         </li>
         <li>

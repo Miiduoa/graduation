@@ -1,5 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  confirmedWriteReducer,
+  initialConfirmedWrite,
+  WRITE_UNCONFIRMED_LINE,
+  type ConfirmedWriteState,
+} from '@campus/shared/src/confirmedWrite';
 import { ScrollView, Text, View, Pressable, TextInput, Alert, Modal } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
@@ -14,6 +20,7 @@ import {
 } from '../ui/components';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
+import { ActionButton, ReviewPanel, StatePanel } from '../ui/kit';
 import { useSchool } from '../state/school';
 import { useAuth } from '../state/auth';
 import { getDb } from '../firebase';
@@ -291,6 +298,11 @@ export function AdminDashboardScreen(props: any) {
   const [showCafeteriaModal, setShowCafeteriaModal] = useState(false);
   const [showOperatorModal, setShowOperatorModal] = useState(false);
   const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
+  type AnnouncementReceipt = { announcementId: string; mode: 'create' | 'update' };
+  const [annFlow, dispatchAnn] = useReducer(
+    confirmedWriteReducer<AnnouncementReceipt>,
+    initialConfirmedWrite as ConfirmedWriteState<AnnouncementReceipt>,
+  );
   const [editingEvent, setEditingEvent] = useState<ClubEvent | null>(null);
   const [editingCafeteria, setEditingCafeteria] = useState<SchoolCafeteria | null>(null);
   const [selectedOperatorCafeteria, setSelectedOperatorCafeteria] =
@@ -301,11 +313,26 @@ export function AdminDashboardScreen(props: any) {
   const [roleOpGeneration, setRoleOpGeneration] = useState(workbenchGeneration);
   const [pendingRoleUpdateId, setPendingRoleUpdateId] = useState<string | null>(null);
   const [roleUpdateError, setRoleUpdateError] = useState<string | null>(null);
+  /** In-screen result of the last role change: receipt, unconfirmed or member gone. */
+  const [roleChangeResult, setRoleChangeResult] = useState<
+    | null
+    | {
+        kind: 'done' | 'unconfirmed' | 'gone';
+        displayName: string;
+        oldRole: MemberRole;
+        newRole: MemberRole;
+      }
+  >(null);
+  const [roleChangeInFlight, setRoleChangeInFlight] = useState<
+    null | { displayName: string; oldRole: MemberRole; newRole: MemberRole }
+  >(null);
   // Drop stale pending/error as soon as account/school/role scope changes (incl. A→B→A).
   if (roleOpGeneration !== workbenchGeneration) {
     setRoleOpGeneration(workbenchGeneration);
     setPendingRoleUpdateId(null);
     setRoleUpdateError(null);
+    setRoleChangeResult(null);
+    setRoleChangeInFlight(null);
     roleConfirmLockRef.current = false;
   }
   const [reloadingAll, setReloadingAll] = useState(false);
@@ -701,6 +728,7 @@ export function AdminDashboardScreen(props: any) {
     formContextsRef.current.announcement = { ...actionScope };
     formSavingRef.current.announcement = undefined;
     setSaving(false);
+    dispatchAnn({ type: 'reset' });
     if (ann) {
       setEditingAnnouncement(ann);
       setAnnTitle(ann.title);
@@ -724,18 +752,41 @@ export function AdminDashboardScreen(props: any) {
     setSaving(false);
   };
 
+  const announcementReviewRows = [
+    { label: '學校', value: school.name || '—' },
+    { label: '學校代號', value: school.id },
+    { label: '標題', value: annTitle.trim() || '—' },
+    { label: '內容', value: annBody.trim() || '—' },
+    { label: '來源', value: annSource.trim() || school.name || '—' },
+    { label: '置頂公告', value: annPinned ? '是' : '否' },
+  ];
+
+  /** 確認內容: validate, then show the review step. Nothing is written here. */
+  const reviewAnnouncement = () => {
+    const context = announcementFormContext;
+    if (!context || !isCurrentForm('announcement', context)) return;
+    if (!annTitle.trim()) {
+      dispatchAnn({ type: 'invalid', fieldError: '請輸入標題' });
+      return;
+    }
+    dispatchAnn({ type: 'review' });
+  };
+
   const saveAnnouncement = async () => {
     const context = announcementFormContext;
     const current = () => isCurrentForm('announcement', context);
     if (!context || !current() || formSavingRef.current.announcement === context) return;
+    if (annFlow.step !== 'review' || !annFlow.checked) return;
     if (!annTitle.trim()) {
-      Alert.alert('錯誤', '請輸入標題');
+      dispatchAnn({ type: 'invalid', fieldError: '請輸入標題' });
       return;
     }
     formSavingRef.current.announcement = context;
     setSaving(true);
+    dispatchAnn({ type: 'submit' });
+    const mode: AnnouncementReceipt['mode'] = editingAnnouncement ? 'update' : 'create';
     try {
-      await upsertSchoolAnnouncement({
+      const result = await upsertSchoolAnnouncement({
         schoolId: context.schoolId,
         announcementId: editingAnnouncement?.id ?? null,
         title: annTitle.trim(),
@@ -744,12 +795,15 @@ export function AdminDashboardScreen(props: any) {
         pinned: annPinned,
       });
       if (!current()) return;
+      // Only a returned id is the server's receipt; anything else stays unconfirmed.
+      dispatchAnn({
+        type: 'receipt',
+        receipt: result?.announcementId ? { announcementId: result.announcementId, mode } : null,
+      });
       reloadAnn();
       reloadLogs();
-      Alert.alert('成功', editingAnnouncement ? '公告已更新' : '公告已發布');
-      closeAnnouncementModal();
     } catch (e: any) {
-      if (current()) Alert.alert('錯誤', e?.message ?? '儲存失敗');
+      if (current()) dispatchAnn({ type: 'failed', message: e?.message });
     } finally {
       if (current()) {
         formSavingRef.current.announcement = undefined;
@@ -1063,9 +1117,16 @@ export function AdminDashboardScreen(props: any) {
     if (!isCurrentWorkbenchContext(captured)) return;
     if (!auth.isAdmin) return;
     setRoleUpdateError(null);
+    setRoleChangeResult(null);
+    const subject = {
+      displayName: captured.displayName,
+      oldRole: captured.oldRole,
+      newRole: captured.newRole,
+    };
+    setRoleChangeInFlight(subject);
     setPendingRoleUpdateId(captured.targetUid);
     try {
-      await updateSchoolMemberRoleCall({
+      const result = await updateSchoolMemberRoleCall({
         schoolId: captured.schoolId,
         targetUid: captured.targetUid,
         role: captured.newRole,
@@ -1073,16 +1134,26 @@ export function AdminDashboardScreen(props: any) {
       if (!isCurrentWorkbenchContext(captured)) return;
       reloadMem();
       reloadLogs();
-      Alert.alert('成功', '權限已更新');
+      // Only `success: true` is a receipt; anything else is shown as unconfirmed.
+      if (result?.success === true) {
+        setRoleChangeResult({ kind: 'done', ...subject });
+      } else {
+        setRoleUpdateError('伺服器沒有回傳更新結果');
+        setRoleChangeResult({ kind: 'unconfirmed', ...subject });
+      }
     } catch (e: any) {
       if (!isCurrentWorkbenchContext(captured)) return;
       const message = e?.message ?? '更新失敗';
       setRoleUpdateError(message);
-      Alert.alert('錯誤', message);
+      setRoleChangeResult({
+        kind: e?.code === 'functions/not-found' || e?.code === 'not-found' ? 'gone' : 'unconfirmed',
+        ...subject,
+      });
     } finally {
       // Never clear a newer operation from an old completion.
       if (isCurrentWorkbenchContext(captured)) {
         setPendingRoleUpdateId(null);
+        setRoleChangeInFlight(null);
       }
     }
   };
@@ -2067,15 +2138,76 @@ export function AdminDashboardScreen(props: any) {
                 <Pill text={`一般 ${loadedCounts.regular}`} />
               </View>
             ) : null}
-            {roleUpdateError ? (
-              <View style={{ gap: 8 }}>
-                <Text style={adminStyles.inlineError}>角色更新失敗：{roleUpdateError}</Text>
-                <Button
-                  text="清除錯誤提示"
-                  kind="outline"
-                  onPress={() => setRoleUpdateError(null)}
-                />
-              </View>
+            {roleChangeInFlight ? (
+              <StatePanel
+                testID="member-role-pending"
+                kind="loading"
+                title="會員權限更新中"
+                rows={[
+                  { label: '會員', value: roleChangeInFlight.displayName },
+                  {
+                    label: '變更',
+                    value: `${memberRoleLabel(roleChangeInFlight.oldRole)} → ${memberRoleLabel(roleChangeInFlight.newRole)}`,
+                  },
+                ]}
+              />
+            ) : roleChangeResult?.kind === 'done' ? (
+              <StatePanel
+                testID="member-role-done"
+                kind="done"
+                title="會員權限已更新"
+                rows={[
+                  { label: '會員', value: roleChangeResult.displayName },
+                  { label: '角色', value: memberRoleLabel(roleChangeResult.newRole) },
+                ]}
+                primaryAction={{ label: '返回會員名單', onPress: () => setRoleChangeResult(null) }}
+              />
+            ) : roleChangeResult?.kind === 'gone' ? (
+              <StatePanel
+                testID="member-role-gone"
+                kind="error"
+                title="會員已不在本校名單"
+                message="沒有更新這個帳號的角色。"
+                rows={[{ label: '會員', value: roleChangeResult.displayName }]}
+                primaryAction={{
+                  label: '重新讀取會員名單',
+                  onPress: () => {
+                    setRoleChangeResult(null);
+                    setRoleUpdateError(null);
+                    void reloadMem();
+                  },
+                }}
+              />
+            ) : roleUpdateError ? (
+              <StatePanel
+                testID="member-role-unconfirmed"
+                kind="pending"
+                title="會員權限尚未確認更新"
+                message={roleUpdateError}
+                rows={[
+                  ...(roleChangeResult
+                    ? [
+                        { label: '會員', value: roleChangeResult.displayName },
+                        { label: '目前顯示', value: memberRoleLabel(roleChangeResult.oldRole) },
+                      ]
+                    : []),
+                ]}
+                primaryAction={{
+                  label: '重新讀取會員',
+                  onPress: () => {
+                    setRoleChangeResult(null);
+                    setRoleUpdateError(null);
+                    void reloadMem();
+                  },
+                }}
+                secondaryAction={{
+                  label: '清除錯誤提示',
+                  onPress: () => {
+                    setRoleChangeResult(null);
+                    setRoleUpdateError(null);
+                  },
+                }}
+              />
             ) : null}
             {memLoading ? (
               <LoadingState title="成員" subtitle="載入中..." rows={3} />
@@ -2121,6 +2253,7 @@ export function AdminDashboardScreen(props: any) {
                             {member.department || `${member.id.slice(0, 8)}...`}
                           </Text>
                         </View>
+                        {member.id === auth.user?.uid ? <Pill text="目前帳號" /> : null}
                         <Pill
                           text={memberRoleLabel(member.role)}
                           kind={member.role === 'admin' ? 'accent' : 'default'}
@@ -2162,7 +2295,21 @@ export function AdminDashboardScreen(props: any) {
                 ) : null}
                 {members.length === 0 ? <Text style={adminStyles.mutedNote}>尚無成員</Text> : null}
                 {members.length > 0 && filteredMembers.length === 0 ? (
-                  <Text style={adminStyles.mutedNote}>找不到符合搜尋條件的成員</Text>
+                  <StatePanel
+                    testID="member-search-empty"
+                    kind="empty"
+                    title="已載入會員中找不到結果"
+                    rows={[
+                      { label: '搜尋', value: memberKeyword.trim() || '—' },
+                      { label: '範圍', value: `已載入 ${members.length} 位` },
+                    ]}
+                    primaryAction={{ label: '清除搜尋', onPress: () => setMemberKeyword('') }}
+                    secondaryAction={
+                      moreMembers && !memBusy
+                        ? { label: '載入更多會員', onPress: () => void loadMoreMembers() }
+                        : undefined
+                    }
+                  />
                 ) : null}
                 {moreMembers ? (
                   <Button
@@ -2457,24 +2604,75 @@ export function AdminDashboardScreen(props: any) {
             <Pressable onPress={closeAnnouncementModal}>
               <Text style={{ color: theme.colors.accent, fontWeight: '600' }}>取消</Text>
             </Pressable>
-            <Text style={{ color: theme.colors.text, fontWeight: '700', fontSize: 16 }}>
-              {editingAnnouncement ? '編輯公告' : '發布公告'}
+            <Text
+              accessibilityRole="header"
+              style={{ color: theme.colors.text, fontWeight: '700', fontSize: 16 }}
+            >
+              {editingAnnouncement ? '修改校園公告' : '發布校園公告'}
             </Text>
-            <Pressable onPress={saveAnnouncement} disabled={saving}>
-              <Text
-                style={{
-                  color: saving ? theme.colors.muted : theme.colors.accent,
-                  fontWeight: '600',
-                }}
-              >
-                {saving ? '儲存中...' : '儲存'}
-              </Text>
-            </Pressable>
+            <View style={{ width: 32 }} />
           </View>
 
           <ScrollView
             contentContainerStyle={{ padding: 16, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
           >
+            {annFlow.step === 'review' || annFlow.step === 'submitting' ? (
+              <ReviewPanel
+                testID="announcement-review"
+                title={editingAnnouncement ? '確認修改校園公告' : '確認發布校園公告'}
+                rows={announcementReviewRows}
+                checked={annFlow.step === 'submitting' || annFlow.checked}
+                onCheckedChange={(checked) => dispatchAnn({ type: 'toggleChecked', checked })}
+                submitLabel={editingAnnouncement ? '儲存變更' : '發布公告'}
+                onSubmit={() => void saveAnnouncement()}
+                onBack={() => dispatchAnn({ type: 'backToEdit' })}
+                busy={annFlow.step === 'submitting' || saving}
+              />
+            ) : annFlow.step === 'done' ? (
+              <StatePanel
+                testID="announcement-receipt"
+                kind="done"
+                title={annFlow.receipt.mode === 'create' ? '校園公告已發布' : '校園公告已更新'}
+                rows={announcementReviewRows}
+                primaryAction={{ label: '完成', onPress: closeAnnouncementModal }}
+                secondaryAction={
+                  annFlow.receipt.mode === 'create'
+                    ? {
+                        label: '發布另一則',
+                        onPress: () => {
+                          setAnnTitle('');
+                          setAnnBody('');
+                          setAnnSource(school.name);
+                          setAnnPinned(false);
+                          dispatchAnn({ type: 'reset' });
+                        },
+                      }
+                    : undefined
+                }
+              />
+            ) : (
+              <>
+            {annFlow.step === 'unconfirmed' ? (
+              <StatePanel
+                testID="announcement-unconfirmed"
+                kind="pending"
+                title="校園公告變更未完成"
+                message={annFlow.message}
+                rows={[{ label: '處理狀態', value: WRITE_UNCONFIRMED_LINE, tone: 'warning' }]}
+                primaryAction={{
+                  label: '重新核對目前紀錄',
+                  onPress: () => {
+                    reloadAnn();
+                    reloadLogs();
+                  },
+                }}
+              />
+            ) : null}
+            {annFlow.step === 'edit' && annFlow.fieldError ? (
+              <Text accessibilityRole="alert" style={{ color: theme.colors.danger, marginBottom: 8 }}>
+                {annFlow.fieldError}
+              </Text>
+            ) : null}
             <FormInput
               label="標題 *"
               value={annTitle}
@@ -2519,6 +2717,9 @@ export function AdminDashboardScreen(props: any) {
               </View>
               <Text style={{ color: theme.colors.text, fontWeight: '600' }}>置頂公告</Text>
             </Pressable>
+            <ActionButton label="確認內容" onPress={reviewAnnouncement} testID="announcement-review-open" />
+              </>
+            )}
           </ScrollView>
         </View>
       </Modal>

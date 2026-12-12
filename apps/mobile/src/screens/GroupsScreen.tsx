@@ -423,6 +423,7 @@ function GroupsContent(props: any) {
             key={JSON.stringify([auth.user?.uid, school.id, clubsOnly])}
             clubs={isFirebaseMockMode() ? [] : myGroups.filter((group) => group.type === 'club')}
             initialSegment={clubsOnly ? 'discover' : 'mine'}
+            onSignIn={() => safeNavigate(nav, 'SSOLogin')}
             onOpen={(groupId) =>
               clubsOnly
                 ? safeNavigate(nav, 'ClubDetail', { groupId })
