@@ -107,7 +107,7 @@ export function CourseResults({ client, revision, courseId, expiresAt, tab, stud
       <AIButton label="重新整理" onPress={() => retry.current?.()} />
     </> : !result ? <ActivityIndicator accessibilityLabel="正在讀取校方資料" /> :
       'exams' in result ? <>
-        {result.partial && <Text style={copy}>部分測驗成績尚未取得。</Text>}
+        {student && result.partial && <Text style={copy}>部分測驗成績尚未取得。</Text>}
         {!result.exams.length && <Text style={copy}>這門課目前沒有測驗。</Text>}
         {[...result.exams].sort(compareTronClassExams).map(exam => <View key={exam.id}>
           <Text style={copy}>{exam.title}</Text>

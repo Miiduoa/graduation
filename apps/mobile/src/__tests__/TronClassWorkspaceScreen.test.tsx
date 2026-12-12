@@ -1000,6 +1000,113 @@ it('reads exam and released grade data when their course tabs open', async () =>
     .toBe('https://tronclass.pu.edu.tw/course/10/score#/');
   expect(actions('submit')).toHaveLength(0);
 });
+describe('private course grades', () => {
+  const grades = { source: 'tronclass', schoolId: 'pu', courseId: 10, revision, fetchedAt: snapshot.fetchedAt,
+    totalScore: { state: 'published', score: 88 }, rawScore: { state: 'published', score: 91 } };
+  const revoked = '目前無法確認課程讀取權限，已收起先前的課務內容。請重新整理課程清單。';
+  function gradeRead(read: () => Promise<unknown>) {
+    mockSnapshot = { ...snapshot, courses: snapshot.courses.map(course => ({ ...course, courseRole: 'student' })) };
+    mockBffRequest.mockImplementation((path, context, input) => input.action === 'course-grades'
+      ? read() : defaultRequest(path, context, input));
+  }
+  async function openGrades(view: ReturnType<typeof render>) {
+    await chooseCourse(view);
+    fireEvent.press(await view.findByRole('button', { name: '成績' }));
+  }
+
+  it('retires the whole coursework view, but keeps the connection, when the grade read reports the course is gone', async () => {
+    gradeRead(() => Promise.reject(new NuniError(404, 'TRONCLASS_COURSE_NOT_FOUND')));
+    const view = render(<TronClassWorkspaceScreen />);
+    await openGrades(view);
+    await view.findByText(revoked);
+    expect(view.queryByRole('button', { name: '成績' })).toBeNull();
+    expect(view.queryByRole('button', { name: '程式設計 · 115-1 · CS101' })).toBeNull();
+    expect(view.queryByText(/課程總成績/)).toBeNull();
+    expect(view.getByText('已連接 同學 A')).toBeTruthy();
+    expect(actions('course-grades')).toHaveLength(1);
+    expect(actions('status')).toHaveLength(1);
+    expect(actions('connect')).toHaveLength(0);
+    expect(actions('disconnect')).toHaveLength(0);
+  });
+
+  it('re-reads only the connection status after a grade read finds a replaced binding', async () => {
+    gradeRead(() => Promise.reject(new NuniError(409, 'TRONCLASS_BINDING_CHANGED')));
+    const view = render(<TronClassWorkspaceScreen />);
+    await openGrades(view);
+    await waitFor(() => expect(actions('status')).toHaveLength(2));
+    await act(async () => undefined);
+    expect(view.queryByRole('button', { name: '成績' })).toBeNull();
+    expect(view.queryByText(/課程總成績/)).toBeNull();
+    expect(actions('course-grades')).toHaveLength(1);
+    expect(actions('connect')).toHaveLength(0);
+  });
+
+  it.each([false, true])('drops shown grades in the background and rechecks expiry on return (expired: %s)', async expired => {
+    const listeners = new Set<(state: string) => void>();
+    jest.spyOn(AppState, 'addEventListener').mockImplementation(((event: string, listener: (state: string) => void) => {
+      if (event === 'change') listeners.add(listener);
+      return { remove: () => { listeners.delete(listener); } };
+    }) as unknown as typeof AppState.addEventListener);
+    const emit = (state: string) => act(() => { [...listeners].forEach(listener => listener(state)); });
+    gradeRead(async () => grades);
+    const view = render(<TronClassWorkspaceScreen />);
+    await openGrades(view);
+    await view.findByText(/課程總成績.*88 分/);
+    emit('background');
+    expect(view.queryByText(/88 分/)).toBeNull();
+    expect(view.queryByText(/91 分/)).toBeNull();
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse(
+      expired ? '2026-11-19T10:00:00.000Z' : '2026-11-19T09:59:59.000Z',
+    ));
+    emit('active');
+    if (expired) {
+      await act(async () => undefined);
+      expect(view.queryByText(/課程總成績/)).toBeNull();
+      expect(view.queryByText('已連接 同學 A')).toBeNull();
+      expect(actions('course-grades')).toHaveLength(1);
+    } else {
+      await view.findByText(/課程總成績.*88 分/);
+      expect(actions('course-grades')).toHaveLength(2);
+    }
+    expect(actions('connect')).toHaveLength(0);
+  });
+
+  it('never shows a grade read that finishes after the nuni account changed', async () => {
+    let finish!: (value: unknown) => void;
+    gradeRead(() => new Promise(resolve => { finish = resolve; }));
+    const view = render(<TronClassWorkspaceScreen />);
+    await openGrades(view);
+    await waitFor(() => expect(actions('course-grades')).toHaveLength(1));
+    mockAuth = { ...mockAuth, session: { platformAccountId: accountB, context: 'context-b' } };
+    mockConnection = { ...disconnected };
+    view.rerender(<TronClassWorkspaceScreen />);
+    await view.findByLabelText('TronClass 帳號');
+    await act(async () => finish(grades));
+    expect(view.queryByText(/課程總成績/)).toBeNull();
+    expect(view.queryByText(/88 分/)).toBeNull();
+  });
+});
+
+it.each(['student', 'teacher'] as const)('shows the incomplete-results notice on a historical exam list only to a student (%s)', async courseRole => {
+  const earlier = { ...snapshot.courses[0], status: 'ended', courseRole, semester: '114-1',
+    name: '歷年程式設計', schedule: '週五 09:00', href: 'https://tronclass.pu.edu.tw/course/10/content' };
+  mockBffRequest.mockImplementation(async (path, context, input) => {
+    if (input.coursePeriod !== 'ended') return defaultRequest(path, context, input);
+    if (input.action === 'courses') return { kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt,
+      courses: [earlier], partial: false, errors: [] };
+    if (input.action === 'sync') return { ...snapshot, courses: [earlier] };
+    if (input.action === 'exams') return { kind: 'course-exams', courseId: 10, revision,
+      exams: [], partial: true, fetchedAt: snapshot.fetchedAt };
+    throw new Error('Unexpected historical action');
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  fireEvent.press(await view.findByRole('button', { name: '歷年課程' }));
+  fireEvent.press(await view.findByRole('button', { name: '歷年程式設計 · 114-1 · CS101' }));
+  fireEvent.press(await view.findByRole('button', { name: '測驗' }));
+  await view.findByText('這門課目前沒有測驗。');
+  expect(view.queryByText('部分測驗成績尚未取得。') !== null).toBe(courseRole === 'student');
+});
+
 it('opens one historical course from its own directory without offering current-course writes or downloads', async () => {
   const earlier = { ...snapshot.courses[0], status: 'ended', courseRole: 'student', semester: '114-1',
     name: '歷年程式設計', schedule: '週五 09:00', href: 'https://tronclass.pu.edu.tw/course/10/content' };
