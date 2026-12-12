@@ -1,0 +1,79 @@
+.composer {
+  min-width: 0;
+  color: var(--text);
+}
+
+.composer > summary {
+  min-height: 48px;
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.form,
+.services {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.services { margin-top: 16px; }
+
+.form h3,
+.services h3 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 26px;
+  font-weight: 500;
+}
+
+.form :is(select, textarea) {
+  min-height: 48px;
+  border-radius: 10px;
+  font-size: 16px;
+  line-height: 26px;
+}
+
+.form textarea {
+  resize: vertical;
+  min-height: 132px;
+}
+
+.form .prepare:global(.btn) {
+  min-height: 48px;
+  width: 100%;
+  border-radius: 14px;
+  font-size: 15px;
+  line-height: 24px;
+}
+
+.form p[role='alert'] {
+  margin: 0;
+  color: var(--danger);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.services a {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 48px;
+  padding: 12px;
+  border-radius: 10px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.services a span { flex: 1; }
+.services img { flex-shrink: 0; filter: var(--nuni-mark-filter, none); }
+
+.composer :is(summary, a):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}

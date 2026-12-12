@@ -85,7 +85,7 @@ export function PrivacyRequestForm({
 
   return (
     <div className={styles.page}>
-      <ol className={styles.steps} aria-label="申請步驟">
+      <ol className={styles.srOnly} aria-label="申請步驟">
         <li aria-current={draft ? undefined : 'step'}>填寫申請內容</li>
         <li aria-current={draft ? 'step' : undefined}>核對申請信</li>
         <li>到郵件程式自行寄出</li>
@@ -108,6 +108,7 @@ export function PrivacyRequestForm({
       </section>
       <form
         className={styles.form}
+        hidden={Boolean(draft)}
         aria-label="準備個人資料申請信"
         aria-describedby={error ? 'request-error' : undefined}
         onSubmit={(event) => {
@@ -121,7 +122,7 @@ export function PrivacyRequestForm({
           }
           setError('');
           setDraft(result.draft);
-          setNotice('草稿已準備好，申請尚未送出。請核對後開啟郵件或複製內容，自行寄送。');
+          setNotice('草稿已準備好，申請尚未送出。');
         }}
       >
         <section className={styles.card} aria-labelledby="request-content-title">

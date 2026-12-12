@@ -2,6 +2,14 @@ import { isNetworkLayerError, isTimeoutFailure } from './loadFailureCopy';
 
 export const WAKE_REQUEST_TIMEOUT_MS = 10_000;
 
+// JS timers in browser, Node and React Native must fit a signed 32-bit delay.
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
+function normalizeTimeoutMs(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return WAKE_REQUEST_TIMEOUT_MS;
+  return Math.min(MAX_TIMER_DELAY_MS, Math.max(WAKE_REQUEST_TIMEOUT_MS, Math.floor(value)));
+}
+
 function statusOf(error: unknown): number | null {
   if (!error || typeof error !== 'object' || !('status' in error)) return null;
   const status = (error as { status?: unknown }).status;
@@ -105,7 +113,7 @@ export async function withWakeRetry<T>(
   run: (signal: AbortSignal) => Promise<T>,
   options: { timeoutMs?: number; externalSignal?: AbortSignal; retry?: boolean } = {},
 ): Promise<T> {
-  const timeoutMs = Math.max(options.timeoutMs ?? WAKE_REQUEST_TIMEOUT_MS, WAKE_REQUEST_TIMEOUT_MS);
+  const timeoutMs = normalizeTimeoutMs(options.timeoutMs);
   const attempt = async () => {
     if (options.externalSignal?.aborted) {
       const reason = options.externalSignal.reason;

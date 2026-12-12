@@ -20,9 +20,9 @@ describe('natural-language campus shortcuts', () => {
     expect(getQuickCampusActions(utterance)[0]?.href).toBe(href);
   });
 
-  it('keeps an account requirement when opening orders in the platform food workspace', () => {
+  it('uses the Google account condition when opening orders in the platform food workspace', () => {
     expect(getQuickCampusActions('開啟我的訂單', false, 'platform')[0]).toMatchObject({
-      href: '/food', access: 'account', serviceId: 'orders',
+      href: '/food', access: 'platform', serviceId: 'orders',
     });
   });
 
@@ -79,6 +79,7 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
     '/staff/dorm',
     '/student-card',
     '/tronclass',
+    '/tronclass?tab=attendance',
     '/unsubscribe',
   ]);
 });

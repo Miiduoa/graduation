@@ -822,6 +822,7 @@ function CourseScope({
     >
       {selected ? (
         <CourseDetail
+          ownerId={session.platformAccountId}
           bookmarks={bookmarks}
           bookmarkScope={bookmarkScope}
           active={active && focused}
@@ -1184,6 +1185,7 @@ type CourseData = {
   quizzes: NuniQuiz[];
 };
 function CourseDetail({
+  ownerId,
   bookmarks,
   bookmarkScope,
   active,
@@ -1199,6 +1201,7 @@ function CourseDetail({
   scrollRef,
   contentOffsetYRef,
 }: {
+  ownerId: string;
   bookmarks: ReturnType<typeof useMaterialBookmarks>;
   bookmarkScope: string;
   active: boolean;
@@ -1215,6 +1218,9 @@ function CourseDetail({
   contentOffsetYRef: MutableRefObject<number>;
 }) {
   const theme = useTheme();
+  const school = useOptionalSchool();
+  const noteNavigation = React.useContext(NavigationContext);
+  const [openedNotes, setOpenedNotes] = useState('');
   const pageGeneration = useRef(0);
   const pagePending = useRef(false);
   const pageFlight = useRef(0);
@@ -1554,6 +1560,24 @@ function CourseDetail({
           matchesActivitySearch(item, activityQuery),
       )
     : [];
+  const schoolId = school?.selectionReady ? school.schoolId : null;
+  const notesScope = active && data?.course.id === id && !classroomDenied && !result.loading && !result.error &&
+    ownerId && schoolId && schoolId.trim() === schoolId && !['personal', 'all'].includes(schoolId)
+    ? { source: 'nuni' as const, ownerId, schoolId, courseId: id }
+    : null;
+  const notesKey = notesScope ? courseNotesStorageKey(notesScope) : '';
+  if (notesScope && openedNotes === notesKey && data) {
+    return (
+      <VerifiedCourseNotes
+        key={notesKey}
+        scope={notesScope}
+        courseName={data.course.title}
+        navigation={noteNavigation ?? undefined}
+        onClose={() => setOpenedNotes('')}
+        embedded
+      />
+    );
+  }
   return (
     <>
       <View
@@ -1570,6 +1594,7 @@ function CourseDetail({
       {data && !classroomDenied ? (
         <View style={{ gap: 16, display: result.loading || result.error ? 'none' : 'flex' }}>
           <Copy title>{data.course.title}</Copy>
+          {notesScope && <Button label="課程筆記" onPress={() => setOpenedNotes(notesKey)} />}
           <Copy>來源：nuni 課程 · 本次讀取：{time(data.checkedAt)}</Copy>
           <Copy>{materialCapabilities(data.course)}</Copy>
           <Copy>進度依作業繳交與測驗作答紀錄計算，閱讀教材不計完成。待評、缺件與未取得都不換算成零分；清單未齊時完整進度為未知。點選作業或測驗可查看原始紀錄。</Copy>

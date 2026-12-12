@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { platformDestination } from '@/lib/accountDestination';
+import { notFound, redirect } from 'next/navigation';
 import { SiteShell } from '@/components/SiteShell';
 import { getTronClassCampusLoginCapability } from '@/lib/server/tronClassCampusSignIn';
 import { googleAccountManagementEnabled } from '@/lib/nuni/googleAccountLink';
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 export default async function GoogleLinkPage({
   searchParams,
 }: {
-  searchParams: Promise<{ result?: string | string[] }>;
+  searchParams: Promise<{ result?: string | string[]; returnUrl?: string | string[] }>;
 }) {
   if (!googleAccountManagementEnabled()) notFound();
   const [params, campus] = await Promise.all([searchParams, getTronClassCampusLoginCapability()]);

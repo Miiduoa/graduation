@@ -104,6 +104,19 @@ export class NativeTronClassFileCache {
       discardTronClassPickerCopies(assets);
     }
   }
+  storeDownload(file: NativeTronClassDownloadedFile): TronClassLocalFile {
+    const key = Crypto.randomUUID();
+    const target = new File(this.root(), `${key}.draft`);
+    this.files.add(target.uri);
+    try {
+      target.create();
+      target.write(file.bytes);
+      return { key, uri: target.uri, name: file.filename, size: file.bytes.byteLength, contentType: file.contentType };
+    } catch (error) {
+      this.remove(target.uri);
+      throw error;
+    }
+  }
   private remove(uri: string): void {
     if (!this.files.has(uri)) return;
     try {

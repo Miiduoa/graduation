@@ -21,8 +21,31 @@ export const TRONCLASS_SECTION = { path: '/tronclass', label: '玩課雲課程' 
 export type AcademicSectionPath =
   | (typeof ACADEMIC_SECTIONS)[number]['path']
   | (typeof ACADEMIC_LMS_SECTIONS)[number]['path']
-  | typeof TRONCLASS_SECTION.path
+  | typeof ACADEMIC_TRONCLASS_SECTION.path
   | '/import';
+
+/**
+ * 課務導覽的校方平臺入口。玩課雲工作區只屬於靜宜；選了其他校園時不顯示，
+ * 但正在該頁時一定保留，避免目前頁面從導覽消失。
+ */
+export function academicLmsSections(options: {
+  pathname: string;
+  tronClassEnabled: boolean;
+  schoolLmsEnabled: boolean;
+  campus: string | null;
+}): ReadonlyArray<{ readonly path: AcademicSectionPath; readonly label: string }> {
+  const { pathname, tronClassEnabled, schoolLmsEnabled, campus } = options;
+  const tronClassCampus = !campus || campus === 'all' || campus === TRONCLASS_SCHOOL_ID;
+  const showTronClass =
+    pathname === ACADEMIC_TRONCLASS_SECTION.path || (tronClassEnabled && tronClassCampus);
+  const showReadonlyLms =
+    schoolLmsEnabled && (!showTronClass || pathname === ACADEMIC_LMS_SECTIONS[1].path);
+  return [
+    ...(showTronClass ? [ACADEMIC_TRONCLASS_SECTION] : []),
+    ACADEMIC_LMS_SECTIONS[0],
+    ...(showReadonlyLms ? [ACADEMIC_LMS_SECTIONS[1]] : []),
+  ];
+}
 
 export function academicNavigationPath(
   pathname: string | null | undefined,

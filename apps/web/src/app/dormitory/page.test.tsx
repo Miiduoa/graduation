@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import DormitoryPage from './page';
@@ -31,6 +31,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   localStorage.clear();
 });
 
@@ -158,7 +160,7 @@ it('shows verified PU housing reference only for the selected school', () => {
   fireEvent.click(screen.getByRole('button', { name: '宿舍指南' }));
   expect(screen.getByRole('heading', { name: '思高學苑' })).toBeTruthy();
   expect(screen.getByText(/24 小時校安專線/)).toBeTruthy();
-  expect(screen.getByText(/不代表有空床或可直接申請/)).toBeTruthy();
+  expect(screen.queryByText(/不代表有空床或可直接申請/)).toBeNull();
   selectedCampus.schoolId = 'ncku';
   selectedCampus.schoolName = '國立成功大學';
   page.rerender(<DormitoryPage />);
@@ -292,4 +294,98 @@ it('keeps contact arrangements and follow-up notes through edits and reopening a
   fireEvent.click(screen.getByRole('button', { name: '重新開啟備忘' }));
   const saved = JSON.parse(localStorage.getItem(dormStorageKey('guest', 'pu'))!).repairs[0];
   expect(saved).toMatchObject({ status: 'draft', availability: '週五 18 點後，入室前聯絡', followUpDate, followUpNote: '11/14 服務台請我補照片' });
+});
+
+it('shows the Taipei academic semester and jumps from the room card to the saved note', () => {
+  vi.useFakeTimers({ now: new Date('2026-07-31T16:00:00Z'), toFake: ['Date'] });
+  render(<DormitoryPage />);
+  const room = within(screen.getByRole('region', { name: '我的住宿' }));
+  expect(room.getByText('115-1')).toBeTruthy();
+  expect(room.getByText('尚未填寫')).toBeTruthy();
+  fireEvent.click(room.getByText('住宿備忘'));
+  const building = screen.getByRole('textbox', { name: '宿舍或學苑名稱' });
+  expect(document.activeElement).toBe(building);
+  fireEvent.change(building, { target: { value: 'A 棟' } });
+  fireEvent.change(screen.getByRole('textbox', { name: '寢室' }), { target: { value: '306' } });
+  fireEvent.click(screen.getByRole('button', { name: '儲存住宿備忘' }));
+  expect(room.getByText('A 棟 306')).toBeTruthy();
+});
+
+it('resumes the saved countdown, extends it and clears it in just the selected scope', () => {
+  vi.useFakeTimers({ now: new Date('2026-12-12T02:15:00Z') });
+  const page = render(<DormitoryPage />);
+  fireEvent.click(screen.getByRole('button', { name: '洗衣計時' }));
+  fireEvent.click(screen.getByRole('button', { name: '開始計時' }));
+  expect(screen.getByRole('timer').textContent).toBe('45:00');
+  act(() => vi.advanceTimersByTime(3200));
+  expect(screen.getByRole('timer').textContent).toBe('44:57');
+  fireEvent.click(screen.getByRole('button', { name: '延長 10 分鐘' }));
+  page.unmount();
+  render(<DormitoryPage />);
+  expect(screen.getByRole('timer').textContent).toBe('54:57');
+  fireEvent.click(screen.getByRole('button', { name: '洗衣計時' }));
+  fireEvent.click(screen.getByText('清除計時'));
+  expect(screen.queryByRole('timer')).toBeNull();
+  expect(JSON.parse(localStorage.getItem(dormStorageKey('guest', 'pu'))!)).toMatchObject({
+    laundryEndAt: null, laundryReminder: false,
+  });
+});
+
+it('fires a single opted-in reminder while the workspace is open', async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-12T02:15:00Z') });
+  const notify = vi.fn();
+  vi.stubGlobal('Notification', Object.assign(notify, {
+    permission: 'granted',
+    requestPermission: vi.fn().mockResolvedValue('granted'),
+  }));
+  const key = dormStorageKey('guest', 'pu');
+  localStorage.setItem(key, JSON.stringify({ laundryEndAt: Date.now() + 3000 }));
+  render(<DormitoryPage />);
+  fireEvent.click(screen.getByRole('button', { name: '洗衣計時' }));
+  await act(async () => { fireEvent.click(screen.getByText('開啟到時提醒')); });
+  expect(JSON.parse(localStorage.getItem(key)!).laundryReminder).toBe(true);
+  act(() => vi.advanceTimersByTime(4000));
+  expect(screen.getByText('洗衣計時結束')).toBeTruthy();
+  expect(notify).toHaveBeenCalledOnce();
+  act(() => vi.advanceTimersByTime(20000));
+  expect(notify).toHaveBeenCalledOnce();
+});
+
+it('shares the selected repair without private follow-up notes and handles a failed share sheet', async () => {
+  const share = vi.fn().mockRejectedValue(new Error('not supported'));
+  Object.assign(navigator, { share });
+  try {
+    render(<DormitoryPage />);
+    fireEvent.click(screen.getByRole('button', { name: '設備問題' }));
+    fireEvent.click(screen.getByText('冷氣無法正常運作'));
+    fireEvent.change(screen.getByLabelText('聯繫紀錄（自行記錄）'), { target: { value: '私人追蹤文字' } });
+    fireEvent.click(screen.getByRole('button', { name: DORM_REPAIR_COPY.saveMemo }));
+    fireEvent.click(screen.getByText('分享設備通報文字'));
+    expect(await screen.findByText('無法開啟分享選單，請改用複製內容。')).toBeTruthy();
+    expect(share.mock.calls[0][0].text).toContain('冷氣無法正常運作');
+    expect(share.mock.calls[0][0].text).not.toContain('私人追蹤文字');
+  } finally {
+    Reflect.deleteProperty(navigator, 'share');
+  }
+});
+
+it('keeps a timer when browser notifications are denied and cancels pending reminder work on scope changes', async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-12T02:15:00Z') });
+  const notify = vi.fn();
+  vi.stubGlobal('Notification', Object.assign(notify, {
+    permission: 'denied',
+    requestPermission: vi.fn().mockResolvedValue('denied'),
+  }));
+  const key = dormStorageKey('guest', 'pu');
+  localStorage.setItem(key, JSON.stringify({ laundryEndAt: Date.now() + 5000 }));
+  const view = render(<DormitoryPage />);
+  fireEvent.click(screen.getByRole('button', { name: '洗衣計時' }));
+  await act(async () => { fireEvent.click(screen.getByText('開啟到時提醒')); });
+  expect(screen.getByText('瀏覽器通知未啟用，洗衣計時仍會繼續。')).toBeTruthy();
+  expect(screen.getByRole('timer').textContent).toBe('00:05');
+  selectedCampus.schoolId = 'ncku';
+  view.rerender(<DormitoryPage />);
+  act(() => vi.advanceTimersByTime(6000));
+  expect(screen.queryByText('洗衣計時結束')).toBeNull();
+  expect(notify).not.toHaveBeenCalled();
 });

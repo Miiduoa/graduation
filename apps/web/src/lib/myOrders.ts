@@ -24,7 +24,7 @@ export function myOrderOf(id: string, row: Record<string, unknown>): MyOrder {
     id,
     shop: text(row.cafeteria) ?? text(row.merchantName) ?? '校園餐廳',
     total: typeof row.total === 'number' ? row.total : null,
-    status: text(row.status) ?? 'pending',
+    status: text(row.status) ?? 'unknown',
     queueNumber:
       typeof queueNumber === 'number' && Number.isSafeInteger(queueNumber) && queueNumber > 0
         ? queueNumber
@@ -46,7 +46,7 @@ function orderCollection(uid: string, schoolId: string) {
 export function watchMyOrders(
   uid: string,
   schoolId: string,
-  onChange: (orders: MyOrder[], fromCache: boolean) => void,
+  onChange: (orders: MyOrder[], fromCache: boolean, hasPendingWrites?: boolean) => void,
   onError: (error: unknown) => void,
 ): () => void {
   try {
@@ -56,6 +56,7 @@ export function watchMyOrders(
       (snapshot) => onChange(
         snapshot.docs.map((row) => myOrderOf(row.id, row.data())),
         snapshot.metadata.fromCache,
+        snapshot.metadata.hasPendingWrites,
       ),
       onError,
     );
@@ -70,7 +71,7 @@ export function watchMyOrder(
   uid: string,
   schoolId: string,
   orderId: string,
-  onChange: (order: MyOrder | null, fromCache: boolean) => void,
+  onChange: (order: MyOrder | null, fromCache: boolean, hasPendingWrites?: boolean) => void,
   onError: (error: unknown) => void,
 ): () => void {
   try {
@@ -80,6 +81,7 @@ export function watchMyOrder(
       (snapshot) => onChange(
         snapshot.exists() ? myOrderOf(snapshot.id, snapshot.data()) : null,
         snapshot.metadata.fromCache,
+        snapshot.metadata.hasPendingWrites,
       ),
       onError,
     );

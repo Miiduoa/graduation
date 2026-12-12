@@ -195,11 +195,12 @@ async function send(view: ReturnType<typeof render>, text: string) {
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), text);
   await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
 }
-test.each(['campus', 'dual-login-platform'] as const)('real %s conversation completes review → persistence → receipt → exact calendar and retains it after the next question', async (audience) => {
-  if (audience === 'dual-login-platform') setupPlatform(); // Firebase A remains signed in.
+test.each(['campus', 'dual-login-platform', 'platform-overlay', 'platform-tab'] as const)('real %s conversation completes review → persistence → receipt → exact calendar and retains it after the next question', async (audience) => {
+  if (audience !== 'campus') setupPlatform(); // A stale Firebase sign-in must never own the nuni task.
   const nav = { navigate: jest.fn(), getState: () => ({ routeNames: ['PersonalCalendar', 'Map'] }) };
   const view = render(<CampusAssistantScreen navigation={nav}
-    route={{ name: audience === 'campus' ? 'CampusAssistant' : 'NuniTimetableAssistant' }} />);
+    route={{ name: audience === 'platform-overlay' ? 'AIChat'
+      : audience === 'dual-login-platform' ? 'NuniTimetableAssistant' : 'CampusAssistant' }} />);
   await send(view, request);
   expect(view.getByRole('button', { name: '確認加入個人行事曆' })).toBeTruthy();
   expect(AsyncStorage.setItem).not.toHaveBeenCalled();
@@ -219,13 +220,17 @@ test.each(['campus', 'dual-login-platform'] as const)('real %s conversation comp
   expect(jest.requireMock('../../services/localLLMInference').localLLM.generate).not.toHaveBeenCalled();
 });
 
-test('a school change removes old action controls before the draft can write', async () => {
+test.each(['school', 'account', 'logout'] as const)('a %s change removes global-overlay action controls before the draft can write', async change => {
   setupPlatform();
-  const props = { route: { name: 'NuniTimetableAssistant' } };
+  const props = { route: { name: 'AIChat' } };
   const view = render(<CampusAssistantScreen {...props} />);
   await send(view, request);
   expect(view.getByRole('button', { name: '確認加入個人行事曆' })).toBeTruthy();
-  mockSchool = 'nthu';
+  if (change === 'school') mockSchool = 'nthu';
+  else if (change === 'account') mockPlatform = { ...mockPlatform!,
+    session: { platformAccountId: 'platform-b', context: 'ctx-b' },
+    isSessionCurrent: (id, context) => id === 'platform-b' && context === 'ctx-b' };
+  else mockPlatform = null;
   view.rerender(<CampusAssistantScreen {...props} />);
   expect(view.queryByRole('button', { name: '確認加入個人行事曆' })).toBeNull();
   expect(AsyncStorage.setItem).not.toHaveBeenCalled();

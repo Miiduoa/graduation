@@ -1,3 +1,4 @@
+import { campusTripUrl } from '@campus/shared/src/campusTrip';
 import type { CampusCoordinate } from '@campus/shared/src/campusGeo';
 import { parseCampusMapRecord } from '@campus/shared/src/campusMapRecords';
 export { distanceMeters, formatDistance } from '@campus/shared/src/campusGeo';
@@ -27,6 +28,19 @@ export type MapLocation = {
   facilities?: string[];
   transitStopIds?: unknown;
 };
+
+// A manually confirmed marker must not silently move when the live source replaces it.
+export function confirmedRoutePlace(locations: readonly MapLocation[], chosen: MapLocation | null) {
+  if (!chosen) return null;
+  const matches = locations.filter((place) => place.id === chosen.id);
+  if (matches.length !== 1) return null;
+  const place = matches[0];
+  return place.name === chosen.name && place.category === chosen.category &&
+    place.lat === chosen.lat && place.lng === chosen.lng &&
+    (place.building ?? null) === (chosen.building ?? null) &&
+    (place.floor ?? null) === (chosen.floor ?? null) &&
+    isUsableMapCoordinate(place) ? place : null;
+}
 
 function validId(value: unknown): value is string {
   // Match the spatial/classroom identity boundary. Never normalize a scope ID
@@ -208,13 +222,7 @@ function isDistinctWalkingOrigin(
 }
 
 export function walkingDirectionsUrl(destination: MapCoordinate, origin?: MapCoordinate): string {
-  const parameters = new URLSearchParams({
-    api: '1',
-    destination: `${destination.lat},${destination.lng}`,
-    travelmode: 'walking',
-  });
-  if (isDistinctWalkingOrigin(destination, origin)) parameters.set('origin', `${origin.lat},${origin.lng}`);
-  return `https://www.google.com/maps/dir/?${parameters.toString()}`;
+  return campusTripUrl(destination, isDistinctWalkingOrigin(destination, origin) ? origin : undefined, 'walking');
 }
 
 /** Opens Apple Maps walking directions to the existing marker, not a verified building entrance. */

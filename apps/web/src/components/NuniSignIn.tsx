@@ -1,5 +1,7 @@
 'use client';
 
+import { useWebLanguage } from '@/lib/useWebLanguage';
+
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
@@ -74,11 +76,11 @@ export function SignInPolicyLinks({
 }) {
   return (
     <p className={styles.policy}>
-      <Link href={privacyHref} target="_blank" rel="noopener noreferrer">
-        隱私政策（另開分頁）
+      <Link href={privacyHref} aria-label="隱私政策（另開分頁）" target="_blank" rel="noopener noreferrer">
+        隱私政策
       </Link>
-      <Link href={termsHref} target="_blank" rel="noopener noreferrer">
-        服務條款（另開分頁）
+      <Link href={termsHref} aria-label="服務條款（另開分頁）" target="_blank" rel="noopener noreferrer">
+        服務條款
       </Link>
     </p>
   );
@@ -112,6 +114,48 @@ function CheckGlyph() {
   );
 }
 
+/** The same student sign-in order at entry points embedded in protected pages. */
+export function StudentSignIn({ returnUrl, issue }: { returnUrl?: string; issue?: LoginIssue | boolean }) {
+  const { session, loading, error, pendingLogout } = useNuniSession();
+  const selection = useOptionalSelectedSchool();
+  const destination = platformDestination(returnUrl);
+  const { pathname, searchParams } = new URL(destination, 'https://campus.local');
+  const schoolId = resolveBrowseQuerySchoolId(selection?.schools ?? [], {
+    campus: searchParams.get('campus'),
+    schoolId: searchParams.get('schoolId'),
+    school: searchParams.get('school'),
+  }, selection?.selectedSchoolId ?? null);
+  const guest = !session && !loading && !error && !pendingLogout;
+  const eligible = guest && isStudentLoginDestination(pathname) && !selection?.requestedUnavailable &&
+    schoolId !== null && isProvidenceSchoolId(schoolId);
+  // An explicitly cleared or unspecified campus must not inherit Providence login.
+  const options = useSignInOptions(schoolId, eligible && !selection?.loading, 'school');
+  if (eligible && (selection?.loading || options.loading)) {
+    return <StatusView kind="loading" size="inline" title="正在確認登入方式…" />;
+  }
+  const loginIssue: LoginIssue | undefined = typeof issue === 'boolean'
+    ? (issue ? 'expired' : undefined) : issue;
+  const google = <NuniSignIn returnUrl={destination} issue={loginIssue} campusLoginAvailable={false} />;
+  if (eligible && options.error) {
+    // Google sign-in stays available; a failed school-options read must not
+    // surface as a login-issue alert for untrusted `issue` query values.
+    return google;
+  }
+  if (!eligible || !options.campusAccountLogin) return google;
+  const campusReturn = returnUrl ? destination : '/tronclass?campus=pu';
+  return (
+    <section className={styles.method} aria-label="登入方式">
+      <Link className="btn primary" href={`/auth/platform/campus?${new URLSearchParams({ returnUrl: campusReturn })}`}>
+        使用靜宜 TronClass 登入
+      </Link>
+      <details className={styles.more} open={loginIssue ? true : undefined}>
+        <summary>使用既有 nuni 帳號</summary>
+        {google}
+      </details>
+    </section>
+  );
+}
+
 export function NuniSignIn({
   returnUrl,
   issue,
@@ -129,6 +173,7 @@ export function NuniSignIn({
   /** Supplied by login pages that have already checked the selected campus. */
   campusLoginAvailable?: boolean;
 }) {
+  const t = useWebLanguage();
   const auth = useNuniSession();
   // A failed check is an error (Google may still be on); only the server's own
   // answer can say Google sign-in is unavailable.

@@ -20,6 +20,11 @@ from urllib.parse import urlparse
 
 from playwright.async_api import async_playwright, expect
 
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / 'artifacts/assistant-plan-revision'
 CHANGE = '第二筆改到21:00至21:30，第一筆保持不變'
@@ -599,7 +604,7 @@ async def verified_pickup(page, expected_actions):
     await expect(card_list(page)).to_have_count(1)
     receipt = card_list(page).get_by_label('行程執行回執', exact=True)
     await expect(receipt).to_contain_text('已核對並加入個人行事曆')
-    await expect(receipt.get_by_role('link', name='開啟這筆行程', exact=True)).to_be_visible()
+    await expect(receipt.get_by_role("link", name=link_name('開啟這筆行程'))).to_be_visible()
     await idle(page)
     await no_pickup_revision(page)
     state = await snapshot(page)

@@ -19,6 +19,7 @@ import { readPersonalTimetableOnDevice } from './timetable/store';
 import type { LocalAssistantResult } from './assistantLocalActions';
 import { assistantCourseworkSource, parseAssistantCourseworkTargets } from './assistantCoursework';
 import { assistantTodayPriority } from './assistantTodayPriority';
+import { readAssistantSchoolCoursework } from './assistantSchoolCoursework';
 
 type ReadIntent = {
   kind: 'schedule' | 'calendar' | 'coursework' | 'today-priority';
@@ -26,6 +27,8 @@ type ReadIntent = {
   current: boolean;
   submitted: boolean;
   taskKind?: 'assignment' | 'quiz';
+  /** A complete, explicit device-only request must never trigger an account read. */
+  calendarSource?: 'device';
   hours?: [number, number];
   from?: string;
   to?: string;
@@ -37,7 +40,9 @@ const clean = (value: string) => value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, 
 /** Recognizes direct reads only. Mixed requests and mutations stay with the action engine. */
 export function personalAssistantReadIntent(question: string, now = new Date()): ReadIntent | null {
   if (question.length > 500 || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(question) || !Number.isFinite(now.getTime())) return null;
-  const text = question.normalize('NFKC').trim();
+  const normalized = question.normalize('NFKC').trim();
+  const deviceOnly = /^(?:只|僅)(?:查詢|查看|查|看)(?:本機|這台裝置|此瀏覽器)(?:(?:儲存|保存)的|的)?/.exec(normalized);
+  const text = deviceOnly ? '查' + normalized.slice(deviceOnly[0].length) : normalized;
   if (isTodayPriorityQuestion(question)) {
     const today = classDate(now);
     return { kind: 'today-priority', from: today, to: today, next: false, current: false, submitted: false };
@@ -50,6 +55,7 @@ export function personalAssistantReadIntent(question: string, now = new Date()):
   const schedule = /課表|下一堂|下堂課|什麼課|哪些課|幾堂|有課|上課|課在哪|教室/.test(text);
   const calendar = /行事曆|行程|個人活動/.test(text);
   if (Number(coursework) + Number(schedule) + Number(calendar) !== 1) return null;
+  if (deviceOnly && !calendar) return null;
   if (!/查|看|列|整理|哪些|什麼|多少|幾|何時|哪|有沒有|還有|未交|沒交|待交|待辦|要交|要繳|交了|已交|已繳|截止|期限|我的|下一堂|下堂課|課表/.test(text)) return null;
   const today = classDate(now);
   const temporal = text.match(/後天|明天|明日|今天|今日|今晚|(?:這|本|下)(?:週|周|禮拜|星期)|未來(?:七|7)天|接下來(?:七|7)天|\d{4}[-/]\d{1,2}[-/]\d{1,2}/g) ?? [];
@@ -98,6 +104,7 @@ export function personalAssistantReadIntent(question: string, now = new Date()):
     submitted,
     ...(coursework && /作業/.test(text) && !/測驗/.test(text) ? { taskKind: 'assignment' as const } : {}),
     ...(coursework && /測驗/.test(text) && !/作業/.test(text) ? { taskKind: 'quiz' as const } : {}),
+    ...(deviceOnly ? { calendarSource: 'device' as const } : {}),
     from, to, hours,
   };
 }
@@ -166,46 +173,75 @@ export async function answerAssistantPersonalQuestion(
     kind: 'personal', content, serviceIds,
   });
   if (intent.kind === 'coursework') {
+    let work: Awaited<ReturnType<typeof readCoursework>> | null = null;
     try {
-      const { agenda, partial, courseCount } = await readCoursework(scope, options, assertActive);
-      const tasks = sortStudyTasks(agenda.tasks, now).filter((task) => {
-        const submitted = ['submitted', 'feedback'].includes(studyTaskStatus(task));
-        const day = task.dueAt ? classDate(new Date(task.dueAt)) : null;
-        return submitted === intent.submitted && (!intent.taskKind || task.kind === intent.taskKind) &&
-          (!intent.from || (day !== null && day >= intent.from && day <= intent.to!));
-      });
-      const range = intent.from ? `${intent.from}${intent.to !== intent.from ? '～' + intent.to : ''} 截止的` : '';
-      const heading = `${range}${intent.submitted ? '已繳交／作答' : '未繳交／作答'}項目`;
-      const lines = [`已查詢此帳號在所選校園可核對的 ${courseCount} 門 nuni 課程。`];
-      if (tasks.length) {
-        lines.push(`${heading}共 ${tasks.length} 項：`);
-        for (const task of tasks.slice(0, 12)) {
-          const status = intent.submitted ? '已交' : task.state === 'closed' ? '已停止收件，未交' : '未交';
-          const due = task.dueAt ? formatTaipeiDateTime(task.dueAt, { seconds: false }) : '未設定截止時間';
-          const overdue = !intent.submitted && task.dueAt && Date.parse(task.dueAt) < now.getTime() ? '，已過截止時間' : '';
-          lines.push(`- ${clean(task.courseTitle)}｜${clean(task.title)}（${task.kind === 'quiz' ? '測驗' : '作業'}）：${status}；${due}${overdue}。`);
-        }
-        if (tasks.length > 12) lines.push(`先列出 12 項，其餘 ${tasks.length - 12} 項可在課程與作業查看。`);
-      } else if (partial) lines.push(`已取得的資料中沒有符合的${heading}；仍有課程未查完整，不能判定全部完成。`);
-      else if (!courseCount) lines.push('目前沒有可核對的學生課程，請先加入或連結課程。');
-      else lines.push(`這次查詢沒有符合的${heading}。`);
-      if (partial && tasks.length) lines.push('部分課程的來源尚未查完整；以上只列已核對的項目。');
-      if (intent.from && agenda.tasks.some((task) => !task.dueAt && !task.submittedAt))
-        lines.push('另有未設定截止日期的項目，未列入這段日期。');
-      lines.push(`查詢時間：${formatTaipeiDateTime(now, { seconds: false })}。`);
-      const courseworkTargets = parseAssistantCourseworkTargets(tasks.slice(0, 12)
-        .filter((task) => !intent.submitted && task.state === 'open' && !task.submittedAt &&
-          task.dueAt && Date.parse(task.dueAt) > now.getTime())
-        .map((task) => ({ workspaceId: task.courseId, taskId: task.id, kind: task.kind,
-          title: clean(task.title), courseTitle: clean(task.courseTitle), dueAt: task.dueAt })));
-      return { ...result(lines.join('\n'), ['classroom']), courseworkTargets,
-        sourceCoursework: tasks.length === 1 ? assistantCourseworkSource(tasks[0]) : undefined };
+      work = await readCoursework(scope, options, assertActive);
     } catch (error) {
       assertActive();
       if (sessionFailure(error)) throw new Error('登入狀態已變更，請重新登入後再查詢。');
-      if (options.fallbackOnMissing) return null;
-      return result('這次無法讀取課程與作業資料，尚未確認有哪些未交項目。請稍後重試；不會把讀取失敗當成沒有作業。', ['classroom']);
     }
+    const school = await readAssistantSchoolCoursework(scope, options);
+    assertActive();
+    // No verified school binding means that source failed; it is not an empty success.
+    if (!work && !school?.binding) {
+      if (options.fallbackOnMissing) return null;
+      const content = '這次無法讀取課程與作業資料，尚未確認有哪些未交項目。請稍後重試；不會把讀取失敗當成沒有作業。'
+        + (school?.error ? `\n${school.error}` : '');
+      return {
+        ...result(content, ['classroom']),
+        ...(school ? { schoolCourseworkUnavailable: true as const } : {}),
+      };
+    }
+    const partial = !work || work.partial || Boolean(school?.error);
+    const courseCount = (work?.courseCount ?? 0) + (school?.courseCount ?? 0);
+    const tasks = sortStudyTasks(work?.agenda.tasks ?? [], now).filter((task) => {
+      const submitted = ['submitted', 'feedback'].includes(studyTaskStatus(task));
+      const day = task.dueAt ? classDate(new Date(task.dueAt)) : null;
+      return submitted === intent.submitted && (!intent.taskKind || task.kind === intent.taskKind) &&
+        (!intent.from || (day !== null && day >= intent.from && day <= intent.to!));
+    });
+    const schoolTasks = (school?.tasks ?? []).filter(task => {
+      const day = task.dueAt && Number.isFinite(Date.parse(task.dueAt)) ? classDate(new Date(task.dueAt)) : null;
+      return task.submitted === intent.submitted && intent.taskKind !== 'quiz' &&
+        (!intent.from || (day !== null && day >= intent.from && day <= intent.to!));
+    });
+    const entries = [
+      ...tasks.map(task => ({ source: assistantCourseworkSource(task), dueAt: task.dueAt,
+        closed: task.state === 'closed', nuni: task })),
+      ...schoolTasks.map(task => ({ source: task.source, dueAt: task.dueAt, closed: false, nuni: null })),
+    ].sort((first, second) => (first.dueAt ? Date.parse(first.dueAt) : Infinity) -
+      (second.dueAt ? Date.parse(second.dueAt) : Infinity) || first.source.title.localeCompare(second.source.title));
+    const range = intent.from ? `${intent.from}${intent.to !== intent.from ? '～' + intent.to : ''} 截止的` : '';
+    const heading = `${range}${intent.submitted ? '已繳交／作答' : '未繳交／作答'}項目`;
+    const lines = [school?.binding
+      ? work ? '已核對此帳號在所選校園的 nuni 與已讀取的學校課程資料。' : '已核對此帳號已讀取的學校課程資料。'
+      : work ? `已查詢此帳號在所選校園可核對的 ${work.courseCount} 門 nuni 課程。` : '目前課程資料尚未完整取得。'];
+    if (entries.length) {
+      lines.push(`${heading}共 ${entries.length} 項：`);
+      for (const task of entries.slice(0, 12)) {
+        const status = intent.submitted ? '已交' : task.closed ? '已停止收件，未交' : '未交';
+        const due = task.dueAt ? formatTaipeiDateTime(task.dueAt, { seconds: false }) : '未設定截止時間';
+        const overdue = !intent.submitted && task.dueAt && Date.parse(task.dueAt) < now.getTime() ? '，已過截止時間' : '';
+        lines.push(`- ${clean(task.source.courseTitle)}｜${clean(task.source.title)}（${task.source.kind === 'quiz' ? '測驗' : '作業'}）：${status}；${due}${overdue}。`);
+      }
+      if (entries.length > 12) lines.push(`先列出 12 項，其餘 ${entries.length - 12} 項可在課程與作業查看。`);
+    } else if (partial) lines.push(`已取得的資料中沒有符合的${heading}；仍有課程未查完整，不能判定全部完成。`);
+    else if (!courseCount) lines.push('目前沒有可核對的學生課程，請先加入或連結課程。');
+    else lines.push(`這次查詢沒有符合的${heading}。`);
+    if (partial && entries.length) lines.push('部分課程的來源尚未查完整；以上只列已核對的項目。');
+    if (school?.error) lines.push(school.error);
+    if (intent.from && ((work?.agenda.tasks ?? []).some(task => !task.dueAt && !task.submittedAt) ||
+      (school?.tasks ?? []).some(task => !task.dueAt && !task.submitted)))
+      lines.push('另有未設定截止日期的項目，未列入這段日期。');
+    lines.push(`查詢時間：${formatTaipeiDateTime(now, { seconds: false })}。`);
+    const courseworkTargets = parseAssistantCourseworkTargets(entries.slice(0, 12)
+      .filter(task => !intent.submitted && !task.closed && task.dueAt && Date.parse(task.dueAt) > now.getTime())
+      .map(task => ({ ...task.source, title: clean(task.source.title), courseTitle: clean(task.source.courseTitle), dueAt: task.dueAt })));
+    return { ...result(lines.join('\n'), ['classroom']), courseworkTargets,
+      ...(partial || entries.length !== courseworkTargets.length ? { courseworkSelectionRequired: true as const } : {}),
+      courseworkSources: entries.slice(0, 12).map(task => task.source),
+      ...(school?.binding ? { schoolCoursework: school.binding } : school ? { schoolCourseworkUnavailable: true } : {}),
+      sourceCoursework: !partial && entries.length === 1 ? entries[0].source : undefined };
   }
   let imported: PersonalImportRecord[] = [];
   let unavailable = false;
@@ -216,7 +252,11 @@ export async function answerAssistantPersonalQuestion(
     let cloudRead = false;
     let cloudUnavailable = false;
     let conflicts = false;
-    if (options.fallbackOnMissing) {
+    // This is the same first-party, session-scoped read used by the calendar.
+    // The conversation's Groq consent controls model disclosure, not access to
+    // the account data the person explicitly asked to see. Only an explicit
+    // device-only request skips the account source.
+    if (intent.calendarSource !== 'device') {
       try {
         const snapshot = parsePersonalImportSnapshot(
           await browserRequest('personal-imports/read', options.context, { schoolId: scope.schoolId }),
@@ -315,11 +355,15 @@ export async function answerAssistantPersonalQuestion(
         throw new Error('無法確認這個帳號的課程讀取權限，請重新確認帳號後再查詢。');
     }
     assertActive();
+    const school = await readAssistantSchoolCoursework(scope, options);
+    assertActive();
     return assistantTodayPriority({
       entries,
       scheduleStatus: unavailable || unplaced > 0 ? 'partial' : courses.length ? 'ready' : 'missing',
       tasks: work?.agenda.tasks ?? [],
-      courseworkStatus: !work || work.partial ? 'partial' : work.courseCount ? 'ready' : 'missing',
+      courseworkStatus: !work || work.partial || school?.error ? 'partial'
+        : work.courseCount || school?.courseCount ? 'ready' : 'missing',
+      schoolCoursework: school,
       now,
     });
   }

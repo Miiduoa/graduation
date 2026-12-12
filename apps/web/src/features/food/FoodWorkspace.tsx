@@ -8,7 +8,7 @@ import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import { SiteShell } from '@/components/SiteShell';
 import { AccountDemoDiningPanel } from './AccountDemoDiningPanel';
-import { NuniSignIn } from '@/components/NuniSignIn';
+import { StudentSignIn } from '@/components/NuniSignIn';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import { FoodMenu } from './FoodMenu';
@@ -19,6 +19,7 @@ import { isWebOnlineOrderingEnabled } from '@/lib/onlineOrdering';
 import { FOOD_PAGE_SUBTITLE_WHEN_ORDERING_OFF } from '@campus/shared/src/foodPageCopy';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import styles from './Food.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 const subscribeToHydration = () => () => {};
 const clientHydrated = () => true;
@@ -125,7 +126,7 @@ export function FoodWorkspace({
             <AccountDemoDiningPanel view="student" fallback={nativeAccount} />
           )
         ) : (
-          <NuniSignIn
+          <StudentSignIn
             returnUrl={campusServiceHref(
               initialTenant && initialOrder
                 ? `/food?tenant=${encodeURIComponent(initialTenant)}&order=${encodeURIComponent(initialOrder)}`
@@ -262,6 +263,7 @@ function FoodAccount({
                 cache={cache}
                 accountId={accountId}
                 tenantId={tenantId}
+                schoolId={schoolId}
                 onOrder={(orderId) => {
                   cache.set(`food:orders:${tenantId}:selected`, orderId);
                   setCreated({ tenantId, orderId });
@@ -305,6 +307,7 @@ function FoodLocations({
   cache,
   accountId,
   tenantId,
+  schoolId,
   onOrder,
 }: {
   initialLocation: string;
@@ -313,6 +316,7 @@ function FoodLocations({
   cache: FoodDraftCache;
   accountId: string;
   tenantId: string;
+  schoolId: string;
   onOrder(orderId: string): void;
 }) {
   const [cursor, setCursor] = useState<string | undefined>();
@@ -336,6 +340,7 @@ function FoodLocations({
         cache={cache}
         accountId={accountId}
         tenantId={tenantId}
+        schoolId={schoolId}
         locationId={selected}
         initialItems={selected === initialLocation ? initialItems : []}
         onBack={() => setSelected('')}
@@ -400,7 +405,7 @@ function FoodLocations({
                   )}
                   {location.externalOrderUrl && (
                     <a href={location.externalOrderUrl} target="_blank" rel="noopener noreferrer">
-                      前往店家訂餐網站
+                      前往店家訂餐網站<ExternalMark glyph={false} />
                     </a>
                   )}
                 </section>

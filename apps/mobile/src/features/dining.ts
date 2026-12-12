@@ -404,7 +404,7 @@ function myOrderOf(id: string, row: Record<string, unknown>): MyOrder {
  */
 export function watchMyOrders(
   scope: DiningScope,
-  onChange: (orders: MyOrder[], fromCache: boolean) => void,
+  onChange: (orders: MyOrder[], fromCache: boolean, hasPendingWrites?: boolean) => void,
   onError: (error: unknown) => void,
 ): () => void {
   if (!scope.userId || !scope.schoolId || isFirebaseMockMode()) {
@@ -419,7 +419,11 @@ export function watchMyOrders(
         firestore.limit(30),
       ),
       { includeMetadataChanges: true },
-      (snapshot) => onChange(snapshot.docs.map((row) => myOrderOf(row.id, row.data())), snapshot.metadata.fromCache),
+      (snapshot) => onChange(
+        snapshot.docs.map((row) => myOrderOf(row.id, row.data())),
+        snapshot.metadata.fromCache,
+        snapshot.metadata.hasPendingWrites,
+      ),
       onError,
     );
   } catch (error) {

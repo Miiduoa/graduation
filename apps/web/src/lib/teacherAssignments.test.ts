@@ -139,7 +139,7 @@ it('blocks retry with changed content rather than overwriting an existing assign
 it('publishes a zero score without modifying the student answer', async () => {
   records['groups/course/assignments/work'] = { title: '練習一', type: 'assignment', points: 100 };
   vi.mocked(getDocFromServer).mockResolvedValueOnce(document({
-    gradePublished: true, gradeScore: 0, gradePublishedBy: 'teacher',
+    gradePublished: true, gradeScore: 0, gradePublishedBy: 'teacher', gradeFeedback: '需要補充內容',
   }) as never);
   await publishSubmissionGrade(scope, 'work', 'student', 0, '  需要補充內容  ');
   expect(transaction.update).toHaveBeenCalledWith(
@@ -407,4 +407,20 @@ it('converts a Taipei-local edit back to the matching UTC instant', async () => 
     'groups/course/assignments/work',
     expect.objectContaining({ dueAt: '2099-06-01T02:45:00.000Z' }),
   );
+});
+
+it('refuses to grade a submission replaced after opening the review', async () => {
+  records['groups/course/assignments/work'] = {type: 'assignment', points: 100};
+  await expect(publishSubmissionGrade(scope, 'work', 'student', 90, '好', {
+    content: '較舊的答案', attachments: [], submittedAt: '2026-10-08T01:00:00.000Z',
+  })).rejects.toThrow('學生已更新繳交內容');
+  expect(transaction.update).not.toHaveBeenCalled();
+});
+
+it('checks feedback as well as the score and publisher on the server receipt', async () => {
+  records['groups/course/assignments/work'] = { type: 'assignment', points: 100 };
+  vi.mocked(getDocFromServer).mockResolvedValueOnce(document({
+    gradePublished: true, gradeScore: 92, gradePublishedBy: 'teacher', gradeFeedback: '不同評語',
+  }) as never);
+  await expect(publishSubmissionGrade(scope, 'work', 'student', 92, '原本的評語')).rejects.toThrow('尚未確認評分已發布');
 });

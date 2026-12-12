@@ -127,7 +127,13 @@ export function SelectedSchoolProvider({
   const storageKey = schoolPreferenceKey(ownerKey);
   const scope = useMemo(() => ({ storageKey, loading }), [storageKey, loading]);
   const activeScope = useRef<typeof scope | null>(null);
-  const pendingEventSchool = useRef<{ storageKey: string; id: string | null; from: string } | null>(null);
+  const pendingDetailSchool = useRef<{
+    storageKey: string;
+    id: string | null;
+    from: string;
+    to: string;
+    detailParam?: string;
+  } | null>(null);
   const [preference, setPreference] = useState<{
     scope: typeof scope;
     schoolId: string | null | undefined;
@@ -216,23 +222,24 @@ export function SelectedSchoolProvider({
   const pendingSwitch = pendingScope === confirmationScope && pendingSchoolId !== undefined;
 
   useEffect(() => {
-    const pending = pendingEventSchool.current;
+    const pending = pendingDetailSchool.current;
     if (!pending) return;
-    if (!identityReady || pending.storageKey !== storageKey || (pathname !== pending.from && pathname !== '/events')) {
-      pendingEventSchool.current = null;
+    if (!identityReady || pending.storageKey !== storageKey || (pathname !== pending.from && pathname !== pending.to)) {
+      pendingDetailSchool.current = null;
       return;
     }
-    if (pathname !== '/events' || !ready || unavailable || requestedId !== pending.id) return;
-    pendingEventSchool.current = null;
+    if (pathname !== pending.to || !ready || unavailable || requestedId !== pending.id ||
+        (pending.detailParam && params?.has(pending.detailParam))) return;
+    pendingDetailSchool.current = null;
     let storageError: string | null = null;
     try {
       localStorage.setItem(storageKey, JSON.stringify({ schoolId: pending.id }));
     } catch {
       storageError = '此瀏覽器無法儲存校園偏好，仍可使用網址切換校園。';
     }
-    // Persist only once navigation has left the old campus-scoped event detail.
+    // Keep the old campus and detail together until the router opens the new campus directory.
     setPreference({ scope, schoolId: pending.id, storageError });
-  }, [identityReady, pathname, ready, requestedId, scope, storageKey, unavailable]);
+  }, [identityReady, params, pathname, ready, requestedId, scope, storageKey, unavailable]);
 
   function canCommitSchool(id: string | null) {
     return (
@@ -249,6 +256,10 @@ export function SelectedSchoolProvider({
       /^\/events\/[^/]+\/?$/.test(pathname) &&
       ((selectedSchool?.id ?? null) !== id || unavailable);
     const next = new URLSearchParams(leaveEventDetail ? undefined : params?.toString());
+    const itemParam = pathname === '/life/services' ? 'pickup' :
+      pathname === '/map/accessibility' ? 'facility' : undefined;
+    const leaveItemDetail = itemParam !== undefined && next.has(itemParam);
+    if (leaveItemDetail) next.delete(itemParam);
     if (pathname === '/map' && selectedSchool?.id !== id) {
       next.delete('route');
       next.delete('focus');
@@ -268,11 +279,11 @@ export function SelectedSchoolProvider({
       next.set('campus', 'all');
     }
     const targetPath = leaveEventDetail ? '/events' : pathname;
-    const fragment = leaveEventDetail ? '' : window.location.hash;
-    if (leaveEventDetail) {
-      pendingEventSchool.current = { storageKey, id, from: pathname };
+    const fragment = leaveEventDetail || leaveItemDetail ? '' : window.location.hash;
+    if (leaveEventDetail || leaveItemDetail) {
+      pendingDetailSchool.current = { storageKey, id, from: pathname, to: targetPath, detailParam: itemParam };
     } else {
-      pendingEventSchool.current = null;
+      pendingDetailSchool.current = null;
       let storageError: string | null = null;
       try {
         localStorage.setItem(storageKey, JSON.stringify({ schoolId: id }));

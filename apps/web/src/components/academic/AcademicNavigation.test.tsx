@@ -1,4 +1,5 @@
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
+import { TronClassIntegrationProvider } from '@/components/SchoolLmsReadonlyProvider';
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,10 +35,10 @@ beforeEach(() => {
   navigation.schoolId = 'pu';
 });
 
-function renderShell(enabled = true, tronClassConnectEnabled = true) {
+function renderShell(enabled = true, integrated = false, connect = false) {
   return render(
-    <SchoolLmsReadonlyProvider enabled={enabled}>
-      <TronClassConnectProvider enabled={tronClassConnectEnabled}>
+    <SchoolLmsReadonlyProvider enabled={enabled} integrationEnabled={integrated}>
+      <TronClassConnectProvider enabled={connect}>
         <SiteShell title="目前頁面">
           <p>此頁內容</p>
         </SiteShell>
@@ -55,17 +56,16 @@ function destination(label: string) {
 }
 
 const enabledLabels = [
+  '課業助理',
   ...ACADEMIC_SECTIONS.map((section) => section.label),
-  ACADEMIC_LMS_SECTIONS[0].label,
-  TRONCLASS_SECTION.label,
-  ACADEMIC_LMS_SECTIONS[1].label,
+  ...ACADEMIC_LMS_SECTIONS.map((section) => section.label),
   '匯入資料',
 ];
 
 const defaultLabels = [
+  '課業助理',
   ...ACADEMIC_SECTIONS.map((section) => section.label),
   ACADEMIC_LMS_SECTIONS[0].label,
-  TRONCLASS_SECTION.label,
   '匯入資料',
 ];
 
@@ -90,7 +90,11 @@ it.each([
     renderShell(true);
     const nav = screen.getByRole('navigation', { name: '課務導覽' });
     const links = within(nav).getAllByRole('link');
-    expect(links.map((link) => link.textContent)).toEqual(enabledLabels);
+    // On its own page the workspace stays in the strip and replaces the read-only entrance.
+    expect(links.map((link) => link.textContent)).toEqual(pathname === '/tronclass'
+      ? ['課業助理', ...ACADEMIC_SECTIONS.map((section) => section.label), '玩課雲課程',
+        ACADEMIC_LMS_SECTIONS[0].label, '匯入資料']
+      : enabledLabels);
     expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toEqual([
       within(nav).getByRole('link', { name: label }),
     ]);
@@ -188,6 +192,38 @@ it.each([
   expect(screen.getByText('此頁內容')).toBeTruthy();
 });
 
+it.each([false, true])('opens the bound workspace from academic navigation with legacy enabled=%s', (legacy) => {
+  navigation.pathname = '/tronclass';
+  renderShell(legacy, true);
+  expect(destination('玩課雲課程').pathname).toBe('/tronclass');
+  expect(destination('玩課雲課程').searchParams.get('campus')).toBe('pu');
+  expect(screen.getByRole('link', { name: '玩課雲課程' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.queryByRole('link', { name: '校方作業與教材' })).toBeNull();
+  expect(destination('校方課程').pathname).toBe('/school-courses');
+});
+
+it('lets a course workspace keep its own content navigation without repeating the academic strip', () => {
+  navigation.pathname = '/tronclass';
+  render(
+    <SchoolLmsReadonlyProvider enabled integrationEnabled>
+      <SiteShell title="玩課雲課程" showAcademicNavigation={false}>
+        <button type="button">返回課程清單</button>
+      </SiteShell>
+    </SchoolLmsReadonlyProvider>,
+  );
+  expect(screen.queryByRole('navigation', { name: '課務導覽' })).toBeNull();
+  expect(screen.getByRole('heading', { name: '玩課雲課程', level: 1 })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '返回課程清單' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '課務' }).getAttribute('href')).toBe('/classroom?schoolId=pu&campus=pu&school=PU');
+});
+
+it('uses the selected school even if the incoming URL mentions Providence', () => {
+  navigation.schoolId = 'nthu';
+  renderShell(true, true);
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
+  expect(destination('校方作業與教材').searchParams.get('campus')).toBe('nthu');
+});
+
 it('hides readonly homework navigation by default and keeps shared labels', () => {
   renderShell(false);
   expect(screen.queryByRole('link', { name: '校方作業與教材' })).toBeNull();
@@ -223,7 +259,7 @@ describe('academic strip visibility', () => {
     observed: Element[];
     disconnect: ReturnType<typeof vi.fn>;
   }> = [];
-  const linkWidths = [60, 110, 60, 96, 82, 96, 110, 138];
+  const linkWidths = [88, 60, 110, 60, 96, 82, 96, 110, 138];
 
   function bounds(left: number, width: number): DOMRect {
     return {
@@ -342,10 +378,10 @@ describe('academic strip visibility', () => {
 
   it('rechecks the current section after text grows and disconnects on unmount', () => {
     navigation.pathname = '/calendar';
-    const view = renderShell();
+    const view = renderShell(true, false, true);
     const observer = observers[0];
     expect(observer.observed).toContain(strip());
-    expect(observer.observed.filter((element) => element.tagName === 'A')).toHaveLength(8);
+    expect(observer.observed.filter((element) => element.tagName === 'A')).toHaveLength(linkWidths.length);
     textScale = 2;
     act(() => observer.update());
     expectVisible(screen.getByRole('link', { name: '行事曆' }));

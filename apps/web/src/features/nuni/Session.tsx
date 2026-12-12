@@ -25,6 +25,7 @@ import { SchoolSessionOwnerContext } from '@/components/SchoolSessionOwnerContex
 type Session = NuniPrincipal & {
   context: string;
   assignmentFileSubmit?: boolean;
+  courseworkRevision?: string;
   /** Schools this account works for. Only used to show the way to the school page. */
   schoolRoles?: SchoolRole[];
 };
@@ -225,6 +226,7 @@ export function NuniSessionProvider({ children }: { children: ReactNode }) {
           session: {
             ...principal,
             context: result.context,
+            ...(typeof result.courseworkRevision === 'string' ? { courseworkRevision: result.courseworkRevision } : {}),
             assignmentFileSubmit: result.assignmentFileSubmit === true,
             ...(schoolRoles.length ? { schoolRoles } : {}),
           },

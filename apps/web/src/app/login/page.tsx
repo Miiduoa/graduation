@@ -5,6 +5,7 @@ import { readLoginIssue, type LoginIssue } from '@/lib/loginIssue';
 
 import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { AccountRoleLinks } from '@/components/AccountRoleLinks';
 import { SiteShell } from '@/components/SiteShell';
 import { Input, Select } from '@/components/ui/Input';
@@ -30,7 +31,7 @@ import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import loginStyles from './login.module.css';
 import { GoogleSignInFacts, NuniSignIn, SignInPolicyLinks } from '@/components/NuniSignIn';
 import { useNuniSession } from '@/features/nuni/Session';
-import { platformDestination } from '@/lib/accountDestination';
+import { isStudentLoginDestination, platformDestination } from '@/lib/accountDestination';
 import { isPublicCampusPath, publicCampusServices } from '@/lib/publicCampusServices';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { SchoolLoginHttpError, schoolLoginFailureCopy } from '@/lib/schoolLoginErrorCopy';
@@ -41,6 +42,7 @@ import {
   useCampusNavigationSearch,
 } from '@/lib/campusNavigation';
 import { isLoginTronClassWorkspaceAvailable } from '@/lib/tronClassConnectEntry';
+import { ExternalMark } from '@/components/ExternalMark';
 
 function loginDestination(value: string | null): string {
   const safe = collapseInternalPathHash(
@@ -128,6 +130,7 @@ function LoginForm({
   reconnect: boolean;
   issue?: LoginIssue;
 }) {
+  const t = useWebLanguage();
   const { user, loading: schoolLoading } = useAuth();
   const platformAuth = useNuniSession();
   const selection = useOptionalSelectedSchool();
@@ -352,7 +355,7 @@ function LoginForm({
       rel="noopener noreferrer"
       referrerPolicy="no-referrer"
     >
-      {label} <span aria-hidden="true">↗</span>
+      {label}<ExternalMark />
     </a>
   );
   const directoryEntry = !schoolTask && !officialLms && otherSchoolEntry?.kind !== 'platform';
@@ -545,7 +548,7 @@ function LoginForm({
           ? '重新連線學校帳號'
           : schoolTask
             ? '連線學校帳號'
-            : '登入'
+            : t('登入', 'Sign in')
       }
       subtitle={
         campusSignIn ? undefined : schoolRequired
@@ -598,7 +601,7 @@ function LoginForm({
           </div>
           <Link href={guestDestination} className={loginStyles.rowLink}>
             <span className={loginStyles.rowText}>
-              <strong>不登入，繼續瀏覽</strong>
+              <strong>{t('不登入，繼續瀏覽', 'Continue as a guest')}</strong>
             </span>
             <RowChevron />
           </Link>

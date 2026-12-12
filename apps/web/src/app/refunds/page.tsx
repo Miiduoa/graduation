@@ -2,11 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDocument';
 import { SUPPORT_EMAIL } from '@/lib/legal';
+import { publicPageMetadata } from '@/lib/publicPageMetadata';
 
-export const metadata: Metadata = {
-  title: '退款政策 | nuni',
+export const metadata: Metadata = publicPageMetadata({
+  title: '退款政策',
   description: '目前收費狀態、店家訂單取消與退款，以及消費問題的聯絡方式。',
-};
+  path: '/refunds',
+});
+
 const sections: PolicySection[] = [
   {
     id: 'current',

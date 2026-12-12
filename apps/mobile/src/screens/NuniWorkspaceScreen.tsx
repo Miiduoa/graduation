@@ -45,6 +45,7 @@ import { NuniCourses } from './nuni/NuniCourses';
 import { NuniMerchant } from './nuni/NuniMerchant';
 import { NuniFood } from './nuni/NuniFood';
 import { safeNavigate } from '../utils/safeNavigate';
+import { CampusGoogleLink } from './tronclass/CampusGoogleLink';
 import { tronClassWorkspaceReturnPath } from '../utils/tronClassWorkspaceEntry';
 
 type Tab = 'courses' | 'food' | 'merchant' | 'account';
@@ -270,6 +271,7 @@ function MembershipRequest({
 }
 
 function Account({ onLogout }: { onLogout: () => void }) {
+  const accountScroll = useRef<ScrollView>(null);
   const auth = useNuniSession();
   const school = useAuth();
   const schoolScope = React.useContext(SchoolSessionOwnerContext);
@@ -323,7 +325,7 @@ function Account({ onLogout }: { onLogout: () => void }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={s.content}>
+    <ScrollView ref={accountScroll} contentContainerStyle={s.content}>
       <Text accessibilityRole="header" style={s.heading}>
         我的帳號
       </Text>
@@ -516,6 +518,9 @@ export function NuniWorkspaceScreen({
     params.assistantAccountId !== auth.session?.platformAccountId;
   const target = courseAccountChanged ? undefined : params;
   const navigation = React.useContext(NavigationContext);
+  const campusCourseLogin = useRef(false);
+  const courseHome = (!target?.tab || target.tab === 'courses') &&
+    !target?.workspaceId && !target?.assignmentId && !target?.materialId;
   const tronClassEntry = target?.returnTo === 'TronClassWorkspace' && isTronClassDataFetchEnabled('student-workspace');
   const tronClassAttendanceEntry = tronClassEntry && target?.tronClassTab === 'attendance';
   const selectedSchool = useOptionalSchool();
@@ -551,11 +556,12 @@ export function NuniWorkspaceScreen({
   const [actionState, setActionState] = useState({ epoch, label: '', error: '' });
   const action = actionState.epoch === epoch ? actionState.label : '';
   const actionError = actionState.epoch === epoch ? actionState.error : '';
-  const resumeTronClass = tronClassEntry && !!auth.session && !auth.loading &&
+  const resumeTronClass = (tronClassEntry || (campusCourseLogin.current && courseHome)) && !!auth.session && !auth.loading &&
     !auth.pendingLogout && !auth.error && !action && !actionError;
   useEffect(() => {
     if (!resumeTronClass || !navigation) return;
     const resume = () => {
+      campusCourseLogin.current = false;
       const { index, routes } = navigation.getState();
       if (routes[index - 1]?.name === 'TronClassWorkspace') {
         navigation.goBack();

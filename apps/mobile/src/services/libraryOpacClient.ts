@@ -9,7 +9,7 @@
 
 const LIBRARY_OPAC_BASE = 'https://webpacx.lib.pu.edu.tw/';
 
-/** 與 puLibraryData.GAESIA_LIBRARY_INFO.opac 一致 */
+/** 靜宜大學圖書館 OPAC 網址（尾隨 slash） */
 export function getLibraryOpacBaseUrl(): string {
   return LIBRARY_OPAC_BASE.endsWith('/') ? LIBRARY_OPAC_BASE : `${LIBRARY_OPAC_BASE}/`;
 }

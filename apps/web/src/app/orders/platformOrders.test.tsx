@@ -181,6 +181,23 @@ it('keeps Firebase-only history visible and lets an account with both sessions c
   expect(screen.queryByRole('button', { name: '查看訂單：order-1' })).toBeNull();
 });
 
+it('opens campus restaurant history from the service directory for dual-session users', () => {
+  harness.legacyUid = 'firebase-a';
+  harness.search = 'campus=pu&source=campus';
+  render(<OrdersPage />);
+  expect(screen.getByText('取餐號碼 7')).toBeTruthy();
+  expect(harness.request).not.toHaveBeenCalled();
+});
+
+it('preserves the campus restaurant destination through sign-in', () => {
+  harness.search = 'campus=pu&source=campus';
+  render(<OrdersPage />);
+  expect(screen.getByRole('link', { name: '登入' }).getAttribute('href')).toBe(
+    '/login?returnUrl=%2Forders%3Fcampus%3Dpu%26source%3Dcampus',
+  );
+  expect(harness.request).not.toHaveBeenCalled();
+});
+
 it('automatically shows Firebase history after the platform session finishes loading as signed out', () => {
   harness.account = null;
   harness.legacyUid = 'firebase-a';

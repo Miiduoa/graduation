@@ -1,0 +1,64 @@
+.panel {
+  display: grid;
+  max-width: 46rem;
+  gap: 20px;
+  min-width: 0;
+  padding: clamp(16px, 3vw, 32px);
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.panel :is(h2, h3, p, ul) {
+  margin: 0;
+}
+.panel form,
+.panel label,
+.message {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.panel label {
+  font-weight: 600;
+  gap: 8px;
+}
+.panel :is(textarea, select, input) {
+  box-sizing: border-box;
+  font: inherit;
+  font-weight: 400;
+  padding: 12px;
+  min-width: 0;
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--control-border);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--surface);
+}
+.panel textarea {
+  resize: vertical;
+}
+.quick {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand);
+}
+.actions,
+.file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.file {
+  justify-content: space-between;
+}
+.message p {
+  white-space: pre-wrap;
+  user-select: text;
+}
+.panel [role='alert'] {
+  color: var(--danger);
+}

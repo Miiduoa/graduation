@@ -3,13 +3,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { Assistant } from './Assistant';
 
+// This file exercises server deterministic reads; local school cache/grant reads have dedicated coverage.
+vi.mock('@/lib/assistantSchoolCoursework', () => ({ readAssistantSchoolCoursework: vi.fn(async () => null) }));
 vi.mock('./Session', () => ({
   useNuniSession: () => ({ loading: false, error: '', pendingLogout: false,
     session: { context: 'a'.repeat(43), platformAccountId: 'alice' } }),
 }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/useCampusBrowseContext', () => ({
-  useCampusBrowseContext: () => ({ status: 'ready', schoolId: 'pu' }),
+  useCampusBrowseContext: () => ({ status: 'ready', schoolId: 'nthu' }),
 }));
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
@@ -24,7 +26,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-it('shows source text literally and keeps deterministic private reads out of later model history', async () => {
+it('keeps the nuni fallback literal and private on a campus without the school integration', async () => {
   const bodies: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('capability')) return json({ enabled: true, ready: true, version: 2 });

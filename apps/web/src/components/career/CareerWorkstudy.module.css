@@ -64,3 +64,59 @@
 .card p {
   white-space: pre-wrap;
 }
+.preparation,
+.stats,
+.confirm,
+.rule {
+  border-radius: 18px;
+  padding: clamp(14px, 3vw, 22px);
+  background: var(--accent-soft);
+  overflow-wrap: anywhere;
+}
+.preparation h3 {
+  font-size: 1.3rem;
+  margin: 4px 0 16px;
+}
+.preparation dl,
+.stats,
+.stats dd,
+.preparation dd {
+  margin: 0;
+}
+.preparation dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  min-height: 48px;
+  border-top: 1px solid var(--border);
+}
+.preparation dd,
+.stats dd {
+  font-weight: 650;
+  color: var(--brand);
+}
+.stats {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+.stats dd {
+  font-size: 1.2rem;
+  margin-top: 6px;
+}
+.card progress {
+  width: 100%;
+  accent-color: var(--brand);
+}
+.rule summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  display: list-item;
+  line-height: 44px;
+}
+.confirm .row {
+  margin-top: 16px;
+}

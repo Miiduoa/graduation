@@ -70,6 +70,7 @@ it('clears a prefilled request completely instead of restoring its entry preset'
     target: { value: '一筆需要更正的內容' },
   });
   prepare();
+  fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
   fireEvent.click(screen.getByRole('button', { name: '清空內容' }));
   expect((screen.getByLabelText('申請事項') as HTMLSelectElement).value).toBe('');
   expect((screen.getByLabelText('資料範圍') as HTMLSelectElement).value).toBe('');
@@ -183,6 +184,7 @@ it('does not let an old clipboard promise replace a later cleared state', async 
   render(<PrivacyRequestForm />);
   prepare();
   fireEvent.click(screen.getByRole('button', { name: '複製申請草稿' }));
+  fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
   fireEvent.click(screen.getByRole('button', { name: '清空內容' }));
   await act(async () => finish());
   expect(screen.getByRole('status').textContent).toBe('已清空這個頁面的內容。');

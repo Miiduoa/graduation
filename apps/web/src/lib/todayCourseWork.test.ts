@@ -16,6 +16,20 @@ import {
 
 const now = new Date('2026-10-22T04:00:00.000Z');
 
+it('preserves a native school homework destination only for its exact school, course and assignment', () => {
+  const value: HomeTask = { id: '51', courseId: '12', schoolId: 'pu', title: '校方報告',
+    courseName: '資料庫', dueAt: null, href: '/classroom/school/12?campus=pu&homework=51' };
+  expect(courseTaskHref(value)).toBe(value.href);
+  for (const href of [
+    '/classroom/school/13?campus=pu&homework=51',
+    '/classroom/school/12?campus=pu&homework=52',
+    '/classroom/school/12?campus=nchu&homework=51',
+    '/classroom/school/12?campus=pu&homework=51&homework=52',
+    '/classroom/school/12?campus=pu&homework=51&tab=grades',
+  ]) expect(courseTaskHref({ ...value, href })).toBe('/course/12#assignment-51');
+  expect(courseTaskHref({ ...value, schoolId: 'nchu' })).toBe('/course/12#assignment-51');
+});
+
 function task(overrides: Partial<HomeTask>): HomeTask {
   return {
     id: 'hw-1',
@@ -201,6 +215,23 @@ it('keeps today and calendar links scoped to the task course even when work IDs 
     .toBe('/classroom/course/cs%31%30%31?campus=pu#assignment-hw-1');
   expect(courseTaskHref(task({ href: '/course/%ZZ#assignment-hw-1' })))
     .toBe('/course/cs101#assignment-hw-1');
+});
+
+it('keeps revision-bound school homework on the classroom school course path', () => {
+  const revision = 'a'.repeat(32);
+  const school = task({
+    id: '51',
+    courseId: '12',
+    schoolId: 'pu',
+    href: `/classroom/school/12?campus=pu&homework=51&revision=${revision}`,
+  });
+  expect(courseTaskHref(school)).toBe(`/classroom/school/12?campus=pu&homework=51&revision=${revision}`);
+  expect(courseTaskHref({ ...school, href: `/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}` }))
+    .toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
+  expect(courseTaskHref({ ...school, href: `/classroom/school/12?campus=pu&homework=99&revision=${revision}` }))
+    .toBe('/course/12#assignment-51');
+  expect(courseTaskHref({ ...school, schoolId: 'nthu' }))
+    .toBe('/course/12#assignment-51');
 });
 
 it('keeps both calendar entries when two courses have the same assignment ID', () => {

@@ -1,0 +1,55 @@
+{
+  "checkedAt": "2026-12-05T05:34:11.451332+00:00",
+  "sourceHead": "c127900d1f7fc0b51daf3caad67df2fe4f3afa3b",
+  "referenceHeadAtCompletion": "c127900d1f7fc0b51daf3caad67df2fe4f3afa3b",
+  "runId": "f8f40ec9a27159b331ca954ac256b517",
+  "command": "PATH=\"/workspace/scratch/30d0447134ca/node-v22.23.5-linux-x64/bin:$PATH\" TRONCLASS_VERIFY_RUNTIME=1 TRONCLASS_RUNTIME_DIR=\"/tmp/graduation-emulator-c127900d-node-boundary\" bash scripts/test-env/tronclass.sh",
+  "acceptanceVerifierExitCode": 0,
+  "acceptancePassed": true,
+  "acceptanceReport": "/workspace/scratch/30d0447134ca/integration-audit/emulator-attempt3/acceptance.json",
+  "acceptanceTrueAssertions": 19,
+  "launcherStoppedByOperatorAfterAcceptance": true,
+  "launcherExitCodeAfterCtrlC": 1,
+  "realAuthEmulatorStarted": true,
+  "realFirestoreEmulatorStarted": true,
+  "publicFixturesSeeded": true,
+  "schoolLoginPerformed": false,
+  "schoolWritesPerformed": false,
+  "launcherOrGatesModified": false,
+  "checkedSourceFilesBeforeAndAfter": 2944,
+  "sourceAggregateSha256": "186de329c004879e0313eb25613ace3f40da43c35261db9830ebd958ff7c6332",
+  "sourceMismatches": [],
+  "cleanWorktree": true,
+  "releasedPorts": {
+    "3291": true,
+    "19291": true,
+    "18291": true,
+    "4492": true,
+    "4592": true,
+    "9150": true
+  },
+  "copiedLogs": [
+    {
+      "path": "/workspace/scratch/30d0447134ca/integration-audit/emulator-attempt3/emulators.log.f8f40ec9a27159b331ca954ac256b517",
+      "bytes": 2713,
+      "sha256": "2628fc835b34794799b2cde0f1dea8a3adca8b25ccd149d02eb892bfee040cf9"
+    },
+    {
+      "path": "/workspace/scratch/30d0447134ca/integration-audit/emulator-attempt3/seed.log.f8f40ec9a27159b331ca954ac256b517",
+      "bytes": 250,
+      "sha256": "e552804bda8d34f34127ce093a10eca77cfcb6ca5609d3d05b755b6ef702fbfd"
+    },
+    {
+      "path": "/workspace/scratch/30d0447134ca/integration-audit/emulator-attempt3/web.log.f8f40ec9a27159b331ca954ac256b517",
+      "bytes": 2567,
+      "sha256": "3c08e57bf5614371dae59b6f3b8b0453a34a1c051eaff5ed546c3aa8531703b4"
+    },
+    {
+      "path": "/workspace/scratch/30d0447134ca/integration-audit/emulator-attempt3/acceptance.log.f8f40ec9a27159b331ca954ac256b517",
+      "bytes": 952,
+      "sha256": "3e4ecb34c1f53576a12741ffa9450c00a5ccbee0e58b3623b3b37fee8d122f72"
+    }
+  ],
+  "edgeImportBoundaryConfirmed": true,
+  "diskFreeAfterRun": 2966106112
+}

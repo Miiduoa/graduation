@@ -18,7 +18,11 @@ jest.mock('expo-notifications', () => ({
   getAllScheduledNotificationsAsync: async () => [...mockAlarmIds].map((identifier) => ({ identifier })),
   cancelScheduledNotificationAsync: async (identifier: string) => { mockAlarmIds.delete(identifier); },
 }));
-let mockAppActive: ((state: string) => void) | undefined;
+// Session verification and the workspace subscribe to foreground events independently.
+const stateListeners = new Set<(state: string) => void>();
+function emitState(state: string) {
+  for (const listener of [...stateListeners]) listener(state);
+}
 const mockRequest = jest.fn();
 const mockCapability = jest.fn();
 const mockCredential = jest.fn();
@@ -70,9 +74,11 @@ beforeEach(() => {
     if (path === 'memberships') return { memberships: [] };
     return {};
   });
-  jest.spyOn(AppState, 'addEventListener').mockImplementation((_name, listener) => {
-    mockAppActive = listener as (state: string) => void;
-    return { remove: jest.fn() };
+  stateListeners.clear();
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((name, listener) => {
+    const handler = listener as (state: string) => void;
+    if (name === 'change') stateListeners.add(handler);
+    return { remove: () => { stateListeners.delete(handler); } };
   });
 });
 afterEach(() => jest.restoreAllMocks());
@@ -86,20 +92,21 @@ it('same verified account retains its draft after going to another app and back'
   const view = render(ui());
   fireEvent.changeText(await view.findByTestId('review-course-draft'), '訪談作業尚未送出');
   await act(async () => {
-    mockAppActive?.('background');
+    emitState('background');
   });
   let accept!: (value: unknown) => void;
-  mockRequest.mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        accept = resolve;
-      }),
-  );
-  await act(async () => {
-    mockAppActive?.('active');
+  const request = mockRequest.getMockImplementation()!;
+  mockRequest.mockImplementation((path, ...args) => {
+    if (path !== 'sessions/current') return request(path, ...args);
+    mockRequest.mockImplementation(request);
+    return new Promise((resolve) => { accept = resolve; });
   });
+  await act(async () => {
+    emitState('active');
+  });
+  await waitFor(() => expect(accept).toEqual(expect.any(Function)));
   expect(view.getByTestId('review-course-draft').props.value).toBe('訪談作業尚未送出');
-  expect(view.queryByLabelText('正在確認 Google 帳號')).toBeNull();
+  expect(view.queryByLabelText('正在確認登入帳號')).toBeNull();
   await act(async () =>
     accept({ authenticated: true, platformAccountId: account, isPlatformOperator: false }),
   );
@@ -154,13 +161,19 @@ it('keeps a reminder through foreground/offline verification and removes its ala
   }]));
   const view = render(ui());
   await view.findByTestId('review-course-draft');
-  mockRequest.mockRejectedValueOnce(new Error('offline'));
-  await act(async () => { mockAppActive?.('active'); });
+  const request = mockRequest.getMockImplementation()!;
+  mockRequest.mockImplementation((path, ...args) => {
+    if (path !== 'sessions/current') return request(path, ...args);
+    mockRequest.mockImplementation(request);
+    return Promise.reject(new Error('offline'));
+  });
+  await act(async () => { emitState('active'); });
+  await waitFor(() => expect(mockRequest.mock.calls.filter(([path]) => path === 'sessions/current')).toHaveLength(2));
   await view.findByTestId('review-course-draft');
   expect(view.queryByText('目前無法確認登入狀態')).toBeNull();
   expect(mockAlarmIds.has(identifier)).toBe(true);
   expect(await AsyncStorage.getItem(registry)).not.toBeNull();
-  await act(async () => { mockAppActive?.('active'); });
+  await act(async () => { emitState('active'); });
   fireEvent.press(await view.findByRole('tab', { name: '帳號' }));
   fireEvent.press(await view.findByRole('button', { name: '登出帳號' }));
   await waitFor(() => expect(mockAlarmIds.has(identifier)).toBe(false));

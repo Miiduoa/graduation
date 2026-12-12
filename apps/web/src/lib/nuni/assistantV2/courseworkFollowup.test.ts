@@ -124,7 +124,7 @@ it.each(['missing task', 'wrong kind', 'lost access', 'read failure'] as const)(
 
 it('keeps historical reads available with the write permission disabled', async () => {
   const { f, card } = await prepared();
-  f.adapter.permissions = vi.fn(async () => ({ createPersonalEvent: false, prepareFoodOrder: false }));
+  f.adapter.permissions = vi.fn(async () => ({ createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false }));
   expect(await read(f, card, now + 360000)).toMatchObject({ status: 'in_progress' });
   expect(f.adapter.permissions).not.toHaveBeenCalled();
 });

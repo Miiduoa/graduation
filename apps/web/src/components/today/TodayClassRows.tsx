@@ -5,11 +5,13 @@ import { useId, useState, type CSSProperties } from 'react';
 import {
   formatClock,
   isSameTaipeiDay,
+  sortTodayClasses,
   TODAY_COPY,
   type TodayClass,
 } from '@campus/shared/src/pickNextAction';
 import { courseWeekHref, todayClassFromMeeting } from '@/lib/todayScreen';
-import { CLASS_STATE_LABELS } from './todayTimeline';
+import { taipeiDayKey } from '@campus/shared/src/taipeiTime';
+import { CLASS_STATE_LABELS, type TodayEvent } from './todayTimeline';
 import { useFirstAppearance } from './useFirstAppearance';
 import styles from './StudentToday.module.css';
 
@@ -62,19 +64,21 @@ function ClassRow({
             {startsYesterday ? '昨天 ' : ''}
             {formatClock(item.startAt)}
           </span>
-          <small>
-            至 {overnight ? (startsYesterday ? '今天 ' : '隔天 ') : ''}
-            {formatClock(item.endAt)}
-          </small>
         </span>
         <span className={styles.rowBody}>
           <span className={styles.rowHeading}>
             <span className={styles.rowTitle}>{item.title}</span>
             {state && <span className={styles.classStatus}>{stateLabels[state]}</span>}
           </span>
-          <span className={styles.rowMeta}>{item.location || '教室未填'}</span>
+          <span className={styles.rowMeta}>
+            <span>{item.location || '教室未填'}</span>
+            {' · '}
+            <span>
+              至 {overnight ? (startsYesterday ? '今天 ' : '隔天 ') : ''}
+              {formatClock(item.endAt)}
+            </span>
+          </span>
         </span>
-        <span className={styles.rowChevron} aria-hidden="true" />
         <span className={styles.srOnly}>
           {courseHref === '/timetable' ? weekLabel : TODAY_COPY.viewCourse}
         </span>
@@ -123,20 +127,53 @@ export function NextDayClasses({ day, ...links }: TimetableLinks & { day: NextTi
   );
 }
 
+function CalendarRow({ item, now }: { item: TodayEvent; now: Date }) {
+  const clock = (instant: number) =>
+    isSameTaipeiDay(instant, now.getTime())
+      ? formatClock(instant)
+      : `${taipeiDayKey(instant)} ${formatClock(instant)}`;
+  const ongoing = item.startAt <= now.getTime();
+  const meta = [item.location, item.allDay ? '' : '至 ' + clock(item.endAt)].filter(Boolean);
+  return (
+    <li>
+      <Link
+        href={item.href}
+        className={`${styles.row} ${styles.scheduleRow}`}
+        transitionTypes={forward}
+      >
+        <span className={styles.time}>{item.allDay ? '全天' : clock(item.startAt)}</span>
+        <span className={styles.rowBody}>
+          <span className={styles.rowHeading}>
+            <span className={styles.rowTitle}>{item.title}</span>
+            <span className={styles.eventStatus}>{ongoing ? '進行中' : '已加入'}</span>
+          </span>
+          {meta.length > 0 && <span className={styles.rowMeta}>{meta.join(' · ')}</span>}
+        </span>
+        <span className={styles.srOnly}>查看行程</span>
+      </Link>
+    </li>
+  );
+}
+
 export function TodayClassRows({
   classes,
+  events = [],
   hiddenId,
   now,
   ...links
 }: TimetableLinks & {
   classes: TodayClass[];
+  events?: TodayEvent[];
   /** A class shown elsewhere (the 「下一件事」 card); states still count it. */
   hiddenId?: string;
   now: Date;
 }) {
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
-  const rows = hiddenId ? classes.filter((item) => item.id !== hiddenId) : classes;
+  const lessons = hiddenId ? classes.filter((item) => item.id !== hiddenId) : classes;
+  const rows = events.length
+    ? sortTodayClasses<TodayClass | TodayEvent>([...lessons, ...events], now)
+    : lessons;
   const visible = expanded ? rows : rows.slice(0, 4);
   const nextClass = classes.find((item) => item.endAt > now.getTime());
 
@@ -144,6 +181,8 @@ export function TodayClassRows({
     <>
       <ul className={styles.list} id={listId}>
         {visible.map((item, index) => {
+          if ('allDay' in item)
+            return <CalendarRow key={'event:' + item.id} item={item} now={now} />;
           const state =
             item.endAt <= now.getTime()
               ? 'ended'
@@ -154,7 +193,7 @@ export function TodayClassRows({
                   : undefined;
           return (
             <ClassRow
-              key={item.id}
+              key={'class:' + item.id}
               item={item}
               state={state}
               index={index}
@@ -172,7 +211,13 @@ export function TodayClassRows({
           aria-controls={listId}
           onClick={() => setExpanded(!expanded)}
         >
-          {expanded ? '收起課程' : `再看 ${rows.length - visible.length} 堂課`}
+          {events.length
+            ? expanded
+              ? '收起行程'
+              : `再看 ${rows.length - visible.length} 筆安排`
+            : expanded
+              ? '收起課程'
+              : `再看 ${rows.length - visible.length} 堂課`}
         </button>
       )}
     </>

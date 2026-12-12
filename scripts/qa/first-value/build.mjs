@@ -13,7 +13,11 @@ const replaced = new Set();
 const result = await build({
   absWorkingDir: root, entryPoints: [path.join(directory, 'fixture.tsx')], outdir: output,
   bundle: true, metafile: true, platform: 'browser', format: 'esm', target: 'es2022',
-  jsx: 'automatic', minify: true, tsconfig: path.join(root, 'apps/web/tsconfig.json'),
+  jsx: 'automatic',
+  // Keep CSS module names readable: minified local names can collide with
+  // reserved container names (e.g. `or`), which drops `container:` silently.
+  minifyWhitespace: true, minifySyntax: true, minifyIdentifiers: false,
+  tsconfig: path.join(root, 'apps/web/tsconfig.json'),
   define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
   loader: { '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl', '.woff': 'dataurl', '.woff2': 'dataurl' },
   plugins: [{

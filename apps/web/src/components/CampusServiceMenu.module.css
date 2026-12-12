@@ -593,10 +593,19 @@
     max-height: none;
     border-radius: var(--radius);
     transform-origin: top center;
+    /* With large text the controls can fill the sheet; the results keep a usable height
+       below and the whole sheet scrolls instead of clipping rows out of reach. */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-top: var(--menu-head-height, 0px);
   }
 
   .menuHead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     padding: 10px 12px 10px 20px;
+    background: var(--surface);
   }
 
   .menuControls {
@@ -609,6 +618,7 @@
   }
 
   .menuContents {
+    min-height: min(7.5rem, 100%);
     gap: 20px 12px;
     padding: 16px 20px 20px;
   }
@@ -642,6 +652,24 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+    /* The sticky .menuHead covers the top of this scroller. CampusServiceMenu measures its
+       height into --menu-head-height, so a focused row scrolls in just below it at any text size. */
+    scroll-padding-top: var(--menu-head-height, 0px);
+  }
+
+  /* The whole sheet scrolls here, so the title and the close button stay pinned at its top.
+     The row is only as tall as its 44px close button, leaving room below for a service row
+     in a 320px-high window. */
+  .menuHead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-block: 6px;
+    background: var(--surface);
+  }
+
+  .menuHead h2 {
+    line-height: 1.2;
   }
 
   .menuContents {

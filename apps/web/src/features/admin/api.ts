@@ -18,6 +18,15 @@ export type AdminSchool = {
   modules: SchoolModules;
   peopleCount: number;
   merchantCount: number;
+  review?: {
+    id: string;
+    result: 'approved' | 'rejected';
+    submittedAt: string;
+    decidedAt: string;
+    contactName: string | null;
+    contactEmail: string | null;
+    justification: string | null;
+  };
 };
 export type AdminProxy = { tenantId: string; expiresAt: string; extended: boolean; ended: boolean };
 export type AdminBoard = {
@@ -116,6 +125,27 @@ export function parseSchool(value: unknown): AdminSchool {
   )
     invalid();
   if (result.kind === 'application' && !result.applicationId) invalid();
+  // The operator's schools projection includes decisions alongside manually created tenants.
+  if (result.applicationId && row.decidedAt != null) {
+    const decidedAt = text(row.decidedAt);
+    const submittedAt = text(row.createdAt);
+    if (!Number.isFinite(Date.parse(submittedAt)) || !Number.isFinite(Date.parse(decidedAt)))
+      invalid();
+    const approved =
+      result.kind === 'tenant' && ['provisioned', 'open', 'suspended'].includes(result.lifecycle);
+    const rejected =
+      result.kind === 'application' && !result.tenantId && result.lifecycle === 'rejected';
+    if (!approved && !rejected) invalid();
+    result.review = {
+      id: result.applicationId,
+      result: approved ? 'approved' : 'rejected',
+      submittedAt,
+      decidedAt,
+      contactName: nullableText(row.contactName ?? null),
+      contactEmail: nullableText(row.contactEmail ?? null),
+      justification: nullableText(row.justification ?? null),
+    };
+  }
   return result;
 }
 export function parseSchools(value: unknown): AdminSchool[] {

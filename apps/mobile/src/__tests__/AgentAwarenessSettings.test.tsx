@@ -28,22 +28,22 @@ test('initial failure cannot save defaults, and retry reads the actual server va
   expect(view.queryByText('儲存助理設定')).toBeNull();
   expect(api.mutate).not.toHaveBeenCalled();
   await act(async () => fireEvent.press(view.getByText('重新讀取助理資料')));
-  expect(view.getByLabelText('開啟持續留意').props.value).toBe(false);
+  expect(view.getByLabelText('開啟持續留意').props.accessibilityState.checked).toBe(false);
   expect(view.getAllByText('尚未連線')).toHaveLength(4);
 });
 test('failed CAS preserves edits; refreshed settings merge only fields this device changed', async () => {
   const api = setup();
   api.mutate.mockRejectedValueOnce(new NuniError(409, 'AGENT_AWARENESS_REVISION_CONFLICT'));
   const { view } = await screen(api);
-  fireEvent(view.getByLabelText('開啟持續留意'), 'valueChange', true);
+  fireEvent.press(view.getByLabelText('開啟持續留意'));
   await act(async () => fireEvent.press(view.getByText('儲存助理設定')));
-  expect(view.getByLabelText('開啟持續留意').props.value).toBe(true);
+  expect(view.getByLabelText('開啟持續留意').props.accessibilityState.checked).toBe(true);
   expect(view.getByText(/其他裝置已更新/)).toBeTruthy();
-  expect(view.queryByText('已保存到帳號，其他裝置重新讀取後即可同步。')).toBeNull();
+  expect(view.queryByText('已儲存。')).toBeNull();
   const remote = awarenessSnapshot({ revision: 8 }); remote.preferences.quietHours.end = '09:00';
   api.read.mockResolvedValueOnce(remote);
   await act(async () => fireEvent.press(view.getByText('重新讀取助理資料')));
-  expect(view.getByLabelText('開啟持續留意').props.value).toBe(true);
+  expect(view.getByLabelText('開啟持續留意').props.accessibilityState.checked).toBe(true);
   expect(view.getByLabelText('助理免打擾結束').props.value).toBe('09:00');
   await act(async () => fireEvent.press(view.getByText('儲存助理設定')));
   expect(api.mutate.mock.calls[1][0].revision).toBe(8);
@@ -69,6 +69,32 @@ test('memory clear is explicit and sends only its current scoped CAS command', a
   expect(api.mutate).toHaveBeenCalledWith(expect.objectContaining({ accountId: awarenessAccount, schoolId: 'pu', revision: 1 }),
     { type: 'memory.clear' }, expect.any(AbortSignal));
   expect(view.getByText('尚未保存記憶。')).toBeTruthy();
+});
+
+test('a valid time zone is sent with the current revision and an invalid zone cannot be saved', async () => {
+  const { view, client } = await screen();
+  fireEvent.changeText(view.getByLabelText('助理提醒時區'), 'Not/A_Time_Zone');
+  await act(async () => fireEvent.press(view.getByText('儲存助理設定')));
+  expect(client.mutate).not.toHaveBeenCalled();
+  expect(view.getByText('請核對時區與完整的 24 小時制免打擾時間；開始與結束不能相同。')).toBeTruthy();
+  fireEvent.changeText(view.getByLabelText('助理提醒時區'), 'Asia/Tokyo');
+  await act(async () => fireEvent.press(view.getByText('儲存助理設定')));
+  expect(client.mutate).toHaveBeenCalledWith(expect.objectContaining({ revision: 1 }),
+    expect.objectContaining({ type: 'preferences.update', preferences: expect.objectContaining({
+      quietHours: expect.objectContaining({ timeZone: 'Asia/Tokyo' }),
+    }) }), expect.any(AbortSignal));
+});
+
+test('cancelling a single-memory deletion retains the memory and does not send a command', async () => {
+  const api = setup(); const now = new Date().toISOString();
+  api.read.mockResolvedValueOnce(awarenessSnapshot({ memories: [{ id: 'mem_keep', kind: 'note', text: '要保留的筆記', createdAt: now, updatedAt: now, expiresAt: null }] }));
+  const { view } = await screen(api);
+  fireEvent.press(view.getByText('刪除'));
+  expect(view.getByText('確認刪除這筆記憶')).toBeTruthy();
+  fireEvent.press(view.getByText('保留這筆記憶'));
+  expect(view.queryByText('確認刪除這筆記憶')).toBeNull();
+  expect(view.getByText('筆記：要保留的筆記')).toBeTruthy();
+  expect(api.mutate).not.toHaveBeenCalled();
 });
 
 test('the memory destination retains all memory actions without exposing reminder preference writes', async () => {

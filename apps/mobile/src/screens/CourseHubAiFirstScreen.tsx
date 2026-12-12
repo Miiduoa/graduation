@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
+import { TronClassWorkspaceScreen } from './TronClassWorkspaceScreen';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
@@ -238,18 +240,21 @@ function CourseHubSkeleton({ styles: s }: { styles: Styles }) {
 
 export default function CourseHubAiFirstScreen({ navigation, route }: Props) {
   const { user } = useAuth();
-  const { school } = useSchool();
+  const { school, selectionReady, selection } = useSchool();
   const target = resolveCourseHubTarget(route?.params);
   const section = typeof route?.params?.section === 'string' ? route.params.section : undefined;
   const scopeKey = JSON.stringify([user?.uid, school.id, target]);
   const activeScope = useRef(scopeKey);
   activeScope.current = scopeKey;
+  if (target?.source === 'tronclass' && selectionReady && isProvidenceSchoolId(selection.schoolId)) {
+    return <TronClassWorkspaceScreen key={scopeKey} initialCourse={target.courseId} />;
+  }
   return (
     <CourseContent
       key={scopeKey}
       uid={user?.uid ?? ''}
       schoolId={school.id}
-      target={target}
+      target={target?.source === 'group' ? target : null}
       section={section}
       navigation={navigation}
       scopeKey={scopeKey}

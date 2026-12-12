@@ -24,6 +24,194 @@ import {
 } from './fixtures/tronClassIntegration';
 
 const scope = { courseId: homework.courseId, homeworkId: homework.id, operationId };
+describe('native other-activity snapshot contract', () => {
+  const activity = { id: 31, courseId: 10, title: '第一週點名', type: 'attendance' as const,
+    href: 'https://tronclass.pu.edu.tw/course/10/content' };
+
+  it('preserves omitted versus known-empty activity data and copies validated descriptive rows', () => {
+    expect(parseNativeTronClassSnapshot(snapshot)).not.toHaveProperty('otherActivities');
+    expect(parseNativeTronClassSnapshot({ ...snapshot, otherActivities: [] }).otherActivities).toEqual([]);
+    const value = parseNativeTronClassSnapshot({ ...snapshot, otherActivities: [activity] });
+    expect(value.otherActivities).toEqual([activity]);
+    expect(value.otherActivities?.[0]).not.toBe(activity);
+  });
+
+  it.each([
+    null,
+    [{ ...activity, courseId: 99, href: 'https://tronclass.pu.edu.tw/course/99/content' }],
+    [{ ...activity, href: 'https://tronclass.pu.edu.tw/course/10/content#/attendance/31' }],
+    [{ ...activity, type: 'peer_review' }],
+    [{ ...activity, completed: true }],
+  ])('rejects malformed or out-of-scope optional activity data: %j', otherActivities => {
+    expect(() => parseNativeTronClassSnapshot({ ...snapshot, otherActivities }))
+      .toThrow(expect.objectContaining({ code: 'INVALID_RESPONSE' }));
+  });
+
+  it('rejects a foreign activity even when that course is present in the returned directory', async () => {
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, upload: jest.fn(),
+      request: jest.fn(async () => ({ ...snapshot,
+        courses: [...snapshot.courses, { ...snapshot.courses[0], id: 11 }],
+        otherActivities: [{ ...activity, courseId: 11, href: 'https://tronclass.pu.edu.tw/course/11/content' }],
+      })),
+    });
+    await expect(client.sync(revision, 10)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+
+  it.each(['cancelled', 'owner-changed'] as const)('does not reuse a late activity-bearing snapshot after %s', reason => {
+    let live = true;
+    let finish!: (value: unknown) => void;
+    const controller = new AbortController();
+    const request = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => live,
+      upload: jest.fn(), request });
+    const result = client.sync(revision, 10, false, undefined, controller.signal);
+    expect(request).toHaveBeenCalledWith({ action: 'sync', revision, courseId: 10, courseContextVersion: 1 }, controller.signal);
+    if (reason === 'cancelled') controller.abort();
+    else live = false;
+    finish({ ...snapshot, otherActivities: [activity] });
+    return expect(result).rejects.toMatchObject({ code: reason === 'cancelled' ? 'REQUEST_CANCELLED' : 'SESSION_CHANGED' });
+  });
+
+  it('does not dispatch a snapshot read that was already cancelled', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const request = jest.fn();
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true,
+      upload: jest.fn(), request });
+    await expect(client.sync(revision, 10, false, undefined, controller.signal)).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('native server-side submission recovery', () => {
+  const reply = { source: 'tronclass', schoolId: 'pu', courseId: homework.courseId,
+    homeworkId: homework.id, revision, operationId };
+  function fixture(value: unknown = reply) {
+    const request = jest.fn(async () => value);
+    const upload = jest.fn();
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload });
+    return { client, request, upload };
+  }
+  it.each([operationId, null])('reads the exact current assignment without requiring a local ID: %s', async recovered => {
+    const { client, request, upload } = fixture({ ...reply, operationId: recovered });
+    const controller = new AbortController();
+    await expect(client.recoverOperation(homework.courseId, homework.id, revision, undefined, controller.signal))
+      .resolves.toBe(recovered);
+    expect(request).toHaveBeenCalledWith({ action: 'recover-operation', courseId: homework.courseId,
+      homeworkId: homework.id, revision }, controller.signal);
+    expect(upload).not.toHaveBeenCalled();
+  });
+  it.each([
+    undefined, null, [], {}, { ...reply, source: 'other' }, { ...reply, schoolId: 'other' },
+    { ...reply, courseId: 11 }, { ...reply, homeworkId: 21 }, { ...reply, revision: 'b'.repeat(32) },
+    { ...reply, operationId: undefined }, { ...reply, operationId: '' },
+    { ...reply, operationId: [operationId] }, { ...reply, operationId: 'short' },
+  ].map(value => [value]))('rejects an unavailable, malformed, or differently scoped recovery result %#', async value => {
+    // Deliberately include an undefined payload; absence is not a successful miss.
+    const request = jest.fn(async () => value);
+    const checked = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+    await expect(checked.recoverOperation(homework.courseId, homework.id, revision))
+      .rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+  it('does not substitute another operation for an explicit recovery hint', async () => {
+    const { client, request } = fixture();
+    await expect(client.recoverOperation(homework.courseId, homework.id, revision, operationId)).resolves.toBe(operationId);
+    expect(request).toHaveBeenLastCalledWith({ action: 'recover-operation', courseId: homework.courseId,
+      homeworkId: homework.id, revision, hint: operationId });
+    request.mockResolvedValueOnce({ ...reply, operationId: '22222222-2222-4222-8222-222222222222' });
+    await expect(client.recoverOperation(homework.courseId, homework.id, revision, operationId))
+      .rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    request.mockResolvedValueOnce({ ...reply, operationId: null });
+    await expect(client.recoverOperation(homework.courseId, homework.id, revision, operationId)).resolves.toBeNull();
+  });
+  it.each([
+    [0, 20, revision, undefined], [10, -1, revision, undefined],
+    [10, 20, 'invalid', undefined], [10, 20, revision, 'invalid'],
+  ] as const)('rejects invalid recovery selectors before transport %#', async (course, task, binding, hint) => {
+    const { client, request } = fixture();
+    await expect(client.recoverOperation(course, task, binding, hint))
+      .rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
+    expect(request).not.toHaveBeenCalled();
+  });
+  it.each(['cancelled', 'owner-changed'] as const)('ignores a late server lookup after %s', async reason => {
+    let current = true;
+    let finish!: (value: unknown) => void;
+    const request = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => current, request, upload: jest.fn() });
+    const controller = new AbortController();
+    const lookup = client.recoverOperation(homework.courseId, homework.id, revision, undefined, controller.signal);
+    const rejected = expect(lookup).rejects.toMatchObject({ code: reason === 'cancelled' ? 'REQUEST_CANCELLED' : 'SESSION_CHANGED' });
+    if (reason === 'cancelled') controller.abort();
+    else current = false;
+    finish(reply);
+    await rejected;
+  });
+});
+
+describe('native course grades contract', () => {
+  const target = { courseId: homework.courseId, revision };
+  const grades = { source: 'tronclass', schoolId: 'pu', ...target, fetchedAt: stamp,
+    totalScore: { state: 'published', score: 0 }, rawScore: { state: 'unpublished', score: null } };
+  it('preserves a published zero and an independently unpublished original score', async () => {
+    const request = jest.fn(async () => grades);
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+    const controller = new AbortController();
+    await expect(client.courseGrades(target, controller.signal)).resolves.toEqual(grades);
+    expect(request).toHaveBeenCalledWith({ action: 'course-grades', ...target }, controller.signal);
+  });
+  it.each([
+    { ...grades, courseId: 999 }, { ...grades, revision: 'invalid' },
+    { ...grades, revision: undefined }, { ...grades, schoolId: 'other', revision: 'b'.repeat(32) },
+    { ...grades, rawScore: { state: 'unpublished', score: 99 } },
+    { ...grades, totalScore: { state: 'published', score: null } },
+    { ...grades, students: [{ score: 99 }] },
+  ])('rejects a differently scoped or private grade payload %#', async value => {
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true,
+      request: async () => value, upload: jest.fn() });
+    await expect(client.courseGrades(target)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+  it.each([target.courseId, 999])('treats a valid replacement binding as a conflict even for course %s', async courseId => {
+    const request = jest.fn(async () => ({ ...grades, courseId, revision: 'b'.repeat(32) }));
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true,
+      request, upload: jest.fn() });
+    await expect(client.courseGrades(target)).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED', status: 409 });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it('captures the requested course and binding before transport awaits credentials', async () => {
+    let finish!: (value: unknown) => void;
+    const request = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+    const mutable = { ...target };
+    const read = client.courseGrades(mutable);
+    mutable.courseId = 999;
+    mutable.revision = 'b'.repeat(32);
+    finish(grades);
+    await expect(read).resolves.toEqual(grades);
+    expect(request).toHaveBeenCalledWith({ action: 'course-grades', ...target });
+  });
+  it('does not accept caller-provided student selectors or source URLs', async () => {
+    const request = jest.fn();
+    const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+    for (const input of [{ ...target, userId: 99 }, { ...target, url: 'https://school.invalid/grades' }]) {
+      await expect(client.courseGrades(input)).rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+it.each(['student', 'teacher', 'unknown'] as const)('preserves %s course context without adding authority', courseRole => {
+  const value = { ...snapshot, courses: snapshot.courses.map(course => ({ ...course, courseRole })) };
+  expect(parseNativeTronClassSnapshot(value).courses[0].courseRole).toBe(courseRole);
+});
+it.each([null, 'admin', ['teacher'], { role: 'teacher' }])('rejects invalid course context at the native snapshot boundary', courseRole => {
+  expect(() => parseNativeTronClassSnapshot({ ...snapshot,
+    courses: snapshot.courses.map(course => ({ ...course, courseRole })) })).toThrow('INVALID_RESPONSE');
+});
+it('accepts an older snapshot without inventing a student role', () => {
+  const course = { ...snapshot.courses[0] };
+  delete course.courseRole;
+  expect(parseNativeTronClassSnapshot({ ...snapshot, courses: [course] }).courses[0]).not.toHaveProperty('courseRole');
+});
 it('does not dispatch an already cancelled native connection', async () => {
   const request = jest.fn();
   const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
@@ -70,7 +258,7 @@ it('loads an independently typed course picker using the same verified native id
   const request = jest.fn(async () => index);
   const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
   expect(await client.courses(revision)).toEqual(index);
-  expect(request).toHaveBeenCalledWith({ action: 'courses', revision });
+  expect(request).toHaveBeenCalledWith({ action: 'courses', courseContextVersion: 1, revision });
   await expect(client.courses('b'.repeat(32))).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
   request.mockResolvedValueOnce({ ...index, kind: 'snapshot' });
   await expect(client.courses(revision)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
@@ -295,6 +483,14 @@ it('refuses stale owner results both before and after transport', async () => {
   await expect(client.status()).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
   expect(request).toHaveBeenCalledTimes(1);
 });
+it.each(['group-unsupported', 'group-available'] as const)('reads group homework from a server returning %s without changing submission capability', async (state) => {
+  const history = { ...submissionHistory, state, latestId: null, entries: [] };
+  const request = jest.fn().mockResolvedValue({ ...preparation, canSubmit: false, history });
+  const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+  await expect(client.prepare(10, 20, revision)).resolves.toMatchObject({ canSubmit: false, history });
+  expect(request).toHaveBeenCalledWith({ action: 'prepare', courseId: 10, homeworkId: 20, revision });
+});
+
 it('checks the binding revision on both sync and fresh preparation', async () => {
   const client = createNativeTronClassClient({
     owner: 'platform:a',
@@ -325,8 +521,8 @@ it('sends the selected binding revision before native preparation and both sync 
   await expect(client.sync(revision)).resolves.toEqual(snapshot);
   expect(request.mock.calls.map(([input]) => input)).toEqual([
     { action: 'prepare', courseId: 10, homeworkId: 20, revision },
-    { action: 'sync', courseId: 10, revision },
-    { action: 'sync', revision },
+    { action: 'sync', courseContextVersion: 1, courseId: 10, revision },
+    { action: 'sync', courseContextVersion: 1, revision },
   ]);
 
   readSchool.mockClear();
@@ -485,4 +681,45 @@ describe('preparation cancellation', () => {
     await expect(client.cancelPreparation({ ...scope, revision })).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
     expect(request).toHaveBeenCalledTimes(1);
   });
+});
+
+it('reads course exams read-only and refuses another course, binding or an unexpected field', async () => {
+  const row = { id: 501, courseId: 10, courseName: '程式設計', title: '期中測驗', kind: 'exam', opensAt: null,
+    closesAt: null, window: 'open', attempted: true, attempts: 1, score: '86', scoreStatus: 'available',
+    href: 'https://tronclass.pu.edu.tw/course/10/content' };
+  const reply = { kind: 'course-exams', revision, courseId: 10, fetchedAt: '2026-11-18T09:00:00.000Z',
+    partial: false, exams: [row] };
+  const request = jest.fn(async () => reply as unknown);
+  const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
+  await expect(client.exams(revision, 10)).resolves.toMatchObject({ courseId: 10, exams: [{ id: 501, score: '86' }] });
+  expect(request.mock.calls[0][0]).toEqual({ action: 'exams', courseId: 10, revision });
+  for (const bad of [
+    { ...reply, courseId: 11 },
+    { ...reply, exams: [{ ...row, courseId: 11 }] },
+  ]) {
+    request.mockResolvedValueOnce(bad);
+    await expect(client.exams(revision, 10)).rejects.toMatchObject({ code: 'TRONCLASS_EXAM_SCOPE_MISMATCH' });
+  }
+  // A simultaneous course mismatch must not downgrade a binding conflict
+  // to a local exam error and leave the old account's other views visible.
+  for (const bad of [
+    { ...reply, revision: 'b'.repeat(32) },
+    { ...reply, courseId: 11, revision: 'b'.repeat(32) },
+    { ...reply, exams: [{ ...row, courseId: 11 }], revision: 'b'.repeat(32) },
+  ]) {
+    request.mockClear();
+    request.mockResolvedValueOnce(bad);
+    await expect(client.exams(revision, 10)).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(request).toHaveBeenCalledTimes(1);
+  }
+  request.mockRejectedValueOnce(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
+  await expect(client.exams(revision, 10)).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+  for (const bad of [
+    { ...reply, exams: [{ ...row, answers: ['A'] }] },
+    { ...reply, exams: [{ ...row, scoreStatus: 'unpublished' }] },
+  ]) {
+    request.mockResolvedValueOnce(bad);
+    await expect(client.exams(revision, 10)).rejects.toBeInstanceOf(NuniError);
+  }
+  await expect(client.exams('not-a-revision', 10)).rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
 });

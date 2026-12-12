@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDocument';
 import { SERVICE_OPERATOR, SUPPORT_EMAIL } from '@/lib/legal';
-import styles from './privacy.module.css';
+import { ServiceLink, ServiceSection } from '@/components/services/ServiceWorkspace';
+import { publicPageMetadata } from '@/lib/publicPageMetadata';
 
-export const metadata: Metadata = {
-  title: '隱私權政策 | nuni',
+export const metadata: Metadata = publicPageMetadata({
+  title: '隱私權政策',
   description: 'nuni 的資料用途、第三方服務、保存範圍，以及查詢、更正與刪除申請方式。',
-};
+  path: '/privacy',
+});
 
 const sections: PolicySection[] = [
   {

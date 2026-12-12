@@ -29,7 +29,9 @@ export const nuniPlatformRequest: NuniTransport = async (
   method,
   query,
 ) => {
-  if (!/^[a-z0-9-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path) || (handle && !NUNI_HANDLE.test(handle)))
+  const validPath = /^[a-z0-9-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path) ||
+    /^merchant-workspaces\/[a-z0-9][a-z0-9-]*[a-z0-9]\/[A-Za-z0-9_-]+\/menu\/items\/[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(path);
+  if (!validPath || (handle && !NUNI_HANDLE.test(handle)))
     throw new NuniError(400, 'INVALID_REQUEST');
   if (
     query &&
@@ -173,14 +175,18 @@ export async function nuniBffRequest(
       !/^[a-z0-9][a-z0-9-]{0,79}$/.test(query.schoolId ?? '') || query.schoolId === 'personal'))
     throw new NuniError(400, 'INVALID_REQUEST');
   const tronClass = path === 'tronclass';
+  const nativeAssistantAction = /^assistant-native\/(capability|ask|plan|assignment-targets|assignment-preview|confirm|cancel|reconcile)$/.exec(path)?.[1];
+  if (path.startsWith('assistant-native/') && (!nativeAssistantAction || query ||
+      (nativeAssistantAction === 'capability' ? input !== undefined : !input)))
+    throw new NuniError(400, 'INVALID_REQUEST');
   const schoolSession = path === 'tronclass/school-session';
   if (schoolSession && (!input || Object.keys(input).length !== 1 ||
     typeof input.expectedRevision !== 'string' || !/^[a-f0-9]{32}$/.test(input.expectedRevision)))
     throw new NuniError(400, 'INVALID_REQUEST');
   if (
     tronClass &&
-    (!input || typeof input.action !== 'string' || !['status', 'connect', 'disconnect', 'courses', 'sync',
-      'prepare', 'submit', 'reconcile', 'cancel-preparation', 'exams', 'attendance', 'attendance-check-in'].includes(input.action))
+    (!input || typeof input.action !== 'string' || !['status', 'connect', 'disconnect', 'courses', 'sync', 'course-grades',
+      'prepare', 'recover-operation', 'submit', 'reconcile', 'cancel-preparation', 'exams', 'attendance', 'attendance-check-in'].includes(input.action))
   )
     throw new NuniError(400, 'INVALID_REQUEST');
   if (signal?.aborted) throw new NuniError(0, 'REQUEST_CANCELLED');
@@ -205,12 +211,14 @@ export async function nuniBffRequest(
         }
         const response = await fetch(endpoint, {
           method: input ? 'POST' : 'GET',
+          ...(nativeAssistantAction ? { credentials: 'omit' as const } : {}),
           redirect: 'error',
           cache: 'no-store',
           signal: attemptSignal,
           headers: {
             Accept: 'application/json',
             Authorization: `Platform ${handle}`,
+            ...(tronClass && input?.action === 'prepare' ? { 'X-TronClass-Group-History': '1' } : {}),
             ...(input ? { 'Content-Type': 'application/json' } : {}),
           },
           ...(input ? { body: JSON.stringify(input) } : {}),
@@ -222,13 +230,13 @@ export async function nuniBffRequest(
       }
     },
     {
-      timeoutMs: schoolSession ? 30_000 : tronClass
+      timeoutMs: nativeAssistantAction ? (nativeAssistantAction === 'ask' ? 65_000 : 25_000) : schoolSession ? 30_000 : tronClass
         ? (['connect', 'disconnect'].includes(String(input?.action)) ? 90000 : 60000)
         : Math.max(12000, WAKE_REQUEST_TIMEOUT_MS),
       externalSignal: signal,
       // A mutation may have committed before a timeout; only reads can wake-retry.
-      retry: schoolSession ? false : tronClass
-        ? ['status', 'courses', 'sync', 'prepare', 'reconcile', 'exams', 'attendance'].includes(String(input?.action))
+      retry: nativeAssistantAction ? nativeAssistantAction === 'capability' : schoolSession ? false : tronClass
+        ? ['status', 'courses', 'sync', 'course-grades', 'prepare', 'recover-operation', 'reconcile', 'exams', 'attendance'].includes(String(input?.action))
         : canWakeRetryNuniRequest(input ? 'POST' : 'GET', path),
     },
   );

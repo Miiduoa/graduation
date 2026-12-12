@@ -785,10 +785,10 @@ test('a restaurant without dishes is still browsable and does not show a global 
   expect(view.getByText('尚未提供菜單')).toBeTruthy();
   expect(view.queryByText('找不到符合的餐廳或餐點')).toBeNull();
   fireEvent.press(view.getByLabelText('查看校園餐廳甲的店家資訊'));
-  expect(navigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'Storefront', params: { cafeteriaId: 'venue-a' }, initial: false },
+  expect(navigate).toHaveBeenCalledWith('校園', {
     initial: false,
+    screen: 'Storefront',
+    params: { cafeteriaId: 'venue-a' },
   });
 });
 
@@ -844,10 +844,10 @@ test('expanded menus keep their storefront destination and reset when the school
   fireEvent.press(view.getByLabelText('展開校園餐廳甲的菜單'));
   expect(view.getByText('第二道餐點')).toBeTruthy();
   fireEvent.press(view.getByLabelText('查看校園餐廳甲的店家資訊'));
-  expect(navigate).toHaveBeenLastCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'Storefront', params: { cafeteriaId: 'venue-a' }, initial: false },
+  expect(navigate).toHaveBeenLastCalledWith('校園', {
     initial: false,
+    screen: 'Storefront',
+    params: { cafeteriaId: 'venue-a' },
   });
   jest.mocked(loadDiningCatalog).mockResolvedValueOnce({
     venues: [{ ...catalog.venues[0], id: 'new-venue', name: '另一校的餐廳' }],
@@ -865,10 +865,10 @@ test('expanded menus keep their storefront destination and reset when the school
   fireEvent.changeText(view.getByLabelText('餐點或店名'), '另一道');
   expect(view.getByText('另一道新校餐點')).toBeTruthy();
   fireEvent.press(view.getByLabelText('查看另一校的餐廳的店家資訊'));
-  expect(navigate).toHaveBeenLastCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'Storefront', params: { cafeteriaId: 'new-venue' }, initial: false },
+  expect(navigate).toHaveBeenLastCalledWith('校園', {
     initial: false,
+    screen: 'Storefront',
+    params: { cafeteriaId: 'new-venue' },
   });
 });
 

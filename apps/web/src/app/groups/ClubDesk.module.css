@@ -1,0 +1,114 @@
+.desk, .management, .management form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.desk, .management form, .management article, .work article, .exports {
+  padding: 20px;
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 20px;
+}
+
+.desk :is(h2,h3), .management h2, .exports h2 {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.desk nav, .bar, .management article {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.desk nav {
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--bg-soft);
+}
+
+.desk nav a {
+  flex: 1 1 7rem;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 12px;
+  text-decoration: none;
+}
+
+.desk nav a:hover, .desk nav a:focus-visible { background: var(--surface); }
+
+.desk a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.bar h3, .management article p { margin-right: auto; }
+
+.desk input, .management input:not([type='checkbox']), .management textarea, .management select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 1rem;
+  box-sizing: border-box;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+}
+
+.bar input { flex: 0 1 18rem; }
+.management textarea { min-height: 8rem; }
+
+.desk table {
+  width: 100%;
+  text-align: left;
+  border-spacing: 0;
+  line-height: 1.625;
+}
+
+.desk :is(th, td) {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.desk thead th { color: var(--muted); font-weight: 500; }
+
+.badge {
+  display: inline-block;
+  background: var(--bg-soft);
+  color: var(--brand);
+  padding: 4px 10px;
+  font-size: 0.875rem;
+  border-radius: 8px;
+}
+
+.work article {
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+
+.work article:target { outline: 3px solid var(--brand); }
+.work summary { cursor: pointer; line-height: 44px; }
+.work, .work article, .management, .management form, .exports { scroll-margin-top: 6rem; }
+.exports h2 { margin-bottom: 12px; }
+
+@media (max-width: 760px) {
+  .desk table, .desk tbody, .desk tr { display: grid; gap: 12px; }
+  .desk thead { display: none; }
+  .desk tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+  }
+  .desk :is(th,td) { padding: 0; border: 0; }
+  .desk td:nth-child(3) { grid-column: 2; grid-row: 1; }
+  .desk td:nth-child(2), .desk td:last-child { grid-column: 1 / -1; }
+  .bar input { flex-basis: 100%; }
+}

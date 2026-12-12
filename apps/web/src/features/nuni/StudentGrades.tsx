@@ -6,7 +6,7 @@ import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
 import { NuniError } from '@campus/shared/src/nuni';
 import { GradesTabs } from '@/components/academic/GradesTabs';
 import { SiteShell } from '@/components/SiteShell';
-import { NuniSignIn } from '@/components/NuniSignIn';
+import { StudentSignIn } from '@/components/NuniSignIn';
 import { useAuth } from '@/components/AuthGuard';
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { browserRequest, useNuniSession } from './Session';
@@ -457,7 +457,7 @@ export function StudentGradesPage() {
           <section className={shared.panel}>
             <h2>登入後查看成績</h2>
             <p className={styles.muted}>{GRADE_COPY.unsigned}</p>
-            <NuniSignIn returnUrl={LMS_GRADES_HREF} />
+            <StudentSignIn returnUrl={LMS_GRADES_HREF} />
           </section>
         ) : busy && !nuniBook && !schoolBook ? (
           <div aria-busy="true">

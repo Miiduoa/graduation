@@ -1,8 +1,9 @@
 'use client';
 
-import { RequireAdmin } from '@/components/RequireAdmin';
+import { AdminTable } from '../AdminTable';
+import { Button } from '@/components/ui/Button';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -13,16 +14,6 @@ import {
   XAxis,
   YAxis,
 } from '@/lib/rechartsShim';
-
-type PushLogRow = {
-  id: string;
-  notification_id: string;
-  status: string;
-  http_status: number | null;
-  error_detail: string | null;
-  expo_ticket_sample: unknown;
-  created_at: string;
-};
 
 type DlqNotificationRow = {
   id: string;
@@ -48,21 +39,29 @@ type RetryCurvePoint = { bucket_hour: string; status: string; event_count: numbe
 
 /** 對齊 Dispatch：尚待派發、未放棄、且已達重試門檻者視為「卡住（DLQ 候選）」。 */
 export default function PushLogsPage() {
-  const [rows, setRows] = useState<PushLogRow[]>([]);
-  const [filterId, setFilterId] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  return <AdminTable kind="notifications">
+    <Button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      {expanded ? '收起失敗佇列' : '查看失敗佇列'}
+    </Button>
+    {expanded && <DispatchQueue />}
+  </AdminTable>;
+}
+
+function DispatchQueue() {
   const [stuckThreshold, setStuckThreshold] = useState(3);
   const [pendingDlq, setPendingDlq] = useState<DlqNotificationRow[]>([]);
   const [exhaustedDlq, setExhaustedDlq] = useState<DlqNotificationRow[]>([]);
   const [summary, setSummary] = useState<DlqSummary | null>(null);
   const [curve, setCurve] = useState<{ hour: string; success: number; failed: number; attempted: number }[]>([]);
-  const [error, setError] = useState<string | null>(null);
+
   const [dlqError, setDlqError] = useState<string | null>(null);
   const [dlqBusyId, setDlqBusyId] = useState<string | null>(null);
   const [selectedPending, setSelectedPending] = useState<Set<string>>(new Set());
   const [selectedExhausted, setSelectedExhausted] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
 
-  const trimmedFilter = filterId.trim();
+
 
   const loadSummary = useCallback(async () => {
     const supabase = getBrowserSupabase();
@@ -138,17 +137,16 @@ export default function PushLogsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
-      await Promise.all([loadDlq(), loadSummary(), loadCurve()]);
-      if (cancelled) return;
-    })();
+    void Promise.resolve().then(() => cancelled ? undefined : Promise.all([loadDlq(), loadSummary(), loadCurve()])).catch(() => {
+      if (!cancelled) setDlqError('無法讀取通知佇列。');
+    });
     return () => {
       cancelled = true;
     };
   }, [loadDlq, loadSummary, loadCurve]);
 
   async function retryDispatchRow(id: string) {
-    if (!window.confirm('清除此列之重試鎖並歸零次數（僅限尚未 dispatched）？須 migration 已到帳。')) return;
+    if (!window.confirm('確定要重設這筆未送出通知的重試次數嗎？')) return;
     setDlqBusyId(id);
     const supabase = getBrowserSupabase();
     const { data, error: rErr } = await supabase.rpc('admin_retry_notification_dispatch', {
@@ -160,7 +158,7 @@ export default function PushLogsPage() {
       return;
     }
     if (data !== true) {
-      window.alert('未取得更新（通知可能已成功 dispatched 或非平台管理員）；請檢察 RLS。');
+      window.alert('沒有更新這筆通知，請重新讀取目前狀態。');
       return;
     }
     await Promise.all([loadDlq(), loadSummary()]);
@@ -214,37 +212,8 @@ export default function PushLogsPage() {
     await Promise.all([loadDlq(), loadSummary()]);
   }
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const supabase = getBrowserSupabase();
-      let q = supabase
-        .from('notification_push_logs')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(120);
-      if (trimmedFilter) {
-        q = q.eq('notification_id', trimmedFilter);
-      }
-      const { data, error: qErr } = await q;
-      if (cancelled) return;
-      if (qErr) {
-        setError(qErr.message);
-        setRows([]);
-        return;
-      }
-      setRows((data ?? []) as PushLogRow[]);
-      setError(null);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [trimmedFilter]);
-
-  const summaryView = useMemo(() => ({ count: rows.length }), [rows.length]);
-
   return (
-    <RequireAdmin>
+    <>
       <h2>推播紀錄與失敗佇列</h2>
       <p style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.6 }}>發送失敗時會自動重試，達到次數上限後停止。</p>
 
@@ -280,7 +249,7 @@ export default function PushLogsPage() {
         }}>
         <h2 style={{ marginTop: 0, fontSize: 16 }}>近 48 小時派發重試曲線</h2>
         {curve.length === 0 ? (
-          <p style={{ color: 'var(--muted)', fontSize: 13 }}>尚無資料（或 migration 未到帳）。</p>
+          <p style={{ color: 'var(--muted)', fontSize: 13 }}>目前沒有可顯示的曲線。</p>
         ) : (
           <div style={{ width: '100%', height: 240 }}>
             <ResponsiveContainer width="100%" height="100%">
@@ -331,7 +300,7 @@ export default function PushLogsPage() {
 
         {dlqError ? (
           <p style={{ color: 'var(--danger)', marginTop: 12 }}>
-            DLQ 讀取錯誤：{dlqError}（若 migration 未到帳或未具 admin RLS）
+            目前無法讀取通知佇列。
           </p>
         ) : null}
 
@@ -381,68 +350,7 @@ export default function PushLogsPage() {
         />
       </section>
 
-      <hr style={{ margin: '28px 0', borderColor: 'var(--border)' }} />
-
-      <h2 style={{ fontSize: 18 }}>推播發送紀錄</h2>
-      <label style={{ display: 'block', marginTop: 12, fontSize: 14, fontWeight: 600 }}>
-        notification_id（選填）
-        <input
-          value={filterId}
-          onChange={(e) => setFilterId(e.target.value)}
-          placeholder="UUID"
-          style={{
-            display: 'block',
-            marginTop: 6,
-            width: '100%',
-            maxWidth: 420,
-            padding: '8px 10px',
-            borderRadius: 8,
-            border: '1px solid var(--border-strong)',
-            fontFamily: 'ui-monospace, monospace',
-            fontSize: 13,
-          }}
-        />
-      </label>
-      <p style={{ color: 'var(--muted)', fontSize: 13 }}>目前顯示 {summaryView.count} 筆（最多 120）。</p>
-      {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}
-      <div style={{ overflowX: 'auto', marginTop: 16 }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-          <thead>
-            <tr style={{ background: 'var(--bg-soft)', textAlign: 'left' }}>
-              <th style={{ padding: 8, border: '1px solid var(--border)' }}>時間</th>
-              <th style={{ padding: 8, border: '1px solid var(--border)' }}>notification</th>
-              <th style={{ padding: 8, border: '1px solid var(--border)' }}>狀態</th>
-              <th style={{ padding: 8, border: '1px solid var(--border)' }}>HTTP</th>
-              <th style={{ padding: 8, border: '1px solid var(--border)' }}>錯誤摘要</th>
-              <th style={{ padding: 8, border: '1px solid var(--border)' }}>Expo ticket 樣本</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id}>
-                <td style={{ padding: 8, border: '1px solid var(--border)', whiteSpace: 'nowrap' }}>
-                  {new Date(r.created_at).toLocaleString()}
-                </td>
-                <td style={{ padding: 8, border: '1px solid var(--border)', wordBreak: 'break-all', fontFamily: 'monospace', fontSize: 11 }}>
-                  {r.notification_id}
-                </td>
-                <td style={{ padding: 8, border: '1px solid var(--border)' }}>{r.status}</td>
-                <td style={{ padding: 8, border: '1px solid var(--border)' }}>{r.http_status ?? '—'}</td>
-                <td style={{ padding: 8, border: '1px solid var(--border)', maxWidth: 260, wordBreak: 'break-word' }}>
-                  {r.error_detail ?? '—'}
-                </td>
-                <td style={{ padding: 8, border: '1px solid var(--border)', maxWidth: 320, wordBreak: 'break-word', fontFamily: 'monospace', fontSize: 11 }}>
-                  {JSON.stringify(r.expo_ticket_sample ?? null)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!error && rows.length === 0 ? (
-        <p style={{ color: 'var(--muted)' }}>尚無紀錄（或請確認 migration 已套用）。</p>
-      ) : null}
-    </RequireAdmin>
+    </>
   );
 }
 

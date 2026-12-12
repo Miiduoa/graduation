@@ -1,4 +1,8 @@
+import { LMS_MATERIAL_TEXT_MAX } from '@campus/shared/src/puLmsReadonly';
 import { decodeTronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
+import { decodeTronClassCourseGrades } from '@campus/shared/src/tronClassCourseGrades';
+import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOtherActivities';
+import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import { NuniError } from '@campus/shared/src/nuni';
 import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
@@ -111,7 +115,9 @@ export function parseNativeTronClassSnapshot(value: unknown): TronClassSnapshot 
         text(row.code) &&
         array(row.teachers, text, 100) &&
         nullableText(row.semester) &&
+        (row.schedule === undefined || (typeof row.schedule === 'string' && row.schedule.length <= 500)) &&
         text(row.status) &&
+        (row.courseRole === undefined || isTronClassCourseRole(row.courseRole)) &&
         text(row.href),
       1000,
     ) ||
@@ -141,6 +147,7 @@ export function parseNativeTronClassSnapshot(value: unknown): TronClassSnapshot 
         scoped(row) &&
         (text(row.id) || id(row.id)) &&
         text(row.type) &&
+        (row.content === undefined || (text(row.content) && row.content.length <= LMS_MATERIAL_TEXT_MAX)) &&
         array(
           row.files,
           (file) =>
@@ -179,7 +186,10 @@ export function parseNativeTronClassSnapshot(value: unknown): TronClassSnapshot 
     snapshot.materials.some(outsideCourseScope)
   )
     return invalid();
-  return snapshot;
+  const otherActivities = value.otherActivities === undefined ? undefined
+    : decodeTronClassOtherActivities(value.otherActivities, { courseIds: [...courses] });
+  if (otherActivities === null) return invalid();
+  return otherActivities === undefined ? snapshot : { ...snapshot, otherActivities };
 }
 
 function isReceipt(
@@ -429,9 +439,9 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       return sameRevision(decodeTronClassCourseIndex(await request('courses', { revision: expectedRevision, ...(includeSchedule ? { includeSchedule: true } : {}) })) ?? invalid(), expectedRevision);
     },
     /** Read-only exam list and the student's own published scores for one course. */
-    async exams(expectedRevision: string, courseId: number, signal?: AbortSignal) {
+    async exams(expectedRevision: string, courseId: number, signal?: AbortSignal, coursePeriod?: 'ended') {
       if (!revision(expectedRevision) || !id(courseId)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
-      const value = await request('exams', { courseId, revision: expectedRevision }, signal);
+      const value = await request('exams', { courseId, revision: expectedRevision, ...(coursePeriod && { coursePeriod, courseContextVersion: 1 }) }, signal);
       // A different binding revision may signal an account change on another device.
       // Re-read the workspace status rather than retaining other private coursework.
       if (record(value) && value.kind === 'course-exams' &&
@@ -448,19 +458,19 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       }
       return sameRevision(decodeTronClassCourseExams(value, courseId) ?? invalid(), expectedRevision);
     },
-    async sync(expectedRevision: string, courseId?: number) {
+    async sync(expectedRevision: string, courseId?: number, overviewContents = false, coursePeriod?: 'ended', signal?: AbortSignal) {
       if (!revision(expectedRevision) || (courseId !== undefined && !id(courseId)))
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       const value = sameRevision(
         parseNativeTronClassSnapshot(
-          await request('sync', { ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision }),
+          await request('sync', { courseContextVersion: 1, ...(coursePeriod && { coursePeriod }), ...(overviewContents ? { overviewContents: true } : {}), ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision }, signal),
         ),
         expectedRevision,
       );
       if (
         courseId !== undefined &&
         (!value.courses.some((course) => course.id === courseId) ||
-          [...value.homework, ...value.announcements, ...value.materials].some(
+          [...value.homework, ...value.announcements, ...value.materials, ...(value.otherActivities ?? [])].some(
             (row) => row.courseId !== courseId,
           ))
       )
@@ -484,6 +494,30 @@ export function createNativeTronClassClient(access: TronClassAccess) {
         }),
         expectedRevision,
       );
+    },
+    async recoverOperation(
+      courseId: number,
+      homeworkId: number,
+      expectedRevision: string,
+      hint?: string,
+      signal?: AbortSignal,
+    ): Promise<string | null> {
+      if (!id(courseId) || !id(homeworkId) || !revision(expectedRevision) ||
+        (hint !== undefined && !isTronClassOperationId(hint)))
+        throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+      // Recovery reads the server journal for the current bound student. It
+      // never creates an operation or interprets a missing record as a receipt.
+      const value = await request('recover-operation', {
+        courseId, homeworkId, revision: expectedRevision, ...(hint === undefined ? {} : { hint }),
+      }, signal);
+      if (!record(value) || value.source !== 'tronclass' || value.schoolId !== 'pu' ||
+        value.courseId !== courseId || value.homeworkId !== homeworkId || value.revision !== expectedRevision)
+        return invalid();
+      const operationId = value.operationId;
+      if (operationId === null) return null;
+      if (typeof operationId !== 'string' || !isTronClassOperationId(operationId) ||
+        (hint !== undefined && operationId !== hint)) return invalid();
+      return operationId;
     },
     async submit(input: {
       courseId: number;
@@ -642,7 +676,7 @@ export function nativeTronClassError(error: unknown): string {
 export function safeTronClassSourceHref(value: string): string | null {
   try {
     const url = new URL(value);
-    return url.origin === 'https://tronclass.pu.edu.tw' && !url.username && !url.password
+    return url.protocol === 'https:' && url.origin === 'https://tronclass.pu.edu.tw' && !url.username && !url.password
       ? url.href
       : null;
   } catch {

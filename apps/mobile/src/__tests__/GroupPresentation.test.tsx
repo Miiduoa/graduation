@@ -99,7 +99,7 @@ jest.mock('firebase/firestore', () => {
     }),
     getDoc: jest.fn(async ({ path }: { path: string }) => {
       const row = path.includes('/members/')
-        ? { id: 'student-a', role: mockMemberRole }
+        ? { id: 'student-a', role: mockMemberRole, status: 'active' }
         : path.includes('/posts/')
           ? mockPost
           : mockGroup;
@@ -290,6 +290,20 @@ test('returning from a club refreshes memberships without resetting the director
   await act(async () => fireEvent.press(view.getByRole('button', { name: '重新整理我的社團' })));
   expect(view.queryByText('暫時無法確認最新入社狀態，目前顯示上次讀取的名單。')).toBeNull();
   expect(view.getByText('還沒加入社團，可以到「找社團」看看。')).toBeTruthy();
+});
+
+test('links personal notes only from the current campus and active course membership', async () => {
+  const navigation = { navigate: jest.fn() };
+  const props = { navigation, route: { params: { groupId: 'course-actual' } } };
+  const view = render(<GroupDetailScreen {...props} />);
+  fireEvent.press(await view.findByRole('button', { name: '課程筆記' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('學習', {
+    screen: 'CourseNotes', initial: false,
+    params: { source: 'school-group', ownerId: 'student-a', schoolId: 'school-a', courseId: 'course-actual', courseName: '資料結構' },
+  });
+  mockSchool = {id: 'school-b'};
+  view.rerender(<GroupDetailScreen {...props} />);
+  expect(view.queryByRole('button', { name: '課程筆記' })).toBeNull();
 });
 
 test('discussion controls retain contrast across themes and identify automated replies', async () => {

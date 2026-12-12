@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAssistantCalendarReceipt, parseAssistantCalendarEvent } from '@campus/shared/src/assistantExecution';
 import type { AssistantCourseworkFollowup } from '@campus/shared/src/assistantCourseworkFollowup';
+import { invalidateTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 import { answerAssistantPersonalQuestion } from '@/lib/assistantPersonalReads';
 import { readAssistantExecutionJournal, saveAssistantExecutionJournal } from '@/lib/assistantExecutionJournal';
 import { readTodayAgentFollowups, saveTodayAgentFollowup, todayAgentFollowupStorageKey } from '@/lib/todayAgentFollowups';
@@ -328,4 +329,160 @@ it('stops dependent confirmations until the original tracking warning is repaire
   await waitFor(() => expect(readTodayAgentFollowups(localScope)).toHaveLength(2));
   expect(calls.filter(call => call.action === 'confirm').map(call => call.body.token)).toEqual([first.token, second.token]);
   expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
+});
+
+
+it('turns a general coursework read and pronoun follow-up into the exact school study target without native fallback', async () => {
+  const school = { source: 'tronclass' as const, courseId: 12, homeworkId: 51,
+    revision: 'a'.repeat(32), kind: 'assignment' as const, title: target.title,
+    courseTitle: target.courseTitle, dueAt: target.dueAt };
+  vi.mocked(answerAssistantPersonalQuestion).mockResolvedValue({ kind: 'personal', content: '校方期末資料模型尚未繳交。',
+    serviceIds: ['classroom'], sourceCoursework: school, courseworkTargets: [school],
+    schoolCoursework: { revision: school.revision, grantVersion: 'b'.repeat(32), fetchedAt: now.toISOString() } });
+  const { calls, actions } = api();
+  render(<Chat />);
+  fireEvent.change(chat().getByLabelText('問題'), { target: { value: '我有哪些未交作業？' } });
+  fireEvent.submit(chat().getByRole('form', { name: '傳送問題' }));
+  await chat().findByText('校方期末資料模型尚未繳交。');
+  fireEvent.change(chat().getByLabelText('問題'), { target: { value: '幫這份作業找30分鐘' } });
+  fireEvent.submit(chat().getByRole('form', { name: '傳送問題' }));
+  await chat().findByRole('button', { name: '確認' });
+  expect(calls.find(call => call.action === 'ask')?.body).toMatchObject({ consent: false, history: [],
+    studyTarget: { source: 'tronclass', courseId: 12, homeworkId: 51, revision: school.revision, kind: 'assignment' } });
+  expect(calls.find(call => call.action === 'ask')?.body.studyTarget).not.toHaveProperty('workspaceId');
+  expect(actions()).not.toContain('confirm');
+});
+
+it('retires school source text and selection hints when its shared binding is invalidated', async () => {
+  const school = { source: 'tronclass' as const, courseId: 12, homeworkId: 51,
+    revision: 'a'.repeat(32), kind: 'assignment' as const, title: target.title,
+    courseTitle: target.courseTitle, dueAt: target.dueAt };
+  vi.mocked(answerAssistantPersonalQuestion).mockResolvedValue({ kind: 'personal', content: '已讀取的校方私密作業',
+    serviceIds: ['classroom'], courseworkTargets: [school],
+    schoolCoursework: { revision: school.revision, grantVersion: 'b'.repeat(32), fetchedAt: now.toISOString() } });
+  const { actions } = api();
+  render(<Chat />);
+  fireEvent.change(chat().getByLabelText('問題'), { target: { value: '我有哪些未交作業？' } });
+  fireEvent.submit(chat().getByRole('form', { name: '傳送問題' }));
+  await chat().findByText('已讀取的校方私密作業');
+  act(() => invalidateTronClassSnapshot({ kind: 'platform', accountId: 'alice', context, schoolId: 'pu' }));
+  expect(chat().queryByText('已讀取的校方私密作業')).toBeNull();
+  expect(chat().queryByRole('button', { name: '替資料庫管理的期末資料模型安排30分鐘' })).toBeNull();
+  expect(actions()).toEqual([]);
+});
+
+it('requires an explicit choice when the school source is unresolved instead of auto-selecting the sole native candidate', async () => {
+  vi.mocked(answerAssistantPersonalQuestion).mockResolvedValue({ kind: 'personal', content: '平台作業已取得；校方作業尚未完整核對。',
+    serviceIds: ['classroom'], courseworkTargets: [target], courseworkSelectionRequired: true, schoolCourseworkUnavailable: true });
+  const { actions } = api();
+  render(<Chat />);
+  fireEvent.change(chat().getByLabelText('問題'), { target: { value: '我有哪些未交作業？' } });
+  fireEvent.submit(chat().getByRole('form', { name: '傳送問題' }));
+  await chat().findByText('平台作業已取得；校方作業尚未完整核對。');
+  fireEvent.change(chat().getByLabelText('問題'), { target: { value: '幫這份作業找30分鐘' } });
+  fireEvent.submit(chat().getByRole('form', { name: '傳送問題' }));
+  await chat().findByText('要替哪一份安排？請選下方作業或測驗，我會重新核對來源與時段，再列出確認內容。');
+  expect(actions()).toEqual([]);
+});
+
+it('retires derived school coursework choices as well as the original source turn when the binding changes', async () => {
+  const school = { source: 'tronclass' as const, courseId: 12, homeworkId: 51,
+    revision: 'a'.repeat(32), kind: 'assignment' as const, title: target.title,
+    courseTitle: target.courseTitle, dueAt: target.dueAt };
+  vi.mocked(answerAssistantPersonalQuestion).mockResolvedValue({ kind: 'personal', content: '校方來源的兩份作業',
+    serviceIds: ['classroom'], courseworkTargets: [school, { ...school, homeworkId: 52, title: '第二份校方作業' }],
+    schoolCoursework: { revision: school.revision, grantVersion: 'b'.repeat(32), fetchedAt: now.toISOString() } });
+  const { actions } = api();
+  render(<Chat />);
+  fireEvent.change(chat().getByLabelText('問題'), { target: { value: '我有哪些未交作業？' } });
+  fireEvent.submit(chat().getByRole('form', { name: '傳送問題' }));
+  await chat().findByText('校方來源的兩份作業');
+  fireEvent.change(chat().getByLabelText('問題'), { target: { value: '幫這份作業找30分鐘' } });
+  fireEvent.submit(chat().getByRole('form', { name: '傳送問題' }));
+  await chat().findByText('要替哪一份安排？請選下方作業或測驗，我會重新核對來源與時段，再列出確認內容。');
+  expect(chat().getAllByRole('button', { name: '替資料庫管理的第二份校方作業安排30分鐘' })).toHaveLength(2);
+  act(() => invalidateTronClassSnapshot({ kind: 'platform', accountId: 'alice', context, schoolId: 'pu' }));
+  expect(chat().queryByText('校方來源的兩份作業')).toBeNull();
+  expect(chat().queryByRole('button', { name: '替資料庫管理的第二份校方作業安排30分鐘' })).toBeNull();
+  expect(chat().queryByRole('button', { name: '替資料庫管理的期末資料模型安排30分鐘' })).toBeNull();
+  expect(actions()).toEqual([]);
+});
+
+it.each(['first-reply', 'bootstrap-reply', 'final-reply'] as const)(
+  'discards a school study selection whose %s arrives after source invalidation',
+  async (stage) => {
+    const school = { source: 'tronclass' as const, courseId: 12, homeworkId: 51,
+      revision: 'a'.repeat(32), kind: 'assignment' as const, title: target.title,
+      courseTitle: target.courseTitle, dueAt: target.dueAt };
+    vi.mocked(answerAssistantPersonalQuestion).mockResolvedValue({ kind: 'personal', content: '校方待安排作業',
+      serviceIds: ['classroom'], courseworkTargets: [school],
+      schoolCoursework: { revision: school.revision, grantVersion: 'b'.repeat(32), fetchedAt: now.toISOString() } });
+    const pending = deferred<Response>(), card = cardFor();
+    let askCount = 0;
+    const { calls, actions } = api(card, call => {
+      if (call.action !== 'ask') return;
+      askCount += 1;
+      return stage === 'final-reply' && askCount === 1
+        ? json({ bootstrap: true, conversationId: 'late-school-conversation', routeToken: 'late-school-route' })
+        : pending.promise;
+    });
+    render(<Chat />);
+    fireEvent.change(chat().getByLabelText('問題'), { target: { value: '我有哪些未交作業？' } });
+    fireEvent.submit(chat().getByRole('form', { name: '傳送問題' }));
+    fireEvent.click(await chat().findByRole('button', { name: '替資料庫管理的期末資料模型安排30分鐘' }));
+    await waitFor(() => expect(actions()).toHaveLength(stage === 'final-reply' ? 2 : 1));
+    const request = calls.at(-1)!;
+    act(() => invalidateTronClassSnapshot({ kind: 'platform', accountId: 'alice', context, schoolId: 'pu' }));
+    expect(request.signal?.aborted).toBe(true);
+    await act(async () => pending.resolve(json(stage === 'bootstrap-reply'
+      ? { bootstrap: true, conversationId: 'late-school-conversation', routeToken: 'late-school-route' }
+      : replyFor(card))));
+    expect(actions()).toEqual(stage === 'final-reply' ? ['ask', 'ask'] : ['ask']);
+    expect(chat().queryByRole('article', { name: '行程確認卡' })).toBeNull();
+    expect(chat().queryByRole('button', { name: '確認' })).toBeNull();
+    expect(chat().queryByText('已核對原作業與空堂，請確認準備時間。')).toBeNull();
+    expect(readAssistantExecutionJournal(journalScope)).toEqual([]);
+    expect(readPersonalImports(localScope)).toEqual([]);
+  },
+);
+
+it('keeps a dispatched school operation readable and cancellable after source invalidation without allowing a retry write', async () => {
+  const school = { source: 'tronclass' as const, courseId: 12, homeworkId: 51,
+    revision: 'a'.repeat(32), kind: 'assignment' as const, title: target.title,
+    courseTitle: target.courseTitle, dueAt: target.dueAt };
+  vi.mocked(answerAssistantPersonalQuestion).mockResolvedValue({ kind: 'personal', content: '校方待安排作業',
+    serviceIds: ['classroom'], courseworkTargets: [school],
+    schoolCoursework: { revision: school.revision, grantVersion: 'b'.repeat(32), fetchedAt: now.toISOString() } });
+  const card = cardFor();
+  let checkAvailable = false;
+  const { calls, actions } = api(card, call => {
+    if (call.action === 'confirm') return json({ message: '回應遺失' }, 503);
+    if (call.action === 'reconcile') return checkAvailable
+      ? json({ version: 1, operation: 'calendar.create', status: 'absent', schoolId: 'pu',
+        mutationId: card.mutationId, storage: 'synced', revision: 0, checkedAt: now.toISOString(),
+        authorizationValid: true, retryable: true }) : json({ message: '暫時無法核對' }, 503);
+    if (call.action === 'cancel') return json({ version: 1, operation: 'calendar.create', status: 'revoked',
+      schoolId: 'pu', mutationId: card.mutationId, storage: 'synced', revision: 0, checkedAt: now.toISOString(),
+      authorizationValid: false, retryable: false, alreadyRevoked: false });
+  });
+  render(<Chat />);
+  fireEvent.click(await preview());
+  await chat().findByText('尚未核對執行結果。請重新核對同一筆操作，避免重複新增；後續安排已暫停。');
+  const confirmation = calls.find(call => call.action === 'confirm')!;
+  act(() => invalidateTronClassSnapshot({ kind: 'platform', accountId: 'alice', context, schoolId: 'pu' }));
+  expect(chat().getByRole('article', { name: '行程確認卡' })).toBeTruthy();
+  expect(readAssistantExecutionJournal(journalScope)).toHaveLength(1);
+  checkAvailable = true;
+  fireEvent.click(chat().getByRole('button', { name: '重新核對結果' }));
+  const retry = await chat().findByRole<HTMLButtonElement>('button', { name: '重試原確認' });
+  expect(retry.disabled).toBe(true);
+  fireEvent.click(retry);
+  expect(actions().filter(action => action === 'confirm')).toHaveLength(1);
+  fireEvent.click(chat().getByRole('button', { name: '取消' }));
+  await waitFor(() => expect(readAssistantExecutionJournal(journalScope)).toEqual([]));
+  expect(chat().getByText('已取消')).toBeTruthy();
+  for (const call of calls.filter(call => ['reconcile', 'cancel'].includes(call.action)))
+    expect(call.body).toMatchObject({ conversationId: confirmation.body.conversationId, token: card.token, args: card.args });
+  expect(actions()).toEqual(['ask', 'confirm', 'reconcile', 'reconcile', 'cancel']);
+  expect(readPersonalImports(localScope)).toEqual([]);
 });

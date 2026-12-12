@@ -27,7 +27,8 @@ import {
   type NativeTronClassDownloadedFile,
 } from './tronClassNativeDownload';
 
-export type NativeNuniSession = NuniPrincipal & { context: string; expiresAt: number };
+type CampusEntry = { campusLogin?: true; courseworkRevision?: string | null };
+export type NativeNuniSession = NuniPrincipal & CampusEntry & { context: string; expiresAt: number };
 export type NativeNuniState = {
   /** Changes only after a successful interactive sign-in. */
   signInGeneration?: number;
@@ -36,12 +37,17 @@ export type NativeNuniState = {
   error: string;
   pendingLogout: boolean;
 };
-type StoredSession = {
+type StoredSession = CampusEntry & {
   sessionHandle: string;
   platformAccountId: string;
   expiresAt: number;
   pendingLogout: boolean;
 };
+
+function campusEntry(value: object): CampusEntry {
+  const row = value as CampusEntry;
+  return row.campusLogin ? { campusLogin: true, courseworkRevision: row.courseworkRevision ?? null } : {};
+}
 export type NuniSessionDependencies = {
   storage: {
     read(): Promise<string | null>;
@@ -315,6 +321,7 @@ export class NuniSessionController {
       this.update({
         session: {
           ...principal,
+          ...campusEntry(this.record),
           context: live?.context ?? `native-${this.now()}-${run}`,
           expiresAt: this.record.expiresAt,
         },
@@ -404,6 +411,7 @@ export class NuniSessionController {
     try {
       const result = credentials ? await this.campusSession(credentials) : await this.googleSession(run);
       issued = {
+        ...campusEntry(result),
         sessionHandle: result.sessionHandle,
         platformAccountId: result.platformAccountId,
         expiresAt: this.now() + result.expiresInSeconds * 1000,
@@ -428,7 +436,12 @@ export class NuniSessionController {
       this.storageRead = true;
       this.localDraftsRevoked = false;
       this.update({
-        session: { ...principal, context: `native-${this.now()}-${run}`, expiresAt: this.record.expiresAt },
+        session: {
+          ...principal,
+          ...campusEntry(issued),
+          context: `native-${this.now()}-${run}`,
+          expiresAt: this.record.expiresAt,
+        },
         signInGeneration: run,
         loading: false,
         error: '',

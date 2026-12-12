@@ -1,13 +1,15 @@
 import { TronClassWorkspace } from '@/features/tronclass/TronClassWorkspace';
 import { getTronClassCampusLoginCapability } from '@/lib/server/tronClassCampusSignIn';
 import { googleAccountManagementEnabled } from '@/lib/nuni/googleAccountLink';
+import { parseTronClassWorkLanding } from '@/lib/tronClassWorkLanding';
+import { parseSchoolCourseQuery } from '@/lib/schoolCourseRoutes';
 import { parseTronClassWorkspaceDestination } from '@/lib/tronClassWorkspaceLink';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: '玩課雲課務 · nuni' };
+export const metadata = { title: '玩課雲課務' };
 
 export default async function TronClassPage({ searchParams }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
   const fromStudentCard = params.from === 'student-card';

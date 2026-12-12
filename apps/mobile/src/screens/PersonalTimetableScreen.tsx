@@ -65,6 +65,7 @@ import {
 } from '../services/personalTimetable';
 import { listAcceptedFriends, opponentUidFromFriendship } from '../services/friends';
 import { resolveTimetableClassroomNav } from '../hooks/timetableClassroomNav';
+import { TronClassTimetableCourses } from './tronclass/TronClassTimetableCourses';
 
 /** The guest and account stacks already provide the title, back button and top inset. */
 export function StackTitledPersonalTimetable() {
@@ -280,6 +281,7 @@ function PersonalTimetableWorkspace({ title, courseworkAvailable, initialTerm, i
           style={{ color: theme.colors.muted, fontSize: 15, lineHeight: 22, paddingVertical: 16 }}
         >{loadError ? '課表暫時讀不到，請重新讀取。' : !importScope ? '正在確認帳號，暫時不顯示個人課表。' : '正在讀取課表…'}</Text>
         {loadError ? <Button text="重試課表" onPress={() => void load()} /> : null}
+        </ScrollView>
       </Screen>
     );
   }
