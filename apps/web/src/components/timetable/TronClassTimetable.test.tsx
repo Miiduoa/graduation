@@ -294,7 +294,10 @@ it('rejects an expired course index', async () => {
 
 it.each([
   ['source expiry', TRONCLASS_SNAPSHOT_MAX_AGE_MS],
-  ['binding expiry', 5000],
+  // 240s stays under the snapshot max age, isolating binding expiry, and
+  // exceeds the hook's real 60s expiry-timer cap: only setInterval is faked,
+  // so a 5s binding let slow CI fire the real timer and flip to disconnected.
+  ['binding expiry', 240_000],
   ['backwards clock correction', -TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS - 1],
 ] as const)('retires visible private rows after a wall-clock jump: %s', async (reason, jump) => {
   // Browser timeouts keep their original delay after a system-clock correction.
