@@ -1,0 +1,39 @@
+FROM node:24-alpine AS base
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+RUN corepack enable
+WORKDIR /app
+
+FROM base AS dependencies
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY patches patches
+COPY packages/contracts/package.json packages/contracts/package.json
+COPY apps/api/package.json apps/api/package.json
+RUN pnpm install --frozen-lockfile --filter @campus/api...
+
+FROM base AS production-dependencies
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY patches patches
+COPY packages/contracts/package.json packages/contracts/package.json
+COPY apps/api/package.json apps/api/package.json
+RUN pnpm install --frozen-lockfile --prod --filter @campus/api...
+
+FROM dependencies AS build
+COPY packages/contracts packages/contracts
+COPY apps/api apps/api
+RUN pnpm --filter @campus/api build
+
+FROM base AS runtime
+ENV NODE_ENV=production
+ENV API_PORT=4100
+ENV OTEL_SERVICE_NAME=campus-api
+COPY --from=production-dependencies /app/node_modules ./node_modules
+COPY --from=production-dependencies /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=build /app/apps/api/dist ./apps/api/dist
+COPY apps/api/docker-render-entrypoint.sh ./apps/api/docker-render-entrypoint.sh
+RUN chmod 755 ./apps/api/docker-render-entrypoint.sh
+USER node
+EXPOSE 4100
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:4100/health/ready >/dev/null || exit 1
+CMD ["node", "apps/api/dist/index.js"]
