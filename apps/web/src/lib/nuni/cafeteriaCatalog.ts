@@ -87,7 +87,7 @@ function fallbackCatalog(schoolId: string): {
   return { cafeterias: publicDiningCafeterias(schoolId), menus: [] };
 }
 
-async function loadPublicCatalog(schoolId: string) {
+export async function loadPublicCatalog(schoolId: string) {
   try {
     const catalog = asCatalog(await publicRequest(`schools/${schoolId}/cafeterias`), schoolId);
     if (catalog.cafeterias.length) return catalog;

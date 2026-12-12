@@ -17,6 +17,8 @@ import {
   studentCafeteriaAction,
 } from '@campus/shared/src/merchantMode';
 import type { Cafeteria } from '@/lib/firebase';
+import { CounterOrderPanel } from '@/features/foodCounter/CounterOrderPanel';
+import type { FoodCounterStore } from '@/lib/foodCounter/types';
 import styles from '../storefront.module.css';
 
 export default function HonestOrderPage(props: {
@@ -48,6 +50,7 @@ function OrderContent({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [counter, setCounter] = useState<FoodCounterStore | null | undefined>(undefined);
   useEffect(() => {
     let active = true;
     void loadStorefront(context.schoolId, id).then(
@@ -78,8 +81,8 @@ function OrderContent({
   const backHref = `/cafeteria/${encodeURIComponent(id)}?schoolId=${encodeURIComponent(context.schoolId)}`;
   return (
     <SiteShell
-      title="前往店家訂餐"
-      subtitle="確認店家後，在店家網站完成訂餐。"
+      title={counter ? counter.name : '前往店家訂餐'}
+      subtitle={counter === null ? '確認店家後，在店家網站完成訂餐。' : undefined}
       schoolName={context.schoolName}
       compactHeading
     >
@@ -88,7 +91,13 @@ function OrderContent({
           <CampusIcon name="arrow" size={18} />
           返回店面
         </Link>
-        {shop === undefined ? (
+        <CounterOrderPanel
+          tenantId={context.schoolId}
+          locationId={id}
+          returnPath={`/cafeteria/${encodeURIComponent(id)}/order?schoolId=${encodeURIComponent(context.schoolId)}`}
+          onLoaded={setCounter}
+        />
+        {counter !== null ? null : shop === undefined ? (
           <p role="status" className={styles.muted}>
             正在確認店家連結…
           </p>
