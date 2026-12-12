@@ -204,6 +204,21 @@ test('抽出配置後，舊店家入口仍只保留校園提示並轉平台餐�
   expect(stack?.routes[stack.index ?? 0].params).toEqual({ tab: 'food', schoolId: 'pu' });
 });
 
+test('收件匣連結開在「我的」內的交流堆疊，並保留 MeHome 返回路徑', () => {
+  const state = schoolLinking.getStateFromPath?.('inbox', schoolLinking.config);
+  expect(state?.routes[0]).toMatchObject({
+    name: '我的',
+    state: {
+      index: 1,
+      routes: [
+        { name: 'MeHome' },
+        { name: '訊息', state: { routes: [{ name: 'Inbox' }] } },
+      ],
+    },
+  });
+  expect(getPathFromState(state!, schoolLinking.config)).toBe('/inbox');
+});
+
 test('探索使用相同公開路徑，舊campus生活頁與地圖路徑仍可開啟', () => {
   const school = schoolLinking.getStateFromPath?.('explore', schoolLinking.config);
   expect(school?.routes[0]).toMatchObject({

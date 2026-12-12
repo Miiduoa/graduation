@@ -74,8 +74,10 @@ test('production resolves with public service configuration and no school accoun
   assert.deepEqual(app.ios.infoPlist['com.apple.developer.nfc.readersession.iso7816.select-identifiers'], ['F04E554E490101']);
   assert.deepEqual(app.ios.entitlements['com.apple.developer.nfc.readersession.formats'], ['TAG']);
   assert.ok(app.android.permissions.some((permission) => /^(android\.permission\.)?NFC$/.test(permission)));
-  assert.equal(app.runtimeVersion, 'campus-one-native-photo-pdf-widget-live-nfc-3');
+  assert.equal(app.runtimeVersion, 'campus-one-native-photo-pdf-widget-live-nfc-privacy-4');
   assert.equal(app.runtimeVersion, require('./prepare-native-release.cjs').production.runtimeVersion);
+  assert.equal(app.ios.infoPlist.FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED, true);
+  assert.equal(app.ios.infoPlist.FIREBASE_ANALYTICS_COLLECTION_ENABLED, false);
   assert.equal(app.updates.url, `https://u.expo.dev/${app.extra.eas.projectId}`);
   assert.equal(app.extra.firebase.projectId, 'campus-one-tw');
   assert.equal(app.extra.legalBaseUrl, 'https://nuni.tw');
@@ -173,7 +175,7 @@ test('optional native Maps configuration and Google bundle validation still work
 
 test('預覽與正式版使用獨立且包含學生證 NFC 的執行版本', () => {
   const preview = config({ APP_ENV: 'preview' });
-  assert.equal(preview.runtimeVersion, 'campus-preview-native-photo-pdf-widget-live-nfc-3');
+  assert.equal(preview.runtimeVersion, 'campus-preview-native-photo-pdf-widget-live-nfc-privacy-4');
   assert.notEqual(preview.runtimeVersion, config().runtimeVersion);
   const updates = readFileSync(resolve(appRoot, 'ios/mobile/Supporting/Expo.plist'), 'utf8');
   assert.ok(updates.includes(preview.runtimeVersion));

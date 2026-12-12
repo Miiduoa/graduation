@@ -15,6 +15,10 @@ import {
 } from './webPreferences';
 
 describe('webPreferences', () => {
+  it('keeps analytics off even when an old default-true record is restored', () => {
+    expect(defaultWebPreferences.privacy.analytics).toBe(false);
+    expect(resolveStoredWebPreferences({ privacy: { analytics: true } }).privacy.analytics).toBe(false);
+  });
   it('falls back to defaults when stored values are invalid', () => {
     expect(
       resolveStoredWebPreferences({

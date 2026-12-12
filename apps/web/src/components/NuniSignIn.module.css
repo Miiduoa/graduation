@@ -101,6 +101,11 @@
   line-height: 1.5;
 }
 
+.form {
+  display: grid;
+  gap: 16px;
+}
+
 .form :global(.btn) {
   min-height: 48px;
 }
@@ -130,6 +135,8 @@
 }
 
 .issue {
+  display: grid;
+  gap: 6px;
   margin: 0;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
@@ -137,6 +144,16 @@
   color: var(--danger);
   font-size: var(--font-body-sm-size);
   line-height: 1.6;
+}
+
+.issue p {
+  margin: 0;
+}
+
+.issue a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .scope {

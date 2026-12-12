@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteShell } from '@/components/SiteShell';
+import { SUPPORT_EMAIL } from '@/lib/legal';
 import styles from '../servicePages.module.css';
 
 export const metadata: Metadata = {
@@ -13,10 +14,18 @@ export default function AccountDeletionPage() {
     <SiteShell title="刪除帳號" subtitle="刪的是你在 nuni 的資料，不是 Google 帳號，也不是學校學籍。">
       <article className={styles.document}>
         <section>
-          <h2>在產品裡刪</h2>
+          <h2>在網站提出申請</h2>
           <p>
-            登入後到 <Link href="/settings">設定</Link>
-            ，使用「刪除帳號」。送出前會列出會清掉與會留下的資料。共享內容、已完成的訂單與財務紀錄可能仍會保留。
+            <Link href="/privacy/requests?right=delete">準備刪除資料申請</Link>，
+            確認要處理的資料範圍，再用原登入信箱自行寄出。網站目前不提供一鍵刪除全部帳號資料。
+            準備草稿只產生信件內容；申請在你寄出後才開始，刪除在受理並核對後才完成。受理後會先核對本人、處理範圍及需要保留的紀錄。
+          </p>
+        </section>
+        <section>
+          <h2>已安裝手機 App</h2>
+          <p>
+            手機 App 提供帳號刪除流程，會先顯示匯出資料選擇、刪除範圍與操作確認。
+            尚未完成的訂單、款項或你持有的管理權可能需要先處理；共享內容、交易及依法需保存的紀錄，依頁面說明辦理。
           </p>
         </section>
         <section>
@@ -29,8 +38,9 @@ export default function AccountDeletionPage() {
         <section>
           <h2>用信件提出</h2>
           <p>
-            若無法登入，請來信 <a href="mailto:demohan513@gmail.com">demohan513@gmail.com</a>{' '}
-            ，主旨寫「刪除帳號」，並說明你用來登入的電子郵件。我們沒有自動回條信箱。
+            不論是否能登入，都可以直接來信 <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>{' '}
+            ，主旨寫「刪除帳號」。請優先用原登入信箱寄出，不要附上密碼、完整證件或與申請無關的資料。
+            如需其他核對方式，請在信中說明。
           </p>
         </section>
         <section>
