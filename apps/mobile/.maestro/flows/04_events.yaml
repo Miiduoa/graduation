@@ -37,7 +37,8 @@ tags: [smoke, events]
       - extendedWaitUntil:
           visible: '活動詳情'
           timeout: 15000
-- assertVisible: '測試教室'
+# 地點在明細卡的一列，整列朗讀為「地點：<地點>」。
+- assertVisible: '^地點：測試教室$'
 - scrollUntilVisible:
     element:
       text: '本機模擬器活動內容。'
