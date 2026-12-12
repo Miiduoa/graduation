@@ -117,7 +117,7 @@ it('uses each course role for a person who studies, teaches and has unconfirmed 
   render(element());
   await read();
   const personal = screen.getByRole('heading', { name: '已確認待交 1' }).parentElement!;
-  expect(within(personal).getAllByRole('link')).toHaveLength(1);
+  expect(within(personal).getAllByRole('link', { name: /^查看作業：/ })).toHaveLength(1);
   expect(within(personal).getByRole('link', { name: '查看作業：待交報告' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '查看作業：教師發布作業' })).toBeNull();
   expect(screen.getByRole('heading', { name: '課程角色待確認的作業 1' })).toBeTruthy();
@@ -190,11 +190,11 @@ it('keeps upcoming work visible before five past deadlines and preserves unknown
   expect(earlier.hasAttribute('open')).toBe(false);
   const pendingGroup = screen.getByRole('heading', { name: '已確認待交 1' }).parentElement!;
   expect(within(pendingGroup).queryByRole('link', { name: '查看作業：先前未交作業 1' })).toBeNull();
-  expect(within(pendingGroup).getAllByRole('link')).toHaveLength(1);
+  expect(within(pendingGroup).getAllByRole('link', { name: /^查看作業：/ })).toHaveLength(1);
   fireEvent.click(summary);
   expect(earlier.hasAttribute('open')).toBe(true);
   expect(within(earlier).getByRole('link', { name: '查看作業：先前未交作業 1' })).toBeTruthy();
-  expect(within(earlier).getByText(/開啟作業可查看補交條件/)).toBeTruthy();
+  expect(within(earlier).queryByText(/開啟作業可查看補交條件/)).toBeNull();
   expect(within(earlier).queryByText('尚待核對報告')).toBeNull();
   fireEvent.click(within(earlier).getByRole('button', { name: '顯示其餘 1 份作業' }));
   expect(within(earlier).getByRole('link', { name: '查看作業：先前未交作業 5' })).toBeTruthy();
@@ -493,4 +493,14 @@ it('rejects duplicated homework with contradictory submission states', async () 
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
   await screen.findByText(/這次作業來源無法核對/);
   expect(screen.queryByText('待交報告')).toBeNull();
+});
+
+
+it('keeps the official assignment link as a separate action beside the internal detail', async () => {
+  render(element());
+  const detail = await read();
+  expect(detail.getAttribute('href')).toContain('courseId=12&homeworkId=51');
+  const original = screen.getByRole('link', { name: '在 TronClass 查看原作業：待交報告' });
+  expect(original.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content#/activity/51');
+  expect(original.getAttribute('target')).toBe('_blank');
 });

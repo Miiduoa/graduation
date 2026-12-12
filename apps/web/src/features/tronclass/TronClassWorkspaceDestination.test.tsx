@@ -2,11 +2,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import TronClassPage from '@/app/tronclass/page';
 import { platformDestination } from '@/lib/accountDestination';
-import type { TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
+import type { TronClassCourseIndex, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { clearTronClassSnapshotContinuity, publishTronClassSnapshot, readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 import { parseTronClassWorkspaceDestination, tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import { SelectedSchoolProvider, schoolPreferenceKey, useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import type { TronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { tronClassCourseDirectoryAccessName } from '@campus/shared/src/tronClassWorkspacePresentation';
 
 const account = vi.hoisted(() => ({ signedIn: true, owner: 'synthetic' }));
 const browseNavigation = vi.hoisted(() => ({ params: null as URLSearchParams | null, replace: vi.fn() }));
@@ -40,7 +41,7 @@ const page = (query: Record<string, string | string[] | undefined> = path) =>
   TronClassPage({ searchParams: Promise.resolve(query) });
 
 function school() {
-  const index = { kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt, courses: [course], errors: [], partial: false };
+  const index: TronClassCourseIndex = { kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt, courses: [course], errors: [], partial: false };
   const directory = vi.fn(async () => index);
   const prepare = vi.fn(async () => Response.json(preparation));
   const read = vi.fn(async () => snapshot);
@@ -56,6 +57,7 @@ function school() {
         userName: '測試學生', studentKey: 'c'.repeat(64), expiresAt: '2099-12-05T02:00:00.000Z' });
       case 'courses': return Response.json(await directory());
       case 'exams': return exams();
+      case 'attendance': return Response.json({ source: 'tronclass', schoolId: 'pu', courseId: input.courseId, revision, fetchedAt: snapshot.fetchedAt, sessions: [] });
       case 'course-grades': return Response.json({ source: 'tronclass', schoolId: 'pu',
         courseId: input.courseId, revision: input.revision, fetchedAt: snapshot.fetchedAt,
         totalScore: { state: 'published', score: 0 }, rawScore: { state: 'unpublished', score: null } });
@@ -598,4 +600,57 @@ it('does not open a student editor from a deep link when the fresh coursework re
   expect(screen.queryByLabelText('作業內容')).toBeNull();
   expect(calls.filter(row => row.action === 'prepare')).toHaveLength(0);
   expect(calls.filter(row => row.action === 'submit')).toHaveLength(0);
+});
+
+
+it('opens the requested attendance without dispatching homework or submission reads', async () => {
+  const { calls } = school();
+  render(await page({ campus: 'pu', courseId: '12', view: 'attendance' }));
+  await screen.findByText('今天沒有點名紀錄。');
+  expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'attendance']);
+  expect(screen.getByRole('button', { name: '點名' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('lets the attendance entry select a verified course without a homework sync', async () => {
+  const { calls } = school();
+  browseNavigation.params = new URLSearchParams('campus=pu&tab=attendance');
+  render(await page({ campus: 'pu', tab: 'attendance' }));
+  fireEvent.click(await screen.findByRole('button', { name: tronClassCourseDirectoryAccessName(course) }));
+  await screen.findByText('今天沒有點名紀錄。');
+  expect(calls.map(row => row.action)).toEqual(['status', 'courses', 'attendance']);
+});
+
+it('keeps a selected attendance course when a partial directory cannot confirm removal', async () => {
+  const { directory, index } = school();
+  render(await page({ campus: 'pu', courseId: '12', view: 'attendance' }));
+  await screen.findByText('今天沒有點名紀錄。');
+  directory.mockResolvedValueOnce({ ...index, courses: [], partial: true,
+    errors: [{ courseId: null, area: 'courses', message: '部分課程尚未讀取' }] });
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取課程清單', hidden: true }));
+  await waitFor(() => expect(directory).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole('heading', { name: 'TronClass 點名' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: course.name })).toBeTruthy();
+});
+
+
+it('preserves the attendance directory through sign-in without requesting school data', async () => {
+  account.signedIn = false;
+  const { calls } = school();
+  browseNavigation.params = new URLSearchParams('campus=pu&tab=attendance');
+  render(await page({ campus: 'pu', tab: 'attendance' }));
+  const login = new URL(screen.getByRole<HTMLAnchorElement>('link', { name: '登入 nuni' }).href);
+  expect(platformDestination(login.searchParams.get('returnUrl'))).toBe('/tronclass?campus=pu&tab=attendance');
+  expect(calls).toEqual([]);
+});
+
+
+it('sends a confirmed teacher to school attendance management without student check-in requests', async () => {
+  const { calls, directory, index } = school();
+  directory.mockResolvedValueOnce({ ...index, courses: [{ ...course, courseRole: 'teacher' }] });
+  render(await page({ campus: 'pu', courseId: '12', view: 'attendance' }));
+  await screen.findByRole('heading', { name: '教師點名' });
+  const schoolLink = screen.getByRole('link', { name: '到校方課程管理點名' });
+  expect(schoolLink.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content');
+  expect(calls.map(row => row.action)).toEqual(['status', 'courses']);
+  expect(screen.queryByRole('button', { name: '重新整理點名' })).toBeNull();
 });

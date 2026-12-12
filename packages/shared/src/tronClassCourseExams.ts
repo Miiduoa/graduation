@@ -1,3 +1,10 @@
+/** School-confirmed receipt metadata only; never questions, answers or hidden grades. */
+export type TronClassExamReceipt = {
+  id: number;
+  submittedAt: string;
+  method: 'time-limit' | 'unknown';
+};
+
 /** One exam or practice quiz as TronClass reports it for the bound student. */
 export type TronClassExamItem = {
   id: number;
@@ -15,6 +22,8 @@ export type TronClassExamItem = {
   score: string | null;
   scoreStatus: 'available' | 'unpublished' | 'none' | 'unread';
   href: string;
+  /** Undefined on older servers; null means confirmation was unavailable. */
+  receipts?: TronClassExamReceipt[] | null;
 };
 
 /** Read-only exam list for one course. nuni never starts or submits an attempt. */
@@ -57,7 +66,7 @@ export function decodeTronClassCourseExams(value: unknown, courseId: number): Tr
   const seen = new Set<number>();
   for (const row of value.exams) {
     if (!record(row) || !only(row, ['id', 'courseId', 'courseName', 'title', 'kind', 'opensAt', 'closesAt', 'window',
-      'attempted', 'attempts', 'score', 'scoreStatus', 'href']) ||
+      'attempted', 'attempts', 'score', 'scoreStatus', 'href', 'receipts']) ||
       !positive(row.id) || seen.has(row.id) || row.courseId !== courseId ||
       !text(row.courseName, 300) || !text(row.title, 300) || !row.title.trim() ||
       typeof row.kind !== 'string' || !KINDS.includes(row.kind) ||
@@ -71,6 +80,20 @@ export function decodeTronClassCourseExams(value: unknown, courseId: number): Tr
         ? typeof row.score === 'string' && /^\d{1,6}(?:\.\d{1,2})?$/.test(row.score)
         : row.score === null) ||
       row.href !== `https://tronclass.pu.edu.tw/course/${courseId}/content`) return null;
+    let receipts: TronClassExamReceipt[] | null | undefined;
+    if (row.receipts === null) receipts = null;
+    else if (row.receipts !== undefined) {
+      if (row.attempted !== true || !Array.isArray(row.receipts) || row.receipts.length > 100) return null;
+      receipts = [];
+      const receiptIds = new Set<number>();
+      for (const receipt of row.receipts) {
+        if (!record(receipt) || !only(receipt, ['id', 'submittedAt', 'method']) ||
+          !positive(receipt.id) || receiptIds.has(receipt.id) || !instant(receipt.submittedAt) ||
+          (receipt.method !== 'time-limit' && receipt.method !== 'unknown')) return null;
+        receiptIds.add(receipt.id);
+        receipts.push({ id: receipt.id, submittedAt: receipt.submittedAt, method: receipt.method });
+      }
+    }
     seen.add(row.id);
     exams.push({
       id: row.id, courseId, courseName: row.courseName, title: row.title,
@@ -80,6 +103,7 @@ export function decodeTronClassCourseExams(value: unknown, courseId: number): Tr
       attempted: row.attempted as boolean | null, attempts: row.attempts as number | null,
       score: row.score as string | null, scoreStatus: row.scoreStatus as TronClassExamItem['scoreStatus'],
       href: row.href,
+      ...(receipts !== undefined ? { receipts } : {}),
     });
   }
   return { kind: 'course-exams', revision: value.revision, fetchedAt: value.fetchedAt, courseId, exams, partial: value.partial };

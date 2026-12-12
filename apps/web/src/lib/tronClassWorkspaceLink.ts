@@ -1,6 +1,6 @@
 import { schoolLmsPositiveId } from '@/app/school-lms/schoolLmsNavigation';
 
-export type TronClassCourseView = 'announcements' | 'materials' | 'exams' | 'school';
+export type TronClassCourseView = 'announcements' | 'materials' | 'exams' | 'attendance' | 'school';
 export type TronClassCourseTarget = { courseId: number; homeworkId?: number; view?: TronClassCourseView };
 export type TronClassWorkspaceDestination = TronClassCourseTarget | 'invalid' | 'unsupported-school' | null;
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -20,7 +20,7 @@ export function parseTronClassWorkspaceDestination(params: SearchParams): TronCl
   if (campusValues(params).length && !isExplicitPuTronClassScope(params)) return 'unsupported-school';
   if (courseId === undefined && homeworkId === undefined && view === undefined) return null;
   const course = typeof courseId === 'string' ? schoolLmsPositiveId(courseId) : null;
-  if (!course || (view !== undefined && view !== 'announcements' && view !== 'materials' && view !== 'exams' && view !== 'school')) return 'invalid';
+  if (!course || (view !== undefined && view !== 'announcements' && view !== 'materials' && view !== 'exams' && view !== 'attendance' && view !== 'school')) return 'invalid';
   if (homeworkId !== undefined) {
     const homework = typeof homeworkId === 'string' ? schoolLmsPositiveId(homeworkId) : null;
     return homework && !view ? { courseId: course, homeworkId: homework } : 'invalid';

@@ -103,7 +103,7 @@ it('reads only the checked course’s own grades and reauthenticates before disc
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ source: 'tronclass', schoolId: 'pu', courseId: 101, revision,
     totalScore: { state: 'published', score: 0 }, rawScore: { state: 'unpublished', score: null } });
-  expect(courseGrades).toHaveBeenCalledExactlyOnceWith(ownerKey, 101, revision, expect.any(AbortSignal));
+  expect(courseGrades).toHaveBeenCalledExactlyOnceWith(ownerKey, 101, revision, expect.any(AbortSignal), undefined);
   expect(response.headers.get('cache-control')).toBe('no-store, private');
   authenticate.mockResolvedValueOnce({ ownerKey }).mockResolvedValueOnce({ ownerKey: 'another-owner' });
   expect((await request({ action: 'course-grades', courseId: 101, revision })).status).toBe(409);
@@ -257,7 +257,7 @@ it('loads only the authenticated course index and forwards cancellation without 
   const response = await handleTronClassIntegration(request, dependencies);
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ kind: 'course-index', courses: [], partial: false });
-  expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, request.signal, undefined);
+  expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, request.signal, undefined, undefined);
   expect(authenticate).toHaveBeenCalledTimes(2);
   expect(read).not.toHaveBeenCalled();
   expect(getSubmissions).not.toHaveBeenCalled();

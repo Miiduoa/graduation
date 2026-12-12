@@ -1,10 +1,12 @@
 'use client';
 
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import Link from 'next/link';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   ASSISTANT_EXPERIENCE_CATEGORIES,
+  ASSISTANT_EXPERIENCES,
   filterAssistantExperiences,
   type AssistantExperience,
   type AssistantExperienceCategory,
@@ -15,6 +17,7 @@ import {
   getAssistantRoleWorkflow,
   type AssistantWorkContext,
 } from '@campus/shared/src/assistantRoleWorkflows';
+import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { CampusIcon, type CampusIconName } from './CampusIcon';
 import { useCampusLmsMode } from './SchoolLmsReadonlyProvider';
 import { useTronClassConnectEnabled } from './TronClassConnectProvider';
@@ -127,7 +130,22 @@ function experienceHref(
   return campusServiceHref(`/ai-assistant?${search}`, scope);
 }
 
+const exploreEnglish: Record<string, string> = {
+  '安排今天': 'Plan your day', '處理課業': 'Coursework', '校園生活': 'Campus life', '參與校園': 'Get involved', '進入工作': 'Workspaces',
+  '下一堂課的教室與時間': 'Find my next class', '安排今晚的作業時間': 'Plan homework time', '這週要交的作業': 'Assignments due this week',
+  '查圖書館館藏': 'Search the library', '找校園地點': 'Find a campus location', '看午餐菜單': 'See lunch menus', '查公車到站時間': 'Check bus arrivals',
+  '查近期活動': 'Find upcoming events', '讀校園公告': 'Read campus announcements', '看跨校公開話題': 'Browse the campus board',
+  '查看授課進度': 'Review teaching progress', '安排備課時段': 'Plan lessons', '查看門市營運': 'Review store operations',
+  '對照門市與校園活動': 'Check events near my store', '查社團與近期活動': 'Find clubs and events', '安排社團籌備時段': 'Plan club activities',
+  '查校務公告與聯絡電話': 'Find school notices and contacts', '查看平台公開服務': 'Browse platform services',
+  '課務': 'Study', '交流': 'Community', '我的': 'Profile', '課表': 'Timetable', '課程與作業': 'Courses and assignments', '行事曆': 'Calendar',
+  '訊息': 'Messages', '通知': 'Notifications', '校園交流': 'School community', '校園地圖': 'Campus map', '公車': 'Bus',
+  '餐廳': 'Dining', '圖書館': 'Library', '帳號': 'Account', '設定': 'Settings', '跨校公開交流': 'Campus board',
+  '學生': 'Student', '教師': 'Teacher', '店家': 'Merchant', '社團幹部': 'Club organizer', '平台管理': 'Platform administration',
+};
 export function ExploreExperiences() {
+  const t = useWebLanguage();
+  const label = (text: string) => t(text, exploreEnglish[text] ?? text);
   const params = useSearchParams();
   const queryString = params?.toString() ?? '';
   const campusSearch = useCampusNavigationSearch(params);
@@ -237,13 +255,21 @@ export function ExploreExperiences() {
     }
   }
 
-  const experiences = filterAssistantExperiences(filters);
+  const experiences = filterAssistantExperiences({ ...filters, localizedTitle: label });
   const services = flattenCampusServices(lmsMode, tronClassConnectEnabled).map(
     presentCampusService,
   );
   const term = filters.query.trim();
   const matches = term
-    ? searchCampusServices(term, 'all', lmsMode, tronClassConnectEnabled)
+    ? searchCampusServices(term, 'all', lmsMode, tronClassConnectEnabled, (service) => {
+        const taskLabels = ASSISTANT_EXPERIENCES.filter(
+          (experience) => getAssistantService(experience.serviceId)?.href === service.href,
+        ).flatMap((experience) => {
+          const translated = label(experience.title);
+          return translated === experience.title ? [] : [translated];
+        });
+        return [label(service.name), ...taskLabels].join(' ');
+      })
     : [];
   const directoryHref = campusServiceHref(
     term ? `/search?${new URLSearchParams({ q: term })}` : '/search',
@@ -297,7 +323,7 @@ export function ExploreExperiences() {
             ref={searchInput}
             type="search"
             value={composing ?? filters.query}
-            placeholder="搜尋服務或想做的事…"
+            placeholder={t('搜尋服務或想做的事…', 'Search for a service or task…')}
             maxLength={100}
             enterKeyHint="search"
             aria-keyshortcuts="/"
@@ -350,7 +376,7 @@ export function ExploreExperiences() {
               </button>
             )}
             <Link className={styles.serviceLink} href={directoryHref}>
-              {term ? '在服務目錄搜尋' : '查看所有服務'}
+              {term ? t('在服務目錄搜尋','Search directory') : t('查看所有服務','All services')}
               <span aria-hidden="true"> →</span>
             </Link>
           </div>
@@ -373,7 +399,7 @@ export function ExploreExperiences() {
       {(!term || matches.length > 0) && (
         <section className={styles.group} aria-labelledby={`${id}-services`}>
           <h2 id={`${id}-services`} className={styles.groupTitle}>
-            服務
+            {t('服務', 'Services')}
           </h2>
           {term ? (
             <ul className={styles.serviceResults}>
@@ -391,7 +417,7 @@ export function ExploreExperiences() {
                       aria-labelledby={nameId}
                       aria-describedby={status ? accessId : undefined}
                     >
-                      <strong id={nameId}>{service.name}</strong>
+                      <strong id={nameId}>{label(service.name)}</strong>
                       {status ? (
                         <span id={accessId} className={styles.srOnly}>
                           {status}
@@ -420,11 +446,11 @@ export function ExploreExperiences() {
                         <CampusIcon name={serviceCategoryIcons[category.id]} size={20} />
                       </span>
                       <span className={styles.tileText}>
-                        <strong>{category.label}</strong>
+                        <strong>{label(category.label)}</strong>
                         <small>
                           {preview.map((service, index) => (
                             <span key={service.href} className={styles.previewName}>
-                              {service.name}
+                              {label(service.name)}
                               {index < preview.length - 1 && '、'}
                             </span>
                           ))}
@@ -455,7 +481,7 @@ export function ExploreExperiences() {
               aria-pressed={filters.category === 'all'}
               onClick={() => updateFilters({ ...filters, category: 'all' })}
             >
-              全部
+              {t('全部', 'All')}
             </button>
             {ASSISTANT_EXPERIENCE_CATEGORIES.map((category) => (
               <button
@@ -464,7 +490,7 @@ export function ExploreExperiences() {
                 aria-pressed={filters.category === category.id}
                 onClick={() => updateFilters({ ...filters, category: category.id })}
               >
-                {category.label}
+                {label(category.label)}
               </button>
             ))}
           </div>
@@ -484,7 +510,7 @@ export function ExploreExperiences() {
                 aria-pressed={filters.workContext === role}
                 onClick={() => updateFilters({ ...filters, workContext: role })}
               >
-                {roleLabels[role]}
+                {label(roleLabels[role])}
               </button>
             ))}
             {visibleRoles.length < primaryRoles.length + moreRoles.length && (
@@ -497,7 +523,7 @@ export function ExploreExperiences() {
                   setShowMoreRoles(true);
                 }}
               >
-                更多身分
+                {t('更多身分', 'More roles')}
               </button>
             )}
           </div>
@@ -529,7 +555,7 @@ export function ExploreExperiences() {
               >
                 <div className={styles.categoryHeading}>
                   <CampusIcon name={categoryIcons[category.id]} size={20} />
-                  <h3 id={`${id}-${category.id}`}>{category.label}</h3>
+                  <h3 id={`${id}-${category.id}`}>{label(category.label)}</h3>
                 </div>
                 <div className={styles.entries}>
                   {items.map((experience) => {
@@ -575,7 +601,7 @@ export function ExploreExperiences() {
                                   event.preventDefault();
                               }}
                             >
-                              <span id={`${id}-${experience.id}`}>{experience.title}</span>
+                              <span id={`${id}-${experience.id}`}>{label(experience.title)}</span>
                               <CampusIcon name="arrow" size={16} />
                             </Link>
                           </h4>

@@ -1,6 +1,13 @@
 /**
- * The release student workspace uses the nuni API. Legacy school clients require
- * an explicit build-time opt-in. An explicit offline build disables both paths.
+ * The release student workspace uses the nuni API and is open by default in
+ * production builds. Legacy school clients require an explicit build-time
+ * opt-in. app.config.ts emits both flags and makes an explicit DATA offline
+ * setting disable both paths.
+ *
+ * - DATA=true 保留舊版直接連線與工作區相容性；正式版兩個旗標未設定時工作區開啟、舊版關閉。
+ * - WORKSPACE 可獨立開關工作區；非空且非 true 的 DATA 優先停用兩者。
+ * - 對應建置變數為 EXPO_PUBLIC_TRONCLASS_DATA_ENABLED 與 EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED。
+ * - `tronClassClient` / `studentIdAuth` / `puDataCache.ensureTronClassSession` 統一讀此旗標
  */
 import Constants from 'expo-constants';
 

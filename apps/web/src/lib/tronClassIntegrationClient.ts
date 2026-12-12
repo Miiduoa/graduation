@@ -1,3 +1,9 @@
+import {
+  isTronClassAttendanceScope, isTronClassAttendanceCheckInInput,
+  parseTronClassAttendanceSnapshot, parseTronClassAttendanceCheckInResult,
+  type TronClassAttendanceScope, type TronClassAttendanceCheckInInput,
+  type TronClassAttendanceSnapshot, type TronClassAttendanceCheckInResult,
+} from '@campus/shared/src/tronClassAttendance';
 import { LMS_MATERIAL_TEXT_MAX } from '@campus/shared/src/puLmsReadonly';
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
@@ -167,6 +173,12 @@ function isReceipt(value: unknown): boolean {
 }
 
 export function parseTronClassResult(action: string, value: unknown, input: Record<string, unknown>): unknown {
+  if (action === 'attendance') {
+    return isTronClassAttendanceScope(input) ? parseTronClassAttendanceSnapshot(value, input) ?? invalidResponse() : invalidResponse();
+  }
+  if (action === 'attendance-check-in') {
+    return isTronClassAttendanceCheckInInput(input) ? parseTronClassAttendanceCheckInResult(value, input) ?? invalidResponse() : invalidResponse();
+  }
   if (action === 'course-grades') {
     if (!isId(input.courseId) || !isRevision(input.revision)) return invalidResponse();
     if (isRecord(value) && isRevision(value.revision) && value.revision !== input.revision) {
@@ -244,6 +256,7 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
           isText(item.code) &&
           isArrayOf(item.teachers, isText, 100) &&
           isNullableText(item.semester) &&
+          (item.schedule === undefined || (typeof item.schedule === 'string' && item.schedule.length <= 500)) &&
           isText(item.status) &&
           (item.courseRole === undefined || isTronClassCourseRole(item.courseRole)) &&
           isText(item.href),
@@ -521,17 +534,26 @@ export function createTronClassClient(identity: TronClassIdentity) {
       }, signal),
     disconnect: (expectedRevision: string | null) =>
       request<TronClassConnection>('disconnect', { expectedRevision }),
-    courseGrades: (input: { courseId: number; revision: string }, signal?: AbortSignal) => {
-      const target = Object.freeze({ courseId: input.courseId, revision: input.revision });
+    courseGrades: (input: { courseId: number; revision: string; coursePeriod?: 'ended' }, signal?: AbortSignal) => {
+      const target = Object.freeze({ courseId: input.courseId, revision: input.revision,
+        ...(input.coursePeriod && { coursePeriod: input.coursePeriod, courseContextVersion: 1 }) });
       if (!isId(target.courseId) || !isRevision(target.revision)) return Promise.reject(new TronClassRequestError('INVALID_REQUEST', '請重新選擇課程後再查看成績。'));
       return request<TronClassCourseGradesResult>('course-grades', target, signal);
     },
-    courses: (signal?: AbortSignal, revision?: string) => request<TronClassCourseIndex>('courses', { revision, courseContextVersion: 1 }, signal),
-    sync: (courseId?: number, signal?: AbortSignal, revision?: string) =>
-      request<TronClassSnapshot>('sync', { courseId, revision, courseContextVersion: 1 }, signal),
+    courses: (signal?: AbortSignal, revision?: string, coursePeriod?: 'ended') => request<TronClassCourseIndex>('courses', { revision, courseContextVersion: 1, coursePeriod }, signal),
+    sync: (courseId?: number, signal?: AbortSignal, revision?: string, overviewContents = false, coursePeriod?: 'ended') =>
+      request<TronClassSnapshot>('sync', { courseId, revision, courseContextVersion: 1, coursePeriod, ...(overviewContents ? { overviewContents: true } : {}) }, signal),
     /** Read-only exam list and the student's own published scores for one course. */
-    exams: (courseId: number, signal?: AbortSignal, revision?: string) =>
-      request<TronClassCourseExams>('exams', { courseId, revision }, signal),
+    exams: (courseId: number, signal?: AbortSignal, revision?: string, coursePeriod?: 'ended') =>
+      request<TronClassCourseExams>('exams', { courseId, revision, ...(coursePeriod && { coursePeriod, courseContextVersion: 1 }) }, signal),
+    async attendance(input: TronClassAttendanceScope, signal?: AbortSignal): Promise<TronClassAttendanceSnapshot> {
+      if (!isTronClassAttendanceScope(input)) return invalidResponse();
+      return request<TronClassAttendanceSnapshot>('attendance', Object.freeze({ ...input }), signal);
+    },
+    async checkInAttendance(input: TronClassAttendanceCheckInInput, signal?: AbortSignal): Promise<TronClassAttendanceCheckInResult> {
+      if (!isTronClassAttendanceCheckInInput(input)) return invalidResponse();
+      return request<TronClassAttendanceCheckInResult>('attendance-check-in', Object.freeze({ ...input }), signal);
+    },
     async downloadMaterial(input: {
       courseId: number;
       activityId: number;

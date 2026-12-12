@@ -179,6 +179,7 @@ it('restores the same homework read on home after checking the calendar binding 
   const home = render(<TodaySchoolCoursework session={{ accountId: state.accountId, context: state.context }} schoolId="pu" />);
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
   await screen.findByRole('link', { name: '查看作業：校方報告' });
+  await screen.findByRole('link', { name: '在 TronClass 查看原作業：校方報告' });
   home.unmount();
   render(<PersonalCalendar />);
   await screen.findByRole('link', { name: '查看作業：校方報告' });

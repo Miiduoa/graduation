@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
 import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import { compareTronClassHomework, tronClassHomeworkState } from '@campus/shared/src/tronClassWorkspacePresentation';
 import type { TronClassHomeworkItem, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
@@ -104,13 +105,11 @@ function CourseworkResults({ snapshot }: { snapshot: TronClassSnapshot }) {
         <HomeworkList title="繳交狀態待確認" items={unknown} now={now} /></>}
       {overdue.length > 0 && <details className={styles.overdue}>
         <summary>已過截止 <span>{overdue.length}</span></summary>
-        <p className={styles.meta}>以下作業依這次讀取的資料顯示未交，截止時間已過；開啟作業可查看補交條件。</p>
         <HomeworkList title="截止已過的未交作業" items={overdue} now={now} />
       </details>}
       {submitted > 0 && <p className={styles.meta}>另有 {submitted} 份已繳交，未列入待辦。</p>}
       {teachingCourses.length > 0 && <details className={styles.overdue}>
         <summary>授課課程 <span>{teachingCourses.length}</span></summary>
-        <p className={styles.meta}>這些課程的作業不列為你的待交。進入課程查看授課內容。</p>
         <ul className={styles.list}>{teachingCourses.map(course => <li key={course.id}>
           <Link className={styles.row} href={tronClassWorkspaceHref(course.id)}
             aria-label={`查看授課課程：${course.name}`}>
@@ -149,6 +148,8 @@ function HomeworkList({ title, items, now }: { title: string; items: TronClassHo
           : item.deadlineLabel || '截止時間待確認'}</span>
         <span className={styles.link}>查看作業</span>
       </Link>
+      <a className={styles.link} href={tronClassActivityHref(item.courseId, item.id)} target="_blank" rel="noopener noreferrer"
+        aria-label={`在 TronClass 查看原作業：${item.title}`}>校方原作業</a>
     </li>)}</ul>}
     {items.length > 4 && <button className={styles.link} type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       {expanded ? '收起作業' : `顯示其餘 ${items.length - 4} 份作業`}

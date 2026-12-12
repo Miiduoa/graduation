@@ -1024,3 +1024,181 @@ describe('independent TronClass source', () => {
     expect(bindings.assertCurrent.mock.calls.every(call => call[2] === undefined)).toBe(true);
   });
 });
+
+
+describe('merged per-request and final authorization', () => {
+  it('checks each direct private feed before dispatching it after a shared course check', async () => {
+    const { reader, bindings, source } = setup();
+    let afterUpcoming = false;
+    let checksAfterUpcoming = 0;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
+      if (options.status === 'upcoming') {
+        afterUpcoming = true;
+        return [];
+      }
+      return [course];
+    });
+    bindings.assertCurrent.mockImplementation(async (_owner, _revision, userId) => {
+      expect(userId).toBe(binding.userId);
+      if (afterUpcoming && ++checksAfterUpcoming > 1) {
+        throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+      }
+    });
+    await expect(reader('platform:pa_fixture', {
+      courseId: course.id, include: { announcements: true, materials: true },
+    })).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+  });
+
+  it('stops sibling private feeds as soon as one parallel identity check sees a replacement', async () => {
+    const { reader, bindings, source } = setup();
+    let afterUpcoming = false;
+    let checksAfterUpcoming = 0;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
+      if (options.status === 'upcoming') {
+        afterUpcoming = true;
+        return [];
+      }
+      return [course];
+    });
+    bindings.assertCurrent.mockImplementation(async () => {
+      // The shared directory check passes. The first per-feed check then
+      // observes the new revision and stops its siblings before they check.
+      if (afterUpcoming && ++checksAfterUpcoming === 2) {
+        throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+      }
+    });
+    await expect(reader('platform:pa_fixture', {
+      courseId: course.id, include: { announcements: true, materials: true },
+    })).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(checksAfterUpcoming).toBeGreaterThanOrEqual(2);
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new NuniError(401, 'TRONCLASS_RECONNECT_REQUIRED'), 401, 'TRONCLASS_RECONNECT_REQUIRED'],
+    [new NuniError(503, 'TRONCLASS_UNAVAILABLE'), 503, 'TRONCLASS_UNAVAILABLE'],
+    [new Error('binding store unavailable'), 503, 'TRONCLASS_SOURCE_UNAVAILABLE'],
+  ] as const)('cancels sibling private feeds when a binding check fails (%s)', async (failure, status, code) => {
+    const { reader, bindings, source } = setup();
+    let afterUpcoming = false;
+    let checksAfterUpcoming = 0;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
+      if (options.status === 'upcoming') {
+        afterUpcoming = true;
+        return [];
+      }
+      return [course];
+    });
+    bindings.assertCurrent.mockImplementation(async () => {
+      // The shared check passes, then one of the parallel checks fails.
+      // Other checks appear healthy; they must not dispatch private feeds.
+      if (afterUpcoming && ++checksAfterUpcoming === 2) throw failure;
+    });
+    await expect(reader('platform:pa_fixture', {
+      courseId: course.id, include: { announcements: true, materials: true },
+    })).rejects.toMatchObject({ status, code });
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+  });
+
+  it('rejects an Agent read rather than returning partial coursework when consent is revoked before upcoming courses', async () => {
+    const { reader, source } = setup();
+    const assertGrant = vi.fn(async () => {})
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new NuniError(403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED'));
+    await expect(reader('platform:pa_fixture', {}, undefined, { binding, assertGrant }))
+      .rejects.toMatchObject({ status: 403, code: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
+    expect(source.fetchCourses).toHaveBeenCalledTimes(1);
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+  });
+
+  it('cancels sibling Agent private feeds when one observes revoked consent', async () => {
+    const { reader, source } = setup();
+    let afterUpcoming = false;
+    let grantChecks = 0;
+    vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => {
+      if (options.status === 'upcoming') {
+        afterUpcoming = true;
+        return [];
+      }
+      return [course];
+    });
+    const assertGrant = vi.fn(async () => {
+      if (afterUpcoming && ++grantChecks === 1) {
+        throw new NuniError(403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED');
+      }
+    });
+    await expect(reader('platform:pa_fixture', {
+      courseId: course.id, include: { announcements: true, materials: true },
+    }, undefined, { binding, assertGrant }))
+      .rejects.toMatchObject({ status: 403, code: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
+    expect(source.fetchActivities).not.toHaveBeenCalled();
+    expect(source.fetchCourseAnnouncements).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new NuniError(403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED'), 403, 'TRONCLASS_AGENT_PERMISSION_REQUIRED'],
+    [new Error('grant store unavailable'), 503, 'TRONCLASS_AGENT_UNAVAILABLE'],
+  ] as const)('rejects a completed Agent snapshot if the last school response invalidates consent (%s)', async (failure, status, code) => {
+    const { reader, source } = setup();
+    let homeworkRead = false;
+    vi.mocked(source.fetchHomeworkPage).mockImplementation(async () => {
+      homeworkRead = true;
+      return { ok: true, value: { homework_activities: [assignment], total: 1 } };
+    });
+    const assertGrant = vi.fn(async () => {
+      if (homeworkRead) throw failure;
+    });
+    await expect(reader('platform:pa_fixture', {}, undefined, { binding, assertGrant }))
+      .rejects.toMatchObject({ status, code });
+    expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed if an Agent grant cannot be checked', async () => {
+    const { reader, source } = setup();
+    const assertGrant = vi.fn(async () => { throw new Error('grant store unavailable'); });
+    await expect(reader('platform:pa_fixture', {}, undefined, { binding, assertGrant }))
+      .rejects.toMatchObject({ status: 503, code: 'TRONCLASS_AGENT_UNAVAILABLE' });
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+  });
+
+  it('rechecks the bound student identity on every school request', async () => {
+    const { reader, bindings } = setup();
+    await reader('platform:pa_fixture');
+    expect(bindings.assertCurrent.mock.calls.length).toBeGreaterThan(0);
+    expect(bindings.assertCurrent.mock.calls.every(call => call[0] === 'platform:pa_fixture'
+      && call[1] === binding.revision && call[2] === binding.userId)).toBe(true);
+  });
+
+  it('rejects a grant snapshot whose student identity does not match the bound session', async () => {
+    const { reader, bindings, source } = setup();
+    bindings.assertCurrent.mockImplementation(async (_owner, _revision, studentId) => {
+      if (studentId !== binding.userId) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    });
+    const assertGrant = vi.fn(async () => {});
+    await expect(reader('platform:pa_fixture', { courseId: 101, revision: binding.revision }, undefined, {
+      binding: { ...binding, userId: 99 }, assertGrant,
+    })).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
+    expect(source.fetchCourses).not.toHaveBeenCalled();
+    expect(source.fetchHomeworkPage).not.toHaveBeenCalled();
+  });
+
+  it('keeps a legacy session without boundUserId usable for the signed-in owner', async () => {
+    const { reader, bindings, source } = setup();
+    const legacy = { ...binding, userId: undefined as unknown as number };
+    bindings.requireBinding.mockResolvedValue(legacy);
+    bindings.assertCurrent.mockImplementation(async (_owner, _revision, studentId) => {
+      if (studentId !== undefined && studentId !== binding.userId) {
+        throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+      }
+    });
+    const result = await reader('platform:pa_fixture');
+    expect(result.homework).toHaveLength(1);
+    expect(source.fetchCourses).toHaveBeenCalled();
+    expect(bindings.assertCurrent.mock.calls.length).toBeGreaterThan(0);
+    expect(bindings.assertCurrent.mock.calls.every(call => call[2] === undefined)).toBe(true);
+  });
+});

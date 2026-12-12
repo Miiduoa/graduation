@@ -8,7 +8,7 @@ import {
   campusServiceMatches,
   useCampusNavigationSearch,
 } from '@/lib/campusNavigation';
-import { PRIMARY_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
+import { ALL_DESTINATIONS, primaryNavigationSection } from '@/lib/primaryNavigation';
 import { teacherCourseWorkspacePath } from '@/lib/campusNavigationLinks';
 import { useCampusLmsMode } from './SchoolLmsReadonlyProvider';
 import { useTronClassConnectEnabled } from './TronClassConnectProvider';
@@ -26,12 +26,14 @@ export function ServiceBreadcrumbs({ title }: { title?: string }) {
   const lmsMode = useCampusLmsMode(context);
   const tronClassConnectEnabled = useTronClassConnectEnabled();
   const exploration = visit?.origin?.source === 'explore' ? visit.origin : null;
-  const section = PRIMARY_DESTINATIONS.find(
+  const allOrigin = visit?.origin?.journey === 'all' ? visit.origin : null;
+  const section = ALL_DESTINATIONS.find(
     (item) => item.id === primaryNavigationSection(pathname),
-  ) ?? (exploration ? PRIMARY_DESTINATIONS.find((item) => item.id === 'life') : undefined);
-  if (!pathname || !section || (!exploration && (section.href === pathname || section.id === 'today'))) return null;
+  ) ?? (allOrigin ? ALL_DESTINATIONS.find((item) => item.id === 'me')
+    : exploration ? ALL_DESTINATIONS.find((item) => item.id === 'life') : undefined);
+  if (!pathname || !section || (!allOrigin && !exploration && (section.href === pathname || section.id === 'today'))) return null;
 
-  const origin = exploration ?? (visit?.origin?.journey === section.id ? visit.origin : null);
+  const origin = allOrigin ?? exploration ?? (visit?.origin?.journey === section.id ? visit.origin : null);
   const services = visibleCampusServices(lmsMode, tronClassConnectEnabled);
   const service = services
     .filter((item) => campusServiceMatches(item.href, pathname, params))
@@ -76,9 +78,9 @@ export function ServiceBreadcrumbs({ title }: { title?: string }) {
               }
             }}
           >
-            {origin?.source === 'explore' ? '返回探索' : origin
+            {allOrigin ? '返回全部服務' : origin?.source === 'explore' ? '返回探索' : origin
               ? `返回${origin.returnHref.split('?')[0] === '/life' ? '生活' : section.label}目錄` : section.label}
-            <NavigationLinkFeedback label={origin?.source === 'explore' ? '探索' : section.label} />
+            <NavigationLinkFeedback label={allOrigin ? '全部服務' : origin?.source === 'explore' ? '探索' : section.label} />
           </Link>
         </li>
         {showParent && parent.name !== currentLabel ? (

@@ -163,7 +163,8 @@ export const CAMPUS_SERVICES = [
     text: '開啟所選學校的學習平臺，查看課堂、教材與作業',
     href: '/school-courses',
     access: 'public',
-    keywords: 'WOW Class TronClass LMS 玩課雲課程 NTU COOL eLearn eeclass Moodle iLearning E3 iLearn 課程 教材 作業 老師',
+    keywords:
+      'WOW Class TronClass LMS 玩課雲課程 NTU COOL eLearn eeclass Moodle iLearning E3 iLearn 課程 教材 作業 老師',
     category: 'study',
     parentHref: '/classroom',
   },
@@ -218,17 +219,17 @@ export const CAMPUS_SERVICES = [
     category: 'campus',
   },
   {
-    name: '通知',
-    text: '查看本人收到的服務通知',
-    href: '/messages',
+    name: '校內通知',
+    text: '查看本人收到的學校服務通知',
+    href: '/messages?inbox=school',
     access: 'school',
     keywords: '提醒 notification',
     category: 'connect',
   },
   {
-    name: '訊息',
-    text: '接續已建立的對話',
-    href: '/dms',
+    name: '校內私訊',
+    text: '接續已建立的學校帳號對話',
+    href: '/dms?inbox=school',
     access: 'school',
     keywords: '聊天 message 私訊',
     category: 'connect',
@@ -403,13 +404,109 @@ export const CAMPUS_SERVICES = [
     keywords: '管理員 後台 admin 審核 檢舉 看板',
     category: 'account',
   },
+  {
+    name: '平台私訊',
+    text: '以單次邀請碼建立對話，接續 nuni 帳號的訊息',
+    href: '/dms?inbox=platform',
+    access: 'platform',
+    keywords: '平台 私訊 單次 邀請碼 聊天 message inbox',
+    category: 'connect',
+  },
+  {
+    name: '平台新訊息通知',
+    text: '查看 nuni 帳號的未讀對話',
+    href: '/messages?inbox=platform',
+    access: 'platform',
+    keywords: '平台 通知 未讀 訊息 notification',
+    category: 'connect',
+    parentHref: '/dms?inbox=platform',
+  },
+  {
+    name: '店家申請',
+    text: '填寫進駐資料與追蹤申請進度',
+    href: '/merchant/apply',
+    access: 'platform',
+    keywords: '店家 進駐 申請 商家',
+    category: 'account',
+    parentHref: '/merchant',
+  },
+  {
+    name: '門市工作區',
+    text: '依授權門市管理菜單、營業時間與接單',
+    href: '/merchant/workspace',
+    access: 'platform',
+    keywords: '店家 工作區 門市 多店 菜單 接單 訂單 營業',
+    category: 'account',
+    parentHref: '/merchant',
+  },
+  {
+    name: '校方管理',
+    text: '依校方授權核對學校資格與管理服務',
+    href: '/school/admin',
+    access: 'platform',
+    keywords: '學校 校方 管理 審核 身分 教職員 admin',
+    category: 'account',
+  },
+  {
+    name: '宿舍管理',
+    text: '依宿舍管理資格處理報修、外宿與住戶資料',
+    href: '/staff/dorm',
+    access: 'school',
+    keywords: '宿舍 舍監 管理 報修 外宿 審核 撤回',
+    category: 'campus',
+    parentHref: '/dormitory',
+  },
+  {
+    name: '隱私與資料管理',
+    text: '管理個人資料申請、必要儲存、通知與公開政策',
+    href: '/privacy/manage',
+    access: 'public',
+    keywords: '隱私 資料 Cookie cookie 推播 退訂 條款',
+    category: 'account',
+  },
+  {
+    name: '個人資料申請',
+    text: '準備查詢、複製、更正、停止利用或刪除申請信',
+    href: '/privacy/requests',
+    access: 'public',
+    keywords: '個資 查詢 複本 更正 停止 刪除 隱私 申請',
+    category: 'account',
+    parentHref: '/privacy/manage',
+  },
+  {
+    name: 'Cookie 設定',
+    text: '查看必要儲存並重設告知紀錄',
+    href: '/cookies',
+    access: 'public',
+    keywords: 'Cookie cookie 儲存 告知 紀錄 分析',
+    category: 'account',
+    parentHref: '/privacy/manage',
+  },
+  {
+    name: '通知與退訂',
+    text: '取消此瀏覽器推播與準備行銷退訂信',
+    href: '/unsubscribe',
+    access: 'public',
+    keywords: '通知 行銷 退訂 推播 取消 unsubscribe',
+    category: 'account',
+    parentHref: '/privacy/manage',
+  },
+  {
+    name: '刪除進度',
+    text: '使用既有帳號刪除查詢碼查看進度',
+    href: '/account-deletion/status',
+    access: 'public',
+    keywords: '刪除 進度 查詢碼 帳號 deletion',
+    category: 'account',
+    parentHref: '/privacy/manage',
+  },
 ] satisfies readonly CampusService[];
 
 /** Stable everyday entry points, shared by the compact menu and full directory. */
 export const EVERYDAY_SERVICE_HREFS: Record<ServiceCategory, readonly string[]> = {
   study: ['/timetable', '/classroom', '/tronclass', '/calendar', '/import'],
   campus: ['/map', '/bus', '/food', '/dormitory'],
-  connect: ['/announcements', '/messages', '/dms', '/social'],
+  connect: ['/announcements', '/messages?inbox=school', '/dms?inbox=school', '/social'],
   account: ['/profile', '/settings', '/ai-assistant', '/support'],
 };
 
@@ -559,6 +656,7 @@ export function searchCampusServices(
   category: ServiceCategory | 'all' = 'all',
   lmsMode: CampusLmsMode = false,
   tronClassConnectEnabled = false,
+  localizedTerms?: (service: CampusService) => string,
 ) {
   const terms = query
     .normalize('NFKC')
@@ -575,9 +673,10 @@ export function searchCampusServices(
           .filter((item) => 'parentHref' in item && item.parentHref === service.href)
           .map((item) => `${item.name} ${item.text} ${item.keywords}`)
           .join(' ');
-    const content = `${service.name} ${service.text} ${service.keywords} ${childText} ${'note' in service && service.note ? service.note : ''}`
-      .normalize('NFKC')
-      .toLocaleLowerCase('zh-TW');
+    const content =
+      `${service.name} ${service.text} ${service.keywords} ${childText} ${'note' in service && service.note ? service.note : ''} ${localizedTerms?.(service) ?? ''}`
+        .normalize('NFKC')
+        .toLocaleLowerCase('zh-TW');
     return (
       (category === 'all' || service.category === category) &&
       terms.every((term) => content.includes(term))
@@ -593,7 +692,9 @@ export function serviceAccessConditions(
 ): string[] {
   const conditions = service.note ? [service.note] : [];
   if (service.access !== 'public') {
-    const label = options ? serviceAccessLabel(service.access, options) : SERVICE_ACCESS[service.access];
+    const label = options
+      ? serviceAccessLabel(service.access, options)
+      : SERVICE_ACCESS[service.access];
     if (!conditions.includes(label)) conditions.push(label);
   }
   return conditions;

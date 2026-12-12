@@ -13,6 +13,7 @@ import styles from './tronclass.module.css';
 type Props = {
   client: Pick<TronClassClient, 'courseGrades'>;
   courseId: number;
+  coursePeriod?: 'ended';
   courseName: string;
   revision: string;
   courseRole?: TronClassCourseRole;
@@ -29,7 +30,7 @@ const activityTypeLabels: Record<string, string> = {
   classroom: '課堂活動', live: '直播活動',
 };
 
-function CourseActivityLinks({ client, courseId, courseName, revision, courseRole,
+function CourseActivityLinks({ client, courseId, courseName, revision, courseRole, coursePeriod,
   snapshot, loading, readError, onRefresh, onConnectionChanged, onReturn }: Props) {
   const headingId = useId();
   const waitForReturn = useTronClassSchoolReturn();
@@ -59,7 +60,7 @@ function CourseActivityLinks({ client, courseId, courseName, revision, courseRol
 
   return <>
     <TronClassCourseGrades client={client} courseId={courseId} revision={revision}
-      courseRole={courseRole} onConnectionChanged={onConnectionChanged} refreshKey={gradeRefreshKey} />
+      courseRole={courseRole} coursePeriod={coursePeriod} onConnectionChanged={onConnectionChanged} refreshKey={gradeRefreshKey} />
     <section aria-labelledby={headingId} aria-busy={loading}>
     <div className={`${styles.heading} ${styles.activityHeading}`}>
       <h3 id={headingId}>活動清單</h3>

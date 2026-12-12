@@ -42,7 +42,7 @@ describe('TronClass exams tab', () => {
     expect(within(rows[1]).getByText('已作答 · TronClass 成績 87.5')).toBeTruthy();
     expect(screen.queryByText(/nuni 不會代為開始或送出測驗/)).toBeNull();
     expect(screen.queryByText(/這裡整理測驗時間/)).toBeNull();
-    expect(read).toHaveBeenCalledExactlyOnceWith(12, expect.any(AbortSignal), revision);
+    expect(read).toHaveBeenCalledExactlyOnceWith(12, expect.any(AbortSignal), revision, undefined);
   });
 
   it('only views an open exam when TronClass does not confirm a student role', async () => {

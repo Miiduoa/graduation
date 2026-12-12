@@ -162,6 +162,15 @@ export default ({ config, projectRoot = __dirname }: any) => {
     !isProduction && parseBoolean(process.env.EXPO_PUBLIC_ENABLE_UNIVERSAL_DEV_ACCOUNTS, true);
   const allowLocalMockAuth =
     appEnv === 'development' && process.env.EXPO_PUBLIC_ALLOW_LOCAL_MOCK_AUTH === 'true';
+  const tronClassDataSetting = process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED;
+  const tronClassDataEnabled = parseBoolean(tronClassDataSetting, false);
+  // Preserve an explicit legacy offline setting even when the new workspace opts in.
+  const tronClassExplicitOffline = Boolean(tronClassDataSetting?.trim()) && !tronClassDataEnabled;
+  // Release builds open the student workspace by default; an explicit
+  // WORKSPACE setting or a nonempty DATA setting overrides that default.
+  const tronClassWorkspaceEnabled = !tronClassExplicitOffline &&
+    parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED,
+      isProduction && !tronClassDataSetting?.trim());
 
   const firebase = {
     apiKey: requireReleaseValue(
@@ -467,9 +476,9 @@ export default ({ config, projectRoot = __dirname }: any) => {
       enableMockSSO: !isReleaseLike && process.env.EXPO_PUBLIC_ENABLE_MOCK_SSO === 'true',
       enableUniversalDevAccounts,
       allowLocalMockAuth,
-      // The production student workspace uses nuni’s authenticated integration. Older direct clients stay opt-in.
-      tronClassDataEnabled: parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED, false),
-      tronClassWorkspaceEnabled: parseBoolean(process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED, isProduction),
+      /** 工作區正式版預設開啟、可獨立設定；舊版直接連線須 opt-in，明確的 DATA 離線設定同時停用兩者。 */
+      tronClassDataEnabled,
+      tronClassWorkspaceEnabled,
       assignmentFileSubmit: parseBoolean(
         process.env.EXPO_PUBLIC_ASSIGNMENT_FILE_SUBMIT_ENABLED,
         false,

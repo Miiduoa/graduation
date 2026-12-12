@@ -71,6 +71,56 @@ OTHER_ACTIVITIES = [
     dict(id=94, courseId=12, title='專題線上課堂', type='live',
          href='https://tronclass.pu.edu.tw/course/12/content'),
 ]
+HOMEWORK_ORDER = '修課待繳交優先；授課作業另外標示。課程身分或繳交狀態未確認時，請開啟作業核對。'
+REMOVED_HOMEWORK_DISCLAIMER = '待繳交優先，已過截止的作業另外標示；是否仍可補交，請開啟作業確認。'
+COURSE_ROLE_LABELS = dict(teacher='授課教師', student='修課學生')
+COURSE_STATUS_LABELS = {
+    'ongoing': '進行中', 'notStarted': '即將開始', 'upcoming': '即將開始',
+    'ended': '已結束', 'completed': '已結束', 'archived': '已封存',
+}
+
+
+def course_label(item):
+    details = [value for value in ((item.get('semester') or '').strip(), (item.get('code') or '').strip()) if value]
+    return ' · '.join([item['name'].strip(), *(details if details else [f"課程 {item['id']}"])])
+
+
+def course_heading_meta(item):
+    # Must match tronClassCourseMeta + tronClassCourseRoleLabel in the selected course heading.
+    teachers = '、'.join(dict.fromkeys(name.strip() for name in item.get('teachers') or [] if name.strip()))
+    meta = ' · '.join(part for part in (
+        (item.get('semester') or '').strip(),
+        (item.get('code') or '').strip(),
+        teachers,
+    ) if part)
+    role = COURSE_ROLE_LABELS.get(item.get('courseRole'), '課程身分待確認')
+    return f'{meta} · {role}' if meta else role
+
+
+def course_directory_access_name(item):
+    # Must match tronClassCourseDirectoryAccessName in tronClassWorkspacePresentation.ts.
+    teachers = '、'.join(dict.fromkeys(name.strip() for name in item.get('teachers') or [] if name.strip()))
+    return ' · '.join(part for part in (
+        f'開啟 {course_label(item)}',
+        teachers,
+        COURSE_ROLE_LABELS.get(item.get('courseRole'), '課程身分待確認'),
+        COURSE_STATUS_LABELS.get(item.get('status')),
+    ) if part)
+
+
+def course_open_button(page, item):
+    return page.get_by_role('button', name=course_directory_access_name(item), exact=True)
+
+
+async def expect_directory_course_card(page, item):
+    button = course_open_button(page, item)
+    await expect(button).to_be_visible()
+    await expect(button).to_have_attribute('aria-label', course_directory_access_name(item))
+    await expect(button).to_contain_text(item['name'])
+    teachers = '、'.join(dict.fromkeys(name.strip() for name in item.get('teachers') or [] if name.strip()))
+    if teachers:
+        await expect(button).not_to_contain_text(teachers)
+    return button
 
 
 class Fixture:
@@ -517,8 +567,8 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await expect(page.locator('html')).to_have_css('font-size', '32px')
     await expect(page.get_by_role('heading', name='我的課程', exact=True)).to_be_visible()
     directory = page.get_by_role('list', name='課程清單', exact=True)
-    current = page.get_by_role('button', name='開啟 資料庫系統 · 115-1 · DB101 · 合成教師 · 修課學生 · 進行中', exact=True)
-    earlier = page.get_by_role('button', name='開啟 資料庫系統 · 114-2 · DB201 · 合成教師 · 修課學生 · 進行中', exact=True)
+    current = await expect_directory_course_card(page, CLARITY_COURSES[0])
+    earlier = await expect_directory_course_card(page, CLARITY_COURSES[1])
     await expect(directory.get_by_role('button')).to_have_count(2)
     await expect(current.locator('strong')).to_have_text('資料庫系統')
     await expect(earlier.locator('strong')).to_have_text('資料庫系統')
@@ -540,7 +590,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await earlier.click()
     await expect(page.locator('#tronclass-homework-13-52')).to_be_visible()
     await expect(directory).to_have_count(0)
-    await expect(page.locator('#tronclass-courses-heading + p')).to_contain_text('114-2 · DB201 · 合成教師')
+    await expect(page.get_by_text(course_heading_meta(CLARITY_COURSES[1]), exact=True)).to_be_visible()
     await page.get_by_role('button', name='返回課程清單', exact=True).click()
     await expect(page.get_by_role('heading', name='我的課程', exact=True)).to_be_focused()
     await expect(directory).to_be_visible()
@@ -548,7 +598,7 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await current.click()
     await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
     await expect(directory).to_have_count(0)
-    await expect(page.locator('#tronclass-courses-heading + p')).to_contain_text('115-1 · DB101 · 合成教師')
+    await expect(page.get_by_text(course_heading_meta(CLARITY_COURSES[0]), exact=True)).to_be_visible()
     work = page.get_by_role('list', name='作業清單', exact=True)
     titles = await work.get_by_role('heading').all_text_contents()
     assert titles.index('近期作業：資料庫設計') < titles.index('先前未交作業'), titles
@@ -627,6 +677,10 @@ async def run_clarity_scenario(browser, origin, report, width, theme, status, de
     await expect(work.get_by_role('heading', name='先前未交作業', exact=True)).to_be_visible()
     await expect(work.get_by_text('已過截止・未繳交', exact=True)).to_be_visible()
     await expect_homework_description(page)
+    await expect(page.get_by_text(REMOVED_HOMEWORK_DISCLAIMER, exact=True)).to_have_count(0)
+    order = page.locator('#tronclass-homework-order')
+    await expect(order).to_have_text(HOMEWORK_ORDER)
+    assert 'srOnly' in (await order.get_attribute('class') or ''), await order.get_attribute('class')
     await capture(page, prefix+'-past-deadline', report, theme)
     await page.locator('#tronclass-search').fill('不屬於下一門課的搜尋詞')
     await select_course(page, '13')
@@ -861,7 +915,7 @@ async def run_two_tab_scenario(browser, origin, report, width, theme):
         # Pause only the receiving tab's status read. The previous course and
         # editor must disappear while the server's next response is still held.
         fixture.plan_read('status', tag='remote-disconnect', tab='observer', hold_concurrent=True)
-        await mutator.get_by_text('連線設定', exact=True).click()
+        await expand_connection_settings(mutator)
         await mutator.get_by_role('button', name='解除連接', exact=True).click()
         await mutator.get_by_role('button', name='確認解除連接', exact=True).click()
         await fixture.wait_for_read('remote-disconnect')
@@ -889,7 +943,7 @@ async def run_two_tab_scenario(browser, origin, report, width, theme):
         await capture(observer, prefix+'-replacement-consent', report, theme)
 
         await confirmation.click()
-        await expect(observer.get_by_role('button', name='開啟 乙帳號的程式設計 · 115-1 · IT102 · 合成教師 · 修課學生 · 進行中', exact=True)).to_be_visible()
+        await expect(course_open_button(observer, fixture.courses[0])).to_be_visible()
         await select_course(observer, '12')
         await expect(observer.get_by_role('heading', name='乙帳號的作業', exact=True)).to_be_visible()
         await expect_unverified_school_identity(observer, fixture)
@@ -953,7 +1007,7 @@ async def run_today_homework_scenario(browser, origin, report):
         workspace_link = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
         await expect(workspace_link).to_have_attribute('href', '/classroom?schoolId=pu&campus=pu&school=PU')
         await expect(workspace_link).to_have_attribute('aria-current', 'page')
-        await expect(page.get_by_role('navigation', name='課務導覽')).to_have_count(0)
+        await expect_tronclass_academic_navigation(page, present=False)
         await expect(page.get_by_role('heading', level=2, name=HOMEWORK[0]['title'], exact=True)).to_be_focused()
         await expect(page.get_by_label('作業內容', exact=True)).to_be_visible()
         prepared = {(row.get('courseId'), row.get('homeworkId')) for row in fixture.actions if row['action'] == 'prepare'}
@@ -1002,6 +1056,18 @@ async def expand_course_switcher(page):
     return selector
 
 
+async def expand_connection_settings(page):
+    # Settled bindings keep unlink behind 「連線設定」; the action names stay exact.
+    disconnect = page.get_by_role('button', name='解除連接', exact=True)
+    if not await disconnect.is_visible():
+        summary = page.get_by_text('連線設定', exact=True)
+        await expect(summary).to_be_visible()
+        await summary.focus()
+        await summary.press('Enter')
+    await expect(disconnect).to_be_visible()
+    return disconnect
+
+
 async def select_course(page, course_id):
     selector = await expand_course_switcher(page)
     await selector.select_option(course_id)
@@ -1030,13 +1096,15 @@ async def select_homework_filter(page, value, label, count):
     await expect_homework_filter(page, value, label, count, selected=True)
 
 
-async def expect_tronclass_academic_navigation(page):
-    # SiteShell keeps the shared academic strip on /tronclass. Course-local
-    # tabs still lead inside a selected course; this check only requires the
-    # strip itself (課表 is always present; 連接 TronClass depends on sign-in options).
+async def expect_tronclass_academic_navigation(page, *, present=True):
+    # Directory pages keep the shared academic strip. Inside a selected course
+    # the strip is hidden so course tabs and 「返回課程清單」 lead.
     academic = page.get_by_role('navigation', name='課務導覽')
-    await expect(academic).to_have_count(1)
-    await expect(academic.get_by_role('link', name='課表', exact=True)).to_be_visible()
+    if present:
+        await expect(academic).to_have_count(1)
+        await expect(academic.get_by_role('link', name='課表', exact=True)).to_be_visible()
+    else:
+        await expect(academic).to_have_count(0)
     return academic
 
 
@@ -1048,9 +1116,12 @@ async def expect_homework_description(page):
 
 async def expect_course_tasks_first(page, prefix, report):
     # Inside a course the course tabs lead; the academic strip stays on the course list.
-    await expect(page.get_by_role('navigation', name='課務導覽')).to_have_count(0)
+    await expect_tronclass_academic_navigation(page, present=False)
+    await expect(page.get_by_role('button', name='返回課程清單', exact=True)).to_be_visible()
     study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
     await expect(study).to_have_attribute('aria-current', 'page')
+    # Primary 課務 is the study pillar home (/classroom). /tronclass stays in
+    # that section; the native course switcher lives in a collapsed disclosure.
     assert urlparse(await study.get_attribute('href')).path == '/classroom'
     switcher = page.get_by_text('切換課程', exact=True)
     await expect(switcher.locator('..')).to_have_js_property('open', False)
@@ -1060,6 +1131,7 @@ async def expect_course_tasks_first(page, prefix, report):
     await expect(page.get_by_role('searchbox', name='搜尋', exact=True)).to_be_visible()
     await expect_homework_description(page)
     selector = await expand_course_switcher(page)
+    await expect(selector).to_have_value('12')
     await expect(page.get_by_role('button', name='重新讀取課程清單', exact=True)).to_be_visible()
     await selector.focus()
     await selector.press('Escape')
@@ -1067,7 +1139,8 @@ async def expect_course_tasks_first(page, prefix, report):
     await expect(switcher.locator('..')).to_have_js_property('open', False)
     await expect(selector).to_be_hidden()
     state_selector = page.get_by_role('combobox', name='作業狀態', exact=True)
-    if page.viewport_size['width'] == 390:
+    desktop_filter = page.get_by_role('button', name='全部作業，1 份', exact=True)
+    if page.viewport_size['width'] <= 640:
         await expect(state_selector).to_be_visible()
         assert await state_selector.locator('option').evaluate_all(
             'options => options.map(option => option.value)') == [
@@ -1079,9 +1152,10 @@ async def expect_course_tasks_first(page, prefix, report):
         await state_selector.press('Home')
         await expect(state_selector).to_have_value('all')
         assert (await state_selector.bounding_box())['height'] >= 44
-        await expect(page.get_by_role('button', name='全部作業，1 份', exact=True)).to_be_hidden()
+        await expect(desktop_filter).to_be_hidden()
     else:
         await expect(state_selector).to_be_hidden()
+        await expect(desktop_filter).to_be_visible()
         await expect_homework_filter(page, 'all', '全部作業', 1, selected=True)
     await page.locator('#tronclass-courses-heading').focus()
     await page.evaluate('window.scrollTo(0, 0)')
@@ -1199,6 +1273,8 @@ async def run_public_classroom_scenario(browser, origin, report):
 async def expect_classroom_navigation(page, *, selection_ready):
     # campusNavigationLinks preserves the current URL while school selection is
     # loading; only a ready selection adds the canonical school ID and code.
+    # 課務 in the primary rail is PRIMARY_DESTINATIONS.study (/classroom);
+    # 課表 in the academic strip remains the timetable with the same campus.
     search = 'schoolId=pu&campus=pu&school=PU' if selection_ready else 'campus=pu'
     study = page.get_by_role('navigation', name='主要導覽').get_by_role('link', name='課務', exact=True)
     await expect(study).to_have_attribute('href', '/classroom?' + search)
@@ -1301,7 +1377,7 @@ async def run_classroom_entry_scenario(browser, origin, report):
             'Course tasks must precede connection settings'
         assert not any(row['action'] == 'sync' for row in fixture.actions), fixture.actions
         report['activeScenario']['stage'] = 'school-course'
-        await directory.get_by_role('button', name='開啟 ' + COURSES[0]['name']).click()
+        await course_open_button(directory, COURSES[0]).click()
         await expect(page.get_by_role('list', name='作業清單', exact=True)).to_be_visible()
         await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
         await expect(settings).to_have_js_property('open', False)
@@ -1405,6 +1481,9 @@ async def run_browser(origin):
                             await page.get_by_role('button', name='連接 TronClass', exact=True).click()
                         await expect_unverified_school_identity(page, fixture)
                         await expect(page.get_by_role('heading', name='我的課程', exact=True)).to_be_visible()
+                        await expect(page.get_by_role('list', name='課程清單', exact=True)).to_be_visible()
+                        await expect_tronclass_academic_navigation(page)
+                        await expect_directory_course_card(page, COURSES[0])
                         await expect(page.get_by_text('快速切換課程', exact=True)).to_be_visible()
                         await expect(page.locator('#tronclass-course')).to_be_hidden()
                         await expect(page.get_by_role('button', name='解除連接', exact=True)).to_be_hidden()
@@ -1419,13 +1498,12 @@ async def run_browser(origin):
                         first_course_box = await first_course.bounding_box()
                         navigation_box = await page.get_by_role('navigation', name='主要導覽', exact=True).bounding_box()
                         await check_directory_layout(page, prefix, report, first_course_box, navigation_box)
-                        await expect_tronclass_academic_navigation(page)
                         assert not any(item['action'] == 'sync' for item in fixture.actions), fixture.actions
                         await capture(page, prefix+'-workspace', report, theme)
                         if mode == 'blocked':
                             await page.get_by_role('button', name='讀取跨課程作業', exact=True).click()
                             await expect(page.get_by_text('全部課程同步逾時，請選一門課程重試。', exact=True)).to_be_visible()
-                        await select_course(page, '12')
+                        await course_open_button(page, COURSES[0]).click()
                         await expect(page.locator('#tronclass-homework-12-51')).to_be_visible()
                         await expect(page.locator('#tronclass-homework-13-52')).to_have_count(0)
                         reads = [item.get('courseId') for item in fixture.actions if item['action'] == 'sync']
@@ -1465,6 +1543,7 @@ async def run_browser(origin):
                         await expect(page.get_by_role('heading', name=preview_title, exact=True)).to_be_visible()
                         await capture(page, prefix+'-preview', report, theme)
                         if mode != 'flow':
+                            await expect(page.get_by_role('heading', name='確認繳交內容', exact=True)).to_have_count(0)
                             await expect(page.get_by_label('我已確認課程、作業內容與附件正確')).to_have_count(0)
                             await expect(page.get_by_role('button', name='確認送出到 TronClass', exact=True)).to_have_count(0)
                             await expect(page.get_by_role('link', name='在 TronClass 查看原作業', exact=True)).to_be_visible()
@@ -1490,6 +1569,8 @@ async def run_browser(origin):
                                 await expect(page.get_by_role('button', name='繼續編輯保留的草稿', exact=True)).to_be_focused()
                             assert not any(item['action'] in ('upload', 'submit') for item in fixture.actions)
                         else:
+                            await expect(page.get_by_role('heading', name='確認繳交內容', exact=True)).to_be_visible()
+                            await capture(page, prefix+'-preview', report, theme)
                             await page.get_by_label('我已確認課程、作業內容與附件正確').check()
                             await page.get_by_role('button', name='確認送出到 TronClass', exact=True).click()
                             await expect(page.get_by_role('heading', name='繳交結果待確認', exact=True)).to_be_visible()

@@ -29,16 +29,17 @@ function period(item: TronClassExamItem): string {
  * Read-only: exam windows, the student's own attempt state and published score.
  * Answering always happens on TronClass; nuni never starts or submits an attempt.
  */
-export function TronClassExams({ client, revision, courseId, courseRole, query, onConnectionChanged }: {
+export function TronClassExams({ client, revision, courseId, courseRole, coursePeriod, query, onConnectionChanged }: {
   client: TronClassClient;
   revision: string;
   courseId: number;
+  coursePeriod?: 'ended';
   /** Display only: the server decides whether personal results are returned. */
   courseRole?: TronClassCourseRole;
   query: string;
   onConnectionChanged: (reason?: unknown) => void;
 }) {
-  const scope = useMemo(() => ({ client, courseId, revision, courseRole }), [client, courseId, revision, courseRole]);
+  const scope = useMemo(() => ({ client, courseId, revision, courseRole, coursePeriod }), [client, courseId, revision, courseRole, coursePeriod]);
   const [read, setRead] = useState<{
     scope: typeof scope;
     value: TronClassCourseExams | null;
@@ -65,7 +66,7 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
       scope, value: previous?.scope === scope ? previous.value : null, loading: true, error: '',
     }));
     try {
-      const result = await scope.client.exams(scope.courseId, current.signal, scope.revision);
+      const result = await scope.client.exams(scope.courseId, current.signal, scope.revision, scope.coursePeriod);
       if (request !== generation.current || current.signal.aborted) return;
       // A successful transport response must still match the requested course and
       // binding. Do not render or retain private rows from a mismatched response.
@@ -115,8 +116,8 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
   }, [load]);
 
   // An older directory without a role keeps the answer link; a confirmed non-student only views.
-  const canAnswer = !courseRole || courseRole === 'student';
-  const canShowPersonalResults = canAnswer;
+  const canShowPersonalResults = !courseRole || courseRole === 'student';
+  const canAnswer = !coursePeriod && canShowPersonalResults;
   const needle = query.trim().toLocaleLowerCase();
   const exams = (value?.exams ?? [])
     .filter((item) => item.title.toLocaleLowerCase().includes(needle))
@@ -153,6 +154,16 @@ export function TronClassExams({ client, revision, courseId, courseRole, query, 
                   <h3>{item.title}</h3>
                   <p className={styles.muted}>{period(item)}</p>
                   {canShowPersonalResults && <p className={styles.muted}>{tronClassExamResultLabel(item)}</p>}
+                  {canShowPersonalResults && item.attempted === true && item.receipts !== undefined && (
+                    item.receipts?.length ? <details className={styles.examReceipts}>
+                      <summary>校方交卷紀錄（{item.receipts.length} 筆）</summary>
+                      <ul>{item.receipts.map(receipt => <li key={receipt.id}>
+                        <time dateTime={receipt.submittedAt}>{tronClassTime(receipt.submittedAt)}</time>
+                        <span>{receipt.method === 'time-limit' ? '時間到自動交卷' : '校方已確認交卷'}</span>
+                        <span>編號 {receipt.id}</span>
+                      </li>)}</ul>
+                    </details> : <p className={styles.muted}>{item.receipts === null ? '交卷回條尚未核對' : '尚無已確認交卷回條'}</p>
+                  )}
                 </div>
                 <div className={styles.rowActions}>
                   <span className={item.window === 'open' ? styles.submitted : styles.state}>{tronClassExamWindowLabel(item)}</span>
