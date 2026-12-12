@@ -9,7 +9,7 @@ import { BoardsScreen } from '../screens/social/BoardsScreen';
 import { CommunityScreen } from '../screens/CommunityScreen';
 import { fetchRecentCampusPosts, toggleCampusPostLike } from '../services/feed';
 import { fetchSchoolDirectoryProfiles } from '../services/memberDirectory';
-import { listBoards, listSubscribedBoardIds, readSubscribedBoardIds, isSubscribedToBoard, subscribeToBoard, unsubscribeFromBoard } from '../services/boards';
+import { createBoard, listBoards, listSubscribedBoardIds, readSubscribedBoardIds, isSubscribedToBoard, subscribeToBoard, unsubscribeFromBoard } from '../services/boards';
 import { listActiveStoriesForSchool, markStoryViewed } from '../services/stories';
 import { listFollowingIds, followUser } from '../services/follows';
 import {
@@ -2473,4 +2473,50 @@ test('feed board chip is a standalone accessible button and does not open the su
   mockNavigate.mockClear();
   fireEvent.press(view.getByText(post.title));
   expect(mockNavigate).toHaveBeenCalledWith('PostDetail', { postId: 'post' });
+});
+
+test('board creation reports duplicate, refused, unconfirmed and confirmed results in place', async () => {
+  jest.mocked(listBoards).mockResolvedValue([board]);
+  const view = render(<BoardsScreen />);
+  await act(async () => {});
+  fireEvent.press(view.getByLabelText('建立新看板'));
+  const nameInput = () => view.getByLabelText('看板名稱');
+  fireEvent.changeText(nameInput(), '讀書會');
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '建立看板' })));
+  expect(view.getByTestId('create-board-result')).toHaveTextContent(/^看板名稱已被使用/);
+  expect(createBoard).not.toHaveBeenCalled();
+
+  fireEvent.changeText(nameInput(), '專題研究室');
+  expect(view.queryByTestId('create-board-result')).toBeNull();
+  jest
+    .mocked(createBoard)
+    .mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'permission-denied' }));
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '建立看板' })));
+  expect(view.getByTestId('create-board-result')).toHaveTextContent(/^目前無法建立看板/);
+
+  jest.mocked(createBoard).mockRejectedValueOnce(new Error('network'));
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '建立看板' })));
+  expect(view.getByTestId('create-board-result')).toHaveTextContent(/^確認看板建立結果/);
+  // An unconfirmed write is verified by rereading, never resent from the same form.
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '建立看板' })));
+  expect(createBoard).toHaveBeenCalledTimes(2);
+  expect(view.getByRole('button', { name: '查證結果' })).toBeTruthy();
+  expect(alertSpy).not.toHaveBeenCalledWith('已建立', expect.anything());
+});
+
+test('a confirmed new board opens from the creation receipt', async () => {
+  jest.mocked(listBoards).mockResolvedValue([board]);
+  jest.mocked(createBoard).mockResolvedValueOnce('board-new');
+  const view = render(<BoardsScreen />);
+  await act(async () => {});
+  fireEvent.press(view.getByLabelText('建立新看板'));
+  fireEvent.changeText(view.getByLabelText('看板名稱'), '專題研究室');
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '建立看板' })));
+  expect(view.getByTestId('create-board-result')).toHaveTextContent(/^專題研究室已建立/);
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '開啟看板' })));
+  expect(mockNavigate).toHaveBeenCalledWith('BoardDetail', {
+    boardId: 'board-new',
+    boardName: '專題研究室',
+    defaultAnonymous: false,
+  });
 });

@@ -46,16 +46,24 @@ export function AdminLogin() {
         </p>
       ) : auth.session?.isPlatformOperator ? (
         <section className={`${common.stateCard} ${styles.gateCard}`}>
-          <h2>管理員已登入</h2>
-          <p>目前帳號已具有平台管理權限，可以直接進入管理台。</p>
+          <h2>管理員權限已確認</h2>
+          <StatusRows rows={[['處理狀態', '管理員權限已確認']]} />
           <Link className={styles.link} href={destination}>
             進入管理台
           </Link>
         </section>
       ) : auth.session || auth.pendingLogout ? (
-        <section className={`${common.stateCard} ${styles.gateCard}`}>
+        <section
+          className={`${common.stateCard} ${styles.gateCard}`}
+          aria-describedby="admin-login-switch-hint"
+        >
           <h2>{auth.pendingLogout ? '完成登出後再登入' : '目前帳號沒有管理權限'}</h2>
-          <p>請先登出目前帳號，再使用管理員帳號登入。學校管理員身分不能進入此管理台。</p>
+          <span id="admin-login-switch-hint" className={styles.srOnly}>
+            請先登出目前帳號，再使用管理員帳號登入。學校管理員身分不能進入此管理台。
+          </span>
+          {auth.pendingLogout ? null : (
+            <StatusRows rows={[['存取狀態', '已登入帳號未被授予平台管理能力。']]} />
+          )}
           {auth.error && (
             <p role="alert" className={styles.error}>
               {auth.error}
@@ -65,11 +73,17 @@ export function AdminLogin() {
             <Button onClick={() => void auth.logout()}>
               {auth.pendingLogout ? '重試登出' : '登出目前帳號'}
             </Button>
+            {auth.pendingLogout ? null : (
+              <Button variant="ghost" onClick={() => void auth.refresh()}>
+                重新確認權限
+              </Button>
+            )}
           </div>
         </section>
       ) : auth.error ? (
         <section className={`${common.stateCard} ${styles.gateCard}`}>
-          <h2>無法確認帳號</h2>
+          <h2>重新確認管理能力</h2>
+          <StatusRows rows={[['狀態', '無法讀取管理能力']]} />
           <p role="alert" className={styles.error}>
             {auth.error}
           </p>
@@ -129,8 +143,12 @@ function LoginForm({
   return (
     <div className={styles.loginLayout}>
       <form className={styles.loginForm} onSubmit={submit}>
-        <h2 className={styles.loginHeading}>管理員帳號登入</h2>
-        <p className={styles.muted}>僅限平台營運帳號。一般登入或校方身分不會取得此權限。</p>
+        <h2 className={styles.loginHeading} aria-describedby="admin-login-scope-hint">
+          管理員帳號登入
+        </h2>
+        <span id="admin-login-scope-hint" className={styles.srOnly}>
+          僅限平台營運帳號。一般登入或校方身分不會取得此權限。
+        </span>
         <Input
           label="電子郵件"
           type="email"
@@ -151,17 +169,20 @@ function LoginForm({
           onChange={(event) => setPassword(event.target.value)}
         />
         {(mutation.error || responseError) && (
-          <p role="alert" className={styles.error}>
-            {mutation.error || responseError}
-          </p>
+          <div role="alert" className={styles.loginFailure}>
+            <strong>管理員登入未完成</strong>
+            <p className={styles.error}>{mutation.error || responseError}</p>
+          </div>
         )}
         <Button type="submit" variant="primary" loading={mutation.busy || complete}>
-          登入管理台
+          登入並確認權限
         </Button>
       </form>
-      <aside className={styles.loginHelp}>
+      <aside className={styles.loginHelp} aria-describedby="admin-login-google-hint">
         <h2>已有平台管理權限的 {ACCOUNT_TERMS.platformAccount}</h2>
-        <p>用 Google 登入 {ACCOUNT_TERMS.platformAccount}，登入後會確認平台管理權限並返回管理台。</p>
+        <span id="admin-login-google-hint" className={styles.srOnly}>
+          用 Google 登入 {ACCOUNT_TERMS.platformAccount}，登入後會確認平台管理權限並返回管理台。一般帳號登入不會取得管理權限。
+        </span>
         <Link
           className={styles.link}
           href={
@@ -172,8 +193,20 @@ function LoginForm({
         >
           使用 Google 登入
         </Link>
-        <p className={styles.muted}>一般帳號登入不會取得管理權限。</p>
       </aside>
     </div>
+  );
+}
+
+function StatusRows({ rows }: { rows: ReadonlyArray<readonly [string, string]> }) {
+  return (
+    <dl className={styles.statusRows}>
+      {rows.map(([term, value]) => (
+        <div key={term}>
+          <dt>{term}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { Share } from 'react-native';
 const mockCall = jest.fn();
 jest.mock('../firebase', () => ({
   getAuthInstance: () => ({ currentUser: { uid: 'staff' } }),
@@ -341,6 +342,8 @@ test('mobile blocks partial statistics until all 51 records have loaded', async 
     true,
   );
   expect(view.getByText('請先載入全部紀錄，再查看或匯出完整統計。')).toBeTruthy();
+  expect(view.getByText('尚未載入完整宿舍統計')).toBeTruthy();
+  expect(await view.findByRole('button', { name: '載入剩餘紀錄' })).toBeTruthy();
   fireEvent.press(await view.findByText('載入更多紀錄'));
   await waitFor(() =>
     expect(
@@ -357,6 +360,19 @@ test('mobile blocks partial statistics until all 51 records have loaded', async 
   expect(view.getByRole('button', { name: '匯出宿舍統計' }).props.accessibilityState.disabled).toBe(
     false,
   );
+  expect(view.getByText('完整宿舍統計')).toBeTruthy();
+  const share = jest
+    .spyOn(Share, 'share')
+    .mockResolvedValueOnce({ action: Share.dismissedAction })
+    .mockRejectedValueOnce(new Error('share failed'))
+    .mockResolvedValueOnce({ action: Share.sharedAction });
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '匯出宿舍統計' })));
+  expect(view.queryByText('宿舍統計已準備完成')).toBeNull();
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '匯出宿舍統計' })));
+  expect(view.getByText('匯出失敗，請先確認完整紀錄已載入。')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '匯出宿舍統計' })));
+  expect(view.getByText('宿舍統計已準備完成')).toBeTruthy();
+  share.mockRestore();
   polling.mockRestore();
 });
 

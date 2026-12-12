@@ -591,6 +591,8 @@ it('preserves both drafts on refresh and requires a choice before replacing newe
   };
   fireEvent.click(button('重新讀取門市狀態'));
   await screen.findByText(/營運設定已有新版/);
+  expect(screen.getByText('目前設定').nextElementSibling?.textContent).toBe('外送 · 現場櫃檯付款');
+  expect(screen.getByText('你的草稿').nextElementSibling?.textContent).toMatch(/^自取、內用 · /);
   expect((screen.getByLabelText('內用') as HTMLInputElement).checked).toBe(true);
   expect((screen.getByLabelText('品項 1 名稱') as HTMLInputElement).value).toBe('蔬菜便當');
   fireEvent.click(screen.getByLabelText(/我確認營運資訊正確/));

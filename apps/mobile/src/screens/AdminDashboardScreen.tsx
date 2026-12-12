@@ -76,6 +76,9 @@ import { cleanupAdminExportFile, type AdminExportScopeToken } from './admin/admi
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { Paths, File } from 'expo-file-system';
 
+/** 與後端 bulkUpdateSchoolAnnouncements 相同的單次上限；超過時不送出。 */
+const ANNOUNCEMENT_BATCH_LIMIT = 200;
+
 type AdminTab = AdminTabKey;
 type SortMode = 'latest' | 'oldest' | 'pinned';
 type LogFilterMode = 'all' | 'write' | 'delete' | 'batch' | 'export';
@@ -1147,6 +1150,13 @@ export function AdminDashboardScreen(props: any) {
       Alert.alert('提示', '目前沒有可刪除的公告。');
       return;
     }
+    if (sortedAnnouncements.length > ANNOUNCEMENT_BATCH_LIMIT) {
+      Alert.alert(
+        '單次公告操作超過上限',
+        `符合篩選 ${sortedAnnouncements.length} 則，單次上限 ${ANNOUNCEMENT_BATCH_LIMIT} 則。請縮小篩選範圍後再執行。這批操作尚未送出。`,
+      );
+      return;
+    }
     setBatchDeletingAnnouncements(true);
     try {
       await bulkUpdateSchoolAnnouncements({
@@ -1194,6 +1204,13 @@ export function AdminDashboardScreen(props: any) {
     if (!isCurrentWorkbenchContext(scope)) return;
     if (sortedAnnouncements.length === 0) {
       Alert.alert('提示', '目前沒有可更新的公告。');
+      return;
+    }
+    if (sortedAnnouncements.length > ANNOUNCEMENT_BATCH_LIMIT) {
+      Alert.alert(
+        '單次公告操作超過上限',
+        `符合篩選 ${sortedAnnouncements.length} 則，單次上限 ${ANNOUNCEMENT_BATCH_LIMIT} 則。請縮小篩選範圍後再執行。這批操作尚未送出。`,
+      );
       return;
     }
     if (pinned) {

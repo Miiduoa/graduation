@@ -152,3 +152,63 @@ export function announcementPublicHref(announcementId: string, schoolId: string)
   const params = new URLSearchParams({ schoolId, campus: schoolId });
   return `/announcements/${encodeURIComponent(announcementId)}?${params.toString()}`;
 }
+
+/** 後端 bulkUpdateSchoolAnnouncements 單次上限；超過時不送出。 */
+export const ANNOUNCEMENT_BATCH_LIMIT = 200;
+
+export type AnnouncementBatchAction = 'pin' | 'unpin' | 'delete';
+
+/** 既有 callable：自動同步的公告刪除時由後端留下 tombstone。 */
+export async function deleteSchoolAnnouncement(input: {
+  schoolId: string;
+  announcementId: string;
+}): Promise<void> {
+  const schoolId = input.schoolId.trim();
+  const announcementId = input.announcementId.trim();
+  if (!schoolId || !announcementId) throw new Error('Missing schoolId or announcementId');
+  if (!isFirebaseConfigured()) throw new Error('Functions unavailable');
+  const callable = httpsCallable<typeof input, { success?: boolean }>(
+    getFunctionsInstance(),
+    'deleteSchoolAnnouncement',
+  );
+  const result = await callable({ schoolId, announcementId });
+  if (result.data?.success !== true) throw new Error('Announcement delete not confirmed');
+}
+
+export async function bulkUpdateSchoolAnnouncements(input: {
+  schoolId: string;
+  announcementIds: string[];
+  action: AnnouncementBatchAction;
+}): Promise<void> {
+  const schoolId = input.schoolId.trim();
+  const announcementIds = Array.from(new Set(input.announcementIds.filter(Boolean)));
+  if (!schoolId || announcementIds.length === 0) throw new Error('Missing announcements');
+  if (announcementIds.length > ANNOUNCEMENT_BATCH_LIMIT) throw new Error('Too many announcements');
+  if (!isFirebaseConfigured()) throw new Error('Functions unavailable');
+  const callable = httpsCallable<typeof input, { success?: boolean }>(
+    getFunctionsInstance(),
+    'bulkUpdateSchoolAnnouncements',
+  );
+  const result = await callable({ schoolId, announcementIds, action: input.action });
+  if (result.data?.success !== true) throw new Error('Announcement batch not confirmed');
+}
+
+const csvCell = (value: string) => `"${value.replace(/"/g, '""')}"`;
+
+/** 只輸出目前已載入且符合篩選的公告。 */
+export function announcementsCsv(items: Announcement[]): string {
+  const rows = items.map((item) =>
+    [item.title, item.source ?? '', item.publishedAt, item.pinned ? '是' : '否', item.body ?? '']
+      .map((value) => csvCell(String(value)))
+      .join(','),
+  );
+  return [['標題', '來源', '發布時間', '置頂', '內容'].map(csvCell).join(','), ...rows].join('\n');
+}
+
+export function matchesAnnouncementSearch(item: Announcement, search: string): boolean {
+  const needle = search.trim().toLowerCase();
+  if (!needle) return true;
+  return [item.title, item.body ?? '', item.source ?? ''].some((value) =>
+    value.toLowerCase().includes(needle),
+  );
+}

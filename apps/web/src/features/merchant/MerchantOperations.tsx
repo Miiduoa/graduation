@@ -87,6 +87,12 @@ const settingsOf = (detail: Detail): SettingDraft => ({
   agreed: detail.managerConfirmed && detail.termsVersion === 'merchant-terms-v1',
   baseVersion: detail.readinessVersion,
 });
+const settingsLine = (value: Pick<SettingDraft, 'serviceModes' | 'paymentMode'>) =>
+  `${
+    value.serviceModes
+      .map((mode) => modes.find(([key]) => key === mode)?.[1] ?? mode)
+      .join('、') || '未選擇服務'
+  } · ${value.paymentMode === 'counter-only' ? '現場櫃檯付款' : '線上及櫃檯付款'}`;
 const isUnknown = (failure: unknown) =>
   !(failure instanceof NuniError) ||
   failure.status === 0 ||
@@ -883,6 +889,16 @@ export function MerchantOperations({
                 {settingsChanged && (
                   <div role="alert">
                     <p>營運設定已有新版。你的草稿尚未儲存，請先選擇使用哪一份。</p>
+                    <dl className={styles.summary}>
+                      <div>
+                        <dt>目前設定</dt>
+                        <dd>{settingsLine(detail!)}</dd>
+                      </div>
+                      <div>
+                        <dt>你的草稿</dt>
+                        <dd>{settingsLine(draft)}</dd>
+                      </div>
+                    </dl>
                     <div className={styles.checks}>
                       <Button type="button" disabled={writesLocked} onClick={() => setSettings(null)}>
                         改用目前設定
