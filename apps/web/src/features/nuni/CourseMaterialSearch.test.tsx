@@ -75,6 +75,7 @@ it('says so when nothing matches and does not invent a hit', async () => {
   render(<CourseMaterialSearch />);
   fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '沒有這份講義' } });
   expect(await screen.findByText(/找不到符合「沒有這份講義」的教材/)).toBeTruthy();
+  expect(screen.queryByText(/可改打課名/)).toBeNull();
   expect(screen.queryByRole('link', { name: /關聯與主鍵/ })).toBeNull();
 });
 

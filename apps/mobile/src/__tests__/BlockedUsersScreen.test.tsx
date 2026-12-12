@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { AccessibilityInfo, Alert } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { BlockedUsersScreen } from '../screens/BlockedUsersScreen';
 import { hasBlockedUser, listBlockedUsers, unblockUser } from '../services/friends';
@@ -47,18 +47,21 @@ async function show() {
   return view;
 }
 
-/** 按下確認視窗裡的某個按鈕（最後一次跳出的視窗）。 */
-async function answer(text: string) {
-  const options = alertSpy.mock.calls.at(-1)?.[2] ?? [];
-  const option = options.find((item) => item.text === text);
-  if (!option) throw new Error(`視窗裡沒有「${text}」`);
+/** 開啟某人的移除確認，再按下頁面上的按鈕。 */
+async function pressText(view: ReturnType<typeof render>, name: string) {
   await act(async () => {
-    await option.onPress?.();
+    fireEvent.press(view.getByRole('button', { name }));
   });
+}
+
+async function removeFrom(view: ReturnType<typeof render>, label: string) {
+  await pressText(view, `移除對「${label}」的封鎖`);
+  await pressText(view, `確認移除對「${label}」的封鎖`);
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   mockAuth = { user: { uid: 'alice' }, loading: false };
   mockDemoMode = false;
   list.mockReset().mockResolvedValue([lin, chen]);
@@ -71,58 +74,59 @@ beforeEach(() => {
     );
 });
 
-test('lists the people I blocked with who they are and when, each with its own remove button', async () => {
+test('lists the people I blocked with who they are and when, each opening its own removal', async () => {
   const view = await show();
   expect(list).toHaveBeenCalledWith('alice');
   expect(profiles).toHaveBeenCalledWith('pu', [lin.blockedUid, chen.blockedUid]);
   expect(view.getByText('小林')).toBeTruthy();
-  expect(view.getByText('學生 · 資訊工程學系')).toBeTruthy();
-  expect(view.getByText('封鎖日期：2026/12/1')).toBeTruthy();
+  expect(view.getByText('學生 · 資訊工程學系 · 封鎖日期：2026/12/1')).toBeTruthy();
   expect(view.getByText('小陳')).toBeTruthy();
-  expect(view.getByText('被你封鎖的人不能再送好友邀請給你。')).toBeTruthy();
-  const removeLin = view.getByRole('button', { name: '移除對「小林」的封鎖' });
-  expect(removeLin).toHaveStyle({ minHeight: 44 });
+  // 區塊說明已移除（AGENTS.md：不放 section blurb）
+  expect(view.queryByText('被你封鎖的人不能再送好友邀請給你。')).toBeNull();
+  expect(view.getByRole('button', { name: '移除對「小林」的封鎖' })).toBeTruthy();
   expect(view.getByRole('button', { name: '移除對「小陳」的封鎖' })).toBeTruthy();
   expect(view.queryByText(/uid-/)).toBeNull();
 });
 
-test('an empty list says nobody is blocked', async () => {
+test('an empty list says nobody is blocked, without a hint line', async () => {
   list.mockResolvedValue([]);
   const view = await show();
   expect(view.getByText('你沒有封鎖任何人')).toBeTruthy();
+  expect(view.queryByText('收到好友邀請時，可以選擇封鎖對方。')).toBeNull();
   expect(profiles).not.toHaveBeenCalled();
 });
 
-test('removing asks first, then drops only that person without a success alert', async () => {
+test('removing asks on the page first, then shows the update only after the server answers', async () => {
   const view = await show();
-  fireEvent.press(view.getByRole('button', { name: '移除對「小林」的封鎖' }));
-  expect(alertSpy).toHaveBeenCalledWith(
-    '移除封鎖',
-    '移除後，對方可以再送好友邀請給你。',
-    expect.any(Array),
-  );
+  await pressText(view, '移除對「小林」的封鎖');
+  expect(view.getByText('移除封鎖？')).toBeTruthy();
+  expect(view.getByText('對方可以再送好友邀請給你')).toBeTruthy();
   expect(unblock).not.toHaveBeenCalled();
 
-  await answer('移除封鎖');
+  await pressText(view, '確認移除對「小林」的封鎖');
   expect(unblock).toHaveBeenCalledTimes(1);
   expect(unblock).toHaveBeenCalledWith('alice', lin.blockedUid);
+  expect(view.getByTestId('blocked-users-done')).toBeTruthy();
+  expect(view.getByText('封鎖名單已更新')).toBeTruthy();
+  expect(alertSpy).not.toHaveBeenCalled();
+
+  await pressText(view, '返回封鎖名單');
   expect(view.queryByText('小林')).toBeNull();
   expect(view.getByText('小陳')).toBeTruthy();
-  expect(alertSpy).toHaveBeenCalledTimes(1);
 });
 
 test('removing the last person leaves the empty message', async () => {
   list.mockResolvedValue([lin]);
   const view = await show();
-  fireEvent.press(view.getByRole('button', { name: '移除對「小林」的封鎖' }));
-  await answer('移除封鎖');
+  await removeFrom(view, '小林');
+  await pressText(view, '返回封鎖名單');
   expect(view.getByText('你沒有封鎖任何人')).toBeTruthy();
 });
 
 test('cancelling keeps the person on the list', async () => {
   const view = await show();
-  fireEvent.press(view.getByRole('button', { name: '移除對「小林」的封鎖' }));
-  await answer('取消');
+  await pressText(view, '移除對「小林」的封鎖');
+  await pressText(view, '取消');
   expect(unblock).not.toHaveBeenCalled();
   expect(view.getByText('小林')).toBeTruthy();
 });
@@ -140,32 +144,41 @@ test.each([
     );
     recheck.mockImplementationOnce(again);
     const view = await show();
-    fireEvent.press(view.getByRole('button', { name: '移除對「小林」的封鎖' }));
-    await answer('移除封鎖');
+    await removeFrom(view, '小林');
 
     expect(recheck).toHaveBeenCalledWith('alice', lin.blockedUid);
-    expect(alertSpy).toHaveBeenLastCalledWith(
-      '移除封鎖失敗',
-      '這次沒有移除成功，請確認網路後再試一次。',
-    );
-    expect(JSON.stringify(alertSpy.mock.calls)).not.toMatch(/permission|insufficient|offline/i);
+    expect(view.getByTestId('blocked-users-failed')).toBeTruthy();
+    expect(view.getByText('移除封鎖失敗')).toBeTruthy();
+    expect(view.getByText('這次沒有移除成功，請確認網路後再試一次。')).toBeTruthy();
+    expect(view.queryByText('封鎖名單已更新')).toBeNull();
+    expect(view.queryByText(/permission|insufficient|offline/i)).toBeNull();
+
+    await pressText(view, '返回封鎖名單');
     expect(view.getByText('小林')).toBeTruthy();
-    const retry = view.getByRole('button', { name: '移除對「小林」的封鎖' });
-    expect(retry.props.accessibilityState.disabled).toBe(false);
   },
 );
 
-test('a block already removed on another device just leaves the list', async () => {
+test('retrying a failed removal from the failure panel can succeed', async () => {
+  unblock.mockRejectedValueOnce(new Error('offline'));
+  const view = await show();
+  await removeFrom(view, '小林');
+  expect(view.getByText('移除封鎖失敗')).toBeTruthy();
+  await pressText(view, '重新確認移除');
+  expect(unblock).toHaveBeenCalledTimes(2);
+  expect(view.getByText('封鎖名單已更新')).toBeTruthy();
+});
+
+test('a block already removed on another device counts as removed', async () => {
   unblock.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'permission-denied' }));
   recheck.mockResolvedValueOnce(false);
   const view = await show();
-  fireEvent.press(view.getByRole('button', { name: '移除對「小林」的封鎖' }));
-  await answer('移除封鎖');
-  expect(alertSpy).toHaveBeenCalledTimes(1);
+  await removeFrom(view, '小林');
+  expect(view.getByText('封鎖名單已更新')).toBeTruthy();
+  await pressText(view, '返回封鎖名單');
   expect(view.queryByText('小林')).toBeNull();
 });
 
-test('other people cannot be removed while one removal is still running', async () => {
+test('the confirm buttons stay disabled while a removal is still running', async () => {
   let finish!: () => void;
   unblock.mockReturnValueOnce(
     new Promise<void>((resolve) => {
@@ -173,28 +186,22 @@ test('other people cannot be removed while one removal is still running', async 
     }),
   );
   const view = await show();
-  fireEvent.press(view.getByRole('button', { name: '移除對「小林」的封鎖' }));
-  const options = alertSpy.mock.calls.at(-1)?.[2] ?? [];
-  let pending!: Promise<void>;
+  await pressText(view, '移除對「小林」的封鎖');
   await act(async () => {
-    pending = Promise.resolve(options.find((item) => item.text === '移除封鎖')?.onPress?.());
+    fireEvent.press(view.getByRole('button', { name: '確認移除對「小林」的封鎖' }));
   });
-  expect(
-    view.getByRole('button', { name: '移除對「小陳」的封鎖' }).props.accessibilityState.disabled,
-  ).toBe(true);
+  expect(view.queryByText('封鎖名單已更新')).toBeNull();
+  expect(view.getByRole('button', { name: '取消' }).props.accessibilityState.disabled).toBe(true);
   await act(async () => {
     finish();
-    await pending;
   });
-  expect(
-    view.getByRole('button', { name: '移除對「小陳」的封鎖' }).props.accessibilityState.disabled,
-  ).toBe(false);
+  expect(view.getByText('封鎖名單已更新')).toBeTruthy();
 });
 
 test('a failed load says so, never claims the list is empty, and can be retried', async () => {
   list.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'unavailable' }));
   const view = await show();
-  expect(view.getByText('無法讀取封鎖名單，請確認網路後再試一次。')).toBeTruthy();
+  expect(view.getByText('無法讀取封鎖名單')).toBeTruthy();
   expect(view.queryByText('你沒有封鎖任何人')).toBeNull();
   expect(view.queryByText(/offline|unavailable/)).toBeNull();
   await act(async () => {
@@ -215,8 +222,7 @@ test('someone whose name cannot be found is still listed and removable, without 
   expect(view.getByText('無法顯示名稱的帳號')).toBeTruthy();
   expect(view.getByText('封鎖日期：2026/10/5')).toBeTruthy();
   expect(view.queryByText(/uid-gone/)).toBeNull();
-  fireEvent.press(view.getByRole('button', { name: '移除對「無法顯示名稱的帳號」的封鎖' }));
-  await answer('移除封鎖');
+  await removeFrom(view, '無法顯示名稱的帳號');
   expect(unblock).toHaveBeenCalledWith('alice', gone.blockedUid);
 });
 
@@ -224,7 +230,7 @@ test('a failed name lookup does not hide the list', async () => {
   profiles.mockRejectedValue(new Error('offline'));
   const view = await show();
   expect(view.getAllByText('無法顯示名稱的帳號')).toHaveLength(2);
-  expect(view.queryByText('無法讀取封鎖名單，請確認網路後再試一次。')).toBeNull();
+  expect(view.queryByText('無法讀取封鎖名單')).toBeNull();
 });
 
 test('names are looked up in the school each block was made in', async () => {

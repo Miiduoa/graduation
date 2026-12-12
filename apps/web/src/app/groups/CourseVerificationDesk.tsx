@@ -309,9 +309,9 @@ export function CourseVerificationDesk({ uid, schoolId, schoolName }: { uid: str
         <StatusView
           kind="unavailable"
           title="認證結果待確認"
-          description="尚未取得結果，請先重新讀取目前認證。"
           details={[
             { label: '課程', value: step.name },
+            { label: '狀態', value: '尚未取得結果' },
             { label: '原決定', value: step.decision === 'approve' ? '認證為老師課程' : '拒絕認證' },
           ]}
           action={{
@@ -500,8 +500,10 @@ export function CourseVerificationDesk({ uid, schoolId, schoolName }: { uid: str
             <StatusView
               kind="unavailable"
               title="已有其他成員加入"
-              description="已有建立者以外的成員，無法直接認證。"
-              details={courseItems(course, [{ label: '成員', value: `${course.memberCount ?? 0} 位` }])}
+              details={courseItems(course, [
+                { label: '成員', value: `${course.memberCount ?? 0} 位` },
+                { label: '狀態', value: '無法直接認證' },
+              ])}
               action={{ label: '拒絕認證', onClick: () => setStep({ kind: 'reject-form', id: course.id }) }}
             />
             <Button size="action" variant="secondary" onClick={() => backToList(false)}>

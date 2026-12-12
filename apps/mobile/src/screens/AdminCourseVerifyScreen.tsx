@@ -827,7 +827,7 @@ export function AdminCourseVerifyScreen(props: any) {
       <SegmentedTabs
         tabs={FILTERS}
         selected={filter}
-        onSelect={setFilter}
+        onSelect={(id) => setFilter(id as FilterId)}
         accessibilityLabel="認證狀態"
         testID="course-verify-filter"
       />

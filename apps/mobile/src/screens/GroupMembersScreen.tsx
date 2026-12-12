@@ -682,7 +682,7 @@ export function GroupMembersScreen(props: any) {
             { id: 'members', label: '一般成員' },
           ]}
           selected={selectedFilter}
-          onSelect={setSelectedFilter}
+          onSelect={(id) => setSelectedFilter(id as typeof selectedFilter)}
           accessibilityLabel="篩選"
           testID="group-members-filter"
         />
