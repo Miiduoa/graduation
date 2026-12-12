@@ -43,7 +43,7 @@ const sections: PolicySection[] = [
   },
   {
     id: 'actions',
-    title: '校務、AI 與執行結果',
+    title: '校務助理與執行結果',
     content: (
       <p>
         AI
