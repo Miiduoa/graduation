@@ -175,7 +175,7 @@ export function AdminMerchantOnBehalf({
       { label: '店家登入信箱', value: value.applicantEmail.trim() },
       {
         label: '學校與門市',
-        value: [school?.name, value.brandName.trim(), value.locationName.trim()]
+        value: [school?.displayName, value.brandName.trim(), value.locationName.trim()]
           .filter(Boolean)
           .join(' · ') || campus?.name || '—',
       },

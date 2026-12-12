@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
+import { SummaryList } from '@/components/ui';
 import { ClubScanner } from './ClubScanner';
 import { callClubPortal } from './clubPortalService';
 export function ClubCheckIn({
@@ -32,7 +33,8 @@ export function ClubCheckIn({
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
     [loadedKey, setLoadedKey] = useState<string | null>(null),
-    [loadAttempt, setLoadAttempt] = useState(0);
+    [loadAttempt, setLoadAttempt] = useState(0),
+    [hydrateFailed, setHydrateFailed] = useState(false);
   const ready = useRef<string | null>(null);
   const sending = useRef(false);
   const key = JSON.stringify(['club-check-in', uid, schoolId, groupId, eventId]);
@@ -52,6 +54,7 @@ export function ClubCheckIn({
     setQueue([]);
     setFailures({});
     setMessage('');
+    setHydrateFailed(false);
     try {
       const saved = JSON.parse(localStorage.getItem(key) || '[]');
       if (!Array.isArray(saved)) throw new Error('Invalid queue');
@@ -61,6 +64,7 @@ export function ClubCheckIn({
       setQueue(entries);
       if (officer && navigator.onLine && entries.length) void send(entries);
     } catch {
+      setHydrateFailed(true);
       setMessage('無法讀取暫存，請重新讀取後再操作');
     }
   }, [key, loadAttempt]);
@@ -132,6 +136,17 @@ export function ClubCheckIn({
       {officer && (
         <details>
           <summary>{acceptingCheckIns ? '開始簽到' : '管理待送出簽到'}</summary>
+          {loadedKey !== key && hydrateFailed && (
+            <section aria-labelledby="club-checkin-unread">
+              <h3 id="club-checkin-unread">待送出簽到尚未讀取</h3>
+              <SummaryList
+                items={[
+                  { label: '本機暫存', value: '尚未讀取', tone: 'danger' },
+                  { label: '掃描與輸入', value: '暫停' },
+                ]}
+              />
+            </section>
+          )}
           {loadedKey !== key && (
             <button className="btn" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
               重新讀取暫存
