@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ORAL_EXAM_STORAGE_KEY } from '@campus/shared/src/oralExamDemo';
@@ -44,7 +44,7 @@ it('lets a labelled demo student submit homework and check in without real crede
   fireEvent.click(screen.getByRole('button', { name: '繳交鏈結串列作業' }));
   fireEvent.click(screen.getByRole('button', { name: '簽到' }));
   expect(screen.getAllByText(/已繳交/).length).toBeGreaterThan(0);
-  expect(screen.getByText(/已簽到/)).toBeTruthy();
+  expect(screen.getByText(/第.*已簽到/)).toBeTruthy();
   expect(window.localStorage.getItem(ORAL_EXAM_STORAGE_KEY)).toMatch(/assignmentSubmitted/);
 });
 
@@ -96,6 +96,58 @@ it('limits school admin and ops views to the demo tenant', () => {
   expect(screen.getByText('其他租戶可見：否')).toBeTruthy();
   expect(screen.getByText('線上點餐：關')).toBeTruthy();
   expect(screen.getByText(/正式 \/admin\/ops 仍需平台營運帳號/)).toBeTruthy();
+});
+
+it('keeps each handoff on the receiving role and out of unrelated summaries', () => {
+  const view = render(<OralExamPlayground />);
+  const switchTo = (role: string) => {
+    navigation.search = `role=${role}`;
+    view.rerender(<OralExamPlayground />);
+  };
+  const panel = (title: string) => within(screen.getByRole('heading', { name: title }).closest('section')!);
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+  press('繳交鏈結串列作業');
+  press('送出病假');
+  switchTo('teacher');
+  press('核准病假');
+  press('發布王小明作業二成績 82 分');
+  expect(panel('成績冊').getByText(/作業二已發布.*作業三已繳交待批/)).toBeTruthy();
+  switchTo('merchant');
+  expect(panel('校園助理（示範脈絡）').queryByText(/病假|作業/)).toBeNull();
+  press('標為可取餐');
+  switchTo('school_admin');
+  press('發布示範公告');
+  switchTo('ops');
+  expect(panel('校園助理（示範脈絡）').queryByText(/病假|作業|可取餐/)).toBeNull();
+  switchTo('student');
+  expect(panel('點名與請假').getByText(/病假：已核准/)).toBeTruthy();
+  expect(panel('作業與繳交').getByText(/82 分已發布/)).toBeTruthy();
+  expect(panel('餐飲與失物招領').getByText(/訂單：咖哩雞腿飯 · 可取餐/)).toBeTruthy();
+  expect(screen.getByText(/空調維護延長/)).toBeTruthy();
+});
+
+it('reads an open student tab’s handoff and preserves it when the teacher acts', () => {
+  navigation.search = 'role=teacher';
+  render(<OralExamPlayground />);
+  const approve = screen.getByRole('button', { name: '核准病假' });
+  expect(approve.hasAttribute('disabled')).toBe(true);
+  act(() => {
+    window.localStorage.setItem(ORAL_EXAM_STORAGE_KEY, JSON.stringify({ leaveRequested: true }));
+    window.dispatchEvent(new StorageEvent('storage', { key: ORAL_EXAM_STORAGE_KEY }));
+  });
+  expect(approve.hasAttribute('disabled')).toBe(false);
+  // Another write can land before its asynchronous storage event reaches this tab.
+  window.localStorage.setItem(ORAL_EXAM_STORAGE_KEY, JSON.stringify({ leaveRequested: true, assignmentSubmitted: true }));
+  fireEvent.click(approve);
+  expect(JSON.parse(window.localStorage.getItem(ORAL_EXAM_STORAGE_KEY)!)).toMatchObject({
+    leaveRequested: true, leaveApproved: true, assignmentSubmitted: true,
+  });
+  act(() => {
+    window.localStorage.clear();
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+  });
+  expect(approve.hasAttribute('disabled')).toBe(true);
 });
 
 it('exposes every role entry on the hub', () => {

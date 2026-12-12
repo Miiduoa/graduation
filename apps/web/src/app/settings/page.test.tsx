@@ -698,7 +698,7 @@ it('offers useful account and notification next steps for a course-only account'
   expect(screen.queryByText('目前校園')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '帳號' }));
   expect(screen.getByText('nuni 帳號已登入')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '學校資格' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '帳號與學校資格' }).getAttribute('href')).toBe(
     '/classroom/account',
   );
   expect(screen.queryByRole('link', { name: '連線學校帳號' })).toBeNull();
@@ -860,9 +860,8 @@ it('shows usable Google write permissions directly instead of disabled school sw
   await waitFor(() => expect((screen.getByRole('switch', { name: '整理訂餐草稿' }) as HTMLButtonElement).disabled).toBe(false));
   expect(state.read).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '平台權限' }));
-  expect(screen.getByRole('heading', { name: '平台服務權限' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '設定助理權限' }));
-  expect(new URL(window.location.href).searchParams.get('section')).toBe('assistant');
+  expect(screen.getByRole('heading', { name: '平台權限' })).toBeTruthy();
+  expect(new URL(window.location.href).searchParams.get('section')).toBe('platform');
   await waitFor(() => expect((screen.getByRole('switch', { name: '新增個人行程' }) as HTMLButtonElement).disabled).toBe(false));
 });
 

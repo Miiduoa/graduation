@@ -10,8 +10,9 @@ import { AIDetailScreen, AISection, AIRow, AICard, AIButton, aiTokens } from '..
 import { SegmentedControl } from '../ui/interactive/SegmentedControl';
 import { useAuth } from '../state/auth';
 import { useOptionalNuniSession } from '../state/nuniSession';
-import { useThemeMode } from '../state/theme';
 import { AccentControl } from './DeviceSettingsScreen';
+import { useI18n } from '../i18n';
+import { useThemeMode } from '../state/theme';
 import { getLegalUrl } from '../services/release';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { AgentAwarenessSettings } from '../components/AgentAwarenessSettings';
@@ -25,6 +26,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
   const confirmSignedOut = useSignOutFeedback();
   const bottomPadding = useTabBarContentBottomPadding();
   const platform = useOptionalNuniSession();
+  const { t } = useI18n();
   const { mode, appearanceMode, setMode } = useThemeMode();
   const uid = auth.user?.uid;
   // A cached session is not authority while refresh or logout is unresolved.
@@ -158,7 +160,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
   return (
     <AIDetailScreen
       testID="settings-screen"
-      title="設定"
+      title={t.settings.title}
       keyboardShouldPersistTaps="handled"
       bottomPadding={bottomPadding}
       onBack={() => navigation?.goBack?.()}
@@ -209,7 +211,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
         <SchoolBrowsingControl />
       </AISection>
 
-      <AISection title="外觀與閱讀">
+      <AISection title={t.settings.appearance}>
         <AICard title="介面主題">
           <View style={{ gap: 12 }}>
             <Text style={{ color: aiTokens.muted }}>
@@ -235,7 +237,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
         />
         <AIRow
           testID="settings-language"
-          title="介面語言"
+          title={t.settings.language}
           onPress={go('LanguageSettings')}
         />
       </AISection>

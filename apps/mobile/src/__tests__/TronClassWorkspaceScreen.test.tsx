@@ -45,7 +45,7 @@ const mockRefresh = jest.fn(async () => undefined);
 const mockLogout = jest.fn(async () => undefined);
 const mockDocument = jest.fn();
 let mockAuth: {
-  session: { platformAccountId: string; context: string } | null;
+  session: { platformAccountId: string; context: string; courseworkRevision?: string } | null;
   loading: boolean;
   error: string;
   pendingLogout: boolean;
@@ -94,7 +94,13 @@ jest.mock('expo-sharing', () => ({
   shareAsync: (...args: unknown[]) => mockShare(...args),
 }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => undefined) }));
-jest.mock('@react-navigation/native', () => jest.requireActual('@react-navigation/native'));
+jest.mock('@react-navigation/native', () => {
+  const actual = jest.requireActual('@react-navigation/native');
+  return {
+    ...actual,
+    useFocusEffect: (callback: () => void | (() => void)) => require('react').useEffect(callback, [callback]),
+  };
+});
 jest.mock('../ui/aiFirst', () => {
   const React = require('react');
   const { View, Text, Pressable } = require('react-native');
@@ -281,7 +287,7 @@ it('attendance entry requires a verified school course choice and never waits fo
   expect(openURL).not.toHaveBeenCalled();
   expect(isTronClassDataFetchEnabled).toHaveBeenCalledWith('student-workspace');
   fireEvent.press(view.getByRole('button', { name: '作業' }));
-  expect(actions('sync')).toEqual([{ action: 'sync', courseId: 10, revision }]);
+  expect(actions('sync')).toEqual([{ action: 'sync', courseContextVersion: 1, courseId: 10, revision }]);
   expect(view.getByLabelText('正在讀取所選課程')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '點名' }));
   await view.findByLabelText('課堂點名的點名碼');
@@ -598,7 +604,7 @@ it('shows source schedule text automatically and retains it when returning from 
     : defaultRequest(path, context, input));
   const view = render(<TronClassWorkspaceScreen />);
   expect(await view.findByText(/週三 10:00 主顧 301/)).toBeTruthy();
-  expect(actions('courses')).toEqual([{ action: 'courses', revision, includeSchedule: true }]);
+  expect(actions('courses')).toEqual([{ action: 'courses', courseContextVersion: 1, revision, includeSchedule: true }]);
   await chooseCourse(view);
   await view.findByRole('button', { name: homework.title });
   returnToCourses(view);
@@ -781,6 +787,93 @@ it.each(['platform', 'firebase'] as const)('identifies the account that will own
   }
 });
 
+it('loads the overview automatically for the revision verified at campus login', async () => {
+  mockAuth.session = { platformAccountId: accountA, context: 'context-a', courseworkRevision: connection.revision! };
+  const view = render(<TronClassWorkspaceScreen />);
+  await view.findByRole('button', { name: homework.title });
+  expect(mockBffRequest.mock.calls.some(([, , input]) => input.action === 'sync' &&
+    input.revision === connection.revision && input.overviewContents === true)).toBe(true);
+  expect(view.getByRole('button', { name: '公告' })).toBeTruthy();
+});
+it('displays the current timetable while the first campus-login overview is still loading', async () => {
+  mockAuth.session = { platformAccountId: accountA, context: 'context-a', courseworkRevision: revision };
+  mockSnapshot = { ...snapshot, courses: snapshot.courses.map(course => ({ ...course, schedule: '週三 09:00' })) };
+  let finish!: (value: unknown) => void;
+  mockBffRequest.mockImplementation(async (path, context, input) => input.action === 'sync'
+    ? new Promise(resolve => { finish = resolve; }) : defaultRequest(path, context, input));
+  const view = render(<TronClassWorkspaceScreen />);
+  await view.findByText('程式設計 · 週三 09:00');
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+  await act(async () => finish(mockSnapshot));
+  expect(view.getByRole('button', { name: homework.title })).toBeTruthy();
+});
+it('reads exam and released grade data when their course tabs open', async () => {
+  mockSnapshot = { ...snapshot, courses: snapshot.courses.map(course => ({ ...course, courseRole: 'student' })) };
+  mockBffRequest.mockImplementation(async (path, context, input) => {
+    if (input.action === 'course-grades') return { source: 'tronclass', schoolId: 'pu', courseId: 10, revision,
+      fetchedAt: snapshot.fetchedAt, totalScore: { state: 'published', score: 0 }, rawScore: { state: 'unpublished', score: null } };
+    if (input.action === 'exams') return { kind: 'course-exams', courseId: 10, revision, exams: [], partial: false, fetchedAt: snapshot.fetchedAt };
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  await chooseCourse(view);
+  fireEvent.press(await view.findByRole('button', { name: '測驗' }));
+  await view.findByText('這門課目前沒有測驗。');
+  fireEvent.press(view.getByRole('button', { name: '成績' }));
+  await view.findByText(/課程總成績.*0 分/);
+  expect(view.getByText(/原始成績.*尚未公布/)).toBeTruthy();
+  expect(actions('exams')).toHaveLength(1);
+  expect(actions('course-grades')).toEqual([{ action: 'course-grades', courseId: 10, revision }]);
+});
+it('opens one historical course from its own directory without offering current-course writes or downloads', async () => {
+  const earlier = { ...snapshot.courses[0], status: 'ended', courseRole: 'student', semester: '114-1',
+    name: '歷年程式設計', schedule: '週五 09:00', href: 'https://tronclass.pu.edu.tw/course/10/content' };
+  mockBffRequest.mockImplementation(async (path, context, input) => {
+    if (input.coursePeriod !== 'ended') return defaultRequest(path, context, input);
+    if (input.action === 'courses') return { kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt,
+      courses: [earlier], partial: false, errors: [] };
+    if (input.action === 'sync') return { ...snapshot, courses: [earlier],
+      materials: [{ courseId: 10, courseName: earlier.name, title: '歷年講義', id: 115, type: 'file',
+        href: 'https://tronclass.pu.edu.tw/course/10/content#/material/115',
+        files: [{ name: '教材.pdf', allowDownload: true, downloadHref: 'https://tronclass.pu.edu.tw/api/uploads/1/blob' }] }] };
+    if (input.action === 'exams') return { kind: 'course-exams', courseId: 10, revision,
+      exams: [], partial: false, fetchedAt: snapshot.fetchedAt };
+    throw new Error('Unexpected historical action');
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  fireEvent.press(await view.findByRole('button', { name: '歷年課程' }));
+  const history = await view.findByRole('button', { name: '歷年程式設計 · 114-1 · CS101' });
+  expect(view.queryByText('顯示全部課程作業')).toBeNull();
+  fireEvent.press(history);
+  await view.findByRole('button', { name: '查看作業原頁：' + homework.title });
+  expect(view.queryByRole('button', { name: homework.title })).toBeNull();
+  expect(view.queryByText('TronClass 課表')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '教材' }));
+  await view.findByRole('button', { name: '查看教材原頁：歷年講義' });
+  expect(view.queryByText(/下載並分享/)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '測驗' }));
+  await view.findByText('這門課目前沒有測驗。');
+  expect(actions('sync')).toEqual([{ action: 'sync', coursePeriod: 'ended', courseId: 10, revision, courseContextVersion: 1 }]);
+  expect(actions('exams')).toEqual([{ action: 'exams', coursePeriod: 'ended', courseId: 10, revision, courseContextVersion: 1 }]);
+  fireEvent.press(view.getByRole('button', { name: '當期課程' }));
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  expect(view.queryByText(/歷年程式設計/)).toBeNull();
+});
+
+it('discards a late historical directory after switching back to current courses', async () => {
+  let finish!: (value: unknown) => void;
+  mockBffRequest.mockImplementation(async (path, context, input) => {
+    if (input.action === 'courses' && input.coursePeriod === 'ended') return new Promise(resolve => { finish = resolve; });
+    return defaultRequest(path, context, input);
+  });
+  const view = render(<TronClassWorkspaceScreen />);
+  fireEvent.press(await view.findByRole('button', { name: '歷年課程' }));
+  fireEvent.press(view.getByRole('button', { name: '當期課程' }));
+  await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
+  await act(async () => finish({ kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt, partial: false, errors: [],
+    courses: [{ ...snapshot.courses[0], name: '過期清單', status: 'ended', href: 'https://tronclass.pu.edu.tw/course/10/content' }] }));
+  expect(view.queryByText(/過期清單/)).toBeNull();
+});
 it('opens and refreshes only the course list until the student requests an assignment overview', async () => {
   const view = render(<TronClassWorkspaceScreen />);
   await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
@@ -791,7 +884,7 @@ it('opens and refreshes only the course list until the student requests an assig
   expect(mockBffRequest.mock.calls.map((call) => call[2].action)).toEqual(['status', 'courses', 'status', 'courses']);
   await loadOverview(view);
   await view.findByRole('button', { name: homework.title });
-  expect(actions('sync')).toEqual([{ action: 'sync', revision }]);
+  expect(actions('sync')).toEqual([{ action: 'sync', courseContextVersion: 1, revision }]);
 });
 
 it('distinguishes same-name courses by source semester and shows only the selected course workspace', async () => {
@@ -810,7 +903,7 @@ it('distinguishes same-name courses by source semester and shows only the select
   expect(view.queryByLabelText('搜尋課程')).toBeNull();
   expect(view.queryByRole('button', { name: '程式設計 · 114-1 · CS101' })).toBeNull();
   expect(view.getByText('114-1 · CS101 · 王老師 · 已結束')).toBeTruthy();
-  expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 11 }]);
+  expect(actions('sync')).toEqual([{ action: 'sync', courseContextVersion: 1, revision, courseId: 11 }]);
   returnToCourses(view);
   expect(view.getByRole('button', { name: '程式設計 · 114-1 · CS101' })).toBeTruthy();
   expect(view.queryByRole('button', { name: '前一學期的作業' })).toBeNull();
@@ -1398,7 +1491,7 @@ it('aborts native login, verifies the binding before retry, and ignores the old 
   await act(async () => finishSecond(connection));
   expect(await view.findByText('已連接 同學 A')).toBeTruthy();
   await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
-  expect(actions('courses')).toEqual([{ action: 'courses', revision, includeSchedule: true }]);
+  expect(actions('courses')).toEqual([{ action: 'courses', courseContextVersion: 1, revision, includeSchedule: true }]);
   expect(actions('sync')).toHaveLength(0);
 });
 
@@ -1645,7 +1738,7 @@ it.each(['student-a', 'student-b'])(
     expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
     fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
     await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
-    expect(actions('courses')).toEqual([{ action: 'courses', revision: nextRevision, includeSchedule: true }]);
+    expect(actions('courses')).toEqual([{ action: 'courses', courseContextVersion: 1, revision: nextRevision, includeSchedule: true }]);
     expect(actions('connect')).toHaveLength(1);
   },
 );
@@ -1744,7 +1837,7 @@ it.each(['route-only', 'foreground-before-focus', 'focus-before-foreground'] as 
   expect(view.queryByDisplayValue('synthetic-password')).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '繼續讀取目前帳號的課程' }));
   await view.findByRole('button', { name: '程式設計 · 115-1 · CS101' });
-  expect(actions('courses')).toEqual([{ action: 'courses', revision: nextRevision, includeSchedule: true }]);
+  expect(actions('courses')).toEqual([{ action: 'courses', courseContextVersion: 1, revision: nextRevision, includeSchedule: true }]);
   view.unmount();
   expect(removeBlur).toHaveBeenCalledTimes(1);
   expect(removeFocus).toHaveBeenCalledTimes(1);
@@ -2180,7 +2273,7 @@ it('requests the selected course explicitly and downloads its authorized materia
   fireEvent.press(await view.findByRole('button', { name: '教材' }));
   fireEvent.press(await view.findByRole('button', { name: '下載並分享：講義.pdf' }));
   await waitFor(() => expect(mockShare).toHaveBeenCalledTimes(1));
-  expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 10 }]);
+  expect(actions('sync')).toEqual([{ action: 'sync', courseContextVersion: 1, revision, courseId: 10 }]);
   expect(mockDownload).toHaveBeenCalledWith(
     { courseId: 10, activityId: 30, uploadKey: 'material-key', revision },
     'context-a',

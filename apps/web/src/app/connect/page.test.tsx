@@ -16,6 +16,20 @@ const state = vi.hoisted(() => ({
   query: '',
 }));
 
+vi.mock('@/features/social/SocialWorkspace', () => ({
+  SocialWorkspace: ({
+    boardHome,
+    children,
+  }: {
+    boardHome?: boolean;
+    children?: ReactNode;
+  }) => (
+    <>
+      {boardHome ? <h1>Campus board</h1> : null}
+      {children}
+    </>
+  ),
+}));
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
@@ -37,6 +51,11 @@ afterEach(() => {
   state.school = { selectedSchool: { id: 'nthu' }, loading: false, catalogStatus: 'ready' };
   state.hydrated = true;
   state.query = '';
+});
+
+it('opens the shared discussion board directly from the Community tab', () => {
+  render(<ConnectPage />);
+  expect(screen.getByRole('heading', { name: 'Campus board' })).toBeTruthy();
 });
 
 it('把私人對話與服務通知分開，保留同一個已選校園', () => {

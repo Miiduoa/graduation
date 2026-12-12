@@ -1,7 +1,7 @@
 import { directoryStorageFailures, rejectDirectoryStorage } from '@/test/directoryStorageFailures';
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CampusServiceMenu } from './CampusServiceMenu';
 import { AppHeader } from './AppHeader';
@@ -365,13 +365,17 @@ it('keeps the nuni header and original school login around the complete shared m
   render(<AppHeader />);
   fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
+  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
   for (const [, label] of originalServices)
-    expect(screen.getByRole('link', { name: label === '成績' ? /^成績$/ : label })).toBeTruthy();
+    expect(within(menu).getByRole('link', { name: label === '成績' ? /^成績$/ : label })).toBeTruthy();
   expect(screen.getByRole('link', { name: '課程與作業' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '登入' }).getAttribute('href')).toBe(
     '/login?returnUrl=%2Fmap%3FschoolId%3Dtw-pu&schoolId=tw-pu',
   );
   expect(screen.getByRole('link', { name: '今天' }).getAttribute('href')).toBe('/?schoolId=tw-pu');
+  expect(
+    screen.getAllByRole('link', { name: '設定' }).map((link) => link.getAttribute('href')),
+  ).toContain('/settings?schoolId=tw-pu');
 });
 
 it.each(['/login', '/classroom/login', '/admin/login'])(
@@ -568,7 +572,6 @@ it.each([
   ['/grades', '課務'],
   ['/credit-planner', '課務'],
   ['/classroom/grades', '課務'],
-  ['/settings', '我的'],
   ['/classroom/account', '我的'],
   ['/orders/order-1', '探索'],
   ['/school-info', '探索'],
@@ -584,6 +587,19 @@ it.each([
   expect(main.querySelectorAll(':scope > a[aria-current="page"]')).toHaveLength(
     label === '探索' || label === '交流' ? 0 : 1,
   );
+});
+
+it('marks the header settings control as current without assigning 我的', () => {
+  navigation.pathname = '/settings';
+  render(<AppHeader />);
+  const settings = screen.getAllByRole('link', { name: '設定' }).find((link) => link.getAttribute('title') === '設定');
+  expect(settings?.getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('link', { name: '我的' }).getAttribute('aria-current')).toBeNull();
+  expect(
+    screen
+      .getByRole('navigation', { name: '主要導覽' })
+      .querySelectorAll(':scope > a[aria-current="page"]'),
+  ).toHaveLength(0);
 });
 
 it('marks the service directory as 更多 without assigning it to another section', () => {
