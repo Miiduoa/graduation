@@ -6,13 +6,15 @@ import type { TronClassPreparation } from '@/lib/tronClassIntegrationTypes';
 import { Assistant } from './Assistant';
 
 const state = vi.hoisted(() => ({ context: 'a'.repeat(43), accountId: 'alice', school: 'pu' }));
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('./Session', () => ({
   useNuniSession: () => ({ loading: false, error: '', pendingLogout: false,
     session: { context: state.context, platformAccountId: state.accountId } }),
   browserRequest: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(),
+  usePathname: () => '/assistant', useRouter: () => navigation }));
 vi.mock('@/lib/useCampusBrowseContext', () => ({ useCampusBrowseContext: () => ({ status: 'ready', schoolId: state.school }) }));
 vi.mock('@/components/SiteShell', () => ({ SiteShell: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
 
@@ -49,6 +51,7 @@ async function ask(question: string) {
 }
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear();
+  navigation.push.mockReset();
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
@@ -71,6 +74,10 @@ it('answers in the existing conversation without cloud consent and keeps private
   expect(screen.getByText('尚未確認繳交狀態')).toBeTruthy();
   expect(screen.queryByText('尚未繳交')).toBeNull();
   expect(screen.queryByRole('link', { name: '外送所有資料' })).toBeNull();
+  expect(screen.getByRole('link', { name: '繼續處理 私人期中報告' }).getAttribute('href'))
+    .toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
+  expect(screen.getByRole('link', { name: '查看作業：私人期中報告' }).getAttribute('href'))
+    .toBe('/classroom/school/12?campus=pu&homework=51');
   expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
   expect(cloudBodies).toEqual([]);
   expect(fetch.mock.calls.find(([url]) => url === '/api/tronclass/agent')?.[1]?.headers).toMatchObject({ 'X-Campus-Session': state.context });
@@ -79,6 +86,25 @@ it('answers in the existing conversation without cloud consent and keeps private
   await screen.findByText('公開餐廳資訊');
   expect(cloudBodies[0].history).toEqual([]);
   expect(JSON.stringify(cloudBodies)).not.toMatch(/TronClass|私人|evil\.test/);
+});
+
+it.each(['announcements', 'materials'] as const)('opens %s in the same native course instead of the provider URL', async intent => {
+  const result: TronClassAgentReply = { ...base, intent, actions: [], snapshot: { ...base.snapshot!, homework: [],
+    announcements: intent === 'announcements' ? [{ id: 71, courseId: 12, courseName: course.name, title: '課程通知',
+      content: '上課通知', publishedAt: null, href: 'https://tronclass.pu.edu.tw/notice/71', source: 'tronclass' }] : [],
+    materials: intent === 'materials' ? [{ id: 72, courseId: 12, courseName: course.name, title: '課程講義',
+      type: 'material', href: 'https://tronclass.pu.edu.tw/material/72', files: [] }] : [],
+  } };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    expect(url).toBe('/api/tronclass/agent');
+    return json(result);
+  }));
+  render(<Assistant cloudEnabled={false} />);
+  await ask(intent === 'announcements' ? '查 TronClass 公告' : '查 TronClass 教材');
+  const label = intent === 'announcements' ? '查看課程公告' : '查看課程教材';
+  expect((await screen.findByRole('link', { name: label })).getAttribute('href'))
+    .toBe(`/classroom/school/12?campus=pu&tab=${intent}`);
+  expect(screen.queryByRole('link', { name: /查看.*來源/ })).toBeNull();
 });
 
 it.each([
@@ -161,6 +187,7 @@ it('keeps automatic supplements on the first successful binding of the compound 
   fireEvent.click(await screen.findByRole('checkbox'));
   await ask(compoundQuestion);
   expect(await screen.findByText('TronClass 連線已變更，請重新查詢。')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '繼續處理 私人期中報告' })).toBeNull();
   expect(calls).toEqual([
     { action: 'ask', question: announcement, compoundQuestion },
     { action: 'ask', question: homework, compoundQuestion, revision },
@@ -364,7 +391,8 @@ it('continues an ambiguous material request with a verified course selection', a
   }));
   render(<Assistant cloudEnabled={false} />);
   await ask('查 TronClass 教材');
-  fireEvent.click(await screen.findByRole('button', { name: /私人資訊管理課程.*選擇這門課繼續/ }));
+  fireEvent.click(await screen.findByRole('button', { name: '私人資訊管理課程' }));
+  expect(screen.queryByText('選擇這門課繼續')).toBeNull();
   await screen.findByText('這門課目前沒有教材。');
   expect(calls[1]).toEqual({ action: 'ask', question: '查 TronClass 教材', courseId: 12, revision });
 });
@@ -433,7 +461,9 @@ it('sends the homework card revision when preparing and shows a binding change',
 it('opens the existing preview for Agent preparation without resuming or executing manual submission', async () => {
   const preparation: TronClassPreparation = { source: 'tronclass', schoolId: 'pu', courseId: 12, homeworkId: 51,
     revision, title: homework.title, description: homework.description, deadline: null, canSubmit: false,
-    blockedReason: '目前僅開放作業準備。', maxFiles: 4, maxFileBytes: 10485760, allowedContentTypes: [], receipt: null };
+    blockedReason: '目前僅開放作業準備。', maxFiles: 4, maxFileBytes: 10485760, allowedContentTypes: [],
+    rules: { status: 'confirmed', allowsText: true, allowsAttachments: true, maxTotalBytes: 20 * 1024 * 1024 },
+    receipt: null };
   sessionStorage.setItem('nuni.tronclass.pending:platform:alice:12:51', 'manual-operation-123456');
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     expect(url).toBe('/api/tronclass/agent');
@@ -444,10 +474,30 @@ it('opens the existing preview for Agent preparation without resuming or executi
   render(<Assistant cloudEnabled={false} />);
   await ask('幫我準備 TronClass 作業');
   const answer = await screen.findByLabelText('作業內容');
+  expect(await screen.findByText('整理完成後，選擇「帶著草稿繼續處理」前往 nuni 作業頁。')).toBeTruthy();
+  expect(screen.queryByText('目前可在本頁整理與預覽；正式繳交請使用 TronClass 原頁。')).toBeNull();
+  expect(screen.queryByText('可以先整理內容與附件，再開啟原作業完成繳交。')).toBeNull();
   fireEvent.change(answer, { target: { value: '我的作業草稿' } });
+  expect(screen.queryByRole('link', { name: '繼續處理 私人期中報告' })).toBeNull();
+  const choose = await screen.findByRole('button', {name: '選擇附件'});
+  fireEvent.click(choose);
+  const go = screen.getByRole('button', {name: '前往作業附件'});
+  expect(go).toHaveProperty('disabled', true);
+  const input = screen.getByLabelText('附件');
+  fireEvent.change(input, { target: { files: [new File([], 'empty.pdf')] } });
+  expect(await screen.findByText(/附件是空白檔案/)).toBeTruthy();
+  expect(go).toHaveProperty('disabled', true);
+  fireEvent.change(input, { target: { files: [new File(['local'], 'local.pdf', {type:'application/pdf'})] } });
+  expect(go).toHaveProperty('disabled', false);
+  fireEvent.change(screen.getByRole('textbox', {name:'對話問題'}), {target:{value:'這份作業何時截止？'}});
+  fireEvent.click(screen.getByRole('button', {name:'返回對話'}));
+  expect(document.activeElement).toBe(screen.getByLabelText('問題'));
+  expect(screen.getByLabelText('問題')).toHaveProperty('value', '這份作業何時截止？');
+  expect(answer).toHaveProperty('value','我的作業草稿');
+  expect(screen.getByText('local.pdf')).toBeTruthy();
+  expect(JSON.stringify(fetch.mock.calls)).not.toMatch(/local.pdf|這份作業何時截止/);
   fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
   await screen.findByText('目前僅開放作業準備。');
-  expect(screen.queryByLabelText('我已確認課程、作業內容與附件正確')).toBeNull();
   expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
   const workspace = screen.getByRole('link', { name: '開啟站內作業（另開分頁）' });
   expect(workspace.getAttribute('href')).toBe('/tronclass?campus=pu&courseId=12&homeworkId=51');
@@ -641,7 +691,7 @@ it.each(['denied', 'updated'] as const)('invalidates an old pending file when a 
   expect(create).not.toHaveBeenCalled();
   expect(click).not.toHaveBeenCalled();
   if (observed === 'updated') {
-    expect((screen.getByRole('button', { name: /查詢這門課的作業/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole('link', { name: course.name }).getAttribute('href')).toBe('/classroom/school/12?campus=pu');
   }
 });
 

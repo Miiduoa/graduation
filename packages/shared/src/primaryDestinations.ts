@@ -1,4 +1,5 @@
-/** Shared user-facing destinations; mobile route identifiers stay stable for existing links. */
+/** C02: the five personal destinations share an order across phone and desktop.
+ * Route identifiers stay stable so old deep links can still be opened. */
 export const PRIMARY_DESTINATIONS = [
   { id: 'today', label: '今天', webPath: '/', mobileTab: 'Today' },
   { id: 'assistant', label: '助理', webPath: '/ai-assistant', mobileTab: '助理' },
@@ -6,8 +7,7 @@ export const PRIMARY_DESTINATIONS = [
   { id: 'me', label: '我的', webPath: '/profile', mobileTab: '我的' },
 ] as const;
 
-/** Existing services remain addressable; moving an entry never removes its route. */
+/** Asking nuni normally opens the shared conversation over the current page. */
 export const SERVICE_DESTINATIONS = [
-  { id: 'life', label: '探索', webPath: '/explore', mobileTab: '校園' },
-  { id: 'connect', label: '交流', webPath: '/connect', mobileTab: '訊息' },
+  { id: 'assistant', label: '助理工作區', webPath: '/ai-assistant', mobileTab: '助理' },
 ] as const;

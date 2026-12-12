@@ -67,6 +67,31 @@ it('keeps list filters for back and login while sharing only the event identity'
   expect(shared.searchParams.has('view')).toBe(false);
 });
 
+it('presents the event facts and shares only the canonical URL through the native sheet', async () => {
+  const share = vi.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { share });
+  try {
+    loadCampusEvent.mockResolvedValue(event({
+      id: 'workshop', title: '一起做小作品', source: 'school-club-events', organizer: '資訊研究社',
+      location: '資訊教室', capacity: 30, startsAt: '2026-12-18T10:30:00Z', endsAt: '2026-12-18T12:30:00Z',
+      registrationDeadline: '2026-12-16T15:59:00Z',
+    }));
+    render(<EventDetail schoolId="nthu" schoolSearch="?schoolId=nthu" eventId="workshop"
+      sourceParam="school-club-events" listFilters={{ q: '篩選條件', view: 'all' }} />);
+    await screen.findByText('資訊研究社');
+    expect(screen.getByText('12/18 星期五')).toBeTruthy();
+    expect(screen.getByText('時間').nextElementSibling?.textContent).toBe('18:30–20:30');
+    expect(screen.getByText('報名截止').nextElementSibling?.textContent).toContain('12/16');
+    expect(screen.getByText('30 人')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '分享校園活動' }));
+    expect(share).toHaveBeenCalledOnce();
+    const link = new URL(share.mock.calls[0][0].url);
+    expect(Object.fromEntries(link.searchParams)).toEqual({ schoolId: 'nthu', source: 'school-club-events' });
+  } finally {
+    Reflect.deleteProperty(navigator, 'share');
+  }
+});
+
 it('does not offer a calendar download until a real event time exists', async () => {
   loadCampusEvent.mockResolvedValue(event({ id: 'tbd', title: '待公告活動', source: 'school-events', startsAt: '' }));
   render(<EventDetail schoolId="nthu" schoolSearch="?schoolId=nthu" eventId="tbd" sourceParam="school-events" />);

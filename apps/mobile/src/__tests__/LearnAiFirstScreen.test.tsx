@@ -16,7 +16,7 @@ const mockNavigation = { navigate: mockNavigate };
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('../data/studentHome', () => ({ loadStudentHome: jest.fn() }));
 jest.mock('../services/tronClassDataEnabled', () => ({ isTronClassDataFetchEnabled: jest.fn() }));
-jest.mock('../components/LearningNextClassCard', () => ({ LearningNextClassCard: () => null }));
+jest.mock('../components/StudyTimetable', () => ({ StudyTimetable: () => null }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigation,
   useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
@@ -60,6 +60,7 @@ beforeEach(() => {
 
 test('a course task opens that assignment instead of the class feed', async () => {
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   fireEvent.press(await view.findByText('迴歸分析作業'));
   expect(mockNavigate).toHaveBeenCalledWith('學習', {
     initial: false,
@@ -79,6 +80,7 @@ test('a course task opens that assignment instead of the class feed', async () =
 
 test('a course card opens the materials cabinet instead of the class feed', async () => {
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
   fireEvent.press(await view.findByRole('button', { name: '資料結構，1 份作業，開啟課程' }));
   expect(mockNavigate).toHaveBeenCalledWith('學習', {
     initial: false,
@@ -91,9 +93,11 @@ test('offers the Providence coursework destination only when enabled', async () 
   mockAuth.profile.schoolId = 'pu';
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   await view.findByText('迴歸分析作業');
   expect(view.queryByText('靜宜玩課雲課程與作業')).toBeNull();
-  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  mockAuth.profile.schoolId = 'pu';
+  jest.mocked(isTronClassDataFetchEnabled).mockImplementation(scope => scope === 'student-workspace');
   view.rerender(<LearnAiFirstScreen />);
   expect(view.queryByText('本校教學平台')).toBeNull();
   fireEvent.press(view.getByText('靜宜玩課雲課程與作業'));
@@ -109,9 +113,11 @@ test('release coursework remains reachable when the legacy LMS client is disable
   Object.assign(Constants.expoConfig!, { extra: { ...originalExtra,
     tronClassDataEnabled: false, tronClassWorkspaceEnabled: true } });
   const actual = jest.requireActual<typeof import('../services/tronClassDataEnabled')>('../services/tronClassDataEnabled');
+  actual.setTronClassWorkspaceServerEnabled(true);
   jest.mocked(isTronClassDataFetchEnabled).mockImplementation(actual.isTronClassDataFetchEnabled);
   try {
     const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
     await view.findByText('迴歸分析作業');
     fireEvent.press(view.getByRole('button', { name: '靜宜玩課雲課程與作業' }));
     expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
@@ -121,6 +127,7 @@ test('release coursework remains reachable when the legacy LMS client is disable
     expect(actual.isTronClassDataFetchEnabled()).toBe(false);
   } finally {
     Object.assign(Constants.expoConfig!, { extra: originalExtra });
+    actual.setTronClassWorkspaceServerEnabled(null);
     jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   }
 });
@@ -134,6 +141,7 @@ test('filters real tasks by course and search term without changing the course m
   ];
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   await view.findByText('資料結構作業');
   expect(view.getByText('資料庫期中報告')).toBeTruthy();
 
@@ -148,6 +156,11 @@ test('filters real tasks by course and search term without changing the course m
   expect(view.queryByRole('button', { name: '只看：資料庫' })).toBeNull();
   const selected = view.getByRole('button', { name: '依課程篩選：資料結構' });
   expect(selected.props.accessibilityState).toMatchObject({ selected: true, expanded: false });
+  fireEvent.press(view.getByRole('button', { name: '專注計時' }));
+  expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
+    initial: false, screen: 'PomodoroSession',
+    params: { owner: 'student-a', schoolId: 'school-a', courseName: '資料結構' },
+  });
 
   fireEvent.press(selected);
   fireEvent.press(view.getByRole('button', { name: '所有課程' }));
@@ -171,6 +184,7 @@ test('initially renders a manageable number of tasks and reveals remaining items
   }));
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   await view.findByText('額外作業 0');
   expect(view.getByText('26 項')).toBeTruthy();
   expect(view.queryByText('額外作業 25')).toBeNull();
@@ -180,11 +194,14 @@ test('initially renders a manageable number of tasks and reveals remaining items
 
 test('課務分區是前往其他頁面的按鈕，不假裝成同頁分頁，也不會清掉作業搜尋', async () => {
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   await view.findByText('迴歸分析作業');
   fireEvent.changeText(view.getByLabelText('搜尋課務'), '迴歸');
   // Navigating links are not tabs; this page does not link to itself.
-  expect(view.queryAllByRole('tab')).toHaveLength(0);
-  expect(view.queryAllByRole('tablist')).toHaveLength(0);
+  expect(view.getAllByRole('tab')).toHaveLength(3);
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
+  expect(view.queryByLabelText('搜尋課務')).toBeNull();
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   expect(view.queryByRole('button', { name: '課程與作業' })).toBeNull();
   const timetable = view.getByRole('button', { name: '課表' });
   expect(timetable.props.accessibilityHint).toBe('一週、單日、匯入與空堂');
@@ -205,6 +222,7 @@ test('課務分區是前往其他頁面的按鈕，不假裝成同頁分頁，�
 
 test('a refresh keeps the loaded coursework on screen and a failed refresh says what is shown', async () => {
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   await view.findByText('迴歸分析作業');
   expect(view.queryByTestId('learn-skeleton')).toBeNull();
   let finish!: (value: Awaited<ReturnType<typeof loadStudentHome>>) => void;
@@ -243,6 +261,7 @@ test('the first read shows the coursework skeleton instead of an empty list', as
     () => new Promise((resolve) => { finish = resolve; }),
   );
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   expect(view.getByLabelText('正在讀取課程與待辦')).toHaveAccessibilityState({ busy: true });
   expect(view.queryByText('已載入的課程目前沒有待處理的事項。')).toBeNull();
   await act(async () => finish(result()));
@@ -252,6 +271,7 @@ test('the first read shows the coursework skeleton instead of an empty list', as
 
 test('the summary line reads its own counts and leaves out a zero overdue count', async () => {
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   const summary = await view.findByText(/^1 門課程 · \d+ 項 7 天內到期/);
   expect(summary.props.accessibilityLabel).toBeUndefined();
   expect(view.queryByText(/0 項逾期可補交/)).toBeNull();
@@ -259,6 +279,7 @@ test('the summary line reads its own counts and leaves out a zero overdue count'
 
 test('retrying after a failed refresh keeps the notice busy until the new result arrives', async () => {
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   await view.findByText('迴歸分析作業');
   jest.mocked(loadStudentHome).mockRejectedValueOnce(new Error('offline'));
   await act(async () => {
@@ -333,7 +354,9 @@ test('授課者切到修課時只列修課身分的課程與待辦，授課課�
   const view = render(
     <LearnAiFirstScreen courseScope="enrolled" modeSwitch={<Text>授課修課切換</Text>} />,
   );
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   await view.findByText('迴歸分析作業');
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
   expect(view.getByText('授課修課切換')).toBeTruthy();
   expect(view.getByRole('button', { name: '資料結構，1 份作業，開啟課程' })).toBeTruthy();
   expect(view.queryByText('待批改的程式作業')).toBeNull();
@@ -353,6 +376,7 @@ test('未指定修課範圍時維持列出所有課程成員資格', async () =>
   });
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<LearnAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
   await view.findByText('迴歸分析作業');
   fireEvent.press(view.getByRole('button', { name: '依課程篩選：所有課程' }));
   expect(view.getByRole('button', { name: '只看：專題討論' })).toBeTruthy();
@@ -363,6 +387,7 @@ test('授課者沒有修課課程時說明授課課程在授課分頁', async ()
   data.courses[0] = { ...data.courses[0], role: 'owner' };
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<LearnAiFirstScreen courseScope="enrolled" />);
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
   await view.findByText('目前沒有以修課身分加入的課程。授課課程請切換到「授課」查看。');
   expect(view.queryByText('迴歸分析作業')).toBeNull();
   expect(view.queryByText('尚未加入課程。若已選課，請向授課教師確認成員名單。')).toBeNull();

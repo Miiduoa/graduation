@@ -91,12 +91,17 @@ function horizontalVisibleBounds(element: HTMLElement) {
   return { left: Math.max(visible.left, clip.left), right: Math.min(visible.right, clip.right) };
 }
 
-function fitsVisibleAxis(start: number, end: number, min: number, max: number) {
+// Horizontally, the browser snaps a panned visual viewport to whole pixels, so a control it just
+// revealed can still overhang the edge by a fraction of one. Count that as visible;
+// otherwise focus waits forever for a pan the browser has already done.
+const SUBPIXEL_TOLERANCE = 1;
+
+function fitsVisibleAxis(start: number, end: number, min: number, max: number, tolerance = 0) {
   if (end <= start || max <= min) return false;
   // Require the full control when it fits, or the full available span at high zoom.
   return end - start <= max - min
-    ? start >= min && end <= max
-    : start <= min && end >= max;
+    ? start >= min - tolerance && end <= max + tolerance
+    : start <= min + tolerance && end >= max - tolerance;
 }
 
 export function isHorizontallyVisible(element: HTMLElement) {
@@ -115,11 +120,11 @@ export function isVisible(element: HTMLElement, insets = measureStickyInsets()) 
   const { left, right } = horizontalVisibleBounds(element);
   const rect = element.getBoundingClientRect();
   return fitsVisibleAxis(rect.top, rect.bottom, top, bottom) &&
-    fitsVisibleAxis(rect.left, rect.right, left, right);
+    fitsVisibleAxis(rect.left, rect.right, left, right, SUBPIXEL_TOLERANCE);
 }
 
-function nearestScrollDistance(start: number, end: number, min: number, max: number) {
-  if (end <= start || max <= min || fitsVisibleAxis(start, end, min, max)) return 0;
+function nearestScrollDistance(start: number, end: number, min: number, max: number, tolerance = 0) {
+  if (end <= start || max <= min || fitsVisibleAxis(start, end, min, max, tolerance)) return 0;
   if (end - start > max - min) {
     return start > min ? Math.ceil(start - min) : Math.floor(end - max);
   }
@@ -129,7 +134,7 @@ function nearestScrollDistance(start: number, end: number, min: number, max: num
 
 function horizontalScrollDistance(element: HTMLElement, { left, right }: { left: number; right: number }) {
   const rect = element.getBoundingClientRect();
-  return nearestScrollDistance(rect.left, rect.right, left, right);
+  return nearestScrollDistance(rect.left, rect.right, left, right, SUBPIXEL_TOLERANCE);
 }
 
 export function revealForFocus(

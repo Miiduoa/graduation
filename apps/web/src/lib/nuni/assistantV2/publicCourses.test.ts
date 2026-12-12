@@ -242,8 +242,11 @@ describe('public catalogs in the actual cross-service runner', () => {
     const { reply, reads } = await prepare('查清大資料庫課程，查未交作業，查公車', fixture);
     const targets = parseAssistantCourseworkTargets('courseworkTargets' in reply ? reply.courseworkTargets : undefined);
     expect(reads[0]).toMatchObject({ schoolId: 'nthu', query: '資料庫' });
-    expect(targets.map(target => target.taskId)).toEqual(['task-urgent', 'task-next']);
-    expect(targets.every(target => target.workspaceId === 'course-a')).toBe(true);
+    expect(targets.map(target => {
+      if (target.source === 'tronclass') throw new Error('Expected a native coursework target');
+      return target.taskId;
+    })).toEqual(['task-urgent', 'task-next']);
+    expect(targets.every(target => target.source !== 'tronclass' && target.workspaceId === 'course-a')).toBe(true);
     expect(reply.cards).toEqual([]);
     expect(fixture.writes).toHaveLength(0);
   });

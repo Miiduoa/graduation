@@ -45,8 +45,99 @@ function setup({ attachmentWritesEnabled = false } = {}) {
   return { request, dependencies, authenticate, bindings, submissions, getSubmissions, read, courses, exams, courseGrades };
 }
 
+async function setupSourceRead() {
+  const state = setup();
+  const { createTronClassIntegrationReader, createTronClassCourseIndexReader } =
+    await vi.importActual<typeof import('./tronClassIntegrationSource')>('./tronClassIntegrationSource');
+  const binding = { schoolId: 'pu' as const, revision, account: 'synthetic-student', userId: 12,
+    userName: '合成學生', cookies: { session: 'synthetic-session-fixture' }, expiresAt: '2099-01-01T00:00:00.000Z' };
+  let current: typeof binding | null = binding;
+  state.bindings.requireBinding.mockImplementation(async () => {
+    if (!current) throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    return current;
+  });
+  state.bindings.assertCurrent.mockImplementation(async (_owner: string, expected: string, userId?: number) => {
+    if (!current || expected !== current.revision || (userId !== undefined && userId !== current.userId)) {
+      throw new NuniError(409, 'TRONCLASS_BINDING_CHANGED');
+    }
+  });
+  const source = {
+    fetchCourses: vi.fn().mockImplementation(async (_cookies, options) => options.status === 'ongoing'
+      ? [{ id: 101, name: 'private-course-fixture', role: 'student', classroom_schedule: '星期三下午', teachers: [] }] : []),
+    fetchHomeworkPage: vi.fn().mockResolvedValue({ ok: true, value: { homework_activities: [
+      { id: 201, course_id: 101, title: 'private-homework-fixture', submitted: false, deadline: '2099-01-01T00:00:00Z' },
+    ], total: 1 } }),
+    fetchActivities: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+    fetchCourseAnnouncements: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+    fetchSiteAnnouncements: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+  } satisfies LmsReadonlySource;
+  const readers = { bindings: state.bindings, source, now: () => Date.parse('2026-12-11T00:00:00.000Z') };
+  state.dependencies.read = createTronClassIntegrationReader(readers);
+  state.dependencies.courses = createTronClassCourseIndexReader(readers);
+  return { ...state, source, changeBinding: (change: 'disconnect' | 'rebind') => {
+    current = change === 'disconnect' ? null : { ...binding, revision: 'b'.repeat(32), userId: 34 };
+  } };
+}
+
 beforeEach(() => vi.stubEnv('TRONCLASS_INTEGRATION_ENABLED', 'true'));
 afterEach(() => vi.unstubAllEnvs());
+
+it.each(['sync', 'courses'])('preserves legacy %s responses and explicitly negotiates course context v1', async action => {
+  const { request, bindings } = await setupSourceRead();
+  const legacy = await request({ action });
+  expect(legacy.status).toBe(200);
+  const legacyBody = await legacy.json();
+  expect(legacyBody.courses[0]).not.toHaveProperty('courseRole');
+  expect(legacyBody.courses[0]).not.toHaveProperty('schedule');
+  expect(bindings.assertCurrent).toHaveBeenLastCalledWith(ownerKey, revision);
+  const current = await request({ action, courseContextVersion: 1 });
+  expect(current.status).toBe(200);
+  const currentBody = await current.json();
+  expect(currentBody).toEqual({ ...legacyBody,
+    courses: [{ ...legacyBody.courses[0], courseRole: 'student', schedule: '星期三下午' }] });
+  expect(bindings.assertCurrent).toHaveBeenLastCalledWith(ownerKey, revision);
+});
+
+it.each((['sync', 'courses'] as const).flatMap(action =>
+  (['disconnect', 'rebind'] as const).flatMap(change =>
+    [undefined, 1].map(version => ({ action, change, version })))),
+)('discards $action after $change during final platform authentication (context $version)', async ({ action, change, version }) => {
+  const { request, authenticate, bindings, source, changeBinding } = await setupSourceRead();
+  let checksBeforeAuthentication = 0;
+  authenticate.mockResolvedValueOnce({ ownerKey, provider: 'platform' })
+    .mockImplementationOnce(async () => {
+      checksBeforeAuthentication = bindings.assertCurrent.mock.calls.length;
+      changeBinding(change);
+      return { ownerKey, provider: 'platform' };
+    });
+  // Unscoped reads must fence the actual result's revision, not an input field.
+  const result = await request({ action, courseContextVersion: version });
+  expect(source.fetchCourses).toHaveBeenCalledTimes(2);
+  expect(source.fetchHomeworkPage).toHaveBeenCalledTimes(action === 'sync' ? 1 : 0);
+  expect(checksBeforeAuthentication).toBeGreaterThan(0);
+  expect(authenticate).toHaveBeenCalledTimes(2);
+  expect(bindings.assertCurrent).toHaveBeenCalledTimes(checksBeforeAuthentication + 1);
+  expect(bindings.assertCurrent).toHaveBeenLastCalledWith(ownerKey, revision);
+  expect(result.status).toBe(409);
+  const body = await result.json();
+  expect(body).toMatchObject({ error: 'TRONCLASS_BINDING_CHANGED' });
+  expect(JSON.stringify(body)).not.toMatch(/private-course-fixture|private-homework-fixture/);
+});
+
+it.each([0, 2, '1', null, true])('keeps unsupported course context version %j on the legacy contract without inventing roles', async version => {
+  const { request, read, courses } = setup();
+  read.mockResolvedValue({ revision, fetchedAt: '2026-11-13T00:00:00.000Z',
+    courses: [{ id: 101, courseRole: 'student' }], homework: [], errors: [], partial: false });
+  courses.mockResolvedValue({ kind: 'course-index', revision, fetchedAt: '2026-11-18T00:00:00.000Z',
+    courses: [{ id: 101, courseRole: 'student' }], errors: [], partial: false });
+  for (const action of ['sync', 'courses']) {
+    const response = await request({ action, revision, courseContextVersion: version });
+    expect(response.status).toBe(200);
+    expect((await response.json()).courses[0]).not.toHaveProperty('courseRole');
+  }
+  expect(read).toHaveBeenCalled();
+  expect(courses).toHaveBeenCalled();
+});
 
 it('gets status for the verified platform account without asking for a school portal', async () => {
   const { request, bindings } = setup();
@@ -144,11 +235,30 @@ it('shares the bounded personal-results quota with exams and leaves coursework s
   expect((await request({ action: 'sync', courseId: 101, revision })).status).toBe(200);
 });
 
+it('limits historical reads to a versioned index or a single verified course', async () => {
+  const { request, courses, exams, courseGrades, read } = setup();
+  const archive = { coursePeriod: 'ended', courseContextVersion: 1, revision };
+  for (const input of [
+    { ...archive, action: 'sync' }, { ...archive, action: 'courses', revision: undefined },
+    { ...archive, action: 'courses', courseContextVersion: 2 }, { ...archive, action: 'courses', coursePeriod: 'other' },
+    { ...archive, action: 'sync', courseId: 101, overviewContents: true }, { ...archive, action: 'prepare', courseId: 101, homeworkId: 1 },
+  ]) expect((await request(input)).status).toBe(422);
+  expect(courses).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  expect((await request({ ...archive, action: 'courses' })).status).toBe(200);
+  expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, expect.any(AbortSignal), revision, 'ended');
+  for (const action of ['sync', 'exams', 'course-grades'])
+    expect((await request({ ...archive, action, courseId: 101 })).status).toBe(200);
+  expect(read).toHaveBeenCalledExactlyOnceWith(ownerKey, { revision, courseId: 101, coursePeriod: 'ended' }, expect.any(AbortSignal));
+  expect(exams).toHaveBeenCalledExactlyOnceWith(ownerKey, { revision, courseId: 101, coursePeriod: 'ended' }, expect.any(AbortSignal));
+  expect(courseGrades).toHaveBeenCalledExactlyOnceWith(ownerKey, 101, revision, expect.any(AbortSignal), 'ended');
+});
+
 it.each(['courses', 'sync'] as const)('keeps the legacy %s response compatible with released clients', async action => {
   const { request, courses, read } = setup();
   const source = { revision, fetchedAt: '2026-12-04T00:00:00.000Z',
     courses: [{ id: 101, name: '資料庫', code: 'CS01', teachers: ['王老師'], semester: '115-1',
-      status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
+      schedule: '週三 09:00', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
     errors: [], partial: false,
     ...(action === 'courses' ? { kind: 'course-index' } : { homework: [], announcements: [], materials: [] }) };
   (action === 'courses' ? courses : read).mockResolvedValue(source);
@@ -156,6 +266,7 @@ it.each(['courses', 'sync'] as const)('keeps the legacy %s response compatible w
   expect(response.status).toBe(200);
   const body = await response.json();
   expect(body.courses[0]).not.toHaveProperty('courseRole');
+  expect(body.courses[0]).not.toHaveProperty('schedule');
   expect(body.courses[0]).toMatchObject({ id: 101, name: '資料庫' });
   expect(source.courses[0].courseRole).toBe('teacher');
 });
@@ -164,7 +275,7 @@ it.each(['courses', 'sync'] as const)('returns course context only for the suppo
   const { request, courses, read, authenticate } = setup();
   const source = { revision, fetchedAt: '2026-12-04T00:00:00.000Z',
     courses: [{ id: 101, name: '資料庫', code: 'CS01', teachers: [], semester: null,
-      status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
+      schedule: '週三 09:00', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
     errors: [], partial: false,
     ...(action === 'courses' ? { kind: 'course-index' } : { homework: [], announcements: [], materials: [] }) };
   (action === 'courses' ? courses : read).mockResolvedValue(source);
@@ -257,7 +368,7 @@ it('loads only the authenticated course index and forwards cancellation without 
   const response = await handleTronClassIntegration(request, dependencies);
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ kind: 'course-index', courses: [], partial: false });
-  expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, request.signal, undefined, undefined);
+  expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, request.signal, undefined, false);
   expect(authenticate).toHaveBeenCalledTimes(2);
   expect(read).not.toHaveBeenCalled();
   expect(getSubmissions).not.toHaveBeenCalled();
@@ -297,6 +408,14 @@ it.each(['before binding load', 'after binding load'])('rejects a course index a
   expect(await unscoped.json()).toMatchObject({ revision: replacement.revision });
   expect(source.fetchCourses).toHaveBeenCalledTimes(2);
   expect(source.fetchCourses).toHaveBeenCalledWith(replacement.cookies, { userId: 34, status: 'ongoing' }, expect.anything());
+});
+
+it('passes the optional schedule flag only for a validated course request', async () => {
+  const { request, courses } = setup();
+  expect((await request({ action: 'courses', revision, includeSchedule: 'true' })).status).toBe(422);
+  expect(courses).not.toHaveBeenCalled();
+  expect((await request({ action: 'courses', revision, includeSchedule: true })).status).toBe(200);
+  expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, expect.anything(), revision, true);
 });
 
 it('requires authentication before loading a course index', async () => {
@@ -436,13 +555,14 @@ it('does not return a cancellation after the nuni session changes', async () => 
 });
 
 it('returns an acknowledged version confirmation without inventing a legacy submitted-at receipt', async () => {
-  const { request, submissions } = setup();
+  const { request, submissions, bindings } = setup();
   const confirmed = { status: 'confirmed', operationId, receipt: null, confirmation: {
     kind: 'acknowledged-readback', source: 'tronclass', schoolId: 'pu', operationId,
     submissionId: 301, courseId: 101, homeworkId: 201,
     confirmedAt: '2026-11-18T05:00:00.000Z', sourceRecordedAt: null,
   } };
   submissions.reconcile.mockResolvedValue(confirmed);
+  bindings.assertCurrent.mockRejectedValue(new NuniError(409, 'TRONCLASS_BINDING_CHANGED'));
   const response = await request({ action: 'reconcile', operationId, revision });
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual(confirmed);
@@ -450,6 +570,7 @@ it('returns an acknowledged version confirmation without inventing a legacy subm
   expect(response.headers.get('vary')).toContain('Authorization');
   expect(submissions.submit).not.toHaveBeenCalled();
   expect(submissions.upload).not.toHaveBeenCalled();
+  expect(bindings.assertCurrent).not.toHaveBeenCalled();
 });
 
 it('discards even a confirmed school version when the authenticated nuni owner changes during reconciliation', async () => {
@@ -464,13 +585,21 @@ it('discards even a confirmed school version when the authenticated nuni owner c
   expect(submissions.submit).not.toHaveBeenCalled();
 });
 
-it('discards a school result if the nuni session was revoked while reading', async () => {
-  const { request, authenticate, read } = setup();
-  read.mockResolvedValue({ homework: [{ title: 'private-homework' }] });
-  authenticate.mockResolvedValueOnce({ ownerKey, provider: 'platform' }).mockRejectedValueOnce(new NuniError(401, 'SIGN_IN_REQUIRED'));
-  const response = await request({ action: 'sync' });
+it.each(['sync', 'courses'])('keeps the original platform-session error when both access paths change after %s', async action => {
+  const { request, authenticate, bindings, changeBinding } = await setupSourceRead();
+  let checksBeforeAuthentication = 0;
+  authenticate.mockResolvedValueOnce({ ownerKey, provider: 'platform' }).mockImplementationOnce(async () => {
+    checksBeforeAuthentication = bindings.assertCurrent.mock.calls.length;
+    changeBinding('disconnect');
+    throw new NuniError(401, 'SIGN_IN_REQUIRED');
+  });
+  const response = await request({ action, courseContextVersion: 1 });
   expect(response.status).toBe(401);
-  expect(await response.text()).not.toContain('private-homework');
+  const body = await response.json();
+  expect(body).toMatchObject({ error: 'SIGN_IN_REQUIRED' });
+  expect(JSON.stringify(body)).not.toMatch(/private-course-fixture|private-homework-fixture/);
+  expect(checksBeforeAuthentication).toBeGreaterThan(0);
+  expect(bindings.assertCurrent).toHaveBeenCalledTimes(checksBeforeAuthentication);
 });
 
 it('does not expose upstream exception bodies or session secrets', async () => {

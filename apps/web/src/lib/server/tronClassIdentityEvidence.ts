@@ -1,6 +1,8 @@
 // The caller must obtain profile data through the pinned, authenticated server gateway.
 import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
 
+const LOGIN_FIELDS = ['login_name', 'user_name', 'userName', 'user_no'] as const;
+
 export const TRONCLASS_IDENTITY_ORIGIN = 'https://tronclass.pu.edu.tw';
 
 export type TronClassProfileEvidence = {
@@ -15,6 +17,35 @@ function record(value: unknown): Record<string, unknown> | null {
   const prototype = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) return null;
   return value as Record<string, unknown>;
+}
+
+function matchesProfileLogin(
+  profile: Record<string, unknown>, nested: Record<string, unknown> | null,
+  account: string, canonicalize: (value: string) => string | null,
+): boolean {
+  // Require at least one explicit top-level login identifier. Never infer from email.
+  // If additional explicit login identifiers are present, they must agree.
+  let hasTopLevelLogin = false;
+  for (const source of [profile, nested]) {
+    if (!source) continue;
+    for (const key of LOGIN_FIELDS) {
+      if (!Object.hasOwn(source, key)) continue;
+      const value = source[key];
+      // Some profiles omit the login name and supply user_no instead.
+      if (value === null || value === '') continue;
+      if (typeof value !== 'string' || value.length > 128 || canonicalize(value) !== account) return false;
+      if (source === profile) hasTopLevelLogin = true;
+    }
+  }
+  return hasTopLevelLogin;
+}
+
+/** The compatibility login may return its numeric ID separately from the profile. */
+export function matchesTronClassCampusProfileLogin(profile: Record<string, unknown>, account: string): boolean {
+  if (!record(profile) || (Object.hasOwn(profile, 'user') && profile.user !== null && !record(profile.user)))
+    return false;
+  const wanted = canonicalizePuCampusAccount(account);
+  return wanted !== null && matchesProfileLogin(profile, record(profile.user), wanted, canonicalizePuCampusAccount);
 }
 
 /**
@@ -45,19 +76,7 @@ function parseIdentityEvidence(
     }
   }
 
-  // Require at least one explicit top-level login identifier. Never infer from email.
-  // If additional explicit login identifiers are present, they must agree.
-  const identifiers: unknown[] = [];
-  for (const source of [profile, nested]) {
-    if (!source) continue;
-    for (const key of ['login_name', 'user_name', 'userName']) {
-      if (Object.hasOwn(source, key)) identifiers.push(source[key]);
-    }
-  }
-  if (!['login_name', 'user_name', 'userName'].some(key => Object.hasOwn(profile, key))) return null;
-  if (!identifiers.length || identifiers.some(value =>
-    typeof value !== 'string' || value.length > 128 || canonicalize(value) !== account
-  )) return null;
+  if (!matchesProfileLogin(profile, nested, account, canonicalize)) return null;
   return Object.freeze({
     schoolId: 'pu',
     source: 'authenticated-profile',

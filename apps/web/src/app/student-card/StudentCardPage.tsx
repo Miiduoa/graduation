@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import QRCode from 'qrcode';
 import { useAuth } from '@/components/AuthGuard';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
+import { useTronClassIntegrationEnabled } from '@/components/SchoolLmsReadonlyProvider';
 import { SiteShell } from '@/components/SiteShell';
 import { useOptionalNuniSession } from '@/features/nuni/Session';
 import { AccountDemoStudentCard } from './AccountDemoStudentCard';
@@ -14,6 +15,11 @@ import { getAuth, getDb } from '@/lib/firebase';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import { schoolLoginHref } from '@/lib/navigation';
 import { useSignInOptions } from '@/lib/signInOptions';
+import {
+  readServerVerifiedTronClassSchoolAccount,
+  readVerifiedTronClassSchoolAccount,
+  subscribeVerifiedTronClassSchoolAccount,
+} from '@campus/shared/src/tronClassSchoolSession';
 import { isProvidenceSchoolId, toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import { isPuEcampusDataFetchEnabled } from '@campus/shared/src/puEcampusDataPolicy';
 import {
@@ -23,6 +29,7 @@ import {
   STUDENT_CARD_TTL_MS,
 } from '@campus/shared/src/studentCard';
 import styles from './studentCard.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type Profile = {
   displayName: string;
@@ -31,6 +38,7 @@ type Profile = {
   schoolId: string;
   role: string;
   unavailable: boolean;
+  primarySchoolId: string;
 };
 type CardCode = { image: string; studentId: string; expiresAt: number };
 type CardFailure = {
@@ -50,6 +58,7 @@ function readProfile(data: Record<string, unknown>): Profile {
     department: text(data.department),
     schoolId: text(data.schoolId || data.primarySchoolId),
     role: text(data.role),
+    primarySchoolId: text(data.primarySchoolId),
     unavailable: data.accountDeletionInProgress === true ||
       ['deleted', 'disabled', 'suspended', 'inactive'].includes(text(data.status)),
   };
@@ -68,6 +77,8 @@ function SchoolIdentityActions({
   // The shared sign-in option also covers teachers. A paused student adapter
   // must not send a cardholder into the teacher-only form.
   const studentPaused = isProvidenceSchoolId(schoolId) && !isPuEcampusDataFetchEnabled();
+  // The PU campus-account login (school session) stays available while the
+  // student-id adapter is paused.
   const official = getStudentCardService(schoolId);
   return (
     <div className={styles.recovery}>
@@ -84,7 +95,7 @@ function SchoolIdentityActions({
             重新確認驗證方式
           </button>
         </>
-      ) : !options.studentId || studentPaused ? (
+      ) : !options.campusAccountLogin && (!options.studentId || studentPaused) ? (
         <>
           {/* ui-gate: allow-helper-copy 學生帳號驗證未開放 */}
           <p className={styles.note}>目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。</p>
@@ -97,7 +108,7 @@ function SchoolIdentityActions({
       {settingsHref && <Link className={styles.link} href={settingsHref}>查看帳號設定</Link>}
       {official && (
         <a className={styles.link} href={official.url} target="_blank" rel="noopener noreferrer">
-          開啟校方學生證服務
+          開啟校方學生證服務<ExternalMark glyph={false} />
         </a>
       )}
     </div>
@@ -126,16 +137,16 @@ function OfficialService({ schoolId }: { schoolId: string | null }) {
           開啟校方服務
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none">
             <path d="M6 18 18 6M6 6h12v12" stroke="currentColor" strokeWidth="1.5" />
-          </svg>
+          </svg><ExternalMark glyph={false} />
         </a>
         {ios?.url !== service.url && (
           <a href={ios?.url} target="_blank" rel="noopener noreferrer">
-            iPhone 下載
+            iPhone 下載<ExternalMark glyph={false} />
           </a>
         )}
         {android?.url !== service.url && (
           <a href={android?.url} target="_blank" rel="noopener noreferrer">
-            Android 下載
+            Android 下載<ExternalMark glyph={false} />
           </a>
         )}
       </div>
@@ -144,21 +155,36 @@ function OfficialService({ schoolId }: { schoolId: string | null }) {
 }
 
 export function StudentCardPage() {
-  const { user, loading } = useAuth();
+  const { user, loading, error: authError } = useAuth();
   const platform = useOptionalNuniSession();
   const school = useSelectedSchool();
   const schoolId = toPublicSchoolId(school.selectedSchoolId);
   const ready = !loading && !platform?.loading && !school.loading && school.catalogStatus === 'ready';
+  const unavailable = school.catalogStatus === 'error' || Boolean(authError);
   const platformSession = platform && !platform.pendingLogout && !platform.error ? platform.session : null;
+  const verified = useSyncExternalStore(subscribeVerifiedTronClassSchoolAccount,
+    readVerifiedTronClassSchoolAccount, readServerVerifiedTronClassSchoolAccount);
+  const awaitingStudentRole = !!platformSession && !!verified && verified.schoolId === schoolId &&
+    verified.scopeKey === JSON.stringify([platformSession.platformAccountId, platformSession.context]);
+  const tronClassEnabled = useTronClassIntegrationEnabled();
+  const canConnectTronClass = tronClassEnabled && schoolId === 'pu' && !!platformSession;
   const settingsHref = campusServiceHref(
     '/settings?section=account',
     buildCampusNavigationSearch(null, school.selectedSchool, ready),
   );
   const card = !user || user.isAnonymous ? (
     <section className={styles.message}>
-      <h2>登入查看數位學生證</h2>
-      <p>驗證學生帳號後，可向 nuni 核對學號。校方學生證服務也可直接開啟。</p>
-      {schoolId && <SchoolIdentityActions key={schoolId} schoolId={schoolId} />}
+      {awaitingStudentRole ? <h2>學校帳號已驗證，校方尚未確認學生身分。</h2> : (
+        <>
+          <h2>登入查看數位學生證</h2>
+          <p>使用學校帳號登入後，可查看個人資料並取得學號驗證碼。</p>
+          {canConnectTronClass ? (
+            <Link className={styles.button} href="/tronclass?campus=pu&from=student-card">
+              使用 TronClass 驗證學校帳號
+            </Link>
+          ) : schoolId && <SchoolIdentityActions key={schoolId} schoolId={schoolId} />}
+        </>
+      )}
     </section>
   ) : schoolId ? (
     <AccountCard
@@ -172,7 +198,14 @@ export function StudentCardPage() {
   return (
     <SiteShell title="數位學生證" compactHeading>
       <div className={styles.page}>
-        {!ready ? (
+        {unavailable ? (
+          <section className={styles.message} role="alert">
+            <h2>{authError ? '學生證無法顯示' : '目前無法確認學校'}</h2>
+            <button type="button" className={styles.button} onClick={() => window.location.reload()}>
+              重新讀取
+            </button>
+          </section>
+        ) : !ready ? (
           <p role="status">正在確認帳號與學校…</p>
         ) : !schoolId || school.requestedUnavailable ? (
           <section className={styles.message}>
@@ -208,12 +241,29 @@ function AccountCard({
   const [state, setState] = useState<CardState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    function refresh() {
+      if (document.hidden) return;
+      setState({ status: 'loading' });
+      setAttempt(value => value + 1);
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) refresh();
+    }
+    window.addEventListener('pageshow', restore);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('pageshow', restore);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+  useEffect(() => {
     let active = true;
     async function load() {
       try {
         const db = getDb();
         if (!db) throw new Error('Profile unavailable');
         const result = await getDocFromServer(doc(db, 'users', user.uid));
+        if (result.metadata?.fromCache || result.metadata?.hasPendingWrites) throw new Error('Unconfirmed profile');
         if (active && getAuth()?.currentUser?.uid === user.uid)
           setState({
             status: 'ready',
@@ -262,7 +312,16 @@ function AccountCard({
         </Link>
       </section>
     );
-  if (toPublicSchoolId(profile.schoolId) !== schoolId)
+  if (profile.unavailable)
+    return (
+      <section className={styles.message} role="alert">
+        <h2>此帳號暫停學號核對</h2>
+        <p>帳號目前停用或正在刪除。請到帳號設定確認使用狀態。</p>
+        <SchoolIdentityActions schoolId={schoolId} reason="account" settingsHref={settingsHref} />
+      </section>
+    );
+  if (toPublicSchoolId(profile.schoolId) !== schoolId ||
+      (profile.primarySchoolId && toPublicSchoolId(profile.primarySchoolId) !== schoolId))
     return (
       <section className={styles.message}>
         <h2>請切回帳號所屬學校</h2>
@@ -274,14 +333,6 @@ function AccountCard({
       <section className={styles.message}>
         <h2>學生帳號專用</h2>
         <p>數位學生證提供學生帳號使用。其他校園身分可開啟下方校方服務。</p>
-      </section>
-    );
-  if (profile.unavailable)
-    return (
-      <section className={styles.message}>
-        <h2>此帳號暫停學號核對</h2>
-        <p>帳號目前停用或正在刪除。請到帳號設定確認使用狀態。</p>
-        <SchoolIdentityActions schoolId={schoolId} reason="account" settingsHref={settingsHref} />
       </section>
     );
   return (
@@ -310,9 +361,18 @@ function Wallet({
   settingsHref: string;
 }) {
   const [presentation, setPresentation] = useState<'number' | 'code' | null>(null);
+  const [expired, setExpired] = useState(false);
+  const [issue, setIssue] = useState(0);
   const studentId = profile.studentId;
+  function present(mode: 'number' | 'code') {
+    if (document.hidden || getAuth()?.currentUser?.uid !== user.uid) return;
+    setExpired(false);
+    setIssue(value => value + 1);
+    setPresentation(mode);
+  }
   const hideNumber = (value: string) =>
-    studentId ? value.replaceAll(studentId, maskStudentId(studentId)) : value;
+    studentId ? value.replace(new RegExp(studentId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
+      () => maskStudentId(studentId)) : value;
   const demo = /^(demo|test)-/.test(user.uid) || user.email?.endsWith('@test.campus-one.local');
   return (
     <>
@@ -320,15 +380,15 @@ function Wallet({
         <article className={styles.card} aria-label="學生證個人資料">
           <div className={styles.cardHeader}>
             <strong>nuni</strong>
-            <span>數位學生證</span>
+            <span>{demo ? '示範資料' : '校園身分'}</span>
           </div>
-          <h2>{schoolName}</h2>
           <div className={styles.identity}>
             <div className={styles.monogram} aria-hidden="true">
               {Array.from(hideNumber(profile.displayName) || '學')[0]}
             </div>
             <div>
-              <p className={styles.name}>{hideNumber(profile.displayName) || '我的學生證'}</p>
+              <h2 className={styles.name}>{hideNumber(profile.displayName) || '我的學生證'}</h2>
+              <p className={styles.school}>{schoolName}</p>
               <p className={styles.department}>
                 {hideNumber(profile.department) || '系所尚未填寫'}
               </p>
@@ -342,23 +402,31 @@ function Wallet({
             <span className={styles.source}>個人檔案</span>
           </div>
         </article>
+        {expired && <p role="status" className={styles.expired}>出示時間已結束，學生證已收起。</p>}
         <div className={styles.actions}>
-          <button className={styles.button} disabled={demo} onClick={() => setPresentation('code')}>
+          <button className={styles.button} disabled={demo} onClick={() => present('code')}>
             取得驗證碼
           </button>
           <button
             className={styles.secondary}
             disabled={!studentId}
-            onClick={() => setPresentation('number')}
+            onClick={() => present('number')}
           >
             出示學號
           </button>
         </div>
-        <p className={styles.note}>
-          {demo
-            ? '此帳號為示範資料。'
-            : '卡面來自你的個人檔案。驗證碼由 nuni 核對校園登入提供的學號；校方證件用途請見下方服務。'}
-        </p>
+        {!demo && (
+          <div className={styles.conditions}>
+            <dl>
+              <div><dt>身分碼效期</dt><dd>{STUDENT_CARD_TTL_MS / 1000} 秒</dd></div>
+              <div><dt>完整學號</dt><dd>{studentId ? '出示時才顯示' : '尚未填寫'}</dd></div>
+            </dl>
+            <details>
+              <summary>NFC <span>尚未確認裝置支援</span></summary>
+              <p>感應尚未開啟，請改用 QR 驗證碼或校方證件。</p>
+            </details>
+          </div>
+        )}
         <p className={styles.edit}>
           <Link href={settingsHref}>更新個人資料</Link>
         </p>
@@ -382,19 +450,25 @@ function Wallet({
       </details>
       {presentation && (
         <Presentation
-          key={presentation}
+          key={issue}
           user={user}
           schoolId={schoolId}
           schoolName={schoolName}
           studentId={studentId}
           settingsHref={settingsHref}
           mode={presentation}
-          onClose={() => setPresentation(null)}
+          onRetry={() => present('code')}
+          onClose={timedOut => {
+            setPresentation(null);
+            setExpired(timedOut === true);
+          }}
         />
       )}
     </>
   );
 }
+
+class PresentationError extends Error {}
 
 function Presentation({
   user,
@@ -404,6 +478,7 @@ function Presentation({
   settingsHref,
   mode,
   onClose,
+  onRetry,
 }: {
   user: User;
   schoolId: string;
@@ -411,7 +486,8 @@ function Presentation({
   studentId: string;
   settingsHref: string;
   mode: 'number' | 'code';
-  onClose: () => void;
+  onClose: (expired?: boolean) => void;
+  onRetry: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef(onClose);
@@ -438,20 +514,20 @@ function Presentation({
     window.addEventListener('blur', dismiss);
     window.addEventListener('pagehide', dismiss);
     document.addEventListener('visibilitychange', visibility);
+    const timer = window.setInterval(() => {
+      if (getAuth()?.currentUser?.uid !== user.uid || document.hidden) dismiss();
+      else setNow(previous => Math.max(previous, Date.now()));
+    }, 250);
     return () => {
+      window.clearInterval(timer);
       window.removeEventListener('blur', dismiss);
       window.removeEventListener('pagehide', dismiss);
       document.removeEventListener('visibilitychange', visibility);
       element.close();
     };
-  }, []);
+  }, [user.uid]);
   useEffect(() => {
-    if (error) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(timer);
-  }, [error]);
-  useEffect(() => {
-    if (remaining === 0 && !error && (mode === 'number' || code)) close.current();
+    if (remaining === 0 && !error && (mode === 'number' || code)) close.current(true);
   }, [remaining, error, mode, code]);
 
   useEffect(() => {
@@ -484,6 +560,8 @@ function Presentation({
               message: '目前未通過學校登入資料或成員資格核對。重新驗證時會再次確認使用資格。',
               recovery: 'identity',
             });
+          } else if (response.status === 409 || response.status === 410) {
+            setError({ message: '這組驗證碼已失效，請重新取得。' });
           } else {
             setError({ message: response.status === 429
               ? '申請次數過於頻繁，請稍候再試。'
@@ -494,14 +572,15 @@ function Presentation({
         const result = await response.json();
         if (controller.signal.aborted || getAuth()?.currentUser?.uid !== user.uid) return;
         if (
-          !isStudentCardToken(result.token) ||
+          !result || !isStudentCardToken(result.token) ||
           typeof result.studentId !== 'string' ||
-          !result.studentId.trim() ||
+          !/^[A-Za-z0-9][A-Za-z0-9._-]{4,31}$/.test(result.studentId) ||
           !Number.isSafeInteger(result.expiresAt) ||
           result.expiresAt <= Date.now() ||
           result.expiresAt > Date.now() + STUDENT_CARD_TTL_MS + 5000
         )
-          throw new Error('驗證碼無法使用，請重新取得。');
+          throw new PresentationError('驗證碼無法使用，請重新取得。');
+        const deadline = Math.min(result.expiresAt, Date.now() + STUDENT_CARD_TTL_MS);
         const image = await QRCode.toDataURL(
           window.location.origin + '/student-card/verify#' + result.token,
           {
@@ -511,9 +590,11 @@ function Presentation({
             color: { dark: '#102D24', light: '#FFFFFF' },
           },
         );
-        if (!controller.signal.aborted && getAuth()?.currentUser?.uid === user.uid) {
-          setNow(Date.now());
-          setCode({ image, studentId: result.studentId, expiresAt: result.expiresAt });
+        if (!controller.signal.aborted && getAuth()?.currentUser?.uid === user.uid && !document.hidden) {
+          const issued = Date.now();
+          if (issued >= deadline) throw new PresentationError('這組驗證碼已失效，請重新取得。');
+          setNow(issued);
+          setCode({ image, studentId: result.studentId, expiresAt: deadline });
         }
       } catch (reason) {
         if (!controller.signal.aborted) {
@@ -523,6 +604,8 @@ function Presentation({
           } else if (typeof authCode === 'string' &&
             ['auth/user-token-expired', 'auth/invalid-user-token', 'auth/requires-recent-login'].includes(authCode)) {
             setError({ message: '登入已失效，請重新登入學校帳號後再核對。', recovery: 'session' });
+          } else if (reason instanceof PresentationError) {
+            setError({ message: reason.message });
           } else {
             setError({ message: '暫時無法取得有效的驗證碼，請收起後再試。' });
           }
@@ -554,12 +637,14 @@ function Presentation({
         <h2 id="presentation-title">{mode === 'code' ? 'nuni 學號核對' : '出示學號'}</h2>
         {error ? (
           <>
-            <p className={styles.sheetNote} role="alert">{error.message}</p>
-            {error.recovery && (
+            <p className={styles.issueError} role="alert">{error.message}</p>
+            {error.recovery ? (
               <SchoolIdentityActions schoolId={schoolId} reason={error.recovery} settingsHref={settingsHref} />
+            ) : (
+              <button type="button" className={styles.secondary} onClick={onRetry}>重新取得驗證碼</button>
             )}
           </>
-        ) : mode === 'code' && !code ? (
+        ) : remaining === 0 ? null : mode === 'code' && !code ? (
           <p className={styles.sheetNote} role="status">
             正在取得驗證碼…
           </p>
@@ -578,6 +663,8 @@ function Presentation({
             <p className={styles.sheetNote}>
               {code ? '掃碼核對學校與學號末四碼，每組限用一次。' : '資料來自個人檔案'}
             </p>
+            <progress className={styles.progress} aria-label="出示剩餘時間"
+              value={remaining} max={STUDENT_CARD_TTL_MS / 1000} />
             <p className={styles.timer} aria-label={'剩餘 ' + remaining + ' 秒'}>
               {remaining} 秒後自動收起
             </p>

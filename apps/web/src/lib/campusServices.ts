@@ -28,7 +28,7 @@ const lmsLabel = (path: (typeof ACADEMIC_LMS_SECTIONS)[number]['path']) =>
   ACADEMIC_LMS_SECTIONS.find((section) => section.path === path)!.label;
 
 export const TRONCLASS_WORKSPACE_SERVICE = {
-  name: '玩課雲課務',
+  name: '玩課雲課程',
   text: '查看本人課程、作業與繳交紀錄，閱讀公告、下載教材',
   href: '/tronclass',
   access: 'tronclass',
@@ -140,11 +140,20 @@ export const CAMPUS_SERVICES = [
     category: 'study',
   },
   {
-    name: '連接 TronClass',
-    text: '在 nuni 連接靜宜玩課雲，查看課程、作業、公告與教材',
+    name: '玩課雲課程',
+    text: '查看靜宜玩課雲課程、作業、公告與教材',
     href: '/tronclass',
     access: 'platform',
     keywords: '連接 TronClass 玩課雲 WOW Class 綁定 靜宜 LMS',
+    category: 'study',
+    parentHref: '/classroom',
+  },
+  {
+    name: 'TronClass 點名',
+    text: '選擇校方課程並查看本人點名',
+    href: '/tronclass?tab=attendance',
+    access: 'platform',
+    keywords: '點名 簽到 出席 數字點名 自主簽到 TronClass 玩課雲 WOW Class attendance',
     category: 'study',
     parentHref: '/classroom',
   },
@@ -164,7 +173,7 @@ export const CAMPUS_SERVICES = [
     href: '/school-courses',
     access: 'public',
     keywords:
-      'WOW Class TronClass LMS 玩課雲課程 NTU COOL eLearn eeclass Moodle iLearning E3 iLearn 課程 教材 作業 老師',
+      'WOW Class TronClass LMS 玩課雲 NTU COOL eLearn eeclass Moodle iLearning E3 iLearn 課程 教材 作業 老師',
     category: 'study',
     parentHref: '/classroom',
   },
@@ -544,8 +553,10 @@ export function flattenCampusServices(
       if (lmsMode === 'tronclass') return [TRONCLASS_WORKSPACE_SERVICE];
       if (!lmsMode) return [];
     }
-    if (service.href === '/tronclass') {
-      if (lmsMode === 'tronclass' || !tronClassConnectEnabled) return [];
+    if (service.href.split('?')[0] === '/tronclass') {
+      // In workspace mode the school LMS entry already is /tronclass; its tabs stay reachable.
+      if (service.href === '/tronclass' && lmsMode === 'tronclass') return [];
+      if (!tronClassConnectEnabled && lmsMode !== 'tronclass') return [];
     }
     if (service.href === '/orders' && !isWebOnlineOrderingEnabled()) return [];
     if (lmsMode === 'tronclass' && service.href === '/school-courses') {
@@ -555,6 +566,10 @@ export function flattenCampusServices(
         text: '查詢學校帳號的本期、即將開始及已結束課程',
         keywords: '課程目錄 歷史課程 已結束',
       }];
+    }
+    // 只有在沒有玩課雲工作區入口時，才將完整搜尋詞指向公開課程頁。
+    if (service.href === '/school-courses' && !tronClassConnectEnabled) {
+      return [{ ...service, keywords: `${service.keywords} 玩課雲課程` }];
     }
     return [service];
   });

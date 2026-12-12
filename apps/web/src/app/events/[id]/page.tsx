@@ -28,7 +28,6 @@ export default function CampusEventDetailPage(props: {
     <SiteShell
       schoolName={context.status === 'ready' ? context.schoolName : undefined}
       title="活動詳情"
-      subtitle="線上報名需確認學校帳號資格。"
     >
       <ScopedEventDetail
         key={JSON.stringify([id, source])}

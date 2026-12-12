@@ -170,6 +170,9 @@ test('help uses actual version and feedback route, with searchable answers and n
   await act(async () => {});
   expect(view.getByText('2.4.6')).toBeTruthy();
   expect(view.queryByText(/support@|MVP|2024 年|影片和圖文/)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '如何設定通知？' }));
+  fireEvent.press(view.getByRole('button', { name: '前往通知設定' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('NotificationSettings');
   fireEvent.changeText(view.getByLabelText('搜尋常見問題'), '深色');
   fireEvent.press(view.getByRole('button', { name: '如何切換深色模式？' }));
   expect(view.getByText(/選擇後立即套用/)).toBeTruthy();
@@ -335,5 +338,6 @@ test('language choices use the actual saved language without standing translatio
   expect(AsyncStorage.setItem).toHaveBeenCalledWith('@app_language', 'en');
   expect(view.getByText('Language')).toBeTruthy();
   expect(view.queryByText(/尚未翻譯的頁面仍會顯示繁體中文|翻譯範圍/)).toBeNull();
+  expect(view.queryByText(/language chosen by their authors/)).toBeNull();
   expect(view.queryByText(/志工翻譯|翻譯貢獻者/)).toBeNull();
 });

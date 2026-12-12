@@ -19,8 +19,7 @@ export default function CampusEventsPage(props: {
   return (
     <SiteShell
       schoolName={context.status === 'ready' ? context.schoolName : undefined}
-      title="校園活動"
-      subtitle="收藏保存在此裝置。報名需確認學校帳號資格。"
+      title="活動"
     >
       {context.status !== 'ready' || !schoolId ? (
         <section className={styles.status}>

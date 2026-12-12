@@ -64,7 +64,7 @@ test('teacher approval is visible on the student leave status after the role rou
   expect(view.getAllByText(/已核准/).length).toBeGreaterThan(0);
 });
 
-test('teacher and merchant roles stay on the demo tenant', () => {
+test('grade, pickup and school announcement handoffs reach the student', () => {
   const view = render(<OralExamDemoScreen />);
   fireEvent.press(view.getByTestId('oral-exam-role-teacher'));
   expect(view.getAllByText(/示範教師林佳蓉/).length).toBeGreaterThan(0);
@@ -74,8 +74,17 @@ test('teacher and merchant roles stay on the demo tenant', () => {
   fireEvent.press(view.getByTestId('oral-exam-role-merchant'));
   expect(view.getAllByText(/示範店長黃阿英/).length).toBeGreaterThan(0);
   expect(view.getByText(/正式環境未開放線上點餐/)).toBeTruthy();
+  expect(view.queryByText(/82 分已發布/)).toBeNull();
   fireEvent.press(view.getByTestId('oral-exam-ready-order'));
   expect(view.getAllByText(/可取餐/).length).toBeGreaterThan(0);
+  fireEvent.press(view.getByTestId('oral-exam-role-school_admin'));
+  fireEvent.press(view.getByRole('button', { name: '發布示範公告' }));
+  fireEvent.press(view.getByTestId('oral-exam-role-ops'));
+  expect(view.queryByText(/82 分已發布|咖哩雞腿飯可取餐/)).toBeNull();
+  fireEvent.press(view.getByTestId('oral-exam-role-student'));
+  expect(view.getByText(/ER 圖與正規化.*82 分已發布/)).toBeTruthy();
+  expect(view.getByText(/空調維護延長/)).toBeTruthy();
+  expect(view.getByText(/訂單可取餐/)).toBeTruthy();
 });
 
 test('ops view does not claim access to other tenants', () => {

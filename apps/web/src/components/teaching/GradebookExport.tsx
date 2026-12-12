@@ -1,43 +1,55 @@
 'use client';
 
 import type { TeacherGradebook } from '@/lib/teacherCourse';
-import {
-  GRADEBOOK_SOURCE,
-  gradebookUnknownFields,
-  teacherGradebookCsv,
-  teacherGradebookFilename,
-} from '@/lib/teacherGradebookExport';
+import { useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { teacherGradebookCsv, teacherGradebookFilename } from '@/lib/teacherGradebookExport';
 
-export function GradebookExport({ gradebook, className }: {
+export function GradebookExport({
+  gradebook,
+  className,
+}: {
   gradebook: TeacherGradebook;
   className?: string;
 }) {
+  const [error, setError] = useState('');
   function download() {
-    const blob = new Blob([teacherGradebookCsv(gradebook)], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = teacherGradebookFilename(gradebook.course.id);
-    document.body.appendChild(link);
+    if (!gradebook.rows.length) return;
+    setError('');
+    let url: string | undefined;
+    let link: HTMLAnchorElement | undefined;
     try {
+      const blob = new Blob([teacherGradebookCsv(gradebook)], { type: 'text/csv;charset=utf-8' });
+      url = URL.createObjectURL(blob);
+      link = document.createElement('a');
+      link.href = url;
+      link.download = teacherGradebookFilename(gradebook.course.id);
+      document.body.appendChild(link);
       link.click();
+    } catch {
+      setError('無法建立 CSV 檔案，請再試一次。');
     } finally {
-      link.remove();
+      link?.remove();
       // Keep the object URL alive until the browser has started the download.
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (url) {
+        const objectUrl = url;
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      }
     }
   }
 
   return (
     <div>
-      <p>
-        CSV 匯出：{gradebook.rows.length} 列，未知欄位共 {gradebookUnknownFields(gradebook)} 個
-        （姓名、總分、結果、發布狀態、發布時間）。來源：{GRADEBOOK_SOURCE}。
-        未知值保留為未提供、未登錄或「—」；僅下載目前可見列。
-      </p>
-      <button type="button" className={className} onClick={download}>
+      <Button
+        type="button"
+        variant="outline"
+        className={className}
+        disabled={!gradebook.rows.length}
+        onClick={download}
+      >
         匯出可見列 CSV
-      </button>
+      </Button>
+      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

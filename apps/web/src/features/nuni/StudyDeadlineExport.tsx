@@ -47,6 +47,13 @@ export function StudyDeadlineExport({
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const candidates = classroomCalendarCandidates(tasks);
+  const candidateSnapshot = JSON.stringify(candidates);
+  const [observedCandidates, setObservedCandidates] = useState(candidateSnapshot);
+  if (observedCandidates !== candidateSnapshot) {
+    setObservedCandidates(candidateSnapshot);
+    setPreview(null);
+    setSelected(selected.filter(key => candidates.some(candidate => candidate.selectionKey === key)));
+  }
   const chosen = candidates.filter((task) => selected.includes(task.selectionKey));
   const chosenSnapshot = JSON.stringify(chosen);
   return (
@@ -103,6 +110,7 @@ export function StudyDeadlineExport({
           </button>
           {preview === chosenSnapshot && chosen.length > 0 && (
             <div aria-label="期限匯出預覽">
+              <p>{studyCalendarNotice}</p>
               <p>將匯出 {chosen.length} 項參考期限（台灣時間）：</p>
               {chosen.map((task) => (
                 <p key={task.selectionKey}>

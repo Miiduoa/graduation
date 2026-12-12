@@ -79,6 +79,7 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
     '/staff/dorm',
     '/student-card',
     '/tronclass',
+    '/tronclass?tab=attendance',
     '/unsubscribe',
   ]);
 });
@@ -105,6 +106,13 @@ it.each([
   ]);
 });
 
+it('opens the nuni workspace when the catalog name 玩課雲課程 is requested', () => {
+  expect(getQuickCampusActions('打開玩課雲課程', false, 'school', true)).toEqual([
+    expect.objectContaining({ href: '/tronclass', name: '玩課雲課程', serviceId: 'tronclass' }),
+  ]);
+  expect(getQuickCampusActions('打開玩課雲課程')).toEqual([]);
+});
+
 it.each([
   '打開 WOW Class',
   '查看 TronClass',
@@ -112,7 +120,7 @@ it.each([
 ])('opens the bound workspace for an explicit platform name in tronclass mode: %s', (utterance) => {
   expect(getQuickCampusActions(utterance, 'tronclass')[0]).toMatchObject({
     href: '/tronclass',
-    name: '玩課雲課務',
+    name: '玩課雲課程',
   });
 });
 

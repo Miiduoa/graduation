@@ -102,7 +102,7 @@ it('lists today homework and reaches the description in one click', async () => 
   const today = screen.getByRole('heading', { name: '今天截止' }).closest('section');
   expect(today).toBeTruthy();
   expect(within(today as HTMLElement).getByRole('link', { name: '查看說明' }).getAttribute('href')).toBe('/school-lms/homework/10001/20001?campus=pu');
-  expect(within(today as HTMLElement).getByRole('link', { name: '玩課雲同一筆 ↗' }).getAttribute('href')).toBe(
+  expect(within(today as HTMLElement).getByRole('link', { name: '玩課雲同一筆（另開分頁）' }).getAttribute('href')).toBe(
     'https://tronclass.pu.edu.tw/course/10001/content#/activity/20001',
   );
 });
@@ -150,6 +150,19 @@ it('does not load course materials until the user opens a course', async () => {
   const destination = new URL(screen.getByRole('link', { name: '讀取此課教材' }).getAttribute('href')!, window.location.origin);
   expect(destination.pathname).toBe('/school-lms');
   expect(Object.fromEntries(destination.searchParams)).toMatchObject({ course: '10001', campus: 'pu', view: 'materials' });
+});
+
+it('announces a separate tab for a download allowed by the school', async () => {
+  const downloadHref = 'https://tronclass.pu.edu.tw/api/uploads/123/blob';
+  const material = { ...snapshot().materials[0], files: [{ name: 'notes.pdf', allowDownload: true, downloadHref }] };
+  vi.mocked(loadTronClassLms).mockResolvedValueOnce({ ...snapshot(), materials: [material] });
+  render(<SchoolLmsPage />);
+  await screen.findByRole('heading', { name: '期末專題提案' });
+  fireEvent.click(screen.getByRole('tab', { name: '教材' }));
+  const link = screen.getByRole('link', { name: 'notes.pdf（從校方下載）（另開分頁）' });
+  expect(link.getAttribute('href')).toBe(downloadHref);
+  expect(link.getAttribute('target')).toBe('_blank');
+  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
 });
 
 it('does not offer a download for files the school locked', async () => {
@@ -332,8 +345,8 @@ it('opens the selected school’s public LMS even while account state is pending
   context.uid = null;
   context.loading = true;
   render(<SchoolLmsPage />);
-  expect(screen.getByRole('link', { name: '清大 eLearn ↗' }).getAttribute('href')).toBe('https://elearn.nthu.edu.tw/');
-  expect(screen.getByRole('link', { name: '清大 eeclass ↗' }).getAttribute('href')).toBe('https://eeclass.nthu.edu.tw/');
+  expect(screen.getByRole('link', { name: '清大 eLearn（另開分頁）' }).getAttribute('href')).toBe('https://elearn.nthu.edu.tw/');
+  expect(screen.getByRole('link', { name: '清大 eeclass（另開分頁）' }).getAttribute('href')).toBe('https://eeclass.nthu.edu.tw/');
   expect(loadTronClassLms).not.toHaveBeenCalled();
 });
 
@@ -361,7 +374,8 @@ it('opens the selected assignment in nuni from both the deadline and homework li
     expect(link.getAttribute('href')).toBe('/tronclass?campus=pu&courseId=10001&homeworkId=20001');
     expect(link.hasAttribute('target')).toBe(false);
     expect(within(row).getByRole('link', { name: '查看說明' })).toBeTruthy();
-    expect(within(row).queryByRole('link', { name: /↗/ })).toBeNull();
+    expect(row.querySelector('a[target="_blank"]')).toBeNull();
+    expect(within(row).queryByRole('link', { name: /↗|另開分頁/ })).toBeNull();
   };
   checkAssignment();
   fireEvent.click(screen.getByRole('tab', { name: '全部作業' }));
@@ -384,7 +398,7 @@ it('opens a material course inside nuni and keeps restricted files unavailable',
   fireEvent.click(source);
   expect(source.closest('details')?.open).toBe(true);
   expect(screen.queryByRole('link', { name: /下載/ })).toBeNull();
-  expect(screen.getByRole('link', { name: '查看校方原始教材 ↗' }).getAttribute('href'))
+  expect(screen.getByRole('link', { name: '查看校方原始教材（另開分頁）' }).getAttribute('href'))
     .toBe('https://tronclass.pu.edu.tw/course/10001/content#/activity/30001');
 });
 

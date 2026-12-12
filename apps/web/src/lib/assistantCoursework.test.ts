@@ -3,6 +3,7 @@ import {
   courseworkLocationQuestion,
   courseworkStudyFollowup,
   courseworkStudyTarget,
+  assistantCourseworkSourcePath,
   parseAssistantCourseworkTargets,
 } from './assistantCoursework';
 
@@ -16,7 +17,32 @@ const target = {
   dueAt: '2026-11-13T10:00:00Z',
 };
 
+it('preserves a school identity without converting it to native IDs or retaining private fields', () => {
+  const school = { source: 'tronclass' as const, courseId: 12, homeworkId: 51,
+    revision: 'a'.repeat(32), kind: 'assignment' as const, title: '校方作業', courseTitle: '資料庫', dueAt: target.dueAt };
+  const parsed = parseAssistantCourseworkTargets([{ ...school, body: 'private' },
+    { ...target, workspaceId: '12', taskId: '51' }]);
+  expect(parsed).toEqual([school, { ...target, workspaceId: '12', taskId: '51' }]);
+  expect(courseworkStudyTarget({ target: parsed[0] })).toEqual({ source: 'tronclass', courseId: 12,
+    homeworkId: 51, revision: school.revision, kind: 'assignment' });
+  expect(assistantCourseworkSourcePath(parsed[0]))
+    .toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${school.revision}`);
+  for (const invalid of [{ ...school, revision: 'bad' }, { ...school, courseId: '12' },
+    { ...school, workspaceId: '12', taskId: '51' }, { ...school, kind: 'quiz' },
+    { ...school, schoolId: 'nthu' }]) expect(parseAssistantCourseworkTargets([target, invalid])).toEqual([]);
+  expect(parseAssistantCourseworkTargets([school, { ...school, homeworkId: 52, revision: 'b'.repeat(32) }])).toEqual([]);
+});
+
 describe('source-bound study follow-ups', () => {
+  it('opens school homework only through its revision-bound work landing', () => {
+    const source = { source: 'tronclass' as const, courseId: 12, homeworkId: 51, revision: 'a'.repeat(32),
+      kind: 'assignment' as const, title: target.title, courseTitle: target.courseTitle };
+    expect(assistantCourseworkSourcePath(source))
+      .toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${source.revision}`);
+    expect(assistantCourseworkSourcePath({ ...source, kind: 'quiz' } as never)).toBeNull();
+    expect(assistantCourseworkSourcePath({ ...source, courseId: -12 })).toBeNull();
+    expect(assistantCourseworkSourcePath({ ...source, revision: 'not-verified' })).toBeNull();
+  });
   it.each(['不要幫我查這份要去哪裡交', '這份作業在哪裡交然後幫我繳', '請翻譯「這份要去哪裡交」',
     '這份作業在哪裡作答', '明天我要去哪裡交作業'])('does not turn a different request into a source link: %s', question => {
     expect(courseworkLocationQuestion(question)).toBeNull();

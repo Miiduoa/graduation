@@ -647,7 +647,7 @@ function sharedAssistantWorkspace(): AssistantWorkspace {
   };
 }
 
-it('keeps four primary destinations and preserves the service and companion entrances', () => {
+it('keeps five primary destinations and preserves the service and companion entrances', () => {
   const pathsIn = (element: HTMLElement) =>
     within(element)
       .getAllByRole('link')
@@ -659,13 +659,17 @@ it('keeps four primary destinations and preserves the service and companion entr
 
   expect(header.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
   expect(banner.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
-  expect(all.filter((path) => path === '/ai-assistant')).toHaveLength(1);
+  expect(all.filter((path) => path === '/ai-assistant')).toHaveLength(0);
   expect(all).not.toContain('/search');
 
   const primary = pathsIn(header.getByRole('navigation', { name: '主要導覽' }));
   expect(new Set(primary).size).toBe(primary.length);
-  expect(primary).not.toContain('/life');
-  expect(primary).toEqual(['/', '/ai-assistant', '/classroom', '/profile']);
+  expect(primary).toEqual(['/', '/classroom', '/life', '/connect', '/profile']);
+  const tabs = within(header.getByRole('navigation', { name: '主要導覽' })).getAllByRole('link');
+  expect(tabs.map((link) => link.textContent)).toEqual(['今天', '課務', '校園', '交流', '我的']);
+  expect(tabs[2]?.getAttribute('aria-current')).toBe('page');
+  expect(header.getByRole('link', { name: '通知' }).getAttribute('href')).toContain('/messages?');
+  expect(header.getByRole('link', { name: '切換工作' }).getAttribute('href')).toContain('/profile/work?');
 
   // 校園生活目錄只在工作工具列出現一次，不進主要導覽。
   expect(all.filter((path) => path === '/life')).toHaveLength(1);
@@ -688,8 +692,7 @@ it('keeps four primary destinations and preserves the service and companion entr
   expect(pathsIn(screen.getByRole('banner')).filter((path) => path === '/ai-assistant')).toHaveLength(1);
   expect(pathsIn(screen.getByRole('navigation', { name: '工作工具' }))).toEqual([
     '/explore',
-    '/connect',
-    '/life',
+    '/settings',
     '/support',
   ]);
   fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
@@ -780,5 +783,93 @@ describe('assistant button badge for what nuni noticed', () => {
     render(withNoticed(5));
     const text = document.getElementById('campus-assistant-noticed-count')!.textContent!;
     for (const phrase of ['為你推薦', '智慧', 'AI 幫你']) expect(text).not.toContain(phrase);
+  });
+});
+
+describe('desktop workspace sidebar', () => {
+  const paths = (element: HTMLElement) =>
+    within(element)
+      .getAllByRole('link')
+      .map((link) => new URL(link.getAttribute('href')!, window.location.origin).pathname);
+
+  it('names the five destinations like the tab bar and marks the current one', () => {
+    state.pathname = '/life';
+    render(<AppHeader />);
+    const primary = screen.getByRole('navigation', { name: '主要導覽' });
+    expect(
+      within(primary)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['今天', '課務', '校園', '交流', '我的']);
+    expect(within(primary).getByRole('link', { name: '校園' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    expect(
+      screen.queryByRole('navigation', { name: /空間導覽|營運導覽|職員導覽|管理員導覽/ }),
+    ).toBeNull();
+    expect(screen.queryByRole('link', { name: '回到個人空間' })).toBeNull();
+    const switcher = screen.getByLabelText('切換工作空間，目前為學生空間');
+    expect(switcher.tagName).toBe('SUMMARY');
+  });
+
+  it('shows the role space destinations and a way back to the personal space', () => {
+    state.pathname = '/teacher/course/cs101/gradebook';
+    state.search = '';
+    render(<AppHeader />);
+    const role = screen.getByRole('navigation', { name: '教師空間導覽' });
+    expect(paths(role)).toEqual([
+      '/teacher',
+      '/teacher/course/cs101/modules',
+      '/teacher/course/cs101/gradebook',
+      '/teacher/course/cs101/attendance',
+    ]);
+    expect(
+      within(role).getByRole('link', { name: '批改與成績' }).getAttribute('aria-current'),
+    ).toBe('page');
+    const tools = screen.getByRole('navigation', { name: '工作工具' });
+    expect(paths(tools)).toEqual(['/explore', '/settings', '/support', '/']);
+    fireEvent.click(screen.getByLabelText('切換工作空間，目前為教師空間'));
+    const choices = screen.getByRole('list', { name: '工作空間' });
+    expect(
+      within(choices).getByRole('link', { name: '教師空間' }).getAttribute('aria-current'),
+    ).toBe('true');
+    expect(within(choices).getByRole('link', { name: '學生空間' })).toBeTruthy();
+  });
+
+  it('keeps exploration separate from campus and closes the switcher on outside focus', () => {
+    state.pathname = '/explore';
+    render(<AppHeader />);
+    const summary = screen.getByLabelText('切換工作空間，目前為學生空間');
+    fireEvent.click(summary);
+    expect(summary.closest('details')?.open).toBe(true);
+    const tools = screen.getByRole('navigation', { name: '工作工具' });
+    const explore = within(tools).getByRole('link', { name: '探索' });
+    expect(explore.getAttribute('aria-current')).toBe('page');
+    const primary = screen.getByRole('navigation', { name: '主要導覽' });
+    expect(within(primary).queryByRole('link', { current: 'page' })).toBeNull();
+    act(() => explore.focus());
+    expect(summary.closest('details')?.open).toBe(false);
+    expect(document.activeElement).toBe(explore);
+  });
+
+  it('closes the switcher with Escape and returns focus to it', () => {
+    render(<AppHeader />);
+    const summary = screen.getByLabelText('切換工作空間，目前為學生空間');
+    const details = summary.closest('details')!;
+    fireEvent.click(summary);
+    const work = screen.getByRole('link', { name: '切換工作' });
+    expect(work.closest('details')).toBe(details);
+    const destination = new URL(work.getAttribute('href')!, window.location.origin);
+    expect(destination.pathname).toBe('/profile/work');
+    expect(Object.fromEntries(destination.searchParams)).toEqual({
+      schoolId: 'pu',
+      campus: 'pu',
+      school: 'PU',
+    });
+    fireEvent.keyDown(work, { key: 'Escape', isComposing: true });
+    expect(details.open).toBe(true);
+    fireEvent.keyDown(work, { key: 'Escape' });
+    expect(details.open).toBe(false);
+    expect(document.activeElement).toBe(summary);
   });
 });

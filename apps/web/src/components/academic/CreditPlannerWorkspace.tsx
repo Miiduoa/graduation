@@ -76,6 +76,7 @@ export function CreditPlannerWorkspace({
 }) {
   const key = useMemo(() => creditPlanStorageKey(userId, schoolId), [userId, schoolId]);
   const backupInput = useRef<HTMLInputElement>(null);
+  const requirements = useRef<HTMLDetailsElement>(null);
   const skipInvalidDraftSave = useRef(false);
   const [plan, setPlan] = useState<CreditPlan>(emptyCreditPlan);
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
@@ -277,6 +278,18 @@ export function CreditPlannerWorkspace({
   }
 
   const hasInput = summary.recognized !== null && summary.target !== null;
+  const categoryGoals = summary.categoryGaps.filter(({ key }) =>
+    plan.categoryGoals[key].target.trim() || plan.categoryGoals[key].recognized.trim(),
+  );
+  function editRequirements(category?: PlannerCategory) {
+    const details = requirements.current;
+    if (!details) return;
+    details.open = true;
+    const control = category
+      ? details.querySelector<HTMLInputElement>(`[data-category="${category}"] input`)
+      : details.querySelector('summary');
+    control?.focus();
+  }
   const validExtra = summary.extra !== null;
   const progressText = summary.remaining === null
     ? '填入已確認學分與目標，就能開始試算。'
@@ -319,6 +332,46 @@ export function CreditPlannerWorkspace({
         學分、課程與狀態皆為你自行輸入；未自動認列學校成績，也不會送出選課。
         {userId ? ' 已依目前帳號與校園隔離儲存。' : ' 訪客草稿也會留在這台裝置，公用電腦請記得清除。'}
       </p>
+
+      <section className={styles.confirmed} aria-label="目前學分缺口">
+        <div className={styles.confirmedTotal}>
+          <div>
+            <h3>已確認學分 / 個人目標</h3>
+            <strong>
+              {summary.recognized === null ? '未填' : formatCredits(summary.recognized)}
+              {' / '}
+              {summary.target === null ? '未填' : formatCredits(summary.target)}
+            </strong>
+          </div>
+          {summary.missingBefore !== null && (
+            <span>還需要 {formatCredits(summary.missingBefore)} 學分</span>
+          )}
+        </div>
+        <div className={styles.gapHeading}>
+          <h3>各類別還需要</h3>
+          <button type="button" className={styles.textButton} onClick={() => editRequirements()}>
+            設定分類門檻
+          </button>
+        </div>
+        {summary.categoryOvercount ? (
+          <p>各類已採計學分合計超過總學分，請先核對分類。</p>
+        ) : categoryGoals.length ? (
+          <ul>
+            {categoryGoals.map(({ key, label, target, recognized }) => (
+              <li key={key}>
+                <button type="button" onClick={() => editRequirements(key)}>
+                  <span>{label}</span>{' '}
+                  <strong>
+                    {target === null || recognized === null
+                      ? '待補資料'
+                      : formatCredits(Math.max(0, target - recognized)) + ' 學分'}
+                  </strong>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <p>填寫分類目標與已採計學分即可查看各類缺口。</p>}
+      </section>
 
       <div className={styles.settings} aria-label="設定試算目標">
         <label className={styles.field}>
@@ -580,7 +633,7 @@ export function CreditPlannerWorkspace({
           ))}
         </div>
       )}
-      <CreditPlannerRequirements plan={plan} setPlan={setPlan} />
+      <CreditPlannerRequirements plan={plan} setPlan={setPlan} detailsRef={requirements} />
       <p className={styles.disclaimer}>
         <strong>重要：</strong>這份規劃不等於畢業資格審查。必修、通識領域、重修抵免、學程限制及非學分條件都須依入學年度與校方正式規定確認。
         課程狀態與類別都由你手動設定，不保證會開課、選上、修過或獲得認列。

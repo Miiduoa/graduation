@@ -1,0 +1,84 @@
+.panel {
+  width: min(100%, 47.5rem);
+  min-width: 0;
+  color: var(--text);
+}
+.panel > summary {
+  cursor: pointer;
+  padding-block: 14px;
+  font-weight: 600;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+.clock,
+.info,
+.actions {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  margin-block: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  min-width: 0;
+}
+.clock {
+  justify-items: center;
+  padding-block: 24px;
+  gap: 28px;
+  overflow-wrap: anywhere;
+}
+.clock strong {
+  color: var(--brand);
+}
+.ring {
+  display: grid;
+  width: min(220px, 100%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface));
+  padding: 12px;
+  box-sizing: border-box;
+}
+.ring time {
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(2rem, 11vw, 3.5rem);
+  font-weight: 500;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.info label,
+.info > div {
+  display: grid;
+  grid-template-columns: minmax(5rem, 1fr) minmax(0, 1fr);
+  align-items: center;
+}
+.info select {
+  min-height: 44px;
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 8px;
+  width: 100%;
+}
+.actions {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+.actions button {
+  min-height: 52px;
+  border-radius: 16px;
+}
+
+.actions button:not(:first-child) {
+  background: color-mix(in srgb, var(--brand) 10%, var(--surface));
+  color: var(--brand);
+}
+.panel h3 {
+  margin-block: 16px;
+}

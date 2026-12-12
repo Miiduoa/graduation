@@ -7,6 +7,7 @@
  * - DATA=true 保留舊版直接連線與工作區相容性；正式版兩個旗標未設定時工作區開啟、舊版關閉。
  * - WORKSPACE 可獨立開關工作區；非空且非 true 的 DATA 優先停用兩者。
  * - 對應建置變數為 EXPO_PUBLIC_TRONCLASS_DATA_ENABLED 與 EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED。
+ * - student-workspace 也可在執行期依 sign-in-options.tronClassWorkspace 開啟
  * - `tronClassClient` / `studentIdAuth` / `puDataCache.ensureTronClassSession` 統一讀此旗標
  */
 import Constants from 'expo-constants';
@@ -15,10 +16,21 @@ export const TRONCLASS_DATA_DISABLED_MESSAGE = '目前已停用 LMS（TronClass�
 
 export type TronClassAccessScope = 'legacy' | 'student-workspace';
 
+let serverStudentWorkspace: boolean | null = null;
+
+export function setTronClassWorkspaceServerEnabled(enabled: boolean | null) {
+  serverStudentWorkspace = enabled === true ? true : enabled === false ? false : null;
+}
+
+export function isTronClassWorkspaceServerEnabled(): boolean {
+  return serverStudentWorkspace === true;
+}
+
 export function isTronClassDataFetchEnabled(scope: TronClassAccessScope = 'legacy'): boolean {
   const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, unknown>;
   return extra.tronClassDataEnabled === true ||
-    (scope === 'student-workspace' && extra.tronClassWorkspaceEnabled === true);
+    (scope === 'student-workspace' && extra.tronClassWorkspaceEnabled === true) ||
+    (scope === 'student-workspace' && serverStudentWorkspace === true);
 }
 
 const TRONCLASS_PU_HOST = 'tronclass.pu.edu.tw';

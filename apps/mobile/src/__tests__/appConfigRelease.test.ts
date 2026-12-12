@@ -25,6 +25,7 @@ const keys = [
   ...Object.keys(releaseEnvironment),
   'APP_ENV',
   'EXPO_PUBLIC_TRONCLASS_DATA_ENABLED',
+  'EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED',
   'ANDROID_VERSION_CODE',
   'EXPO_PUBLIC_AI_PROVIDER',
   'EXPO_PUBLIC_RELEASE_AI_PROVIDER',
@@ -64,15 +65,19 @@ describe('Expo release AI configuration', () => {
     }
   });
 
+  // Both paths stay off unless a build opts in; an explicit DATA offline value disables the workspace too.
   it.each([
-    ['production', undefined, true, false],
-    ['production', 'false', false, false],
-    ['production', 'true', true, true],
-    ['preview', undefined, false, false],
-  ] as const)('resolves the student workspace for %s with override %s', (environment, override, workspace, direct) => {
+    ['production', undefined, undefined, false, false],
+    ['production', 'false', 'true', false, false],
+    ['production', 'true', undefined, false, true],
+    ['production', undefined, 'true', true, false],
+    ['preview', undefined, undefined, false, false],
+  ] as const)('resolves the student workspace for %s with DATA %s and WORKSPACE %s', (environment, data, workspaceFlag, workspace, direct) => {
     process.env.APP_ENV = environment;
-    if (override === undefined) delete process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED;
-    else process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED = override;
+    if (data === undefined) delete process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED;
+    else process.env.EXPO_PUBLIC_TRONCLASS_DATA_ENABLED = data;
+    if (workspaceFlag === undefined) delete process.env.EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED;
+    else process.env.EXPO_PUBLIC_TRONCLASS_WORKSPACE_ENABLED = workspaceFlag;
     expect(resolveConfig().extra).toMatchObject({ tronClassWorkspaceEnabled: workspace, tronClassDataEnabled: direct });
   });
 

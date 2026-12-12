@@ -221,3 +221,16 @@ test('助理下單卡在餐廳下單關閉時顯示權限文案且不呼叫下�
   fireEvent.press(view.getByText('前往設定'));
   expect(mockNavigate).toHaveBeenCalledWith('AssistantPermissions');
 });
+
+test('助理下單卡：付款方式是一組單選，讀屏名稱沒有換行，選取狀態跟著改變', async () => {
+  const view = render(<AgentCardList cards={[card]} />);
+  const campusCard = view.getByLabelText('校園卡');
+  const tapPay = view.getByLabelText('TapPay (sandbox待審)');
+  expect(view.getByLabelText('LinePay (sandbox待審)').props.accessibilityRole).toBe('radio');
+  expect(tapPay.props.accessibilityRole).toBe('radio');
+  expect(campusCard.props.accessibilityState).toMatchObject({ checked: true, disabled: false });
+  expect(tapPay.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
+  await act(async () => fireEvent.press(tapPay));
+  expect(view.getByLabelText('TapPay (sandbox待審)').props.accessibilityState).toMatchObject({ checked: true });
+  expect(view.getByLabelText('校園卡').props.accessibilityState).toMatchObject({ checked: false });
+});

@@ -4,7 +4,7 @@ import { useNavigation, usePreventRemove } from '@react-navigation/native';
 import { AIDetailScreen, AISection, AIButton, aiTokens } from '../ui/aiFirst';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useAuth, type UserProfile } from '../state/auth';
-import { firebaseSource } from '../data/firebaseSource';
+import { firebaseSource, readCurrentProfileFromServer } from '../data/firebaseSource';
 import { loadFailureCopy } from '../utils/loadFailureCopy';
 
 export default function ProfileEditAiFirstScreen() {
@@ -68,6 +68,7 @@ function ProfileForm({
   const [phone, setPhone] = useState(profile.phone ?? '');
   const [savedFields, setSavedFields] = useState({ name, bio, phone });
   const [saving, setSaving] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
   const inFlight = useRef(false);
   const mounted = useRef(true);
   const navigation = useNavigation();
@@ -135,16 +136,29 @@ function ProfileForm({
     inFlight.current = true;
     setSaving(true);
     try {
-      const updated = await firebaseSource.updateUser(uid, patch);
+      const updated = needsVerification
+        ? await readCurrentProfileFromServer(uid)
+        : await firebaseSource.updateUser(uid, patch);
       if (!mounted.current || !isCurrent()) return;
+      if (updated.id !== uid) {
+        throw new Error('profile-scope-changed');
+      }
       if (
-        updated.id !== uid ||
         updated.displayName !== patch.displayName ||
         (updated.bio ?? '') !== patch.bio ||
         (updated.phone ?? '') !== patch.phone
       ) {
-        throw new Error('profile-update-unconfirmed');
+        if (!needsVerification) throw new Error('profile-update-unconfirmed');
+        setSavedFields({
+          name: updated.displayName ?? '',
+          bio: updated.bio ?? '',
+          phone: updated.phone ?? '',
+        });
+        setNeedsVerification(false);
+        Alert.alert('個人資料尚未儲存', '伺服器上的資料與這次修改不同。你可以繼續編輯。');
+        return;
       }
+      setNeedsVerification(false);
       setName(updated.displayName);
       setBio(updated.bio ?? '');
       setPhone(updated.phone ?? '');
@@ -157,7 +171,8 @@ function ProfileForm({
       void refreshProfile().catch(() => undefined);
     } catch {
       if (mounted.current && isCurrent()) {
-        Alert.alert('無法確認儲存結果', '未收到資料更新的確認，請檢查網路後重試。');
+        setNeedsVerification(true);
+        Alert.alert('無法確認儲存結果', '請重新讀取個人資料。');
       }
     } finally {
       inFlight.current = false;
@@ -167,12 +182,14 @@ function ProfileForm({
 
   return (
     <AIDetailScreen
-      title="個人資料"
+      title={needsVerification ? '確認個人資料儲存結果' : '個人資料'}
       onBack={onBack}
       rightAction={
         canEdit ? (
           <AIButton
-            label={saving ? '儲存中…' : '儲存'}
+            label={
+              needsVerification ? (saving ? '讀取中…' : '重新確認') : saving ? '儲存中…' : '儲存'
+            }
             size="sm"
             disabled={saving}
             onPress={() => void save()}
@@ -180,6 +197,11 @@ function ProfileForm({
         ) : undefined
       }
     >
+      {needsVerification ? (
+        <Text accessibilityRole="alert" style={styles.notice}>
+          請重新讀取個人資料。
+        </Text>
+      ) : null}
       {!canEdit ? (
         <Text style={styles.notice}>目前帳號僅能查看個人資料，未提供儲存服務。</Text>
       ) : null}
@@ -191,7 +213,7 @@ function ProfileForm({
             style={styles.input}
             value={name}
             onChangeText={setName}
-            editable={canEdit && !saving}
+            editable={canEdit && !saving && !needsVerification}
             maxLength={80}
           />
         </View>
@@ -202,7 +224,7 @@ function ProfileForm({
             style={[styles.input, styles.multiline]}
             value={bio}
             onChangeText={setBio}
-            editable={canEdit && !saving}
+            editable={canEdit && !saving && !needsVerification}
             multiline
             maxLength={500}
           />
@@ -211,6 +233,7 @@ function ProfileForm({
       <AISection title="學校資料" subtitle="這些資料由目前帳號提供，無法在此修改">
         <ReadonlyField label="學號" value={profile.studentId} />
         <ReadonlyField label="系所" value={profile.department} />
+        <ReadonlyField label="年級" value={profile.grade} />
       </AISection>
       <AISection title="聯絡方式">
         <ReadonlyField label="登入電子郵件" value={email} />
@@ -221,7 +244,7 @@ function ProfileForm({
             style={styles.input}
             value={phone}
             onChangeText={setPhone}
-            editable={canEdit && !saving}
+            editable={canEdit && !saving && !needsVerification}
             keyboardType="phone-pad"
             maxLength={40}
           />

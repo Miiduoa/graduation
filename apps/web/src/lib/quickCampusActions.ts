@@ -56,7 +56,7 @@ export function getQuickCampusActions(
     return [{
       ...presentCampusService({
         name: genericOrders ? intent.service.label : directoryService?.name ?? intent.service.label,
-        text: href !== requested && directoryService ? directoryService.text : intent.service.summary,
+        text: routed !== requested && directoryService ? directoryService.text : intent.service.summary,
         href,
         access,
         note: directoryService?.note,

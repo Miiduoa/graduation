@@ -438,3 +438,65 @@ it.each([
     expect.objectContaining({ method: 'POST', body: '{}' }),
   );
 });
+
+it('native v2 uses a fixed cookie-free bearer endpoint and never retries confirmations', async () => {
+  const fetchMock = jest.fn(async () => ({ ok: false, status: 503, text: async () => '{"error":"TEMPORARILY_UNAVAILABLE"}' }));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  const input = { schoolId: 'pu', conversationId: 'native-conv', token: 'signed.token', args: {} };
+  await expect(nuniBffRequest('assistant-native/confirm', handle, input)).rejects.toMatchObject({ status: 503 });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledWith('https://nuni.tw/api/nuni/assistant-native/confirm', expect.objectContaining({
+    method: 'POST', redirect: 'error', credentials: 'omit', cache: 'no-store', body: JSON.stringify(input),
+    headers: { Accept: 'application/json', Authorization: `Platform ${handle}`, 'Content-Type': 'application/json' },
+  }));
+});
+
+it.each(['ask', 'assignment-targets', 'assignment-preview', 'cancel', 'reconcile'])('native %s has no hidden mutation retry', async action => {
+  const fetchMock = jest.fn(async () => { throw new Error('network lost'); });
+  global.fetch = fetchMock as unknown as typeof fetch;
+  await expect(nuniBffRequest(`assistant-native/${action}`, handle, { schoolId: 'pu' })).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('native v2 rejects unknown actions, request-shape changes, queries and pre-cancelled requests before fetch', async () => {
+  const fetchMock = jest.fn(); global.fetch = fetchMock;
+  for (const path of ['assistant-native/execute', 'assistant-native/ask/extra'])
+    await expect(nuniBffRequest(path, handle, {})).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  await expect(nuniBffRequest('assistant-native/ask', handle)).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  await expect(nuniBffRequest('assistant-native/capability', handle, {})).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  await expect(nuniBffRequest('assistant-native/confirm', handle, {}, undefined, { schoolId: 'pu' })).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  const controller = new AbortController(); controller.abort();
+  await expect(nuniBffRequest('assistant-native/confirm', handle, {}, controller.signal)).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('native ask can await the 55-second server turn while confirmation times out without resending', async () => {
+  jest.useFakeTimers();
+  const fetchMock = jest.fn((_url: unknown, init: RequestInit) => new Promise((_resolve, reject) => {
+    init.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+  }));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  const controller = new AbortController();
+  const pending = nuniBffRequest('assistant-native/ask', handle, { schoolId: 'pu' }, controller.signal).catch(error => error);
+  await jest.advanceTimersByTimeAsync(55000);
+  expect((fetchMock.mock.calls[0][1].signal as AbortSignal).aborted).toBe(false);
+  await jest.advanceTimersByTimeAsync(10000);
+  expect(await pending).toMatchObject({ code: 'NETWORK_ERROR' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const confirm = nuniBffRequest('assistant-native/confirm', handle, { token: 'signed' }).catch(error => error);
+  await jest.advanceTimersByTimeAsync(25000);
+  expect(await confirm).toMatchObject({ code: 'NETWORK_ERROR' });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it('accepts published menu item identifiers containing dots only in the merchant item segment', async () => {
+  const fetcher = jest.fn(async () => ({ ok: true, status: 200, text: async () => '{}' }));
+  global.fetch = fetcher as unknown as typeof fetch;
+  const base = 'merchant-workspaces/school-one/shop-a/menu/items/';
+  await nuniPlatformRequest(base + 'meal.v2', handle, {}, undefined, 'PUT');
+  expect(fetcher).toHaveBeenCalledWith('https://api.nuni.tw/v1/auth/platform/' + base + 'meal.v2',
+    expect.objectContaining({ method: 'PUT' }));
+  for (const path of [base + '..', base + '../orders', 'orders/meal.v2', base + 'meal%2Fdetail'])
+    await expect(nuniPlatformRequest(path, handle)).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

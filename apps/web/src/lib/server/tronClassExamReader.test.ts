@@ -24,13 +24,23 @@ function setup(exams: unknown[] = [practice, formal]) {
     fetchCourses: vi.fn().mockImplementation(async (_cookie, opts) => opts.status === 'ongoing' ? [course] : []),
     fetchHomeworkPage: vi.fn(), fetchActivities: vi.fn(), fetchCourseAnnouncements: vi.fn(), fetchSiteAnnouncements: vi.fn(),
     fetchExams: vi.fn().mockResolvedValue({ ok: true, value: exams }),
-    fetchExamSubmissions: vi.fn().mockResolvedValue({ ok: true, value: submissions }),
+    fetchExamSubmissions: vi.fn().mockImplementation(async (_cookies, examId) => ({
+      ok: true, value: { ...submissions, submissions: [{ ...submissions.submissions[0], exam_id: examId }] },
+    })),
     fetchCoursePage: vi.fn().mockResolvedValue({ ok: true, value: studentPage }),
   };
   return { reader: createTronClassExamReader({ bindings, source, now: () => Date.parse('2026-06-20T03:00:00Z') }), bindings, source };
 }
 
 describe('TronClass exam reader', () => {
+  it('rechecks historical student membership before disclosing historical exam scores', async () => {
+    const { source, reader } = setup([practice]);
+    vi.mocked(source.fetchCourses).mockImplementation(async (_, { status }) => status === 'ended' ? [course] : []);
+    const result = await reader('platform:owner', { courseId: course.id, revision: binding.revision, coursePeriod: 'ended' });
+    expect(vi.mocked(source.fetchCourses).mock.calls.map(call => call[1].status)).toEqual(['ended', 'ended']);
+    expect(result.exams[0].score).toBe('87.5');
+  });
+
   it('reports exam windows, own attempts and the published score without exposing cookies', async () => {
     const { reader, source } = setup();
     const result = await reader('platform:pa_fixture', { courseId: 101, revision: binding.revision });

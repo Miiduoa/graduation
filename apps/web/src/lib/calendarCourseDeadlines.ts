@@ -7,7 +7,7 @@ import {
   type NuniWorkspace,
 } from '@campus/shared/src/nuni';
 import type { HomeTask } from './homeOverview';
-import { tronClassWorkspaceHref } from './tronClassWorkspaceLink';
+import { schoolCourseHref } from './schoolCourseRoutes';
 import type { TronClassSnapshot } from './tronClassIntegrationTypes';
 import {
   calendarDeadlineDate,
@@ -75,22 +75,20 @@ export function calendarDeadlinesFromLmsTasks(
   );
 }
 
-/**
- * Personal deadlines only; callers must first verify the current owner and binding.
- * A source course role is display context, never write permission.
- */
+/** Calendar display only: callers must first verify the snapshot's current owner and binding. */
 export function calendarDeadlinesFromTronClassSnapshot(
   snapshot: TronClassSnapshot | null,
 ): CalendarCourseDeadline[] {
   if (!snapshot) return [];
-  const courses = new Set(snapshot.courses.filter((course) => course.courseRole === 'student').map((course) => course.id));
+  const courses = new Map(snapshot.courses.map((course) => [course.id, course]));
   const rows = new Map<string, CalendarCourseDeadline>();
   for (const item of snapshot.homework) {
     const deadline = calendarDeadlineDate(item.deadline);
-    if (!deadline || !courses.has(item.courseId) ||
+    const role = courses.get(item.courseId)?.courseRole;
+    if (!deadline || (role !== 'student' && role !== 'teacher') ||
       !Number.isSafeInteger(item.courseId) || item.courseId <= 0 ||
       !Number.isSafeInteger(item.id) || item.id <= 0) continue;
-    const id = `tronclass:${item.courseId}:${item.id}`;
+    const id = `tronclass:${snapshot.revision}:${item.courseId}:${item.id}`;
     rows.set(id, {
       id,
       title: item.title,
@@ -98,13 +96,42 @@ export function calendarDeadlinesFromTronClassSnapshot(
       courseId: String(item.courseId),
       ...deadline,
       kind: 'assignment',
-      href: tronClassWorkspaceHref(item.courseId, item.id),
+      href: schoolCourseHref(item.courseId, role === 'student'
+        ? { homeworkId: item.id, revision: snapshot.revision } : { revision: snapshot.revision }),
       source: 'tronclass',
       sourceLabel: CALENDAR_DEADLINE_SOURCE_TRONCLASS,
-      submissionStatus: item.submitted === true ? 'submitted' : item.submitted === false ? 'pending' : 'unknown',
+      ...(role === 'student' ? {
+        submissionStatus: item.submitted === true ? 'submitted' as const : item.submitted === false ? 'pending' as const : 'unknown' as const,
+      } : {}),
     });
   }
   return sortDeadlines([...rows.values()]);
+}
+
+/** Missing membership or dates cannot establish an empty personal calendar. */
+export function calendarTronClassCoverage(snapshot: TronClassSnapshot | null) {
+  const courses = new Map(snapshot?.courses.map(course => [course.id, course]) ?? []);
+  const unconfirmedCourses = [...courses.values()]
+    .filter(course => course.courseRole !== 'student' && course.courseRole !== 'teacher').length;
+  const undated = new Set<string>();
+  let unmatchedWork = false;
+  for (const item of snapshot?.homework ?? []) {
+    const course = courses.get(item.courseId);
+    if (!course || !Number.isSafeInteger(item.courseId) || item.courseId <= 0 ||
+      !Number.isSafeInteger(item.id) || item.id <= 0) {
+      unmatchedWork = true;
+      continue;
+    }
+    if (course.courseRole !== 'student' && course.courseRole !== 'teacher') continue;
+    if (!calendarDeadlineDate(item.deadline)) undated.add(`${item.courseId}:${item.id}`);
+  }
+  return {
+    undated: undated.size,
+    unconfirmedCourses,
+    incomplete: !!snapshot && (snapshot.partial || snapshot.errors.length > 0 || unmatchedWork),
+    complete: !!snapshot && !snapshot.partial && snapshot.errors.length === 0 &&
+      !unmatchedWork && unconfirmedCourses === 0 && undated.size === 0,
+  };
 }
 
 function fromNuniAssignment(

@@ -1,0 +1,164 @@
+(node:29) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:44) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/TronClassWorkspaceScreen.test.tsx
+  ✓ a timetable intent waits for a fresh verified directory before opening the exact course exams (370 ms)
+  ✓ a account timetable intent cannot nominate a private course (56 ms)
+  ✓ a context timetable intent cannot nominate a private course (58 ms)
+  ✓ a forged timetable intent cannot nominate a private course (56 ms)
+  ✓ a timetable intent rechecks revision and never falls through to another course (57 ms)
+  ✓ a timetable intent rechecks membership and never falls through to another course (57 ms)
+  ✓ a timetable intent rechecks partial and never falls through to another course (56 ms)
+  ○ skipped keeps a verified teacher out of the student check-in flow while preserving exam access
+  ○ skipped attendance entry requires a verified school course choice and never waits for homework sync
+  ○ skipped locks course, tab and account navigation during attendance writes and defers a new entry until readback
+  ○ skipped requires a fresh manual result read after unknown attendance returns through tab navigation
+  ○ skipped requires a fresh manual result read after unknown attendance returns through course navigation
+  ○ skipped requires a fresh manual result read after unknown attendance returns through workspace navigation
+  ○ skipped normal or malformed entry stays on homework (undefined)
+  ○ skipped normal or malformed entry stays on homework ({"tab": "unknown"})
+  ○ skipped normal or malformed entry stays on homework ({"tab": [Array]})
+  ○ skipped normal or malformed entry stays on homework ({"courseId": 10})
+  ○ skipped keeps the chosen tab when selecting another course, then lazily reads coursework
+  ○ skipped a repeated route entry returns to the course picker without resetting ordinary tab changes
+  ○ skipped real navigation reuses the mounted route and consumes only the latest explicit attendance intent
+  ○ skipped attendance entry keeps only its tab when sending an unauthenticated student to login
+  ○ skipped only a newer complete course directory can retire the selected attendance panel (complete)
+  ○ skipped only a newer complete course directory can retire the selected attendance panel (partial)
+  ○ skipped only a newer complete course directory can retire the selected attendance panel (older)
+  ○ skipped retires an unrelated homework read before entering attendance (NETWORK_ERROR)
+  ○ skipped retires an unrelated homework read before entering attendance (TRONCLASS_BINDING_CHANGED)
+  ○ skipped retires an unrelated homework read before entering attendance (TRONCLASS_COURSE_NOT_FOUND)
+  ○ skipped opens attendance inside the selected course even when the coursework read fails
+  ○ skipped blocks the workspace before contacting the BFF and returns to the previous screen
+  ○ skipped shows personal school windows and drafts without enabling the native writer
+  ○ skipped retries an unavailable personal status without removing the native answer or existing school history
+  ○ skipped filters school submission states and orders unfinished work by deadline without hiding unknown status
+  ○ skipped updates the assignment list only after a verified confirmed result and allows a later source refresh
+  ○ skipped updates the assignment list only after a verified submitted result and allows a later source refresh
+  ○ skipped keeps assignment and account navigation locked during submit and never marks an unknown result as submitted
+  ○ skipped keeps assignment and account navigation locked during reconcile and never marks an unknown result as submitted
+  ○ skipped identifies the account that will own the connection on the platform binding form
+  ○ skipped identifies the account that will own the connection on the firebase binding form
+  ○ skipped opens and refreshes only the course list until the student requests an assignment overview
+  ○ skipped distinguishes same-name courses by source semester and shows only the selected course workspace
+  ○ skipped resets homework search and status filters when the student changes courses
+  ○ skipped does not reopen a course when its response arrives after returning to the directory
+  ○ skipped keeps last-good coursework after a course access denial without treating it as a disconnect
+  ○ skipped clears private course content and stale choices when a same-course refresh returns TRONCLASS_COURSE_NOT_FOUND
+  ○ skipped keeps last-good coursework after sync fails with 401
+  ○ skipped keeps last-good coursework after sync fails with 403
+  ○ skipped lets a late course success recover after directory 401
+  ○ skipped lets a late course success recover after directory 403
+  ○ skipped retires the editor after SESSION_EXPIRED
+  ○ skipped ignores a late course success after a concurrent directory SESSION_EXPIRED
+  ○ skipped ignores a late course failure after a concurrent directory SESSION_EXPIRED
+  ○ skipped keeps an open editor when a concurrent directory read returns a feed 403
+  ○ skipped loads courses, distinguishes unknown submitted state and permits a read-only local preview without writes
+  ○ skipped performs fresh preparation after preview and confirmation, then shows acknowledged readback without inventing a submission time
+  ○ skipped selects native files, freezes bytes for preview, uploads once and submits only the returned verified ID
+  ○ skipped requires a new confirmation if the final prepare changes the school rules, without uploading or submitting
+  ○ skipped does not treat a newer observation timestamp as a changed confirmation requirement
+  ○ skipped never resends a lost submit reply and only queries the original operation
+  ○ skipped restores a pending operation as read-only reconciliation before any editor can send
+  ○ skipped reconciles a pending operation after reconnect only for the same student: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+  ○ skipped reconciles a pending operation after reconnect only for the same student: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+  ○ skipped unlocks editing only after the server explicitly proves that the final submission was not started
+  ○ skipped explicitly stops a failed upload preparation, keeps text and files, and requires a fresh preview before a new operation
+  ○ skipped keeps the pending operation and disables editing after a unknown cancellation outcome
+  ○ skipped keeps the pending operation and disables editing after a malformed cancellation outcome
+  ○ skipped keeps the pending operation and disables editing after a network cancellation outcome
+  ○ skipped keeps a cancelled operation pending when device storage removal fails and allows explicit retry
+  ○ skipped preserves a newer same-owner pending operation when an earlier cancellation response arrives
+  ○ skipped does not clear a pending operation for a delayed cancellation after owner changes
+  ○ skipped does not clear a pending operation for a delayed cancellation after session changes
+  ○ skipped does not clear a pending operation for a delayed cancellation after unmount changes
+  ○ skipped does not clear a pending operation for a delayed cancellation after expired-binding changes
+  ○ skipped blocks a send if the operation journal cannot be read
+  ○ skipped does not upload or submit if the operation journal cannot be persisted
+  ○ skipped blocks a changed local file before preview can grant confirmation
+  ○ skipped drops a delayed previous-owner response after account switching
+  ○ skipped aborts native login, verifies the binding before retry, and ignores the old attempt while a new login is pending
+  ○ skipped requires account confirmation after cancelling an unresolved first login: student-a
+  ○ skipped requires account confirmation after cancelling an unresolved first login: student-b
+  ○ skipped refreshes a native login CAS conflict without replaying credentials or reading the replacement account: student-a
+  ○ skipped refreshes a native login CAS conflict without replaying credentials or reading the replacement account: student-b
+  ○ skipped keeps login credentials cleared when the automatic conflict status read fails and retries only status
+  ○ skipped requires confirmation after an ambiguous first login failure (0 NETWORK_ERROR): student-b
+  ○ skipped requires confirmation after an ambiguous first login failure (504 TRONCLASS_TIMEOUT): student-a
+  ○ skipped requires account confirmation when the same owner context changes during a pending login: student-a
+  ○ skipped requires account confirmation when the same owner context changes during a pending login: student-b
+  ○ skipped aborts a pending native login on unmount and discards a late connection response
+  ○ skipped aborts a pending native login on owner and discards a late connection response
+  ○ skipped aborts a pending native login on context and discards a late connection response
+  ○ skipped aborts a pending native login on background and discards a late connection response
+  ○ skipped reconciles background-cancelled login on foreground without replaying credentials: student-a
+  ○ skipped reconciles background-cancelled login on foreground without replaying credentials: student-b
+  ○ skipped clears an unsent school password on route blur without initiating a connection or status refresh
+  ○ skipped clears an unsent school password on app background without initiating a connection or status refresh
+  ○ skipped reconciles interrupted login only when both native route and app are visible: route-only
+  ○ skipped reconciles interrupted login only when both native route and app are visible: foreground-before-focus
+  ○ skipped reconciles interrupted login only when both native route and app are visible: focus-before-foreground
+  ○ skipped requires confirmed rules even if an older prepare response says canSubmit
+  ○ skipped uses explicitly empty current assignment content and a removed deadline without reviving stale list text
+  ○ skipped masks school data and drops the draft immediately on a nuni owner switch
+  ○ skipped asks a guest to sign in with a return to the workspace before requesting any school data
+  ○ skipped does not fall back to stale Firebase when the platform session is unresolved
+  ○ skipped restores text and temporary files only for the same verified school fingerprint after reconnect: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+  ○ skipped restores text and temporary files only for the same verified school fingerprint after reconnect: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+  ○ skipped dismisses stale unlink confirmation after a binding refresh: student-a
+  ○ skipped dismisses stale unlink confirmation after a binding refresh: student-b
+  ○ skipped requires a fresh unlink confirmation after route blur without issuing a write or refresh
+  ○ skipped requires a fresh unlink confirmation after app background without issuing a write or refresh
+  ○ skipped clears local content before an explicit unlink even when the unlink reply is lost
+  ○ skipped requires account confirmation after an uncertain unlink reply: student-a
+  ○ skipped requires account confirmation after an uncertain unlink reply: student-b
+  ○ skipped refreshes unlink binding conflicts without replay or reading unconfirmed coursework: student-a
+  ○ skipped refreshes unlink binding conflicts without replay or reading unconfirmed coursework: student-b
+  ○ skipped requires account confirmation when the same owner context changes during an unresolved unlink: student-a
+  ○ skipped requires account confirmation when the same owner context changes during an unresolved unlink: student-b
+  ○ skipped downloads a permitted submission-history attachment through the private native capability and clears its share copy
+  ○ skipped keeps history attachment names readable without a no-descriptor download
+  ○ skipped keeps history attachment names readable without a no-capability download
+  ○ skipped keeps a denied history download out of the native share sheet without altering the pending operation
+  ○ skipped cancels a history download on owner-change and drops late bytes before sharing
+  ○ skipped cancels a history download on unmount and drops late bytes before sharing
+  ○ skipped does not share a history attachment when the school binding expires before sharing becomes available
+  ○ skipped previews permitted text material entirely in the app without a school page or share sheet
+  ○ skipped drops a late private preview when the nuni owner changes
+  ○ skipped requests the selected course explicitly and downloads its authorized material through the native BFF
+  ○ skipped refreshes material download binding conflicts without replay or sharing: student-a
+  ○ skipped refreshes material download binding conflicts without replay or sharing: student-b
+  ○ skipped does not expose a revoked material download even when its source URL is present
+  ○ skipped keeps the latest selected course when an earlier course read finishes later
+  ○ skipped retries a partial course read with the same explicit course ID
+  ○ skipped discards a delayed download when the owner changes before any native share is opened
+  ○ skipped does not share downloaded bytes after the school session expires while the native sharing capability is pending
+  ○ skipped refuses an already expired binding before dispatching a material download
+  ○ skipped purges abandoned attachment copies when a verified owner merely opens the workspace
+  ○ skipped removes picked cache copies on removal and never leaves a late picker result after an owner switch
+  ○ skipped keeps text and attachment copies when returning to the list and revalidates before restoring them
+  ○ skipped preserves another assignment draft and its files when the current draft is discarded
+  ○ skipped allows a single-course read from the directory before the full coursework request finishes
+  ○ skipped keeps the course picker after the first full sync fails without reporting an empty assignment list
+  ○ skipped refreshes changed course choices from a newer sync without letting a late initial index restore removed courses
+  ○ skipped rejects a file selection in a second draft without deleting the first draft attachment
+  ○ skipped clears the workspace and refreshes only read conflicts during initial courses
+  ○ skipped clears the workspace and refreshes only read conflicts during retry courses
+  ○ skipped clears the workspace and refreshes only read conflicts during initial sync
+  ○ skipped clears the workspace and refreshes only read conflicts during retry sync
+  ○ skipped clears the workspace and refreshes only read conflicts during course sync
+  ○ skipped clears the workspace and refreshes only read conflicts during prepare
+  ○ skipped clears the workspace and refreshes only read conflicts during session refresh after lost
+  ○ skipped clears the workspace and refreshes only read conflicts during new context after lost
+  ○ skipped clears the workspace and refreshes only read conflicts during new context before detection
+  ○ skipped offers a status-only retry when automatic read-conflict recovery fails
+  ○ skipped hides the previously connected school account after an uncertain status refresh and retries status only
+
+Test Suites: 1 passed, 1 total
+Tests:       145 skipped, 7 passed, 152 total
+Snapshots:   0 total
+Time:        3.583 s, estimated 34 s
+Ran all test suites matching /src\/__tests__\/TronClassWorkspaceScreen.test.tsx/i with tests matching "timetable intent".
+Test results written to: ../../docs/design/evidence/figma-native-timetable-20261212/workspace-timetable-final.json

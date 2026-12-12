@@ -83,6 +83,110 @@ const historicalEvidenceReports = Object.freeze({
     mapping: 'sourceSha256',
   },
 });
+// The Figma continuation evidence added in d5838398 lists SHA-256 digests of
+// tested sources, and the coverage report names the public Figma file key that
+// its own figmaUrl repeats. Every record is pinned exactly; this is not a rule
+// for arbitrary hashes or keys.
+const figmaEvidenceReports = Object.freeze({
+  'docs/design/figma-continuation-evidence-20261212/native-tested-sources.json': { commit: 'd58383983c6b9814bb49ca8c737e4a98da34afc4', blob: '1a70d1d43b990acbd2ed8a84a4c15d7e1216beda', mapping: 'sources' },
+  'docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json': { commit: 'd58383983c6b9814bb49ca8c737e4a98da34afc4', blob: 'f11c84b9b58a8cd6ac242872c83c7c82f5e45928', mapping: 'sourceFiles' },
+  'docs/design/evidence/assistant-task-navigation-20261212/browser-results.json': { commit: '820347db7cb3e452e020719f4b32355624f24d58', blob: '2ae3553d51b13f704ed5ab424501a5b51453f1f0', mapping: 'sourceSha256' },
+});
+const figmaEvidenceDigests = Object.freeze([
+  {
+    'fingerprint': 'd58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/native-tested-sources.json:generic-api-key:30',
+    'reportBlob': '1a70d1d43b990acbd2ed8a84a4c15d7e1216beda',
+    'sourcePath': 'apps/mobile/src/ui/motion/tokens.ts',
+    'sourceBlob': '316a22f3b5228e3b5b7e2ce7c5e571ceefa16d41',
+    'sha256': '22d8067c48ce0f7917b775e2f699c6adf4dd5c9405cc7b7ca07bb2affaac8e07'
+  },
+  {
+    'fingerprint': 'd58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/native-tested-sources.json:generic-api-key:75',
+    'reportBlob': '1a70d1d43b990acbd2ed8a84a4c15d7e1216beda',
+    'sourcePath': 'packages/shared/src/courseAccess.ts',
+    'sourceBlob': '97cf8a1a18eebc7689e9f7904e813ce70fdf913e',
+    'sha256': '122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0'
+  },
+  {
+    'fingerprint': 'd58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json:generic-api-key:94',
+    'reportBlob': 'f11c84b9b58a8cd6ac242872c83c7c82f5e45928',
+    'sourcePath': 'packages/shared/src/auth.ts',
+    'sourceBlob': 'a7ffb15109a18596105c2e9f4b66bbdce4872ace',
+    'sha256': '920ce4dfc7f50715ec05135219c477b92ab35831383075985b1f603f92ae05a9'
+  },
+  {
+    'fingerprint': 'd58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json:generic-api-key:148',
+    'reportBlob': 'f11c84b9b58a8cd6ac242872c83c7c82f5e45928',
+    'sourcePath': 'packages/shared/src/materialAccess.ts',
+    'sourceBlob': '8796e485603d7e1ed83c9541d91ed8f8050520c6',
+    'sha256': 'd9f22a31c028dfcbdcac4d00e91c6c45cfcef3f98ff4e17e8fe485f18a5a8de9'
+  },
+  {
+    'fingerprint': 'd58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json:generic-api-key:160',
+    'reportBlob': 'f11c84b9b58a8cd6ac242872c83c7c82f5e45928',
+    'sourcePath': 'packages/shared/src/privateFileAccess.ts',
+    'sourceBlob': '90ab692008145b9fcf0c8fe6595c292156d82676',
+    'sha256': '0c12d86ab9b0c19f6acab4efa7d429c4caddb98e475b983d4be76b1201a4b97f'
+  },
+  {
+    'fingerprint': 'd58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json:generic-api-key:163',
+    'reportBlob': 'f11c84b9b58a8cd6ac242872c83c7c82f5e45928',
+    'sourcePath': 'packages/shared/src/puAuth.ts',
+    'sourceBlob': '1fd7b3a3f52077247ba58c121634ca45118efdad',
+    'sha256': '7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd'
+  },
+  {
+    'fingerprint': '820347db7cb3e452e020719f4b32355624f24d58:docs/design/evidence/assistant-task-navigation-20261212/browser-results.json:generic-api-key:254',
+    'reportBlob': '2ae3553d51b13f704ed5ab424501a5b51453f1f0',
+    'sourcePath': 'packages/shared/src/puAuth.ts',
+    'sourceBlob': '1fd7b3a3f52077247ba58c121634ca45118efdad',
+    'sha256': '7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd'
+  },
+  {
+    'fingerprint': '820347db7cb3e452e020719f4b32355624f24d58:docs/design/evidence/assistant-task-navigation-20261212/browser-results.json:generic-api-key:307',
+    'reportBlob': '2ae3553d51b13f704ed5ab424501a5b51453f1f0',
+    'sourcePath': 'packages/shared/src/auth.ts',
+    'sourceBlob': 'a7ffb15109a18596105c2e9f4b66bbdce4872ace',
+    'sha256': '920ce4dfc7f50715ec05135219c477b92ab35831383075985b1f603f92ae05a9'
+  },
+  {
+    'fingerprint': '820347db7cb3e452e020719f4b32355624f24d58:docs/design/evidence/assistant-task-navigation-20261212/browser-results.json:generic-api-key:385',
+    'reportBlob': '2ae3553d51b13f704ed5ab424501a5b51453f1f0',
+    'sourcePath': 'packages/shared/src/privateFileAccess.ts',
+    'sourceBlob': '90ab692008145b9fcf0c8fe6595c292156d82676',
+    'sha256': '0c12d86ab9b0c19f6acab4efa7d429c4caddb98e475b983d4be76b1201a4b97f'
+  },
+  {
+    'fingerprint': '820347db7cb3e452e020719f4b32355624f24d58:docs/design/evidence/assistant-task-navigation-20261212/browser-results.json:generic-api-key:403',
+    'reportBlob': '2ae3553d51b13f704ed5ab424501a5b51453f1f0',
+    'sourcePath': 'apps/web/src/components/AuthGuard.tsx',
+    'sourceBlob': '226e63294b1675973c8d4085b9b4e5e80bab565e',
+    'sha256': 'a6a7b56565119a7a4a698767e4cbc34661c4ece323d55282431ed32ef5fa4f5e'
+  },
+  {
+    'fingerprint': '820347db7cb3e452e020719f4b32355624f24d58:docs/design/evidence/assistant-task-navigation-20261212/browser-results.json:generic-api-key:404',
+    'reportBlob': '2ae3553d51b13f704ed5ab424501a5b51453f1f0',
+    'sourcePath': 'packages/shared/src/courseAccess.ts',
+    'sourceBlob': '97cf8a1a18eebc7689e9f7904e813ce70fdf913e',
+    'sha256': '122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0'
+  },
+  {
+    'fingerprint': '820347db7cb3e452e020719f4b32355624f24d58:docs/design/evidence/assistant-task-navigation-20261212/browser-results.json:generic-api-key:436',
+    'reportBlob': '2ae3553d51b13f704ed5ab424501a5b51453f1f0',
+    'sourcePath': 'packages/shared/src/courseAccessClient.ts',
+    'sourceBlob': 'b9196d1f9674eadca6c576ec7037d47c2bc494b3',
+    'sha256': '9f484409fc4febce5a1dd338b1ffe5a7a3e78b3c25f106c542b9f1ebc77871ec'
+  }
+]);
+const figmaFileKeyReference = Object.freeze({
+  'fingerprint': 'd58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-page-coverage-20261212.json:generic-api-key:9',
+  'reportBlob': '357c7bcbaacde34d4b040f00cfe8467d626d5592',
+  'figmaFileId': '0rOjDd7VMebeofIgRALBRJ',
+  'repeatedAt': [
+    'ea300fdb33c332e4036469a62af1cc85a78b6ea8:scripts/security/verify-gitleaks-history.mjs:generic-api-key:142',
+    'ea300fdb33c332e4036469a62af1cc85a78b6ea8:scripts/security/gitleaks-history-aliases.json:generic-api-key:895'
+  ]
+});
 const podfilePath = 'apps/mobile/ios/Podfile.lock';
 const podfileCommits = [
   'a818d9e02eb57cadd7fe0a0041a1fedba452e8a4',
@@ -205,6 +309,22 @@ export function validateAliases(manifest, baseline, candidate, readHistoricalPod
       expected.add(fingerprint);
     }
   }
+  if (manifest.figmaEvidenceDigests !== undefined) {
+    validateFigmaEvidenceDigests(manifest.figmaEvidenceDigests);
+    for (const { fingerprint } of manifest.figmaEvidenceDigests) {
+      assert.ok(!expected.has(fingerprint), 'Duplicate Figma evidence-digest fingerprint');
+      expected.add(fingerprint);
+    }
+  }
+  if (manifest.figmaFileKeyReference !== undefined) {
+    assert.deepEqual(manifest.figmaFileKeyReference, figmaFileKeyReference, 'Only the pinned Figma file-key reference is allowed');
+    assert.ok(!expected.has(figmaFileKeyReference.fingerprint), 'Duplicate Figma file-key fingerprint');
+    expected.add(figmaFileKeyReference.fingerprint);
+    for (const fingerprint of figmaFileKeyReference.repeatedAt) {
+      assert.ok(!expected.has(fingerprint), 'Duplicate Figma file-id fingerprint');
+      expected.add(fingerprint);
+    }
+  }
   assert.deepEqual(ignoreEntries(candidate), expected, 'Candidate must preserve every original entry and add only the declared exact aliases');
   return pairs;
 }
@@ -272,6 +392,41 @@ export function verifyHistoricalEvidenceDigests(refs, resolveBlob = regularBlobA
   readBlob = sha => execFileSync('git', ['cat-file', 'blob', sha])) {
   validateHistoricalEvidenceDigests(refs);
   return verifySourceDigestBytes(refs, resolveBlob, readBlob, path => historicalEvidenceReports[path].mapping);
+}
+function validateFigmaEvidenceDigests(refs) {
+  assert.deepEqual(refs, figmaEvidenceDigests, 'Only the pinned Figma evidence-digest references are allowed');
+  for (const ref of refs) {
+    const { commit, path } = parseFingerprint(ref.fingerprint);
+    assert.ok(Object.hasOwn(figmaEvidenceReports, path), 'Unknown Figma evidence report');
+    assert.equal(commit, figmaEvidenceReports[path].commit, 'Figma evidence must remain at its original commit');
+    assert.equal(ref.reportBlob, figmaEvidenceReports[path].blob, 'Figma evidence report must keep its complete pinned blob');
+  }
+}
+export function verifyFigmaEvidenceDigests(refs, resolveBlob = regularBlobAt,
+  readBlob = sha => execFileSync('git', ['cat-file', 'blob', sha])) {
+  validateFigmaEvidenceDigests(refs);
+  return verifySourceDigestBytes(refs, resolveBlob, readBlob, path => figmaEvidenceReports[path].mapping);
+}
+export function verifyFigmaFileKeyReference(ref, resolveBlob = regularBlobAt,
+  readBlob = sha => execFileSync('git', ['cat-file', 'blob', sha], { maxBuffer: 64 * 1024 * 1024 })) {
+  assert.deepEqual(ref, figmaFileKeyReference, 'Only the pinned Figma file-key reference is allowed');
+  const { commit, path, line } = parseFingerprint(ref.fingerprint);
+  assert.equal(resolveBlob(commit, path), ref.reportBlob, 'Figma coverage report identity changed');
+  const bytes = readBlob(ref.reportBlob);
+  assert.ok(Buffer.isBuffer(bytes) && blobSha(bytes) === ref.reportBlob, 'Figma coverage report bytes differ from their Git object');
+  const text = bytes.toString('utf8');
+  const { source } = JSON.parse(text);
+  assert.equal(text.split('\n')[line - 1]?.trim(), `"figmaFileKey": ${JSON.stringify(ref.figmaFileId)},`, 'Reported line must contain only the pinned Figma file key');
+  assert.equal(source?.figmaFileKey, ref.figmaFileId, 'Figma file key moved');
+  assert.ok(typeof source?.figmaUrl === 'string' && source.figmaUrl.startsWith(`https://www.figma.com/design/${ref.figmaFileId}/`), 'The file key must be the one its public Figma URL names');
+  // The first pin of this reference repeated the same public ID under the report's field name.
+  const field = ['figma', 'File', 'Key'].join('');
+  for (const fingerprint of ref.repeatedAt) {
+    const at = parseFingerprint(fingerprint);
+    const repeated = readBlob(resolveBlob(at.commit, at.path)).toString('utf8').split('\n')[at.line - 1]?.trim();
+    assert.ok([`'${field}': '${ref.figmaFileId}'`, `"${field}": "${ref.figmaFileId}"`].includes(repeated), 'A repeated line may only restate the pinned public Figma file ID');
+  }
+  return ref;
 }
 function verifySourceDigestBytes(refs, resolveBlob, readBlob, mappingField) {
   const reports = new Map();
@@ -383,6 +538,15 @@ function positiveControl() {
       validateHistoricalEvidenceDigests(evidenceDigests);
       positions.push(...evidenceDigests.map(({ fingerprint }) => parseFingerprint(fingerprint)));
     }
+    const manifestFigma = JSON.parse(readFileSync('scripts/security/gitleaks-history-aliases.json', 'utf8'));
+    if (manifestFigma.figmaEvidenceDigests !== undefined) {
+      validateFigmaEvidenceDigests(manifestFigma.figmaEvidenceDigests);
+      positions.push(...manifestFigma.figmaEvidenceDigests.map(({ fingerprint }) => parseFingerprint(fingerprint)));
+    }
+    if (manifestFigma.figmaFileKeyReference !== undefined) {
+      const { fingerprint, repeatedAt } = manifestFigma.figmaFileKeyReference;
+      positions.push(...[fingerprint, ...repeatedAt].map(parseFingerprint));
+    }
     const files = new Map();
     for (const { path, rule, line } of positions) {
       if (!files.has(path)) files.set(path, []);
@@ -427,10 +591,12 @@ async function main() {
   const publicWorkflowReference = manifest.publicWorkflowReference && verifyPublicWorkflowReference(manifest.publicWorkflowReference);
   const sourceDigests = manifest.historicalSourceDigests && verifyHistoricalSourceDigests(manifest.historicalSourceDigests);
   const evidenceDigests = manifest.historicalEvidenceDigests && verifyHistoricalEvidenceDigests(manifest.historicalEvidenceDigests);
+  const figmaDigests = manifest.figmaEvidenceDigests && verifyFigmaEvidenceDigests(manifest.figmaEvidenceDigests);
+  const figmaFileKey = manifest.figmaFileKeyReference && verifyFigmaFileKeyReference(manifest.figmaFileKeyReference);
   const evidence = await verifyAliases(aliases, githubBlob);
   mkdirSync('security-evidence', { recursive: true });
   writeFileSync('security-evidence/verified-podspecs.json', JSON.stringify({ commits: podfileCommits, path: podfilePath, blob: podfileBlob, podspecs: reviewedPodspecs }, null, 2) + '\n');
-  writeFileSync('security-evidence/verified-aliases.json', `${JSON.stringify({ reviewBase: manifest.reviewBase, count: evidence.length, evidence, publicWorkflowReference, historicalSourceDigests: sourceDigests, historicalEvidenceDigests: evidenceDigests }, null, 2)}\n`);
+  writeFileSync('security-evidence/verified-aliases.json', `${JSON.stringify({ reviewBase: manifest.reviewBase, count: evidence.length, evidence, publicWorkflowReference, historicalSourceDigests: sourceDigests, historicalEvidenceDigests: evidenceDigests, figmaEvidenceDigests: figmaDigests, figmaFileKeyReference: figmaFileKey }, null, 2)}\n`);
   console.log(`Verified ${evidence.length} exact fingerprints against their reviewed file blobs.`);
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -91,7 +91,7 @@ beforeEach(() => {
   mocks.refresh.mockReset().mockResolvedValue(undefined);
   mocks.logout.mockReset().mockResolvedValue(undefined);
   mocks.request.mockReset().mockImplementation(async (path: string, _context, input) => {
-    if (path === 'sign-in-options') return { google: true };
+    if (path === 'sign-in-options') return { google: true, studentId: false, campusAccountLogin: false };
     if (path === 'memberships') return input ? receipt : { memberships: [] };
     throw new Error(`Unexpected account-page request: ${path}`);
   });
@@ -330,7 +330,10 @@ it('keeps the guest account URL, campus query and hash through Google sign-in', 
   expect(form.method).toBe('post');
   expect(new URL(form.action).pathname).toBe('/auth/platform/start');
   expect(new URL(form.action).searchParams.get('returnUrl')).toBe(destination);
-  expect(mocks.request.mock.calls).toEqual([['sign-in-options']]);
+  expect(mocks.request.mock.calls).toEqual([
+    ['sign-in-options', undefined, undefined, undefined, { scope: 'school', schoolId: 'tw-pu' }],
+    ['sign-in-options'],
+  ]);
   expect(screen.queryByRole('region', { name: '學校資格' })).toBeNull();
   act(() => {
     window.history.replaceState({}, '', '/classroom/account?campus=tw-pu#application');
@@ -339,6 +342,38 @@ it('keeps the guest account URL, campus query and hash through Google sign-in', 
   expect(new URL(form.action).searchParams.get('returnUrl')).toBe(
     '/classroom/account?campus=tw-pu#application',
   );
+});
+
+it.each(['', 'campus=all&schoolId=pu', 'campus=personal&schoolId=pu', 'schoolId=all'])(
+  'does not infer a Providence login for guest scope %s',
+  async (search) => {
+    mocks.session = null;
+    mocks.search = search;
+    mocks.request.mockResolvedValue({ google: true, studentId: false, campusAccountLogin: true });
+    render(<ClassroomAccountPage />);
+    await screen.findByRole('button', { name: '使用 Google 帳號繼續' });
+    expect(screen.queryByRole('link', { name: '使用靜宜 TronClass 登入' })).toBeNull();
+    expect(mocks.request.mock.calls).toEqual([['sign-in-options']]);
+    expect(screen.queryByRole('region', { name: '學校資格' })).toBeNull();
+  },
+);
+
+it('retains the selected Providence campus and task for the embedded TronClass login', async () => {
+  mocks.session = null;
+  mocks.search = 'campus=tw-pu';
+  const destination = '/classroom/account?campus=tw-pu#qualifications';
+  window.history.replaceState({}, '', destination);
+  mocks.request.mockResolvedValue({ google: true, studentId: false, campusAccountLogin: true });
+  render(<ClassroomAccountPage />);
+  const link = await screen.findByRole('link', { name: '使用靜宜 TronClass 登入' });
+  const target = new URL(link.getAttribute('href')!, 'https://campus.local');
+  expect(target.pathname).toBe('/auth/platform/campus');
+  expect(target.searchParams.get('returnUrl')).toBe(destination);
+  expect(mocks.request).toHaveBeenCalledWith(
+    'sign-in-options', undefined, undefined, undefined, { scope: 'school', schoolId: 'tw-pu' },
+  );
+  expect(mocks.request.mock.calls.every(([path]) => path === 'sign-in-options')).toBe(true);
+  expect(screen.queryByRole('region', { name: '學校資格' })).toBeNull();
 });
 
 it('preserves a cancelled login destination and lets unavailable sign-in options recover', async () => {

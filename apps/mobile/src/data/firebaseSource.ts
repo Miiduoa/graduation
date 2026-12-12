@@ -941,6 +941,16 @@ function matchesReviewedAttachments(raw: unknown, expected: readonly unknown[]):
   });
 }
 
+/** Reconcile an explicit profile change against the signed-in account on the server. */
+export async function readCurrentProfileFromServer(uid: string): Promise<User> {
+  if (getAuthInstance().currentUser?.uid !== uid) throw permissionDeniedError();
+  const profile = await fetchDocumentAtPath<User>(['users', uid], true);
+  if (getAuthInstance().currentUser?.uid !== uid || profile?.id !== uid) {
+    throw new Error('無法確認目前帳號的個人資料。');
+  }
+  return profile;
+}
+
 export const firebaseSource: DataSource = {
   // ===== 公告 =====
   async listAnnouncements(schoolId, options) {
@@ -1324,7 +1334,9 @@ export const firebaseSource: DataSource = {
   },
 
   async updateUser(id, data) {
-    return updateDocument<User>('users', id, data);
+    if (getAuthInstance().currentUser?.uid !== id) throw permissionDeniedError();
+    await updateDocumentAtPath(['users', id], data);
+    return readCurrentProfileFromServer(id);
   },
 
   async getUserByEmail(email) {

@@ -32,6 +32,11 @@ const state = vi.hoisted(() => ({
   demoRequest: vi.fn(),
   signIn: { studentId: true, loading: false, error: false, retry: vi.fn() },
   studentLoginEnabled: true,
+  verified: null as { schoolId: string; scopeKey: string } | null,
+}));
+vi.mock('@campus/shared/src/tronClassSchoolSession', async importOriginal => ({
+  ...await importOriginal<typeof import('@campus/shared/src/tronClassSchoolSession')>(),
+  readVerifiedTronClassSchoolAccount: () => state.verified,
 }));
 vi.mock('@/lib/signInOptions', () => ({ useSignInOptions: () => state.signIn }));
 vi.mock('@campus/shared/src/puEcampusDataPolicy', () => ({
@@ -75,6 +80,7 @@ vi.mock('qrcode', () => ({ default: { toDataURL: state.qr } }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  state.verified = null;
   state.signedIn = true;
   state.schoolId = 'pu';
   state.user.uid = 'alice';
@@ -214,7 +220,7 @@ it('keeps unsupported identity out of a QR and provides the official destination
     '目前未通過學校登入資料或成員資格核對。重新驗證時會再次確認使用資格。',
   );
   expect(state.qr).not.toHaveBeenCalled();
-  expect(screen.getByRole('link', { name: '開啟校方服務' }).getAttribute('href')).toContain(
+  expect(screen.getByRole('link', { name: '開啟校方服務（另開分頁）' }).getAttribute('href')).toContain(
     'dorac.pu.edu.tw',
   );
 });
@@ -236,7 +242,7 @@ it.each([401, 403])('offers scoped school revalidation after HTTP %s without iss
     reconnect: 'school', returnUrl: '/student-card?campus=thu', campus: 'thu',
   });
   expect(within(dialog).getByRole('link', { name: '查看帳號設定' }).getAttribute('href')).toContain('campus=thu');
-  expect(within(dialog).getByRole('link', { name: '開啟校方學生證服務' }).getAttribute('href')).toContain('page.line.me');
+  expect(within(dialog).getByRole('link', { name: '開啟校方學生證服務（另開分頁）' }).getAttribute('href')).toContain('page.line.me');
   expect(state.qr).not.toHaveBeenCalled();
   expect(fetch).toHaveBeenCalledTimes(1);
 });
@@ -290,7 +296,7 @@ it.each(['closed', 'student-paused'])(
     await screen.findByRole('alert');
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('目前未開放這間學校的學生帳號驗證，請使用校方學生證服務。')).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: '開啟校方學生證服務' })).toBeTruthy();
+    expect(within(dialog).getByRole('link', { name: '開啟校方學生證服務（另開分頁）' })).toBeTruthy();
     expect(within(dialog).queryByRole('link', { name: /登入學校帳號|驗證學校帳號/ })).toBeNull();
   },
 );
@@ -363,7 +369,7 @@ it.each(['closed', 'student-paused'])('does not send visitors into an unavailabl
   state.studentLoginEnabled = availability !== 'student-paused';
   render(<StudentCardPage />);
   expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
-  expect(screen.getByRole('link', { name: '開啟校方學生證服務' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '開啟校方學生證服務（另開分頁）' })).toBeTruthy();
   expect(state.read).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -403,7 +409,7 @@ it('leaves school services available to visitors and other roles', async () => {
   expect(screen.getByRole('link', { name: '登入學校帳號' }).getAttribute('href')).toContain(
     'student-card',
   );
-  expect(screen.getByRole('link', { name: '開啟校方服務' }).getAttribute('href')).toContain(
+  expect(screen.getByRole('link', { name: '開啟校方服務（另開分頁）' }).getAttribute('href')).toContain(
     'page.line.me',
   );
   expect(state.read).not.toHaveBeenCalled();
@@ -473,6 +479,19 @@ function signInPlatform() {
   state.signedIn = false;
   state.platform.session = { platformAccountId: demoAccountId, context: 'platform-session-a' };
 }
+
+it('shows pending student eligibility only for the verified platform session', async () => {
+  signInPlatform();
+  state.verified = { schoolId: 'pu', scopeKey: JSON.stringify([demoAccountId, 'platform-session-a']) };
+  state.demoRequest.mockResolvedValue({ demo: null });
+  const view = render(<StudentCardPage />);
+  await screen.findByText('學校帳號已驗證，校方尚未確認學生身分。');
+  expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
+  state.platform.session = { platformAccountId: demoAccountId, context: 'other-session' };
+  view.rerender(<StudentCardPage />);
+  await screen.findByRole('link', { name: '登入學校帳號' });
+  expect(state.read).not.toHaveBeenCalled();
+});
 
 it.each(['503', 'network', 'schema', 'revalidation'])(
   'keeps the official card usable after a demo %s failure without restoring demo data',
@@ -763,4 +782,79 @@ it('falls back to the existing Firebase card when the platform account has no de
   await ready();
   expect(screen.getByRole('article', { name: '學生證個人資料' })).toBeTruthy();
   expect(screen.queryByRole('article', { name: '展示學生證' })).toBeNull();
+});
+
+it('shows the expiry and disclosure rules, and explains unavailable NFC without requesting a credential', async () => {
+  state.read.mockResolvedValueOnce({ exists: () => true, data: () => ({
+    ...state.profile, department: '資管系 s1234567',
+  }) });
+  render(<StudentCardPage />);
+  await ready();
+  expect(screen.getByText('身分碼效期').nextElementSibling?.textContent).toBe('60 秒');
+  expect(screen.getByText('完整學號').nextElementSibling?.textContent).toBe('出示時才顯示');
+  expect(screen.queryByText(/s1234567/i)).toBeNull();
+  fireEvent.click(screen.getByText('尚未確認裝置支援'));
+  expect(screen.getByText(/感應尚未開啟/).closest('details')?.open).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
+});
+it.each([{ status: 'suspended' }, { accountDeletionInProgress: true }, { status: 'inactive' }])(
+  'does not show an inactive account or a number for %o', async conditions => {
+    state.read.mockResolvedValueOnce({ exists: () => true, data: () => ({ ...state.profile, ...conditions }) });
+    render(<StudentCardPage />);
+    await screen.findByRole('heading', { name: '此帳號暫停學號核對' });
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(screen.queryByRole('button', { name: '出示學號' })).toBeNull();
+    expect(screen.getByRole('link', { name: '開啟校方服務（另開分頁）' })).toBeTruthy();
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+it('rechecks the profile on return instead of reopening a card that became inactive while hidden', async () => {
+  render(<StudentCardPage />);
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '出示學號' }));
+  const hidden = vi.mocked(Object.getOwnPropertyDescriptor(document, 'hidden')!.get!);
+  hidden.mockReturnValue(true);
+  act(() => document.dispatchEvent(new Event('visibilitychange')));
+  expect(screen.queryByText('S1234567')).toBeNull();
+  state.read.mockResolvedValueOnce({ exists: () => true, data: () => ({ ...state.profile, status: 'disabled' }) });
+  hidden.mockReturnValue(false);
+  act(() => document.dispatchEvent(new Event('visibilitychange')));
+  await screen.findByRole('heading', { name: '此帳號暫停學號核對' });
+  expect(screen.queryByRole('article')).toBeNull();
+});
+it('never exposes an expired QR after slow image generation and permits an explicit retry', async () => {
+  render(<StudentCardPage />);
+  await ready();
+  vi.useFakeTimers();
+  let finish!: (value: string) => void;
+  state.qr.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+    token: 'x'.repeat(32), studentId: 'F1234567', expiresAt: Date.now() + 1000,
+  }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' })); });
+  await act(async () => {
+    vi.advanceTimersByTime(1500);
+    finish('data:image/png;base64,cXI=');
+  });
+  expect(screen.getByRole('alert').textContent).toContain('已失效');
+  expect(screen.queryByText('F1234567')).toBeNull();
+  expect(screen.queryByRole('img')).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '重新取得驗證碼' })); });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('progressbar', { name: '出示剩餘時間' })).toBeTruthy();
+  expect(screen.getByText('S7654321')).toBeTruthy();
+});
+it('does not reveal raw errors or issue a QR for malformed school identifiers', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+    token: 'a'.repeat(32), studentId: 'bad id', expiresAt: Date.now() + 60000,
+  })).mockRejectedValueOnce(new Error('private response S1234567'));
+  render(<StudentCardPage />);
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: '取得驗證碼' }));
+  await screen.findByRole('alert');
+  fireEvent.click(screen.getByRole('button', { name: '重新取得驗證碼' }));
+  await screen.findByRole('alert');
+  expect(state.qr).not.toHaveBeenCalled();
+  expect(screen.queryByText(/private response|S1234567|bad id/)).toBeNull();
 });

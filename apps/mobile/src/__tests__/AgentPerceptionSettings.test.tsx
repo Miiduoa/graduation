@@ -150,12 +150,16 @@ function perception(
   };
 }
 
-function show(value: AgentPerceptionValue | null) {
-  return render(
+function settingsFor(value: AgentPerceptionValue | null) {
+  return (
     <AgentPerceptionContext.Provider value={value}>
       <AgentPerceptionSettingsSection />
-    </AgentPerceptionContext.Provider>,
+    </AgentPerceptionContext.Provider>
   );
+}
+
+function show(value: AgentPerceptionValue | null) {
+  return render(settingsFor(value));
 }
 
 const toggle = (name: string | RegExp) => screen.getByRole('switch', { name });
@@ -199,18 +203,21 @@ test('renders nothing where the provider is not mounted or has not looked yet', 
 test('says what is true on a phone: data stays here and goes with the school sign-out; scheduled notifications arrive while closed, new changes wait', () => {
   const view = show(perception(noticedMind()));
   expect(screen.getByText(AGENT_SETTINGS_TITLE)).toBeTruthy();
-  expect(AGENT_SETTINGS_TITLE).toBe('nuni 注意到（只在這支手機）');
-  expect(screen.getByText(AGENT_SETTINGS_PRIVACY)).toBeTruthy();
+  expect(AGENT_SETTINGS_TITLE).toBe('留意與通知設定');
+  expect(screen.queryByText(AGENT_SETTINGS_PRIVACY)).toBeNull();
   // The one sign-out that wipes it, and the control that wipes it at any other time (a nuni
   // account's sign-out leaves that account's copy on the phone).
-  expect(screen.getByRole('button', { name: '這份資料存在哪裡' })).toBeTruthy();
+  const privacy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  fireEvent.press(screen.getByRole('button', { name: '資料與隱私' }));
+  expect(privacy).toHaveBeenCalledWith('資料與隱私', AGENT_SETTINGS_PRIVACY);
   expect(AGENT_SETTINGS_PRIVACY).toBe(
-    '資料只保存在這支手機本機。登出學校帳號時會一併清除；其他時候可以用最下方的「清除這支手機上的 nuni 注意到」。',
+    '資料只保存在這支手機本機。登出學校帳號時會一併清除；其他時候可以用最下方的「清除這台裝置的留意紀錄」。',
   );
-  expect(screen.getByRole('button', { name: '清除這支手機上的 nuni 注意到' })).toBeTruthy();
-  expect(screen.getByText(/App 關著時不會留意新的變化，下次打開才會看到/)).toBeTruthy();
-  expect(screen.getByText(/已經知道的事會先排好，App 關著也會照時間送達/)).toBeTruthy();
-  expect(screen.getByText('正在留意 2 種資料')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '清除這台裝置的留意紀錄' })).toBeTruthy();
+  expect(screen.queryByText(/App 關著時不會留意新的變化，下次打開才會看到/)).toBeNull();
+  expect(toggle('使用系統通知').props.accessibilityHint).toMatch(/已經知道的事/);
+  expect(screen.getByText('持續留意中')).toBeTruthy();
+  expect(screen.queryByText('正在留意 2 種資料')).toBeNull();
   const text = JSON.stringify(view.toJSON());
   expect(text).not.toMatch(FORBIDDEN);
   expect(text).not.toMatch(/瀏覽器|分頁/);
@@ -225,7 +232,7 @@ test('turns the whole thing, and each way of being told, on and off', () => {
   expect(value.updateSettings).toHaveBeenLastCalledWith({ enabled: false });
   fireEvent.press(toggle('在畫面上先告訴我'));
   expect(value.updateSettings).toHaveBeenLastCalledWith({ nudge: false });
-  openGroup('學習與使用紀錄');
+  openGroup('學習與紀錄');
   fireEvent.press(toggle('從對話記住我說的事'));
   expect(value.updateSettings).toHaveBeenLastCalledWith({ learn: false });
   fireEvent.press(toggle('記錄我常用的功能'));
@@ -235,13 +242,16 @@ test('turns the whole thing, and each way of being told, on and off', () => {
 test('offers the lead times as chips, keeps an unusual current value, and sets the one tapped', () => {
   const value = perception(noticedMind({ leadMinutes: 25 }));
   show(value);
+  fireEvent.press(screen.getByRole('button', { name: '提前提醒，25 分鐘' }));
+  const options = within(screen.getByLabelText('上課或活動前幾分鐘提醒'));
   for (const minutes of [5, 10, 15, 20, 25, 30, 45, 60])
-    expect(screen.getByRole('button', { name: `${minutes} 分鐘` })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '25 分鐘' }).props.accessibilityState).toMatchObject({
+    expect(options.getByRole('button', { name: `${minutes} 分鐘` })).toBeTruthy();
+  expect(options.getByRole('button', { name: '25 分鐘' }).props.accessibilityState).toMatchObject({
     selected: true,
   });
-  fireEvent.press(screen.getByRole('button', { name: '30 分鐘' }));
+  fireEvent.press(options.getByRole('button', { name: '30 分鐘' }));
   expect(value.updateSettings).toHaveBeenLastCalledWith({ leadMinutes: 30 });
+  expect(screen.queryByLabelText('上課或活動前幾分鐘提醒')).toBeNull();
 });
 
 test('keeps the quiet hours whole when one end changes, ignores a half-typed time, and flags one that is not a time', () => {
@@ -277,7 +287,7 @@ test('quiet-hour fields cannot be edited while quiet hours are off', () => {
 test('lists every kind of proactive note exactly once and mutes a whole group together', () => {
   const value = perception(noticedMind());
   show(value);
-  openGroup('要主動提醒哪些事');
+  openGroup('提醒內容');
   for (const group of AGENT_INSIGHT_GROUPS) {
     expect(screen.getAllByRole('switch', { name: group.label })).toHaveLength(1);
     expect(checked(group.label)).toBe(true);
@@ -291,7 +301,7 @@ test('un-mutes only the kinds of the group that was switched back on', () => {
   const [first, second] = AGENT_INSIGHT_GROUPS;
   const value = perception(noticedMind({ mutedKinds: [...first.kinds, ...second.kinds] }));
   show(value);
-  openGroup('要主動提醒哪些事');
+  openGroup('提醒內容');
   expect(checked(first.label)).toBe(false);
   fireEvent.press(toggle(first.label));
   expect(value.updateSettings).toHaveBeenLastCalledWith({ mutedKinds: [...second.kinds] });
@@ -301,9 +311,9 @@ test('asks the phone before turning system notifications on, and explains a refu
   const request = jest.fn(async () => 'denied' as const);
   const value = perception(noticedMind(), { requestSystemNotifications: request });
   show(value);
-  expect(checked('用系統通知提醒')).toBe(false);
+  expect(checked('使用系統通知')).toBe(false);
   await act(async () => {
-    fireEvent.press(toggle('用系統通知提醒'));
+    fireEvent.press(toggle('使用系統通知'));
   });
   expect(request).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/手機沒有允許 nuni 發通知，所以系統通知維持關閉/)).toBeTruthy();
@@ -313,9 +323,9 @@ test('asks the phone before turning system notifications on, and explains a refu
 test('shows the switch off and locked while the phone blocks notifications, with a way to its settings', () => {
   const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
   show(perception(noticedMind({ systemNotify: true }), { notificationPermission: 'denied' }));
-  expect(checked('用系統通知提醒')).toBe(false);
-  expect(locked('用系統通知提醒')).toBe(true);
-  expect(toggle('用系統通知提醒').props.accessibilityHint).toMatch(/手機目前不允許 nuni 發通知/);
+  expect(checked('使用系統通知')).toBe(false);
+  expect(locked('使用系統通知')).toBe(true);
+  expect(toggle('使用系統通知').props.accessibilityHint).toMatch(/手機目前不允許 nuni 發通知/);
   fireEvent.press(screen.getByRole('button', { name: '開啟手機設定' }));
   expect(openSettings).toHaveBeenCalledTimes(1);
 });
@@ -327,13 +337,14 @@ test('turns system notifications off without asking the phone again', () => {
     requestSystemNotifications: request,
   });
   show(value);
-  expect(checked('用系統通知提醒')).toBe(true);
-  fireEvent.press(toggle('用系統通知提醒'));
+  expect(checked('使用系統通知')).toBe(true);
+  fireEvent.press(toggle('使用系統通知'));
   expect(request).not.toHaveBeenCalled();
   expect(value.updateSettings).toHaveBeenLastCalledWith({ systemNotify: false });
 });
 
 test('shows what it remembers, watches and will remind, each with its own way out', () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   const state = taughtMind();
   const value = perception(state);
   show(value);
@@ -349,9 +360,76 @@ test('shows what it remembers, watches and will remind, each with its own way ou
   // The name of the control says when as well: tomorrow at eight, as the reminder was asked for.
   fireEvent.press(screen.getByRole('button', { name: new RegExp(`^取消提醒：${reminder.text}，.+ 08:00$`) }));
   expect(value.cancelReminders).toHaveBeenLastCalledWith([reminder.id]);
-  expect(screen.getByText('1 個留意・1 個提醒')).toBeTruthy();
+  expect(screen.queryByText('1 個留意・1 個提醒')).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: '全部忘記' }));
-  expect(value.forget).toHaveBeenLastCalledWith('all');
+  expect(value.forget).toHaveBeenLastCalledWith([memory.id]);
+  expect(alert.mock.calls[0][0]).toBe('忘記所有記得的事？');
+});
+
+test('forgets all device memories only after confirmation, once, without clearing watches or reminders', () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const value = perception(taughtMind());
+  show(value);
+  openGroup('記得的事');
+  fireEvent.press(screen.getByRole('button', { name: '全部忘記' }));
+  expect(value.forget).not.toHaveBeenCalled();
+  expect(alert.mock.calls[0][0]).toBe('忘記所有記得的事？');
+  expect(alert.mock.calls[0][1]).toBe('將清除這台裝置記得的事。提醒與留意項目會保留。');
+  const confirm = alert.mock.calls[0][2]!.find(button => button.text === '全部忘記')!;
+  expect(confirm.style).toBe('destructive');
+  confirm.onPress?.();
+  confirm.onPress?.();
+  expect(value.forget).toHaveBeenCalledTimes(1);
+  expect(value.forget).toHaveBeenCalledWith('all');
+  expect(value.unwatch).not.toHaveBeenCalled();
+  expect(value.cancelReminders).not.toHaveBeenCalled();
+  expect(value.erase).not.toHaveBeenCalled();
+  expect(value.updateSettings).not.toHaveBeenCalled();
+});
+
+test.each(['cancel', 'dismiss'])('retains memories after %s and ignores a late confirmation from the closed dialog', action => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const value = perception(taughtMind());
+  show(value);
+  openGroup('記得的事');
+  fireEvent.press(screen.getByRole('button', { name: '全部忘記' }));
+  const [, , buttons, options] = alert.mock.calls[0];
+  if (action === 'cancel') buttons!.find(button => button.text === '保留記憶')!.onPress?.();
+  else options?.onDismiss?.();
+  buttons!.find(button => button.text === '全部忘記')!.onPress?.();
+  expect(value.forget).not.toHaveBeenCalled();
+  expect(screen.getByText(value.state!.memories[0].text)).toBeTruthy();
+});
+
+test.each(['account', 'campus', 'logout', 'away-and-back'])('ignores an old forget dialog after a %s transition', change => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const value = perception(taughtMind());
+  const view = show(value);
+  openGroup('記得的事');
+  fireEvent.press(screen.getByRole('button', { name: '全部忘記' }));
+  const confirm = alert.mock.calls[0][2]!.find(button => button.text === '全部忘記')!;
+  const next = perception(taughtMind(), change === 'logout'
+    ? { ready: false, state: null, identity: null }
+    : { identity: change === 'campus'
+      ? { ...value.identity!, schoolId: 'nthu' }
+      : { ...value.identity!, owner: 'firebase:student-b', kind: 'firebase', firebaseUid: 'student-b' } });
+  view.rerender(settingsFor(next));
+  if (change === 'away-and-back') view.rerender(settingsFor(value));
+  confirm.onPress?.();
+  expect(value.forget).not.toHaveBeenCalled();
+  expect(next.forget).not.toHaveBeenCalled();
+});
+
+test('an unmounted settings screen cannot clear memories through a remaining native dialog', () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const value = perception(taughtMind());
+  const view = show(value);
+  openGroup('記得的事');
+  fireEvent.press(screen.getByRole('button', { name: '全部忘記' }));
+  const confirm = alert.mock.calls[0][2]!.find(button => button.text === '全部忘記')!;
+  view.unmount();
+  confirm.onPress?.();
+  expect(value.forget).not.toHaveBeenCalled();
 });
 
 test('words a reminder put off past midnight for the day it is read on', () => {
@@ -430,8 +508,8 @@ test('names the control of a reminder that repeats with its repeat, so it is tol
 
 test('reports a source it cannot read as unavailable and one it has no access to as not connected, never as empty', () => {
   show(perception(noticedMind()));
-  openGroup('看得到的資料');
-  expect(screen.getAllByText(/^1 項・今天 09:55 讀取$/)).toHaveLength(2);
+  openGroup('資料來源');
+  expect(screen.getAllByText(/^已更新・今天 09:55 讀取$/)).toHaveLength(2);
   expect(screen.getByText('暫時讀不到')).toBeTruthy();
   expect(screen.getByText('沒有接上，需要以學校帳號登入')).toBeTruthy();
   expect(screen.queryByText(/^0 項/)).toBeNull();
@@ -441,7 +519,7 @@ test('erases only after an explicit confirmation', () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   const value = perception(taughtMind());
   show(value);
-  fireEvent.press(screen.getByRole('button', { name: '清除這支手機上的 nuni 注意到' }));
+  fireEvent.press(screen.getByRole('button', { name: '清除這台裝置的留意紀錄' }));
   expect(value.erase).not.toHaveBeenCalled();
   expect(alert).toHaveBeenCalledTimes(1);
   const [, message, buttons] = alert.mock.calls[0];
@@ -458,10 +536,10 @@ test('erases only after an explicit confirmation', () => {
 test('keeps the taught things reachable, and reads nothing, while noticing is off', () => {
   show(perception(taughtMind({ enabled: false })));
   expect(screen.getByText('已關閉')).toBeTruthy();
-  openGroup('看得到的資料');
+  openGroup('資料來源');
   expect(screen.getByText('持續留意關閉時不讀取任何資料。')).toBeTruthy();
   expect(locked('在畫面上先告訴我')).toBe(true);
-  openGroup('學習與使用紀錄');
+  openGroup('學習與紀錄');
   // Learning from conversation is its own choice and stays adjustable.
   expect(locked('從對話記住我說的事')).toBe(false);
   openGroup('記得的事');
@@ -471,11 +549,11 @@ test('keeps the taught things reachable, and reads nothing, while noticing is of
 test('every control has a role, a name, and a touch target of at least 44 points', () => {
   show(perception(taughtMind(), { notificationPermission: 'denied' }));
   for (const title of [
-    '要主動提醒哪些事',
-    '學習與使用紀錄',
+    '提醒內容',
+    '學習與紀錄',
     '記得的事',
     '交代的留意與提醒',
-    '看得到的資料',
+    '資料來源',
   ])
     openGroup(title);
   const controls = [...screen.getAllByRole('button'), ...screen.getAllByRole('switch')];

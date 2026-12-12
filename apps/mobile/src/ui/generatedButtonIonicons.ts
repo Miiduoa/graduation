@@ -6,10 +6,10 @@ import type { GeneratedButtonIconId } from './generatedButtonIcons';
  */
 export const GENERATED_ICON_IONICON: Record<GeneratedButtonIconId, keyof typeof Ionicons.glyphMap> =
   {
-    ic_tab_today: 'calendar-outline',
+    ic_tab_today: 'home-outline',
     ic_tab_study: 'school-outline',
-    ic_tab_campus: 'map-outline',
-    ic_tab_messages: 'chatbubbles-outline',
+    ic_tab_campus: 'grid-outline',
+    ic_tab_messages: 'chatbubble-ellipses-outline',
     ic_profile: 'person-circle-outline',
     ic_close: 'close',
     ic_chevron_forward: 'chevron-forward',
@@ -59,10 +59,10 @@ export const GENERATED_ICON_IONICON: Record<GeneratedButtonIconId, keyof typeof 
 export const GENERATED_ICON_IONICON_ACTIVE: Partial<
   Record<GeneratedButtonIconId, keyof typeof Ionicons.glyphMap>
 > = {
-  ic_tab_today: 'calendar',
+  ic_tab_today: 'home',
   ic_tab_study: 'school',
-  ic_tab_campus: 'map',
-  ic_tab_messages: 'chatbubbles',
+  ic_tab_campus: 'grid',
+  ic_tab_messages: 'chatbubble-ellipses',
   ic_profile: 'person-circle',
   ic_store_merchant: 'storefront',
   ic_admin_shield: 'shield-checkmark',

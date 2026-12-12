@@ -73,14 +73,6 @@
   outline-offset: 3px;
 }
 
-.pickerCount {
-  display: inline-block;
-  margin-inline-start: 10px;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 400;
-}
-
 .header {
   display: flex;
   align-items: center;
@@ -96,10 +88,8 @@
   letter-spacing: -0.02em;
 }
 
-.description,
 .message,
 .pending,
-.source,
 .empty p {
   margin: 10px 0 0;
   color: var(--muted);
@@ -311,11 +301,6 @@
   background: transparent;
   text-decoration: underline;
   cursor: pointer;
-}
-
-.source {
-  margin-top: 16px;
-  font-size: 0.75rem;
 }
 
 .followup {

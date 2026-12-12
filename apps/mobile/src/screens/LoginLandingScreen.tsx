@@ -178,7 +178,7 @@ export default function LoginLandingScreen() {
   const accountActionLabel = platformReady
     ? '回到我的課程'
     : auth.loading
-      ? '確認 Google 帳號'
+      ? '確認 nuni 帳號'
       : auth.pendingLogout
         ? '處理未完成的登出'
         : auth.error
@@ -233,7 +233,7 @@ export default function LoginLandingScreen() {
     </Text>
   ) : null;
   const zoneFootnote = courseAction === 'workspace'
-    ? guest ? '需登入 nuni 並連接靜宜帳號。' : '需連接自己的靜宜帳號。'
+    ? guest ? '使用靜宜 TronClass 帳號登入後查看課程。' : '查看你的 TronClass 課程。'
     : courseAction === 'portal'
       ? portalNote
       : null;
@@ -692,8 +692,8 @@ export default function LoginLandingScreen() {
                   testID="platform-lost-found-start"
                   title="失物招領"
                   accessibilityLabel="開啟平台失物招領"
-                  accessibilityHint="需登入 Google 帳號"
-                  detail="需登入 Google 帳號"
+                  accessibilityHint="需登入 nuni 帳號"
+                  detail="需登入 nuni 帳號"
                   icon="search-outline"
                   onPress={() => safeNavigate(navigation, 'PlatformLostFound')}
                 />

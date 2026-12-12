@@ -8,6 +8,7 @@ const https = require('https');
 const {
   tcLogin,
   tcFetchCourses,
+  normalizeTcCourse,
   tcFetchProfile,
   tcFetchIdentityProfile,
   tcFetchHomeworkActivitiesPage,
@@ -167,6 +168,27 @@ describe('tronClassScraper', () => {
       student_count: 42,
       role: 'student',
     });
+    expect(courses[0]).not.toHaveProperty('enroll_role');
+  });
+
+  test.each([
+    [{}, {}],
+    [{ enroll_role: 'teacher' }, { role: 'teacher', enroll_role: 'teacher' }],
+    [{ role: 'student', enroll_role: 'teacher' }, { role: 'student', enroll_role: 'teacher' }],
+    [{ role: 'student', enroll_role: null }, { role: 'student', enroll_role: null }],
+    [{ role: 'assistant' }, { role: 'assistant' }],
+  ])('preserves raw course role fields without inventing student: %j', async (patch, expected) => {
+    mockHttpsResponse({
+      body: JSON.stringify({
+        courses: [{ id: 9, name: '角色核對課程', ...patch }],
+        paging: { pages: 1 },
+      }),
+    });
+    const [course] = await tcFetchCourses({ session: 'cookie' });
+    expect(course).toMatchObject({ id: 9, name: '角色核對課程', ...expected });
+    if (!Object.hasOwn(expected, 'role')) expect(course).not.toHaveProperty('role');
+    if (!Object.hasOwn(expected, 'enroll_role')) expect(course).not.toHaveProperty('enroll_role');
+    expect(normalizeTcCourse({ id: 9, name: '角色核對課程', ...patch }, 'ongoing')).toEqual(course);
   });
 
   test('treats unauthorized profile responses as expired TronClass sessions', async () => {
@@ -178,6 +200,20 @@ describe('tronClassScraper', () => {
     await expect(tcFetchProfile({ session: 'expired' })).rejects.toThrow(
       'TronClass session 已失效，請重新登入',
     );
+  });
+
+  test('requests the semester and timetable on the bound user course fallback', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockHttpsResponse({ status: 404 });
+    mockHttpsResponse({ body: JSON.stringify({ courses: [{ id: 101, name: '資料庫', classroom_schedule: ['週三 11:00'],
+      semester: { id: 19, name: '113-1' } }] }) });
+    const rows = await tcFetchCourses({ session: 'fixture' }, { userId: 12, status: 'ended' });
+    const url = new URL(https.request.mock.calls[1][0].path, 'https://tronclass.pu.edu.tw/');
+    expect(url.pathname).toBe('/api/users/12/courses');
+    expect(JSON.parse(url.searchParams.get('conditions'))).toEqual({ status: ['ended'] });
+    expect(url.searchParams.get('fields')).toContain('semester(id,name,code)');
+    expect(url.searchParams.get('fields')).toContain('classroom_schedule');
+    expect(rows[0]).toMatchObject({ id: 101, semester: { name: '113-1' }, classroom_schedule: ['週三 11:00'] });
   });
 
   test.each([
@@ -766,6 +802,15 @@ describe('tronClassScraper', () => {
     expect(https.request.mock.results[0].value.destroy).not.toHaveBeenCalled();
     jest.useRealTimers();
   });
+
+  test.each([{ errors: [] }, { total: 2 }, { has_next: true }])(
+    'reports an incomplete site announcement response during a campus overview', async extra => {
+      mockHttpsResponse({ body: JSON.stringify({ announcements: [], ...extra }) });
+      await expect(tcFetchAnnouncementsStrict({ session: 'fixture' }, { timeoutMs: 1_000 }))
+        .rejects.toMatchObject({ status: 502 });
+      expect(https.request.mock.calls[0][0].path).toBe('/api/announcement');
+    },
+  );
 
   test('keeps the legacy site announcement read free of the new 8 second deadline', async () => {
     jest.useFakeTimers();

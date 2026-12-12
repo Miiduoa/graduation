@@ -9,6 +9,7 @@ import {
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Constants from 'expo-constants';
+import { setTronClassWorkspaceServerEnabled } from '../../services/tronClassDataEnabled';
 import type { RootTabParamList } from '../../app/rootNavigation';
 import {
   mobileAssistantServiceDestination,
@@ -26,9 +27,11 @@ describe('TronClass attendance navigation', () => {
   beforeEach(() => {
     Object.assign(Constants.expoConfig!, { extra: { ...originalExtra,
       tronClassDataEnabled: false, tronClassWorkspaceEnabled: true } });
+    setTronClassWorkspaceServerEnabled(null);
   });
   afterEach(() => {
     Object.assign(Constants.expoConfig!, { extra: originalExtra });
+    setTronClassWorkspaceServerEnabled(null);
   });
 
   test.each(['campus', 'platform', 'guest'] as const)(
@@ -66,6 +69,7 @@ describe('TronClass attendance navigation', () => {
     'uses the fixed website fallback when the native workspace is disabled for %s', (audience) => {
       Object.assign(Constants.expoConfig!, { extra: { ...originalExtra,
         tronClassDataEnabled: false, tronClassWorkspaceEnabled: false } });
+      setTronClassWorkspaceServerEnabled(null);
       const nav = navigator(['TronClassWorkspace', 'NuniWorkspace', '學習']);
       expect(mobileAssistantServiceDestination('tronclass-attendance', audience, nav)).toEqual({
         kind: 'web', url: 'https://nuni.tw/tronclass?tab=attendance',
@@ -104,18 +108,18 @@ test.each([
 });
 
 test.each([
-  ['community', '我的', '訊息', 'CampusSocialScreen'],
-  ['career', '助理', '校園', 'Career'],
+  ['community', '訊息', 'CampusSocialScreen'],
+  ['career', '校園', 'Career'],
 ])(
   'the %s service reaches its registered parent tab with a return anchor',
-  (service, tab, nest, screen) => {
-    const root = navigator(['Today', '學習', '助理', '我的']);
+  (service, tab, screen) => {
+    const root = navigator(['Today', '學習', '校園', '訊息', '我的', '助理']);
     const child = { ...navigator(['AIChat']), getParent: () => root };
     expect(navigateMobileAssistantService(service, 'campus', child)).toBe(true);
     expect(child.navigate).toHaveBeenCalledWith(tab, {
-      screen: nest,
-      params: { screen, params: undefined, initial: false },
       initial: false,
+      screen,
+      params: undefined,
     });
   },
 );
@@ -137,7 +141,7 @@ test('opening career from the assistant initializes the actual life tab with a h
   const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
   const Home = createNativeStackNavigator<{ AIChat: undefined }, undefined>();
   const Life = createNativeStackNavigator<
-    { CampusHome: undefined; Career: undefined },
+    { CampusDirectory: undefined; Career: undefined },
     undefined
   >();
   const navigation = createNavigationContainerRef<RootTabParamList>();
@@ -157,23 +161,15 @@ test('opening career from the assistant initializes the actual life tab with a h
       screenOptions: { headerShown: false },
       children: React.createElement(Home.Screen, { name: 'AIChat', component: Assistant }),
     });
-  // 助理分頁：校園堆疊為巢狀，與正式 App 的結構一致。
-  const AssistantNav = createNativeStackNavigator<{ 校園: undefined }, undefined>();
-  const AssistantTabStack = () =>
-    React.createElement(AssistantNav.Navigator, {
-      id: undefined,
-      screenOptions: { headerShown: false },
-      children: React.createElement(AssistantNav.Screen, { name: '校園', component: LifeStack }),
-    });
   const LifeStack = () =>
     React.createElement(Life.Navigator, {
       id: undefined,
-      initialRouteName: 'CampusHome',
+      initialRouteName: 'CampusDirectory',
       screenOptions: { headerShown: false },
       children: [
         React.createElement(Life.Screen, {
-          key: 'CampusHome',
-          name: 'CampusHome',
+          key: 'CampusDirectory',
+          name: 'CampusDirectory',
           component: Screen,
         }),
         React.createElement(Life.Screen, { key: 'Career', name: 'Career', component: Screen }),
@@ -185,12 +181,13 @@ test('opening career from the assistant initializes the actual life tab with a h
       onUnhandledAction,
       children: React.createElement(Tabs.Navigator, {
         id: undefined,
+        initialRouteName: '助理',
         screenOptions: { headerShown: false },
-        children: (['Today', '助理', '學習', '我的'] as const).map((name) =>
+        children: (['Today', '學習', '校園', '訊息', '我的', '助理'] as const).map((name) =>
           React.createElement(Tabs.Screen, {
             key: name,
             name,
-            component: name === '助理' ? AssistantTabStack : name === 'Today' ? HomeStack : Screen,
+            component: name === '校園' ? LifeStack : name === '助理' ? HomeStack : Screen,
           }),
         ),
       }),
@@ -198,26 +195,18 @@ test('opening career from the assistant initializes the actual life tab with a h
   );
   await waitFor(() => expect(navigation.isReady()).toBe(true));
   expect(
-    navigation.getRootState().routes.find((route) => route.name === '助理')?.state,
+    navigation.getRootState().routes.find((route) => route.name === '校園')?.state,
   ).toBeUndefined();
   fireEvent.press(view.getByRole('button', { name: '開啟職涯' }));
   const state = navigation.getRootState();
   expect(state.routes[state.index]).toMatchObject({
-    name: '助理',
-    state: {
-      index: 0,
-      routes: [
-        {
-          name: '校園',
-          state: { index: 1, routes: [{ name: 'CampusHome' }, { name: 'Career' }] },
-        },
-      ],
-    },
+    name: '校園',
+    state: { index: 1, routes: [{ name: 'CampusDirectory' }, { name: 'Career' }] },
   });
   expect(navigation.getCurrentRoute()?.name).toBe('Career');
   act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('CampusHome');
-  expect(navigation.getRootState().routes[navigation.getRootState().index].name).toBe('助理');
+  expect(navigation.getCurrentRoute()?.name).toBe('CampusDirectory');
+  expect(navigation.getRootState().routes[navigation.getRootState().index].name).toBe('校園');
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 
@@ -238,7 +227,7 @@ test.each(['campus', 'platform', 'guest'] as const)(
 );
 
 test('platform private services never borrow Firebase tabs even if both navigators are present', () => {
-  const nav = navigator(['Today', '學習', '助理', '我的', 'NuniWorkspace']);
+  const nav = navigator(['Today', '學習', '校園', '訊息', '我的', 'NuniWorkspace']);
   expect(mobileAssistantServiceDestination('community', 'platform', nav)).toEqual({
     kind: 'web',
     url: 'https://nuni.tw/community',
@@ -252,7 +241,7 @@ test('platform private services never borrow Firebase tabs even if both navigato
 });
 
 test('school administration and generic groups are not substituted for platform management or TronClass', () => {
-  const nav = navigator(['Today', '學習', '助理', '我的', 'NuniWorkspace']);
+  const nav = navigator(['Today', '學習', '校園', '訊息', '我的', 'NuniWorkspace']);
   expect(mobileAssistantServiceDestination('admin', 'campus', nav)).toEqual({
     kind: 'web',
     url: 'https://nuni.tw/admin',
@@ -282,7 +271,8 @@ test.each([
     const nav = navigator([
       'Today',
       '學習',
-      '助理',
+      '校園',
+      '訊息',
       '我的',
       'NuniWorkspace',
       'Grades',
@@ -332,15 +322,15 @@ test('an unmounted route gets an explicit fixed website destination instead of a
 });
 
 test('school assistant opens the real life club directory and other account containers retain their web boundary', () => {
-  const nav = navigator(['Today', '學習', '助理', '我的']);
+  const nav = navigator(['Today', '學習', '校園', '訊息', '我的', '助理']);
   expect(mobileAssistantServiceDestination('clubs', 'campus', nav)).toEqual({
     kind: 'native',
     route: 'Clubs',
   });
   expect(navigateMobileAssistantService('clubs', 'campus', nav)).toBe(true);
-  expect(nav.navigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'Clubs', params: undefined, initial: false },
+  expect(nav.navigate).toHaveBeenCalledWith('校園', {
+    screen: 'Clubs',
+    params: undefined,
     initial: false,
   });
   for (const audience of ['platform', 'guest'] as const) {

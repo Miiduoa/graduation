@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -17,6 +17,11 @@ import { useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
 import type { User } from 'firebase/auth';
+import {
+  readServerVerifiedTronClassSchoolAccount,
+  readVerifiedTronClassSchoolAccount,
+  subscribeVerifiedTronClassSchoolAccount,
+} from '@campus/shared/src/tronClassSchoolSession';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import {
   getStudentCardService,
@@ -320,7 +325,9 @@ function Presentation({
   );
 }
 
-export default function StudentCardScreen() {
+export default function StudentCardScreen({
+  route,
+}: { route?: { params?: { section?: string } } } = {}) {
   const auth = useAuth();
   const platform = useOptionalNuniSession();
   const { selectionReady, selection, school } = useSchool();
@@ -330,9 +337,16 @@ export default function StudentCardScreen() {
   const profile = auth.profile;
   const schoolId = toPublicSchoolId(selection.schoolId);
   const ready = selectionReady && !auth.loading && !auth.profileLoading && !platform?.loading;
+  const platformSession =
+    platform && !platform.pendingLogout && !platform.error ? platform.session : null;
+  const verified = useSyncExternalStore(subscribeVerifiedTronClassSchoolAccount,
+    readVerifiedTronClassSchoolAccount, readServerVerifiedTronClassSchoolAccount);
+  const awaitingStudentRole = !!platformSession && !!verified && verified.schoolId === schoolId &&
+    verified.scopeKey === JSON.stringify([platformSession.platformAccountId, platformSession.context]);
   let issue: string | undefined;
   if (!ready) issue = '正在確認帳號與學校…';
-  else if (!user || user.isAnonymous || auth.tokenExpired) issue = '請先登入學校帳號。';
+  else if (!user || user.isAnonymous || auth.tokenExpired) issue = awaitingStudentRole
+    ? '學校帳號已驗證，校方尚未確認學生身分。' : '請先登入學校帳號。';
   else if (profile?.uid !== user.uid) issue = '目前無法讀取這個帳號的個人檔案。';
   else if (profile.role !== 'student') issue = '數位學生證僅提供學生帳號使用。';
   else if (
@@ -356,10 +370,9 @@ export default function StudentCardScreen() {
         profile={profile}
         schoolId={schoolId}
         schoolName={school.name}
+        nfcFirst={route?.params?.section === 'nfc'}
       />
     );
-  const platformSession =
-    platform && !platform.pendingLogout && !platform.error ? platform.session : null;
   if (ready && platformSession && schoolId) {
     return (
       <AccountDemoStudentCard
@@ -382,7 +395,9 @@ function Wallet({
   profile,
   schoolId,
   schoolName,
+  nfcFirst,
 }: {
+  nfcFirst: boolean;
   user: User;
   profile: UserProfile;
   schoolId: string;
@@ -408,8 +423,11 @@ function Wallet({
       ? name
       : '持卡學生';
   const demo = isDemoUid(user.uid) || user.uid.startsWith('test-');
+  // A shortcut may bring the controls into view but never starts a reader or issues a token.
+  const nfc = <StudentCardNfc onPresent={demo ? undefined : () => setShow('nfc')} />;
   return (
     <ScrollView style={s.page} contentContainerStyle={[s.content, { paddingBottom: bottom }]}>
+      {nfcFirst ? nfc : null}
       <View style={s.card}>
         <Text style={s.cardSchool}>{schoolName}</Text>
         <Text style={s.cardKind}>學生證</Text>
@@ -443,7 +461,7 @@ function Wallet({
           />
         ) : null}
       </View>
-      <StudentCardNfc onPresent={demo ? undefined : () => setShow('nfc')} />
+      {nfcFirst ? null : nfc}
       <OfficialService schoolId={schoolId} />
       {show && (
         <Presentation

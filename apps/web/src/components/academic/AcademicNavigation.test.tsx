@@ -56,12 +56,14 @@ function destination(label: string) {
 }
 
 const enabledLabels = [
+  '課業助理',
   ...ACADEMIC_SECTIONS.map((section) => section.label),
   ...ACADEMIC_LMS_SECTIONS.map((section) => section.label),
   '匯入資料',
 ];
 
 const defaultLabels = [
+  '課業助理',
   ...ACADEMIC_SECTIONS.map((section) => section.label),
   ACADEMIC_LMS_SECTIONS[0].label,
   '匯入資料',
@@ -73,6 +75,7 @@ it.each([
   ['/classroom/course/cs101', '課程與作業', 'timetable'],
   ['/classroom/material-bookmarks', '課程與作業', 'timetable'],
   ['/school-courses', '校方課程', 'timetable'],
+  ['/tronclass', '玩課雲課程', 'timetable'],
   ['/school-lms', '校方作業與教材', 'timetable'],
   ['/school-lms/homework/10001/20001', '校方作業與教材', 'timetable'],
   ['/grades', '成績', 'grades'],
@@ -87,7 +90,11 @@ it.each([
     renderShell(true);
     const nav = screen.getByRole('navigation', { name: '課務導覽' });
     const links = within(nav).getAllByRole('link');
-    expect(links.map((link) => link.textContent)).toEqual(enabledLabels);
+    // On its own page the workspace stays in the strip and replaces the read-only entrance.
+    expect(links.map((link) => link.textContent)).toEqual(pathname === '/tronclass'
+      ? ['課業助理', ...ACADEMIC_SECTIONS.map((section) => section.label), '玩課雲課程',
+        ACADEMIC_LMS_SECTIONS[0].label, '匯入資料']
+      : enabledLabels);
     expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toEqual([
       within(nav).getByRole('link', { name: label }),
     ]);
@@ -188,9 +195,9 @@ it.each([
 it.each([false, true])('opens the bound workspace from academic navigation with legacy enabled=%s', (legacy) => {
   navigation.pathname = '/tronclass';
   renderShell(legacy, true);
-  expect(destination('玩課雲課務').pathname).toBe('/tronclass');
-  expect(destination('玩課雲課務').searchParams.get('campus')).toBe('pu');
-  expect(screen.getByRole('link', { name: '玩課雲課務' }).getAttribute('aria-current')).toBe('page');
+  expect(destination('玩課雲課程').pathname).toBe('/tronclass');
+  expect(destination('玩課雲課程').searchParams.get('campus')).toBe('pu');
+  expect(screen.getByRole('link', { name: '玩課雲課程' }).getAttribute('aria-current')).toBe('page');
   expect(screen.queryByRole('link', { name: '校方作業與教材' })).toBeNull();
   expect(destination('校方課程').pathname).toBe('/school-courses');
 });
@@ -199,13 +206,13 @@ it('lets a course workspace keep its own content navigation without repeating th
   navigation.pathname = '/tronclass';
   render(
     <SchoolLmsReadonlyProvider enabled integrationEnabled>
-      <SiteShell title="玩課雲課務" showAcademicNavigation={false}>
+      <SiteShell title="玩課雲課程" showAcademicNavigation={false}>
         <button type="button">返回課程清單</button>
       </SiteShell>
     </SchoolLmsReadonlyProvider>,
   );
   expect(screen.queryByRole('navigation', { name: '課務導覽' })).toBeNull();
-  expect(screen.getByRole('heading', { name: '玩課雲課務', level: 1 })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '玩課雲課程', level: 1 })).toBeTruthy();
   expect(screen.getByRole('button', { name: '返回課程清單' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '課務' }).getAttribute('href')).toBe('/classroom?schoolId=pu&campus=pu&school=PU');
 });
@@ -213,7 +220,7 @@ it('lets a course workspace keep its own content navigation without repeating th
 it('uses the selected school even if the incoming URL mentions Providence', () => {
   navigation.schoolId = 'nthu';
   renderShell(true, true);
-  expect(screen.queryByRole('link', { name: '玩課雲課務' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
   expect(destination('校方作業與教材').searchParams.get('campus')).toBe('nthu');
 });
 
@@ -229,17 +236,30 @@ it('hides readonly homework navigation by default and keeps shared labels', () =
   ).toEqual(defaultLabels);
   expect(destination('課表').pathname).toBe('/timetable');
   expect(destination('課程與作業').pathname).toBe('/classroom');
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
   expect(destination('校方課程').pathname).toBe('/school-courses');
 });
 
-it('keeps the later connect entry when the workspace is not open, and drops it once 玩課雲課務 is in the strip', () => {
+it('hides the TronClass connect entry from guests and when the workspace is off', () => {
+  renderShell(true, false);
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
+  expect(destination('課表').pathname).toBe('/timetable');
+});
+
+it('shows the TronClass connect entry for an eligible student', () => {
+  renderShell(true, true);
+  expect(destination('玩課雲課程').pathname).toBe('/tronclass');
+  expect(destination('校方課程').pathname).toBe('/school-courses');
+});
+
+it('keeps the later connect entry when the workspace is not open, and drops it once 玩課雲課程 is in the strip', () => {
   const view = renderShell(false, false, true);
   expect(destination(TRONCLASS_SECTION.label).pathname).toBe('/tronclass');
-  expect(screen.queryByRole('link', { name: '玩課雲課務' })).toBeNull();
+  expect(screen.getAllByRole('link', { name: '玩課雲課程' })).toHaveLength(1);
   view.unmount();
   renderShell(false, true, true);
-  expect(destination('玩課雲課務').pathname).toBe('/tronclass');
-  expect(screen.queryByRole('link', { name: TRONCLASS_SECTION.label })).toBeNull();
+  expect(destination('玩課雲課程').pathname).toBe('/tronclass');
+  expect(screen.getAllByRole('link', { name: TRONCLASS_SECTION.label })).toHaveLength(1);
 });
 
 it('links the PU workspace from the strip and retires the duplicate read-only entrance', () => {
@@ -252,7 +272,7 @@ it('links the PU workspace from the strip and retires the duplicate read-only en
       </SchoolLmsReadonlyProvider>
     </TronClassIntegrationProvider>,
   );
-  expect(destination('玩課雲課務').pathname).toBe('/tronclass');
+  expect(destination('玩課雲課程').pathname).toBe('/tronclass');
   expect(destination('校方課程').pathname).toBe('/school-courses');
   expect(screen.queryByRole('link', { name: '校方作業與教材' })).toBeNull();
 });
@@ -267,7 +287,7 @@ it('marks the workspace as the current academic section on its own page', () => 
     </TronClassIntegrationProvider>,
   );
   const nav = screen.getByRole('navigation', { name: '課務導覽' });
-  expect(within(nav).getByRole('link', { name: '玩課雲課務' }).getAttribute('aria-current')).toBe('page');
+  expect(within(nav).getByRole('link', { name: '玩課雲課程' }).getAttribute('aria-current')).toBe('page');
 });
 
 describe('academic strip visibility', () => {
@@ -278,7 +298,7 @@ describe('academic strip visibility', () => {
     observed: Element[];
     disconnect: ReturnType<typeof vi.fn>;
   }> = [];
-  const linkWidths = [60, 110, 60, 96, 82, 96, 138];
+  const linkWidths = [88, 60, 110, 60, 96, 82, 96, 110, 138];
 
   function bounds(left: number, width: number): DOMRect {
     return {
@@ -397,10 +417,10 @@ describe('academic strip visibility', () => {
 
   it('rechecks the current section after text grows and disconnects on unmount', () => {
     navigation.pathname = '/calendar';
-    const view = renderShell();
+    const view = renderShell(true, false, true);
     const observer = observers[0];
     expect(observer.observed).toContain(strip());
-    expect(observer.observed.filter((element) => element.tagName === 'A')).toHaveLength(7);
+    expect(observer.observed.filter((element) => element.tagName === 'A')).toHaveLength(linkWidths.length);
     textScale = 2;
     act(() => observer.update());
     expectVisible(screen.getByRole('link', { name: '行事曆' }));

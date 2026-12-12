@@ -4,6 +4,7 @@ import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import { campusServiceHref } from '@/lib/campusNavigation';
 import { getSchoolLearningEntry } from '@campus/shared/src/schoolLearningPlatforms';
 import styles from './academic.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 export function SchoolLearningLinks({ schoolId, schoolName, courseSearch, integrated = false }: {
   schoolId: string;
@@ -29,9 +30,9 @@ export function SchoolLearningLinks({ schoolId, schoolName, courseSearch, integr
       {(entry || courseSearch !== undefined) && (
         <div className={styles.actions}>
           {workspaceAvailable ? <Link className="btn primary" href={tronClassWorkspaceHref()}>開啟我的玩課雲課程</Link> : entry?.links.map(({ label, url }) => (
-            <a key={url} className="btn" href={url} target="_blank" rel="noopener noreferrer">{label} ↗</a>
+            <a key={url} className="btn" href={url} target="_blank" rel="noopener noreferrer">{label}<ExternalMark /></a>
           ))}
-          {catalog && <a className="btn" href={catalog.url} target="_blank" rel="noopener noreferrer">{catalog.label} ↗</a>}
+          {catalog && <a className="btn" href={catalog.url} target="_blank" rel="noopener noreferrer">{catalog.label}<ExternalMark /></a>}
           {courseSearch !== undefined && (
             <Link className="btn" href={campusServiceHref('/import?kind=timetable', courseSearch)}>匯入我的課表</Link>
           )}

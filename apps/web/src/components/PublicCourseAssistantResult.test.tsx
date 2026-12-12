@@ -32,7 +32,7 @@ it('shows official provenance and an explicit query handoff without an action co
   expect(screen.getByText(/超過查詢上限/)).toBeTruthy();
   expect(screen.getByText(/校方資料擷取：.*非校方更新時間/)).toBeTruthy();
   expect(screen.getByRole('link', { name: '查看課程與課表核對' }).getAttribute('href')).toBe(source.href);
-  const official = screen.getByRole('link', { name: '校方資料來源' });
+  const official = screen.getByRole('link', { name: '校方資料來源（另開分頁）' });
   expect(official.getAttribute('href')).toBe(source.sourceUrl);
   expect(official.getAttribute('rel')).toBe('noopener noreferrer');
   expect(screen.queryByRole('button')).toBeNull();

@@ -18,7 +18,7 @@ const NO_OVERRIDES: Record<string, OversightMerchantCatalogRow> = {};
  * one serves students and whether students can see it; approving a new store
  * stays with the platform operator.
  */
-export function SchoolAdminStores({ tenantId, context }: { tenantId: string; context: string }) {
+export function useSchoolStores(tenantId: string, context: string, enabled: boolean) {
   const parse = useCallback(
     (value: unknown) => parseSchoolAdminStores(value, tenantId),
     [tenantId],
@@ -27,10 +27,10 @@ export function SchoolAdminStores({ tenantId, context }: { tenantId: string; con
     `merchants?tenantId=${encodeURIComponent(tenantId)}`,
     context,
     parse,
-    true,
+    enabled,
     schoolAdminJson,
   );
-  const mutation = useAdminMutation(context, true, schoolAdminJson);
+  const mutation = useAdminMutation(context, enabled, schoolAdminJson);
   const value = resource.value;
   const [notice, setNotice] = useState('');
   // Rows changed here, newer than the list until its reload lands.
@@ -70,8 +70,19 @@ export function SchoolAdminStores({ tenantId, context }: { tenantId: string; con
     }
   }
 
+  return { resource, mutation, rows, change, notice };
+}
+
+export function SchoolAdminStores({ stores }: { stores: ReturnType<typeof useSchoolStores> }) {
+  const { resource, mutation, rows, change, notice } = stores;
+  const { value } = resource;
   return (
-    <section className={styles.panel} aria-labelledby="school-admin-stores-heading">
+    <section
+      id="school-stores"
+      tabIndex={-1}
+      className={styles.panel}
+      aria-labelledby="school-admin-stores-heading"
+    >
       <div className={styles.stack}>
         <div className={styles.toolbar}>
           <div className={styles.sectionIntro}>
@@ -110,7 +121,7 @@ export function SchoolAdminStores({ tenantId, context }: { tenantId: string; con
           <CatalogSection
             rows={rows}
             total={rows.length}
-            busy={mutation.busy}
+            busy={resource.loading || mutation.busy}
             onChange={change}
             heading="店家清單"
             showSchool={false}

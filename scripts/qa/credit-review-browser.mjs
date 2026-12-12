@@ -15,6 +15,7 @@ const dist = path.join(fixture, 'dist');
 const report = { sourceHead: process.env.SOURCE_HEAD_SHA || '', checks: [], screenshots: [], errors: [] };
 await mkdir(fixture, { recursive: true }); await mkdir(output, { recursive: true });
 const authStub = `export function useAuth(){return {user:{uid:'fixture-student'},loading:false,error:null};}
+export const useOptionalAuth = useAuth;
 export function getAuth(){return {currentUser:window.__fixtureOwner===null?null:{uid:window.__fixtureOwner}};}`;
 await writeFile(path.join(fixture, 'identity.ts'), authStub);
 await writeFile(path.join(fixture, 'link.tsx'), `import React from 'react'; export const useLinkStatus=()=>({pending:false}); export default function Link({children,...props}){return <a {...props}>{children}</a>;}`);
@@ -70,9 +71,9 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 let chrome, socket;
 const profile = await mkdtemp(path.join(os.tmpdir(), 'credit-review-chrome-'));
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function until(fn, label) {
+async function until(fn, label, attempts = 100) {
   let last;
-  for (let attempt = 0; attempt < 100; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try { if (await fn()) return; } catch (failure) { last = failure; }
     await delay(100);
   }
@@ -85,7 +86,19 @@ try {
     '--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   let logs = ''; chrome.stderr.on('data', (chunk) => { logs += chunk.toString(); });
   let port;
-  await until(async () => { try { port = (await readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]; return true; } catch { return false; } }, 'Chrome 啟動');
+  // If Chrome exits before it is ready, stop at once and report its exit and the end of its stderr.
+  const exited = () => chrome.exitCode !== null || chrome.signalCode !== null;
+  const startupFailure = (message) =>
+    new Error(`${message}（exit=${chrome.exitCode} signal=${chrome.signalCode}）\n${logs.slice(-2000)}`);
+  try {
+    await until(async () => {
+      if (exited()) return true;
+      try { port = (await readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]; return true; } catch { return false; }
+    }, 'Chrome 啟動');
+  } catch (failure) {
+    throw startupFailure(failure.message);
+  }
+  if (port === undefined) throw startupFailure('等待失敗：Chrome 啟動前已結束');
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const page = targets.find((target) => target.type === 'page'); assert.ok(page, '找不到測試分頁');
   socket = new WebSocket(page.webSocketDebuggerUrl);

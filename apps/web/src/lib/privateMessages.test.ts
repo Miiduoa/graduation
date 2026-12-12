@@ -12,6 +12,8 @@ import {
   markConversationRead,
   togglePrivateMessageReaction,
   markAccountNotificationRead,
+  markLoadedNotificationsRead,
+  type NotificationFeed,
   parseNotification,
   notificationDestination,
   findPrivateMessageRecipients,
@@ -1135,4 +1137,57 @@ it('preserves stale cancellation when a hosted send is aborted', async () => {
       { conversationId: 'dm_pu_alice_bob', peerUid: 'bob', exists: false, peerName: null },
       'first-text-message-00001', '你好', controller.signal)).rejects.toMatchObject({ reason: 'stale' });
   } finally { vi.unstubAllGlobals(); }
+});
+
+it('expands only full sources, preserves current-school filtering, and ignores displaced live windows', () => {
+  const receive = vi.fn<(feed: NotificationFeed) => void>();
+  const fail = vi.fn();
+  const stop = watchAccountNotifications(session, receive, fail);
+  const earlier = listener('users/alice/notifications');
+  const rows = Array.from({ length: 51 }, (_, i) => document('n-' + i, notification()));
+  const tail = document('n-51', notification({ schoolId: 'other' }));
+  earlier.receive(querySnapshot(rows));
+  listener('notifications').receive(querySnapshot([]));
+  const first = receive.mock.lastCall![0];
+  expect(first.notifications).toHaveLength(50);
+  first.loadEarlier!();
+  first.loadEarlier!();
+  expect(onSnapshot).toHaveBeenCalledTimes(3);
+  expect(receive.mock.lastCall![0].loadingEarlier).toBe(true);
+  expect(receive.mock.lastCall![0].notifications).toHaveLength(50);
+  const history = listener('users/alice/notifications');
+  expect(history.query).toMatchObject({ constraints: [{ orderBy: ['createdAt', 'desc'] }, { limit: 101 }] });
+  earlier.error({ code: 'permission-denied' });
+  expect(fail).not.toHaveBeenCalled();
+  history.receive(querySnapshot([...rows, tail]));
+  expect(receive.mock.lastCall![0].notifications).toHaveLength(51);
+  expect(receive.mock.lastCall![0].loadEarlier).toBeUndefined();
+  const count = receive.mock.calls.length;
+  stop();
+  history.receive(querySnapshot([]));
+  expect(receive).toHaveBeenCalledTimes(count);
+});
+
+it('checks every notification and membership before writing a bulk transaction', async () => {
+  const original = tx.get.getMockImplementation()!;
+  tx.get.mockImplementation(async (ref) => {
+    if (ref.path === 'notifications/equal') return document('equal', notification({ schoolId: 'other' }));
+    if (ref.path.endsWith('/equal')) return document('equal', notification());
+    return original(ref);
+  });
+  await expect(markLoadedNotificationsRead(session, [
+    { ...notice, id: 'equal', source: 'user' }, { ...notice, id: 'equal', source: 'global' },
+  ])).rejects.toThrow('permission');
+  expect(tx.update).not.toHaveBeenCalled();
+});
+
+it('stops further batches when the school scope changes after a committed batch', async () => {
+  const original = tx.get.getMockImplementation()!;
+  tx.get.mockImplementation(async (ref) => ref.path.startsWith('notifications/')
+    ? document(ref.id, notification()) : original(ref));
+  await expect(markLoadedNotificationsRead(session, Array.from({ length: 22 }, (_, i) => ({
+    ...notice, id: 'n-' + i,
+  })), () => tx.update.mock.calls.length < 20)).rejects.toThrow('permission');
+  expect(tx.update).toHaveBeenCalledTimes(20);
+  expect(tx.update.mock.calls.map(([ref]) => ref.path)).not.toContain('notifications/n-20');
 });

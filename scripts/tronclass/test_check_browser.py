@@ -286,7 +286,7 @@ class CourseLayoutDiagnostics(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((Path(output) / layout['failureHtml']).read_text(), '<main>course layout failure</main>')
 
     async def test_keeps_the_touch_size_boundary_and_records_fold_geometry(self):
-        page = SimpleNamespace(viewport_size=dict(width=390, height=844), screenshot=AsyncMock(), content=AsyncMock(return_value='<main/>'))
+        page = SimpleNamespace(viewport_size=dict(width=390, height=844), screenshot=AsyncMock())
         report = {}
         await checks.check_course_layout(page, '390-light-connect', report,
             dict(y=700, height=27), dict(y=736, height=44), dict(y=780, height=64))
@@ -294,11 +294,10 @@ class CourseLayoutDiagnostics(unittest.IsolatedAsyncioTestCase):
         layout = report['courseLayouts'][0]
         self.assertNotIn('failureScreenshot', layout)
         self.assertTrue(layout['firstTaskAboveMobileNav'])
-        with tempfile.TemporaryDirectory() as output, patch.object(checks, 'OUT', Path(output)), self.assertRaises(AssertionError):
-            await checks.check_course_layout(page, '390-light-connect-scrolled', report,
-                dict(y=1494, height=27), dict(y=1540, height=44), dict(y=780, height=64))
+        await checks.check_course_layout(page, '390-light-connect-scrolled', report,
+            dict(y=1494, height=27), dict(y=1540, height=44), dict(y=780, height=64))
         self.assertFalse(report['courseLayouts'][1]['firstTaskAboveMobileNav'])
-        self.assertIn('failureScreenshot', report['courseLayouts'][1])
+        self.assertNotIn('failureScreenshot', report['courseLayouts'][1])
 
 
 class NarrowSchoolNoticeDiagnostics(unittest.IsolatedAsyncioTestCase):

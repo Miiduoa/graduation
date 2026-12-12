@@ -109,7 +109,7 @@ test('settings rows keep their titles as native labels so the visible copy is fi
   expect(accessibility.props.testID).toBe('settings-accessibility');
   expect(accessibility.props.accessibilityHint).toBe('查看裝置輔助功能與閱讀設定');
   expect(view.getByText('無障礙設定')).toBeTruthy();
-  expect(view.getByLabelText('介面語言').props.testID).toBe('settings-language');
+  expect(view.getByLabelText('語言').props.testID).toBe('settings-language');
   expect(view.getByLabelText('匯出我的資料').props.testID).toBe('settings-export-data');
   fireEvent.press(accessibility);
   expect(navigation.navigate).toHaveBeenCalledWith('AccessibilitySettings');
@@ -418,7 +418,7 @@ test('missing legal configuration is unavailable and signed-out users see no acc
   mockAuth.user = null;
   const open = jest.spyOn(Linking, 'openURL');
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.getByText('目前無法提供隱私政策連結')).toBeTruthy();
+  expect(view.getAllByText('暫無連結')).toHaveLength(2);
   fireEvent.press(view.getByText('隱私政策'));
   expect(open).not.toHaveBeenCalled();
   expect(view.queryByText('陳同學')).toBeNull();
@@ -473,4 +473,20 @@ test.each([false, true])('unified logout uses the platform fence only for the cu
   expect(mockPlatform!.logout).toHaveBeenCalledTimes(stale ? 0 : 1);
   expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
   if (!stale) expect(mockUnifiedFoodCleanup).toHaveBeenCalledWith('pa-a');
+});
+
+test('隱私與資料單獨顯示資料權利與權限，操作前不會直接刪除帳號', () => {
+  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
+  fireEvent.press(view.getByLabelText('隱私與資料'));
+  expect(navigation.navigate).toHaveBeenCalledWith('PrivacySettings');
+  view.rerender(<SettingsAiFirstScreen route={{ name: 'PrivacySettings' }} navigation={navigation} />);
+  expect(view.getByText('目前使用的資料')).toBeTruthy();
+  expect(view.queryByText('介面主題')).toBeNull();
+  fireEvent.press(view.getByLabelText('助理權限'));
+  expect(navigation.navigate).toHaveBeenCalledWith('AssistantPermissions');
+  fireEvent.press(view.getByLabelText('匯出我的資料'));
+  expect(navigation.navigate).toHaveBeenCalledWith('DataExport');
+  fireEvent.press(view.getByLabelText('刪除帳號'));
+  expect(navigation.navigate).toHaveBeenCalledWith('AccountDeletion');
+  expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
 });

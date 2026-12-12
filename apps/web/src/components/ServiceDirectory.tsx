@@ -23,6 +23,7 @@ import {
   isDirectlyAvailable,
   readJourneyFilters,
   serviceJourneyGroup,
+  serviceJourneyIcon,
   writeJourneyFilters,
   type JourneyFilters,
   type ServiceJourney,
@@ -127,8 +128,25 @@ function directoryIcon(href: string): ServiceIconName {
   return DIRECTORY_ICONS[href.split('?')[0]!] ?? 'services';
 }
 
+const campusOrder = [
+  '/map', '/bus', '/food', '/library', '/dormitory',
+  '/lost-found', '/events', '/clubs', '/career', '/school-info',
+];
+
+const tileNames: Readonly<Record<string, string>> = {
+  '/map': '地圖',
+  '/cafeteria': '附近餐廳',
+  '/clubs': '社團',
+  '/career': '職涯與實習',
+};
+
+function campusPosition(service: CampusService) {
+  const index = campusOrder.indexOf(service.href);
+  return index < 0 ? campusOrder.length : index;
+}
+
 function ServiceRow({
-  service,
+  service: parent,
   scope,
   lmsMode,
   tronClassConnectEnabled,
@@ -136,6 +154,7 @@ function ServiceRow({
   publicOnly,
   onVisit,
   grouped,
+  tile,
 }: {
   service: CampusService;
   scope: string;
@@ -145,14 +164,23 @@ function ServiceRow({
   publicOnly: boolean;
   onVisit: (event: MouseEvent<HTMLAnchorElement>, serviceHref: string) => void;
   grouped: boolean;
+  tile: boolean;
 }) {
   const id = useId();
   const Heading = grouped ? 'h4' : 'h3';
-  const children = showChildren
-    ? secondaryCampusServices(service.href, lmsMode, tronClassConnectEnabled).filter(
+  const related = showChildren
+    ? secondaryCampusServices(parent.href, lmsMode, tronClassConnectEnabled).filter(
         (child) => !publicOnly || isDirectlyAvailable(child),
       )
     : [];
+  // The campus tile opens the public catalog. Ordering stays reachable under
+  // the same tile and retains its original account and feature requirements.
+  const catalog = tile && parent.href === '/food'
+    ? related.find(child => child.href === '/cafeteria')
+    : undefined;
+  const service = catalog ?? parent;
+  const label = (tile && tileNames[service.href]) || service.name;
+  const children = catalog ? [parent, ...related.filter(child => child !== catalog)] : related;
   const access = serviceAccessDescription(service);
   const accessId = `${id}-access`;
   return (
@@ -166,22 +194,30 @@ function ServiceRow({
         aria-describedby={access ? accessId : undefined}
       >
         <span className={styles.icon} aria-hidden="true">
-          <ServiceIcon name={directoryIcon(service.href)} />
+          {tile ? (
+            <CampusIcon name={serviceJourneyIcon(service.href)} size={24} />
+          ) : (
+            <ServiceIcon name={directoryIcon(service.href)} />
+          )}
         </span>
         <div className={styles.serviceBody}>
-          <Heading id={`${id}-name`}>{service.name}</Heading>
+          <Heading id={`${id}-name`}>{label}</Heading>
           {access ? (
             <small id={accessId} className={styles.srOnly}>
               {access}
             </small>
           ) : null}
         </div>
-        <ServiceIcon name="arrow" className={styles.serviceArrow} />
-        <NavigationLinkFeedback label={service.name} />
+        {tile ? (
+          <CampusIcon name="chevron" size={18} className={styles.serviceArrow} />
+        ) : (
+          <ServiceIcon name="arrow" className={styles.serviceArrow} />
+        )}
+        <NavigationLinkFeedback label={label} />
       </Link>
       {children.length > 0 && (
         <details className={styles.related}>
-          <summary aria-label={`${service.name}的其他入口`}>
+          <summary aria-label={`${label}的其他入口`}>
             {children.map((child) => child.name).join('、')}
           </summary>
           <ul>
@@ -220,8 +256,10 @@ function ServiceRow({
 
 export function ServiceDirectory({
   journey,
+  children,
 }: {
   journey: ServiceJourney;
+  children?: React.ReactNode;
 }) {
   const params = useSearchParams();
   const queryString = params?.toString() || '';
@@ -438,8 +476,9 @@ export function ServiceDirectory({
     }
   }
 
+  const campusGrid = journey === 'life' && !filtering;
   const renderServices = (services: readonly CampusService[], grouped = false) => (
-    <ul className={styles.serviceList}>
+    <ul className={campusGrid ? `${styles.serviceList} ${styles.campusGrid}` : styles.serviceList}>
       {services.map((service) => (
         <ServiceRow
           key={service.href}
@@ -451,17 +490,24 @@ export function ServiceDirectory({
           publicOnly={Boolean(filters.publicOnly)}
           onVisit={rememberReturn}
           grouped={grouped}
+          tile={campusGrid}
         />
       ))}
     </ul>
   );
 
   return (
-    <div ref={directory} className={styles.directory}>
+    <div ref={directory} className={styles.directory} data-journey={journey}>
+      {!filtering && children}
+      {journey === 'life' && !filtering && (
+        <Link className={styles.campusServiceEntry} href={campusServiceHref('/life/services', scope)}>
+          搜尋校園服務<CampusIcon name="chevron" size={18} />
+        </Link>
+      )}
       <div className={styles.finder}>
         <form
           role="search"
-          aria-label={journey === 'all' ? '搜尋全部服務' : journey === 'life' ? '生活服務搜尋' : '交流服務搜尋'}
+          aria-label={journey === 'all' ? '搜尋全部服務' : journey === 'life' ? '校園服務搜尋' : '交流服務搜尋'}
           onSubmit={(event) => {
             event.preventDefault();
             if (composing.current) return;
@@ -471,7 +517,7 @@ export function ServiceDirectory({
           }}
         >
           <label className={styles.searchLabel} htmlFor={`${id}-search`}>
-            快速找服務
+            {journey === 'life' ? '搜尋' : '快速找服務'}
           </label>
           <div className={styles.searchRow}>
             <div className={styles.searchField}>
@@ -480,6 +526,7 @@ export function ServiceDirectory({
                 ref={search}
                 id={`${id}-search`}
                 type="search"
+                aria-label="快速找服務"
                 value={filters.query}
                 onChange={(event) =>
                   updateFilters({ ...filters, query: event.target.value }, !composing.current)
@@ -500,7 +547,7 @@ export function ServiceDirectory({
                     updateFilters({ ...filters, query: '' });
                   }
                 }}
-                placeholder={journey === 'all' ? '搜尋服務' : journey === 'life' ? '借書、公車、取餐…' : '話題、訊息、好友…'}
+                placeholder={journey === 'all' ? '搜尋服務' : journey === 'life' ? '搜尋地點、餐廳與服務' : '話題、訊息、好友…'}
                 autoComplete="off"
                 enterKeyHint="search"
                 maxLength={journey === 'life' ? 80 : 100}
@@ -582,7 +629,7 @@ export function ServiceDirectory({
       </div>
 
       <section id={resultsId} aria-label="服務搜尋結果">
-        <div className={`${styles.sectionHeading} ${styles.resultsHeading}`}>
+        <div className={`${styles.sectionHeading} ${styles.resultsHeading} ${campusGrid ? styles.campusHeading : ''}`}>
           <div className={styles.resultsSummary}>
             <h2
               ref={resultsHeading}
@@ -647,6 +694,8 @@ export function ServiceDirectory({
               </div>
             )}
           </>
+        ) : campusGrid ? (
+          renderServices([...matches].sort((a, b) => campusPosition(a) - campusPosition(b)))
         ) : (
           <div className={styles.groups}>
             {groups.map((group) => {

@@ -1,4 +1,5 @@
 import HomeworkSubmitScreen from './HomeworkSubmitScreen';
+import { ConnectHomeScreen } from './ConnectHomeScreen';
 import { MessagesLandingScreen } from './MessagesLandingScreen';
 /* eslint-disable */
 import React from 'react';
@@ -42,8 +43,8 @@ export function MessagesStack() {
   const screenOptions = useStackScreenOptions();
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="Inbox" screenOptions={screenOptions}>
-      {/* landing 換新版 */}
+    <Stack.Navigator id={undefined} initialRouteName="ConnectHome" screenOptions={screenOptions}>
+      <Stack.Screen name="ConnectHome" component={ConnectHomeScreen} options={{ title: '交流', headerShown: false }} />
       <Stack.Screen
         name="Inbox"
         component={MessagesLandingScreen}

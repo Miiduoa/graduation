@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-12",
+  "exitCode": 0,
+  "passed": 41,
+  "failed": 0,
+  "skipped": 0,
+  "command": "node --test scripts/maestro/emulator-config.test.mjs",
+  "physicalDeviceOrEmulatorRun": false
+}

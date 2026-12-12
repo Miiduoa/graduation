@@ -5,8 +5,11 @@ import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassS
 import { decodeTronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
 import { decodeTronClassCourseGrades } from '@campus/shared/src/tronClassCourseGrades';
 import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOtherActivities';
-import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { NuniError } from '@campus/shared/src/nuni';
+import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
+import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
+import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
 import {
   isTronClassAttendanceScope, isTronClassAttendanceCheckInInput,
   parseTronClassAttendanceSnapshot, parseTronClassAttendanceCheckInResult,
@@ -45,7 +48,7 @@ export type TronClassAccess = {
   request(input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
   download?(input: NativeTronClassDownloadInput): Promise<NativeTronClassDownloadedFile>;
   downloadSubmissionAttachment?(input: NativeTronClassSubmissionDownloadInput, signal?: AbortSignal): Promise<NativeTronClassDownloadedFile>;
-  upload(scope: TronClassUploadScope, bytes: Uint8Array, contentType: string): Promise<unknown>;
+  upload?(scope: TronClassUploadScope, bytes: Uint8Array, contentType: string): Promise<unknown>;
 };
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -115,6 +118,7 @@ export function parseNativeTronClassSnapshot(value: unknown): TronClassSnapshot 
         text(row.code) &&
         array(row.teachers, text, 100) &&
         nullableText(row.semester) &&
+        (row.schedule === undefined || (typeof row.schedule === 'string' && row.schedule.length <= 500)) &&
         text(row.status) &&
         (row.courseRole === undefined || isTronClassCourseRole(row.courseRole)) &&
         text(row.href),
@@ -433,11 +437,12 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       if (result.connected) return invalid();
       return result;
     },
-    async courseGrades(input: { courseId: number; revision: string }, signal?: AbortSignal) {
-      if (!record(input) || !only(input, ['courseId', 'revision']) ||
+    async courseGrades(input: { courseId: number; revision: string; coursePeriod?: 'ended' }, signal?: AbortSignal) {
+      if (!record(input) || !only(input, ['courseId', 'revision', 'coursePeriod']) || (input.coursePeriod !== undefined && input.coursePeriod !== 'ended') ||
         !id(input.courseId) || !revision(input.revision))
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
-      const target = Object.freeze({ courseId: input.courseId, revision: input.revision });
+      const target = Object.freeze({ courseId: input.courseId, revision: input.revision,
+        ...(input.coursePeriod && { coursePeriod: input.coursePeriod, courseContextVersion: 1 }) });
       const value = await request('course-grades', target, signal);
       // As with exams, a different valid binding revision requires workspace recovery.
       // Never return data belonging to the other binding, even for the same course.
@@ -447,14 +452,19 @@ export function createNativeTronClassClient(access: TronClassAccess) {
       }
       return decodeTronClassCourseGrades(value, target) ?? invalid();
     },
-    async courses(expectedRevision: string) {
+    async courses(expectedRevision: string, option?: 'ended' | boolean) {
       if (!revision(expectedRevision)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
-      return sameRevision(decodeTronClassCourseIndex(await request('courses', { revision: expectedRevision, courseContextVersion: 1 })) ?? invalid(), expectedRevision);
+      return sameRevision(decodeTronClassCourseIndex(await request('courses', {
+        revision: expectedRevision,
+        courseContextVersion: 1,
+        ...(option === 'ended' ? { coursePeriod: 'ended' } : {}),
+        ...(option === true ? { includeSchedule: true } : {}),
+      })) ?? invalid(), expectedRevision);
     },
     /** Read-only exam list and the student's own published scores for one course. */
-    async exams(expectedRevision: string, courseId: number, signal?: AbortSignal) {
+    async exams(expectedRevision: string, courseId: number, signal?: AbortSignal, coursePeriod?: 'ended') {
       if (!revision(expectedRevision) || !id(courseId)) throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
-      const value = await request('exams', { courseId, revision: expectedRevision }, signal);
+      const value = await request('exams', { courseId, revision: expectedRevision, ...(coursePeriod && { coursePeriod, courseContextVersion: 1 }) }, signal);
       // A different binding revision may signal an account change on another device.
       // Re-read the workspace status rather than retaining other private coursework.
       if (record(value) && value.kind === 'course-exams' &&
@@ -476,7 +486,7 @@ export function createNativeTronClassClient(access: TronClassAccess) {
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       const value = sameRevision(
         parseNativeTronClassSnapshot(
-          await request('sync', { ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision, courseContextVersion: 1 }, signal),
+          await request('sync', { courseContextVersion: 1, ...(coursePeriod && { coursePeriod }), ...(overviewContents ? { overviewContents: true } : {}), ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision }, signal),
         ),
         expectedRevision,
       );
@@ -622,6 +632,7 @@ export function createNativeTronClassClient(access: TronClassAccess) {
         !/^[a-f0-9]{64}$/.test(sha256)
       )
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+      if (!access.upload) throw new NuniError(503, 'TRONCLASS_UPLOAD_UNAVAILABLE');
       const result = await access.upload(scope, bytes, contentType);
       assertCurrent();
       if (

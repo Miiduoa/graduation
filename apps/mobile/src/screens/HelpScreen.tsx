@@ -102,51 +102,58 @@ export function HelpScreen({ navigation }: Props) {
             </View>
           ) : (
             results.map((item) => (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityLabel={item.question}
-                accessibilityState={{ expanded: expanded === item.id }}
-                aria-expanded={expanded === item.id}
-                onPress={() => setExpanded(expanded === item.id ? null : item.id)}
-                style={({ pressed }) => ({
-                  minHeight: 48,
-                  padding: theme.layout.cardPadding,
-                  borderRadius: theme.radius.md,
-                  borderWidth: 1,
-                  borderColor: expanded === item.id ? theme.colors.accent : theme.colors.border,
-                  backgroundColor:
-                    pressed || expanded === item.id
-                      ? theme.colors.accentSoft
-                      : theme.colors.surface,
-                  gap: theme.space.sm,
-                })}
-              >
-                <View style={{ flexDirection: 'row', gap: theme.space.sm, alignItems: 'center' }}>
-                  <Text
-                    style={{
-                      ...theme.typography.body,
-                      color: theme.colors.text,
-                      fontWeight: '600',
-                      flex: 1,
-                    }}
-                  >
-                    {item.question}
-                  </Text>
-                  <Ionicons
-                    name={expanded === item.id ? 'chevron-up' : 'chevron-down'}
-                    size={18}
-                    color={theme.colors.muted}
+              <View key={item.id} style={{ gap: theme.space.sm }}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={item.question}
+                  accessibilityState={{ expanded: expanded === item.id }}
+                  aria-expanded={expanded === item.id}
+                  onPress={() => setExpanded(expanded === item.id ? null : item.id)}
+                  style={({ pressed }) => ({
+                    minHeight: 48,
+                    padding: theme.layout.cardPadding,
+                    borderRadius: theme.radius.md,
+                    borderWidth: 1,
+                    borderColor: expanded === item.id ? theme.colors.accent : theme.colors.border,
+                    backgroundColor:
+                      pressed || expanded === item.id
+                        ? theme.colors.accentSoft
+                        : theme.colors.surface,
+                    gap: theme.space.sm,
+                  })}
+                >
+                  <View style={{ flexDirection: 'row', gap: theme.space.sm, alignItems: 'center' }}>
+                    <Text
+                      style={{
+                        ...theme.typography.body,
+                        color: theme.colors.text,
+                        fontWeight: '600',
+                        flex: 1,
+                      }}
+                    >
+                      {item.question}
+                    </Text>
+                    <Ionicons
+                      name={expanded === item.id ? 'chevron-up' : 'chevron-down'}
+                      size={18}
+                      color={theme.colors.muted}
+                    />
+                  </View>
+                  {expanded === item.id ? (
+                    <Text
+                      style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}
+                    >
+                      {item.answer}
+                    </Text>
+                  ) : null}
+                </Pressable>
+                {expanded === 'notifications' && item.id === 'notifications' ? (
+                  <AIButton
+                    label="前往通知設定"
+                    onPress={() => navigation?.navigate?.('NotificationSettings')}
                   />
-                </View>
-                {expanded === item.id ? (
-                  <Text
-                    style={{ ...theme.typography.bodySmall, color: theme.colors.textSecondary }}
-                  >
-                    {item.answer}
-                  </Text>
                 ) : null}
-              </Pressable>
+              </View>
             ))
           )}
         </View>

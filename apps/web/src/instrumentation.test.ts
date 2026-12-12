@@ -8,7 +8,7 @@ vi.mock('./lib/server/privateFileCleanupScheduler', () => ({ startPrivateFileCle
 vi.mock('./lib/server/tronClassPlatformClosureScheduler', () => ({ startTronClassPlatformClosureScheduler: starts.closure }));
 vi.mock('./lib/server/tronClassRetentionScheduler', () => ({ startTronClassRetentionScheduler: starts.retention }));
 import { register } from './instrumentation';
-import { startNodeSchedulers } from './instrumentation-node';
+import { startNodeSchedulers } from './nodeSchedulers';
 
 beforeEach(() => vi.resetAllMocks());
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });

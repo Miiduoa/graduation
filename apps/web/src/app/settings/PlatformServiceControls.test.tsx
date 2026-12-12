@@ -1,30 +1,14 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import { PlatformServiceControls } from './PlatformServiceControls';
-
-const request = vi.hoisted(() => vi.fn());
-vi.mock('@/features/nuni/Session', () => ({ browserRequest: request }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
-
-it('explains that both services stay enabled without switches or save requests', () => {
+vi.mock('@/features/nuni/Session', () => ({ useNuniSession: () => ({ session: null }) }));
+it('returns to the inline platform permission editor after sign-in', () => {
   render(<PlatformServiceControls />);
-  expect(screen.getByRole('heading', { name: '公開社群' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: '雲端 AI 助理' })).toBeTruthy();
-  expect(screen.getAllByText(/維持開啟，無法關閉/)).toHaveLength(2);
-  expect(screen.queryByRole('switch')).toBeNull();
-  expect(screen.queryByRole('button')).toBeNull();
-  expect(screen.getByRole('link', { name: '設定助理權限' }).getAttribute('href')).toBe('/settings?section=assistant');
-  expect(request).not.toHaveBeenCalled();
-});
-
-it('ignores legacy settings and cross-tab disable notifications', () => {
-  localStorage.setItem('nuni.platform.service-access-changed', 'social:legacy');
-  render(<PlatformServiceControls />);
-  act(() => window.dispatchEvent(new StorageEvent('storage', {
-    key: 'nuni.platform.service-access-changed', newValue: 'cloudAi:legacy',
-  })));
-  expect(screen.getAllByText(/維持開啟，無法關閉/)).toHaveLength(2);
-  expect(screen.queryByRole('switch')).toBeNull();
-  expect(request).not.toHaveBeenCalled();
-  localStorage.clear();
+  expect(screen.getByRole('heading', { name: '平台權限' })).toBeTruthy();
+  expect(screen.queryByText('選擇 nuni 可以替你的平台帳號準備哪些操作。變更後請按儲存。')).toBeNull();
+  const link = new URL(
+    screen.getByRole('link', { name: '前往登入' }).getAttribute('href')!,
+    'http://localhost',
+  );
+  expect(link.searchParams.get('returnUrl')).toBe('/settings?section=platform');
 });

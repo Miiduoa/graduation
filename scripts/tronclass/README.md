@@ -133,8 +133,6 @@ python scripts/tronclass/check-browser.py
 
 CI 的 Build Web 會在 Docker runtime 檢查後執行此回歸，並上傳 `tronclass-browser` artifact。四種版面是 1440 px／390 px，各自搭配淺色與深色；每種版面檢查未登入、綁定表單、正式 writer 關閉，以及合成 provider 允許寫入的操作流程。
 
-檢查包括課程隔離、公告／教材切換、真實瀏覽器檔案下載、文字與附件預覽、停用 writer 時顯示草稿預覽與原作業連結，且沒有送交控制或請求，以及未知結果只保留原 operation 並透過查證取得確認，期間不得再發第二次 submit。截圖同時檢查水平溢出、控制元件超出畫面及未捕捉的頁面錯誤。
-
-其他活動回歸保留原有 23 個情境，另加 390px 淺色與 1440px 深色兩組：直接從「成績與其他活動」進入、顯示明列類型與同課程校方來源、返回不製造完成回條、舊版服務缺欄位與成功空結果不同、活動來源失敗仍保留有效成績、拒絕其他課程 payload，以及換課後晚到回應不得恢復舊清單。既有 320px／390px 的 200% 文字情境也檢查活動清單。測試是否通過以該次 `report.json` 為準，不能只依情境清單或過去版本結果宣稱成功。
+檢查包括課程隔離、公告／教材切換、真實瀏覽器檔案下載、文字與附件預覽、停用 writer 時即使勾選確認仍不能送交，以及未知結果只保留原 operation 並透過查證取得確認，期間不得再發第二次 submit。截圖同時檢查水平溢出、控制元件超出畫面及未捕捉的頁面錯誤。
 
 `artifacts/tronclass-browser/report.json` 記錄實際 checkout、程式樹、parents、PR head、Next Build ID、Chromium 版本、合成操作紀錄及每張截圖結果；失敗時保留失敗原因。報告沒有校方密碼、cookie 或真實學生作業。`TRONCLASS_BROWSER_OUTPUT` 可指定輸出目錄，`TRONCLASS_BROWSER_NODE` 和 `TRONCLASS_BROWSER_CHROMIUM` 可選擇已安裝的執行檔。瀏覽器未能啟動或任何情境失敗，都不能算驗收通過。

@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { HomeTask } from './homeOverview';
 import type { TronClassSnapshot } from './tronClassIntegrationTypes';
+import { schoolCourseHref } from './schoolCourseRoutes';
 import {
   CALENDAR_DEADLINE_SOURCE_LMS,
   CALENDAR_DEADLINE_SOURCE_NUNI,
@@ -10,6 +11,7 @@ import {
   calendarCourseDeadlinesOnDate,
   calendarDeadlinesFromLmsTasks,
   calendarDeadlinesFromTronClassSnapshot,
+  calendarTronClassCoverage,
   classroomAssignmentHref,
   loadNuniCalendarDeadlines,
   mergeCalendarCourseDeadlines,
@@ -120,7 +122,7 @@ function schoolSnapshot(): TronClassSnapshot {
   return {
     revision: 'a'.repeat(32), fetchedAt: '2026-12-03T03:00:00.000Z',
     partial: false, errors: [], announcements: [], materials: [],
-    courses: [{ id: 12, name: '資料庫', code: 'DB', teachers: [], courseRole: 'student', semester: '115-1', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/12/content' }],
+    courses: [{ id: 12, name: '資料庫', code: 'DB', teachers: [], semester: '115-1', status: 'ongoing', courseRole: 'student', href: 'https://tronclass.pu.edu.tw/course/12/content' }],
     homework: [{ id: 51, courseId: 12, courseName: '資料庫', title: '期末報告',
       deadline: '2026-12-03T16:30:00.000Z', deadlineLabel: '', submitted: false,
       description: '', href: 'https://untrusted.invalid/' }],
@@ -134,29 +136,44 @@ it('maps verified school work to Taiwan dates, canonical links and distinct subm
   const rows = calendarDeadlinesFromTronClassSnapshot(snapshot);
   expect(rows.map((row) => row.submissionStatus)).toEqual(['pending', 'submitted', 'unknown']);
   expect(rows[0]).toMatchObject({
-    id: 'tronclass:12:51', source: 'tronclass', sourceLabel: CALENDAR_DEADLINE_SOURCE_TRONCLASS,
-    dueDate: '2026-12-04', dueTime: '00:30', href: '/tronclass?campus=pu&courseId=12&homeworkId=51',
+    id: `tronclass:${schoolSnapshot().revision}:12:51`, source: 'tronclass', sourceLabel: CALENDAR_DEADLINE_SOURCE_TRONCLASS,
+    dueDate: '2026-12-04', dueTime: '00:30', href: schoolCourseHref(12, { homeworkId: 51, revision: snapshot.revision }),
   });
   expect(snapshot.homework[0].href).toBe('https://untrusted.invalid/');
 });
 
-it.each(['teacher', 'unknown', undefined] as const)('does not turn %s coursework into a personal deadline', courseRole => {
+it('keeps teaching deadlines without turning them into personal unsubmitted work', () => {
   const snapshot = schoolSnapshot();
-  snapshot.courses = [{ ...snapshot.courses[0], courseRole }];
-  expect(calendarDeadlinesFromTronClassSnapshot(snapshot)).toEqual([]);
+  snapshot.courses[0].courseRole = 'teacher';
+  expect(calendarDeadlinesFromTronClassSnapshot(snapshot)).toEqual([
+    expect.objectContaining({ id: `tronclass:${schoolSnapshot().revision}:12:51`, href: schoolCourseHref(12, { revision: snapshot.revision }) }),
+  ]);
+  expect(calendarDeadlinesFromTronClassSnapshot(snapshot)[0].submissionStatus).toBeUndefined();
+  expect(calendarTronClassCoverage(snapshot).complete).toBe(true);
 });
 
-it('keeps only confirmed studying coursework for a person with several course roles', () => {
+it.each(['unknown', undefined] as const)('does not infer a personal calendar from an unconfirmed course role (%s)', role => {
   const snapshot = schoolSnapshot();
-  const course = snapshot.courses[0];
+  snapshot.courses[0].courseRole = role;
+  expect(calendarDeadlinesFromTronClassSnapshot(snapshot)).toEqual([]);
+  expect(calendarTronClassCoverage(snapshot)).toMatchObject({ complete: false, unconfirmedCourses: 1, undated: 0 });
+});
+
+it('counts missing dates by school work identity instead of treating duplicate rows as missing dates', () => {
+  const snapshot = schoolSnapshot();
   const item = snapshot.homework[0];
-  snapshot.courses = [course,
-    { ...course, id: 13, courseRole: 'teacher' },
-    { ...course, id: 14, courseRole: 'unknown' }];
-  snapshot.homework = [item,
-    { ...item, courseId: 13, title: '授課發布作業' },
-    { ...item, courseId: 14, title: '未確認課程作業' }];
-  expect(calendarDeadlinesFromTronClassSnapshot(snapshot).map(row => row.id)).toEqual(['tronclass:12:51']);
+  snapshot.homework = [item, { ...item }];
+  expect(calendarTronClassCoverage(snapshot)).toMatchObject({ complete: true, undated: 0 });
+  snapshot.homework.push({ ...item, id: 52, deadline: null }, { ...item, id: 52, deadline: null });
+  expect(calendarTronClassCoverage(snapshot)).toMatchObject({ complete: false, undated: 1 });
+});
+
+it('retains incomplete-source evidence when school work cannot be matched to a confirmed course', () => {
+  const snapshot = schoolSnapshot();
+  snapshot.homework[0].courseId = 999;
+  expect(calendarDeadlinesFromTronClassSnapshot(snapshot)).toEqual([]);
+  expect(calendarTronClassCoverage(snapshot)).toMatchObject({ complete: false, incomplete: true });
+  expect(calendarTronClassCoverage(null).complete).toBe(false);
 });
 
 it('keeps undated, malformed and orphaned school work out of date lists and deduplicates exact source IDs', () => {
@@ -166,7 +183,7 @@ it('keeps undated, malformed and orphaned school work out of date lists and dedu
     { ...item, id: 52, deadline: null }, { ...item, id: 53, deadline: 'invalid' },
     { ...item, id: 54, courseId: 999 }, { ...item, id: -1 },
   ];
-  expect(calendarDeadlinesFromTronClassSnapshot(snapshot).map((row) => row.id)).toEqual(['tronclass:12:51']);
+  expect(calendarDeadlinesFromTronClassSnapshot(snapshot).map((row) => row.id)).toEqual([`tronclass:${schoolSnapshot().revision}:12:51`]);
   expect(calendarDeadlinesFromTronClassSnapshot(null)).toEqual([]);
 });
 

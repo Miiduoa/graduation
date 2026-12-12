@@ -11,6 +11,7 @@ import type { AgentCard } from '@/lib/campusAssistantClient';
 import { confirmCreateOrder, watchOrderQueueNumber } from '@/lib/campusAssistantClient';
 import { fetchAssistantWritePermissions, getAuth } from '@/lib/firebase';
 import { describePickupNumber, describeTerminalOrderReceipt, type PickupNumberView } from '@campus/shared/src/ordering/pickupNumber';
+import { ExternalMark } from '@/components/ExternalMark';
 
 const ORDER_NOT_SENT_TEXT = '訂單沒送出去，請再試一次。';
 
@@ -107,7 +108,7 @@ function DirectionsCard({ payload }: { payload: DirectionsPayload }) {
       </h3>
       <p>由 Google 地圖提供可通行的路線與步行時間。</p>
       <AssistantReplyAnchor href={payload.navigationUrl} target="_blank" rel="noopener noreferrer" className="cta">
-        開啟 Google 步行導航 ↗
+        開啟 Google 步行導航<ExternalMark />
       </AssistantReplyAnchor>
       <style jsx>{`
         .directions {

@@ -14,8 +14,7 @@ const loginIssues = {
   },
   unavailable: {
     title: '登入服務目前無法完成要求。',
-    recovery:
-      '請稍後再試；若下方顯示服務尚未可用，可選擇「重新確認」。你也可以先瀏覽公開資訊。',
+    recovery: '請稍後再試；若下方顯示服務尚未可用，可選擇「重新確認」。你也可以先瀏覽公開資訊。',
   },
   session_changed: {
     title: '登入期間的帳號狀態已變更。',

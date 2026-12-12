@@ -64,7 +64,7 @@ describe('native other-activity snapshot contract', () => {
     const request = jest.fn(() => new Promise(resolve => { finish = resolve; }));
     const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => live,
       upload: jest.fn(), request });
-    const result = client.sync(revision, 10, controller.signal);
+    const result = client.sync(revision, 10, false, undefined, controller.signal);
     expect(request).toHaveBeenCalledWith({ action: 'sync', revision, courseId: 10, courseContextVersion: 1 }, controller.signal);
     if (reason === 'cancelled') controller.abort();
     else live = false;
@@ -78,7 +78,7 @@ describe('native other-activity snapshot contract', () => {
     const request = jest.fn();
     const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true,
       upload: jest.fn(), request });
-    await expect(client.sync(revision, 10, controller.signal)).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
+    await expect(client.sync(revision, 10, false, undefined, controller.signal)).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
     expect(request).not.toHaveBeenCalled();
   });
 });
@@ -258,7 +258,7 @@ it('loads an independently typed course picker using the same verified native id
   const request = jest.fn(async () => index);
   const client = createNativeTronClassClient({ owner: 'platform:a', isCurrent: () => true, request, upload: jest.fn() });
   expect(await client.courses(revision)).toEqual(index);
-  expect(request).toHaveBeenCalledWith({ action: 'courses', revision, courseContextVersion: 1 });
+  expect(request).toHaveBeenCalledWith({ action: 'courses', courseContextVersion: 1, revision });
   await expect(client.courses('b'.repeat(32))).rejects.toMatchObject({ code: 'TRONCLASS_BINDING_CHANGED' });
   request.mockResolvedValueOnce({ ...index, kind: 'snapshot' });
   await expect(client.courses(revision)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
@@ -521,8 +521,8 @@ it('sends the selected binding revision before native preparation and both sync 
   await expect(client.sync(revision)).resolves.toEqual(snapshot);
   expect(request.mock.calls.map(([input]) => input)).toEqual([
     { action: 'prepare', courseId: 10, homeworkId: 20, revision },
-    { action: 'sync', courseId: 10, revision, courseContextVersion: 1 },
-    { action: 'sync', revision, courseContextVersion: 1 },
+    { action: 'sync', courseContextVersion: 1, courseId: 10, revision },
+    { action: 'sync', courseContextVersion: 1, revision },
   ]);
 
   readSchool.mockClear();

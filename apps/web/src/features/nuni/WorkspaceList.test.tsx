@@ -66,6 +66,27 @@ beforeEach(() => {
   });
 });
 
+it('opens teacher feedback from the directory and does not show student empty copy for a teacher-only account', async () => {
+  window.history.replaceState({}, '', '/classroom?campus=pu&workspace=tasks');
+  state.request.mockResolvedValue({ workspaces: [memberships[1]] });
+  render(<WorkspaceList />);
+  expect(await screen.findByRole('heading', { name: '授課待辦' })).toBeTruthy();
+  expect(screen.queryByText('尚未取得修課待辦')).toBeNull();
+  expect(screen.getByRole('link', { name: '個人學習分析' }).getAttribute('href')).toMatch(/^\/learning-analytics(?:\?|$)/);
+  const nav = screen.getByRole('navigation', { name: '課務工作區' });
+  expect(within(nav).getByRole('link', { name: '批閱工作台' })).toBeTruthy();
+  expect(within(nav).getByRole('button', { name: '作業' }).getAttribute('aria-pressed')).toBe('true');
+  const links = screen.getAllByRole('link', { name: /批閱工作台/ });
+  expect(links.every(link => link.getAttribute('href') === '/classroom/review?campus=pu&courses=teaching')).toBe(true);
+});
+
+it('does not expose the teacher review entry solely from a student membership', async () => {
+  state.request.mockResolvedValue({ workspaces: [memberships[0]] });
+  render(<WorkspaceList />);
+  await screen.findByRole('link', { name: /Data 資料庫系統/ });
+  expect(screen.queryByRole('link', { name: /批閱工作台/ })).toBeNull();
+});
+
 it('keeps the device bookmark list reachable even with no current courses', async () => {
   state.request.mockResolvedValue({ workspaces: [] });
   render(<WorkspaceList />);
@@ -505,49 +526,21 @@ it('retains both form drafts across toggles and normalizes only the submitted in
   expect((screen.getByLabelText('課程名稱') as HTMLInputElement).value).toBe('尚未建立的專題');
 });
 
-it('keeps native join and bookmarks available beneath a school course entry without showing an empty agenda', async () => {
-  state.request.mockImplementation(async (path: string) => {
-    if (path === 'class-workspaces') return { workspaces: [] };
-    if (path === 'class-workspaces/join') return memberships[0];
-    throw new Error(`Unexpected request: ${path}`);
-  });
-  render(<WorkspaceList schoolCoursework={<a href="/tronclass?campus=pu">我的校方課程</a>} />);
-  const disclosure = await screen.findByText('加入或建立 nuni 課程');
-  expect(disclosure.closest('details')?.open).toBe(false);
+it('keeps timetable, course and work destinations ordered and preserves the campus', async () => {
+  state.request.mockResolvedValue({ workspaces: [memberships[0]] });
+  window.history.replaceState({}, '', '/classroom?campus=tw-pu&workspace=tasks&task=submitted');
+  render(<WorkspaceList />);
+  await screen.findByRole('region', { name: '課業待辦測試' });
+  const nav = screen.getByRole('navigation', { name: '課務工作區' });
+  expect(Array.from(nav.children, (entry) => entry.textContent)).toEqual(['課表', '課程', '作業']);
+  expect(within(nav).getByRole('link', { name: '課表' }).getAttribute('href')).toContain('campus=tw-pu');
+  fireEvent.click(within(nav).getByRole('button', { name: '課程' }));
+  expect(new URLSearchParams(window.location.search).has('workspace')).toBe(false);
   expect(screen.queryByRole('region', { name: '課業待辦測試' })).toBeNull();
-  expect(screen.queryByText('先加入你的第一門課')).toBeNull();
-  fireEvent.click(disclosure);
-  fireEvent.click(screen.getByRole('button', { name: '加入課程' }));
-  fireEvent.change(screen.getByLabelText('邀請碼'), { target: { value: 'ABCDEF' } });
-  fireEvent.click(screen.getByRole('button', { name: '確認加入' }));
-  await waitFor(() => expect(state.push).toHaveBeenCalled());
-  expect(state.request).toHaveBeenCalledWith(
-    'class-workspaces/join', 'session-a',
-    expect.objectContaining({ code: 'ABCDEF', idempotencyKey: expect.any(String) }),
-  );
-  expect(screen.getByRole('link', { name: '查看收藏的教材' }).getAttribute('href')).toBe('/classroom/material-bookmarks');
-});
-
-it.each([
-  { action: '加入課程', field: '邀請碼', draft: 'ABCDEF' },
-  { action: '我要開課', field: '課程名稱', draft: '尚未建立的專題' },
-])('keeps the active $field draft and focus when the native course list resolves empty', async ({ action, field, draft }) => {
-  let finish!: (value: { workspaces: NuniWorkspace[] }) => void;
-  state.request.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-  render(<WorkspaceList schoolCoursework={<a href="/tronclass?campus=pu">我的校方課程</a>} />);
-  await waitFor(() => expect(state.request).toHaveBeenCalledTimes(1));
-  fireEvent.click(screen.getByRole('button', { name: action }));
-  const input = screen.getByLabelText(field) as HTMLInputElement;
-  const form = input.closest('form');
-  fireEvent.change(input, { target: { value: draft } });
-  input.focus();
-
-  await act(async () => finish({ workspaces: [] }));
-
-  expect(screen.getByLabelText(field)).toBe(input);
-  expect(input.closest('form')).toBe(form);
-  expect(input.value).toBe(draft);
-  expect(document.activeElement).toBe(input);
-  expect(input.closest('details')?.open).toBe(true);
-  expect(screen.queryByText('先加入你的第一門課')).toBeNull();
+  fireEvent.click(within(nav).getByRole('button', { name: '作業' }));
+  expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
+    campus: 'tw-pu',
+    workspace: 'tasks',
+    task: 'submitted',
+  });
 });

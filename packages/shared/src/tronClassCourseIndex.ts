@@ -7,6 +7,7 @@ export type TronClassCourseSummary = {
   code: string;
   teachers: string[];
   semester: string | null;
+  scheduleText?: string;
   schedule?: string;
   status: string;
   href: string;

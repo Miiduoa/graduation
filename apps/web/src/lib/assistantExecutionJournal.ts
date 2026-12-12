@@ -23,6 +23,8 @@ export type AssistantExecutionJournalEntry = {
   conversationId: string;
   card: AssistantExecutionJournalCard;
   savedAt: string;
+  /** Completion fence only; fresh authoritative readback is still required after reload. */
+  status?: 'verified';
 };
 
 const PREFIX = 'campus.assistant-execution.v1:';
@@ -118,12 +120,14 @@ function readEntries(storage: Storage, key: string, scope: AssistantExecutionJou
         storedScope.context !== scope.context || !Array.isArray(value.entries) || value.entries.length > LIMIT) return invalid();
     const ids = new Set<string>();
     const entries = value.entries.map((rawEntry) => {
-      const entry = dataObject(rawEntry, ['conversationId', 'card', 'savedAt']);
+      const entry = dataObject(rawEntry, ['conversationId', 'card', 'savedAt', 'status']);
+      if (entry.status !== undefined && entry.status !== 'verified') return invalid();
       const conversationId = safeId(entry.conversationId, 1);
       const card = calendarCard(entry.card, scope, conversationId);
       if (ids.has(card.mutationId)) return invalid();
       ids.add(card.mutationId);
-      return { conversationId, card, savedAt: savedAt(entry.savedAt) };
+      return { conversationId, card, savedAt: savedAt(entry.savedAt),
+        ...(entry.status === 'verified' ? { status: 'verified' as const } : {}) };
     });
     return { raw, entries };
   } catch { return invalid(); }
@@ -178,6 +182,33 @@ export function saveAssistantExecutionJournal(
   requireActive(active);
   if (readRaw(storage, key) !== encoded)
     throw new Error('行程核對紀錄尚未成功保留，目前不會送出新操作，請稍後再試。');
+}
+
+/** Preserve a verified-write fence while device mirroring or source tracking still needs recovery. */
+export function markAssistantExecutionJournalVerified(
+  scope: AssistantExecutionJournalScope,
+  mutationId: string,
+  active: () => boolean,
+): void {
+  const target = validatedScope(scope);
+  requireActive(active);
+  const id = safeId(mutationId, 8), storage = browserStorage(), key = keyFor(target);
+  const previous = readEntries(storage, key, target);
+  requireActive(active);
+  const entry = previous.entries.find(value => value.card.mutationId === id);
+  requireUnchanged(storage, key, previous.raw);
+  requireActive(active);
+  // A fully settled operation has already left the recovery journal. Its next
+  // readback must not recreate a pending operation merely to record this fence.
+  if (!entry || entry.status === 'verified') return;
+  const entries = previous.entries.map(value => value === entry ? { ...value, status: 'verified' as const } : value);
+  const encoded = JSON.stringify({ version: 1, scope: target, entries });
+  if (tooLarge(encoded)) throw new Error('行程已核對，但暫存容量不足；請保留目前回執並重新核對。');
+  try { storage.setItem(key, encoded); }
+  catch { throw new Error('行程已核對，但保留狀態尚未更新；請保留目前回執並重新核對。'); }
+  requireActive(active);
+  if (readRaw(storage, key) !== encoded)
+    throw new Error('行程已核對，但保留狀態尚未確認；請保留目前回執並重新核對。');
 }
 
 /** Call only after an exact result is verified and reflected locally, or revocation is verified. */

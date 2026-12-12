@@ -1,3 +1,4 @@
+import { TronClassTimetableCourses } from './TronClassTimetableCourses';
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -312,6 +313,7 @@ export function TodayTimetablePanel({
   );
   return (
     <View style={s.panel} testID="today-timetable">
+      <TronClassTimetableCourses schoolId={scope?.schoolId} />
       <Text accessibilityRole="header" style={s.heading}>
         今天的課表
       </Text>
@@ -423,7 +425,7 @@ export function TodayTimetablePanel({
       ) : (
         <>
           <Text style={s.detail}>
-            匯入課表後，就能在這裡查看上課時間與教室。資料只儲存在這台裝置。
+            可在這台裝置匯入或自行編輯個人課表。
           </Text>
           <View style={s.actions}>
             {openButton('匯入我的課表', onOpenImport, true)}
