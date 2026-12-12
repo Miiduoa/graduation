@@ -8,6 +8,8 @@ import { TronClassConnectProvider } from '@/components/TronClassConnectProvider'
 
 const state = vi.hoisted(() => ({
   schoolId: 'pu',
+  nuni: null as null | { platformAccountId: string; context: string },
+  courses: vi.fn(),
   owner: 'guest',
   records: [] as PersonalImportRecord[],
   loading: false,
@@ -21,12 +23,24 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => '/timetable',
 }));
+vi.mock('@/features/nuni/Session', async original => ({
+  ...await original<typeof import('@/features/nuni/Session')>(),
+  useOptionalNuniSession: () => ({ session: state.nuni, loading: false, pendingLogout: false, error: '' }),
+}));
+vi.mock('@/lib/tronClassIntegrationClient', async original => ({
+  ...await original<typeof import('@/lib/tronClassIntegrationClient')>(),
+  createTronClassClient: () => ({
+    status: async () => ({ connected: true, revision: 'a'.repeat(32), expiresAt: null }),
+    courses: state.courses,
+  }),
+}));
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => ({ user: state.user, loading: false }) }));
 vi.mock('@/components/SiteShell', () => ({ SiteShell: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
 vi.mock('@/components/SelectedSchoolProvider', () => ({
   useOptionalSelectedSchool: () => ({
     loading: false,
     catalogStatus: 'ready',
+    selectedSchoolId: state.schoolId,
     selectedSchool: state.schoolId === 'personal' ? null : { id: state.schoolId },
   }),
 }));
@@ -70,6 +84,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-11-01T04:00:00Z'), toFake: ['Date'] });
   vi.clearAllMocks();
   state.schoolId = 'pu';
+  state.nuni = null;
   state.owner = 'guest';
   state.records = [];
   state.loading = false;
@@ -110,17 +125,21 @@ it('hides the TronClass connect entry when the workspace is off', async () => {
   expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
 });
 
-it('shows the TronClass connect entry for an eligible student', async () => {
-  render(
-    <TronClassConnectProvider enabled={true}>
-      <TimetablePage />
-    </TronClassConnectProvider>,
-  );
+it('displays the verified TronClass course list ahead of the personal week without a second action', async () => {
+  state.nuni = { platformAccountId: 'account-one', context: 'session-one' };
+  state.courses.mockResolvedValue({
+    courses: [{ id: 4, name: '微積分', teachers: ['林老師'], href: 'https://tronclass.pu.edu.tw/course/4/content',
+      scheduleText: '星期四 10:00－12:00 · 主顧 205' },
+      { id: 5, name: '專題研究', teachers: [], href: 'https://tronclass.pu.edu.tw/course/5/content' }],
+    errors: [], partial: false,
+  });
+  render(<TronClassConnectProvider enabled={true}><TimetablePage /></TronClassConnectProvider>);
   const week = await screen.findByRole('region', { name: '一週課程' });
-  const tronClass = screen.getByRole('link', { name: '連接 TronClass' });
-  expect(new URL(tronClass.getAttribute('href')!, 'https://campus.local').pathname).toBe('/tronclass');
-  expect(new URL(tronClass.getAttribute('href')!, 'https://campus.local').searchParams.get('campus')).toBe('pu');
-  expect(week.compareDocumentPosition(tronClass) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const heading = await screen.findByRole('heading', { name: '玩課雲課表' });
+  expect(await screen.findByText('星期四 10:00－12:00 · 主顧 205')).toBeTruthy();
+  expect(screen.getByRole('link', { name: /專題研究 玩課雲未提供上課時間/ })).toBeTruthy();
+  expect(state.courses).toHaveBeenCalledWith(expect.any(AbortSignal), 'a'.repeat(32), true);
+  expect(heading.compareDocumentPosition(week) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('offers importing as the first clear action when there are no courses', async () => {

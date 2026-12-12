@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { tronClassActivityHref } from '@campus/shared/src/puLmsReadonly';
+import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { PersonalCalendar } from './PersonalCalendar';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
@@ -96,6 +97,24 @@ afterEach(() => {
   clearTronClassSnapshotContinuity();
 });
 
+it('displays homework dates automatically for an enabled, connected TronClass workspace', async () => {
+  render(<TronClassConnectProvider enabled={true}><PersonalCalendar /></TronClassConnectProvider>);
+  expect(await screen.findByRole('link', { name: '查看原作業：校方報告' })).toBeTruthy();
+  expect(state.sync).toHaveBeenCalledTimes(1);
+});
+
+it('shows the connect copy when an enabled workspace is not connected', async () => {
+  state.status.mockResolvedValue(connection({
+    connected: false, revision: null, account: null, userName: null, expiresAt: null,
+  }));
+  render(<TronClassConnectProvider enabled={true}><PersonalCalendar /></TronClassConnectProvider>);
+  expect(await screen.findByRole('link', { name: '連接靜宜玩課雲' })).toBeTruthy();
+  expect(screen.getByText('連接學校帳號後，可在這裡查看校方作業。')).toBeTruthy();
+  expect(screen.queryByText('尚未讀取玩課雲期限')).toBeNull();
+  expect(screen.queryByText(/沒有作業或測驗截止/)).toBeNull();
+  expect(state.sync).not.toHaveBeenCalled();
+});
+
 it('requires an explicit school read and never treats an unread school source as an empty calendar', async () => {
   const item = snapshot().homework[0];
   state.sync.mockResolvedValue(snapshot({ homework: [item,
@@ -126,7 +145,7 @@ it('requires an explicit school read and never treats an unread school source as
 it('restores the same homework read on home after checking the calendar binding without another sync', async () => {
   const home = render(<TodaySchoolCoursework session={{ accountId: state.accountId, context: state.context }} schoolId="pu" />);
   fireEvent.click(await screen.findByRole('button', { name: '讀取校方待辦' }));
-  await screen.findByRole('link', { name: '查看原作業：校方報告' });
+  await screen.findByRole('link', { name: '在 TronClass 查看原作業：校方報告' });
   home.unmount();
   render(<PersonalCalendar />);
   await screen.findByRole('link', { name: '查看原作業：校方報告' });

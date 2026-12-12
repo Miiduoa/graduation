@@ -167,8 +167,8 @@ const originalServices = [
   ['/clubs', '社團活動'],
   ['/community', '校園交流'],
   ['/friends', '找人'],
-  ['/messages', '通知'],
-  ['/dms', '訊息'],
+  ['/messages?inbox=school', '校內通知'],
+  ['/dms?inbox=school', '校內私訊'],
   ['/map', '校園地圖'],
   ['/bus', '公車'],
   ['/cafeteria', '餐廳'],
@@ -207,7 +207,7 @@ it('retains all existing services and search while adding a separate classroom e
   expect(screen.getByRole('link', { name: '成績回饋' }).getAttribute('href')).toBe(
     '/grades?tab=feedback',
   );
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
   expect(screen.getByRole('link', { name: '校方課程' }).getAttribute('href')).toBe(
     '/school-courses',
   );
@@ -240,7 +240,7 @@ it('hides the TronClass connect entry when the workspace is off', () => {
   );
   fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
-  expect(screen.queryByRole('link', { name: '連接 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '玩課雲課程' })).toBeNull();
 });
 
 it('shows the TronClass connect entry for an eligible student', () => {
@@ -251,7 +251,7 @@ it('shows the TronClass connect entry for an eligible student', () => {
   );
   fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
-  expect(screen.getByRole('link', { name: '連接 TronClass' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '玩課雲課程' }).getAttribute('href')).toBe(
     '/tronclass',
   );
   expect(screen.getAllByRole('link')).toHaveLength(visibleCampusServices(false, true).length + 1);
@@ -299,7 +299,7 @@ it('keeps the account destination stable for a guest who can choose how to sign 
 it('routes the Nuni account to its courses and hides operator links during revalidation', () => {
   auth.session = { platformAccountId: 'a', isPlatformOperator: true };
   const view = render(<AppHeader />);
-  expect(screen.getByRole('link', { name: '課務' }).getAttribute('href')).toBe('/timetable');
+  expect(screen.getByRole('link', { name: '課務' }).getAttribute('href')).toBe('/classroom');
   expect(screen.getByRole('link', { name: '我的' }).getAttribute('href')).toBe('/profile');
   fireEvent.click(screen.getByLabelText('帳號'));
   expect(screen.getByRole('link', { name: '我的帳號' }).getAttribute('href')).toBe('/profile');
@@ -581,7 +581,9 @@ it.each([
   render(<AppHeader />);
   expect(screen.getByRole('link', { name: label }).getAttribute('aria-current')).toBe('page');
   const main = screen.getByRole('navigation', { name: '主要導覽' });
-  expect(main.querySelectorAll(':scope > a[aria-current="page"]')).toHaveLength(1);
+  expect(main.querySelectorAll(':scope > a[aria-current="page"]')).toHaveLength(
+    label === '探索' || label === '交流' ? 0 : 1,
+  );
 });
 
 it('marks the service directory as 更多 without assigning it to another section', () => {
@@ -927,19 +929,20 @@ it('continues a filtered menu search in the directory while keeping only the cam
   });
 });
 
-it('keeps exactly five primary destinations and moves service search out of the tab sequence', () => {
+it('keeps four primary destinations and retains exploration, conversation and service search separately', () => {
   navigation.search = 'schoolId=nthu&session=private';
   render(<AppHeader />);
   const nav = screen.getByRole('navigation', { name: '主要導覽' });
   const links = Array.from(nav.querySelectorAll('a'));
-  expect(links.map((link) => link.textContent)).toEqual(['今天', '探索', '課務', '交流', '我的']);
+  expect(links.map((link) => link.textContent)).toEqual(['今天', '助理', '課務', '我的']);
   expect(links.map((link) => new URL(link.href).pathname)).toEqual([
     '/',
-    '/explore',
-    '/timetable',
-    '/connect',
+    '/ai-assistant',
+    '/classroom',
     '/profile',
   ]);
+  expect(new URL(screen.getByRole<HTMLAnchorElement>('link', { name: '探索' }).href).pathname).toBe('/explore');
+  expect(new URL(screen.getByRole<HTMLAnchorElement>('link', { name: '交流' }).href).pathname).toBe('/connect');
   for (const link of links) {
     const destination = new URL(link.href);
     expect(destination.searchParams.get('schoolId')).toBe('nthu');

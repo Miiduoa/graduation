@@ -44,6 +44,7 @@ import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
 import { useNuniSession } from './Session';
 import type { AssistantIntent } from '@/lib/nuni/assistantContracts';
 import { AssistantThread, assistantQuestionReadRoute } from './assistant/AssistantThread';
+import { conversationNavigationBlock, conversationTitle } from './assistant/conversationNavigation';
 import { isAssistantRoleBriefingReply } from './assistant/roleBriefing';
 import { AssistantPlanRevision } from './assistant/AssistantPlanRevision';
 import {
@@ -547,6 +548,23 @@ function V2Conversation({
   const [error, setError] = useState('');
   const [recoverableQuestion, setRecoverableQuestion] = useState('');
   const routeToken = useRef<string | undefined>(undefined);
+  // Scoped to this mounted account/campus engine. No private conversation is
+  // copied into a global store or a second account's browser persistence.
+  type ConversationSnapshot = {
+    id: string;
+    title: string;
+    conversationId: string;
+    routeToken: string | undefined;
+    turns: V2Turn[];
+    states: V2ActionStates;
+    question: string;
+    requestedTaskProfile: AssistantRoleProfileId;
+    consent: boolean;
+    error: string;
+    recoverableQuestion: string;
+  };
+  const [conversationKey, setConversationKey] = useState(() => crypto.randomUUID());
+  const [savedConversations, setSavedConversations] = useState<ConversationSnapshot[]>([]);
   const retriedTaskSteps = useRef(new WeakMap<V2Turn, Set<string>>());
   const revisionConsent = useRef(false);
   const revisionTurns = useRef(new Set<V2Turn>());
@@ -2864,6 +2882,55 @@ function V2Conversation({
     setQuestion(previousQuestion);
     setError('');
   }
+  const conversationBlockedReason = conversationNavigationBlock(turns, states, {
+    pending,
+    journalReady,
+    recoveredDraft: !!(drafts.draft || timeDrafts.draft || shiftDrafts.draft),
+  });
+  function switchConversation(id?: string) {
+    if (id === conversationKey || !active()) return;
+    const blocked = conversationNavigationBlock(turns, actionStates.current, {
+      pending: busy.current || pending,
+      journalReady: journalReadyRef.current,
+      recoveredDraft: !!(drafts.draft || timeDrafts.draft || shiftDrafts.draft),
+    });
+    if (blocked) { setError(blocked); return; }
+    const next = id ? savedConversations.find((item) => item.id === id) : undefined;
+    if (id && !next) return;
+    const current: ConversationSnapshot = {
+      id: conversationKey,
+      title: conversationTitle(turns, question),
+      conversationId: conversation.current,
+      routeToken: routeToken.current,
+      // Preserve the original turn objects: revision protections and one-time
+      // retry policies are held in WeakMaps keyed by those exact objects.
+      turns, states: actionStates.current, question, requestedTaskProfile, consent,
+      error, recoverableQuestion,
+    };
+    setSavedConversations((previous) => [
+      ...previous.filter((item) => item.id !== id && item.id !== conversationKey),
+      ...((turns.length || question.trim() || recoverableQuestion) ? [current] : []),
+    ]);
+    tronClassAuthorityEpoch.current += 1;
+    tronClassAskRequest.current?.abort();
+    tronClassObservedGrant.current = null;
+    conversation.current = next?.conversationId ?? crypto.randomUUID();
+    routeToken.current = next?.routeToken;
+    actionStates.current = next?.states ?? {};
+    setStates(actionStates.current);
+    setTurns((next?.turns ?? []).map((turn) => turn.tronClass
+      ? { ...turn, tronClass: { ...turn.tronClass, inactive: true } }
+      : turn));
+    setQuestion(next?.question ?? '');
+    const nextProfile = next?.requestedTaskProfile ?? initialTaskProfile;
+    setTaskProfile(nextProfile);
+    appliedTaskProfile.current = assistantTaskProfileWithin(nextProfile, workContexts.contexts);
+    revisionConsent.current = next?.consent ?? false;
+    setConsent(next?.consent ?? false);
+    setError(next?.error ?? '');
+    setRecoverableQuestion(next?.recoverableQuestion ?? '');
+    setConversationKey(next?.id ?? crypto.randomUUID());
+  }
   return (
     <>
       <AssistantDraftRecoveryGroup>
@@ -2894,6 +2961,17 @@ function V2Conversation({
         />
       </AssistantDraftRecoveryGroup>
       <AssistantThread
+        key={conversationKey}
+        conversationNavigation={{
+          activeId: conversationKey,
+          items: [
+            { id: conversationKey, title: conversationTitle(turns, question) },
+            ...savedConversations.slice().reverse().map(({ id, title }) => ({ id, title })),
+          ],
+          blockedReason: conversationBlockedReason,
+          onCreate: () => switchConversation(),
+          onSelect: switchConversation,
+        }}
         preferredWorkContext={preferredWorkContext}
         inline={!!inlineDraft}
         schoolId={schoolId}

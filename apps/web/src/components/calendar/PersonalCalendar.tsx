@@ -58,6 +58,7 @@ import {
 } from '@/lib/personalImports';
 import { loadHomeData } from '@/lib/homeOverview';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import {
   CALENDAR_DEADLINE_SOURCE_LMS,
@@ -367,7 +368,7 @@ function TronClassCalendarSource({ coursework, undated }: {
       {view.message && <p className={styles.note} role={view.phase === 'error' ? 'alert' : undefined}>{view.message}</p>}
       {busy && <p role="status">{view.phase === 'checking' ? '正在確認玩課雲連接…' : '正在讀取玩課雲期限…'}</p>}
       {view.phase === 'ready' && !snapshot && (
-        <p className={styles.note}>尚未讀取玩課雲期限，請按下「讀取玩課雲期限」。首頁或課程頁已讀取的資料，也會在確認同一帳號後顯示。</p>
+        <p className={styles.note}>尚未取得玩課雲期限，可重新載入。</p>
       )}
       {snapshot && <>
         <p className={styles.note}>來源：靜宜大學玩課雲 · 擷取於{' '}
@@ -423,7 +424,9 @@ function PersonalCalendarWorkspace({
   [nuniAccountId, nuniContext, scope.owner]);
   const refreshSession = nuni?.refresh;
   const refreshInvalidatedSession = useCallback(() => { void refreshSession?.(); }, [refreshSession]);
+  const automaticallyRead = useTronClassConnectEnabled();
   const tronClass = useTronClassCoursework({
+    automaticallyRead,
     session: tronClassSession,
     schoolId: scope.schoolId,
     paused: paused || nuniLoading || !!nuni?.error || !!nuni?.pendingLogout,

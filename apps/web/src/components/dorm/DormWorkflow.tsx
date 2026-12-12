@@ -1,5 +1,8 @@
 'use client';
 import { isDormPostalParcel, projectDormRepair, type DormCloudRepair } from '@campus/shared/src/dormitoryCloud';
+import { Button } from '@/components/ui/Button';
+import { Input, Textarea } from '@/components/ui/Input';
+import styles from './DormWorkflow.module.css';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
 import {
@@ -32,21 +35,7 @@ function accessDenied(error: unknown): boolean {
 }
 type DormRequest = <T>(data: Record<string, unknown>) => Promise<T>;
 function Box({ children }: { children: React.ReactNode }) {
-  return (
-    <section
-      style={{
-        display: 'grid',
-        gap: 10,
-        padding: 14,
-        marginBlock: 10,
-        border: '1px solid var(--border, #ddd)',
-        borderRadius: 12,
-        minWidth: 0,
-      }}
-    >
-      {children}
-    </section>
-  );
+  return <section className={styles.card}>{children}</section>;
 }
 function Label({
   children,
@@ -66,7 +55,9 @@ function Label({
         whiteSpace: 'pre-wrap',
         overflowWrap: 'anywhere',
         fontWeight: strong ? 700 : 400,
-        color: accent ? 'var(--primary, #355e52)' : undefined,
+        color: accent ? 'var(--brand)' : undefined,
+        fontSize: strong ? 17 : 16,
+        lineHeight: '26px',
       }}
     >
       {children}
@@ -82,16 +73,7 @@ function Btn({
   disabled?: boolean;
   onPress: () => void;
 }) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onPress}
-      style={{ minHeight: 44, padding: 10, cursor: 'pointer' }}
-    >
-      {label}
-    </button>
-  );
+  return <Button type="button" disabled={disabled} onClick={onPress}>{label}</Button>;
 }
 function Field({
   label,
@@ -106,27 +88,9 @@ function Field({
   multiline?: boolean;
   focusRef?: React.RefObject<FocusTarget | null>;
 }) {
-  return (
-    <label style={{ display: 'grid', gap: 4 }}>
-      {label}
-      {multiline ? (
-        <textarea
-          value={value}
-          maxLength={50000}
-          onChange={(e) => onChange(e.target.value)}
-          style={{ minHeight: 88 }}
-        />
-      ) : (
-        <input
-          ref={focusRef}
-          value={value}
-          maxLength={2000}
-          onChange={(e) => onChange(e.target.value)}
-          style={{ minHeight: 44, minWidth: 0 }}
-        />
-      )}
-    </label>
-  );
+  return multiline
+    ? <Textarea label={label} value={value} maxLength={50000} onChange={(event) => onChange(event.target.value)} />
+    : <Input label={label} ref={focusRef} value={value} maxLength={2000} onChange={(event) => onChange(event.target.value)} />;
 }
 function Photo({ url, label }: { url: string; label: string }) {
   return (
