@@ -1385,14 +1385,16 @@ test('Map opens the real selected-school career page and returns to CampusDirect
   expect(navigation.getCurrentRoute()?.name).toBe('CampusDirectory');
 });
 
-test('Map school information shows the school, identity and service entries (housing and career live in 校園 services)', async () => {
+test('Map school information keeps real official housing and career services after retiring old routes', async () => {
   const { view, navigation } = await mount(MapStack);
   act(() => navigation.navigate('SchoolInfo'));
   expect(navigation.getCurrentRoute()?.name).toBe('SchoolInfo');
   expect(view.getByRole('header', { name: '服務資訊' })).toBeTruthy();
   expect(view.getByRole('button', { name: '學校連線與登入' })).toBeTruthy();
+  // The old section heading is removed copy; the official service rows themselves stay.
   expect(view.queryByText('住宿與職涯資訊')).toBeNull();
-  expect(view.queryByText('前往靜宜住宿服務組')).toBeNull();
+  expect(view.getByText('前往靜宜住宿服務組')).toBeTruthy();
+  expect(view.getByText('前往靜宜職涯發展暨產業促進處')).toBeTruthy();
 });
 test.each([
   ['MerchantHub', '這個帳號尚未獲指派門市'],
@@ -1561,7 +1563,8 @@ test('交流首頁開啟社群與貼文後，返回仍在原來的交流堆疊',
   const { view, navigation } = await mount(MessagesStack);
   expect(view.getByText('交流')).toBeTruthy();
   expect(view.queryByRole('button', { name: '前往校園社群' })).toBeNull();
-  act(() => navigation.navigate('CampusSocialScreen'));
+  // 看板與動態 on the 交流 home is the in-app entry to the campus community.
+  fireEvent.press(view.getByTestId('community-boards'));
   expect(navigation.getCurrentRoute()?.name).toBe('CampusSocialScreen');
   expect(view.getByText('CommunityScreen')).toBeTruthy();
   act(() => navigation.navigate('BoardDetail', { boardId: 'campus-board', boardName: '校園板' }));
@@ -1580,7 +1583,8 @@ test('交流首頁開啟社群與貼文後，返回仍在原來的交流堆疊',
 test('交流的通知入口留在同一堆疊，返回仍保有對話入口', async () => {
   const { view, navigation } = await mount(MessagesStack);
   expect(view.queryByRole('button', { name: '前往通知' })).toBeNull();
-  act(() => navigation.navigate('Notifications'));
+  // Notifications open from the shared top-bar bell.
+  fireEvent.press(view.getAllByTestId('top-bar-notifications').at(-1)!);
   expect(navigation.getCurrentRoute()?.name).toBe('Notifications');
   expect(view.getByText('NotificationsAiFirstScreen')).toBeTruthy();
   act(() => navigation.goBack());

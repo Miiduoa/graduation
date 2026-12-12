@@ -123,7 +123,8 @@ function Review({ snapshot }: Props) {
       .map((item) => ({ item, row: review.rows.find((row) => row.key === item.key) }))
       .filter(({ item, row }) => row && (item.category === 'other' || row.duplicateCount > 1))
     : [];
-  const sourceHref = '/grades?tab=semester';
+  // Keep the reviewed campus when returning to the source grades.
+  const sourceHref = `/grades?tab=semester&school=${encodeURIComponent(schoolId)}`;
 
   if (receipt) return <section className={styles.root} aria-label="學分採計核對結果">
     <SummaryCard title="已更新個人規劃" headingLevel={2} items={[
@@ -142,6 +143,7 @@ function Review({ snapshot }: Props) {
     {!records.grades.length ? <div className={styles.card}><h2>目前沒有可核對的成績</h2>
       <div className={styles.actions}>
         <Link className={buttonClassName({ variant: 'secondary', size: 'action' })} href={sourceHref}>回到來源資料</Link>
+        <Link className={buttonClassName({ variant: 'ghost', size: 'action' })} href={planHref}>返回規劃</Link>
       </div>
     </div> : preview && totals ? <>
       <div className={styles.card}>
@@ -182,6 +184,9 @@ function Review({ snapshot }: Props) {
           {passMark === null ? <option value="">請選擇</option> : null}
           {[60, 70].map((mark) => <option key={mark} value={mark}>{mark} 分</option>)}
         </select>
+        <div className={styles.actions}>
+          <Link className={buttonClassName({ variant: 'ghost', size: 'action' })} href={planHref}>返回規劃</Link>
+        </div>
       </SummaryCard>
       {review ? <>
         <div className={styles.card}>

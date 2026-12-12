@@ -1310,10 +1310,13 @@ async def check_unsigned_today(page, campus='pu'):
             }, destination
             assert not destination.fragment, destination
     await expect(page.get_by_role("link", name=link_name('登入'))).to_be_visible()
-    # 2026.12 redesign (interface v2 §3): Today is greeting → next thing → classes
-    # and work → campus services. The home-preferences card is no longer on Today
-    # (its component is still exercised by scripts/qa/contextual-home).
-    await expect(today.get_by_role('button', name='設定首頁安排', exact=True)).to_have_count(0)
+    # Home preferences belong to a chosen campus (interface v2); before a school
+    # is chosen they would compete with the one setup step.
+    await expect(today.get_by_role('button', name='設定首頁安排', exact=True)).to_have_count(
+        0 if needs_school else 1
+    )
+    if not needs_school:
+        await expect(today.get_by_role('button', name='設定首頁安排', exact=True)).to_be_visible()
     await expect(today.get_by_role('form', name='首頁安排偏好')).to_have_count(0)
     await check_primary_navigation(page, '今天', campus)
     await expect(page.get_by_role('heading', name='今天的校園日常')).to_have_count(0)
@@ -1682,24 +1685,62 @@ async def check_career_directory_return(page):
 
 
 async def check_home_personalization(page):
-    """The redesigned Today has no home-preferences card, even with a saved preference."""
+    """Keep setup optional, keyboard reachable, and scoped to the chosen campus."""
     key = 'nuni.campus-preferences.v1:guest:pu'
     previous = await page.evaluate('key => localStorage.getItem(key)', key)
     try:
-        # 2026.12 redesign: Today no longer hosts the home-preferences card, so a
-        # saved preference must not resurface its recommendations either. The
-        # form's keyboard/scope behaviour is covered by scripts/qa/contextual-home.
-        await page.evaluate('''key => localStorage.setItem(key, JSON.stringify({
-            version: 1, configured: true, stage: 'year-4', focus: ['life'], living: 'commute',
-        }))''', key)
-        await page.reload(wait_until='load')
         await check_unsigned_today(page)
-        await expect(page.get_by_role('heading', name='依偏好推薦的服務', exact=True)).to_have_count(0)
-        await expect(page.get_by_role('button', name='調整安排', exact=True)).to_have_count(0)
-        await expect(page.get_by_role('list', name='為你推薦的下一步')).to_have_count(0)
+        setup = page.get_by_role('button', name='設定首頁安排', exact=True)
+        await setup.focus()
+        await setup.press('Enter')
+        form = page.get_by_role('form', name='首頁安排偏好')
+        stage = form.get_by_role('combobox', name='你目前的階段', exact=True)
+        living = form.get_by_role('combobox', name='通勤或住宿方式', exact=True)
+        await expect(stage).to_be_focused()
+        await stage.select_option('year-4')
+        await form.get_by_role('radio', name='生活優先', exact=True).check()
+        more = form.locator('summary').filter(has_text='更多安排（選填）')
+        await expect(living).not_to_be_visible()
+        await more.focus()
+        await more.press('Enter')
+        await expect(living).to_be_visible()
+        await living.select_option('commute')
+        await more.press('Space')
+        await expect(living).not_to_be_visible()
+        await more.press('Enter')
+        await expect(living).to_have_value('commute')
         await no_overflow(page)
+        await page.screenshot(path=str(OUT / 'home-preferences-expanded-mobile.png'), full_page=True, animations='disabled')
+
+        apply = form.get_by_role('button', name='套用首頁安排', exact=True)
+        await apply.focus()
+        await apply.press('Enter')
+        await expect(form).to_have_count(0)
+        await expect(page.get_by_role('heading', name='依偏好推薦的服務', exact=True)).to_be_visible()
+        edit = page.get_by_role('button', name='調整安排', exact=True)
+        await expect(edit).to_be_focused()
+        recommendations = page.get_by_role('list', name='為你推薦的下一步')
+        await expect(recommendations.get_by_role('link')).to_have_count(3)
+        for link in await recommendations.get_by_role('link').all():
+            assert parse_qs(urlparse(await link.get_attribute('href')).query).get('campus') == ['pu']
+        await edit.press('Enter')
+        await expect(stage).to_be_focused()
+        await expect(stage).to_have_value('year-4')
+        await stage.select_option('year-2')
+        cancel = form.get_by_role('button', name='取消', exact=True)
+        await cancel.focus()
+        await cancel.press('Enter')
+        await expect(edit).to_be_focused()
+        await edit.press('Enter')
+        await expect(stage).to_have_value('year-4')
+        await cancel.click()
+        await page.reload(wait_until='load')
+        await expect(page.get_by_role('heading', name='依偏好推薦的服務', exact=True)).to_be_visible()
+        await expect(form).to_have_count(0)
         await goto_path(page, '/?campus=nthu')
         await check_unsigned_today(page, 'nthu')
+        await goto_path(page, '/?campus=pu')
+        await expect(page.get_by_role('heading', name='依偏好推薦的服務', exact=True)).to_be_visible()
     finally:
         await page.evaluate('''({key, previous}) => {
             if (previous === null) localStorage.removeItem(key);
@@ -2150,7 +2191,7 @@ async def main():
             results.append('guest selects a school on the home page and opens the service directory with the original query and campus')
             await goto_path(page, '/?campus=pu')
             await check_home_personalization(page)
-            results.append('Today carries no home-preferences card or preference recommendations (2026.12 layout)')
+            results.append('home preferences start collapsed, support keyboard editing and cancel, persist only in their campus scope')
             await wait_for_campus_header(page, 'pu', '靜宜大學')
             services = page.locator('header summary[aria-label="搜尋與所有服務"]')
             await services.click()

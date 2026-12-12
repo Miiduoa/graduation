@@ -335,7 +335,7 @@ it('keeps the actionable task ahead of the day without remounting an existing ar
   expect(onResume).toHaveBeenCalledOnce();
 });
 
-it('keeps the task entry and existing arrangements before the day, leaves personalization off Today and keeps drafts', () => {
+it('keeps the task entry and existing arrangements before the day, optional home preferences after it, and keeps drafts', () => {
   const agent = <input aria-label="代辦測試" defaultValue="保留原本的安排" />;
   const assistant = <input aria-label="助理草稿測試" defaultValue="接著幫我找教室" />;
   const workspaces = <input aria-label="課務工作區" defaultValue="待處理的課務" />;
@@ -348,9 +348,16 @@ it('keeps the task entry and existing arrangements before the day, leaves person
   const courseWorkspace = screen.getByRole('textbox', { name: '課務工作區' });
   expect(screen.getByTestId('today-assistance').contains(planning)).toBe(true);
   expect(screen.getByTestId('today-workspace-entry').contains(conversation)).toBe(true);
-  // Home preferences moved to settings; Today adds no personalization or continuation region.
-  expect(screen.queryByRole('region', { name: '個人化安排' })).toBeNull();
+  // Today adds no continuation region; the optional home preferences (首頁安排) stay after the day.
   expect(screen.queryByRole('region', { name: '安排與工作區' })).toBeNull();
+  expect(
+    screen.getByTestId('today-assistance').compareDocumentPosition(screen.getByRole('region', { name: '個人化安排' })) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    screen.getByTestId('today-unified-flow').compareDocumentPosition(screen.getByRole('region', { name: '個人化安排' })) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   expect(
     conversation.compareDocumentPosition(screen.getByTestId('today-unified-flow')) &
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -364,6 +371,26 @@ it('keeps the task entry and existing arrangements before the day, leaves person
   expect(screen.getByRole('textbox', { name: '助理草稿測試' })).toBe(conversation);
   expect(screen.getByRole('textbox', { name: '課務工作區' })).toBe(courseWorkspace);
   expect((conversation as HTMLInputElement).value).toBe('接著幫我找教室');
+});
+
+it('keeps immediate coursework before personalized suggestions and preserves the assistant draft', () => {
+  const assistant = <input aria-label="助理草稿測試" defaultValue="請幫我安排今天" />;
+  const personalization = <section aria-label="個人化安排">依年級與生活需求安排</section>;
+  const result = view({ classes: [klass()], todos: [todo()], assistant, personalization });
+  const next = screen.getByTestId('next-action');
+  const suggestions = screen.getByRole('region', { name: '個人化安排' });
+  expect(next.compareDocumentPosition(suggestions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const draft = screen.getByRole('textbox');
+  result.rerender(
+    todayElement({
+      classes: [klass()],
+      todos: [todo()],
+      assistant,
+      personalization: <section aria-label="個人化安排">改成期末準備</section>,
+    }),
+  );
+  expect(screen.getByRole('textbox')).toBe(draft);
+  expect((draft as HTMLInputElement).value).toBe('請幫我安排今天');
 });
 
 it('puts an actionable arrangement before the day, then school coursework, notifications and workspaces, without service shortcuts', () => {
@@ -401,6 +428,30 @@ it('puts an actionable arrangement before the day, then school coursework, notif
   expect(screen.queryByRole('navigation', { name: '常用校園服務' })).toBeNull();
   expect(screen.queryByTestId('today-conflict')).toBeNull();
   expect(screen.getByRole('link', { name: '課程空間' }).getAttribute('href')).toBe('/classroom');
+});
+
+it('puts a verified conflict before the task entry without replacing a draft when the conflict resolves', () => {
+  const assistant = <input aria-label="助理草稿測試" defaultValue="幫我調整這個行程" />;
+  const conflict = {
+    classTitle: '資料庫系統',
+    eventTitle: '小組討論',
+    startAt: now.getTime(),
+    endAt: now.getTime() + 30 * 60_000,
+    href: '/calendar?campus=pu',
+  };
+  const result = view({ classes: [klass()], assistant, conflict });
+  const card = screen.getByTestId('today-conflict');
+  expect(card.textContent).toContain('資料庫系統');
+  expect(card.textContent).toContain('小組討論');
+  expect(within(card).getByRole('link').getAttribute('href')).toBe('/calendar?campus=pu');
+  // No provenance caption under the warning (AGENTS.md).
+  expect(card.textContent).not.toContain('來自你儲存的個人課表與行事曆');
+  const draft = screen.getByRole('textbox', { name: '助理草稿測試' });
+  expect(card.compareDocumentPosition(draft) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  result.rerender(todayElement({ classes: [klass()], assistant, conflict: null }));
+  expect(screen.queryByTestId('today-conflict')).toBeNull();
+  expect(screen.getByRole('textbox', { name: '助理草稿測試' })).toBe(draft);
+  expect((draft as HTMLInputElement).value).toBe('幫我調整這個行程');
 });
 
 it('offers 安排這週 next to the title for a signed-in student only', () => {

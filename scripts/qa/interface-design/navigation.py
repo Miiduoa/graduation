@@ -10,11 +10,11 @@ def link_name(label):
 
 
 async def check_campus_directory(page, capture):
-    # The 校園 tab (Figma M26) shows search plus name-only tiles and no separate
-    # directory entry link; the full categorised directory stays at /life/services.
+    # The 校園 tab (Figma M26) shows search plus name-only tiles and keeps main's
+    # entry into the full categorised directory at /life/services.
+    await expect(page.locator('main').get_by_role('navigation', name='校園服務', exact=True)).to_be_visible()
     entry = page.get_by_role('link', name='搜尋校園服務', exact=True)
-    await expect(entry).to_have_count(0)
-    await page.get_by_role('button', name='查看校園服務目錄', exact=True).click()
+    await entry.click()
     content = page.locator('#campus-services-result')
     search = page.locator('main').get_by_role('searchbox', name='搜尋服務', exact=True)
     await expect(page.locator('main a[href*="pickup="]')).to_have_count(0)
@@ -61,6 +61,7 @@ async def check_campus_directory(page, capture):
     await page.get_by_role('link', name='返回校園', exact=True).click()
     await expect(page.get_by_role('heading', name='校園', exact=True, level=1)).to_be_visible()
     await expect(page.locator('main').get_by_role('navigation', name='校園服務', exact=True)).to_be_visible()
+    await expect(entry).to_be_visible()
 
 
 async def check_navigation_geometry(page, config, report):

@@ -540,6 +540,8 @@ test('PU guest Dormitory guide displays verified reference details without claim
   expect(await view.findByText('希嘉學苑')).toBeTruthy();
   expect(view.getByText(/24 小時校安專線/)).toBeTruthy();
   expect(view.queryByText(/床位是否開放及實際金額/)).toBeNull();
+  // The fee qualifier is amount information and must survive the disclaimer removal.
+  expect(view.getByText(/以上費用不含另計冷氣電費/)).toBeTruthy();
   expect(onUnhandledAction).not.toHaveBeenCalled();
 });
 

@@ -239,6 +239,7 @@ test('問 nuni 不佔分頁，關閉後回到校園及保留搜尋，公開通�
   await view.findByTestId('public-today');
   fireEvent.press(view.getByTestId('public-tab-校園'));
   const search = await view.findByTestId('campus-search');
+  expect(view.getByLabelText('搜尋地點、餐廳與服務')).toBe(search);
   fireEvent.changeText(search, '借書');
   expect(view.getByRole('button', { name: '開啟圖書館' })).toBeTruthy();
   expect(view.queryByRole('button', { name: '開啟公車' })).toBeNull();

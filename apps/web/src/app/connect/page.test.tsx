@@ -23,9 +23,9 @@ vi.mock('@/components/AuthGuard', () => ({ useAuth: () => state.auth }));
 vi.mock('@/components/SchoolScopePlaceholder', () => ({
   SchoolScopePlaceholder: () => <p>選擇學校清單</p>,
 }));
-vi.mock('@/lib/campusNavigation', () => ({
+vi.mock('@/lib/campusNavigation', async () => ({
   useCampusNavigationSearch: () => (state.ready ? 'schoolId=nthu&campus=nthu' : ''),
-  campusServiceHref: (path: string, search: string) => (search ? `${path}?${search}` : path),
+  campusServiceHref: (await import('@/lib/campusNavigationLinks')).campusServiceHref,
 }));
 vi.mock('@/lib/useBrowsingSchoolPageContext', () => ({
   useBrowsingSchoolPageContext: () => ({ schoolId: 'nthu', ready: state.ready }),
@@ -54,12 +54,14 @@ it('交流首頁：發表、訊息、三個分類與我的社團／朋友入口'
   state.auth.user = { uid: 'student-a' };
   render(<ConnectPage />);
   expect(screen.getByRole('heading', { name: '交流', level: 1 })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '發表' }).getAttribute('href')).toBe(
-    '/community/post/new?schoolId=nthu',
-  );
+  const compose = new URL(screen.getByRole('link', { name: '發表' }).getAttribute('href')!, 'https://x');
+  expect(compose.pathname).toBe('/community/post/new');
+  expect(compose.searchParams.get('schoolId')).toBe('nthu');
+  expect(compose.searchParams.get('campus')).toBe('nthu');
   const dms = new URL(screen.getByRole('link', { name: '訊息' }).getAttribute('href')!, 'https://x');
   expect(dms.pathname).toBe('/dms');
   expect(dms.searchParams.get('schoolId')).toBe('nthu');
+  expect(dms.searchParams.get('campus')).toBe('nthu');
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['校園', '跨校', '追蹤']);
   expect(screen.getByRole('tab', { name: '校園' }).getAttribute('aria-selected')).toBe('true');
   expect(screen.getByText('feed:campus')).toBeTruthy();
@@ -92,7 +94,9 @@ it('跨校分頁連到公開交流，不讀取校內貼文', () => {
   state.auth.user = { uid: 'student-a' };
   state.query = 'tab=public';
   render(<ConnectPage />);
-  expect(new URL(screen.getByRole('link', { name: '跨校公開交流' }).getAttribute('href')!, 'https://x').pathname).toBe('/social');
+  const social = new URL(screen.getByRole('link', { name: '跨校公開交流' }).getAttribute('href')!, 'https://x');
+  expect(social.pathname).toBe('/social');
+  expect(social.searchParams.get('campus')).toBe('nthu');
   expect(state.feed).not.toHaveBeenCalled();
 });
 
@@ -119,6 +123,7 @@ it('發表與訊息不轉送網址上的 token／returnUrl，切換使用者時�
   const page = render(<ConnectPage />);
   for (const label of ['發表', '訊息']) {
     const url = new URL(screen.getByRole('link', { name: label }).getAttribute('href')!, 'https://x');
+    expect(url.searchParams.get('campus')).toBe('nthu');
     expect(url.searchParams.has('token')).toBe(false);
     expect(url.searchParams.has('returnUrl')).toBe(false);
   }

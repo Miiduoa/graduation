@@ -323,6 +323,10 @@ test('cloud parcels show arrival and identity, keep postal items separate, and p
   expect(screen.getByText(/備忘標記：已完成 ·/)).toBeTruthy();
   expect(screen.queryByText(/PRIVATE-REF|已送出|單號|你抽中了|通行證|已扣款/)).toBeNull();
   expect(screen.queryByText(/漏水、斷電或受困請先聯絡現場人員/)).toBeNull();
+  // The emergency guidance moved from a card into the danger call row's screen-reader hint.
+  const emergency = screen.getByRole('button', { name: '撥打校安專線' });
+  expect(emergency.props.accessibilityHint).toMatch(/漏水、斷電或受困時使用/);
+  expect(screen.getByRole('button', { name: '致電服務台' })).toBeTruthy();
 });
 
 test.each([
@@ -454,4 +458,19 @@ test.each([false, true])('API 成功後保留實際期限，legacy 較晚到達�
   expect(screen.queryByText(/預估|依到件日加三天推算|已到件多日/)).toBeNull();
   act(() => snapshot([{ ...legacy[0], data: { ...legacy[0].data, pickupDeadline: '2026-11-26T02:00:00Z' } }]));
   expect(screen.getByText('登錄退件／領取期限：2026/11/26 10:00:00（台灣時間）')).toBeTruthy();
+});
+
+test('without a public dorm guide the repair view still says to call the desk in an emergency', async () => {
+  const guides = require('@campus/shared/src/dormitoryGuide');
+  const spy = jest.spyOn(guides, 'resolveDormitoryPublicGuide').mockReturnValue(null);
+  try {
+    const screen = render(<DormApp />);
+    await screen.findByText('我的住宿備忘');
+    fireEvent.press(screen.getByText('設備問題'));
+    expect(screen.getByText('緊急請直接打服務台')).toBeTruthy();
+    expect(screen.getByText(/漏水、斷電或受困請撥打宿舍現場公告的服務台電話/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '撥打校安專線' })).toBeNull();
+  } finally {
+    spy.mockRestore();
+  }
 });

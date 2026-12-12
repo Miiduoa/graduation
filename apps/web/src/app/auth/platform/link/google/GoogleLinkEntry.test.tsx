@@ -148,6 +148,13 @@ describe('Google link status confirmation', () => {
       screen.queryByText('目前尚未連結 Google。開始新流程會取代此帳號尚未完成的 Google 綁定。'),
     ).toBeNull();
     expect(screen.queryByText(/這不會授予學校資格/)).toBeNull();
+    // Starting over replaces an unfinished binding: told to screen readers, not as a caption.
+    expect(
+      screen.getByRole('button', {
+        name: '前往 Google 授權',
+        description: '開始新流程會取代此帳號尚未完成的 Google 綁定',
+      }),
+    ).toBeTruthy();
     expect(screen.getByRole('button', { name: '前往 Google 授權' }).hasAttribute('disabled')).toBe(
       true,
     );

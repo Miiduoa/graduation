@@ -707,7 +707,7 @@ function DormitoryBody({
                   </AICard>
                 ))}
                 <AICard title="資料來源">
-                  <Body muted>資料核對日 {guide.checkedAt}</Body>
+                  <Body muted>以上費用不含另計冷氣電費 · 資料核對日 {guide.checkedAt}</Body>
                   <View style={{ marginTop: 12 }}><AIButton variant="ghost" label="查看校方房型與收費表" onPress={() => void openPublicLink(guide.feeSource)} /></View>
                 </AICard>
               </>
@@ -735,7 +735,12 @@ function DormitoryBody({
                   onPress={() => void openPublicLink('tel:' + guide.officePhone)}
                 />
               </EntryGroup>
-            ) : null}
+            ) : (
+              // No public guide for this school: still say who to call in an emergency.
+              <AICard title="緊急請直接打服務台">
+                <Body>漏水、斷電或受困請撥打宿舍現場公告的服務台電話，勿等待報修紀錄。</Body>
+              </AICard>
+            )}
             <DormWorkflow key={viewingNotice ? 'notification' : 'workspace'} schoolId={schoolId} sourceSchoolId={sourceSchoolId} uid={cloudUid} building={data.building} room={data.room} notificationParams={viewingNotice ? routeParams : undefined} onTonightLeaveChange={setTonightLeave} onOwnRepairsChange={setOwnRepairs} />
             <AICard title="雲端報修備忘">
               <Body>此應用沒有將備忘送到學校。以下狀態僅是備忘標記，無法據此確認校方收件或設備修復；請依校方正式管道通報並確認。</Body>

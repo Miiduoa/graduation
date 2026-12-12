@@ -815,6 +815,7 @@ it('shows personal school windows and drafts without enabling the native writer'
   expect(view.getByRole('button', { name: '開啟校方作業表單' })).toBeTruthy();
   await previewDraft(view);
   // Without a confirmed native writer the preview is a draft only: no confirmation or submit control.
+  expect(view.getByText('作業草稿預覽')).toBeTruthy();
   expect(view.queryByLabelText('我已確認課程、作業內容與附件正確')).toBeNull();
   expect(view.queryByRole('button', { name: '確認繳交' })).toBeNull();
   expect(actions('submit')).toHaveLength(0);
@@ -1253,6 +1254,7 @@ it('loads courses, distinguishes unknown submitted state and permits a read-only
   await openAssignment(view);
   expect(view.getByText('目前清單狀態：尚未確認')).toBeTruthy();
   await previewDraft(view);
+  expect(view.getByText('作業草稿預覽')).toBeTruthy();
   expect(view.queryByRole('button', { name: '確認繳交' })).toBeNull();
   expect(actions('prepare')).toHaveLength(2);
   expect(actions('submit')).toHaveLength(0);
@@ -2024,6 +2026,7 @@ it('requires confirmed rules even if an older prepare response says canSubmit', 
   const view = render(<TronClassWorkspaceScreen />);
   await openAssignment(view);
   await previewDraft(view);
+  expect(view.getByText('作業草稿預覽')).toBeTruthy();
   expect(view.queryByRole('button', { name: '確認繳交' })).toBeNull();
 });
 it('uses explicitly empty current assignment content and a removed deadline without reviving stale list text', async () => {
@@ -2801,7 +2804,7 @@ it('rejects a file selection in a second draft without deleting the first draft 
   fireEvent.press(view.getByRole('button', { name: '恢復本頁作業草稿' }));
   await view.findByText('不能丟失的附件.pdf · 3 B');
   fireEvent.press(view.getByRole('button', { name: '預覽並送出' }));
-  await view.findByRole('button', { name: '返回編輯' });
+  await view.findByText('作業草稿預覽');
   expect(mockUpload).not.toHaveBeenCalled();
 });
 

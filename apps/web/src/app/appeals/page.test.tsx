@@ -80,7 +80,7 @@ beforeEach(() => {
   store.withdrawCourseAppeal.mockResolvedValue(undefined);
 });
 
-it('沒有對應老師時，頂卡、清單和送出後都說只有學校看得到，不說等老師看', async () => {
+it('沒有對應老師時，清單和送出後都說只有學校看得到，不說等老師看', async () => {
   store.listCourseAppeals.mockResolvedValue([pending]);
   store.loadAppealTeacherStatus.mockResolvedValue({});
   await act(async () => {
@@ -99,7 +99,7 @@ it('沒有對應老師時，頂卡、清單和送出後都說只有學校看得�
   expect(document.body.textContent).not.toMatch(/會通知/);
 });
 
-it('有對應老師時，頂卡、清單和送出後都是「已送出，等老師看。」', async () => {
+it('有對應老師時，清單和送出後都是「已送出，等老師看。」', async () => {
   store.listCourseAppeals.mockResolvedValue([pending]);
   store.loadAppealTeacherStatus.mockResolvedValue({ '資料庫｜王老師': true });
   await act(async () => {

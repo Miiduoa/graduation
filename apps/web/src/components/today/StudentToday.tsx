@@ -40,6 +40,7 @@ import styles from './StudentToday.module.css';
 import { TodayUnreadNotifications } from './TodayUnreadNotifications';
 import { NextDayClasses, TodayClassRows } from './TodayClassRows';
 import { TodayWelcome } from './TodayWelcome';
+import { CampusPersonalizationSection } from './CampusPersonalizationSection';
 import { TodayHero } from './TodayHero';
 import { TodayAssistantContext } from './todayAssistantContext';
 import {
@@ -52,7 +53,11 @@ import {
 } from './todayTimeline';
 import { usePresence } from './usePresence';
 import { useFirstAppearance } from './useFirstAppearance';
-import type { TodayClassCalendarConflictItem } from './TodayClassCalendarConflict';
+import {
+  TodayClassCalendarConflict,
+  type TodayClassCalendarConflictItem,
+} from './TodayClassCalendarConflict';
+import { nextClassCalendarOverlap } from '@campus/shared/src/classCalendarOverlap';
 import { buttonClassName } from '@/components/ui/Button';
 import { StatusPill } from '@/components/ui/StatusPill';
 import {
@@ -307,6 +312,10 @@ export function StudentToday(props: Props) {
         </div>
         <p className={styles.date}>{props.now ? formatTodayTitleDate(props.now) : ''}</p>
       </header>
+      {/* A verified class / personal-event overlap is a risk the student must see before planning. */}
+      {props.conflict && !props.unsigned && !props.skeleton && props.timetableStatus === 'ready' ? (
+        <TodayClassCalendarConflict key={props.scopeKey} conflict={props.conflict} now={now} />
+      ) : null}
       {/* The header's 問 nuni opens this collapsed entry; it adds no visible block of its own. */}
       <div className={styles.taskEntry} data-testid="today-workspace-entry">
         <TodayAssistantContext.Provider value={signals}>
@@ -381,6 +390,8 @@ export function StudentToday(props: Props) {
         </p>
       ) : null}
       {props.workspaces ? <div className={styles.workspaces}>{props.workspaces}</div> : null}
+      {/* Optional home preferences (首頁安排) for a chosen campus come after the day. */}
+      {props.personalization}
     </div>
   );
 }
@@ -852,6 +863,20 @@ export function StudentTodayPage(props: BoundProps) {
   const personalEvents = calendarReady
     ? todayPersonalEvents(records.imported.records, schoolId, now)
     : [];
+  // The next verified overlap between a class and a saved personal event (today or the next class day).
+  let conflict: TodayClassCalendarConflictItem | null = null;
+  if (calendarReady && timetableStatus === 'ready') {
+    const overlap = nextClassCalendarOverlap(
+      timetableRecords,
+      records.imported.records,
+      schoolId,
+      now,
+    );
+    if (overlap) {
+      const query = new URLSearchParams({ campus: schoolId, eventId: overlap.eventId });
+      conflict = { ...overlap, href: `/calendar?${query}` };
+    }
+  }
   const nextDay =
     props.now && !props.skeleton && timetableStatus === 'ready' && records.imported.ready
       ? nextTimetableDay(timetableRecords, { schoolId, now }, schedule)
@@ -877,6 +902,20 @@ export function StudentTodayPage(props: BoundProps) {
       agent={props.agent}
       schoolTimetable={props.schoolTimetable}
       schoolCoursework={props.schoolCoursework}
+      personalization={
+        // Home preferences belong to a chosen campus; before that they are noise.
+        !scope.loading && props.now && scope.scope.schoolId !== 'personal' ? (
+          <CampusPersonalizationSection
+            key={scope.scopeKey}
+            scope={scope.scope}
+            now={props.now}
+            events={records.imported.records}
+            eventsReady={records.imported.ready}
+            eventsError={records.imported.error}
+            schoolName={scope.schoolName}
+          />
+        ) : null
+      }
       inProgress={
         personalEvents.length ? (
           <TodayInProgress
@@ -887,6 +926,7 @@ export function StudentTodayPage(props: BoundProps) {
           />
         ) : null
       }
+      conflict={conflict}
       scopeKey={records.scopeKey}
       timetableSchoolId={schoolId}
       timetableTermKey={schedule.termKey}

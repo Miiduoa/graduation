@@ -504,9 +504,17 @@ function CourseContent({
   const workPanel = data ? (
     <View style={s.section}>
       {data.assignments.status === 'error' ? (
-        <Text accessibilityRole="alert" style={s.alert}>
-          作業讀取失敗，請更新課程資料後重試。
-        </Text>
+        // A button retry, not only pull-to-refresh, so screen-reader users can recover too.
+        <View accessibilityRole="alert" style={s.inlineNotice}>
+          <Text style={s.alert}>作業讀取失敗，請更新課程資料後重試。</Text>
+          <ActionButton
+            label="重新載入作業"
+            variant="ghost"
+            fullWidth={false}
+            disabled={loading}
+            onPress={() => void load()}
+          />
+        </View>
       ) : data.assignments.items.length === 0 ? (
         <StatePanel kind="empty" title="尚未發布作業" />
       ) : (
@@ -582,6 +590,7 @@ function CourseContent({
               name="課程公告"
               onPress={() => go('CourseAnnouncements')}
             />
+            <EntryRow icon="people-outline" name="課程群組" onPress={() => go('GroupDetail')} />
             <EntryRow icon="help-circle-outline" name="測驗與結果" onPress={() => go('QuizCenter')} />
             <EntryRow
               icon="hand-left-outline"

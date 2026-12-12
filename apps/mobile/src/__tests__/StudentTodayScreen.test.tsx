@@ -188,6 +188,12 @@ test('a confirmed empty timetable offers import without a setup caption', async 
   expect(view.queryByText('匯入課表截圖或檔案，下次打開就能查看上課時間與教室。')).toBeNull();
   fireEvent.press(view.getByText(TODAY_COPY.importTimetable));
   expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalImport', { kind: 'timetable' });
+  // A failed timetable read is not a confirmed empty timetable: no import offer, only retry.
+  mockTimetable.status = 'error';
+  view.rerender(<StudentTodayScreen />);
+  expect(view.queryByText(TODAY_COPY.noTimetable)).toBeNull();
+  expect(view.queryByText(TODAY_COPY.importTimetable)).toBeNull();
+  expect(view.getByText(TODAY_COPY.timetableUnavailable)).toBeTruthy();
 });
 
 test.each(['assignment', 'quiz'] as const)('opens the course from a %s todo row', async (kind) => {
@@ -931,6 +937,8 @@ test.each(['account', 'school', 'timetable', 'coursework', 'truncated', 'missing
     jest.mocked(loadStudentHome).mockResolvedValue(data);
     const view = render(<StudentTodayScreen />);
     let button = await view.findByRole('button', { name: /^繼續準備作業：/ });
+    // The class-linked deadline is shown before its evidence goes away.
+    expect(view.getByText(/上課・09:20 截止/)).toBeVisible();
     while (button.parent && !button.props.onPress) button = button.parent;
     const stalePress = button.props.onPress;
     expect(typeof stalePress).toBe('function');

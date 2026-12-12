@@ -148,6 +148,10 @@ test('跨分頁從個人頁發文以署名發布，返回一般入口仍保留�
   expect(screen.queryByText('這篇將以你的帳號署名發表，並顯示在你的個人作品中。')).toBeNull();
   expect(screen.getAllByLabelText('標題').at(-1)!.props.value).toBe('');
   expect(screen.UNSAFE_getAllByType(Switch).map((node) => node.props.value)).toEqual([true, false]);
+  // The signed-identity consequence stays on the switch for screen readers.
+  expect(screen.UNSAFE_getAllByType(Switch).at(-1)!.props.accessibilityHint).toBe(
+    '以你的帳號署名發表，並顯示在你的個人作品中',
+  );
   await screen.findByText('選擇看板');
   fireEvent.press(screen.getAllByTestId('compose-board').at(-1)!);
   fireEvent.press((await screen.findAllByText('綜合')).at(-1)!);
@@ -188,7 +192,8 @@ test('按返回保留文字草稿、重新進入同看板後可接續及放棄',
   fireEvent.changeText(screen.getByPlaceholderText('一句話描述你的貼文'), '明天在哪裡集合');
   act(() => rootNavigationRef.goBack());
   // Leaving asks in the 「保留這篇貼文草稿？」 sheet: 繼續編輯 | 離開並保留草稿 | 放棄草稿.
-  expect(await screen.findByText('繼續編輯')).toBeTruthy();
+  expect(await screen.findByText('保留這篇貼文草稿？')).toBeTruthy();
+  expect(screen.getByText('繼續編輯')).toBeTruthy();
   expect(screen.getByText('放棄草稿')).toBeTruthy();
   await act(async () => { fireEvent.press(screen.getByText('離開並保留草稿')); });
   fireEvent.press(await screen.findByText('一般發文'));

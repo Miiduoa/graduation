@@ -321,6 +321,12 @@ it('routes the Nuni account to its courses and hides operator links during reval
   auth.loading = true;
   view.rerender(<AppHeader />);
   expect(accountAdminLinks()).toEqual([]);
+  // Neither the account menu nor the workspace switcher offers 平台管理 while revalidating.
+  expect(
+    screen
+      .queryAllByRole('link', { name: '平台管理' })
+      .filter((link) => !link.hasAttribute('data-service-link')),
+  ).toEqual([]);
   expect(screen.queryByRole('link', { name: '我的帳號' })).toBeNull();
 });
 

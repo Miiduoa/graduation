@@ -93,6 +93,12 @@ test('uses real course name with scoped useful actions and no invented outcomes'
     groupId: 'course-a',
     groupName: '資訊倫理',
   });
+  // The course group (posts and discussion) stays one press away from the course page.
+  fireEvent.press(view.getByRole('button', { name: '課程群組' }));
+  expect(safeNavigate).toHaveBeenLastCalledWith(navigation, 'GroupDetail', {
+    groupId: 'course-a',
+    groupName: '資訊倫理',
+  });
   fireEvent.press(view.getByRole('button', { name: '成績與回饋' }));
   expect(safeNavigate).toHaveBeenLastCalledWith(navigation, 'CourseGradebook', {
     groupId: 'course-a',
@@ -157,6 +163,13 @@ test('partial read failures stay distinct and published files open in the existi
     courseName: '資訊倫理',
   });
   expect(webBrowserOpenWithPuTronClassGate).not.toHaveBeenCalled();
+  // The failed assignment read has its own retry button (not only pull-to-refresh).
+  jest.mocked(loadCourseHub).mockResolvedValueOnce(data);
+  fireEvent.press(view.getByRole('tab', { name: '作業' }));
+  await act(async () => fireEvent.press(view.getByText('重新載入作業')));
+  expect(await view.findByText('尚未發布作業')).toBeTruthy();
+  expect(view.queryByText('作業讀取失敗，請更新課程資料後重試。')).toBeNull();
+  expect(loadCourseHub).toHaveBeenCalledTimes(2);
 });
 
 test('a partial material list keeps its working links and can be reloaded', async () => {

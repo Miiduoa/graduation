@@ -157,6 +157,15 @@ export default function MeAiFirstScreen() {
             onPress={go('RecordsHome')}
           />
         ) : null}
+        {/* Own campus posts (the social profile) are managed from 我的; the screen needs a school uid. */}
+        {uid ? (
+          <EntryRow
+            testID="me-social-profile"
+            icon="chatbubbles-outline"
+            name="我的社群"
+            onPress={go('MySocialProfile')}
+          />
+        ) : null}
         {signedIn && workspaces.entries.length ? (
           <EntryRow
             testID="me-workspace-switch"

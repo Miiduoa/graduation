@@ -114,7 +114,7 @@ test('a network failure is reported as temporary with a retry, not as missing ac
   const view = render(home());
   expect(await view.findByText('無法讀取宿舍紀錄')).toBeTruthy();
   expect(view.getByText('目前無法確認最新工單與權限')).toBeTruthy();
-  expect(view.queryByText('沒有此棟工作權限')).toBeNull();
+  expect(view.queryByText(/沒有此棟工作權限|輔導員工作台只開放給/)).toBeNull();
   expectOriginalEntries(view);
   mockCall.mockResolvedValueOnce({ data: { enabled: true, packages: true } });
   fireEvent.press(view.getByText('重新讀取'));

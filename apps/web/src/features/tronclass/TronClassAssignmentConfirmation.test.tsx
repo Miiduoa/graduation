@@ -107,6 +107,9 @@ describe('acknowledged school-version result in the assignment view', () => {
     expect(screen.getByRole('heading', { name: '核對繳交結果' })).toBeTruthy();
     expect(sessionStorage.getItem(storageKey)).toBe(operationId);
     expect(screen.queryByRole('button', { name: '確認繳交' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /再次繳交/ })).toBeNull();
+    // The only action re-reads the original operation; it never resends.
+    expect(screen.getByRole('button', { name: '核對結果' }).getAttribute('aria-describedby')).toBeTruthy();
     expect(s.onSubmitted).not.toHaveBeenCalled();
   });
 

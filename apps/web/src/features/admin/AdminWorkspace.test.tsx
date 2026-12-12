@@ -693,6 +693,8 @@ it('opens on one server-backed work table without counts or responsibility essay
   await screen.findByText('待審學校');
   const cases = within(screen.getByRole('table', { name: '需要處理' }));
   expect(cases.getByText('待審學校')).toBeTruthy();
+  // The open report is a row in the same table, opened by its own action.
+  expect(cases.getByRole('button', { name: /^處理社群檢舉：/ })).toBeTruthy();
   expect(screen.queryByLabelText(/件待處理/)).toBeNull();
   expect(screen.queryByRole('link', { name: '課程系統管理' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '內容檢舉' }));

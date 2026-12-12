@@ -2,7 +2,12 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import LeaveRequestScreen from '../screens/attendance/LeaveRequestScreen';
 import RequestProgressScreen from '../screens/attendance/RequestProgressScreen';
-import { loadPersonalTimetable, listCourseAppeals, withdrawCourseAppeal } from '../services/personalTimetable';
+import {
+  loadAppealTeacherStatus,
+  loadPersonalTimetable,
+  listCourseAppeals,
+  withdrawCourseAppeal,
+} from '../services/personalTimetable';
 import { postNuniWebFn } from '../services/nuniWebFn';
 import { listMyLeaveRequests } from '../services/leaveRequests';
 import { safeNavigate } from '../utils/safeNavigate';
@@ -19,6 +24,7 @@ jest.mock('../services/personalTimetable', () => ({
   loadPersonalTimetable: jest.fn(),
   listCourseAppeals: jest.fn(async () => []),
   withdrawCourseAppeal: jest.fn(async () => undefined),
+  loadAppealTeacherStatus: jest.fn(async () => ({})),
 }));
 jest.mock('../services/leaveRequests', () => ({
   ...jest.requireActual('../services/leaveRequests'),
@@ -196,4 +202,29 @@ test('a pending appeal can be withdrawn from request progress', async () => {
   });
   expect(withdrawCourseAppeal).toHaveBeenCalledWith('a1');
   expect(view.getByText('申訴處理結果')).toBeTruthy();
+});
+
+test.each([
+  [{ 'off-1': true }, '此課程老師'],
+  [{}, '學校'],
+])('a pending appeal names who handles it (%j → %s)', async (assigned, handler) => {
+  jest.mocked(listMyLeaveRequests).mockResolvedValueOnce([]);
+  jest.mocked(loadAppealTeacherStatus).mockResolvedValueOnce(assigned);
+  jest.mocked(listCourseAppeals).mockResolvedValue([
+    {
+      id: 'a1',
+      courseId: 'c1',
+      courseName: '資料庫系統',
+      offeringId: 'off-1',
+      title: '成績核對',
+      body: 'x',
+      status: 'pending',
+      teacherNote: '',
+      createdAt: '2026-12-11T02:00:00Z',
+    },
+  ] as never);
+  const view = render(<RequestProgressScreen navigation={{}} />);
+  await view.findByText('處理對象');
+  expect(loadAppealTeacherStatus).toHaveBeenCalledWith('pu', ['off-1']);
+  expect(view.getByText(handler)).toBeTruthy();
 });

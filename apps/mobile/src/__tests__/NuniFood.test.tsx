@@ -1820,7 +1820,12 @@ test.each([
     const view = render(ui());
     await openOrder(view);
     const timestamp = view.getByText(/最後更新時間/).props.children;
-    const amount = /^合計 [\d,]+ 元$/;
+    // The exact amount shown before the failed refresh must be the one kept afterwards.
+    type Node = string | { children: Node[] };
+    const textOf = (node: Node): string =>
+      typeof node === 'string' ? node : node.children.map(textOf).join('');
+    const amount = textOf(view.getByText(/^合計 [\d,]+ 元$/) as unknown as Node);
+    expect(amount).toMatch(/^合計 [\d,]+ 元$/);
     let failure = new NuniError(0, 'NETWORK_ERROR');
     mockRequest.mockImplementation(async (path, context, input) => {
       if (path === `${realm}/orders/order-one`) throw failure;

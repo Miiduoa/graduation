@@ -53,8 +53,12 @@ function ClubsContent(props: any) {
   const auth = useAuth();
   const scopeReady = selectionReady !== false && !!school.id;
   const db = getDb();
-  const [tab, setTab] = useState<ClubTab | null>(null);
+  // The officer entry (roleWorkspaceFlow) asks for 已加入 explicitly; otherwise pick a default below.
+  const [tab, setTab] = useState<ClubTab | null>(
+    props?.route?.params?.initialSegment === 'mine' ? 'joined' : null,
+  );
   const [search, setSearch] = useState('');
+  const [joinedSearch, setJoinedSearch] = useState('');
 
   const {
     items: groups,
@@ -76,6 +80,10 @@ function ClubsContent(props: any) {
   }, [db, auth.user?.uid, school.id, scopeReady]);
 
   const clubs = useMemo(() => groups.filter((g) => g.type === 'club'), [groups]);
+  const visibleClubs = useMemo(() => {
+    const needle = joinedSearch.trim().toLocaleLowerCase('zh-TW');
+    return needle ? clubs.filter((club) => club.name.toLocaleLowerCase('zh-TW').includes(needle)) : clubs;
+  }, [clubs, joinedSearch]);
 
   // Returning from a club re-reads memberships (join / leave happen on the detail page).
   useEffect(() => {
@@ -165,7 +173,20 @@ function ClubsContent(props: any) {
           />
         ) : (
           <View style={{ gap: 16 }}>
-            {clubs.map((club) => (
+            {clubs.length > 1 ? (
+              <FieldInput
+                label="搜尋我的社團"
+                value={joinedSearch}
+                onChangeText={setJoinedSearch}
+                placeholder="輸入社團名稱"
+                returnKeyType="search"
+                autoCorrect={false}
+              />
+            ) : null}
+            {!visibleClubs.length ? (
+              <StatePanel kind="empty" title="沒有符合條件的結果" variant="plain" />
+            ) : null}
+            {visibleClubs.map((club) => (
               <View key={club.groupId} style={s.card}>
                 <View style={s.cardHead}>
                   <View style={s.icon}>

@@ -150,6 +150,8 @@ test('lists real school records, filters text and type, and navigates using the 
   const view = render(<LostFoundScreen navigation={navigation} />);
   fireEvent.press(view.getByRole('tab', { name: '遺失' }));
   await view.findByText('圖書館的筆記本');
+  // The 遺失 tab filters by type: the found 水壺 is not listed there.
+  expect(view.queryByText('水壺')).toBeNull();
   expect(mockSource.listLostFoundItems).toHaveBeenCalledWith('pu', { limit: 100 });
   // No standing captions such as 「依發布時間顯示最近 100 筆。」
   expect(view.queryByText(/最近 100 筆|本校刊登資訊/)).toBeNull();
@@ -157,6 +159,9 @@ test('lists real school records, filters text and type, and navigates using the 
   fireEvent.changeText(view.getByLabelText('搜尋物品'), '體育館');
   expect(view.queryByText('圖書館的筆記本')).toBeNull();
   fireEvent.press(view.getByRole('tab', { name: '拾獲' }));
+  fireEvent.changeText(view.getByLabelText('搜尋物品'), '');
+  expect(view.queryByText('圖書館的筆記本')).toBeNull();
+  fireEvent.changeText(view.getByLabelText('搜尋物品'), '體育館');
   fireEvent.press(view.getByLabelText('查看水壺'));
   expect(navigation.navigate).toHaveBeenCalledWith('LostFoundDetail', { id: 'found-2' });
   fireEvent.press(view.getByRole('tab', { name: '遺失' }));

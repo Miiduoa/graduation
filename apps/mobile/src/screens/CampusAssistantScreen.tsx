@@ -2951,7 +2951,16 @@ function AssistantConversation({
                   }}
                 />
               ) : (
-                <Text selectable style={{ color: aiTokens.text, fontSize: 16, lineHeight: 26 }}>
+                <Text
+                  selectable
+                  style={{ color: aiTokens.text, fontSize: 16, lineHeight: 26 }}
+                  // A reply about an application or payment never submits it; say so to screen readers.
+                  accessibilityHint={
+                    message.requiresService && !message.proposals?.length
+                      ? '尚未送出任何申請或交易，請到對應服務確認辦理'
+                      : undefined
+                  }
+                >
                   {message.plan ? message.plan.overview : message.content}
                 </Text>
               )}

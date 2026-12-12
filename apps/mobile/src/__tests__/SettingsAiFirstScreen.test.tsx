@@ -11,6 +11,7 @@ jest.mock('../state/foodPersistence', () => ({ clearAllFoodPendingForAccount: (.
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
 import SettingsAiFirstScreen from '../screens/SettingsAiFirstScreen';
+import { DataRightsScreen, ServicesAuthorizationScreen } from '../screens/PrivacyDataScreen';
 
 let mockBottomPadding = 32;
 let mockAuth: {
@@ -32,6 +33,11 @@ const mockSetMode = jest.fn();
 const mockSelectSchool = jest.fn();
 let mockSchoolId = 'pu';
 const navigation = { navigate: jest.fn(), goBack: jest.fn() };
+const mockNavigationRef: { current: unknown } = { current: null };
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => mockNavigationRef.current,
+}));
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('../state/nuniSession', () => ({ useOptionalNuniSession: () => mockPlatform }));
 jest.mock('../state/school', () => ({
@@ -171,6 +177,7 @@ test('Google-only accounts reach 隱私與資料 while school account actions st
   fireEvent.press(view.getByText('隱私與資料'));
   expect(navigation.navigate).toHaveBeenCalledWith('PrivacyData');
   expect(view.queryByText('查看通知')).toBeNull();
+  expect(view.queryByText('個人資料')).toBeNull();
   expect(view.queryByText('登出學校帳號')).toBeNull();
   mockPlatform = { session: null };
   view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
@@ -403,4 +410,59 @@ test('the signed-in account stays named on settings, with its status for screen 
   view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
   expect(view.queryByTestId('settings-current-account')).toBeNull();
   expect(view.getByTestId('settings-sign-in')).toBeTruthy();
+});
+
+// 助理權限 moved from settings to 隱私與資料 › 服務與授權; the account rules stay the same.
+describe('助理權限 (服務與授權)', () => {
+  beforeEach(() => {
+    mockNavigationRef.current = navigation;
+  });
+
+  test('Google-only accounts can open assistant permissions', () => {
+    mockAuth.user = null;
+    mockAuth.profile = null;
+    mockPlatform = { session: { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' } };
+    const view = render(<ServicesAuthorizationScreen />);
+    fireEvent.press(view.getByText('助理權限'));
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      '我的',
+      expect.objectContaining({ screen: 'AssistantPermissions' }),
+    );
+  });
+
+  test.each([
+    [{ loading: true }],
+    [{ error: 'offline' }],
+    [{ pendingLogout: true, loading: true }],
+  ] as const)('unverified platform session %j does not offer assistant permissions', (status) => {
+    mockAuth.user = null;
+    mockAuth.profile = null;
+    mockPlatform = { session: { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' }, ...status };
+    const view = render(<ServicesAuthorizationScreen />);
+    expect(view.queryByText('助理權限')).toBeNull();
+    expect(view.getByText('登入後才能管理授權')).toBeTruthy();
+  });
+
+  test('dual accounts retain one assistant permissions entry', () => {
+    mockPlatform = { session: { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' } };
+    const view = render(<ServicesAuthorizationScreen />);
+    expect(view.getAllByText('助理權限')).toHaveLength(1);
+  });
+
+  test('Google-only accounts are not offered school-account data export or deletion', () => {
+    mockAuth.user = null;
+    mockAuth.profile = null;
+    mockPlatform = { session: { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' } };
+    const view = render(<DataRightsScreen />);
+    expect(view.queryByText('匯出我的資料')).toBeNull();
+    expect(view.queryByText('刪除帳號')).toBeNull();
+    expect(navigation.navigate).not.toHaveBeenCalled();
+  });
+
+  test('signed-out visitors are not offered assistant permissions', () => {
+    mockAuth.user = null;
+    mockAuth.profile = null;
+    const view = render(<ServicesAuthorizationScreen />);
+    expect(view.queryByText('助理權限')).toBeNull();
+  });
 });

@@ -16,7 +16,18 @@ const mockNavigation = { navigate: mockNavigate };
 jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('../data/studentHome', () => ({ loadStudentHome: jest.fn() }));
 jest.mock('../services/tronClassDataEnabled', () => ({ isTronClassDataFetchEnabled: jest.fn() }));
-jest.mock('../components/LearnWeekSchedule', () => ({ LearnWeekSchedule: () => null }));
+// The week grid is tested on its own; this stand-in exposes its callbacks to the page.
+jest.mock('../components/LearnWeekSchedule', () => {
+  const { Pressable, Text: MockText } = require('react-native');
+  return {
+    LearnWeekSchedule: ({ onOpenClass }: { onOpenClass: (event: { title: string }) => void }) => (
+      <>
+        <Pressable accessibilityRole="button" accessibilityLabel="課表中的資料結構" onPress={() => onOpenClass({ title: '資料結構' })}><MockText>資料結構課</MockText></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="課表中的未知課程" onPress={() => onOpenClass({ title: '沒有對應的課' })}><MockText>未知課</MockText></Pressable>
+      </>
+    ),
+  };
+});
 jest.mock('../components/StudyTimetable', () => ({ StudyTimetable: () => null }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigation,
@@ -198,11 +209,27 @@ test('課務 is one page with 課表／課程／作業 segments; switching keeps
   await view.findByText('迴歸分析作業');
   fireEvent.changeText(view.getByLabelText('搜尋課務'), '迴歸');
   expect(view.getByRole('tab', { name: '作業' })).toHaveAccessibilityState({ selected: true });
+  expect(view.getAllByRole('tab')).toHaveLength(3);
   // The old summary caption and section pill row are gone.
   expect(view.queryByText(/門課程 ·/)).toBeNull();
   expect(view.queryByText('一週、單日、匯入與空堂')).toBeNull();
 
+  fireEvent.press(view.getByRole('tab', { name: '課程' }));
+  expect(view.queryByLabelText('搜尋課務')).toBeNull();
   fireEvent.press(view.getByRole('tab', { name: '課表' }));
+  // A class opens its own course when it matches one; otherwise the full timetable.
+  fireEvent.press(view.getByRole('button', { name: '課表中的資料結構' }));
+  expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
+    initial: false,
+    screen: 'CourseHub',
+    params: { groupId: 'course-a', groupName: '資料結構' },
+  });
+  fireEvent.press(view.getByRole('button', { name: '課表中的未知課程' }));
+  expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
+    initial: false,
+    screen: 'PersonalTimetable',
+    params: undefined,
+  });
   const calendar = view.getByRole('button', { name: '行事曆' });
   expect(calendar.props.accessibilityHint).toBe('學校行事曆與自己的安排');
   fireEvent.press(calendar);

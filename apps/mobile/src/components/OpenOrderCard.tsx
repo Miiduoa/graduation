@@ -13,8 +13,9 @@ import { kitSize, kitType } from '../ui/kit/tokens';
 export { latestOpenOrder };
 
 /**
- * 有還沒取餐的單時的提醒卡（NX328／NX329）：有號碼寫「有一筆餐點等你領取」與取餐號碼，
- * 還沒號碼寫「訂單尚待店家給號」。按「查看訂單」開我的訂單。
+ * 有還沒取餐的單時的提醒卡（NX328／NX329）：餐點已備妥寫「有一筆餐點等你領取」，
+ * 已給號但還在準備寫「餐廳訂單進度」，還沒號碼寫「訂單尚待店家給號」（與網頁版一致）。
+ * 按「查看訂單」開我的訂單。
  * 沒有這種單、沒登入、讀不到就整張不出現。
  */
 export function OpenOrderCard({ navigation }: { navigation?: unknown }) {
@@ -54,7 +55,8 @@ function ConfirmedOrderCard({ uid, schoolId, navigation }: {
   if (!order) return null;
   const pickup = describePickupNumber(order);
   const assigned = pickup.state === 'assigned';
-  const title = assigned ? '有一筆餐點等你領取' : '訂單尚待店家給號';
+  const ready = order.status === 'ready';
+  const title = ready ? '有一筆餐點等你領取' : assigned ? '餐廳訂單進度' : '訂單尚待店家給號';
   return (
     <View
       testID="open-order-card"
@@ -79,7 +81,7 @@ function ConfirmedOrderCard({ uid, schoolId, navigation }: {
         <ActionButton
           variant="secondary"
           label="查看訂單"
-          accessibilityLabel={`查看訂單，${order.shop}，${pickup.text}`}
+          accessibilityLabel={`查看訂單，${order.shop}，${ready ? '餐點可取餐' : '還沒取餐'}，${pickup.text}`}
           onPress={() => {
             safeNavigate(navigation as never, 'StudentOrders', { orderId: order.id, schoolId });
           }}

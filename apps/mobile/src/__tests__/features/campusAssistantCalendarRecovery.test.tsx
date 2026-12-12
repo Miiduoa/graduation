@@ -217,6 +217,20 @@ test('an empty conversation reuses a persisted absent operation, and the screen 
   expectNoModelCalls();
 });
 
+test('asking again without opening 接續上次的任務 still reuses the persisted operation instead of offering a second write', async () => {
+  const value = await seedPending();
+  jest.clearAllMocks();
+  const view = render(<CampusAssistantScreen />);
+  await ready(view);
+  expect(view.getByRole('button', { name: '接續上次的任務' })).toBeTruthy();
+  await send(view, question);
+  await view.findByRole('button', { name: '重新核對行程' });
+  expect(view.getAllByText(value.event.title)).toHaveLength(1);
+  expect(view.queryByRole('button', { name: '確認加入個人行事曆' })).toBeNull();
+  expect(ledgerWrites()).toHaveLength(0);
+  expectNoModelCalls();
+});
+
 test('the initial 16-card display limit preserves older operations for expansion and empty-history reuse', async () => {
   const entries: AssistantCalendarProposal[] = [];
   for (let index = 0; index < 17; index += 1) {
