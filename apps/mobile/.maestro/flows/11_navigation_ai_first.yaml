@@ -24,13 +24,13 @@ tags: [smoke, navigation]
     id: tab-校園
 - extendedWaitUntil:
     visible:
-      id: campus-directory
+      id: explore-screen
     timeout: 30000
 - tapOn:
     id: tab-訊息
 - extendedWaitUntil:
     visible:
-      id: connect-home
+      id: community-tabs
     timeout: 30000
 - assertVisible: '^發表$'
 - assertVisible: '^訊息$'
