@@ -45,8 +45,10 @@ and `migration.job.exit` code 0; grantsB requires grants.completed without
 grants.failed. Live `--mode=migrate` on UNKNOWN or failure after the migrator
 started re-runs readonly and reports whether 288 (`ee03d488…`) is registered:
 registered → applied, proceed to image switch path (runner does not switch
-unless success was fully confirmed); unregistered + stopped → failed;
-unregistered + still started → UNKNOWN with keep-waiting guidance.
+unless success was fully confirmed); unregistered + confirmed stopped/destroyed
+→ failed; unregistered + any unconfirmed stop (`started`/`stopping`/`unknown`/
+missing state, list API failure, or gone) → UNKNOWN with keep-waiting
+guidance — never a clean failure that would invite a rerun.
 `fly logs --json` on v0.4.118 is pretty-printed concatenated JSON, not NDJSON;
 the default fetch is 100 records, so the runner pages by inclusive `--since`
 and de-duplicates (timestamp + message/id) so same-second rows are not dropped,
@@ -1106,6 +1108,27 @@ def listed_machine(text, machine_id=None):
     return machine_from_list(data, machine_id)
 
 
+def inspect_machine_list(blob, machine_id):
+    """Classify a machines-list blob for one id.
+
+    listed — JSON list parsed and this machine is present.
+    gone — JSON list parsed and this machine is absent (true absence).
+    list-unconfirmed — payload missing/unparseable, or fly unknown-flag.
+    """
+    try:
+        data = load_machines_payload(blob)
+    except ValueError as error:
+        if str(error) == 'fly-unknown-flag':
+            return 'list-unconfirmed', None
+        raise
+    if data is None:
+        return 'list-unconfirmed', None
+    row = machine_from_list(data, machine_id)
+    if not isinstance(row, dict):
+        return 'gone', None
+    return 'listed', row
+
+
 def parse_machine_exit(text, machine_id=None):
     text = redact(text)
     data = load_machines_payload(text)
@@ -1351,12 +1374,14 @@ def parse_wait_seconds(value):
 
 
 def machine_state(blob, machine_id):
-    row = listed_machine(blob, machine_id)
-    if not isinstance(row, dict):
+    kind, row = inspect_machine_list(blob, machine_id)
+    if kind == 'list-unconfirmed':
+        return 'unknown'
+    if kind == 'gone':
         return None
     state = row.get('state') or row.get('State') or row.get('status') or row.get('Status')
     if not state:
-        return None
+        return 'unknown'
     return str(state).strip().lower()
 
 
@@ -1530,8 +1555,9 @@ def wait_for_machine(machine, mode, runner, wait_timeout, total_seconds, clock, 
         run_fly(wait, runner, allow_failure=True)
         listed_out, listed_err = read_machine_list(runner)
         last_blob = listed_out + '\n' + listed_err
+        kind, _row = inspect_machine_list(last_blob, machine)
         last_state = machine_state(last_blob, machine)
-        if last_state in STOPPED_STATES or last_state is None:
+        if last_state in STOPPED_STATES or kind == 'gone':
             return last_state, last_blob
         log_event('oneoff.288.wait_unsuccessful', {
             'mode': mode,
@@ -1591,54 +1617,61 @@ def execute_job(job, runner, wait_timeout, record_dir, clock=None, sleep=None,
     machine = extract_machine_id(stdout + '\n' + stderr)
     budget = total_seconds if total_seconds is not None else TOTAL_WAIT_SECONDS[job['mode']]
     timed_out = False
+    state = None
+    list_blob = ''
     try:
-        state, list_blob = wait_for_machine(
-            machine, job['mode'], runner, wait_timeout, budget, clock, sleep)
-    except ValueError as error:
-        if str(error) != 'wait-timeout-still-running':
-            raise annotate_outcome(error, mode=job['mode'], machine=machine)
-        timed_out = True
-        listed_out, listed_err = read_machine_list(runner)
-        list_blob = listed_out + '\n' + listed_err
-        state = machine_state(list_blob, machine)
-    status_out, status_err = read_machine_status(machine, runner)
-    status_blob = status_out + '\n' + status_err
-    if not status_blob.strip():
-        status_blob = list_blob
-    logs_out, logs_err = read_machine_logs(machine, runner)
-    logs = logs_out + '\n' + logs_err
-    save_record(record_dir, job['mode'], machine, stdout + stderr, status_blob or list_blob, logs)
-    still_running = state not in STOPPED_STATES and state is not None
-    if timed_out and still_running:
-        raise OneoffUnknown('wait-timeout-still-running', {
-            'mode': job['mode'],
-            'machine': machine,
-            'state': state,
-        })
-    destroy_if_stopped(machine, state, runner)
-    try:
-        machine_exit = resolve_machine_exit(job['mode'], status_blob, logs, machine)
-        evaluation = evaluate_job(job['mode'], logs, machine_exit, machine_id=machine)
-    except OneoffUnknown as error:
-        raise annotate_outcome(error, mode=job['mode'], machine=machine, state=state)
-    except ValueError as error:
-        reason = str(error)
-        if reason == 'wait-timeout-still-running' or (
-            job['mode'] == 'migrate' and reason in MIGRATE_UNKNOWN_REASONS
-        ):
-            raise OneoffUnknown(reason, {
+        try:
+            state, list_blob = wait_for_machine(
+                machine, job['mode'], runner, wait_timeout, budget, clock, sleep)
+        except ValueError as error:
+            if str(error) != 'wait-timeout-still-running':
+                raise
+            timed_out = True
+            listed_out, listed_err = read_machine_list(runner)
+            list_blob = listed_out + '\n' + listed_err
+            state = machine_state(list_blob, machine)
+        status_out, status_err = read_machine_status(machine, runner)
+        status_blob = status_out + '\n' + status_err
+        if not status_blob.strip():
+            status_blob = list_blob
+        logs_out, logs_err = read_machine_logs(machine, runner)
+        logs = logs_out + '\n' + logs_err
+        save_record(record_dir, job['mode'], machine, stdout + stderr, status_blob or list_blob, logs)
+        still_running = state not in STOPPED_STATES and state is not None
+        if timed_out and still_running:
+            raise OneoffUnknown('wait-timeout-still-running', {
                 'mode': job['mode'],
                 'machine': machine,
                 'state': state,
-            }) from error
+            })
+        destroy_if_stopped(machine, state, runner)
+        try:
+            machine_exit = resolve_machine_exit(job['mode'], status_blob, logs, machine)
+            evaluation = evaluate_job(job['mode'], logs, machine_exit, machine_id=machine)
+        except OneoffUnknown as error:
+            raise annotate_outcome(error, mode=job['mode'], machine=machine, state=state)
+        except ValueError as error:
+            reason = str(error)
+            if reason == 'wait-timeout-still-running' or (
+                job['mode'] == 'migrate' and reason in MIGRATE_UNKNOWN_REASONS
+            ):
+                raise OneoffUnknown(reason, {
+                    'mode': job['mode'],
+                    'machine': machine,
+                    'state': state,
+                }) from error
+            raise annotate_outcome(error, mode=job['mode'], machine=machine, state=state)
+        return {
+            'id': machine,
+            'logs': logs,
+            'exit': machine_exit,
+            'evaluation': evaluation,
+            'state': state,
+        }
+    except OneoffUnknown as error:
         raise annotate_outcome(error, mode=job['mode'], machine=machine, state=state)
-    return {
-        'id': machine,
-        'logs': logs,
-        'exit': machine_exit,
-        'evaluation': evaluation,
-        'state': state,
-    }
+    except ValueError as error:
+        raise annotate_outcome(error, mode=job['mode'], machine=machine, state=state)
 
 
 def outcome_fields(error):
@@ -1681,8 +1714,9 @@ def readonly_288_registered(report):
 
 
 def conclude_migrate_job(error, files, owner_source, tls_env, runner, wait_timeout, record_dir):
-    unknown = isinstance(error, OneoffUnknown)
     migrate_state = (getattr(error, 'fields', None) or {}).get('state')
+    unknown = isinstance(error, OneoffUnknown)
+    unknown = unknown or migrate_state not in STOPPED_STATES
     if unknown:
         emit_unknown(error)
     else:
@@ -1698,6 +1732,7 @@ def conclude_migrate_job(error, files, owner_source, tls_env, runner, wait_timeo
         emit_unknown(OneoffUnknown('readonly-after-migrate-unconfirmed', {
             'cause': redact(str(readonly_error)),
             'state': migrate_state,
+            'machine': (getattr(error, 'fields', None) or {}).get('machine'),
         }))
         return EXIT_UNKNOWN
     registered = readonly_288_registered(report)
@@ -1717,7 +1752,7 @@ def conclude_migrate_job(error, files, owner_source, tls_env, runner, wait_timeo
             'switchImage': False,
         })
         return EXIT_UNKNOWN
-    if machine_still_started(migrate_state):
+    if migrate_state not in STOPPED_STATES:
         log_event('oneoff.288.readonly_decision', {
             'registered': False,
             'state': migrate_state,
