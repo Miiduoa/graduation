@@ -13,6 +13,7 @@ import {
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
 import { NuniApp } from './NuniApp';
 import { TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import { clearTronClassSnapshotContinuity, publishTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -225,8 +226,42 @@ it('shows verified school courses in the shared directory before coursework fini
   expect(screen.getAllByRole('heading', { name: '課程列表' })).toHaveLength(1);
   expect(screen.queryByRole('region', { name: 'TronClass 課表' })).toBeNull();
   expect(mocks.tronClassCourses).toHaveBeenCalledWith(expect.any(AbortSignal), mocks.courseworkRevision);
-  expect(mocks.tronClassSync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), mocks.courseworkRevision);
+  expect(mocks.tronClassSync).toHaveBeenCalledExactlyOnceWith(undefined, expect.any(AbortSignal), mocks.courseworkRevision, true);
   expect(screen.getAllByRole('main')).toHaveLength(1);
+});
+
+it('upgrades a homework-only home snapshot for material search and refreshes the same overview', async () => {
+  mocks.pathname = '/classroom';
+  const revision = 'b'.repeat(32);
+  mocks.courseworkRevision = revision;
+  mocks.request.mockResolvedValue({ workspaces: [] });
+  mocks.tronClassStatus.mockResolvedValue({ schoolId: 'pu', connected: true, revision, expiresAt: null });
+  const scope = { kind: 'platform', accountId: principalId, context: mocks.context, schoolId: 'pu' } as const;
+  const cached = {
+    revision, fetchedAt: new Date(Date.now() - 1_000).toISOString(), partial: false, errors: [],
+    courses: [{ id: 101, name: '資料庫設計', teachers: [], code: '', status: 'ongoing', semester: null,
+      href: '', courseRole: 'student' as const }],
+    homework: [], materials: [], announcements: [],
+  };
+  expect(publishTronClassSnapshot(scope, revision, cached, 'all')).toBe(true);
+  mocks.tronClassSync.mockImplementation(async (_id, _signal, _revision, overview) => ({
+    ...cached, fetchedAt: new Date().toISOString(),
+    materials: overview ? [{ id: 8, courseId: 101, courseName: '資料庫設計', title: '主鍵講義',
+      type: 'file', href: '', files: [] }] : [],
+  }));
+  const page = renderEligiblePuStudentApp();
+  try {
+    fireEvent.change(await screen.findByLabelText('找所有課的教材'), { target: { value: '主鍵' } });
+    const hit = await screen.findByRole('link', { name: /主鍵講義/ });
+    expect(hit.getAttribute('href')).toBe('/classroom/school/101?campus=pu&tab=materials');
+    expect(mocks.tronClassSync).toHaveBeenCalledExactlyOnceWith(undefined, expect.any(AbortSignal), revision, true);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '更新課程' })));
+    await waitFor(() => expect(mocks.tronClassSync).toHaveBeenCalledTimes(2));
+    expect(mocks.tronClassSync).toHaveBeenLastCalledWith(undefined, expect.any(AbortSignal), revision, true);
+  } finally {
+    page.unmount();
+    clearTronClassSnapshotContinuity();
+  }
 });
 
 it('adds the TronClass entry at the end of the side column so it never moves the courses', async () => {

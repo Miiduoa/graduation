@@ -26,14 +26,8 @@ export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarF
   const owner = matchesOwner ? { accountId: session.platformAccountId, context: session.context } : null;
   const loginRevision = session.courseworkRevision ? { loginRevision: session.courseworkRevision } : {};
   const readPaused = paused || loading;
-  const coursework = useTronClassCoursework({
-    session: owner,
-    schoolId,
-    ...loginRevision,
-    paused: readPaused,
-    autoRead: true,
-    onSessionInvalidated: invalidated,
-  });
+  // The overview includes homework and materials. A parallel homework-only
+  // sync can replace it with an empty material list on entry or refresh.
   const overview = useTronClassCoursework({
     session: owner,
     schoolId,
@@ -43,35 +37,34 @@ export function UnifiedWorkspaceList({ session, paused, refreshSession, sidebarF
     autoRead: true,
     onSessionInvalidated: invalidated,
   });
-  const homework = coursework.view.snapshot ? coursework : overview.view.snapshot ? overview : coursework;
   const directory = useTronClassCoursework({
     session: owner,
     schoolId,
     ...loginRevision,
     timetableOnly: true,
-    paused: readPaused || !!homework.view.snapshot,
+    paused: readPaused || !!overview.view.snapshot,
     onSessionInvalidated: invalidated,
   });
   const index = directory.view.courseIndex;
   const verifiedIndex = index
     && (!session.courseworkRevision || index.revision === session.courseworkRevision)
-    && !homework.view.reconnect
+    && !overview.view.reconnect
     && !directory.view.reconnect
       ? index
       : undefined;
-  const view = verifiedIndex && !homework.view.snapshot
+  const view = verifiedIndex && !overview.view.snapshot
     ? {
-        ...homework.view,
-        connection: homework.view.connection ?? directory.view.connection,
+        ...overview.view,
+        connection: overview.view.connection ?? directory.view.connection,
         courseIndex: verifiedIndex,
-        phase: homework.view.phase === 'checking' || homework.view.phase === 'disabled'
+        phase: overview.view.phase === 'checking' || overview.view.phase === 'disabled'
           ? 'reading' as const
-          : homework.view.phase,
+          : overview.view.phase,
       }
-    : homework.view;
+    : overview.view;
   // The hook first verifies the existing platform-owned school binding. Replacement,
   // expired and disconnected bindings never reuse the previous account's coursework.
   return <WorkspaceList key={JSON.stringify([session.platformAccountId, session.context, schoolId, scope.schoolId])}
     sidebarFooter={sidebarFooter}
-    schoolCoursework={schoolId && matchesOwner && !paused ? { ...homework, view } : undefined} />;
+    schoolCoursework={schoolId && matchesOwner && !paused ? { ...overview, view } : undefined} />;
 }
