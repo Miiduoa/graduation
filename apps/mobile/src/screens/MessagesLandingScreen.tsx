@@ -1,6 +1,7 @@
 /**
  * 交流 (Figma M38) — tab root of the 交流 stack.
- * Title, 發表 | 訊息, 校園 / 跨校 / 追蹤 feed, then 我的社團 and 朋友 entries.
+ * Title, 發表 | 訊息, 校園 / 跨校 / 追蹤 feed, then 看板, 我的社團 and 朋友 entries.
+ * Registered as both ConnectHome (the 交流 tab home) and Inbox / MessagesHome.
  * Notifications open from the shared top-bar bell; DMs live on the 訊息 screen.
  */
 import React, { useState } from 'react';
@@ -16,7 +17,6 @@ import {
   EntryRow,
   PageTitle,
   SegmentedTabs,
-  StatePanel,
 } from '../ui/kit';
 import { useAppTopBarPresent } from '../components/AppTopBar';
 import { useAuth } from '../state/auth';
@@ -24,6 +24,7 @@ import { useSchool } from '../state/school';
 import { useUnreadMessagingCount } from '../hooks/useUnreadMessagingCount';
 import { safeNavigate } from '../utils/safeNavigate';
 import { CampusFeedSection } from './social/CampusFeedSection';
+import { openPublicSocial, PublicSocialFeed } from './social/PublicSocialFeed';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 
 type ParentStack = {
@@ -88,7 +89,13 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
+  const crossCampus = tab === 'public';
+  // 跨校貼文在 App 內只能讀；發表與看板交給網頁版。
   const compose = () => {
+    if (crossCampus) {
+      openPublicSocial();
+      return;
+    }
     safeNavigate(navigation, 'PostCompose');
   };
   const uid = auth.user?.uid ?? null;
@@ -129,7 +136,12 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
 
         <View style={s.actions}>
           <View style={s.actionCell}>
-            <ActionButton label="發表" onPress={compose} testID="community-compose" />
+            <ActionButton
+              label="發表"
+              onPress={compose}
+              accessibilityLabel={crossCampus ? '跨校發表（網頁）' : '發表'}
+              testID="community-compose"
+            />
           </View>
           <View style={s.actionCell}>
             <ActionButton
@@ -159,13 +171,9 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
           testID="community-tabs"
         />
 
-        {tab === 'public' ? (
-          <StatePanel
-            kind="unavailable"
-            title="跨校交流尚未在 App 開放"
-            secondaryAction={{ label: '查看校園貼文', onPress: () => setTab('campus') }}
-            testID="public-unavailable"
-          />
+        {crossCampus ? (
+          // Campus posts and subscriptions are school-scoped; the cross-campus feed reads nuni's public feed.
+          <PublicSocialFeed key={refreshKey} onCampus={() => setTab('campus')} />
         ) : (
           <CampusFeedSection
             key={`${tab}:${refreshKey}`}
@@ -179,6 +187,16 @@ export function MessagesLandingScreen({ navigation, route }: ServiceScreenProps)
         )}
 
         <EntryGroup>
+          <EntryRow
+            name={crossCampus ? '跨校看板' : '看板與動態'}
+            icon="newspaper-outline"
+            accessibilityLabel={crossCampus ? '跨校看板（網頁）' : '看板、即時動態與收藏'}
+            onPress={
+              crossCampus ? openPublicSocial : () => safeNavigate(navigation, 'CampusSocialScreen')
+            }
+            external={crossCampus}
+            testID="community-boards"
+          />
           <EntryRow
             name="我的社團"
             icon="people-outline"

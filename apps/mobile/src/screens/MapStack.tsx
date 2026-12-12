@@ -2,7 +2,6 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { CampusHubScreen } from './CampusHubScreen';
-import { CampusDirectoryScreen } from './CampusDirectoryScreen';
 import { ExploreScreen } from './ExploreScreen';
 import { AccessibleRouteScreen } from './AccessibleRouteScreen';
 import { OnBusModeScreen } from './OnBusModeScreen';
@@ -43,17 +42,18 @@ import EventsListAiFirstScreen from './EventsListAiFirstScreen';
 import EventDetailAiFirstScreen from './EventDetailAiFirstScreen';
 import { CampusEventCalendarDraftScreen } from './PersonalCalendarScreen';
 import { useThemeMode } from '../state/theme';
-import { useStackScreenOptions } from '../ui/navigationTheme';
+import { useAppStackChrome } from '../components/AppTopBar';
 
 const Stack = createNativeStackNavigator<any, undefined>();
 
 export function MapStack() {
   useThemeMode();
-  const screenOptions = useStackScreenOptions();
+  const { screenOptions, screenLayout } = useAppStackChrome();
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="CampusDirectory" screenOptions={screenOptions}>
-      <Stack.Screen name="CampusDirectory" component={CampusDirectoryScreen} options={{ title: '校園', headerShown: false }} />
+    <Stack.Navigator id={undefined} initialRouteName="CampusDirectory" screenOptions={screenOptions} screenLayout={screenLayout}>
+      {/* 校園分頁首頁（Figma M26）：沿用 CampusDirectory 路由名稱，畫面為 ExploreScreen。 */}
+      <Stack.Screen name="CampusDirectory" component={ExploreScreen} options={{ title: '校園', headerShown: false }} />
       <Stack.Screen
         name="Explore"
         component={ExploreScreen}

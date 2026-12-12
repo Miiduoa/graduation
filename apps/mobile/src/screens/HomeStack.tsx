@@ -40,7 +40,7 @@ import { CreatorProfileScreen } from './social/CreatorProfileScreen';
 import { UnifiedCalendarScreen } from './UnifiedCalendarScreen';
 
 import { useThemeMode } from '../state/theme';
-import { useStackScreenOptions } from '../ui/navigationTheme';
+import { useAppStackChrome } from '../components/AppTopBar';
 import type { CampusActorRole } from '../data';
 
 const Stack = createNativeStackNavigator<any, undefined>();
@@ -65,10 +65,10 @@ export function getHomeRouteRoleRequirements(routeName: string): CampusActorRole
 
 export function HomeStack() {
   useThemeMode();
-  const screenOptions = useStackScreenOptions();
+  const { screenOptions, screenLayout } = useAppStackChrome();
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="TodayHome" screenOptions={screenOptions}>
+    <Stack.Navigator id={undefined} initialRouteName="TodayHome" screenOptions={screenOptions} screenLayout={screenLayout}>
       <Stack.Screen
         name="TodayHome"
         component={RoleAwareTodayScreen}

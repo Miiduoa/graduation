@@ -58,7 +58,9 @@ export function SupportClient() {
   const schoolId = selection?.selectedSchoolId ?? '';
   const scope = `${user?.uid ?? ''}:${schoolId}`;
   const currentScope = useRef(scope);
-  currentScope.current = scope;
+  useEffect(() => {
+    currentScope.current = scope;
+  }, [scope]);
 
   const [issue, setIssue] = useState<IssueType>('功能操作');
   const [description, setDescription] = useState('');

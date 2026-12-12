@@ -68,6 +68,7 @@ const DORM_PILL: Record<DormLeave['status'], { label: string; tone: StatusPillTo
   pending: { label: '等待輔導員處理', tone: 'warning' },
   approved: { label: '已核可', tone: 'success' },
   rejected: { label: '未核可', tone: 'danger' },
+  withdrawn: { label: '已撤回', tone: 'neutral' },
 };
 const APPEAL_TONE: Record<AppealStatus, StatusPillTone> = {
   pending: 'warning',

@@ -84,7 +84,7 @@ export function EntryRow(props: EntryRowProps) {
         <>
           <a {...shared} href={props.href} target="_blank" rel="noopener noreferrer">
             {content}
-            <span className={styles.srOnly}>（另開視窗）</span>
+            <span className={styles.srOnly}>（另開分頁）</span>
           </a>
           {hint}
         </>

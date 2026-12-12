@@ -49,7 +49,7 @@ import { CreditAuditStack } from './CreditAuditStack';
 import { MessagesStack } from './MessagesStack';
 import { useThemeMode } from '../state/theme';
 import { useOptionalNuniSession } from '../state/nuniSession';
-import { useStackScreenOptions } from '../ui/navigationTheme';
+import { useAppStackChrome } from '../components/AppTopBar';
 import { RouteGuard } from '../ui/RouteGuard';
 import { usePermissions } from '../hooks/usePermissions';
 import { AIButton } from '../ui/aiFirst';
@@ -170,13 +170,13 @@ export function MeStack({ navigation }: {
   navigation?: { getState: () => { routeNames: readonly string[] } };
 } = {}) {
   useThemeMode();
-  const screenOptions = useStackScreenOptions();
+  const { screenOptions, screenLayout } = useAppStackChrome();
   const platform = useOptionalNuniSession();
   const platformReady =
     !!platform?.session && !platform.loading && !platform.error && !platform.pendingLogout;
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="MeHome" screenOptions={screenOptions}>
+    <Stack.Navigator id={undefined} initialRouteName="MeHome" screenOptions={screenOptions} screenLayout={screenLayout}>
       {/* landing 換新版 */}
       <Stack.Screen
         name="MeHome"

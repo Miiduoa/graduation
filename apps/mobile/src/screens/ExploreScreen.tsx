@@ -82,6 +82,10 @@ function ExploreContent({ navigation, nativeHeaderShown }: ExploreProps) {
     .map((service) => ({ service, route: firstRoute(navigation, service.routes) }))
     .filter((tile): tile is { service: (typeof campusHomeServices)[number]; route: string } => !!tile.route);
   const results = searching ? searchServices(navigation, terms, school.id) : [];
+  const mapRoute = searching ? firstRoute(navigation, ['MapV2', 'Map']) : undefined;
+  const searchMap = () => {
+    if (mapRoute) open(mapRoute, { query: query.trim(), schoolId: school.id });
+  };
   const open = (route: string, params?: Record<string, unknown>) => {
     Keyboard.dismiss();
     safeNavigate(navigation, route, params);
@@ -116,11 +120,21 @@ function ExploreContent({ navigation, nativeHeaderShown }: ExploreProps) {
         onChangeText={changeQuery}
         maxLength={120}
         returnKeyType="search"
-        onSubmitEditing={Keyboard.dismiss}
+        onSubmitEditing={() => (results.length === 1 ? open(results[0].route, results[0].params) : searchMap())}
         autoCorrect={false}
         autoCapitalize="none"
         testID="campus-search"
       />
+      {searching && mapRoute ? (
+        <EntryGroup>
+          <EntryRow
+            icon="location-outline"
+            name={`在地圖搜尋「${query.trim()}」`}
+            onPress={searchMap}
+            testID="campus-map-search"
+          />
+        </EntryGroup>
+      ) : null}
       {searching ? (
         results.length ? (
           <View style={s.section}>

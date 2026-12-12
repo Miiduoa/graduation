@@ -1,11 +1,10 @@
 import HomeworkSubmitScreen from './HomeworkSubmitScreen';
-import { ConnectHomeScreen } from './ConnectHomeScreen';
 import { MessagesLandingScreen } from './MessagesLandingScreen';
 /* eslint-disable */
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useThemeMode } from '../state/theme';
-import { useStackScreenOptions } from '../ui/navigationTheme';
+import { useAppStackChrome } from '../components/AppTopBar';
 // 訊息 Tab 主入口（舊版 InboxScreen / MessagesHomeScreen /
 // AssignmentDetailScreen 已下架）
 import { GroupsScreen } from './GroupsScreen';
@@ -43,11 +42,12 @@ function GuardedMessagesAdminCourseVerify(props: any) {
 
 export function MessagesStack() {
   useThemeMode();
-  const screenOptions = useStackScreenOptions();
+  const { screenOptions, screenLayout } = useAppStackChrome();
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="ConnectHome" screenOptions={screenOptions}>
-      <Stack.Screen name="ConnectHome" component={ConnectHomeScreen} options={{ title: '交流', headerShown: false }} />
+    <Stack.Navigator id={undefined} initialRouteName="ConnectHome" screenOptions={screenOptions} screenLayout={screenLayout}>
+      {/* 交流分頁首頁（Figma）：沿用 ConnectHome 路由名稱，畫面為 MessagesLandingScreen。 */}
+      <Stack.Screen name="ConnectHome" component={MessagesLandingScreen} options={{ title: '交流', headerShown: false }} />
       <Stack.Screen
         name="Inbox"
         component={MessagesLandingScreen}
