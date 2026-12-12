@@ -172,7 +172,6 @@ function LoginForm({
         >
           使用 Google 登入
         </Link>
-        <p className={styles.muted}>一般帳號登入不會取得管理權限。</p>
       </aside>
     </div>
   );

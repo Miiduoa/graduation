@@ -54,6 +54,15 @@ it('keeps public career browsable and food ordering-off plus nuni account togeth
   expect(serviceAccessConditions(food)).toEqual([ONLINE_ORDERING_OFF_TEXT, 'nuni 帳號']);
 });
 
+it('opens the coursework overview publicly while keeping personal nuni services account-bound', () => {
+  const coursework = CAMPUS_SERVICES.find((service) => service.href === '/classroom');
+  expect(coursework).toMatchObject({ access: 'public', name: '課程與作業' });
+  expect(serviceAccessConditions(coursework!)).toEqual([]);
+  const feedback = CAMPUS_SERVICES.find((service) => service.href === '/grades?tab=feedback');
+  expect(feedback?.access).toBe('platform');
+  expect(serviceAccessConditions(feedback!)).toEqual(['nuni 帳號']);
+});
+
 it('keeps student identity and the shared school/Google assistant under the account section', () => {
   const card = CAMPUS_SERVICES.find((service) => service.href === '/student-card');
   const assistant = CAMPUS_SERVICES.find((service) => service.href === '/ai-assistant');
@@ -117,6 +126,14 @@ it.each(['TronClass 點名', '玩課雲 簽到', '數字點名', '自主簽到']
     expect(flattenCampusServices(false, true).some((entry) => entry.href === '/tronclass')).toBe(true);
   },
 );
+it('replaces the read-only homework surface with the bound workspace in tronclass mode', () => {
+  const service = searchCampusServices('玩課雲課程', 'all', 'tronclass').find(
+    (item) => item.href === '/tronclass',
+  );
+  expect(service?.name).toBe('玩課雲課程');
+  expect(flattenCampusServices('tronclass').some((item) => item.href === '/school-lms')).toBe(false);
+  expect(flattenCampusServices('tronclass', true).filter((item) => item.href === '/tronclass')).toHaveLength(1);
+});
 
 it('lists the read-only homework surface as a searchable secondary', () => {
   const service = searchCampusServices('玩課雲作業', 'all', true).find((item) => item.href === '/school-lms');

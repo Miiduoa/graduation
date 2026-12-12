@@ -5,7 +5,7 @@ import { useParams, usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/components/AuthGuard';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
-import { SchoolLearningLinks, TronClassWorkspaceEntry } from '@/components/academic/SchoolLearningLinks';
+import { SchoolLearningLinks } from '@/components/academic/SchoolLearningLinks';
 import { SiteShell } from '@/components/SiteShell';
 import { AcademicConnectionError } from '@/lib/academicClient';
 import { isOfficialAcademicSchool } from '@/lib/academicOfficialSchool';
@@ -20,6 +20,7 @@ import {
 import { homeworkSubmissionLabel } from '@campus/shared/src/puLmsReadonly';
 import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
 import { schoolLoginHref } from '@/lib/navigation';
+import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import { readSchoolLmsNavigation, schoolLmsHref, schoolLmsPositiveId } from '../../../schoolLmsNavigation';
 import styles from '@/components/academic/academic.module.css';
 import lmsStyles from '../../../schoolLms.module.css';
@@ -39,9 +40,13 @@ export default function HomeworkDetailPage({ integrationEnabled = false }: { int
   const listUrl = schoolLmsHref('/school-lms', browse.schoolSearch, navigation);
   const courseId = schoolLmsPositiveId(String(route.courseId || ''));
   const homeworkId = schoolLmsPositiveId(String(route.homeworkId || ''));
+  const workspaceHref = integrationEnabled && browse.status === 'ready' && browse.schoolId === 'pu' && courseId && homeworkId
+    ? tronClassWorkspaceHref(courseId, homeworkId) : null;
   return (
     <SiteShell title="作業說明">
-      {integrationEnabled && browse.status === 'ready' && browse.schoolId === 'pu' && <TronClassWorkspaceEntry />}
+      {workspaceHref && <div className={styles.actions}>
+        <Link className="btn primary" href={workspaceHref}>在 nuni 開啟作業</Link>
+      </div>}
       {browse.status === 'loading' || (isOfficialAcademicSchool(browse.schoolId) && loading) ? (
         <div className={styles.status} role="status">正在確認學校與帳號…</div>
       ) : browse.status === 'error' || (isOfficialAcademicSchool(browse.schoolId) && error) ? (
@@ -51,7 +56,7 @@ export default function HomeworkDetailPage({ integrationEnabled = false }: { int
       ) : !isOfficialAcademicSchool(browse.schoolId) ? (
         <SchoolLearningLinks schoolId={browse.schoolId} schoolName={browse.schoolName} />
       ) : !user ? (
-        <SchoolAccountRequired returnUrl={returnUrl} alternative="請先至玩課雲查看作業。" />
+        <SchoolAccountRequired returnUrl={returnUrl} alternative={workspaceHref ? '可從上方開啟這份作業。' : '請先至玩課雲查看作業。'} />
       ) : !courseId || !homeworkId ? (
         <section className={styles.status} role="alert"><h2>作業連結無效</h2>
           <p><Link href={listUrl}>回到作業清單</Link></p></section>
@@ -59,15 +64,15 @@ export default function HomeworkDetailPage({ integrationEnabled = false }: { int
         <HomeworkDetail
           key={JSON.stringify([user.uid, browse.schoolId, courseId, homeworkId])}
           uid={user.uid} courseId={courseId} homeworkId={homeworkId}
-          returnUrl={returnUrl} listUrl={listUrl}
+          returnUrl={returnUrl} listUrl={listUrl} integrationEnabled={integrationEnabled}
         />
       )}
     </SiteShell>
   );
 }
 
-function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl }: {
-  uid: string; courseId: number; homeworkId: number; returnUrl: string; listUrl: string;
+function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl, integrationEnabled }: {
+  uid: string; courseId: number; homeworkId: number; returnUrl: string; listUrl: string; integrationEnabled: boolean;
 }) {
   const options = useSignInOptions(undefined, true, 'school');
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -78,7 +83,10 @@ function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl }: {
   const [item, setItem] = useState<ReturnType<typeof findLmsHomework>>();
   const connecting = state === 'error' && isLmsConnectingRetryReason(reason);
   const needsLogin = reason === 'reconnect' || reason === 'permission';
-  const officialHref = `https://tronclass.pu.edu.tw/course/${courseId}/content#/activity/${homeworkId}`;
+  const officialLink = !integrationEnabled && (
+    <a className="btn" href={`https://tronclass.pu.edu.tw/course/${courseId}/content#/activity/${homeworkId}`}
+      target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
+  );
 
   function retryHomework() {
     setAutoTries(0);
@@ -125,7 +133,7 @@ function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl }: {
       <div className={styles.actions}>
         <button type="button" className="btn primary" onClick={retryHomework}>重新讀取</button>
         <Link className="btn" href={listUrl}>回到作業清單</Link>
-        <a className="btn" href={officialHref} target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
+        {officialLink}
       </div>
     </section>
   ) : state === 'error' ? (
@@ -139,17 +147,17 @@ function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl }: {
           <Link className="btn primary" href={schoolLoginHref(returnUrl)}>重新連線學校帳號</Link>
         ) : !needsLogin ? <button type="button" className="btn primary" onClick={retryHomework}>重新讀取</button> : null}
         <Link className="btn" href={listUrl}>回到作業清單</Link>
-        <a className="btn" href={officialHref} target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
+        {officialLink}
       </div>
     </section>
   ) : !item ? (
     <section className={styles.status} role="status">
       <h2>這次讀取裡沒有這份作業</h2>
-      <p>請重新讀取這份作業，或到玩課雲確認目前的說明。</p>
+      <p>請重新讀取以核對作業說明。</p>
       <div className={styles.actions}>
         <button type="button" className="btn primary" onClick={retryHomework}>重新讀取</button>
         <Link className="btn" href={listUrl}>回到作業清單</Link>
-        <a className="btn" href={officialHref} target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
+        {officialLink}
       </div>
     </section>
   ) : (
@@ -158,7 +166,7 @@ function HomeworkDetail({ uid, courseId, homeworkId, returnUrl, listUrl }: {
       <h2>{item.title}</h2>
       <p>{item.description || '學校這次沒有回傳作業說明文字。'}</p>
       <div className={lmsStyles.actions}>
-        <a className="btn primary" href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
+        {officialLink}
         <Link className="btn" href={listUrl}>回到作業清單</Link>
       </div>
     </article>

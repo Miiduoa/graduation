@@ -1,6 +1,6 @@
 import React from 'react';
-import { Text } from 'react-native';
-import { fireEvent, render } from '@testing-library/react-native';
+import { StyleSheet, Text } from 'react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { CourseModulesScreen } from '../screens/CourseModulesScreen';
 import {
   tcFetchModules,
@@ -15,12 +15,19 @@ import {
   guardTronClassWebAccessOrAlert,
   webBrowserOpenWithPuTronClassGate,
 } from '../services/tronClassWebUiGate';
+import { demoFetchModules, demoFetchCourseActivities, isDemoCourseId } from '../data/demoCoursesAdapter';
 
-const mockNavigation = { navigate: jest.fn() };
+const mockNavigation = { navigate: jest.fn(), push: jest.fn() };
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => mockNavigation }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../state/auth', () => ({ useAuth: () => ({ user: { uid: 'student' } }) }));
-jest.mock('../data/demoCoursesAdapter', () => ({ isDemoCourseId: () => false }));
+jest.mock('../data/demoCoursesAdapter', () => ({
+  isDemoCourseId: jest.fn(() => false),
+  demoFetchModules: jest.fn(() => []),
+  demoFetchCourseActivities: jest.fn(() => []),
+  demoFetchCourseExams: jest.fn(() => []),
+  demoFetchHomeworkActivities: jest.fn(() => []),
+}));
 jest.mock('../services/tronClassClient', () => ({
   tcFetchModules: jest.fn(),
   tcFetchCourseActivities: jest.fn(),
@@ -36,6 +43,9 @@ jest.mock('../services/tronClassWebUiGate', () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(isDemoCourseId).mockReturnValue(false);
+  jest.mocked(demoFetchModules).mockReturnValue([]);
+  jest.mocked(demoFetchCourseActivities).mockReturnValue([]);
   jest.mocked(tcFetchModules).mockResolvedValue([
     { id: 7, course_id: 42, name: '第一章', sort: 1, is_hidden: false, syllabuses: [] },
   ]);
@@ -104,20 +114,16 @@ test.each([
   expect(webBrowserOpenWithPuTronClassGate).not.toHaveBeenCalled();
 });
 
-test('keeps encoded HTML examples as inert Text and opens the original assignment only on request', async () => {
+test('keeps encoded HTML examples as inert Text and opens the exact bound assignment only on request', async () => {
   const expected = '<script>alert(1)</script>';
   const view = await openHomework('&lt;script&gt;alert(1)&lt;/script&gt;');
   expect(view.getByText(expected).props.children).toBe(expected);
   expect(view.queryByTestId('mock-webview')).toBeNull();
   expect(mockNavigation.navigate).not.toHaveBeenCalled();
-  fireEvent.press(view.getByRole('button', { name: '在 APP 內查看' }));
-  expect(guardTronClassWebAccessOrAlert).toHaveBeenCalledTimes(1);
-  expect(mockNavigation.navigate).toHaveBeenCalledWith('CourseMaterialViewer', {
-    url: 'https://tronclass.pu.edu.tw/course/42/content#/homework/9',
-    title: '閱讀作業',
-    kind: 'homework',
-    courseName: undefined,
-  });
+  fireEvent.press(view.getByRole('button', { name: '開啟作業與繳交紀錄' }));
+  expect(mockNavigation.push).toHaveBeenCalledWith('TronClassWorkspace', { courseId: 42, homeworkId: 9 });
+  expect(guardTronClassWebAccessOrAlert).not.toHaveBeenCalled();
+  expect(mockNavigation.navigate).not.toHaveBeenCalled();
   expect(webBrowserOpenWithPuTronClassGate).not.toHaveBeenCalled();
 });
 
@@ -125,11 +131,110 @@ test('bounds long descriptions while preserving the assignment card', async () =
   const expected = '文'.repeat(8_000);
   const view = await openHomework(`<p>${'文'.repeat(30_000)}</p>`);
   expect(view.getByText(expected).props.children).toBe(expected);
-  expect(view.getByRole('button', { name: '在 APP 內查看' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '開啟作業與繳交紀錄' })).toBeTruthy();
 });
 
 test.each([null, ''])('keeps missing description %p out of the text preview', async (description) => {
   const view = await openHomework(description);
   expect(view.UNSAFE_getAllByType(Text).filter((node) => node.props.numberOfLines === 5)).toHaveLength(0);
-  expect(view.getByRole('button', { name: '在 APP 內查看' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '開啟作業與繳交紀錄' })).toBeTruthy();
+});
+
+test('offers same-course school activities when the legacy material list is empty', async () => {
+  jest.mocked(tcFetchHomeworkActivities).mockResolvedValue([]);
+  const view = render(<CourseModulesScreen navigation={mockNavigation}
+    route={{ params: { groupId: 42, groupName: '程式設計' } }} />);
+  const entry = await view.findByRole('button', { name: '成績與其他活動' });
+  expect(StyleSheet.flatten(entry.props.style).minHeight).toBeGreaterThanOrEqual(44);
+  expect(entry.props.focusable).toBe(true);
+  fireEvent.press(entry);
+  expect(mockNavigation.push).toHaveBeenCalledWith('TronClassWorkspace', { courseId: 42, view: 'school' });
+  expect(view.getByText('這次未取得教材、作業或測驗')).toBeTruthy();
+  expect(view.queryByText(/老師尚未發布/)).toBeNull();
+  expect(view.queryByText('到課程討論看看')).toBeNull();
+  expect(mockNavigation.navigate).not.toHaveBeenCalled();
+  expect(webBrowserOpenWithPuTronClassGate).not.toHaveBeenCalled();
+});
+
+test('keeps a school-activity entry beside available material without changing the material flow', async () => {
+  jest.mocked(tcFetchCourseActivities).mockResolvedValue([
+    { id: 31, title: '第一週講義', type: 'page', module_id: 7, start_time: null, end_time: null, uploads: [] },
+  ]);
+  jest.mocked(tcFetchHomeworkActivities).mockResolvedValue([]);
+  const view = render(<CourseModulesScreen navigation={mockNavigation}
+    route={{ params: { groupId: '42', groupName: '程式設計' } }} />);
+  fireEvent.press(await view.findByText('第一章'));
+  expect(view.getByText('第一週講義')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '成績與其他活動' }));
+  expect(mockNavigation.push).toHaveBeenCalledWith('TronClassWorkspace', { courseId: 42, view: 'school' });
+  expect(guardTronClassWebAccessOrAlert).not.toHaveBeenCalled();
+  expect(webBrowserOpenWithPuTronClassGate).not.toHaveBeenCalled();
+});
+
+test('does not turn swallowed legacy source failures into a teacher publication claim', async () => {
+  for (const request of [tcFetchModules, tcFetchCourseActivities, tcFetchCourseExams, tcFetchHomeworkActivities]) {
+    jest.mocked(request).mockRejectedValue(new Error('synthetic source unavailable'));
+  }
+  const view = render(<CourseModulesScreen navigation={mockNavigation}
+    route={{ params: { groupId: 42, groupName: '程式設計' } }} />);
+  expect(await view.findByText('這次未取得教材、作業或測驗')).toBeTruthy();
+  expect(view.queryByText(/老師尚未發布/)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '成績與其他活動' }));
+  expect(mockNavigation.push).toHaveBeenCalledWith('TronClassWorkspace', { courseId: 42, view: 'school' });
+});
+
+test('uses the same course destination when navigation exposes navigate without push', async () => {
+  jest.mocked(tcFetchHomeworkActivities).mockResolvedValue([]);
+  const navigation = { navigate: jest.fn() };
+  const view = render(<CourseModulesScreen navigation={navigation}
+    route={{ params: { groupId: 42, groupName: '程式設計' } }} />);
+  fireEvent.press(await view.findByRole('button', { name: '成績與其他活動' }));
+  expect(navigation.navigate).toHaveBeenCalledTimes(1);
+  expect(navigation.navigate).toHaveBeenCalledWith('TronClassWorkspace', { courseId: 42, view: 'school' });
+  expect(mockNavigation.push).not.toHaveBeenCalled();
+});
+
+test.each([71378, 71282, 71240, 71393, 77418])('preserves the existing empty demo course %s without a real school destination', async courseId => {
+  jest.mocked(isDemoCourseId).mockImplementation(id => Number(id) === courseId);
+  const view = render(<CourseModulesScreen navigation={mockNavigation}
+    route={{ params: { groupId: courseId, groupName: '示範課程' } }} />);
+  expect(await view.findByText('此課程還沒上傳教材')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '成績與其他活動' })).toBeNull();
+  fireEvent.press(view.getByText('到課程討論看看'));
+  expect(mockNavigation.navigate).toHaveBeenCalledWith('CourseDiscussion', {
+    groupId: String(courseId), groupName: '示範課程',
+  });
+  expect(mockNavigation.push).not.toHaveBeenCalled();
+  expect(tcFetchCourseActivities).not.toHaveBeenCalled();
+});
+
+test('keeps available demo materials local without adding a real school shortcut', async () => {
+  jest.mocked(isDemoCourseId).mockImplementation(id => Number(id) === 71378);
+  jest.mocked(demoFetchModules).mockReturnValue([
+    { id: 7, course_id: 71378, name: '示範章節', sort: 1, is_hidden: false, syllabuses: [] },
+  ]);
+  jest.mocked(demoFetchCourseActivities).mockReturnValue([
+    { id: 31, title: '示範講義', type: 'page', module_id: 7, start_time: null, end_time: null, uploads: [] },
+  ]);
+  const view = render(<CourseModulesScreen navigation={mockNavigation}
+    route={{ params: { groupId: '71378', groupName: '示範課程' } }} />);
+  fireEvent.press(await view.findByText('示範章節'));
+  expect(view.getByText('示範講義')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '成績與其他活動' })).toBeNull();
+  expect(tcFetchCourseActivities).not.toHaveBeenCalled();
+});
+
+test.each([undefined, null, 0, -42, 42.5, Infinity, Number.MAX_SAFE_INTEGER + 1,
+  'NaN', '42.5', '0x2a', true, [42]])('rejects an invalid school course selector before source access or navigation: %j', async groupId => {
+  const view = render(<CourseModulesScreen navigation={mockNavigation}
+    route={{ params: { groupId, groupName: '不明課程' } }} />);
+  await act(async () => undefined);
+  expect(view.getByText('缺少課程資訊')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '成績與其他活動' })).toBeNull();
+  expect(tcFetchModules).not.toHaveBeenCalled();
+  expect(tcFetchCourseActivities).not.toHaveBeenCalled();
+  expect(tcFetchCourseExams).not.toHaveBeenCalled();
+  expect(tcFetchHomeworkActivities).not.toHaveBeenCalled();
+  expect(mockNavigation.push).not.toHaveBeenCalled();
+  expect(mockNavigation.navigate).not.toHaveBeenCalled();
 });

@@ -1,0 +1,63 @@
+{
+  "disclaimer": "These are observation excerpts from completed exec tool outputs. No raw HTTP response file or response headers were retained. They must not be described as a newly repeated production check or as archived original HTTP bytes.",
+  "observations": [
+    {
+      "url": "https://nuni.tw/health/live",
+      "method": "GET",
+      "credentials": "none",
+      "observed_at_utc": "2026-12-06T02:31:17.419080Z",
+      "observed_at_taipei": "2026-12-06T10:31:17.419080+08:00",
+      "http_status": 200,
+      "body_excerpt": {
+        "service": "campus-one-web",
+        "status": "ok"
+      },
+      "method_of_observation": "Anonymous Python urllib request through exec_command; exact original command text was not retained in the archive.",
+      "retention": "Parsed stdout observation carried in the task context; original response bytes unavailable."
+    },
+    {
+      "url": "https://nuni.tw/health/ready",
+      "method": "GET",
+      "credentials": "none",
+      "observed_at_utc": "2026-12-06T02:31:17.484920Z",
+      "observed_at_taipei": "2026-12-06T10:31:17.484920+08:00",
+      "http_status": 200,
+      "body_excerpt": {
+        "service": "campus-one-web",
+        "status": "ready",
+        "revision": "1087c3180b64826dd5fffe2913123ca10a8105b8",
+        "legacy": "ready"
+      },
+      "method_of_observation": "Anonymous Python urllib request through exec_command; exact original command text was not retained in the archive.",
+      "retention": "Parsed stdout observation carried in the task context; original response bytes unavailable."
+    },
+    {
+      "url": "https://nuni.tw/api/tronclass",
+      "method": "POST",
+      "request_body": {
+        "action": "status"
+      },
+      "credentials": "none",
+      "observed_at_utc": "2026-12-06T02:33:16.619210Z",
+      "observed_at_taipei": "2026-12-06T10:33:16.619210+08:00",
+      "http_status": 401,
+      "body_excerpt": {
+        "error": "SIGN_IN_REQUIRED",
+        "message": "請先登入 nuni，再連接你的 TronClass 帳號。"
+      },
+      "request_headers_known": {
+        "Content-Type": "application/json",
+        "Origin": "https://nuni.tw",
+        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0"
+      },
+      "method_of_observation": "Python urllib.request.Request with b'{\"action\":\"status\"}', timeout 15 seconds, no cookies or token. Completed exec session 85712 collected with write_stdin.",
+      "retention": "Verbatim emitted observation JSON preserved separately; it contains the parsed body, not original HTTP bytes."
+    }
+  ],
+  "limits": [
+    "These observations do not establish authenticated TronClass usability, correct production worker configuration, or presence of the new course-grades action.",
+    "No student account, credential, private grade, or binding was accessed.",
+    "The later parent GET returning 403 is a different observation and does not invalidate or refresh these timestamps."
+  ]
+}

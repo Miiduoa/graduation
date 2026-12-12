@@ -1,15 +1,18 @@
 'use client';
 
-import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import {
+  useSchoolLmsReadonlyEnabled,
+  useTronClassIntegrationEnabled,
+} from '@/components/SchoolLmsReadonlyProvider';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useLayoutEffect, useRef } from 'react';
 import {
-  ACADEMIC_LMS_SECTIONS,
   ACADEMIC_SECTIONS,
   TRONCLASS_SECTION,
+  academicLmsSections,
   academicNavigationPath,
 } from '@/lib/academicSections';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
@@ -46,10 +49,12 @@ function revealSection(list: HTMLUListElement, link: HTMLElement | null) {
 function AcademicLinks({
   pathname,
   schoolLmsEnabled,
+  tronClassEnabled,
   tronClassConnectEnabled,
 }: {
   pathname: string;
   schoolLmsEnabled: boolean;
+  tronClassEnabled: boolean;
   tronClassConnectEnabled: boolean;
 }) {
   const t = useWebLanguage();
@@ -69,12 +74,21 @@ function AcademicLinks({
         : pathname === '/import' && ['timetable', 'grades', 'events'].includes(requestedKind || '')
           ? requestedKind
           : 'timetable';
-  // 玩課雲課程清單可獨立開；玩課雲作業僅在唯讀旗標開啟時顯示，避免導向已 redirect 的死路。
+  // 校方作業只留一個入口：玩課雲工作區啟用時取代唯讀的「校方作業與教材」；
+  // 唯讀入口僅在自己的旗標開啟時顯示，避免導向已 redirect 的死路。
+  const campus = new URLSearchParams(campusSearch).get('campus');
+  const lmsSections = academicLmsSections({
+    pathname,
+    tronClassEnabled,
+    schoolLmsEnabled,
+    campus,
+  });
+  const showConnect =
+    tronClassConnectEnabled && !lmsSections.some((section) => section.path === '/tronclass');
   const sections = [
     ...ACADEMIC_SECTIONS,
-    ACADEMIC_LMS_SECTIONS[0],
-    ...(tronClassConnectEnabled ? [TRONCLASS_SECTION] : []),
-    ...(schoolLmsEnabled ? [ACADEMIC_LMS_SECTIONS[1]] : []),
+    ...lmsSections,
+    ...(showConnect ? [TRONCLASS_SECTION] : []),
   ];
 
   useLayoutEffect(() => {
@@ -101,7 +115,7 @@ function AcademicLinks({
       observer?.disconnect();
       window.removeEventListener('resize', revealCurrent);
     };
-  }, [pathname, schoolLmsEnabled, tronClassConnectEnabled]);
+  }, [pathname, schoolLmsEnabled, tronClassEnabled, tronClassConnectEnabled, campus]);
 
   return (
     <nav className={styles.navigation} aria-label="課務導覽">
@@ -142,6 +156,7 @@ function AcademicLinks({
 export function AcademicNavigation() {
   const currentPath = usePathname();
   const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
+  const tronClassEnabled = useTronClassIntegrationEnabled();
   const tronClassConnectEnabled = useTronClassConnectEnabled();
   const pathname = academicNavigationPath(currentPath);
   if (!pathname) return null;
@@ -149,6 +164,7 @@ export function AcademicNavigation() {
     <AcademicLinks
       pathname={pathname}
       schoolLmsEnabled={schoolLmsEnabled}
+      tronClassEnabled={tronClassEnabled}
       tronClassConnectEnabled={tronClassConnectEnabled}
     />
   );

@@ -1,0 +1,7 @@
+Switched to a new branch 'dev/coursework-main-video-20261206'
+Merge made by the 'ort' strategy.
+ .../screens/VideoMaterialScreen.session.test.tsx   | 104 +++++++++++++++++++--
+ .../src/__tests__/utils/videoPlaybackState.test.ts |  15 ++-
+ apps/mobile/src/screens/VideoMaterialScreen.tsx    |  40 ++++----
+ apps/mobile/src/utils/videoPlaybackState.ts        |  12 +++
+ 4 files changed, 144 insertions(+), 27 deletions(-)

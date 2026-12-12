@@ -61,6 +61,15 @@ it('returns a personal document to the account center', () => {
   );
 });
 
+it('returns from the timetable to the course overview with only the browsing campus', () => {
+  navigation.pathname = '/timetable';
+  navigation.search = 'campus=pu&term=115%7C1&token=private';
+  render(<ServiceBreadcrumbs title="課表" />);
+  const nav = screen.getByRole('navigation', { name: '目前位置' });
+  expect(within(nav).getByRole('link', { name: '課務' }).getAttribute('href')).toBe('/classroom?campus=pu');
+  expect(within(nav).getByText('課表').getAttribute('aria-current')).toBe('page');
+});
+
 it('keeps career in campus life and returns with the selected school', () => {
   navigation.pathname = '/career';
   navigation.search = 'schoolId=pu&campus=pu&session=private';
@@ -110,7 +119,7 @@ it('keeps ordinary group pages inside the coursework journey and returns to scho
   expect(screen.queryByRole('link', { name: '社團活動' })).toBeNull();
 });
 
-it('keeps a teaching workspace in coursework without directing it to Google courses or appeals', () => {
+it('keeps a teaching workspace in coursework without adding an unrelated source or appeals parent', () => {
   navigation.pathname = '/teacher/course/cs101';
   navigation.search = 'schoolId=pu&campus=pu&session=private';
   render(<ServiceBreadcrumbs title="資料庫系統" />);
@@ -162,7 +171,7 @@ it.each(['/groups', '/course/course%20one'])(
   },
 );
 
-it('keeps the real Google course return inside Google Classroom', () => {
+it('returns a native course to the course overview without repeating the same destination', () => {
   navigation.pathname = '/classroom/course/google-course';
   navigation.search = 'campus=nthu&session=private';
   render(<ServiceBreadcrumbs title="Google 課程" />);
@@ -170,6 +179,7 @@ it('keeps the real Google course return inside Google Classroom', () => {
     '/classroom?campus=nthu',
   );
   expect(screen.queryByRole('link', { name: '課程與群組' })).toBeNull();
+  expect(screen.getAllByRole('link')).toHaveLength(1);
 });
 
 it('keeps the separate teacher appeals desk in its original place', () => {

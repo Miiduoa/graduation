@@ -1,11 +1,18 @@
 import { redirect } from 'next/navigation';
 import { isSchoolLmsReadonlyEnabled } from '@/lib/server/schoolLmsReadonly';
 import { isTronClassIntegrationEnabled } from '@/lib/tronClassIntegrationEnabled';
+import { legacyWorkspaceRedirect, type LegacyHomeworkParams, type LegacyLmsSearch } from '../../../legacyWorkspaceRedirect';
 import LmsPageClient from './LmsPageClient';
 
 export const dynamic = 'force-dynamic';
 
-export default function Page() {
-  if (!isSchoolLmsReadonlyEnabled()) redirect('/classroom');
-  return <LmsPageClient integrationEnabled={isTronClassIntegrationEnabled()} />;
+export default async function Page({ params, searchParams }: {
+  params: Promise<LegacyHomeworkParams>;
+  searchParams: Promise<LegacyLmsSearch>;
+}) {
+  const integrationEnabled = isTronClassIntegrationEnabled();
+  if (!isSchoolLmsReadonlyEnabled()) {
+    redirect(integrationEnabled ? legacyWorkspaceRedirect(await searchParams, await params) : '/classroom');
+  }
+  return <LmsPageClient integrationEnabled={integrationEnabled} />;
 }

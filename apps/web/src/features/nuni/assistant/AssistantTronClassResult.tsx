@@ -46,10 +46,15 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
     if (handoffFlight.current?.from !== pageKey) handoffFlight.current = null;
   }, [pageKey]);
   const result = data.result;
+  const snapshot = result?.snapshot;
+  // Only a confirmed student course may open the student editor.
+  const courseworkRoles = new Map(snapshot?.courses.map(course => [course.id, course.courseRole]));
   const [access, setAccess] = useState<'source' | 'current' | null>(data.accessRequired ? 'source' : null);
-  const [selected, setSelected] = useState(() => result?.preparation
+  const [selected, setSelected] = useState(() => result?.preparation &&
+    courseworkRoles.get(result.preparation.courseId) === 'student'
     ? result.snapshot?.homework.find(item => item.courseId === result.preparation!.courseId && item.id === result.preparation!.homeworkId) ?? null
     : null);
+  const selectedCourseRole = selected ? courseworkRoles.get(selected.courseId) : undefined;
   const [changed, setChanged] = useState(false);
   const sourceRevision = result?.revision ?? data.sourceRevision;
   const scopeKey = JSON.stringify([owner, context, sourceRevision]);
@@ -66,6 +71,12 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
     setChanged(true);
     authorityChanged.current();
   }, []);
+  useEffect(() => {
+    if (selected && selectedCourseRole !== 'student') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a changed course role retires the old student preview
+      setSelected(null);
+    }
+  }, [selected, selectedCourseRole]);
   const preparations = useRef(new Set<AbortController>());
   useEffect(() => {
     const requests = preparations.current;
@@ -73,7 +84,7 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
       for (const controller of requests) controller.abort();
       requests.clear();
     };
-  }, [client, owner, result?.revision, inactive]);
+  }, [client, owner, result?.revision, inactive, selectedCourseRole]);
   const preparationClient = useMemo(() => ({
     prepare: async (courseId: number, homeworkId: number, revision: string) => {
       const controller = new AbortController();
@@ -87,7 +98,6 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
     },
     upload: noAgentWrite, submit: noAgentWrite, reconcile: noAgentWrite,
   }), [client, invalidate]);
-  const snapshot = result?.snapshot;
   const showHomework = result && ['homework', 'prepare'].includes(result.intent);
   const showMaterials = result && ['materials', 'download'].includes(result.intent);
   function continueDraft(draft: TronClassLocalDraft) {
@@ -159,7 +169,7 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
             {!inactive && <Link prefetch={false} aria-label={`查看作業：${homework.title}`}
               href={schoolCourseHref(homework.courseId, snapshot.courses.find(course => course.id === homework.courseId)?.courseRole === 'student'
                 ? { homeworkId: homework.id } : { tab: 'homework' })}>查看作業</Link>}
-            {action && !editing && <button className="btn" disabled={pending || inactive}
+            {action && !editing && courseworkRoles.get(homework.courseId) === 'student' && <button className="btn" disabled={pending || inactive}
               onClick={() => onAsk({ question: '幫我準備 TronClass 作業', courseId: homework.courseId, homeworkId: homework.id, revision: result.revision })}>準備 {homework.title}</button>}
             {workHref && <Link className="btn" href={workHref} aria-label={`繼續處理 ${homework.title}`}>繼續處理</Link>}
           </li>;
@@ -176,6 +186,7 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
       {showMaterials && !!snapshot?.materials.length && <ul className={styles.items} aria-label="TronClass 教材">
         {snapshot.materials.map(material => <li key={`${material.courseId}:${material.id}`}>
           <h4>{material.title}</h4><p className={styles.meta}>{material.courseName}</p>
+          {material.content && <p className={styles.literal}>{material.content}</p>}
           {material.files.map((file, index) => {
             const action = result.actions.find(action => action.kind === 'download_material' && action.courseId === material.courseId && String(action.activityId) === String(material.id) && action.uploadKey === tronClassUploadKey(file.downloadHref));
             return action ? null : <p key={index} className={styles.meta}>{file.name}{!file.allowDownload ? ' · 此附件未開放下載' : !result.capabilities.downloadMaterials ? ' · 尚未允許助理下載' : ' · 尚無可確認的下載方式'}</p>;
@@ -188,7 +199,7 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
       </ul>}
       {snapshot?.partial && <p className={styles.notice}>部分資料尚未查詢完成，這份清單可能不完整。請依下方紀錄重新查詢。</p>}
       {!!snapshot?.errors.length && <ul className={styles.meta}>{snapshot.errors.map((item, index) => <li key={index}>{item.message}</li>)}</ul>}
-      {selected && !inactive && <TronClassAssignment key={`${owner}:${context}:${result.revision}:${selected.courseId}:${selected.id}`}
+      {selected && selectedCourseRole === 'student' && !inactive && <TronClassAssignment key={`${owner}:${context}:${result.revision}:${selected.courseId}:${selected.id}`}
         client={preparationClient} revision={result.revision} owner={owner} homework={selected} prepareOnly
         onContinueDraft={continueDraft} continueDraftDisabled={pending || continuing}
         onClose={() => setSelected(null)} onBusy={() => undefined} onSubmitted={() => undefined}
