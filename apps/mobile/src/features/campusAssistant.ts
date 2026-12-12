@@ -17,6 +17,10 @@ import type { CampusEvidencePlan } from '../services/offlineCampusPlanner';
 import type { LocalCampusReadResult } from '../services/localCampusToolProtocol';
 
 import { abortableCampusRead } from '../services/abortableCampusRead';
+import {
+  assistantPublicCampusRequest, assistantPublicCampusSummary, readAssistantPublicCampus,
+  type AssistantPublicCampusRead,
+} from '../services/assistantPublicCampusRead';
 import type { PlatformTimetableAccess } from '../services/assistantTimetableSource';
 import type { AnnouncementRead, AssignmentRead, OfflineCampusToolResult } from '../services/offlineCampusTools';
 import {
@@ -43,6 +47,11 @@ import { nuniAssistantDataIntent, type CourseworkListRead } from '../services/nu
 import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
 import { answerAgentAwarenessQuestion } from './agentAwarenessReply';
 import type { NativeAgentAwarenessClient } from '../services/agentAwareness';
+import { parseAssistantAssignmentIntent } from '@campus/shared/src/assistantAssignmentIntent';
+import { selectAssistantAssignmentTarget } from '@campus/shared/src/assistantAssignmentTargets';
+import { parseAssistantCalendarReminderIntent, parseAssistantExecutionFollowup } from '@campus/shared/src/assistantDelegationIntent';
+import { nativeAssistantReplyTasks, nativeAssistantTaskSummary,
+  type NativeAssistantReply, type NativeAssistantTask, type NativeAssistantV2Client, type NativeAssignmentDraft } from '../services/nativeAssistantV2';
 import { analyzeAgentUtterance, type AgentAskReply } from '@campus/shared/src/agentAsk';
 import type { AgentDevicePort, AgentDeviceRoute } from '../services/agentPerception/types';
 
@@ -55,7 +64,7 @@ type ClassCalendarEvent = { owner: string; schoolId: string; eventId: string; ti
 export type CampusAssistantMessage = {
   role: 'user' | 'assistant';
   content: string;
-  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue' | 'agent-awareness' | 'agent-device';
+  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'public-campus' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue' | 'agent-awareness' | 'native-v2' | 'agent-device';
   route?: string;
   serviceSelection?: AssistantServiceSelection;
   academicRead?: ImportedAcademicRead;
@@ -69,9 +78,12 @@ export type CampusAssistantMessage = {
   courseworkRead?: CourseworkRead;
   courseworkList?: CourseworkListRead;
   publicCourseRead?: PublicCourseAssistantRead;
+  publicCampusRead?: AssistantPublicCampusRead;
   libraryDirectory?: { schoolId: string };
   courseworkStudy?: CourseworkStudySelection;
   courseworkStudyCheckedAt?: string;
+  nativeReply?: NativeAssistantReply;
+  nativeAssignmentDraft?: NativeAssignmentDraft;
   /** What came with an answer read from this phone ("nuni 注意到"), or a receipt of what it noted. */
   agentReply?: AgentDeviceReplyData;
 };
@@ -182,6 +194,17 @@ export async function askCampusAssistant(input: {
   taskProfile?: AssistantRoleProfileId;
   courseworkRequests?: CourseworkRequests;
   awareness?: NativeAgentAwarenessClient;
+  nativeAssistant?: NativeAssistantV2Client;
+  nativeRecovery?: NativeAssistantTask[];
+  nativeContinuationBlocked?: boolean;
+  cloudConsent?: boolean;
+  /**
+   * "nuni 注意到" on this phone. Absent: everything behaves as before. Present: instructions to the
+   * phone (watch, remind, remember, forget, pause, resume) are carried out on it first, and in
+   * device mode a question it can answer from what it read is answered there when nothing more
+   * specific claims the sentence and the answer is grounded. Nothing from it reaches a cloud model.
+   */
+  perception?: AgentDevicePort | null;
   courseworkChoice?: CourseworkChoice;
   courseworkStudyChoice?: CourseworkStudyChoice;
   /** Optional per-request native cancellation; never cancels unrelated tasks. */
@@ -193,13 +216,6 @@ export async function askCampusAssistant(input: {
   mode?: CampusAssistantMode;
   /** Stable cloud conversation id; omit only when the caller has not started one. */
   sessionId?: string;
-  /**
-   * "nuni 注意到" on this phone. Absent: everything behaves as before. Present: instructions to the
-   * phone (watch, remind, remember, forget, pause, resume) are carried out on it first, and in
-   * device mode a question it can answer from what it read is answered there when nothing more
-   * specific claims the sentence and the answer is grounded. Nothing from it reaches a cloud model.
-   */
-  perception?: AgentDevicePort | null;
 }): Promise<{
   content: string;
   hasActions: boolean;
@@ -220,9 +236,12 @@ export async function askCampusAssistant(input: {
   courseworkStudy?: CourseworkStudySelection;
   announcementRead?: AnnouncementRead;
   publicCourseRead?: PublicCourseAssistantRead;
+  publicCampusRead?: AssistantPublicCampusRead;
   libraryDirectory?: { schoolId: string };
   route?: string;
   proposals?: CampusAgentWriteProposal[];
+  nativeReply?: NativeAssistantReply;
+  nativeAssignmentDraft?: NativeAssignmentDraft;
   agentReply?: AgentDeviceReplyData;
 }> {
   const mode = input.mode ?? 'device';
@@ -240,7 +259,7 @@ export async function askCampusAssistant(input: {
     .filter((message, index, history) => {
       if (index === history.length - 1) return true;
       const publicDirectory = (item?: CampusAssistantMessage) => item?.role === 'assistant' &&
-        (item.tool === 'public-course-catalog' || item.tool === 'library-directory');
+        (item.tool === 'public-course-catalog' || item.tool === 'public-campus' || item.tool === 'library-directory');
       if (publicDirectory(message)) return false;
       const next = history[index + 1];
       return !(message.role === 'user' && publicDirectory(next));
@@ -250,7 +269,7 @@ export async function askCampusAssistant(input: {
     // forwarded, together with their preceding question, to a later model.
     .filter((message, index, history) => {
       const privateRead = (item?: CampusAssistantMessage) => !!item &&
-        (!!item.serviceSelection?.announcementTopic || !!item.serviceSelection?.lectureWatch || !!item.serviceSelection?.lectureWatchEdit || (item.serviceSelection?.kind === 'open' && item.serviceSelection.serviceIds.includes('assignment-due-watch')) || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness', 'agent-device'].includes(item.tool ?? ''));
+        (!!item.nativeAssignmentDraft || !!item.nativeReply?.dataRead || !!item.nativeReply?.cards.length || !!item.agentReply || !!item.serviceSelection?.announcementTopic || !!item.serviceSelection?.lectureWatch || !!item.serviceSelection?.lectureWatchEdit || (item.serviceSelection?.kind === 'open' && item.serviceSelection.serviceIds.includes('assignment-due-watch')) || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness', 'native-v2', 'agent-device'].includes(item.tool ?? ''));
       return !privateRead(message) && !(message.role === 'user' && privateRead(history[index + 1]));
     })
     .map((message) => ({
@@ -267,6 +286,48 @@ export async function askCampusAssistant(input: {
   const platform = mode === 'device' ? input.platformTimetable : undefined;
   const profile = platform ? getAssistantRoleProfile(input.taskProfile === undefined ? 'student' : input.taskProfile) : null;
   if (platform && !profile) throw new Error('Unknown assistant task profile');
+  if (input.nativeAssistant && (!platform || input.nativeAssistant.scope.accountId !== platform.accountId ||
+      input.nativeAssistant.scope.schoolId !== input.scope.schoolId || !input.nativeAssistant.isCurrent()))
+    throw new OnDeviceAssistantError('session-changed');
+  const executionFollowup = platform && input.nativeAssistant && parseAssistantExecutionFollowup(original);
+  if (executionFollowup && input.nativeAssistant) {
+    if (input.nativeContinuationBlocked) return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: '上一個要求尚未完成，請重試該要求，或在原操作卡片選擇要核對的事項。',
+      nativeReply: { answer: '上一個要求尚未完成，請重試該要求，或在原操作卡片選擇要核對的事項。', cards: [], dataRead: true } };
+    const previous = [...input.messages.slice(0, -1)].reverse().find(message => message.role === 'assistant');
+    if (previous?.nativeAssignmentDraft) return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: '請先在這份作業中選擇目標並提供要繳交的原文。', nativeAssignmentDraft: previous.nativeAssignmentDraft };
+    const tasks = (previous ? previous.nativeReply ? nativeAssistantReplyTasks(previous.nativeReply) : [] : input.nativeRecovery ?? [])
+      .filter(task => ['propose_personal_event', 'propose_assignment_submission'].includes(task.card.tool));
+    if (tasks.length !== 1) return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: tasks.length ? '請在要繼續的操作卡片選擇重新核對或繼續提醒。' : '目前沒有可核對的原操作，請先提供要處理的要求。',
+      nativeReply: { answer: tasks.length ? '請選擇要核對的原操作。' : '目前沒有可核對的原操作。', cards: tasks.map(task => task.card), tasks, dataRead: true } };
+    const task = tasks[0];
+    const result = ['review', 'executing', 'checking'].includes(task.state) ? task
+      : await input.nativeAssistant.perform(executionFollowup === 'status' ? 'reconcile' : 'continue', task.card, input.signal);
+    scopeCheck(input, false); assertNotCancelled();
+    const answer = nativeAssistantTaskSummary(result);
+    return { source: 'device', tool: 'native-v2', hasActions: false, content: answer,
+      nativeReply: { answer, cards: [result.card], tasks: [result], dataRead: true, executionFollowup: true } };
+  }
+  const assignmentIntent = platform && input.nativeAssistant && parseAssistantAssignmentIntent(original);
+  if (assignmentIntent && input.nativeAssistant) {
+    if (!assignmentIntent.supported) return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: '請提供要繳交的課堂作業與原文；目前僅能提交你提供的文字內容。' };
+    const read = await input.nativeAssistant.assignmentTargets(input.signal);
+    scopeCheck(input, false); assertNotCancelled();
+    const target = !read.partial || assignmentIntent.selector
+      ? selectAssistantAssignmentTarget(read.targets, assignmentIntent.selector) : null;
+    if (target && assignmentIntent.body) {
+      const reply = await input.nativeAssistant.previewAssignment({ workspaceId: target.workspaceId,
+        assignmentId: target.assignmentId, body: assignmentIntent.body }, input.signal);
+      scopeCheck(input, false); assertNotCancelled();
+      return { source: 'device', tool: 'native-v2', hasActions: false, content: reply.answer, nativeReply: reply };
+    }
+    return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: read.targets.length ? '請選擇這次要繳交的作業並貼上原文。' : '目前沒有可核對的文字作業。',
+      nativeAssignmentDraft: { read, body: assignmentIntent.body } };
+  }
   const perception = input.perception?.ready ? input.perception : null;
   // Whatever is said next closes a question the phone left open ("要什麼時候提醒你？"), unless it answers it.
   perception?.heard(original);
@@ -374,11 +435,32 @@ export async function askCampusAssistant(input: {
       ...(alsoCleared ? { content: `${result.content}${alsoCleared}` } : {}),
       ...(alsoForgot ? { content: `${result.content}${alsoForgot}` } : {}) };
   }
+  const explicitLocal = /(?:只用|使用|存到|加到|加入|存在|儲存(?:到|在)?)\s*(?:手機|本機|離線)|(?:手機|本機|離線)\s*(?:行事曆|功能|模式)/u.test(original);
+  const calendarReminder = platform && input.nativeAssistant && !explicitLocal ? parseAssistantCalendarReminderIntent(original) : null;
+  if (calendarReminder?.kind === 'invalid') return { source: 'device', tool: 'native-v2', hasActions: false, content: calendarReminder.message,
+    nativeReply: { answer: calendarReminder.message, cards: [], dataRead: true } };
+  if (calendarReminder?.kind === 'draft' && input.nativeAssistant) {
+    if (input.cloudConsent !== true) throw new Error('請先選擇「使用雲端助理」並同意資料傳送，再送出這個要求。');
+    const reply = await input.nativeAssistant.ask(calendarReminder.calendarQuestion, { consent: true, taskProfile: profile!.id,
+      history: [], signal: input.signal, reminderLeadMinutes: calendarReminder.leadMinutes });
+    scopeCheck(input, false); assertNotCancelled();
+    return { source: 'device', tool: 'native-v2', hasActions: false, content: reply.answer, nativeReply: reply };
+  }
+  if (platform && input.nativeAssistant && input.cloudConsent !== true &&
+      /雲端|跨裝置|同步/u.test(original) && /行事曆|行程/u.test(original))
+    throw new Error('請先選擇「使用雲端助理」並同意資料傳送，再送出這個要求。');
   // An instruction to the assistant itself ("提醒我…", "幫我留意…", "記住…") is carried out on this
   // phone before a data route can read it as a question about coursework or the calendar.
   if (deviceRoute?.kind === 'instruction') {
     const answer = await deviceReply();
     if (answer) return answer;
+  }
+  if (platform && input.nativeAssistant && input.cloudConsent === true &&
+      !input.courseworkChoice && !input.courseworkStudyChoice && !explicitLocal) {
+    const reply = await input.nativeAssistant.ask(original.trim(), { consent: true, taskProfile: profile!.id,
+      history: messages.slice(0, -1).filter(message => !parseAssistantAssignmentIntent(message.content)), signal: input.signal });
+    scopeCheck(input, false); assertNotCancelled();
+    return { source: 'device', tool: 'native-v2', hasActions: false, content: reply.answer, nativeReply: reply };
   }
   if (mode === 'device' && parseLibraryCatalogRead(original)) {
     const library = getAssistantLibraryCatalog(input.scope.schoolId);
@@ -387,6 +469,36 @@ export async function askCampusAssistant(input: {
       content: library ? `可到${library.name}的官方館藏目錄查詢書名及在架狀態。`
         : '目前的校園名錄還沒有這所學校的官方館藏入口。',
       ...(library && { libraryDirectory: { schoolId: input.scope.schoolId } }),
+    };
+  }
+  const publicCampus = mode === 'device' && !input.courseworkChoice && assistantPublicCampusRequest(original);
+  if (publicCampus) {
+    const read = await readAssistantPublicCampus({ request: publicCampus, schoolId: input.scope.schoolId,
+      isCurrent: () => input.isCurrent() && (!platform || platform.isCurrent()), signal: input.signal,
+    }).catch((error: unknown) => { scopeCheck(input, false); assertNotCancelled(); throw error; });
+    scopeCheck(input, false);
+    assertNotCancelled();
+    return { content: assistantPublicCampusSummary(read), source: 'device', hasActions: false,
+      tool: 'public-campus', publicCampusRead: read };
+  }
+  // Public catalogs remain available after signing into nuni and in every
+  // work context. This reader uses no account credential or private context.
+  if (mode === 'device' && !input.courseworkChoice &&
+      resolvePublicCourseAssistantIntent(question, input.scope.schoolId)) {
+    const publicCourses = await answerPublicCourseQuestion({
+      question, schoolId: input.scope.schoolId, origin: 'mobile',
+      signal: input.signal, isCurrent: () => input.isCurrent() && (!platform || platform.isCurrent()),
+    }).catch((error: unknown) => {
+      scopeCheck(input, false);
+      assertNotCancelled();
+      throw error;
+    });
+    scopeCheck(input, false);
+    assertNotCancelled();
+    if (publicCourses) return {
+      content: publicCourses.content, source: 'device', hasActions: false,
+      tool: 'public-course-catalog',
+      ...(publicCourses.read ? { publicCourseRead: publicCourses.read } : {}),
     };
   }
   const review = platform && teacherReviewRequest(original);
@@ -591,26 +703,6 @@ export async function askCampusAssistant(input: {
     const contact = getSchoolContactAnswer(input.scope.schoolId, question, input.schoolName);
     if (contact && !input.courseworkChoice) {
       return { content: contact, source: 'device', hasActions: false, tool: 'school-directory' };
-    }
-    // Public catalog reads need no account, personal timetable or downloaded model.
-    // Keep the platform-account timetable assistant limited to its existing scope.
-    if (!input.platformTimetable && !input.courseworkChoice &&
-        resolvePublicCourseAssistantIntent(question, input.scope.schoolId)) {
-      const publicCourses = await answerPublicCourseQuestion({
-        question, schoolId: input.scope.schoolId, origin: 'mobile',
-        signal: input.signal, isCurrent: input.isCurrent,
-      }).catch((error: unknown) => {
-        scopeCheck(input, false);
-        assertNotCancelled();
-        throw error;
-      });
-      scopeCheck(input, false);
-      assertNotCancelled();
-      if (publicCourses) return {
-        content: publicCourses.content, source: 'device', hasActions: false,
-        tool: 'public-course-catalog',
-        ...(publicCourses.read ? { publicCourseRead: publicCourses.read } : {}),
-      };
     }
     const { collectOnDeviceSchoolContext, formatOnDeviceSchoolPrompt } =
       require('../services/onDeviceSchoolContext') as typeof import('../services/onDeviceSchoolContext');
@@ -887,8 +979,8 @@ export async function askCampusAssistant(input: {
   // Events and announcements are what the campus assistant reads, not the phone: a question about
   // them goes there even when the phone would read it as a question about the day.
   const campusContent = /活動|講座|公告|新聞|消息/u.test(original);
-  const read = campusContent ? null : await deviceRead();
-  if (read) return read;
+  const campusRead = campusContent ? null : await deviceRead();
+  if (campusRead) return campusRead;
 
   const callable = httpsCallable<
     unknown,

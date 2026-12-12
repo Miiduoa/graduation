@@ -548,25 +548,29 @@ it('only exposes student workspaces reviewed for the selected school', async () 
     expect(url).toMatch(/\/course-access\/workspace-course$/);
     const { workspaceId, schoolId } = JSON.parse(String(init.body));
     expect(schoolId).toBe('pu');
-    const membership = { workspaceId, memberRole: 'student', membershipActive: true };
+    const membership = { workspaceId, memberRole: workspaceId === ids[3] ? 'owner-teacher' : 'student', membershipActive: true };
     if (workspaceId === ids[1]) return Response.json({ error: 'NOT_FOUND' }, { status: 404 });
     if (workspaceId === ids[2]) return Response.json({ ...membership, status: 'unreviewed', course: null });
-    expect(workspaceId).toBe(ids[0]);
+    expect([ids[0], ids[3]]).toContain(workspaceId);
     return Response.json({ ...membership, status: 'reviewed', course: {
       workspaceId, schoolId, id: 'ccd_11111111-1111-4111-8111-111111111111',
       version: 1, verification: 'administrator-reviewed', academicYear: '115', semester: '1',
-      courseCode: 'CS301', teacher: '老師', className: '三甲', title: '本校已核對課程',
+      courseCode: 'CS301', teacher: '老師', className: '三甲',
+      title: workspaceId === ids[3] ? '本校教師課程' : '本校已核對課程',
     } });
   });
   vi.stubGlobal('fetch', fetcher);
   const { adapter } = createAdapter({ sessionHandle: 'fixture', expiresAt: now + 1000 }, 'pu', signal());
   const tools = createTools(adapter, { ...binding, schoolId: 'pu' }, secret, now, false);
   expect((await tools.call('list_courses', {})).value).toEqual({
-    courses: [{ id: ids[0], title: '本校已核對課程' }], truncated: true,
+    courses: [{ id: ids[0], title: '本校已核對課程' }], truncated: true, unverifiedCourseCount: 3,
   });
-  for (const workspaceId of ids.slice(1))
+  await expect(tools.call('get_course_work', { workspaceId: ids[1] }))
+    .rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+  for (const workspaceId of ids.slice(2))
     await expect(tools.call('get_course_work', { workspaceId })).rejects.toMatchObject({ code: 'FORBIDDEN_SCOPE' });
-  expect(fetcher).toHaveBeenCalledTimes(4);
+  expect(fetcher).toHaveBeenCalledTimes(11);
+  expect(fetcher.mock.calls.some(([url]) => /\/(assignments|quizzes|materials)\b/.test(url))).toBe(false);
 });
 
 it('rejects signed wrong stage, lifetime and revision mutation', async () => {

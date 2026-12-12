@@ -60,7 +60,7 @@ beforeEach(async () => {
   account = 'pa_00000000-0000-4000-8000-' + String(++accountSequence).padStart(12, '0');
   vi.mocked(readPlatformAssistantPermissions).mockImplementation(async accountId => ({
     scope: 'platform-account', accountId, revision: 1,
-    permissions: { createPersonalEvent: true, prepareFoodOrder: false },
+    permissions: { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false },
   }));
   const base = { schoolId, academicYear: '115', semester: '1', batchId: 'synthetic-batch',
     importedAt: '2026-11-01T00:00:00Z', source: { type: 'paste' as const, line: 1, rawText: '' } };

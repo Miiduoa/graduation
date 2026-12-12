@@ -119,7 +119,8 @@ function PlatformAssistantPermissionEditor({ scope }: { scope: PlatformAssistant
   const dirty =
     !!snapshot &&
     (draft.createPersonalEvent !== snapshot.permissions.createPersonalEvent ||
-      draft.prepareFoodOrder !== snapshot.permissions.prepareFoodOrder);
+      draft.prepareFoodOrder !== snapshot.permissions.prepareFoodOrder ||
+      draft.submitAssignment !== snapshot.permissions.submitAssignment);
   const save = async () => {
     if (!snapshot || !dirty || needsReload || lock.current || !current()) return;
     lock.current = true;

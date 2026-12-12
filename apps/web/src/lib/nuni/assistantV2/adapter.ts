@@ -25,6 +25,7 @@ import { readCampusMap } from './campusMapAdapter';
 import { readPublicSocial } from './publicSocialAdapter';
 import { readTeachingOverview } from './teacherWorkspaceAdapter';
 import { readMerchantOverview } from './merchantWorkspaceAdapter';
+import { createAssignmentSubmissionAdapter } from './assignmentSubmissionAdapter';
 function rows(raw: unknown, key: string, limit = 5): Obj[] {
   const v = object(raw);
   if (!Array.isArray(v[key])) throw new V2Error(502, 'INVALID_RESPONSE');
@@ -160,6 +161,17 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
   }
   const food = createNuniFoodClient((path, input, query) => request(path, input, query));
   const adapter: Adapter = {
+    assignmentSubmission: createAssignmentSubmissionAdapter({ session, schoolId, classes, request,
+      account: () => {
+        if (!verifiedPrincipal) throw new V2Error(401, 'UNAUTHENTICATED');
+        return verifiedPrincipal.platformAccountId;
+      },
+      check: () => {
+        signal.throwIfAborted();
+        operationSignal()?.throwIfAborted();
+        if (!verifiedPrincipal) throw new V2Error(401, 'UNAUTHENTICATED');
+      },
+    }),
     permissions: async () => {
       signal.throwIfAborted();
       operationSignal()?.throwIfAborted();
@@ -383,12 +395,18 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
         ? { id: receipt.workspaceId, title: receipt.course.title }
         : null;
     },
-    courses: async () => {
+    courses: async (options) => {
       const candidates = (await classes.list()).filter(
         (course) => course.state === 'active' && course.memberRole === 'student',
       );
-      // Keep room for the assignment and quiz requests for each verified course.
-      const limit = Math.floor((12 - apiCalls) / 3);
+      // Discovery needs one scope receipt per course, followed by work only for
+      // the selected course. Bulk coursework reserves both activity reads for
+      // every selected course. Sharing the bulk limit hid all later courses
+      // even when the user only wanted to select one course's materials.
+      const remaining = Math.max(0, 12 - apiCalls);
+      const limit = options?.purpose === 'catalog'
+        ? Math.max(0, remaining - 2)
+        : Math.floor(remaining / 3);
       const access = createCourseAccess(request);
       const checked = await Promise.all(
         candidates.slice(0, limit).map(async ({ id }) => {
@@ -406,6 +424,7 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
       return {
         courses: checked.filter((course) => course !== null),
         partial: candidates.length > limit || checked.includes(null),
+        unverifiedCourseCount: candidates.length - checked.filter((course) => course !== null).length,
       };
     },
     work: async (courseId) => {

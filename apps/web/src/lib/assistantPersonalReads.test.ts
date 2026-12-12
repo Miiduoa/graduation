@@ -133,23 +133,51 @@ describe('direct personal reads', () => {
     else expect(result?.content).toContain('尚無法確認');
   });
 
-  it('keeps calendar reads local without cloud consent or availability', async () => {
+  it.each([undefined, false])('reads the account calendar independently of model fallback: %s', async (fallbackOnMissing) => {
     save([event('local-only')]);
-    const result = await answer('今天有哪些行程？', scope, options());
+    vi.mocked(browserRequest).mockResolvedValueOnce(remote([event('account-only')]));
+    const result = await answer('今天有哪些行程？', scope, { ...options(), fallbackOnMissing });
+    expect(result?.content).toContain('local-only');
+    expect(result?.content).toContain('account-only');
+    expect(browserRequest).toHaveBeenCalledExactlyOnceWith('personal-imports/read', options().context, { schoolId: 'pu' });
+  });
+
+  it.each(['只查本機今天有哪些行程？', '只看這台裝置保存的今天行程', '僅查看此瀏覽器的今天行事曆'])('honors an explicit device-only calendar request: %s', async (question) => {
+    save([event('local-only')]);
+    const before = localStorage.getItem(personalImportsStorageKey(scope));
+    const result = await answer(question, scope, { ...options(), fallbackOnMissing: true });
     expect(result?.content).toContain('local-only');
     expect(result?.content).toContain('未取得完整雲端資料');
     expect(browserRequest).not.toHaveBeenCalled();
+    expect(localStorage.getItem(personalImportsStorageKey(scope))).toBe(before);
+  });
+
+  it('never expands device-only calendar permission into coursework or a mixed request', async () => {
+    for (const question of ['只查本機作業', '只查本機今天行程然後安排明天', '只查本機行程和雲端行程']) {
+      expect(intent(question, now)).toBeNull();
+      expect(await answer(question, scope, options())).toBeNull();
+    }
+    expect(browserRequest).not.toHaveBeenCalled();
+  });
+
+  it.each(['network', 'campus'])('reports account calendar uncertainty without model fallback: %s', async (failure) => {
+    if (failure === 'network') vi.mocked(browserRequest).mockRejectedValueOnce(new Error('offline'));
+    else vi.mocked(browserRequest).mockResolvedValueOnce(remote([event('foreign')], 'nthu'));
+    const result = await answer('今天有哪些行程？', scope, options());
+    expect(result?.content).toContain('尚無法確認');
+    expect(result?.content).not.toContain('foreign');
+    expect(result?.content).not.toContain('雲端與本機個人行程中，沒有這段日期的紀錄');
   });
 
   it('discards calendar results on session expiry and cancellation', async () => {
     vi.mocked(browserRequest).mockRejectedValueOnce(new NuniError(401, 'UNAUTHENTICATED'));
-    await expect(answer('今天有哪些行程？', scope, { ...options(), fallbackOnMissing: true })).rejects.toThrow('登入狀態已變更');
+    await expect(answer('今天有哪些行程？', scope, options())).rejects.toThrow('登入狀態已變更');
     const controller = new AbortController();
     vi.mocked(browserRequest).mockImplementationOnce(async () => {
       controller.abort();
       return remote([event('late')]);
     });
-    await expect(answer('今天有哪些行程？', scope, { ...options(), fallbackOnMissing: true, signal: controller.signal }))
+    await expect(answer('今天有哪些行程？', scope, { ...options(), signal: controller.signal }))
       .rejects.toMatchObject({ name: 'AbortError' });
   });
 

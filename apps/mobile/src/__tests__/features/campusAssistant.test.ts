@@ -4,6 +4,7 @@ import type { CourseworkRead, CourseworkChoice } from '../../features/nuniCourse
 import type { NuniClassCoursework } from '../../services/nuniClassCoursework';
 import type { NativeAgentAwarenessClient } from '../../services/agentAwareness';
 import { awarenessAccount, awarenessSnapshot } from '../agentAwarenessFixtures';
+import { loadCampusAnnouncementFeed } from '../../services/publicCampusContent';
 import { httpsCallable } from 'firebase/functions';
 import {
   askCampusAssistant,
@@ -13,6 +14,9 @@ let mockUid: string | null = 'A';
 let mockFake = false;
 const mockCallable = jest.fn();
 jest.mock('firebase/functions', () => ({ httpsCallable: jest.fn(() => mockCallable) }));
+jest.mock('../../services/publicCampusContent', () => ({
+  loadCampusAnnouncementFeed: jest.fn(), loadCampusEventPage: jest.fn(),
+}));
 jest.mock('../../firebase', () => ({
   getAuthInstance: () => ({ currentUser: mockUid ? { uid: mockUid } : null }),
   getFunctionsInstance: () => ({}),
@@ -305,17 +309,22 @@ test('bounds context sent to the 0.5B on-device model without touching cloud ser
   expect(mockCallable).not.toHaveBeenCalled();
 });
 
-test('an offline campus data question resolves without an LLM or Firebase callable', async () => {
+test('an unavailable public campus source reports the failed lookup without an LLM or Firebase callable', async () => {
+  jest.mocked(loadCampusAnnouncementFeed).mockRejectedValueOnce(new Error('offline'));
   const answer = await askCampusAssistant({
     ...input(),
     mode: 'device',
     messages: [{ role: 'user', content: '查最新校園公告' }],
   });
   expect(answer).toMatchObject({
-    source: 'device', tool: 'online-required', route: '/announcements',
+    source: 'device', tool: 'public-campus',
     hasActions: false,
+    publicCampusRead: { schoolId: 'pu', sections: [
+      { kind: 'announcements', status: 'unavailable', items: [], partial: true },
+    ] },
   });
-  expect(answer.content).toContain('需要正式資料來源');
+  expect(loadCampusAnnouncementFeed).toHaveBeenCalledWith('pu');
+  expect(answer.content).toContain('目前無法核對公告來源');
   expect(localLLM.generate).not.toHaveBeenCalled();
   expect(localLLM.loadModel).not.toHaveBeenCalled();
   expect(httpsCallable).not.toHaveBeenCalled();

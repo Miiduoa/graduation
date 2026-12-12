@@ -32,7 +32,7 @@ function record(accountId = A, revision = 0): PlatformAssistantPermissionState {
     scope: 'platform-account',
     accountId,
     revision,
-    permissions: { createPersonalEvent: false, prepareFoodOrder: false },
+    permissions: { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false },
   };
 }
 function deferred<T>() {
@@ -46,6 +46,7 @@ function deferred<T>() {
 }
 const calendar = () => screen.getByRole('switch', { name: '新增個人行程' }) as HTMLButtonElement;
 const food = () => screen.getByRole('switch', { name: '整理訂餐草稿' }) as HTMLButtonElement;
+const assignment = () => screen.getByRole('switch', { name: '繳交課程作業' }) as HTMLButtonElement;
 const save = () =>
   screen.getByRole('button', { name: '儲存 nuni 帳號的助理權限' }) as HTMLButtonElement;
 // The save bar reports 已儲存 only after the server receipt matches the draft.
@@ -92,7 +93,7 @@ it('keeps an unsaved draft when the section unmounts, only while the server revi
   await ready();
   expect(calendar().getAttribute('aria-checked')).toBe('true');
   expect(saveStatus()).toBe('有未儲存的變更');
-  expect(state.request).not.toHaveBeenCalledWith('assistant-permissions', 'context-a', expect.anything());
+  expect(state.request).not.toHaveBeenCalledWith('assistant-permissions/v2', 'context-a', expect.anything());
   // Toggling back to the stored value is not a draft.
   fireEvent.click(calendar());
   expect(screen.getByTestId('draft-pending').textContent).toBe('none');
@@ -143,9 +144,9 @@ it('lets a Google-only account save independent permissions and reads them after
   expect(saveStatus()).toBe('有未儲存的變更');
   fireEvent.click(save());
   await confirmedSaved();
-  expect(state.request).toHaveBeenLastCalledWith('assistant-permissions', 'context-a', {
+  expect(state.request).toHaveBeenLastCalledWith('assistant-permissions/v2', 'context-a', {
     expectedRevision: 0,
-    permissions: { createPersonalEvent: true, prepareFoodOrder: false },
+    permissions: { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false },
   });
   view.unmount();
   render(<PlatformAssistantPermissions />);
@@ -155,7 +156,7 @@ it('lets a Google-only account save independent permissions and reads them after
   fireEvent.click(food());
   fireEvent.click(save());
   await confirmedSaved();
-  expect(stored.permissions).toEqual({ createPersonalEvent: false, prepareFoodOrder: true });
+  expect(stored.permissions).toEqual({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
 });
 
 it('cannot save before an authoritative read and allows an explicit retry after failure', async () => {
@@ -176,7 +177,7 @@ it('discards an old account read immediately when another Google account becomes
   state.request.mockReturnValueOnce(old.promise).mockResolvedValue(record(B));
   const view = render(<PlatformAssistantPermissions />);
   await waitFor(() =>
-    expect(state.request).toHaveBeenCalledWith('assistant-permissions', 'context-a'),
+    expect(state.request).toHaveBeenCalledWith('assistant-permissions/v2', 'context-a'),
   );
   state.auth.session = { platformAccountId: B, context: 'context-b' };
   view.rerender(<PlatformAssistantPermissions />);
@@ -189,7 +190,7 @@ it('discards an old account read immediately when another Google account becomes
   );
   expect(calendar().getAttribute('aria-checked')).toBe('false');
   expect(food().getAttribute('aria-checked')).toBe('false');
-  expect(state.request).toHaveBeenLastCalledWith('assistant-permissions', 'context-b');
+  expect(state.request).toHaveBeenLastCalledWith('assistant-permissions/v2', 'context-b');
 });
 
 it('skips a queued read when the account changes before it starts', async () => {
@@ -201,7 +202,7 @@ it('skips a queued read when the account changes before it starts', async () => 
   view.rerender(<PlatformAssistantPermissions />);
   await ready();
   expect(state.request).toHaveBeenCalledTimes(1);
-  expect(state.request).toHaveBeenCalledWith('assistant-permissions', 'context-b');
+  expect(state.request).toHaveBeenCalledWith('assistant-permissions/v2', 'context-b');
 });
 
 it('rejects permission responses belonging to another account', async () => {
@@ -332,4 +333,77 @@ it('loads successfully under React StrictMode without stale effect locks', async
   await ready();
   fireEvent.click(calendar());
   expect(save().disabled).toBe(false);
+});
+
+it('keeps the assignment permission disabled when reading a legacy record', async () => {
+  state.request.mockResolvedValue({ ...record(), permissions: { createPersonalEvent: true, prepareFoodOrder: false } });
+  render(<PlatformAssistantPermissions />);
+  await ready();
+  expect(calendar().getAttribute('aria-checked')).toBe('true');
+  expect(assignment().getAttribute('aria-checked')).toBe('false');
+  expect(save().disabled).toBe(true);
+  expect(state.request).toHaveBeenCalledExactlyOnceWith('assistant-permissions/v2', 'context-a');
+  expect(screen.queryByText(/預設開啟/)).toBeNull();
+});
+
+it('saves the assignment permission independently and keeps it after reloading the section', async () => {
+  let stored = record(A, 4);
+  state.request.mockImplementation(async (_path: string, _context: string,
+    input?: { expectedRevision: number; permissions: PlatformAssistantPermissionState['permissions'] }) => {
+    if (input) stored = { ...stored, revision: input.expectedRevision + 1, permissions: input.permissions };
+    return structuredClone(stored);
+  });
+  const view = render(<><PlatformAssistantPermissions /><DraftProbe /></>);
+  await ready();
+  fireEvent.click(assignment());
+  expect(calendar().getAttribute('aria-checked')).toBe('false');
+  expect(food().getAttribute('aria-checked')).toBe('false');
+  expect(screen.getByTestId('draft-pending').textContent).toBe('pending');
+  expect(save().disabled).toBe(false);
+  fireEvent.click(save());
+  await confirmedSaved();
+  expect(state.request).toHaveBeenLastCalledWith('assistant-permissions/v2', 'context-a', {
+    expectedRevision: 4, permissions: { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: true },
+  });
+  expect(screen.getByTestId('draft-pending').textContent).toBe('none');
+  view.unmount();
+  render(<PlatformAssistantPermissions />);
+  await ready();
+  expect(assignment().getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(calendar());
+  fireEvent.click(save());
+  await confirmedSaved();
+  expect(stored.permissions).toEqual({ createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: true });
+});
+
+it('restores an unsaved assignment-only change until the stored revision changes', async () => {
+  const view = render(<><PlatformAssistantPermissions /><DraftProbe /></>);
+  await ready();
+  fireEvent.click(assignment());
+  view.rerender(<DraftProbe />);
+  view.rerender(<><PlatformAssistantPermissions /><DraftProbe /></>);
+  await ready();
+  expect(assignment().getAttribute('aria-checked')).toBe('true');
+  expect(saveStatus()).toBe('有未儲存的變更');
+  view.rerender(<DraftProbe />);
+  state.request.mockResolvedValue(record(A, 1));
+  view.rerender(<><PlatformAssistantPermissions /><DraftProbe /></>);
+  await ready();
+  expect(assignment().getAttribute('aria-checked')).toBe('false');
+  expect(screen.getByTestId('draft-pending').textContent).toBe('none');
+});
+
+it.each(['wrong-value', 'legacy-shape'])('does not confirm assignment opt-in from a %s save receipt', async (failure) => {
+  const receipt = failure === 'legacy-shape'
+    ? { ...record(A, 1), permissions: { createPersonalEvent: false, prepareFoodOrder: false } }
+    : record(A, 1);
+  state.request.mockResolvedValueOnce(record()).mockResolvedValueOnce(receipt);
+  render(<PlatformAssistantPermissions />);
+  await ready();
+  fireEvent.click(assignment());
+  fireEvent.click(save());
+  await screen.findByRole('alert');
+  expect(saveStatus()).toContain('未確認');
+  expect(saveStatus()).not.toContain('已儲存');
+  expect(save().disabled).toBe(true);
 });

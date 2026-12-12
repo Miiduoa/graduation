@@ -396,10 +396,10 @@ it.each(['denied', 'unavailable', 'unauthorized'] as const)(
     await cancelAll(old);
     let checks = 0;
     fixture.adapter.permissions = async () => {
-      if (++checks === 1) return { createPersonalEvent: true, prepareFoodOrder: true };
+      if (++checks === 1) return { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false };
       if (failure === 'unavailable') throw new Error('permission store unavailable');
       if (failure === 'unauthorized') throw new V2Error(401, 'UNAUTHORIZED');
-      return { createPersonalEvent: false, prepareFoodOrder: true };
+      return { createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false };
     };
     const result = await call('revise', revision(old));
     expectFailure(result, failure === 'unauthorized' ? 401 : failure === 'denied' ? 403 : 503,
