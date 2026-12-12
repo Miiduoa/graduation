@@ -218,6 +218,52 @@ PROBE_ROOT_OK_LOGS = (
     + 'Main child exited normally with code: 0\n'
 )
 
+TIMEOUT_PREFLIGHT_OK_LOGS = (
+    json.dumps({'event': 'migration.288.owner_verified', 'role': 'neondb_owner'}) + '\n'
+    + json.dumps({
+        'event': 'migration.session_timeouts_verified',
+        'settings': [
+            {'name': 'idle_in_transaction_session_timeout', 'setting': '90000', 'unit': 'ms'},
+            {'name': 'lock_timeout', 'setting': '5000', 'unit': 'ms'},
+            {'name': 'statement_timeout', 'setting': '60000', 'unit': 'ms'},
+        ],
+    }) + '\n'
+    + json.dumps({'event': 'migration.session_timeouts_preflight_ok', 'rolledBack': True}) + '\n'
+    + json.dumps({'event': 'migration.job.exit', 'code': 0}) + '\n'
+)
+
+
+def migrate_sequence_logs(migrate_log=None):
+    return {
+        'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
+        'readonly': json.dumps({
+            'event': 'migration.288.readonly_completed',
+            'registered': False,
+            'checksum': None,
+            'matchesExpected': False,
+        }) + '\n',
+        'timeout-preflight': TIMEOUT_PREFLIGHT_OK_LOGS,
+        'migrate': (
+            json.dumps({'event': 'migration.job.exit', 'code': 0}) + '\n'
+            if migrate_log is None else migrate_log
+        ),
+    }
+
+
+def fly_run_name(call):
+    if '--name' not in call:
+        return ''
+    return call[call.index('--name') + 1]
+
+
+def is_machine_run(call, mode):
+    if call[:3] != ['fly', 'machine', 'run']:
+        return False
+    name = fly_run_name(call)
+    if mode == 'migrate':
+        return 'migrate' in name and 'timeout-preflight' not in name
+    return mode in name
+
 
 class FakeFly:
     def __init__(
@@ -234,6 +280,11 @@ class FakeFly:
         self._next_id = 0
         self._last_machine = None
 
+    def _exit_for_mode(self, mode):
+        if isinstance(self.exit_code, dict):
+            return self.exit_code.get(mode, 0)
+        return self.exit_code
+
     def _mode_from_last_run(self):
         mode = 'precheck'
         for call in reversed(self.calls):
@@ -247,6 +298,8 @@ class FakeFly:
                     mode = 'grantsB'
                 elif 'probe' in name:
                     mode = 'probe-root'
+                elif 'timeout-preflight' in name:
+                    mode = 'timeout-preflight'
                 else:
                     mode = 'migrate'
                 break
@@ -285,7 +338,7 @@ class FakeFly:
             machine = self._last_machine or f'{self._next_id:014x}'
             return SimpleNamespace(
                 returncode=0,
-                stdout=flyctl_v04118_list_json(machine, self.exit_code),
+                stdout=flyctl_v04118_list_json(machine, self._exit_for_mode(self._mode_from_last_run())),
                 stderr='',
             )
         if argv[:3] == ['fly', 'machine', 'status']:
@@ -300,7 +353,8 @@ class FakeFly:
                 return SimpleNamespace(returncode=0, stdout=self.status_payload, stderr='')
             return SimpleNamespace(
                 returncode=0,
-                stdout=flyctl_v04118_status_table(machine, self.exit_code),
+                stdout=flyctl_v04118_status_table(
+                    machine, self._exit_for_mode(self._mode_from_last_run())),
                 stderr='',
             )
         if argv[:2] == ['fly', 'logs']:
@@ -446,16 +500,19 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertNotIn('placeholder', output)
         self.assertNotIn(OWNER_URI, output)
         plan_modes = [row['mode'] for row in self.events(output) if row.get('event') == 'oneoff.288.plan']
-        self.assertEqual(plan_modes, ['precheck', 'readonly', 'migrate'])
+        self.assertEqual(plan_modes, ['precheck', 'readonly', 'timeout-preflight', 'migrate'])
         plans = [row for row in self.events(output) if row.get('event') == 'oneoff.288.plan']
         for plan in plans:
             self.assertEqual(plan['ownerSource'], 'file')
-            if plan['mode'] == 'migrate':
-                self.assertEqual(plan['init'], [
+            if plan['mode'] in ('migrate', 'timeout-preflight'):
+                expected_init = [
                     'node',
                     '/opt/release/launch-288-migrate.mjs',
                     '/opt/release/fly-migrate-288.mjs',
-                ])
+                ]
+                if plan['mode'] == 'timeout-preflight':
+                    expected_init.append('--timeout-preflight')
+                self.assertEqual(plan['init'], expected_init)
                 self.assertEqual(plan['initExec'], plan['init'])
                 self.assertEqual(plan['processExec'], plan['init'])
                 self.assertEqual(plan['initCmd'], [])
@@ -533,7 +590,7 @@ class Oneoff288Tests(unittest.TestCase):
     def test_precheck_and_readonly_require_owner_credentials_and_never_fall_back_to_database_url(self):
         empty = {'url': None, 'token': None, 'request': None}
         self.assertFalse(oneoff.APP_HAS_MIGRATION_DATABASE_URL)
-        for mode in ('precheck', 'readonly', 'migrate', 'grantsB'):
+        for mode in ('precheck', 'readonly', 'timeout-preflight', 'migrate', 'grantsB'):
             with self.assertRaisesRegex(ValueError, 'owner-credential-required'):
                 oneoff.validate_owner_files(mode, empty, inherited_migration_url=False, env={})
         with self.assertRaisesRegex(ValueError, 'database-url-fallback-forbidden'):
@@ -649,6 +706,43 @@ class Oneoff288Tests(unittest.TestCase):
         precheck = [job for job in jobs if job['mode'] == 'precheck'][0]
         self.assertNotIn('processes', precheck['config'])
         self.assertNotIn('exec', precheck['config']['init'])
+        self.assertEqual(
+            [job['mode'] for job in jobs],
+            ['precheck', 'readonly', 'timeout-preflight', 'migrate'],
+        )
+        preflight = [job for job in jobs if job['mode'] == 'timeout-preflight'][0]
+        self.assertEqual(preflight['image'], image)
+        self.assertEqual(migrate['image'], image)
+        self.assertEqual(precheck['image'], oneoff.PRODUCTION_IMAGE)
+
+    def test_timeout_preflight_uses_same_root_drop_and_verifier_then_rollback(self):
+        image = 'registry.fly.io/nuni-api@sha256:' + 'ab' * 32
+        files = {'url': Path('/tmp/owner-url'), 'token': None, 'request': None}
+        jobs = oneoff.planned_jobs('timeout-preflight', image, files=files)
+        job = jobs[0]
+        cmd = [
+            'node',
+            '/opt/release/launch-288-migrate.mjs',
+            '/opt/release/fly-migrate-288.mjs',
+            '--timeout-preflight',
+        ]
+        self.assertEqual(job['config']['init']['exec'], cmd)
+        self.assertEqual(job['config']['processes'], [{'user': 'root', 'exec': cmd}])
+        self.assertEqual(job['config']['env']['DATABASE_STATEMENT_TIMEOUT_MS'], '60000')
+        self.assertEqual(job['config']['env']['DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS'], '90000')
+        self.assertNotIn('DATABASE_LOCK_TIMEOUT_MS', job['config']['env'])
+        argv = ' '.join(job['argv'])
+        self.assertIn('timeout-preflight-288.mjs', argv)
+        self.assertIn('verify-migration-session.mjs', argv)
+        self.assertIn('verify-288-owner.mjs', argv)
+        remotes = [remote for remote, _local in oneoff.file_locals('timeout-preflight', files)]
+        self.assertIn('/opt/release/timeout-preflight-288.mjs', remotes)
+        self.assertEqual(
+            oneoff.machine_env('timeout-preflight')['NUNI_288_REQUIRED_ROLE'],
+            'neondb_owner',
+        )
+        with self.assertRaisesRegex(ValueError, 'timeout-preflight-image-required'):
+            oneoff.default_image('timeout-preflight', None)
 
     def test_probe_root_uses_identical_exec_override_without_secrets_or_db_env(self):
         image = 'registry.fly.io/nuni-api@sha256:' + 'ab' * 32
@@ -784,7 +878,7 @@ class Oneoff288Tests(unittest.TestCase):
             flyctl_v04118_text_log_line(other, 'Main child exited normally with code: 0'),
         )) + '\n'
         self.assertIsNone(oneoff.parse_gone_machine_exit('probe-root', stolen, machine))
-        for mode in ('precheck', 'readonly', 'migrate', 'grantsB'):
+        for mode in ('precheck', 'readonly', 'timeout-preflight', 'migrate', 'grantsB'):
             self.assertIsNone(oneoff.parse_gone_machine_exit(mode, ok, machine), mode)
 
     def test_parse_probe_root_logs_requires_root_and_dropped_child(self):
@@ -945,6 +1039,37 @@ class Oneoff288Tests(unittest.TestCase):
         leaked += json.dumps({'event': 'grants.failed', 'code': 'x'})
         with self.assertRaisesRegex(ValueError, 'precheck-failed'):
             oneoff.parse_precheck_logs(leaked)
+
+    def test_parse_timeout_preflight_logs_requires_verified_rollback_and_refuses_writes(self):
+        ok = TIMEOUT_PREFLIGHT_OK_LOGS
+        report = oneoff.parse_timeout_preflight_logs(ok)
+        self.assertEqual(report['jobExit'], 0)
+        self.assertTrue(report['verified'])
+        self.assertTrue(report['preflightOk'])
+        with self.assertRaisesRegex(ValueError, 'timeout-preflight-mismatch'):
+            oneoff.parse_timeout_preflight_logs(
+                json.dumps({
+                    'event': 'migration.session_timeouts_mismatch',
+                    'settings': [
+                        {'name': 'statement_timeout', 'setting': '0', 'unit': 'ms'},
+                    ],
+                }) + '\n'
+                + json.dumps({'event': 'migration.job.exit', 'code': 1}) + '\n',
+            )
+        with self.assertRaisesRegex(ValueError, 'timeout-preflight-wrote'):
+            oneoff.parse_timeout_preflight_logs(
+                TIMEOUT_PREFLIGHT_OK_LOGS
+                + json.dumps({'event': 'database.migrate.completed'}) + '\n',
+            )
+        with self.assertRaisesRegex(ValueError, 'timeout-preflight-unverified'):
+            oneoff.parse_timeout_preflight_logs(
+                json.dumps({'event': 'migration.session_timeouts_preflight_ok', 'rolledBack': True})
+                + '\n' + json.dumps({'event': 'migration.job.exit', 'code': 0}) + '\n',
+            )
+        self.assertEqual(
+            oneoff.evaluate_job('timeout-preflight', ok, 0),
+            report,
+        )
 
     def test_parse_migrate_and_grants_and_machine_exit(self):
         self.assertEqual(
@@ -1318,16 +1443,7 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertEqual(migrate_runs, [])
 
     def test_live_migrate_runs_after_clean_precheck_and_unregistered_readonly(self):
-        logs = {
-            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
-            'readonly': json.dumps({
-                'event': 'migration.288.readonly_completed',
-                'registered': False,
-                'checksum': None,
-                'matchesExpected': False,
-            }) + '\n',
-            'migrate': json.dumps({'event': 'migration.job.exit', 'code': 0}) + '\n',
-        }
+        logs = migrate_sequence_logs()
         fly = FakeFly(logs)
         image = 'registry.fly.io/nuni-api@sha256:' + 'aa' * 32
         with tempfile.TemporaryDirectory() as directory:
@@ -1341,14 +1457,21 @@ class Oneoff288Tests(unittest.TestCase):
             )
             self.assertEqual(code, 0, output)
             self.assertIn('migrate_completed', output)
+            self.assertIn('timeout_preflight', output)
             self.assertTrue((record / 'migrate.log').is_file())
+            self.assertTrue((record / 'timeout-preflight.log').is_file())
             self.assertNotIn('placeholder', (record / 'migrate.log').read_text())
-        migrate_runs = [call for call in fly.calls
-                        if call[:3] == ['fly', 'machine', 'run']
-                        and any('fly-migrate-288.mjs' in part for part in call)]
+        preflight_runs = [call for call in fly.calls if is_machine_run(call, 'timeout-preflight')]
+        migrate_runs = [call for call in fly.calls if is_machine_run(call, 'migrate')]
+        self.assertEqual(len(preflight_runs), 1)
         self.assertEqual(len(migrate_runs), 1)
+        self.assertTrue(any('timeout-preflight-288.mjs' in part for part in preflight_runs[0]))
         self.assertTrue(any('launch-288-migrate.mjs' in part for part in migrate_runs[0]))
         self.assertTrue(any('inject-owner-url.mjs' in part for part in migrate_runs[0]))
+        self.assertLess(
+            fly.calls.index(preflight_runs[0]),
+            fly.calls.index(migrate_runs[0]),
+        )
         self.assertEqual(oneoff.machine_env('migrate')['NUNI_288_FORBIDDEN_ROLE'], 'nuni_migrator')
         self.assertEqual(oneoff.machine_env('migrate')['DATABASE_TLS_MODE'], 'verify-full')
         migrate_env = oneoff.machine_env('migrate')
@@ -1359,7 +1482,7 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertNotIn('PGOPTIONS', migrate_env)
         wait_index = next(i for i, call in enumerate(fly.calls) if call[:3] == ['fly', 'machine', 'wait']
                           and fly.calls[i - 1][:3] == ['fly', 'machine', 'run']
-                          and any('fly-migrate-288.mjs' in part for part in fly.calls[i - 1]))
+                          and is_machine_run(fly.calls[i - 1], 'migrate'))
         destroy_index = next(i for i, call in enumerate(fly.calls) if i > wait_index
                              and call[:3] == ['fly', 'machine', 'destroy'])
         logs_index = next(i for i, call in enumerate(fly.calls) if i > wait_index and call[:2] == ['fly', 'logs'])
@@ -1371,14 +1494,7 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertFalse(any('--json' in call and call[:3] == ['fly', 'machine', 'status'] for call in fly.calls))
 
     def test_live_migrate_fails_when_job_exit_nonzero_even_if_wait_succeeds(self):
-        logs = {
-            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
-            'readonly': json.dumps({
-                'event': 'migration.288.readonly_completed',
-                'registered': False, 'checksum': None, 'matchesExpected': False,
-            }) + '\n',
-            'migrate': json.dumps({'event': 'migration.job.exit', 'code': 1}) + '\n',
-        }
+        logs = migrate_sequence_logs(json.dumps({'event': 'migration.job.exit', 'code': 1}) + '\n')
         fly = FakeFly(logs)
         image = 'registry.fly.io/nuni-api@sha256:' + '11' * 32
         with tempfile.TemporaryDirectory() as directory:
@@ -1397,17 +1513,12 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertTrue(any(call[:3] == ['fly', 'machine', 'destroy'] for call in fly.calls))
 
     def test_live_migrate_fails_when_verifier_is_writable(self):
-        logs = {
-            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
-            'readonly': json.dumps({
-                'event': 'migration.288.readonly_completed',
-                'registered': False, 'checksum': None, 'matchesExpected': False,
-            }) + '\n',
-            'migrate': json.dumps({
+        logs = migrate_sequence_logs(
+            json.dumps({
                 'event': 'migration.job.precondition_failed',
                 'reason': 'verifier-is-writable',
             }) + '\n' + json.dumps({'event': 'migration.job.exit', 'code': 1}) + '\n',
-        }
+        )
         fly = FakeFly(logs)
         image = 'registry.fly.io/nuni-api@sha256:' + '44' * 32
         with tempfile.TemporaryDirectory() as directory:
@@ -1426,14 +1537,7 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertTrue((record / 'migrate.log').is_file())
 
     def test_live_migrate_fails_when_job_exit_missing(self):
-        logs = {
-            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
-            'readonly': json.dumps({
-                'event': 'migration.288.readonly_completed',
-                'registered': False, 'checksum': None, 'matchesExpected': False,
-            }) + '\n',
-            'migrate': 'fly machine wait returned 0 with no runner event\n',
-        }
+        logs = migrate_sequence_logs('fly machine wait returned 0 with no runner event\n')
         fly = FakeFly(logs)
         image = 'registry.fly.io/nuni-api@sha256:' + '22' * 32
         with tempfile.TemporaryDirectory() as directory:
@@ -1450,15 +1554,8 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertNotIn('migrate_completed', output)
 
     def test_live_migrate_fails_when_machine_exit_nonzero(self):
-        logs = {
-            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
-            'readonly': json.dumps({
-                'event': 'migration.288.readonly_completed',
-                'registered': False, 'checksum': None, 'matchesExpected': False,
-            }) + '\n',
-            'migrate': json.dumps({'event': 'migration.job.exit', 'code': 0}) + '\n',
-        }
-        fly = FakeFly(logs, exit_code=1)
+        logs = migrate_sequence_logs()
+        fly = FakeFly(logs, exit_code={'precheck': 0, 'readonly': 0, 'timeout-preflight': 0, 'migrate': 1})
         image = 'registry.fly.io/nuni-api@sha256:' + '33' * 32
         with tempfile.TemporaryDirectory() as directory:
             owner = self.owner_url(directory)
@@ -1535,6 +1632,37 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('probe-root-required', output)
         self.assertEqual([call for call in fly.calls if call[:3] == ['fly', 'machine', 'run']], [])
+
+    def test_live_migrate_stops_when_timeout_preflight_mismatches(self):
+        logs = migrate_sequence_logs()
+        logs['timeout-preflight'] = (
+            json.dumps({
+                'event': 'migration.session_timeouts_mismatch',
+                'settings': [
+                    {'name': 'idle_in_transaction_session_timeout', 'setting': '0', 'unit': 'ms'},
+                    {'name': 'lock_timeout', 'setting': '5000', 'unit': 'ms'},
+                    {'name': 'statement_timeout', 'setting': '0', 'unit': 'ms'},
+                ],
+            }) + '\n'
+            + json.dumps({'event': 'migration.job.exit', 'code': 1}) + '\n'
+        )
+        fly = FakeFly(logs)
+        image = 'registry.fly.io/nuni-api@sha256:' + '88' * 32
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            self.write_probe(record, image)
+            code, output = self.capture(
+                ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+            self.assertEqual(code, 1, output)
+            self.assertIn('timeout-preflight-mismatch', output)
+            self.assertNotIn('migrate_completed', output)
+            self.assertTrue((record / 'timeout-preflight.log').is_file())
+        self.assertEqual([call for call in fly.calls if is_machine_run(call, 'migrate')], [])
+        self.assertEqual(len([call for call in fly.calls if is_machine_run(call, 'timeout-preflight')]), 1)
 
     def test_no_oneoff_mode_sets_auto_destroy(self):
         image = 'registry.fly.io/nuni-api@sha256:' + 'ab' * 32
@@ -1809,7 +1937,7 @@ class Oneoff288Tests(unittest.TestCase):
         spec.loader.exec_module(prepare)
         for name in (
             'run_oneoff_288.py', 'readonly-288.mjs', 'fly-migrate-288.mjs',
-            'launch-288-migrate.mjs',
+            'launch-288-migrate.mjs', 'timeout-preflight-288.mjs',
             'verify-288-owner.mjs', 'create_restore_point.py',             'inject-owner-url.mjs',
             'database-runtime-config.fixture.mjs',
         ):
@@ -1946,6 +2074,11 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('chunk-*.js', readme)
         self.assertIn('re-wrap', readme)
         self.assertIn("SET LOCAL lock_timeout = '5s'", readme)
+        self.assertIn("SET LOCAL statement_timeout = '60s'", readme)
+        self.assertIn("SET LOCAL idle_in_transaction_session_timeout = '90s'", readme)
+        self.assertIn('timeout-preflight', readme)
+        self.assertIn('migration.session_timeouts_mismatch', readme)
+        self.assertIn('migration.session_timeouts_preflight_ok', readme)
         self.assertIn('every', readme.lower())
         self.assertIn('ACCESS EXCLUSIVE', readme)
         self.assertIn('migration-transaction-start-unverified', readme)
@@ -1955,6 +2088,9 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertNotIn('role-lock-timeout', (HERE / 'run_oneoff_288.py').read_text())
         verifier = (HERE.parent / 'composed' / 'verify-migration-session.mjs').read_text()
         self.assertIn("SET LOCAL lock_timeout = '5s'", verifier)
+        self.assertIn("SET LOCAL statement_timeout = '60s'", verifier)
+        self.assertIn("SET LOCAL idle_in_transaction_session_timeout = '90s'", verifier)
+        self.assertIn('migration.session_timeouts_mismatch', verifier)
         self.assertIn('interceptClientQuery', verifier)
         self.assertIn('classifyTransactionStart', verifier)
         self.assertNotIn('WeakSet', verifier)
