@@ -22,6 +22,10 @@ export type CampusIconName =
   | 'repair'
   | 'profile'
   | 'services'
+  | 'home'
+  | 'bell'
+  | 'settings'
+  | 'chevron'
   | 'arrow';
 
 const paths: Record<CampusIconName, React.ReactNode> = {
@@ -146,6 +150,20 @@ const paths: Record<CampusIconName, React.ReactNode> = {
       <rect x="14.5" y="14.5" width="6.5" height="6.5" rx="1.5" />
     </>
   ),
+  home: <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4v-9.5Z" />,
+  bell: (
+    <>
+      <path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5Z" />
+      <path d="M10 20.5a2 2 0 0 0 4 0" />
+    </>
+  ),
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" />
+    </>
+  ),
+  chevron: <path d="m8 10 4 4 4-4" />,
   arrow: <path d="M4 12h16m-6-6 6 6-6 6" />,
 };
 

@@ -60,10 +60,10 @@ it('shows useful local information and routes cross-tab actions through the regi
   await waitFor(() => expect(view.getByText('資料庫系統')).toBeTruthy());
   expect(view.getByText('活力 68 / 100')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '依建議前往相關服務' }));
-  expect(navigation.navigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'Cafeteria', params: undefined, initial: false },
+  expect(navigation.navigate).toHaveBeenCalledWith('校園', {
     initial: false,
+    screen: 'Cafeteria',
+    params: undefined,
   });
   fireEvent.press(view.getByRole('button', { name: '開啟課程 資料庫系統' }));
   expect(navigation.navigate).toHaveBeenCalledWith('學習', {

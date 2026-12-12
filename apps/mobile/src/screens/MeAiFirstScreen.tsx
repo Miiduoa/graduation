@@ -18,7 +18,7 @@ import { useNuniSession } from '../state/nuniSession';
 import { usePermissions } from '../hooks/usePermissions';
 import { safeNavigate } from '../utils/safeNavigate';
 import { loadFailureCopy } from '../utils/loadFailureCopy';
-import { rootNavigateNested, rootNavigateNested2 } from '../app/rootNavigation';
+import { rootNavigateNested } from '../app/rootNavigation';
 import { accountRows, isMeRowVisible, meRowGroups, type AccountRow } from './meRowModel';
 import { useSignOutFeedback } from './useSignOutFeedback';
 
@@ -103,7 +103,7 @@ export default function MeAiFirstScreen() {
   const go = (screen: string) => () => safeNavigate(navigation, screen);
   const openRow = (row: AccountRow) => () => {
     if (row.id === 'publicSocialPage') {
-      if (uid) rootNavigateNested2('我的', '訊息', 'CreatorProfile', { memberUid: uid });
+      if (uid) rootNavigateNested('訊息', 'CreatorProfile', { memberUid: uid });
       return;
     }
     if (!row.screen) return;

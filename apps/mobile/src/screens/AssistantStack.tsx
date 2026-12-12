@@ -2,32 +2,26 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { CampusAssistantScreen } from './CampusAssistantScreen';
-import { MapStack } from './MapStack';
 import { useThemeMode } from '../state/theme';
-import { useStackScreenOptions } from '../ui/navigationTheme';
+import { useAppStackChrome } from '../components/AppTopBar';
 
 const Stack = createNativeStackNavigator<any, undefined>();
 
 /**
- * 助理分頁（2026-12 分頁收斂：今天｜助理｜課務｜我的）。
- * 首頁是校園助理對話；校園探索以巢狀 MapStack 保留在助理之下，
- * 由助理開啟，route key 與深層連結維持不變。
+ * 助理（Figma 2026-12：M15 問 nuni）。
+ * 不在分頁列上：由每個畫面頂部列的「問 nuni」開啟，route key「助理」與
+ * campus://assistant 深層連結維持不變。校園服務回到「校園」分頁（MapStack）。
  */
 export function AssistantStack() {
   useThemeMode();
-  const screenOptions = useStackScreenOptions();
+  const { screenOptions, screenLayout } = useAppStackChrome();
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="AIChat" screenOptions={screenOptions}>
+    <Stack.Navigator id={undefined} initialRouteName="AIChat" screenOptions={screenOptions} screenLayout={screenLayout}>
       <Stack.Screen
         name="AIChat"
         component={CampusAssistantScreen}
-        options={{ title: '校園助理', headerShown: false }}
-      />
-      <Stack.Screen
-        name="校園"
-        component={MapStack}
-        options={{ title: '校園', headerShown: false }}
+        options={{ title: '問 nuni', headerShown: false }}
       />
     </Stack.Navigator>
   );

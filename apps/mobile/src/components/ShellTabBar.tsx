@@ -12,7 +12,8 @@ export type ShellTab = { key: string; label: string; icon: GeneratedButtonIconId
 /**
  * 學校殼層與公開殼層共用的分頁列：同樣的名稱、圖示與順序。
  * `shellTabOf` 把導覽 route key 換成學校殼層的分頁 key（公開殼層的 route key 不同，見 app/publicShell）。
- * 未讀徽章只在「我的」顯示（訊息收進該分頁），數字由呼叫端提供；公開殼層不讀任何學校訊息。
+ * 未讀徽章只在「交流」顯示，數字由呼叫端提供；公開殼層不讀任何學校訊息。
+ * 選取的分頁與學校殼層相同：淡綠圓角底襯在圖示與名稱後（Figma Tab 元件）。
  */
 export function ShellTabBar({
   state,
@@ -43,7 +44,7 @@ export function ShellTabBar({
     const shellKey = shellTabOf(route.name) ?? route.name;
     const config = tabs.find((t) => t.key === shellKey);
     const iconName = config?.icon ?? 'ic_tab_today';
-    const showUnreadBadge = shellKey === '我的' && unreadMessages > 0;
+    const showUnreadBadge = shellKey === '訊息' && unreadMessages > 0;
     const badgeLabel = unreadMessages > 99 ? '99+' : String(unreadMessages);
 
     return (
@@ -67,16 +68,21 @@ export function ShellTabBar({
         onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
         style={({ pressed }) => [
           tabStyles.item,
-          { backgroundColor: pressed ? theme.colors.surfaceInteractive : 'transparent' },
+          { opacity: pressed ? 0.7 : 1 },
         ]}
       >
-        <View style={tabStyles.content}>
-          <View style={[tabStyles.indicator, { backgroundColor: focused ? theme.colors.accent : 'transparent' }]} />
+        <View
+          style={[
+            tabStyles.content,
+            { backgroundColor: focused ? theme.colors.accentSoft : 'transparent' },
+          ]}
+        >
           <View>
             <AppActionIcon
               name={iconName}
-              size={21}
+              size={24}
               fallback="ionicon"
+              active={focused}
               color={focused ? theme.colors.accent : theme.colors.textSecondary}
             />
             {showUnreadBadge ? (
@@ -103,9 +109,9 @@ export function ShellTabBar({
           </View>
           <Text
             style={{
-              fontSize: 11,
-              lineHeight: 15,
-              fontWeight: focused ? '700' : '500',
+              fontSize: 12,
+              lineHeight: 18,
+              fontWeight: '500',
               color: focused ? theme.colors.accent : theme.colors.textSecondary,
               letterSpacing: 0,
             }}
@@ -144,7 +150,14 @@ const tabStyles = StyleSheet.create({
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  item: { flex: 1, minHeight: 56 },
-  content: { alignItems: 'center', gap: 3, paddingBottom: 4, paddingHorizontal: 2 },
-  indicator: { width: 20, height: 2, marginBottom: 4 },
+  item: { flex: 1, minHeight: 58, alignItems: 'center', paddingTop: 4 },
+  content: {
+    alignItems: 'center',
+    gap: 2,
+    minWidth: 60,
+    paddingTop: 5,
+    paddingBottom: 4,
+    paddingHorizontal: 4,
+    borderRadius: 16,
+  },
 });

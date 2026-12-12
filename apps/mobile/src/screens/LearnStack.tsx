@@ -73,7 +73,7 @@ import CourseLiveV2Screen from './lmsV2/CourseLiveV2Screen';
 import { isLmsV2Enabled } from '../services/lmsV2FeatureFlag';
 import { ensureLmsV2DemoSignIn } from '../services/lmsV2DemoSignIn';
 import { useThemeMode } from '../state/theme';
-import { useStackScreenOptions } from '../ui/navigationTheme';
+import { useAppStackChrome } from '../components/AppTopBar';
 import { RouteGuard } from '../ui/RouteGuard';
 import { usePermissions } from '../hooks/usePermissions';
 import { useAuth } from '../state/auth';
@@ -359,7 +359,7 @@ function TeachingLanding(props: any) {
 
 export function LearnStack() {
   useThemeMode();
-  const screenOptions = useStackScreenOptions();
+  const { screenOptions, screenLayout } = useAppStackChrome();
   const auth = useAuth();
   const developmentDemo = isDevelopmentDemoSession(auth.user?.uid);
   const lmsV2Enabled = developmentDemo && isLmsV2Enabled();
@@ -377,7 +377,7 @@ export function LearnStack() {
   }, [lmsV2Enabled]);
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="LearnHome" screenOptions={screenOptions}>
+    <Stack.Navigator id={undefined} initialRouteName="LearnHome" screenOptions={screenOptions} screenLayout={screenLayout}>
       {/* 課務入口，內容依角色切換 */}
       <Stack.Screen
         name="LearnHome"

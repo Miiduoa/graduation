@@ -2,7 +2,7 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
-// 「我」入口：個人資料、課表、訊息、設定
+// 「我」入口：個人資料、課表、設定（訊息在「交流」分頁）
 import MeAiFirstScreen from './MeAiFirstScreen';
 import MySocialProfileScreen from './MySocialProfileScreen';
 import ProfileEditAiFirstScreen from './ProfileEditAiFirstScreen';
@@ -37,10 +37,9 @@ import { FeedbackScreen } from './FeedbackScreen';
 import { HelpScreen } from './HelpScreen';
 import { PostLoginDebugScreen } from './PostLoginDebugScreen';
 import { CreditAuditStack } from './CreditAuditStack';
-import { MessagesStack } from './MessagesStack';
 import { useThemeMode } from '../state/theme';
 import { useOptionalNuniSession } from '../state/nuniSession';
-import { useStackScreenOptions } from '../ui/navigationTheme';
+import { useAppStackChrome } from '../components/AppTopBar';
 import { RouteGuard } from '../ui/RouteGuard';
 import { usePermissions } from '../hooks/usePermissions';
 import { AIButton } from '../ui/aiFirst';
@@ -161,13 +160,13 @@ function GuardedAchievementsAiFirst(props: any) {
 
 export function MeStack() {
   useThemeMode();
-  const screenOptions = useStackScreenOptions();
+  const { screenOptions, screenLayout } = useAppStackChrome();
   const platform = useOptionalNuniSession();
   const platformReady =
     !!platform?.session && !platform.loading && !platform.error && !platform.pendingLogout;
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="MeHome" screenOptions={screenOptions}>
+    <Stack.Navigator id={undefined} initialRouteName="MeHome" screenOptions={screenOptions} screenLayout={screenLayout}>
       {/* landing 換新版 */}
       <Stack.Screen
         name="MeHome"
@@ -359,12 +358,6 @@ export function MeStack() {
         name="AdminCourseVerify"
         component={GuardedAdminCourseVerify}
         options={{ title: '課程認證' }}
-      />
-      {/* 訊息收進「我的」：分頁收斂後，私訊／群組／社群與通知走此巢狀堆疊 */}
-      <Stack.Screen
-        name="訊息"
-        component={MessagesStack}
-        options={{ title: '訊息', headerShown: false }}
       />
     </Stack.Navigator>
   );

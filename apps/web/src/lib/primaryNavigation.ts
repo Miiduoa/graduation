@@ -2,16 +2,23 @@ import { CAMPUS_SERVICES } from './campusServices';
 import { campusServicePathname } from './campusNavigationLinks';
 import { PRIMARY_DESTINATIONS as SHARED_DESTINATIONS } from '@campus/shared/src/primaryDestinations';
 
+// Icons follow the Figma tab and sidebar components (home, course, services, social, profile).
 const icons = {
-  today: 'calendar',
-  study: 'library',
+  today: 'home',
+  study: 'course',
   life: 'services',
-  connect: 'community',
+  connect: 'social',
   me: 'profile',
 } as const;
+// The tab bar and sidebar name the campus destination the way the mobile app does.
+const navigationLabels: Partial<Record<(typeof SHARED_DESTINATIONS)[number]['id'], string>> = {
+  life: '校園',
+};
 export const PRIMARY_DESTINATIONS = SHARED_DESTINATIONS.map((destination) => ({
   id: destination.id,
   label: destination.label,
+  /** Short name shown in the tab bar and sidebar. */
+  navLabel: navigationLabels[destination.id] ?? destination.label,
   href: destination.webPath,
   icon: icons[destination.id],
 }));

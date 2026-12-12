@@ -320,19 +320,21 @@ export type TabConfig = {
 };
 
 /**
- * 手機分頁（2026-12 收斂：今天｜助理｜課務｜我的）。
- * 校園探索由助理開啟、訊息收進「我的」，兩者以巢狀堆疊保留，不再是分頁。
- * 與網頁共用的 PRIMARY_DESTINATIONS 保持不動，網頁導覽另行定義。
+ * 手機分頁（Figma 2026-12「全產品流程重設計」）：今天｜課務｜校園｜交流｜我的。
+ * route key 沿用既有名稱（學習＝課務、訊息＝交流）。助理不是分頁：由每個畫面
+ * 頂部列的「問 nuni」開啟（見 components/AppTopBar）。
+ * 圖示依 Figma 語意：今天＝房子、課務＝學士帽、校園＝四格、交流＝對話泡泡、我的＝人像。
  */
 export const UNIFIED_TABS: TabConfig[] = [
-  { key: 'Today', label: '今天', icon: 'ic_tab_today' },
-  { key: '助理', label: '助理', icon: 'ic_ai_sparkles' },
+  { key: 'Today', label: '今天', icon: 'ic_tab_home' },
   { key: '學習', label: '課務', icon: 'ic_tab_study' },
+  { key: '校園', label: '校園', icon: 'ic_grid_widgets' },
+  { key: '訊息', label: '交流', icon: 'ic_tab_messages' },
   { key: '我的', label: '我的', icon: 'ic_profile' },
 ];
 
 export function getTabsForRole(role: AppRole): TabConfig[] {
-  // 四個入口一樣，角色差異在 Tab 內部處理；店家的第二格是店務，不叫課務
+  // 五個入口一樣，角色差異在 Tab 內部處理；店家的第二格是店務，不叫課務
   if (role === 'vendor') {
     return UNIFIED_TABS.map((tab) => (tab.key === '學習' ? { ...tab, label: '店家' } : tab));
   }

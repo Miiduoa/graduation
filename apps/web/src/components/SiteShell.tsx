@@ -17,6 +17,8 @@ export function SiteShell(props: {
   schoolName?: string;
   schoolCode?: string;
   compactHeading?: boolean;
+  /** The page's primary action, shown at the end of the title row (Figma 「安排這週」). */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -33,9 +35,12 @@ export function SiteShell(props: {
             props.compactHeading ? `${styles.heading} ${styles.headingMap}` : styles.heading
           }
         >
-          <div>
-            {props.schoolName && <p className={styles.eyebrow}>{props.schoolName}</p>}
-            <h1>{props.title}</h1>
+          <div className={props.action ? styles.headingRow : undefined}>
+            <div>
+              {props.schoolName && <p className={styles.eyebrow}>{props.schoolName}</p>}
+              <h1>{props.title}</h1>
+            </div>
+            {props.action && <div className={styles.headingAction}>{props.action}</div>}
           </div>
           {props.subtitle && <p className={styles.intro}>{props.subtitle}</p>}
         </header>

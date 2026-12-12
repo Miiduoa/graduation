@@ -1,12 +1,12 @@
 import React from 'react';
 import { Alert, Switch, Text, Pressable } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { NavigationContainer, StackActions } from '@react-navigation/native';
+import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { PostComposeScreen } from '../screens/social/PostComposeScreen';
 import MySocialProfileScreen from '../screens/MySocialProfileScreen';
-import { rootNavigationRef, rootNavigateNested2 } from '../app/rootNavigation';
+import { rootNavigationRef, rootNavigateNested } from '../app/rootNavigation';
 import { createCampusPost } from '../services/feed';
 
 jest.mock('../state/auth', () => ({ useAuth: () => ({ user: { uid: 'alice' } }) }));
@@ -34,7 +34,7 @@ const Stack = createNativeStackNavigator();
 const Tabs = createBottomTabNavigator();
 function TodayHome() {
   return (
-    <Pressable onPress={() => rootNavigateNested2('我的', '訊息', 'PostCompose')}>
+    <Pressable onPress={() => rootNavigateNested('訊息', 'PostCompose')}>
       <Text>一般發文</Text>
     </Pressable>
   );
@@ -60,22 +60,14 @@ function Messages() {
   );
 }
 
-function Me() {
-  return (
-    <Stack.Navigator screenOptions={{ animation: 'none' }}>
-      <Stack.Screen name="MeHome" component={MySocialProfileScreen} />
-      <Stack.Screen name="訊息" component={Messages} />
-    </Stack.Navigator>
-  );
-}
-
 test('跨分頁從個人頁發文以署名發布，返回一般入口仍保留匿名草稿', async () => {
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const screen = render(
     <NavigationContainer ref={rootNavigationRef}>
       <Tabs.Navigator screenOptions={{ animation: 'none', headerShown: false }}>
         <Tabs.Screen name="Today" component={Today} />
-        <Tabs.Screen name="我的" component={Me} />
+        <Tabs.Screen name="訊息" component={Messages} />
+        <Tabs.Screen name="我的" component={MySocialProfileScreen} />
       </Tabs.Navigator>
     </NavigationContainer>,
   );
@@ -86,10 +78,7 @@ test('跨分頁從個人頁發文以署名發布，返回一般入口仍保留�
   fireEvent.changeText(screen.getByPlaceholderText('想分享什麼？'), '保留原草稿內文');
   expect(screen.UNSAFE_getByType(Switch).props.value).toBe(true);
 
-  // 在四分頁結構下 MeHome 與訊息共用同一個堆疊：navigate 到 MeHome 會把訊息堆疊彈出，
-  // 匿名草稿隨之卸載。為保留「兩個發文實例共存」的測試前提，改以 push 把個人頁疊在訊息堆疊之上
-  //（dispatch 會由訊息堆疊冒泡到 MeStack 處理）。
-  act(() => rootNavigationRef.dispatch(StackActions.push('MeHome')));
+  act(() => rootNavigationRef.navigate('我的'));
   fireEvent.press(await screen.findByText('發表貼文'));
   await screen.findByText('這篇將以你的帳號署名發表，並顯示在你的個人作品中。');
   expect(screen.getByPlaceholderText('一句話描述你的貼文').props.value).toBe('');

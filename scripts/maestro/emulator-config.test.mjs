@@ -89,18 +89,20 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   for (const file of files) {
     const yaml = readFileSync(file, 'utf8');
     assert.doesNotMatch(yaml, /id: tab-今天/);
-    assert.doesNotMatch(yaml, /id: tab-校園/);
-    assert.doesNotMatch(yaml, /id: tab-訊息/);
-    assert.doesNotMatch(yaml, /id: public-tab-校園/);
-    assert.doesNotMatch(yaml, /id: public-tab-訊息/);
+    assert.doesNotMatch(yaml, /id: tab-交流/);
     assert.doesNotMatch(yaml, /id: public-tab-探索/);
+    assert.doesNotMatch(yaml, /id: public-tab-助理/);
+    // 助理 is no longer drawn in the tab bar; flows open it from the top bar's 「問 nuni」.
+    assert.doesNotMatch(yaml, /tapOn:\s*\n\s*id: tab-助理/);
   }
   const helper = readFileSync('apps/mobile/.maestro/helpers/sign-in-student.yaml', 'utf8');
   const nav = readFileSync('apps/mobile/.maestro/flows/11_navigation_ai_first.yaml', 'utf8');
   assert.match(helper, /id: tab-Today/);
   assert.match(nav, /id: tab-Today/);
-  assert.match(nav, /id: tab-助理/);
+  assert.match(nav, /id: tab-校園/);
+  assert.match(nav, /id: tab-訊息/);
   assert.match(nav, /id: tab-我的/);
+  assert.match(nav, /id: top-bar-ask/);
   assert.match(nav, /id: me-home/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/explore/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/inbox/);
@@ -132,14 +134,16 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
     /sign-in-student.yaml/,
   );
   const me = readFileSync('apps/mobile/.maestro/flows/07_me_features.yaml', 'utf8');
-  assert.match(me, /id: tab-助理/);
+  assert.match(me, /id: tab-校園/);
   assert.match(me, /CAMPUS_LINK: campus:\/\/explore/);
 });
 
-test('guest onboarding uses the four-tab public shell, not retired campus/message tabs', () => {
+test('guest onboarding uses the five-tab public shell (今天｜課務｜校園｜交流｜我的)', () => {
   const onboarding = readFileSync('apps/mobile/.maestro/flows/01_onboarding.yaml', 'utf8');
   const publicMe = readFileSync('apps/mobile/.maestro/helpers/open-public-me.yaml', 'utf8');
-  for (const id of ['public-tab-Today', 'public-tab-助理', 'public-tab-學習', 'public-tab-我的']) {
+  for (const id of [
+    'public-tab-Today', 'public-tab-學習', 'public-tab-校園', 'public-tab-訊息', 'public-tab-我的',
+  ]) {
     assert.match(onboarding, new RegExp(`id: ${id}`));
   }
   assert.match(onboarding, /id: public-learn/);
@@ -147,12 +151,11 @@ test('guest onboarding uses the four-tab public shell, not retired campus/messag
   assert.match(onboarding, /id: school-picker-open/);
   assert.match(onboarding, /id: login-google-account/);
   assert.match(onboarding, /id: public-Map/);
-  assert.doesNotMatch(onboarding, /id: public-tab-校園/);
-  assert.doesNotMatch(onboarding, /id: public-tab-訊息/);
+  assert.doesNotMatch(onboarding, /id: public-tab-助理/);
   assert.doesNotMatch(onboarding, /id: public-connect\b/);
   assert.match(publicMe, /id: public-tab-我的/);
   assert.match(publicMe, /id: public-today/);
-  assert.doesNotMatch(publicMe, /id: public-tab-校園|id: public-tab-訊息/);
+  assert.doesNotMatch(publicMe, /id: public-tab-助理/);
 });
 
 test('profile load retries Firestore offline and Maestro never holds the launch view over the overlay', () => {

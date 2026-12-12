@@ -5,8 +5,8 @@
 `tab-Today` 只在有效的 Firebase 學校帳號、對應 profile 與選校狀態都就緒後存在。
 完成訪客 onboarding 或登入 nuni 平台帳號，不會取得這個學校工作區。
 
-訪客與只登入 nuni 帳號時，App 使用同名同序的四分頁公開殼層（今天｜助理｜課務｜我的），
-分頁 testID 是 `public-tab-*`（`Today`、`助理`、`學習`、`我的`；畫面「課務」對應 `public-tab-學習`），從「今天」（`public-today`）開始；登入頁 `login-landing`
+訪客與只登入 nuni 帳號時，App 使用同名同序的五分頁公開殼層（今天｜課務｜校園｜交流｜我的），
+分頁 testID 是 `public-tab-*`（`Today`、`學習`、`校園`、`訊息`、`我的`；畫面「課務」對應 `public-tab-學習`、「交流」對應 `public-tab-訊息`），從「今天」（`public-today`）開始；登入頁 `login-landing`
 在「我的」分頁。`helpers/open-public-me.yaml` 等待公開殼層、確認沒有 `tab-Today` 後切到「我的」。
 學校殼層會保留登入前所在的分頁，因此 `sign-in-student.yaml` 與 02 登入後先點 `tab-Today`
 再確認 `student-today`。公開殼層開啟學校專屬連結時只顯示 `school-connection-required`

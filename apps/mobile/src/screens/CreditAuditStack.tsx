@@ -6,24 +6,18 @@ import { CreditAuditInputScreen } from './CreditAuditInputScreen';
 import CreditSummaryScreen from './CreditSummaryScreen';
 import CreditPlanningScreen from './CreditPlanningScreen';
 import CreditTranscriptReviewScreen from './CreditTranscriptReviewScreen';
-import { theme } from '../ui/theme';
+import { useAppStackChrome } from '../components/AppTopBar';
 import { useThemeMode } from '../state/theme';
 
 const Stack = createNativeStackNavigator<any, undefined>();
 
 export function CreditAuditStack() {
   useThemeMode();
+  // 掛在課務堆疊內的子堆疊：由這裡提供頂部列（首頁即顯示返回），課務堆疊不再為它加一次。
+  const { screenOptions, screenLayout } = useAppStackChrome();
 
   return (
-    <Stack.Navigator
-      id={undefined}
-      screenOptions={{
-        headerStyle: { backgroundColor: theme.colors.bg },
-        headerTitleStyle: { color: theme.colors.text, fontWeight: '700' },
-        headerTintColor: theme.colors.text,
-        headerShadowVisible: false,
-      }}
-    >
+    <Stack.Navigator id={undefined} screenOptions={screenOptions} screenLayout={screenLayout}>
       <Stack.Screen
         name="CreditAudit"
         component={CreditSummaryScreen}

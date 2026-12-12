@@ -5,10 +5,7 @@ import {
   AgentPerceptionContext,
   type AgentPerceptionValue,
 } from './agentPerception/AgentPerceptionContext';
-import {
-  AssistantWorkspaceContext,
-  type AssistantWorkspace,
-} from './AssistantWorkspaceContext';
+import { AssistantWorkspaceContext, type AssistantWorkspace } from './AssistantWorkspaceContext';
 import {
   ASSISTANT_ROLE_WORKFLOWS,
   type AssistantWorkContext,
@@ -335,7 +332,12 @@ it.each(
   const currentUrl = window.location.href;
   expect(link.href === currentUrl).toBe(entry.sameUrl);
 
-  for (const gesture of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) {
+  for (const gesture of [
+    { ctrlKey: true },
+    { metaKey: true },
+    { shiftKey: true },
+    { altKey: true },
+  ]) {
     fireEvent.click(link, gesture);
     expect(screen.getByRole('dialog')).toBeTruthy();
   }
@@ -655,8 +657,12 @@ it('gives each global job exactly one entrance in the shell', () => {
   expect(primary).not.toContain('/life');
   expect(primary).not.toContain('/ai-assistant');
 
+  // Figma desktop sidebar: settings at the bottom; 回到個人空間 only inside a role space.
   const tools = header.getByRole('navigation', { name: '工作工具' });
-  expect(pathsIn(tools)).toEqual(['/life', '/support']);
+  expect(pathsIn(tools)).toEqual(['/settings']);
+  expect(within(tools).queryByRole('link', { name: '校園生活' })).toBeNull();
+  expect(within(tools).queryByRole('link', { name: '支援與回饋' })).toBeNull();
+  expect(header.getAllByRole('link', { name: '通知' })).toHaveLength(1);
   fireEvent.click(header.getByRole('button', { name: '開啟校園助理' }));
   const panel = within(screen.getByRole('dialog', { name: '校園助理' }));
   expect(panel.getAllByRole('link', { name: '助理工作區' })).toHaveLength(1);
@@ -672,10 +678,7 @@ it('gives each global job exactly one entrance in the shell', () => {
     </AssistantWorkspaceContext.Provider>,
   );
   expect(pathsIn(screen.getByRole('banner'))).not.toContain('/ai-assistant');
-  expect(pathsIn(screen.getByRole('navigation', { name: '工作工具' }))).toEqual([
-    '/life',
-    '/support',
-  ]);
+  expect(pathsIn(screen.getByRole('navigation', { name: '工作工具' }))).toEqual(['/settings']);
   fireEvent.click(screen.getByRole('button', { name: '開啟校園助理' }));
   expect(screen.queryByRole('dialog', { name: '校園助理' })).toBeNull();
 });
@@ -764,5 +767,66 @@ describe('assistant button badge for what nuni noticed', () => {
     render(withNoticed(5));
     const text = document.getElementById('campus-assistant-noticed-count')!.textContent!;
     for (const phrase of ['為你推薦', '智慧', 'AI 幫你']) expect(text).not.toContain(phrase);
+  });
+});
+
+describe('desktop workspace sidebar', () => {
+  const paths = (element: HTMLElement) =>
+    within(element)
+      .getAllByRole('link')
+      .map((link) => new URL(link.getAttribute('href')!, window.location.origin).pathname);
+
+  it('names the five destinations like the tab bar and marks the current one', () => {
+    state.pathname = '/explore';
+    render(<AppHeader />);
+    const primary = screen.getByRole('navigation', { name: '主要導覽' });
+    expect(
+      within(primary)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['今天', '校園', '課務', '交流', '我的']);
+    expect(within(primary).getByRole('link', { name: '校園' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    expect(
+      screen.queryByRole('navigation', { name: /空間導覽|營運導覽|職員導覽|管理員導覽/ }),
+    ).toBeNull();
+    expect(screen.queryByRole('link', { name: '回到個人空間' })).toBeNull();
+    const switcher = screen.getByLabelText('切換工作空間，目前為學生空間');
+    expect(switcher.tagName).toBe('SUMMARY');
+  });
+
+  it('shows the role space destinations and a way back to the personal space', () => {
+    state.pathname = '/teacher/course/cs101/gradebook';
+    state.search = '';
+    render(<AppHeader />);
+    const role = screen.getByRole('navigation', { name: '教師空間導覽' });
+    expect(paths(role)).toEqual([
+      '/teacher',
+      '/teacher/course/cs101/modules',
+      '/teacher/course/cs101/gradebook',
+      '/teacher/course/cs101/attendance',
+    ]);
+    expect(
+      within(role).getByRole('link', { name: '批改與成績' }).getAttribute('aria-current'),
+    ).toBe('page');
+    const tools = screen.getByRole('navigation', { name: '工作工具' });
+    expect(paths(tools)).toEqual(['/settings', '/']);
+    expect(screen.getByLabelText('切換工作空間，目前為教師空間')).toBeTruthy();
+    const choices = screen.getByRole('list', { name: '工作空間' });
+    expect(
+      within(choices).getByRole('link', { name: '教師空間' }).getAttribute('aria-current'),
+    ).toBe('true');
+    expect(within(choices).getByRole('link', { name: '學生空間' })).toBeTruthy();
+  });
+
+  it('closes the switcher with Escape and returns focus to it', () => {
+    render(<AppHeader />);
+    const summary = screen.getByLabelText('切換工作空間，目前為學生空間');
+    const details = summary.closest('details')!;
+    details.open = true;
+    fireEvent.keyDown(details, { key: 'Escape' });
+    expect(details.open).toBe(false);
+    expect(document.activeElement).toBe(summary);
   });
 });

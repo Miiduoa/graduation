@@ -37,12 +37,15 @@ function PublicExploreStack() {
 function PublicLearnStack() {
   return <PreAuthStack initialRouteName="PublicLearnHome" />;
 }
+function PublicConnectStack() {
+  return <PreAuthStack initialRouteName="PublicConnectHome" />;
+}
 function PublicMeStack() {
   return <PreAuthStack initialRouteName="LoginLanding" />;
 }
 
 /**
- * 訪客與只登入 nuni 帳號時的四分頁殼層：今天｜助理｜課務｜我的。
+ * 訪客與只登入 nuni 帳號時的五分頁殼層：今天｜課務｜校園｜交流｜我的（與學校殼層同名同序）。
  * 學校 session 就緒時 App 改掛學校殼層（SchoolSessionBoundary 守門不變），
  * 兩個殼層之間以 ShellTabMemory 保留目前分頁。
  */
@@ -64,8 +67,9 @@ export function PublicTabNavigator() {
       }}
     >
       <Tab.Screen name="PublicToday" component={PublicTodayStack} />
-      <Tab.Screen name="PublicExplore" component={PublicExploreStack} />
       <Tab.Screen name="PublicLearn" component={PublicLearnStack} />
+      <Tab.Screen name="PublicExplore" component={PublicExploreStack} />
+      <Tab.Screen name="PublicConnect" component={PublicConnectStack} />
       <Tab.Screen name="PublicMe" component={PublicMeStack} />
     </Tab.Navigator>
   );

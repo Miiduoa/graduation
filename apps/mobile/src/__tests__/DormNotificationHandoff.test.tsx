@@ -90,8 +90,6 @@ jest.mock('../app/rootNavigation', () => {
       mockRealNavigation ? actual.isSchoolNavigationReady() : mockReady,
     rootNavigateNested: (...args: []) =>
       mockRealNavigation ? actual.rootNavigateNested(...args) : mockNavigate(...args),
-    rootNavigateNested2: (...args: []) =>
-      mockRealNavigation ? actual.rootNavigateNested2(...args) : mockNavigate(...args),
     subscribeSchoolNavigationReady: (cb: () => void) => {
       if (mockRealNavigation) return actual.subscribeSchoolNavigationReady(cb);
       mockReadyListeners.add(cb);
@@ -143,7 +141,6 @@ const snapshot = (data: Record<string, unknown> = mockEnvelope) => ({
 });
 const missing = { data: () => undefined };
 const detail = [
-  '助理',
   '校園',
   'Dormitory',
   { notificationView: 'announcements', sourceSchoolId: 'pu', dormAnnouncementId: 'water' },
@@ -212,7 +209,7 @@ test('the next signed-in account only reads its own inbox and does not open the 
   await view.findByText('登入學校帳號');
   account('bob');
   view.rerender(root());
-  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('我的', '訊息', 'Notifications'));
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('訊息', 'Notifications'));
   expect(mockRead.mock.calls).toEqual([['users/bob/notifications/' + mockReceiptId]]);
   expect(mockNavigate).not.toHaveBeenCalledWith(...detail);
 });
@@ -225,7 +222,7 @@ test.each([
 ])('a server envelope mismatch opens the owner’s inbox', async (different) => {
   mockRead.mockResolvedValue(snapshot({ ...mockEnvelope, ...different }));
   render(root());
-  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('我的', '訊息', 'Notifications'));
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('訊息', 'Notifications'));
   expect(mockNavigate).not.toHaveBeenCalledWith(...detail);
 });
 test.each([
@@ -237,7 +234,7 @@ test.each([
   async (change) => {
     mockStored = tap({ ...mockEnvelope, ...change });
     render(root());
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('我的', '訊息', 'Notifications'));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('訊息', 'Notifications'));
     expect(mockRead).not.toHaveBeenCalled();
   },
 );
@@ -255,7 +252,7 @@ test('a late Alice read cannot navigate after Bob takes over', async () => {
   await waitFor(() => expect(mockRead).toHaveBeenCalledTimes(1));
   account('bob');
   view.rerender(root());
-  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('我的', '訊息', 'Notifications'));
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('訊息', 'Notifications'));
   await act(async () => resolve(snapshot()));
   expect(mockNavigate).toHaveBeenCalledTimes(1);
   expect(mockRead.mock.calls).toEqual([
@@ -365,10 +362,6 @@ const CampusStack = createNativeStackNavigator<
   { CampusHome: undefined; Dormitory: { sourceSchoolId: string; dormAnnouncementId: string } },
   undefined
 >();
-const AssistantStack = createNativeStackNavigator<
-  { AIChat: undefined; 校園: undefined },
-  undefined
->();
 const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
 function ScreenName({ route }: { route: { name: string } }) {
   return <Text>{route.name}</Text>;
@@ -391,20 +384,12 @@ function CampusRoutes() {
     </CampusStack.Navigator>
   );
 }
-function AssistantRoutes() {
-  return (
-    <AssistantStack.Navigator id={undefined} screenOptions={{ headerShown: false }}>
-      <AssistantStack.Screen name="AIChat" component={ScreenName} />
-      <AssistantStack.Screen name="校園" component={CampusRoutes} />
-    </AssistantStack.Navigator>
-  );
-}
 function SchoolRoutes() {
   return (
     <NavigationContainer ref={rootNavigationRef} onReady={markSchoolNavigationReady}>
       <Tabs.Navigator id={undefined} screenOptions={{ headerShown: false }}>
         <Tabs.Screen name="Today" component={ScreenName} />
-        <Tabs.Screen name="助理" component={AssistantRoutes} />
+        <Tabs.Screen name="校園" component={CampusRoutes} />
       </Tabs.Navigator>
     </NavigationContainer>
   );
@@ -438,12 +423,12 @@ test('the public and authenticated navigation containers hand off from SSOLogin 
     await waitFor(() =>
       expect(rootNavigationRef.getCurrentRoute()).toMatchObject({
         name: 'Dormitory',
-        params: detail[3],
+        params: detail[2],
       }),
     );
     expect(
       rootNavigationRef.getRootState().routes[rootNavigationRef.getRootState().index].name,
-    ).toBe('助理');
+    ).toBe('校園');
     expect(mockRead).toHaveBeenCalledWith('users/alice/notifications/' + mockReceiptId);
     expect(mockRead).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(mockClear).toHaveBeenCalledTimes(1));

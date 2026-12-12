@@ -25,12 +25,16 @@ export function homeScreenForTab(tab: string): string | undefined {
   switch (tab) {
     case 'Today':
       return 'TodayHome';
-    case '助理':
-      return 'AIChat';
     case '學習':
       return 'LearnHome';
+    case '校園':
+      return 'Explore';
+    case '訊息':
+      return 'Inbox';
     case '我的':
       return 'MeHome';
+    case '助理':
+      return 'AIChat';
     default:
       return undefined;
   }
@@ -38,25 +42,29 @@ export function homeScreenForTab(tab: string): string | undefined {
 
 /** Chrome text grows with the system size up to 1.3× so the bar never covers content. */
 const CHROME_MAX_FONT_SCALE = 1.3;
-const INDICATOR_WIDTH = 24;
+/** Figma Tab component: the selected tab sits on a soft-green rounded rect behind icon and label. */
+const INDICATOR_WIDTH = 60;
+const INDICATOR_HEIGHT = 50;
+const INDICATOR_TOP = 4;
 
-type TabLayout = { x: number; width: number };
+type TabLayout = { x: number; width: number; height: number };
 
 /**
- * App bottom navigation (今天｜助理｜課務｜我的).
+ * App bottom navigation (Figma 2026-12: 今天｜課務｜校園｜交流｜我的).
+ * The assistant is not a tab: every screen opens it from the top bar's 「問 nuni」.
  *
  * - The bar sits in normal layout flow under the tab scenes, so a taller bar (large
  *   text, home indicator) shortens the scene instead of covering its last rows.
- * - One indicator springs to the selected tab (snappy spring, native driver); with
- *   reduced motion it moves at once. Tabs themselves never slide.
- * - The selected tab shows a filled icon, the accent colour and the indicator; the
+ * - One soft-green pill springs to the selected tab (snappy spring, native driver);
+ *   with reduced motion it moves at once. Tabs themselves never slide.
+ * - The selected tab shows a filled icon, the brand colour and the pill; the
  *   label keeps one weight so the row never shifts.
  * - A selection haptic plays only when the selected tab actually changes.
- * - 訊息收進「我的」後，私訊未讀徽章改顯示在「我的」分頁上。
+ * - 私訊未讀徽章顯示在「交流」分頁上。
  */
 export function CampusTabBar(props: BottomTabBarProps) {
   const permissions = usePermissions();
-  // 「我的」內的訊息未讀徽章：即時訂閱自己的私訊未讀數
+  // 「交流」分頁的未讀徽章：即時訂閱自己的私訊未讀數
   const unreadMessages = useUnreadMessagingCount();
   const tabs = permissions.tabs;
   return <CampusTabBarView {...props} tabs={tabs} unreadMessages={unreadMessages} />;
@@ -80,11 +88,11 @@ export function CampusTabBarView({
 
   const [layouts, setLayouts] = useState<Record<string, TabLayout>>({});
   const measure = useCallback((key: string, event: LayoutChangeEvent) => {
-    const { x, width } = event.nativeEvent.layout;
+    const { x, width, height } = event.nativeEvent.layout;
     setLayouts((previous) =>
-      previous[key]?.x === x && previous[key]?.width === width
+      previous[key]?.x === x && previous[key]?.width === width && previous[key]?.height === height
         ? previous
-        : { ...previous, [key]: { x, width } },
+        : { ...previous, [key]: { x, width, height } },
     );
   }, []);
 
@@ -123,8 +131,8 @@ export function CampusTabBarView({
     const focused = route.key === focusedKey;
     const config = tabs.find((tab) => tab.key === route.name);
     const label = config?.label ?? route.name;
-    const isMe = route.name === '我的';
-    const showUnreadBadge = isMe && unreadMessages > 0;
+    const isMessages = route.name === '訊息';
+    const showUnreadBadge = isMessages && unreadMessages > 0;
     const color = focused ? theme.colors.accent : theme.colors.textSecondary;
 
     return (
@@ -149,8 +157,8 @@ export function CampusTabBarView({
           });
           if (focused || event.defaultPrevented) return;
           haptics.selection();
-          // Nested 校園／訊息 stacks must not steal a first visit to the tab home.
-          // After explore deep links, navigate('我的') otherwise opens Inbox.
+          // A deep link that opened only a child screen must not steal a first
+          // visit to the tab home.
           const home = homeScreenForTab(route.name);
           const stackRoutes = state.routes.find((item) => item.key === route.key)?.state?.routes;
           const openedHome = !home || stackRoutes?.some((item) => item.name === home);
@@ -167,12 +175,12 @@ export function CampusTabBarView({
           <View>
             <AppActionIcon
               name={config?.icon ?? 'ic_tab_today'}
-              size={22}
+              size={24}
               fallback="ionicon"
               active={focused}
               color={color}
             />
-            {isMe ? (
+            {isMessages ? (
               <UnreadBadge count={unreadMessages} reducedMotion={reducedMotion} />
             ) : null}
           </View>
@@ -208,7 +216,12 @@ export function CampusTabBarView({
           pointerEvents="none"
           style={[
             styles.indicator,
-            { backgroundColor: theme.colors.accent, transform: [{ translateX: indicatorX }] },
+            {
+              backgroundColor: theme.colors.accentSoft,
+              // Large text makes the tab taller; the pill keeps covering icon and label.
+              height: Math.max(INDICATOR_HEIGHT, (focusedLayout?.height ?? 0) - INDICATOR_TOP * 2),
+              transform: [{ translateX: indicatorX }],
+            },
           ]}
         />
       ) : null}
@@ -281,20 +294,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  item: { flex: 1, minHeight: 52 },
-  content: { alignItems: 'center', gap: 2, paddingTop: 8, paddingBottom: 4, paddingHorizontal: 2 },
+  item: { flex: 1, minHeight: 58 },
+  content: { alignItems: 'center', gap: 2, paddingTop: 9, paddingBottom: 6, paddingHorizontal: 2 },
   indicator: {
     position: 'absolute',
-    top: 0,
+    top: INDICATOR_TOP,
     left: 0,
     width: INDICATOR_WIDTH,
-    height: 2,
-    borderBottomLeftRadius: 2,
-    borderBottomRightRadius: 2,
+    height: INDICATOR_HEIGHT,
+    borderRadius: 16,
   },
   label: {
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 18,
     fontWeight: '500',
     letterSpacing: 0,
     textAlign: 'center',

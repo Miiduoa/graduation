@@ -15,17 +15,16 @@ test.each(['Clubs', 'Career'])(
 
 test.each(['DormitoryScreen', 'Dormitory'])('%s redirects to the registered campus dormitory', (route) => {
   expect(resolveDeprecatedRouteRedirect(route)).toEqual({
-    tab: '助理',
-    nest: '校園',
+    tab: '校園',
     screen: 'Dormitory',
   });
   expect(resolveDeprecatedRouteRedirect('CampusHome')).toBeUndefined();
 });
 
-test('Map aliases nest into MapV2 on the assistant campus stack', () => {
+test('Map aliases open MapV2 on the campus tab', () => {
   expect(resolveDeprecatedNavigation('Map', { query: '圖書館' })).toEqual({
-    tab: '助理',
-    nest: '校園',
+    tab: '校園',
+    nest: undefined,
     screen: 'MapV2',
     params: { query: '圖書館' },
   });
@@ -33,8 +32,8 @@ test('Map aliases nest into MapV2 on the assistant campus stack', () => {
 
 test('ARNavigation lands on MapV2 with the destination as a map focus', () => {
   expect(resolveDeprecatedNavigation('ARNavigation', { destinationId: 'lib-east' })).toEqual({
-    tab: '助理',
-    nest: '校園',
+    tab: '校園',
+    nest: undefined,
     screen: 'MapV2',
     params: {
       destinationId: 'lib-east',
@@ -53,4 +52,12 @@ test.each([
   ['Constellation', '我的', 'Achievements', undefined],
 ] as const)('%s redirects to %s/%s', (route, tab, screen, nest) => {
   expect(resolveDeprecatedNavigation(route)).toEqual({ tab, screen, nest, params: undefined });
+});
+
+test('no redirect targets the assistant or nests campus/messages under another tab', () => {
+  for (const route of ['Dormitory', 'DormitoryScreen', 'Map', 'ARNavigation']) {
+    const redirect = resolveDeprecatedRouteRedirect(route);
+    expect(redirect?.tab).not.toBe('助理');
+    expect(redirect?.nest).toBeUndefined();
+  }
 });

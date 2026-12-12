@@ -1,7 +1,7 @@
 import { directoryStorageFailures, rejectDirectoryStorage } from '@/test/directoryStorageFailures';
 import { SchoolLmsReadonlyProvider } from '@/components/SchoolLmsReadonlyProvider';
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CampusServiceMenu } from './CampusServiceMenu';
 import { AppHeader } from './AppHeader';
@@ -55,7 +55,8 @@ it('provides one search entry and one assistant entry in the shared header', () 
   expect(container.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
   expect(screen.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
   expect(screen.queryByRole('link', { name: '搜尋服務與語音輸入' })).toBeNull();
-  expect(screen.getByRole('link', { name: '支援與回饋' }).getAttribute('href')).toBe('/support');
+  // The desktop sidebar follows Figma: support lives in the service menu, not the rail.
+  expect(screen.queryByRole('link', { name: '支援與回饋' })).toBeNull();
 });
 
 it('moves through visible results with arrows and returns from the first result to search', () => {
@@ -365,8 +366,10 @@ it('keeps the nuni header and original school login around the complete shared m
   render(<AppHeader />);
   fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
+  // The header also has its own 通知 and 設定 links; check the menu's own services.
+  const menu = within(screen.getByText('搜尋與所有服務').closest('details')!);
   for (const [, label] of originalServices)
-    expect(screen.getByRole('link', { name: label === '成績' ? /^成績$/ : label })).toBeTruthy();
+    expect(menu.getByRole('link', { name: label === '成績' ? /^成績$/ : label })).toBeTruthy();
   expect(screen.getByRole('link', { name: '課程與作業' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '登入' }).getAttribute('href')).toBe(
     '/login?returnUrl=%2Fmap%3FschoolId%3Dtw-pu&schoolId=tw-pu',
@@ -478,17 +481,17 @@ it('identifies a nested service without selecting a route with only a matching p
   expect(screen.getByRole('link', { name: '公告' }).getAttribute('aria-current')).toBeNull();
 });
 
-it('marks 探索 active for campus event list and detail without replacing 社團活動', () => {
+it('marks 校園 active for campus event list and detail without replacing 社團活動', () => {
   navigation.pathname = '/events';
   const { rerender } = render(<AppHeader />);
-  expect(screen.getByRole('link', { name: '探索' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('link', { name: '校園' }).getAttribute('aria-current')).toBe('page');
   fireEvent.click(screen.getByText('搜尋與所有服務'));
   expect(screen.getByRole('link', { name: '校園活動' }).getAttribute('href')).toBe('/events');
   expect(screen.getByRole('link', { name: '社團活動' }).getAttribute('href')).toBe('/clubs');
   navigation.pathname = '/events/talk-1';
   navigation.search = 'schoolId=nthu&source=school-club-events';
   rerender(<AppHeader />);
-  expect(screen.getByRole('link', { name: '探索' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('link', { name: '校園' }).getAttribute('aria-current')).toBe('page');
 });
 
 it('selects only the specific account service and closes its overview link on the current page', () => {
@@ -562,16 +565,16 @@ it('opens service search with the keyboard shortcut without taking over text edi
 });
 
 it.each([
-  ['/cafeteria/restaurant-1', '探索'],
-  ['/bus/registered', '探索'],
-  ['/library', '探索'],
+  ['/cafeteria/restaurant-1', '校園'],
+  ['/bus/registered', '校園'],
+  ['/library', '校園'],
   ['/grades', '課務'],
   ['/credit-planner', '課務'],
   ['/classroom/grades', '課務'],
   ['/settings', '我的'],
   ['/classroom/account', '我的'],
-  ['/orders/order-1', '探索'],
-  ['/school-info', '探索'],
+  ['/orders/order-1', '校園'],
+  ['/school-info', '校園'],
   ['/community/post/topic-1', '交流'],
   ['/social', '交流'],
   ['/dms/chat-1', '交流'],
@@ -932,7 +935,7 @@ it('keeps exactly five primary destinations and moves service search out of the 
   render(<AppHeader />);
   const nav = screen.getByRole('navigation', { name: '主要導覽' });
   const links = Array.from(nav.querySelectorAll('a'));
-  expect(links.map((link) => link.textContent)).toEqual(['今天', '探索', '課務', '交流', '我的']);
+  expect(links.map((link) => link.textContent)).toEqual(['今天', '校園', '課務', '交流', '我的']);
   expect(links.map((link) => new URL(link.href).pathname)).toEqual([
     '/',
     '/explore',

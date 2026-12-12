@@ -4,18 +4,18 @@
  * recorded with the same paths the web records.
  *
  * Route names are copied from the navigators, never imported from a screen:
- * - tabs: AppTabNavigator in apps/mobile/App.tsx (Today, 助理, 學習, 我的);
- * - screens: src/screens/HomeStack.tsx (Today), AssistantStack.tsx (助理) with
- *   nested MapStack as 「校園」, LearnStack.tsx (學習), MeStack.tsx (我的) with
- *   nested MessagesStack as 「訊息」, and PreAuthStack.tsx for the public
- *   navigation. Campus and messages screens are not root tabs: school navigation
- *   carries nest so callers use rootNavigateNested2('助理','校園',...) /
- *   rootNavigateNested2('我的','訊息',...).
+ * - tabs: AppTabNavigator in apps/mobile/App.tsx (Today, 學習, 校園, 訊息, 我的,
+ *   plus the hidden 助理 tab opened from the top bar's 「問 nuni」);
+ * - screens: src/screens/HomeStack.tsx (Today), LearnStack.tsx (學習),
+ *   MapStack.tsx (校園), MessagesStack.tsx (訊息), MeStack.tsx (我的),
+ *   AssistantStack.tsx (助理), and PreAuthStack.tsx for the public navigation.
+ *   No target is nested today; `nest` stays for a screen that lives in a
+ *   stack inside a tab, and callers then use rootNavigateNested2.
  * The mapping follows VERIFIED_SERVICE_ROUTES in CampusAssistantScreen.tsx.
  * A test reads those files and checks every name below exists there.
  */
-export type AgentTabName = 'Today' | '助理' | '學習' | '我的';
-export type AgentNestName = '校園' | '訊息';
+export type AgentTabName = 'Today' | '學習' | '校園' | '訊息' | '我的' | '助理';
+export type AgentNestName = string;
 
 export type AgentRoute =
   | { nav: 'school'; tab: AgentTabName; nest?: AgentNestName; screen: string; params?: Record<string, unknown> }
@@ -41,17 +41,17 @@ const TARGETS: Readonly<Record<string, Target>> = {
   calendar: { tab: '學習', screen: 'PersonalCalendar', publicScreen: 'PersonalCalendar' },
   announcements: { tab: 'Today', screen: '公告總覽', publicScreen: '公告總覽' },
   events: { tab: 'Today', screen: '活動總覽', publicScreen: '活動總覽' },
-  dormitory: { tab: '助理', nest: '校園', screen: 'Dormitory', publicScreen: 'Dormitory' },
+  dormitory: { tab: '校園', screen: 'Dormitory', publicScreen: 'Dormitory' },
   classroom: { tab: '學習', screen: 'CoursesHome', publicScreen: null },
   grades: { tab: '學習', screen: 'Grades', publicScreen: null },
-  messages: { tab: '我的', nest: '訊息', screen: 'Notifications', publicScreen: null },
-  dms: { tab: '我的', nest: '訊息', screen: 'Dms', publicScreen: null },
-  library: { tab: '助理', nest: '校園', screen: 'Library', publicScreen: 'Library' },
-  bus: { tab: '助理', nest: '校園', screen: 'BusV2', publicScreen: 'BusSchedule' },
-  map: { tab: '助理', nest: '校園', screen: 'MapV2', publicScreen: 'Map' },
-  food: { tab: '助理', nest: '校園', screen: '餐廳總覽', publicScreen: null },
-  cafeteria: { tab: '助理', nest: '校園', screen: '餐廳總覽', publicScreen: null },
-  orders: { tab: '助理', nest: '校園', screen: 'StudentOrders', publicScreen: null },
+  messages: { tab: '訊息', screen: 'Notifications', publicScreen: null },
+  dms: { tab: '訊息', screen: 'Dms', publicScreen: null },
+  library: { tab: '校園', screen: 'Library', publicScreen: 'Library' },
+  bus: { tab: '校園', screen: 'BusV2', publicScreen: 'BusSchedule' },
+  map: { tab: '校園', screen: 'MapV2', publicScreen: 'Map' },
+  food: { tab: '校園', screen: '餐廳總覽', publicScreen: null },
+  cafeteria: { tab: '校園', screen: '餐廳總覽', publicScreen: null },
+  orders: { tab: '校園', screen: 'StudentOrders', publicScreen: null },
   settings: { tab: '我的', screen: 'Settings', publicScreen: null },
   today: { tab: 'Today', screen: 'TodayHome', publicScreen: null },
 };

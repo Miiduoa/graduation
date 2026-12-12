@@ -34,16 +34,16 @@ import { PaymentScreen } from './PaymentScreen';
 import StorefrontScreen from './StorefrontScreen';
 import HonestOrderScreen from './HonestOrderScreen';
 import { useThemeMode } from '../state/theme';
-import { useStackScreenOptions } from '../ui/navigationTheme';
+import { useAppStackChrome } from '../components/AppTopBar';
 
 const Stack = createNativeStackNavigator<any, undefined>();
 
 export function MapStack() {
   useThemeMode();
-  const screenOptions = useStackScreenOptions();
+  const { screenOptions, screenLayout } = useAppStackChrome();
 
   return (
-    <Stack.Navigator id={undefined} initialRouteName="Explore" screenOptions={screenOptions}>
+    <Stack.Navigator id={undefined} initialRouteName="Explore" screenOptions={screenOptions} screenLayout={screenLayout}>
       <Stack.Screen
         name="Explore"
         component={ExploreScreen}

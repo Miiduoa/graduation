@@ -1,9 +1,10 @@
 .workspace {
-  --workspace-navigation-width: clamp(12.25rem, 16vw, 15rem);
-  --workspace-sidebar: color-mix(in srgb, var(--brand) 3%, var(--bg-soft));
+  /* Figma desktop shell: a 220px white sidebar. */
+  --workspace-navigation-width: 220px;
+  --workspace-sidebar: var(--surface);
 }
 
-@media screen and (min-width: 1140px) {
+@media screen and (min-width: 1024px) {
   .workspace:has(> [data-campus-navigation='true']) {
     padding-inline-start: var(--workspace-navigation-width);
   }
