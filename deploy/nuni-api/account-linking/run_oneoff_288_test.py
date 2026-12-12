@@ -504,6 +504,31 @@ class Oneoff288Tests(unittest.TestCase):
         env_keys = [row.get('envKeys') for row in self.events(output) if row.get('event') == 'oneoff.288.plan'][0]
         self.assertNotIn('DATABASE_URL', env_keys)
         self.assertNotIn('MIGRATION_DATABASE_URL', env_keys)
+        self.assertIn('DATABASE_TLS_MODE', env_keys)
+        self.assertEqual(oneoff.machine_env('precheck')['DATABASE_TLS_MODE'], 'verify-full')
+
+    def test_serving_tls_env_hardcodes_verify_full_and_refuses_disable(self):
+        self.assertEqual(
+            oneoff.serving_tls_env([{'id': SERVING_ID, 'config': {}}]),
+            {'DATABASE_TLS_MODE': 'verify-full'},
+        )
+        self.assertEqual(
+            oneoff.serving_tls_env([{
+                'id': SERVING_ID,
+                'config': {'env': {'DATABASE_TLS_MODE': 'verify-full'}},
+            }]),
+            {'DATABASE_TLS_MODE': 'verify-full'},
+        )
+        with self.assertRaisesRegex(ValueError, 'tls-not-enforced'):
+            oneoff.serving_tls_env([{
+                'id': SERVING_ID,
+                'config': {'env': {'DATABASE_TLS_MODE': 'disable'}},
+            }])
+        with self.assertRaisesRegex(ValueError, 'tls-not-enforced'):
+            oneoff.machine_env('migrate', tls_env={'DATABASE_TLS_MODE': 'disable'})
+        env = oneoff.machine_env('grantsB')
+        self.assertEqual(env['DATABASE_TLS_MODE'], 'verify-full')
+        self.assertEqual(oneoff.machine_env('probe-root'), {})
 
     def test_precheck_and_readonly_require_owner_credentials_and_never_fall_back_to_database_url(self):
         empty = {'url': None, 'token': None, 'request': None}
@@ -1325,6 +1350,7 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertTrue(any('launch-288-migrate.mjs' in part for part in migrate_runs[0]))
         self.assertTrue(any('inject-owner-url.mjs' in part for part in migrate_runs[0]))
         self.assertEqual(oneoff.machine_env('migrate')['NUNI_288_FORBIDDEN_ROLE'], 'nuni_migrator')
+        self.assertEqual(oneoff.machine_env('migrate')['DATABASE_TLS_MODE'], 'verify-full')
         wait_index = next(i for i, call in enumerate(fly.calls) if call[:3] == ['fly', 'machine', 'wait']
                           and fly.calls[i - 1][:3] == ['fly', 'machine', 'run']
                           and any('fly-migrate-288.mjs' in part for part in fly.calls[i - 1]))
@@ -1538,16 +1564,18 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertEqual(saved['droppedUid'], 1000)
             self.assertEqual(saved['droppedGid'], 1000)
             self.assertEqual(saved['droppedGroups'], [])
-            self.assertIn('--file-local', ' '.join(fly.calls[0]))
-            self.assertIn('launch-288-migrate.mjs', ' '.join(fly.calls[0]))
-            self.assertNotIn('owner-database-url', ' '.join(fly.calls[0]))
-            self.assertTrue(any('probe' in part for part in fly.calls[0]))
+            run = next(call for call in fly.calls if call[:3] == ['fly', 'machine', 'run'])
+            self.assertIn('--file-local', ' '.join(run))
+            self.assertIn('launch-288-migrate.mjs', ' '.join(run))
+            self.assertNotIn('owner-database-url', ' '.join(run))
+            self.assertTrue(any('probe' in part for part in run))
             prefixes = [tuple(call[:3]) for call in fly.calls]
-            self.assertEqual(prefixes[0], ('fly', 'machine', 'run'))
-            self.assertEqual(prefixes[1], ('fly', 'machine', 'wait'))
-            self.assertEqual(fly.calls[2], ['fly', 'machines', 'list', '-a', oneoff.APP, '--json'])
-            self.assertEqual(prefixes[3][:2], ('fly', 'logs'))
-            self.assertEqual(prefixes[4], ('fly', 'machine', 'destroy'))
+            self.assertEqual(prefixes[0], ('fly', 'machines', 'list'))
+            self.assertEqual(prefixes[1], ('fly', 'machine', 'run'))
+            self.assertEqual(prefixes[2], ('fly', 'machine', 'wait'))
+            self.assertEqual(fly.calls[3], ['fly', 'machines', 'list', '-a', oneoff.APP, '--json'])
+            self.assertEqual(prefixes[4][:2], ('fly', 'logs'))
+            self.assertEqual(prefixes[5], ('fly', 'machine', 'destroy'))
             rejected = FakeFly({
                 'probe-root': probe_identity_logs(root_uid=1000, root_gid=1000, root_groups='1000'),
             })
@@ -1739,14 +1767,15 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertTrue((record / 'precheck.log').is_file())
             self.assertTrue(any(call[:3] == ['fly', 'machine', 'destroy'] for call in fly.calls))
             prefixes = [tuple(call[:3]) for call in fly.calls]
-            self.assertEqual(prefixes[0], ('fly', 'machine', 'run'))
-            self.assertEqual(prefixes[1], ('fly', 'machine', 'wait'))
-            self.assertEqual(fly.calls[2], ['fly', 'machines', 'list', '-a', oneoff.APP, '--json'])
-            self.assertEqual(prefixes[3][:2], ('fly', 'logs'))
-            self.assertIn('--no-tail', fly.calls[3])
-            self.assertIn('--json', fly.calls[3])
-            self.assertIn('--machine', fly.calls[3])
-            self.assertEqual(prefixes[4], ('fly', 'machine', 'destroy'))
+            self.assertEqual(prefixes[0], ('fly', 'machines', 'list'))
+            self.assertEqual(prefixes[1], ('fly', 'machine', 'run'))
+            self.assertEqual(prefixes[2], ('fly', 'machine', 'wait'))
+            self.assertEqual(fly.calls[3], ['fly', 'machines', 'list', '-a', oneoff.APP, '--json'])
+            self.assertEqual(prefixes[4][:2], ('fly', 'logs'))
+            self.assertIn('--no-tail', fly.calls[4])
+            self.assertIn('--json', fly.calls[4])
+            self.assertIn('--machine', fly.calls[4])
+            self.assertEqual(prefixes[5], ('fly', 'machine', 'destroy'))
             self.assertFalse(any(call[:3] == ['fly', 'machine', 'status'] for call in fly.calls))
 
     def test_record_dir_redacts_urls_before_destroy(self):
@@ -1775,7 +1804,8 @@ class Oneoff288Tests(unittest.TestCase):
         for name in (
             'run_oneoff_288.py', 'readonly-288.mjs', 'fly-migrate-288.mjs',
             'launch-288-migrate.mjs',
-            'verify-288-owner.mjs', 'create_restore_point.py', 'inject-owner-url.mjs',
+            'verify-288-owner.mjs', 'create_restore_point.py',             'inject-owner-url.mjs',
+            'database-runtime-config.fixture.mjs',
         ):
             self.assertTrue((HERE / name).is_file(), name)
             self.assertNotIn(f'deploy/nuni-api/account-linking/{name}', prepare.OVERLAY_PATHS)
@@ -1812,6 +1842,12 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('uid=1000', readme)
         self.assertIn('probe.root', readme)
         self.assertIn('probe.dropped', readme)
+        self.assertIn('probe.tls-config ok', readme)
+        self.assertIn('--preflight-tls', readme)
+        self.assertIn('sslmode', readme)
+        self.assertIn('DATABASE_TLS_MODE', readme)
+        self.assertIn('verify-full', readme)
+        self.assertIn('tls-not-enforced', readme)
         self.assertIn('probe-root-required', readme)
         self.assertIn('setgroups', readme)
         self.assertIn('BusyBox', readme)
@@ -1862,6 +1898,7 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('/app/apps/api/dist/migrate.js', wrapper)
         self.assertIn('root-readonly/verify-288-owner.mjs', wrapper)
         self.assertIn('reason', wrapper)
+        self.assertIn('ownerChildEnv', wrapper)
         launcher = (HERE / 'launch-288-migrate.mjs').read_text()
         self.assertIn('chown', launcher)
         self.assertIn('0o444', launcher)
@@ -1875,6 +1912,8 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('privilege-drop-failed', launcher)
         self.assertIn('--probe-root', launcher)
         self.assertIn('--print-dropped-identity', launcher)
+        self.assertIn('--preflight-tls', launcher)
+        self.assertIn('readDatabaseRuntimeConfig', launcher)
         self.assertNotIn("from './inject-owner-url.mjs'", launcher)
         self.assertIn("import('./inject-owner-url.mjs')", launcher)
         self.assertNotIn('su-exec', launcher)
@@ -1887,6 +1926,17 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('connection_uri', inject)
         self.assertIn('FETCH_TIMEOUT_MS', inject)
         self.assertIn('neon-connection-uri-timeout', inject)
+        self.assertIn('sanitizeOwnerUrl', inject)
+        self.assertIn('sslmode', inject)
+        self.assertIn('channel_binding', inject)
+        self.assertIn('DATABASE_TLS_MODE', inject)
+        self.assertIn('verify-full', inject)
+        self.assertIn('tls-not-enforced', inject)
+        grants = (HERE / 'apply-288-grants.mjs').read_text()
+        self.assertIn('postgresTlsClientOptions', grants)
+        self.assertIn('rejectUnauthorized', inject)
+        readonly = (HERE / 'readonly-288.mjs').read_text()
+        self.assertIn('postgresTlsClientOptions', readonly)
         self.assertFalse((HERE.parents[2] / 'apps/web/src/lib/server/tronClassCampusSignIn.ts').exists())
 
 

@@ -8,6 +8,10 @@
  *     + /opt/release/neon-owner-request.json — fetch connection_uri from Neon
  *
  * Inherited app MIGRATION_DATABASE_URL is nuni_migrator and is ignored.
+ * neonctl connection-string includes sslmode / channel_binding; dist/migrate.js
+ * rejects those query params and requires dedicated DATABASE_TLS_* settings.
+ * This module strips libpq TLS query params (and any leftover query) and sets
+ * DATABASE_TLS_MODE=verify-full before exporting MIGRATION_DATABASE_URL.
  * Never prints the URI or token.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -21,6 +25,33 @@ export const REQUEST_PATH = '/opt/release/neon-owner-request.json';
 export const ALLOWED_HOST = 'console.neon.tech';
 export const REQUIRED_ROLE = 'neondb_owner';
 export const FETCH_TIMEOUT_MS = 15_000;
+export const REQUIRED_TLS_MODE = 'verify-full';
+export const TLS_MODE_ENV = 'DATABASE_TLS_MODE';
+export const FORBIDDEN_LIBPQ_QUERY = Object.freeze([
+  'sslmode',
+  'sslcert',
+  'sslkey',
+  'sslrootcert',
+  'sslpassword',
+  'sslcrl',
+  'sslcrldir',
+  'sslsni',
+  'sslcompression',
+  'sslnegotiation',
+  'channel_binding',
+  'gssencmode',
+  'requiressl',
+]);
+const FORBIDDEN_PG_ENV = Object.freeze([
+  'PGAPPNAME',
+  'PGCONNECT_TIMEOUT',
+  'PGOPTIONS',
+  'PGSSLCERT',
+  'PGSSLKEY',
+  'PGSSLMODE',
+  'PGSSLNEGOTIATION',
+  'PGSSLROOTCERT',
+]);
 
 function redact(value) {
   return String(value)
@@ -30,6 +61,66 @@ function redact(value) {
 
 function logEvent(event, fields = {}) {
   console.log(JSON.stringify({ event, ...fields }));
+}
+
+export function sanitizeOwnerUrl(url) {
+  const raw = String(url ?? '').trim();
+  if (!/^postgres(?:ql)?:\/\//i.test(raw)) throw new Error('owner-url-invalid');
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error('owner-url-invalid');
+  }
+  if (!/^postgres(?:ql):$/i.test(parsed.protocol) || !parsed.hostname) {
+    throw new Error('owner-url-invalid');
+  }
+  if (/-pooler/i.test(raw) || /-pooler/i.test(parsed.hostname)) {
+    throw new Error('owner-url-must-be-direct');
+  }
+  parsed.search = '';
+  parsed.hash = '';
+  return parsed.toString();
+}
+
+export function assertTlsEnforced(env = {}) {
+  const mode = String(env[TLS_MODE_ENV] ?? '').trim();
+  const sidecar = String(env.DATABASE_TRUSTED_SIDECAR ?? '').trim().toLowerCase();
+  if (mode !== REQUIRED_TLS_MODE || sidecar === 'true') {
+    throw new Error('tls-not-enforced');
+  }
+}
+
+export function ownerChildEnv(env, url) {
+  const incoming = env ?? {};
+  const configured = incoming[TLS_MODE_ENV];
+  if (configured !== undefined && String(configured).trim() !== REQUIRED_TLS_MODE) {
+    throw new Error('tls-not-enforced');
+  }
+  if (String(incoming.DATABASE_TRUSTED_SIDECAR ?? '').trim().toLowerCase() === 'true') {
+    throw new Error('tls-not-enforced');
+  }
+  const sanitized = sanitizeOwnerUrl(url);
+  const next = {
+    ...incoming,
+    MIGRATION_DATABASE_URL: sanitized,
+    [TLS_MODE_ENV]: REQUIRED_TLS_MODE,
+  };
+  delete next.DATABASE_URL;
+  for (const name of FORBIDDEN_PG_ENV) {
+    delete next[name];
+  }
+  assertTlsEnforced(next);
+  return next;
+}
+
+export function postgresTlsClientOptions(url, env = {}) {
+  const child = ownerChildEnv(env, url);
+  return {
+    connectionString: child.MIGRATION_DATABASE_URL,
+    connectionTimeoutMillis: 5000,
+    ssl: { rejectUnauthorized: true },
+  };
 }
 
 export function readOwnerUrlFile(path, readFile = readFileSync) {
@@ -137,8 +228,7 @@ export async function main(argv = process.argv.slice(2), io = {}, spawn = spawnS
   try {
     if (!argv.length) throw new Error('inject-child-required');
     const url = await resolveOwnerUrl(io);
-    const env = { ...process.env, MIGRATION_DATABASE_URL: url };
-    delete env.DATABASE_URL;
+    const env = ownerChildEnv(io.env ?? process.env, url);
     const result = spawn(process.execPath, argv, { cwd: '/app', stdio: 'inherit', env });
     code = Number.isInteger(result.status) ? result.status : 1;
   } catch (error) {

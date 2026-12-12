@@ -1,6 +1,7 @@
 import { accessSync, constants, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { ownerChildEnv } from './inject-owner-url.mjs';
 
 // 288 one-off only. Same path as composed/fly-migrate.mjs → dist/migrate.js,
 // plus the owner preload. Serving never imports this file.
@@ -23,6 +24,9 @@ const SAFE_REASONS = new Set([
   'precondition-failed',
   'privilege-drop-failed',
   'secret-still-readable',
+  'tls-not-enforced',
+  'owner-url-invalid',
+  'owner-url-must-be-direct',
 ]);
 
 export function reasonCode(error) {
@@ -106,6 +110,7 @@ export function run({
     assertDroppedPrivileges({ getuid, getgid, getgroups });
     assertSecretsUnreadable(secretPaths, { exists, access });
     assertVerifiersNotWritable([owner, verifier], access);
+    const childEnv = ownerChildEnv(env, env.MIGRATION_DATABASE_URL);
     const result = spawn(execPath, [
       '--import', owner,
       '--import', verifier,
@@ -113,7 +118,7 @@ export function run({
     ], {
       cwd,
       stdio: 'inherit',
-      env: { ...env, DATABASE_URL: env.MIGRATION_DATABASE_URL },
+      env: { ...childEnv, DATABASE_URL: childEnv.MIGRATION_DATABASE_URL },
     });
     code = Number.isInteger(result.status) ? result.status : 1;
   } catch (error) {

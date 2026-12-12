@@ -27,6 +27,9 @@ export const DEFAULT_CHILD = ['/opt/release/fly-migrate-288.mjs'];
 export const SECRET_PATHS = [OWNER_URL_PATH, TOKEN_PATH];
 export const PROBE_ROOT_FLAG = '--probe-root';
 export const PRINT_DROPPED_IDENTITY_FLAG = '--print-dropped-identity';
+export const PREFLIGHT_TLS_FLAG = '--preflight-tls';
+export const API_RUNTIME_CONFIG_MODULE = '/app/apps/api/dist/database-runtime-config.js';
+const PREFLIGHT_DUMMY_URL = 'postgresql://neondb_owner:x@ep-direct.neon.tech/nuni_database';
 
 const SAFE_REASONS = new Set([
   'launcher-not-root',
@@ -47,6 +50,10 @@ const SAFE_REASONS = new Set([
   'owner-request-must-not-be-pooled',
   'owner-request-incomplete',
   'owner-request-host',
+  'tls-not-enforced',
+  'tls-config-parser-unavailable',
+  'tls-config-rejected',
+  'tls-config-accepted-sslmode',
 ]);
 
 export function reasonCode(error) {
@@ -152,6 +159,66 @@ function failClosed(call) {
   }
 }
 
+export async function runTlsPreflight({
+  loadConfig,
+} = {}) {
+  const load = loadConfig ?? (async () => import(API_RUNTIME_CONFIG_MODULE));
+  let module;
+  try {
+    module = await load();
+  } catch {
+    throw new Error('tls-config-parser-unavailable');
+  }
+  const read = module?.readDatabaseRuntimeConfig
+    ?? module?.default?.readDatabaseRuntimeConfig;
+  if (typeof read !== 'function') throw new Error('tls-config-parser-unavailable');
+
+  const options = { isProduction: true, component: 'migrate', allowEmbedded: false };
+  const cleanEnv = {
+    DATABASE_URL: PREFLIGHT_DUMMY_URL,
+    DATABASE_TLS_MODE: 'verify-full',
+    NODE_ENV: 'production',
+    DATABASE_APPLICATION_NAME: 'nuni-288-preflight',
+    DATABASE_POOL_MAX: '1',
+    DATABASE_CONNECTION_TIMEOUT_MS: '5000',
+    DATABASE_STATEMENT_TIMEOUT_MS: '60000',
+    DATABASE_QUERY_TIMEOUT_MS: '70000',
+    DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS: '90000',
+  };
+
+  let accepted;
+  try {
+    accepted = read(cleanEnv, options);
+  } catch {
+    throw new Error('tls-config-rejected');
+  }
+  if (!accepted || accepted.tlsMode !== 'verify-full') {
+    throw new Error('tls-not-enforced');
+  }
+  if (accepted.pool?.ssl?.rejectUnauthorized !== true) {
+    throw new Error('tls-not-enforced');
+  }
+
+  let sslmodeRejected = false;
+  try {
+    read({
+      ...cleanEnv,
+      DATABASE_URL: `${PREFLIGHT_DUMMY_URL}?sslmode=require&channel_binding=require`,
+    }, options);
+  } catch {
+    sslmodeRejected = true;
+  }
+  if (!sslmodeRejected) throw new Error('tls-config-accepted-sslmode');
+
+  let disableRejected = false;
+  try {
+    read({ ...cleanEnv, DATABASE_TLS_MODE: 'disable' }, options);
+  } catch {
+    disableRejected = true;
+  }
+  if (!disableRejected) throw new Error('tls-not-enforced');
+}
+
 export function formatIdentity(role, {
   getuid = () => process.getuid(),
   getgid = () => process.getgid(),
@@ -194,19 +261,27 @@ export function dropAndExec(argv, {
 export async function main(argv = process.argv.slice(2), io = {}) {
   let code = 1;
   const flag = argv[0];
+  const preflightTls = argv.includes(PREFLIGHT_TLS_FLAG);
   const emitExit = flag !== PROBE_ROOT_FLAG && flag !== PRINT_DROPPED_IDENTITY_FLAG;
   try {
     const getuid = io.getuid ?? (() => process.getuid());
     if (flag === PRINT_DROPPED_IDENTITY_FLAG) {
       assertDroppedPrivileges(io);
       console.log(formatIdentity('dropped', io));
+      if (preflightTls) {
+        await runTlsPreflight(io);
+        console.log('probe.tls-config ok');
+      }
       code = 0;
     } else if (getuid() !== 0) {
       throw new Error('launcher-not-root');
     } else if (flag === PROBE_ROOT_FLAG) {
       console.log(formatIdentity('root', io));
       const launcherPath = io.launcherPath ?? LAUNCHER_PATH;
-      const result = dropAndExec([launcherPath, PRINT_DROPPED_IDENTITY_FLAG], io);
+      const result = dropAndExec(
+        [launcherPath, PRINT_DROPPED_IDENTITY_FLAG, PREFLIGHT_TLS_FLAG],
+        io,
+      );
       code = result.status;
       if (code !== 0) throw new Error('privilege-drop-failed');
     } else {
@@ -214,12 +289,12 @@ export async function main(argv = process.argv.slice(2), io = {}) {
       // Dynamic import: probe-root / --print-dropped-identity file-local only this
       // launcher. A static import of inject-owner-url.mjs would throw
       // ERR_MODULE_NOT_FOUND on the candidate image before probe.root/probe.dropped.
-      const resolve = io.resolveOwnerUrl ?? (await import('./inject-owner-url.mjs')).resolveOwnerUrl;
+      const inject = await import('./inject-owner-url.mjs');
+      const resolve = io.resolveOwnerUrl ?? inject.resolveOwnerUrl;
       const url = await resolve(io);
       const secretPaths = io.secretPaths ?? SECRET_PATHS;
       sealSecretFiles(secretPaths, io);
-      const childEnv = { ...(io.env ?? process.env), MIGRATION_DATABASE_URL: url };
-      delete childEnv.DATABASE_URL;
+      const childEnv = inject.ownerChildEnv(io.env ?? process.env, url);
       const child = argv.length ? argv : DEFAULT_CHILD;
       const result = dropAndExec(child, { ...io, env: childEnv });
       code = result.status;

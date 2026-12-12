@@ -17,6 +17,7 @@ import {
 } from './fly-migrate-288.mjs';
 
 const OWNER_URI = 'postgresql://neondb_owner:placeholder@ep-direct.neon.tech/nuni_database';
+const OWNER_URI_SSLMODE = `${OWNER_URI}?sslmode=require&channel_binding=require`;
 
 function captureRun(options) {
   const lines = { out: [], err: [] };
@@ -111,6 +112,47 @@ test('chmod 0444 preloads pass the writable check and spawn dist/migrate.js', ()
   assert.deepEqual(seen[0].argv, ['--import', owner, '--import', verifier, MIGRATE_JS]);
   assert.equal(seen[0].env.DATABASE_URL, OWNER_URI);
   assert.equal(seen[0].env.MIGRATION_DATABASE_URL, OWNER_URI);
+  assert.equal(seen[0].env.DATABASE_TLS_MODE, 'verify-full');
+});
+
+test('sslmode in the owner URL is stripped before dist/migrate.js and unverified TLS is refused', () => {
+  const { owner, verifier } = uid1000Preloads(0o444);
+  const access = process.getuid() === 0
+    ? (_path, mode) => {
+      if (mode === constants.W_OK) {
+        throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      }
+    }
+    : undefined;
+  const seen = [];
+  const { code, err, out } = captureRun({
+    owner,
+    verifier,
+    access,
+    env: { MIGRATION_DATABASE_URL: OWNER_URI_SSLMODE },
+    spawn: (_bin, argv, options) => {
+      seen.push(options.env);
+      return { status: 0 };
+    },
+  });
+  assert.equal(code, 0, err);
+  assert.equal(seen[0].DATABASE_URL, OWNER_URI);
+  assert.equal(seen[0].MIGRATION_DATABASE_URL, OWNER_URI);
+  assert.equal(seen[0].DATABASE_TLS_MODE, 'verify-full');
+  assert.equal(String(seen[0].DATABASE_URL).includes('sslmode'), false);
+  assert.equal(err.includes('placeholder'), false);
+  assert.equal(out.includes('sslmode'), false);
+
+  const refused = captureRun({
+    owner,
+    verifier,
+    access,
+    env: { MIGRATION_DATABASE_URL: OWNER_URI, DATABASE_TLS_MODE: 'disable' },
+    spawn: () => ({ status: 0 }),
+  });
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /tls-not-enforced/);
+  assert.equal(refused.err.includes('placeholder'), false);
 });
 
 test('child self-check refuses to connect unless uid 1000 gid 1000 and groups empty or [1000]', () => {

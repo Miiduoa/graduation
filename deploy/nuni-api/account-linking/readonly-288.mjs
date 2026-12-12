@@ -15,6 +15,7 @@ import {
   MIGRATION_ID,
   loadPg,
 } from './apply-288-grants.mjs';
+import { postgresTlsClientOptions } from './inject-owner-url.mjs';
 
 export { MIGRATION_CHECKSUM, MIGRATION_ID, loadPg };
 
@@ -81,11 +82,8 @@ function fail(code) {
 
 export async function main(argv = process.argv.slice(2), env = process.env, io = {
   loadPg,
-  connect: async (Client, url) => {
-    const client = new Client({
-      connectionString: url,
-      connectionTimeoutMillis: 5000,
-    });
+  connect: async (Client, url, options) => {
+    const client = new Client(options ?? postgresTlsClientOptions(url));
     await client.connect();
     return client;
   },
@@ -93,10 +91,16 @@ export async function main(argv = process.argv.slice(2), env = process.env, io =
   if (argv.length !== 0) return fail('unexpected-argument');
   const url = env.MIGRATION_DATABASE_URL;
   if (!url) return fail('migrator-not-configured');
+  let clientOptions;
+  try {
+    clientOptions = postgresTlsClientOptions(url, env);
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : 'tls-not-enforced');
+  }
   let client;
   try {
     const { Client } = io.loadPg();
-    client = await io.connect(Client, url);
+    client = await io.connect(Client, clientOptions.connectionString, clientOptions);
     await reportRegistration({ query: (sql, params) => client.query(sql, params) });
     return 0;
   } catch (error) {

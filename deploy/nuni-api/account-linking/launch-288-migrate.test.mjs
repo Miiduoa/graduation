@@ -9,6 +9,7 @@ import {
   NODE_GID,
   NODE_UID,
   PRINT_DROPPED_IDENTITY_FLAG,
+  PREFLIGHT_TLS_FLAG,
   PROBE_ROOT_FLAG,
   PROTECTED_DIR,
   PROTECTED_OWNER,
@@ -24,11 +25,14 @@ import {
   protectPreloads,
   reasonCode,
   resolveBinary,
+  runTlsPreflight,
   sealSecretFiles,
 } from './launch-288-migrate.mjs';
+import { readDatabaseRuntimeConfig } from './database-runtime-config.fixture.mjs';
 import { assertVerifiersNotWritable } from './fly-migrate-288.mjs';
 
 const OWNER_URI = 'postgresql://neondb_owner:placeholder@ep-direct.neon.tech/nuni_database';
+const OWNER_URI_SSLMODE = `${OWNER_URI}?sslmode=require&channel_binding=require`;
 const BUSYBOX_SETPRIV = '/bin/setpriv';
 
 async function captureMain(argv, io) {
@@ -210,6 +214,7 @@ test('as root, launcher protects preloads then Node-drops before migrate only', 
   assert.equal(spawned[0][2].uid, NODE_UID);
   assert.equal(spawned[0][2].gid, NODE_GID);
   assert.equal(spawned[0][2].env.MIGRATION_DATABASE_URL, OWNER_URI);
+  assert.equal(spawned[0][2].env.DATABASE_TLS_MODE, 'verify-full');
   assert.equal('DATABASE_URL' in spawned[0][2].env, false);
   assert.equal(JSON.stringify(spawned[0][1]).includes('postgresql'), false);
   assert.equal(JSON.stringify(spawned[0]).includes('setpriv'), false);
@@ -364,7 +369,7 @@ test('probe-root prints root identity then uses the same Node drop path', async 
   assert.equal(out.includes('migration.job.exit'), false);
   assert.equal(spawned.length, 1);
   assert.equal(spawned[0].bin, '/usr/local/bin/node');
-  assert.deepEqual(spawned[0].argv, [LAUNCHER_PATH, PRINT_DROPPED_IDENTITY_FLAG]);
+  assert.deepEqual(spawned[0].argv, [LAUNCHER_PATH, PRINT_DROPPED_IDENTITY_FLAG, PREFLIGHT_TLS_FLAG]);
   assert.equal(spawned[0].options.uid, NODE_UID);
   assert.equal(spawned[0].options.gid, NODE_GID);
   assert.equal(JSON.stringify(spawned[0]).includes('setpriv'), false);
@@ -400,6 +405,7 @@ test('secret file is sealed before Node spawn with uid/gid', async () => {
     spawn: (_bin, argv, options) => {
       order.push(['spawn', argv, options.uid, options.gid]);
       assert.equal(options.env.MIGRATION_DATABASE_URL, OWNER_URI);
+      assert.equal(options.env.DATABASE_TLS_MODE, 'verify-full');
       assert.equal(JSON.stringify(argv).includes('postgresql'), false);
       return { status: 0 };
     },
@@ -435,8 +441,76 @@ test('sealSecretFiles chmods 0o000 and assertUnreadable fails closed when still 
   );
 });
 
+test('launcher strips sslmode before Node-drop and refuses unverified TLS', async () => {
+  const spawned = [];
+  const io = alpineIo({
+    resolveOwnerUrl: async () => OWNER_URI_SSLMODE,
+    spawn: (_bin, argv, options) => {
+      spawned.push(options.env);
+      return { status: 0 };
+    },
+  });
+  const { code, err, out } = await captureMain(DEFAULT_CHILD, io);
+  assert.equal(code, 0, err);
+  assert.equal(spawned[0].MIGRATION_DATABASE_URL, OWNER_URI);
+  assert.equal(spawned[0].DATABASE_TLS_MODE, 'verify-full');
+  assert.equal(String(spawned[0].MIGRATION_DATABASE_URL).includes('sslmode'), false);
+  assert.equal(err.includes('placeholder'), false);
+  assert.equal(out.includes('sslmode'), false);
+
+  const refused = await captureMain(DEFAULT_CHILD, alpineIo({
+    env: { DATABASE_TLS_MODE: 'disable' },
+    spawn: () => ({ status: 0 }),
+  }));
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /tls-not-enforced/);
+  assert.equal(refused.err.includes('placeholder'), false);
+});
+
+test('probe-root preflight runs the API parser dry and fails closed on sslmode acceptance', async () => {
+  const { code, err, out } = await captureMain(
+    [PRINT_DROPPED_IDENTITY_FLAG, PREFLIGHT_TLS_FLAG],
+    {
+      getuid: () => NODE_UID,
+      getgid: () => NODE_GID,
+      getgroups: () => [],
+      loadConfig: async () => ({ readDatabaseRuntimeConfig }),
+    },
+  );
+  assert.equal(code, 0, err);
+  assert.match(out, /probe\.dropped uid=1000 gid=1000/);
+  assert.match(out, /probe\.tls-config ok/);
+  assert.equal(out.includes('postgresql://'), false);
+  assert.equal(err, '');
+
+  const missing = await captureMain(
+    [PRINT_DROPPED_IDENTITY_FLAG, PREFLIGHT_TLS_FLAG],
+    {
+      getuid: () => NODE_UID,
+      getgid: () => NODE_GID,
+      getgroups: () => [],
+      loadConfig: async () => { throw new Error('ENOENT'); },
+    },
+  );
+  assert.equal(missing.code, 1);
+  assert.match(missing.err, /tls-config-parser-unavailable/);
+  assert.equal(missing.err.includes('ENOENT'), false);
+
+  await assert.rejects(
+    () => runTlsPreflight({
+      loadConfig: async () => ({
+        readDatabaseRuntimeConfig() {
+          return { tlsMode: 'verify-full', pool: { ssl: { rejectUnauthorized: true } } };
+        },
+      }),
+    }),
+    /tls-config-accepted-sslmode/,
+  );
+});
+
 test('reason codes never echo paths or URIs', () => {
   assert.equal(reasonCode(new Error('launcher-not-root')), 'launcher-not-root');
+  assert.equal(reasonCode(new Error('tls-not-enforced')), 'tls-not-enforced');
   assert.equal(
     reasonCode(Object.assign(new Error('EACCES: /opt/release/owner-database-url'), { code: 'EACCES' })),
     'preload-protect-failed',

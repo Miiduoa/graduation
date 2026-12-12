@@ -83,6 +83,30 @@ test('main never prints the connection string and does not fall back to DATABASE
   }
 });
 
+test('main fails closed when TLS would be disabled and never connects', async () => {
+  const lines = [];
+  const originalLog = console.log;
+  console.log = (...args) => { lines.push(args.map(String).join(' ')); };
+  let connected = false;
+  try {
+    const url = 'postgresql://neondb_owner:placeholder@db.example.internal/nuni_database?sslmode=require';
+    const code = await main([], {
+      MIGRATION_DATABASE_URL: url,
+      DATABASE_TLS_MODE: 'disable',
+    }, {
+      loadPg() { connected = true; return { Client: class {} }; },
+      connect: async () => { connected = true; throw new Error('should-not-connect'); },
+    });
+    assert.equal(code, 1);
+    assert.equal(connected, false);
+    const joined = lines.join('\n');
+    assert.match(joined, /tls-not-enforced/);
+    assert.equal(joined.includes('placeholder'), false);
+  } finally {
+    console.log = originalLog;
+  }
+});
+
 test('main refuses to run without MIGRATION_DATABASE_URL', async () => {
   const lines = [];
   const originalLog = console.log;

@@ -46,6 +46,13 @@ accepts --owner-url-file or --neon-token-file plus --neon-owner-request,
 injected via --file-local. Those files are REQUIRED unless an inherited
 migrator URL is known to exist (it does not on nuni-api). Never fall back
 to DATABASE_URL. probe-root must not receive secrets or owner URL files.
+
+dist/migrate.js rejects DATABASE_URL sslmode / other query params and requires
+DATABASE_TLS_MODE=verify-full. inject-owner-url / the launcher strip libpq TLS
+query params. This runner copies non-secret DATABASE_TLS_* from serving machine
+config (or hardcodes verify-full) onto the one-off. disable / unverified TLS
+fails closed as tls-not-enforced. probe-root runs the API config parser dry
+against a dummy sanitized URL (no secrets, no connect).
 """
 import argparse
 import json
@@ -97,6 +104,9 @@ PROBE_DROPPED_LINE_RE = re.compile(
 )
 # nuni-api does not inject MIGRATION_DATABASE_URL (285 passed a URI per run).
 APP_HAS_MIGRATION_DATABASE_URL = False
+TLS_MODE_KEY = 'DATABASE_TLS_MODE'
+REQUIRED_TLS_MODE = 'verify-full'
+TLS_ENV_PREFIX = 'DATABASE_TLS_'
 NEON_PROJECT_ID = 'orange-breeze-10512949'
 NEON_PRODUCTION_BRANCH = 'br-broad-cell-b33p2qst'
 URL_RE = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*://[^\s\'"]+|postgres(?:ql)?://[^\s\'"]+', re.I)
@@ -177,7 +187,69 @@ def refuse_forbidden_target(text):
         raise ValueError('plain-deploy-forbidden')
 
 
-def machine_env(mode):
+def assert_tls_enforced(env):
+    mode = str(env.get(TLS_MODE_KEY) or '').strip()
+    sidecar = str(env.get('DATABASE_TRUSTED_SIDECAR') or '').strip().lower()
+    if mode != REQUIRED_TLS_MODE or sidecar == 'true':
+        raise ValueError('tls-not-enforced')
+    for key, value in env.items():
+        if not str(key).startswith(TLS_ENV_PREFIX):
+            continue
+        text = str(value).strip().lower()
+        if text in {'disable', 'allow', 'prefer', 'require', 'verify-ca', 'no-verify'}:
+            raise ValueError('tls-not-enforced')
+
+
+def serving_tls_env(machines, serving=SERVING):
+    collected = {}
+    found = False
+    for row in machines or []:
+        if not isinstance(row, dict) or row.get('id') not in serving:
+            continue
+        env = ((row.get('config') or {}).get('env') or {})
+        if not isinstance(env, dict):
+            continue
+        tls = {key: value for key, value in env.items()
+               if str(key).startswith(TLS_ENV_PREFIX)}
+        if not tls:
+            continue
+        found = True
+        for key, value in tls.items():
+            collected.setdefault(key, set()).add(value)
+    if not found:
+        return {TLS_MODE_KEY: REQUIRED_TLS_MODE}
+    resolved = {}
+    for key, values in collected.items():
+        if len(values) != 1:
+            raise ValueError('tls-not-enforced')
+        resolved[key] = next(iter(values))
+    if TLS_MODE_KEY not in resolved:
+        resolved[TLS_MODE_KEY] = REQUIRED_TLS_MODE
+    assert_tls_enforced(resolved)
+    return resolved
+
+
+def parse_machines_list(text):
+    text = strip_ansi(text)
+    start = text.find('[')
+    if start == -1:
+        return []
+    try:
+        data, _ = json.JSONDecoder().raw_decode(text[start:])
+    except json.JSONDecodeError:
+        return []
+    return data if isinstance(data, list) else []
+
+
+def load_serving_tls_env(runner):
+    try:
+        stdout, stderr = run_fly(machine_list_argv(), runner, allow_failure=True)
+    except ValueError:
+        return {TLS_MODE_KEY: REQUIRED_TLS_MODE}
+    return serving_tls_env(parse_machines_list(stdout + '\n' + stderr))
+
+
+def machine_env(mode, tls_env=None):
     if mode == 'probe-root':
         return {}
     name = {
@@ -195,10 +267,16 @@ def machine_env(mode):
         'DATABASE_STATEMENT_TIMEOUT_MS': '60000',
         'DATABASE_QUERY_TIMEOUT_MS': '70000',
         'DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS': '90000',
+        TLS_MODE_KEY: REQUIRED_TLS_MODE,
     }
+    if tls_env:
+        for key, value in tls_env.items():
+            if str(key).startswith(TLS_ENV_PREFIX):
+                env[key] = value
     if mode == 'migrate':
         env['NUNI_288_REQUIRED_ROLE'] = REQUIRED_ROLE
         env['NUNI_288_FORBIDDEN_ROLE'] = FORBIDDEN_ROLE
+    assert_tls_enforced(env)
     return env
 
 
@@ -458,8 +536,9 @@ def root_exec_config(cmd, env, *, ignore_app_secrets=False):
     return config
 
 
-def machine_config(mode, inject=True):
+def machine_config(mode, inject=True, tls_env=None):
     cmd = machine_cmd(mode, inject=inject)
+    env = machine_env(mode, tls_env=tls_env)
     if mode in ('migrate', 'probe-root'):
         # flyctl v0.4.118 MachineInit has no user field. processes[].user must
         # sit on the same process that has the full exec override. Empty
@@ -468,7 +547,7 @@ def machine_config(mode, inject=True):
         # before wait. Destroy explicitly after logs, same as other modes.
         config = root_exec_config(
             cmd,
-            machine_env(mode),
+            env,
             ignore_app_secrets=(mode == 'probe-root'),
         )
     else:
@@ -477,7 +556,7 @@ def machine_config(mode, inject=True):
             'services': [],
             'mounts': [],
             'restart': {'policy': 'no'},
-            'env': machine_env(mode),
+            'env': env,
         }
     dumped = json.dumps(config)
     refuse_forbidden_target(dumped)
@@ -502,7 +581,7 @@ def fly_run_argv(mode, image, name, files):
     return argv
 
 
-def planned_jobs(mode, image, name=None, files=None, owner_source='file'):
+def planned_jobs(mode, image, name=None, files=None, owner_source='file', tls_env=None):
     when = stamp()
     jobs = []
     inject = owner_source != 'inherit-migrator'
@@ -517,7 +596,7 @@ def planned_jobs(mode, image, name=None, files=None, owner_source='file'):
             'name': step_name,
             'image': step_image,
             'argv': fly_run_argv(step, step_image, step_name, step_files),
-            'config': machine_config(step, inject=inject),
+            'config': machine_config(step, inject=inject, tls_env=tls_env),
             'wait': ['fly', 'machine', 'wait', '<one-off-id>', '-a', APP, '--state', 'stopped',
                      '--wait-timeout', '300s'],
             'status': ['fly', 'machines', 'list', '-a', APP, '--json'],
@@ -1192,7 +1271,12 @@ def main(argv=None, runner=default_runner, env=None):
             files = {'url': None, 'token': None, 'request': None}
         else:
             owner_source = validate_owner_files(args.mode, files, env=env)
-        jobs = planned_jobs(args.mode, image, args.name, files, owner_source=owner_source)
+        tls_env = {TLS_MODE_KEY: REQUIRED_TLS_MODE}
+        if not args.dry_run:
+            tls_env = load_serving_tls_env(runner)
+        jobs = planned_jobs(
+            args.mode, image, args.name, files, owner_source=owner_source, tls_env=tls_env,
+        )
         record_dir = str(default_record_dir(args.record_dir))
         if args.dry_run:
             print_plan(jobs, owner_source=owner_source, record_dir=record_dir)
