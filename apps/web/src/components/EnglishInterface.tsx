@@ -36,20 +36,21 @@ export function EnglishInterface() {
     let title: { zh: string; en: string } | null = null;
     const pending = new Set<Node>();
     // Server HTML that React has not hydrated yet must keep its text, or
-    // hydration fails. React marks the nodes it owns; retry the rest shortly.
+    // hydration fails. React marks the nodes it owns (an element's only text
+    // child is marked on the element); retry the rest shortly.
     const deferred = new Set<Element>();
     const started = Date.now();
     let retry = 0;
     let fiberKey: string | undefined;
-    function owned(element: Element) {
+    function owned(node: Node, retryAt: Element) {
       if (Date.now() - started > 15000) return true;
-      if (fiberKey && fiberKey in element) return true;
-      const key = Object.keys(element).find((name) => name.startsWith('__reactFiber$'));
+      if (fiberKey && fiberKey in node) return true;
+      const key = Object.keys(node).find((name) => name.startsWith('__reactFiber$'));
       if (key) {
         fiberKey = key;
         return true;
       }
-      deferred.add(element);
+      deferred.add(retryAt);
       return false;
     }
 
@@ -62,7 +63,7 @@ export function EnglishInterface() {
         return;
       }
       const parent = node.parentElement;
-      if (!parent || parent.closest(skipped) || !owned(parent)) return;
+      if (!parent || parent.closest(skipped) || !owned(parent.childNodes.length === 1 ? parent : node, parent)) return;
       const en = translate(value);
       if (en === value) return;
       texts.set(node, { zh: value, en });
@@ -71,7 +72,7 @@ export function EnglishInterface() {
 
     function translateAttributes(element: Element, translate: EnglishTranslator) {
       if (element.closest('[translate="no"],[data-no-translate]')) return;
-      if (!attributes.some((name) => hasChinese(element.getAttribute(name))) || !owned(element)) return;
+      if (!attributes.some((name) => hasChinese(element.getAttribute(name))) || !owned(element, element)) return;
       for (const name of attributes) {
         const value = element.getAttribute(name);
         if (!value) continue;
