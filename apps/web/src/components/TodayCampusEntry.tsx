@@ -245,9 +245,7 @@ export function TodayCampusEntry({
       const field = form?.querySelector<HTMLTextAreaElement>('textarea');
       const button = form?.querySelector<HTMLButtonElement>('button:not([type="button"])');
       if (!form || !field?.value.trim() || !button || button.disabled) return;
-      completedSendRequest.current = sendRequest;
-      observer.disconnect();
-      window.clearTimeout(giveUp);
+      standDown();
       form.requestSubmit(button);
     }
     const observer = new MutationObserver(trySend);
@@ -257,16 +255,23 @@ export function TodayCampusEntry({
       attributes: true,
       attributeFilter: ['disabled'],
     });
-    // A conversation that cannot take the question (signed out, consent, offline)
-    // keeps it in the field; it is never sent later without a new submit.
-    const giveUp = window.setTimeout(() => {
+    // A conversation that cannot take the question yet (consent, sign-in, offline)
+    // keeps it in the field. Once the person acts here themselves, for example by
+    // ticking consent, the question waits for their own 送出 and is never sent twice.
+    const standDown = () => {
       completedSendRequest.current = sendRequest;
       observer.disconnect();
-    }, 15_000);
+      window.clearTimeout(giveUp);
+      for (const type of HAND_OVER) root?.removeEventListener(type, standDown, true);
+    };
+    const HAND_OVER = ['pointerdown', 'keydown', 'input', 'change', 'click'] as const;
+    for (const type of HAND_OVER) root.addEventListener(type, standDown, true);
+    const giveUp = window.setTimeout(standDown, 15_000);
     trySend();
     return () => {
       observer.disconnect();
       window.clearTimeout(giveUp);
+      for (const type of HAND_OVER) root.removeEventListener(type, standDown, true);
     };
   }, [active, paused, sendRequest]);
   return (
