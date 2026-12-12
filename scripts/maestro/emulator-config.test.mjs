@@ -52,8 +52,8 @@ test('campus link helper confirms iOS custom-scheme sheets and re-opens only the
   const exact = /^(Open|打開|開啟)$/;
   const title = /^Open in nuni/;
   assert.match(helper, /openLink:/);
-  assert.match(helper, /when:\n      visible: '\^\(Open\|打開\|開啟\)\$'/);
-  assert.match(helper, /when:\n      visible: '\^Open in nuni'/);
+  assert.match(helper, /when:\n {6}visible: '\^\(Open\|打開\|開啟\)\$'/);
+  assert.match(helper, /when:\n {6}visible: '\^Open in nuni'/);
   assert.match(helper, /waitForAnimationToEnd/);
   assert.doesNotMatch(helper, /clearText/);
   for (const label of ['Open', '打開', '開啟']) assert.match(label, exact);
@@ -71,8 +71,11 @@ test('authentication retry asserts the replacement fixture before the second sub
   assert.match(flow, /id: tab-Today/);
   assert.match(
     flow,
-    /retryTapIfNoChange: true\n- extendedWaitUntil:\n    visible:\n      id: tab-Today\n    timeout: 90000/,
+    /retryTapIfNoChange: true\n- extendedWaitUntil:\n {4}visible:\n {6}id: tab-Today\n {4}timeout: 90000/,
   );
+  const profile = flow.slice(flow.indexOf('id: tab-我的'), flow.indexOf('authenticated_seeded_profile'));
+  assert.match(profile, /id: me-home[\s\S]+測試學生甲[\s\S]+id: me-account-status[\s\S]+帳號狀態：學校帳號 已登入[\s\S]+個人資料[\s\S]+基本資訊[\s\S]+測試學生甲/);
+  assert.doesNotMatch(profile, /目前登入帳號|optional:/);
 });
 
 function maestroYamlFiles(dir) {
@@ -108,6 +111,9 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   assert.match(nav, /id: me-home/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/explore/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/inbox/);
+  const inbox = nav.slice(nav.indexOf('CAMPUS_LINK: campus://inbox'), nav.indexOf('navigation_profile_tab'));
+  assert.match(inbox, /- tapOn:\n\s+id: messages-back[\s\S]+id: me-home[\s\S]+- assertNotVisible:\n\s+id: messages-back/);
+  assert.doesNotMatch(inbox, /- back\b|id: connect-home|optional:/);
   const sources = [
     readFileSync('apps/mobile/src/app/CampusTabBar.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8'),

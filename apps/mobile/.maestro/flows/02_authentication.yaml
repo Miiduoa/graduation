@@ -52,13 +52,26 @@ tags: [smoke, auth]
 - tapOn:
     id: tab-我的
 - extendedWaitUntil:
-    visible: '目前登入帳號'
+    visible:
+      id: me-home
     timeout: 15000
-- assertVisible: '測試學生甲'
+- extendedWaitUntil:
+    visible: '測試學生甲'
+    timeout: 15000
+# 新版「我的」把登入狀態放在個人資料列上方的帳號區。
+- scrollUntilVisible:
+    element:
+      id: me-account-status
+    direction: DOWN
+    timeout: 20000
+- assertVisible:
+    id: me-account-status
+    text: '^帳號狀態：學校帳號 已登入$'
 - scrollUntilVisible:
     element:
       text: '^個人資料$'
     direction: DOWN
+    visibilityPercentage: 100
     timeout: 20000
 - tapOn: '個人資料'
 - extendedWaitUntil:

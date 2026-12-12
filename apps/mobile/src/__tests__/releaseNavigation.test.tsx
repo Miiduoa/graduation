@@ -1618,7 +1618,7 @@ test.each([
   expect(state.routes[state.index].name).toBe(tab);
 });
 
-test('從我的首頁開啟收件匣深連結後可返回 MeHome', async () => {
+test.each(['system', 'button'])('從我的首頁開啟收件匣深連結後可返回 MeHome（%s）', async (method) => {
   const Tabs = createBottomTabNavigator<RootTabParamList, undefined>();
   const navigation = createNavigationContainerRef<RootTabParamList>();
   const inboxState = schoolLinking.getStateFromPath?.('inbox', schoolLinking.config);
@@ -1627,7 +1627,7 @@ test('從我的首頁開啟收件匣深連結後可返回 MeHome', async () => {
   const inboxAction = getActionFromState(inboxState, schoolLinking.config);
   expect(inboxAction).toBeDefined();
   if (!inboxAction) throw new Error('inbox linking must resolve to a navigation action');
-  render(
+  const view = render(
     <mockAuthContext.Provider value={mockAuth}>
       <NavigationContainer ref={navigation}>
         <Tabs.Navigator id={undefined} UNSTABLE_router={primaryTabRouter} backBehavior="history" screenOptions={{ headerShown: false }}>
@@ -1642,14 +1642,27 @@ test('從我的首頁開啟收件匣深連結後可返回 MeHome', async () => {
     </mockAuthContext.Provider>,
   );
   await waitFor(() => expect(navigation.isReady()).toBe(true));
+  if (method === 'button') {
+    // Maestro visits the independent community tab before following the link from Me.
+    act(() => navigation.navigate('訊息', { screen: 'ConnectHome' }));
+    expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
+    act(() => navigation.navigate('校園', { screen: 'Explore' }));
+    expect(navigation.getCurrentRoute()?.name).toBe('Explore');
+  }
   act(() => navigation.navigate('我的', { screen: 'MeHome' }));
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
   act(() => navigation.dispatch(inboxAction));
   expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
   expect(navigation.canGoBack()).toBe(true);
-  act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
-  act(() => navigation.goBack());
+  if (method === 'button') {
+    // The in-app control pops the parent Me stack in one step.
+    fireEvent.press(view.getByTestId('messages-back'));
+    expect(view.queryByTestId('messages-back')).toBeNull();
+  } else {
+    act(() => navigation.goBack());
+    expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
+    act(() => navigation.goBack());
+  }
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
   const me = navigation.getRootState().routes.find((route) => route.name === '我的');
   expect(me?.state?.routes.map((route) => route.name)).toEqual(['MeHome']);

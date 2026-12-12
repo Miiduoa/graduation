@@ -124,19 +124,17 @@ tags: [smoke, navigation]
     id: explore-screen
 - assertVisible:
     id: tab-Today
-# iOS Maestro `back` does not pop native stacks. The 交流頁在 MeHome 之上時
-# 提供 messages-back，與使用者從「我的」進入收件匣後返回同一條路。
+# 從「我的」開啟收件匣時，頁面返回鍵直接退回父堆疊的 MeHome。
+# 交流分頁首頁已在本流程開頭驗證，系統逐層返回則由 releaseNavigation 測試。
 - tapOn:
     id: messages-back
-- extendedWaitUntil:
-    visible:
-      id: connect-home
-    timeout: 30000
-- back
+    enabled: true
 - extendedWaitUntil:
     visible:
       id: me-home
     timeout: 30000
+- assertNotVisible:
+    id: messages-back
 - assertNotVisible: '^前往校園社群$'
 - assertVisible:
     id: tab-Today

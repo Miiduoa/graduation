@@ -791,6 +791,8 @@ async def check_unsigned_login_entry(page):
     await expect(page.get_by_role('heading', name='登入', exact=True)).to_be_visible()
     google = page.get_by_role('button', name='使用 Google 帳號繼續', exact=True)
     await expect(google).to_be_disabled()
+    await accept_account_consent(page)
+    await expect(google).to_be_enabled()
     action = urlparse(await google.evaluate('button => button.form.action'))
     assert action.path == '/auth/platform/start'
     assert parse_qs(action.query) == {'returnUrl': ['/']}
@@ -804,7 +806,7 @@ async def check_unsigned_login_entry(page):
         await confirmation.focus()
         await page.keyboard.press('Space')
         await expect(confirmation).not_to_be_checked()
-    await expect(google).to_be_disabled()
+        await expect(google).to_be_disabled()
 
     # Consent controls precede the Google submit control. Check every stop and
     # use Space to confirm; never skip them by focusing Google directly.
@@ -2626,9 +2628,15 @@ async def main():
                     await expect(shot.get_by_role('heading', name='工作總覽', exact=True)).to_be_visible()
                     await expect(shot).to_have_url(BASE + '/admin#overview')
                     await expect(shot.get_by_role('button', name='查看學校申請：待審學校', exact=True)).to_be_visible()
-                    await expect(shot.get_by_text('目前沒有待審核的店家申請。', exact=True)).to_be_visible()
-                    await expect(shot.get_by_text('目前沒有待審核的掛靠申請。', exact=True)).to_be_visible()
-                    await expect(shot.get_by_text('目前沒有待處理的社群檢舉。', exact=True)).to_be_visible()
+                    for label, old_message in [
+                        ('店家申請', '目前沒有待審核的店家申請。'),
+                        ('課班掛靠', '目前沒有待審核的掛靠申請。'),
+                        ('社群檢舉', '目前沒有待處理的社群檢舉。'),
+                    ]:
+                        queue = shot.get_by_role('region', name=label, exact=True)
+                        await expect(queue.get_by_label('0 件待處理', exact=True)).to_be_visible()
+                        await expect(queue.get_by_role('alert')).to_have_count(0)
+                        await expect(shot.get_by_text(old_message, exact=True)).to_have_count(0)
                     await expect(shot.get_by_role('button', name='繼續開通待開放學校', exact=True)).to_be_visible()
                 else:
                     await expect(shot.get_by_role('heading', name='沒有管理權限')).to_be_visible()
