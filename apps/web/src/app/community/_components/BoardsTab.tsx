@@ -343,7 +343,7 @@ function BoardsContent(props: {
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <span style={{ fontSize: 14, fontWeight: 700 }}>{b.name}</span>
-                          {b.defaultAnonymous && (
+                          {(b.requiresSignedPosts === true || b.defaultAnonymous) && (
                             <span
                               style={{
                                 fontSize: 10,
@@ -354,7 +354,7 @@ function BoardsContent(props: {
                                 border: '1px solid var(--border)',
                               }}
                             >
-                              匿名
+                              {b.requiresSignedPosts === true ? '發文必須署名' : '匿名'}
                             </span>
                           )}
                         </div>
@@ -477,6 +477,7 @@ function CreateBoardModal(props: {
   const [type, setType] = useState<CampusBoardType>('topic');
   const [rules, setRules] = useState('');
   const [anon, setAnon] = useState(false);
+  const [requiresSignedPosts, setRequiresSignedPosts] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<CreationFailure | null>(null);
   const [validation, setValidation] = useState('');
@@ -513,7 +514,8 @@ function CreateBoardModal(props: {
         name: boardName,
         type,
         rules: rules.trim(),
-        defaultAnonymous: anon,
+        defaultAnonymous: !requiresSignedPosts && anon,
+        ...(requiresSignedPosts && { requiresSignedPosts: true }),
         createdBy: props.uid,
       });
       created = true;
@@ -580,7 +582,11 @@ function CreateBoardModal(props: {
         </div>
       </fieldset>
       <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 16 }}>
-        <input type="checkbox" checked={anon} disabled={busy || !!failure} onChange={(e) => setAnon(e.target.checked)} />
+        <input type="checkbox" checked={requiresSignedPosts} disabled={busy || !!failure} onChange={(e) => setRequiresSignedPosts(e.target.checked)} />
+        發文必須署名
+      </label>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 16 }}>
+        <input type="checkbox" checked={!requiresSignedPosts && anon} disabled={busy || !!failure || requiresSignedPosts} onChange={(e) => setAnon(e.target.checked)} />
         預設匿名發文
       </label>
       <label htmlFor={`${id}-rules`} style={{ display: 'block', fontWeight: 700, marginBottom: 6 }}>看板規則（選填）</label>

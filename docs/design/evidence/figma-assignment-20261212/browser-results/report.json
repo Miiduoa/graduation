@@ -1,0 +1,87 @@
+{
+  "date": "2026-12-12",
+  "components": "actual product components and global CSS",
+  "transport": "synthetic, no external write",
+  "results": [
+    {
+      "width": 320,
+      "colorScheme": "light",
+      "fits": true,
+      "buttonHeight": 48,
+      "radius": "14px",
+      "imagesLoaded": true,
+      "fieldFont": "16px",
+      "keyboard": true,
+      "originalBodyPreserved": true,
+      "explicitConfirmation": true,
+      "reconcileOnly": true
+    },
+    {
+      "width": 320,
+      "colorScheme": "dark",
+      "fits": true,
+      "buttonHeight": 48,
+      "radius": "14px",
+      "imagesLoaded": true,
+      "fieldFont": "16px",
+      "keyboard": true,
+      "originalBodyPreserved": true,
+      "explicitConfirmation": true,
+      "reconcileOnly": true
+    },
+    {
+      "width": 390,
+      "colorScheme": "light",
+      "fits": true,
+      "buttonHeight": 48,
+      "radius": "14px",
+      "imagesLoaded": true,
+      "fieldFont": "16px",
+      "keyboard": true,
+      "originalBodyPreserved": true,
+      "explicitConfirmation": true,
+      "reconcileOnly": true
+    },
+    {
+      "width": 390,
+      "colorScheme": "dark",
+      "fits": true,
+      "buttonHeight": 48,
+      "radius": "14px",
+      "imagesLoaded": true,
+      "fieldFont": "16px",
+      "keyboard": true,
+      "originalBodyPreserved": true,
+      "explicitConfirmation": true,
+      "reconcileOnly": true
+    },
+    {
+      "width": 1440,
+      "colorScheme": "light",
+      "fits": true,
+      "buttonHeight": 48,
+      "radius": "14px",
+      "imagesLoaded": true,
+      "fieldFont": "16px",
+      "keyboard": true,
+      "originalBodyPreserved": true,
+      "explicitConfirmation": true,
+      "reconcileOnly": true
+    },
+    {
+      "width": 1440,
+      "colorScheme": "dark",
+      "fits": true,
+      "buttonHeight": 48,
+      "radius": "14px",
+      "imagesLoaded": true,
+      "fieldFont": "16px",
+      "keyboard": true,
+      "originalBodyPreserved": true,
+      "explicitConfirmation": true,
+      "reconcileOnly": true
+    }
+  ],
+  "errors": [],
+  "additionalSourceHashes": {}
+}

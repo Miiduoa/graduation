@@ -71,8 +71,8 @@ export function courseTaskHref(task: HomeTask): string {
         String(target.courseId) === task.courseId && String(target.homeworkId) === task.id
         ? safe : '/tronclass?campus=pu';
     }
-    const school = /^\/classroom\/school\/([1-9]\d{0,15})$/.exec(url.pathname);
-    if (school) {
+    const schoolCourse = /^\/classroom\/school\/([^/]+)$/.exec(url.pathname);
+    if (schoolCourse && task.schoolId === 'pu' && (task.kind ?? 'assignment') === 'assignment') {
       if (url.hash) return fallback;
       const params: Record<string, string | string[]> = {};
       for (const key of new Set(url.searchParams.keys())) {

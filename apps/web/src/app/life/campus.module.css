@@ -1,0 +1,9 @@
+.school {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--brand);
+  margin: 0;
+  font-size: var(--font-body-size);
+  font-weight: 600;
+}

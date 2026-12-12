@@ -135,7 +135,7 @@ export type Binding = {
   schoolId: string;
 };
 export type Card = {
-  tool: 'propose_personal_event' | 'propose_open_page' | 'propose_food_order';
+  tool: 'propose_personal_event' | 'propose_open_page' | 'propose_food_order' | 'propose_assignment_submission';
   args: Obj;
   token: string;
   mutationId: string;
@@ -208,6 +208,7 @@ export type FoodPickupGuard = {
 export type Adapter = {
   simulation: boolean;
   permissions?(): Promise<PlatformAssistantPermissions>;
+  assignmentSubmission?: import('./assignmentSubmission').AssignmentSubmissionAdapter;
   remainingApiCalls?(): number;
   food?: {
     enabled(): boolean;
@@ -221,7 +222,12 @@ export type Adapter = {
     submit(cart: import('./food').FoodCart, mutationId: string): Promise<unknown>;
   };
   ledger(): Promise<Ledger>;
-  courses(): Promise<{ courses: Course[]; partial: boolean }>;
+  courses(options?: { purpose: 'catalog' | 'coursework' }): Promise<{
+    courses: Course[];
+    partial: boolean;
+    /** Candidate sources whose current school scope has not been verified. */
+    unverifiedCourseCount?: number;
+  }>;
   /** A fresh school-scoped student membership check for a specifically selected course. */
   course?(courseId: string): Promise<Course | null>;
   /** Exact reviewed, active student membership; bounded workload reads check before and after. */
@@ -284,6 +290,7 @@ export type AssistantPermissionKey = keyof PlatformAssistantPermissions;
 export const ASSISTANT_PERMISSION_SETTINGS_HREF = '/settings?section=assistant';
 
 export function proposalPermission(name: string): AssistantPermissionKey | undefined {
+  if (name === 'propose_assignment_submission') return 'submitAssignment';
   if (name === 'propose_personal_event' || name === 'propose_study_plan') return 'createPersonalEvent';
   if (name === 'propose_food_order' || name === 'reorder_last_food_order') return 'prepareFoodOrder';
 }

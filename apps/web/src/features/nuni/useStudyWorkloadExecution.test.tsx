@@ -313,11 +313,13 @@ it('invalidates an unsent preview when another surface saves a coursework arrang
   const { fetcher } = api(() => { throw new Error('Unexpected request'); });
   const { result } = mount();
   await waitFor(() => expect(result.current.ready).toBe(true));
+  expect(result.current.canConfirm).toBe(true);
   await act(() => tracking.saveTodayAgentFollowup(localScope, {
     issuedContext: scope.context, conversationId: other.conversationId!,
     card: { tool: 'propose_personal_event', token: other.token, args: parseAssistantCalendarEvent(other.args),
       mutationId: other.mutationId, schoolId: other.schoolId, destination: other.destination },
   }, receiptFor(other), () => true, Symbol('other-surface')));
+  expect(result.current.canConfirm).toBe(false);
   await act(() => result.current.confirm());
   expect(fetcher).not.toHaveBeenCalled();
   expect(result.current.error).toContain('安排紀錄已變更');

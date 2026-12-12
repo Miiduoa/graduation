@@ -1,501 +1,466 @@
-/**
- * Course Notes Screen — 課程個人筆記本地化
- *
- * 學生可在每堂課寫筆記、加標籤、附截圖、匯出。
- * 資料經 useAsyncStorage（依帳號／學校 scoped key）寫入本地；未來同步 TronClass 或自家後端。
- */
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ScrollView,
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  Alert,
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
+  ScrollView,
   Share,
-  ActivityIndicator,
-  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { usePreventRemove, type NavigationAction } from '@react-navigation/native';
+import * as Crypto from 'expo-crypto';
+import {
+  courseNotesShareText,
+  courseNotesStorageKey,
+  CourseNoteConflictError,
+  type CourseNote,
+  type CourseNotesScope,
+  type CourseNotesSource,
+} from '@campus/shared/src/courseNotes';
 import { useAuth } from '../state/auth';
-import { useSchool } from '../state/school';
-import { useAsyncStorage } from '../hooks/useStorage';
-import { getScopedStorageKey } from '../services/scopedStorage';
+import { useOptionalSchool } from '../state/school';
+import { Button } from '../ui/components';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
+import { listNativeCourseNotes, writeNativeCourseNote } from '../services/courseNotes';
 
-type RouteProps = {
+type Navigation = {
+  goBack?: () => void;
+  dispatch?: (action: NavigationAction) => void;
+  addListener?: (event: 'focus', cb: () => void) => () => void;
+};
+type Props = {
+  navigation?: Navigation;
   route?: {
     params?: {
-      courseId?: string;
+      courseId?: string | number;
       courseName?: string;
+      source?: CourseNotesSource;
+      ownerId?: string;
+      schoolId?: string;
     };
   };
 };
-
-interface CourseNote {
-  id: string;
-  text: string;
-  tags: string[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export default function CourseNotesScreen(props: RouteProps) {
+export default function CourseNotesScreen({ navigation, route }: Props) {
   useThemeVersion();
   const auth = useAuth();
-  const { school } = useSchool();
-  const courseId = props.route?.params?.courseId ?? 'default';
-  const courseName = props.route?.params?.courseName ?? '課程筆記';
-
-  const storageKey = useMemo(
-    () =>
-      getScopedStorageKey(`course-notes-${courseId}`, {
-        uid: auth.user?.uid ?? null,
-        schoolId: school?.id ?? auth.profile?.schoolId ?? null,
-      }),
-    [courseId, auth.user?.uid, school?.id, auth.profile?.schoolId],
+  const school = useOptionalSchool();
+  const p = route?.params;
+  const source = p?.source ?? 'school-group';
+  const courseId =
+    typeof p?.courseId === 'string' ||
+    (typeof p?.courseId === 'number' && Number.isSafeInteger(p.courseId))
+      ? String(p.courseId)
+      : '';
+  const ownerId = auth.user?.uid;
+  const schoolId = school?.selectionReady ? school.schoolId : null;
+  if (auth.loading || !school?.selectionReady) return <Text>正在確認筆記範圍…</Text>;
+  if (
+    !ownerId ||
+    auth.tokenExpired ||
+    !schoolId ||
+    ['all', 'personal'].includes(schoolId) ||
+    !courseId.trim() ||
+    [ownerId, courseId, schoolId].some((v) => v.trim() !== v) ||
+    source !== 'school-group' ||
+    (p?.ownerId && p.ownerId !== ownerId) ||
+    (p?.schoolId && p.schoolId !== schoolId)
+  )
+    return (
+      <View style={{ padding: 24, gap: 16 }}>
+        <Text>請從目前帳號與學校的課程開啟筆記。</Text>
+        <Button text="返回課程" onPress={() => navigation?.goBack?.()} />
+      </View>
+    );
+  const scope = { source, courseId, ownerId, schoolId };
+  return (
+    <VerifiedCourseNotes
+      key={courseNotesStorageKey(scope)}
+      scope={scope}
+      courseName={p?.courseName || '課程筆記'}
+      navigation={navigation}
+    />
   );
-
-  const [notes, setNotes, notesLoading] = useAsyncStorage<CourseNote[]>(storageKey, {
-    defaultValue: [],
-  });
-
-  const [draft, setDraft] = useState('');
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [filterTag, setFilterTag] = useState<string | null>(null);
-
-  const persistNotes = useCallback(
-    async (updater: (prev: CourseNote[]) => CourseNote[]) => {
-      await setNotes(updater);
-    },
-    [setNotes],
-  );
-
-  const tags = useMemo(() => {
-    const set = new Set<string>();
-    notes.forEach((n) => n.tags.forEach((t) => set.add(t)));
-    return Array.from(set);
-  }, [notes]);
-
-  const filteredNotes = useMemo(() => {
-    if (!filterTag) return notes;
-    return notes.filter((n) => n.tags.includes(filterTag));
-  }, [notes, filterTag]);
-
-  const extractTags = (text: string): string[] => {
-    const matches = text.match(/#[^\s#]+/g) ?? [];
-    return matches.map((m) => m.slice(1));
-  };
-
-  const handleSave = () => {
-    if (!draft.trim()) return;
-    const now = new Date().toISOString();
-    const newTags = extractTags(draft);
-    if (editingId) {
-      void persistNotes((prev) =>
-        prev.map((n) =>
-          n.id === editingId ? { ...n, text: draft, tags: newTags, updatedAt: now } : n,
-        ),
-      );
-      setEditingId(null);
-    } else {
-      const newNote: CourseNote = {
-        id: `n_${Date.now()}`,
-        text: draft,
-        tags: newTags,
-        createdAt: now,
-        updatedAt: now,
-      };
-      void persistNotes((prev) => [newNote, ...prev]);
-    }
-    setDraft('');
-  };
-
-  const handleEdit = (n: CourseNote) => {
-    setEditingId(n.id);
-    setDraft(n.text);
-  };
-
-  const handleDelete = (id: string) => {
-    Alert.alert('刪除筆記', '這則筆記將永久消失。', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '刪除',
-        style: 'destructive',
-        onPress: () => {
-          void persistNotes((prev) => prev.filter((n) => n.id !== id));
-        },
-      },
-    ]);
-  };
-
-  const handleExport = async () => {
-    if (notes.length === 0) {
-      Alert.alert('還沒有筆記可以匯出');
-      return;
-    }
-    const text = notes
-      .map(
-        (n) =>
-          `── ${new Date(n.createdAt).toLocaleString('zh-TW')} ──\n${n.text}\n標籤：${n.tags.map((t) => `#${t}`).join(' ') || '無'}`,
-      )
-      .join('\n\n');
+}
+type Page = 'list' | 'edit' | 'filter' | 'delete' | 'share' | 'failed' | 'leave';
+type Draft = { id: string; text: string; original: CourseNote | null };
+export function VerifiedCourseNotes({
+  scope,
+  courseName,
+  navigation,
+  onClose,
+  isCurrent,
+  embedded = false,
+}: {
+  scope: CourseNotesScope;
+  courseName: string;
+  navigation?: Navigation;
+  onClose?: () => void;
+  isCurrent?: () => boolean;
+  embedded?: boolean;
+}) {
+  const [notes, setNotes] = useState<CourseNote[] | null>(null);
+  const [readError, setReadError] = useState(false);
+  const [page, setPage] = useState<Page>('list');
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [tag, setTag] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [message, setMessage] = useState('');
+  const [backup, setBackup] = useState(false);
+  const live = useRef(false),
+    locked = useRef(false),
+    run = useRef(0),
+    leaveAction = useRef<NavigationAction | null>(null);
+  const [allowLeave, setAllowLeave] = useState(false);
+  const dirty = !!draft && draft.text !== (draft.original?.text ?? '');
+  const { source, ownerId, schoolId, courseId } = scope;
+  useLayoutEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  const reread = useCallback(async () => {
+    const id = ++run.current;
+    setReadError(false);
     try {
-      await Share.share({ message: `【${courseName} 筆記】\n\n${text}` });
+      const next = await listNativeCourseNotes({ source, ownerId, schoolId, courseId });
+      if (live.current && id === run.current) setNotes(next);
     } catch {
-      /* swallow */
+      if (live.current && id === run.current) {
+        setReadError(true);
+        setNotes(null);
+      }
     }
+  }, [source, ownerId, schoolId, courseId]);
+  useEffect(() => {
+    void reread();
+    return navigation?.addListener?.('focus', () => {
+      if (!locked.current) void reread();
+    });
+  }, [navigation, reread]);
+  usePreventRemove(!allowLeave && (dirty || busy), ({ data }) => {
+    if (locked.current) return;
+    leaveAction.current = data.action;
+    setPage('leave');
+  });
+  useEffect(() => {
+    if (allowLeave && leaveAction.current) {
+      const action = leaveAction.current;
+      leaveAction.current = null;
+      navigation?.dispatch?.(action);
+    }
+  }, [allowLeave, navigation]);
+  function list() {
+    setDraft(null);
+    setMessage('');
+    setBackup(false);
+    setConflict(false);
+    setPage('list');
+  }
+  function edit(note: CourseNote | null) {
+    setDraft({ id: note?.id ?? Crypto.randomUUID(), text: note?.text ?? '', original: note });
+    setMessage('');
+    setConflict(false);
+    setPage('edit');
+  }
+  function cancel() {
+    leaveAction.current = null;
+    if (dirty) setPage('leave');
+    else list();
+  }
+  const canAct = () => live.current && (!isCurrent || isCurrent());
+  async function persist(mode: 'save' | 'remove' | 'copy') {
+    if (!draft || locked.current || !canAct()) return;
+    locked.current = true;
+    setBusy(true);
+    setMessage('');
+    run.current++;
+    const id = mode === 'copy' ? Crypto.randomUUID() : draft.id;
+    const expected = mode === 'copy' ? null : (draft.original?.updatedAt ?? null);
+    try {
+      const input =
+        mode === 'remove' && draft.original
+          ? { id, expectedUpdatedAt: draft.original.updatedAt }
+          : { id, text: draft.text, expectedUpdatedAt: expected };
+      const next = await writeNativeCourseNote(scope, input, canAct);
+      if (!live.current) return;
+      setNotes(next);
+      if (tag && !next.some((n) => n.tags.includes(tag))) setTag('');
+      list();
+    } catch (error) {
+      if (!live.current) return;
+      setConflict(error instanceof CourseNoteConflictError);
+      if (mode === 'remove') {
+        setMessage('筆記尚未刪除，請核對目前內容再試。');
+      } else {
+        setPage('failed');
+      }
+    } finally {
+      locked.current = false;
+      if (live.current) setBusy(false);
+    }
+  }
+  const shareText =
+    backup && draft
+      ? courseNotesShareText(courseName, [draft])
+      : courseNotesShareText(courseName, notes || []);
+  async function share() {
+    if (locked.current || !canAct()) return;
+    locked.current = true;
+    setBusy(true);
+    setMessage('');
+    try {
+      await Share.share({ message: shareText });
+    } catch (error) {
+      if (live.current && (error as { name?: string })?.name !== 'AbortError')
+        setMessage('無法開啟分享選單，請再試一次。');
+    } finally {
+      locked.current = false;
+      if (live.current) setBusy(false);
+    }
+  }
+  const tags = [...new Set((notes || []).flatMap((n) => n.tags))];
+  const filtered = (notes || []).filter((n) => !tag || n.tags.includes(tag));
+  const title =
+    page === 'edit'
+      ? draft?.original
+        ? '編輯課程筆記'
+        : '新增課程筆記'
+      : page === 'filter'
+        ? '依標籤查看'
+        : page === 'delete'
+          ? '刪除這則筆記'
+          : page === 'share'
+            ? '分享課程筆記'
+            : page === 'failed'
+              ? '筆記尚未儲存'
+              : page === 'leave'
+                ? '保留筆記草稿'
+                : notes?.length === 0
+                  ? '尚未有課程筆記'
+                  : courseName;
+  const textStyle = { color: theme.colors.text, fontSize: 16 };
+  const box = {
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radius.lg,
+    padding: 16,
+    gap: 10,
   };
-
-  const canSave = Boolean(draft.trim()) && !notesLoading;
-
+  const action = (
+    text: string,
+    onPress: () => void,
+    kind: 'primary' | 'secondary' | 'danger' = 'secondary',
+    disabled = false,
+  ) => <Button key={text} text={text} kind={kind} disabled={busy || disabled} onPress={onPress} />;
+  function primaryAction() {
+    if (page === 'list' && notes) {
+      return action(notes.length ? '新增筆記' : '新增第一則筆記', () => edit(null), 'primary');
+    }
+    if (page === 'edit' && draft) {
+      return action(
+        draft.original ? '儲存修改' : '儲存筆記',
+        () => void persist('save'),
+        'primary',
+        !draft.text.trim(),
+      );
+    }
+    if (page === 'filter') return action('完成', () => setPage('list'), 'primary');
+    if (page === 'delete') return action('刪除筆記', () => void persist('remove'), 'danger');
+    if (page === 'share') return action('開啟分享選單', () => void share(), 'primary');
+    if (page === 'failed')
+      return conflict
+        ? action('另存新筆記', () => void persist('copy'), 'primary')
+        : action('重新儲存', () => void persist('save'), 'primary');
+    if (page === 'leave')
+      return action(
+        '繼續編輯',
+        () => {
+          leaveAction.current = null;
+          setPage('edit');
+        },
+        'primary',
+      );
+    return null;
+  }
+  const footer = primaryAction();
+  const frameStyle = { padding: theme.layout.screenHorizontalPadding, gap: 14 };
+  const Container = embedded ? View : ScrollView;
+  const containerProps = embedded
+    ? { style: frameStyle }
+    : {
+        style: { flex: 1 },
+        keyboardShouldPersistTaps: 'handled' as const,
+        contentContainerStyle: frameStyle,
+      };
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: theme.colors.bg }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={{ flex: 1, backgroundColor: theme.colors.bg }}
     >
-      <View
-        style={{
-          paddingHorizontal: theme.layout.screenHorizontalPadding,
-          paddingVertical: 12,
-          backgroundColor: theme.colors.surface,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: theme.colors.separator,
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 12,
-        }}
-      >
-        <View style={{ flex: 1 }}>
-          <Text
-            accessibilityRole="header"
-            style={{ color: theme.colors.text, fontSize: 18, fontWeight: '700', lineHeight: 24 }}
-            numberOfLines={1}
-          >
-            {courseName}
+      <Container {...containerProps}>
+        <Text accessibilityRole="header" style={{ ...textStyle, fontSize: 24, fontWeight: '700' }}>
+          {title}
+        </Text>
+        {message ? (
+          <Text accessibilityRole="alert" style={{ color: theme.colors.danger }}>
+            {message}
           </Text>
-          <Text style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 2 }}>
-            {notesLoading ? '載入中…' : `${notes.length} 則筆記 · 僅存裝置`}
-          </Text>
-        </View>
-        <Pressable
-          onPress={handleExport}
-          hitSlop={8}
-          disabled={notesLoading}
-          accessibilityRole="button"
-          accessibilityLabel="匯出筆記"
-          style={({ pressed }) => ({
-            minWidth: 44,
-            minHeight: 44,
-            alignItems: 'center',
-            justifyContent: 'center',
-            opacity: pressed || notesLoading ? 0.6 : 1,
-          })}
-        >
-          <Ionicons name="share-outline" size={22} color={theme.colors.accent} />
-        </Pressable>
-      </View>
-
-      {notesLoading ? (
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.colors.bg }}>
-          <ActivityIndicator size="large" color={theme.colors.accent} />
-        </View>
-      ) : (
-        <>
-          {tags.length > 0 && (
-            <View
-              style={{
-                borderBottomWidth: StyleSheet.hairlineWidth,
-                borderBottomColor: theme.colors.separator,
-                backgroundColor: theme.colors.bg,
-              }}
-            >
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{
-                  paddingHorizontal: theme.layout.screenHorizontalPadding,
-                  paddingVertical: 10,
-                  gap: 8,
-                }}
-              >
+        ) : null}
+        {page === 'list' &&
+          (notes === null ? (
+            readError ? (
+              <>
+                <Text style={textStyle}>無法讀取課程筆記。</Text>
+                {action('重新讀取', () => void reread())}
+              </>
+            ) : (
+              <ActivityIndicator accessibilityLabel="載入課程筆記" />
+            )
+          ) : notes.length === 0 ? (
+            <>{action('返回課程', () => (onClose ? onClose() : navigation?.goBack?.()))}</>
+          ) : (
+            <>
+              {filtered.map((n) => (
                 <Pressable
-                  onPress={() => setFilterTag(null)}
+                  key={n.id}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: !filterTag }}
-                  hitSlop={4}
-                  style={{
-                    paddingHorizontal: 14,
-                    minHeight: 36,
-                    justifyContent: 'center',
-                    borderRadius: theme.radius.md,
-                    backgroundColor: !filterTag ? theme.colors.accent : theme.colors.surface,
-                    borderWidth: 1,
-                    borderColor: !filterTag ? theme.colors.accent : theme.colors.border,
-                  }}
+                  onPress={() => edit(n)}
+                  style={box}
                 >
-                  <Text
-                    style={{
-                      color: !filterTag ? theme.colors.onAccent : theme.colors.text,
-                      fontSize: 13,
-                      fontWeight: !filterTag ? '700' : '500',
-                    }}
-                  >
-                    全部
+                  <Text numberOfLines={2} style={textStyle}>
+                    {n.text.split('\n')[0]}
+                  </Text>
+                  <Text style={{ color: theme.colors.textSecondary }}>
+                    {new Date(n.updatedAt).toLocaleString('zh-TW')}
                   </Text>
                 </Pressable>
-                {tags.map((t) => {
-                  const active = filterTag === t;
-                  return (
-                    <Pressable
-                      key={t}
-                      onPress={() => setFilterTag(active ? null : t)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      hitSlop={4}
-                      style={{
-                        paddingHorizontal: 14,
-                        minHeight: 36,
-                        justifyContent: 'center',
-                        borderRadius: theme.radius.md,
-                        backgroundColor: active ? theme.colors.accent : theme.colors.surface,
-                        borderWidth: 1,
-                        borderColor: active ? theme.colors.accent : theme.colors.border,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          color: active ? theme.colors.onAccent : theme.colors.text,
-                          fontSize: 13,
-                          fontWeight: active ? '700' : '500',
-                        }}
-                      >
-                        #{t}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          )}
-
-          <ScrollView
-            contentContainerStyle={{
-              paddingHorizontal: theme.layout.screenHorizontalPadding,
-              paddingTop: 16,
-              paddingBottom: 200,
-            }}
-          >
-            {filteredNotes.length === 0 ? (
-              <View
-                style={{
-                  paddingVertical: 32,
-                  alignItems: 'center',
-                  gap: 8,
-                }}
-              >
-                <Ionicons name="document-text-outline" size={32} color={theme.colors.muted} />
-                <Text
-                  style={{
-                    color: theme.colors.textSecondary,
-                    fontSize: 14,
-                    textAlign: 'center',
-                    lineHeight: 20,
-                  }}
-                >
-                  還沒有筆記。在下方輸入框寫第一則吧！
-                </Text>
-                <Text style={{ color: theme.colors.muted, fontSize: 12, textAlign: 'center' }}>
-                  提示：用 #標籤 可以分類，例如 #期中、#重點
-                </Text>
-              </View>
-            ) : (
-              <View style={{ gap: 8 }}>
-                <Text
-                  accessibilityRole="header"
-                  style={{
-                    color: theme.colors.textSecondary,
-                    fontSize: 12,
-                    fontWeight: '600',
-                    letterSpacing: 0.4,
-                  }}
-                >
-                  {filterTag ? `#${filterTag} · ${filteredNotes.length} 則` : `所有筆記（${filteredNotes.length}）`}
-                </Text>
-                <View
-                  style={{
-                    backgroundColor: theme.colors.surface,
-                    borderRadius: theme.radius.lg,
-                    borderWidth: 1,
-                    borderColor: theme.colors.border,
-                    overflow: 'hidden',
-                  }}
-                >
-                  {filteredNotes.map((n, idx) => (
-                    <View
-                      key={n.id}
-                      style={{
-                        padding: 14,
-                        borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
-                        borderTopColor: theme.colors.separator,
-                      }}
-                    >
-                      <Text style={{ fontSize: 14, color: theme.colors.text, lineHeight: 21 }}>
-                        {n.text}
-                      </Text>
-                      {n.tags.length > 0 && (
-                        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                          {n.tags.map((t) => (
-                            <Text
-                              key={t}
-                              style={{
-                                fontSize: 11,
-                                fontWeight: '600',
-                                color: theme.colors.accent,
-                                backgroundColor: theme.colors.accentSoft,
-                                paddingHorizontal: 8,
-                                paddingVertical: 3,
-                                borderRadius: theme.radius.sm,
-                                overflow: 'hidden',
-                              }}
-                            >
-                              #{t}
-                            </Text>
-                          ))}
-                        </View>
-                      )}
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          marginTop: 10,
-                        }}
-                      >
-                        <Text style={{ fontSize: 11, color: theme.colors.muted }}>
-                          {new Date(n.updatedAt).toLocaleString('zh-TW')}
-                        </Text>
-                        <View style={{ flexDirection: 'row', gap: 16 }}>
-                          <Pressable
-                            onPress={() => handleEdit(n)}
-                            hitSlop={8}
-                            accessibilityRole="button"
-                            style={{ minHeight: 28, justifyContent: 'center' }}
-                          >
-                            <Text style={{ fontSize: 13, fontWeight: '600', color: theme.colors.accent }}>
-                              編輯
-                            </Text>
-                          </Pressable>
-                          <Pressable
-                            onPress={() => handleDelete(n.id)}
-                            hitSlop={8}
-                            accessibilityRole="button"
-                            style={{ minHeight: 28, justifyContent: 'center' }}
-                          >
-                            <Text style={{ fontSize: 13, fontWeight: '600', color: theme.colors.danger }}>
-                              刪除
-                            </Text>
-                          </Pressable>
-                        </View>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
-          </ScrollView>
-        </>
-      )}
-
-      <View
-        style={{
-          position: 'absolute',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          backgroundColor: theme.colors.surface,
-          paddingHorizontal: theme.layout.screenHorizontalPadding,
-          paddingVertical: 12,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: theme.colors.separator,
-        }}
-      >
-        <TextInput
-          value={draft}
-          onChangeText={setDraft}
-          placeholder="寫筆記... 可用 #標籤"
-          placeholderTextColor={theme.colors.muted}
-          multiline
-          editable={!notesLoading}
-          style={{
-            backgroundColor: theme.colors.bg,
-            borderRadius: theme.radius.md,
-            borderWidth: 1,
-            borderColor: theme.colors.border,
-            padding: 10,
-            fontSize: 14,
-            color: theme.colors.text,
-            minHeight: 50,
-            maxHeight: 120,
-            textAlignVertical: 'top',
-          }}
-        />
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-          {editingId ? (
-            <Pressable
-              onPress={() => {
-                setEditingId(null);
-                setDraft('');
-              }}
-              accessibilityRole="button"
-              style={({ pressed }) => ({
-                minHeight: 44,
-                paddingHorizontal: 14,
-                borderRadius: theme.radius.md,
-                borderWidth: 1,
-                borderColor: theme.colors.border,
-                backgroundColor: theme.colors.surface,
-                alignItems: 'center',
-                justifyContent: 'center',
-                opacity: pressed ? 0.7 : 1,
+              ))}
+              {action('返回課程', () => (onClose ? onClose() : navigation?.goBack?.()))}
+              {action('標籤篩選', () => setPage('filter'))}
+              {action('匯出筆記', () => {
+                setBackup(false);
+                setPage('share');
               })}
-            >
-              <Text style={{ color: theme.colors.textSecondary, fontWeight: '600', fontSize: 14 }}>
-                取消
+            </>
+          ))}
+        {draft && page === 'edit' && (
+          <>
+            <View style={box}>
+              <Text style={textStyle}>筆記內容 *</Text>
+              <TextInput
+                accessibilityLabel="筆記內容"
+                editable={!busy}
+                multiline
+                value={draft.text}
+                onChangeText={(text) => setDraft({ ...draft, text })}
+                style={{
+                  ...textStyle,
+                  minHeight: 112,
+                  textAlignVertical: 'top',
+                  borderWidth: 1,
+                  borderColor: theme.colors.border,
+                  borderRadius: theme.radius.md,
+                  padding: 12,
+                }}
+              />
+            </View>
+            {draft.original && action('刪除筆記', () => setPage('delete'), 'danger')}
+            {action('取消', cancel)}
+          </>
+        )}
+        {page === 'filter' && (
+          <>
+            <Text style={textStyle}>標籤</Text>
+            {['', ...tags].map((t) => (
+              <Pressable
+                key={t}
+                accessibilityRole="button"
+                accessibilityState={{ selected: t === tag }}
+                onPress={() => setTag(t)}
+                style={box}
+              >
+                <Text style={textStyle}>{t || '全部'}</Text>
+              </Pressable>
+            ))}
+            {filtered.map((n) => (
+              <Text style={textStyle} key={n.id} numberOfLines={2}>
+                {n.text.split('\n')[0]}
               </Text>
-            </Pressable>
-          ) : null}
-          <Pressable
-            onPress={handleSave}
-            disabled={!canSave}
-            accessibilityRole="button"
-            style={({ pressed }) => ({
-              flex: 1,
-              minHeight: 44,
-              borderRadius: theme.radius.md,
-              backgroundColor: canSave ? theme.colors.accent : theme.colors.disabledBg,
-              alignItems: 'center',
-              justifyContent: 'center',
-              opacity: pressed && canSave ? 0.85 : 1,
+            ))}
+          </>
+        )}
+        {draft && page === 'delete' && (
+          <>
+            <Text style={textStyle}>筆記</Text>
+            <Text style={textStyle}>{draft.original?.text}</Text>
+            {action('保留', () => {
+              setMessage('');
+              setPage('edit');
             })}
-          >
-            <Text
-              style={{
-                color: canSave ? theme.colors.onAccent : theme.colors.disabledText,
-                fontWeight: '700',
-                fontSize: 14,
-              }}
-            >
-              {editingId ? '更新筆記' : '加入筆記'}
+          </>
+        )}
+        {draft && page === 'failed' && (
+          <>
+            <View style={box}>
+              <Text style={textStyle}>{draft.text}</Text>
+              <Text style={textStyle}>
+                {conflict ? '這則筆記已有更新。' : '本機儲存未完成。請保留目前文字後再試。'}
+              </Text>
+            </View>
+            {action('分享文字備份', () => {
+              setBackup(true);
+              setPage('share');
+            })}
+            {action('繼續編輯', () => setPage('edit'))}
+          </>
+        )}
+        {page === 'share' && (
+          <>
+            <Text style={textStyle}>分享內容</Text>
+            <Text selectable style={[box, textStyle]}>
+              {shareText}
             </Text>
-          </Pressable>
-        </View>
-      </View>
+            {action('返回筆記', () => {
+              setMessage('');
+              setPage(backup ? 'failed' : 'list');
+            })}
+          </>
+        )}
+        {draft && page === 'leave' && (
+          <>
+            <Text style={textStyle}>未儲存內容</Text>
+            <Text selectable style={[box, textStyle]}>
+              {draft.text}
+            </Text>
+            {action(
+              '放棄修改',
+              () => {
+                if (leaveAction.current) setAllowLeave(true);
+                list();
+              },
+              'danger',
+            )}
+          </>
+        )}
+      </Container>
+      {footer && (
+        <SafeAreaView
+          edges={embedded ? [] : ['bottom']}
+          style={{ backgroundColor: theme.colors.bg }}
+        >
+          <View
+            style={{ paddingHorizontal: theme.layout.screenHorizontalPadding, paddingVertical: 12 }}
+          >
+            {footer}
+          </View>
+        </SafeAreaView>
+      )}
     </KeyboardAvoidingView>
   );
 }

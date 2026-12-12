@@ -6,11 +6,11 @@ import {
 } from '@campus/shared/src/primaryDestinations';
 
 const icons = {
-  today: 'calendar',
+  today: 'home',
   assistant: 'social',
-  study: 'library',
+  study: 'course',
   life: 'services',
-  connect: 'community',
+  connect: 'social',
   me: 'profile',
 } as const;
 export const PRIMARY_DESTINATIONS = SHARED_DESTINATIONS.map((destination) => ({
@@ -28,7 +28,7 @@ export const SECONDARY_DESTINATIONS = SERVICE_DESTINATIONS.map((destination) => 
 }));
 export const ALL_DESTINATIONS = [...PRIMARY_DESTINATIONS, ...SECONDARY_DESTINATIONS];
 
-export type PrimaryNavigationSection = (typeof ALL_DESTINATIONS)[number]['id'] | 'more';
+export type PrimaryNavigationSection = (typeof ALL_DESTINATIONS)[number]['id'] | 'more' | 'explore';
 
 const standaloneServices = new Set(['/admin', '/merchant', '/support']);
 
@@ -43,8 +43,9 @@ export function primaryNavigationSection(
   // Legacy home aliases redirect to /; keep their active destination consistent.
   if (['/', '/today', '/today-v2', '/hub'].includes(pathname)) return 'today';
   if (includesRoute(pathname, '/ai-assistant')) return 'assistant';
-  if (includesRoute(pathname, '/explore')) return 'life';
-  if (pathname === '/connect') return 'connect';
+  if (includesRoute(pathname, '/explore')) return 'explore';
+  if (includesRoute(pathname, '/life')) return 'life';
+  if (includesRoute(pathname, '/connect')) return 'connect';
   if (
     includesRoute(pathname, '/orders') ||
     includesRoute(pathname, '/food') ||

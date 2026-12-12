@@ -170,3 +170,15 @@ it('keeps optional first-use personalization compact without saving or assuming 
   expect((screen.getByLabelText('你目前的階段') as HTMLSelectElement).value).toBe('unspecified');
   expect(localStorage.getItem(campusPreferencesStorageKey(scope))).toBeNull();
 });
+
+it('waits for a guest to choose a campus before offering home preferences', () => {
+  identity.session = null;
+  const { container, rerender } = render(
+    section({ scope: { owner: 'guest', schoolId: 'personal' }, events: [] }),
+  );
+  expect(container.textContent).toBe('');
+  expect(screen.queryByText('選擇校園後，可以另外設定該校的首頁安排。')).toBeNull();
+
+  rerender(section({ scope: { owner: 'guest', schoolId: 'pu' }, events: [] }));
+  expect(container.textContent).not.toBe('');
+});

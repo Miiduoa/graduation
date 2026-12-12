@@ -25,6 +25,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
@@ -81,19 +82,23 @@ function RotatingQRDisplay({ sessionId, secret }: { sessionId: string; secret: s
   const s = useThemeStyleSheet(createStyles);
   const [qrValue, setQrValue] = useState(() => generateRotatingQR(sessionId, secret));
   const fadeAnim = useRef(new Animated.Value(1)).current;
+  const reducedMotion = useReducedMotion();
   const [countdown, setCountdown] = useState(3);
 
   useEffect(() => {
     const interval = setInterval(() => {
       const newQR = generateRotatingQR(sessionId, secret);
-      Animated.sequence([
-        Animated.timing(fadeAnim, { toValue: 0.4, duration: 150, useNativeDriver: true }),
-        Animated.timing(fadeAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
-      ]).start();
+      // The countdown beside the code already says when it changes.
+      if (!reducedMotion) {
+        Animated.sequence([
+          Animated.timing(fadeAnim, { toValue: 0.4, duration: 150, useNativeDriver: true }),
+          Animated.timing(fadeAnim, { toValue: 1, duration: 150, useNativeDriver: true }),
+        ]).start();
+      }
       setQrValue(newQR);
     }, 3000);
     return () => clearInterval(interval);
-  }, [sessionId, secret, fadeAnim]);
+  }, [sessionId, secret, fadeAnim, reducedMotion]);
 
   useEffect(() => {
     const interval = setInterval(() => {

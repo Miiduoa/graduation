@@ -13,6 +13,11 @@ from urllib.parse import urlencode, urlsplit
 from playwright.async_api import async_playwright, expect
 
 
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
+
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / 'artifacts' / 'calendar-workspace'
 SCENARIOS = [
@@ -266,7 +271,9 @@ async def assert_date_horizontally_visible(button):
       return {left, right, visibleLeft: Math.max(gridLeft, offsetLeft),
         visibleRight: Math.min(gridLeft + grid.clientWidth, offsetLeft + width)};
     }''')
-    assert state['visibleLeft'] <= state['left'] < state['right'] <= state['visibleRight'], state
+    # A panned visual viewport snaps to whole pixels, so allow less than one CSS pixel of overhang.
+    tolerance = 1
+    assert state['visibleLeft'] - tolerance <= state['left'] < state['right'] <= state['visibleRight'] + tolerance, state
 
 
 async def assert_selected_day_revealed(page, date, previous_scroll_y, report):
@@ -349,7 +356,7 @@ async def inspect_layout(page, stage, report):
 
 async def check_tronclass(page, report, capture):
     due = page.get_by_test_id('calendar-due')
-    source = page.get_by_role('region', name='靜宜玩課雲期限', exact=True)
+    source = page.get_by_role('region', name='學校課務狀態', exact=True)
     title = 'synthetic-calendar-one 的合成校方作業'
     other_title = 'synthetic-calendar-two 的合成校方作業'
     row = due.locator('li').filter(has=page.get_by_role('heading', name=title, exact=True))
@@ -393,7 +400,6 @@ async def check_tronclass(page, report, capture):
     report['checks'].append('The production client decoder, hook and calendar show the school deadline, pending state and revision-bound school-course URL')
     await capture('school-deadline')
 
-    refresh = due.get_by_role('button', name='更新課程期限', exact=True)
     await page.clock.set_fixed_time(datetime.fromisoformat('2028-01-01T12:01:00+08:00'))
     await page.evaluate('window.__calendarQA.setTronClassPartial(true)')
     await refresh.click()
@@ -689,10 +695,11 @@ async def run_scenario(browser, server_url, config):
                 await page.get_by_role('button', name='新增行程', exact=True).evaluate('button => button.click()')
                 title = page.get_by_label('標題', exact=True)
                 await expect(title).to_be_focused()
+                # The panned viewport snaps to whole pixels; a text field may start up to 1px before it.
                 await page.wait_for_function('''() => {
                   const {left, top, bottom} = document.activeElement.getBoundingClientRect();
                   const viewport = window.visualViewport;
-                  return left >= viewport.offsetLeft && left < viewport.offsetLeft + viewport.width &&
+                  return left >= viewport.offsetLeft - 1 && left < viewport.offsetLeft + viewport.width &&
                     top >= viewport.offsetTop && bottom <= viewport.offsetTop + viewport.height;
                 }''')
                 report['checks'].append('Opening the editor from a panned viewport reveals the focused title')

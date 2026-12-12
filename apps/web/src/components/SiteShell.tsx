@@ -23,6 +23,8 @@ export function SiteShell(props: {
   schoolCode?: string;
   compactHeading?: boolean;
   showAcademicNavigation?: boolean;
+  /** Optional action alongside the page title. */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const t = useWebLanguage();

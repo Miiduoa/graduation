@@ -418,7 +418,7 @@ export function TodayAgentPanel(props: TodayAgentPanelProps) {
           <div className={styles.empty}>
             <p>{props.tasks.length
               ? '目前讀到的待辦沒有可提前安排的期限，請先查看作業收件狀態。'
-              : '目前讀到的課程沒有待安排的作業或測驗。'}</p>
+              : '目前沒有可安排的作業或測驗。'}</p>
             <Link href="/classroom">查看課程與作業</Link>
           </div>
         ) : null}

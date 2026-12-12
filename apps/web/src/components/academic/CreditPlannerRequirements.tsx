@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
+import { useState, type Dispatch, type FormEvent, type RefObject, type SetStateAction } from 'react';
 import {
   MAX_MILESTONES,
   PLANNER_CATEGORIES,
@@ -19,9 +19,11 @@ function invalidCredit(value: string) {
 export function CreditPlannerRequirements({
   plan,
   setPlan,
+  detailsRef,
 }: {
   plan: CreditPlan;
   setPlan: Dispatch<SetStateAction<CreditPlan>>;
+  detailsRef?: RefObject<HTMLDetailsElement | null>;
 }) {
   const [milestoneName, setMilestoneName] = useState('');
   const [message, setMessage] = useState('');
@@ -61,7 +63,7 @@ export function CreditPlannerRequirements({
   }
 
   return (
-    <details className={styles.details}>
+    <details className={styles.details} ref={detailsRef}>
       <summary>
         <strong className={styles.summaryText}>分類門檻與非學分條件（選填）</strong>
         <span aria-hidden="true" className={styles.chevron}>⌄</span>
@@ -76,7 +78,7 @@ export function CreditPlannerRequirements({
           {PLANNER_CATEGORIES.map(({ key, label }) => {
             const row = summary.categoryGaps.find((entry) => entry.key === key)!;
             return (
-              <section key={key} className={styles.goalCard} aria-label={label + '分類門檻'}>
+              <section key={key} className={styles.goalCard} data-category={key} aria-label={label + '分類門檻'}>
                 <header>
                   <strong>{label}</strong>
                   <span>規劃 {formatCredits(row.planned)} 學分</span>

@@ -1,6 +1,6 @@
 # 07_me_features.yaml
 # 從已登入學生的頭像選單驗證名片與成就紀錄。
-# 頭像按鈕在探索畫面（助理分頁內的校園巢狀堆疊）。
+# 頭像按鈕在校園分頁的探索畫面。
 
 appId: ${APP_ID}
 name: Me Features (Header Drawer)
@@ -12,7 +12,7 @@ tags:
 
 - runFlow: ../helpers/sign-in-student.yaml
 - tapOn:
-    id: tab-助理
+    id: nuni-ask
 - runFlow:
     file: ../helpers/open-campus-link.yaml
     env:
@@ -80,7 +80,7 @@ tags:
 - tapOn: '返回'
 
 - tapOn:
-    id: tab-助理
+    id: nuni-ask
 - runFlow:
     file: ../helpers/open-campus-link.yaml
     env:

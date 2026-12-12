@@ -432,6 +432,7 @@ export function useStudyWorkloadExecution(
   return {
     states: visible.states, pending: visible.pending, error: visible.error, ready: visible.ready,
     recoveryCards: visible.recoveryCards, displayCards, hasUnresolved,
+    canConfirm: visible.ready && !visible.pending && !visible.previewInvalid && sourceCurrent && !visible.recoveryCards.length,
     canPrepare: visible.ready && !visible.pending && !hasUnresolved && !partial,
     confirm, reconcile, cancel, checkBeforePreview, retry, resetCompleted,
   };

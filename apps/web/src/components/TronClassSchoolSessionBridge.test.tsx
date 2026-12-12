@@ -51,7 +51,7 @@ beforeEach(() => {
   fixture.signIn.mockReset().mockImplementation(async (_auth: unknown, token: string) => {
     const account = token.startsWith('token-b') ? 'b' : 'a';
     const user = { uid: `school-${account}`, getIdTokenResult: async () => ({ claims: {
-      schoolId: 'pu', role: 'student', schoolIdentitySource: 'tronclass', tronClassOwnerKey: `platform:${account}`,
+      schoolId: 'pu', role: 'student', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: `platform:${account}`,
       tronClassGrantId: sha256(`platform:${account}`),
       bindingRevision: revision, schoolIdentityExpiresAt: String(expiresAt),
     } }) };

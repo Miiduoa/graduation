@@ -394,7 +394,7 @@ describe('TronClass batch workload with verified reservations', () => {
     let permissions = 0;
     f.adapter.permissions = async () => {
       if (++permissions === 2) f.grant.permissions.readCourseData = false;
-      return { createPersonalEvent: true, prepareFoodOrder: false };
+      return { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false };
     };
     const result = await f.workload({}, writes);
     expect(result.workload.tasks[0]).toMatchObject({ title: null, courseTitle: null, plannedMinutes: 0, reservedMinutes: 0 });
@@ -409,7 +409,7 @@ describe('TronClass batch workload with verified reservations', () => {
     let permissions = 0;
     f.adapter.permissions = async () => {
       if (++permissions === 2) f.grant.permissions.readCourseData = false;
-      return { createPersonalEvent: true, prepareFoodOrder: false };
+      return { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false };
     };
     const result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }], existingPlans: [savedProof(first.cards[0])] });
     expect(result.workload.tasks[0]).toMatchObject({ title: null, reservedMinutes: 0, plannedMinutes: 0 });
@@ -588,7 +588,7 @@ describe('TronClass plan, confirmation, followup and recovery', () => {
     let permissions = 0;
     f.adapter.permissions = async () => {
       if (++permissions === 2) f.grant.permissions.readCourseData = false;
-      return { createPersonalEvent: true, prepareFoodOrder: false };
+      return { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: false };
     };
     await expect(f.save(card)).rejects.toMatchObject({ code: 'TRONCLASS_AGENT_PERMISSION_REQUIRED' });
     expect(f.writes).toHaveLength(0);

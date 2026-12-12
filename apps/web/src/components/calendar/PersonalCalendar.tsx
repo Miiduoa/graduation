@@ -360,7 +360,7 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
   coursework: ReturnType<typeof useTronClassCoursework>;
   coverage: ReturnType<typeof calendarTronClassCoverage>;
 }) {
-  const { view, load } = coursework;
+  const { view } = coursework;
   const busy = view.phase === 'checking' || view.phase === 'reading';
   const snapshot = currentTronClassCourseworkSnapshot(view);
   const readMessage = view.message !== '顯示上次讀取的課務，可重新讀取以更新。' ? view.message : '';

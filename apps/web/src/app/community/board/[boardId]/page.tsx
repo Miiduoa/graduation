@@ -162,7 +162,7 @@ function BoardDetailInner({ schoolId }: { schoolId: string }) {
             <div style={{ fontSize: 18, fontWeight: 700 }}>{board?.name ?? boardId}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
               {CAMPUS_BOARD_TYPE_LABEL[(board?.type ?? 'topic') as CampusBoardType]}板
-              {board?.defaultAnonymous ? ' · 預設匿名' : ''}
+              {board?.requiresSignedPosts === true ? ' · 發文必須署名' : board?.defaultAnonymous ? ' · 預設匿名' : ''}
             </div>
           </div>
           <button

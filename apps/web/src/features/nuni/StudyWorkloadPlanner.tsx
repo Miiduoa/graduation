@@ -17,10 +17,18 @@ import { usePersonalImportScope } from '@/lib/usePersonalImports';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { useClientNow } from '@/lib/useMaterialClientState';
 import { useNuniSession } from './Session';
-import { AssistantCardStack } from './assistant/AssistantCards';
+import { StudyWorkloadCards } from './StudyWorkloadCards';
+import { StudyWeek } from './StudyWeek';
+import { StudyFocus } from './StudyFocus';
 import { isAssistantCalendarActionReady } from './assistant/execution';
-import { nuniWorkloadSources, tronClassWorkloadSources, workloadSourceHref,
-  workloadSourceLabel, workloadSourceSnapshot, type StudyWorkloadSource } from './studyWorkloadSources';
+import {
+  nuniWorkloadSources,
+  tronClassWorkloadSources,
+  workloadSourceHref,
+  workloadSourceLabel,
+  workloadSourceSnapshot,
+  type StudyWorkloadSource,
+} from './studyWorkloadSources';
 import { useStudyWorkloadExecution } from './useStudyWorkloadExecution';
 import { useStudyWorkloadPreferences } from './useStudyWorkloadPreferences';
 import { parseStudyWorkloadSettings } from './studyWorkloadPreferences';
@@ -32,13 +40,14 @@ import {
 import styles from './StudyWorkloadPlanner.module.css';
 
 type Props = {
+  showWeek?: boolean;
   tasks: NuniStudyTask[];
   loading?: boolean;
   partial?: boolean;
   platformIncomplete?: boolean;
   context?: string;
   onRefresh?: () => void;
-  school?: ReturnType<typeof useTronClassCoursework>;
+  school?: Pick<ReturnType<typeof useTronClassCoursework>, 'view' | 'load'>;
   /** Display filter only; undefined includes all verified school courses, null includes none. */
   schoolCourseId?: number | null;
 };
@@ -72,17 +81,31 @@ type PreviewState = {
 /** The key on the parent makes a session or school change a new, empty working lifetime. */
 export function StudyWorkloadPlannerContent(props: Props & { scope: StudyWorkloadScope }) {
   const preferences = useStudyWorkloadPreferences(props.scope);
-  if (!preferences.ready) return (
-    <section className={styles.panel} aria-label="課業時間安排">
-      <Button type="button" variant="outline" disabled>安排讀書時間</Button>
-    </section>
+  if (!preferences.ready)
+    return (
+      <section className={styles.panel} aria-label="課業時間安排">
+        <Button type="button" variant="outline" disabled>
+          安排讀書時間
+        </Button>
+      </section>
+    );
+  return (
+    <StudyWorkloadPlannerForm
+      {...props}
+      preferences={preferences}
+      key={JSON.stringify([
+        props.scope.context,
+        props.scope.accountId,
+        props.scope.schoolId,
+        preferences.generation,
+      ])}
+    />
   );
-  return <StudyWorkloadPlannerForm {...props} preferences={preferences}
-    key={JSON.stringify([props.scope.context, props.scope.accountId, props.scope.schoolId, preferences.generation])} />;
 }
 
 function StudyWorkloadPlannerForm({
   scope,
+  showWeek,
   preferences,
   tasks,
   loading = false,
@@ -92,9 +115,15 @@ function StudyWorkloadPlannerForm({
   schoolCourseId,
   context = '',
   onRefresh,
-}: Props & { scope: StudyWorkloadScope; preferences: ReturnType<typeof useStudyWorkloadPreferences> }) {
+}: Props & {
+  scope: StudyWorkloadScope;
+  preferences: ReturnType<typeof useStudyWorkloadPreferences>;
+}) {
   const panelId = useId();
   const [expanded, setExpanded] = useState(preferences.generation > 1);
+  const [editing, setEditing] = useState(true);
+  const formRef = useRef<HTMLFormElement>(null);
+  const cardsRef = useRef<HTMLDivElement>(null);
   const [selection, setSelection] = useState<Record<string, string>>({});
   const [fromTime, setFromTime] = useState(preferences.loaded.fromTime);
   const [toTime, setToTime] = useState(preferences.loaded.toTime);
@@ -108,18 +137,23 @@ function StudyWorkloadPlannerForm({
   const mounted = useRef(false);
   const clock = useClientNow();
   const schoolSource = tronClassWorkloadSources(school?.view, scope.schoolId, clock ?? NaN);
-  const schoolItems = schoolSource.items.filter(item => schoolCourseId === undefined ||
-    item.identity.source === 'tronclass' && item.identity.courseId === schoolCourseId);
+  const schoolItems = schoolSource.items.filter(
+    (item) =>
+      schoolCourseId === undefined ||
+      (item.identity.source === 'tronclass' && item.identity.courseId === schoolCourseId),
+  );
   const sources = [...nuniWorkloadSources(platformIncomplete ? [] : tasks), ...schoolItems];
   const source = useRef(sources);
-  const candidates = sources.filter(item => item.pending);
-  const validKeys = new Set(candidates.map(item => item.key));
+  const candidates = sources.filter((item) => item.pending);
+  const validKeys = new Set(candidates.map((item) => item.key));
   const selectedKeys = Object.keys(selection).filter((key) => validKeys.has(key));
-  const selectedLoading = loading && sources.some(item => selectedKeys.includes(item.key) && item.identity.source !== 'tronclass');
+  const selectedLoading =
+    loading &&
+    sources.some((item) => selectedKeys.includes(item.key) && item.identity.source !== 'tronclass');
   const sourceLoading = useRef(selectedLoading);
   if (selectedKeys.length !== Object.keys(selection).length) {
     // A source that disappears or stops accepting work must be selected again if it returns.
-    setSelection(Object.fromEntries(selectedKeys.map(key => [key, selection[key]])));
+    setSelection(Object.fromEntries(selectedKeys.map((key) => [key, selection[key]])));
   }
   const currentSnapshot = workloadSourceSnapshot(sources, selectedKeys);
   const sourceSnapshot = JSON.stringify([selectedLoading, currentSnapshot]);
@@ -145,13 +179,23 @@ function StudyWorkloadPlannerForm({
   });
   const sourceCurrent =
     !preview ||
-    (!selectedLoading && workloadSourceSnapshot(sources, preview.keys) === preview.source && inputs === preview.inputs);
+    (!selectedLoading &&
+      workloadSourceSnapshot(sources, preview.keys) === preview.source &&
+      inputs === preview.inputs);
   const execution = useStudyWorkloadExecution(
     scope,
     preview?.result.cards ?? EMPTY_CARDS,
     preview?.result.expiresAt ?? null,
     sourceCurrent,
   );
+  const [recoveryCount, setRecoveryCount] = useState(0);
+  if (recoveryCount !== execution.recoveryCards.length) {
+    setRecoveryCount(execution.recoveryCards.length);
+    if (execution.recoveryCards.length > recoveryCount) {
+      setExpanded(true);
+      setEditing(false);
+    }
+  }
   const busy = planning || execution.pending !== null;
   const savedSome = execution.displayCards.some(
     (card) => execution.states[card.mutationId]?.status === 'verified',
@@ -190,14 +234,21 @@ function StudyWorkloadPlannerForm({
 
   function changeEstimate(key: string, value: string) {
     if (locked) return;
-    setSelection(current => ({ ...current, [key]: value }));
+    setSelection((current) => ({ ...current, [key]: value }));
     const minutes = Number(value);
     if (!value.trim() || !Number.isSafeInteger(minutes) || minutes < 1 || minutes > 480) return;
-    setEstimates(current => ({ ...current, [key]: minutes }));
+    setEstimates((current) => ({ ...current, [key]: minutes }));
     preferences.save({ estimate: { key, minutes } });
   }
 
-  function changeSettings(change: Partial<{ fromTime: string; toTime: string; dailyBudget: string; sessionMinutes: string }>) {
+  function changeSettings(
+    change: Partial<{
+      fromTime: string;
+      toTime: string;
+      dailyBudget: string;
+      sessionMinutes: string;
+    }>,
+  ) {
     if (locked) return;
     const next = { fromTime, toTime, dailyBudget, sessionMinutes, ...change };
     setFromTime(next.fromTime);
@@ -205,15 +256,28 @@ function StudyWorkloadPlannerForm({
     setDailyBudget(next.dailyBudget);
     setSessionMinutes(next.sessionMinutes);
     try {
-      const settings = parseStudyWorkloadSettings({ fromTime: next.fromTime, toTime: next.toTime,
-        dailyBudgetMinutes: Number(next.dailyBudget), sessionMinutes: Number(next.sessionMinutes) });
+      const settings = parseStudyWorkloadSettings({
+        fromTime: next.fromTime,
+        toTime: next.toTime,
+        dailyBudgetMinutes: Number(next.dailyBudget),
+        sessionMinutes: Number(next.sessionMinutes),
+      });
       preferences.save({ settings });
-    } catch { /* Keep incomplete form input editable without replacing valid saved preferences. */ }
+    } catch {
+      /* Keep incomplete form input editable without replacing valid saved preferences. */
+    }
   }
 
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (flight.current || busy || selectedLoading || !preferences.ready || !execution.checkBeforePreview()) return;
+    if (
+      flight.current ||
+      busy ||
+      selectedLoading ||
+      !preferences.ready ||
+      !execution.checkBeforePreview()
+    )
+      return;
     let request: CourseworkWorkloadRequest;
     try {
       request = parseCourseworkWorkloadRequest({
@@ -254,6 +318,7 @@ function StudyWorkloadPlannerForm({
       }
       if (!execution.checkBeforePreview('finish')) return;
       setPreview({ result, request, keys, source: snapshot, inputs });
+      setEditing(false);
     } catch (failure) {
       if (mounted.current && !controller.signal.aborted)
         setError(failure instanceof Error ? failure.message : '安排未完成，請稍後重試。');
@@ -265,6 +330,7 @@ function StudyWorkloadPlannerForm({
 
   const result = preview?.result.workload;
   const hiddenDraft = preview !== null && !sourceCurrent && !savedSome && !execution.hasUnresolved;
+  const showSetup = editing || hiddenDraft || (!preview && !execution.recoveryCards.length);
   return (
     <section className={styles.panel} aria-label="課業時間安排">
       <Button
@@ -277,314 +343,456 @@ function StudyWorkloadPlannerForm({
       >
         安排讀書時間
       </Button>
+      <div hidden={!expanded}>
+        <StudyFocus courses={[...new Set(sources.map((item) => item.courseTitle).filter(Boolean))]} />
+      </div>
       {expanded && (
         <div id={panelId} className={styles.workspace}>
+          {showWeek && clock !== null && <StudyWeek scope={scope} now={clock} />}
           <div className={styles.heading}>
-            <h3>接下來七天</h3>
+            <h3>{execution.recoveryCards.length ? '接續未完成的安排' : '七天課務安排'}</h3>
             {onRefresh && (
               <Button type="button" variant="ghost" disabled={busy || loading} onClick={onRefresh}>
                 更新課務
               </Button>
             )}
           </div>
-          {school && scope.schoolId === 'pu' && <div className={styles.schoolSource}>
-            {(school.view.phase === 'checking' || school.view.phase === 'reading') ? (
-              <p role="status" className={styles.status}>
-                {school.view.phase === 'checking' ? '正在核對校方連接…' : '正在讀取校方作業…'}
-              </p>
-            ) : school.view.phase === 'disconnected' ? (
-              <Link className="btn" href="/tronclass?campus=pu">
-                {school.view.reconnect ? '重新連接玩課雲' : '連接玩課雲'}
-              </Link>
-            ) : school.view.phase !== 'disabled' && (
-              <Button type="button" variant="outline" disabled={busy}
-                onClick={() => { void school.load(school.view.phase === 'ready'); }}>
-                {school.view.phase === 'error' ? '重新核對校方連接'
-                  : school.view.snapshot ? '更新校方作業' : '讀取校方作業'}
-              </Button>
-            )}
-            {(schoolSource.message || school.view.phase === 'error') && (
-              <p role="alert" className={styles.error}>{schoolSource.message || school.view.message}</p>
-            )}
-          </div>}
-          <form
-            onSubmit={(event) => {
-              void prepare(event);
-            }}
-          >
-            <fieldset className={styles.tasks} disabled={locked}>
-              <legend>選擇課務與剩餘分鐘</legend>
-              {candidates.map((task) => {
-                const key = task.key;
-                const selected = Object.hasOwn(selection, key);
-                const label = workloadSourceLabel(task);
-                const sourcePending = task.identity.source !== 'tronclass' && loading;
-                return (
-                  <div className={styles.choice} key={key}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={selected}
-                        disabled={sourcePending}
-                        aria-label={`安排${label}`}
-                        onChange={(event) => changeSelection(task, event.target.checked)}
-                      />
-                      <span className={styles.taskName}>
-                        {label}
-                        <span className={styles.deadline}>
-                          {task.dueAt && parseTaipeiInstant(task.dueAt) !== null
-                            ? `截止 ${formatTaipeiDateTime(task.dueAt, { seconds: false })}`
-                            : '未提供截止時間'}
-                        </span>
-                      </span>
-                    </label>
-                    {selected ? (
-                      <Input
-                        type="number"
-                        min={1}
-                        max={480}
-                        step={1}
-                        aria-label={`${label}還需要幾分鐘`}
-                        value={selection[key]}
-                        disabled={sourcePending}
-                        inputMode="numeric"
-                        onChange={(event) => changeEstimate(key, event.target.value)}
-                      />
+          <div className={styles.resultLayout}>
+            <div className={styles.mainColumn}>
+              {school &&
+                scope.schoolId === 'pu' &&
+                (showSetup || school.view.phase !== 'ready' || schoolSource.message) && (
+                  <div className={styles.schoolSource}>
+                    {school.view.phase === 'checking' || school.view.phase === 'reading' ? (
+                      <p role="status" className={styles.status}>
+                        {school.view.phase === 'checking'
+                          ? '正在核對校方連接…'
+                          : '正在讀取校方作業…'}
+                      </p>
+                    ) : school.view.phase === 'disconnected' ? (
+                      <Link className="btn" href="/tronclass?campus=pu">
+                        {school.view.reconnect ? '重新連接玩課雲' : '連接玩課雲'}
+                      </Link>
                     ) : (
-                      <span />
+                      school.view.phase !== 'disabled' && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => {
+                            void school.load(school.view.phase === 'ready');
+                          }}
+                        >
+                          {school.view.phase === 'error'
+                            ? '重新核對校方連接'
+                            : school.view.snapshot
+                              ? '更新校方作業'
+                              : '讀取校方作業'}
+                        </Button>
+                      )
+                    )}
+                    {(schoolSource.message || school.view.phase === 'error') && (
+                      <p role="alert" className={styles.error}>
+                        {schoolSource.message || school.view.message}
+                      </p>
                     )}
                   </div>
-                );
-              })}
-              {!candidates.length && !loading && (!school || scope.schoolId !== 'pu' ||
-                (clock !== null && school.view.phase === 'ready' && school.view.snapshot && !schoolSource.message)) && (
-                <p className={styles.status}>目前沒有可安排的課務。</p>
-              )}
-            </fieldset>
-            <div className={styles.settings}>
-              <Input
-                type="time"
-                label="每天開始時間"
-                value={fromTime}
-                disabled={locked}
-                onChange={(event) => changeSettings({ fromTime: event.target.value })}
-              />
-              <Input
-                type="time"
-                label="每天結束時間"
-                value={toTime}
-                disabled={locked}
-                onChange={(event) => changeSettings({ toTime: event.target.value })}
-              />
-              <Input
-                type="number"
-                label="每日上限（含休息，分鐘）"
-                min={1}
-                max={480}
-                step={1}
-                value={dailyBudget}
-                disabled={locked}
-                onChange={(event) => changeSettings({ dailyBudget: event.target.value })}
-              />
-              <Input
-                type="number"
-                label="每段最長（分鐘）"
-                min={5}
-                max={120}
-                step={1}
-                value={sessionMinutes}
-                disabled={locked}
-                onChange={(event) => changeSettings({ sessionMinutes: event.target.value })}
-              />
-            </div>
-            <div className={styles.actions}>
-              <Button
-                type="submit"
-                variant="primary"
-                loading={planning}
-                disabled={locked || selectedLoading || !preferences.ready || !selectedKeys.length || !execution.canPrepare}
+                )}
+              <form
+                ref={formRef}
+                id={`${panelId}-settings`}
+                className={styles.setupPanel}
+                hidden={!showSetup}
+                onSubmit={(event) => {
+                  void prepare(event);
+                }}
               >
-                {planning ? '正在核對時間…' : '預覽安排'}
-              </Button>
-              {savedSome && allSettled && (
+                <fieldset className={styles.tasks} disabled={locked}>
+                  <legend>選擇課務與剩餘分鐘</legend>
+                  {candidates.map((task) => {
+                    const key = task.key;
+                    const selected = Object.hasOwn(selection, key);
+                    const label = workloadSourceLabel(task);
+                    const sourcePending = task.identity.source !== 'tronclass' && loading;
+                    return (
+                      <div className={styles.choice} key={key}>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            disabled={sourcePending}
+                            aria-label={`安排${label}`}
+                            onChange={(event) => changeSelection(task, event.target.checked)}
+                          />
+                          <span className={styles.taskName}>
+                            {label}
+                            <span className={styles.deadline}>
+                              {task.dueAt && parseTaipeiInstant(task.dueAt) !== null
+                                ? `截止 ${formatTaipeiDateTime(task.dueAt, { seconds: false })}`
+                                : '未提供截止時間'}
+                            </span>
+                          </span>
+                        </label>
+                        {selected ? (
+                          <Input
+                            type="number"
+                            min={1}
+                            max={480}
+                            step={1}
+                            aria-label={`${label}還需要幾分鐘`}
+                            value={selection[key]}
+                            disabled={sourcePending}
+                            inputMode="numeric"
+                            onChange={(event) => changeEstimate(key, event.target.value)}
+                          />
+                        ) : (
+                          <span />
+                        )}
+                      </div>
+                    );
+                  })}
+                  {!candidates.length &&
+                    !loading &&
+                    (!school ||
+                      scope.schoolId !== 'pu' ||
+                      (clock !== null &&
+                        school.view.phase === 'ready' &&
+                        school.view.snapshot &&
+                        !schoolSource.message)) && (
+                      <p className={styles.status}>目前沒有可安排的課務。</p>
+                    )}
+                </fieldset>
+                <div className={styles.settings}>
+                  <Input
+                    type="time"
+                    label="每天開始時間"
+                    value={fromTime}
+                    disabled={locked}
+                    onChange={(event) => changeSettings({ fromTime: event.target.value })}
+                  />
+                  <Input
+                    type="time"
+                    label="每天結束時間"
+                    value={toTime}
+                    disabled={locked}
+                    onChange={(event) => changeSettings({ toTime: event.target.value })}
+                  />
+                  <Input
+                    type="number"
+                    label="每日上限（含休息，分鐘）"
+                    min={1}
+                    max={480}
+                    step={1}
+                    value={dailyBudget}
+                    disabled={locked}
+                    onChange={(event) => changeSettings({ dailyBudget: event.target.value })}
+                  />
+                  <Input
+                    type="number"
+                    label="每段最長（分鐘）"
+                    min={5}
+                    max={120}
+                    step={1}
+                    value={sessionMinutes}
+                    disabled={locked}
+                    onChange={(event) => changeSettings({ sessionMinutes: event.target.value })}
+                  />
+                </div>
+                <div className={styles.actions}>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    loading={planning}
+                    disabled={
+                      locked ||
+                      selectedLoading ||
+                      !preferences.ready ||
+                      !selectedKeys.length ||
+                      !execution.canPrepare
+                    }
+                  >
+                    {planning ? '正在核對時間…' : '預覽安排'}
+                  </Button>
+                </div>
+              </form>
+              {loading && (
+                <p role="status" className={styles.status}>
+                  正在讀取課務…
+                </p>
+              )}
+              {platformIncomplete && (
+                <p role="status" className={styles.status}>
+                  {scope.schoolId === 'pu'
+                    ? 'nuni 課務尚未完整讀取，可先安排已核對的校方作業。'
+                    : 'nuni 課務尚未完整讀取，請更新課務。'}
+                </p>
+              )}
+              {(partial || (schoolSource.partial && !schoolSource.message)) &&
+                !platformIncomplete && (
+                  <p role="status" className={styles.status}>
+                    部分課務尚未讀取，請更新課務後補齊。
+                  </p>
+                )}
+              {error && (
+                <p role="alert" className={styles.error}>
+                  {error}
+                </p>
+              )}
+              {preferences.error && (
+                <div>
+                  <p role="alert" className={styles.error}>
+                    {preferences.error}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={busy || execution.hasUnresolved}
+                    onClick={preferences.reload}
+                  >
+                    載入已保存設定
+                  </Button>
+                </div>
+              )}
+              {execution.error && (
+                <p role="alert" className={styles.error}>
+                  {execution.error}
+                </p>
+              )}
+              {!execution.ready && !execution.pending && (
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={busy}
                   onClick={() => {
-                    if (!execution.resetCompleted()) return;
-                    setSelection({});
-                    setPreview(null);
-                    setError('');
-                    onRefresh?.();
+                    void execution.retry();
                   }}
                 >
-                  安排其他課務
+                  重試行程核對
                 </Button>
               )}
-            </div>
-          </form>
-          {loading && (
-            <p role="status" className={styles.status}>
-              正在讀取課務…
-            </p>
-          )}
-          {platformIncomplete && (
-            <p role="status" className={styles.status}>{scope.schoolId === 'pu'
-              ? 'nuni 課務尚未完整讀取，可先安排已核對的校方作業。'
-              : 'nuni 課務尚未完整讀取，請更新課務。'}</p>
-          )}
-          {(partial || (schoolSource.partial && !schoolSource.message)) && !platformIncomplete && (
-            <p role="status" className={styles.status}>
-              部分課務尚未讀取，請更新課務後補齊。
-            </p>
-          )}
-          {error && (
-            <p role="alert" className={styles.error}>
-              {error}
-            </p>
-          )}
-          {preferences.error && (
-            <div>
-              <p role="alert" className={styles.error}>{preferences.error}</p>
-              <Button type="button" variant="ghost" disabled={busy || execution.hasUnresolved}
-                onClick={preferences.reload}>載入已保存設定</Button>
-            </div>
-          )}
-          {execution.error && (
-            <p role="alert" className={styles.error}>
-              {execution.error}
-            </p>
-          )}
-          {!execution.ready && !execution.pending && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                void execution.retry();
-              }}
-            >
-              重試行程核對
-            </Button>
-          )}
-          {preview && !sourceCurrent && !preferences.error && (
-            <p role="alert" className={styles.error}>
-              {savedSome || execution.hasUnresolved
-                ? '課務或時間設定已變更，請先核對已送出的行程並取消剩餘安排。'
-                : '課務或時間設定已變更，請重新預覽安排。'}
-            </p>
-          )}
-          {result && !hiddenDraft && (
-            <section className={styles.preview} aria-label="工作量預覽">
-              <h4>安排預覽</h4>
-              <dl className={styles.totals}>
-                <div>
-                  <dt>預估需要</dt>
-                  <dd>{result.tasks.reduce((sum, task) => sum + task.estimatedMinutes, 0)} 分鐘</dd>
-                </div>
-                <div>
-                  <dt>既有安排涵蓋</dt>
-                  <dd>{result.reservedMinutes ?? 0} 分鐘</dd>
-                </div>
-                <div>
-                  <dt>這次新增</dt>
-                  <dd>{result.plannedMinutes} 分鐘</dd>
-                </div>
-                <div>
-                  <dt>尚未安排</dt>
-                  <dd>{result.unplannedMinutes} 分鐘</dd>
-                </div>
-              </dl>
-              {(result.reservedMinutes ?? 0) > 0 && result.plannedMinutes === 0 && result.unplannedMinutes === 0 && (
-                <p role="status" className={styles.status}>所需時間已由先前的安排涵蓋。</p>
-              )}
-              {result.unplannedMinutes > 0 && (
-                <p role="status" className={styles.shortage}>
-                  還有 {result.unplannedMinutes} 分鐘尚未安排。
+              {preview && !sourceCurrent && !preferences.error && (
+                <p role="alert" className={styles.error}>
+                  {savedSome || execution.hasUnresolved
+                    ? '課務或時間設定已變更，請先核對已送出的行程並取消剩餘安排。'
+                    : '課務或時間設定已變更，請重新預覽安排。'}
                 </p>
               )}
-              {result.tasks
-                .filter((task) => task.reasons.length > 0)
-                .map((task) => (
-                  <p
-                    className={styles.error}
-                    key={courseworkWorkloadKey(task)}
+              {result && !hiddenDraft && !showSetup && (
+                <section className={styles.preview} aria-label="工作量預覽">
+                  <h4>安排總覽</h4>
+                  <dl className={styles.totals}>
+                    <div>
+                      <dt>預估需要</dt>
+                      <dd>
+                        {result.tasks.reduce((sum, task) => sum + task.estimatedMinutes, 0)} 分鐘
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>已有安排涵蓋</dt>
+                      <dd>{result.reservedMinutes ?? 0} 分鐘</dd>
+                    </div>
+                    <div>
+                      <dt>這次新增</dt>
+                      <dd>{result.plannedMinutes} 分鐘</dd>
+                    </div>
+                    <div>
+                      <dt>尚未安排</dt>
+                      <dd>{result.unplannedMinutes} 分鐘</dd>
+                    </div>
+                  </dl>
+                  {(result.reservedMinutes ?? 0) > 0 &&
+                    result.plannedMinutes === 0 &&
+                    result.unplannedMinutes === 0 && (
+                      <p role="status" className={styles.status}>
+                        所需時間已由先前的安排涵蓋。
+                      </p>
+                    )}
+                  {result.unplannedMinutes > 0 && (
+                    <p role="status" className={styles.shortage}>
+                      還有 {result.unplannedMinutes} 分鐘尚未安排。
+                    </p>
+                  )}
+                  {result.tasks
+                    .filter((task) => task.reasons.length > 0)
+                    .map((task) => (
+                      <p className={styles.error} key={courseworkWorkloadKey(task)}>
+                        {task.source === 'tronclass' ? '玩課雲・' : ''}
+                        {task.title ?? '選取的課務'}：
+                        {task.reasons.map((reason) => REASONS[reason] ?? '目前無法安排').join('；')}
+                      </p>
+                    ))}
+                  {result.sessions.length > 0 && (
+                    <details className={styles.sessionDetails} open={!preview?.result.cards.length}>
+                      <summary>課程與時段</summary>
+                      <ol className={styles.sessions} aria-label="準備時段">
+                        {result.sessions.map((session, index) => {
+                          const task = result.tasks.find(
+                            (task) =>
+                              courseworkWorkloadKey(task) === courseworkWorkloadKey(session),
+                          )!;
+                          return (
+                            <li key={`${session.startAt}:${index}`}>
+                              <Link href={workloadSourceHref(task, context)}>
+                                {task.source === 'tronclass' ? '玩課雲・' : ''}
+                                {task.courseTitle}・{task.title}
+                              </Link>
+                              <time dateTime={session.startAt}>
+                                {formatTaipeiDateTime(session.startAt, { seconds: false })}
+                                {' – '}
+                                {formatTaipeiDateTime(session.endAt, { seconds: false })} ·{' '}
+                                {session.minutes} 分鐘
+                              </time>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    </details>
+                  )}
+                  {result.sessions.length > 0 && preview?.result.cards.length === 0 && (
+                    <p role="status" className={styles.status}>
+                      個人行程儲存目前未開放。
+                    </p>
+                  )}
+                </section>
+              )}
+              {(execution.recoveryCards.length > 0 || !hiddenDraft) && !showSetup && (
+                <div ref={cardsRef} id={`${panelId}-cards`} tabIndex={-1}>
+                  <StudyWorkloadCards
+                    sourceLabels={[
+                      ...(result?.tasks.some((task) => task.source === 'tronclass')
+                        ? ['TronClass']
+                        : []),
+                      ...(result?.tasks.some((task) => task.source !== 'tronclass')
+                        ? ['nuni']
+                        : []),
+                    ]}
+                    sourceLinks={Object.fromEntries(
+                      (result?.sessions ?? []).flatMap((session) => {
+                        const card = preview?.result.cards[session.cardIndex ?? -1];
+                        const task = result?.tasks.find(
+                          (item) => courseworkWorkloadKey(item) === courseworkWorkloadKey(session),
+                        );
+                        return card && task
+                          ? [
+                              [
+                                card.mutationId,
+                                {
+                                  href: workloadSourceHref(task, context),
+                                  label: `${task.source === 'tronclass' ? '玩課雲・' : ''}${task.courseTitle}・${task.title}`,
+                                },
+                              ],
+                            ]
+                          : [];
+                      }),
+                    )}
+                    cards={execution.displayCards}
+                    states={execution.states}
+                    pending={busy}
+                    confirmationDisabled={!execution.canConfirm}
+                    onConfirm={(cards) => {
+                      void execution.confirm(cards);
+                    }}
+                    onCancel={(index) => {
+                      void execution.cancel(index);
+                    }}
+                    onReconcile={(card) => {
+                      void execution.reconcile(card);
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+            {(preview || execution.recoveryCards.length > 0) && (
+              <aside className={styles.adjustments} aria-label="調整安排">
+                <h4>調整安排</h4>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className={styles.adjustmentEntry}
+                  aria-controls={`${panelId}-settings`}
+                  onClick={() => {
+                    setEditing(true);
+                    window.requestAnimationFrame(() =>
+                      formRef.current?.querySelector<HTMLInputElement>('input')?.focus(),
+                    );
+                  }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/design/services/services.svg" alt="" width={24} height={24} />
+                  <span>修改剩餘時間</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/design/workload/arrow.svg" alt="" width={24} height={24} />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className={styles.adjustmentEntry}
+                  aria-controls={`${panelId}-cards`}
+                  onClick={() => {
+                    setEditing(false);
+                    window.requestAnimationFrame(() => cardsRef.current?.focus());
+                  }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/design/services/services.svg" alt="" width={24} height={24} />
+                  <span>核對未完成的操作</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/design/workload/arrow.svg" alt="" width={24} height={24} />
+                </Button>
+                {execution.recoveryCards.length > 0 && !preferences.error && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy || execution.hasUnresolved}
+                    onClick={preferences.reload}
                   >
-                    {task.source === 'tronclass' ? '玩課雲・' : ''}{task.title ?? '選取的課務'}：
-                    {task.reasons.map((reason) => REASONS[reason] ?? '目前無法安排').join('；')}
-                  </p>
-                ))}
-              {result.sessions.length > 0 && (
-                <details className={styles.sessionDetails} open={!preview?.result.cards.length}>
-                  <summary>課程與時段</summary>
-                  <ol className={styles.sessions} aria-label="準備時段">
-                    {result.sessions.map((session, index) => {
-                      const task = result.tasks.find(
-                        (task) =>
-                          courseworkWorkloadKey(task) === courseworkWorkloadKey(session),
-                      )!;
-                      return (
-                        <li key={`${session.startAt}:${index}`}>
-                          <Link
-                            href={workloadSourceHref(task, context)}
-                          >
-                            {task.source === 'tronclass' ? '玩課雲・' : ''}{task.courseTitle}・{task.title}
-                          </Link>
-                          <time dateTime={session.startAt}>
-                            {formatTaipeiDateTime(session.startAt, { seconds: false })}
-                            {' – '}
-                            {formatTaipeiDateTime(session.endAt, { seconds: false })} ·{' '}
-                            {session.minutes} 分鐘
-                          </time>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </details>
-              )}
-              {result.sessions.length > 0 && preview?.result.cards.length === 0 && (
-                <p role="status" className={styles.status}>
-                  個人行程儲存目前未開放。
-                </p>
-              )}
-            </section>
-          )}
-          {(execution.recoveryCards.length > 0 || !hiddenDraft) && (
-            <AssistantCardStack
-              compact
-              cards={execution.displayCards}
-              states={execution.states}
-              pending={busy}
-              confirmationDisabled={!sourceCurrent || execution.recoveryCards.length > 0}
-              onConfirm={(cards) => {
-                void execution.confirm(cards);
-              }}
-              onCancel={(index) => {
-                void execution.cancel(index);
-              }}
-              onReconcile={(card) => {
-                void execution.reconcile(card);
-              }}
-            />
-          )}
+                    載入已保存設定
+                  </Button>
+                )}
+                {savedSome && allSettled && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!execution.resetCompleted()) return;
+                      setSelection({});
+                      setPreview(null);
+                      setEditing(true);
+                      setError('');
+                      onRefresh?.();
+                    }}
+                  >
+                    安排其他課務
+                  </Button>
+                )}
+              </aside>
+            )}
+          </div>
         </div>
       )}
     </section>
   );
 }
 
-export function ScopedStudyWorkloadPlanner(props: Props & { scope: StudyWorkloadScope; onSessionInvalidated: () => void }) {
+export function ScopedStudyWorkloadPlanner(
+  props: Props & { scope: StudyWorkloadScope; onSessionInvalidated: () => void },
+) {
   const school = useTronClassCoursework({
     session: { accountId: props.scope.accountId, context: props.scope.context },
     schoolId: props.scope.schoolId,
     onSessionInvalidated: props.onSessionInvalidated,
   });
-  return <StudyWorkloadPlannerContent {...props} school={props.scope.schoolId === 'pu' ? school : undefined} />;
+  return (
+    <StudyWorkloadPlannerContent
+      {...props}
+      school={props.scope.schoolId === 'pu' ? school : undefined}
+    />
+  );
 }
 
 export function StudyWorkloadPlanner(props: Props) {
   const { session, loading, error, pendingLogout, refresh } = useNuniSession();
-  const { scope, loading: scopeLoading } = usePersonalImportScope();
+  const { scope, loading: scopeLoading, canPrepareSchoolDraft } = usePersonalImportScope();
   if (
     loading ||
     error ||
@@ -600,7 +808,24 @@ export function StudyWorkloadPlanner(props: Props) {
     accountId: session.platformAccountId,
     schoolId: scope.schoolId,
   };
-  if (props.school) return <StudyWorkloadPlannerContent key={JSON.stringify(identity)} {...props} scope={identity} />;
-  return <ScopedStudyWorkloadPlanner key={JSON.stringify(identity)} {...props} scope={identity}
-    onSessionInvalidated={() => { void refresh(); }} />;
+  if (props.school)
+    return (
+      <StudyWorkloadPlannerContent
+        key={JSON.stringify(identity)}
+        {...props}
+        scope={identity}
+        showWeek={canPrepareSchoolDraft}
+      />
+    );
+  return (
+    <ScopedStudyWorkloadPlanner
+      key={JSON.stringify(identity)}
+      {...props}
+      scope={identity}
+      showWeek={canPrepareSchoolDraft}
+      onSessionInvalidated={() => {
+        void refresh();
+      }}
+    />
+  );
 }

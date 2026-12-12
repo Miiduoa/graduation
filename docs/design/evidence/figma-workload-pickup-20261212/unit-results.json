@@ -1,0 +1,4262 @@
+{
+  "date": "2026-12-12",
+  "runs": [
+    {
+      "report": "workload-pure-dec12.json",
+      "passed": 206,
+      "failed": 0,
+      "success": true,
+      "startTime": 1797036135082,
+      "files": 6
+    },
+    {
+      "report": "workload-backend-dec12.json",
+      "passed": 184,
+      "failed": 0,
+      "success": true,
+      "startTime": 1797036197583,
+      "files": 6
+    },
+    {
+      "report": "workload-ui-dec12-r2.json",
+      "passed": 189,
+      "failed": 0,
+      "success": true,
+      "startTime": 1797036462839,
+      "files": 6
+    },
+    {
+      "report": "workload-integration-dec12.json",
+      "passed": 245,
+      "failed": 0,
+      "success": true,
+      "startTime": 1797036667773,
+      "files": 6
+    },
+    {
+      "report": "workload-final-ui-dec12.json",
+      "passed": 123,
+      "failed": 0,
+      "success": true,
+      "startTime": 1797037331311,
+      "files": 4
+    }
+  ],
+  "latestPerFile": {
+    "files": 25,
+    "passed": 802,
+    "failed": 0
+  },
+  "results": [
+    {
+      "path": "apps/web/src/lib/courseworkWorkloadContract.test.ts",
+      "status": "passed",
+      "startTime": 1797036137782,
+      "endTime": 1797036137799.5706,
+      "tests": [
+        {
+          "name": "source-qualified workload selection keeps legacy nuni shape and key while separating equal school IDs and binding revisions",
+          "status": "passed",
+          "duration": 2.967112000000043
+        },
+        {
+          "name": "source-qualified workload selection projects only identity without effort, source content or provenance",
+          "status": "passed",
+          "duration": 0.46506399999998393
+        },
+        {
+          "name": "source-qualified workload selection counts source-qualified courses and rejects mixing two binding revisions",
+          "status": "passed",
+          "duration": 1.9027719999999135
+        },
+        {
+          "name": "source-qualified workload selection rejects added or fake native source fields {\"source\":\"nuni\"}",
+          "status": "passed",
+          "duration": 0.2772340000000213
+        },
+        {
+          "name": "source-qualified workload selection rejects added or fake native source fields {}",
+          "status": "passed",
+          "duration": 0.19116600000006656
+        },
+        {
+          "name": "source-qualified workload selection rejects added or fake native source fields {\"courseId\":12}",
+          "status": "passed",
+          "duration": 0.30258200000002944
+        },
+        {
+          "name": "source-qualified workload selection rejects added or fake native source fields {\"homeworkId\":51}",
+          "status": "passed",
+          "duration": 0.2799279999999271
+        },
+        {
+          "name": "source-qualified workload selection rejects added or fake native source fields {\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+          "status": "passed",
+          "duration": 0.20805000000007112
+        },
+        {
+          "name": "source-qualified workload selection rejects added or fake native source fields {\"workspaceId\":\"school:pu:12\"}",
+          "status": "passed",
+          "duration": 0.7614469999999756
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"source\":\"school\"}",
+          "status": "passed",
+          "duration": 0.28633800000000065
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"courseId\":\"12\"}",
+          "status": "passed",
+          "duration": 0.37333799999998973
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"courseId\":0}",
+          "status": "passed",
+          "duration": 0.23392899999998917
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"courseId\":9007199254740992}",
+          "status": "passed",
+          "duration": 0.14697000000001026
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"homeworkId\":-1}",
+          "status": "passed",
+          "duration": 0.12502699999993183
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"homeworkId\":\"51\"}",
+          "status": "passed",
+          "duration": 0.12782100000003993
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"kind\":\"quiz\"}",
+          "status": "passed",
+          "duration": 0.17771499999992102
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"revision\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+          "status": "passed",
+          "duration": 0.14026899999998932
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"revision\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}",
+          "status": "passed",
+          "duration": 0.20039999999994507
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"revision\":null}",
+          "status": "passed",
+          "duration": 0.15150600000004033
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"workspaceId\":\"12\"}",
+          "status": "passed",
+          "duration": 0.11731499999996231
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"taskId\":\"51\"}",
+          "status": "passed",
+          "duration": 0.10818199999994249
+        },
+        {
+          "name": "source-qualified workload selection rejects malformed or hybrid school selectors {\"token\":\"not-authority\"}",
+          "status": "passed",
+          "duration": 0.10383500000000367
+        },
+        {
+          "name": "source-qualified workload selection never evaluates source getters or accepts inherited selector fields",
+          "status": "passed",
+          "duration": 0.41614100000003873
+        },
+        {
+          "name": "mixed-source workload result binding preserves the exact selected identities through tasks and signed-card mapping",
+          "status": "passed",
+          "duration": 2.875595999999973
+        },
+        {
+          "name": "mixed-source workload result binding does not accept school selectors in another school, even without planned sessions",
+          "status": "passed",
+          "duration": 0.42617699999993874
+        },
+        {
+          "name": "mixed-source workload result binding rejects task-revision instead of matching only equal course/task IDs",
+          "status": "passed",
+          "duration": 0.5615490000000136
+        },
+        {
+          "name": "mixed-source workload result binding rejects session-revision instead of matching only equal course/task IDs",
+          "status": "passed",
+          "duration": 0.4243730000000596
+        },
+        {
+          "name": "mixed-source workload result binding rejects fake-workspace instead of matching only equal course/task IDs",
+          "status": "passed",
+          "duration": 0.30992300000002615
+        },
+        {
+          "name": "mixed-source workload result binding rejects extra-native-id instead of matching only equal course/task IDs",
+          "status": "passed",
+          "duration": 0.3809489999999869
+        },
+        {
+          "name": "mixed-source workload result binding rejects duplicate-source instead of matching only equal course/task IDs",
+          "status": "passed",
+          "duration": 0.3339490000000751
+        },
+        {
+          "name": "mixed-source workload result binding rejects wrong-card instead of matching only equal course/task IDs",
+          "status": "passed",
+          "duration": 0.35558100000002923
+        },
+        {
+          "name": "mixed-source workload result binding uses one daily budget and rejects cross-source overlapping sessions",
+          "status": "passed",
+          "duration": 0.7616879999999355
+        },
+        {
+          "name": "mixed-source workload result binding permits explicit partial school failure while preserving the usable native task",
+          "status": "passed",
+          "duration": 0.570442000000071
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/lib/studyPlanner.test.ts",
+      "status": "passed",
+      "startTime": 1797036135605,
+      "endTime": 1797036135656.8481,
+      "tests": [
+        {
+          "name": "study workload in explicit availability distinguishes no known free time from a relative legacy sequence",
+          "status": "passed",
+          "duration": 4.546851000000004
+        },
+        {
+          "name": "study workload in explicit availability splits a large task over actual windows and reports every unallocated minute",
+          "status": "passed",
+          "duration": 1.0098479999999768
+        },
+        {
+          "name": "study workload in explicit availability uses exact final pieces instead of rounding a seven-minute remainder to a pomodoro",
+          "status": "passed",
+          "duration": 0.6751679999999851
+        },
+        {
+          "name": "study workload in explicit availability clips both work and breaks to the exact deadline rather than using a later gap",
+          "status": "passed",
+          "duration": 0.9741050000000087
+        },
+        {
+          "name": "study workload in explicit availability prioritizes the earlier deadline over an important later task",
+          "status": "passed",
+          "duration": 0.5175830000000019
+        },
+        {
+          "name": "study workload in explicit availability does not consume the later task's window when an earlier task has reached its deadline",
+          "status": "passed",
+          "duration": 0.4282699999999977
+        },
+        {
+          "name": "study workload in explicit availability merges duplicate, nested, overlapping and touching windows without double-booking",
+          "status": "passed",
+          "duration": 0.30631699999997863
+        },
+        {
+          "name": "study workload in explicit availability does not bridge a real busy interval between separate free windows",
+          "status": "passed",
+          "duration": 0.27458100000001195
+        },
+        {
+          "name": "study workload in explicit availability resets the budget at midnight in Taiwan, not at midnight in UTC",
+          "status": "passed",
+          "duration": 0.7492189999999823
+        },
+        {
+          "name": "study workload in explicit availability budgets work and scheduled breaks together across all tasks in a day",
+          "status": "passed",
+          "duration": 7.240593999999987
+        },
+        {
+          "name": "study workload in explicit availability subtracts existing reservations before allocating work and breaks on each Taipei day",
+          "status": "passed",
+          "duration": 0.46520500000002585
+        },
+        {
+          "name": "study workload in explicit availability does not increase a reduced daily budget when existing work already exceeds it",
+          "status": "passed",
+          "duration": 0.366388000000029
+        },
+        {
+          "name": "study workload in explicit availability rounds a partially elapsed slot inward and never schedules in the past",
+          "status": "passed",
+          "duration": 0.22088999999999714
+        },
+        {
+          "name": "study workload in explicit availability keeps source identities distinct across courses and task kinds",
+          "status": "passed",
+          "duration": 0.34734900000000835
+        },
+        {
+          "name": "study workload in explicit availability refuses duplicate exact source identities instead of inheriting another row's estimate",
+          "status": "passed",
+          "duration": 0.3258769999999913
+        },
+        {
+          "name": "study workload in explicit availability excludes completed work and uses the remaining work of an in-progress task",
+          "status": "passed",
+          "duration": 0.3901129999999853
+        },
+        {
+          "name": "study workload in explicit availability does not invent an extra minute from decimal progress",
+          "status": "passed",
+          "duration": 0.22407400000003008
+        },
+        {
+          "name": "study workload in explicit availability reports work withheld by the confirmation-card limit without pretending it was scheduled",
+          "status": "passed",
+          "duration": 0.37253600000002507
+        },
+        {
+          "name": "study workload in explicit availability can provisionally schedule undated work without claiming a verified deadline",
+          "status": "passed",
+          "duration": 0.32264199999997345
+        },
+        {
+          "name": "study workload in explicit availability does not schedule past or exactly elapsed deadlines: 2026-12-11T07:59:59+08:00",
+          "status": "passed",
+          "duration": 0.23078499999996893
+        },
+        {
+          "name": "study workload in explicit availability does not schedule past or exactly elapsed deadlines: 2026-12-11T08:00:00+08:00",
+          "status": "passed",
+          "duration": 0.1584060000000136
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not accept or normalize an invalid deadline: 2026-12-12",
+          "status": "passed",
+          "duration": 0.2576439999999707
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not accept or normalize an invalid deadline: 2026-12-12T09:00:00",
+          "status": "passed",
+          "duration": 0.13641400000000203
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not accept or normalize an invalid deadline: 2026-02-30T09:00:00+08:00",
+          "status": "passed",
+          "duration": 0.12412599999998974
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not accept or normalize an invalid deadline: 2026-12-12T24:00:00+08:00",
+          "status": "passed",
+          "duration": 0.15359999999998308
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not accept or normalize an invalid deadline: 2026-12-12T09:00:00+14:01",
+          "status": "passed",
+          "duration": 0.13302900000002182
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not accept or normalize an invalid deadline: 2026-12-12T09:00:00+15:00",
+          "status": "passed",
+          "duration": 0.12120099999998502
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not accept or normalize an invalid deadline: 2026-12-12T09:00:60Z",
+          "status": "passed",
+          "duration": 0.11556200000001127
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not accept or normalize an invalid deadline: not-a-date",
+          "status": "passed",
+          "duration": 0.17260800000002519
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit reports an unquantifiable estimate rather than zero missing work: NaN",
+          "status": "passed",
+          "duration": 0.26492600000000266
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit reports an unquantifiable estimate rather than zero missing work: Infinity",
+          "status": "passed",
+          "duration": 0.16942300000005162
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit reports an unquantifiable estimate rather than zero missing work: -Infinity",
+          "status": "passed",
+          "duration": 0.15934799999996585
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit reports an unquantifiable estimate rather than zero missing work: -1",
+          "status": "passed",
+          "duration": 0.15463099999999486
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit reports an unquantifiable estimate rather than zero missing work: 0",
+          "status": "passed",
+          "duration": 0.3067580000000021
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit reports an unquantifiable estimate rather than zero missing work: 527041",
+          "status": "passed",
+          "duration": 0.19302800000002662
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not turn invalid progress into completion: NaN",
+          "status": "passed",
+          "duration": 0.21695400000004383
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not turn invalid progress into completion: Infinity",
+          "status": "passed",
+          "duration": 0.13270799999997962
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not turn invalid progress into completion: -0.1",
+          "status": "passed",
+          "duration": 0.12229200000001583
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not turn invalid progress into completion: 1.1",
+          "status": "passed",
+          "duration": 0.29225700000000643
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"pomodoroMinutes\":0}",
+          "status": "passed",
+          "duration": 0.53963600000003
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"pomodoroMinutes\":-1}",
+          "status": "passed",
+          "duration": 0.3896419999999807
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"pomodoroMinutes\":null}",
+          "status": "passed",
+          "duration": 0.35270700000000943
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"pomodoroMinutes\":null}",
+          "status": "passed",
+          "duration": 0.36581699999999273
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"pomodoroMinutes\":1.5}",
+          "status": "passed",
+          "duration": 0.3526469999999904
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"pomodoroMinutes\":241}",
+          "status": "passed",
+          "duration": 0.32450399999999036
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"longBreakAfter\":0}",
+          "status": "passed",
+          "duration": 0.3191770000000247
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"longBreakAfter\":-1}",
+          "status": "passed",
+          "duration": 0.3421009999999569
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"longBreakAfter\":25}",
+          "status": "passed",
+          "duration": 0.3425510000000145
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"longBreakAfter\":null}",
+          "status": "passed",
+          "duration": 0.3723059999999805
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"dailyBudgetMinutes\":-1}",
+          "status": "passed",
+          "duration": 0.33472000000000435
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"dailyBudgetMinutes\":null}",
+          "status": "passed",
+          "duration": 0.29774500000002035
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"dailyBudgetMinutes\":1441}",
+          "status": "passed",
+          "duration": 0.33477000000004864
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"maxSessions\":0}",
+          "status": "passed",
+          "duration": 0.28773999999998523
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"maxSessions\":null}",
+          "status": "passed",
+          "duration": 0.2877900000000295
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"maxSessions\":null}",
+          "status": "passed",
+          "duration": 0.2915350000000103
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"maxSessions\":4097}",
+          "status": "passed",
+          "duration": 0.361220000000003
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"dailyUsedMinutes\":{\"2026-12-11\":-1}}",
+          "status": "passed",
+          "duration": 0.3143489999999929
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"dailyUsedMinutes\":{\"2026-12-11\":1.5}}",
+          "status": "passed",
+          "duration": 0.32663800000000265
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"dailyUsedMinutes\":{\"2026-12-11\":1441}}",
+          "status": "passed",
+          "duration": 0.44868999999999915
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"dailyUsedMinutes\":{\"2026-12-11\":null}}",
+          "status": "passed",
+          "duration": 0.3340090000000373
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"dailyUsedMinutes\":{\"2026-02-30\":30}}",
+          "status": "passed",
+          "duration": 0.35312700000002906
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit refuses unsafe options without entering a scheduling loop: {\"dailyUsedMinutes\":{\"2026-12-11T00:00:00Z\":30}}",
+          "status": "passed",
+          "duration": 0.3392470000000003
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit allows an explicit zero budget without inventing available capacity",
+          "status": "passed",
+          "duration": 0.35381799999998975
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit does not substitute wall-clock time for an invalid supplied now",
+          "status": "passed",
+          "duration": 0.34447399999999107
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit invalid free time does not silently produce a complete plan: {\"start\":\"2026-12-11T09:00:00\",\"end\":\"2026-12-11T10:00:00+08:00\"}",
+          "status": "passed",
+          "duration": 0.3469880000000103
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit invalid free time does not silently produce a complete plan: {\"start\":\"2026-02-30T09:00:00+08:00\",\"end\":\"2026-12-11T10:00:00+08:00\"}",
+          "status": "passed",
+          "duration": 0.3005590000000211
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit invalid free time does not silently produce a complete plan: {\"start\":\"2026-12-11T10:00:00+08:00\",\"end\":\"2026-12-11T09:00:00+08:00\"}",
+          "status": "passed",
+          "duration": 0.3125570000000266
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit invalid free time does not silently produce a complete plan: {\"start\":\"2026-12-11T09:00:00+08:00\",\"end\":\"2026-12-11T09:00:00+08:00\"}",
+          "status": "passed",
+          "duration": 0.2870189999999866
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit leaves inputs unchanged and produces deterministic results",
+          "status": "passed",
+          "duration": 0.8386919999999805
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit rejects excessive input instead of silently dropping tasks or slots",
+          "status": "passed",
+          "duration": 14.416102000000024
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit fixes the legacy budget overrun without implying a calendar booking",
+          "status": "passed",
+          "duration": 0.3473989999999958
+        },
+        {
+          "name": "untrusted planner values remain bounded and explicit maintains timing and accounting invariants across changing multi-day constraints",
+          "status": "passed",
+          "duration": 1.8482510000000048
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/food/foodPickupSlots.test.ts",
+      "status": "passed",
+      "startTime": 1797036139412,
+      "endTime": 1797036139439.3906,
+      "tests": [
+        {
+          "name": "findFoodPickupSlots finds a gap after both classes and calendar events, leaving ten minutes on each side",
+          "status": "passed",
+          "duration": 19.900352999999996
+        },
+        {
+          "name": "findFoodPickupSlots uses the selected duration and rejects gaps too short to include it",
+          "status": "passed",
+          "duration": 0.9040400000000091
+        },
+        {
+          "name": "findFoodPickupSlots can use a confirmed day with a single class or no meetings without fabricating a timetable",
+          "status": "passed",
+          "duration": 1.1106790000000046
+        },
+        {
+          "name": "findFoodPickupSlots does not use another campus or an old semester as proof of a free day",
+          "status": "passed",
+          "duration": 0.9048719999999548
+        },
+        {
+          "name": "findFoodPickupSlots keeps all-day and overnight events occupied with exclusive all-day end dates",
+          "status": "passed",
+          "duration": 1.0646199999999908
+        },
+        {
+          "name": "findFoodPickupSlots honors class moves and cancellations from the shared timetable engine",
+          "status": "passed",
+          "duration": 0.9583810000000312
+        },
+        {
+          "name": "findFoodPickupSlots withholds suggestions for incomplete source times",
+          "status": "passed",
+          "duration": 0.5150789999999006
+        },
+        {
+          "name": "findFoodPickupSlots withholds suggestions for incomplete source times",
+          "status": "passed",
+          "duration": 0.21269699999993463
+        },
+        {
+          "name": "findFoodPickupSlots withholds suggestions for incomplete source times",
+          "status": "passed",
+          "duration": 0.5602269999999407
+        },
+        {
+          "name": "findFoodPickupSlots rejects unsupported date 2026-11-29",
+          "status": "passed",
+          "duration": 0.24148999999999887
+        },
+        {
+          "name": "findFoodPickupSlots rejects unsupported date 2026-12-07",
+          "status": "passed",
+          "duration": 0.16323400000010224
+        },
+        {
+          "name": "findFoodPickupSlots rejects unsupported date 2026-02-30",
+          "status": "passed",
+          "duration": 0.14532699999995202
+        },
+        {
+          "name": "findFoodPickupSlots rejects unsupported date not-a-date",
+          "status": "passed",
+          "duration": 0.08037000000001626
+        },
+        {
+          "name": "findFoodPickupSlots does not extend the last pickup past the planning day",
+          "status": "passed",
+          "duration": 0.39052300000003015
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/studyWorkloadClient.test.ts",
+      "status": "passed",
+      "startTime": 1797036136872,
+      "endTime": 1797036137070.5806,
+      "tests": [
+        {
+          "name": "binds every validated action to the server-bootstrapped conversation",
+          "status": "passed",
+          "duration": 5.993611999999985
+        },
+        {
+          "name": "rejects an unverified dataRead envelope",
+          "status": "passed",
+          "duration": 1.0237479999998413
+        },
+        {
+          "name": "rejects an unverified modelCalls envelope",
+          "status": "passed",
+          "duration": 0.3285200000000259
+        },
+        {
+          "name": "rejects an unverified simulation envelope",
+          "status": "passed",
+          "duration": 0.33092499999997926
+        },
+        {
+          "name": "rejects an unverified version envelope",
+          "status": "passed",
+          "duration": 0.3214700000000903
+        },
+        {
+          "name": "rejects a card with invalid school provenance",
+          "status": "passed",
+          "duration": 0.34521600000016406
+        },
+        {
+          "name": "rejects a card with invalid tool provenance",
+          "status": "passed",
+          "duration": 0.34575699999982135
+        },
+        {
+          "name": "rejects a card with invalid coursework provenance",
+          "status": "passed",
+          "duration": 0.3772839999999178
+        },
+        {
+          "name": "rejects a card with invalid token provenance",
+          "status": "passed",
+          "duration": 0.6461950000000343
+        },
+        {
+          "name": "rejects a card with invalid mutation provenance",
+          "status": "passed",
+          "duration": 0.3799979999998868
+        },
+        {
+          "name": "rejects a card with invalid duplicate provenance",
+          "status": "passed",
+          "duration": 0.33193599999981416
+        },
+        {
+          "name": "does not expose cards with unsafe expiry 1796950799999",
+          "status": "passed",
+          "duration": 0.26534700000001976
+        },
+        {
+          "name": "does not expose cards with unsafe expiry 1796950815000",
+          "status": "passed",
+          "duration": 0.18813100000011218
+        },
+        {
+          "name": "does not expose cards with unsafe expiry 1796951110001",
+          "status": "passed",
+          "duration": 0.24290300000006937
+        },
+        {
+          "name": "does not expose cards with unsafe expiry null",
+          "status": "passed",
+          "duration": 0.1749210000000403
+        },
+        {
+          "name": "does not expose cards with unsafe expiry soon",
+          "status": "passed",
+          "duration": 0.26544600000011087
+        },
+        {
+          "name": "rejects a mismatched identity workload instead of showing unverifiable success",
+          "status": "passed",
+          "duration": 0.4936870000001363
+        },
+        {
+          "name": "rejects a mismatched estimate workload instead of showing unverifiable success",
+          "status": "passed",
+          "duration": 0.33173500000020795
+        },
+        {
+          "name": "rejects a mismatched totals workload instead of showing unverifiable success",
+          "status": "passed",
+          "duration": 0.42295199999989563
+        },
+        {
+          "name": "rejects a mismatched source workload instead of showing unverifiable success",
+          "status": "passed",
+          "duration": 0.28529600000001665
+        },
+        {
+          "name": "rejects a mismatched deadline workload instead of showing unverifiable success",
+          "status": "passed",
+          "duration": 0.30971199999999044
+        },
+        {
+          "name": "rejects a mismatched overlap workload instead of showing unverifiable success",
+          "status": "passed",
+          "duration": 0.29738499999984924
+        },
+        {
+          "name": "rejects a mismatched cardTime workload instead of showing unverifiable success",
+          "status": "passed",
+          "duration": 0.27363900000000285
+        },
+        {
+          "name": "rejects a mismatched mapping workload instead of showing unverifiable success",
+          "status": "passed",
+          "duration": 0.358304999999973
+        },
+        {
+          "name": "retains a read-only preview without manufacturing write cards or expiry",
+          "status": "passed",
+          "duration": 0.39993699999990895
+        },
+        {
+          "name": "bootstraps and previews only the explicitly selected IDs and estimates",
+          "status": "passed",
+          "duration": 5.946111999999857
+        },
+        {
+          "name": "never follows an untrusted bootstrap with another request",
+          "status": "passed",
+          "duration": 1.174353999999994
+        },
+        {
+          "name": "never follows an untrusted bootstrap with another request",
+          "status": "passed",
+          "duration": 0.6126349999999547
+        },
+        {
+          "name": "never follows an untrusted bootstrap with another request",
+          "status": "passed",
+          "duration": 0.6588240000000951
+        },
+        {
+          "name": "never follows an untrusted bootstrap with another request",
+          "status": "passed",
+          "duration": 0.6239519999999175
+        },
+        {
+          "name": "rejects bad selection before contacting the server",
+          "status": "passed",
+          "duration": 0.45063299999992523
+        },
+        {
+          "name": "does not continue preview when its owner aborts after bootstrap",
+          "status": "passed",
+          "duration": 0.8994430000000193
+        },
+        {
+          "name": "maps HTTP 401 without exposing upstream response text",
+          "status": "passed",
+          "duration": 0.6685379999998986
+        },
+        {
+          "name": "maps HTTP 403 without exposing upstream response text",
+          "status": "passed",
+          "duration": 0.7647329999999783
+        },
+        {
+          "name": "maps HTTP 409 without exposing upstream response text",
+          "status": "passed",
+          "duration": 0.6438619999998991
+        },
+        {
+          "name": "maps HTTP 429 without exposing upstream response text",
+          "status": "passed",
+          "duration": 0.625823999999966
+        },
+        {
+          "name": "maps HTTP 503 without exposing upstream response text",
+          "status": "passed",
+          "duration": 0.43304699999998775
+        },
+        {
+          "name": "treats a successful non-JSON upstream response as invalid, never as an empty plan",
+          "status": "passed",
+          "duration": 0.57191499999999
+        },
+        {
+          "name": "sends complete stored source proofs for server verification instead of trusting saved minute totals",
+          "status": "passed",
+          "duration": 2.2498809999999594
+        },
+        {
+          "name": "blocks a new preview when the existing proof store cannot be read instead of assuming no prior work",
+          "status": "passed",
+          "duration": 0.4509140000000116
+        },
+        {
+          "name": "discards a result when tracking changes during the bootstrap request",
+          "status": "passed",
+          "duration": 1.2330219999998917
+        },
+        {
+          "name": "discards a result when tracking changes during the preview request",
+          "status": "passed",
+          "duration": 52.063335999999936
+        },
+        {
+          "name": "discards a result when tracking becomes unreadable while the preview is pending",
+          "status": "passed",
+          "duration": 52.85629400000016
+        },
+        {
+          "name": "does not truncate oversized tracking evidence to make a request fit",
+          "status": "passed",
+          "duration": 3.4501229999998486
+        },
+        {
+          "name": "validates reserved minutes and keeps them separate from the newly proposed sessions",
+          "status": "passed",
+          "duration": 1.031641000000036
+        },
+        {
+          "name": "sends the real school selector and validates source-qualified result sessions",
+          "status": "passed",
+          "duration": 2.5728030000000217
+        },
+        {
+          "name": "rejects a school plan invalidated during bootstrap",
+          "status": "passed",
+          "duration": 0.8653030000000399
+        },
+        {
+          "name": "rejects a school plan invalidated during preview",
+          "status": "passed",
+          "duration": 51.36301700000013
+        },
+        {
+          "name": "does not dispatch school coursework in a different campus scope",
+          "status": "passed",
+          "duration": 0.5806270000000495
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/studyWorkloadPreferences.test.ts",
+      "status": "passed",
+      "startTime": 1797036138578,
+      "endTime": 1797036138593.2317,
+      "tests": [
+        {
+          "name": "keeps source estimates and settings, without retaining selections, tokens or calendar data",
+          "status": "passed",
+          "duration": 3.787856999999917
+        },
+        {
+          "name": "isolates saved preferences from another account or school: {\"owner\":\"platform:bob\",\"schoolId\":\"pu\"}",
+          "status": "passed",
+          "duration": 0.8691280000000461
+        },
+        {
+          "name": "isolates saved preferences from another account or school: {\"owner\":\"platform:alice\",\"schoolId\":\"nthu\"}",
+          "status": "passed",
+          "duration": 0.5163009999999986
+        },
+        {
+          "name": "does not replace a newer write from another tab with a stale snapshot",
+          "status": "passed",
+          "duration": 1.4092950000000428
+        },
+        {
+          "name": "aborts a queued write after its account lifetime changes",
+          "status": "passed",
+          "duration": 0.6520339999999578
+        },
+        {
+          "name": "preserves malformed saved data rather than replacing it with defaults",
+          "status": "passed",
+          "duration": 0.5307530000000042
+        },
+        {
+          "name": "rejects a copied record from a different account despite the matching storage key",
+          "status": "passed",
+          "duration": 0.5419299999999794
+        },
+        {
+          "name": "never persists invalid estimated work: 0",
+          "status": "passed",
+          "duration": 0.46996200000000954
+        },
+        {
+          "name": "never persists invalid estimated work: 481",
+          "status": "passed",
+          "duration": 0.6340569999999843
+        },
+        {
+          "name": "never persists invalid estimated work: 1.5",
+          "status": "passed",
+          "duration": 0.3562019999999393
+        },
+        {
+          "name": "never persists invalid estimated work: NaN",
+          "status": "passed",
+          "duration": 0.5037319999998999
+        },
+        {
+          "name": "requires browser locking and preserves the previous record on a storage failure",
+          "status": "passed",
+          "duration": 1.0968179999999847
+        },
+        {
+          "name": "announces external updates without leaking preference or coursework content in events",
+          "status": "passed",
+          "duration": 1.3082440000000588
+        },
+        {
+          "name": "separates matching IDs across native courses, school bindings and school accounts",
+          "status": "passed",
+          "duration": 0.9246510000000399
+        },
+        {
+          "name": "rejects an ambiguous school preference key [ 'tronclass', …(4) ]",
+          "status": "passed",
+          "duration": 0.4437629999999899
+        },
+        {
+          "name": "rejects an ambiguous school preference key [ 'tronclass', …(4) ]",
+          "status": "passed",
+          "duration": 0.30604699999992135
+        },
+        {
+          "name": "rejects an ambiguous school preference key [ 'tronclass', 'old-binding', 7, …(2) ]",
+          "status": "passed",
+          "duration": 0.20637799999997242
+        },
+        {
+          "name": "rejects an ambiguous school preference key [ 'school:pu:7', 'assignment', 9 ]",
+          "status": "passed",
+          "duration": 0.23178599999994276
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/studyWorkloadSources.test.ts",
+      "status": "passed",
+      "startTime": 1797036140158,
+      "endTime": 1797036140166.1519,
+      "tests": [
+        {
+          "name": "keeps native and school numeric IDs distinct and retains the binding in school selectors",
+          "status": "passed",
+          "duration": 2.76294699999994
+        },
+        {
+          "name": "does not use retained school coursework while the source is checking",
+          "status": "passed",
+          "duration": 0.34969300000000203
+        },
+        {
+          "name": "does not use retained school coursework while the source is reading",
+          "status": "passed",
+          "duration": 0.27047399999992194
+        },
+        {
+          "name": "does not use retained school coursework while the source is disconnected",
+          "status": "passed",
+          "duration": 0.14639899999997397
+        },
+        {
+          "name": "does not use retained school coursework while the source is error",
+          "status": "passed",
+          "duration": 0.1868289999999888
+        },
+        {
+          "name": "does not use retained school coursework while the source is disabled",
+          "status": "passed",
+          "duration": 0.11671400000000176
+        },
+        {
+          "name": "rejects a school source with invalid school evidence",
+          "status": "passed",
+          "duration": 0.236582999999996
+        },
+        {
+          "name": "rejects a school source with invalid revision evidence",
+          "status": "passed",
+          "duration": 0.12694999999996526
+        },
+        {
+          "name": "rejects a school source with invalid expiredBinding evidence",
+          "status": "passed",
+          "duration": 0.39527000000009593
+        },
+        {
+          "name": "rejects a school source with invalid oldSnapshot evidence",
+          "status": "passed",
+          "duration": 0.18604800000002797
+        },
+        {
+          "name": "rejects a school source with invalid futureSnapshot evidence",
+          "status": "passed",
+          "duration": 0.2828819999999723
+        },
+        {
+          "name": "rejects a school source with invalid invalidDate evidence",
+          "status": "passed",
+          "duration": 0.1778949999999213
+        },
+        {
+          "name": "fails closed when school course identity cannot be checked",
+          "status": "passed",
+          "duration": 0.5430410000000165
+        },
+        {
+          "name": "fails closed when school duplicate identity cannot be checked",
+          "status": "passed",
+          "duration": 0.19338900000002468
+        },
+        {
+          "name": "fails closed when school id identity cannot be checked",
+          "status": "passed",
+          "duration": 0.12929300000007515
+        },
+        {
+          "name": "does not infer pending work from unknown submissions and retains incomplete coverage",
+          "status": "passed",
+          "duration": 0.3121360000000095
+        },
+        {
+          "name": "changes the selection fingerprint when the school description or fetched snapshot changes",
+          "status": "passed",
+          "duration": 0.39487899999994625
+        },
+        {
+          "name": "never schedules student work for an unconfirmed student role: teacher",
+          "status": "passed",
+          "duration": 0.15194700000006378
+        },
+        {
+          "name": "never schedules student work for an unconfirmed student role: unknown",
+          "status": "passed",
+          "duration": 0.12725000000000364
+        },
+        {
+          "name": "never schedules student work for an unconfirmed student role: undefined",
+          "status": "passed",
+          "duration": 0.14067000000000007
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/courseworkWorkload.test.ts",
+      "status": "passed",
+      "startTime": 1797036205397,
+      "endTime": 1797036205541.0042,
+      "tests": [
+        {
+          "name": "splits 90 minutes across three actual days and confirms its signed cards in order with readback",
+          "status": "passed",
+          "duration": 33.84476799999993
+        },
+        {
+          "name": "shows the exact shortage before the deadline instead of moving work after it",
+          "status": "passed",
+          "duration": 4.174052999999958
+        },
+        {
+          "name": "keeps exact whole-minute totals when the request starts between minute boundaries",
+          "status": "passed",
+          "duration": 4.0813459999999395
+        },
+        {
+          "name": "reads work once per course and keeps same IDs in different courses separate",
+          "status": "passed",
+          "duration": 7.005652999999938
+        },
+        {
+          "name": "keeps a selected submitted task visible without a write proposal",
+          "status": "passed",
+          "duration": 9.860837999999944
+        },
+        {
+          "name": "keeps a selected closed task visible without a write proposal",
+          "status": "passed",
+          "duration": 3.7349590000000035
+        },
+        {
+          "name": "keeps a selected deadline_missing task visible without a write proposal",
+          "status": "passed",
+          "duration": 3.5646430000000464
+        },
+        {
+          "name": "keeps a selected deadline_invalid task visible without a write proposal",
+          "status": "passed",
+          "duration": 3.0528790000000754
+        },
+        {
+          "name": "keeps a selected deadline task visible without a write proposal",
+          "status": "passed",
+          "duration": 3.521298999999999
+        },
+        {
+          "name": "rechecks a changed submitted source at confirmation",
+          "status": "passed",
+          "duration": 7.152422999999999
+        },
+        {
+          "name": "rechecks a changed deadline source at confirmation",
+          "status": "passed",
+          "duration": 5.2325049999999464
+        },
+        {
+          "name": "rechecks a changed title source at confirmation",
+          "status": "passed",
+          "duration": 5.233846999999969
+        },
+        {
+          "name": "revocation during a course read clears all source facts and produces no card",
+          "status": "passed",
+          "duration": 2.694784000000027
+        },
+        {
+          "name": "does not infer free days from a missing timetable",
+          "status": "passed",
+          "duration": 1.3250789999999597
+        },
+        {
+          "name": "does not infer free days from a unplaced timetable",
+          "status": "passed",
+          "duration": 1.2727209999999332
+        },
+        {
+          "name": "does not let a future term hide the current term when the active term is unknown",
+          "status": "passed",
+          "duration": 6.340810000000033
+        },
+        {
+          "name": "keeps a long source title canonical when its event-title limit ends in whitespace",
+          "status": "passed",
+          "duration": 2.1639619999999695
+        },
+        {
+          "name": "offers a read-only preview when writes are disabled",
+          "status": "passed",
+          "duration": 1.973938999999973
+        },
+        {
+          "name": "caps at 12 cards and counts every remaining minute as unplanned",
+          "status": "passed",
+          "duration": 7.105692999999974
+        },
+        {
+          "name": "reserves complete authorization reads and reports every course beyond the API budget",
+          "status": "passed",
+          "duration": 4.074194000000034
+        },
+        {
+          "name": "rejects an unpermitted preview and never reads the private source",
+          "status": "passed",
+          "duration": 1.0144960000000083
+        },
+        {
+          "name": "a source outage remains partial, while session invalidation fails the request",
+          "status": "passed",
+          "duration": 3.602110000000039
+        },
+        {
+          "name": "does not issue cards after cancellation or final permission revocation",
+          "status": "passed",
+          "duration": 4.588151999999923
+        },
+        {
+          "name": "rejects malformed selection/settings {\"tasks\":[]}",
+          "status": "passed",
+          "duration": 0.5776030000000674
+        },
+        {
+          "name": "rejects malformed selection/settings {\"tasks\":[{\"workspaceId\":\"course-a\",\"taskId\":\"task-urgent\",\"kind\":\"assignment\",\"estimatedMinutes\":90},{\"workspaceId\":\"course-a\",\"taskId\":\"task-urgent\",\"kind\":\"assignment\",\"estimatedMinutes\":90}]}",
+          "status": "passed",
+          "duration": 0.48598500000002787
+        },
+        {
+          "name": "rejects malformed selection/settings {\"tasks\":[{\"workspaceId\":\"course-a\",\"taskId\":\"task-urgent\",\"kind\":\"assignment\",\"estimatedMinutes\":null}]}",
+          "status": "passed",
+          "duration": 0.49543000000005577
+        },
+        {
+          "name": "rejects malformed selection/settings {\"tasks\":[{\"workspaceId\":\"../another\",\"taskId\":\"task-urgent\",\"kind\":\"assignment\",\"estimatedMinutes\":90}]}",
+          "status": "passed",
+          "duration": 0.6340670000000728
+        },
+        {
+          "name": "rejects malformed selection/settings {\"tasks\":[{\"workspaceId\":\"course-a\",\"taskId\":\"task-urgent\",\"kind\":\"assignment\",\"estimatedMinutes\":90,\"title\":\"caller-owned title\"}]}",
+          "status": "passed",
+          "duration": 0.49854499999992186
+        },
+        {
+          "name": "rejects malformed selection/settings {\"dailyBudgetMinutes\":0}",
+          "status": "passed",
+          "duration": 0.6034510000000637
+        },
+        {
+          "name": "rejects malformed selection/settings {\"dailyBudgetMinutes\":481}",
+          "status": "passed",
+          "duration": 0.5672280000000001
+        },
+        {
+          "name": "rejects malformed selection/settings {\"sessionMinutes\":4}",
+          "status": "passed",
+          "duration": 0.5931259999999838
+        },
+        {
+          "name": "rejects malformed selection/settings {\"sessionMinutes\":121}",
+          "status": "passed",
+          "duration": 0.5150899999999865
+        },
+        {
+          "name": "rejects malformed selection/settings {\"fromTime\":\"20:00\",\"toTime\":\"08:00\"}",
+          "status": "passed",
+          "duration": 0.45266700000001947
+        },
+        {
+          "name": "rejects malformed selection/settings {\"fromTime\":\"8:00\"}",
+          "status": "passed",
+          "duration": 0.41769399999998313
+        },
+        {
+          "name": "rejects malformed selection/settings {\"accountId\":\"another-owner\"}",
+          "status": "passed",
+          "duration": 0.632253999999989
+        },
+        {
+          "name": "rejects malformed selection/settings {\"tasks\":[{\"workspaceId\":\"course-a\",\"taskId\":\"task-0\",\"kind\":\"assignment\",\"estimatedMinutes\":90},{\"workspaceId\":\"course-a\",\"taskId\":\"task-1\",\"kind\":\"assignment\",\"estimatedMinutes\":90},{\"workspaceId\":\"course-a\",\"taskId\":\"task-2\",\"kind\":\"assignment\",\"estimatedMinutes\":90},{\"workspaceId\":\"course-a\",\"taskId\":\"task-3\",\"kind\":\"assignment\",\"estimatedMinutes\":90},{\"workspaceId\":\"course-a\",\"taskId\":\"task-4\",\"kind\":\"assignment\",\"estimatedMinutes\":90},{\"workspaceId\":\"course-a\",\"taskId\":\"task-5\",\"kind\":\"assignment\",\"estimatedMinutes\":90},{\"workspaceId\":\"course-a\",\"taskId\":\"task-6\",\"kind\":\"assignment\",\"estimatedMinutes\":90}]}",
+          "status": "passed",
+          "duration": 0.3775140000000192
+        },
+        {
+          "name": "rejects malformed selection/settings {\"tasks\":[{\"workspaceId\":\"course-0\",\"taskId\":\"task-urgent\",\"kind\":\"assignment\",\"estimatedMinutes\":90},{\"workspaceId\":\"course-1\",\"taskId\":\"task-urgent\",\"kind\":\"assignment\",\"estimatedMinutes\":90},{\"workspaceId\":\"course-2\",\"taskId\":\"task-urgent\",\"kind\":\"assignment\",\"estimatedMinutes\":90},{\"workspaceId\":\"course-3\",\"taskId\":\"task-urgent\",\"kind\":\"assignment\",\"estimatedMinutes\":90},{\"workspaceId\":\"course-4\",\"taskId\":\"task-urgent\",\"kind\":\"assignment\",\"estimatedMinutes\":90}]}",
+          "status": "passed",
+          "duration": 0.5158509999999978
+        },
+        {
+          "name": "validates response scope, source identities, minute totals, dates and the exact signed-card mapping",
+          "status": "passed",
+          "duration": 8.004174999999918
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/courseworkWorkloadAdapter.test.ts",
+      "status": "passed",
+      "startTime": 1797036207728,
+      "endTime": 1797036207747.6982,
+      "tests": [
+        {
+          "name": "uses the scoped transactional membership endpoint without fetching a truncated global course list",
+          "status": "passed",
+          "duration": 13.591188999999986
+        },
+        {
+          "name": "does not promote unreviewed access to student coursework",
+          "status": "passed",
+          "duration": 0.9445309999999836
+        },
+        {
+          "name": "does not promote teacher access to student coursework",
+          "status": "passed",
+          "duration": 1.0251210000000128
+        },
+        {
+          "name": "rejects a mismatched school receipt",
+          "status": "passed",
+          "duration": 1.740048999999999
+        },
+        {
+          "name": "rejects a mismatched workspace receipt",
+          "status": "passed",
+          "duration": 0.9126529999999775
+        },
+        {
+          "name": "rejects a mismatched membership receipt",
+          "status": "passed",
+          "duration": 0.5998059999999441
+        },
+        {
+          "name": "rejects a mismatched role receipt",
+          "status": "passed",
+          "duration": 0.6189640000000054
+        },
+        {
+          "name": "does not hide revoked or archived memberships returned as 404 by the source",
+          "status": "passed",
+          "duration": 0.6982430000000477
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/courseworkWorkloadHandler.test.ts",
+      "status": "passed",
+      "startTime": 1797036206587,
+      "endTime": 1797036206888.3235,
+      "tests": [
+        {
+          "name": "bootstraps a model-free workload preview and confirms every signed segment through the existing route",
+          "status": "passed",
+          "duration": 264.81341900000007
+        },
+        {
+          "name": "keeps a complete read-only preview when the deployment disables writes",
+          "status": "passed",
+          "duration": 4.738676999999825
+        },
+        {
+          "name": "rejects forged source fields, missing route credentials and cross-session access before preparing",
+          "status": "passed",
+          "duration": 8.157603999999992
+        },
+        {
+          "name": "uses the existing structured-preview allowance without spending model quota",
+          "status": "passed",
+          "duration": 13.361376000000064
+        },
+        {
+          "name": "accepts all 24 proofs up to 64 KiB for workload while retaining the smaller limit for other actions",
+          "status": "passed",
+          "duration": 10.323568999999907
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/courseworkWorkloadTracking.test.ts",
+      "status": "passed",
+      "startTime": 1797036204701,
+      "endTime": 1797036204825.203,
+      "tests": [
+        {
+          "name": "after saving 30 minutes, a new request for 90 minutes only proposes the uncovered 60",
+          "status": "passed",
+          "duration": 32.25863900000002
+        },
+        {
+          "name": "counts an expired signed proof for reads without restoring its permission to write",
+          "status": "passed",
+          "duration": 3.977440999999999
+        },
+        {
+          "name": "deduplicates repeated proof and overlapping periods for the same assignment",
+          "status": "passed",
+          "duration": 4.00469099999998
+        },
+        {
+          "name": "caps coverage when the user lowers the estimate without deleting the longer existing event",
+          "status": "passed",
+          "duration": 2.8244280000000117
+        },
+        {
+          "name": "only credits full future minutes of an ongoing session",
+          "status": "passed",
+          "duration": 4.993258000000083
+        },
+        {
+          "name": "does not treat an elapsed session as completed coursework",
+          "status": "passed",
+          "duration": 5.488897999999949
+        },
+        {
+          "name": "subtracts other-course saved study time from the same daily budget without reading that course",
+          "status": "passed",
+          "duration": 3.3325869999999895
+        },
+        {
+          "name": "unions overlapping unselected reservations instead of charging their time twice",
+          "status": "passed",
+          "duration": 2.934101999999939
+        },
+        {
+          "name": "does not credit the same minute to two selected assignments",
+          "status": "passed",
+          "duration": 3.1918269999999893
+        },
+        {
+          "name": "blocks new allocation when an existing saved event is missing",
+          "status": "passed",
+          "duration": 2.2038420000000087
+        },
+        {
+          "name": "blocks new allocation when an existing saved event is edited",
+          "status": "passed",
+          "duration": 3.6799259999999094
+        },
+        {
+          "name": "does not ignore an edited unselected reservation when computing the shared daily budget",
+          "status": "passed",
+          "duration": 1.6827430000000732
+        },
+        {
+          "name": "detects an original event moved from 'past to future' before discarding its old interval",
+          "status": "passed",
+          "duration": 1.7251469999999927
+        },
+        {
+          "name": "detects an original event moved from 'outside to inside the seven-day horiz…' before discarding its old interval",
+          "status": "passed",
+          "duration": 1.804345000000012
+        },
+        {
+          "name": "blocks stale source coverage after the deadline changes",
+          "status": "passed",
+          "duration": 1.7749299999999266
+        },
+        {
+          "name": "blocks stale source coverage after the title changes",
+          "status": "passed",
+          "duration": 13.209347999999977
+        },
+        {
+          "name": "does not credit an authentic imported event ending after the 11:50 deadline",
+          "status": "passed",
+          "duration": 2.881834000000026
+        },
+        {
+          "name": "does not credit an authentic imported event ending after the 12:15 deadline",
+          "status": "passed",
+          "duration": 1.8927969999999732
+        },
+        {
+          "name": "rechecks the original coursework-gap 'duration' before crediting an imported event",
+          "status": "passed",
+          "duration": 1.8746690000000399
+        },
+        {
+          "name": "rechecks the original coursework-gap 'five-minute grid' before crediting an imported event",
+          "status": "passed",
+          "duration": 2.633833999999979
+        },
+        {
+          "name": "retains valid coursework-gap coverage after it has started, using only full remaining minutes",
+          "status": "passed",
+          "duration": 3.390724999999975
+        },
+        {
+          "name": "keeps submitted work explicit without crediting a study session as a submission",
+          "status": "passed",
+          "duration": 1.9959910000000036
+        },
+        {
+          "name": "cannot credit or replan a selected source after membership is revoked",
+          "status": "passed",
+          "duration": 1.9171130000000858
+        },
+        {
+          "name": "rejects mismatched account evidence",
+          "status": "passed",
+          "duration": 1.5191689999999198
+        },
+        {
+          "name": "rejects mismatched school evidence",
+          "status": "passed",
+          "duration": 1.328924000000029
+        },
+        {
+          "name": "rejects mismatched session evidence",
+          "status": "passed",
+          "duration": 1.3776080000000093
+        },
+        {
+          "name": "rejects mismatched conversation evidence",
+          "status": "passed",
+          "duration": 1.747810999999956
+        },
+        {
+          "name": "rejects mismatched signature evidence",
+          "status": "passed",
+          "duration": 4.814591000000064
+        },
+        {
+          "name": "rejects mismatched event evidence",
+          "status": "passed",
+          "duration": 1.4643169999999373
+        },
+        {
+          "name": "keeps proof material out of the result and accepts older zero-reservation responses",
+          "status": "passed",
+          "duration": 4.03277300000002
+        },
+        {
+          "name": "validates every supplied proof without truncating an oversized list",
+          "status": "passed",
+          "duration": 1.2029159999999592
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/tronClassCoursework.test.ts",
+      "status": "passed",
+      "startTime": 1797036200168,
+      "endTime": 1797036200701.4944,
+      "tests": [
+        {
+          "name": "TronClass exact coursework authority does not treat per-course role teacher as a student assignment",
+          "status": "passed",
+          "duration": 7.408194999999978
+        },
+        {
+          "name": "TronClass exact coursework authority does not treat per-course role unknown as a student assignment",
+          "status": "passed",
+          "duration": 2.217472000000271
+        },
+        {
+          "name": "TronClass exact coursework authority does not treat per-course role undefined as a student assignment",
+          "status": "passed",
+          "duration": 1.7089719999999033
+        },
+        {
+          "name": "TronClass exact coursework authority reads one complete course snapshot for several exact homework selections",
+          "status": "passed",
+          "duration": 3.1326090000002296
+        },
+        {
+          "name": "TronClass exact coursework authority rejects an invalid or mixed batch before any school data read: undefined",
+          "status": "passed",
+          "duration": 1.628762999999708
+        },
+        {
+          "name": "TronClass exact coursework authority rejects an invalid or mixed batch before any school data read: {\"source\":\"tronclass\",\"courseId\":12,\"homeworkId\":51,\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"kind\":\"assignment\"}",
+          "status": "passed",
+          "duration": 0.9929529999999431
+        },
+        {
+          "name": "TronClass exact coursework authority rejects an invalid or mixed batch before any school data read: {\"source\":\"tronclass\",\"courseId\":12,\"homeworkId\":51,\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"kind\":\"assignment\"}",
+          "status": "passed",
+          "duration": 0.9850409999999101
+        },
+        {
+          "name": "TronClass exact coursework authority rejects an invalid or mixed batch before any school data read: {\"source\":\"tronclass\",\"courseId\":12,\"homeworkId\":51,\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"kind\":\"assignment\"}",
+          "status": "passed",
+          "duration": 1.0831779999998616
+        },
+        {
+          "name": "TronClass exact coursework authority rejects an invalid or mixed batch before any school data read: {\"source\":\"tronclass\",\"courseId\":\"12\",\"homeworkId\":51,\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"kind\":\"assignment\"}",
+          "status": "passed",
+          "duration": 1.6344719999997324
+        },
+        {
+          "name": "TronClass exact coursework authority rejects an invalid or mixed batch before any school data read: {\"source\":\"tronclass\",\"courseId\":12,\"homeworkId\":0,\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"kind\":\"assignment\"}",
+          "status": "passed",
+          "duration": 1.0874140000000807
+        },
+        {
+          "name": "TronClass exact coursework authority rejects an invalid or mixed batch before any school data read: {\"source\":\"tronclass\",\"courseId\":12,\"homeworkId\":51,\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"kind\":\"assignment\"}",
+          "status": "passed",
+          "duration": 0.8868640000000596
+        },
+        {
+          "name": "TronClass exact coursework authority persists a verified profile rotation before coursework reads so the next request receives the current school session",
+          "status": "passed",
+          "duration": 3.972913999999946
+        },
+        {
+          "name": "TronClass exact coursework authority never persists rotated cookies from an unverified subject identity",
+          "status": "passed",
+          "duration": 1.2048500000000786
+        },
+        {
+          "name": "TronClass exact coursework authority never persists rotated cookies from an unverified account identity",
+          "status": "passed",
+          "duration": 0.9816869999999653
+        },
+        {
+          "name": "TronClass exact coursework authority never persists rotated cookies from an unverified role identity",
+          "status": "passed",
+          "duration": 0.9301999999997861
+        },
+        {
+          "name": "TronClass exact coursework authority does not persist or read a rotated profile after platform-session changes during verification",
+          "status": "passed",
+          "duration": 1.2571369999996023
+        },
+        {
+          "name": "TronClass exact coursework authority does not persist or read a rotated profile after binding changes during verification",
+          "status": "passed",
+          "duration": 0.8709410000001299
+        },
+        {
+          "name": "TronClass exact coursework authority does not persist or read a rotated profile after read-grant changes during verification",
+          "status": "passed",
+          "duration": 0.5565209999999752
+        },
+        {
+          "name": "TronClass exact coursework authority does not persist or read a rotated profile after grant-version changes during verification",
+          "status": "passed",
+          "duration": 0.49716300000000047
+        },
+        {
+          "name": "TronClass exact coursework authority does not persist or read a rotated profile after cancelled changes during verification",
+          "status": "passed",
+          "duration": 0.9777500000000146
+        },
+        {
+          "name": "TronClass exact coursework authority stops without reading coursework or overwriting the binding when cookie persistence rejects with TRONCLASS_COOKIE_REFRESH_CONFLICT",
+          "status": "passed",
+          "duration": 1.328443999999763
+        },
+        {
+          "name": "TronClass exact coursework authority stops without reading coursework or overwriting the binding when cookie persistence rejects with TRONCLASS_BINDING_CHANGED",
+          "status": "passed",
+          "duration": 6.2619220000001405
+        },
+        {
+          "name": "TronClass exact coursework authority stops without reading coursework or overwriting the binding when cookie persistence rejects with TRONCLASS_RECONNECT_REQUIRED",
+          "status": "passed",
+          "duration": 1.0737340000000586
+        },
+        {
+          "name": "TronClass exact coursework authority rechecks authority and cancellation after cookie persistence before any coursework read: read-grant",
+          "status": "passed",
+          "duration": 1.3968570000001819
+        },
+        {
+          "name": "TronClass exact coursework authority rechecks authority and cancellation after cookie persistence before any coursework read: binding",
+          "status": "passed",
+          "duration": 1.0475340000002689
+        },
+        {
+          "name": "TronClass exact coursework authority rechecks authority and cancellation after cookie persistence before any coursework read: cancelled",
+          "status": "passed",
+          "duration": 1.0349660000001677
+        },
+        {
+          "name": "TronClass exact coursework authority reads only the selected course for the verified student and carries no school credentials or content in the public identity",
+          "status": "passed",
+          "duration": 2.6175600000001396
+        },
+        {
+          "name": "TronClass exact coursework authority rejects invalid permission before reading coursework",
+          "status": "passed",
+          "duration": 1.1454509999998663
+        },
+        {
+          "name": "TronClass exact coursework authority rejects invalid school before reading coursework",
+          "status": "passed",
+          "duration": 0.7734849999997095
+        },
+        {
+          "name": "TronClass exact coursework authority rejects invalid revision before reading coursework",
+          "status": "passed",
+          "duration": 0.8367389999998522
+        },
+        {
+          "name": "TronClass exact coursework authority rejects invalid account before reading coursework",
+          "status": "passed",
+          "duration": 0.7004360000000815
+        },
+        {
+          "name": "TronClass exact coursework authority rejects invalid identity before reading coursework",
+          "status": "passed",
+          "duration": 0.8767699999998513
+        },
+        {
+          "name": "TronClass exact coursework authority requires an explicitly verified student rather than a teacher profile",
+          "status": "passed",
+          "duration": 0.9922120000001087
+        },
+        {
+          "name": "TronClass exact coursework authority requires an explicitly verified student rather than a unknown profile",
+          "status": "passed",
+          "duration": 0.8767689999999675
+        },
+        {
+          "name": "TronClass exact coursework authority cannot authorize an exact task from partial source evidence",
+          "status": "passed",
+          "duration": 1.2462820000000647
+        },
+        {
+          "name": "TronClass exact coursework authority cannot authorize an exact task from errors source evidence",
+          "status": "passed",
+          "duration": 1.1729819999995925
+        },
+        {
+          "name": "TronClass exact coursework authority cannot authorize an exact task from missing-course source evidence",
+          "status": "passed",
+          "duration": 1.2580390000002808
+        },
+        {
+          "name": "TronClass exact coursework authority cannot authorize an exact task from missing-task source evidence",
+          "status": "passed",
+          "duration": 1.2910480000000462
+        },
+        {
+          "name": "TronClass exact coursework authority cannot authorize an exact task from different-course source evidence",
+          "status": "passed",
+          "duration": 1.2692160000001422
+        },
+        {
+          "name": "TronClass exact coursework authority cannot authorize an exact task from duplicate-task source evidence",
+          "status": "passed",
+          "duration": 1.2674729999998817
+        },
+        {
+          "name": "TronClass exact coursework authority cannot authorize an exact task from unknown-submitted source evidence",
+          "status": "passed",
+          "duration": 1.2541430000001128
+        },
+        {
+          "name": "TronClass exact coursework authority cannot authorize an exact task from revision source evidence",
+          "status": "passed",
+          "duration": 1.14693299999999
+        },
+        {
+          "name": "TronClass exact coursework authority withdraws a successful-looking read when revoked-during-read",
+          "status": "passed",
+          "duration": 1.4929699999997865
+        },
+        {
+          "name": "TronClass exact coursework authority withdraws a successful-looking read when rebound-during-read",
+          "status": "passed",
+          "duration": 1.033813999999893
+        },
+        {
+          "name": "TronClass exact coursework authority withdraws a successful-looking read when switched-after-read",
+          "status": "passed",
+          "duration": 0.9998229999996511
+        },
+        {
+          "name": "TronClass exact coursework authority withdraws a successful-looking read when cancelled-after-read",
+          "status": "passed",
+          "duration": 1.08075400000007
+        },
+        {
+          "name": "TronClass exact coursework authority pins the existing read grant without requiring homework preparation or creating consent",
+          "status": "passed",
+          "duration": 1.919116000000031
+        },
+        {
+          "name": "TronClass exact coursework authority checks the grant after the final binding await before releasing a source snapshot",
+          "status": "passed",
+          "duration": 1.417837999999847
+        },
+        {
+          "name": "TronClass batch workload with verified reservations plans two selected homework items from one source read and confirms every signed event in sequence",
+          "status": "passed",
+          "duration": 39.5966999999996
+        },
+        {
+          "name": "TronClass batch workload with verified reservations covers a 90-minute request with its existing verified 30 minutes and proposes only the missing 60",
+          "status": "passed",
+          "duration": 7.876704999999674
+        },
+        {
+          "name": "TronClass batch workload with verified reservations keeps native IDs separate from an identically numbered TronClass course and homework",
+          "status": "passed",
+          "duration": 3.981025999999929
+        },
+        {
+          "name": "TronClass batch workload with verified reservations does not credit or silently replan an old-binding proof with the same numeric homework IDs",
+          "status": "passed",
+          "duration": 6.544764000000214
+        },
+        {
+          "name": "TronClass batch workload with verified reservations rejects reservation coverage after the source description changes",
+          "status": "passed",
+          "duration": 5.594066000000112
+        },
+        {
+          "name": "TronClass batch workload with verified reservations rejects reservation coverage after the source grant-version changes",
+          "status": "passed",
+          "duration": 5.558121000000028
+        },
+        {
+          "name": "TronClass batch workload with verified reservations rechecks a revoked read grant after the final permission await, including writes=true",
+          "status": "passed",
+          "duration": 2.162018999999873
+        },
+        {
+          "name": "TronClass batch workload with verified reservations rechecks a revoked read grant after the final permission await, including writes=false",
+          "status": "passed",
+          "duration": 1.570795999999973
+        },
+        {
+          "name": "TronClass batch workload with verified reservations revalidates an entirely covered request even when it needs no new cards",
+          "status": "passed",
+          "duration": 4.911744999999883
+        },
+        {
+          "name": "TronClass batch workload with verified reservations withdraws an unconfirmed workload card when the school source changes after another session was saved",
+          "status": "passed",
+          "duration": 9.674348999999893
+        },
+        {
+          "name": "TronClass batch workload with verified reservations rejects confirmation when consent is revoked inside the final binding check",
+          "status": "passed",
+          "duration": 3.1811219999999594
+        },
+        {
+          "name": "TronClass batch workload with verified reservations hides source details when consent is revoked while followup waits for a slower ledger",
+          "status": "passed",
+          "duration": 56.78672400000005
+        },
+        {
+          "name": "TronClass batch workload with verified reservations hides source details when consent is version-changed while followup waits for a slower ledger",
+          "status": "passed",
+          "duration": 54.71538899999996
+        },
+        {
+          "name": "TronClass batch workload with verified reservations preserves platform-session failure after a slow followup ledger instead of reporting an ordinary unavailable source",
+          "status": "passed",
+          "duration": 55.32570399999986
+        },
+        {
+          "name": "TronClass batch workload with verified reservations checks a freshly reauthorized submitted source using its current grant rather than the old proposal grant",
+          "status": "passed",
+          "duration": 5.9564369999998235
+        },
+        {
+          "name": "TronClass batch workload with verified reservations rechecks school consent before the recovery 'read-only' result",
+          "status": "passed",
+          "duration": 27.152403999999933
+        },
+        {
+          "name": "TronClass batch workload with verified reservations rechecks school consent before the recovery 'no-slot' result",
+          "status": "passed",
+          "duration": 7.94333400000005
+        },
+        {
+          "name": "TronClass batch workload with verified reservations abandons the whole preview when cancellation interrupts a later course that ignores its signal",
+          "status": "passed",
+          "duration": 51.23781800000006
+        },
+        {
+          "name": "TronClass batch workload with verified reservations times out an uncooperative school read without producing an actionable preview",
+          "status": "passed",
+          "duration": 53.38452300000017
+        },
+        {
+          "name": "TronClass plan, confirmation, followup and recovery schedules a true source, freshly rechecks it on confirmation, and recovers the same receipt without another write",
+          "status": "passed",
+          "duration": 7.524136999999882
+        },
+        {
+          "name": "TronClass plan, confirmation, followup and recovery withdraws old confirmation when submitted changes",
+          "status": "passed",
+          "duration": 4.309376000000157
+        },
+        {
+          "name": "TronClass plan, confirmation, followup and recovery withdraws old confirmation when deadline changes",
+          "status": "passed",
+          "duration": 2.902144000000135
+        },
+        {
+          "name": "TronClass plan, confirmation, followup and recovery withdraws old confirmation when description changes",
+          "status": "passed",
+          "duration": 2.637720000000172
+        },
+        {
+          "name": "TronClass plan, confirmation, followup and recovery withdraws old confirmation when grant-version changes",
+          "status": "passed",
+          "duration": 2.6254310000003898
+        },
+        {
+          "name": "TronClass plan, confirmation, followup and recovery withdraws old confirmation when rebind changes",
+          "status": "passed",
+          "duration": 2.4427479999999377
+        },
+        {
+          "name": "TronClass plan, confirmation, followup and recovery withdraws old confirmation when unknown-submitted changes",
+          "status": "passed",
+          "duration": 3.008273000000372
+        },
+        {
+          "name": "TronClass plan, confirmation, followup and recovery rechecks read permission after the source and calendar guard and immediately before writing",
+          "status": "passed",
+          "duration": 2.920220999999856
+        },
+        {
+          "name": "TronClass plan, confirmation, followup and recovery reports unavailable on revoked binding and only reports submitted from a fresh boolean source",
+          "status": "passed",
+          "duration": 4.335836000000199
+        },
+        {
+          "name": "TronClass plan, confirmation, followup and recovery recovers an elapsed preparation once with the same signed source, rechecks it, and writes only another personal event",
+          "status": "passed",
+          "duration": 8.943908000000192
+        },
+        {
+          "name": "TronClass plan, confirmation, followup and recovery never recovers a different homework or a newly bound school session from the old proof",
+          "status": "passed",
+          "duration": 6.673617999999806
+        },
+        {
+          "name": "TronClass plan, confirmation, followup and recovery does not equate an elapsed deadline with closed school submissions or drop unfinished followup",
+          "status": "passed",
+          "duration": 5.205014000000119
+        },
+        {
+          "name": "source discriminators remain strict preserves legacy nuni targets and requires an exact, revision-bound TC identity",
+          "status": "passed",
+          "duration": 1.4942720000003646
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/lib/nuni/assistantV2/tronClassCourseworkHandler.test.ts",
+      "status": "passed",
+      "startTime": 1797036203749,
+      "endTime": 1797036204098.5588,
+      "tests": [
+        {
+          "name": "uses the real adapter and school parser from planning through verified write and scoped followup within the existing API budget",
+          "status": "passed",
+          "duration": 214.53643299999976
+        },
+        {
+          "name": "rejects per-course role teacher before reading private homework or planning",
+          "status": "passed",
+          "duration": 12.791996000000381
+        },
+        {
+          "name": "rejects per-course role unknown before reading private homework or planning",
+          "status": "passed",
+          "duration": 15.047283999999763
+        },
+        {
+          "name": "rejects per-course role undefined before reading private homework or planning",
+          "status": "passed",
+          "duration": 7.916533999999956
+        },
+        {
+          "name": "rejects confirmation when authenticated course membership becomes unknown",
+          "status": "passed",
+          "duration": 8.08617699999968
+        },
+        {
+          "name": "rereads and withdraws an old card after a submitted change",
+          "status": "passed",
+          "duration": 7.491298999999799
+        },
+        {
+          "name": "rereads and withdraws an old card after a deadline change",
+          "status": "passed",
+          "duration": 7.197310000000016
+        },
+        {
+          "name": "rereads and withdraws an old card after a rebind change",
+          "status": "passed",
+          "duration": 6.042825999999877
+        },
+        {
+          "name": "does not promote an unknown submitted value null to unfinished work",
+          "status": "passed",
+          "duration": 2.8948530000002393
+        },
+        {
+          "name": "does not promote an unknown submitted value \"false\" to unfinished work",
+          "status": "passed",
+          "duration": 2.593583999999737
+        },
+        {
+          "name": "does not promote an unknown submitted value 0 to unfinished work",
+          "status": "passed",
+          "duration": 2.501495999999861
+        },
+        {
+          "name": "withdraws a source read when the platform session switches accounts while awaiting the school",
+          "status": "passed",
+          "duration": 2.614766000000145
+        },
+        {
+          "name": "rechecks the school read grant after the calendar read before publishing a confirmation card",
+          "status": "passed",
+          "duration": 3.5434230000000753
+        },
+        {
+          "name": "does not let numeric legacy nuni task IDs enter the school integration or bypass workspace access",
+          "status": "passed",
+          "duration": 5.034429000000273
+        },
+        {
+          "name": "rejects non-PU and missing verified platform principals before any school read",
+          "status": "passed",
+          "duration": 2.2504610000000866
+        },
+        {
+          "name": "runs a real batch workload route and saves all sessions with fresh school checks and receipts",
+          "status": "passed",
+          "duration": 22.913853000000017
+        },
+        {
+          "name": "keeps the 12-unit adapter budget with two course reads, rotations=false, and reports the third unplanned",
+          "status": "passed",
+          "duration": 5.796636999999919
+        },
+        {
+          "name": "keeps the 12-unit adapter budget with two course reads, rotations=true, and reports the third unplanned",
+          "status": "passed",
+          "duration": 6.8330150000001595
+        },
+        {
+          "name": "does not infer a complete batch from unknown-submitted",
+          "status": "passed",
+          "duration": 4.145632000000205
+        },
+        {
+          "name": "does not infer a complete batch from partial-feed",
+          "status": "passed",
+          "duration": 3.6756900000000314
+        },
+        {
+          "name": "does not infer a complete batch from missing-task",
+          "status": "passed",
+          "duration": 3.685103999999683
+        },
+        {
+          "name": "rejects a TronClass workload outside PU before reading its sources",
+          "status": "passed",
+          "duration": 1.5588779999998224
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/food/FoodPickupSchedule.test.tsx",
+      "status": "passed",
+      "startTime": 1797037340399,
+      "endTime": 1797037341372.756,
+      "tests": [
+        {
+          "name": "reads schedule only when requested and only applies a selected time",
+          "status": "passed",
+          "duration": 204.29623600000002
+        },
+        {
+          "name": "does not read or offer another scope: owner",
+          "status": "passed",
+          "duration": 16.28967899999998
+        },
+        {
+          "name": "does not read or offer another scope: school",
+          "status": "passed",
+          "duration": 13.517878999999994
+        },
+        {
+          "name": "does not read or offer another scope: unconfirmed",
+          "status": "passed",
+          "duration": 12.73138300000005
+        },
+        {
+          "name": "withdraws old suggestions immediately while switching account or school",
+          "status": "passed",
+          "duration": 32.489020999999866
+        },
+        {
+          "name": "waits for both sources and offers retry after a real read failure",
+          "status": "passed",
+          "duration": 46.786474
+        },
+        {
+          "name": "warns when the chosen pickup window now overlaps a newly read event",
+          "status": "passed",
+          "duration": 41.50417500000003
+        },
+        {
+          "name": "does not apply a candidate after time moves beyond it",
+          "status": "passed",
+          "duration": 31.092415000000074
+        },
+        {
+          "name": "keeps schedule controls disabled during a pending food operation",
+          "status": "passed",
+          "duration": 25.714382999999998
+        },
+        {
+          "name": "requires a selected pickup time, requotes a changed slot, and never orders without final confirmation",
+          "status": "passed",
+          "duration": 428.2272459999999
+        },
+        {
+          "name": "updates the selected date and duration without choosing a slot or sending an order",
+          "status": "passed",
+          "duration": 60.06984199999988
+        },
+        {
+          "name": "refreshes real sources without forcing a conflict or automatically selecting a slot",
+          "status": "passed",
+          "duration": 33.683464000000185
+        },
+        {
+          "name": "returns from conflict to current choices, then back to the restaurant list",
+          "status": "passed",
+          "duration": 26.756029000000126
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/food/FoodWorkspace.test.tsx",
+      "status": "passed",
+      "startTime": 1797036470753,
+      "endTime": 1797036476411.872,
+      "tests": [
+        {
+          "name": "keeps the browsing hints through Google sign-in without treating them as a food tenant: school=PU&schoolId=pu&campus=nthu",
+          "status": "passed",
+          "duration": 164.63104399999975
+        },
+        {
+          "name": "keeps the browsing hints through Google sign-in without treating them as a food tenant: school=PU&schoolId=pu&campus=all",
+          "status": "passed",
+          "duration": 26.802308000000266
+        },
+        {
+          "name": "retains the validated order destination alongside campus hints during sign-in",
+          "status": "passed",
+          "duration": 20.419255999999677
+        },
+        {
+          "name": "opens a focused menu and restores the same cart after returning to the store list",
+          "status": "passed",
+          "duration": 241.78585599999997
+        },
+        {
+          "name": "rejects invalid meal quantity -1 without changing the cart or submitting",
+          "status": "passed",
+          "duration": 82.01999800000021
+        },
+        {
+          "name": "rejects invalid meal quantity 1.5 without changing the cart or submitting",
+          "status": "passed",
+          "duration": 66.46762499999977
+        },
+        {
+          "name": "rejects invalid meal quantity 21 without changing the cart or submitting",
+          "status": "passed",
+          "duration": 58.43868900000007
+        },
+        {
+          "name": "invalidates a confirmed quote when the quantity changes and enforces stepper boundaries",
+          "status": "passed",
+          "duration": 180.3036420000003
+        },
+        {
+          "name": "replaces a single-choice option directly while preserving the other cart fields",
+          "status": "passed",
+          "duration": 93.93601900000021
+        },
+        {
+          "name": "requires correction when a selected optional choice is removed after refreshing",
+          "status": "passed",
+          "duration": 136.96345599999995
+        },
+        {
+          "name": "requires correction when a selected optional choice is unavailable after refreshing",
+          "status": "passed",
+          "duration": 124.20672700000023
+        },
+        {
+          "name": "drops a removed single-choice ID when choosing its replacement and quotes only the new option",
+          "status": "passed",
+          "duration": 115.74164999999994
+        },
+        {
+          "name": "uses the current menu to preview a phrase locally, then requires options and confirmation before ordering",
+          "status": "passed",
+          "duration": 215.3191810000003
+        },
+        {
+          "name": "adds several meals atomically, preserves existing options and notes, and discards the previous quote",
+          "status": "passed",
+          "duration": 244.6794460000001
+        },
+        {
+          "name": "blocks checkout when a quote is menu-changed even if it advertises create-order",
+          "status": "passed",
+          "duration": 107.25076400000034
+        },
+        {
+          "name": "blocks checkout when a quote is expired even if it advertises create-order",
+          "status": "passed",
+          "duration": 105.02708600000005
+        },
+        {
+          "name": "blocks checkout when a quote is consumed even if it advertises create-order",
+          "status": "passed",
+          "duration": 110.37598100000014
+        },
+        {
+          "name": "locks quick add and checkout if the location pauses while the quote is returned",
+          "status": "passed",
+          "duration": 109.14105199999949
+        },
+        {
+          "name": "omits confirm-to-submit copy on /food when online ordering is off",
+          "status": "passed",
+          "duration": 5.33237999999983
+        },
+        {
+          "name": "requires options and final confirmation, then shows the actual order and keeps legacy entrances",
+          "status": "passed",
+          "duration": 175.47811999999976
+        },
+        {
+          "name": "surfaces pickup as the next step for a ready order without inventing credentials",
+          "status": "passed",
+          "duration": 43.740632000000005
+        },
+        {
+          "name": "hides the order history while a detail is open and restores the list on back",
+          "status": "passed",
+          "duration": 45.18764699999974
+        },
+        {
+          "name": "shows summary-ready next step in the list without requiring credential fields",
+          "status": "passed",
+          "duration": 39.71355700000004
+        },
+        {
+          "name": "retries the identical order after an unknown result and transient account error, without a second key",
+          "status": "passed",
+          "duration": 190.72896899999978
+        },
+        {
+          "name": "clears the cart when switching verified accounts and ignores the prior quote response",
+          "status": "passed",
+          "duration": 102.15420899999936
+        },
+        {
+          "name": "keeps historical orders available after all public locations pause and only reveals a permitted live token",
+          "status": "passed",
+          "duration": 57.847491000000446
+        },
+        {
+          "name": "never shows an already expired pickup credential",
+          "status": "passed",
+          "duration": 25.318295000000035
+        },
+        {
+          "name": "requires cancellation confirmation and preserves the same cancellation after a timeout",
+          "status": "passed",
+          "duration": 84.91647600000033
+        },
+        {
+          "name": "requires fresh cancellation confirmation after rejection 400",
+          "status": "passed",
+          "duration": 104.68087999999989
+        },
+        {
+          "name": "requires fresh cancellation confirmation after rejection 403",
+          "status": "passed",
+          "duration": 100.22662499999933
+        },
+        {
+          "name": "requires fresh cancellation confirmation after rejection 409",
+          "status": "passed",
+          "duration": 96.07691599999998
+        },
+        {
+          "name": "keeps cancellation 0 pending for an identical retry",
+          "status": "passed",
+          "duration": 70.51395400000001
+        },
+        {
+          "name": "keeps cancellation 408 pending for an identical retry",
+          "status": "passed",
+          "duration": 75.34138800000073
+        },
+        {
+          "name": "keeps an uncertain cancellation pending when its retry receives a conflict",
+          "status": "passed",
+          "duration": 94.84663499999988
+        },
+        {
+          "name": "rereads a rejected quote and keeps editable cart contents without offering stale confirmation",
+          "status": "passed",
+          "duration": 104.73615299999983
+        },
+        {
+          "name": "keeps placed orders visible and does not invite a new order while online ordering is off",
+          "status": "passed",
+          "duration": 44.5447750000003
+        },
+        {
+          "name": "does not read private food data without a platform session",
+          "status": "passed",
+          "duration": 9.238644000000022
+        },
+        {
+          "name": "does not invite a second payment while authorization is still settling",
+          "status": "passed",
+          "duration": 35.38120399999934
+        },
+        {
+          "name": "uses only offered payment methods and never treats a failed checkout session as paid",
+          "status": "passed",
+          "duration": 87.3212739999999
+        },
+        {
+          "name": "hides an already revealed token as soon as its lifetime ends",
+          "status": "passed",
+          "duration": 1014.7945460000001
+        },
+        {
+          "name": "discards an uncertain order when the user logs out and then signs in again",
+          "status": "passed",
+          "duration": 180.4549050000005
+        },
+        {
+          "name": "restores the durable pending order key after a cold Map and keeps storage failure offline",
+          "status": "passed",
+          "duration": 192.71062500000062
+        },
+        {
+          "name": "quietly polls order detail to ready/fulfilled, drops the QR, and skips hidden polling",
+          "status": "passed",
+          "duration": 77.33189599999969
+        },
+        {
+          "name": "hydrates /food against the server loading markup after resolving 'a restored platform session'",
+          "status": "passed",
+          "duration": 30.490002999999888
+        },
+        {
+          "name": "hydrates /food against the server loading markup after resolving 'a signed-out account'",
+          "status": "passed",
+          "duration": 11.464625999999953
+        },
+        {
+          "name": "shows the paper order detail without inventing payment confirmation for accepted",
+          "status": "passed",
+          "duration": 25.762408999999934
+        },
+        {
+          "name": "shows the paper order detail without inventing payment confirmation for preparing",
+          "status": "passed",
+          "duration": 25.140439000000697
+        },
+        {
+          "name": "shows the paper order detail without inventing payment confirmation for ready",
+          "status": "passed",
+          "duration": 26.577228999999534
+        },
+        {
+          "name": "shows the paper order detail without inventing payment confirmation for fulfilled",
+          "status": "passed",
+          "duration": 22.634650000000875
+        },
+        {
+          "name": "expands paper line items by default for in-progress orders and keeps finished orders collapsed",
+          "status": "passed",
+          "duration": 58.45118299999922
+        },
+        {
+          "name": "assistant location link opens a read-only menu while online ordering is off",
+          "status": "passed",
+          "duration": 10.016438999999991
+        },
+        {
+          "name": "rejects invisible tenants and unknown locations with ordering false",
+          "status": "passed",
+          "duration": 20.97556600000007
+        },
+        {
+          "name": "rejects invisible tenants and unknown locations with ordering true",
+          "status": "passed",
+          "duration": 14.436733999999888
+        },
+        {
+          "name": "rejects menu restrictions with ordering false",
+          "status": "passed",
+          "duration": 7.187284999999974
+        },
+        {
+          "name": "rejects menu restrictions with ordering true",
+          "status": "passed",
+          "duration": 4.856276999999864
+        },
+        {
+          "name": "keeps order query ahead of a valid location with ordering false",
+          "status": "passed",
+          "duration": 18.961723000000347
+        },
+        {
+          "name": "keeps order query ahead of a valid location with ordering true",
+          "status": "passed",
+          "duration": 21.31537599999956
+        },
+        {
+          "name": "validates the location before opening the ordering menu",
+          "status": "passed",
+          "duration": 9.309551000000283
+        },
+        {
+          "name": "can return one page after an older order page fails and resets pagination on a new filter",
+          "status": "passed",
+          "duration": 87.8719630000005
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/StudyAgenda.school.test.tsx",
+      "status": "passed",
+      "startTime": 1797036482421,
+      "endTime": 1797036483124.3113,
+      "tests": [
+        {
+          "name": "shows both sources in one agenda, with school tasks opening their native course destination",
+          "status": "passed",
+          "duration": 201.49236700000006
+        },
+        {
+          "name": "keeps unknown status distinct and never invents a receipt timestamp for a school submission",
+          "status": "passed",
+          "duration": 121.26352400000019
+        },
+        {
+          "name": "filters school tasks by a namespaced course key without sending it to the nuni API",
+          "status": "passed",
+          "duration": 46.93922099999986
+        },
+        {
+          "name": "keeps school tasks visible when the nuni agenda read fails",
+          "status": "passed",
+          "duration": 20.381153999999924
+        },
+        {
+          "name": "does not claim all work is complete when the nuni agenda failed and school work is submitted",
+          "status": "passed",
+          "duration": 16.636126999999988
+        },
+        {
+          "name": "does not claim completion when the independent course directory is incomplete",
+          "status": "passed",
+          "duration": 17.270959999999832
+        },
+        {
+          "name": "offers one deadline export for both sources and resets selections when changing course scope",
+          "status": "passed",
+          "duration": 126.27869899999996
+        },
+        {
+          "name": "allows an explicitly partial school export when the independent nuni agenda fails",
+          "status": "passed",
+          "duration": 36.26751399999989
+        },
+        {
+          "name": "clears export choices and preview when the school binding revision changes",
+          "status": "passed",
+          "duration": 116.31132400000001
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/StudyAgenda.test.tsx",
+      "status": "passed",
+      "startTime": 1797036480407,
+      "endTime": 1797036481508.4263,
+      "tests": [
+        {
+          "name": "starts with pending work and separates latest feedback, submitted receipts and closed work",
+          "status": "passed",
+          "duration": 286.6674609999999
+        },
+        {
+          "name": "does not claim all work is finished after a partially failed empty load and offers retry",
+          "status": "passed",
+          "duration": 60.74964899999986
+        },
+        {
+          "name": "labels source caps as incomplete counts instead of a complete todo total",
+          "status": "passed",
+          "duration": 36.82577800000013
+        },
+        {
+          "name": "links each task to its own panel and anchor while preserving campus and directory context",
+          "status": "passed",
+          "duration": 35.80748500000004
+        },
+        {
+          "name": "shows six tasks initially, expands the remaining work, and can collapse without refetching",
+          "status": "passed",
+          "duration": 110.03837899999985
+        },
+        {
+          "name": "restores the task course from the URL and preserves that scope when opening a task",
+          "status": "passed",
+          "duration": 70.36482000000001
+        },
+        {
+          "name": "opens the right course for same-title work and keeps the selected course when clearing an empty status",
+          "status": "passed",
+          "duration": 73.90255300000013
+        },
+        {
+          "name": "cancels obsolete membership reads and never lets their late responses replace current work",
+          "status": "passed",
+          "duration": 20.782343999999966
+        },
+        {
+          "name": "does not attribute another course loading failure to the selected healthy course",
+          "status": "passed",
+          "duration": 38.11773100000005
+        },
+        {
+          "name": "shows an explainable cross-course focus queue with direct task actions",
+          "status": "passed",
+          "duration": 26.11827900000003
+        },
+        {
+          "name": "marks a partially loaded recommendation as incomplete rather than a full student plan",
+          "status": "passed",
+          "duration": 16.673455999999987
+        },
+        {
+          "name": "exports loaded tasks beyond the visible list and clears export choices after refreshing",
+          "status": "passed",
+          "duration": 157.76754200000005
+        },
+        {
+          "name": "exports only matching pending dates after switching from all work to the coming week",
+          "status": "passed",
+          "duration": 77.06004600000006
+        },
+        {
+          "name": "connects authorized local records to the deadline preview",
+          "status": "passed",
+          "duration": 47.22326500000008
+        },
+        {
+          "name": "keeps records unknown when the local scope has not finished loading",
+          "status": "passed",
+          "duration": 43.42636399999992
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/StudyWorkloadPlanner.test.tsx",
+      "status": "passed",
+      "startTime": 1797037332861,
+      "endTime": 1797037337775.462,
+      "tests": [
+        {
+          "name": "workload selection and preview starts collapsed with no selected work, no read request and no write",
+          "status": "passed",
+          "duration": 193.22687599999995
+        },
+        {
+          "name": "workload selection and preview sends exactly the explicitly selected source IDs, estimates and available-time settings",
+          "status": "passed",
+          "duration": 229.47859700000004
+        },
+        {
+          "name": "workload selection and preview keeps equal task IDs in different courses as separate selections",
+          "status": "passed",
+          "duration": 78.22291300000006
+        },
+        {
+          "name": "workload selection and preview excludes submitted and closed work from the selectable list",
+          "status": "passed",
+          "duration": 20.907204000000092
+        },
+        {
+          "name": "workload selection and preview retains a usable empty state and an explicit refresh action when coverage is partial",
+          "status": "passed",
+          "duration": 19.548363999999992
+        },
+        {
+          "name": "workload selection and preview does not dispatch a second read when submit is repeated while one preview is pending",
+          "status": "passed",
+          "duration": 53.889861999999994
+        },
+        {
+          "name": "workload selection and preview keeps the selected estimate available after a read error so the user can retry",
+          "status": "passed",
+          "duration": 103.33643899999993
+        },
+        {
+          "name": "remembered workload and already reserved time restores estimates and time settings after remount without selecting tasks or making requests",
+          "status": "passed",
+          "duration": 122.03316200000017
+        },
+        {
+          "name": "remembered workload and already reserved time does not carry estimates or selections into another scope {\"context\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"accountId\":\"pa_bob\",\"schoolId\":\"pu\"}",
+          "status": "passed",
+          "duration": 49.7430489999997
+        },
+        {
+          "name": "remembered workload and already reserved time does not carry estimates or selections into another scope {\"context\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"accountId\":\"pa_alice\",\"schoolId\":\"nthu\"}",
+          "status": "passed",
+          "duration": 49.745183
+        },
+        {
+          "name": "remembered workload and already reserved time invalidates a preview when another tab changes preferences, and preserves that newer record",
+          "status": "passed",
+          "duration": 124.55219399999987
+        },
+        {
+          "name": "remembered workload and already reserved time allows manual planning while preserving a damaged preference record",
+          "status": "passed",
+          "duration": 81.85630399999991
+        },
+        {
+          "name": "remembered workload and already reserved time discards a pending preview when another tab changes the saved preferences",
+          "status": "passed",
+          "duration": 49.812994000000344
+        },
+        {
+          "name": "remembered workload and already reserved time does not select a returned source after it was removed",
+          "status": "passed",
+          "duration": 102.19035699999995
+        },
+        {
+          "name": "remembered workload and already reserved time does not select a returned source after it was submitted",
+          "status": "passed",
+          "duration": 120.39481499999965
+        },
+        {
+          "name": "remembered workload and already reserved time shows existing coverage separately and never claims the coursework is completed",
+          "status": "passed",
+          "duration": 61.08657099999982
+        },
+        {
+          "name": "one workload picker for platform and school coursework mixes both sources without coercing a school ID into a nuni workspace",
+          "status": "passed",
+          "duration": 95.47745200000008
+        },
+        {
+          "name": "one workload picker for platform and school coursework offers an explicit read when the current school binding has no snapshot",
+          "status": "passed",
+          "duration": 21.135905999999977
+        },
+        {
+          "name": "one workload picker for platform and school coursework can arrange only school work while the platform list is unavailable or loading",
+          "status": "passed",
+          "duration": 61.84246899999971
+        },
+        {
+          "name": "one workload picker for platform and school coursework withdraws school selection and its preview when that source is reading",
+          "status": "passed",
+          "duration": 104.77894400000014
+        },
+        {
+          "name": "one workload picker for platform and school coursework withdraws school selection and its preview when that source is disconnected",
+          "status": "passed",
+          "duration": 92.00325299999986
+        },
+        {
+          "name": "one workload picker for platform and school coursework withdraws school selection and its preview when that source is expired",
+          "status": "passed",
+          "duration": 103.2383319999999
+        },
+        {
+          "name": "one workload picker for platform and school coursework withdraws school selection and its preview when that source is rebound",
+          "status": "passed",
+          "duration": 150.29478400000016
+        },
+        {
+          "name": "one workload picker for platform and school coursework keeps a nuni-only preview when an unrelated school source begins refreshing",
+          "status": "passed",
+          "duration": 56.46230000000014
+        },
+        {
+          "name": "one workload picker for platform and school coursework keeps a school-only preview when an unrelated nuni source begins refreshing",
+          "status": "passed",
+          "duration": 55.87563399999999
+        },
+        {
+          "name": "one workload picker for platform and school coursework remembers a school estimate only for the same binding and never preselects it",
+          "status": "passed",
+          "duration": 125.23676599999999
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview keeps an earlier preview invalid after a refresh returns identical source data",
+          "status": "passed",
+          "duration": 71.77379500000006
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview does not expose an enabled confirmation after source due changes",
+          "status": "passed",
+          "duration": 67.11528799999996
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview does not expose an enabled confirmation after source title changes",
+          "status": "passed",
+          "duration": 60.45515299999988
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview does not expose an enabled confirmation after source closed changes",
+          "status": "passed",
+          "duration": 60.54955299999983
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview does not expose an enabled confirmation after source submitted changes",
+          "status": "passed",
+          "duration": 63.176806999999826
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview does not expose an enabled confirmation after source removed changes",
+          "status": "passed",
+          "duration": 59.79991400000017
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview does not expose an enabled confirmation after source loading changes",
+          "status": "passed",
+          "duration": 59.13704300000063
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview requires another preview after changing estimate",
+          "status": "passed",
+          "duration": 61.298862000000554
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview requires another preview after changing from",
+          "status": "passed",
+          "duration": 63.040023000000474
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview requires another preview after changing to",
+          "status": "passed",
+          "duration": 63.82417299999997
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview requires another preview after changing daily",
+          "status": "passed",
+          "duration": 62.2018309999994
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview requires another preview after changing session",
+          "status": "passed",
+          "duration": 121.16931199999999
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview requires another preview after changing selection",
+          "status": "passed",
+          "duration": 93.24463800000012
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview discards a late preview after the selected task changed during the source read",
+          "status": "passed",
+          "duration": 40.651788000000124
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview discards a late preview even when loading ends before its response arrives",
+          "status": "passed",
+          "duration": 45.183436000000256
+        },
+        {
+          "name": "changed sources and form values revoke an unconfirmed preview aborts its read when the account lifetime is unmounted",
+          "status": "passed",
+          "duration": 30.696791999999732
+        },
+        {
+          "name": "invalid and oversized selections rejects invalid estimated minutes  before the request",
+          "status": "passed",
+          "duration": 47.4315030000007
+        },
+        {
+          "name": "invalid and oversized selections rejects invalid estimated minutes not-a-number before the request",
+          "status": "passed",
+          "duration": 49.658980000000156
+        },
+        {
+          "name": "invalid and oversized selections rejects invalid estimated minutes 0 before the request",
+          "status": "passed",
+          "duration": 49.69145800000024
+        },
+        {
+          "name": "invalid and oversized selections rejects invalid estimated minutes -5 before the request",
+          "status": "passed",
+          "duration": 73.13129200000003
+        },
+        {
+          "name": "invalid and oversized selections rejects invalid estimated minutes 1.5 before the request",
+          "status": "passed",
+          "duration": 53.747033999999985
+        },
+        {
+          "name": "invalid and oversized selections rejects invalid estimated minutes 481 before the request",
+          "status": "passed",
+          "duration": 49.59675700000025
+        },
+        {
+          "name": "invalid and oversized selections rejects invalid estimated minutes Infinity before the request",
+          "status": "passed",
+          "duration": 50.0462379999999
+        },
+        {
+          "name": "invalid and oversized selections rejects 每日上限（含休息，分鐘）=0 before reading school data",
+          "status": "passed",
+          "duration": 35.767673999999715
+        },
+        {
+          "name": "invalid and oversized selections rejects 每日上限（含休息，分鐘）=481 before reading school data",
+          "status": "passed",
+          "duration": 36.44129100000009
+        },
+        {
+          "name": "invalid and oversized selections rejects 每段最長（分鐘）=4 before reading school data",
+          "status": "passed",
+          "duration": 55.07816199999979
+        },
+        {
+          "name": "invalid and oversized selections rejects 每段最長（分鐘）=121 before reading school data",
+          "status": "passed",
+          "duration": 35.967343000000255
+        },
+        {
+          "name": "invalid and oversized selections rejects 每天結束時間=17:00 before reading school data",
+          "status": "passed",
+          "duration": 35.59179300000051
+        },
+        {
+          "name": "invalid and oversized selections rejects 每天開始時間=22:00 before reading school data",
+          "status": "passed",
+          "duration": 36.66938100000061
+        },
+        {
+          "name": "invalid and oversized selections rejects a selection exceeding the tasks limit",
+          "status": "passed",
+          "duration": 212.05907399999978
+        },
+        {
+          "name": "invalid and oversized selections rejects a selection exceeding the courses limit",
+          "status": "passed",
+          "duration": 129.41332299999976
+        },
+        {
+          "name": "invalid and oversized selections cannot request a preview before the execution journal has been checked",
+          "status": "passed",
+          "duration": 31.4317089999995
+        },
+        {
+          "name": "recovery remains usable without authorizing new writes resets a fully verified recovered batch only when the journal allows it (true)",
+          "status": "passed",
+          "duration": 75.61742500000037
+        },
+        {
+          "name": "recovery remains usable without authorizing new writes resets a fully verified recovered batch only when the journal allows it (false)",
+          "status": "passed",
+          "duration": 85.51844099999926
+        },
+        {
+          "name": "recovery remains usable without authorizing new writes shows a recovered uncertain action and allows only a readback",
+          "status": "passed",
+          "duration": 32.15339700000004
+        },
+        {
+          "name": "recovery remains usable without authorizing new writes does not hide an uncertain recovered action when the coursework preview becomes stale",
+          "status": "passed",
+          "duration": 75.05452499999956
+        },
+        {
+          "name": "recovery remains usable without authorizing new writes keeps cancellation and verified readback usable after a partial save and source change",
+          "status": "passed",
+          "duration": 87.32549999999992
+        },
+        {
+          "name": "uses the parent verified school reader without mounting another source lifecycle",
+          "status": "passed",
+          "duration": 25.63524200000029
+        },
+        {
+          "name": "honors the selected classroom course without transferring a previous school selection",
+          "status": "passed",
+          "duration": 50.197103999999854
+        },
+        {
+          "name": "disables both one-card and batch confirmation immediately after an external arrangement invalidates the preview",
+          "status": "passed",
+          "duration": 114.48571999999967
+        },
+        {
+          "name": "opens recovered work once and preserves a deliberate collapse on ordinary rerender",
+          "status": "passed",
+          "duration": 34.461873999999625
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/useStudyWorkloadExecution.test.tsx",
+      "status": "passed",
+      "startTime": 1797036477377,
+      "endTime": 1797036479405.38,
+      "tests": [
+        {
+          "name": "keeps a signed preview read-only and allows replacing never-dispatched cards",
+          "status": "passed",
+          "duration": 67.09489500000007
+        },
+        {
+          "name": "journals before dispatch, suppresses double clicks, and verifies each event before sending the next",
+          "status": "passed",
+          "duration": 119.81239399999993
+        },
+        {
+          "name": "does not dispatch when preflight cannot be preserved safely",
+          "status": "passed",
+          "duration": 54.90190499999994
+        },
+        {
+          "name": "does not dispatch when journal cannot be preserved safely",
+          "status": "passed",
+          "duration": 53.5828489999999
+        },
+        {
+          "name": "keeps a lost response unresolved, only reconciles it, and never continues or repeats the batch",
+          "status": "passed",
+          "duration": 55.18729499999995
+        },
+        {
+          "name": "rejects another mutation receipt and does not mirror or report success",
+          "status": "passed",
+          "duration": 54.659820999999965
+        },
+        {
+          "name": "retains recovery evidence and blocks the next card until mirror is recovered",
+          "status": "passed",
+          "duration": 57.09752400000002
+        },
+        {
+          "name": "retains recovery evidence and blocks the next card until tracking is recovered",
+          "status": "passed",
+          "duration": 57.3395579999999
+        },
+        {
+          "name": "restores only the original journal card and conversation before considering a fresh preview",
+          "status": "passed",
+          "duration": 55.05641400000013
+        },
+        {
+          "name": "blocks fresh writes when recovered authorization has no known preview expiry",
+          "status": "passed",
+          "duration": 52.53284400000007
+        },
+        {
+          "name": "aborts the old session lifetime and ignores its late response",
+          "status": "passed",
+          "duration": 158.6815650000001
+        },
+        {
+          "name": "aborts the old account lifetime and ignores its late response",
+          "status": "passed",
+          "duration": 156.25076000000013
+        },
+        {
+          "name": "aborts the old school lifetime and ignores its late response",
+          "status": "passed",
+          "duration": 162.68453399999999
+        },
+        {
+          "name": "does not write a preview with changed expiry",
+          "status": "passed",
+          "duration": 53.91002100000014
+        },
+        {
+          "name": "does not write a preview with changed source",
+          "status": "passed",
+          "duration": 52.96500900000001
+        },
+        {
+          "name": "rechecks expiry after awaiting local preflight, before saving recovery or dispatch",
+          "status": "passed",
+          "duration": 52.567715000000135
+        },
+        {
+          "name": "rechecks source after awaiting local preflight, before saving recovery or dispatch",
+          "status": "passed",
+          "duration": 53.26034000000027
+        },
+        {
+          "name": "stops unsent cards after a source change, and cancellation preserves already saved events",
+          "status": "passed",
+          "duration": 107.31728199999998
+        },
+        {
+          "name": "discovers journal evidence added by another surface immediately before confirmation",
+          "status": "passed",
+          "duration": 52.819250999999895
+        },
+        {
+          "name": "requires prior actions to be verified even when a caller requests only a later card",
+          "status": "passed",
+          "duration": 53.07879899999989
+        },
+        {
+          "name": "does not continue when a verified result could not clear its recovery journal",
+          "status": "passed",
+          "duration": 57.18292999999994
+        },
+        {
+          "name": "invalidates an unsent preview when another surface saves a coursework arrangement",
+          "status": "passed",
+          "duration": 55.11038699999972
+        },
+        {
+          "name": "does not adopt tracking added during preview request into new confirmation cards",
+          "status": "passed",
+          "duration": 60.256687000000056
+        },
+        {
+          "name": "does not adopt tracking added during preview render into new confirmation cards",
+          "status": "passed",
+          "duration": 56.77716700000019
+        },
+        {
+          "name": "resets a verified recovered batch with empty preview props while retaining saved events and followups",
+          "status": "passed",
+          "duration": 54.385021999999935
+        },
+        {
+          "name": "cannot reset an unresolved recovered write or erase its journal",
+          "status": "passed",
+          "duration": 53.399989000000005
+        },
+        {
+          "name": "rechecks the journal when retiring a completed batch and preserves work added by another surface",
+          "status": "passed",
+          "duration": 53.38716000000022
+        },
+        {
+          "name": "keeps an in-flight confirmation intact when reset is requested before its result",
+          "status": "passed",
+          "duration": 106.37976599999956
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/TodayAgent.test.tsx",
+      "status": "passed",
+      "startTime": 1797036670162,
+      "endTime": 1797036674051.273,
+      "tests": [
+        {
+          "name": "shares one verified sweep between the site observer and the homepage",
+          "status": "passed",
+          "duration": 183.32789700000012
+        },
+        {
+          "name": "settles an empty shared registry without starting repeated reads or plans",
+          "status": "passed",
+          "duration": 7.503990000000158
+        },
+        {
+          "name": "confirms after the empty shared sweep and shows tracking without a verification warning",
+          "status": "passed",
+          "duration": 109.112709
+        },
+        {
+          "name": "brings the nearest reviewed campus deadline and its exact source to the homepage before any write",
+          "status": "passed",
+          "duration": 68.11593599999969
+        },
+        {
+          "name": "opens the reviewed source directly and starts a plan from the brief during the automatic cooldown",
+          "status": "passed",
+          "duration": 65.28357500000038
+        },
+        {
+          "name": "withdraws the homepage evidence immediately on school change and ignores stale or revoked receipts",
+          "status": "passed",
+          "duration": 8.01600499999995
+        },
+        {
+          "name": "withdraws the homepage evidence immediately on account change and ignores stale or revoked receipts",
+          "status": "passed",
+          "duration": 5.998982000000069
+        },
+        {
+          "name": "withdraws the homepage evidence immediately on refresh change and ignores stale or revoked receipts",
+          "status": "passed",
+          "duration": 7.137662999999975
+        },
+        {
+          "name": "discards successful sibling evidence when the campus review loses its session (401)",
+          "status": "passed",
+          "duration": 12.794642999999724
+        },
+        {
+          "name": "discards successful sibling evidence when the campus review loses its session (409)",
+          "status": "passed",
+          "duration": 10.526976000000104
+        },
+        {
+          "name": "offers verified work from a partial home read for manual planning and leaves automatic planning idle",
+          "status": "passed",
+          "duration": 53.409905999999864
+        },
+        {
+          "name": "keeps the source retry and original calendar reconciliation reachable during a coursework outage",
+          "status": "passed",
+          "duration": 33.45408600000019
+        },
+        {
+          "name": "removes the visible source and unsent calendar preview when the campus receipt is revoked",
+          "status": "passed",
+          "duration": 50.10710400000016
+        },
+        {
+          "name": "finishes a dispatched confirmation once when a refresh introduces another reviewed workspace",
+          "status": "passed",
+          "duration": 42.91149399999995
+        },
+        {
+          "name": "automatically prepares the nearest future task without a chat prompt or any write",
+          "status": "passed",
+          "duration": 33.71953200000007
+        },
+        {
+          "name": "explicitly prepares a new confirmed slot for an elapsed tracked task using its original read proof",
+          "status": "passed",
+          "duration": 66.4176739999998
+        },
+        {
+          "name": "cancels only the recovery preview, permits an explicit retry, and never replans on return",
+          "status": "passed",
+          "duration": 110.37321800000018
+        },
+        {
+          "name": "confirms a recovery once and retains both proofs before clearing its journal",
+          "status": "passed",
+          "duration": 54.89997399999993
+        },
+        {
+          "name": "preserves recovery history on plan rejection 401 and requires an explicit retry",
+          "status": "passed",
+          "duration": 111.75178200000028
+        },
+        {
+          "name": "preserves recovery history on plan rejection 403 and requires an explicit retry",
+          "status": "passed",
+          "duration": 65.317951
+        },
+        {
+          "name": "preserves recovery history on plan rejection 409 and requires an explicit retry",
+          "status": "passed",
+          "duration": 56.947771999999986
+        },
+        {
+          "name": "does not invent a recovery card when the fresh server check returns COURSEWORK_RECOVERY_UNAVAILABLE",
+          "status": "passed",
+          "duration": 26.299677999999858
+        },
+        {
+          "name": "does not invent a recovery card when the fresh server check returns COURSEWORK_RECOVERY_EXISTS",
+          "status": "passed",
+          "duration": 27.597787000000153
+        },
+        {
+          "name": "keeps a recovery rejected at confirmation (403) unresolved instead of starting a second child",
+          "status": "passed",
+          "duration": 70.91239399999995
+        },
+        {
+          "name": "keeps a recovery rejected at confirmation (409) unresolved instead of starting a second child",
+          "status": "passed",
+          "duration": 66.33080900000004
+        },
+        {
+          "name": "discards a late recovery plan after switching account",
+          "status": "passed",
+          "duration": 79.82216400000016
+        },
+        {
+          "name": "discards a late recovery plan after switching school",
+          "status": "passed",
+          "duration": 74.24326000000019
+        },
+        {
+          "name": "discards a late recovery plan after switching context",
+          "status": "passed",
+          "duration": 103.84348699999964
+        },
+        {
+          "name": "restores an unknown recovery after return and reads the same child without a new plan or write",
+          "status": "passed",
+          "duration": 117.64992399999983
+        },
+        {
+          "name": "keeps a recovery preview after rechecking its parent but withdraws it when another active child appears",
+          "status": "passed",
+          "duration": 63.277758000000176
+        },
+        {
+          "name": "can stop a rejected, uncreated arrangement and then prepare a fresh preview",
+          "status": "passed",
+          "duration": 77.21309500000007
+        },
+        {
+          "name": "saves recovery evidence before a single confirmed write, then mirrors the verified receipt",
+          "status": "passed",
+          "duration": 43.61023800000021
+        },
+        {
+          "name": "does not accept a different action receipt and reconciles only the original confirmation",
+          "status": "passed",
+          "duration": 44.064887000000454
+        },
+        {
+          "name": "only reads the original result after a network confirmation failure",
+          "status": "passed",
+          "duration": 48.81732600000032
+        },
+        {
+          "name": "only reads the original result after a permission confirmation failure",
+          "status": "passed",
+          "duration": 46.5422779999999
+        },
+        {
+          "name": "restores an interrupted operation after reload with one read and no repeated planning or write",
+          "status": "passed",
+          "duration": 50.829522
+        },
+        {
+          "name": "recovers a chat known ordinary event at full tracking capacity without registering a coursework proof",
+          "status": "passed",
+          "duration": 151.05317300000024
+        },
+        {
+          "name": "recovers a chat legacy pickup at full tracking capacity without registering a coursework proof",
+          "status": "passed",
+          "duration": 151.51429200000075
+        },
+        {
+          "name": "explicitly retries an absent legacy ordinary event at full capacity and classifies only its verified receipt",
+          "status": "passed",
+          "duration": 265.9908430000005
+        },
+        {
+          "name": "classifies legacy coursework from its original chat proof and resumes the existing tracker without a new write",
+          "status": "passed",
+          "duration": 22.517228000000614
+        },
+        {
+          "name": "rejects an explicitly non-coursework plan but accepts an older plan with no hint after an explicit retry",
+          "status": "passed",
+          "duration": 40.42500899999959
+        },
+        {
+          "name": "leaves a damaged recovery journal intact and never starts planning or execution",
+          "status": "passed",
+          "duration": 7.455958999999893
+        },
+        {
+          "name": "keeps the verified action in recovery when local storage fails and later repairs it read-only",
+          "status": "passed",
+          "duration": 64.45678899999984
+        },
+        {
+          "name": "ignores a late plan after switching account",
+          "status": "passed",
+          "duration": 59.28839900000003
+        },
+        {
+          "name": "ignores a late plan after switching school",
+          "status": "passed",
+          "duration": 58.94464599999992
+        },
+        {
+          "name": "keeps the original recovery record and ignores a late receipt after switching account",
+          "status": "passed",
+          "duration": 34.816947000000255
+        },
+        {
+          "name": "keeps the original recovery record and ignores a late receipt after switching school",
+          "status": "passed",
+          "duration": 79.99317900000005
+        },
+        {
+          "name": "adopts an operation added by another surface before planning instead of creating a new proposal",
+          "status": "passed",
+          "duration": 25.586843000000044
+        },
+        {
+          "name": "does not confirm a displayed preview when another surface has added an unresolved operation",
+          "status": "passed",
+          "duration": 35.44495999999981
+        },
+        {
+          "name": "rechecks shared recovery after waiting for a local lock and blocks the pending confirmation",
+          "status": "passed",
+          "duration": 37.55417200000011
+        },
+        {
+          "name": "discards an expired, never-dispatched preview locally so a new arrangement remains possible",
+          "status": "passed",
+          "duration": 46.399875000000065
+        },
+        {
+          "name": "limits automatic previews across remounts to one every 15 minutes for the same scope",
+          "status": "passed",
+          "duration": 52.08253400000012
+        },
+        {
+          "name": "allows an explicit plan for a loaded task while other task sources are unavailable",
+          "status": "passed",
+          "duration": 32.40714200000002
+        },
+        {
+          "name": "remembers a verified task after remount and a new login without preparing or writing it again",
+          "status": "passed",
+          "duration": 60.56260199999997
+        },
+        {
+          "name": "checks existing arrangements before automatically preparing the next unarranged task",
+          "status": "passed",
+          "duration": 29.90107799999987
+        },
+        {
+          "name": "keeps an authenticated but unavailable task tracked while allowing a different task to be planned",
+          "status": "passed",
+          "duration": 35.617865999999594
+        },
+        {
+          "name": "removes stale display rows after another tab retires the corresponding tracking proof",
+          "status": "passed",
+          "duration": 21.76294599999983
+        },
+        {
+          "name": "stops before requesting a new plan when tracking is already at capacity",
+          "status": "passed",
+          "duration": 41.509344000000056
+        },
+        {
+          "name": "rechecks same-tab tracking capacity before dispatching a preview that was already prepared",
+          "status": "passed",
+          "duration": 116.28768400000081
+        },
+        {
+          "name": "reads source_changed on return to the foreground without any write",
+          "status": "passed",
+          "duration": 12.727135999999518
+        },
+        {
+          "name": "reads submitted on return to the foreground without any write",
+          "status": "passed",
+          "duration": 10.554118000000017
+        },
+        {
+          "name": "reads conflict on return to the foreground without any write",
+          "status": "passed",
+          "duration": 9.515905999999632
+        },
+        {
+          "name": "reads elapsed on return to the foreground without any write",
+          "status": "passed",
+          "duration": 9.521483999999873
+        },
+        {
+          "name": "keeps unread tracking evidence and permits an explicit read retry without starting a new plan",
+          "status": "passed",
+          "duration": 21.457488000000012
+        },
+        {
+          "name": "does not clear recovery until the verified arrangement has durable follow-up evidence",
+          "status": "passed",
+          "duration": 58.90497899999991
+        },
+        {
+          "name": "ignores a late follow-up after switching account",
+          "status": "passed",
+          "duration": 7.997185000000172
+        },
+        {
+          "name": "ignores a late follow-up after switching school",
+          "status": "passed",
+          "duration": 8.457994000000326
+        },
+        {
+          "name": "withdraws an unsent duplicate preview when same tab finishes the same task",
+          "status": "passed",
+          "duration": 25.479449999999815
+        },
+        {
+          "name": "withdraws an unsent duplicate preview when another tab finishes the same task",
+          "status": "passed",
+          "duration": 34.47173399999974
+        },
+        {
+          "name": "queues proofs added by another tab while the initial follow-up is still loading",
+          "status": "passed",
+          "duration": 25.016058000000157
+        },
+        {
+          "name": "retains a damaged tracking history and never treats it as no previous arrangements",
+          "status": "passed",
+          "duration": 7.905928000000131
+        },
+        {
+          "name": "shows the task agent with an old or missing assistant setting (false)",
+          "status": "passed",
+          "duration": 23.441994000000705
+        },
+        {
+          "name": "shows the task agent with an old or missing assistant setting (undefined)",
+          "status": "passed",
+          "duration": 22.652955000000475
+        },
+        {
+          "name": "shows valid tracking beside malformed evidence without removing proofs or enabling writes",
+          "status": "passed",
+          "duration": 17.375294000000395
+        },
+        {
+          "name": "shows valid tracking beside duplicate evidence without removing proofs or enabling writes",
+          "status": "passed",
+          "duration": 13.080423999999766
+        },
+        {
+          "name": "keeps a healthy arrangement visible when another proof is rejected by the server",
+          "status": "passed",
+          "duration": 10.272997000000032
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/WorkspaceList.school.test.tsx",
+      "status": "passed",
+      "startTime": 1797036686476,
+      "endTime": 1797036687112.571,
+      "tests": [
+        {
+          "name": "places school and nuni courses in one list and searches both without a second workspace",
+          "status": "passed",
+          "duration": 350.563765
+        },
+        {
+          "name": "keeps school courses available when the nuni directory fails",
+          "status": "passed",
+          "duration": 48.701839000000064
+        },
+        {
+          "name": "offers the shared material search for an account with school courses and no nuni courses",
+          "status": "passed",
+          "duration": 49.529817000000094
+        },
+        {
+          "name": "removes invalidated school data immediately while retaining the independent nuni directory",
+          "status": "passed",
+          "duration": 78.909897
+        },
+        {
+          "name": "updates both sources from the shared refresh action",
+          "status": "passed",
+          "duration": 69.22293000000013
+        },
+        {
+          "name": "disables school reads when browsing another campus",
+          "status": "passed",
+          "duration": 39.57100300000002
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/WorkspaceList.test.tsx",
+      "status": "passed",
+      "startTime": 1797036682682,
+      "endTime": 1797036684359.711,
+      "tests": [
+        {
+          "name": "keeps the device bookmark list reachable even with no current courses",
+          "status": "passed",
+          "duration": 163.24966300000006
+        },
+        {
+          "name": "carries the current course search and filters into device bookmarks without unrelated parameters",
+          "status": "passed",
+          "duration": 119.04072699999983
+        },
+        {
+          "name": "combines role, archive and normalized name search, then clears an empty result back to active courses",
+          "status": "passed",
+          "duration": 259.89974899999993
+        },
+        {
+          "name": "keeps the search and timetable context when Escape belongs to 'composition session'",
+          "status": "passed",
+          "duration": 56.79956199999992
+        },
+        {
+          "name": "keeps the search and timetable context when Escape belongs to 'native composition flag'",
+          "status": "passed",
+          "duration": 48.67919800000004
+        },
+        {
+          "name": "keeps the search and timetable context when Escape belongs to 'IME key code'",
+          "status": "passed",
+          "duration": 53.83544299999994
+        },
+        {
+          "name": "returns focus to course search after clearing without dropping the campus or task filter",
+          "status": "passed",
+          "duration": 105.08351900000002
+        },
+        {
+          "name": "prefilters from /classroom?q=&from=timetable with unique, multi and zero match states",
+          "status": "passed",
+          "duration": 91.54988400000002
+        },
+        {
+          "name": "keeps manual search as substring and omits timetable attribution copy",
+          "status": "passed",
+          "duration": 85.28285800000003
+        },
+        {
+          "name": "hits a unique course when timetable q carries name plus course code",
+          "status": "passed",
+          "duration": 30.34423700000002
+        },
+        {
+          "name": "clears timetable attribution copy after the user edits search from from=timetable",
+          "status": "passed",
+          "duration": 33.43246199999999
+        },
+        {
+          "name": "keeps from/code in course return context while attributed, and drops them after search clear",
+          "status": "passed",
+          "duration": 63.92640299999994
+        },
+        {
+          "name": "clears timetable attribution when the user changes course filter, and restores after a new timetable entry",
+          "status": "passed",
+          "duration": 65.55188199999975
+        },
+        {
+          "name": "drops timetable attribution after search edit when useSearchParams stays stale after replaceState",
+          "status": "passed",
+          "duration": 46.06973800000014
+        },
+        {
+          "name": "restores URL filters and keeps campus, search and task context in course navigation",
+          "status": "passed",
+          "duration": 81.35770200000024
+        },
+        {
+          "name": "handles refresh status 503 without showing unverified course access",
+          "status": "passed",
+          "duration": 106.3548380000002
+        },
+        {
+          "name": "handles refresh status 403 without showing unverified course access",
+          "status": "passed",
+          "duration": 97.97836000000007
+        },
+        {
+          "name": "retains both form drafts across toggles and normalizes only the submitted invitation code",
+          "status": "passed",
+          "duration": 168.7109059999998
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/components/today/TodayAgentPanel.test.tsx",
+      "status": "passed",
+      "startTime": 1797036680619,
+      "endTime": 1797036681685.9744,
+      "tests": [
+        {
+          "name": "finishes the arrangement steps only after the matching receipt is ready on this device",
+          "status": "passed",
+          "duration": 171.43378299999995
+        },
+        {
+          "name": "keeps the final step current and reconciles the original receipt while device unavailable",
+          "status": "passed",
+          "duration": 92.3234799999999
+        },
+        {
+          "name": "keeps the final step current and reconciles the original receipt while verification warning",
+          "status": "passed",
+          "duration": 49.248968000000104
+        },
+        {
+          "name": "does not finish or compact a receipt for a different school",
+          "status": "passed",
+          "duration": 35.52320699999996
+        },
+        {
+          "name": "does not finish or compact a receipt for a different mutation",
+          "status": "passed",
+          "duration": 32.315942999999834
+        },
+        {
+          "name": "does not finish or compact a receipt for a different event",
+          "status": "passed",
+          "duration": 30.22093300000006
+        },
+        {
+          "name": "keeps the homepage picker closed until requested and plans only the selected source task",
+          "status": "passed",
+          "duration": 37.579750000000104
+        },
+        {
+          "name": "keeps explicit elapsed recovery in the compact recent list without restoring a duplicate task picker",
+          "status": "passed",
+          "duration": 11.869257999999945
+        },
+        {
+          "name": "keeps compact unknown-result reconciliation visible while elapsed recovery stays disabled",
+          "status": "passed",
+          "duration": 20.966192999999976
+        },
+        {
+          "name": "selects the nearest unplanned coursework after already-arranged tasks and counts only remaining candidates",
+          "status": "passed",
+          "duration": 28.031420000000026
+        },
+        {
+          "name": "keeps an expanded homepage picker and its keyboard focus while a same-scope read disables planning",
+          "status": "passed",
+          "duration": 19.090880000000197
+        },
+        {
+          "name": "keeps the original confirmation outside the collapsible homepage task picker",
+          "status": "passed",
+          "duration": 25.59415799999988
+        },
+        {
+          "name": "keeps an uncertain result actionable without reopening the homepage picker or retrying a write",
+          "status": "passed",
+          "duration": 14.433328999999958
+        },
+        {
+          "name": "opens attention-needed follow-ups independently of the compact task picker",
+          "status": "passed",
+          "duration": 22.983396999999968
+        },
+        {
+          "name": "keeps already-arranged coursework in one follow-up list without an unusable picker",
+          "status": "passed",
+          "duration": 9.533556999999973
+        },
+        {
+          "name": "omits only a fully empty homepage panel while preserving loading, failures and a no-slot reply",
+          "status": "passed",
+          "duration": 11.20884000000001
+        },
+        {
+          "name": "surfaces the three nearest valid deadlines without starting a request on mount",
+          "status": "passed",
+          "duration": 36.56033600000001
+        },
+        {
+          "name": "does not treat an incomplete or failed read as no remaining work",
+          "status": "passed",
+          "duration": 12.14922700000011
+        },
+        {
+          "name": "keeps a new action disabled while planning and while an earlier result is unresolved",
+          "status": "passed",
+          "duration": 21.05888099999993
+        },
+        {
+          "name": "shows the exact proposed event and waits for a separate confirmation",
+          "status": "passed",
+          "duration": 27.151456000000053
+        },
+        {
+          "name": "offers reconciliation of the original card after an uncertain outcome, never another write",
+          "status": "passed",
+          "duration": 30.298246999999947
+        },
+        {
+          "name": "links the verified receipt to the actual saved event and enables the next task",
+          "status": "passed",
+          "duration": 17.271189999999933
+        },
+        {
+          "name": "keeps the original result available when account storage succeeded but this device has not updated",
+          "status": "passed",
+          "duration": 16.18555800000013
+        },
+        {
+          "name": "renders useful internal recovery links without exposing a raw technical error code",
+          "status": "passed",
+          "duration": 10.845188000000007
+        },
+        {
+          "name": "does not expose transaction buttons for a different action type",
+          "status": "passed",
+          "duration": 7.971923000000061
+        },
+        {
+          "name": "keeps invalid device time from exposing an actionable or falsely empty state",
+          "status": "passed",
+          "duration": 4.579082999999855
+        },
+        {
+          "name": "shows an existing arrangement beside its exact source task without matching another task by title",
+          "status": "passed",
+          "duration": 16.608990999999833
+        },
+        {
+          "name": "keeps failed follow-ups linked to the original task and never offers another arrangement for it",
+          "status": "passed",
+          "duration": 12.031791000000112
+        },
+        {
+          "name": "distinguishes unread coursework from an unconfirmed preparation window after the source and original event were read",
+          "status": "passed",
+          "duration": 4.556840000000193
+        },
+        {
+          "name": "keeps calendar attention visible for submitted coursework when its original event is changed",
+          "status": "passed",
+          "duration": 13.456529000000046
+        },
+        {
+          "name": "keeps calendar attention visible for submitted coursework when its original event is missing",
+          "status": "passed",
+          "duration": 12.72432600000002
+        },
+        {
+          "name": "keeps calendar attention visible for closed coursework when its original event is changed",
+          "status": "passed",
+          "duration": 13.191242999999986
+        },
+        {
+          "name": "keeps calendar attention visible for closed coursework when its original event is missing",
+          "status": "passed",
+          "duration": 12.4059400000001
+        },
+        {
+          "name": "retains an arrangement outside the first three pending tasks in a compact disclosure",
+          "status": "passed",
+          "duration": 9.36211100000014
+        },
+        {
+          "name": "does not turn elapsed preparation time into a submitted assignment",
+          "status": "passed",
+          "duration": 4.760954999999967
+        },
+        {
+          "name": "offers an explicit new preview for an elapsed arrangement and preserves its original history",
+          "status": "passed",
+          "duration": 13.904498999999987
+        },
+        {
+          "name": "does not offer recovery for a source or arrangement that is not a verified elapsed task: {\"status\":\"scheduled\"}",
+          "status": "passed",
+          "duration": 2.3422199999999975
+        },
+        {
+          "name": "does not offer recovery for a source or arrangement that is not a verified elapsed task: {\"status\":\"in_progress\"}",
+          "status": "passed",
+          "duration": 2.166928000000098
+        },
+        {
+          "name": "does not offer recovery for a source or arrangement that is not a verified elapsed task: {\"status\":\"unavailable\",\"source\":null,\"calendar\":\"unavailable\"}",
+          "status": "passed",
+          "duration": 2.145505999999841
+        },
+        {
+          "name": "does not offer recovery for a source or arrangement that is not a verified elapsed task: {\"status\":\"event_changed\",\"calendar\":\"changed\"}",
+          "status": "passed",
+          "duration": 2.1807289999999284
+        },
+        {
+          "name": "does not offer recovery for a source or arrangement that is not a verified elapsed task: {\"status\":\"event_missing\",\"calendar\":\"missing\"}",
+          "status": "passed",
+          "duration": 2.0850459999999202
+        },
+        {
+          "name": "does not offer recovery for a source or arrangement that is not a verified elapsed task: {\"status\":\"submitted\",\"source\":{\"title\":\"作業 one\",\"courseName\":\"資料庫系統\",\"dueAt\":\"2026-11-13T23:59:00+08:00\",\"state\":\"open\",\"submitted\":true}}",
+          "status": "passed",
+          "duration": 2.0727079999999205
+        },
+        {
+          "name": "does not offer recovery for a source or arrangement that is not a verified elapsed task: {\"status\":\"closed\",\"source\":{\"title\":\"作業 one\",\"courseName\":\"資料庫系統\",\"dueAt\":\"2026-11-13T23:59:00+08:00\",\"state\":\"closed\",\"submitted\":false}}",
+          "status": "passed",
+          "duration": 2.4205879999999524
+        },
+        {
+          "name": "does not offer recovery for a source or arrangement that is not a verified elapsed task: {\"source\":{\"title\":\"作業 one\",\"courseName\":\"資料庫系統\",\"dueAt\":\"2026-11-13T07:59:00+08:00\",\"state\":\"open\",\"submitted\":false}}",
+          "status": "passed",
+          "duration": 2.220739000000094
+        },
+        {
+          "name": "does not offer recovery for a source or arrangement that is not a verified elapsed task: {\"event\":{\"title\":\"準備：資料庫作業\",\"date\":\"2026-11-13\",\"startTime\":\"10:10\",\"endTime\":\"10:40\",\"allDay\":false}}",
+          "status": "passed",
+          "duration": 2.200268000000051
+        },
+        {
+          "name": "another scheduled arrangement for the same task blocks recovery of its old parent",
+          "status": "passed",
+          "duration": 2.6751879999999346
+        },
+        {
+          "name": "another unavailable arrangement for the same task blocks recovery of its old parent",
+          "status": "passed",
+          "duration": 2.770900999999867
+        },
+        {
+          "name": "continues only the latest elapsed arrangement while retaining older parents",
+          "status": "passed",
+          "duration": 11.410270999999966
+        },
+        {
+          "name": "keeps recovery available in recent arrangements outside the first three pending tasks",
+          "status": "passed",
+          "duration": 13.069209999999885
+        },
+        {
+          "name": "shows changed or missing calendar evidence without inventing a replacement operation",
+          "status": "passed",
+          "duration": 14.998683999999912
+        },
+        {
+          "name": "compacts a verified receipt only after a matching follow-up exists",
+          "status": "passed",
+          "duration": 11.194909999999936
+        },
+        {
+          "name": "does not hide uncertain execution or a receipt with a mismatching follow-up",
+          "status": "passed",
+          "duration": 22.766313000000082
+        },
+        {
+          "name": "keeps device recovery and receipt warnings visible even when a follow-up matches the original event",
+          "status": "passed",
+          "duration": 18.37115400000016
+        },
+        {
+          "name": "preserves the original cancellation index when earlier verified cards become compact tracking rows",
+          "status": "passed",
+          "duration": 15.09038200000009
+        },
+        {
+          "name": "offers a keyboard-focusable refresh which only checks tracked arrangements and blocks overlapping checks",
+          "status": "passed",
+          "duration": 14.487459999999828
+        },
+        {
+          "name": "keeps follow-up recovery usable while new plans are blocked by an incomplete tracking read",
+          "status": "passed",
+          "duration": 9.974475999999868
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/features/nuni/assistant/AssistantFollowthrough.test.tsx",
+      "status": "passed",
+      "startTime": 1797036685126,
+      "endTime": 1797036685557.9517,
+      "tests": [
+        {
+          "name": "describes a verified source_changed state without claiming completion",
+          "status": "passed",
+          "duration": 138.07384000000002
+        },
+        {
+          "name": "describes a verified conflict state without claiming completion",
+          "status": "passed",
+          "duration": 17.56812000000002
+        },
+        {
+          "name": "describes a verified event_changed state without claiming completion",
+          "status": "passed",
+          "duration": 17.643632000000025
+        },
+        {
+          "name": "describes a verified event_missing state without claiming completion",
+          "status": "passed",
+          "duration": 12.98915599999998
+        },
+        {
+          "name": "describes a verified closed state without claiming completion",
+          "status": "passed",
+          "duration": 12.956987000000026
+        },
+        {
+          "name": "describes a verified elapsed state without claiming completion",
+          "status": "passed",
+          "duration": 10.27018099999998
+        },
+        {
+          "name": "describes a verified unavailable state without claiming completion",
+          "status": "passed",
+          "duration": 10.719221000000061
+        },
+        {
+          "name": "shows at most three actionable items and keeps submitted evidence out of pending work",
+          "status": "passed",
+          "duration": 17.956780999999978
+        },
+        {
+          "name": "uses original task and event identifiers for both assignment and quiz navigation",
+          "status": "passed",
+          "duration": 34.74725699999999
+        },
+        {
+          "name": "does not turn a partial source read into completed work even when a submission field is present",
+          "status": "passed",
+          "duration": 4.590701999999965
+        },
+        {
+          "name": "retains an unavailable original arrangement and avoids inventing current task titles",
+          "status": "passed",
+          "duration": 16.532588000000032
+        },
+        {
+          "name": "keeps read-only refresh and navigation available during an unsettled operation without offering new plans",
+          "status": "passed",
+          "duration": 27.038684999999987
+        },
+        {
+          "name": "pauses and resumes observation without erasing retained results or claiming it still scans",
+          "status": "passed",
+          "duration": 26.410887000000002
+        },
+        {
+          "name": "marks retained evidence stale after five minutes even without another prop update",
+          "status": "passed",
+          "duration": 19.35629199999994
+        },
+        {
+          "name": "preserves error and loading uncertainty without treating missing results as completed work",
+          "status": "passed",
+          "duration": 10.726102000000083
+        },
+        {
+          "name": "does not show routine scheduled work as attention or provide execution controls",
+          "status": "passed",
+          "duration": 2.7927139999999326
+        },
+        {
+          "name": "does not build a course link for invalid or non-platform task identifiers",
+          "status": "passed",
+          "duration": 12.68819499999995
+        },
+        {
+          "name": "keeps the follow-through section collapsed until explicitly opened",
+          "status": "passed",
+          "duration": 7.818156999999928
+        },
+        {
+          "name": "accepts a verified server clock offset of 0 milliseconds",
+          "status": "passed",
+          "duration": 3.7055489999997917
+        },
+        {
+          "name": "accepts a verified server clock offset of 5000 milliseconds",
+          "status": "passed",
+          "duration": 3.2789299999999457
+        },
+        {
+          "name": "marks each old observation as historical when a partial refresh has no overall check time",
+          "status": "passed",
+          "duration": 9.77841599999988
+        },
+        {
+          "name": "keeps the verified original campus on task and calendar destinations without changing task identity",
+          "status": "passed",
+          "duration": 13.951763999999912
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/components/timetable/PersonalTimetable.firstScreen.test.tsx",
+      "status": "passed",
+      "startTime": 1797037342761,
+      "endTime": 1797037343493.4692,
+      "tests": [
+        {
+          "name": "puts the weekly courses before optional export and adjustment forms",
+          "status": "passed",
+          "duration": 202.982031
+        },
+        {
+          "name": "hides the TronClass connect entry when the workspace is off",
+          "status": "passed",
+          "duration": 46.7352249999999
+        },
+        {
+          "name": "shows the TronClass connect entry for an eligible student",
+          "status": "passed",
+          "duration": 135.484694
+        },
+        {
+          "name": "offers importing as the first clear action when there are no courses",
+          "status": "passed",
+          "duration": 56.789870000000064
+        },
+        {
+          "name": "does not call an incomplete timetable empty ({\"loading\":true,\"error\":\"\"})",
+          "status": "passed",
+          "duration": 43.38605299999995
+        },
+        {
+          "name": "does not call an incomplete timetable empty ({\"loading\":false,\"error\":\"匯入紀錄讀取失敗\"})",
+          "status": "passed",
+          "duration": 41.26786900000002
+        },
+        {
+          "name": "waits for an in-flight school timetable before showing an empty state",
+          "status": "passed",
+          "duration": 57.55194800000004
+        },
+        {
+          "name": "keeps manual courses readable while school courses load",
+          "status": "passed",
+          "duration": 25.043259000000035
+        },
+        {
+          "name": "keeps the course entry available without a supported timetable (nthu)",
+          "status": "passed",
+          "duration": 16.138185999999905
+        },
+        {
+          "name": "keeps the course entry available without a supported timetable (personal)",
+          "status": "passed",
+          "duration": 7.4396200000001045
+        },
+        {
+          "name": "keeps the course entry available during and after a failed timetable read",
+          "status": "passed",
+          "duration": 15.065999999999804
+        },
+        {
+          "name": "closes export and adjustment inputs when the selected semester changes",
+          "status": "passed",
+          "duration": 41.35772300000008
+        },
+        {
+          "name": "does not retain the open utility forms after account or campus changes",
+          "status": "passed",
+          "duration": 42.46934400000009
+        }
+      ]
+    },
+    {
+      "path": "apps/web/src/components/timetable/TronClassTimetable.test.tsx",
+      "status": "passed",
+      "startTime": 1797037338714,
+      "endTime": 1797037339437.2197,
+      "tests": [
+        {
+          "name": "reads only the course index for the exact campus login revision and keeps raw school time and links",
+          "status": "passed",
+          "duration": 290.96291700000006
+        },
+        {
+          "name": "filters exact semester values, including a genuinely absent school semester",
+          "status": "passed",
+          "duration": 44.36292800000001
+        },
+        {
+          "name": "shows a missing schedule as unknown while preserving the available school course",
+          "status": "passed",
+          "duration": 43.061521000000084
+        },
+        {
+          "name": "keeps a partial school response distinct from an empty timetable",
+          "status": "passed",
+          "duration": 11.69229200000018
+        },
+        {
+          "name": "shows a real empty course index without inventing a schedule",
+          "status": "passed",
+          "duration": 4.880308000000014
+        },
+        {
+          "name": "does not read school data without a verified campus login: no-session",
+          "status": "passed",
+          "duration": 15.554440999999997
+        },
+        {
+          "name": "does not read school data without a verified campus login: no-revision",
+          "status": "passed",
+          "duration": 13.579510000000028
+        },
+        {
+          "name": "does not read school data without a verified campus login: malformed-revision",
+          "status": "passed",
+          "duration": 11.317211000000043
+        },
+        {
+          "name": "never falls back to PU for an explicitly selected campus nthu",
+          "status": "passed",
+          "duration": 1.4905059999998684
+        },
+        {
+          "name": "never falls back to PU for an explicitly selected campus null",
+          "status": "passed",
+          "duration": 0.8565290000001369
+        },
+        {
+          "name": "does not show school data when the requested campus is unavailable",
+          "status": "passed",
+          "duration": 0.8356980000000931
+        },
+        {
+          "name": "hides school data while account state is loading",
+          "status": "passed",
+          "duration": 5.206807000000026
+        },
+        {
+          "name": "hides school data while account state is pendingLogout",
+          "status": "passed",
+          "duration": 4.973408000000063
+        },
+        {
+          "name": "keeps a session error actionable without attempting the school read",
+          "status": "passed",
+          "duration": 11.985609000000068
+        },
+        {
+          "name": "allows the campus-login scope when no school provider exists",
+          "status": "passed",
+          "duration": 12.558676000000105
+        },
+        {
+          "name": "keeps a school read failure visible with retry: TRONCLASS_SOURCE_UNAVAILABLE",
+          "status": "passed",
+          "duration": 17.012346999999863
+        },
+        {
+          "name": "keeps a school read failure visible with retry: TRONCLASS_READ_FORBIDDEN",
+          "status": "passed",
+          "duration": 18.198558999999932
+        },
+        {
+          "name": "rechecks status after a failed status read before retrying the school index",
+          "status": "passed",
+          "duration": 17.273116000000073
+        },
+        {
+          "name": "requires campus re-login for an invalid binding {\"connected\":false,\"revision\":null}",
+          "status": "passed",
+          "duration": 12.622472000000016
+        },
+        {
+          "name": "requires campus re-login for an invalid binding {\"revision\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+          "status": "passed",
+          "duration": 13.209276999999929
+        },
+        {
+          "name": "requires campus re-login for an invalid binding {\"expiresAt\":\"2026-12-12T01:59:59.999Z\"}",
+          "status": "passed",
+          "duration": 11.169099999999844
+        },
+        {
+          "name": "rejects a course index from a different binding",
+          "status": "passed",
+          "duration": 3.784200999999939
+        },
+        {
+          "name": "rejects an expired course index",
+          "status": "passed",
+          "duration": 3.438085000000001
+        },
+        {
+          "name": "hides the old source immediately across a account change",
+          "status": "passed",
+          "duration": 15.888249000000087
+        },
+        {
+          "name": "hides the old source immediately across a context change",
+          "status": "passed",
+          "duration": 12.854205999999976
+        },
+        {
+          "name": "hides the old source immediately across a revision change",
+          "status": "passed",
+          "duration": 14.13399900000013
+        },
+        {
+          "name": "hides the old source immediately across a campus change",
+          "status": "passed",
+          "duration": 12.902219999999943
+        },
+        {
+          "name": "hides the old source immediately across a logout change",
+          "status": "passed",
+          "duration": 13.21928099999991
+        },
+        {
+          "name": "never revives a delayed school response after switching A to B and back to A",
+          "status": "passed",
+          "duration": 58.216813999999886
+        },
+        {
+          "name": "keeps the three Figma destinations in the real personal timetable flow",
+          "status": "passed",
+          "duration": 25.219724999999926
+        }
+      ]
+    }
+  ]
+}

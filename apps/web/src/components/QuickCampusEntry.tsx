@@ -1,6 +1,6 @@
 'use client';
 
-import { useSchoolLmsReadonlyEnabled } from '@/components/SchoolLmsReadonlyProvider';
+import { useCampusLmsMode } from '@/components/SchoolLmsReadonlyProvider';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 
 import Link from 'next/link';
@@ -65,7 +65,6 @@ export function QuickCampusEntry({
   const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
-  const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
   const tronClassConnectEnabled = useTronClassConnectEnabled();
   const selection = useOptionalSelectedSchool();
   const account = useCampusFinderAccount();
@@ -92,6 +91,7 @@ export function QuickCampusEntry({
     selected ? { id: selected.id, code: selected.code } : null,
     Boolean(selection && !selection.loading && selection.catalogStatus === 'ready'),
   );
+  const lmsMode = useCampusLmsMode(campusSearch);
   const [draft, setDraft] = useState({ scope: draftScope, query: '', edited: false });
   const query = inlineDraft?.text ?? (draft.scope === draftScope ? draft.query : '');
   if (draft.scope !== draftScope) setDraft({ scope: draftScope, query: '', edited: false });
@@ -137,7 +137,7 @@ export function QuickCampusEntry({
     aiResult?.status === 'understood'
       ? resolveCampusActions(
           aiResult.destinations,
-          schoolLmsEnabled,
+          lmsMode,
           tronClassConnectEnabled,
           platformAudience ? 'platform' : 'school',
         )
@@ -146,7 +146,7 @@ export function QuickCampusEntry({
     semanticActions ||
     getQuickCampusActions(
       phrase,
-      schoolLmsEnabled,
+      lmsMode,
       platformAudience ? 'platform' : 'school',
       tronClassConnectEnabled,
     );

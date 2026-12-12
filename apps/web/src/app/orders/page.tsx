@@ -266,9 +266,11 @@ function OrdersList({
 function OrdersRoute({
   schoolId,
   focusOrderId,
+  campusEntry,
 }: {
   schoolId: string;
   focusOrderId: string | null;
+  campusEntry: boolean;
 }) {
   const { user, loading, error } = useAuth();
   if (loading) return <p role="status">正在確認登入狀態…</p>;
@@ -280,7 +282,7 @@ function OrdersRoute({
         <p>這裡是 App 餐廳訂單。登入後可查看取餐號碼與狀態。</p>
         <Link
           className={home.primary}
-          href={`/login?returnUrl=${encodeURIComponent(`/orders?campus=${encodeURIComponent(schoolId)}${focusOrderId ? `&orderId=${encodeURIComponent(focusOrderId)}` : ''}`)}`}
+          href={`/login?returnUrl=${encodeURIComponent(`/orders?campus=${encodeURIComponent(schoolId)}${campusEntry ? '&source=campus' : ''}${focusOrderId ? `&orderId=${encodeURIComponent(focusOrderId)}` : ''}`)}`}
         >
           登入
         </Link>
@@ -304,6 +306,7 @@ function OrdersSources({
   schoolName,
   focusOrderId,
   platformLink,
+  campusEntry,
 }: {
   platform: ReturnType<typeof useOptionalNuniSession>;
   legacyUid: string | null;
@@ -311,6 +314,7 @@ function OrdersSources({
   schoolName: string;
   focusOrderId: string | null;
   platformLink: ReturnType<typeof parsePlatformOrderLink>;
+  campusEntry: boolean;
 }) {
   // The parent's account/context/campus/link key creates an isolated draft cache.
   const [cache] = useState<FoodDraftCache>(() => new Map());
@@ -319,6 +323,7 @@ function OrdersSources({
   const source = selectedSource ?? (() => {
     if (platformLink.orderId && !platformLink.invalid) return 'platform';
     if (focusOrderId && !platformLink.orderId) return 'legacy';
+    if (campusEntry && !platformLink.invalid && !platformLink.tenant) return 'legacy';
     if (!platform) return 'legacy';
     if (
       platform.session ||
@@ -330,7 +335,7 @@ function OrdersSources({
       return 'platform';
     return 'legacy';
   })();
-  const showSources = !!platform && (!!legacyUid || !!focusOrderId);
+  const showSources = !!platform && (!!legacyUid || !!focusOrderId || campusEntry);
   const signInSearch = new URLSearchParams({ campus: schoolId });
   if (!platformLink.invalid && platformLink.tenant) {
     signInSearch.set('tenant', platformLink.tenant);
@@ -339,7 +344,7 @@ function OrdersSources({
   const signInHref = '/login?returnUrl=' + encodeURIComponent(`/orders?${signInSearch.toString()}`);
   let content;
   if (source === 'legacy' || !platform) {
-    content = <OrdersRoute schoolId={schoolId} focusOrderId={focusOrderId} />;
+    content = <OrdersRoute schoolId={schoolId} focusOrderId={focusOrderId} campusEntry={campusEntry} />;
   } else if (platform.pendingLogout) {
     content = (
       <div role="alert">
@@ -418,6 +423,7 @@ export default function OrdersPage() {
   const searchParams = useSearchParams();
   const focusOrderId = parseOrderFocusId(searchParams.get('orderId'));
   const platformLink = parsePlatformOrderLink(searchParams);
+  const campusEntry = searchParams.get('source') === 'campus';
   const accountId = platform?.session?.platformAccountId ?? null;
   const context = platform?.session?.context ?? null;
   const hasPlatform = platform !== null;
@@ -479,6 +485,7 @@ export default function OrdersPage() {
               legacyUid,
               campus.schoolId,
               focusOrderId,
+              campusEntry,
               platformLink.tenant,
               platformLink.orderId,
             ])}
@@ -488,6 +495,7 @@ export default function OrdersPage() {
             schoolName={campus.schoolName}
             focusOrderId={focusOrderId}
             platformLink={platformLink}
+            campusEntry={campusEntry}
           />
         )}
       </div>

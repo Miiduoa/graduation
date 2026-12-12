@@ -1,8 +1,11 @@
+import type { Metadata } from 'next';
 import { AllServiceLinks } from '@/components/services/AllServiceLinks';
 import { Suspense } from 'react';
 import { SiteShell } from '@/components/SiteShell';
 import { ServiceDirectory, ServiceDirectorySkeleton } from '@/components/ServiceDirectory';
 import { ServiceWorkspace } from '@/components/services/ServiceWorkspace';
+
+export const metadata: Metadata = { title: '全部服務' };
 
 export default function AllServicesPage() {
   return (

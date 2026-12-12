@@ -13,11 +13,22 @@ export type AccountRowId =
   | 'googleAccount'
   | 'timetableAssistant'
   | 'settings'
+  | 'privacy'
   | 'notificationSettings'
   | 'accessibility'
   | 'savedEvents'
   | 'socialProfile'
   | 'publicSocialPage'
+  | 'schoolAccount'
+  | 'nfcAndScan'
+  | 'socialAndMessages'
+  | 'friends'
+  | 'dorm'
+  | 'assistantPermissions'
+  | 'assistantAwareness'
+  | 'assistantMemory'
+  | 'deviceAwareness'
+  | 'appearance'
   | 'help';
 
 export type AccountRow = {
@@ -59,6 +70,7 @@ export const accountRows = {
     screen: 'Settings',
     testID: 'me-open-settings',
   },
+  privacy: { id: 'privacy', title: '隱私與資料', icon: 'ic_options', screen: 'PrivacySettings' },
   notificationSettings: {
     id: 'notificationSettings',
     title: '通知設定',
@@ -86,22 +98,34 @@ export const accountRows = {
   },
   // Lives in the 訊息 tab; the consumer navigates across tabs with the member id.
   publicSocialPage: { id: 'publicSocialPage', title: '查看公開社群頁', icon: 'ic_globe_social' },
+  schoolAccount: { id: 'schoolAccount', title: '學校帳號', icon: 'ic_school', screen: 'NuniWorkspace', params: { tab: 'account' } },
+  nfcAndScan: { id: 'nfcAndScan', title: 'NFC 與掃描', icon: 'ic_options' },
+  socialAndMessages: { id: 'socialAndMessages', title: '社群與訊息', icon: 'ic_tab_messages' },
+  friends: { id: 'friends', title: '好友與邀約', icon: 'ic_people_community' },
+  dorm: { id: 'dorm', title: '宿舍服務', icon: 'ic_dorm' },
+  assistantPermissions: { id: 'assistantPermissions', title: '助理權限', icon: 'ic_options', screen: 'AssistantPermissions' },
+  assistantAwareness: { id: 'assistantAwareness', title: '持續留意', icon: 'ic_notifications' },
+  assistantMemory: { id: 'assistantMemory', title: '記憶', icon: 'ic_options' },
+  deviceAwareness: { id: 'deviceAwareness', title: '留意與通知設定', icon: 'ic_notifications', screen: 'AgentPerceptionSettings' },
+  appearance: { id: 'appearance', title: '外觀與語言', icon: 'ic_options', screen: 'LanguageSettings' },
   help: { id: 'help', title: '幫助與回饋', icon: 'ic_help', screen: 'Help' },
 } as const satisfies Readonly<Record<AccountRowId, AccountRow>>;
 
 export type MeRowGroup = {
-  id: 'account' | 'content';
+  id: 'account' | 'connections' | 'preferences' | 'content';
   title: string;
   rows: readonly AccountRowId[];
 };
 
-/** 我的: two groups — the account itself, then what you keep and how the app behaves. */
+/** N13 groups; original account/content destinations stay available. */
 export const meRowGroups: readonly MeRowGroup[] = [
+  { id: 'connections', title: '連結', rows: ['socialAndMessages', 'friends', 'dorm'] },
+  { id: 'preferences', title: '設定', rows: ['assistantPermissions', 'assistantAwareness', 'assistantMemory', 'deviceAwareness', 'appearance', 'privacy', 'notificationSettings', 'accessibility', 'settings'] },
   { id: 'account', title: '帳號', rows: ['profile', 'googleAccount', 'timetableAssistant'] },
   {
     id: 'content',
-    title: '內容與設定',
-    rows: ['settings', 'savedEvents', 'socialProfile', 'publicSocialPage', 'help'],
+    title: '我的內容',
+    rows: ['savedEvents', 'socialProfile', 'publicSocialPage', 'help'],
   },
 ];
 

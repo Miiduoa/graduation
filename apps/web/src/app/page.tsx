@@ -328,25 +328,12 @@ export default function HomePage() {
           onRetryTodos={retryIncompleteSources}
         />
       )}
-      {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <TronClassTimetable />}
-      {!blocked && !teacherOnly && platformSession && tronClassConnectEnabled && schoolCourseworkView?.connection?.revision ? (
-        <TronClassCourseList
-          key={JSON.stringify([platformSession.accountId, platformSession.context, schoolCourseworkView.connection.revision])}
-          accountId={platformSession.accountId}
-          context={platformSession.context}
-          revision={schoolCourseworkView.connection.revision}
-        />
-      ) : null}
+      {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <LinkedSchoolTimetable />}
       {blocked && assistant}
-      {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled ? (
+      {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled && !schoolCoursework.view.connection?.connected ? (
         <p className={styles.todayNotice}>
           <Link className="btn" href="/tronclass">
-            {schoolCourseworkView?.connection?.connected &&
-              (schoolCourseworkView.phase === 'ready' || schoolCourseworkView.phase === 'reading')
-              ? '管理學校連接'
-              : schoolCourseworkView?.phase === 'disconnected'
-                ? '連接 TronClass'
-                : '開啟玩課雲'}
+            {platformSession.courseworkRevision ? 'TronClass 課務' : '開啟玩課雲'}
           </Link>
         </p>
       ) : !sessionLoading && uid && !platformSession ? (
@@ -407,10 +394,13 @@ export default function HomePage() {
                   ) : sourceError ? (
                     <>
                       <p>{sourceError}</p>
-                      {row.requiresConnection ? <Link href="/tronclass?campus=pu">連接學校帳號</Link> :
+                      {row.requiresConnection ? (
+                        <Link href="/classroom?campus=pu">連接學校帳號</Link>
+                      ) : (
                         <button type="button" onClick={() => retrySource(source)}>
-                          {source === 'tronclass' ? '讀取學校課程' : source === 'nuni' ? '重試 nuni 課程' : '重試校園課程'}
-                        </button>}
+                          重試{source === 'nuni' ? ' nuni ' : source === 'tronclass' ? '學校' : '校園'}課程
+                        </button>
+                      )}
                     </>
                   ) : (
                     <p className={styles.loadedStatus}>{label}已更新。</p>

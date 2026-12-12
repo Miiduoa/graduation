@@ -1,0 +1,67 @@
+.saved {
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+  max-width: 48rem;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 4px;
+  gap: 4px;
+  background: var(--accent-soft);
+  border-radius: 16px;
+}
+.tabs button {
+  flex: 1 1 3.25rem;
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tabs button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--brand);
+  outline: 1px solid var(--border);
+}
+.folder {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 20px;
+  min-width: 0;
+}
+.folder h2 {
+  font-size: var(--font-h2-size);
+  margin: 0 0 12px;
+}
+.folder ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.folder li + li {
+  border-top: 1px solid var(--border);
+}
+.folder li a {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 18px;
+  gap: 12px;
+  align-items: center;
+  color: var(--text);
+  font-weight: 600;
+  padding: 12px 0;
+  min-height: 60px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.folder li svg {
+  color: var(--brand);
+}
+.folder li a:hover {
+  text-decoration: underline;
+}

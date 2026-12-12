@@ -325,7 +325,9 @@ function Presentation({
   );
 }
 
-export default function StudentCardScreen() {
+export default function StudentCardScreen({
+  route,
+}: { route?: { params?: { section?: string } } } = {}) {
   const auth = useAuth();
   const platform = useOptionalNuniSession();
   const { selectionReady, selection, school } = useSchool();
@@ -368,6 +370,7 @@ export default function StudentCardScreen() {
         profile={profile}
         schoolId={schoolId}
         schoolName={school.name}
+        nfcFirst={route?.params?.section === 'nfc'}
       />
     );
   if (ready && platformSession && schoolId) {
@@ -392,7 +395,9 @@ function Wallet({
   profile,
   schoolId,
   schoolName,
+  nfcFirst,
 }: {
+  nfcFirst: boolean;
   user: User;
   profile: UserProfile;
   schoolId: string;
@@ -418,8 +423,11 @@ function Wallet({
       ? name
       : '持卡學生';
   const demo = isDemoUid(user.uid) || user.uid.startsWith('test-');
+  // A shortcut may bring the controls into view but never starts a reader or issues a token.
+  const nfc = <StudentCardNfc onPresent={demo ? undefined : () => setShow('nfc')} />;
   return (
     <ScrollView style={s.page} contentContainerStyle={[s.content, { paddingBottom: bottom }]}>
+      {nfcFirst ? nfc : null}
       <View style={s.card}>
         <Text style={s.cardSchool}>{schoolName}</Text>
         <Text style={s.cardKind}>學生證</Text>
@@ -453,7 +461,7 @@ function Wallet({
           />
         ) : null}
       </View>
-      <StudentCardNfc onPresent={demo ? undefined : () => setShow('nfc')} />
+      {nfcFirst ? null : nfc}
       <OfficialService schoolId={schoolId} />
       {show && (
         <Presentation

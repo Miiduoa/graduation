@@ -8,6 +8,7 @@ import {
   isHomeworkSubmitted,
   isHomeworkTodo,
   isMaterialActivityType,
+  isAnnouncementActivityType,
   isMobileUploadDownloadable,
   isUploadDownloadable,
   schoolHttpStatus,
@@ -73,6 +74,20 @@ describe('pagination', () => {
 });
 
 describe('errors and downloads', () => {
+  it.each(['attendance', 'survey', 'forum', 'discussion', 'classroom', 'live'])(
+    'does not classify the normalized %s school action as material', type => {
+      expect(isMaterialActivityType(type)).toBe(false);
+      expect(isMaterialActivityType(` ${type.toUpperCase()} `)).toBe(false);
+    },
+  );
+
+  it('retains unknown material behavior and consistently normalizes announcement types', () => {
+    expect(isMaterialActivityType('peer_review')).toBe(true);
+    expect(isMaterialActivityType('questionnaire')).toBe(true);
+    expect(isMaterialActivityType(' ANNOUNCEMENT ')).toBe(false);
+    expect(isAnnouncementActivityType(' ANNOUNCEMENT ')).toBe(true);
+  });
+
   it('separates session expiry from school 404/500', () => {
     expect(classifySchoolReadError(new Error('TronClass session 已失效，請重新登入'))).toBe('session');
     expect(classifySchoolReadError(new Error('HTTP 500'))).toBe('unavailable');

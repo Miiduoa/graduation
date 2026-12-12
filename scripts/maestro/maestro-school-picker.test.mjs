@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { URL } from 'node:url';
 
 const flow = readFileSync(new URL('../../apps/mobile/.maestro/helpers/select-pu.yaml', import.meta.url), 'utf8');
 const steps = flow.split(/\n(?=- )/);
@@ -128,7 +129,9 @@ test('data export lookup anchors on the signed-in account before target-aware sc
 test('guest map returns toward the map shortcut after campus selection without dropping source and return assertions', () => {
   const map = readFileSync(new URL('../../apps/mobile/.maestro/flows/05_map.yaml', import.meta.url), 'utf8');
   const after = map.slice(map.indexOf('- runFlow: ../helpers/select-nthu.yaml'));
-  assert.match(after, /scrollUntilVisible:\n\s+element:\n\s+id: public-Map\n\s+direction: UP/);
+  const landing = readFileSync(new URL('../../apps/mobile/src/screens/LoginLandingScreen.tsx', import.meta.url), 'utf8');
+  assert.match(landing, /SchoolBrowsingControl variant="masthead"[\s\S]+testID="login-landing-scroll"[\s\S]+testID=\{`public-\$\{route\}/);
+  assert.match(after, /scrollUntilVisible:\n\s+element:\n\s+id: public-Map\n\s+direction: DOWN/);
   assert.match(after, /- assertVisible:\n\s+id: public-Map/);
   assert.match(after, /- tapOn:\n\s+id: public-Map/);
   assert.match(after, /- extendedWaitUntil:\n\s+visible:\n\s+id: campus-map-screen/);

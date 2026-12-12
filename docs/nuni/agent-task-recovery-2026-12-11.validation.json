@@ -1,0 +1,140 @@
+{
+  "schema": "nuni.agent-task-recovery-validation/v1",
+  "date": "2026-12-11",
+  "baseCommit": "8f90dd0c2dc61b840b6db55ce17407777dd1ad28",
+  "mainCommit": "69c2c80c788c28abcfb119c60ca8a23db6aef9b2",
+  "nodeVersion": "22.23.5",
+  "sources": [
+    {
+      "path": "apps/mobile/src/__tests__/nativeAssistantDelegation.test.ts",
+      "sha256": "7ff5679dbb5ea507a17d771895d86bd4e1074d42808f2f637a2940ad2cf73099"
+    },
+    {
+      "path": "apps/mobile/src/services/nativeAssistantReminder.ts",
+      "sha256": "0d0001783841b83569c3f930c5dcf2665a384311c0822b97af2cd635df4a8262"
+    },
+    {
+      "path": "apps/mobile/src/services/nativeAssistantV2.ts",
+      "sha256": "b700915e659ec83bee68239976b4271d099eff6bfd417ce92f0727a529e4e210"
+    },
+    {
+      "path": "apps/web/src/features/nuni/Assistant.executionFollowup.test.tsx",
+      "sha256": "b3a91919d7a6dc9c2214caf4a6d951f652dcc7f0ac0e8c9823145539b41e206c"
+    },
+    {
+      "path": "apps/web/src/features/nuni/Assistant.tsx",
+      "sha256": "c97d67be5f88ffcaf901336a808a89d49f68e1bc8cba8acec499643055904b16"
+    },
+    {
+      "path": "apps/web/src/features/nuni/AssistantCampusEventFlow.test.tsx",
+      "sha256": "716e55d32ee96496a98e6e16194070754f5c6955dabbf7851e336acebdb8765e"
+    },
+    {
+      "path": "apps/web/src/features/nuni/assistant/execution.test.ts",
+      "sha256": "c05ef3dc0a66ae890027f52d75bf86bc4a02eb0ed2b7aa2122b7e2b70c2f4479"
+    },
+    {
+      "path": "apps/web/src/features/nuni/assistant/execution.ts",
+      "sha256": "ee5ad4b1393b06517971fd6a4b06e0057c1182ce73a8be5046a55d3798680bfb"
+    },
+    {
+      "path": "apps/web/src/lib/agentAwarenessClient.test.ts",
+      "sha256": "6e002ed13ef5c5fa229ee25e491dd96acc7d63f75efd61ff61655ead86960ce2"
+    },
+    {
+      "path": "apps/web/src/lib/agentAwarenessClient.ts",
+      "sha256": "b31b9de4eacb60299b995ec1196413efe2653e04c4fdbcc3a29e5fa63e27f08e"
+    }
+  ],
+  "checks": [
+    {
+      "name": "web-core-regression",
+      "tests": 123,
+      "passed": 123,
+      "failed": 0,
+      "skipped": 0,
+      "scope": "6 test files: execution helpers, mounted execution follow-up, mounted event flow, memory client/conversation/settings; actual component and fetch boundaries with synthetic data"
+    },
+    {
+      "name": "web-related-ui",
+      "tests": 73,
+      "passed": 73,
+      "failed": 0,
+      "scope": "4 map, retry, assignment and plan-revision UI suites"
+    },
+    {
+      "name": "mobile-agent-regression",
+      "tests": 60,
+      "passed": 60,
+      "failed": 0,
+      "scope": "nativeAssistantV2, nativeAssistantDelegation, mounted CampusAssistant native integration; BFF/OS boundaries synthetic"
+    },
+    {
+      "name": "shared-and-merge-policy",
+      "tests": 93,
+      "passed": 93,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "name": "first-value-browser",
+      "scenarios": 6,
+      "passed": true,
+      "sourceHashes": 201,
+      "browserVersion": "158.0.8127.0",
+      "synthetic": true,
+      "scope": "320/390/1280 widths, light/dark, 200% text, reduced motion; all source hashes still match final source"
+    },
+    {
+      "name": "first-value-diagnostics",
+      "tests": 9,
+      "passed": 9,
+      "failed": 0
+    },
+    {
+      "name": "web-full-typescript",
+      "exitCode": 0,
+      "maxOldSpaceMB": 4096,
+      "includesTests": true,
+      "notes": "Final source after all fixes; initial default 2GB run exhausted heap, explicit 4GB run passed."
+    },
+    {
+      "name": "mobile-full-typescript",
+      "exitCode": 0
+    },
+    {
+      "name": "web-production-build",
+      "nextVersion": "16.4.5",
+      "bundler": "Turbopack",
+      "exitCode": 0,
+      "warnings": 16,
+      "notes": "Existing Edge instrumentation Node-module and filesystem tracing warnings remain. No build flags bypassing typechecks."
+    },
+    {
+      "name": "browser-bundle-admin-sdk-scan",
+      "exitCode": 0
+    },
+    {
+      "name": "changed-file-eslint",
+      "exitCode": 0
+    },
+    {
+      "name": "whole-pr-ui-gate",
+      "exitCode": 0
+    },
+    {
+      "name": "git-diff-check",
+      "exitCode": 0
+    }
+  ],
+  "deployment": {
+    "merged": false,
+    "deployed": false,
+    "reason": "Current-head required CI, CodeQL and designated App approval must complete separately"
+  },
+  "firstAssignmentSubmission": {
+    "deployed": false,
+    "missingSourceTree": "6d4a898131e24530c7dac9eb70fb36243e825b14",
+    "sourceAlternative": "api-src-a5f9512c full authorized checkout; must reproduce exact expected tree"
+  }
+}

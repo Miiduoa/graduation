@@ -20,7 +20,7 @@ import { agentTodayOwnerKey, publishAgentTodayReading } from '@/lib/agentPercept
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import type { SchoolRole } from '@/lib/schoolRoles';
 import { useAppealReviewAssignment, useSchoolRole } from '@/lib/useSchoolRole';
-import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { useTodayCoursework } from '@/lib/useTodayCoursework';
 import { tronClassTodaySource } from '@/lib/tronClassTodaySnapshot';
 
 export type ActiveSource = 'nuni' | 'school' | 'tronclass';
@@ -64,7 +64,6 @@ export interface UseTodaySnapshotResult {
   snapshot: TodaySnapshot;
   mergedHomeData: HomeData | null;
   sourceRows: Partial<Record<ActiveSource, SourceState>>;
-  schoolCoursework: ReturnType<typeof useTronClassCoursework>;
   focusTasks: CanonicalTask[];
   now: Date | null;
   loading: boolean;
@@ -77,6 +76,8 @@ export interface UseTodaySnapshotResult {
   refresh: () => Promise<void>;
   retrySource: (source: ActiveSource) => void;
   retryIncompleteSources: () => void;
+  /** The single school LMS read behind the `tronclass` row; never start a second one. */
+  schoolCoursework: ReturnType<typeof useTodayCoursework>;
 }
 
 export function useTodaySnapshot(): UseTodaySnapshotResult {
@@ -118,15 +119,16 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
 
   const refreshSession = nuni.refresh;
   const logoutSession = nuni.logout;
-  const hasSchoolCoursework = Boolean(context && accountId && schoolCourseworkCampusId && !nuni.error &&
-    !sessionLoading && !blocked);
-  const schoolCoursework = useTronClassCoursework({
+  const hasSchoolCoursework = Boolean(context && accountId && schoolCourseworkCampusId && !nuni.error);
+  // Home and its task planner share this one verified school read.
+  const schoolCoursework = useTodayCoursework({
     session: hasSchoolCoursework && !sessionLoading && !blocked ? { accountId: accountId!, context: context! } : null,
     schoolId: schoolCourseworkCampusId,
     paused: sessionLoading || blocked || Boolean(nuni.error),
     loginRevision: nuni.session?.courseworkRevision,
     onSessionInvalidated: refreshSession,
   });
+  // A disabled school integration is not a pending source.
   const schoolCourseworkEnabled = hasSchoolCoursework && schoolCoursework.view.phase !== 'disabled';
   const activeSources = useMemo<ActiveSource[]>(() => schoolCourseworkEnabled
     ? [...directSources, 'tronclass'] : directSources, [directSources, schoolCourseworkEnabled]);

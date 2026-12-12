@@ -363,6 +363,23 @@ it.each([
   },
 );
 
+it('shows authorized text-only material inside a read-only assistant reply', async () => {
+  const fetch = vi.fn(async (url: string) => {
+    expect(url).toBe('/api/tronclass/agent');
+    return json({ ...base, intent: 'materials', snapshot: {
+      ...base.snapshot!, homework: [], materials: [{
+        id: 71, courseId: 12, courseName: course.name, title: '課前閱讀', type: 'page',
+        content: '先讀第三章並列出兩個問題', href: 'https://tronclass.pu.edu.tw/course/12', files: [],
+      }],
+    } });
+  });
+  vi.stubGlobal('fetch', fetch);
+  render(<Assistant cloudEnabled={false} />);
+  await ask('查 TronClass 教材');
+  expect(await screen.findByText('先讀第三章並列出兩個問題')).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 it('continues an ambiguous material request with a verified course selection', async () => {
   const calls: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {

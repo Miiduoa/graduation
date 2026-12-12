@@ -1,0 +1,18 @@
+{
+  "recordedAt": "2026-12-12T09:30:09.062535+08:00",
+  "note": "Native Google-link and timetable owned files after final verification; root separately owns TronClassWorkspaceScreen and SchoolForm integration.",
+  "sha256": {
+    "apps/mobile/src/services/nativeGoogleAccountLink.ts": "b4a895b7ded90d7a8a8e97cc8b7add8c60262fa9af5807ae54a75d2223e90d87",
+    "apps/mobile/src/screens/tronclass/CampusGoogleLink.tsx": "0609990050c84a65d3e11e00b4ab02bf1d9bf3e1951c0a7384ca62a6611b5635",
+    "apps/mobile/src/screens/NuniWorkspaceScreen.tsx": "7540434af442f2f95490b53257c72a5f3abc4352971edaef0f7e0d7de07a014b",
+    "apps/mobile/src/__tests__/nativeGoogleAccountLink.test.ts": "c6f90fc233753b14a1975951308f4f33be83e5937b213afc3cafa2e638a0bf70",
+    "apps/mobile/src/__tests__/CampusGoogleLink.test.tsx": "7d562cd8c521d95b8d3b4317ed69f5d05f3b525479a54e63f4bad4be9c482733",
+    "apps/mobile/src/__tests__/NuniWorkspaceScreen.test.tsx": "890306e77bcf2c0d668c36b968a1569023dd0ef8703e45691f6b77243b0737e7",
+    "apps/mobile/src/screens/tronclass/TronClassTimetableCourses.tsx": "5fbc360743e8bdd2d74372889761950a0bd7ced82997014b2712a05f1c9b8d64",
+    "apps/mobile/src/services/tronClassTimetableEntry.ts": "7afe24c3d5bc4b34508c6c83cec10213fe8b74dcc8199e1fd9ba27c065369ce1",
+    "apps/mobile/src/screens/PersonalTimetableScreen.tsx": "32cc123342d5e7aa1ad457a65330f8cf0f4f44545192c01bd13243f4bd6bae48",
+    "apps/mobile/src/utils/tronClassWorkspaceEntry.ts": "4c6768c6ba7a77f06c3cd762de41ddfb84039fe372e0fd5f8f0e9c6bf013ec62",
+    "apps/mobile/src/__tests__/TronClassTimetableCourses.test.tsx": "ba7c7496bbb90966948e31f4e609bc470a5334e8e2f621fe6b154cb919ec34fe",
+    "apps/mobile/src/__tests__/tronClassTimetableEntry.test.ts": "0c9ad6f7500aa9d2c23866cb20cf20d385d9524ee29102fda0ac012b3e3a93d2"
+  }
+}

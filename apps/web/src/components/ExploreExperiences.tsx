@@ -19,7 +19,7 @@ import {
 } from '@campus/shared/src/assistantRoleWorkflows';
 import { getAssistantService } from '@campus/shared/src/assistantServices';
 import { CampusIcon, type CampusIconName } from './CampusIcon';
-import { useSchoolLmsReadonlyEnabled } from './SchoolLmsReadonlyProvider';
+import { useCampusLmsMode } from './SchoolLmsReadonlyProvider';
 import { useTronClassConnectEnabled } from './TronClassConnectProvider';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import {
@@ -157,7 +157,7 @@ export function ExploreExperiences() {
   const workspace = useOptionalAssistantWorkspace();
   const visit = useDirectoryVisit();
   const content = useRef<HTMLDivElement>(null);
-  const schoolLmsEnabled = useSchoolLmsReadonlyEnabled();
+  const lmsMode = useCampusLmsMode(campusSearch);
   const tronClassConnectEnabled = useTronClassConnectEnabled();
   const id = useId();
   const searchInput = useRef<HTMLInputElement>(null);
@@ -256,12 +256,12 @@ export function ExploreExperiences() {
   }
 
   const experiences = filterAssistantExperiences({ ...filters, localizedTitle: label });
-  const services = flattenCampusServices(schoolLmsEnabled, tronClassConnectEnabled).map(
+  const services = flattenCampusServices(lmsMode, tronClassConnectEnabled).map(
     presentCampusService,
   );
   const term = filters.query.trim();
   const matches = term
-    ? searchCampusServices(term, 'all', schoolLmsEnabled, tronClassConnectEnabled, (service) => {
+    ? searchCampusServices(term, 'all', lmsMode, tronClassConnectEnabled, (service) => {
         const taskLabels = ASSISTANT_EXPERIENCES.filter(
           (experience) => getAssistantService(experience.serviceId)?.href === service.href,
         ).flatMap((experience) => {

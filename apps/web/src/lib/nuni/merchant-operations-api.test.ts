@@ -88,6 +88,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
+it('routes live menu writes through scoped, same-origin captured sessions', async () => {
+  const item = { id: 'food-item-chicken', name: '雞腿飯', description: '', priceMinor: 85, remainingStock: 10, reservedStock: 2, allergens: ['蛋'], available: true, revision: 'a'.repeat(64) };
+  const snapshot = { ...identity, menuVersionId: 'food-menu-main-v1', currency: 'TWD', items: [item] };
+  respond(snapshot);
+  expect((await call(`${root}/menu`)).status).toBe(200);
+  const input = { name: item.name, description: '', priceMinor: 85, remainingStock: 10, allergens: ['蛋'], available: true, idempotencyKey: '11111111-1111-4111-8111-111111111111', expectedRevision: item.revision };
+  fetcher.mockClear();
+  expect((await call(`${root}/menu/items/${item.id}`, 'PUT', input, 'stale')).status).toBe(409);
+  expect((await call(`${root}/menu/items/${item.id}`, 'PUT', input, sessionContext(session), 'https://other.test')).status).toBe(403);
+  expect((await call(`${root}/menu/items/${item.id}`, 'PUT', { ...input, reservedStock: 0 })).status).toBe(422);
+  expect(fetcher).not.toHaveBeenCalled();
+  respond({ ...identity, menuVersionId: snapshot.menuVersionId, idempotencyKey: input.idempotencyKey, item: { ...item, revision: 'b'.repeat(64) } });
+  expect((await call(`${root}/menu/items/${item.id}`, 'PUT', input)).status).toBe(200);
+  expect(fetcher).toHaveBeenCalledWith(expect.stringContaining(`/merchant-workspaces/${identity.tenantId}/${identity.locationId}/menu/items/${item.id}`), expect.objectContaining({ method: 'PUT' }));
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(input);
+  respond({ ...snapshot, locationId: 'other-store' });
+  expect((await call(`${root}/menu`)).status).toBe(502);
+  expect((await call(`${root}/menu/items/${item.id}/extra`, 'PUT', input)).status).toBe(405);
+});
 it('loads one authorized location and rejects a response for another tenant or location', async () => {
   respond(workspace);
   expect((await call()).status).toBe(200);

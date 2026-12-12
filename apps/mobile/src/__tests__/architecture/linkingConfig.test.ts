@@ -21,55 +21,33 @@ function registeredPaths(
 }
 
 describe('navigation linking config', () => {
-  it('registers the dormitory deep link in the assistant nested campus stack', () => {
-    expect(
-      schoolLinking.getStateFromPath?.('dormitory?schoolId=pu', schoolLinking.config),
-    ).toMatchObject({
+  it.each([
+    ['dormitory?schoolId=pu', 'Dormitory', { schoolId: 'pu' }],
+    ['ar-nav/gate-2', 'MapV2', { focusPoiId: 'gate-2', toPoiId: 'gate-2' }],
+  ] as const)('opens %s under the campus tab with a path back to the directory', (path, name, params) => {
+    expect(schoolLinking.getStateFromPath?.(path, schoolLinking.config)).toMatchObject({
       routes: [
         {
-          name: '助理',
+          name: '校園',
           state: {
             index: 1,
-            routes: [
-              { name: 'AIChat' },
-              {
-                name: '校園',
-                state: {
-                  index: 1,
-                  routes: [{ name: 'Explore' }, { name: 'Dormitory', params: { schoolId: 'pu' } }],
-                },
-              },
-            ],
+            routes: [{ name: 'CampusDirectory' }, { name, params }],
           },
         },
       ],
     });
   });
 
-  it('rewrites retired AR navigation onto the nested campus map', () => {
-    expect(
-      schoolLinking.getStateFromPath?.('ar-nav/gate-2', schoolLinking.config),
-    ).toMatchObject({
-      routes: [
-        {
-          name: '助理',
-          state: {
-            routes: [
-              { name: 'AIChat' },
-              {
-                name: '校園',
-                state: {
-                  routes: [
-                    { name: 'Explore' },
-                    { name: 'MapV2', params: { focusPoiId: 'gate-2', toPoiId: 'gate-2' } },
-                  ],
-                },
-              },
-            ],
-          },
-        },
-      ],
+  it('opens messages paths in the 交流 tab and keeps campus://assistant on the hidden assistant tab', () => {
+    expect(schoolLinking.getStateFromPath?.('inbox', schoolLinking.config)).toMatchObject({
+      routes: [{ name: '訊息', state: { index: 1, routes: [{ name: 'ConnectHome' }, { name: 'Inbox' }] } }],
     });
+    expect(schoolLinking.getStateFromPath?.('assistant', schoolLinking.config)).toMatchObject({
+      routes: [{ name: '助理', state: { routes: [{ name: 'AIChat' }] } }],
+    });
+    // Published URLs resolve directly to the 交流 tab even for legacy links.
+    const me = (schoolLinking.config?.screens as Record<string, { screens?: object }>)['我的'];
+    expect(Object.keys(me?.screens ?? {})).not.toContain('訊息');
   });
 
   it('does not reuse the same path for multiple screens', () => {

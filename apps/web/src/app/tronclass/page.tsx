@@ -6,14 +6,14 @@ import { parseSchoolCourseQuery } from '@/lib/schoolCourseRoutes';
 import { parseTronClassWorkspaceDestination } from '@/lib/tronClassWorkspaceLink';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: '玩課雲課務 · nuni' };
+export const metadata = { title: '玩課雲課務' };
 
 export default async function TronClassPage({ searchParams }: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = searchParams ? await searchParams : {};
   const search = new URLSearchParams();
-  for (const [name, value] of Object.entries(params)) {
+  for (const [name, value] of Object.entries(values)) {
     if (typeof value === 'string') search.append(name, value);
     else if (Array.isArray(value)) for (const item of value) search.append(name, item);
   }
@@ -30,5 +30,7 @@ export default async function TronClassPage({ searchParams }: {
     destination={destination}
     initialTab={initialTab}
     workLanding={workLanding}
+    destination={parseTronClassWorkspaceDestination(values)}
+    initialTab={initialTab}
   />;
 }

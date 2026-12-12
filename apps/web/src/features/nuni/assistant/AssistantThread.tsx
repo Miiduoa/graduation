@@ -36,6 +36,9 @@ import { AssistantConversationLayout } from './AssistantConversationLayout';
 import type { AssistantConversationNavigation } from './conversationNavigation';
 import { SpokenReply } from '@/components/SpokenReply';
 import { AssistantCardStack } from './AssistantCards';
+import { AssistantAssignmentComposer } from './AssistantAssignmentComposer';
+import { parseAssistantAssignmentIntent } from '@campus/shared/src/assistantAssignmentIntent';
+import type { AssistantAssignmentTarget } from '@campus/shared/src/assistantAssignmentTargets';
 import { AssistantTaskPlan } from './AssistantTaskPlan';
 import { AssistantCampusEvents } from './AssistantCampusEvents';
 import {
@@ -64,6 +67,7 @@ import { parseLocalScheduleIntent } from '@/lib/assistantLocalSchedule';
 import { personalAssistantReadIntent } from '@/lib/assistantPersonalReads';
 import { isAssistantFollowthroughQuestion } from '@/lib/assistantFollowthrough';
 import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
+import { parseAssistantExecutionFollowup } from '@campus/shared/src/assistantDelegationIntent';
 import {
   canAnswerTronClassQuestion,
   tronClassExplicitNavigationQuestion,
@@ -259,6 +263,7 @@ export function AssistantThread({
   onRecoverQuestion,
   onAsk,
   onStudyTarget,
+  onAssignmentSubmission,
   onEventTarget,
   eventBlockedReason,
   onTaskRetry,
@@ -302,6 +307,7 @@ export function AssistantThread({
   onRecoverQuestion: () => void;
   onAsk: () => void;
   onStudyTarget?: (target: AssistantCourseworkTarget, date?: string) => void;
+  onAssignmentSubmission?: (turn: V2Turn, target: AssistantAssignmentTarget, body: string) => void;
   onEventTarget?: (turn: V2Turn, target: AssistantCampusEventTarget) => void;
   eventBlockedReason?: string;
   onTaskRetry?: (turn: V2Turn, stepIds: string[]) => void;
@@ -313,7 +319,10 @@ export function AssistantThread({
   demoScope?: AccountDemoAssistantScope;
   renderPlanRevision?: (turn: V2Turn) => ReactNode;
   renderPlanComparison?: (turn: V2Turn) => ReactNode;
-  renderTronClass?: (turn: V2Turn) => ReactNode;
+  renderTronClass?: (
+    turn: V2Turn,
+    composer: { question: string; edit: (value: string) => void; fieldId: string },
+  ) => ReactNode;
   /** Extras of a turn the assistant answered from this device. */
   renderPerception?: (turn: V2Turn) => ReactNode;
   /** Sentences this device can answer or carry out by itself, with no consent or cloud needed. */
@@ -575,6 +584,8 @@ export function AssistantThread({
   // Reads answered without the cloud model. A pickup request is only ever
   // answered by its own planner, so cloud consent cannot unlock it.
   const directRoute =
+    parseAssistantExecutionFollowup(question) !== null ||
+    (!!onAssignmentSubmission && parseAssistantAssignmentIntent(question) !== null) ||
     parseAgentAwarenessIntent(question) !== null ||
     deviceAnswerable?.(question) === true ||
     (taskProfile === 'student' && isAssistantFollowthroughQuestion(question)) ||
@@ -1029,7 +1040,20 @@ export function AssistantThread({
                   ) : (
                     <ReplyBody reply={turn.reply} />
                   )}
-                  {renderTronClass?.(turn)}
+                  {renderTronClass?.(turn, {
+                    question,
+                    edit: (value) => {
+                      setDraft(editComposerDraft(draft));
+                      onQuestion(value);
+                    },
+                    fieldId,
+                  })}
+                  {onAssignmentSubmission && turn.reply.assignmentDraft && taskProfile === 'student' && (
+                    <AssistantAssignmentComposer targets={turn.reply.assignmentDraft.targets}
+                      initialBody={turn.reply.assignmentDraft.body} selector={turn.reply.assignmentDraft.selector}
+                      expanded pending={pending || !!onStop}
+                      onPrepare={(target, body) => onAssignmentSubmission(turn, target, body)} />
+                  )}
                   {renderPerception?.(turn)}
                   {turn.reply.roleGuide && turn.reply.serviceIds && (
                     <AssistantServiceLinks

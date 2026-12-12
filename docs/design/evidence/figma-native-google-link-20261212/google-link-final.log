@@ -1,0 +1,16 @@
+(node:6) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:21) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/NuniWorkspaceScreen.test.tsx (5.237 s)
+PASS src/__tests__/services/nuniGoogle.test.ts
+PASS src/__tests__/nativeGoogleAccountLink.test.ts
+PASS src/__tests__/nuniClient.test.ts
+PASS src/__tests__/CampusGoogleLink.test.tsx
+
+Test Suites: 5 passed, 5 total
+Tests:       203 passed, 203 total
+Snapshots:   0 total
+Time:        10.066 s
+Ran all test suites within paths "src/__tests__/nativeGoogleAccountLink.test.ts", "src/__tests__/CampusGoogleLink.test.tsx", "src/__tests__/NuniWorkspaceScreen.test.tsx", "src/__tests__/nuniClient.test.ts", "src/__tests__/services/nuniGoogle.test.ts".
+Test results written to: ../../docs/design/evidence/figma-native-google-link-20261212/google-link-final.json

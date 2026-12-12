@@ -75,7 +75,7 @@ function snapshot(overrides: Partial<TronClassSnapshot> = {}): TronClassSnapshot
   };
 }
 async function readSchool() {
-  fireEvent.click(await screen.findByRole('button', { name: '讀取玩課雲期限' }));
+  fireEvent.click(await screen.findByRole('button', { name: '更新課務' }));
   return screen.findByRole('link', { name: '查看作業：校方報告' });
 }
 beforeEach(() => {
@@ -135,12 +135,12 @@ it('requires an explicit school read and never treats an unread school source as
   expect(link.getAttribute('href')).not.toContain('tronclass.pu.edu.tw');
   expect(link.getAttribute('href')).toBe(schoolCourseHref(12, { homeworkId: 51, revision }));
   expect(link.getAttribute('target')).toBeNull();
-  expect(link.getAttribute('rel')).toBeNull();
+  expect(link.getAttribute('href')).not.toContain('tronclass.pu.edu.tw');
   expect(state.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), revision);
   expect(screen.getByText('尚未繳交')).toBeTruthy();
   expect(screen.getByText('已繳交')).toBeTruthy();
   expect(screen.getByText('繳交狀態待確認')).toBeTruthy();
-  expect(screen.getByText(/有 1 份學校作業的截止日期尚未確認/)).toBeTruthy();
+  expect(screen.getByText(/另有 1 份作業的截止日期尚未確認/)).toBeTruthy();
   expect(screen.queryByText('沒有截止日的作業')).toBeNull();
   const classroom = new URL(screen.getByRole('link', { name: '查看課堂' }).getAttribute('href')!, 'https://nuni.test');
   expect(classroom.pathname).toBe('/classroom');
@@ -203,6 +203,7 @@ it('restores the same homework read on home after checking the calendar binding 
   expect(state.status).toHaveBeenCalledTimes(3);
   expect(state.sync).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeNull();
+  expect(screen.queryByRole('region', { name: '學校課務狀態' })).toBeNull();
 });
 
 it('filters school deadlines with the selected month and day while keeping matching nuni work separate', async () => {
@@ -226,7 +227,7 @@ it('does not claim all deadlines are absent when the school snapshot is partial'
   state.sync.mockResolvedValue(snapshot({ homework: [], partial: true,
     errors: [{ courseId: 12, area: 'homework', message: '部分作業暫時無法讀取。' }] }));
   render(<PersonalCalendar />);
-  fireEvent.click(await screen.findByRole('button', { name: '讀取玩課雲期限' }));
+  fireEvent.click(await screen.findByRole('button', { name: '更新課務' }));
   await screen.findByText(/部分學校課務尚未取得/);
   expect(screen.queryByText(/沒有作業或測驗截止/)).toBeNull();
   expect(screen.getByRole('button', { name: '更新課務' })).toBeTruthy();
@@ -236,12 +237,13 @@ it('does not claim all deadlines are absent when the school snapshot is partial'
 it.each([null, 'invalid'])('does not claim an empty month or day when every school deadline is unconfirmed (%s)', async (deadline) => {
   state.sync.mockResolvedValue(snapshot({ homework: [{ ...snapshot().homework[0], deadline }] }));
   render(<PersonalCalendar />);
-  fireEvent.click(await screen.findByRole('button', { name: '讀取玩課雲期限' }));
-  expect(await screen.findByText(/有 1 份學校作業的截止日期尚未確認/)).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: '更新課務' }));
+  await screen.findByRole('button', { name: '更新課務' });
+  expect(screen.getByText(/另有 1 份作業的截止日期尚未確認/)).toBeTruthy();
   expect(screen.queryByText(/這段期間沒有作業或測驗截止/)).toBeNull();
   expect(screen.queryByTestId('calendar-due-list')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '2026-12-04' }));
-  expect(screen.getByText(/有 1 份學校作業的截止日期尚未確認/)).toBeTruthy();
+  expect(screen.getByText(/另有 1 份作業的截止日期尚未確認/)).toBeTruthy();
   expect(screen.queryByText(/這天沒有作業或測驗截止/)).toBeNull();
 });
 

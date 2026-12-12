@@ -795,7 +795,7 @@ const createStyles = () =>
       paddingVertical: 2,
       borderRadius: aiTokens.radius.sm,
     },
-    cardConfText: { fontSize: 10, fontWeight: '600' },
+    cardConfText: { fontSize: 11, fontWeight: '600' },
 
     row: {
       flexDirection: 'row',

@@ -762,7 +762,7 @@ it('does not invite a second payment while authorization is still settling', asy
     /已付款|已入帳/,
   );
   expect(screen.queryByRole('button', { name: '信用卡結帳' })).toBeNull();
-  expect(screen.queryByRole('link', { name: '前往安全付款頁面' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '前往安全付款頁面（另開分頁）' })).toBeNull();
   expect(screen.queryByText(/請選擇付款方式/)).toBeNull();
 });
 
@@ -808,7 +808,7 @@ it('uses only offered payment methods and never treats a failed checkout session
   fireEvent.click(button('信用卡結帳'));
   await screen.findByText('付款進度：付款未完成');
   expect(screen.getByText('米飯店 · 待付款')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '前往安全付款頁面' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '前往安全付款頁面（另開分頁）' })).toBeNull();
 });
 
 it('hides an already revealed token as soon as its lifetime ends', async () => {

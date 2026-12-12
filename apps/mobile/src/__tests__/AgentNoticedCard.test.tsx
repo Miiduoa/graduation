@@ -370,7 +370,7 @@ describe('AgentNoticedCard: the list of things worth attention', () => {
     expect(screen.queryByRole('button', { name: '開啟：帶報告' })).toBeNull();
   });
 
-  test('opens a campus link through 助理 then 校園, and a messages link through 我的 then 訊息', () => {
+  test('opens a campus link in the 校園 tab and a messages link in the 交流 tab', () => {
     const records = [
       insight('ins_dorm', { title: '洗衣機好了', href: '/dormitory' }),
       insight('ins_inbox', { title: '未讀通知', href: '/messages' }),
@@ -379,10 +379,10 @@ describe('AgentNoticedCard: the list of things worth attention', () => {
     show(value);
 
     fireEvent.press(screen.getByRole('button', { name: '開啟：洗衣機好了' }));
-    expect(rootNavigateNested2).toHaveBeenCalledWith('助理', '校園', 'Dormitory', undefined);
+    expect(rootNavigateNested).toHaveBeenCalledWith('校園', 'Dormitory', undefined);
     fireEvent.press(screen.getByRole('button', { name: '開啟：未讀通知' }));
-    expect(rootNavigateNested2).toHaveBeenCalledWith('我的', '訊息', 'Notifications', undefined);
-    expect(rootNavigateNested).not.toHaveBeenCalled();
+    expect(rootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications', undefined);
+    expect(rootNavigateNested2).not.toHaveBeenCalled();
   });
 
   test('in the public navigation, a link opens the public screen through the navigator around the card', () => {

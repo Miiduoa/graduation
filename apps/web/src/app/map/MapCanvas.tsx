@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { LeafletKeyboardEvent, Map as LeafletMap } from 'leaflet';
 import type { MapCoordinate, MapLocation } from './mapService';
 import styles from './map.module.css';
@@ -182,7 +182,9 @@ export default function MapCanvas({
     };
   }, [runtime, myLocation]);
 
-  useEffect(() => {
+  // Set the initial camera before the enabled overview button can receive a click.
+  // A deferred camera update would otherwise overwrite that first user action.
+  useLayoutEffect(() => {
     if (!runtime) return;
     const { map, L } = runtime;
     // A data refresh can replace the place objects without moving any endpoints.

@@ -34,8 +34,8 @@ import { gradeReadOwner, markPublishedGradeReadByLanding } from '@/lib/lmsStuden
 import { useClientHydrated } from '@/lib/useClientHydrated';
 import { useMinuteClock } from '@/lib/useMinuteClock';
 import { materialBrowserStorage, useMaterialReadIds } from '@/lib/useMaterialClientState';
-import { formatTaipeiDateTime, parseTaipeiInstant,
-  taipeiParts, } from '@campus/shared/src/taipeiTime';
+import { formatTaipeiDateTime, parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
+import { courseWeek } from '@/features/nuni/courseWeek';
 import {
   CourseHeader,
   CourseJumpNav,
@@ -44,10 +44,26 @@ import {
 } from '@/features/nuni/CourseChrome';
 import styles from '../../home.module.css';
 import courseStyles from './courseWorkspace.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 function workKind(assignment: CourseAssignment) {
   return ['quiz', 'exam'].includes(assignment.type) ? 'quiz' : 'assignment';
 }
+
+function isClosed(assignment: CourseAssignment, now: number | null) {
+  const due = assignment.dueAt && parseTaipeiInstant(assignment.dueAt);
+  return assignment.closed ||
+    (typeof due === 'number' && now !== null && due < now && !assignment.allowLateSubmission);
+}
+
+const workFilters = [
+  ['all', '全部'],
+  ['assignment', '作業'],
+  ['quiz', '測驗'],
+  ['pending', '待完成'],
+  ['submitted', '已繳交'],
+] as const;
+type WorkFilter = (typeof workFilters)[number][0];
 
 function Assignment({
   assignment,
@@ -80,16 +96,12 @@ function Assignment({
     };
   }, []);
   const submitted = savedText !== null || !!assignment.submittedAt;
-  const closed =
-    assignment.closed ||
-    (!!assignment.dueAt &&
-      now !== null &&
-      Date.parse(assignment.dueAt) < now &&
-      !assignment.allowLateSubmission);
+  const closed = isClosed(assignment, now);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!active.current || busyRef.current) return;
+    if (!active.current || busyRef.current || closed || submitted) return;
     const answer = text.trim();
+    if (!answer && !files.length) return;
     busyRef.current = true;
     setBusy(true);
     setError('');
@@ -97,6 +109,7 @@ function Assignment({
       if (privateFilesEnabled() && files.length) {
         const batch = Date.now();
         for (const [index, file] of files.entries()) {
+          if (!active.current) return;
           const completed = uploadedFiles.current[index];
           if (completed) {
             try { await claimPrivateFile(completed, `groups/${courseId}/assignments/${assignment.id}/submissions/${uid}`); continue; }
@@ -118,6 +131,7 @@ function Assignment({
             originalFilename: file.name,
             contentType: file.type || 'application/octet-stream',
           });
+          if (!active.current) return;
           uploadedFiles.current[index] = path;
           try { await claimPrivateFile(path, `groups/${courseId}/assignments/${assignment.id}/submissions/${uid}`); }
           catch (error) { if ((error as { statusCode?: number }).statusCode === 410) delete uploadedFiles.current[index]; throw error; }
@@ -199,10 +213,10 @@ function Assignment({
         </div>
       ) : canTeach ? (
         <p>此為教師檢視。</p>
-      ) : ['quiz', 'exam'].includes(assignment.type) ? (
-        <p>請在 nuni 手機版的課程評量中作答。</p>
       ) : closed ? (
-        <p>作業已截止。如需補交，請聯絡授課教師。</p>
+        <p>{workKind(assignment) === 'quiz' ? '測驗已結束。' : '作業已截止。如需補交，請聯絡授課教師。'}</p>
+      ) : workKind(assignment) === 'quiz' ? (
+        <p>請在 nuni 手機版的課程評量中作答。</p>
       ) : (
         <form id={`${workKind(assignment)}-${assignment.id}-submit`} onSubmit={submit}>
           <label htmlFor={`answer-${assignment.id}`}>文字作業內容</label>
@@ -236,9 +250,10 @@ function Assignment({
                 accept={[...PRIVATE_IMAGE_TYPES, '.pdf', '.txt', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx'].join(',')}
                 onChange={(event) => {
                   const selected = Array.from(event.target.files ?? []);
+                  // The list below owns the selection, including retries and individual removals.
+                  event.target.value = '';
                   if (selected.length > PRIVATE_FILE_UPLOADS_PER_MINUTE) {
                     setError(`單次最多選取 ${PRIVATE_FILE_UPLOADS_PER_MINUTE} 個附件`);
-                    event.target.value = '';
                     return;
                   }
                   setError('');
@@ -247,6 +262,33 @@ function Assignment({
                 }}
               />
             </label>
+          )}
+          {files.length > 0 && (
+            <ul className={courseStyles.files} aria-label="已選附件">
+              {files.map((file, index) => (
+                <li key={`${index}:${file.name}`}>
+                  <strong>{file.name}</strong>
+                  <span>
+                    {file.size >= 1_048_576
+                      ? `${(file.size / 1_048_576).toFixed(1)} MB`
+                      : `${Math.ceil(file.size / 1024)} KB`}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy}
+                    aria-label={`移除附件 ${file.name}`}
+                    onClick={() => {
+                      uploadedFiles.current.splice(index, 1);
+                      setFiles(files.filter((_, position) => position !== index));
+                      setError('');
+                    }}
+                  >
+                    移除
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
           {error && <p role="alert">{error}</p>}
           <button type="submit" className={styles.primary} disabled={busy || (!text.trim() && !files.length)}
@@ -312,6 +354,7 @@ export default function CoursePage({ params }: { params: Promise<{ courseId: str
       key={JSON.stringify([user.uid, courseId, school?.selectedSchoolId ?? null])}
       uid={user.uid}
       courseId={courseId}
+      campusSearch={campusSearch}
     />
   );
 }
@@ -329,31 +372,11 @@ function accessDenied(error: unknown) {
   );
 }
 
-function weekStartTaipei(now: Date): number | null {
-  const parts = taipeiParts(now);
-  if (!parts) return null;
-  const shifted = new Date(now.getTime() + 8 * 60 * 60 * 1000);
-  const weekday = shifted.getUTCDay() || 7;
-  return Date.UTC(parts.year, parts.month - 1, parts.day) - (weekday - 1) * 24 * 60 * 60 * 1000;
-}
-
-function weekAssignments(assignments: CourseAssignment[], now = new Date()): CourseAssignment[] {
-  const start = weekStartTaipei(now);
-  if (start === null) return [];
-  const end = start + 7 * 24 * 60 * 60 * 1000;
-  return assignments.filter((item) => {
-    if (!item.dueAt || item.closed || item.submittedAt) return false;
-    const due = parseTaipeiInstant(item.dueAt);
-    if (due === null) return false;
-    const dueDay = taipeiParts(due);
-    if (!dueDay) return false;
-    const dueUtc = Date.UTC(dueDay.year, dueDay.month - 1, dueDay.day);
-    return dueUtc >= start && dueUtc < end;
-  });
-}
-
-function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
+function CourseContent({ courseId, uid, campusSearch }: { courseId: string; uid: string; campusSearch: string }) {
   const [course, setCourse] = useState<CourseWork | null>(null);
+  const now = useMinuteClock();
+  const [filter, setFilter] = useState<WorkFilter>('all');
+  const [confirmed, setConfirmed] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(true);
   const generation = useRef(0);
@@ -384,7 +407,11 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
       .catch((cause: unknown) => {
         if (active.current && request === generation.current) {
           // A rejected membership check must remove previously authorized records and drafts.
-          if (accessDenied(cause)) setCourse(null);
+          if (accessDenied(cause)) {
+            setCourse(null);
+            setConfirmed(new Set());
+            setFilter('all');
+          }
           setError('無法讀取課程。請確認連線與課程成員資格後重試。');
         }
       })
@@ -399,6 +426,13 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
     // A new destination can later return to the same work; background refreshes cannot.
     revealed.current = '';
   }, [hash]);
+  useEffect(() => {
+    const revealWork = () => {
+      if (/^#(?:assignment-|quiz-|assignments$)/.test(window.location.hash)) setFilter('all');
+    };
+    window.addEventListener('hashchange', revealWork);
+    return () => window.removeEventListener('hashchange', revealWork);
+  }, []);
   useEffect(() => {
     if (course && sectionHash && revealed.current !== sectionHash) {
       const frame = window.requestAnimationFrame(() => {
@@ -448,7 +482,14 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
     ) return;
     // Native hash navigation emits no change when the current shortcut is chosen again.
     // Keep the anchor's URL/history behavior, while restoring its keyboard reading position.
-    landOnCourseWork(target);
+    if (filter !== 'all' && /^(?:assignment-|quiz-|assignments$)/.test(target)) {
+      setFilter('all');
+      window.requestAnimationFrame(() => {
+        if (active.current) landOnCourseWork(target);
+      });
+    } else {
+      landOnCourseWork(target);
+    }
   }
   function refresh() {
     if (!active.current) return;
@@ -457,7 +498,6 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
     setError('');
     void load();
   }
-  const dueThisWeek = course ? weekAssignments(course.assignments) : [];
   if (!course) {
     if (!error) return courseLoading('正在讀取課程…');
     return (
@@ -472,6 +512,17 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
       </SiteShell>
     );
   }
+  const thisWeek = courseWeek(now);
+  const hasSubmitted = (item: CourseAssignment) => !!item.submittedAt || confirmed.has(item.id);
+  const dueThisWeek = course.assignments
+    .filter((item) => thisWeek(item.dueAt) && !item.closed && !hasSubmitted(item))
+    .sort((a, b) => Date.parse(a.dueAt!) - Date.parse(b.dueAt!));
+  const visible = (item: CourseAssignment) => {
+    if (course.canTeach || filter === 'all') return true;
+    if (filter === 'submitted') return hasSubmitted(item);
+    if (filter === 'pending') return !hasSubmitted(item) && !isClosed(item, now);
+    return workKind(item) === filter;
+  };
   return (
     <SiteShell>
       <ServiceBreadcrumbs title={course.name} />
@@ -482,6 +533,12 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
         description={course.description || undefined}
         actions={
           <>
+            {([['discussion', '課程討論'], ['notes', '課程筆記']] as const).map(([path, label]) => (
+              <Link key={path} className="btn" href={campusServiceHref(
+                `/course/${encodeURIComponent(courseId)}/${path}`,
+                course.schoolId ? new URLSearchParams({ schoolId: course.schoolId, campus: course.schoolId }).toString() : campusSearch,
+              )}>{label}</Link>
+            ))}
             {/* A document navigation applies the attendance page's camera policy. */}
             <a href={`/course/${encodeURIComponent(courseId)}/attendance`} className="btn">
               {course.canTeach ? '管理課堂點名' : '簽到與出席紀錄'}
@@ -591,8 +648,17 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
                         }}
                       >
                         {module.resourceLabel || described.open.label}
-                        <span aria-hidden="true">↗</span>
+                        <ExternalMark />
                       </a>
+                    ) : module.description ? (
+                      <button
+                        className="btn"
+                        type="button"
+                        disabled={!unread}
+                        onClick={() => markMaterialRead(uid, module.id, materialBrowserStorage())}
+                      >
+                        {unread ? '標記已讀' : '已讀'}
+                      </button>
                     ) : (
                       <p>這則單元沒有可開啟的連結。</p>
                     )}
@@ -613,16 +679,38 @@ function CourseContent({ courseId, uid }: { courseId: string; uid: string }) {
               {linked.kind === 'quiz' ? COURSE_WORK_MISSING_QUIZ : COURSE_WORK_MISSING_ASSIGNMENT}
             </p>
           ) : null}
+          {!course.canTeach && course.assignments.length > 0 && (
+            <div className={courseStyles.filters} role="group" aria-label="篩選作業與評量">
+              {workFilters.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={filter === key}
+                  onClick={() => setFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {course.assignments.length > 0 && !course.assignments.some(visible) && (
+            <p role="status">這個分類目前沒有項目。</p>
+          )}
           {course.assignments.length ? (
             course.assignments.map((assignment) => (
-              <Assignment
-                key={assignment.id}
-                assignment={assignment}
-                courseId={courseId}
-                uid={uid}
-                canTeach={course.canTeach}
-                onSaved={refresh}
-              />
+              <div key={assignment.id} hidden={!visible(assignment)}>
+                <Assignment
+                  assignment={assignment}
+                  courseId={courseId}
+                  uid={uid}
+                  canTeach={course.canTeach}
+                  onSaved={() => {
+                    setConfirmed((previous) => new Set(previous).add(assignment.id));
+                    setFilter((current) => current === 'pending' ? 'submitted' : current);
+                    refresh();
+                  }}
+                />
+              </div>
             ))
           ) : (
             <StatusView kind="empty" size="inline" headingLevel={3} title="尚未發布作業" />

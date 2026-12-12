@@ -999,7 +999,7 @@ it.each(['account', 'school'] as const)('ignores a late plan after switching %s'
   view.rerender(<TodayAgent {...props} accountId={changed === 'account' ? 'bob' : accountId} tasks={[]} />);
   expect(calls[1].signal?.aborted).toBe(true);
   await act(async () => delayed.resolve(json(replyFor(card))));
-  await screen.findByText('目前讀到的課程沒有待安排的作業或測驗。');
+  await screen.findByText('目前沒有可安排的作業或測驗。');
   expect(screen.queryByRole('button', { name: '確認' })).toBeNull();
   expect(readPersonalImports(localScope)).toEqual([]);
   expect(actions()).toEqual(['plan', 'plan']);
@@ -1028,7 +1028,7 @@ it('adopts an operation added by another surface before planning instead of crea
   const prior = cardFor('prior-calendar-001', 'pu', '先前安排');
   const { actions } = api();
   const view = render(<TodayAgent {...props} tasks={[]} />);
-  await screen.findByText('目前讀到的課程沒有待安排的作業或測驗。');
+  await screen.findByText('目前沒有可安排的作業或測驗。');
   saveRecovery(prior);
   view.rerender(<TodayAgent {...props} />);
   await screen.findByRole('heading', { name: '先前安排' });

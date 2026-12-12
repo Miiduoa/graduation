@@ -101,7 +101,7 @@ describe('cross-service execution through the real runner', () => {
     const fixture = fixtureAdapter();
     fixture.adapter.permissions = async () => {
       if (mode === 'unavailable') throw new Error('Permission store unavailable');
-      return { createPersonalEvent: false, prepareFoodOrder: false };
+      return { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false };
     };
     const { reply, taskPlan } = await prepare('查未交作業，安排今天15:00到16:00讀書，查餐廳', fixture);
     expect(reply.cards).toEqual([]);

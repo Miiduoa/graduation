@@ -9,7 +9,7 @@ import { BoardsScreen } from '../screens/social/BoardsScreen';
 import { CommunityScreen } from '../screens/CommunityScreen';
 import { fetchRecentCampusPosts, toggleCampusPostLike } from '../services/feed';
 import { fetchSchoolDirectoryProfiles } from '../services/memberDirectory';
-import { listBoards, listSubscribedBoardIds, readSubscribedBoardIds, isSubscribedToBoard, subscribeToBoard, unsubscribeFromBoard } from '../services/boards';
+import { createBoard, listBoards, listSubscribedBoardIds, readSubscribedBoardIds, isSubscribedToBoard, subscribeToBoard, unsubscribeFromBoard } from '../services/boards';
 import { listActiveStoriesForSchool, markStoryViewed } from '../services/stories';
 import { listFollowingIds, followUser } from '../services/follows';
 import {
@@ -23,6 +23,7 @@ let savedBookmarks = new Set<string>();
 let mockUser = { uid: 'alice' };
 let mockSchoolId = 'pu';
 let mockAuthLoading = false;
+let mockIsEditor = false;
 let mockOffline = false;
 const mockNavigate = jest.fn();
 const mockSetParams = jest.fn();
@@ -41,7 +42,7 @@ jest.mock('@react-navigation/native', () => {
     useFocusEffect: jest.fn(),
   };
 });
-jest.mock('../state/auth', () => ({ useAuth: () => ({ user: mockUser, loading: mockAuthLoading }) }));
+jest.mock('../state/auth', () => ({ useAuth: () => ({ user: mockUser, loading: mockAuthLoading, isEditor: mockIsEditor, isAdmin: false }) }));
 jest.mock('../state/school', () => ({ useSchool: () => ({ school: { id: mockSchoolId } }) }));
 jest.mock('../firebase', () => ({ isFirebaseMockMode: () => false, getDb: () => ({}) }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
@@ -137,6 +138,7 @@ beforeEach(async () => {
   mockSchoolId = 'pu';
   mockUser = { uid: 'alice' };
   mockAuthLoading = false;
+  mockIsEditor = false;
   jest.mocked(fetchRecentCampusPosts).mockResolvedValue([]);
   jest.mocked(listBoards).mockResolvedValue([]);
   jest.mocked(listSubscribedBoardIds).mockResolvedValue([]);
@@ -158,6 +160,43 @@ beforeEach(async () => {
   });
   jest.mocked(removeCampusPostBookmark).mockImplementation(async (_uid, _schoolId, postId) => {
     savedBookmarks.delete(postId);
+  });
+});
+
+test('看板成員可瀏覽看板，建立入口只提供給校方管理者與編輯', async () => {
+  jest.mocked(listBoards).mockResolvedValue([{ id: 'signed', name: '校務討論', requiresSignedPosts: true }]);
+  const view = render(<BoardsScreen />);
+  await view.findByText('校務討論');
+  expect(view.getByText('發文必須署名')).toBeTruthy();
+  expect(view.queryByLabelText('建立新看板')).toBeNull();
+  mockIsEditor = true;
+  view.rerender(<BoardsScreen />);
+  fireEvent.press(view.getByLabelText('建立新看板'));
+  expect(view.getByLabelText('發文必須署名')).toBeTruthy();
+  mockIsEditor = false;
+  view.rerender(<BoardsScreen />);
+  expect(view.queryByLabelText('建立看板')).toBeNull();
+  expect(createBoard).not.toHaveBeenCalled();
+});
+
+test.each([true, false])('建立看板時儲存管理者所選的署名規則 %s', async (signed) => {
+  mockIsEditor = true;
+  jest.mocked(createBoard).mockResolvedValue('board-id');
+  const view = render(<BoardsScreen />);
+  await view.findByText('尚無任何看板');
+  fireEvent.press(view.getByLabelText('建立新看板'));
+  fireEvent.changeText(view.getByPlaceholderText('例：資工系 / 程式甘苦談 / 校隊招新'), '校務討論');
+  fireEvent.press(view.getByText('匿名'));
+  if (signed) {
+    fireEvent(view.getByLabelText('發文必須署名'), 'valueChange', true);
+    const anonymous = view.getByLabelText('預設匿名發文');
+    expect(anonymous.props.disabled ?? anonymous.props.accessibilityState?.disabled).toBe(true);
+    expect(anonymous.props.value).toBe(false);
+  }
+  await act(async () => { fireEvent.press(view.getByLabelText('建立看板')); });
+  expect(createBoard).toHaveBeenCalledWith({
+    schoolId: 'pu', name: '校務討論', type: 'anon', rules: '', createdBy: 'alice',
+    defaultAnonymous: !signed, ...(signed && { requiresSignedPosts: true }),
   });
 });
 

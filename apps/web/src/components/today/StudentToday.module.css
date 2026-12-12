@@ -39,7 +39,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.calendarAction {
+.calendarAction,
+.weekAction {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -51,6 +52,14 @@
   color: var(--brand);
   text-decoration: none;
   font-size: var(--font-body-sm-size);
+}
+
+.weekAction {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+  border-radius: var(--radius);
+  font-weight: 600;
 }
 
 .calendarAction:focus-visible {
@@ -238,17 +247,37 @@
   min-width: 0;
 }
 
-.schedule { display: grid; min-width: 0; gap: 24px; }
+.schedule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 20px;
+}
 
 @media (min-width: 960px) {
+  .weekAction {
+    min-width: 10rem;
+  }
+  .planner:not(:has(.hero)) .lists:has(.schedule):has(.workItem) {
+    grid-template-columns: minmax(0, 1.83fr) minmax(280px, 1fr);
+    align-items: start;
+  }
+  .planner:not(:has(.hero)) .lists:has(.workItem) .schedule {
+    grid-column: 2;
+    grid-row: 1;
+  }
   .planner:has([data-testid='today-classes']):has(.hero) {
-    grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr);
+    grid-template-columns: minmax(0, 1.83fr) minmax(280px, 1fr);
     align-items: start;
     gap: 24px;
   }
-  .planner:has(.hero) > .lists { display: contents; }
+  .planner:has(.hero) > .lists {
+    display: contents;
+  }
   .planner:has(.hero) > :not(.lists),
-  .planner:has(.hero) [data-testid='today-work'] { grid-column: 1; }
+  .planner:has(.hero) [data-testid='today-work'] {
+    grid-column: 1;
+  }
   .planner:has(.hero) .schedule {
     grid-column: 2;
     grid-row: 1 / span 3;
@@ -270,32 +299,33 @@
   font-size: var(--font-body-size);
 }
 
-.hero[data-focus-kind='class'] {
+.hero:is([data-focus-kind='class'], [data-focus-kind='todo']:not(.overdue)) {
   background: var(--brand);
   color: var(--on-brand);
   border-color: var(--brand);
 }
 
-.hero[data-focus-kind='class'] :is(.heroEyebrow, .heroTime, .heroTime small, .heroTitle, .heroMeta) {
+.hero:is([data-focus-kind='class'], [data-focus-kind='todo']:not(.overdue))
+  :is(.heroEyebrow, .heroTime, .heroTime small, .heroTitle, .heroMeta, .rowDeadline, .sourceLabel) {
   color: inherit;
 }
 
-.hero[data-focus-kind='class'] .heroTime {
+.hero:is([data-focus-kind='class'], [data-focus-kind='todo']:not(.overdue)) .heroTime {
   font-size: var(--font-body-size);
   font-weight: 500;
 }
 
-.hero[data-focus-kind='class'] .heroTitle {
+.hero:is([data-focus-kind='class'], [data-focus-kind='todo']:not(.overdue)) .heroTitle {
   font-size: var(--font-h2-size);
   margin-block: 8px;
 }
 
-.hero[data-focus-kind='class'] .heroState {
+.hero:is([data-focus-kind='class'], [data-focus-kind='todo']:not(.overdue)) .heroState {
   background: color-mix(in srgb, var(--on-brand) 14%, transparent);
   color: var(--on-brand);
 }
 
-.hero[data-focus-kind='class'] .heroAction {
+.hero:is([data-focus-kind='class'], [data-focus-kind='todo']:not(.overdue)) .heroAction {
   background: var(--surface);
   color: var(--brand);
 }
@@ -352,6 +382,61 @@
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+
+.workFocus {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.workFocus .rowDeadline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.workFocus .rowDeadline svg {
+  flex-shrink: 0;
+}
+
+.workFocus .heroAction {
+  margin-top: 10px;
+  border-radius: var(--radius);
+  min-height: 48px;
+  align-self: stretch;
+}
+
+.workFocus > .heroAction {
+  margin-top: 0;
+}
+
+.detailLabel {
+  margin-top: 4px;
+  font-size: var(--font-body-sm-size);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@container today-hero (min-width: 26rem) {
+  .workFocus .heroAction {
+    min-width: 14rem;
+    justify-self: start;
+    align-self: start;
+  }
+}
+
+@container today-hero (max-width: 26rem) {
+  .workFocus .heroMeta {
+    font-size: var(--font-h2-size);
+    font-weight: 650;
+    line-height: 1.4;
+  }
+  .hero .workFocus .heroMain .heroTitle {
+    margin-block: 0;
+  }
 }
 
 @container today-hero (min-width: 30rem) {
@@ -487,6 +572,7 @@
 }
 
 .nextDay {
+  container: today-section / inline-size;
   min-width: 0;
   padding: 8px 12px 4px;
   border-radius: var(--radius);
@@ -544,7 +630,10 @@
 }
 
 .scheduleRow {
-  min-height: 72px;
+  align-items: start;
+  gap: 12px;
+  padding-inline: 0;
+  min-height: 64px;
 }
 
 .time {
@@ -552,17 +641,12 @@
   flex-direction: column;
   flex: 0 0 4.1rem;
   gap: 2px;
-  color: var(--text);
-  font-size: calc(var(--font-body-size) + 0.0625rem);
+  color: var(--brand);
+  font-size: var(--font-body-size);
   line-height: 1.4;
   font-weight: 600;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
-}
-
-.time small {
-  color: var(--muted);
-  font-size: calc(var(--font-body-sm-size) - 0.0625rem);
-  font-weight: 400;
 }
 
 .rowBody {
@@ -602,14 +686,14 @@
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
-@media (max-width: 26rem) {
+@container today-section (max-width: 23rem) {
   .classRowWithMap {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .classroomLink {
     justify-self: start;
-    margin: -8px 0 8px calc(4.1rem + 24px);
+    margin: 0 0 0 4.1rem;
   }
 }
 
@@ -691,6 +775,66 @@
 
 .workItem > .row {
   flex: 1;
+}
+
+.eventStatus,
+.workStatus {
+  align-self: flex-start;
+  border-radius: var(--radius-xs);
+  padding: 3px 10px;
+  background: var(--accent-soft);
+  color: var(--brand);
+  font-size: var(--font-body-sm-size);
+  line-height: 1.5;
+}
+
+.eventStatus {
+  margin-inline-start: auto;
+}
+
+.dueSoon .workStatus {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.overdue .workStatus {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.workColumns {
+  display: none;
+}
+
+@container today-section (min-width: 28rem) {
+  .workColumns,
+  .workItem .rowBody {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.1fr) max(5em, 17%);
+    gap: 12px;
+    align-items: center;
+  }
+  .workColumns {
+    margin-block: 8px 2px;
+    padding: 10px 8px;
+    color: var(--muted);
+    background: var(--accent-soft);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-body-size);
+  }
+  .workColumns span {
+    font-size: var(--font-body-sm-size);
+  }
+  .workItem:nth-child(even) {
+    background: var(--bg);
+  }
+  .workItem .rowChevron {
+    display: none;
+  }
+  .workStatus {
+    justify-self: start;
+    align-self: center;
+  }
 }
 
 .dueSoon .rowDeadline {
@@ -875,6 +1019,9 @@
   .heroAction:hover {
     background: var(--brand2);
   }
+  .hero:not(.overdue):not(.heroQuiet) .heroMain:hover {
+    background: color-mix(in srgb, var(--on-brand) 8%, transparent);
+  }
   .classroomLink:hover {
     background: color-mix(in srgb, var(--brand) 10%, transparent);
   }
@@ -904,6 +1051,14 @@
   transform: scale(0.97);
 }
 
+.hero:not(.overdue):not(.heroQuiet) .heroMain:active {
+  background: color-mix(in srgb, var(--on-brand) 12%, transparent);
+}
+
+.screen .hero:not(.overdue):not(.heroQuiet) a:focus-visible {
+  outline-color: var(--on-brand);
+}
+
 @media (max-width: 600px) {
   .screen,
   .flow,
@@ -913,6 +1068,30 @@
   }
   .hero {
     padding: 16px;
+  }
+  .schedule .section {
+    padding: 0;
+    background: transparent;
+    border: none;
+  }
+  .schedule .list > li + li {
+    border-top: none;
+    margin-top: 12px;
+  }
+  .schedule .scheduleRow {
+    padding-block: 0;
+  }
+  .schedule .time {
+    padding-top: 12px;
+    flex-basis: 3.75rem;
+  }
+  .schedule .scheduleRow .rowBody {
+    padding: 14px 16px;
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+  }
+  .section {
+    padding-inline: 16px;
   }
 }
 
@@ -940,43 +1119,26 @@
 }
 
 /* Give the course or task the full reading width as text grows within a card. */
-@container today-section (max-width: 18em) {
-  .classRowWithMap {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
+@container today-section (max-width: 14em) {
   .scheduleRow {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'time chevron'
-      'body body';
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
     gap: 8px 12px;
   }
 
   .scheduleRow .time {
-    grid-area: time;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 4px 8px;
   }
 
-  .scheduleRow .rowBody {
-    grid-area: body;
-  }
-
-  .scheduleRow .rowChevron {
-    grid-area: chevron;
-    align-self: center;
-  }
-
   .classroomLink {
     align-self: start;
     justify-self: start;
     max-width: calc(100% - 24px);
-    margin: -4px 12px 8px;
+    margin: 4px 12px 8px;
   }
 }
 

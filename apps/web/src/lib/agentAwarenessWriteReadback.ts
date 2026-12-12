@@ -5,6 +5,7 @@ import {
 } from '@campus/shared/src/agentAwareness';
 import { NuniError } from '@campus/shared/src/nuni';
 import {
+  AgentAwarenessResultUnknownError,
   isAgentAwarenessScope,
   readAgentAwareness,
   updateAgentAwareness,
@@ -47,6 +48,15 @@ export async function writeAgentAwarenessWithReadback(
     // follow-up private read; only a lost or invalid response can be reconciled.
     if (writeError instanceof NuniError && writeError.status >= 400 && writeError.status < 500) {
       return { status: 'unconfirmed', latest: null, writeError };
+    }
+    // The client already performed its one scoped readback.
+    if (writeError instanceof AgentAwarenessResultUnknownError) {
+      return {
+        status: 'unconfirmed',
+        latest: writeError.latest,
+        writeError: writeError.writeError,
+        ...(writeError.readError !== undefined ? { readError: writeError.readError } : {}),
+      };
     }
     try {
       const latest = await readAgentAwareness(scope, signal);

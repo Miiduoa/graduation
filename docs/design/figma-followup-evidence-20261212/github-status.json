@@ -1,0 +1,129 @@
+{
+  "repository": "Miiduoa/graduation",
+  "observedAtUtc": "2026-12-12 06:52:22 UTC",
+  "observedAtAsiaTaipei": "2026-12-12 14:52:22 +08:00",
+  "operation": "read-only",
+  "main": {
+    "sha": "93a8fa19e953daa6feb533b63668a35f8eaa3c26",
+    "protected": true,
+    "url": "https://github.com/Miiduoa/graduation/tree/main",
+    "commitUrl": "https://github.com/Miiduoa/graduation/commit/93a8fa19e953daa6feb533b63668a35f8eaa3c26",
+    "apiUrl": "https://api.github.com/repos/Miiduoa/graduation/branches/main",
+    "latestPushWorkflows": [
+      {
+        "name": "CI",
+        "id": 48939022826,
+        "workflowId": 250516336,
+        "path": ".github/workflows/ci.yml",
+        "url": "https://github.com/Miiduoa/graduation/actions/runs/48939022826",
+        "apiUrl": "https://api.github.com/repos/Miiduoa/graduation/actions/runs/48939022826",
+        "headSha": "93a8fa19e953daa6feb533b63668a35f8eaa3c26",
+        "event": "push",
+        "status": "queued",
+        "conclusion": null,
+        "runAttempt": 1,
+        "createdAt": "2026-12-12T05:58:16Z",
+        "updatedAt": "2026-12-12T06:42:47Z"
+      },
+      {
+        "name": "CodeQL",
+        "id": 48939022869,
+        "workflowId": 394898512,
+        "path": ".github/workflows/codeql.yml",
+        "url": "https://github.com/Miiduoa/graduation/actions/runs/48939022869",
+        "apiUrl": "https://api.github.com/repos/Miiduoa/graduation/actions/runs/48939022869",
+        "headSha": "93a8fa19e953daa6feb533b63668a35f8eaa3c26",
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "runAttempt": 1,
+        "createdAt": "2026-12-12T05:58:16Z",
+        "updatedAt": "2026-12-12T06:20:35Z"
+      }
+    ]
+  },
+  "pullRequests": [
+    {
+      "number": 1147,
+      "title": "減少閘門證據重驗的排隊負載",
+      "url": "https://github.com/Miiduoa/graduation/pull/1147",
+      "apiUrl": "https://api.github.com/repos/Miiduoa/graduation/pulls/1147",
+      "state": "open",
+      "merged": false,
+      "mergedAt": null,
+      "draft": false,
+      "mergeable": true,
+      "mergeableState": "behind",
+      "head": {
+        "sha": "004229bb97b0d5191295201dd7205830d530aea7",
+        "ref": "ci/revalidate-queue"
+      },
+      "base": {
+        "sha": "114196be7c7cbdf1f7ee84c8c701924dc346ae5a",
+        "ref": "main"
+      },
+      "updatedAt": "2026-12-12T05:14:52Z"
+    },
+    {
+      "number": 1148,
+      "title": "加速網頁測試：四路分片並合併覆蓋率",
+      "url": "https://github.com/Miiduoa/graduation/pull/1148",
+      "apiUrl": "https://api.github.com/repos/Miiduoa/graduation/pulls/1148",
+      "state": "open",
+      "merged": false,
+      "mergedAt": null,
+      "draft": false,
+      "mergeable": true,
+      "mergeableState": "blocked",
+      "head": {
+        "sha": "ee60b980cfa00703f8d43d83edf753153ad5aca2",
+        "ref": "ci/web-tests-shards"
+      },
+      "base": {
+        "sha": "93a8fa19e953daa6feb533b63668a35f8eaa3c26",
+        "ref": "main"
+      },
+      "updatedAt": "2026-12-12T06:12:35Z"
+    },
+    {
+      "number": 1142,
+      "title": "feat: 重整 nuni 導覽、助理與課務，保留服務和角色流程",
+      "url": "https://github.com/Miiduoa/graduation/pull/1142",
+      "apiUrl": "https://api.github.com/repos/Miiduoa/graduation/pulls/1142",
+      "state": "open",
+      "merged": false,
+      "mergedAt": null,
+      "draft": false,
+      "mergeable": true,
+      "mergeableState": "behind",
+      "head": {
+        "sha": "3b20cdfd296ce678e4bc9d8da00b767da44ba3f4",
+        "ref": "feat/figma-product-redesign-20261211"
+      },
+      "base": {
+        "sha": "114196be7c7cbdf1f7ee84c8c701924dc346ae5a",
+        "ref": "main"
+      },
+      "updatedAt": "2026-12-12T06:16:42Z"
+    }
+  ],
+  "comparedWithEarlierSnapshot": {
+    "observedAtApproxAsiaTaipei": "2026-12-12 14:35 +08:00",
+    "mainHeadUnchanged": true,
+    "pr1147HeadUnchanged": true,
+    "pr1148HeadUnchanged": true,
+    "pr1142HeadUnchanged": true,
+    "diffDownloaded": false
+  },
+  "scope": "Current branch and PR metadata plus latest push-triggered CI and CodeQL runs for the exact main SHA. PR workflows/check-runs/reviews were not refreshed in this final read. No claim that all branch-protection or merge gates pass.",
+  "discovery": {
+    "exactMainHeadPushRunCount": 2,
+    "exactMainHeadPushRunsApiUrl": "https://api.github.com/repos/Miiduoa/graduation/actions/runs?head_sha=93a8fa19e953daa6feb533b63668a35f8eaa3c26&event=push&per_page=100"
+  },
+  "notes": [
+    "main and the three PR heads are unchanged from the earlier snapshot.",
+    "All three PRs remain open and unmerged. GitHub mergeable=true reports conflict calculation; behind/blocked still prevents treating them as ready to merge.",
+    "Main CodeQL succeeded; main CI is queued and has no conclusion yet.",
+    "No workflow rerun, remote mutation, PR creation, repository file change, or index mutation was performed."
+  ]
+}

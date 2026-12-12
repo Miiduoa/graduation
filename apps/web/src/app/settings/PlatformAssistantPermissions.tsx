@@ -13,6 +13,7 @@ import {
 import { NuniError } from '@campus/shared/src/nuni';
 import {
   PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS,
+  PLATFORM_ASSISTANT_PERMISSION_KEYS,
   createDefaultPlatformAssistantPermissions,
   parsePlatformAssistantPermissionState,
   type PlatformAssistantPermissionState,
@@ -26,12 +27,25 @@ import styles from './settings.module.css';
 
 const ACCOUNT = ACCOUNT_TERMS.platformAccount;
 
+const permissionCopy = {
+  createPersonalEvent: {
+    label: 'Add personal calendar events',
+    description: 'Nuni can prepare study sessions and events. Confirm each event before adding it.',
+  },
+  prepareFoodOrder: {
+    label: 'Prepare food order drafts',
+    description: 'Nuni can prepare a draft order. Review it before placing the order.',
+  },
+  submitAssignment: {
+    label: 'Submit course assignments',
+    description: 'Nuni can submit your text to a nuni course. Confirm the course, assignment and full text each time.',
+  },
+} satisfies Record<keyof PlatformAssistantPermissions, { label: string; description: string }>;
+
 const CHANGE_KEY = 'nuni.platform.assistant-permissions-changed';
 
 function samePermissions(a: PlatformAssistantPermissions, b: PlatformAssistantPermissions) {
-  return (
-    a.createPersonalEvent === b.createPersonalEvent && a.prepareFoodOrder === b.prepareFoodOrder
-  );
+  return PLATFORM_ASSISTANT_PERMISSION_KEYS.every(key => a[key] === b[key]);
 }
 
 type PendingDraft = { revision: number; permissions: PlatformAssistantPermissions };
@@ -170,7 +184,7 @@ function PlatformAssistantPermissionsEditor({
     lock.current = true;
     const run = ++generation.current;
     try {
-      const next = checked(await browserRequest('assistant-permissions', context));
+      const next = checked(await browserRequest('assistant-permissions/v2', context));
       if (!current() || run !== generation.current) return;
       const pending = pendingDrafts.get(draftKey);
       const restore =
@@ -234,7 +248,7 @@ function PlatformAssistantPermissionsEditor({
     setSaved(false);
     try {
       const next = checked(
-        await browserRequest('assistant-permissions', context, {
+        await browserRequest('assistant-permissions/v2', context, {
           expectedRevision: snapshot.revision,
           permissions: expected,
         }),

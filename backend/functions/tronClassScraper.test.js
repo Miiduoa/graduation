@@ -19,6 +19,8 @@ const {
   tcFetchAnnouncementsStrict,
   tcFetchHomeworkActivityStrict,
   tcFetchStudentHomeworkSubmissionList,
+  tcFetchMyHomeworkGroup,
+  tcFetchGroupHomeworkSubmissionList,
   setCampusHttpFetch,
 } = require('./tronClassScraper');
 
@@ -862,6 +864,18 @@ describe('tronClassScraper', () => {
       expect(https.request.mock.results[0].value.write).not.toHaveBeenCalled();
     });
 
+    test('uses the bound session to request its group and then the fixed group submission list', async () => {
+      const cookies = { session: 'private-fixture' };
+      mockHttpsResponse({ body: '{"group":{"id":702}}' });
+      mockHttpsResponse({ body: '{"list":[]}' });
+      const membership = await tcFetchMyHomeworkGroup(cookies, 701);
+      await expect(tcFetchGroupHomeworkSubmissionList(cookies, 20001, membership.group.id)).resolves.toEqual({ list: [] });
+      expect(https.request.mock.calls.map(([options]) => [options.method, options.path, options.headers.Cookie])).toEqual([
+        ['GET', '/api/group-sets/701/group', 'session=private-fixture'],
+        ['GET', '/api/activities/20001/groups/702/submission_list', 'session=private-fixture'],
+      ]);
+    });
+
     test('distinguishes an explicit empty list from a missing list', async () => {
       mockHttpsResponse({ body: '{"list":[]}' });
       await expect(tcFetchStudentHomeworkSubmissionList({}, 20001, 123)).resolves.toEqual({ list: [] });
@@ -873,6 +887,8 @@ describe('tronClassScraper', () => {
         await expect(tcFetchHomeworkActivityStrict({}, id)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
         await expect(tcFetchStudentHomeworkSubmissionList({}, id, 123)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
         await expect(tcFetchStudentHomeworkSubmissionList({}, 20001, id)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
+        await expect(tcFetchMyHomeworkGroup({}, id)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
+        await expect(tcFetchGroupHomeworkSubmissionList({}, 20001, id)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
         expect(https.request).not.toHaveBeenCalled();
       },
     );

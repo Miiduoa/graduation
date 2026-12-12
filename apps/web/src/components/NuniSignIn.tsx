@@ -76,11 +76,11 @@ export function SignInPolicyLinks({
 }) {
   return (
     <p className={styles.policy}>
-      <Link href={privacyHref} target="_blank" rel="noopener noreferrer">
-        隱私政策（另開分頁）
+      <Link href={privacyHref} aria-label="隱私政策（另開分頁）" target="_blank" rel="noopener noreferrer">
+        隱私政策
       </Link>
-      <Link href={termsHref} target="_blank" rel="noopener noreferrer">
-        服務條款（另開分頁）
+      <Link href={termsHref} aria-label="服務條款（另開分頁）" target="_blank" rel="noopener noreferrer">
+        服務條款
       </Link>
     </p>
   );

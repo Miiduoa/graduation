@@ -309,6 +309,7 @@ function guardCourseView(Component: React.ComponentType<any>) {
 }
 
 // Keep in-progress coursework mounted when the navigator refreshes its theme or profile.
+const GuardedCourseNotes = guardCourseView(CourseNotesScreen);
 const GuardedQuizTaking = guardCourseView(QuizTakingScreen);
 const GuardedHomeworkSubmit = guardCourseView(HomeworkSubmitScreen);
 
@@ -619,7 +620,7 @@ export function LearnStack() {
       />
       <Stack.Screen
         name="CourseNotes"
-        component={guardCourseView(CourseNotesScreen)}
+        component={GuardedCourseNotes}
         options={{ title: '課程筆記', headerShown: false }}
       />
       <Stack.Screen
@@ -655,7 +656,7 @@ export function LearnStack() {
       <Stack.Screen
         name="PomodoroSession"
         component={PomodoroSessionScreen}
-        options={{ title: '🍅 番茄專注' }}
+        options={{ title: '專注計時', headerTitle: '' }}
       />
       <Stack.Screen
         name="CampusAssistant"
