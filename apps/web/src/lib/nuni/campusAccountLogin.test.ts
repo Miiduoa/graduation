@@ -89,7 +89,7 @@ describe('native campus account entry', () => {
   const native = (headers: Record<string, string> = {}) => new NextRequest('https://nuni.tw/auth/platform/campus/native', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-nuni-native': 'campus-login', ...headers },
-    body: JSON.stringify({ schoolId: 'pu', account: 's410000001', password: 'fixture', consent: true }),
+    body: JSON.stringify({ schoolId: 'pu', account: 's410000001', password: 'fixture', consent: true, accountConsent }),
   });
   it('delivers a verified platform session without installing a browser cookie', async () => {
     const f = fixture();

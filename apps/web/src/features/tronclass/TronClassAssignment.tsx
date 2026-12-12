@@ -181,8 +181,8 @@ export function TronClassAssignment({
   const appendHistoryFile = useRef<(file: File) => void>(() => {});
   const draftToRestore = useRef((!prepareOnly || !!onContinueDraft) && initialDraft &&
     sameTronClassDraftScope(initialDraft, homework.courseId, homework.id) ? initialDraft : null);
-  const draftOrigin = useRef({ owner, revision, courseId: homework.courseId, homeworkId: homework.id });
-  const [awaitingDraftRecovery, setAwaitingDraftRecovery] = useState(!prepareOnly && !!initialDraft &&
+  const draftOrigin = useRef({ client, owner, studentKey, revision, courseId: homework.courseId, homeworkId: homework.id });
+  const [awaitingDraftRecovery, setAwaitingDraftRecovery] = useState((!prepareOnly || !!onContinueDraft) && !!initialDraft &&
     sameTronClassDraftScope(initialDraft, homework.courseId, homework.id));
   const alive = useRef(true);
   const lock = useRef(false);
@@ -392,19 +392,6 @@ export function TronClassAssignment({
             setPreparing(false);
             return;
           }
-          const origin = draftOrigin.current;
-          if (origin.owner !== owner || origin.revision !== revision || origin.courseId !== homework.courseId ||
-              origin.homeworkId !== homework.id || callbacks.current.canRestoreDraft?.(draft) === false) {
-            setPrepareError('這份草稿交接已失效，請返回助理重新帶入。');
-            setPreparing(false);
-            return;
-          }
-          draftToRestore.current = null;
-          setContent(draft.content);
-          setFiles(draft.files.map((file) => ({ id: crypto.randomUUID(), file, status: 'ready' })));
-          setDraftRecovered(true);
-          setAwaitingDraftRecovery(false);
-          callbacks.current.onDraftRestored?.(draft);
         }
         setPrepareError('');
         setPreparing(false);
@@ -427,9 +414,39 @@ export function TronClassAssignment({
     };
   }, [client, owner, studentKey, homework.courseId, homework.id, revision, prepareEpoch]);
 
+  useEffect(() => {
+    const draft = draftToRestore.current;
+    // A new local draft must not consume or replace an unresolved school write.
+    // The operation lookup can finish after prepare; wait for both reads.
+    if (!alive.current || !draft || preparing || prepareError || !preparation || !restored || recovering || operationLookupFailed ||
+        phase !== 'editing' || operation.current || lock.current) return;
+    const original = draftOrigin.current;
+    if (original.client !== client || original.owner !== owner || original.studentKey !== studentKey ||
+        original.revision !== revision || original.courseId !== homework.courseId || original.homeworkId !== homework.id ||
+        preparation.revision !== revision || preparation.courseId !== homework.courseId || preparation.homeworkId !== homework.id) {
+      draftToRestore.current = null;
+      setAwaitingDraftRecovery(false);
+      setPrepareError('這份草稿交接已失效，請返回助理重新帶入。');
+      return;
+    }
+    if (callbacks.current.canRestoreDraft?.(draft) === false || callbacks.current.onDraftRestored?.(draft) === false) {
+      draftToRestore.current = null;
+      setAwaitingDraftRecovery(false);
+      setError('這份草稿交接已失效，請返回助理重新帶入。');
+      return;
+    }
+    draftToRestore.current = null;
+    setContent(draft.content);
+    setFiles(draft.files.map((file) => ({ id: crypto.randomUUID(), file, status: 'ready' })));
+    setDraftRecovered(true);
+    setAwaitingDraftRecovery(false);
+  }, [client, owner, studentKey, revision, homework.courseId, homework.id, preparation,
+    preparing, prepareError, restored, recovering, operationLookupFailed, phase]);
+
   function continueDraft() {
     if (!prepareOnly || !onContinueDraft || continueDraftDisabled || working || preparing ||
-        prepareError || !restored || awaitingDraftRecovery || !alive.current) return;
+        prepareError || !preparation || !restored || awaitingDraftRecovery || !alive.current ||
+        (phase !== 'editing' && phase !== 'preview')) return;
     const issue = validatePayload();
     if (issue) {
       setError(issue);

@@ -143,6 +143,8 @@ type IncomingDraft = {
   id: string;
   scope: TronClassDraftHandoffScope;
   draft: TronClassLocalDraft;
+  originalDraft?: TronClassLocalDraft;
+  chosenDraft?: TronClassLocalDraft;
   homework: TronClassHomeworkItem;
   generation: number;
   isSourceCurrent: () => boolean;
@@ -1312,14 +1314,21 @@ function ConnectedWorkspace({
       courseId: landing.courseId, homeworkId: landing.homeworkId };
   }
 
-  function currentIncomingDraft(incoming: IncomingDraft, draft = incoming.draft): boolean {
+  function originalDraftUnchanged(incoming: IncomingDraft) {
+    const original = latestDrafts.current.find((item) =>
+      sameTronClassDraftScope(item, incoming.homework.courseId, incoming.homework.id));
+    return original && incoming.originalDraft ? sameLocalDraft(original, incoming.originalDraft)
+      : !original && !incoming.originalDraft;
+  }
+
+  function currentIncomingDraft(incoming: IncomingDraft, draft = incoming.chosenDraft ?? incoming.draft): boolean {
     const scope = currentLanding && incomingScope(currentLanding);
     if (!scope || !incoming.isSourceCurrent() || currentLanding?.draftHandoff !== incoming.id || incoming.generation !== generation.current ||
       scope.owner !== incoming.scope.owner || scope.context !== incoming.scope.context ||
       scope.revision !== incoming.scope.revision || scope.courseId !== incoming.scope.courseId ||
-      scope.homeworkId !== incoming.scope.homeworkId || !sameLocalDraft(incoming.draft, draft)) return false;
+      scope.homeworkId !== incoming.scope.homeworkId || !sameLocalDraft(incoming.chosenDraft ?? incoming.draft, draft)) return false;
     const available = readTronClassDraftHandoff(incoming.id, scope);
-    return !!available && sameLocalDraft(available, draft);
+    return !!available && sameLocalDraft(available, incoming.draft);
   }
 
   function incomingUnavailable() {
@@ -1331,13 +1340,18 @@ function ConnectedWorkspace({
     setLandingRetry(false);
   }
 
-  function restoreIncomingDraft(incoming: IncomingDraft) {
+  function restoreIncomingDraft(incoming: IncomingDraft, keepOriginal = false) {
     if (submissionBusy || !currentIncomingDraft(incoming)) {
       if (!submissionBusy) incomingUnavailable();
       return;
     }
     const existing = latestDrafts.current.find((draft) =>
       sameTronClassDraftScope(draft, incoming.homework.courseId, incoming.homework.id));
+    if (!originalDraftUnchanged(incoming)) {
+      setDraftChoice({ ...incoming, originalDraft: existing });
+      setDraftError('原草稿已更新，請重新選擇要接續的草稿。');
+      return;
+    }
     if (!existing && latestDrafts.current.length >= MAX_LOCAL_DRAFTS) {
       setDraftError(`本頁已保留 ${MAX_LOCAL_DRAFTS} 份草稿。請先繼續或清除其中一份，再開啟其他作業。`);
       setLandingRetry(true);
@@ -1346,8 +1360,10 @@ function ConnectedWorkspace({
     setDraftError('');
     setDraftChoice(null);
     restoredHandoff.current = null;
-    setSelectedHandoff(incoming);
-    setSelectedDraft(incoming.draft);
+    const chosenDraft = keepOriginal ? existing : incoming.draft;
+    if (!chosenDraft) { incomingUnavailable(); return; }
+    setSelectedHandoff({ ...incoming, chosenDraft });
+    setSelectedDraft(chosenDraft);
     setSelected(incoming.homework);
   }
 
@@ -1364,22 +1380,23 @@ function ConnectedWorkspace({
     // this exact homework and the complete current course read have succeeded.
     const draft = readTronClassDraftHandoff(landing.draftHandoff, scope);
     if (!draft) { incomingUnavailable(); return; }
-    const incoming = { id: landing.draftHandoff, scope, draft, homework: item, generation: request,
+    const incoming = { id: landing.draftHandoff, scope, draft, originalDraft: existing, homework: item, generation: request,
       isSourceCurrent: captureTronClassSnapshotGuard(snapshotScope) };
     if (existing && !sameLocalDraft(existing, draft)) setDraftChoice(incoming);
     else restoreIncomingDraft(incoming);
   }
 
   function acknowledgeIncomingDraft(incoming: IncomingDraft, draft: TronClassLocalDraft) {
-    if (restoredHandoff.current === incoming.id) return;
-    if (!currentIncomingDraft(incoming, draft) || !acknowledgeTronClassDraftHandoff(incoming.id, incoming.scope)) {
+    if (restoredHandoff.current === incoming.id) return true;
+    if (!currentIncomingDraft(incoming, draft) || !originalDraftUnchanged(incoming) || !acknowledgeTronClassDraftHandoff(incoming.id, incoming.scope)) {
       incomingUnavailable();
-      return;
+      return false;
     }
     restoredHandoff.current = incoming.id;
     // Retention starts only after the fresh prepare restored the exact local
     // content. A failed preparation must leave the prior local draft intact.
     onDraftChange(draft, draft.courseId, draft.homeworkId);
+    return true;
   }
 
   async function sync(scope = course, replace = false, landing?: TronClassWorkLanding) {
@@ -2179,15 +2196,14 @@ function ConnectedWorkspace({
       )}
       {draftChoice && currentLanding && (
         <section className={styles.panel} aria-labelledby="tronclass-draft-choice-heading">
-          <h2 id="tronclass-draft-choice-heading">這份作業已有草稿</h2>
-          <p role="alert">「{draftChoice.homework.title}」已有不同的內容或附件，請選擇要繼續編輯的草稿。</p>
+          <h2 id="tronclass-draft-choice-heading">選擇要接續的草稿</h2>
+          <button type="button" className="btn" disabled={submissionBusy || loading}
+            onClick={() => window.history.back()}>返回作業準備</button>
+          <h3>這份作業已有草稿</h3>
+          <p role="alert">{draftChoice.homework.title}已有不同的內容或附件。</p>
           <div className={styles.actions}>
-            <button className="btn" disabled={loading || submissionBusy} onClick={() => {
-              if (!alive.current || draftChoice.generation !== generation.current || !incomingScope(currentLanding)) return;
-              discardTronClassDraftHandoff(draftChoice.id);
-              setLandingError('');
-              openHomework(draftChoice.homework);
-            }}>保留原草稿</button>
+            <button className="btn" disabled={loading || submissionBusy}
+              onClick={() => restoreIncomingDraft(draftChoice, true)}>保留原草稿</button>
             <button className="btn primary" disabled={loading || submissionBusy}
               onClick={() => restoreIncomingDraft(draftChoice)}>使用帶入草稿</button>
           </div>

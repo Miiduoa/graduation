@@ -1101,11 +1101,13 @@ describe('Nuni Google authorization code flow', () => {
         cookie: `${LOGIN_COOKIE}=${sealCookie(LOGIN_COOKIE, login)}`,
       }),
     );
-    expect(result.headers.get('location')).toBe('https://nuni.tw/classroom');
-    expect(
-      openCookie(SESSION_COOKIE, result.cookies.get(SESSION_COOKIE)?.value)?.sessionHandle,
-    ).toBe(session().sessionHandle);
-    expect(result.cookies.get(SESSION_COOKIE)?.httpOnly).toBe(true);
+    const next = new URL(result.headers.get('location')!);
+    expect(next.pathname).toBe('/auth/platform/google/complete');
+    const cookieName = googleLoginPendingCookie(next.searchParams.get('state')!);
+    expect(openCookie(cookieName, result.cookies.get(cookieName)?.value)?.session).toMatchObject({ sessionHandle: session().sessionHandle });
+    expect(result.cookies.get(cookieName)?.httpOnly).toBe(true);
+    expect(result.cookies.get(cookieName)?.maxAge).toBeLessThanOrEqual(60);
+    expect(result.cookies.has(SESSION_COOKIE)).toBe(false);
     expect(result.cookies.has(LOGIN_COOKIE)).toBe(false);
     expect(fetcher.mock.calls[0][0]).toBe('https://oauth2.googleapis.com/token');
     expect(fetcher.mock.calls[1][0]).toBe('https://api.nuni.tw/v1/auth/platform/sessions');
@@ -1177,9 +1179,13 @@ describe('Nuni Google authorization code flow', () => {
       const late = await firstFinish;
       // Applying this late response must leave the newer HttpOnly transaction intact.
       expect(late.cookies.has(LOGIN_COOKIE)).toBe(false);
-      expect(late.cookies.has(SESSION_COOKIE)).toBe(outcome === 'success');
-      expect(late.headers.get('location')).toBe(outcome === 'success'
-        ? 'https://nuni.tw/classroom' : 'https://nuni.tw/classroom/login?issue=expired');
+      expect(late.cookies.has(SESSION_COOKIE)).toBe(false);
+      if (outcome === 'success') {
+        const next = new URL(late.headers.get('location')!);
+        expect(next.pathname).toBe('/auth/platform/google/complete');
+        const name = googleLoginPendingCookie(next.searchParams.get('state')!);
+        expect(openCookie(name, late.cookies.get(name)?.value)?.loginState).toBe(firstLogin.state);
+      } else expect(late.headers.get('location')).toBe('https://nuni.tw/classroom/login?issue=expired');
       expect(fetcher.mock.calls.filter(([url]) => url === 'https://oauth2.googleapis.com/token')).toHaveLength(1);
       expect(fetcher.mock.calls.filter(([url]) => url === 'https://api.nuni.tw/v1/auth/platform/sessions'))
         .toHaveLength(outcome === 'token failure' ? 0 : 1);
