@@ -1,1 +1,0 @@
-import React from 'react'; export const useLinkStatus=()=>({pending:false}); export default function Link({children,...props}){return <a {...props}>{children}</a>;}

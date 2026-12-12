@@ -268,7 +268,7 @@ describe('TronClass assignment history refresh', () => {
     expect(screen.getByRole('list', { name: '準備的附件' }).textContent).toContain('校方附件.pdf');
     expect(s.client.upload).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('checkbox', { name: '我已確認課程、作業內容與附件正確' }));
-    fireEvent.click(screen.getByRole('button', { name: '確認送出到 TronClass' }));
+    fireEvent.click(screen.getByRole('button', { name: '確認繳交' }));
     await screen.findByRole('heading', { name: 'TronClass 已確認收到' });
     expect(s.client.prepare).toHaveBeenCalledTimes(2);
     expect(s.client.upload).toHaveBeenCalledTimes(1);

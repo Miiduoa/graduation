@@ -1,6 +1,6 @@
 {
   "passed": false,
-  "gitHead": "369af61acfa6c69c4f13631ddb03214d5d687ee9",
+  "gitHead": "826a489cf934f7ff006bb5645ea084932c991e6e",
   "sourceHashes": 180,
   "browserVersion": "158.0.8127.88",
   "synthetic": true,
@@ -13,13 +13,94 @@
         "height": 740,
         "theme": "light"
       },
-      "checks": [],
-      "geometry": [],
+      "checks": [
+        "Confirmed empty setup gives one primary action, hides duplicate empty sections and adds no notification or service blocks",
+        "Native Tab reaches every setup action with visible focus and browser scrolling",
+        "A complete empty snapshot survives background refresh without replacing focused calendar/timetable nodes or the synthetic assistant draft"
+      ],
+      "geometry": [
+        {
+          "stage": "signed-in-setup",
+          "viewport": 320,
+          "pageWidth": 320,
+          "contentHeight": 1556,
+          "left": 20,
+          "right": 300,
+          "shortTargets": [],
+          "targets": 5,
+          "overflow": [],
+          "activeAnimations": [],
+          "rootFontSize": "16px"
+        },
+        {
+          "stage": "confirmed-empty-background-refresh",
+          "viewport": 320,
+          "pageWidth": 320,
+          "contentHeight": 1556,
+          "left": 20,
+          "right": 300,
+          "shortTargets": [],
+          "targets": 5,
+          "overflow": [],
+          "activeAnimations": [],
+          "rootFontSize": "16px"
+        }
+      ],
       "runtimeErrors": [],
       "externalRequests": [],
       "passed": false,
-      "failure": "AssertionError('Locator expected to contain text \\'alpha 的 ntu 合成通知\\'\\nActual value: None\\nError: element(s) not found \\nCall log:\\n  - Expect \"to_contain_text\" with timeout 5000ms\\n  - waiting for get_by_test_id(\"today-notifications\")\\n')"
+      "calendarDestinations": [
+        "/calendar?school=NTU&schoolId=ntu&campus=ntu"
+      ],
+      "keyboardFocus": [
+        {
+          "name": "手動建立課表",
+          "style": "solid",
+          "width": 3,
+          "offset": "2px",
+          "scrollMargin": "12px",
+          "scrollY": 0,
+          "ring": 5,
+          "left": 37,
+          "top": 416.078125,
+          "right": 121,
+          "bottom": 464.078125,
+          "viewportWidth": 320,
+          "viewportHeight": 740
+        },
+        {
+          "name": "加入 nuni 課程",
+          "style": "solid",
+          "width": 3,
+          "offset": "2px",
+          "scrollMargin": "12px",
+          "scrollY": 0,
+          "ring": 5,
+          "left": 37,
+          "top": 485.078125,
+          "right": 129.421875,
+          "bottom": 529.078125,
+          "viewportWidth": 320,
+          "viewportHeight": 740
+        },
+        {
+          "name": "查看行事曆",
+          "style": "solid",
+          "width": 3,
+          "offset": "2px",
+          "scrollMargin": "12px",
+          "scrollY": 0,
+          "ring": 5,
+          "left": 149.421875,
+          "top": 485.078125,
+          "right": 219.421875,
+          "bottom": 529.078125,
+          "viewportWidth": 320,
+          "viewportHeight": 740
+        }
+      ],
+      "failure": "AssertionError(('partial-course-read', [{'name': '今天的時間，行事曆', 'height': 44, 'width': 42}, {'name': '待處理，全部', 'height': 44, 'width': 28}]))"
     }
   ],
-  "failure": "AssertionError('Locator expected to contain text \\'alpha 的 ntu 合成通知\\'\\nActual value: None\\nError: element(s) not found \\nCall log:\\n  - Expect \"to_contain_text\" with timeout 5000ms\\n  - waiting for get_by_test_id(\"today-notifications\")\\n')"
+  "failure": "AssertionError(('partial-course-read', [{'name': '今天的時間，行事曆', 'height': 44, 'width': 42}, {'name': '待處理，全部', 'height': 44, 'width': 28}]))"
 }

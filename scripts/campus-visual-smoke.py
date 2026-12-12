@@ -662,7 +662,7 @@ async def check_today_navigation_continuity(page, results):
     }''')
     try:
         # Scroll to a lower resource tile before leaving, as the old grouped heading did.
-        resource = page.locator('#life-service-results a[data-service-href="/career"]')
+        resource = page.locator('#life-service-results a[href^="/career?"]')
         await expect(resource).to_be_visible()
         await resource.scroll_into_view_if_needed()
         navigation = page.get_by_role('navigation', name='主要導覽')

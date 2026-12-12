@@ -598,7 +598,9 @@
 .sectionLink {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   min-height: 44px;
+  min-width: 44px;
   color: var(--brand);
   font-size: var(--font-body-sm-size);
   font-weight: 550;

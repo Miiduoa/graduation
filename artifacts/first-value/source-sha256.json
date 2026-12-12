@@ -1,5 +1,5 @@
 {
-  "gitHead": "369af61acfa6c69c4f13631ddb03214d5d687ee9",
+  "gitHead": "826a489cf934f7ff006bb5645ea084932c991e6e",
   "synthetic": true,
   "replacedImportBoundaries": [
     "./SelectedSchoolProvider",
@@ -97,7 +97,7 @@
     },
     {
       "path": "apps/web/src/components/today/StudentToday.module.css",
-      "sha256": "e5ef566593bb1ba29e6a599476b62a2dc0b641670fc5fb9cd38c4b7ab128a681"
+      "sha256": "baae8905518fdc869078b2d1006891468112566469b9e582560387d1cff40466"
     },
     {
       "path": "apps/web/src/components/today/StudentToday.schoolNavigation.test.tsx",
@@ -725,7 +725,7 @@
     },
     {
       "path": "scripts/qa/first-value/check.py",
-      "sha256": "d846bde1a3a3d8ba5498e2d5f0edddabdb234b83a19055771f0bbeed041916af"
+      "sha256": "e9d3cfccccc2abe44ec4c2bb418b96f2ffb273b2491e0dc1ba07f103105f4d4c"
     },
     {
       "path": "scripts/qa/first-value/fixture.tsx",

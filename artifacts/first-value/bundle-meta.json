@@ -2161,7 +2161,7 @@
       "format": "esm"
     },
     "apps/web/src/components/today/StudentToday.module.css": {
-      "bytes": 26123,
+      "bytes": 26171,
       "imports": []
     },
     "apps/web/src/components/today/TodayDeadlineReminder.tsx": {
@@ -4261,7 +4261,7 @@
       ],
       "inputs": {
         "apps/web/src/components/today/StudentToday.module.css": {
-          "bytesInOutput": 23941
+          "bytesInOutput": 23981
         },
         "apps/web/src/components/ui/Skeleton.module.css": {
           "bytesInOutput": 1087
@@ -4291,7 +4291,7 @@
           "bytesInOutput": 13145
         }
       },
-      "bytes": 108857
+      "bytes": 108897
     }
   }
 }
