@@ -74,7 +74,7 @@ export function CookiePreferencesButton({
   );
 }
 
-export function CookiePreferences() {
+export function CookiePreferences({ showPolicyLink = true }: { showPolicyLink?: boolean }) {
   const snapshot = useCookieChoice();
   const consent = parseCookieConsent(snapshot ?? null);
   const titleId = useId();
@@ -126,7 +126,7 @@ export function CookiePreferences() {
         <Button type="button" variant="outline" fullWidth onClick={reset}>
           重設選擇
         </Button>
-        <ServiceLink href="/cookies/policy">完整 Cookie 政策</ServiceLink>
+        {showPolicyLink && <ServiceLink href="/cookies/policy">完整 Cookie 政策</ServiceLink>}
       </section>
       <p className={styles.feedback} role="status">
         {notice}
@@ -198,7 +198,7 @@ export function CookieConsentNotice() {
         {notice}
       </span>
       <Modal isOpen={open} onClose={() => setOpen(false)} title="Cookie 設定" size="md">
-        <CookiePreferences />
+        <CookiePreferences showPolicyLink={false} />
         <a className={styles.policyLink} href="/cookies/policy" onClick={() => setOpen(false)}>
           閱讀完整 Cookie 政策
         </a>
