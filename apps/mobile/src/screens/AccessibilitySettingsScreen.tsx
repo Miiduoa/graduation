@@ -211,6 +211,11 @@ export function AccessibilitySettingsScreen({ navigation }: Props) {
               設定 › nuni
             </Text>
           </View>
+          <AIButton
+            label="再次開啟 App 系統設定"
+            variant="ghost"
+            onPress={() => void openSettings()}
+          />
         </AICard>
       ) : null}
       {settingsHandoff === 'failed' ? (

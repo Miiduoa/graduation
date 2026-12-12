@@ -2520,3 +2520,38 @@ test('a confirmed new board opens from the creation receipt', async () => {
     defaultAnonymous: false,
   });
 });
+
+test('verifying an unconfirmed board reads the list instead of resending', async () => {
+  jest.mocked(listBoards).mockResolvedValue([board]);
+  const view = render(<BoardsScreen />);
+  await act(async () => {});
+  fireEvent.press(view.getByLabelText('建立新看板'));
+  fireEvent.changeText(view.getByLabelText('看板名稱'), '專題研究室');
+  jest.mocked(createBoard).mockRejectedValueOnce(new Error('network'));
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '建立看板' })));
+  expect(view.getByTestId('create-board-result')).toHaveTextContent(/^確認看板建立結果/);
+
+  // The board is found on reread: the write did land, so the receipt is shown.
+  jest.mocked(listBoards).mockResolvedValueOnce([
+    board,
+    { id: 'board-landed', name: '專題研究室', type: 'topic', createdBy: 'alice' },
+  ]);
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '查證結果' })));
+  expect(view.getByTestId('create-board-result')).toHaveTextContent(/^專題研究室已建立/);
+  expect(createBoard).toHaveBeenCalledTimes(1);
+});
+
+test('a reread that does not find the board unlocks the form', async () => {
+  jest.mocked(listBoards).mockResolvedValue([board]);
+  const view = render(<BoardsScreen />);
+  await act(async () => {});
+  fireEvent.press(view.getByLabelText('建立新看板'));
+  fireEvent.changeText(view.getByLabelText('看板名稱'), '專題研究室');
+  jest.mocked(createBoard).mockRejectedValueOnce(new Error('network'));
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '建立看板' })));
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '查證結果' })));
+  expect(view.queryByTestId('create-board-result')).toBeNull();
+  jest.mocked(createBoard).mockResolvedValueOnce('board-new');
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '建立看板' })));
+  expect(view.getByTestId('create-board-result')).toHaveTextContent(/^專題研究室已建立/);
+});

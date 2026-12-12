@@ -8,6 +8,7 @@ import { Input, Textarea } from '@/components/ui/Input';
 import type { Announcement } from '@/lib/firebase';
 import {
   announcementPublicHref,
+  isAnnouncementSaveUnconfirmed,
   upsertSchoolAnnouncement,
   validateSchoolAnnouncementDraft,
   type SchoolAnnouncementDraft,
@@ -20,13 +21,16 @@ export type AnnouncementAdminFormProps = {
   editing: Announcement | null;
   onCancelEdit: () => void;
   onSaved: (announcementId: string, mode: 'create' | 'update') => void;
+  /** Rereads the list after a save whose result is unknown. */
+  onReread?: () => void;
 };
 
 type SubmitState =
   | { status: 'idle' }
   | { status: 'submitting' }
   | { status: 'success'; announcementId: string; mode: 'create' | 'update' }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string }
+  | { status: 'unknown' };
 
 function draftFromAnnouncement(
   announcement: Announcement | null,
@@ -60,6 +64,7 @@ function AnnouncementAdminFormFields({
   editing,
   onCancelEdit,
   onSaved,
+  onReread,
 }: AnnouncementAdminFormProps) {
   const fallbackSource = schoolName.trim();
   const [draft, setDraft] = useState<SchoolAnnouncementDraft>(() =>
@@ -72,6 +77,7 @@ function AnnouncementAdminFormFields({
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (submit.status === 'submitting' || submit.status === 'unknown') return;
     const validated = validateSchoolAnnouncementDraft(draft);
     if (!validated.ok) {
       setFieldError(validated.error);
@@ -108,6 +114,11 @@ function AnnouncementAdminFormFields({
         setDraft({ title: '', body: '', source: fallbackSource, pinned: false });
       }
     } catch (failure) {
+      if (isAnnouncementSaveUnconfirmed(failure)) {
+        // The server may have saved it: keep the draft and ask for a reread before any resend.
+        setSubmit({ status: 'unknown' });
+        return;
+      }
       const message =
         failure instanceof Error && failure.message.trim()
           ? failure.message
@@ -117,6 +128,7 @@ function AnnouncementAdminFormFields({
   }
 
   const busy = submit.status === 'submitting';
+  const unconfirmed = submit.status === 'unknown';
 
   return (
     <section className={styles.panel} aria-labelledby="announcement-form-heading">
@@ -180,6 +192,27 @@ function AnnouncementAdminFormFields({
             {submit.message}
           </p>
         ) : null}
+        {unconfirmed ? (
+          <div className={styles.error} role="alert">
+            <strong>公告儲存結果待確認</strong>
+            <p>先核對公告清單，再決定是否重送。</p>
+            <div className={styles.actions}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setSubmit({ status: 'idle' });
+                  onReread?.();
+                }}
+              >
+                重新讀取公告
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setSubmit({ status: 'idle' })}>
+                返回編輯
+              </Button>
+            </div>
+          </div>
+        ) : null}
         {submit.status === 'success' ? (
           <p className={styles.success} role="status">
             {submit.mode === 'create' ? '公告已發布。' : '公告已更新。'}
@@ -189,7 +222,7 @@ function AnnouncementAdminFormFields({
           </p>
         ) : null}
         <div className={styles.actions}>
-          <Button type="submit" variant="primary" loading={busy} disabled={busy}>
+          <Button type="submit" variant="primary" loading={busy} disabled={busy || unconfirmed}>
             {busy ? '儲存中…' : editing ? '儲存變更' : '發布公告'}
           </Button>
         </div>

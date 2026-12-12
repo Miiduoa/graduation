@@ -193,7 +193,30 @@ export async function bulkUpdateSchoolAnnouncements(input: {
   if (result.data?.success !== true) throw new Error('Announcement batch not confirmed');
 }
 
-const csvCell = (value: string) => `"${value.replace(/"/g, '""')}"`;
+/** Rejections the server definitely refused; anything else may have been applied. */
+export function isDefiniteAnnouncementRefusal(failure: unknown): boolean {
+  const code = (failure as { code?: unknown } | null)?.code;
+  return (
+    typeof code === 'string' &&
+    /(permission-denied|invalid-argument|unauthenticated|failed-precondition|not-found)$/.test(code)
+  );
+}
+
+/**
+ * A save whose outcome is unknown: the callable was reached (it carries a Functions code that is
+ * not a definite refusal) or answered without a receipt. Local precondition errors carry no code.
+ */
+export function isAnnouncementSaveUnconfirmed(failure: unknown): boolean {
+  if (failure instanceof Error && failure.message === 'Announcement save not confirmed') return true;
+  const code = (failure as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && !isDefiniteAnnouncementRefusal(failure);
+}
+
+// Quote every cell and neutralise leading formula characters so spreadsheets do not execute titles.
+const csvCell = (value: string) => {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
 
 /** 只輸出目前已載入且符合篩選的公告。 */
 export function announcementsCsv(items: Announcement[]): string {

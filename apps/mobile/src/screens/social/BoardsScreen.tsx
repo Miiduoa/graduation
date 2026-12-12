@@ -782,6 +782,8 @@ type CreateBoardResult =
   | { kind: 'unknown' }
   | { kind: 'created'; id: string; name: string; defaultAnonymous: boolean };
 
+const BOARD_VERIFY_LIMIT = 120;
+
 const sameBoardName = (a: string, b: string) =>
   a.trim().toLocaleLowerCase('zh-TW') === b.trim().toLocaleLowerCase('zh-TW');
 
@@ -859,6 +861,35 @@ function CreateBoardModal(props: {
       setBusy(false);
     }
   };
+  // An unconfirmed write is checked by rereading the school's boards, never by resending.
+  const verify = async () => {
+    const uid = auth.user?.uid;
+    const sid = school?.id;
+    if (!uid || !sid || busy) return;
+    setBusy(true);
+    try {
+      const rows = await listBoards(sid, BOARD_VERIFY_LIMIT);
+      const match = rows.find((b) => b.createdBy === uid && sameBoardName(b.name, name));
+      if (match) {
+        setResult({
+          kind: 'created',
+          id: match.id,
+          name: match.name,
+          defaultAnonymous: match.defaultAnonymous === true,
+        });
+      } else if (rows.length < BOARD_VERIFY_LIMIT) {
+        // The full list was read and the board is not there: the form may be sent again.
+        setResult(null);
+      }
+    } catch {
+      // Still unknown; keep the form locked.
+    } finally {
+      setBusy(false);
+    }
+  };
+  // Closing after a write (confirmed or not) refreshes the list so the new board is not missed.
+  const dismiss =
+    result?.kind === 'created' || result?.kind === 'unknown' ? props.onCreated : props.onDismiss;
   const resultTitle =
     result?.kind === 'duplicate'
       ? '看板名稱已被使用'
@@ -871,12 +902,12 @@ function CreateBoardModal(props: {
             : '';
 
   return (
-    <Modal visible={props.visible} animationType="slide" presentationStyle="formSheet" onRequestClose={props.onDismiss}>
+    <Modal visible={props.visible} animationType="slide" presentationStyle="formSheet" onRequestClose={dismiss}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: theme.colors.bg }}>
         <ScrollView contentContainerStyle={{ padding: theme.layout.screenPadding }}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>建立看板</Text>
-            <Pressable hitSlop={8} onPress={props.onDismiss}>
+            <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel="關閉" onPress={dismiss}>
               <Ionicons name="close" size={22} color={theme.colors.textSecondary} />
             </Pressable>
           </View>
@@ -913,8 +944,10 @@ function CreateBoardModal(props: {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityHint="重新讀取看板清單，確認這個看板是否已建立，避免重複建立。"
+                    accessibilityState={{ disabled: busy }}
+                    disabled={busy}
                     style={styles.secondaryBtn}
-                    onPress={props.onCreated}
+                    onPress={() => void verify()}
                   >
                     <Text style={styles.secondaryBtnTxt}>查證結果</Text>
                   </Pressable>

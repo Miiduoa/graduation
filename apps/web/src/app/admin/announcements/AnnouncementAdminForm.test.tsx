@@ -138,3 +138,31 @@ it('preserves an untouched stored time and clears only after both controls are e
   submit();
   await waitFor(() => expect(upsertSchoolAnnouncement).toHaveBeenLastCalledWith(expect.objectContaining({ startsAt:null, endsAt:null })));
 });
+
+it('holds an unconfirmed save for a reread instead of resending', async () => {
+  vi.mocked(upsertSchoolAnnouncement).mockRejectedValueOnce(
+    Object.assign(new Error('deadline'), { code: 'functions/deadline-exceeded' }),
+  );
+  const onReread = vi.fn();
+  const onSaved = vi.fn();
+  render(
+    <AnnouncementAdminForm
+      schoolId="pu"
+      schoolName="靜宜大學"
+      editing={null}
+      onCancelEdit={vi.fn()}
+      onSaved={onSaved}
+      onReread={onReread}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText('標題 *'), { target: { value: '停電通知' } });
+  fireEvent.click(screen.getByRole('button', { name: '發布公告' }));
+  expect(await screen.findByText('公告儲存結果待確認')).toBeTruthy();
+  expect(screen.queryByText('公告已發布。')).toBeNull();
+  expect(onSaved).not.toHaveBeenCalled();
+  expect((screen.getByRole('button', { name: '發布公告' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByDisplayValue('停電通知')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取公告' }));
+  expect(onReread).toHaveBeenCalledOnce();
+  expect(upsertSchoolAnnouncement).toHaveBeenCalledTimes(1);
+});

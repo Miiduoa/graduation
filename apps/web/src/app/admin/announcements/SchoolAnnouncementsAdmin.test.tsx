@@ -374,3 +374,16 @@ it('shows an unreadable list as its own state with a retry', async () => {
   fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
   expect(await screen.findByText('校園交通調整')).toBeTruthy();
 });
+
+it('a list reload during a delete keeps the delete receipt', async () => {
+  vi.mocked(listSchoolAnnouncementsForAdmin).mockResolvedValue(twoAnnouncements());
+  const removal = deferred<void>();
+  vi.mocked(deleteSchoolAnnouncement).mockReturnValue(removal.promise);
+  render(<SchoolAnnouncementsAdmin />);
+  fireEvent.click(await screen.findByRole('button', { name: '刪除「校園交通調整」' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認刪除' }));
+  fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+  await act(async () => removal.resolve());
+  expect(await screen.findByText('公告已刪除')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '確認刪除' })).toBeNull();
+});

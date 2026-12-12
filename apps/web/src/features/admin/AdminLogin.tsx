@@ -53,10 +53,7 @@ export function AdminLogin() {
           </Link>
         </section>
       ) : auth.session || auth.pendingLogout ? (
-        <section
-          className={`${common.stateCard} ${styles.gateCard}`}
-          aria-describedby="admin-login-switch-hint"
-        >
+        <section className={`${common.stateCard} ${styles.gateCard}`}>
           <h2>{auth.pendingLogout ? '完成登出後再登入' : '目前帳號沒有管理權限'}</h2>
           <span id="admin-login-switch-hint" className={styles.srOnly}>
             請先登出目前帳號，再使用管理員帳號登入。學校管理員身分不能進入此管理台。
@@ -70,7 +67,7 @@ export function AdminLogin() {
             </p>
           )}
           <div className={common.actions}>
-            <Button onClick={() => void auth.logout()}>
+            <Button aria-describedby="admin-login-switch-hint" onClick={() => void auth.logout()}>
               {auth.pendingLogout ? '重試登出' : '登出目前帳號'}
             </Button>
             {auth.pendingLogout ? null : (
@@ -142,8 +139,13 @@ function LoginForm({
   }
   return (
     <div className={styles.loginLayout}>
-      <form className={styles.loginForm} onSubmit={submit}>
-        <h2 className={styles.loginHeading} aria-describedby="admin-login-scope-hint">
+      <form
+        className={styles.loginForm}
+        onSubmit={submit}
+        aria-labelledby="admin-login-heading"
+        aria-describedby="admin-login-scope-hint"
+      >
+        <h2 id="admin-login-heading" className={styles.loginHeading}>
           管理員帳號登入
         </h2>
         <span id="admin-login-scope-hint" className={styles.srOnly}>
@@ -178,13 +180,14 @@ function LoginForm({
           登入並確認權限
         </Button>
       </form>
-      <aside className={styles.loginHelp} aria-describedby="admin-login-google-hint">
+      <aside className={styles.loginHelp}>
         <h2>已有平台管理權限的 {ACCOUNT_TERMS.platformAccount}</h2>
         <span id="admin-login-google-hint" className={styles.srOnly}>
           用 Google 登入 {ACCOUNT_TERMS.platformAccount}，登入後會確認平台管理權限並返回管理台。一般帳號登入不會取得管理權限。
         </span>
         <Link
           className={styles.link}
+          aria-describedby="admin-login-google-hint"
           href={
             destination.includes('#')
               ? `/classroom/login?returnUrl=${encodeURIComponent(destination)}#`

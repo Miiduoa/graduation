@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FirebaseError } from 'firebase/app';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthGuard';
 import { SiteShell } from '@/components/SiteShell';
@@ -15,6 +14,7 @@ import {
   announcementsCsv,
   bulkUpdateSchoolAnnouncements,
   deleteSchoolAnnouncement,
+  isDefiniteAnnouncementRefusal,
   listSchoolAnnouncementsForAdmin,
   matchesAnnouncementSearch,
   type AnnouncementBatchAction,
@@ -45,16 +45,6 @@ const batchLabels: Record<AnnouncementBatchAction, { confirm: string; button: st
   unpin: { confirm: '確認批次取消置頂', button: '確認取消置頂', op: '取消置頂' },
   delete: { confirm: '確認刪除篩選公告', button: '確認刪除', op: '刪除' },
 };
-
-/** Rejections the server definitely refused; anything else may have been applied. */
-function isDefiniteRefusal(failure: unknown): boolean {
-  return (
-    failure instanceof FirebaseError &&
-    /(permission-denied|invalid-argument|unauthenticated|failed-precondition|not-found)$/.test(
-      failure.code,
-    )
-  );
-}
 
 function downloadCsv(text: string, filename: string) {
   const url = URL.createObjectURL(new Blob(['\uFEFF' + text], { type: 'text/csv;charset=utf-8' }));
@@ -178,6 +168,8 @@ function AuthorizedAnnouncementsWorkspace({
   const [result, setResult] = useState<ActionResult | null>(null);
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
+  // Writes are scoped to this school/mount only: a list reload must not drop their receipt.
+  const writeScope = useRef(0);
   const mounted = useRef(false);
   const reload = useCallback(async () => {
     if (!mounted.current) return;
@@ -208,6 +200,7 @@ function AuthorizedAnnouncementsWorkspace({
       active = false;
       mounted.current = false;
       generation.current += 1;
+      writeScope.current += 1;
     };
   }, [reload]);
 
@@ -240,7 +233,7 @@ function AuthorizedAnnouncementsWorkspace({
 
   const runPending = async () => {
     if (!pending || busy) return;
-    const request = generation.current;
+    const request = writeScope.current;
     const target = pending;
     setBusy(true);
     try {
@@ -253,7 +246,7 @@ function AuthorizedAnnouncementsWorkspace({
           action: target.action,
         });
       }
-      if (!mounted.current || request !== generation.current) return;
+      if (!mounted.current || request !== writeScope.current) return;
       setPending(null);
       if (target.kind === 'delete' && editing?.id === target.item.id) setEditing(null);
       setResult(
@@ -270,10 +263,10 @@ function AuthorizedAnnouncementsWorkspace({
       );
       void reload();
     } catch (failure) {
-      if (!mounted.current || request !== generation.current) return;
+      if (!mounted.current || request !== writeScope.current) return;
       setPending(null);
       setResult(
-        isDefiniteRefusal(failure)
+        isDefiniteAnnouncementRefusal(failure)
           ? {
               tone: 'failed',
               title: '公告更新未完成',
@@ -288,7 +281,7 @@ function AuthorizedAnnouncementsWorkspace({
             },
       );
     } finally {
-      if (mounted.current && request === generation.current) setBusy(false);
+      if (mounted.current && request === writeScope.current) setBusy(false);
     }
   };
 
@@ -326,6 +319,7 @@ function AuthorizedAnnouncementsWorkspace({
           setEditing(null);
           void reload();
         }}
+        onReread={() => void reload()}
       />
       <section className={styles.panel} aria-labelledby="announcement-list-heading">
         <div className={styles.toolbar}>
