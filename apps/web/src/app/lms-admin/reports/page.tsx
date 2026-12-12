@@ -13,6 +13,7 @@ import {
 } from '@/lib/rechartsShim';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
+import { LmsAdminTabs } from '../LmsAdminTabs';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
 
 type CourseRow = {
@@ -321,6 +322,7 @@ export default function AdminReportsPage() {
 
   return (
     <RequireAdmin>
+      <LmsAdminTabs current="reports" />
       <h2>成績與課堂活動報表</h2>
       <p style={{ color: 'var(--muted)', lineHeight: 1.6 }}>大量匯出可使用「入列匯出任務」。</p>
       {error ? <p style={{ color: 'var(--danger)' }}>{error}</p> : null}

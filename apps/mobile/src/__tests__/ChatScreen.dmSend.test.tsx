@@ -49,6 +49,7 @@ jest.mock('../state/school', () => ({
 jest.mock('../ui/useThemeStyleSheet', () => {
   const cache = new Map();
   return {
+    useThemeVersion: () => 0,
     useThemeStyleSheet: (factory: () => unknown) => {
       if (!cache.has(factory)) cache.set(factory, factory());
       return cache.get(factory);
@@ -701,7 +702,8 @@ test('a new peer is prepared before reads or writes, and selecting or canceling 
   expect(setDoc).not.toHaveBeenCalled();
   expect(updateDoc).not.toHaveBeenCalled();
   await act(async () => ready({ conversationId: photoConvo, peerUid: 'bob', exists: false }));
-  expect(view.getByText('傳送第一則訊息，或分享一張照片。')).toBeTruthy();
+  expect(view.getByText('開始這段私人對話')).toBeTruthy();
+  expect(view.queryByText('傳送第一則訊息，或分享一張照片。')).toBeNull();
   expect(DmConversations.watchNewDm).toHaveBeenCalledWith({
     viewerUid: 'alice', schoolId: 'pu', peerUid: 'bob', conversationId: photoConvo,
   }, expect.any(Function), expect.any(Function));

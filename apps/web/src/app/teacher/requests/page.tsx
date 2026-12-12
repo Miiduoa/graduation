@@ -24,8 +24,8 @@ import local from '../teacherDesk.module.css';
 /** 申請審核: course appeals decided inline, class leave reviewed on its own page. */
 const PAGE_TITLE = '申請審核';
 const UNCONFIRMED_DECISION = '尚未確認這次處理結果，請先重新讀取申訴。';
-export const TEACHER_ACCESS_CHANGED = '授課權限已變更';
-export const TEACHER_ACCESS_DETAIL = '此帳號目前無法管理這門課。';
+const TEACHER_ACCESS_CHANGED = '授課權限已變更';
+const TEACHER_ACCESS_DETAIL = '此帳號目前無法管理這門課。';
 
 /** 「測試學生甲（S0000001）· 資料庫 · 期中考成績」 */
 function appealHeading(item: TeacherAppealRow) {
@@ -88,9 +88,7 @@ export default function TeacherRequestsPage() {
     );
   }
 
-  return (
-    <TeacherRequestsContent key={`${user.uid}:${schoolId}:${demoRole}`} schoolId={schoolId} />
-  );
+  return <TeacherRequestsContent key={`${user.uid}:${schoolId}:${demoRole}`} schoolId={schoolId} />;
 }
 
 function TeacherRequestsContent({ schoolId }: { schoolId: string }) {
@@ -203,7 +201,10 @@ function TeacherRequestsContent({ schoolId }: { schoolId: string }) {
             >
               {refreshing ? '正在確認權限…' : '重新確認權限'}
             </Button>
-            <Link className={buttonClassName({ variant: 'secondary', size: 'action' })} href="/teacher">
+            <Link
+              className={buttonClassName({ variant: 'secondary', size: 'action' })}
+              href="/teacher"
+            >
               返回工作台
             </Link>
           </div>
@@ -228,11 +229,7 @@ function TeacherRequestsContent({ schoolId }: { schoolId: string }) {
           </p>
         )}
         <EntryGroup label="其他申請">
-          <EntryRow
-            name="課堂請假"
-            icon={<CampusIcon name="calendar" />}
-            href="/leave/review"
-          />
+          <EntryRow name="課堂請假" icon={<CampusIcon name="calendar" />} href="/leave/review" />
         </EntryGroup>
         <div className={local.toolbar}>
           <div className={local.segment} role="group" aria-label="申訴狀態">

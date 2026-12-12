@@ -37,67 +37,36 @@ export type AdminLocation = {
   auditSchoolName: string;
 };
 
-export const sectionMeta: Record<
-  AdminSection,
-  { label: string; heading: string; description: string }
-> = {
-  overview: {
-    label: '工作總覽',
-    heading: '工作總覽',
-    description: '等你決定的申請與檢舉，以及還沒開通的學校。',
-  },
-  'school-review': {
-    label: '學校申請',
-    heading: '學校接入申請',
-    description: '核准後會建立學校資料，接著到該校頁面指派管理員並開通。',
-  },
-  merchants: {
-    label: '店家申請',
-    heading: '店家申請',
-    description: '審核合作意向與正式進件。核准後店家仍須完成設定才會公開營業。',
-  },
-  affiliation: {
-    label: '課班掛靠',
-    heading: '課班掛靠申請',
-    description: '核准只建立課班與學校的關係，不會更改正式選課或學籍。',
-  },
-  reports: {
-    label: '社群檢舉',
-    heading: '社群檢舉',
-    description: '依檢舉當時的貼文內容判斷，決定隱藏貼文或駁回檢舉。',
-  },
-  schools: {
-    label: '學校',
-    heading: '學校',
-    description: '新增學校，以及每所學校的開通狀態、校方人員、資料與服務。',
-  },
-  'merchant-directory': {
-    label: '店家目錄',
-    heading: '店家目錄',
-    description: '各校已登錄的店家：調整服務方式、公開或下架，以及過去的申請紀錄。',
-  },
-  boards: {
-    label: '公開看板',
-    heading: '公開看板',
-    description: '跨校公開交流的看板。不會開放校務資料或授予學校身分。',
-  },
-  audit: {
-    label: '操作紀錄',
-    heading: '操作紀錄',
-    description: '誰在什麼時候對哪所學校做了什麼。',
-  },
+export const sectionMeta: Record<AdminSection, { label: string; heading: string }> = {
+  overview: { label: '營運總覽', heading: '平台管理' },
+  'school-review': { label: '學校申請', heading: '學校接入申請' },
+  merchants: { label: '店家申請', heading: '店家申請' },
+  affiliation: { label: '課班掛靠', heading: '課班掛靠申請' },
+  reports: { label: '社群檢舉', heading: '社群檢舉' },
+  schools: { label: '學校', heading: '學校' },
+  'merchant-directory': { label: '店家目錄', heading: '店家目錄' },
+  boards: { label: '公開看板', heading: '公開看板' },
+  audit: { label: '稽核紀錄', heading: '稽核紀錄' },
 };
 
-/** The sidebar order. Reviews wait for a decision; management is ongoing upkeep. */
+/**
+ * The flat sidebar (Figma D09). A group with more than one section shows its
+ * sections as tabs inside the page; old section hashes still open directly.
+ */
 export const navGroups: Array<{ label: string; sections: AdminSection[] }> = [
-  { label: '總覽', sections: ['overview'] },
-  { label: '待審核', sections: ['school-review', 'merchants', 'affiliation', 'reports'] },
-  { label: '管理', sections: ['schools', 'merchant-directory', 'boards'] },
-  { label: '紀錄', sections: ['audit'] },
+  { label: '營運總覽', sections: ['overview'] },
+  { label: '資格審核', sections: ['school-review', 'merchants', 'affiliation'] },
+  { label: '學校與成員', sections: ['schools', 'merchant-directory'] },
+  { label: '內容與檢舉', sections: ['reports', 'boards'] },
+  { label: '稽核紀錄', sections: ['audit'] },
 ];
 
 export function sectionGroupLabel(section: AdminSection): string {
   return navGroups.find((group) => group.sections.includes(section))?.label ?? '';
+}
+
+export function sectionGroup(section: AdminSection): { label: string; sections: AdminSection[] } {
+  return navGroups.find((group) => group.sections.includes(section)) ?? navGroups[0];
 }
 
 const sections = Object.keys(sectionMeta) as AdminSection[];

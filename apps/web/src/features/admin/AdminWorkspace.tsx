@@ -8,6 +8,7 @@ import { useNuniSession } from '@/features/nuni/Session';
 import { adminLoginHref, currentPageReturnPath } from '@/features/platform/constants';
 import {
   navGroups,
+  sectionGroup,
   readAdminLocation,
   sectionMeta,
   tryParseAdminHash,
@@ -22,7 +23,6 @@ import { AdminReports } from './AdminReports';
 import { AdminSchoolReview } from './AdminSchoolReview';
 import { AdminSchools } from './AdminSchools';
 import { SCHOOL_ADMIN_PATH } from './AdminSchoolPeople';
-import { AdminHeader } from './AdminHeader';
 import { AdminMerchants } from './AdminMerchants';
 import { merchantProgramLoader } from './AdminMerchantGuide';
 import { AdminMerchantReview } from './AdminMerchantReview';
@@ -48,7 +48,6 @@ export function AdminWorkspace() {
       }}
     >
       <SiteShell
-        header={<AdminHeader />}
         title={auth.session?.isPlatformOperator ? undefined : '平台管理'}
       >
         {auth.session?.isPlatformOperator ? (
@@ -63,14 +62,8 @@ export function AdminWorkspace() {
           </p>
         ) : (
           <section className={`${common.stateCard} ${styles.gateCard}`}>
-            <p className={styles.eyebrow}>平台管理員</p>
-            <h2>{auth.session ? '沒有管理權限' : '請先登入管理員帳號'}</h2>
-            <p>
-              {auth.error ||
-                (auth.session
-                  ? '這個帳號不是平台管理員。如果你是學校管理員，請改到學校管理頁。'
-                  : '登入後會確認你的平台管理權限。')}
-            </p>
+            <h2>{auth.session ? '目前帳號沒有管理權限' : '請先登入管理員帳號'}</h2>
+            {auth.error ? <p role="alert">{auth.error}</p> : null}
             <div className={common.actions}>
               <Link className={styles.link} href={adminLoginHref(currentPageReturnPath('/admin'))}>
                 前往管理員登入
@@ -261,6 +254,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
   }, []);
 
   const meta = sectionMeta[location.section];
+  const group = sectionGroup(location.section);
 
   return (
     <OpsCapabilitiesContext.Provider value={capabilities}>
@@ -275,7 +269,6 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
           <aside className={styles.sidebar}>
             <div className={styles.brandBlock}>
               <p className={styles.sidebarTitle}>平台營運</p>
-              <p className={styles.muted}>已使用平台管理員帳號登入</p>
             </div>
             <button
               type="button"
@@ -286,7 +279,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
             >
               <span>管理選單</span>
               <span>
-                {meta.label} <span aria-hidden="true">{menuOpen ? '−' : '+'}</span>
+                {group.label} <span aria-hidden="true">{menuOpen ? '−' : '+'}</span>
               </span>
             </button>
             <nav
@@ -294,16 +287,57 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
               className={`${styles.sideNav} ${menuOpen ? styles.menuOpen : ''}`}
               aria-label="平台管理項目"
             >
-              {navGroups.map((group) => (
-                <div className={styles.navGroup} key={group.label}>
-                  <p className={styles.navGroupLabel}>{group.label}</p>
+              {navGroups.map((group) => {
+                const active = group.sections.includes(location.section);
+                return (
+                  <button
+                    type="button"
+                    className={styles.navItem}
+                    key={group.label}
+                    aria-pressed={active}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() =>
+                      go({
+                        section: group.sections[0],
+                        schoolId: null,
+                        schoolsCreate: false,
+                        reportId: null,
+                        reviewId: null,
+                        boardsCreate: false,
+                      })
+                    }
+                  >
+                    {group.label}
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
+
+          <div className={styles.workspace}>
+            <header className={styles.workspaceHeader}>
+              <div className={styles.toolbar}>
+                <h1 ref={headingRef} tabIndex={-1} className={styles.workspaceTitle}>
+                  {meta.heading}
+                </h1>
+                {location.section === 'overview' && (
+                  <Button
+                    variant="primary"
+                    size="action"
+                    onClick={() => go({ section: 'school-review', reviewId: null })}
+                  >
+                    查看審核佇列
+                  </Button>
+                )}
+              </div>
+              {group.sections.length > 1 && (
+                <div className={styles.sectionTabs} role="group" aria-label={group.label}>
                   {group.sections.map((section) => (
                     <button
                       type="button"
-                      className={styles.navItem}
                       key={section}
+                      className={styles.sectionTab}
                       aria-pressed={location.section === section}
-                      aria-current={location.section === section ? 'page' : undefined}
                       onClick={() =>
                         go({
                           section,
@@ -319,30 +353,7 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                     </button>
                   ))}
                 </div>
-              ))}
-            </nav>
-          </aside>
-
-          <div className={styles.workspace}>
-            <header className={styles.workspaceHeader}>
-              <div className={styles.sectionIntro}>
-                <div className={styles.breadcrumb}>
-                  <span className={styles.eyebrow}>平台管理 / {meta.label}</span>
-                  {location.section !== 'overview' && (
-                    <button
-                      type="button"
-                      className={styles.linkButton}
-                      onClick={() => go({ section: 'overview' })}
-                    >
-                      回工作總覽
-                    </button>
-                  )}
-                </div>
-                <h1 ref={headingRef} tabIndex={-1} className={styles.workspaceTitle}>
-                  {meta.heading}
-                </h1>
-              </div>
-              <p className={styles.sectionDescription}>{meta.description}</p>
+              )}
             </header>
 
             {location.section === 'overview' ? (

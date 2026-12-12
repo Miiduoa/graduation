@@ -51,6 +51,13 @@ test('幹部看見名單與真實計數，報名後重讀伺服器資料', async
   render(<ClubBoard uid="one" schoolId="school" groupId="club" />);
   await screen.findByText('報名 2 人 · 簽到 1 人 · 簽到率 50%');
   expect(screen.getByText('學號')).toBeTruthy();
+  // D11 officer workbench: next event from real data, no task invented, no counts line.
+  expect(screen.getByRole('heading', { level: 1, name: '社團工作台' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '查看報名名單' }).getAttribute('href')).toBe(
+    '#club-event-event',
+  );
+  expect(screen.getByText('目前沒有待辦工作')).toBeTruthy();
+  expect(screen.queryByText(/身分：/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /^報名$/ }));
   await waitFor(() =>
     expect(callClub).toHaveBeenCalledWith('one', 'school', 'club', {
@@ -73,7 +80,8 @@ test('後端不可用時保留名單並說明活動管理與 CSV 匯出不可用
   vi.mocked(callClub).mockResolvedValue({ ...view, rosterOnly: true });
   render(<ClubBoard uid="one" schoolId="school" groupId="club" />);
   await screen.findByText('測試社員');
-  expect(screen.getByText('活動管理與 CSV 匯出暫時無法使用，社員名單仍可查閱。')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '活動管理暫時無法使用' })).toBeTruthy();
+  expect(screen.queryByText(/活動開始前可報名或取消/)).toBeNull();
   expect(screen.queryByRole('button', { name: '匯出社員與活動 CSV' })).toBeNull();
   expect(screen.queryByText('尚無活動')).toBeNull();
   expect(screen.queryByText('建立活動')).toBeNull();

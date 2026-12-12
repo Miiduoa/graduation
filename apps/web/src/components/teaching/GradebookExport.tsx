@@ -1,42 +1,96 @@
 'use client';
 
+import { useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { SummaryList } from '@/components/ui/Summary';
 import type { TeacherGradebook } from '@/lib/teacherCourse';
-import {
-  GRADEBOOK_SOURCE,
-  gradebookUnknownFields,
-  teacherGradebookCsv,
-  teacherGradebookFilename,
-} from '@/lib/teacherGradebookExport';
+import { teacherGradebookCsv, teacherGradebookFilename } from '@/lib/teacherGradebookExport';
+import styles from './GradebookExport.module.css';
 
-export function GradebookExport({ gradebook, className }: {
+type Step = { courseId: string; kind: 'confirm' | 'done' | 'failed' } | null;
+
+/** 匯出學期成績 (R021D confirm → R022D ready / R023D failed). The CSV is built on this device. */
+export function GradebookExport({
+  gradebook,
+  className,
+}: {
   gradebook: TeacherGradebook;
   className?: string;
 }) {
+  const [step, setStep] = useState<Step>(null);
+  const [checked, setChecked] = useState(false);
+  // A step belongs to one course; switching course closes it.
+  const current = step && step.courseId === gradebook.course.id ? step.kind : null;
+
+  function open() {
+    setChecked(false);
+    setStep({ courseId: gradebook.course.id, kind: 'confirm' });
+  }
+
   function download() {
-    const blob = new Blob([teacherGradebookCsv(gradebook)], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = teacherGradebookFilename(gradebook.course.id);
-    document.body.appendChild(link);
     try {
-      link.click();
-    } finally {
-      link.remove();
-      // Keep the object URL alive until the browser has started the download.
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const blob = new Blob([teacherGradebookCsv(gradebook)], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = teacherGradebookFilename(gradebook.course.id);
+      document.body.appendChild(link);
+      try {
+        link.click();
+      } finally {
+        link.remove();
+        // Keep the object URL alive until the browser has started the download.
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      setStep({ courseId: gradebook.course.id, kind: 'done' });
+    } catch {
+      setStep({ courseId: gradebook.course.id, kind: 'failed' });
     }
   }
 
+  if (current === 'confirm' || current === 'failed') {
+    return (
+      <div className={styles.panel} role="group" aria-label="匯出學期成績">
+        {current === 'failed' ? (
+          <p className={styles.error} role="alert">
+            無法產生檔案，成績資料未變更。
+          </p>
+        ) : null}
+        <SummaryList
+          items={[
+            { label: '課程', value: gradebook.course.name },
+            { label: '格式', value: 'CSV' },
+          ]}
+        />
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(event) => setChecked(event.target.checked)}
+          />
+          已核對課程與學期
+        </label>
+        <div className={styles.actions}>
+          <Button variant="primary" size="action" disabled={!checked} onClick={download}>
+            下載 CSV
+          </Button>
+          <Button variant="default" size="action" onClick={() => setStep(null)}>
+            取消
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div>
-      <p>
-        CSV 匯出：{gradebook.rows.length} 列，未知欄位共 {gradebookUnknownFields(gradebook)} 個
-        （姓名、總分、結果、發布狀態、發布時間）。來源：{GRADEBOOK_SOURCE}。
-        未知值保留為未提供、未登錄或「—」；僅下載目前可見列。
-      </p>
-      <button type="button" className={className} onClick={download}>
-        匯出可見列 CSV
+    <div className={styles.inline}>
+      {current === 'done' ? (
+        <p className={styles.status} role="status">
+          成績 CSV 已準備完成
+        </p>
+      ) : null}
+      <button type="button" className={className} onClick={open}>
+        匯出 CSV
       </button>
     </div>
   );

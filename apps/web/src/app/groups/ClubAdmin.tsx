@@ -7,6 +7,14 @@ import { useAuth } from '@/components/AuthGuard';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import { SchoolScopePlaceholder } from '@/components/SchoolScopePlaceholder';
 import { callClub, loadClubView, clubEnabled, type ClubView } from './clubService';
+import { CampusIcon } from '@/components/CampusIcon';
+import { buttonClassName } from '@/components/ui/Button';
+import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
+import { PageTitle, SectionHeading } from '@/components/ui/Headings';
+import { TaskCard } from '@/components/ui/Rows';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { StatusView } from '@/components/ui/StatusView';
+import { WorkbenchCard, WorkbenchColumns } from '@/features/workbench/Workbench';
 import styles from './groups.module.css';
 
 export function ClubBoard({
@@ -103,8 +111,33 @@ export function ClubBoard({
     });
   }
   const officer = view?.role === 'owner' || view?.role === 'admin';
+  // Next event still to come (or under way), from real club events only.
+  const nextEvent = view?.events
+    .filter((e) => e.endsAt > clock)
+    .sort((a, b) => a.startsAt - b.startsAt)[0];
+  // 待辦工作 come only from data: registrations still waiting for check-in while an event runs.
+  const tasks = (view?.events ?? []).filter(
+    (e) =>
+      clock >= e.startsAt &&
+      clock <= e.endsAt &&
+      (e.registrations ?? []).some((r) => !r.checkedIn),
+  );
+  const eventTime = (e: ClubView['events'][number]) =>
+    `${formatClubTime(e.startsAt)}–${formatClubTime(e.endsAt)}・${e.location || '未指定地點'}`;
   return (
     <div className={styles.page}>
+      {officer && (
+        <PageTitle
+          title="社團工作台"
+          action={
+            !view?.rosterOnly ? (
+              <a className={buttonClassName({ variant: 'primary', size: 'action' })} href="#club-create">
+                建立活動
+              </a>
+            ) : undefined
+          }
+        />
+      )}
       <button className="btn" disabled={busy} onClick={() => void perform({ action: 'read' })}>
         重新整理
       </button>
@@ -113,10 +146,60 @@ export function ClubBoard({
       {!view && !error && <p role="status">正在讀取社團資料…</p>}
       {view && (
         <>
-          <p>
-            身分：{view.role === 'owner' ? '社長' : officer ? '幹部' : '社員'} · 社員{' '}
-            {view.members.length} 位{!view.rosterOnly && <> · 活動 {view.events.length} 場</>}
-          </p>
+          {officer && !view.rosterOnly && (
+            <WorkbenchColumns
+              main={
+                <WorkbenchCard labelledBy="club-next-event">
+                  <SectionHeading id="club-next-event" title="下一場活動" />
+                  {nextEvent ? (
+                    <>
+                      <p className={styles.clubHeroTitle}>{nextEvent.title}</p>
+                      <p>{eventTime(nextEvent)}</p>
+                      <a
+                        className={buttonClassName({ variant: 'primary', size: 'action' })}
+                        href={`#club-event-${nextEvent.id}`}
+                      >
+                        查看報名名單
+                      </a>
+                    </>
+                  ) : (
+                    <StatusView kind="empty" size="compact" headingLevel={3} title="目前沒有即將舉行的活動" />
+                  )}
+                </WorkbenchCard>
+              }
+              side={
+                <>
+                  <WorkbenchCard labelledBy="club-tasks">
+                    <SectionHeading id="club-tasks" title="待辦工作" />
+                    {tasks.length === 0 ? (
+                      <StatusView kind="empty" size="compact" headingLevel={3} title="目前沒有待辦工作" />
+                    ) : (
+                      tasks.map((e) => (
+                        <TaskCard
+                          key={e.id}
+                          title={`${e.title}・簽到`}
+                          status={<StatusPill status="pending" />}
+                          meta={`${formatClubTime(e.endsAt)} 前`}
+                          href={`#club-event-${e.id}`}
+                        />
+                      ))
+                    )}
+                  </WorkbenchCard>
+                  <WorkbenchCard labelledBy="club-manage">
+                    <SectionHeading id="club-manage" title="社團管理" />
+                    <EntryGroup label="社團管理">
+                      <EntryRow name="社員與幹部" icon={<CampusIcon name="people" />} href="#club-roster" />
+                      <EntryRow
+                        name="社團公開頁"
+                        icon={<CampusIcon name="community" />}
+                        href={`/clubs/${encodeURIComponent(groupId)}`}
+                      />
+                    </EntryGroup>
+                  </WorkbenchCard>
+                </>
+              }
+            />
+          )}
           {officer && (
             <button
               className="btn"
@@ -126,7 +209,7 @@ export function ClubBoard({
               匯出社員與活動 CSV
             </button>
           )}
-          <h2>社員名單</h2>
+          <h2 id="club-roster">社員名單</h2>
           {view.members.length === 0 ? (
             <p>尚無社員</p>
           ) : (
@@ -182,8 +265,14 @@ export function ClubBoard({
             </div>
           )}
           {officer && (
-            <form ref={form} className={styles.compose} onSubmit={create}>
-              <h2>建立活動</h2>
+            <form
+              ref={form}
+              id="club-create"
+              className={styles.compose}
+              onSubmit={create}
+              aria-labelledby="club-create-heading"
+            >
+              <h2 id="club-create-heading">建立活動</h2>
               <label className={styles.field}>
                 活動名稱
                 <input name="title" required maxLength={120} />
@@ -218,14 +307,18 @@ export function ClubBoard({
             </form>
           )}
           {view.rosterOnly ? (
-            <p>活動管理與 CSV 匯出暫時無法使用，社員名單仍可查閱。</p>
+            <StatusView
+              kind="unavailable"
+              size="compact"
+              title="活動管理暫時無法使用"
+              details={[{ label: '服務狀態', value: '僅能查閱社員名單' }]}
+            />
           ) : (
             <>
-              <h2>活動與報名</h2>
-              <p>活動開始前可報名或取消；活動期間由幹部核對本人後簽到。人數僅計有效社員。</p>
+              <h2>近期活動</h2>
               {view.events.length === 0 && <p>尚無活動</p>}
               {view.events.map((e) => (
-                <article className={styles.group} key={e.id}>
+                <article className={styles.group} key={e.id} id={`club-event-${e.id}`}>
                   <h3>{e.title}</h3>
                   <p>
                     {new Date(e.startsAt).toLocaleString('zh-TW')} —{' '}
@@ -278,6 +371,14 @@ export function ClubBoard({
     </div>
   );
 }
+function formatClubTime(value: number): string {
+  return new Date(value).toLocaleString('zh-TW', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 export function ClubAdmin({
   groupId,
   searchParams,
@@ -291,7 +392,12 @@ export function ClubAdmin({
   return (
     <SiteShell title="社團後台" schoolName={ready ? school.name : undefined}>
       {!clubEnabled() ? (
-        <p>這所學校還沒開放社團管理。</p>
+        <StatusView
+          kind="unavailable"
+          title="本校尚未開放社團管理"
+          details={[{ label: '服務狀態', value: '校方尚未開啟社團管理服務。' }]}
+          action={{ label: '返回工作台', href: '/' }}
+        />
       ) : !ready ? (
         <SchoolScopePlaceholder />
       ) : loading ? (

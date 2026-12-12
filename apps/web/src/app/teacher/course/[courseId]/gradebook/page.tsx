@@ -29,11 +29,6 @@ export default function TeacherGradebookPage(props: {
       ? state.data
       : null;
   const path = `/teacher/course/${encodeURIComponent(courseId)}`;
-  const scores =
-    gradebook?.rows.flatMap((row) => (row.finalScore === null ? [] : [row.finalScore])) ?? [];
-  const average = scores.length
-    ? (scores.reduce((total, value) => total + value, 0) / scores.length).toFixed(1)
-    : '—';
   return (
     <SiteShell
       title={gradebook ? `${gradebook.course.name} · 成績簿` : '成績簿'}
@@ -50,7 +45,6 @@ export default function TeacherGradebookPage(props: {
       ) : !signedIn ? (
         <SchoolAccountRequired
           returnUrl={`${path}/gradebook${q}`}
-          alternative="授課請先到課程空間，從你負責的那門課進去。"
         />
       ) : state?.status === 'error' ? (
         <section className={styles.section}>
@@ -75,10 +69,6 @@ export default function TeacherGradebookPage(props: {
               <p>目前沒有成績紀錄。</p>
             ) : (
               <>
-                <p className={local.muted}>
-                  共 {gradebook.rows.length} 筆紀錄，其中 {scores.length} 筆已登錄分數，平均{' '}
-                  {average} 分。未登錄分數不列入平均。
-                </p>
                 <div
                   className={local.tableWrap}
                   tabIndex={0}
@@ -100,7 +90,6 @@ export default function TeacherGradebookPage(props: {
                         <tr key={row.id}>
                           <th scope="row">
                             {row.name ?? '未提供姓名'}
-                            <span className={local.identity}>使用者編號：{row.uid}</span>
                           </th>
                           <td>{row.finalScore ?? '未登錄'}</td>
                           <td>
@@ -134,9 +123,6 @@ export default function TeacherGradebookPage(props: {
               </>
             )}
           </section>
-          <p className={local.muted}>
-            成績以課程儲存的紀錄為準。此頁尚未提供成績修改、發布與撤回操作。
-          </p>
         </>
       )}
     </SiteShell>

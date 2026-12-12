@@ -114,7 +114,8 @@ it('shows formal timeline, school reference and reopens the same ticket', async 
     },
   ];
   render(<DormWorkflow schoolId="pu" uid={signInAs('alice')} />);
-  expect(await screen.findByText('學校單號 A123（輔導員填）')).toBeTruthy();
+  expect(await screen.findByText('學校單號 A123')).toBeTruthy();
+  expect(screen.queryByText(/（輔導員填）/)).toBeNull();
   fireEvent.click(screen.getByText('還沒修好'));
   await waitFor(() =>
     expect(api.call).toHaveBeenCalledWith(
@@ -503,7 +504,9 @@ it('updates the overdue parcel list when a waiting parcel reaches three days', a
   );
   try {
     const view = render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
-    await screen.findByText('逾期清單（每日 21:00 值班檢查）');
+    await screen.findByText('逾期清單');
+    expect(screen.queryByText(/每日 21:00 值班檢查/)).toBeNull();
+    expect(screen.queryByText(/以下僅列末三碼相符的包裹/)).toBeNull();
     expect(screen.queryByRole('button', { name: '標記退件' })).toBeNull();
     now += 60000;
     await act(async () => {
@@ -611,10 +614,19 @@ it('外宿卡說明使用校方名冊且不送出本機棟別與房間', async (
   expect(payload).not.toHaveProperty('room');
 });
 
-it.each([false, true])('非輔導員開啟工作台有說明（enabled=%s）', async (enabled) => {
+it.each([false, true])('非輔導員開啟工作台顯示權限或未開通狀態（enabled=%s）', async (enabled) => {
   api.config.enabled = enabled;
-  render(<DormWorkflow schoolId="pu" uid={signInAs('student')} initialStaff />);
-  expect(await screen.findByText('此頁供宿舍輔導員使用；你的帳號目前沒有輔導員工作台；需要服務請到宿舍頁。')).toBeTruthy();
+  render(<DormWorkflow schoolId="pu" uid={signInAs('student')} initialStaff residentHref="/dormitory?schoolId=pu" />);
+  expect(
+    await screen.findByText(enabled ? '沒有此棟工作權限' : '本校宿舍服務尚未開通'),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      enabled ? '存取狀態：此帳號尚未取得此棟宿舍輔導員授權。' : '服務狀態：校方尚未啟用此項宿舍工作流程。',
+    ),
+  ).toBeTruthy();
+  expect(screen.getByRole('link', { name: '宿舍服務' }).getAttribute('href')).toBe('/dormitory?schoolId=pu');
+  expect(screen.queryByText(/此頁供宿舍輔導員使用/)).toBeNull();
   expect(screen.queryByText('開啟輔導員工作台')).toBeNull();
 });
 
@@ -707,11 +719,11 @@ it('keeps staff tools closed until the Firebase account matches the screen', asy
   api.uid = 'other-user';
   render(<DormWorkflow schoolId="pu" uid="staff" initialStaff />);
   expect(screen.getByText('登入帳號已變更，請重新確認宿舍服務。')).toBeTruthy();
-  expect(screen.queryByText('輔導員工作台')).toBeNull();
+  expect(screen.queryByText('宿舍服務台')).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   api.uid = 'staff';
   fireEvent.click(screen.getByRole('button', { name: '重試' }));
-  expect(await screen.findByText('輔導員工作台')).toBeTruthy();
+  expect(await screen.findByText('宿舍服務台')).toBeTruthy();
 });
 
 it('does not submit a displayed resident’s leave under a different Firebase account', async () => {
@@ -831,8 +843,8 @@ it('a staff workspace refusal explains the missing counselor assignment instead 
     ? { status: 403, code: 'PERMISSION_DENIED', message: '需要宿舍服務權限' }
     : null);
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
-  expect(await screen.findByText('這個帳號目前沒有宿舍輔導員權限')).toBeTruthy();
-  expect(screen.getByText(/請洽校方管理員確認指派/)).toBeTruthy();
+  expect(await screen.findByText('沒有此棟工作權限')).toBeTruthy();
+  expect(screen.getByText('存取狀態：此帳號尚未取得此棟宿舍輔導員授權。')).toBeTruthy();
   expect(screen.queryByText('讀取失敗，請重試。')).toBeNull();
 });
 
@@ -843,5 +855,5 @@ it('a staff workspace network failure is still a read failure', async () => {
     : null);
   render(<DormWorkflow schoolId="pu" uid={signInAs('staff')} initialStaff />);
   expect(await screen.findByText('讀取失敗，請重試。')).toBeTruthy();
-  expect(screen.queryByText('這個帳號目前沒有宿舍輔導員權限')).toBeNull();
+  expect(screen.queryByText('沒有此棟工作權限')).toBeNull();
 });

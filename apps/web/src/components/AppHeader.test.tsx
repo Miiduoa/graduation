@@ -803,9 +803,10 @@ describe('desktop workspace sidebar', () => {
     const role = screen.getByRole('navigation', { name: '教師工作台導覽' });
     expect(paths(role)).toEqual([
       '/teacher',
-      '/teacher/course/cs101/modules',
-      '/teacher/course/cs101/gradebook',
-      '/teacher/course/cs101/attendance',
+      '/teacher/content',
+      '/teacher/grading',
+      '/teacher/attendance',
+      '/teacher/requests',
     ]);
     expect(
       within(role).getByRole('link', { name: '批改與成績' }).getAttribute('aria-current'),

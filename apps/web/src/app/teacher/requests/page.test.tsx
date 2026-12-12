@@ -235,7 +235,9 @@ it('presentation role changes clear prior teacher notes and recheck server autho
 it('null selected school does not call stores with pu', async () => {
   school.selectedSchoolId = null;
   render(<TeacherDeskPage />);
-  expect((await within(screen.getByRole('main')).findByRole('status')).textContent).toBe('選擇校園');
+  expect((await within(screen.getByRole('main')).findByRole('status')).textContent).toBe(
+    '選擇校園',
+  );
   expect(store.listTeacherAppeals).not.toHaveBeenCalled();
 });
 
@@ -258,7 +260,9 @@ it('rejected decision isolates notice/busy from a later school', async () => {
   expect((screen.getByRole('button', { name: '核准' }) as HTMLButtonElement).disabled).toBe(true);
 
   await act(async () => pendingDecide.reject(new Error('unavailable')));
-  expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe('尚未確認這次處理結果，請先重新讀取申訴。');
+  expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe(
+    '尚未確認這次處理結果，請先重新讀取申訴。',
+  );
   expect(screen.queryByRole('button', { name: '核准' })).toBeNull();
 
   school.selectedSchoolId = 'nthu';
@@ -279,7 +283,9 @@ it('same-frame duplicate decide only writes once', async () => {
   fireEvent.click(screen.getByRole('button', { name: '不核准' }));
   expect(store.decideCourseAppeal).toHaveBeenCalledTimes(1);
   await act(async () => pendingDecide.resolve());
-  await waitFor(() => expect(within(screen.getByRole('main')).getByRole('status').textContent).toMatch(/已核准/));
+  await waitFor(() =>
+    expect(within(screen.getByRole('main')).getByRole('status').textContent).toMatch(/已核准/),
+  );
 });
 
 it('permission-denied read shows teacher-only copy without leaking other school rows', async () => {
@@ -324,9 +330,7 @@ it('recovers a failed initial read without showing a zero-count queue', async ()
   expect(screen.queryByText('現在沒有待處理的申訴。')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新讀取申訴' }));
   await screen.findByText(/學生甲.*期中成績A/);
-  expect(screen.getByRole('button', { name: '待處理' }).getAttribute('aria-pressed')).toBe(
-    'true',
-  );
+  expect(screen.getByRole('button', { name: '待處理' }).getAttribute('aria-pressed')).toBe('true');
   expect(store.listTeacherAppeals).toHaveBeenCalledTimes(2);
 });
 

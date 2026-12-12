@@ -33,17 +33,56 @@
 .brandBlock {
   display: grid;
   gap: 4px;
-  padding: 0 0 14px;
-  border-bottom: 2px solid var(--border-strong);
 }
 
 .sidebarTitle {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
   margin: 0;
-  font-size: var(--font-h3-size);
-  line-height: var(--font-h3-line-height);
-  font-weight: 700;
-  letter-spacing: var(--font-h3-letter-spacing);
-  color: var(--text);
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  color: var(--brand);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+/* Sections inside one sidebar group (資格審核 → 學校申請 / 店家申請 / 課班掛靠). */
+.sectionTabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-self: start;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--panel);
+}
+
+.sectionTab {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sectionTab[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.sectionTab:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .brandBlock .muted,
@@ -83,7 +122,7 @@
 
 .sideNav {
   display: grid;
-  gap: 16px;
+  gap: 4px;
 }
 
 .navGroup {
@@ -105,24 +144,22 @@
 .navItem {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 48px;
   width: 100%;
-  padding: 8px 12px;
+  padding: 0 16px;
   border: 0;
-  border-left: 2px solid transparent;
-  border-radius: 0 2px 2px 0;
+  border-radius: 16px;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: var(--font-body-size);
-  line-height: 1.4;
+  font-size: 16px;
+  line-height: 24px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
   overflow-wrap: anywhere;
   transition:
     background-color var(--motion-fast) ease,
-    border-color var(--motion-fast) ease,
     color var(--motion-fast) ease;
 }
 
@@ -132,10 +169,9 @@
 }
 
 .navItem[aria-current='page'] {
-  border-left-color: var(--brand);
   background: var(--accent-soft);
   color: var(--brand);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .navItem:focus-visible {
@@ -174,10 +210,8 @@
 
 .workspaceHeader {
   display: grid;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
-  padding-bottom: 18px;
-  border-bottom: 2px solid var(--border-strong);
 }
 
 .workspaceTitle {
@@ -1774,5 +1808,17 @@
   .facts > div {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
+  }
+}
+
+/* From 1024px the site shell's rail lists the same five platform areas, so the
+   in-page sidebar only serves narrower windows. */
+@media screen and (min-width: 1024px) {
+  .workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workbench > .sidebar {
+    display: none;
   }
 }

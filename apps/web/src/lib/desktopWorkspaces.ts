@@ -1,5 +1,5 @@
 import type { CampusIconName } from '@/components/CampusIcon';
-import { tryParseAdminHash, type AdminSection } from '@/features/admin/adminNav';
+import { sectionGroup, tryParseAdminHash, type AdminSection } from '@/features/admin/adminNav';
 import {
   merchantLocationsHref,
   merchantWorkspaceHref,
@@ -86,8 +86,11 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
   const { pathname } = location;
   switch (workspace) {
     case 'teacher': {
-      const match = /^\/teacher\/course\/([^/]+)(?:\/([^/]+))?/.exec(pathname);
-      const links: WorkspaceLink[] = [
+      // Figma D03–D05: the five teaching areas are always offered; inside a course the
+      // matching area stays marked.
+      const match = /^\/teacher\/course\/[^/]+(?:\/([^/]+))?/.exec(pathname);
+      const tool = match ? (match[1] ?? '') : null;
+      return [
         {
           id: 'overview',
           label: '授課總覽',
@@ -95,35 +98,40 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
           icon: 'home',
           current: pathname === '/teacher',
         },
+        {
+          id: 'content',
+          label: '課程內容',
+          href: '/teacher/content',
+          icon: 'course',
+          current:
+            within(pathname, '/teacher/content') ||
+            (tool !== null &&
+              ['', 'modules', 'quizzes', 'question-banks', 'members'].includes(tool)),
+        },
+        {
+          id: 'grading',
+          label: '批改與成績',
+          href: '/teacher/grading',
+          icon: 'orders',
+          current:
+            within(pathname, '/teacher/grading') ||
+            (tool !== null && ['gradebook', 'rubrics'].includes(tool)),
+        },
+        {
+          id: 'attendance',
+          label: '點名',
+          href: '/teacher/attendance',
+          icon: 'people',
+          current: within(pathname, '/teacher/attendance') || tool === 'attendance',
+        },
+        {
+          id: 'requests',
+          label: '申請審核',
+          href: '/teacher/requests',
+          icon: 'announcements',
+          current: within(pathname, '/teacher/requests'),
+        },
       ];
-      if (match) {
-        const base = `/teacher/course/${match[1]}`;
-        const tool = match[2] ?? '';
-        links.push(
-          {
-            id: 'content',
-            label: '課程內容',
-            href: `${base}/modules`,
-            icon: 'course',
-            current: tool === '' || tool === 'modules',
-          },
-          {
-            id: 'grading',
-            label: '批改與成績',
-            href: `${base}/gradebook`,
-            icon: 'orders',
-            current: ['gradebook', 'quizzes', 'rubrics', 'question-banks'].includes(tool),
-          },
-          {
-            id: 'attendance',
-            label: '點名',
-            href: `${base}/attendance`,
-            icon: 'people',
-            current: tool === 'attendance',
-          },
-        );
-      }
-      return links;
     }
     case 'merchant': {
       const selected = location.search
@@ -167,13 +175,49 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
       ];
     }
     case 'school':
+      // Figma D08: 校方工作台 · 服務審核 · 成員與權限 · 住宿服務 · 教學管理 · 紀錄與匯出.
       return [
         {
           id: 'overview',
           label: '校方工作台',
           href: SCHOOL_ADMIN_PATH,
           icon: 'home',
-          current: within(pathname, SCHOOL_ADMIN_PATH),
+          current: pathname === SCHOOL_ADMIN_PATH || within(pathname, `${SCHOOL_ADMIN_PATH}/settings`),
+        },
+        {
+          id: 'review',
+          label: '服務審核',
+          href: `${SCHOOL_ADMIN_PATH}/review`,
+          icon: 'services',
+          current: within(pathname, `${SCHOOL_ADMIN_PATH}/review`),
+        },
+        {
+          id: 'members',
+          label: '成員與權限',
+          href: `${SCHOOL_ADMIN_PATH}/members`,
+          icon: 'people',
+          current: within(pathname, `${SCHOOL_ADMIN_PATH}/members`),
+        },
+        {
+          id: 'dorm',
+          label: '住宿服務',
+          href: '/staff/dorm',
+          icon: 'repair',
+          current: false,
+        },
+        {
+          id: 'teaching',
+          label: '教學管理',
+          href: '/lms-admin',
+          icon: 'course',
+          current: false,
+        },
+        {
+          id: 'records',
+          label: '紀錄與匯出',
+          href: `${SCHOOL_ADMIN_PATH}/records`,
+          icon: 'import',
+          current: within(pathname, `${SCHOOL_ADMIN_PATH}/records`),
         },
         {
           id: 'announcements',
@@ -193,7 +237,8 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
         label: link.label,
         href: `/admin#${link.section}`,
         icon: link.icon,
-        current: section === link.section,
+        // Sections inside a group (店家申請 under 資格審核) keep their group marked.
+        current: section !== null && sectionGroup(section).sections[0] === link.section,
       }));
     }
     case 'dorm':
