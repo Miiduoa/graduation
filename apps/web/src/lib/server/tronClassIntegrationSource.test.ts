@@ -14,7 +14,7 @@ const { normalizeTcCourse } = createRequire(import.meta.url)(
 vi.mock('./tronClassLmsSource', () => ({ tronClassLmsReadonlySource: {} }));
 vi.mock('server-only', () => ({}));
 
-const course = { id: 101, name: '資料庫管理', course_code: 'CS01', teachers: [{ name: '林老師' }], semester: { name: '115-1' }, status: 'ongoing' };
+const course = { id: 101, name: '資料庫管理', course_code: 'CS01', teachers: [{ id: 501, name: '林老師' }], semester: { name: '115-1' }, status: 'ongoing' };
 const assignment = { id: 201, title: '期中報告', course_id: 101, submitted: false, deadline: '2026-11-20T15:59:00Z', data: { description: '<p>請上傳報告</p>' } };
 const binding = { schoolId: 'pu' as const, revision: 'revision_1234567890', account: '410000001', userId: 12, userName: '測試同學', cookies: { session: 'private-cookie' }, expiresAt: '2026-11-14T00:00:00Z' };
 
@@ -172,7 +172,7 @@ describe('independent TronClass source', () => {
   it('never treats a teacher name match as teaching', async () => {
     const { source, bindings } = setup();
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => options.status === 'ongoing'
-      ? [{ ...course, teachers: [{ name: binding.userName }] }] : []);
+      ? [{ ...course, teachers: [{ id: 999, name: binding.userName }] }] : []);
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
     expect(index.courses[0].courseRole).toBe('unknown');
   });

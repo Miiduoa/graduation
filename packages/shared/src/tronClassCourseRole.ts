@@ -40,7 +40,7 @@ export type TronClassCourseRoleEvidence = Readonly<{
   explicit: boolean;
   /** Personal student results (scores, attempts) must never be read for this course. */
   denyStudent: boolean;
-  /** False when an instructor alias was malformed or too long to rule the user out. */
+  /** False when an instructor alias was malformed, too long, or listed someone without a readable id. */
   complete: boolean;
 }>;
 
@@ -71,6 +71,9 @@ export function tronClassCourseRoleEvidence(value: unknown, boundUserId?: number
       const people = row[key];
       if (!Array.isArray(people) || people.length > TRONCLASS_INSTRUCTOR_SCAN_LIMIT) { complete = false; continue; }
       if (people.some(person => instructorId(person) === boundUserId)) instructor = true;
+      // A listed person without a readable id could be this user, so the list
+      // cannot rule them out. An empty list is still complete.
+      if (people.some(person => instructorId(person) === null)) complete = false;
     }
   }
   if (!complete) return { role: 'unknown', instructor, explicit, denyStudent: true, complete };
