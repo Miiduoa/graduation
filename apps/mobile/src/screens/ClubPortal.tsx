@@ -1,5 +1,5 @@
 import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
-import { shareClubCsv } from '../services/clubExport';
+import { ClubExportSharePanel } from '../components/clubs/ClubExportSharePanel';
 import { ClubCheckIn } from './ClubCheckIn';
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Text, TextInput, View } from 'react-native';
@@ -41,6 +41,7 @@ export function ClubPortal({
     [manage, setManage] = useState(false),
     [showPastEvents, setShowPastEvents] = useState(false),
     [search, setSearch] = useState(''),
+    [exportOpen, setExportOpen] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
@@ -632,12 +633,11 @@ export function ClubPortal({
             </>
           ) : null}
           {officer || view.office ? (
-            <Button
-              text="匯出已載入的名冊與活動 CSV（分享）"
-              onPress={() => {
-                void shareClubCsv(view).catch(() => setError('無法開啟分享，請重試'));
-              }}
-            />
+            exportOpen ? (
+              <ClubExportSharePanel view={view} onBack={() => setExportOpen(false)} />
+            ) : (
+              <Button text="分享社團名冊與活動" onPress={() => setExportOpen(true)} />
+            )
           ) : null}
           {view.officialOfficers?.map((m) => (
             <View key={`official-${m.id}`}>

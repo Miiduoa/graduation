@@ -1,6 +1,6 @@
 'use client';
 import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
-import { clubRosterCsv } from '@campus/shared/src/clubExport';
+import { ClubExportPanel } from '@/components/clubs/ClubExportPanel';
 import { ClubCheckIn } from './ClubCheckIn';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -41,6 +41,7 @@ export function ClubPortal({
 }) {
   const [view, setView] = useState<ClubPortalView | null>(null),
     [selected, setSelected] = useState(groupId || ''),
+    [exportOpen, setExportOpen] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
@@ -669,23 +670,14 @@ export function ClubPortal({
               </form>
             </section>
           )}
-          {(officer || view.office) && (
-            <button
-              className="btn"
-              onClick={() => {
-                const url = URL.createObjectURL(
-                  new Blob([clubRosterCsv(view)], { type: 'text/csv;charset=utf-8' }),
-                );
-                const anchor = document.createElement('a');
-                anchor.href = url;
-                anchor.download = `${club.name}-名冊與活動.csv`;
-                anchor.click();
-                URL.revokeObjectURL(url);
-              }}
-            >
-              匯出已載入的名冊與活動 CSV
-            </button>
-          )}
+          {(officer || view.office) &&
+            (exportOpen ? (
+              <ClubExportPanel view={view} clubName={club.name} onBack={() => setExportOpen(false)} />
+            ) : (
+              <button className="btn" type="button" onClick={() => setExportOpen(true)}>
+                分享社團名冊與活動
+              </button>
+            ))}
           {view.officialOfficers?.map((m) => (
             <p key={`official-${m.id}`}>
               {view.members?.find((r) => r.id === m.id)?.name} · {roleOfficeLabel(m.role)} ·{' '}

@@ -279,7 +279,10 @@ it('completes real cashier, preparation, token handoff and counted-cash handover
   fireEvent.change(screen.getByLabelText('下一班期初現金（元）'), { target: { value: '500' } });
   fireEvent.click(screen.getByLabelText('我已清點現金，確認交班內容'));
   fireEvent.click(button('確認交班'));
-  await screen.findByText('交班已完成。應有現金 NT$620，實點 NT$620。下一班已開啟。');
+  await screen.findByRole('heading', { name: '本班已交班' });
+  expect(screen.getByText('NT$620 / NT$620')).toBeTruthy();
+  // 下一班期初現金 comes from the returned next shift.
+  expect(screen.queryByText('未開啟下一班')).toBeNull();
   const writes = mocks.request.mock.calls.filter(([, , input]) => input);
   expect(writes).toHaveLength(7);
   expect(new Set(writes.map(([, , input]) => input.idempotencyKey)).size).toBe(7);
@@ -719,4 +722,39 @@ it('offers first-page recovery when a restored cursor is no longer accepted', as
   expect(reads[0][4]).toMatchObject({ cursor: 'expired-page' });
   expect(reads.at(-1)?.[4]?.cursor).toBeUndefined();
   expect(mocks.request.mock.calls.filter(([, , input]) => input)).toHaveLength(0);
+});
+
+it('shows the handover receipt only from the server projection (R173D)', async () => {
+  mount();
+  await screen.findByText('目前收銀班別');
+  fireEvent.change(screen.getByLabelText('交班實點現金（元）'), { target: { value: '620' } });
+  fireEvent.click(screen.getByLabelText('我已清點現金，確認交班內容'));
+  fireEvent.click(button('確認交班'));
+  expect(await screen.findByRole('heading', { name: '本班已交班' })).toBeTruthy();
+  expect(screen.getByText('NT$620 / NT$620')).toBeTruthy();
+  expect(screen.getByText('未開啟下一班')).toBeTruthy();
+  fireEvent.click(button('返回工作台'));
+  expect(screen.queryByRole('heading', { name: '本班已交班' })).toBeNull();
+});
+
+it('requires an explicit recount confirmation when counted cash differs (R175D)', async () => {
+  shift = { ...shiftFixture(), expectedCash: money(620) };
+  mount();
+  await screen.findByText('目前收銀班別');
+  fireEvent.change(screen.getByLabelText('交班實點現金（元）'), { target: { value: '520' } });
+  fireEvent.click(screen.getByLabelText('我已清點現金，確認交班內容'));
+  expect(screen.getByRole('heading', { name: '交班現金有差額' })).toBeTruthy();
+  expect(screen.getByText('短少 NT$100')).toBeTruthy();
+  expect(button('確認含差額交班').disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('已重新清點並確認差額'));
+  expect(button('確認含差額交班').disabled).toBe(false);
+});
+
+it('shows the open-shift receipt after the server returns the shift (R169D)', async () => {
+  shift = null;
+  mount();
+  await screen.findByText('開始收銀');
+  fireEvent.click(screen.getByLabelText('我已清點這一班的期初現金'));
+  fireEvent.click(button('確認開班'));
+  expect(await screen.findByRole('heading', { name: '收銀班別已開啟' })).toBeTruthy();
 });

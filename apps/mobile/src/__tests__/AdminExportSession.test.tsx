@@ -1,5 +1,4 @@
 import React from 'react';
-import { Alert } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { getDocs } from 'firebase/firestore';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
@@ -77,14 +76,11 @@ test.each(['school-change', 'unmount'])(
     const view = render(<AdminDashboardScreen />);
     fireEvent.press(view.getByRole('tab', { name: '設定' }));
     await view.findByText('private school audit');
-    const alertSpy = jest.spyOn(Alert, 'alert');
     fireEvent.press(view.getByRole('button', { name: '匯出操作紀錄 CSV（可選範圍）' }));
-    const chooser = alertSpy.mock.calls.find((call) => call[0] === '匯出操作紀錄');
-    const choices = chooser?.[2] ?? [];
-    const loaded = choices.find((choice) => choice.text?.includes('已載入且符合篩選'));
-    expect(loaded?.onPress).toBeDefined();
-    await act(async () => loaded?.onPress?.());
-    alertSpy.mockRestore();
+    await view.findByText('選擇紀錄匯出範圍');
+    await act(async () => {
+      fireEvent.press(view.getByRole('button', { name: /^匯出目前篩選的/ }));
+    });
     await waitFor(() => expect(isAvailableAsync).toHaveBeenCalled());
     if (reason === 'school-change') {
       mockSchoolId = 'school-b';

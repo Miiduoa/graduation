@@ -246,3 +246,42 @@ test('newer shift data does not discard an already submitted uncertain handover'
     1,
   );
 });
+
+test('a counted cash difference is named in the review before handover (R175)', async () => {
+  shift = { ...shift!, expectedCash: money(1180) };
+  const view = mount();
+  const cash = await view.findByLabelText('交班實點現金（元）');
+  await waitFor(() => expect(view.getByRole('button', { name: '檢查交班' })).not.toBeDisabled());
+  fireEvent.changeText(cash, '1080');
+  fireEvent.press(view.getByRole('button', { name: '檢查交班' }));
+  expect(view.getByText('交班現金有差額')).toBeTruthy();
+  expect(view.getByText('差額 短少 100 元')).toBeTruthy();
+  expect(view.getByRole('button', { name: '確認含差額交班' })).toBeTruthy();
+});
+
+test('the handover receipt comes from the server projection (R173)', async () => {
+  mockRequest.mockImplementation(async (path, context, input) => {
+    if (path.endsWith('/shift/handover')) {
+      const closed = {
+        ...shift!,
+        state: 'closed' as const,
+        closedAt: now(),
+        countedCash: money(1180),
+        expectedCash: money(1180),
+        allowedActions: ['view' as const],
+      };
+      shift = null;
+      return { closed };
+    }
+    return respond(path, context, input);
+  });
+  const view = mount();
+  const cash = await view.findByLabelText('交班實點現金（元）');
+  await waitFor(() => expect(view.getByRole('button', { name: '檢查交班' })).not.toBeDisabled());
+  fireEvent.changeText(cash, '1180');
+  fireEvent.press(view.getByRole('button', { name: '檢查交班' }));
+  fireEvent.press(view.getByRole('button', { name: '確認執行這次操作' }));
+  expect(await view.findByText('本班已交班')).toBeTruthy();
+  expect(view.getByText('應有／實點現金 1,180 元 / 1,180 元')).toBeTruthy();
+  expect(view.getByText('未開啟下一班')).toBeTruthy();
+});

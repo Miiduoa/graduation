@@ -24,6 +24,7 @@ import { useThemeVersion } from '../ui/useThemeStyleSheet';
 import { CourseDemoDataRibbon, courseChipScrollContentStyle } from '../ui/courseChipShell';
 import { useAuth } from '../state/auth';
 import { useAsyncList } from '../hooks/useAsyncList';
+import { FlowStatePage } from '../components/flow/FlowStatePage';
 import {
   tcFetchModules,
   tcFetchCourseActivities,
@@ -1333,6 +1334,8 @@ function ModuleSection(props: {
   );
 }
 
+const COURSE_UNIT_SOURCES = ['章節', '教材', '測驗', '作業', '測驗紀錄', '作業紀錄'];
+
 // ── 主畫面 ────────────────────────────────────────
 
 export function CourseModulesScreen(props: any) {
@@ -1345,6 +1348,12 @@ export function CourseModulesScreen(props: any) {
 
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
+
+  /** Sources that failed on the last load (LA1178): never shown as an empty course. */
+  const [sourceGaps, setSourceGaps] = useState<{ loaded: string[]; missing: string[] }>({
+    loaded: [],
+    missing: [],
+  });
 
   const handlePreviewImage = useCallback((url: string, title: string) => {
     setPreviewImage({ url, title });
@@ -1363,6 +1372,16 @@ export function CourseModulesScreen(props: any) {
 
     // Demo course short-circuit — 不依賴 TronClass session
     const useDemo = isDemoCourseId(courseId);
+    const missing = new Set<string>();
+    const gap = <T,>(label: string, fallback: T) => () => {
+      missing.add(label);
+      return fallback;
+    };
+    const reportGaps = () =>
+      setSourceGaps({
+        loaded: COURSE_UNIT_SOURCES.filter((label) => !missing.has(label)),
+        missing: COURSE_UNIT_SOURCES.filter((label) => missing.has(label)),
+      });
 
     // 同時抓取：模組、活動（教材）、考試、作業
     const [modules, activities, exams, rawHomeworks] = useDemo
@@ -1375,15 +1394,16 @@ export function CourseModulesScreen(props: any) {
       : !auth.user
         ? [[] as TCModule[], [] as TCCourseActivity[], [] as TCExamInfo[], [] as any[]]
         : await Promise.all([
-            tcFetchModules(courseId).catch(() => [] as TCModule[]),
-            tcFetchCourseActivities(courseId).catch(() => [] as TCCourseActivity[]),
-            tcFetchCourseExams(courseId).catch(() => [] as TCExamInfo[]),
-            tcFetchHomeworkActivities(courseId).catch(() => [] as any[]),
+            tcFetchModules(courseId).catch(gap('章節', [] as TCModule[])),
+            tcFetchCourseActivities(courseId).catch(gap('教材', [] as TCCourseActivity[])),
+            tcFetchCourseExams(courseId).catch(gap('測驗', [] as TCExamInfo[])),
+            tcFetchHomeworkActivities(courseId).catch(gap('作業', [] as any[])),
           ]);
 
     // 即使 modules 為空，只要有 activities/exams/homework 仍要顯示
     // 用一個「未分類章節」collect 所有沒有 module_id 的內容
     if (modules.length === 0 && activities.length === 0 && exams.length === 0 && rawHomeworks.length === 0) {
+      reportGaps();
       return [];
     }
     if (modules.length === 0) {
@@ -1407,9 +1427,9 @@ export function CourseModulesScreen(props: any) {
               demoFetchExamAttempts(courseId, exam.id) as TCExamAttempt[],
             ]
           : await Promise.all([
-              tcFetchExamSubmissions(exam.id).catch(() => null),
-              tcFetchExamDetail(courseId, exam.id).catch(() => null),
-              tcFetchExamAttempts(courseId, exam.id).catch(() => [] as TCExamAttempt[]),
+              tcFetchExamSubmissions(exam.id).catch(gap('測驗紀錄', null)),
+              tcFetchExamDetail(courseId, exam.id).catch(gap('測驗紀錄', null)),
+              tcFetchExamAttempts(courseId, exam.id).catch(gap('測驗紀錄', [] as TCExamAttempt[])),
             ]);
         return { ...exam, submission, detail, attempts };
       }),
@@ -1425,8 +1445,8 @@ export function CourseModulesScreen(props: any) {
               demoFetchHomeworkSubmissions(courseId, hwId) as TCHWSubmission[],
             ]
           : await Promise.all([
-              tcFetchHomeworkDetail(courseId, hwId).catch(() => null),
-              tcFetchHomeworkSubmissions(courseId, hwId).catch(() => [] as TCHWSubmission[]),
+              tcFetchHomeworkDetail(courseId, hwId).catch(gap('作業紀錄', null)),
+              tcFetchHomeworkSubmissions(courseId, hwId).catch(gap('作業紀錄', [] as TCHWSubmission[])),
             ]);
         return {
           id: hwId,
@@ -1443,6 +1463,7 @@ export function CourseModulesScreen(props: any) {
       }),
     );
 
+    reportGaps();
     // 組合每個 module 的教材、考試、作業
     return modules
       .filter((m) => !m.is_hidden)
@@ -1519,6 +1540,38 @@ export function CourseModulesScreen(props: any) {
         actionText="重試"
         onAction={reload}
       />
+    );
+  }
+
+  const partialPanel = sourceGaps.missing.length ? (
+    <FlowStatePage
+      inline
+      testID="course-units-partial"
+      title="課程單元紀錄未完整取得"
+      status={{ status: 'unknown', label: '部分未讀取' }}
+      rows={[
+        { label: '已讀取', value: sourceGaps.loaded.join('、') || '—' },
+        { label: '尚未確認', value: sourceGaps.missing.join('、'), tone: 'warning' },
+      ]}
+      secondary={{
+        label: '查看校方原頁',
+        onPress: () =>
+          openPuTronClassMaterialInApp(nav, tcBuildScoreUrl(courseId), {
+            title: courseName,
+            kind: 'score',
+            courseName,
+          }),
+        accessibilityHint: '開啟 TronClass 的課程頁核對尚未讀取的紀錄',
+      }}
+      primary={{ label: '重新讀取單元', onPress: () => void reload() }}
+    />
+  ) : null;
+
+  if (moduleData.length === 0 && partialPanel) {
+    return (
+      <Screen>
+        {partialPanel}
+      </Screen>
     );
   }
 
@@ -1627,6 +1680,8 @@ export function CourseModulesScreen(props: any) {
               .join(' · ')}
           </Text>
         </View>
+
+        {partialPanel}
 
         {/* 成績概覽 */}
         <ScoreOverview exams={allExams} courseId={courseId} />

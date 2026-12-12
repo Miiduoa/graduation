@@ -8,9 +8,12 @@ import {
   type NuniFoodStaffOrderQueueItem,
   type NuniFoodOrderCommandResult,
   type NuniFoodHandoverReceipt,
+  type NuniFoodShiftProjection,
 } from '@campus/shared/src/nuniFood';
 import { browserRequest, useNuniSession } from '@/features/nuni/Session';
 import { Button } from '@/components/ui/Button';
+import { SummaryList } from '@/components/ui/Summary';
+import { FlowStatePanel } from '@/components/flow/FlowStatePanel';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import {
   FOOD_POLL_MS,
@@ -150,6 +153,13 @@ export function MerchantOrderDesk({
   >(cache, `${scope}:order-fields`, {});
   const [confirmed, setConfirmed] = useState(false);
   const [receipt, setReceipt] = useState('');
+  /** Server receipts for shift writes (R169D / R173D); only set from a returned projection. */
+  const [shiftReceipt, setShiftReceipt] = useState<
+    | { kind: 'open'; shift: NuniFoodShiftProjection }
+    | { kind: 'handover'; value: NuniFoodHandoverReceipt }
+    | null
+  >(null);
+  const [varianceChecked, setVarianceChecked] = useState(false);
   const [shiftOpen, setShiftOpen] = useState(true);
   const [wasSuspended, setWasSuspended] = useState(suspended);
   if (suspended !== wasSuspended) {
@@ -205,12 +215,13 @@ export function MerchantOrderDesk({
       setSelected(null);
       setConfirmed(false);
       setShiftConfirm(false);
-      if (intent.action === 'open-shift') setReceipt('已開啟收銀班別。');
-      else if (intent.action === 'handover') {
-        const value = result as NuniFoodHandoverReceipt;
-        setReceipt(
-          `交班已完成。應有現金 ${value.closed.expectedCash ? foodMoney(value.closed.expectedCash) : '請查看班別紀錄'}，實點 ${value.closed.countedCash ? foodMoney(value.closed.countedCash) : '已登記'}。${value.next ? '下一班已開啟。' : '目前沒有開啟的班別。'}`,
-        );
+      setVarianceChecked(false);
+      if (intent.action === 'open-shift') {
+        setReceipt('');
+        setShiftReceipt({ kind: 'open', shift: result as NuniFoodShiftProjection });
+      } else if (intent.action === 'handover') {
+        setReceipt('');
+        setShiftReceipt({ kind: 'handover', value: result as NuniFoodHandoverReceipt });
         setCounted('');
       } else {
         const value = result as NuniFoodOrderCommandResult;
@@ -339,6 +350,10 @@ export function MerchantOrderDesk({
       },
     });
   }
+  const expectedCash = data.data?.shift?.expectedCash;
+  const variance =
+    expectedCash && cashValid(counted) ? Number(counted) - expectedCash.amountMinor : 0;
+  const varianceBlocked = variance !== 0 && !varianceChecked;
   if (suspended) return null;
   return (
     <section className={styles.panel} aria-label="門市訂單工作台">
@@ -377,6 +392,56 @@ export function MerchantOrderDesk({
       )}
       <FoodMutationStatus task={task} retryDisabled={!canSubmit} />
       {receipt && <p role="status">{receipt}</p>}
+      {shiftReceipt?.kind === 'open' && (
+        <FlowStatePanel
+          headingLevel={3}
+          role="status"
+          title="收銀班別已開啟"
+          status={{ status: 'done', label: '已開啟' }}
+          items={[
+            { label: '開班時間', value: foodTime(shiftReceipt.shift.openedAt) },
+            { label: '期初現金', value: foodMoney(shiftReceipt.shift.openingCash) },
+          ]}
+          primary={{ label: '返回工作台', onClick: () => setShiftReceipt(null) }}
+        />
+      )}
+      {shiftReceipt?.kind === 'handover' && (
+        <FlowStatePanel
+          headingLevel={3}
+          role="status"
+          title="本班已交班"
+          status={{ status: 'done', label: '已交班' }}
+          items={[
+            {
+              label: '應有／實點現金',
+              value: `${shiftReceipt.value.closed.expectedCash ? foodMoney(shiftReceipt.value.closed.expectedCash) : '—'} / ${shiftReceipt.value.closed.countedCash ? foodMoney(shiftReceipt.value.closed.countedCash) : '—'}`,
+            },
+            ...(shiftReceipt.value.closed.expectedCash && shiftReceipt.value.closed.countedCash
+              ? [
+                  {
+                    label: '現金差額',
+                    value: cashVarianceLabel(
+                      shiftReceipt.value.closed.countedCash.amountMinor -
+                        shiftReceipt.value.closed.expectedCash.amountMinor,
+                    ),
+                    tone:
+                      shiftReceipt.value.closed.countedCash.amountMinor ===
+                      shiftReceipt.value.closed.expectedCash.amountMinor
+                        ? ('default' as const)
+                        : ('warning' as const),
+                  },
+                ]
+              : []),
+            {
+              label: '下一班期初現金',
+              value: shiftReceipt.value.next
+                ? foodMoney(shiftReceipt.value.next.openingCash)
+                : '未開啟下一班',
+            },
+          ]}
+          primary={{ label: '返回工作台', onClick: () => setShiftReceipt(null) }}
+        />
+      )}
       {data.data && (
         <div className={styles.stack}>
           {!data.data.shift ? (
@@ -607,6 +672,36 @@ export function MerchantOrderDesk({
                       }}
                     />
                   )}
+                  {expectedCash && cashValid(counted) ? (
+                    <section aria-label={variance === 0 ? '交班現金' : '交班現金有差額'}>
+                      {variance !== 0 ? <h4>交班現金有差額</h4> : null}
+                      <SummaryList
+                        items={[
+                          { label: '應有現金', value: foodMoney(expectedCash) },
+                          {
+                            label: '實點現金',
+                            value: foodMoney({ ...expectedCash, amountMinor: Number(counted) }),
+                          },
+                          {
+                            label: '差額',
+                            value: cashVarianceLabel(variance),
+                            tone: variance === 0 ? 'default' : 'warning',
+                          },
+                        ]}
+                      />
+                      {variance !== 0 ? (
+                        <label className={styles.check}>
+                          <input
+                            type="checkbox"
+                            checked={varianceChecked}
+                            disabled={locked}
+                            onChange={(event) => setVarianceChecked(event.target.checked)}
+                          />
+                          已重新清點並確認差額
+                        </label>
+                      ) : null}
+                    </section>
+                  ) : null}
                   <label className={styles.check}>
                     <input
                       type="checkbox"
@@ -620,6 +715,7 @@ export function MerchantOrderDesk({
                     disabled={
                       locked ||
                       !shiftConfirm ||
+                      varianceBlocked ||
                       !cashValid(counted) ||
                       (openNext && !cashValid(nextCash))
                     }
@@ -627,6 +723,7 @@ export function MerchantOrderDesk({
                       if (
                         !shiftConfirm ||
                         locked ||
+                        varianceBlocked ||
                         !cashValid(counted) ||
                         (openNext && !cashValid(nextCash))
                       )
@@ -643,7 +740,9 @@ export function MerchantOrderDesk({
                       });
                     }}
                   >
-                    確認交班
+                    {variance !== 0 && expectedCash && cashValid(counted)
+                      ? '確認含差額交班'
+                      : '確認交班'}
                   </Button>
                 </div>
               ) : null}
@@ -839,4 +938,10 @@ function MerchantOrderCard({
       ))}
     </article>
   );
+}
+
+function cashVarianceLabel(delta: number): string {
+  if (delta === 0) return 'NT$0';
+  const amount = `NT$${Math.abs(delta).toLocaleString('zh-TW')}`;
+  return delta < 0 ? `短少 ${amount}` : `多出 ${amount}`;
 }

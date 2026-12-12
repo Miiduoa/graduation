@@ -12,6 +12,7 @@ import {
   type GroupOwnershipOrigin,
   type OwnershipTransferMember,
 } from './groupOwnershipService';
+import { FlowStatePanel } from '@/components/flow/FlowStatePanel';
 import styles from './groups.module.css';
 
 type Props = {
@@ -20,6 +21,8 @@ type Props = {
   groupId: string;
   groupName: string;
   disabled?: boolean;
+  /** Login identity / profile still loading: transfer stays disabled (R942D). */
+  identityPending?: boolean;
   onTransferred?: (actorNewRole: string) => void;
 };
 
@@ -34,7 +37,26 @@ type Phase =
       origin: GroupOwnershipOrigin;
       message: string;
     }
+  | {
+      /** Server replied, but re-reading our own seat did not confirm the new role (R940D). */
+      kind: 'unconfirmed';
+      member: OwnershipTransferMember;
+      origin: GroupOwnershipOrigin;
+      actorNewRole: string;
+      message: string;
+      checking?: boolean;
+    }
+  /** The scope changed while a transfer was in flight; its reply is never applied (R943D). */
+  | { kind: 'stale' }
   | { kind: 'done'; member: OwnershipTransferMember; actorNewRole: string };
+
+function roleLabel(role: string): string {
+  if (role === 'member') return '一般成員';
+  if (role === 'moderator' || role === 'admin') return '管理員';
+  if (role === 'instructor') return '教師';
+  if (role === 'owner') return '擁有者';
+  return role || '待確認';
+}
 
 export function GroupOwnershipTransfer({
   uid,
@@ -42,9 +64,11 @@ export function GroupOwnershipTransfer({
   groupId,
   groupName,
   disabled = false,
+  identityPending = false,
   onTransferred,
 }: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: 'closed' });
+  const inFlight = useRef(false);
   const [members, setMembers] = useState<OwnershipTransferMember[]>([]);
   const [cursor, setCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -58,8 +82,10 @@ export function GroupOwnershipTransfer({
     identityRef.current = { uid, schoolId, groupId };
     generation.current += 1;
     // Robust to prop changes even without a parent key remount.
+    const wasInFlight = inFlight.current;
+    inFlight.current = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional scope fence reset
-    setPhase({ kind: 'closed' });
+    setPhase(wasInFlight ? { kind: 'stale' } : { kind: 'closed' });
     setMembers([]);
     setCursor(null);
     setHasMore(false);
@@ -142,6 +168,8 @@ export function GroupOwnershipTransfer({
   async function runTransfer(origin: GroupOwnershipOrigin, member: OwnershipTransferMember) {
     if (!isGroupOwnershipOriginCurrent(origin, live()) || !mounted.current) return;
     setPhase({ kind: 'busy', member, origin });
+    inFlight.current = true;
+    let replied: string | null = null;
     try {
       const result = await transferGroupOwnership(
         uid,
@@ -154,6 +182,7 @@ export function GroupOwnershipTransfer({
         () => isGroupOwnershipOriginCurrent(origin, live()) && mounted.current,
       );
       if (!isGroupOwnershipOriginCurrent(origin, live()) || !mounted.current) return;
+      replied = result.actorNewRole || '';
       const actorNewRole = await confirmActorNoLongerOwner(
         uid,
         schoolId,
@@ -169,16 +198,61 @@ export function GroupOwnershipTransfer({
       onTransferred?.(result.actorNewRole || actorNewRole);
     } catch (error) {
       if (!isGroupOwnershipOriginCurrent(origin, live()) || !mounted.current) return;
+      if (replied !== null) {
+        // A receipt is not the current role: never offer a second transfer from here.
+        setPhase({
+          kind: 'unconfirmed',
+          member,
+          origin,
+          actorNewRole: replied,
+          message: transferGroupOwnershipErrorMessage(error),
+        });
+        return;
+      }
       setPhase({
         kind: 'error',
         member,
         origin,
         message: transferGroupOwnershipErrorMessage(error),
       });
+    } finally {
+      if (isGroupOwnershipOriginCurrent(origin, live()) && mounted.current) inFlight.current = false;
+    }
+  }
+
+  async function recheck(phaseNow: Extract<Phase, { kind: 'unconfirmed' }>) {
+    const { origin, member } = phaseNow;
+    if (!isGroupOwnershipOriginCurrent(origin, live()) || !mounted.current) return;
+    setPhase({ ...phaseNow, checking: true });
+    try {
+      const role = await confirmActorNoLongerOwner(
+        uid,
+        schoolId,
+        groupId,
+        () => isGroupOwnershipOriginCurrent(origin, live()) && mounted.current,
+      );
+      if (!isGroupOwnershipOriginCurrent(origin, live()) || !mounted.current) return;
+      setPhase({ kind: 'done', member, actorNewRole: phaseNow.actorNewRole || role });
+      onTransferred?.(phaseNow.actorNewRole || role);
+    } catch (error) {
+      if (!isGroupOwnershipOriginCurrent(origin, live()) || !mounted.current) return;
+      setPhase({ ...phaseNow, checking: false, message: transferGroupOwnershipErrorMessage(error) });
     }
   }
 
   if (phase.kind === 'closed') {
+    if (identityPending) {
+      return (
+        <FlowStatePanel
+          headingLevel={3}
+          role="status"
+          title="正在確認登入身分"
+          status={{ status: 'verifying' }}
+          items={[{ label: '狀態', value: '核對中' }]}
+          primary={{ label: '轉讓擁有權', onClick: () => undefined, disabled: true }}
+        />
+      );
+    }
     return (
       <button className="btn" type="button" disabled={disabled} onClick={openPicker}>
         轉讓擁有權
@@ -186,17 +260,96 @@ export function GroupOwnershipTransfer({
     );
   }
 
+  if (phase.kind === 'stale') {
+    return (
+      <FlowStatePanel
+        headingLevel={3}
+        role="status"
+        title="群組操作範圍已變更"
+        srHint="舊範圍的轉讓回覆不會套用到目前群組。請重新核對成員與角色。"
+        status={{ status: 'cancelled', label: '已停止' }}
+        items={[{ label: '狀態', value: '已停止套用舊範圍的回覆' }]}
+        primary={{ label: '重新查看目前群組', onClick: () => setPhase({ kind: 'closed' }) }}
+      />
+    );
+  }
+
+  if (phase.kind === 'busy') {
+    return (
+      <FlowStatePanel
+        headingLevel={3}
+        role="status"
+        title="正在轉讓群組擁有權"
+        status={{ status: 'processing', label: '等待伺服器回覆' }}
+        items={[
+          { label: '群組', value: groupName },
+          { label: '接任人', value: phase.member.displayName },
+        ]}
+        primary={{ label: '正在確認', onClick: () => undefined, loading: true }}
+      />
+    );
+  }
+
+  if (phase.kind === 'unconfirmed') {
+    return (
+      <FlowStatePanel
+        headingLevel={3}
+        title="轉讓回覆需要再核對"
+        srHint="轉讓回覆不等於目前角色。重新讀取你的成員身分後，再繼續管理或退出群組。"
+        status={{ status: 'unknown' }}
+        items={[
+          { label: '接任人', value: phase.member.displayName },
+          { label: '轉讓請求', value: '已送出' },
+          { label: '目前角色', value: '待確認', tone: 'warning' },
+        ]}
+        message={phase.checking ? undefined : phase.message}
+        messageTone="error"
+        primary={{
+          label: '更新成員名單',
+          loading: phase.checking,
+          onClick: () => void recheck(phase),
+        }}
+      />
+    );
+  }
+
+  if (phase.kind === 'error') {
+    return (
+      <FlowStatePanel
+        headingLevel={3}
+        title="轉讓尚未完成確認"
+        srHint="保留原接任人與操作紀錄，避免重複轉讓。"
+        status={{ status: 'error' }}
+        items={[
+          { label: '接任人', value: phase.member.displayName },
+          { label: '重試範圍', value: '同一次轉讓' },
+        ]}
+        message={phase.message}
+        messageTone="error"
+        secondary={{ label: '返回成員名單', onClick: () => setPhase({ kind: 'pick' }) }}
+        primary={{
+          label: '用同一操作重試',
+          disabled,
+          onClick: () => void runTransfer(phase.origin, phase.member),
+        }}
+      />
+    );
+  }
+
   if (phase.kind === 'done') {
     return (
-      <div className={styles.confirm} role="status">
-        <p>
-          已將「{groupName}」的擁有權轉給「{phase.member.displayName}」。你的角色現在是「
-          {phase.actorNewRole === 'member' ? '一般成員' : phase.actorNewRole}」，之後可以退出此群組。
-        </p>
-        <button className="btn" type="button" onClick={() => setPhase({ kind: 'closed' })}>
-          關閉
-        </button>
-      </div>
+      <FlowStatePanel
+        headingLevel={3}
+        role="status"
+        title="已轉讓擁有權"
+        status={{ status: 'done' }}
+        items={[
+          { label: '群組', value: groupName },
+          { label: '接任人', value: phase.member.displayName },
+          { label: '你的角色', value: roleLabel(phase.actorNewRole) },
+        ]}
+        primary={{ label: '關閉', onClick: () => setPhase({ kind: 'closed' }) }}
+      />
     );
   }
 
@@ -206,32 +359,22 @@ export function GroupOwnershipTransfer({
       <p>
         選擇一位仍有效的成員接收「{groupName}」的擁有權。轉讓後對方會成為唯一擁有者；你會改為一般成員。
       </p>
-      {phase.kind === 'confirm' || phase.kind === 'busy' || phase.kind === 'error' ? (
+      {phase.kind === 'confirm' ? (
         <div className={styles.confirm}>
           <p>
             確定將擁有權轉給「{phase.member.displayName}」？成功後你會改為一般成員，才能退出此群組。
           </p>
-          {phase.kind === 'error' && (
-            <p role="alert" className={styles.notice}>
-              {phase.message}
-            </p>
-          )}
           <button
             className="btn primary"
             type="button"
-            disabled={phase.kind === 'busy' || disabled}
+            disabled={disabled}
             onClick={() => void runTransfer(phase.origin, phase.member)}
           >
-            {phase.kind === 'busy'
-              ? '正在轉讓…'
-              : phase.kind === 'error'
-                ? '用同一操作重試'
-                : '確認轉讓'}
+            確認轉讓
           </button>
           <button
             className="btn"
             type="button"
-            disabled={phase.kind === 'busy'}
             onClick={() => setPhase({ kind: 'pick' })}
           >
             返回名單
