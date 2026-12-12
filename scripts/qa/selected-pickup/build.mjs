@@ -17,7 +17,7 @@ const modules = {
   link: `import {createElement} from 'react'; export const useLinkStatus=()=>({pending:false}); export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
   image: `import {createElement} from 'react'; export default function Image({unoptimized,priority,...props}){return createElement('img',props)}`,
   shell: `import {createElement} from 'react'; export function SiteShell({children,title,subtitle}){return createElement('main',{className:'fixture-main'},createElement('h1',null,title),createElement('p',null,subtitle),children)}`,
-  signin: `import {createElement} from 'react';export const NuniSignIn=()=>createElement('p',null,'合成帳號');`,
+  signin: `import {createElement} from 'react';export const StudentSignIn=()=>createElement('p',null,'合成帳號');export const NuniSignIn=StudentSignIn;`,
 };
 const client = await build({
   absWorkingDir: root, entryPoints: [path.join(directory, 'fixture.tsx')], outdir: output,

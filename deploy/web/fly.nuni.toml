@@ -11,6 +11,9 @@ kill_timeout = "30s"
   NEXT_PUBLIC_ON_DEVICE_AI_RELEASE = "true"
   CAMPUS_LEGACY_ENABLED = "true"
   NUNI_CLASSROOM_ENABLED = "true"
+  CAMPUS_ASSISTANT_ENABLED = "true"
+  CAMPUS_ASSISTANT_V2_ENABLED = "true"
+  CAMPUS_ASSISTANT_V2_WRITES_ENABLED = "false"
   NUNI_API_BASE_URL = "https://api.nuni.tw"
 
 [http_service]

@@ -59,7 +59,7 @@ export const ORAL_EXAM_ACCOUNTS: readonly OralExamAccount[] = [
     email: 'teacher.lin@nuni-oral-exam.example',
     webHref: `${ORAL_EXAM_WEB_PATH}?role=teacher`,
     entryHint: '網頁選「教師」；手機同一工作區切到教師。',
-    clicks: ['打開成績冊批改王小明', '開啟本堂點名', '核准病假申請'],
+    clicks: ['查看成績冊', '發布王小明作業二成績', '核准學生送出的病假'],
   },
   {
     role: 'school_admin',
@@ -71,7 +71,7 @@ export const ORAL_EXAM_ACCOUNTS: readonly OralExamAccount[] = [
     email: 'school.admin@nuni-oral-exam.example',
     webHref: `${ORAL_EXAM_WEB_PATH}?role=school_admin`,
     entryHint: '網頁選「校方」；權限只涵蓋示範大學租戶。',
-    clicks: ['發布校園公告', '查看行事曆活動', '核對示範人員名冊'],
+    clicks: ['查看校園公告', '發布示範公告', '切回學生查看公告'],
   },
   {
     role: 'merchant',
@@ -83,7 +83,7 @@ export const ORAL_EXAM_ACCOUNTS: readonly OralExamAccount[] = [
     email: 'merchant.huang@nuni-oral-exam.example',
     webHref: `${ORAL_EXAM_WEB_PATH}?role=merchant`,
     entryHint: '網頁選「店家」；線上點餐旗標維持關閉，只展示菜單與備餐單。',
-    clicks: ['查看今日菜單', '把備餐中訂單標為可取餐', '核對過敏原標示'],
+    clicks: ['查看今日菜單', '把備餐中訂單標為可取餐', '切回學生查看取餐狀態'],
   },
   {
     role: 'ops',
@@ -95,7 +95,7 @@ export const ORAL_EXAM_ACCOUNTS: readonly OralExamAccount[] = [
     email: 'ops.wu@nuni-oral-exam.example',
     webHref: `${ORAL_EXAM_WEB_PATH}?role=ops`,
     entryHint: '網頁選「平台營運」；看不到其他學校或真實使用者。',
-    clicks: ['打開示範租戶健康面板', '查看店家與課班摘要', '確認其他租戶為空白'],
+    clicks: ['查看示範租戶', '確認線上點餐狀態', '核對可見的租戶範圍'],
   },
 ];
 
@@ -352,10 +352,10 @@ export const ORAL_EXAM_LOST_FOUND = [
 
 export const ORAL_EXAM_AI_CONTEXT = {
   student:
-    '示範學生王小明，資管系三年級。今日 08:10 資料結構；作業三鏈結串列 11/14 截止；點名進行中尚未簽到；中餐部有一筆備餐中示範訂單。',
+    '示範學生王小明，資管系三年級。今日 08:10 資料結構，作業三鏈結串列 11/14 截止。',
   teacher:
-    '示範教師林佳蓉授課資料結構、資料庫系統。成績冊有一份王小明待批改作業；11/12 第 1–2 節點名進行中；一筆 11/13 病假待審。',
-  school_admin: '示範大學租戶公告兩則、行事曆三筆。人員名冊僅含標示 demo:true 的口試帳號。',
+    '示範教師林佳蓉授課資料結構、資料庫系統。11/12 第 1–2 節點名進行中。',
+  school_admin: '示範大學的公告與行事曆。人員名冊僅含標示 demo:true 的口試帳號。',
   merchant: '示範中餐部今日菜單三道；兩筆預先備好的示範訂單。線上點餐旗標為關。',
   ops: '僅能檢視 nuni-oral-exam 租戶。真實學校、真實使用者與正式訂單不在此工作區。',
 } as const;
@@ -389,6 +389,23 @@ export type OralExamPlayState = {
   dmSent: boolean;
   lostFoundClaimed: boolean;
 };
+
+export const ORAL_EXAM_MAINTENANCE_NOTICE = '【示範】今晚資訊館空調維護延長至 21:00';
+
+export function oralExamAssistantSummary(role: OralExamRole, play: OralExamPlayState): string {
+  const summary: string[] = [ORAL_EXAM_AI_CONTEXT[role]];
+  if (role === 'student' || role === 'teacher') {
+    summary.push(play.attendanceCheckedIn ? '王小明已簽到。' : '王小明尚未簽到。');
+    if (play.assignmentSubmitted) summary.push('鏈結串列作業已繳交，等待批改。');
+    if (play.gradePublished) summary.push('資料庫作業二成績 82 分已發布。');
+    if (play.leaveApproved) summary.push('11/13 病假已核准。');
+    else if (play.leaveRequested) summary.push('11/13 病假已送出，等待教師核准。');
+  }
+  if (role === 'student' || role === 'merchant') {
+    summary.push(play.orderReady ? '咖哩雞腿飯可取餐。' : '咖哩雞腿飯備餐中。');
+  }
+  return summary.join(' ');
+}
 
 export const ORAL_EXAM_PLAY_DEFAULT: OralExamPlayState = {
   assignmentSubmitted: false,

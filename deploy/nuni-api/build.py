@@ -35,6 +35,9 @@ def parse_args(argv=None):
     extensions.add_argument('--platform-awareness-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 285 SQL; never roll back data')
     extensions.add_argument('--campus-login-candidate', action='store_true', help='Add migration 288 and the TronClass/Google-link host overlay; never deploy or migrate')
     extensions.add_argument('--campus-login-compatible-rollback', action='store_true', help='Build the current production nuni-api image plus the same 288 SQL; never roll back data')
+    extensions.add_argument('--tronclass-entry-source', type=Path, metavar='API_CHECKOUT',
+                            help='Build TronClass platform sign-in and Google linking on the supplied API checkout')
+    parser.add_argument('--tronclass-entry-revision', help='Commit or tree of the supplied API checkout (defaults to HEAD)')
     parser.add_argument('--assistant-source', type=Path, help='Local archived source for the assistant candidate')
     parser.add_argument('--assistant-permissions-source', type=Path, help='Local authorized archived source for the assistant-permissions candidate')
     parser.add_argument('--lost-found-source', type=Path, help='Local authorized archived source for a lost-found candidate or compatible rollback')
@@ -64,8 +67,10 @@ def parse_args(argv=None):
         parser.error('--campus-login-source requires --campus-login-candidate')
     if args.campus_login_candidate and not args.campus_login_source:
         parser.error('--campus-login-candidate requires --campus-login-source')
-    if args.prepare_only and not (args.imports_candidate or args.imports_compatible_rollback or args.assistant_candidate or args.assistant_permissions_candidate or args.teacher_review_queue_candidate or args.lost_found_candidate or args.lost_found_compatible_rollback or args.tronclass_account_closure_candidate or args.tronclass_account_closure_compatible_rollback or args.platform_awareness_candidate or args.platform_awareness_compatible_rollback or args.campus_login_candidate or args.campus_login_compatible_rollback):
-        parser.error('--prepare-only requires an imports, assistant, assistant-permissions, teacher-review-queue, lost-found, TronClass closure, platform-awareness or campus-login candidate, or compatible rollback')
+    if args.tronclass_entry_revision and not args.tronclass_entry_source:
+        parser.error('--tronclass-entry-revision requires --tronclass-entry-source')
+    if args.prepare_only and not (args.imports_candidate or args.imports_compatible_rollback or args.assistant_candidate or args.assistant_permissions_candidate or args.teacher_review_queue_candidate or args.lost_found_candidate or args.lost_found_compatible_rollback or args.tronclass_account_closure_candidate or args.tronclass_account_closure_compatible_rollback or args.platform_awareness_candidate or args.platform_awareness_compatible_rollback or args.campus_login_candidate or args.campus_login_compatible_rollback or args.tronclass_entry_source):
+        parser.error('--prepare-only requires a build candidate or compatible rollback that supports context export')
     return args
 
 
@@ -128,6 +133,17 @@ def build(args):
                         '--build-arg', 'NUNI_API_PRODUCTION_DIGEST=' + digest,
                         '--label', 'org.opencontainers.image.base.digest=sha256:' + digest,
                         '-t', 'nuni-api:campus-login-compatible-rollback', str(project)], check=True)
+    if args.tronclass_entry_source:
+        spec = importlib.util.spec_from_file_location('tronclass_entry_prepare', root / 'account-linking/prepare.py')
+        extension = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(extension)
+        with tempfile.TemporaryDirectory(prefix='campus-tronclass-entry-') as scratch:
+            checkout = args.output_dir if args.prepare_only else Path(scratch) / 'source'
+            tree = extension.prepare(checkout, args.tronclass_entry_source.resolve(), args.tronclass_entry_revision or 'HEAD')
+            if not args.prepare_only:
+                subprocess.run(['docker', 'build', '--platform', 'linux/amd64', '-f', 'apps/api/Dockerfile',
+                                '--label', 'org.opencontainers.image.revision=' + tree,
+                                '-t', 'nuni-api:tronclass-entry-candidate', '.'], cwd=checkout, check=True)
         return
     if args.platform_awareness_candidate:
         spec = importlib.util.spec_from_file_location(
