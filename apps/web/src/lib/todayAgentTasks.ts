@@ -61,8 +61,11 @@ export function tronClassTodayAgentTasks(view: TronClassCourseworkView, now: num
   if (view.phase !== 'ready') return [];
   const source = tronClassTodaySource(view, now);
   if (!source?.data || !source.revision) return [];
-  return source.data.tasks.map(task => ({ ...task, studyTarget: {
-    source: 'tronclass', courseId: Number(task.courseId), homeworkId: Number(task.id),
-    revision: source.revision!, kind: 'assignment',
-  } }));
+  return source.data.tasks.map(task => {
+    const studyTarget: TronClassStudyTarget = {
+      source: 'tronclass', courseId: Number(task.courseId), homeworkId: Number(task.id),
+      revision: source.revision!, kind: 'assignment',
+    };
+    return { ...task, href: buildTronClassWorkHref(studyTarget) ?? task.href, studyTarget };
+  });
 }

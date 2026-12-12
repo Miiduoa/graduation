@@ -355,10 +355,19 @@ async def check_tronclass(page, report, capture):
     row = due.locator('li').filter(has=page.get_by_role('heading', name=title, exact=True))
     other_row = due.locator('li').filter(has=page.get_by_role('heading', name=other_title, exact=True))
     empty = due.get_by_text(re.compile(r'這(?:段期間|天)沒有作業或測驗截止'))
-    await expect(source.get_by_role('button', name='更新玩課雲期限', exact=True)).to_be_enabled()
-    await expect(source).not_to_contain_text('尚未讀取玩課雲期限')
-    await expect(source).not_to_contain_text('學校作業期限尚未讀取。')
+    refresh = due.get_by_role('button', name='更新課務', exact=True)
+    classroom = due.get_by_role('link', name='查看課堂', exact=True)
+    classroom_href = '/classroom?schoolId=pu&campus=pu&school=PU'
+    assignment_href = '/classroom/school/81?campus=pu&homework=91&revision=' + 'a' * 32
+    original_href = 'https://tronclass.pu.edu.tw/course/81/content#/activity/91'
+    await expect(refresh).to_be_enabled()
+    await expect(page.get_by_role('region', name='靜宜玩課雲期限', exact=True)).to_have_count(0)
+    await expect(page.get_by_role('button', name=re.compile(r'(?:讀取|更新)玩課雲期限'))).to_have_count(0)
+    await expect(classroom).to_have_attribute('href', classroom_href)
     await expect(empty).to_have_count(0)
+    await expect(page.get_by_text('尚未讀取玩課雲期限')).to_have_count(0)
+    await expect(page.get_by_text('學校課務尚未讀取')).to_have_count(0)
+    await expect(source).to_have_count(0)
     assert await page.evaluate("window.__calendarQA.snapshot().tronClassRequests.filter(x => x.action === 'sync').length") == 1
     report['checks'].append('A connected workspace auto-reads school deadlines on first view without an unread-source claim')
     await choose_date(page, '2028-01-18')
@@ -366,6 +375,18 @@ async def check_tronclass(page, report, capture):
     await expect(row).to_contain_text('尚未繳交')
     await expect(row).to_contain_text('靜宜玩課雲')
     await expect(row).to_contain_text('2028-01-18 23:59（台灣時間）')
+    assignment = row.get_by_role('link', name=f'查看作業：{title}', exact=True)
+    original = row.get_by_role('link', name=f'查看原作業：{title}', exact=True)
+    await expect(assignment).to_have_attribute('href', assignment_href)
+    await expect(original).to_have_attribute('href', original_href)
+    await assignment.focus()
+    await page.keyboard.press('Enter')
+    assert await page.evaluate('window.__calendarQA.snapshot().navigations.at(-1)') == assignment_href
+    await classroom.focus()
+    await page.keyboard.press('Enter')
+    assert await page.evaluate('window.__calendarQA.snapshot().navigations.at(-1)') == classroom_href
+    report['checks'].append('The production decoder, hook and calendar show the school deadline, pending state, in-app assignment URL and canonical original-assignment URL')
+    report['checks'].append('Assignment and classroom links activate with Enter and preserve internal destinations')
     await expect(row.locator('time')).to_have_attribute('datetime', '2028-01-18T23:59+08:00')
     await expect(row.get_by_role('link', name=f'查看作業：{title}', exact=True)).to_have_attribute(
         'href', '/classroom/school/81?campus=pu&homework=91&revision=' + 'a' * 32)
@@ -394,15 +415,16 @@ async def check_tronclass(page, report, capture):
     assert await page.evaluate("window.__calendarQA.snapshot().tronClassRequests.filter(x => x.action === 'sync').length") == 3
     report['checks'].append('Leaving the school hides private rows; returning restores the same verified cached snapshot without another school sync')
     await page.get_by_role('button', name='切換合成帳號', exact=True).click()
-    await expect(source.get_by_role('button', name='更新玩課雲期限', exact=True)).to_be_enabled()
+    await expect(refresh).to_be_enabled()
     await expect(page.get_by_role('heading', name=title, exact=True)).to_have_count(0)
     await choose_date(page, '2028-01-18')
     await expect(other_row).to_have_count(1)
     assert await page.evaluate("window.__calendarQA.snapshot().tronClassRequests.filter(x => x.action === 'sync').length") == 4
     report['checks'].append('Switching platform accounts clears private deadlines and auto-reads the new connected workspace without crossing identity or binding scope')
     await page.evaluate('window.__calendarQA.setTronClassConnected(false)')
-    await source.get_by_role('button', name='更新玩課雲期限', exact=True).click()
+    await refresh.click()
     await expect(source.get_by_role('link', name='重新連接玩課雲', exact=True)).to_be_visible()
+    await expect(source.get_by_role('link', name='重新登入學校帳號', exact=True)).to_be_visible()
     await expect(source).to_contain_text('校方連接已失效，重新連接後就能讀取待辦。')
     await expect(page.get_by_role('heading', name=other_title, exact=True)).to_have_count(0)
     await expect(empty).to_have_count(0)

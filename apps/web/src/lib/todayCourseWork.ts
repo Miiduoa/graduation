@@ -74,7 +74,12 @@ export function courseTaskHref(task: HomeTask): string {
     const school = /^\/classroom\/school\/([1-9]\d{0,15})$/.exec(url.pathname);
     if (school) {
       if (url.hash) return fallback;
-      const destination = parseSchoolCourseDestination(school[1], Object.fromEntries(url.searchParams));
+      const params: Record<string, string | string[]> = {};
+      for (const key of new Set(url.searchParams.keys())) {
+        const values = url.searchParams.getAll(key);
+        params[key] = values.length === 1 ? values[0] : values;
+      }
+      const destination = parseSchoolCourseDestination(school[1], params);
       return destination && destination.homeworkId !== undefined && task.schoolId === 'pu' &&
         (task.kind ?? 'assignment') === 'assignment' &&
         String(destination.courseId) === task.courseId && String(destination.homeworkId) === task.id

@@ -132,6 +132,16 @@ describe('assistant service destinations', () => {
 
   test('opens explicit school attendance without selecting a course or changing generic nuni attendance', () => {
     for (const audience of [undefined, 'school', 'platform']) {
+      assert.equal(
+        assistantServiceHref({
+          id: 'tronclass-attendance',
+          href: 'https://untrusted.test/check-in?studentId=someone-else',
+          courseId: 'nuni-course',
+          studentId: 'someone-else',
+          revision: 'untrusted-revision',
+        }, 'pu', audience),
+        '/tronclass?tab=attendance&schoolId=pu',
+      );
       assert.equal(assistantServiceHref({ id: 'tronclass-attendance', href: 'https://untrusted.test/check-in',
         courseId: 'someone-else-course', studentId: 'someone-else', revision: 'untrusted' }, 'pu', audience),
       '/tronclass?tab=attendance&schoolId=pu');
