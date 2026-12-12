@@ -30,6 +30,7 @@ test('離線簽到先暫存，連線後送出並確認才清除，重載可恢�
   });
   fireEvent.click(screen.getByRole('button', { name: '確認簽到' }));
   expect(screen.getByText('1 筆待送出')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '簽到已暫存於此裝置' })).toBeTruthy();
   expect(callClubPortal).not.toHaveBeenCalled();
   view.unmount();
   render(<ClubCheckIn {...props} />);
@@ -97,7 +98,11 @@ test.each(['簽到碼無效', '網路暫時中斷'])(
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual(['bad']);
     expect(screen.getByText(new RegExp(message))).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '刪除第 1 筆失敗簽到' }));
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(['bad']);
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+    fireEvent.click(screen.getByRole('button', { name: '移除此筆暫存' }));
     expect(localStorage.getItem(key)).toBe('[]');
+    expect(screen.getByRole('heading', { name: '失敗簽到暫存已移除' })).toBeTruthy();
   },
 );
 
@@ -191,9 +196,13 @@ test('活動結束時關閉新增與相機，重載仍可重送、查看拒絕�
     checkInCode: '1234',
   });
   expect(props.onConfirmed).not.toHaveBeenCalled();
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  expect(screen.getByRole('heading', { name: '活動已停止現場簽到' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '清除待送出紀錄' }));
+  expect(localStorage.getItem(key)).toBe('["1234"]');
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認清除待送出紀錄' }));
   await screen.findByText('0 筆待送出');
+  expect(screen.getByRole('heading', { name: '待送出暫存已清除' })).toBeTruthy();
   expect(localStorage.getItem(key)).toBe('[]');
 });
 

@@ -21,7 +21,13 @@ function ready(courseId = 'synthetic-a'): ReturnType<typeof useTeacherCourse> {
     } },
   };
 }
-const button = () => screen.queryByRole('button', { name: '匯出可見列 CSV' });
+const button = () => screen.queryByRole('button', { name: '匯出 CSV' });
+function confirmDownload() {
+  fireEvent.click(button()!);
+  fireEvent.click(screen.getByRole('checkbox', { name: '已核對課程與資料列' }));
+  fireEvent.click(screen.getByRole('button', { name: '下載 CSV' }));
+  expect(screen.getByRole('heading', { name: '成績 CSV 已準備完成' })).toBeTruthy();
+}
 beforeEach(() => { vi.clearAllMocks(); context.ready = true; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -58,8 +64,12 @@ it('downloads only on click and follows the current course through a loading tra
   let view!: ReturnType<typeof render>;
   await act(async () => { view = render(<TeacherGradebookPage params={a} />); });
   expect(createObjectURL).not.toHaveBeenCalled();
-  expect(screen.getByText(/CSV 匯出：1 列，未知欄位共 5 個/)).toBeTruthy();
   fireEvent.click(button()!);
+  expect(screen.getByText('5 個')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '下載 CSV' })).toHaveProperty('disabled', true);
+  expect(createObjectURL).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  confirmDownload();
   expect(downloads).toEqual(['gradebook-synthetic-a.csv']);
   await act(async () => { view.rerender(<TeacherGradebookPage params={b} />); });
   expect(button()).toBeNull();
@@ -68,7 +78,7 @@ it('downloads only on click and follows the current course through a loading tra
   expect(button()).toBeNull();
   vi.mocked(useTeacherCourse).mockReturnValue(ready('synthetic-b'));
   await act(async () => { view.rerender(<TeacherGradebookPage params={b} />); });
-  fireEvent.click(button()!);
+  confirmDownload();
   expect(downloads).toEqual(['gradebook-synthetic-a.csv', 'gradebook-synthetic-b.csv']);
   expect(blobs).toHaveLength(2);
   // FileReader works in jsdom even when Blob.text is unavailable.
@@ -80,4 +90,21 @@ it('downloads only on click and follows the current course through a loading tra
   expect(text).toContain('synthetic-b-student');
   expect(text).not.toContain('synthetic-a');
   expect(document.querySelector('a[download]')).toBeNull();
+});
+
+it('shows a distinct failed state when the file cannot be produced', async () => {
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = () => { throw new Error('blocked'); };
+    static revokeObjectURL = vi.fn();
+  });
+  vi.mocked(useTeacherCourse).mockReturnValue(ready());
+  await act(async () => {
+    render(<TeacherGradebookPage params={Promise.resolve({ courseId: 'synthetic-a' })} />);
+  });
+  fireEvent.click(button()!);
+  fireEvent.click(screen.getByRole('checkbox', { name: '已核對課程與資料列' }));
+  fireEvent.click(screen.getByRole('button', { name: '下載 CSV' }));
+  expect(screen.getByRole('heading', { name: '匯出學期成績未完成' })).toBeTruthy();
+  expect(screen.getByText('無法產生檔案，成績資料未變更。')).toBeTruthy();
+  expect(screen.queryByText('成績 CSV 已準備完成')).toBeNull();
 });

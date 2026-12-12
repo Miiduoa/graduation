@@ -5,6 +5,31 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RequireAdmin } from '@/components/RequireAdmin';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
 import { CourseSurveysPanel } from '@/features/lms-surveys/CourseSurveysPanel';
+import { CourseGroupsPanel, type CourseGroup, type CourseGroupsApi } from './CourseGroupsPanel';
+
+const groupsApi: CourseGroupsApi = {
+  async list(courseId) {
+    const { data, error } = await getBrowserSupabase()
+      .from('course_groups')
+      .select('id, name, max_members, is_self_signup')
+      .eq('course_id', courseId)
+      .order('name');
+    if (error) throw error;
+    return (data ?? []) as CourseGroup[];
+  },
+  async autoAssign(courseId, groupCount) {
+    const { data, error } = await getBrowserSupabase().rpc('auto_assign_course_groups', {
+      p_course_id: courseId,
+      p_target_group_count: groupCount,
+    });
+    if (error) throw error;
+    // Only a numeric reply is a receipt; null/blank must not read as "0 assigned".
+    const assigned =
+      typeof data === 'number' ? data : typeof data === 'string' && data.trim() ? Number(data) : NaN;
+    if (!Number.isFinite(assigned)) throw new Error('auto_assign_course_groups returned no count');
+    return assigned;
+  },
+};
 
 type CourseRow = { id: string; title: string };
 type CalendarEvent = {
@@ -15,7 +40,6 @@ type CalendarEvent = {
   starts_at: string;
   source_kind: string | null;
 };
-type Group = { id: string; name: string; max_members: number | null; is_self_signup: boolean };
 type Badge = { id: string; name: string; description: string; criteria: Record<string, unknown> };
 
 type Tab = 'calendar' | 'surveys' | 'groups' | 'badges';
@@ -25,7 +49,6 @@ export default function Wave5Page() {
   const [courses, setCourses] = useState<CourseRow[]>([]);
   const [courseId, setCourseId] = useState('');
   const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [groups, setGroups] = useState<Group[]>([]);
   const [badges, setBadges] = useState<Badge[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -59,13 +82,6 @@ export default function Wave5Page() {
         p_to: new Date(Date.now() + 90 * 86400_000).toISOString(),
       });
       setEvents(((data ?? []) as CalendarEvent[]).filter((e) => e.course_id === courseId || e.scope === 'platform'));
-    } else if (tab === 'groups') {
-      const { data } = await supabase
-        .from('course_groups')
-        .select('id, name, max_members, is_self_signup')
-        .eq('course_id', courseId)
-        .order('name');
-      setGroups((data ?? []) as Group[]);
     } else if (tab === 'badges') {
       const { data } = await supabase
         .from('course_badges')
@@ -96,18 +112,6 @@ export default function Wave5Page() {
     void reload();
   }
 
-  async function autoAssignGroups() {
-    const cntStr = window.prompt('要分多少組？');
-    const cnt = Number(cntStr);
-    if (!cnt || cnt <= 0) return;
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { data, error: re } = await supabase.rpc('auto_assign_course_groups', {
-      p_course_id: courseId, p_target_group_count: cnt,
-    });
-    setBusy(false);
-    if (re) { window.alert(re.message); return; }
-    setInfo(`已分派 ${data ?? 0} 個成員至 ${cnt} 組`);
     void reload();
   }
 
@@ -203,21 +207,7 @@ export default function Wave5Page() {
           ) : tab === 'surveys' ? (
             <CourseSurveysPanel key={courseId} courseId={courseId} courseTitle={subtitle} />
           ) : tab === 'groups' ? (
-            <>
-              <button type="button" onClick={() => void autoAssignGroups()} disabled={busy} style={primaryBtn}>
-                自動隨機分組
-              </button>
-              <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
-                {groups.map((g) => (
-                  <li key={g.id} style={listItem}>
-                    <strong>{g.name}</strong>
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>
-                      上限：{g.max_members ?? '∞'}｜自選：{g.is_self_signup ? '是' : '否'}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
+            <CourseGroupsPanel key={courseId} courseId={courseId} courseTitle={subtitle} api={groupsApi} />
           ) : (
             <>
               <div style={{ display: 'flex', gap: 8 }}>

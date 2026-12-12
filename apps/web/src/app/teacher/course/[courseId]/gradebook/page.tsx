@@ -30,11 +30,6 @@ export default function TeacherGradebookPage(props: {
       ? state.data
       : null;
   const path = `/teacher/course/${encodeURIComponent(courseId)}`;
-  const scores =
-    gradebook?.rows.flatMap((row) => (row.finalScore === null ? [] : [row.finalScore])) ?? [];
-  const average = scores.length
-    ? (scores.reduce((total, value) => total + value, 0) / scores.length).toFixed(1)
-    : '—';
   return (
     <SiteShell
       title={gradebook ? `${gradebook.course.name} · 成績簿` : '成績簿'}
@@ -79,17 +74,11 @@ export default function TeacherGradebookPage(props: {
                 更新資料
               </button>
             </div>
-            <GradebookExport gradebook={gradebook} className={styles.secondary} />
+            <GradebookExport key={gradebook.course.id} gradebook={gradebook} />
             {gradebook.rows.length === 0 ? (
               <StatusView kind="empty" size="compact" title="目前沒有成績紀錄" />
             ) : (
               <>
-                <p className={local.muted} aria-describedby="gradebook-average-note">
-                  已登錄 {scores.length}／{gradebook.rows.length} 筆 · 平均 {average} 分
-                </p>
-                <p id="gradebook-average-note" hidden>
-                  未登錄分數不列入平均
-                </p>
                 <div
                   className={local.tableWrap}
                   tabIndex={0}
