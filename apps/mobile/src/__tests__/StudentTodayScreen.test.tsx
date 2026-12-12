@@ -178,10 +178,10 @@ test('keeps the four public campus services available while coursework loads and
     expect(view.getByLabelText('校園服務：' + label)).toBeTruthy();
   }
   fireEvent.press(view.getByLabelText('校園服務：找教室'));
-  expect(mockNavigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'MapV2', params: undefined, initial: false },
+  expect(mockNavigate).toHaveBeenCalledWith('校園', {
     initial: false,
+    screen: 'MapV2',
+    params: undefined,
   });
   await act(async () => first.resolve(result()));
   for (const label of labels) {
@@ -212,9 +212,9 @@ test('keeps one inline workspace with supported examples and a separate explorat
   expect(view.getByDisplayValue('這禮拜有哪些待交作業')).toBeTruthy();
   expect(askCampusAssistant).not.toHaveBeenCalled();
   fireEvent.press(view.getByRole('button', { name: '探索更多 nuni 用法' }));
-  expect(mockNavigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'Explore', params: { workContext: 'student' }, initial: false },
+  expect(mockNavigate).toHaveBeenCalledWith('校園', {
+    screen: 'Explore',
+    params: { workContext: 'student' },
     initial: false,
   });
   expect(askCampusAssistant).not.toHaveBeenCalled();
@@ -225,10 +225,9 @@ test('keeps the assistant usable during the first course load without dropping t
   jest.mocked(loadStudentHome).mockReturnValueOnce(first.promise);
   const view = render(<StudentTodayScreen />);
   expect(view.getByTestId('today-skeleton')).toBeTruthy();
-  // The task entry is first in both the visual and assistive reading order,
-  // even while coursework is still loading.
+  // The agenda comes first, and the inline question survives its first refresh.
   const loadingOrder = view.root.findAll(() => true);
-  expect(loadingOrder.indexOf(view.getByTestId('today-task-workspace'))).toBeLessThan(
+  expect(loadingOrder.indexOf(view.getByTestId('today-task-workspace'))).toBeGreaterThan(
     loadingOrder.indexOf(view.getByTestId('today-skeleton')),
   );
   const input = view.getByLabelText('說出或輸入想做的事');
@@ -238,8 +237,8 @@ test('keeps the assistant usable during the first course load without dropping t
   expect(view.getByLabelText('說出或輸入想做的事')).toBe(input);
   expect(view.getByDisplayValue('想找等一下的教室')).toBeTruthy();
   const readyOrder = view.root.findAll(() => true);
-  expect(readyOrder.indexOf(view.getByTestId('today-task-workspace'))).toBeLessThan(
-    readyOrder.indexOf(view.getByText('今天課表')),
+  expect(readyOrder.indexOf(view.getByTestId('today-task-workspace'))).toBeGreaterThan(
+    readyOrder.indexOf(view.getByText('接下來')),
   );
   expect(askCampusAssistant).not.toHaveBeenCalled();
 });
@@ -583,7 +582,7 @@ test('the empty schedule follows OLED mode and keeps the full timetable reachabl
     backgroundColor: createDarkTheme().colors.bg,
   });
   expect(view.getByText('今天沒有排課。')).toHaveStyle({ color: createDarkTheme().colors.muted });
-  fireEvent.press(view.getByText(TODAY_COPY.viewFullTimetable));
+  fireEvent.press(view.getByText('看課表'));
   expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalTimetable', { term: '115|1' });
 });
 
@@ -603,10 +602,10 @@ test('a natural-language location query opens the registered campus map without 
   const view = render(<StudentTodayScreen />);
   fireEvent.changeText(await view.findByLabelText('說出或輸入想做的事'), '圖書館怎麼走');
   fireEvent.press(view.getByRole('button', { name: '前往校園地圖，找地點並開啟導航' }));
-  expect(mockNavigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'MapV2', params: undefined, initial: false },
+  expect(mockNavigate).toHaveBeenCalledWith('校園', {
     initial: false,
+    screen: 'MapV2',
+    params: undefined,
   });
 });
 
@@ -888,7 +887,7 @@ test('a quiz due after Taipei midnight shows its actual date while it is still t
   };
   jest.mocked(loadStudentHome).mockResolvedValue(data);
   const view = render(<StudentTodayScreen />);
-  expect(await view.findByText('11/4 週三 00:05 截止')).toBeVisible();
+  expect(within(await view.findByTestId('today-next-up')).getByText('11/4 週三 00:05 截止')).toBeVisible();
   expect(view.queryByText(TODAY_COPY.dueToday)).toBeNull();
   expect(view.getByRole('button', { name: '去作答，排序測驗' })).toBeVisible();
 });
@@ -920,7 +919,8 @@ test('a class starting soon keeps the urgent quiz visible in the collapsed list 
   await view.findByText(TODAY_COPY.nextClass);
   expect(view.getByRole('button', { name: '期中考，資料結構' })).toBeVisible();
   const headings = view.getAllByRole('header').map((node) => node.props.children);
-  expect(headings.indexOf('待處理')).toBeLessThan(headings.indexOf('今天課表'));
+  expect(headings.indexOf('接下來')).toBeLessThan(headings.indexOf('待處理'));
+  expect(view.getByTestId('today-next-up')).toBeTruthy();
   fireEvent.press(view.getByRole('button', { name: '去作答，期中考' }));
   expect(mockNavigate).toHaveBeenCalledWith('學習', {
     initial: false,
@@ -961,13 +961,13 @@ test.each(['assignment', 'quiz'] as const)(
     const view = render(<StudentTodayScreen />);
     const cue = await view.findByText('下一件事 · 最近到期');
     const order = view.root.findAll(() => true);
-    // Greeting and composer first, then the one next thing, then the lists.
-    expect(order.indexOf(view.getByTestId('today-task-workspace'))).toBeLessThan(
+    // The urgent task takes precedence over the agenda and inline composer.
+    expect(order.indexOf(view.getByTestId('today-task-workspace'))).toBeGreaterThan(
       order.indexOf(cue),
     );
     expect(order.indexOf(cue)).toBeLessThan(order.indexOf(view.getByText('待處理')));
-    expect(view.getByText('先看「實作練習」')).toBeVisible();
-    expect(view.getByText(/資料結構.*11\/4.*07:00 截止/)).toBeVisible();
+    expect(view.getByText('資料結構 實作練習')).toBeVisible();
+    expect(within(view.getByTestId('today-next-up')).getByText(/11\/4.*07:00 截止/)).toBeVisible();
     expect(view.getByText('依據課程待辦 · 08:00 更新')).toBeVisible();
     fireEvent.press(
       view.getByLabelText(`查看提醒的${kind === 'quiz' ? '測驗' : '作業'}，實作練習`),
@@ -1190,7 +1190,7 @@ test('distinguishes a class in progress and shows the timetable before non-urgen
   expect(view.getAllByText('07:50')).toHaveLength(1);
   expect(view.getAllByText('08:40')).toHaveLength(1);
   const headings = view.getAllByRole('header').map((node) => node.props.children);
-  expect(headings.indexOf('今天課表')).toBeLessThan(headings.indexOf('待處理'));
+  expect(headings.indexOf('接下來')).toBeLessThan(headings.indexOf('待處理'));
 });
 
 test('the personalization entry stays after urgent work and the timetable', async () => {
@@ -1202,8 +1202,9 @@ test('the personalization entry stays after urgent work and the timetable', asyn
   const view = render(<StudentTodayScreen />);
   await view.findByText('讓今天更適合你');
   const headings = view.getAllByRole('header').map((node) => node.props.children);
-  expect(headings.indexOf('待處理')).toBeLessThan(headings.indexOf('今天課表'));
-  expect(headings.indexOf('今天課表')).toBeLessThan(headings.indexOf('讓今天更適合你'));
+  expect(headings.indexOf('接下來')).toBeLessThan(headings.indexOf('待處理'));
+  expect(view.getByTestId('today-next-up')).toBeTruthy();
+  expect(headings.indexOf('接下來')).toBeLessThan(headings.indexOf('讓今天更適合你'));
 });
 
 test.each(['pending', 'empty', 'error'])('opens the calendar from %s coursework', async (state) => {
@@ -1261,6 +1262,8 @@ test('school Today offers the exact event only while the student, school and per
     const screen = render(<StudentTodayScreen />);
     const action = '查看個人行程「面談」';
     fireEvent.press(await screen.findByRole('button', { name: action }));
+    expect(screen.getByText('已加入')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: '開啟行程「面談」' }));
     expect(rootNavigateNested).toHaveBeenCalledWith('學習', 'PersonalCalendar', {
       eventId: 'meeting',
       eventScope: JSON.stringify(scope),
@@ -1272,6 +1275,7 @@ test('school Today offers the exact event only while the student, school and per
       mockTimetable.personalSchedule = { scope: stale, records };
       screen.rerender(<StudentTodayScreen />);
       expect(screen.queryByRole('button', { name: action })).toBeNull();
+      expect(screen.queryByText('已加入')).toBeNull();
     }
     mockTimetable.personalSchedule = { scope, records };
     screen.rerender(<StudentTodayScreen />);
@@ -1301,19 +1305,15 @@ test('keeps the next class and its room action reachable after a busy morning, w
   const room = await view.findByRole('button', { name: '找教室：主顧 303' });
   expect(view.queryByRole('button', { name: '找教室：舊教室' })).toBeNull();
   fireEvent.press(room);
-  expect(mockNavigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: {
-      screen: 'MapV2',
-      params: {
-        query: '主顧 303',
-        schoolId: 'school-a',
-        classroomOwner: 'firebase:student-a',
-        classroomVisit: expect.any(Number),
-      },
-      initial: false,
-    },
+  expect(mockNavigate).toHaveBeenCalledWith('校園', {
+    screen: 'MapV2',
     initial: false,
+    params: {
+      query: '主顧 303',
+      schoolId: 'school-a',
+      classroomOwner: 'firebase:student-a',
+      classroomVisit: expect.any(Number),
+    },
   });
   expect(view.queryByText('早課 0')).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '再看 2 堂課' }));

@@ -13,13 +13,18 @@ import { appearanceBootstrap } from '@/lib/appearanceBootstrap';
 import { themeChromeColors } from '@/lib/webPreferences';
 import { CampusProviders } from '@/components/CampusProviders';
 import { CookieConsentNotice } from '@/components/privacy/CookiePreferences';
+import { SITE_PREVIEW_IMAGE } from '@/lib/publicPageMetadata';
+import { SITE_ORIGIN } from '@/lib/publicSitemap';
+import { TITLE_TEMPLATE } from '@/lib/routeTitle';
 import './globals.css';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_ORIGIN),
   applicationName: 'nuni',
-  title: 'nuni｜課程與校園生活',
+  // A page names itself; the template adds the site. The front page keeps the default.
+  title: { default: 'nuni｜課程與校園生活', template: TITLE_TEMPLATE },
   description: '課程、校園資訊與跨校交流，接續每天的學習與生活',
   manifest: '/manifest.json',
   appleWebApp: {
@@ -36,11 +41,14 @@ export const metadata: Metadata = {
     siteName: 'nuni',
     title: 'nuni｜課程與校園生活',
     description: '課程、校園資訊與跨校交流，接續每天的學習與生活',
+    images: [SITE_PREVIEW_IMAGE],
   },
+  // The preview image is the square brand mark, so the card is the small one.
   twitter: {
-    card: 'summary_large_image',
-    title: 'nuni',
-    description: '課程、待辦與校園資訊',
+    card: 'summary',
+    title: 'nuni｜課程與校園生活',
+    description: '課程、校園資訊與跨校交流，接續每天的學習與生活',
+    images: [SITE_PREVIEW_IMAGE.url],
   },
   icons: {
     icon: [
@@ -70,11 +78,8 @@ export default function RootLayout({
     <html lang="zh-Hant-TW" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: appearanceBootstrap }} />
-        <link rel="apple-touch-icon" href="/icons/icon-180x180.png" />
+        {/* Only what `metadata` above does not emit; the rest is declared there once. */}
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="nuni" />
-        <meta name="mobile-web-app-capable" content="yes" />
         <meta name="msapplication-TileColor" content={themeChromeColors.light} />
         <meta name="msapplication-tap-highlight" content="no" />
       </head>
@@ -82,7 +87,6 @@ export default function RootLayout({
         <AppearancePreferences />
         <ServiceWorkerRegistration />
         <PWAInstallObserver />
-        <CookieConsentNotice />
         <AuthProvider>
           <ToastProvider position="top-center">
             <SchoolLmsReadonlyProvider

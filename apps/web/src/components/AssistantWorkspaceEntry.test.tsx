@@ -168,3 +168,18 @@ it('holds the composer and starters while sign-in and campus are confirmed', () 
   fireEvent.keyDown(document.body, { key: '/' });
   expect(document.activeElement).not.toBe(field());
 });
+
+it.each([true, false])('keeps the composer usable without a standing introduction (signedIn=%s)', (signedIn) => {
+  state.signedIn = signedIn;
+  const open = vi.fn();
+  render(<Harness openWorkspace={open} />);
+
+  expect(screen.queryByText(/問校園助理「圖書館怎麼走/)).toBeNull();
+  expect(screen.queryByText(/用一句話問校園 AI 助理/)).toBeNull();
+  expect(screen.getByRole('heading', { name: '問 nuni' })).toBeTruthy();
+  expect(field().disabled).toBe(false);
+  const starters = screen.getByRole('group', { name: '可以從這些事情開始' });
+  expect(within(starters).getAllByRole('button').length).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole('button', { name: '開啟助理' }));
+  expect(open).toHaveBeenCalledOnce();
+});

@@ -36,6 +36,7 @@ import { AgentNudge } from './agentPerception/AgentNudge';
 import { AssistantLinkNavigation } from './AssistantReplyLink';
 import { isCurrentTabNavigationClick } from '@/lib/currentTabNavigation';
 import { useAuth } from './AuthGuard';
+import { CampusIcon } from './CampusIcon';
 import { useAssistantEnabled } from './AssistantEnabledProvider';
 import {
   ASSISTANT_WORKSPACE_ID,
@@ -47,7 +48,6 @@ import {
   type AssistantWorkspaceEntryRequest,
   type AssistantWorkspaceEntryHandler,
 } from './AssistantWorkspaceContext';
-import { CampusIcon } from './CampusIcon';
 import styles from './AssistantWorkspace.module.css';
 
 const TodayCampusEntry = lazy(async () => ({
@@ -623,6 +623,7 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     () => ({
       open: state.open,
       hasStarted: state.hasStarted,
+      attentionCount: attentionCount + awarenessAttention,
       paused,
       draft: paused ? '' : state.draft,
       setDraft,
@@ -637,6 +638,8 @@ export function AssistantWorkspaceProvider({ children }: { children: ReactNode }
     [
       state.open,
       state.hasStarted,
+      attentionCount,
+      awarenessAttention,
       state.draft,
       paused,
       setDraft,

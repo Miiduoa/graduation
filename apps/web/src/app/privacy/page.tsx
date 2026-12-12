@@ -4,10 +4,11 @@ import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDoc
 import { SERVICE_OPERATOR, SUPPORT_EMAIL } from '@/lib/legal';
 import styles from './privacy.module.css';
 
-export const metadata: Metadata = {
-  title: '隱私權政策 | nuni',
+export const metadata: Metadata = publicPageMetadata({
+  title: '隱私權政策',
   description: 'nuni 的資料用途、第三方服務、保存範圍，以及查詢、更正與刪除申請方式。',
-};
+  path: '/privacy',
+});
 
 const sections: PolicySection[] = [
   {

@@ -1,0 +1,388 @@
+(node:29) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:44) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+FAIL src/__tests__/TronClassWorkspaceScreen.test.tsx (33.086 s)
+  ✕ a timetable intent waits for a fresh verified directory before opening the exact course exams (1409 ms)
+  ✓ a account timetable intent cannot nominate a private course (65 ms)
+  ✓ a context timetable intent cannot nominate a private course (60 ms)
+  ✓ a forged timetable intent cannot nominate a private course (58 ms)
+  ✓ a timetable intent rechecks revision and never falls through to another course (58 ms)
+  ✓ a timetable intent rechecks membership and never falls through to another course (58 ms)
+  ✓ a timetable intent rechecks partial and never falls through to another course (62 ms)
+  ✓ keeps a verified teacher out of the student check-in flow while preserving exam access (80 ms)
+  ✓ attendance entry requires a verified school course choice and never waits for homework sync (179 ms)
+  ✓ locks course, tab and account navigation during attendance writes and defers a new entry until readback (152 ms)
+  ✓ requires a fresh manual result read after unknown attendance returns through tab navigation (291 ms)
+  ✓ requires a fresh manual result read after unknown attendance returns through course navigation (305 ms)
+  ✓ requires a fresh manual result read after unknown attendance returns through workspace navigation (307 ms)
+  ✓ normal or malformed entry stays on homework (undefined) (116 ms)
+  ✓ normal or malformed entry stays on homework ({"tab": "unknown"}) (114 ms)
+  ✓ normal or malformed entry stays on homework ({"tab": [Array]}) (119 ms)
+  ✓ normal or malformed entry stays on homework ({"courseId": 10}) (111 ms)
+  ✓ keeps the chosen tab when selecting another course, then lazily reads coursework (251 ms)
+  ✓ a repeated route entry returns to the course picker without resetting ordinary tab changes (235 ms)
+  ✓ real navigation reuses the mounted route and consumes only the latest explicit attendance intent (464 ms)
+  ✓ attendance entry keeps only its tab when sending an unauthenticated student to login (3 ms)
+  ✓ only a newer complete course directory can retire the selected attendance panel (complete) (136 ms)
+  ✓ only a newer complete course directory can retire the selected attendance panel (partial) (150 ms)
+  ✓ only a newer complete course directory can retire the selected attendance panel (older) (198 ms)
+  ✓ retires an unrelated homework read before entering attendance (NETWORK_ERROR) (117 ms)
+  ✓ retires an unrelated homework read before entering attendance (TRONCLASS_BINDING_CHANGED) (117 ms)
+  ✓ retires an unrelated homework read before entering attendance (TRONCLASS_COURSE_NOT_FOUND) (117 ms)
+  ✓ opens attendance inside the selected course even when the coursework read fails (167 ms)
+  ✓ blocks the workspace before contacting the BFF and returns to the previous screen (4 ms)
+  ✓ shows personal school windows and drafts without enabling the native writer (242 ms)
+  ✓ retries an unavailable personal status without removing the native answer or existing school history (236 ms)
+  ✓ filters school submission states and orders unfinished work by deadline without hiding unknown status (140 ms)
+  ✓ updates the assignment list only after a verified confirmed result and allows a later source refresh (361 ms)
+  ✓ updates the assignment list only after a verified submitted result and allows a later source refresh (362 ms)
+  ✓ keeps assignment and account navigation locked during submit and never marks an unknown result as submitted (309 ms)
+  ✓ keeps assignment and account navigation locked during reconcile and never marks an unknown result as submitted (182 ms)
+  ✓ identifies the account that will own the connection on the platform binding form (55 ms)
+  ✓ identifies the account that will own the connection on the firebase binding form (56 ms)
+  ✓ opens and refreshes only the course list until the student requests an assignment overview (166 ms)
+  ✓ distinguishes same-name courses by source semester and shows only the selected course workspace (117 ms)
+  ✓ resets homework search and status filters when the student changes courses (179 ms)
+  ✓ does not reopen a course when its response arrives after returning to the directory (63 ms)
+  ✓ keeps last-good coursework after a course access denial without treating it as a disconnect (170 ms)
+  ✓ clears private course content and stale choices when a same-course refresh returns TRONCLASS_COURSE_NOT_FOUND (167 ms)
+  ✓ keeps last-good coursework after sync fails with 401 (117 ms)
+  ✓ keeps last-good coursework after sync fails with 403 (117 ms)
+  ✓ lets a late course success recover after directory 401 (66 ms)
+  ✓ lets a late course success recover after directory 403 (65 ms)
+  ✓ retires the editor after SESSION_EXPIRED (175 ms)
+  ✓ ignores a late course success after a concurrent directory SESSION_EXPIRED (188 ms)
+  ✓ ignores a late course failure after a concurrent directory SESSION_EXPIRED (121 ms)
+  ✓ keeps an open editor when a concurrent directory read returns a feed 403 (178 ms)
+  ✓ loads courses, distinguishes unknown submitted state and permits a read-only local preview without writes (233 ms)
+  ✓ performs fresh preparation after preview and confirmation, then shows acknowledged readback without inventing a submission time (287 ms)
+  ✓ selects native files, freezes bytes for preview, uploads once and submits only the returned verified ID (344 ms)
+  ✓ requires a new confirmation if the final prepare changes the school rules, without uploading or submitting (286 ms)
+  ✓ does not treat a newer observation timestamp as a changed confirmation requirement (290 ms)
+  ✓ never resends a lost submit reply and only queries the original operation (317 ms)
+  ✓ restores a pending operation as read-only reconciliation before any editor can send (171 ms)
+  ✓ reconciles a pending operation after reconnect only for the same student: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc (225 ms)
+  ✓ reconciles a pending operation after reconnect only for the same student: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff (223 ms)
+  ✓ unlocks editing only after the server explicitly proves that the final submission was not started (171 ms)
+  ✓ explicitly stops a failed upload preparation, keeps text and files, and requires a fresh preview before a new operation (516 ms)
+  ✓ keeps the pending operation and disables editing after a unknown cancellation outcome (178 ms)
+  ✓ keeps the pending operation and disables editing after a malformed cancellation outcome (176 ms)
+  ✓ keeps the pending operation and disables editing after a network cancellation outcome (178 ms)
+  ✓ keeps a cancelled operation pending when device storage removal fails and allows explicit retry (305 ms)
+  ✓ preserves a newer same-owner pending operation when an earlier cancellation response arrives (182 ms)
+  ✓ does not clear a pending operation for a delayed cancellation after owner changes (183 ms)
+  ✓ does not clear a pending operation for a delayed cancellation after session changes (179 ms)
+  ✓ does not clear a pending operation for a delayed cancellation after unmount changes (175 ms)
+  ✓ does not clear a pending operation for a delayed cancellation after expired-binding changes (175 ms)
+  ✓ blocks a send if the operation journal cannot be read (173 ms)
+  ✓ does not upload or submit if the operation journal cannot be persisted (297 ms)
+  ✓ blocks a changed local file before preview can grant confirmation (282 ms)
+  ✓ drops a delayed previous-owner response after account switching (58 ms)
+  ✓ aborts native login, verifies the binding before retry, and ignores the old attempt while a new login is pending (77 ms)
+  ✓ requires account confirmation after cancelling an unresolved first login: student-a (198 ms)
+  ✓ requires account confirmation after cancelling an unresolved first login: student-b (174 ms)
+  ✓ refreshes a native login CAS conflict without replaying credentials or reading the replacement account: student-a (167 ms)
+  ✓ refreshes a native login CAS conflict without replaying credentials or reading the replacement account: student-b (167 ms)
+  ✓ keeps login credentials cleared when the automatic conflict status read fails and retries only status (218 ms)
+  ✓ requires confirmation after an ambiguous first login failure (0 NETWORK_ERROR): student-b (170 ms)
+  ✓ requires confirmation after an ambiguous first login failure (504 TRONCLASS_TIMEOUT): student-a (169 ms)
+  ✓ requires account confirmation when the same owner context changes during a pending login: student-a (168 ms)
+  ✓ requires account confirmation when the same owner context changes during a pending login: student-b (169 ms)
+  ✓ aborts a pending native login on unmount and discards a late connection response (61 ms)
+  ✓ aborts a pending native login on owner and discards a late connection response (119 ms)
+  ✓ aborts a pending native login on context and discards a late connection response (119 ms)
+  ✓ aborts a pending native login on background and discards a late connection response (62 ms)
+  ✓ reconciles background-cancelled login on foreground without replaying credentials: student-a (169 ms)
+  ✓ reconciles background-cancelled login on foreground without replaying credentials: student-b (204 ms)
+  ✓ clears an unsent school password on route blur without initiating a connection or status refresh (67 ms)
+  ✓ clears an unsent school password on app background without initiating a connection or status refresh (63 ms)
+  ✓ reconciles interrupted login only when both native route and app are visible: route-only (172 ms)
+  ✓ reconciles interrupted login only when both native route and app are visible: foreground-before-focus (172 ms)
+  ✓ reconciles interrupted login only when both native route and app are visible: focus-before-foreground (170 ms)
+  ✓ requires confirmed rules even if an older prepare response says canSubmit (230 ms)
+  ✓ uses explicitly empty current assignment content and a removed deadline without reviving stale list text (170 ms)
+  ✓ masks school data and drops the draft immediately on a nuni owner switch (225 ms)
+  ✓ asks a guest to sign in with a return to the workspace before requesting any school data (4 ms)
+  ✓ does not fall back to stale Firebase when the platform session is unresolved (3 ms)
+  ✓ restores text and temporary files only for the same verified school fingerprint after reconnect: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc (512 ms)
+  ✓ restores text and temporary files only for the same verified school fingerprint after reconnect: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff (585 ms)
+  ✓ dismisses stale unlink confirmation after a binding refresh: student-a (125 ms)
+  ✓ dismisses stale unlink confirmation after a binding refresh: student-b (174 ms)
+  ✓ requires a fresh unlink confirmation after route blur without issuing a write or refresh (68 ms)
+  ✓ requires a fresh unlink confirmation after app background without issuing a write or refresh (68 ms)
+  ✓ clears local content before an explicit unlink even when the unlink reply is lost (232 ms)
+  ✓ requires account confirmation after an uncertain unlink reply: student-a (337 ms)
+  ✓ requires account confirmation after an uncertain unlink reply: student-b (337 ms)
+  ✓ refreshes unlink binding conflicts without replay or reading unconfirmed coursework: student-a (289 ms)
+  ✓ refreshes unlink binding conflicts without replay or reading unconfirmed coursework: student-b (305 ms)
+  ✓ requires account confirmation when the same owner context changes during an unresolved unlink: student-a (303 ms)
+  ✓ requires account confirmation when the same owner context changes during an unresolved unlink: student-b (295 ms)
+  ✓ downloads a permitted submission-history attachment through the private native capability and clears its share copy (230 ms)
+  ✓ keeps history attachment names readable without a no-descriptor download (170 ms)
+  ✓ keeps history attachment names readable without a no-capability download (178 ms)
+  ✓ keeps a denied history download out of the native share sheet without altering the pending operation (246 ms)
+  ✓ cancels a history download on owner-change and drops late bytes before sharing (246 ms)
+  ✓ cancels a history download on unmount and drops late bytes before sharing (197 ms)
+  ✓ does not share a history attachment when the school binding expires before sharing becomes available (229 ms)
+  ✓ previews permitted text material entirely in the app without a school page or share sheet (131 ms)
+  ✓ drops a late private preview when the nuni owner changes (77 ms)
+  ✓ requests the selected course explicitly and downloads its authorized material through the native BFF (123 ms)
+  ✓ refreshes material download binding conflicts without replay or sharing: student-a (179 ms)
+  ✓ refreshes material download binding conflicts without replay or sharing: student-b (183 ms)
+  ✓ does not expose a revoked material download even when its source URL is present (69 ms)
+  ✓ keeps the latest selected course when an earlier course read finishes later (119 ms)
+  ✓ retries a partial course read with the same explicit course ID (122 ms)
+  ✓ discards a delayed download when the owner changes before any native share is opened (73 ms)
+  ✓ does not share downloaded bytes after the school session expires while the native sharing capability is pending (124 ms)
+  ✓ refuses an already expired binding before dispatching a material download (70 ms)
+  ✓ purges abandoned attachment copies when a verified owner merely opens the workspace (57 ms)
+  ✓ removes picked cache copies on removal and never leaves a late picker result after an owner switch (236 ms)
+  ✓ keeps text and attachment copies when returning to the list and revalidates before restoring them (381 ms)
+  ✓ preserves another assignment draft and its files when the current draft is discarded (380 ms)
+  ✓ allows a single-course read from the directory before the full coursework request finishes (117 ms)
+  ✓ keeps the course picker after the first full sync fails without reporting an empty assignment list (169 ms)
+  ✓ refreshes changed course choices from a newer sync without letting a late initial index restore removed courses (176 ms)
+  ✓ rejects a file selection in a second draft without deleting the first draft attachment (463 ms)
+  ✓ clears the workspace and refreshes only read conflicts during initial courses (168 ms)
+  ✓ clears the workspace and refreshes only read conflicts during retry courses (218 ms)
+  ✓ clears the workspace and refreshes only read conflicts during initial sync (250 ms)
+  ✓ clears the workspace and refreshes only read conflicts during retry sync (279 ms)
+  ✓ clears the workspace and refreshes only read conflicts during course sync (281 ms)
+  ✓ clears the workspace and refreshes only read conflicts during prepare (339 ms)
+  ✓ clears the workspace and refreshes only read conflicts during session refresh after lost (344 ms)
+  ✓ clears the workspace and refreshes only read conflicts during new context after lost (351 ms)
+  ✓ clears the workspace and refreshes only read conflicts during new context before detection (284 ms)
+  ✓ offers a status-only retry when automatic read-conflict recovery fails (112 ms)
+  ✓ hides the previously connected school account after an uncertain status refresh and retries status only (118 ms)
+
+  ● a timetable intent waits for a fresh verified directory before opening the exact course exams
+
+    Unable to find an element with text: 這門課目前沒有測驗。
+
+    [36m<View>[39m
+      [36m<View>[39m
+        [36m<Text>[39m
+          [0mTronClass 課務[0m
+        [36m</Text>[39m
+        [36m<Text>[39m
+          [0m獨立連接靜宜大學帳號，在 App 查看課程、整理與核對作業。[0m
+        [36m</Text>[39m
+      [36m</View>[39m
+      [36m<View>[39m
+        [36m<Text>[39m
+          [0m已連接 同學 A[0m
+        [36m</Text>[39m
+        [36m<Text>[39m
+          [0m帳號：[0m
+          [0mstudent-a[0m
+          [0m · 有效至 [0m
+          [0m2026/11/19 18:00:00[0m
+        [36m</Text>[39m
+        [36m<Text>[39m
+          [0m校方密碼僅用於這次驗證；文字草稿留在本頁，附件會暫存於 App 並在離頁時清除。連接不會改變你的 nuni 身分。[0m
+        [36m</Text>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"重新連接或切換校方帳號"[39m
+          [33maccessibilityRole[39m=[32m"button"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m重新連接或切換校方帳號[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"解除 TronClass 連接"[39m
+          [33maccessibilityRole[39m=[32m"button"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m解除 TronClass 連接[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"重新整理課程清單"[39m
+          [33maccessibilityRole[39m=[32m"button"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m重新整理課程清單[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<View>[39m
+        [36m<Text>[39m
+          [0m程式設計[0m
+        [36m</Text>[39m
+        [36m<Text>[39m
+          [0m115-1 · CS101 · 王老師[0m
+        [36m</Text>[39m
+        [36m<Text>[39m
+          [0m課務更新時間：[0m
+          [0m2026/11/18 18:00:00[0m
+        [36m</Text>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"返回課程清單"[39m
+          [33maccessibilityRole[39m=[32m"button"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m返回課程清單[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"重新讀取這門課"[39m
+          [33maccessibilityRole[39m=[32m"button"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m重新讀取這門課[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+        [36m<View>[39m
+          [36m<View[39m
+            [33maccessibilityLabel[39m=[32m"作業"[39m
+            [33maccessibilityRole[39m=[32m"button"[39m
+            [33maccessibilityState[39m=[32m{
+              {
+                "disabled": false,
+                "selected": false,
+              }
+            }[39m
+            [33maccessible[39m=[32m{true}[39m
+          [36m>[39m
+            [36m<Text>[39m
+              [0m作業[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+          [36m<View[39m
+            [33maccessibilityLabel[39m=[32m"公告"[39m
+            [33maccessibilityRole[39m=[32m"button"[39m
+            [33maccessibilityState[39m=[32m{
+              {
+                "disabled": false,
+                "selected": false,
+              }
+            }[39m
+            [33maccessible[39m=[32m{true}[39m
+          [36m>[39m
+            [36m<Text>[39m
+              [0m公告[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+          [36m<View[39m
+            [33maccessibilityLabel[39m=[32m"教材"[39m
+            [33maccessibilityRole[39m=[32m"button"[39m
+            [33maccessibilityState[39m=[32m{
+              {
+                "disabled": false,
+                "selected": false,
+              }
+            }[39m
+            [33maccessible[39m=[32m{true}[39m
+          [36m>[39m
+            [36m<Text>[39m
+              [0m教材[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+          [36m<View[39m
+            [33maccessibilityLabel[39m=[32m"測驗"[39m
+            [33maccessibilityRole[39m=[32m"button"[39m
+            [33maccessibilityState[39m=[32m{
+              {
+                "disabled": false,
+                "selected": true,
+              }
+            }[39m
+            [33maccessible[39m=[32m{true}[39m
+          [36m>[39m
+            [36m<Text>[39m
+              [0m測驗[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+          [36m<View[39m
+            [33maccessibilityLabel[39m=[32m"點名"[39m
+            [33maccessibilityRole[39m=[32m"button"[39m
+            [33maccessibilityState[39m=[32m{
+              {
+                "disabled": false,
+                "selected": false,
+              }
+            }[39m
+            [33maccessible[39m=[32m{true}[39m
+          [36m>[39m
+            [36m<Text>[39m
+              [0m點名[0m
+            [36m</Text>[39m
+          [36m</View>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+      [36m<View>[39m
+        [36m<Text>[39m
+          [0m校方測驗[0m
+        [36m</Text>[39m
+        [36m<Text[39m
+          [33maccessibilityRole[39m=[32m"alert"[39m
+        [36m>[39m
+          [0m尚未收到可確認的回覆，請重新查詢。[0m
+        [36m</Text>[39m
+        [36m<View[39m
+          [33maccessibilityLabel[39m=[32m"重新讀取測驗"[39m
+          [33maccessibilityRole[39m=[32m"button"[39m
+          [33maccessibilityState[39m=[32m{
+            {
+              "disabled": false,
+            }
+          }[39m
+          [33maccessible[39m=[32m{true}[39m
+        [36m>[39m
+          [36m<Text>[39m
+            [0m重新讀取測驗[0m
+          [36m</Text>[39m
+        [36m</View>[39m
+      [36m</View>[39m
+    [36m</View>[39m
+
+      251 |   await act(async () => resolveIndex(await defaultRequest('tronclass', 'context-a', { action: 'courses' })));
+      252 |   await waitFor(() => expect(actions('sync')).toEqual([{ action: 'sync', revision, courseId: 10 }]));
+    > 253 |   await view.findByText('這門課目前沒有測驗。');
+          |              ^
+      254 |   expect(actions('exams')).toEqual([{ action: 'exams', revision, courseId: 10 }]);
+      255 |   expect(readNativeTronClassTimetableEntry(timetableEntry, accountA, 'context-a')).toBeNull();
+      256 |   fireEvent.press(view.getByRole('button', { name: '返回課程清單' }));
+
+      at Object.findByText (src/__tests__/TronClassWorkspaceScreen.test.tsx:253:14)
+      at asyncGeneratorStep (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 151 passed, 152 total
+Snapshots:   0 total
+Time:        33.765 s
+Ran all test suites matching /src\/__tests__\/TronClassWorkspaceScreen.test.tsx/i.
+Test results written to: ../../docs/design/evidence/figma-native-timetable-20261212/workspace-timetable-tests.json

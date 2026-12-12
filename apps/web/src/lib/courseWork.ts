@@ -26,6 +26,7 @@ export interface CourseAssignment {
 }
 export interface CourseWork {
   id: string;
+  schoolId?: string;
   name: string;
   description: string;
   canTeach: boolean;
@@ -136,8 +137,10 @@ export async function loadCourseWork(courseId: string, uid: string): Promise<Cou
       }),
   );
   assertCurrentUser(uid);
+  const schoolId = course.data().schoolId;
   return {
     id: courseId,
+    ...(typeof schoolId === 'string' && schoolId && !schoolId.includes('/') ? { schoolId } : {}),
     name: String(course.data().name ?? '課程'),
     description: String(course.data().description ?? ''),
     canTeach,

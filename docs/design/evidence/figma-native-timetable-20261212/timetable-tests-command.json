@@ -1,0 +1,13 @@
+{
+  "cwd": "/workspace/scratch/14ba0b9080df/graduation/apps/mobile",
+  "argv": [
+    "/tmp/node-v22.23.5-linux-x64/bin/node",
+    "/workspace/scratch/14ba0b9080df/graduation/node_modules/jest/bin/jest.js",
+    "src/__tests__/TronClassTimetableCourses.test.tsx",
+    "src/__tests__/tronClassTimetableEntry.test.ts",
+    "src/__tests__/PersonalTimetableScreen.test.tsx",
+    "--runInBand",
+    "--json",
+    "--outputFile=/workspace/scratch/14ba0b9080df/graduation/docs/design/evidence/figma-native-timetable-20261212/timetable-tests.json"
+  ]
+}

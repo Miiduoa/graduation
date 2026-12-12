@@ -10,6 +10,16 @@ import {
 describe('todaySnapshot canonical model', () => {
   const nowMs = Date.parse('2026-12-03T12:00:00.000Z');
 
+  it('keeps unresolved school roles outside the student and teacher projections', () => {
+    const snapshot = mergeTodaySnapshots([{ source: 'tronclass', loading: false,
+      updatedAt: new Date(nowMs), partialError: '修課身分尚未確認',
+      courses: [{ id: '12', name: '尚未核對的課程', role: 'unknown' }] }], nowMs);
+    expect(snapshot.courses).toHaveLength(1);
+    expect(snapshot.studyingCourses).toEqual([]);
+    expect(snapshot.teachingCourses).toEqual([]);
+    expect(snapshot.hasConfirmedAllSources).toBe(false);
+  });
+
   it('classifies task urgency deterministically', () => {
     expect(classifyTaskUrgency('2026-12-03T10:00:00.000Z', nowMs).urgency).toBe('overdue');
     expect(classifyTaskUrgency('2026-12-04T06:00:00.000Z', nowMs).urgency).toBe('due_soon');

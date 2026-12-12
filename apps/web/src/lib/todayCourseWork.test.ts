@@ -217,6 +217,23 @@ it('keeps today and calendar links scoped to the task course even when work IDs 
     .toBe('/course/cs101#assignment-hw-1');
 });
 
+it('keeps revision-bound school homework on the classroom school course path', () => {
+  const revision = 'a'.repeat(32);
+  const school = task({
+    id: '51',
+    courseId: '12',
+    schoolId: 'pu',
+    href: `/classroom/school/12?campus=pu&homework=51&revision=${revision}`,
+  });
+  expect(courseTaskHref(school)).toBe(`/classroom/school/12?campus=pu&homework=51&revision=${revision}`);
+  expect(courseTaskHref({ ...school, href: `/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}` }))
+    .toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
+  expect(courseTaskHref({ ...school, href: `/classroom/school/12?campus=pu&homework=99&revision=${revision}` }))
+    .toBe('/course/12#assignment-51');
+  expect(courseTaskHref({ ...school, schoolId: 'nthu' }))
+    .toBe('/course/12#assignment-51');
+});
+
 it('keeps both calendar entries when two courses have the same assignment ID', () => {
   const first = task({ href: '/course/other#assignment-hw-1' });
   const second = task({

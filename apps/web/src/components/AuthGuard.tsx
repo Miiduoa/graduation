@@ -384,9 +384,17 @@ export function GuestOnly({ children, redirectTo = '/' }: GuestOnlyProps) {
   useEffect(() => {
     if (!loading && user) {
       const searchParams = new URLSearchParams(window.location.search);
-      window.location.replace(
-        sanitizeInternalPath(readLoginReturnParam(searchParams), redirectTo),
+      const fallback = sanitizeInternalPath(redirectTo);
+      const target = new URL(
+        sanitizeInternalPath(readLoginReturnParam(searchParams), fallback),
+        window.location.origin,
       );
+      // Validate the browser-normalized destination, not just its raw prefix.
+      if (target.origin !== window.location.origin) {
+        window.location.replace('/');
+        return;
+      }
+      window.location.replace(target.href);
     }
   }, [user, loading, redirectTo]);
 

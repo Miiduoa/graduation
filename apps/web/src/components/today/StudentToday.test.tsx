@@ -71,10 +71,116 @@ function view(overrides: Partial<ComponentProps<typeof StudentToday>> = {}) {
   return render(todayElement(overrides));
 }
 
+it('interleaves classes and calendar entries without making a calendar event a course', () => {
+  const events = ['13:00', '15:00', '16:00', '17:00'].map((time, i) => ({
+    id: i === 0 ? 'class-db' : 'event-' + i,
+    title: '讀書時段 ' + i,
+    location: '圖書館',
+    startAt: Date.parse(`2026-10-25T${time}:00+08:00`),
+    endAt: Date.parse(`2026-10-25T${time}:00+08:00`) + 3600000,
+    allDay: false,
+    href: '/calendar?campus=pu&eventId=' + i,
+  }));
+  view({
+    classes: [
+      klass(),
+      klass({ id: 'other', title: '程式設計', startAt: events[0].endAt, endAt: events[1].startAt }),
+    ],
+    now: new Date('2026-10-25T08:00:00+08:00'),
+    todos: [todo()],
+    events,
+  });
+  const timeline = within(screen.getByTestId('today-classes'));
+  const titles = () =>
+    timeline
+      .getAllByRole('listitem')
+      .map((row) => row.querySelector('.' + styles.rowTitle)?.textContent);
+  expect(titles()).toEqual(['資料庫系統', '讀書時段 0', '程式設計', '讀書時段 1']);
+  expect(
+    timeline.getByRole('link', { name: /讀書時段 0.*已加入.*圖書館/ }).getAttribute('href'),
+  ).toBe(events[0].href);
+  fireEvent.click(timeline.getByRole('button', { name: '再看 2 筆安排' }));
+  expect(titles()).toHaveLength(6);
+  fireEvent.click(timeline.getByRole('button', { name: '收起行程' }));
+  expect(titles()).toHaveLength(4);
+});
+
+it('shows today’s calendar alongside unplaced school courses without suggesting an empty day', () => {
+  view({
+    schoolTimetable: <p>資料庫設計：上課時間待確認</p>,
+    timetableStatus: 'empty',
+    events: [{
+      id: 'meeting',
+      title: '專題討論',
+      location: '圖書館',
+      startAt: Date.parse('2026-10-25T13:00:00+08:00'),
+      endAt: Date.parse('2026-10-25T14:00:00+08:00'),
+      allDay: false,
+      href: '/calendar?campus=pu&eventId=meeting',
+    }],
+  });
+  const schedule = within(screen.getByTestId('today-classes'));
+  expect(schedule.getByRole('heading', { name: '今天的時間' })).toBeTruthy();
+  expect(schedule.getByRole('link', { name: /專題討論/ }).getAttribute('href')).toBe(
+    '/calendar?campus=pu&eventId=meeting',
+  );
+  expect(schedule.getByText('資料庫設計：上課時間待確認')).toBeTruthy();
+  expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
+  expect(screen.queryByText(TODAY_COPY.noTimetable)).toBeNull();
+  expect(screen.queryByTestId('next-action')).toBeNull();
+});
+
+it('opens weekly planning only for the signed-in nuni workspace and keeps the campus context', () => {
+  const nuni = {
+    ...todo(),
+    source: 'nuni' as const,
+    kind: 'assignment' as const,
+    href: '/classroom/course/cs-db#assignment-3',
+  };
+  const platformSession = { accountId: 'student', context: 'test' };
+  const page = view({
+    platformSession,
+    todos: [nuni, { ...todo({ id: 'quiz', dueAt: null }), kind: 'quiz', source: 'nuni' }],
+  });
+  expect(screen.getByRole('link', { name: '安排這週' }).getAttribute('href')).toBe(
+    '/classroom?workspace=tasks&campus=pu',
+  );
+  expect(screen.getByRole('link', { name: '全部待辦' }).getAttribute('href')).toBe(
+    '/classroom?workspace=tasks&task=all&campus=pu',
+  );
+  const schedule = within(screen.getByTestId('today-classes'));
+  expect(schedule.getByRole('link', { name: '行事曆' }).getAttribute('href')).toBe(
+    '/calendar?campus=pu',
+  );
+  expect(screen.getByRole('link', { name: /準備作業/ }).getAttribute('href')).toBe(nuni.href);
+  expect(within(screen.getByTestId('today-work-list')).getByText('待作答')).toBeTruthy();
+  page.rerender(todayElement({ platformSession, todos: [{ ...nuni, source: 'school' }] }));
+  expect(screen.queryByRole('link', { name: '安排這週' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '全部待辦' })).toBeNull();
+  expect(screen.getByRole('link', { name: '查看行事曆' })).toBeTruthy();
+});
+
+it('keeps quiz details separate from assignments and requires confirmation for a late submission', () => {
+  const quiz = { ...todo(), kind: 'quiz' as const, href: '/course/cs-db#quiz-3' };
+  const page = view({ todos: [quiz] });
+  expect(screen.getByRole('link', { name: /查看測驗/ }).getAttribute('href')).toBe(quiz.href);
+  const late = { ...todo({ dueAt: now.getTime() - 1000 }), kind: 'assignment' as const };
+  page.rerender(todayElement({ todos: [late] }));
+  expect(screen.getByRole('link', { name: /查看作業要求/ }).getAttribute('href')).toBe(late.href);
+  expect(screen.queryByText('前往補交')).toBeNull();
+  page.rerender(todayElement({ todos: [{ ...late, acceptsLate: true }] }));
+  expect(screen.getByRole('link', { name: '前往補交' }).getAttribute('href')).toBe(
+    late.href + '-submit',
+  );
+});
+
 it('shows school work once in the same course task flow after loading', () => {
   const schoolWork = { ...todo({ title: '校方期末報告', href: '/classroom/school/12?campus=pu&homework=51' }), source: 'tronclass' as const };
-  const result = view({ todos: [schoolWork], skeleton: true });
-  result.rerender(todayElement({ todos: [schoolWork] }));
+  const schoolCoursework = <section aria-label="校方待辦測試"><button>讀取校方待辦</button></section>;
+  const result = view({ schoolCoursework, todos: [schoolWork], skeleton: true });
+  const school = screen.getByRole('region', { name: '校方待辦測試' });
+  result.rerender(todayElement({ schoolCoursework, todos: [schoolWork] }));
+  expect(screen.getByRole('region', { name: '校方待辦測試' })).toBe(school);
   expect(screen.queryByText(TODAY_COPY.emptyDay)).toBeNull();
   expect(screen.getByRole('heading', { name: TODAY_FLOW_WORK_TITLE })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
@@ -199,7 +305,7 @@ it('keeps the first-screen workspace draft mounted while the day finishes loadin
   expect((draft as HTMLInputElement).value).toBe('下一堂課在哪裡？');
 });
 
-it('keeps one task entry before the day and continues existing arrangements after it without remounting', () => {
+it('keeps the actionable task ahead of the day without remounting an existing arrangement', () => {
   const onResume = vi.fn();
   const agent = (
     <button type="button" onClick={onResume}>
@@ -217,8 +323,8 @@ it('keeps one task entry before the day and continues existing arrangements afte
     screen.getByRole('textbox', { name: '聊天' }).compareDocumentPosition(planner) &
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
-  expect(planner.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getByRole('region', { name: '安排與工作區' }).contains(button)).toBe(true);
+  expect(button.compareDocumentPosition(planner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.getByTestId('today-assistance').contains(button)).toBe(true);
   fireEvent.click(button);
   expect(onResume).toHaveBeenCalledOnce();
 });
@@ -253,7 +359,7 @@ it('keeps the task entry before the day and existing arrangements before optiona
   expect((conversation as HTMLInputElement).value).toBe('接著幫我找教室');
 });
 
-it('keeps class and school deadlines ahead of notifications and optional tools in reading order', () => {
+it('puts an actionable arrangement before the timeline, with notifications and workspaces later', () => {
   view({
     classes: [klass()],
     todos: [todo()],
@@ -267,9 +373,9 @@ it('keeps class and school deadlines ahead of notifications and optional tools i
   });
   const readingOrder = [
     screen.getByRole('textbox', { name: '詢問助理' }),
+    screen.getByRole('button', { name: '找作業準備時間' }),
     screen.getByTestId('today-unified-flow'),
     screen.getByTestId('today-notifications'),
-    screen.getByRole('button', { name: '找作業準備時間' }),
     screen.getByRole('navigation', { name: '我的工作區' }),
     screen.getByRole('navigation', { name: '常用校園服務' }),
   ];
@@ -1028,7 +1134,9 @@ it('labels where each task came from only when Today mixes sources', () => {
 
 it('keeps the today heading and timetable action while the Taipei date is loading', () => {
   const page = view({ now: new Date('2026-10-25T20:00:00+08:00') });
-  expect(screen.getByRole('link', { name: '查看課表' }).getAttribute('href')).toBe('/timetable?campus=pu');
+  expect(screen.getByRole('link', { name: '查看課表' }).getAttribute('href')).toBe(
+    '/timetable?campus=pu',
+  );
   expect(screen.queryByText('晚安')).toBeNull();
   page.rerender(todayElement({ now: null }));
   expect(screen.queryByText(/早安|午安|晚安/)).toBeNull();

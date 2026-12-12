@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type CourseRow = { id: string; title: string };
 type LtiTool = {
@@ -240,7 +241,7 @@ export default function Wave6Page() {
                 <li key={m.id} style={listItem}>
                   <strong>{m.title}</strong>（{m.provider}）
                   <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    {new Date(m.starts_at).toLocaleString()} ｜ <a href={m.meeting_url} target="_blank" rel="noreferrer">URL</a>
+                    {new Date(m.starts_at).toLocaleString()} ｜ <a href={m.meeting_url} target="_blank" rel="noreferrer">URL<ExternalMark glyph={false} /></a>
                   </div>
                 </li>
               ))}

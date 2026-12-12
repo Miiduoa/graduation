@@ -1,0 +1,77 @@
+{
+  "repository": "Miiduoa/nuni-prod",
+  "commit": "9de47b4b3492325e430562c37bcad552867162db",
+  "evidence": "exact source copies and selected DDL excerpts; not a full migrated production database",
+  "sources": {
+    "apps/api/src/schema.sql": {
+      "sha256": "ca859dfccb18a8b0cebb537339d6079abe8bfbf509139996c8d4176b3cb4b937",
+      "gitBlobSha": "ac5373d30ed317885f55f3089b9b80835098856e"
+    },
+    "apps/api/src/migrations/130_multi_tenant_accounts.sql": {
+      "sha256": "c35da4b0ba6bb87dedec42f5ede9418aca375f6a077e773404ed677792895152",
+      "gitBlobSha": "b3282fcf50518f1e9353695952b39dbe4a013227"
+    },
+    "apps/api/src/migrations/146_platform_accounts.sql": {
+      "sha256": "3e334a838a12d2ca270019e5a41a46cc426cd497375cfc33f29f7766b37cb987",
+      "gitBlobSha": "886da03d5582bc04599f567fe0ea7c85c7fe3c32"
+    },
+    "apps/api/src/migrations/003_registration_policy.sql": {
+      "sha256": "cd218ba870071ca8ea59542d0ce0904754eab257b138b39bef639ab289937d6a",
+      "gitBlobSha": "8216fa0be925b8bdf6ddb2eeb27af53174474e42"
+    },
+    "apps/api/src/migrations/008_lms_production_hardening.sql": {
+      "sha256": "6223fcc8797836d0b83f5d9a206a39b45c19503e846af12241e8a0ceb4401bfa",
+      "gitBlobSha": "15eb2587c7e36d4d36c8eb7d7c1d75d9bd05b4fa"
+    },
+    "apps/api/src/migrations/010_food_ordering.sql": {
+      "sha256": "eab27f9e8f2c7b1b3a87ff9befcd8d0d38400f9086c6c3326ce84a112c949ebe",
+      "gitBlobSha": "1b0bd8198fe906c93339aed4e0cf5385776b2aaa"
+    },
+    "apps/api/src/migrations/005_staff_workflows.sql": {
+      "sha256": "fd6e045a2e075d9682e28839b8cc8bffd824d76bc2a7709492de76301db7e173",
+      "gitBlobSha": "d64aff6d85d146aef1888fbb42b233c2570f8695"
+    },
+    "apps/api/src/migrations/072_staff_assignment_valid_until.sql": {
+      "sha256": "4e0ce874bc30a0ede08babc8f5c25341bb020a67ced0b6ffc0b02aa93398b203",
+      "gitBlobSha": "ab3227c7d753e18531dd7a496f2ab4843fcfd279"
+    },
+    "apps/api/src/migrations/149_platform_public_food_social.sql": {
+      "sha256": "6d1da6f46bd4443a3e36c475c10c580aeef10e64fb64ff117276471ecffaf933",
+      "gitBlobSha": "cd246f6805b71e7ccb7e23ab67639f4ff08e5e9d"
+    },
+    "apps/api/src/migrations/151_food_merchant_onboarding.sql": {
+      "sha256": "61444ddb526a0132ab18d2b70aec25752af33b18217a8c700daa94ce87b3268d",
+      "gitBlobSha": "b17ecd5463a77b7558b00c67e4c866b12833d028"
+    },
+    "apps/api/src/migrations/153_food_merchant_onboarding_integrity.sql": {
+      "sha256": "f92bd0a6b4845a7a7cff418dbd918a519724fa5a5e3d378f44670375c953d073",
+      "gitBlobSha": "38519aca349c0e8d1604a92a0e7bbb814c336c73"
+    },
+    "apps/api/src/migrations/154_food_merchant_location_readiness.sql": {
+      "sha256": "ecef28227fb9830036f69f85d00903888e41c2d9438e3002d351784fede887f6",
+      "gitBlobSha": "ac3b60ffb6a4ca3460732f3ce04ebb0e27a73b74"
+    },
+    "apps/api/src/migrations/219_audit_outcome_vocabulary.sql": {
+      "sha256": "346400eceba02bae6e6906868a19b709f8301e2fb2c1225cb140070dba626f1c",
+      "gitBlobSha": "16d7942e202c761d33cf1f557be86ac79b3ecdeb"
+    },
+    "apps/api/src/food/food-merchant-workspace-service.ts": {
+      "sha256": "9ab1ff0e97e0ecb0c8d52b5a439a042e5692408ed26443dc15271488aa19abc7",
+      "gitBlobSha": "4585c00e0517ccc3353e89fa9a25d93f5afd542b"
+    },
+    "apps/api/src/food/food-utils.ts": {
+      "sha256": "a292f8c8db6c3db9066c1e85c5c3175d83179d361bf2a76569b2d9136335df9f",
+      "gitBlobSha": "84236e2a35544378d693d150be81ec56c77a3aad"
+    },
+    "apps/api/src/domain-error.ts": {
+      "sha256": "0b22a7bc3332281987aa76afa23f62648e8b0c4911531ebc0726c1fd7d6bf0e4",
+      "gitBlobSha": "c6245c6101a9710c9c0a25c64ce401c16ec30b87"
+    }
+  },
+  "fixtureSha256": {
+    "food-utils.ts": "a292f8c8db6c3db9066c1e85c5c3175d83179d361bf2a76569b2d9136335df9f",
+    "food-merchant-workspace-service.ts": "9ab1ff0e97e0ecb0c8d52b5a439a042e5692408ed26443dc15271488aa19abc7",
+    "domain-error.ts": "0b22a7bc3332281987aa76afa23f62648e8b0c4911531ebc0726c1fd7d6bf0e4",
+    "schema.sql": "ada85e8d79dc8066a7bf732bb5aee53126fb6abc4b14625217301e236e706aa1"
+  }
+}

@@ -3,6 +3,7 @@ import { courseHrefFromData, courseWorkHrefFromData, parseCourseWorkHash } from 
 import type { HomeTask } from './homeOverview';
 import { sanitizeInternalPath } from './navigation';
 import { parseSchoolCourseDestination } from './schoolCourseRoutes';
+import { parseTronClassWorkLanding } from './tronClassWorkLanding';
 
 export const TODAY_WORK_TITLE = '今天要交';
 export const TODAY_WORK_UNSIGNED =
@@ -64,15 +65,22 @@ export function courseTaskHref(task: HomeTask): string {
   if (!safe) return fallback;
   try {
     const url = new URL(safe, 'https://campus.local');
+    if (url.pathname === '/tronclass') {
+      const target = parseTronClassWorkLanding(url.searchParams);
+      return target && task.schoolId === 'pu' && (task.kind ?? 'assignment') === 'assignment' &&
+        String(target.courseId) === task.courseId && String(target.homeworkId) === task.id
+        ? safe : '/tronclass?campus=pu';
+    }
     const schoolCourse = /^\/classroom\/school\/([^/]+)$/.exec(url.pathname);
     if (schoolCourse && task.schoolId === 'pu' && (task.kind ?? 'assignment') === 'assignment') {
+      if (url.hash) return fallback;
       const params: Record<string, string | string[]> = {};
       for (const key of new Set(url.searchParams.keys())) {
         const values = url.searchParams.getAll(key);
         params[key] = values.length === 1 ? values[0] : values;
       }
       const destination = parseSchoolCourseDestination(schoolCourse[1], params);
-      return destination && String(destination.courseId) === task.courseId &&
+      return destination && destination.homeworkId !== undefined && String(destination.courseId) === task.courseId &&
         String(destination.homeworkId) === task.id ? safe : fallback;
     }
     const coursePath = /^(?:\/classroom)?\/course\/([^/]+)$/.exec(url.pathname);

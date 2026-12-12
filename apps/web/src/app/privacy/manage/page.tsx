@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { SiteShell } from '@/components/SiteShell';
 import {
   ServiceBackLink,
@@ -5,6 +6,8 @@ import {
   ServiceSection,
   ServiceWorkspace,
 } from '@/components/services/ServiceWorkspace';
+
+export const metadata: Metadata = { title: '政策與資料管理' };
 
 export default function PrivacyManagementPage() {
   return (

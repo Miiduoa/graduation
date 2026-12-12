@@ -1,0 +1,1074 @@
+{
+  "method": "Latest result per test file; repeated executions are not added. 130 original selected files plus 2 instrumentation suites and 1 current-main map suite. Final focused runs replace matching files. Not a complete 133-suite final-head rerun.",
+  "uniqueFiles": 133,
+  "counts": {
+    "passed": 15169,
+    "skipped": 42
+  },
+  "suites": [
+    {
+      "path": "apps/web/src/app/cafeteria/[id]/page.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 22
+      },
+      "sha256": "ec0b1a86411c0a14d14492466a7ed2a50cbda40dfae05f067ba2dbddb1e3cd63"
+    },
+    {
+      "path": "apps/web/src/app/calendar/page.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 6
+      },
+      "sha256": "f148bb00e4462351c339f977db3dd36f794cbbc0b9835529b289eda851dc7a11"
+    },
+    {
+      "path": "apps/web/src/app/connect/page.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 9
+      },
+      "sha256": "8c7c1d63eaf17d6028c34e4436a07a13b8d0b4f2c8bd72437b5cd7d188fcab49"
+    },
+    {
+      "path": "apps/web/src/app/course/[courseId]/page.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 36
+      },
+      "sha256": "bf8ce7c6b3245688362ebba1f754b30d9befb5a92f8c05a260d62f4eb6a39d4e"
+    },
+    {
+      "path": "apps/web/src/app/life/page.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 19
+      },
+      "sha256": "6150f125fdeb0d6642d17483ff6ed6b0e80c7eea4f343ff1162ca3b293eeb4b0"
+    },
+    {
+      "path": "apps/web/src/app/map/CampusSpatialExplorer.test.tsx",
+      "latestReport": "web-runtime-main-final.json",
+      "tests": {
+        "passed": 875
+      },
+      "sha256": "8be7a95ba3f394416fa79a961cd562e7d66787a4cb97d698df1132552b95da0f"
+    },
+    {
+      "path": "apps/web/src/app/orders/page.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 22
+      },
+      "sha256": "c32be5d752a5356ec78f0af195aebc4283668d33437b808fc37fa7ae4ca3c76d"
+    },
+    {
+      "path": "apps/web/src/app/page.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 76
+      },
+      "sha256": "fe42ac7acf5ebb6a482373690838298a8aea996564d2316a8292de1413be66d8"
+    },
+    {
+      "path": "apps/web/src/app/school-courses/page.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 24
+      },
+      "sha256": "d152bf4e9699a86df309b8b8ff52db004b34f51ed3f20c3689999d74a8cdd445"
+    },
+    {
+      "path": "apps/web/src/app/school-lms/gate.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 14
+      },
+      "sha256": "02f6210004e1aa1e65f026efe8053c4e35175845478f3778d4028a20f6cfacd3"
+    },
+    {
+      "path": "apps/web/src/app/school-lms/homework/[courseId]/[homeworkId]/page.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 16
+      },
+      "sha256": "ac4c67ea4a69e5c09f301068511d4b2561a1ef3092d5f8fd87b0d297255a349c"
+    },
+    {
+      "path": "apps/web/src/app/school-lms/page.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 28
+      },
+      "sha256": "6f47a37b90114f24cbfccf6463a34fe9a64da0cd4bca068c243cb17633f48fc8"
+    },
+    {
+      "path": "apps/web/src/app/search/page.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 161
+      },
+      "sha256": "798cccb4166b595fdac6e3ce440f4508e94d1c8f1636d89babf9dbc11621f94e"
+    },
+    {
+      "path": "apps/web/src/app/student-card/StudentCardPage.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 62
+      },
+      "sha256": "542eece979d1c3d1ee050d835b66a4b41bc46e39ddbb091c330b66b56557c868"
+    },
+    {
+      "path": "apps/web/src/components/AssistantWorkspace.integration.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 30
+      },
+      "sha256": "7a1b9674dc7882cedc0b968a64ab45d39188d6ba2aa75e29d39badb4bd44f605"
+    },
+    {
+      "path": "apps/web/src/components/CampusServiceMenu.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 90
+      },
+      "sha256": "4880d668624fe636c85718b7adada2be8c1e4a1ee335b15384d03e496c931ab0"
+    },
+    {
+      "path": "apps/web/src/components/DirectoryVisit.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 3
+      },
+      "sha256": "b419222a9423fd7f60869eb972ca909e6785f6ea522b08636821b4a1f294b076"
+    },
+    {
+      "path": "apps/web/src/components/ExploreReturn.integration.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 5
+      },
+      "sha256": "0803cb786b186acf5f1e2fbda71d80ee0df45a03c0d3d2906a69f65fe3ba483c"
+    },
+    {
+      "path": "apps/web/src/components/NavigationLinkFeedback.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 2
+      },
+      "sha256": "587bf39539f573283a0f3ccace5bdf62c26a6c4369038cd791d5cb245035a7b8"
+    },
+    {
+      "path": "apps/web/src/components/QuickCampusEntry.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 73
+      },
+      "sha256": "4b4d88d301f34ee522d319e0bcc174506d9e6f1e1fbd3a26744abcfd226a2a13"
+    },
+    {
+      "path": "apps/web/src/components/ServiceDirectory.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 38
+      },
+      "sha256": "d5927afaef228a66070791a4c923f5baaa1dd4e3a19e0f3a444aae1f37b7bbdd"
+    },
+    {
+      "path": "apps/web/src/components/academic/AcademicNavigation.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 58
+      },
+      "sha256": "765f70f412cda12f7aa6df9b9b2a934cce4122334cf2c0585309028ed3ad61d1"
+    },
+    {
+      "path": "apps/web/src/components/academic/CreditPlanScenarios.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 7
+      },
+      "sha256": "58ae813e9dc62bd48029a1218610bac657e19241db75244a4c41cbe88b37e9ec"
+    },
+    {
+      "path": "apps/web/src/components/academic/CreditPlannerWorkspace.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 9
+      },
+      "sha256": "1e77a54e536275c9a5f081ef40b0736956ae309e66658831b25b212c8caa9b0a"
+    },
+    {
+      "path": "apps/web/src/components/academic/CreditScenarioAdoption.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 8
+      },
+      "sha256": "5e8536bd0200d5f9a82112dca8e470a86af8054a84ebe222b2f3ca66a2f643ec"
+    },
+    {
+      "path": "apps/web/src/components/academic/CreditScenarioDeadline.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 10
+      },
+      "sha256": "c74fa9c93bb8ac383af795ced4abab769b29846cf44c651a257ddbebd03e3c53"
+    },
+    {
+      "path": "apps/web/src/components/academic/SchoolCourseReconciliation.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 17
+      },
+      "sha256": "0d8a9beb58bc2a6f6b2a9aecadc02d2875d93dae4134afbdfd37c3fe69125ef7"
+    },
+    {
+      "path": "apps/web/src/components/calendar/PersonalCalendar.tronclass.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 20
+      },
+      "sha256": "a6467f204f023b34c9df3e9378f72864dd813000345b2dbc683b65f1c828c3e2"
+    },
+    {
+      "path": "apps/web/src/components/messaging/Messaging.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 58
+      },
+      "sha256": "4972cb65f4b4404e0ceda6756fe2e512eab77a498e021382cee8029969320cf3"
+    },
+    {
+      "path": "apps/web/src/components/messaging/NewPrivateConversation.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 21
+      },
+      "sha256": "ad61bf3f830c9743550733aa6b7f5cf5ee9fbf6c07002cf493455d24a2bfa1cb"
+    },
+    {
+      "path": "apps/web/src/components/today/CampusPersonalization.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 11
+      },
+      "sha256": "696ca127f5cd757590c88f406ed15bf9eee74601f840ff9ceeab4220c9d254a8"
+    },
+    {
+      "path": "apps/web/src/components/today/StudentToday.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 59
+      },
+      "sha256": "3e7bfa927451b2a7b15cd30b77fed4f51427b9677b7e357f295154272d603b3d"
+    },
+    {
+      "path": "apps/web/src/components/today/TeacherToday.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 17
+      },
+      "sha256": "b7ed079662246ccc46de74add5fa1fec23cd1d1689b0cf4c0135c378e7a85536"
+    },
+    {
+      "path": "apps/web/src/components/today/TodaySchoolCoursework.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 40
+      },
+      "sha256": "3a32faeda26b79ecdb584768380ee47eda8660bbc890e9c560fdf600c7338b96"
+    },
+    {
+      "path": "apps/web/src/components/today/TodayWelcome.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 7
+      },
+      "sha256": "5ef0a939275e36ebaacbf531cc4136c2f9be66c094745556e69247e1ccf6321c"
+    },
+    {
+      "path": "apps/web/src/features/nuni/Assistant.tronclass.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 46
+      },
+      "sha256": "fcb871761fa78ab306a1c5930f544e6e7542e8c275fef4acb19d7c78f9b921bc"
+    },
+    {
+      "path": "apps/web/src/features/nuni/CourseMaterialSearch.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 13
+      },
+      "sha256": "44c5b942afdaeecbe78420877ef4c561621751d0e0c9661bad5de64b4ecc9660"
+    },
+    {
+      "path": "apps/web/src/features/nuni/NuniApp.test.tsx",
+      "latestReport": "web-final-focused.json",
+      "tests": {
+        "passed": 54
+      },
+      "sha256": "3803b628698cb9d238d0b0beb6d79b8fd479c5da53420824819f0ddd81c7f711"
+    },
+    {
+      "path": "apps/web/src/features/nuni/WorkspaceList.test.tsx",
+      "latestReport": "web-final-focused.json",
+      "tests": {
+        "passed": 21
+      },
+      "sha256": "43861d38303ec6510f38ad0ecfd993ec16a07e417cadbc5c1c7b625c15c742e3"
+    },
+    {
+      "path": "apps/web/src/features/nuni/assistant/AssistantThread.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 25
+      },
+      "sha256": "9733e233bdc916cca6083b76a0047df197d22fed16c92233b7390c7494d2e490"
+    },
+    {
+      "path": "apps/web/src/features/nuni/assistant/AssistantTronClassResult.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 12
+      },
+      "sha256": "965d03f28538dc79a2c57fa67f88cee81297242a7a2b7f1e954fed5595c65a26"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassAgentAccess.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 5
+      },
+      "sha256": "dc2494f9c6959684107b833ccc99cd67c64b52b7070d2cb9cb4137d6ee5378c6"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassAssignmentCancellation.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 19
+      },
+      "sha256": "047c071bba573e069d9d1380f686cb026f0a887e735199fda383fce16b4fa4b9"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassAssignmentConfirmation.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 12
+      },
+      "sha256": "d1ed7d235e062e83dd44f7511ece2b96c814b797a3d443b452a3e3322fc21126"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassAssignmentDetails.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 6
+      },
+      "sha256": "3fb67f395070c6355c765fa31429b7256765a5776017e88be2212e0e2483ea0a"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassAssignmentPending.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 14
+      },
+      "sha256": "bc91a078ec97fcefdc229263fd33a40f4b1c71c1c5971485ca612ea336c3e620"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassAssignmentRecovery.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 5
+      },
+      "sha256": "1de1e6a48d2ab30d705e86ef23ba0a214ca623169a3dedba4b71333f9d3dee7b"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassAssignmentRules.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 36
+      },
+      "sha256": "793f0afabdc22b1b35481da4824b2c0b97bb5a6204698869864483112001e31a"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassCourseActivities.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 10
+      },
+      "sha256": "b59eb5ba40bb27576f01d0ff637dd89cb637e7480954eba838455f15e6cd4539"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassExamList.test.tsx",
+      "latestReport": "web-final-focused.json",
+      "tests": {
+        "passed": 11
+      },
+      "sha256": "ff0435fc73b78b4c7a7c53f23e2411d78ba63e65e54dc177ce21f56145d7ae9c"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassMaterialDownload.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 11
+      },
+      "sha256": "f50caab9333a3590833849574ef2303acba7707126b85fa5f75b179fdc8d5db8"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassSubmissionAttachmentDownload.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 4
+      },
+      "sha256": "83000628bf7c5570ac8c8f45c2fed3481e7ca8d387466b4148dd254514633faf"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassSubmissionAvailability.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 4
+      },
+      "sha256": "dc7a96db33a5f932cf2140706c19a448946c3cb25ad517485cc246a3875f8ac1"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassSubmissionHistory.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 24
+      },
+      "sha256": "6ee0d89c526da7cdb8d9ba5fa50a4aac9fdc6547fb3c05aeb625835a0cd79f16"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassWorkspace.test.tsx",
+      "latestReport": "ux-directory-order-results.json",
+      "tests": {
+        "passed": 135
+      },
+      "sha256": "3882c9e6372066b11d37fb62c960f1baf83059b5b4553a42019f3dc50c85cbb5"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassWorkspaceDestination.test.tsx",
+      "latestReport": "ux-directory-order-results.json",
+      "tests": {
+        "passed": 37
+      },
+      "sha256": "61aeb36dccad6b8698522fe94a59a382c5239c6b59d907909198f7959676da01"
+    },
+    {
+      "path": "apps/web/src/features/tronclass/TronClassWorkspaceSession.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 11
+      },
+      "sha256": "6e3296aebccce05f2886729e36496511a7ec678753c0b579f0fff91571df31ab"
+    },
+    {
+      "path": "apps/web/src/instrumentation.schedulers.test.ts",
+      "latestReport": "web-runtime-main-final.json",
+      "tests": {
+        "passed": 1
+      },
+      "sha256": "fc06de595c73a017b82e3e0780b7c027df819e0ae34c980a43fb609c855120ec"
+    },
+    {
+      "path": "apps/web/src/instrumentation.test.ts",
+      "latestReport": "web-runtime-main-final.json",
+      "tests": {
+        "passed": 7
+      },
+      "sha256": "d1db53437c06677d03a3bb105952317a02ba756266bb38a040956aa01a029aa0"
+    },
+    {
+      "path": "apps/web/src/lib/calendarCourseDeadlines.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 19
+      },
+      "sha256": "ab2147124b58be28fdd1fe1b115e525ab8fb63addc4e71d93f5cc60637cd9705"
+    },
+    {
+      "path": "apps/web/src/lib/campusServices.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 35
+      },
+      "sha256": "fc3d533862dfad421b158bd8b86ea31aa504f87e54d3cbe3949c4e4d9196f249"
+    },
+    {
+      "path": "apps/web/src/lib/primaryNavigation.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 65
+      },
+      "sha256": "b459c55ace257e9be12313f0c7d5f542915d1f35c540c16e89ce98a026dd4f6f"
+    },
+    {
+      "path": "apps/web/src/lib/quickCampusActions.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 259
+      },
+      "sha256": "d3ab585ba0fdcf37bc733d2af9c35f8f35ae68f1c45e4e73574d3a9b0e486e0a"
+    },
+    {
+      "path": "apps/web/src/lib/server/fnDispatch.tronClassCourses.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 29
+      },
+      "sha256": "57b2ab381243ff3dd29bb39552385814c68bdf7d140a0cfb491a47b168d24c56"
+    },
+    {
+      "path": "apps/web/src/lib/server/fnDispatch.tronClassLms.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 221
+      },
+      "sha256": "a8877963f4de9768586bdc5d88f9957e0e20a191e7a7aae32ce87bdf755d96e7"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAcceptance.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 38
+      },
+      "sha256": "2d468927d5ac9f8ec3b6653553c50c85b228ddf2715c1d406a92fdd4991f7b4a"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAgent.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 125
+      },
+      "sha256": "3401ab209122052026a3789b18df6800b3e8b1207173948a854dd80442a44493"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAgentDownloadRoute.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 10
+      },
+      "sha256": "b05b829289471f508a1689ee1a52aa14abacb496651b72ff23b01762a2e716c4"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAgentGrants.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 23
+      },
+      "sha256": "98513f5f9021581a157f1c6518460304cf78c8538b7ba0f224dccf59679ff31f"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAgentPermissionsRoute.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 13
+      },
+      "sha256": "5bcdee2992c4a785723b6f77cddbf61c275abd981d105c81676b7b65211935ea"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAgentRoute.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 25
+      },
+      "sha256": "8b9fd8db93420a7dcb12234fc845b5c7b621271ff24890622a5789bfb28b4973"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAssignmentDetails.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 71
+      },
+      "sha256": "27b8ade363e78f94d672390561abba98e64f3b567c4a90db44ba4042331645aa"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassAttachmentCandidate.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 112
+      },
+      "sha256": "9febbe7d3b603674c85e33b194adea2a0f9fabf9d58704c7a6c94e4b53c3cfc0"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassBinding.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 71
+      },
+      "sha256": "575010d6e156066d4542b39db95a314f49ca6cea42b274fe47d7ed9c6b8d0420"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassControlledFlow.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 9
+      },
+      "sha256": "261a990c04ddfd86618fd3e43c8cd071ff48ea187123650b9dfa0867c2112af9"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassControlledJournal.emulator.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "skipped": 14
+      },
+      "sha256": "96a28a3a3abc6524ec5c84d8ce839279278110d693d664b06e593bceb7ed4439"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassControlledJournal.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 87
+      },
+      "sha256": "369b6e437c00a3177022f2846d71c247d3d8ccbed57684978ac3c799c12f4b99"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassCourseEnrollment.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 41
+      },
+      "sha256": "a4c34d95d7584cff0a1462770f23cac7a8476be236f34c50cbe2c639d9180940"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassDefaultSubmissionService.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 3
+      },
+      "sha256": "37290a29984f5db3756cd3b51596f11837756775bcae090132c00d9a26bb113e"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassDownloadTransport.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 31
+      },
+      "sha256": "a6aee577c825bab30c672b530ed95a1a1f9bccb75dda18e464e5c60c45b1b657"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassFinalSubmissionCandidate.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 35
+      },
+      "sha256": "37efd39417480a4c7355f7b187e633917a2edd50cdb7238f8889f0cf46876954"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassIdentityEvidence.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 20
+      },
+      "sha256": "88bf42d15ad07a02d75b98bfb5f25ce036c017c35c0a68669785edf3725fbca1"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassIntegrationAuth.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 16
+      },
+      "sha256": "65d39f2b8eb321e392315bb17634aa30f41020c6226b2ea2121068602d778f04"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassIntegrationRoute.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 61
+      },
+      "sha256": "4a75f2a5ebc584d99b46d1fe176e29afa682b79ffae3af761953a842fa10b390"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassIntegrationSource.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 132
+      },
+      "sha256": "26bb18c30afba1ddf5bca151493b8becda617e7888109af8d212c9dadd84d78e"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassLms.emulator.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "skipped": 3
+      },
+      "sha256": "0192dbb911ae88768329ed0a7c4d55c1460df2ee98305d6c3f913227787a0d65"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassLmsSource.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 8
+      },
+      "sha256": "8a5ee529169f7b388ec55256c3bd8b48d97df6e88e3e00dbae014caef92b1383"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassMaterialDownload.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 69
+      },
+      "sha256": "36a013258b270d0e8950ff9f0b8befb7df445fbb234da36ec2c08b783d802a7d"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassMaterialDownloadRoute.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 16
+      },
+      "sha256": "6628d86b3a46d7dbdb8033e16ee41ea0ec528e1ba28cd00046409dfd83f79a0c"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassMaterialFile.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 32
+      },
+      "sha256": "cea5a5c2bf231517db58bada10e6a2a6a426fb9f8b9ac3414e8639d1e9477e55"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassOperationReconcile.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 30
+      },
+      "sha256": "7299dc949d40bea41cadbe0f2b2d25f14a2dcea582631c304e25fb4aa89c1898"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassPlatformClosure.postgres.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "skipped": 19
+      },
+      "sha256": "0dfdf32f20bbace303286a6c529970f1b60c690c28bf152a7938f06360f665ea"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassPlatformClosure.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 46
+      },
+      "sha256": "6e0da1f9a35ca963a39bcb8e823402dc20608b82d63bf5a003f6ea09d09a2e54"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassPlatformClosureDatabase.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 24
+      },
+      "sha256": "5361f4dfd66691f806e44e6406f6b88b7bc1606543b2b986c7563270002c3c6e"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassPlatformClosureScheduler.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 37
+      },
+      "sha256": "b369da82072aaa57ba047d44a0f5edff6f72c40b8265fbc6d38bf4b1641f914d"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassPreparationRead.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 19
+      },
+      "sha256": "c144b216546b7c05350764f1697e8ee5f560da8a1257c8dfcab65928485683a9"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassPuAuthorization.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 156
+      },
+      "sha256": "ea2a089d5642dcd35473e8d8aee4125fa5fb1f6f4a270c28e9666b61fbafe183"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassPublicRouteFlow.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 14
+      },
+      "sha256": "742f92ea2d182696f8a2d74cac15a2e8bcc009a2bcbd89f1f5cf7dab3f377ed4"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassPublicSubmissionService.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 68
+      },
+      "sha256": "a1293c026756d56d84a9b9e8b323209f3a8d7e8073e5f9b0e6306c7535160cc6"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassRawSubmissionHistory.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 27
+      },
+      "sha256": "8003443a91015dfcfaea036f8cd3f3f0f26b91cc6c48485b15cede712634b006"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassRetention.emulator.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "skipped": 6
+      },
+      "sha256": "70f40cbe3d139a843b19757677bbf901f8623a79b8ebca1418274f8e619175c8"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassRetention.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 11
+      },
+      "sha256": "718e3126115631ddfb2e8c6c7b86ab40ac7d394c1e9f087e2cc39ab2d5d97072"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassRetentionScheduler.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 9
+      },
+      "sha256": "0c6327db15295c200d5b6b683ea116a0b3df7e512568bc06724f40adb962bdd1"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassSchoolSource.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 3
+      },
+      "sha256": "70ada5d43ad288cc0a11a078c2c884aa0fba95a2f7802a223848dec0bcac6248"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassSourceVisibility.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 16
+      },
+      "sha256": "07742ef5f53f790fb37b8fc10ff88696eab4650d0c830e6baa5e56143a42498e"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassSubmission.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 82
+      },
+      "sha256": "22fe6a8b2340a3c70da7dd2279f3de627a9941fbe61bc1c0477a0cd571241ef9"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassSubmissionAttachmentDownload.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 67
+      },
+      "sha256": "586fc422fca8cff600e949628a19307dbe70d7bb78d3edd6eda0d80787a49cbe"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassSubmissionAttachmentDownloadRoute.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 20
+      },
+      "sha256": "c8f839b7d4406f051c936046f3271ec83879325361fa0365b1d7c2d440d24714"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassSubmissionAvailability.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 103
+      },
+      "sha256": "3c5ffa62ec8a821bac9a8d1063cbd02897c516806562d9c6353fa43b70081c63"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassSubmissionCandidate.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 48
+      },
+      "sha256": "c14702811958e095407f9598a2727201f67bc50952f6f1449f1a3c682af0291b"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassSubmissionConfirmation.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 31
+      },
+      "sha256": "3b798f160724a06c39c18d70b89c1a5c3e82885956f77dea9c7c70ede09cc2bd"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassSubmissionHistory.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 139
+      },
+      "sha256": "022f62aef965fae73da068240fdb1a4159c469b255b2735a0caaf92d519c3d17"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassSubmissionProtocol.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 132
+      },
+      "sha256": "8fb11001bfa0ff5ae57ca678c9cec619894e8d4589a153d1d82ff51358562994"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassSubmissionReadback.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 149
+      },
+      "sha256": "19bf2307a0eca4afc493c534558dd0b145f630f43671130dfc9b0bcddd89f671"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassSubmissionSource.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 32
+      },
+      "sha256": "d5f4cdeb816a066e34a6d6933d847f664f126d3cb174b3ec4be87368b649b502"
+    },
+    {
+      "path": "apps/web/src/lib/server/tronClassWriteHeaders.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 13
+      },
+      "sha256": "302de0fcc8ced9fea791a64784e68b4c9b61a0eb56a191670e7f8da9e9c93d3e"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassAgentClient.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 7
+      },
+      "sha256": "b48c8e8c3c9212448e8c9805b07e1f7be68237ae552518ec9b2e53fe0d16bf96"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassAgentIntent.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 9304
+      },
+      "sha256": "d13d1c8ab7072d79082bc9c568a865a8d854416631a864261620ba50629d8fe7"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassBindingConsent.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 17
+      },
+      "sha256": "5327c3e9ccb2261e8cf7f703dcefa587fd3617aadf7641d8bf1679fe86705dbb"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassCourseRole.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 36
+      },
+      "sha256": "3745a21be1477340e60df0f8171389470d701a95d90bebc8df493bea7d122609"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassCourses.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 19
+      },
+      "sha256": "fc57917278bddbf6773e5e5284019a8f1bf69a5eda9af74a31a4144602c0fc3a"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassCourseworkPresentation.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 4
+      },
+      "sha256": "145cda625ca21ba74d14c6b32f257f0043b206305bf4d9737dfa375e83221861"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassIntegrationClient.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 104
+      },
+      "sha256": "e1b3f9eda9c1e349ef4f0282575545f8d7eb0784d1d0bf851e516aa35821e8d6"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassIntegrationEnabled.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 7
+      },
+      "sha256": "45df3e9032f1a85bce9f6fe130ba6d6b32c1139d535e29d920973785d947ad06"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassLms.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 18
+      },
+      "sha256": "04c7a2f899acd592681d750d876d6f213593a5d87bd5f8037a3c201cc8d5ff22"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassPreparationCancellationClient.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 21
+      },
+      "sha256": "f983b1154180214300dcdf97a2552f535b6f5877c7439d7ce91ef86903b8b9f9"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassSnapshotContinuity.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 47
+      },
+      "sha256": "2178bb05a135749081011ec71fab82f92e2657427d884f2889e582e4b9605f0c"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassSubmissionAttachmentClient.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 14
+      },
+      "sha256": "593bfd619800fa7138730c0a4db19ac9a910af9d223fa4bf45062c0b2b92a72d"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassSubmissionCancellation.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 15
+      },
+      "sha256": "a290012c99b2274756a6159945496e4978bfe70d1b719a7a6cf99f000cd42ab9"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassSubmissionConfirmation.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 39
+      },
+      "sha256": "87db2d64d054f4c36258723b3d65d26b4cf7c1256026a50e26de09a2e3597156"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassWorkspaceLink.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 2
+      },
+      "sha256": "98284080f9bbc1cbb270dbba6aae246257eeca9e36cd9a2e8e6c9f06ffe7747b"
+    },
+    {
+      "path": "apps/web/src/lib/tronClassWorkspacePresentation.test.ts",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 21
+      },
+      "sha256": "612253124c609ba82224b7ebc5468416904721d5f06302888b570d9bf4b0b775"
+    },
+    {
+      "path": "apps/web/src/lib/useTronClassCoursework.test.tsx",
+      "latestReport": "web-integration-final.json",
+      "tests": {
+        "passed": 66
+      },
+      "sha256": "2165805ad2dc08cb89b620b4a16465cd08495754e31f86b859118692e97cb35c"
+    }
+  ]
+}

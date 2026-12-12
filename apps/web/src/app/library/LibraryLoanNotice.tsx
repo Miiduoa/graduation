@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { toPublicSchoolId } from '@campus/shared/src/schoolIds';
+import { schoolLoginHref } from '@/lib/navigation';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import {
   libraryLoanNoticeTitle,
@@ -17,7 +20,28 @@ export function LibraryLoanNotice(props: {
 }) {
   const { user, loading } = useAuth();
   if (loading) return <p role="status">正在確認學校帳號…</p>;
-  if (!user) return <p role="status">請登入原學校帳號查看這筆借閱。</p>;
+  if (!user) {
+    const { schoolId, sourceSchoolId, loanId } = props;
+    if (
+      !schoolId ||
+      !sourceSchoolId ||
+      toPublicSchoolId(schoolId) !== toPublicSchoolId(sourceSchoolId) ||
+      !/^[a-zA-Z0-9_-]{1,80}$/.test(sourceSchoolId) ||
+      !loanId ||
+      loanId.length > 128 ||
+      loanId.includes('/') ||
+      loanId === '.' ||
+      loanId === '..'
+    ) {
+      return <p role="status">{libraryLoanNoticeUnavailable}</p>;
+    }
+    const query = new URLSearchParams({ schoolId: sourceSchoolId, campus: schoolId, loanId });
+    return (
+      <Link className="btn" href={schoolLoginHref('/library?' + query.toString())}>
+        登入原帳號查看借閱
+      </Link>
+    );
+  }
   return (
     <LoanDetails
       key={JSON.stringify([user.uid, props.schoolId, props.sourceSchoolId, props.loanId])}

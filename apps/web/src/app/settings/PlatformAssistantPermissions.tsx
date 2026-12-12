@@ -1,5 +1,6 @@
 'use client';
 
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import Link from 'next/link';
 import {
   useCallback,
@@ -12,6 +13,7 @@ import {
 import { NuniError } from '@campus/shared/src/nuni';
 import {
   PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS,
+  PLATFORM_ASSISTANT_PERMISSION_KEYS,
   createDefaultPlatformAssistantPermissions,
   parsePlatformAssistantPermissionState,
   type PlatformAssistantPermissionState,
@@ -25,12 +27,25 @@ import styles from './settings.module.css';
 
 const ACCOUNT = ACCOUNT_TERMS.platformAccount;
 
+const permissionCopy = {
+  createPersonalEvent: {
+    label: 'Add personal calendar events',
+    description: 'Nuni can prepare study sessions and events. Confirm each event before adding it.',
+  },
+  prepareFoodOrder: {
+    label: 'Prepare food order drafts',
+    description: 'Nuni can prepare a draft order. Review it before placing the order.',
+  },
+  submitAssignment: {
+    label: 'Submit course assignments',
+    description: 'Nuni can submit your text to a nuni course. Confirm the course, assignment and full text each time.',
+  },
+} satisfies Record<keyof PlatformAssistantPermissions, { label: string; description: string }>;
+
 const CHANGE_KEY = 'nuni.platform.assistant-permissions-changed';
 
 function samePermissions(a: PlatformAssistantPermissions, b: PlatformAssistantPermissions) {
-  return (
-    a.createPersonalEvent === b.createPersonalEvent && a.prepareFoodOrder === b.prepareFoodOrder
-  );
+  return PLATFORM_ASSISTANT_PERMISSION_KEYS.every(key => a[key] === b[key]);
 }
 
 type PendingDraft = { revision: number; permissions: PlatformAssistantPermissions };
@@ -77,6 +92,7 @@ export function clearPlatformAssistantDrafts() {
 }
 
 export function PlatformAssistantPermissions({ returnUrl = '/settings?section=assistant' }: { returnUrl?: string }) {
+  const t = useWebLanguage();
   const auth = useNuniSession();
   const scope = draftScope(auth);
   const currentScope = useRef(scope);
@@ -106,10 +122,10 @@ export function PlatformAssistantPermissions({ returnUrl = '/settings?section=as
   if (!auth.session) {
     return (
       <div className={styles.notice}>
-        <h3>登入後設定助理權限</h3>
-        <p>登入 {ACCOUNT}後，即可選擇允許助理代辦的項目。</p>
+        <h3>{t('登入後設定助理權限', 'Sign in to manage assistant permissions')}</h3>
+        <p>{t(`登入 ${ACCOUNT}後，即可選擇允許助理代辦的項目。`, 'Choose which tasks Nuni may prepare after you sign in.')}</p>
         <Link className="btn primary" href={loginHref(returnUrl)}>
-          前往登入
+          {t('前往登入', 'Sign in')}
         </Link>
       </div>
     );
@@ -136,6 +152,9 @@ function PlatformAssistantPermissionsEditor({
   context: string;
   isCurrent: () => boolean;
 }) {
+  const t = useWebLanguage();
+  const actionLabel = (row: typeof PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS[number]) =>
+    t(row.label, permissionCopy[row.key].label);
   const [snapshot, setSnapshot] = useState<PlatformAssistantPermissionState | null>(null);
   const [draft, setDraft] = useState(createDefaultPlatformAssistantPermissions);
   const [busy, setBusy] = useState<'load' | 'save' | null>('load');
@@ -165,7 +184,7 @@ function PlatformAssistantPermissionsEditor({
     lock.current = true;
     const run = ++generation.current;
     try {
-      const next = checked(await browserRequest('assistant-permissions', context));
+      const next = checked(await browserRequest('assistant-permissions/v2', context));
       if (!current() || run !== generation.current) return;
       const pending = pendingDrafts.get(draftKey);
       const restore =
@@ -229,7 +248,7 @@ function PlatformAssistantPermissionsEditor({
     setSaved(false);
     try {
       const next = checked(
-        await browserRequest('assistant-permissions', context, {
+        await browserRequest('assistant-permissions/v2', context, {
           expectedRevision: snapshot.revision,
           permissions: expected,
         }),
@@ -270,20 +289,19 @@ function PlatformAssistantPermissionsEditor({
     <section className={styles.stack} aria-label={`${ACCOUNT}的助理權限`}>
       <div className={styles.sectionHeading}>
         <h3 className={styles.groupHeading}>{ACCOUNT}的代辦動作</h3>
-        <p>選擇允許助理代辦的項目。預設開啟，每次執行仍需確認。</p>
       </div>
       <div className={styles.group}>
         {PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS.map((row) => (
           <div className={styles.row} key={row.key}>
             <div className={styles.rowText}>
-              <h3>{row.label}</h3>
-              <p id={`platform-permission-${row.key}`}>{row.description}</p>
+              <h3>{actionLabel(row)}</h3>
+              <p className={styles.srOnly} id={`platform-permission-${row.key}`}>{t(row.description, permissionCopy[row.key].description)}</p>
             </div>
             <button
               type="button"
               className={styles.toggle}
               role="switch"
-              aria-label={row.label}
+              aria-label={actionLabel(row)}
               aria-describedby={`platform-permission-${row.key}`}
               aria-checked={draft[row.key]}
               disabled={disabled}
@@ -328,7 +346,7 @@ function PlatformAssistantPermissionsEditor({
           disabled={disabled || !dirty}
           onClick={() => void save()}
         >
-          {busy === 'save' ? '儲存中…' : `儲存 ${ACCOUNT}的助理權限`}
+          {busy === 'save' ? t('儲存中…', 'Saving…') : t(`儲存 ${ACCOUNT}的助理權限`, 'Save permissions')}
         </button>
       </SaveBar>
       <p className={styles.description}>

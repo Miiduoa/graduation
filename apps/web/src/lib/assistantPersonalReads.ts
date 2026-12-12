@@ -27,6 +27,8 @@ type ReadIntent = {
   current: boolean;
   submitted: boolean;
   taskKind?: 'assignment' | 'quiz';
+  /** A complete, explicit device-only request must never trigger an account read. */
+  calendarSource?: 'device';
   hours?: [number, number];
   from?: string;
   to?: string;
@@ -38,7 +40,9 @@ const clean = (value: string) => value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, 
 /** Recognizes direct reads only. Mixed requests and mutations stay with the action engine. */
 export function personalAssistantReadIntent(question: string, now = new Date()): ReadIntent | null {
   if (question.length > 500 || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(question) || !Number.isFinite(now.getTime())) return null;
-  const text = question.normalize('NFKC').trim();
+  const normalized = question.normalize('NFKC').trim();
+  const deviceOnly = /^(?:只|僅)(?:查詢|查看|查|看)(?:本機|這台裝置|此瀏覽器)(?:(?:儲存|保存)的|的)?/.exec(normalized);
+  const text = deviceOnly ? '查' + normalized.slice(deviceOnly[0].length) : normalized;
   if (isTodayPriorityQuestion(question)) {
     const today = classDate(now);
     return { kind: 'today-priority', from: today, to: today, next: false, current: false, submitted: false };
@@ -51,6 +55,7 @@ export function personalAssistantReadIntent(question: string, now = new Date()):
   const schedule = /課表|下一堂|下堂課|什麼課|哪些課|幾堂|有課|上課|課在哪|教室/.test(text);
   const calendar = /行事曆|行程|個人活動/.test(text);
   if (Number(coursework) + Number(schedule) + Number(calendar) !== 1) return null;
+  if (deviceOnly && !calendar) return null;
   if (!/查|看|列|整理|哪些|什麼|多少|幾|何時|哪|有沒有|還有|未交|沒交|待交|待辦|要交|要繳|交了|已交|已繳|截止|期限|我的|下一堂|下堂課|課表/.test(text)) return null;
   const today = classDate(now);
   const temporal = text.match(/後天|明天|明日|今天|今日|今晚|(?:這|本|下)(?:週|周|禮拜|星期)|未來(?:七|7)天|接下來(?:七|7)天|\d{4}[-/]\d{1,2}[-/]\d{1,2}/g) ?? [];
@@ -99,6 +104,7 @@ export function personalAssistantReadIntent(question: string, now = new Date()):
     submitted,
     ...(coursework && /作業/.test(text) && !/測驗/.test(text) ? { taskKind: 'assignment' as const } : {}),
     ...(coursework && /測驗/.test(text) && !/作業/.test(text) ? { taskKind: 'quiz' as const } : {}),
+    ...(deviceOnly ? { calendarSource: 'device' as const } : {}),
     from, to, hours,
   };
 }
@@ -176,9 +182,16 @@ export async function answerAssistantPersonalQuestion(
     }
     const school = await readAssistantSchoolCoursework(scope, options);
     assertActive();
-    if (!work && !school && options.fallbackOnMissing) return null;
-    if (!work && !school)
-      return result('這次無法讀取課程與作業資料，尚未確認有哪些未交項目。請稍後重試；不會把讀取失敗當成沒有作業。', ['classroom']);
+    // No verified school binding means that source failed; it is not an empty success.
+    if (!work && !school?.binding) {
+      if (options.fallbackOnMissing) return null;
+      const content = '這次無法讀取課程與作業資料，尚未確認有哪些未交項目。請稍後重試；不會把讀取失敗當成沒有作業。'
+        + (school?.error ? `\n${school.error}` : '');
+      return {
+        ...result(content, ['classroom']),
+        ...(school ? { schoolCourseworkUnavailable: true as const } : {}),
+      };
+    }
     const partial = !work || work.partial || Boolean(school?.error);
     const courseCount = (work?.courseCount ?? 0) + (school?.courseCount ?? 0);
     const tasks = sortStudyTasks(work?.agenda.tasks ?? [], now).filter((task) => {
@@ -221,15 +234,14 @@ export async function answerAssistantPersonalQuestion(
       (school?.tasks ?? []).some(task => !task.dueAt && !task.submitted)))
       lines.push('另有未設定截止日期的項目，未列入這段日期。');
     lines.push(`查詢時間：${formatTaipeiDateTime(now, { seconds: false })}。`);
-    const courseworkTargets = parseAssistantCourseworkTargets(entries.slice(0, 12).flatMap(task => task.nuni ? [task.nuni] : [])
-      .filter((task) => !intent.submitted && task.state === 'open' && !task.submittedAt &&
-        task.dueAt && Date.parse(task.dueAt) > now.getTime())
-      .map((task) => ({ workspaceId: task.courseId, taskId: task.id, kind: task.kind,
-        title: clean(task.title), courseTitle: clean(task.courseTitle), dueAt: task.dueAt })));
+    const courseworkTargets = parseAssistantCourseworkTargets(entries.slice(0, 12)
+      .filter(task => !intent.submitted && !task.closed && task.dueAt && Date.parse(task.dueAt) > now.getTime())
+      .map(task => ({ ...task.source, title: clean(task.source.title), courseTitle: clean(task.source.courseTitle), dueAt: task.dueAt })));
     return { ...result(lines.join('\n'), ['classroom']), courseworkTargets,
+      ...(partial || entries.length !== courseworkTargets.length ? { courseworkSelectionRequired: true as const } : {}),
       courseworkSources: entries.slice(0, 12).map(task => task.source),
       ...(school?.binding ? { schoolCoursework: school.binding } : school ? { schoolCourseworkUnavailable: true } : {}),
-      sourceCoursework: entries.length === 1 ? entries[0].source : undefined };
+      sourceCoursework: !partial && entries.length === 1 ? entries[0].source : undefined };
   }
   let imported: PersonalImportRecord[] = [];
   let unavailable = false;
@@ -240,7 +252,11 @@ export async function answerAssistantPersonalQuestion(
     let cloudRead = false;
     let cloudUnavailable = false;
     let conflicts = false;
-    if (options.fallbackOnMissing) {
+    // This is the same first-party, session-scoped read used by the calendar.
+    // The conversation's Groq consent controls model disclosure, not access to
+    // the account data the person explicitly asked to see. Only an explicit
+    // device-only request skips the account source.
+    if (intent.calendarSource !== 'device') {
       try {
         const snapshot = parsePersonalImportSnapshot(
           await browserRequest('personal-imports/read', options.context, { schoolId: scope.schoolId }),

@@ -73,7 +73,7 @@ export function CookiePreferencesButton({
   );
 }
 
-export function CookiePreferences() {
+export function CookiePreferences({ showPolicyLink = true }: { showPolicyLink?: boolean }) {
   const snapshot = useCookieChoice();
   const consent = parseCookieConsent(snapshot ?? null);
   const titleId = useId();

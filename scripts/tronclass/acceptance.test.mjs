@@ -652,6 +652,14 @@ test('builds and loads the real server runtime, then runs private-file preflight
   assert.equal(await runAcceptanceCli(['reconcile', '--plan', planPath], options), 0);
   assert.equal(f.posts(), 1);
   assert.equal(f.writes(), writes);
+  for (const line of output.trim().split('\n').map(line => JSON.parse(line))) {
+    if (line.status === 'confirmed') {
+      assert.match(line.releaseProof.documentId, /^[a-f0-9]{64}$/);
+      assert.match(line.releaseProof.signature, /^[a-f0-9]{64}$/);
+    } else {
+      assert.equal(line.releaseProof, undefined);
+    }
+  }
   assert.deepEqual(
     output
       .trim()

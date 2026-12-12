@@ -1,0 +1,19 @@
+{
+  "checkedAt": "2026-12-05T05:22:48.502270+00:00",
+  "sourceHead": "4b8f12e0909f77c95d669c83dc64b513bd619858",
+  "runId": "5453ae10f4c5668d2f53fa9c77126eb4",
+  "exitCode": 1,
+  "authAndFirestoreStarted": true,
+  "publicFixturesSeeded": true,
+  "acceptancePassed": false,
+  "assertionsReached": false,
+  "failure": "Next dev instrumentation compile could not resolve stream from the shared dependency tree; /health/live returned HTTP 500.",
+  "cleanupPortsFree": [
+    3291,
+    19291,
+    18291,
+    4492,
+    4592,
+    9150
+  ]
+}

@@ -27,5 +27,11 @@ export type AssistantConversationNavigation = {
   items: Array<{ id: string; title: string }>;
   blockedReason: string;
   onCreate: () => void;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, turnIndex?: number) => void;
+  initialTurn?: number;
+  taskScope?: {
+    accountId: string;
+    schoolId: string;
+    previous: Array<{ id: string; turns: V2Turn[]; states: V2ActionStates }>;
+  };
 };

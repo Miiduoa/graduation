@@ -136,8 +136,8 @@ it('maps verified school work to Taiwan dates, canonical links and distinct subm
   const rows = calendarDeadlinesFromTronClassSnapshot(snapshot);
   expect(rows.map((row) => row.submissionStatus)).toEqual(['pending', 'submitted', 'unknown']);
   expect(rows[0]).toMatchObject({
-    id: 'tronclass:12:51', source: 'tronclass', sourceLabel: CALENDAR_DEADLINE_SOURCE_TRONCLASS,
-    dueDate: '2026-12-04', dueTime: '00:30', href: schoolCourseHref(12, { homeworkId: 51 }),
+    id: `tronclass:${schoolSnapshot().revision}:12:51`, source: 'tronclass', sourceLabel: CALENDAR_DEADLINE_SOURCE_TRONCLASS,
+    dueDate: '2026-12-04', dueTime: '00:30', href: schoolCourseHref(12, { homeworkId: 51, revision: snapshot.revision }),
   });
   expect(snapshot.homework[0].href).toBe('https://untrusted.invalid/');
 });
@@ -146,7 +146,7 @@ it('keeps teaching deadlines without turning them into personal unsubmitted work
   const snapshot = schoolSnapshot();
   snapshot.courses[0].courseRole = 'teacher';
   expect(calendarDeadlinesFromTronClassSnapshot(snapshot)).toEqual([
-    expect.objectContaining({ id: 'tronclass:12:51', href: schoolCourseHref(12) }),
+    expect.objectContaining({ id: `tronclass:${schoolSnapshot().revision}:12:51`, href: schoolCourseHref(12, { revision: snapshot.revision }) }),
   ]);
   expect(calendarDeadlinesFromTronClassSnapshot(snapshot)[0].submissionStatus).toBeUndefined();
   expect(calendarTronClassCoverage(snapshot).complete).toBe(true);
@@ -183,7 +183,7 @@ it('keeps undated, malformed and orphaned school work out of date lists and dedu
     { ...item, id: 52, deadline: null }, { ...item, id: 53, deadline: 'invalid' },
     { ...item, id: 54, courseId: 999 }, { ...item, id: -1 },
   ];
-  expect(calendarDeadlinesFromTronClassSnapshot(snapshot).map((row) => row.id)).toEqual(['tronclass:12:51']);
+  expect(calendarDeadlinesFromTronClassSnapshot(snapshot).map((row) => row.id)).toEqual([`tronclass:${schoolSnapshot().revision}:12:51`]);
   expect(calendarDeadlinesFromTronClassSnapshot(null)).toEqual([]);
 });
 

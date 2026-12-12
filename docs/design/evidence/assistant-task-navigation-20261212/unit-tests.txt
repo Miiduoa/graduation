@@ -1,0 +1,33 @@
+(node:5) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:17) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+ RUN  v4.1.12 /workspace/scratch/08b8b4f33c74/graduation-figma/apps/web
+
+(node:52) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:53) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/features/nuni/assistant/AssistantCards.test.tsx (22 tests) 460ms
+(node:68) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/features/nuni/assistant/AssistantTaskPlan.test.tsx (43 tests) 466ms
+(node:76) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/features/nuni/Assistant.conversationNavigation.test.tsx (4 tests) 648ms
+   ✓ keeps each unsent draft when creating and returning to a conversation without any ask or write  303ms
+(node:84) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/features/nuni/assistant/AssistantConversationLayout.test.tsx (8 tests) 417ms
+(node:92) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ✓ src/features/nuni/assistant/taskPresentation.test.ts (18 tests) 10ms
+ ✓ src/features/nuni/assistant/AssistantThread.workspaceScroll.test.tsx (5 tests) 303ms
+
+ Test Files  6 passed (6)
+      Tests  100 passed (100)
+   Start at  06:58:02
+   Duration  5.41s (transform 2.69s, setup 415ms, import 4.27s, tests 2.30s, environment 3.05s)
+
+JSON report written to /workspace/scratch/08b8b4f33c74/graduation-figma/docs/design/evidence/assistant-task-navigation-20261212/unit-results.json

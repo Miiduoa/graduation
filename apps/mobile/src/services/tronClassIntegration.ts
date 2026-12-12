@@ -483,7 +483,7 @@ export function createNativeTronClassClient(access: TronClassAccess) {
         throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
       const value = sameRevision(
         parseNativeTronClassSnapshot(
-          await request('sync', { courseContextVersion: 1, ...(coursePeriod && { coursePeriod }), ...(overviewContents ? { overviewContents: true } : {}), ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision }),
+          await request('sync', { courseContextVersion: 1, ...(coursePeriod && { coursePeriod }), ...(overviewContents ? { overviewContents: true } : {}), ...(courseId === undefined ? {} : { courseId }), revision: expectedRevision }, signal),
         ),
         expectedRevision,
       );
@@ -514,6 +514,30 @@ export function createNativeTronClassClient(access: TronClassAccess) {
         }),
         expectedRevision,
       );
+    },
+    async recoverOperation(
+      courseId: number,
+      homeworkId: number,
+      expectedRevision: string,
+      hint?: string,
+      signal?: AbortSignal,
+    ): Promise<string | null> {
+      if (!id(courseId) || !id(homeworkId) || !revision(expectedRevision) ||
+        (hint !== undefined && !isTronClassOperationId(hint)))
+        throw new NuniError(422, 'TRONCLASS_INVALID_INPUT');
+      // Recovery reads the server journal for the current bound student. It
+      // never creates an operation or interprets a missing record as a receipt.
+      const value = await request('recover-operation', {
+        courseId, homeworkId, revision: expectedRevision, ...(hint === undefined ? {} : { hint }),
+      }, signal);
+      if (!record(value) || value.source !== 'tronclass' || value.schoolId !== 'pu' ||
+        value.courseId !== courseId || value.homeworkId !== homeworkId || value.revision !== expectedRevision)
+        return invalid();
+      const operationId = value.operationId;
+      if (operationId === null) return null;
+      if (typeof operationId !== 'string' || !isTronClassOperationId(operationId) ||
+        (hint !== undefined && operationId !== hint)) return invalid();
+      return operationId;
     },
     async submit(input: {
       courseId: number;
@@ -672,7 +696,7 @@ export function nativeTronClassError(error: unknown): string {
 export function safeTronClassSourceHref(value: string): string | null {
   try {
     const url = new URL(value);
-    return url.origin === 'https://tronclass.pu.edu.tw' && !url.username && !url.password
+    return url.protocol === 'https:' && url.origin === 'https://tronclass.pu.edu.tw' && !url.username && !url.password
       ? url.href
       : null;
   } catch {

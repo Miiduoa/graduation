@@ -63,9 +63,9 @@ it('explains the source record date for a later-added campus place before and af
   await screen.findByRole('heading', { name: '請確認建議的地點' });
   expect(screen.getByText(/來源記錄日期\s*2026-10-19/).textContent).toMatch(/非即時/);
   fireEvent.click(screen.getByRole('button', { name: '確認地點並建立步行路線' }));
-  await screen.findByRole('link', { name: '終點來源' });
+  await screen.findByRole('link', { name: '終點來源（另開分頁）' });
   expect(screen.getByText(/來源記錄日期\s*2026-10-19/).textContent).toMatch(/非即時/);
-  expect(screen.getByRole('link', { name: '終點來源' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '終點來源（另開分頁）' }).getAttribute('href')).toBe(
     place!.sourceUrl,
   );
 });
@@ -87,10 +87,10 @@ it('requires explicit disclosure consent before model execution and a second con
   fireEvent.click(screen.getByRole('button', { name: '同意傳送並取得建議' }));
   await screen.findByRole('heading', { name: '請確認建議的地點' });
   expect(screen.getByText('甲樓 → 乙館')).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '在 Google 地圖開啟' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 Google 地圖開啟（另開分頁）' })).toBeNull();
   expect(call.mock.calls.map((c) => c[0])).toEqual(['status', 'prepareGroq', 'confirm', 'execute']);
   fireEvent.click(screen.getByRole('button', { name: '確認地點並建立步行路線' }));
-  await screen.findByRole('link', { name: '在 Google 地圖開啟' });
+  await screen.findByRole('link', { name: '在 Google 地圖開啟（另開分頁）' });
   expect(call.mock.calls.at(-1)?.[0]).toBe('route');
 });
 it('cancel before approval does not send model request', async () => {

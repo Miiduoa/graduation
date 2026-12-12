@@ -8,6 +8,7 @@ import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework'
 import { createTronClassClient, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
 import type { TronClassConnection, TronClassSnapshot } from '@/lib/tronClassIntegrationTypes';
 import { clearTronClassSnapshotContinuity, publishTronClassSnapshot, readTronClassSnapshot } from '@/lib/tronClassSnapshotContinuity';
+import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import { loadNuniCalendarDeadlines, type CalendarCourseDeadline } from '@/lib/calendarCourseDeadlines';
 import { personalImportsStorageKey } from '@/lib/personalImports';
 
@@ -100,7 +101,7 @@ afterEach(() => {
 
 it('displays homework dates automatically for an enabled, connected TronClass workspace', async () => {
   render(<TronClassConnectProvider enabled={true}><PersonalCalendar /></TronClassConnectProvider>);
-  expect(await screen.findByRole('link', { name: '查看原作業：校方報告' })).toBeTruthy();
+  expect(await screen.findByRole('link', { name: '查看作業：校方報告' })).toBeTruthy();
   expect(state.sync).toHaveBeenCalledTimes(1);
 });
 
@@ -129,7 +130,7 @@ it('requires an explicit school read and never treats an unread school source as
   expect(state.sync).not.toHaveBeenCalled();
   expect(screen.queryByText(/沒有作業或測驗截止/)).toBeNull();
   const link = await readSchool();
-  expect(link.getAttribute('href')).toBe(schoolCourseHref(12, { homeworkId: 51 }));
+  expect(link.getAttribute('href')).toBe(schoolCourseHref(12, { homeworkId: 51, revision }));
   expect(link.getAttribute('target')).toBeNull();
   expect(link.getAttribute('href')).not.toContain('tronclass.pu.edu.tw');
   expect(state.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), revision);
@@ -189,6 +190,8 @@ it('restores the same homework read on home after checking the calendar binding 
   home.unmount();
   render(<PersonalCalendar />);
   await screen.findByRole('link', { name: '查看作業：校方報告' });
+  const calendarLink = await screen.findByRole('link', { name: '查看原作業：校方報告（另開分頁）' });
+  expect(calendarLink.getAttribute('href')).toBe(tronClassActivityHref(12, 51));
   expect(state.status).toHaveBeenCalledTimes(3);
   expect(state.sync).toHaveBeenCalledTimes(1);
   expect(screen.queryByText('顯示上次讀取的課務，可重新讀取以更新。')).toBeNull();

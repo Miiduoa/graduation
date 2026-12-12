@@ -7,8 +7,9 @@ const directory = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(directory, '../../..');
 const output = path.join(root, 'artifacts/today-agent');
 await mkdir(output, { recursive: true });
+await writeFile(path.join(output, '.gitignore'), '*\n');
 const boundaries = {
-  campus: `export const useCampusBrowseContext=()=>({status:'ready',schoolId:'fixture-campus-a'});`,
+  campus: `export const useCampusBrowseContext=()=>({status:'ready',schoolId:new URLSearchParams(location.search).get('source')==='tronclass'?'pu':'fixture-campus-a'});`,
   enabled: `export const useAssistantEnabled=()=>true;`,
   link: `import {createElement} from 'react'; export const useLinkStatus=()=>({pending:false}); export default function Link({children,prefetch,replace,scroll,...props}){return createElement('a',props,children)}`,
 };

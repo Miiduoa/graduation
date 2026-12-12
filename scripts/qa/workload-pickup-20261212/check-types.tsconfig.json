@@ -1,0 +1,29 @@
+{
+  "extends": "../../../apps/web/tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "incremental": false,
+    "typeRoots": [
+      "../../../node_modules/@types"
+    ]
+  },
+  "files": [
+    "../../../node_modules/next/index.d.ts",
+    "../../../node_modules/next/types/global.d.ts",
+    "../../../node_modules/next/image-types/global.d.ts",
+    "../../../apps/web/src/features/nuni/StudyWorkloadPlanner.tsx",
+    "../../../apps/web/src/features/nuni/StudyAgenda.tsx",
+    "../../../apps/web/src/features/nuni/WorkspaceList.tsx",
+    "../../../apps/web/src/features/nuni/TodayAgent.tsx",
+    "../../../apps/web/src/features/nuni/assistant/AssistantFollowthrough.tsx",
+    "../../../apps/web/src/components/today/TodayAgentPanel.tsx",
+    "../../../apps/web/src/features/food/FoodMenu.tsx",
+    "../../../apps/web/src/features/food/FoodWorkspace.tsx",
+    "../../../apps/web/src/lib/nuni/assistantV2/courseworkWorkload.ts",
+    "../../../apps/web/src/lib/nuni/assistantV2/tronClassCourseworkAdapter.ts",
+    "../../../apps/web/src/lib/nuni/assistantV2/handler.ts",
+    "../../../apps/web/src/components/timetable/TronClassTimetable.tsx",
+    "../../../apps/web/src/app/timetable/page.tsx"
+  ],
+  "include": []
+}

@@ -397,3 +397,112 @@ it('suppresses a late continue page after the account switches', async () => {
   expect(screen.queryByRole('link', { name: /較早的主鍵講義/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /關聯與主鍵/ })).toBeNull();
 });
+
+it('keeps the successful course and retries only the failed first page', async () => {
+  const other = 'cw_22222222-2222-4222-8222-222222222222';
+  let retry = false;
+  state.request.mockImplementation(async (path: string) => {
+    if (path === 'class-workspaces') return { workspaces: [
+      { id: workspaceId, title: '資料庫系統', state: 'active', memberRole: 'student' },
+      { id: other, title: '專題研究', state: 'active', memberRole: 'student' },
+    ] };
+    if (path.includes(other)) {
+      if (!retry) throw new TypeError('Failed to fetch');
+      return { materials: [{ ...olderMaterial, workspaceId: other }], nextCursor: null };
+    }
+    return { materials: [material], nextCursor: null };
+  });
+  render(<CourseMaterialSearch />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  expect(await screen.findByRole('link', { name: /關聯與主鍵/ })).toBeTruthy();
+  expect(screen.getByText('課程空間已搜完 1／2 門')).toBeTruthy();
+  retry = true;
+  fireEvent.click(screen.getByRole('button', { name: '重試專題研究' }));
+  expect(await screen.findByRole('link', { name: /較早的主鍵講義/ })).toBeTruthy();
+  expect(screen.getByText('課程空間已搜完 2／2 門')).toBeTruthy();
+  expect(state.request.mock.calls.filter(([path]) => String(path).includes(workspaceId))).toHaveLength(1);
+});
+
+it('drops a revoked course while another continuation is still pending', async () => {
+  const other = 'cw_22222222-2222-4222-8222-222222222222';
+  let settle!: () => void;
+  state.request.mockImplementation(async (path: string, _ctx, _input, _method, query) => {
+    if (path === 'class-workspaces') return { workspaces: [
+      { id: workspaceId, title: '資料庫系統', state: 'active', memberRole: 'student' },
+      { id: other, title: '專題研究', state: 'active', memberRole: 'student' },
+    ] };
+    if (query?.cursor) {
+      if (path.includes(workspaceId)) throw new NuniError(403, 'FORBIDDEN');
+      await new Promise<void>((resolve) => { settle = resolve; });
+      return { materials: [], nextCursor: null };
+    }
+    return {
+      materials: [path.includes(workspaceId) ? material : { ...olderMaterial, workspaceId: other }],
+      nextCursor: 'older',
+    };
+  });
+  render(<CourseMaterialSearch />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  await screen.findByRole('link', { name: /關聯與主鍵/ });
+  fireEvent.click(screen.getByRole('button', { name: '繼續載入較早教材' }));
+  await waitFor(() => expect(screen.queryByRole('link', { name: /關聯與主鍵/ })).toBeNull());
+  expect(screen.getByRole('link', { name: /較早的主鍵講義/ })).toBeTruthy();
+  await act(async () => settle());
+});
+
+it('restoring a page rereads memberships without displaying seed rows from a revoked course', async () => {
+  const onJoin = vi.fn();
+  const seed = { items: [{ ...material, courseTitle: '資料庫系統' }], courseIds: [workspaceId], truncated: false };
+  render(<CourseMaterialSearch seed={seed} onJoin={onJoin} />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  await screen.findByRole('link', { name: /關聯與主鍵/ });
+  let settle!: (result: { workspaces: never[] }) => void;
+  state.request.mockImplementationOnce(() => new Promise(resolve => { settle = resolve; }));
+  act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await waitFor(() => expect(screen.queryByRole('link', { name: /關聯與主鍵/ })).toBeNull());
+  await act(async () => settle({ workspaces: [] }));
+  fireEvent.click(await screen.findByRole('button', { name: '加入課程' }));
+  expect(onJoin).toHaveBeenCalledTimes(1);
+});
+
+it('shows a finished course before a slower first page and cancels its late result when the query is cleared', async () => {
+  const other = 'cw_22222222-2222-4222-8222-222222222222';
+  let settle!: () => void;
+  state.request.mockImplementation(async (path: string) => {
+    if (path === 'class-workspaces') return { workspaces: [
+      { id: workspaceId, title: '資料庫系統', state: 'active', memberRole: 'student' },
+      { id: other, title: '專題研究', state: 'active', memberRole: 'student' },
+    ] };
+    if (path.includes(other)) {
+      await new Promise<void>(resolve => { settle = resolve; });
+      return { materials: [{ ...olderMaterial, workspaceId: other }], nextCursor: null };
+    }
+    return { materials: [material], nextCursor: null };
+  });
+  render(<CourseMaterialSearch />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  await screen.findByRole('link', { name: /關聯與主鍵/ });
+  expect(screen.getByText('課程空間已搜完 1／2 門')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '清除關鍵字' }));
+  await act(async () => settle());
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByLabelText('搜尋教材')).toHaveProperty('value', '');
+});
+
+it.each(['same', 'different'])('restores the search phrase only for the %s session after opening a material', async (account) => {
+  const original = render(<CourseMaterialSearch />);
+  fireEvent.change(screen.getByLabelText('搜尋教材'), { target: { value: '主鍵' } });
+  const link = await screen.findByRole('link', { name: /關聯與主鍵/ });
+  // Keep the real click handler, but let the test perform the route unmount/remount.
+  const preventNavigation = (event: Event) => event.preventDefault();
+  document.addEventListener('click', preventNavigation, { once: true });
+  fireEvent.click(link);
+  original.unmount();
+  if (account === 'different') state.context = 'session-b';
+  state.request.mockResolvedValue({ workspaces: [] });
+  render(<CourseMaterialSearch />);
+  expect(screen.getByLabelText('搜尋教材')).toHaveProperty('value', account === 'same' ? '主鍵' : '');
+  expect(screen.queryByRole('link', { name: /關聯與主鍵/ })).toBeNull();
+  if (account === 'same') await screen.findByText('目前沒有可搜尋的課程空間');
+});

@@ -13,6 +13,11 @@ from urllib.parse import parse_qsl, urlencode, urlparse
 
 from playwright.async_api import async_playwright, expect
 
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / 'artifacts' / 'ai-workspace'
 SCENARIOS = [
@@ -260,9 +265,9 @@ async def check_coursework(page, report):
     await panel.get_by_role('button', name='收合', exact=True).click()
     await expect(panel).not_to_be_visible()
     await tracked.scroll_into_view_if_needed()
-    await expect(tracked.get_by_role('link', name='查看「合成資料模型作業」的作業', exact=True)).to_have_attribute(
+    await expect(tracked.get_by_role("link", name=link_name('查看「合成資料模型作業」的作業'))).to_have_attribute(
         'href', '/classroom/course/qa-course#assignment-qa-work')
-    await expect(tracked.get_by_role('link', name='查看「合成資料模型作業」的行程', exact=True)).to_have_attribute(
+    await expect(tracked.get_by_role("link", name=link_name('查看「合成資料模型作業」的行程'))).to_have_attribute(
         'href', '/calendar?schoolId=pu&eventId=qa-chat-coursework-001')
     await inspect_layout(page, report, 'today-tracking')
     report['checks'].append('Minimizing exposes the actual Today tracking card with source-bound coursework and calendar links')
@@ -302,7 +307,7 @@ async def check_workspace_confirmation(page, report):
     }''')
     before = await page.evaluate('window.__aiWorkspaceQA.snapshot()')
     assert not before['coursework']['writes'], before
-    await panel.get_by_role('link', name='展開助理工作區', exact=True).click()
+    await panel.get_by_role("link", name=link_name('展開助理工作區')).click()
     await expect(panel).to_have_attribute('data-assistant-presentation', 'workspace')
     await expect(confirm).to_be_enabled()
     assert await page.evaluate('window.__pendingWorkspacePanel === document.getElementById("campus-assistant-workspace")')
@@ -327,7 +332,7 @@ async def check_workspace_confirmation(page, report):
     assert len(data['journalAtConfirm']) == 1 and data['journalRemovals'], verified
     assert all(row['proofs'] == data['proofs'] for row in data['journalRemovals']), verified
     await expect(confirm).to_have_count(0)
-    await panel.get_by_role('link', name='回到剛才頁面', exact=True).click()
+    await panel.get_by_role("link", name=link_name('回到剛才頁面')).click()
     tracked = page.get_by_role('group', name='「合成資料模型作業」的安排追蹤', exact=True)
     await expect(tracked).to_contain_text('已安排')
     await page.get_by_role('button', name='開啟校園助理', exact=True).click()
@@ -383,7 +388,7 @@ async def check_explore_return(page, report):
     journey['steps'].append('open public map')
     record_phase('open_map')
 
-    await page.get_by_role('link', name='返回探索', exact=True).click()
+    await page.get_by_role("link", name=link_name('返回探索')).click()
     record_phase('return_click')
     await expect(search).to_have_value('地圖')
     await expect(card).to_be_focused()
@@ -422,9 +427,9 @@ async def check_guest_mixed_shortcuts(page, report, config):
     await home.fill(prompt)
     journey['steps'].append('enter mixed task')
     # The guest workspace has already been opened and minimized above, so
-    # the home composer now offers continuation, not the first-open action.
+    # The same home action reopens the existing conversation.
     composer = page.get_by_role('form', name='開始校園任務', exact=True)
-    await composer.get_by_role('button', name='接續任務', exact=True).click()
+    await composer.get_by_role('button', name='開啟助理', exact=True).click()
     journey['steps'].append('open campus guide answer')
     panel = page.get_by_role('region', name='校園助理', exact=True)
     field = panel.get_by_role('textbox', name='問校園助理', exact=True)
@@ -678,7 +683,7 @@ async def run_scenario(browser, origin, config):
           window.__workspacePanel = document.getElementById('campus-assistant-workspace');
           window.__workspaceField = window.__workspacePanel.querySelector('form[aria-label="傳送問題"] textarea');
         }''')
-        await panel.get_by_role('link', name='展開助理工作區', exact=True).click()
+        await panel.get_by_role("link", name=link_name('展開助理工作區')).click()
         await expect(panel).to_have_attribute('data-assistant-presentation', 'workspace')
         await expect(page.locator('[data-assistant-workspace-stage] #campus-assistant-workspace')).to_be_visible()
         await expect(page.get_by_role('heading', level=1, name='校園助理', exact=True)).to_have_count(1)
@@ -702,7 +707,7 @@ async def run_scenario(browser, origin, config):
         assert draft_geometry['charactersPerLine'] >= 6, draft_geometry
         assert draft_geometry['height'] >= draft_geometry['contentHeight'] - 1, draft_geometry
         await inspect_layout(page, report, 'full-workspace')
-        await panel.get_by_role('link', name='回到剛才頁面', exact=True).click()
+        await panel.get_by_role("link", name=link_name('回到剛才頁面')).click()
         await expect(home_input).to_have_value('接著保留這個草稿')
         await page.get_by_role('button', name='開啟校園助理', exact=True).click()
         await expect(panel).to_have_attribute('data-assistant-presentation', 'companion')
@@ -716,17 +721,17 @@ async def run_scenario(browser, origin, config):
         await expect(home_input).to_have_value('接著保留這個草稿')
         await page.get_by_role('link').filter(has_text='合成課務待辦').first.click()
         await expect(page.get_by_role('region', name='合成目的地頁面')).to_be_visible()
-        await page.get_by_role('button', name='接續任務', exact=True).click()
+        await page.get_by_role('button', name='開啟校園助理', exact=True).click()
         await expect(panel.get_by_text(answer, exact=True)).to_be_visible()
         await expect(field).to_have_value('接著保留這個草稿')
         await panel.get_by_role('button', name='收合', exact=True).click()
-        await page.get_by_role('link', name='前往校園地圖', exact=True).click()
+        await page.get_by_role("link", name=link_name('前往校園地圖')).click()
         await page.get_by_role('button', name='開啟校園助理', exact=True).click()
         await expect(panel.get_by_text(answer, exact=True)).to_be_visible()
         await expect(field).to_have_value('接著保留這個草稿')
         await inspect_layout(page, report, 'map-resume')
         await panel.get_by_role('button', name='收合', exact=True).click()
-        await page.get_by_role('link', name='回到今天', exact=True).click()
+        await page.get_by_role("link", name=link_name('回到今天')).click()
         await expect(home_input).to_have_value('接著保留這個草稿')
         report['checks'].append('Minimize, coursework navigation, map header reopen and home return preserve one conversation and draft')
 

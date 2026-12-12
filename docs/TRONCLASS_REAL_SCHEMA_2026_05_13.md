@@ -208,7 +208,7 @@
 
 **討論串的真實做法**：`type='forum'` 的 activity 也會出現在 `/api/courses/{id}/activities`（雖然 filter `?type=forum` 不準）
 
-**點名的真實做法**：靜宜版 TronClass **沒有開放 attendance API** — 教師點名功能在學校系統，不是 TronClass。
+**點名查核更正（2026-12-11）**：上述 `/attendance` 路徑的 404 不能推論 TronClass 沒有點名功能。靜宜官方公開前端實際使用 `/api/timetable_rollcalls`、`/api/course/{id}/rollcalls`，並提供數字點名與自主報到的 `answer_*_rollcall` 呼叫。詳細來源、版本、雜湊與未完成的真人驗收見 [點名公開前端契約](nuni/tronclass-attendance-contract-2026-12-11.md)。
 
 ## 9. 真實檔案下載 URL
 

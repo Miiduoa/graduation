@@ -1,0 +1,71 @@
+{
+  "synthetic": true,
+  "scenarios": [
+    {
+      "scenario": "menu-1440-light",
+      "status": "passed",
+      "width": {
+        "viewport": 1440,
+        "width": 1440
+      },
+      "writes": 3,
+      "checks": [
+        "scoped-route",
+        "edit",
+        "reserved-stock",
+        "restock",
+        "create",
+        "pause",
+        "focus",
+        "no-overflow",
+        "account-isolation",
+        "no-external-request"
+      ],
+      "screenshot": "menu-1440-light.png"
+    },
+    {
+      "scenario": "menu-390-dark",
+      "status": "passed",
+      "width": {
+        "viewport": 390,
+        "width": 390
+      },
+      "writes": 3,
+      "checks": [
+        "scoped-route",
+        "edit",
+        "reserved-stock",
+        "restock",
+        "create",
+        "pause",
+        "focus",
+        "no-overflow",
+        "account-isolation",
+        "no-external-request"
+      ],
+      "screenshot": "menu-390-dark.png"
+    },
+    {
+      "scenario": "menu-320-dark-200",
+      "status": "passed",
+      "width": {
+        "viewport": 320,
+        "width": 320
+      },
+      "writes": 3,
+      "checks": [
+        "scoped-route",
+        "edit",
+        "reserved-stock",
+        "restock",
+        "create",
+        "pause",
+        "focus",
+        "no-overflow",
+        "account-isolation",
+        "no-external-request"
+      ],
+      "screenshot": "menu-320-dark-200.png"
+    }
+  ]
+}

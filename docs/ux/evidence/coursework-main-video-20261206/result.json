@@ -1,0 +1,106 @@
+{
+  "recordedAtUtc": "2026-12-06T03:59:51.795535+00:00",
+  "branch": "dev/coursework-main-video-20261206",
+  "testedLocalHead": "2d8b8b1e2a622d8f6fcf2ce1865910249cfec544",
+  "testedTree": "74bf9537c3d8084c27fbcae18f6b855224b5c4db",
+  "parents": [
+    "b9678673ee4792217b3fd29ea219dee6c929eb60",
+    "93da8c6e41cca483206e3afba49193671311d66e"
+  ],
+  "integratedMain": "93da8c6e41cca483206e3afba49193671311d66e",
+  "mergeConflicts": [],
+  "fourFilesExactlyMatchMain": true,
+  "allOtherPathsPreservedFromB967": true,
+  "sources": [
+    {
+      "path": "apps/mobile/src/__tests__/screens/VideoMaterialScreen.session.test.tsx",
+      "baseBlob": "ae8500c2ca8a3e9526f464f988cb439abb9f4a6c",
+      "upstreamBlob": "b339daba7b253d8aade206c3cafdfba54a1e2cf3",
+      "mergedBlob": "b339daba7b253d8aade206c3cafdfba54a1e2cf3",
+      "sha256": "sha256:084d940bc932a06218df86d3afd5bfaed31db41f5d55cf9db26e0c926c958dac",
+      "bytes": 13498
+    },
+    {
+      "path": "apps/mobile/src/__tests__/utils/videoPlaybackState.test.ts",
+      "baseBlob": "b1ed3cda221f43062f2ad5cd3a8adf5990210e40",
+      "upstreamBlob": "f09de15b012f8608edad2df29458cfbbcca4a738",
+      "mergedBlob": "f09de15b012f8608edad2df29458cfbbcca4a738",
+      "sha256": "sha256:6fe1b7e5f9ae653bf5b26798b69d37df2f70d414489035f4636dbe43a901173b",
+      "bytes": 2260
+    },
+    {
+      "path": "apps/mobile/src/screens/VideoMaterialScreen.tsx",
+      "baseBlob": "e0f90615c9f54d256c280e5aad466912c3daeba9",
+      "upstreamBlob": "fbefeef84591b5bbd403c041ce24408c2bc461a8",
+      "mergedBlob": "fbefeef84591b5bbd403c041ce24408c2bc461a8",
+      "sha256": "sha256:a3270a37788f2451984229e8c075b07b362bf7761e4600e1d530bb0f74461f86",
+      "bytes": 11045
+    },
+    {
+      "path": "apps/mobile/src/utils/videoPlaybackState.ts",
+      "baseBlob": "3411ecde92379a53ae195de41d75712e908bb61d",
+      "upstreamBlob": "845e5e1e305cc221f6da7dc3fe7acee53eb5c69c",
+      "mergedBlob": "845e5e1e305cc221f6da7dc3fe7acee53eb5c69c",
+      "sha256": "sha256:b2fc35eae8da41f3e65047ae252a43a46e6b6325255b83730dd0af59ff5eed40",
+      "bytes": 1330
+    }
+  ],
+  "tests": {
+    "files": 2,
+    "passed": 43,
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0,
+    "results": [
+      {
+        "path": "apps/mobile/src/__tests__/screens/VideoMaterialScreen.session.test.tsx",
+        "status": "passed",
+        "counts": {
+          "passed": 13
+        }
+      },
+      {
+        "path": "apps/mobile/src/__tests__/utils/videoPlaybackState.test.ts",
+        "status": "passed",
+        "counts": {
+          "passed": 30
+        }
+      }
+    ],
+    "metadata": "video-tests-metadata.json",
+    "report": "video-tests.json",
+    "log": "video-tests.log"
+  },
+  "mobileFullTypecheck": {
+    "exitCode": 0,
+    "node": "v22.23.5",
+    "nodeOptions": "--max-old-space-size=4096",
+    "metadata": "mobile-typecheck-metadata.json",
+    "log": "mobile-typecheck.log"
+  },
+  "sourceUnchangedAcrossBothRuns": true,
+  "workingTreeCleanAtCompletion": true,
+  "remoteEquivalentCandidate": {
+    "sha": "b7e8561e42169d93b1f0415970592ce3e051aea9",
+    "tree": "74bf9537c3d8084c27fbcae18f6b855224b5c4db",
+    "source": "Parent reported GitData commit with identical tree and parents; tests were actually run on local2d8, not on this remote SHA."
+  },
+  "review": {
+    "confirmedBehavior": [
+      "Display-only metadata estimates cannot mark completion before a positive native player duration is known.",
+      "Valid native duration wins; partial/zero/nonfinite timing cannot erase a previously confirmed duration.",
+      "Fatal unloaded playback status enters the existing viewer fallback without exposing native error text.",
+      "onMaterialRead receives materialId only; a seek-derived duration is no longer reported as study minutes.",
+      "UI says playback threshold reached, not persisted completion. Companion event emission is not a confirmed school write."
+    ],
+    "blockingFindings": []
+  },
+  "scopeLimits": [
+    "No Web rebuild because all Web/backend/shared/QA paths remain byte-identical to b967.",
+    "This is two targeted Mobile suites plus the full Mobile TypeScript project, not a new full Mobile/CI/E2E run.",
+    "43 cases are separate from the older3879 ledger and are not appended to its total.",
+    "No live school login, grade, submission, completion acknowledgement or physical-device run.",
+    "No push or remote ref update; parent owns publication.",
+    "No existing evidence manifest was modified."
+  ]
+}

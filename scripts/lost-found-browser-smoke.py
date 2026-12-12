@@ -7,6 +7,7 @@ unchanged. No external network requests or real accounts are involved.
 """
 
 import asyncio
+import re
 import importlib.util
 import json
 import os
@@ -15,6 +16,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
+
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE = os.environ.get('CAMPUS_SERVICE_URL', 'http://127.0.0.1:3105')
@@ -160,7 +166,7 @@ async def main():
             checks.append('browser Back retains text, type, status and current-user filters after a genuine owner-scoped read')
 
             await rows.first.click()
-            await page.get_by_role('link', name='返回列表', exact=True).click()
+            await page.get_by_role("link", name=link_name('返回列表')).click()
             await expect(page.get_by_role('searchbox', name='搜尋', exact=True)).to_have_value('筆袋')
             await expect(page.get_by_label('只看我刊登的', exact=True)).to_be_checked()
             await page.reload(wait_until='load')
@@ -192,7 +198,7 @@ async def main():
             await page.goto(BASE + '/lost-found?schoolId=nthu&campus=pu', wait_until='load')
             await expect(page.get_by_role('heading', name='本校刊登', exact=True)).to_be_visible()
             await expect(rows).to_have_count(3)
-            await expect(page.get_by_role('link', name='我刊登的藍色筆袋', exact=True)).to_have_count(0)
+            await expect(page.get_by_role("link", name=link_name('我刊登的藍色筆袋'))).to_have_count(0)
             checks.append('switching the explicit campus clears the previous school results while keeping the emulator account')
             assert not errors, errors
             assert not [request for request in network_errors if request['error'] != 'net::ERR_ABORTED'], network_errors

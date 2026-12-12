@@ -5,10 +5,12 @@ import { platformDestination } from '../accountDestination';
 import { readAccountConsent } from '../server/accountConsent';
 import { validAccountConsentReceipt } from '../accountConsent';
 import type { LoginIssue } from '../loginIssue';
+import { googleLoginRecoveryHref } from '../googleLoginDeliveryContract';
+import { stageGoogleLogin } from './googleLoginDelivery';
+import type { PlatformSession } from './server';
 import {
   HANDLE,
   LOGIN_COOKIE,
-  SESSION_COOKIE,
   equalSecret,
   errorResponse,
   fetchJson,
@@ -43,12 +45,7 @@ function redirect(path: string): NextResponse {
 }
 
 function retryLogin(returnUrl: string, issue: LoginIssue): NextResponse {
-  // A merchant who cancels consent should retry from the merchant sign-in screen.
-  const path = new URL(returnUrl, publicOrigin()).pathname;
-  const entry = path === '/merchant' || path.startsWith('/merchant/') ? '/login' : '/classroom/login';
-  const query = new URLSearchParams({ issue });
-  if (returnUrl !== '/classroom') query.set('returnUrl', returnUrl);
-  return redirect(`${entry}?${query}`);
+  return redirect(googleLoginRecoveryHref(returnUrl, issue));
 }
 
 /** Only local checks can choose a specific recovery message; upstream codes are untrusted. */
@@ -80,22 +77,9 @@ export async function startGoogle(request: NextRequest): Promise<NextResponse> {
         throw new LoginRecoveryError('consent');
       throw error;
     });
-    // Account changes must finish revoking the previous handle before another login starts.
-    const previous = readSession(request);
-    if (previous) {
-      try {
-        await revokeSession(previous);
-      } catch (error) {
-        const response = errorResponse(error);
-        setCookie(
-          response,
-          SESSION_COOKIE,
-          { ...previous, pendingLogout: true },
-          previous.expiresAt,
-        );
-        return response;
-      }
-    }
+    // Account switching uses the explicit logout flow. A stale sign-in form must
+    // never revoke, clear, or rewrite an account completed in another tab.
+    if (readSession(request)) throw new LoginRecoveryError('session_changed');
     const tx = nuniRecord(
       await platformRequest('login-transactions', undefined, { kind: 'google-consumer' }),
     );
@@ -135,7 +119,6 @@ export async function startGoogle(request: NextRequest): Promise<NextResponse> {
     }).toString();
     const response = redirect('/classroom/login');
     response.headers.set('Location', url.href);
-    setCookie(response, SESSION_COOKIE, null);
     setCookie(
       response,
       LOGIN_COOKIE,
@@ -164,6 +147,7 @@ export async function startGoogle(request: NextRequest): Promise<NextResponse> {
 
 export async function finishGoogle(request: NextRequest): Promise<NextResponse> {
   let returnUrl = '/classroom';
+  let issued: PlatformSession | null = null;
   try {
     const tx = openCookie(LOGIN_COOKIE, request.cookies.get(LOGIN_COOKIE)?.value);
     if (tx && typeof tx.returnUrl === 'string') returnUrl = platformDestination(tx.returnUrl);
@@ -235,19 +219,17 @@ export async function finishGoogle(request: NextRequest): Promise<NextResponse> 
       result.expiresInSeconds > 86400
     )
       throw new NuniError(502, 'INVALID_RESPONSE');
-    const session = {
+    issued = {
       sessionHandle: result.sessionHandle,
       expiresAt: Date.now() + result.expiresInSeconds * 1000,
       consent: tx.consent,
     };
-    const response = redirect(
-      platformDestination(typeof tx.returnUrl === 'string' ? tx.returnUrl : null),
-    );
-    setCookie(response, SESSION_COOKIE, session, session.expiresAt);
-    // A newer start may already have replaced this cookie while the token exchange
-    // was pending. Let its bounded TTL expire; callbacks must not erase another flow.
+    request.signal.throwIfAborted();
+    const response = stageGoogleLogin(issued, tx);
+    issued = null;
     return response;
   } catch (error) {
+    if (issued) { try { await revokeSession(issued); } catch { /* bounded upstream expiry */ } }
     try {
       // Classify the local recovery reason. Do not Set-Cookie LOGIN_COOKIE: an
       // invalid or cancelled old callback can arrive after a newer login started.

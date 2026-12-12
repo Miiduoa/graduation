@@ -127,17 +127,12 @@
   opacity: 0.6;
 }
 
-.searchHint,
 .voiceHelp {
   margin: 0;
   color: var(--muted);
   font-size: var(--font-body-sm-size);
   line-height: 1.65;
   overflow-wrap: anywhere;
-}
-
-.searchHint {
-  margin-top: -4px;
 }
 
 .voiceHelp {
@@ -170,6 +165,21 @@
     border-color var(--motion-fast) var(--ease-out),
     color var(--motion-fast) var(--ease-out);
   border-bottom: 2px solid transparent;
+}
+
+.filters button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.categoryCount {
+  min-width: 1.5em;
+  color: var(--muted);
+  font-size: var(--font-label-sm-size);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  text-align: center;
 }
 
 .filters button[aria-pressed='true'] {
@@ -250,6 +260,12 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 20px;
   align-content: start;
+}
+
+/* 服務清單與「探索」「交流」目錄相同，一列一項。 */
+.services {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
 }
 
 .smartGrid {
@@ -370,12 +386,13 @@
 }
 
 .service {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
+  column-gap: 14px;
   min-width: 0;
-  padding: 14px 6px;
+  min-height: 64px;
+  padding: 12px 10px;
   border-bottom: 1px solid var(--border);
   color: var(--text);
   text-decoration: none;
@@ -383,11 +400,6 @@
 }
 
 .service > div {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 12px;
   min-width: 0;
 }
 
@@ -395,18 +407,18 @@
   margin: 0;
   font-size: var(--font-body-size);
   line-height: 1.5;
-  font-weight: 600;
+  font-weight: 650;
   overflow-wrap: anywhere;
 }
 
-.service > span {
-  flex-shrink: 0;
+.service > span[aria-hidden] {
   color: var(--muted);
   transition: transform var(--motion-fast) var(--ease-out);
 }
 
 .secondaryService {
-  padding-block: 12px;
+  min-height: 52px;
+  padding-block: 10px;
   padding-inline-start: 18px;
   background: var(--panel);
 }
@@ -462,7 +474,7 @@
     background: var(--accent-soft);
   }
 
-  .service:hover > span {
+  .service:hover > span[aria-hidden] {
     transform: translateX(3px);
   }
 
@@ -513,6 +525,10 @@
   .smartGrid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .service {
+    column-gap: 12px;
+  }
 }
 
 @media (max-width: 24rem) {
@@ -531,7 +547,7 @@
   transition: none;
 }
 
-:global([data-reduced-motion='true']) .service:hover > span {
+:global([data-reduced-motion='true']) .service:hover > span[aria-hidden] {
   transform: none;
 }
 
@@ -541,7 +557,7 @@
     transition: none;
   }
 
-  .service:hover > span {
+  .service:hover > span[aria-hidden] {
     transform: none;
   }
 }

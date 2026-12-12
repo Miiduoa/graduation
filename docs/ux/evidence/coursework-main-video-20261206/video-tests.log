@@ -1,0 +1,15 @@
+(node:8) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:20) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:35) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/screens/VideoMaterialScreen.session.test.tsx
+PASS src/__tests__/utils/videoPlaybackState.test.ts
+
+Test Suites: 2 passed, 2 total
+Tests:       43 passed, 43 total
+Snapshots:   0 total
+Time:        3.952 s
+Ran all test suites within paths "src/__tests__/screens/VideoMaterialScreen.session.test.tsx", "src/__tests__/utils/videoPlaybackState.test.ts".
+Test results written to: ../../../validation-dec06/main-video-integration/video-tests.json

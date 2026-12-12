@@ -9,7 +9,7 @@ vi.mock('./Session', () => ({
   browserUpload: state.upload,
   useNuniSession: () => ({
     session: {
-      context: 'student-session',
+      context: 'a'.repeat(43),
       platformAccountId: 'pa_11111111-1111-4111-8111-111111111111',
       assignmentFileSubmit: state.fileSubmit,
     },

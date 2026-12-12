@@ -1,0 +1,200 @@
+{
+  "recordedAt": "2026-12-06T05:34:48.576635+00:00",
+  "checks": [
+    {
+      "name": "Web完整型別檢查",
+      "metadata": "activity-index-root/web-typecheck.json",
+      "exitCode": 0,
+      "recordedHead": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "sourceUnchanged": true,
+      "command": [
+        "corepack",
+        "pnpm",
+        "--filter",
+        "web",
+        "typecheck"
+      ]
+    },
+    {
+      "name": "Mobile完整產品型別檢查",
+      "metadata": "activity-index-type-overlap/typecheck.json",
+      "exitCode": 0,
+      "recordedHead": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "sourceUnchanged": true,
+      "command": [
+        "corepack",
+        "pnpm",
+        "--dir",
+        "apps/mobile",
+        "exec",
+        "tsc",
+        "-p",
+        "tsconfig.json",
+        "--noEmit"
+      ]
+    },
+    {
+      "name": "shared型別檢查",
+      "metadata": "activity-index/shared-typecheck.json",
+      "exitCode": 0,
+      "recordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceUnchanged": true,
+      "command": [
+        "corepack",
+        "pnpm",
+        "--filter",
+        "@campus/shared",
+        "exec",
+        "tsc",
+        "-p",
+        "tsconfig.json",
+        "--noEmit"
+      ]
+    },
+    {
+      "name": "Web/BFF scoped ESLint",
+      "metadata": "activity-index/web-lint.json",
+      "exitCode": 0,
+      "recordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceUnchanged": true,
+      "command": [
+        "corepack",
+        "pnpm",
+        "--filter",
+        "web",
+        "exec",
+        "eslint",
+        "/workspace/scratch/30d0447134ca/graduation-activity-index/apps/web/src/lib/tronClassIntegrationTypes.ts",
+        "/workspace/scratch/30d0447134ca/graduation-activity-index/apps/web/src/lib/tronClassIntegrationClient.ts",
+        "/workspace/scratch/30d0447134ca/graduation-activity-index/apps/web/src/lib/tronClassIntegrationClient.test.ts",
+        "/workspace/scratch/30d0447134ca/graduation-activity-index/apps/web/src/lib/server/tronClassIntegrationSource.ts",
+        "/workspace/scratch/30d0447134ca/graduation-activity-index/apps/web/src/lib/server/tronClassIntegrationSource.test.ts",
+        "/workspace/scratch/30d0447134ca/graduation-activity-index/apps/web/src/lib/puLmsReadonly.test.ts",
+        "/workspace/scratch/30d0447134ca/graduation-activity-index/apps/web/src/lib/server/tronClassIntegrationRoute.test.ts",
+        "/workspace/scratch/30d0447134ca/graduation-activity-index/apps/web/src/lib/server/tronClassMaterialDownload.test.ts"
+      ]
+    },
+    {
+      "name": "shared scoped ESLint",
+      "metadata": "activity-index/shared-lint.json",
+      "exitCode": 0,
+      "recordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceUnchanged": true,
+      "command": [
+        "corepack",
+        "pnpm",
+        "--filter",
+        "@campus/shared",
+        "exec",
+        "eslint",
+        "src/puLmsReadonly.ts",
+        "src/tronClassOtherActivities.ts",
+        "tests/tronClassOtherActivities.test.cjs"
+      ]
+    },
+    {
+      "name": "Mobile最後兩檔ESLint",
+      "metadata": "activity-index-type-overlap/lint.json",
+      "exitCode": 0,
+      "recordedHead": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "sourceUnchanged": true,
+      "command": [
+        "corepack",
+        "pnpm",
+        "--dir",
+        "apps/mobile",
+        "exec",
+        "eslint",
+        "src/services/tronClassClient.ts",
+        "src/__tests__/services/tronClassMaterialClassification.test.ts"
+      ]
+    },
+    {
+      "name": "CourseModules scoped ESLint",
+      "metadata": "activity-index-legacy/lint.json",
+      "exitCode": 0,
+      "recordedHead": "dac807c01537a1da43d5363414b9a814fc042622",
+      "sourceUnchanged": true,
+      "command": [
+        "corepack",
+        "pnpm",
+        "--filter",
+        "mobile",
+        "exec",
+        "eslint",
+        "src/screens/CourseModulesScreen.tsx",
+        "src/__tests__/CourseModulesScreen.test.tsx"
+      ]
+    },
+    {
+      "name": "正式Next standalone建置",
+      "metadata": "activity-index-root/web-build.json",
+      "exitCode": 0,
+      "recordedHead": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+      "sourceUnchanged": true,
+      "command": [
+        "corepack",
+        "pnpm",
+        "--filter",
+        "web",
+        "build"
+      ]
+    },
+    {
+      "name": "Web UI最後三檔ESLint",
+      "metadata": "activity-index-web/web-ui-receipt.json",
+      "log": "activity-index-web/eslint-source-error-final.log",
+      "exitCode": 0,
+      "scope": [
+        "apps/web/src/features/tronclass/TronClassCourseActivities.tsx",
+        "apps/web/src/features/tronclass/TronClassCourseActivities.test.tsx",
+        "apps/web/src/features/tronclass/TronClassWorkspaceDestination.test.tsx"
+      ]
+    },
+    {
+      "name": "Mobile前段11檔ESLint",
+      "metadata": "activity-index/mobile-final-receipt.json",
+      "log": "activity-index/mobile-lint.log",
+      "exitCode": 0,
+      "errors": 0,
+      "warnings": 8,
+      "note": "後續legacy兩檔另有最新lint；不是全repo lint零警告。"
+    }
+  ],
+  "buildDurationSeconds": 68.023,
+  "buildId": "8JFms8qVNLZI0ujxsULd4",
+  "browser": {
+    "sourceHead": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+    "sourceTree": "087c5bc38f5cc5164060554063ac2af3b9a24a5f",
+    "buildId": "8JFms8qVNLZI0ujxsULd4",
+    "report": "activity-index-root/browser/report.json",
+    "metadata": "activity-index-root/browser.json",
+    "scenariosPassed": 25,
+    "captures": 122,
+    "pageErrors": 0,
+    "consoleDiagnostics": 33,
+    "consoleClassification": {
+      "fixture_service_worker_unavailable": 25,
+      "synthetic_http_504": 4,
+      "synthetic_http_403": 2,
+      "synthetic_http_401": 2
+    },
+    "unclassifiedConsoleDiagnostics": [],
+    "browserVersion": "143.0.7499.0",
+    "realSchoolRequests": false,
+    "scope": "actual Next standalone; synthetic intercepted API responses",
+    "offlineAvailabilityVerified": false,
+    "wholeCaptureArchiveIncluded": false,
+    "visualReview": "Root已看可用活動、320/200%文字與dark來源失敗畫面；本整理者實看390 known-empty。文字可讀、可換行、未見水平溢出。full-page圖片不證明所有捲動位置沒有fixed nav遮擋；互動可達性由harness實際點擊與其既有檢查支持。",
+    "selectedScreenshots": [
+      "screenshots/390-light-activity-index-available.png",
+      "screenshots/320-light-text200-clarity-school-activities.png",
+      "screenshots/1440-dark-activity-index-feed-unavailable.png",
+      "screenshots/390-light-activity-index-known-empty.png"
+    ]
+  },
+  "limitations": [
+    "lint僅列實際執行的scoped範圍；Mobile legacy保留8 warnings，不能宣稱零警告或全repo lint。",
+    "型別與正式建置不等於已部署、真人驗收或校方寫入成功。"
+  ]
+}

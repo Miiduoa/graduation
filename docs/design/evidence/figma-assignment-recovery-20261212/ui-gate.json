@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-12",
+  "basis": "Working tree diff against HEAD plus newly added product files",
+  "files": [
+    "apps/web/src/features/nuni/AssignmentCard.tsx",
+    "apps/web/src/features/nuni/AssignmentSubmissionRecovery.tsx",
+    "apps/web/src/features/nuni/AssignmentSubmissionRecovery.module.css",
+    "apps/web/src/features/nuni/useAssignmentSubmissionRecovery.ts"
+  ],
+  "issues": []
+}

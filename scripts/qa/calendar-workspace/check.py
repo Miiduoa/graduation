@@ -13,6 +13,11 @@ from urllib.parse import urlencode, urlsplit
 from playwright.async_api import async_playwright, expect
 
 
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
+
 ROOT = Path(__file__).resolve().parents[3]
 OUTPUT = ROOT / 'artifacts' / 'calendar-workspace'
 SCENARIOS = [
@@ -266,7 +271,9 @@ async def assert_date_horizontally_visible(button):
       return {left, right, visibleLeft: Math.max(gridLeft, offsetLeft),
         visibleRight: Math.min(gridLeft + grid.clientWidth, offsetLeft + width)};
     }''')
-    assert state['visibleLeft'] <= state['left'] < state['right'] <= state['visibleRight'], state
+    # A panned visual viewport snaps to whole pixels, so allow less than one CSS pixel of overhang.
+    tolerance = 1
+    assert state['visibleLeft'] - tolerance <= state['left'] < state['right'] <= state['visibleRight'] + tolerance, state
 
 
 async def assert_selected_day_revealed(page, date, previous_scroll_y, report):
@@ -358,7 +365,7 @@ async def check_tronclass(page, report, capture):
     refresh = due.get_by_role('button', name='更新課務', exact=True)
     classroom = due.get_by_role('link', name='查看課堂', exact=True)
     classroom_href = '/classroom?schoolId=pu&campus=pu&school=PU'
-    assignment_href = '/classroom/school/81?campus=pu&homework=91'
+    assignment_href = '/classroom/school/81?campus=pu&homework=91&revision=' + 'a' * 32
     original_href = 'https://tronclass.pu.edu.tw/course/81/content#/activity/91'
     await expect(refresh).to_be_enabled()
     await expect(page.get_by_role('region', name='靜宜玩課雲期限', exact=True)).to_have_count(0)
@@ -375,10 +382,12 @@ async def check_tronclass(page, report, capture):
     await expect(row).to_contain_text('尚未繳交')
     await expect(row).to_contain_text('靜宜玩課雲')
     await expect(row).to_contain_text('2028-01-18 23:59（台灣時間）')
-    assignment = row.get_by_role('link', name=f'查看作業：{title}', exact=True)
-    original = row.get_by_role('link', name=f'查看原作業：{title}', exact=True)
+    assignment = row.get_by_role('link', name=link_name(f'查看作業：{title}'))
+    original = row.get_by_role('link', name=link_name(f'查看原作業：{title}'))
     await expect(assignment).to_have_attribute('href', assignment_href)
     await expect(original).to_have_attribute('href', original_href)
+    await expect(original).to_have_attribute('target', '_blank')
+    await expect(original).to_have_accessible_name(f'查看原作業：{title}（另開分頁）')
     await assignment.focus()
     await page.keyboard.press('Enter')
     assert await page.evaluate('window.__calendarQA.snapshot().navigations.at(-1)') == assignment_href
@@ -684,10 +693,11 @@ async def run_scenario(browser, server_url, config):
                 await page.get_by_role('button', name='新增行程', exact=True).evaluate('button => button.click()')
                 title = page.get_by_label('標題', exact=True)
                 await expect(title).to_be_focused()
+                # The panned viewport snaps to whole pixels; a text field may start up to 1px before it.
                 await page.wait_for_function('''() => {
                   const {left, top, bottom} = document.activeElement.getBoundingClientRect();
                   const viewport = window.visualViewport;
-                  return left >= viewport.offsetLeft && left < viewport.offsetLeft + viewport.width &&
+                  return left >= viewport.offsetLeft - 1 && left < viewport.offsetLeft + viewport.width &&
                     top >= viewport.offsetTop && bottom <= viewport.offsetTop + viewport.height;
                 }''')
                 report['checks'].append('Opening the editor from a panned viewport reveals the focused title')

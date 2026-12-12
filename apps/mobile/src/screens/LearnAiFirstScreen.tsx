@@ -29,7 +29,8 @@ import { useHaptics } from '../ui/haptics';
 import { FadeIn, SkeletonPulse, useAnimateNextLayout, useStagger } from '../ui/motion';
 import { DisclosureChevron } from '../components/DisclosureChevron';
 import { SchoolLearningLinks } from '../components/SchoolLearningLinks';
-import { LearningNextClassCard } from '../components/LearningNextClassCard';
+import { StudyTimetable } from '../components/StudyTimetable';
+import { SectionSwitcher } from '../components/SectionSwitcher';
 import {
   buildLearningWorkspace,
   describeLearningTask,
@@ -61,6 +62,7 @@ const TYPE_FILTERS: ReadonlyArray<[LearningTaskFilter, string]> = [
 ];
 
 const PAGE_SIZE = 20;
+const STUDY_TABS = ['課表', '課程', '作業'] as const;
 
 type LearningData = Awaited<ReturnType<typeof loadStudentHome>>;
 
@@ -208,7 +210,13 @@ function LearnHeader({
 }
 
 /** Links to the sibling 課務 pages. They navigate, so they are buttons, not tabs. */
-function SectionLinks({ onOpen, styles: s }: { onOpen?: (screen: string) => void; styles: Styles }) {
+function SectionLinks({
+  onOpen,
+  styles: s,
+}: {
+  onOpen?: (screen: string) => void;
+  styles: Styles;
+}) {
   return (
     <ScrollView
       horizontal
@@ -339,6 +347,7 @@ export default function LearnAiFirstScreen({
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const generation = useRef(0);
+  const [tab, setTab] = useState<(typeof STUDY_TABS)[number]>('課表');
   const [filter, setFilter] = useState<LearningTaskFilter>('all');
   const [query, setQuery] = useState('');
   const [selectedCourse, setSelectedCourse] = useState('');
@@ -347,6 +356,7 @@ export default function LearnAiFirstScreen({
   const [pulling, setPulling] = useState(false);
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {
+    setTab('課表');
     setFilter('all');
     setQuery('');
     setSelectedCourse('');
@@ -522,10 +532,7 @@ export default function LearnAiFirstScreen({
           workspace ? (
             // The numbers themselves are the summary; a zero overdue count is left out.
             <Text style={s.summary}>
-              {workspace.courses.length +
-                ' 門課程 · ' +
-                workspace.upcomingCount +
-                ' 項 7 天內到期'}
+              {workspace.courses.length + ' 門課程 · ' + workspace.upcomingCount + ' 項 7 天內到期'}
               {workspace.overdueCount > 0 ? (
                 <Text style={s.summaryAlert}>
                   {' · ' + workspace.overdueCount + ' 項逾期可補交'}
@@ -535,268 +542,284 @@ export default function LearnAiFirstScreen({
           ) : undefined
         }
       />
-      <SectionLinks styles={s} onOpen={(screen) => safeNavigate(navigation, screen)} />
-
-      {hasWorkspace && <CampusTimetable schoolId={schoolId} view="coursework" />}
-
-      <LearningNextClassCard
-        onOpenTimetable={() => safeNavigate(navigation, 'PersonalTimetable')}
-        onImportTimetable={() => safeNavigate(navigation, 'PersonalImport', { kind: 'timetable' })}
-      />
-
-      {firstLoad ? (
-        <CourseworkSkeleton styles={s} label="正在讀取課程與待辦" />
-      ) : visible.status === 'error' || !visible.data || !workspace ? (
-        <View accessibilityRole="alert" style={s.errorBlock}>
-          <Text style={s.errorText}>無法讀取課程與待辦，請確認登入狀態與網路後重試。</Text>
-          <ActionPressable
-            accessibilityRole="button"
-            onPress={() => void load()}
-            style={({ pressed }) => [s.primaryAction, pressed && s.primaryActionPressed]}
-          >
-            <Text style={s.primaryActionText}>重新讀取</Text>
-          </ActionPressable>
-        </View>
+      <View style={s.switcher}>
+        <SectionSwitcher label="課務分區" items={STUDY_TABS} selected={tab} onSelect={setTab} />
+      </View>
+      {tab === '課表' ? (
+        <StudyTimetable key={scope} now={clock} />
       ) : (
         <>
-          {visible.refreshFailed && visible.loadedAt ? (
-            <View accessibilityRole="alert" style={s.staleNotice}>
-              <Text style={s.staleText}>
-                {'暫時無法更新，以下是 ' + formatClock(visible.loadedAt) + ' 讀取的課務。'}
-              </Text>
+          <SectionLinks styles={s} onOpen={(screen) => safeNavigate(navigation, screen)} />
+          {hasWorkspace && <CampusTimetable schoolId={schoolId} view="coursework" />}
+          {firstLoad ? (
+            <CourseworkSkeleton styles={s} label="正在讀取課程與待辦" />
+          ) : visible.status === 'error' || !visible.data || !workspace ? (
+            <View accessibilityRole="alert" style={s.errorBlock}>
+              <Text style={s.errorText}>無法讀取課程與待辦，請確認登入狀態與網路後重試。</Text>
               <ActionPressable
                 accessibilityRole="button"
-                accessibilityLabel="重新讀取課務"
-                accessibilityState={visible.reloading ? { disabled: true, busy: true } : undefined}
-                disabled={visible.reloading}
                 onPress={() => void load()}
-                pressScale={1}
-                hitSlop={{ top: 6, bottom: 6 }}
-                style={({ pressed }) => [s.textAction, pressed && s.textActionPressed]}
+                style={({ pressed }) => [s.primaryAction, pressed && s.primaryActionPressed]}
               >
-                <Text style={[s.textActionLabel, visible.reloading && s.textActionBusy]}>
-                  {/* Same width as 重新讀取, so the notice does not reflow while it runs. */}
-                  {visible.reloading ? '讀取中…' : '重新讀取'}
-                </Text>
+                <Text style={s.primaryActionText}>重新讀取</Text>
               </ActionPressable>
             </View>
-          ) : null}
-          <FadeIn {...stagger(0)}>
-            <View style={s.filters}>
-              <View style={s.search}>
-                <Ionicons
-                  name="search-outline"
-                  size={18}
-                  color={theme.colors.muted}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                />
-                <TextInput
-                  accessibilityLabel="搜尋課務"
-                  placeholder="搜尋作業、測驗或課程"
-                  placeholderTextColor={theme.colors.muted}
-                  value={query}
-                  onChangeText={setQuery}
-                  returnKeyType="search"
-                  autoCorrect={false}
-                  autoCapitalize="none"
-                  maxLength={120}
-                  keyboardAppearance={theme.mode}
-                  selectionColor={theme.colors.accent}
-                  style={s.searchInput}
-                />
-                {query ? (
+          ) : (
+            <>
+              {visible.refreshFailed && visible.loadedAt ? (
+                <View accessibilityRole="alert" style={s.staleNotice}>
+                  <Text style={s.staleText}>
+                    {'暫時無法更新，以下是 ' + formatClock(visible.loadedAt) + ' 讀取的課務。'}
+                  </Text>
                   <ActionPressable
                     accessibilityRole="button"
-                    accessibilityLabel="清除搜尋"
-                    onPress={() => setQuery('')}
+                    accessibilityLabel="重新讀取課務"
+                    accessibilityState={
+                      visible.reloading ? { disabled: true, busy: true } : undefined
+                    }
+                    disabled={visible.reloading}
+                    onPress={() => void load()}
                     pressScale={1}
-                    style={({ pressed }) => [s.clear, pressed && s.textActionPressed]}
+                    hitSlop={{ top: 6, bottom: 6 }}
+                    style={({ pressed }) => [s.textAction, pressed && s.textActionPressed]}
                   >
-                    <Ionicons name="close-circle" size={18} color={theme.colors.muted} />
+                    <Text style={[s.textActionLabel, visible.reloading && s.textActionBusy]}>
+                      {/* Same width as 重新讀取, so the notice does not reflow while it runs. */}
+                      {visible.reloading ? '讀取中…' : '重新讀取'}
+                    </Text>
                   </ActionPressable>
-                ) : null}
-              </View>
-              {/* One row: the course picker first, then the kinds of work. */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={s.pillRow}
-                accessibilityLabel="篩選近期課務"
-              >
-                {courses.length > 1 ? (
-                  <FilterPill
-                    label={selectedCourseName ?? '所有課程'}
-                    accessibilityLabel={'依課程篩選：' + (selectedCourseName ?? '所有課程')}
-                    selected={Boolean(selectedGroupId)}
-                    expanded={coursePickerOpen}
-                    onPress={toggleCoursePicker}
-                    styles={s}
-                  />
-                ) : null}
-                {courses.length > 1 ? <View style={s.pillDivider} /> : null}
-                {TYPE_FILTERS.map(([key, label]) => (
-                  <FilterPill
-                    key={key}
-                    label={label}
-                    selected={filter === key}
-                    onPress={() => chooseType(key)}
-                    styles={s}
-                  />
-                ))}
-              </ScrollView>
-              {coursePickerOpen && courses.length > 1 ? (
-                <View style={s.coursePicker} accessibilityLabel="選擇課程">
-                  {[{ groupId: '', name: '所有課程' }, ...courses].map((course) => (
-                    <FilterPill
-                      key={course.groupId || 'all-courses'}
-                      label={course.name}
-                      accessibilityLabel={course.groupId ? '只看：' + course.name : '所有課程'}
-                      selected={selectedGroupId === course.groupId}
-                      onPress={() => chooseCourse(course.groupId)}
-                      styles={s}
-                    />
-                  ))}
                 </View>
               ) : null}
-            </View>
-
-            <View style={s.section}>
-              <View style={s.sectionHeading}>
-                <Text accessibilityRole="header" style={s.sectionTitle}>
-                  近期課務
-                </Text>
-                <Text style={s.sectionCount}>{filteredTasks.length + ' 項'}</Text>
-              </View>
-              {filteredTasks.length ? (
-                <View style={s.list}>
-                  {filteredTasks.slice(0, visibleCount).map((task, index) => {
-                    const status = describeLearningTask(task, clock);
-                    return (
-                      <LearnRow
-                        key={task.id + ':' + task.groupId}
-                        first={index === 0}
-                        title={task.title}
-                        metadata={task.groupName + (task.subtitle ? ' · ' + task.subtitle : '')}
-                        status={status.label}
-                        tone={status.tone}
-                        onPress={() => openTask(task)}
-                        styles={s}
+              {tab === '作業' ? (
+                <FadeIn {...stagger(0)}>
+                  <View style={s.filters}>
+                    <View style={s.search}>
+                      <Ionicons
+                        name="search-outline"
+                        size={18}
+                        color={theme.colors.muted}
+                        accessibilityElementsHidden
+                        importantForAccessibility="no-hide-descendants"
                       />
-                    );
-                  })}
-                </View>
-              ) : (
-                <View style={s.emptyBlock}>
-                  <Text style={s.empty}>
-                    {filtering
-                      ? '目前沒有符合條件的課務，請調整搜尋或篩選。'
-                      : '已載入的課程目前沒有待處理的事項。'}
-                  </Text>
-                  {filtering ? (
-                    <ActionPressable
-                      accessibilityRole="button"
-                      onPress={() => {
-                        animateNext();
-                        setFilter('all');
-                        setQuery('');
-                        setSelectedCourse('');
-                        setVisibleCount(PAGE_SIZE);
-                      }}
-                      pressScale={1}
-                      style={({ pressed }) => [s.textAction, pressed && s.textActionPressed]}
-                    >
-                      <Text style={s.textActionLabel}>清除篩選</Text>
-                    </ActionPressable>
-                  ) : null}
-                </View>
-              )}
-              {visibleCount < filteredTasks.length ? (
-                <ActionPressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    animateNext();
-                    setVisibleCount((count) => count + PAGE_SIZE);
-                  }}
-                  pressScale={1}
-                  style={({ pressed }) => [s.textAction, pressed && s.textActionPressed]}
-                >
-                  <Text style={s.textActionLabel}>
-                    {'顯示更多（尚有 ' + (filteredTasks.length - visibleCount) + ' 項）'}
-                  </Text>
-                </ActionPressable>
-              ) : null}
-            </View>
-          </FadeIn>
-
-          <FadeIn {...stagger(1)} style={s.section}>
-            <Text accessibilityRole="header" style={s.sectionTitle}>
-              課程與作業
-            </Text>
-            {visible.data.courses.length ? (
-              <View style={s.list}>
-                {visible.data.courses.map((course, index) => {
-                  const counts = [
-                    course.assignmentCount > 0 ? String(course.assignmentCount) + ' 份作業' : null,
-                    course.quizCount > 0 ? String(course.quizCount) + ' 項測驗' : null,
-                    course.unreadCount > 0 ? String(course.unreadCount) + ' 則未讀' : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
-                  // One primary action (open the course) and one secondary (its grades).
-                  // Course posts live inside the course page.
-                  return (
-                    <View
-                      key={course.groupId}
-                      style={[s.courseRow, index > 0 && s.rowBorder, fontScale >= 1.3 && s.courseRowStacked]}
-                    >
-                      <ActionPressable
-                        accessibilityRole="button"
-                        accessibilityLabel={[course.name, counts, '開啟課程']
-                          .filter(Boolean)
-                          .join('，')}
-                        onPress={() =>
-                          safeNavigate(navigation, 'CourseHub', {
-                            groupId: course.groupId,
-                            groupName: course.name,
-                          })
-                        }
-                        pressScale={1}
-                        style={({ pressed }) => [s.courseEntry, pressed && s.rowPressed]}
-                      >
-                        <View style={s.rowCopy}>
-                          <Text style={s.rowTitle}>{course.name}</Text>
-                          {counts ? <Text style={s.rowMeta}>{counts}</Text> : null}
-                        </View>
-                      </ActionPressable>
-                      <ActionPressable
-                        accessibilityRole="button"
-                        accessibilityLabel={course.name + '，課程成績'}
-                        onPress={() =>
-                          safeNavigate(navigation, 'CourseGradebook', {
-                            groupId: course.groupId,
-                            groupName: course.name,
-                            sourceSystem: 'workspace',
-                          })
-                        }
-                        hitSlop={{ top: 4, bottom: 4 }}
-                        style={({ pressed }) => [s.secondaryAction, pressed && s.pillPressed]}
-                      >
-                        <Text style={s.secondaryActionText}>課程成績</Text>
-                      </ActionPressable>
+                      <TextInput
+                        accessibilityLabel="搜尋課務"
+                        placeholder="搜尋作業、測驗或課程"
+                        placeholderTextColor={theme.colors.muted}
+                        value={query}
+                        onChangeText={setQuery}
+                        returnKeyType="search"
+                        autoCorrect={false}
+                        autoCapitalize="none"
+                        maxLength={120}
+                        keyboardAppearance={theme.mode}
+                        selectionColor={theme.colors.accent}
+                        style={s.searchInput}
+                      />
+                      {query ? (
+                        <ActionPressable
+                          accessibilityRole="button"
+                          accessibilityLabel="清除搜尋"
+                          onPress={() => setQuery('')}
+                          pressScale={1}
+                          style={({ pressed }) => [s.clear, pressed && s.textActionPressed]}
+                        >
+                          <Ionicons name="close-circle" size={18} color={theme.colors.muted} />
+                        </ActionPressable>
+                      ) : null}
                     </View>
-                  );
-                })}
-              </View>
-            ) : (
-              <Text style={s.empty}>
-                {courseScope === 'enrolled'
-                  ? '目前沒有以修課身分加入的課程。授課課程請切換到「授課」查看。'
-                  : '尚未加入課程。若已選課，請向授課教師確認成員名單。'}
-              </Text>
-            )}
-          </FadeIn>
+                    {/* One row: the course picker first, then the kinds of work. */}
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      keyboardShouldPersistTaps="handled"
+                      contentContainerStyle={s.pillRow}
+                      accessibilityLabel="篩選近期課務"
+                    >
+                      {courses.length > 1 ? (
+                        <FilterPill
+                          label={selectedCourseName ?? '所有課程'}
+                          accessibilityLabel={'依課程篩選：' + (selectedCourseName ?? '所有課程')}
+                          selected={Boolean(selectedGroupId)}
+                          expanded={coursePickerOpen}
+                          onPress={toggleCoursePicker}
+                          styles={s}
+                        />
+                      ) : null}
+                      {courses.length > 1 ? <View style={s.pillDivider} /> : null}
+                      {TYPE_FILTERS.map(([key, label]) => (
+                        <FilterPill
+                          key={key}
+                          label={label}
+                          selected={filter === key}
+                          onPress={() => chooseType(key)}
+                          styles={s}
+                        />
+                      ))}
+                    </ScrollView>
+                    {coursePickerOpen && courses.length > 1 ? (
+                      <View style={s.coursePicker} accessibilityLabel="選擇課程">
+                        {[{ groupId: '', name: '所有課程' }, ...courses].map((course) => (
+                          <FilterPill
+                            key={course.groupId || 'all-courses'}
+                            label={course.name}
+                            accessibilityLabel={
+                              course.groupId ? '只看：' + course.name : '所有課程'
+                            }
+                            selected={selectedGroupId === course.groupId}
+                            onPress={() => chooseCourse(course.groupId)}
+                            styles={s}
+                          />
+                        ))}
+                      </View>
+                    ) : null}
+                  </View>
+
+                  <View style={s.section}>
+                    <View style={s.sectionHeading}>
+                      <Text accessibilityRole="header" style={s.sectionTitle}>
+                        近期課務
+                      </Text>
+                      <Text style={s.sectionCount}>{filteredTasks.length + ' 項'}</Text>
+                    </View>
+                    {filteredTasks.length ? (
+                      <View style={s.list}>
+                        {filteredTasks.slice(0, visibleCount).map((task, index) => {
+                          const status = describeLearningTask(task, clock);
+                          return (
+                            <LearnRow
+                              key={task.id + ':' + task.groupId}
+                              first={index === 0}
+                              title={task.title}
+                              metadata={
+                                task.groupName + (task.subtitle ? ' · ' + task.subtitle : '')
+                              }
+                              status={status.label}
+                              tone={status.tone}
+                              onPress={() => openTask(task)}
+                              styles={s}
+                            />
+                          );
+                        })}
+                      </View>
+                    ) : (
+                      <View style={s.emptyBlock}>
+                        <Text style={s.empty}>
+                          {filtering
+                            ? '目前沒有符合條件的課務，請調整搜尋或篩選。'
+                            : '已載入的課程目前沒有待處理的事項。'}
+                        </Text>
+                        {filtering ? (
+                          <ActionPressable
+                            accessibilityRole="button"
+                            onPress={() => {
+                              animateNext();
+                              setFilter('all');
+                              setQuery('');
+                              setSelectedCourse('');
+                              setVisibleCount(PAGE_SIZE);
+                            }}
+                            pressScale={1}
+                            style={({ pressed }) => [s.textAction, pressed && s.textActionPressed]}
+                          >
+                            <Text style={s.textActionLabel}>清除篩選</Text>
+                          </ActionPressable>
+                        ) : null}
+                      </View>
+                    )}
+                    {visibleCount < filteredTasks.length ? (
+                      <ActionPressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          animateNext();
+                          setVisibleCount((count) => count + PAGE_SIZE);
+                        }}
+                        pressScale={1}
+                        style={({ pressed }) => [s.textAction, pressed && s.textActionPressed]}
+                      >
+                        <Text style={s.textActionLabel}>
+                          {'顯示更多（尚有 ' + (filteredTasks.length - visibleCount) + ' 項）'}
+                        </Text>
+                      </ActionPressable>
+                    ) : null}
+                  </View>
+                </FadeIn>
+              ) : (
+                <FadeIn {...stagger(1)} style={s.section}>
+                  <Text accessibilityRole="header" style={s.sectionTitle}>
+                    我的課程
+                  </Text>
+                  {visible.data.courses.length ? (
+                    <View style={s.list}>
+                      {visible.data.courses.map((course, index) => {
+                        const counts = [
+                          course.assignmentCount > 0
+                            ? String(course.assignmentCount) + ' 份作業'
+                            : null,
+                          course.quizCount > 0 ? String(course.quizCount) + ' 項測驗' : null,
+                          course.unreadCount > 0 ? String(course.unreadCount) + ' 則未讀' : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ');
+                        // One primary action (open the course) and one secondary (its grades).
+                        // Course posts live inside the course page.
+                        return (
+                          <View
+                            key={course.groupId}
+                            style={[
+                              s.courseRow,
+                              index > 0 && s.rowBorder,
+                              fontScale >= 1.3 && s.courseRowStacked,
+                            ]}
+                          >
+                            <ActionPressable
+                              accessibilityRole="button"
+                              accessibilityLabel={[course.name, counts, '開啟課程']
+                                .filter(Boolean)
+                                .join('，')}
+                              onPress={() =>
+                                safeNavigate(navigation, 'CourseHub', {
+                                  groupId: course.groupId,
+                                  groupName: course.name,
+                                })
+                              }
+                              pressScale={1}
+                              style={({ pressed }) => [s.courseEntry, pressed && s.rowPressed]}
+                            >
+                              <View style={s.rowCopy}>
+                                <Text style={s.rowTitle}>{course.name}</Text>
+                                {counts ? <Text style={s.rowMeta}>{counts}</Text> : null}
+                              </View>
+                            </ActionPressable>
+                            <ActionPressable
+                              accessibilityRole="button"
+                              accessibilityLabel={course.name + '，課程成績'}
+                              onPress={() =>
+                                safeNavigate(navigation, 'CourseGradebook', {
+                                  groupId: course.groupId,
+                                  groupName: course.name,
+                                  sourceSystem: 'workspace',
+                                })
+                              }
+                              hitSlop={{ top: 4, bottom: 4 }}
+                              style={({ pressed }) => [s.secondaryAction, pressed && s.pillPressed]}
+                            >
+                              <Text style={s.secondaryActionText}>課程成績</Text>
+                            </ActionPressable>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <Text style={s.empty}>
+                      {courseScope === 'enrolled'
+                        ? '目前沒有以修課身分加入的課程。授課課程請切換到「授課」查看。'
+                        : '尚未加入課程。若已選課，請向授課教師確認成員名單。'}
+                    </Text>
+                  )}
+                </FadeIn>
+              )}
+            </>
+          )}
         </>
       )}
 
@@ -820,6 +843,13 @@ export default function LearnAiFirstScreen({
             styles={s}
           />
           <LearnRow
+            title="專注計時"
+            onPress={() => safeNavigate(navigation, 'PomodoroSession', {
+              owner: uid, schoolId, courseName: selectedCourseName,
+            })}
+            styles={s}
+          />
+          <LearnRow
             title="課程申訴"
             onPress={() => safeNavigate(navigation, 'CourseAppeals')}
             styles={s}
@@ -830,7 +860,7 @@ export default function LearnAiFirstScreen({
             styles={s}
           />
         </View>
-        {schoolId ? (
+        {schoolId && !(isTronClassDataFetchEnabled('student-workspace') && isProvidenceSchoolId(schoolId)) ? (
           <View style={s.platform}>
             <Text style={s.platformTitle}>本校教學平台</Text>
             <SchoolLearningLinks key={scope} schoolId={schoolId} />
@@ -845,6 +875,7 @@ const createStyles = () => {
   const pad = theme.layout.screenHorizontalPadding;
   const hairline = StyleSheet.hairlineWidth;
   return StyleSheet.create({
+    switcher: { marginHorizontal: 20, marginVertical: 16 },
     header: { paddingHorizontal: pad, paddingTop: 18, paddingBottom: 4, gap: 2 },
     modeSwitch: { marginBottom: 16 },
     title: {

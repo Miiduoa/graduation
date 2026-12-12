@@ -30,13 +30,14 @@ export type PublicReport = {
   createdAt: string;
   version: number;
 };
-export const reportReasons = [
-  { value: 'harassment', label: '騷擾或霸凌' },
-  { value: 'spam', label: '垃圾訊息或詐騙' },
-  { value: 'privacy', label: '洩漏個人資料' },
-  { value: 'hate', label: '仇恨或歧視' },
-  { value: 'violence', label: '暴力或威脅' },
-  { value: 'other', label: '其他問題' },
+type Translate = (chinese: string, english: string) => string;
+export const reportReasons = (t: Translate) => [
+  { value: 'harassment', label: t('騷擾或霸凌', 'Harassment or bullying') },
+  { value: 'spam', label: t('垃圾訊息或詐騙', 'Spam or scams') },
+  { value: 'privacy', label: t('洩漏個人資料', 'Personal information exposed') },
+  { value: 'hate', label: t('仇恨或歧視', 'Hate or discrimination') },
+  { value: 'violence', label: t('暴力或威脅', 'Violence or threats') },
+  { value: 'other', label: t('其他問題', 'Other') },
 ];
 function invalid(): never {
   throw new NuniError(502, 'INVALID_RESPONSE');
@@ -154,23 +155,53 @@ export async function socialRequest(
 export function sessionLost(error: unknown) {
   return error instanceof NuniError && (error.status === 401 || error.code === 'SESSION_CHANGED');
 }
-export function socialError(error: unknown) {
-  if (sessionLost(error)) return '登入已失效或帳號已變更，請重新登入。';
+export function socialError(error: unknown, t: Translate) {
+  if (sessionLost(error))
+    return t(
+      '登入已失效或帳號已變更，請重新登入。',
+      'Your session expired or you changed accounts. Sign in again.',
+    );
   if (error instanceof NuniError) {
     if (error.code === 'PLATFORM_SOCIAL_REPORT_PENDING')
-      return '你已檢舉這則貼文，可在「我的檢舉」查看處理狀態。';
+      return t(
+        '你已檢舉這則貼文，可在「我的檢舉」查看處理狀態。',
+        'You already reported this post. See My reports for its status.',
+      );
     if (error.code === 'PLATFORM_SOCIAL_MEMBERSHIP_REQUIRED')
-      return '這個看板需要成員資格才能發表，請選擇其他公開看板。';
+      return t(
+        '這個看板需要成員資格才能發表，請選擇其他公開看板。',
+        'Only members can post on this board. Choose another public board.',
+      );
     if (
       error.code === 'SOCIAL_PARTICIPATION_TEMPORARILY_RESTRICTED' ||
       error.code === 'SOCIAL_PARTICIPATION_SUSPENDED'
     )
-      return '目前帳號暫時無法發表，請查看原社群的帳號狀態。';
-    if (error.status === 403) return '目前帳號沒有這項操作的權限。';
-    if (error.status === 404) return '這則公開內容已無法使用，請更新動態。';
-    if (error.status === 409) return '資料已變更，請更新內容後重試。';
-    if (error.status === 422 || error.status === 400) return '請確認填寫內容，再試一次。';
-    if (error.status === 429) return '操作過於頻繁，請稍後再試。';
+      return t(
+        '目前帳號暫時無法發表，請查看原社群的帳號狀態。',
+        'Your account is temporarily restricted from posting. Check your status in the school community.',
+      );
+    if (error.status === 403)
+      return t(
+        '目前帳號沒有這項操作的權限。',
+        'Your account does not have permission for this action.',
+      );
+    if (error.status === 404)
+      return t(
+        '這則公開內容已無法使用，請更新動態。',
+        'This post is unavailable. Refresh the feed.',
+      );
+    if (error.status === 409)
+      return t(
+        '資料已變更，請更新內容後重試。',
+        'This information has changed. Refresh it and try again.',
+      );
+    if (error.status === 422 || error.status === 400)
+      return t('請確認填寫內容，再試一次。', 'Check your entries and try again.');
+    if (error.status === 429)
+      return t('操作過於頻繁，請稍後再試。', 'Too many requests. Please try again shortly.');
   }
-  return '目前無法連線，請重試。尚未確認成功的操作不會顯示為完成。';
+  return t(
+    '目前無法連線，請重試。尚未確認成功的操作不會顯示為完成。',
+    'Connection failed. Try again to confirm the result.',
+  );
 }

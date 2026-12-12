@@ -1,0 +1,46 @@
+(node:5) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:17) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+/workspace/scratch/08b8b4f33c74/graduation-figma/apps/web/src/features/food/foodState.tsx
+  293:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/workspace/scratch/08b8b4f33c74/graduation-figma/apps/web/src/features/food/foodState.tsx:293:5
+  291 |
+  292 |   useEffect(() => {
+> 293 |     recoverStorage();
+      |     ^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  294 |     const flight = currentFoodMutationFlight(flightKey);
+  295 |     if (!flight) return;
+  296 |     setBusy(true);  react-hooks/set-state-in-effect
+
+/workspace/scratch/08b8b4f33c74/graduation-figma/apps/web/src/features/merchant/MerchantOperations.tsx
+  536:7   warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/workspace/scratch/08b8b4f33c74/graduation-figma/apps/web/src/features/merchant/MerchantOperations.tsx:536:7
+  534 |   useLayoutEffect(() => {
+  535 |     if (!suspended) {
+> 536 |       setUncertain(drafts.get(draftKey)?.uncertain ?? null);
+      |       ^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  537 |       setBusy(null);
+  538 |       lock.current = false;
+  539 |       opened.current = false;  react-hooks/set-state-in-effect
+  571:32  warning  The ref value 'run.current' will likely have changed by the time this effect cleanup function runs. If this ref points to a node rendered by React, copy 'run.current' to a variable inside the effect, and use that variable in the cleanup function                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      react-hooks/exhaustive-deps
+
+/workspace/scratch/08b8b4f33c74/graduation-figma/apps/web/src/lib/nuni/api.ts
+  384:99  warning  '_applicantId' is defined but never used  @typescript-eslint/no-unused-vars
+
+✖ 4 problems (0 errors, 4 warnings)

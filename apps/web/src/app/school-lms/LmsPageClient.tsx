@@ -15,6 +15,7 @@ import {
   lmsDeadlineAxis,
   loadTronClassLms,
   type LmsHomeworkItem,
+  type LmsMaterialItem,
   type LmsReadonlySnapshot,
 } from '@/lib/tronClassLms';
 import {
@@ -25,6 +26,7 @@ import {
 import { homeworkSubmissionLabel } from '@campus/shared/src/puLmsReadonly';
 import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
 import { schoolLoginHref } from '@/lib/navigation';
+import { tronClassWorkspaceHref } from '@/lib/tronClassWorkspaceLink';
 import {
   readSchoolLmsNavigation,
   schoolLmsHref,
@@ -34,6 +36,7 @@ import {
 } from './schoolLmsNavigation';
 import styles from '@/components/academic/academic.module.css';
 import lmsStyles from './schoolLms.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 const VIEW_LABELS: Record<SchoolLmsView, string> = {
   axis: '今天／七天內', homework: '全部作業', announcements: '公告', materials: '教材',
 };
@@ -50,8 +53,8 @@ function areaLabel(area: string) {
   return area === 'homework' ? '作業' : area === 'announcements' ? '公告' : '教材';
 }
 
-function HomeworkCard({ item, schoolId, navigation }: {
-  item: LmsHomeworkItem; schoolId: string; navigation: SchoolLmsNavigation;
+function HomeworkCard({ item, schoolId, navigation, integrationEnabled }: {
+  item: LmsHomeworkItem; schoolId: string; navigation: SchoolLmsNavigation; integrationEnabled: boolean;
 }) {
   const statusStyle = item.submitted === null ? '' : item.submitted ? lmsStyles.done : lmsStyles.todo;
   return (
@@ -64,15 +67,43 @@ function HomeworkCard({ item, schoolId, navigation }: {
       </div>
       <p className={lmsStyles.meta}>{item.courseName} · {item.deadlineLabel || '截止時間未提供'}</p>
       <div className={lmsStyles.actions}>
+        {integrationEnabled && <Link href={tronClassWorkspaceHref(item.courseId, item.id)}>在 nuni 開啟作業</Link>}
         <Link href={schoolLmsHref(`/school-lms/homework/${item.courseId}/${item.id}`, `?campus=${schoolId}`, navigation)}>查看說明</Link>
-        <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
+        {!integrationEnabled && <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆<ExternalMark /></a>}
       </div>
     </li>
   );
 }
 
-function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
-  uid: string; schoolId: 'pu'; schoolSearch: string; returnUrl: string;
+function MaterialCard({ item, integrationEnabled }: { item: LmsMaterialItem; integrationEnabled: boolean }) {
+  const schoolSource = <>
+    {item.files.length > 0 && <ul>
+      {item.files.map((file, index) => <li key={`${file.name}:${index}`}>
+        {file.allowDownload && file.downloadHref
+          ? <a href={file.downloadHref} target="_blank" rel="noopener noreferrer">{file.name}（從校方下載）<ExternalMark /></a>
+          : <span>{file.name}{file.allowDownload ? '（未提供下載連結）' : '（學校未開放下載）'}</span>}
+      </li>)}
+    </ul>}
+    <a href={item.href} target="_blank" rel="noopener noreferrer">查看校方原始教材<ExternalMark /></a>
+  </>;
+  return <li>
+    <h3>{item.title}</h3>
+    <p className={lmsStyles.meta}>{item.courseName} · {item.type}</p>
+    {item.content && <p className={lmsStyles.content}>{item.content}</p>}
+    {integrationEnabled ? <>
+      <div className={lmsStyles.actions}>
+        <Link href={tronClassWorkspaceHref(item.courseId, undefined, 'materials')}>開啟這門課的教材</Link>
+      </div>
+      <details>
+        <summary>{item.files.length ? `校方來源與檔案（${item.files.length}）` : '校方來源'}</summary>
+        {schoolSource}
+      </details>
+    </> : schoolSource}
+  </li>;
+}
+
+function LmsBody({ uid, schoolId, schoolSearch, returnUrl, integrationEnabled }: {
+  uid: string; schoolId: 'pu'; schoolSearch: string; returnUrl: string; integrationEnabled: boolean;
 }) {
   const options = useSignInOptions(undefined, true, 'school');
   const params = useSearchParams();
@@ -167,11 +198,11 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                 : '正在連線玩課雲。登入後會在背景接上課堂，完成後會自動再讀取。'}</p>
               <div className={styles.actions}>
                 <button type="button" className="btn primary" onClick={refreshLms}>重新讀取</button>
-                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲 ↗</a>
+                {!integrationEnabled && <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲<ExternalMark /></a>}
               </div>
             </section>
           ) : needsLogin && !options.loading && !options.studentId ? (
-            <SchoolAccountRequired returnUrl={returnUrl} alternative="請先至玩課雲查看作業。" />
+            <SchoolAccountRequired returnUrl={returnUrl} alternative={integrationEnabled ? '可使用上方的 nuni 工作區查看課務。' : '請先至玩課雲查看作業。'} />
           ) : (
             <section className={styles.status} role="alert">
               <h2>{needsLogin ? '請重新連線 WOW Class' : '暫時無法讀取玩課雲資料'}</h2>
@@ -182,7 +213,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                 {needsLogin && options.studentId ? (
                   <Link className="btn primary" href={schoolLoginHref(returnUrl)}>重新連線學校帳號</Link>
                 ) : <button type="button" className="btn primary" onClick={refreshLms}>重新讀取</button>}
-                <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲 ↗</a>
+                {!integrationEnabled && <a className="btn" href="https://tronclass.pu.edu.tw/" target="_blank" rel="noopener noreferrer">前往玩課雲<ExternalMark /></a>}
               </div>
             </section>
           )
@@ -209,7 +240,9 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                     <li key={`${item.courseId}:${item.area}`}>
                       {item.courseName}的{areaLabel(item.area)}暫時無法讀取
                       {item.status ? `（學校回應 ${item.status}）` : ''}，
-                      <a href={`https://tronclass.pu.edu.tw/course/${item.courseId}/content`} target="_blank" rel="noopener noreferrer">改到玩課雲查看 ↗</a>
+                      {integrationEnabled ? (
+                        <Link href={tronClassWorkspaceHref(item.courseId, undefined, item.area === 'homework' ? undefined : item.area)}>在 nuni 查看這門課</Link>
+                      ) : <a href={`https://tronclass.pu.edu.tw/course/${item.courseId}/content`} target="_blank" rel="noopener noreferrer">改到玩課雲查看<ExternalMark /></a>}
                     </li>
                   ))}
                 </ul>
@@ -225,7 +258,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                   {axis.overdue.length ? (
                     <ul className={lmsStyles.list}>
                       {axis.overdue.map((item) => (
-                        <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} />
+                        <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} integrationEnabled={integrationEnabled} />
                       ))}
                     </ul>
                   ) : <p className={styles.note}>目前沒有已確認逾期未交的作業。</p>}
@@ -235,7 +268,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                   {axis.today.length ? (
                     <ul className={lmsStyles.list}>
                       {axis.today.map((item) => (
-                        <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} />
+                        <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} integrationEnabled={integrationEnabled} />
                       ))}
                     </ul>
                   ) : <p className={styles.note}>目前沒有已確認未交且今天即將截止的作業。</p>}
@@ -245,7 +278,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                   {axis.next7Days.length ? (
                     <ul className={lmsStyles.list}>
                       {axis.next7Days.map((item) => (
-                        <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} />
+                        <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} integrationEnabled={integrationEnabled} />
                       ))}
                     </ul>
                   ) : <p className={styles.note}>七天內沒有其他已確認未交的作業。</p>}
@@ -256,10 +289,10 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
               homework.length ? (
                 <ul className={lmsStyles.list}>
                   {homework.map((item) => (
-                    <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} />
+                    <HomeworkCard key={`${item.courseId}:${item.id}`} item={item} schoolId={schoolId} navigation={navigation} integrationEnabled={integrationEnabled} />
                   ))}
                 </ul>
-              ) : <div className={styles.status} role="status"><h2>目前沒有作業資料</h2><p>請到玩課雲核對作業。</p></div>
+              ) : <div className={styles.status} role="status"><h2>目前沒有作業資料</h2><p>若有課程讀取失敗，請重新整理以核對作業。</p></div>
             ) : null}
             {view === 'announcements' || view === 'materials' ? (
               !contentsReady && !courseId ? (
@@ -283,12 +316,14 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
                 announcements.length ? (
                   <ul className={lmsStyles.list}>
                     {announcements.map((item) => (
-                      <li key={item.id}>
+                      <li key={`${item.courseId}:${item.id}`}>
                         <h3>{item.title}</h3>
-                        <p className={lmsStyles.meta}>{item.courseName || '全校'} · {item.content ? item.content.slice(0, 160) : '沒有內文'}</p>
-                        <div className={lmsStyles.actions}>
-                          <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
-                        </div>
+                        <p className={lmsStyles.meta}>{item.courseName || '全校'}</p>
+                        {item.content ? <details>
+                          <summary>閱讀公告</summary>
+                          <p className={lmsStyles.content}>{item.content}</p>
+                          <a href={item.href} target="_blank" rel="noopener noreferrer">查看校方公告來源<ExternalMark /></a>
+                        </details> : <a href={item.href} target="_blank" rel="noopener noreferrer">查看校方公告來源<ExternalMark /></a>}
                       </li>
                     ))}
                   </ul>
@@ -296,24 +331,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
               ) : materials.length ? (
                 <ul className={lmsStyles.list}>
                   {materials.map((item) => (
-                    <li key={`${item.courseId}:${item.id}`}>
-                      <h3>{item.title}</h3>
-                      <p className={lmsStyles.meta}>{item.courseName} · {item.type}</p>
-                      {item.files.length ? (
-                        <ul>
-                          {item.files.map((file) => (
-                            <li key={file.name}>
-                              {file.allowDownload && file.downloadHref ? (
-                                <a href={file.downloadHref} target="_blank" rel="noopener noreferrer">{file.name}（下載）</a>
-                              ) : <span>{file.name}（學校未開放下載，請到玩課雲查看）</span>}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-                      <div className={lmsStyles.actions}>
-                        <a href={item.href} target="_blank" rel="noopener noreferrer">玩課雲同一筆 ↗</a>
-                      </div>
-                    </li>
+                    <MaterialCard key={`${item.courseId}:${item.id}`} item={item} integrationEnabled={integrationEnabled} />
                   ))}
                 </ul>
               ) : <div className={styles.status} role="status"><h2>目前沒有教材資料</h2></div>
@@ -321,7 +339,7 @@ function LmsBody({ uid, schoolId, schoolSearch, returnUrl }: {
           </>
         ) : null}
       </section>
-      <p className={styles.note}>繳交作業請到玩課雲。</p>
+      {!integrationEnabled && <p className={styles.note}>繳交作業請到玩課雲。</p>}
     </>
   );
 }
@@ -349,10 +367,10 @@ export default function SchoolLmsPage({ integrationEnabled = false }: { integrat
         <SchoolLearningLinks schoolId={browse.schoolId} schoolName={browse.schoolName} />
       ) : !user ? (
         <>
-          <SchoolLearningLinks schoolId={browse.schoolId} schoolName={browse.schoolName} />
-          <SchoolAccountRequired returnUrl={returnUrl} alternative="請先至玩課雲查看作業。" />
+          {!integrationEnabled && <SchoolLearningLinks schoolId={browse.schoolId} schoolName={browse.schoolName} />}
+          <SchoolAccountRequired returnUrl={returnUrl} alternative={integrationEnabled ? '可使用上方的 nuni 工作區查看課務。' : '請先至玩課雲查看作業。'} />
         </>
-      ) : <LmsBody key={`${user.uid}:${browse.schoolId}`} uid={user.uid} schoolId={browse.schoolId} schoolSearch={browse.schoolSearch} returnUrl={returnUrl} />}
+      ) : <LmsBody key={`${user.uid}:${browse.schoolId}`} uid={user.uid} schoolId={browse.schoolId} schoolSearch={browse.schoolSearch} returnUrl={returnUrl} integrationEnabled={integrationEnabled} />}
     </SiteShell>
   );
 }

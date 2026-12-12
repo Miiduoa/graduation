@@ -191,6 +191,13 @@ describe('assistant task evidence contract', () => {
 });
 
 describe('assistant connected service capabilities', () => {
+  test('keeps TronClass attendance navigation separate from checking or submitting attendance', () => {
+    const capability = getAssistantServiceCapability('tronclass-attendance');
+    assert.deepEqual(capability.modes, ['handoff']);
+    assert.deepEqual(capability.tools, ['list_campus_services', 'propose_open_page']);
+    assert.match(capability.summary, /由本人在原頁完成/);
+    assert.match(capability.summary, /不會代查或代送/);
+  });
   test('covers each service exactly once and never invents an unknown service', () => {
     assert.deepEqual(ASSISTANT_SERVICE_CAPABILITIES.map((entry) => entry.serviceId), ASSISTANT_SERVICES.map((entry) => entry.id));
     for (const entry of ASSISTANT_SERVICE_CAPABILITIES) {
