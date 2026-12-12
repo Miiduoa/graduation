@@ -70,7 +70,25 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-async function readReply(response: Response): Promise<Record<string, unknown>> {
+function retryableSchoolLogin(phase: 'start' | 'complete', code: string): boolean {
+  switch (phase) {
+    case 'complete':
+      // complete already consumed the one-time handoff; a 5xx or generic
+      // unavailable code cannot prove the session was unused.
+      return false;
+    case 'start':
+      return code === 'CAMPUS_LOGIN_UNAVAILABLE' || code === 'CAMPUS_IDENTITY_UNVERIFIED';
+    default: {
+      const exhausted: never = phase;
+      return exhausted;
+    }
+  }
+}
+
+async function readReply(
+  response: Response,
+  phase: 'start' | 'complete',
+): Promise<Record<string, unknown>> {
   if (response.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
     throw new CampusEntryFailure();
   }
@@ -78,14 +96,9 @@ async function readReply(response: Response): Promise<Record<string, unknown>> {
   if (!response.ok) {
     const code = typeof value.error === 'string' ? value.error : '';
     const known = Object.hasOwn(messages, code);
-    const retryableSchoolLogin = [
-      'CAMPUS_LOGIN_UNAVAILABLE',
-      'SERVICE_UNAVAILABLE',
-      'CAMPUS_IDENTITY_UNVERIFIED',
-    ].includes(code);
     throw new CampusEntryFailure(
       known ? messages[code] : UNKNOWN_OUTCOME,
-      !retryableSchoolLogin &&
+      !retryableSchoolLogin(phase, code) &&
         (!known ||
           response.status >= 500 ||
           [
@@ -309,7 +322,7 @@ function CampusAccountForm({
           } finally {
             body = '';
           }
-          const start = await readReply(await request);
+          const start = await readReply(await request, 'start');
           if (!current()) return;
           let success: Extract<Outcome, { status: 'success' }>;
           if (linking) {
@@ -329,6 +342,7 @@ function CampusAccountForm({
                 ...options,
                 body: JSON.stringify({ state: start.state }),
               }),
+              'complete',
             );
             if (!current()) return;
             success = successfulOutcome(completed);

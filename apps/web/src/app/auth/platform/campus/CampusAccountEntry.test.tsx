@@ -415,7 +415,7 @@ describe('campus account entry boundaries', () => {
       'SERVICE_UNAVAILABLE',
       503,
       '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
-      false,
+      true,
     ],
     ['CAMPUS_LOGIN_INPUT_INVALID', 422, '請確認校園帳號與密碼已正確填寫，並重新勾選同意。', false],
     ['CAMPUS_LOGIN_CONSENT_REQUIRED', 403, '請確認這是自己的校園帳號，並勾選同意後再繼續。', false],
@@ -465,6 +465,50 @@ describe('campus account entry boundaries', () => {
     expect(screen.getByRole('form')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '重新確認帳號' })).toBeNull();
     expect(mocks.fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each(['SERVICE_UNAVAILABLE', 'CAMPUS_LOGIN_UNAVAILABLE'] as const)(
+    'requires an account check when complete returns 503 %s after start succeeded',
+    async (error) => {
+      mocks.fetch
+        .mockResolvedValueOnce(response(started()))
+        .mockResolvedValueOnce(response({ error }, 503));
+      render(entry());
+      fill();
+      submit();
+      expect(await screen.findByRole('alert')).toHaveProperty(
+        'textContent',
+        '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+      );
+      expect(screen.getByRole('heading', { name: '暫時無法確認帳號' })).toBeTruthy();
+      expect(screen.queryByRole('form')).toBeNull();
+      expect(screen.queryByLabelText('密碼')).toBeNull();
+      expect(screen.queryByRole('checkbox', { name: /我確認這是自己的校園帳號/ })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: '重新確認帳號' }));
+      expect(mocks.refresh).toHaveBeenCalledOnce();
+      expect(mocks.fetch).toHaveBeenCalledTimes(2);
+      expect(mocks.fetch.mock.calls[1][0]).toBe('/auth/platform/campus/complete');
+      expect(mocks.replace).not.toHaveBeenCalled();
+    },
+  );
+
+  it('requires an account check when linking returns a generic 503 after the upstream write', async () => {
+    signedIn();
+    mocks.fetch.mockResolvedValue(response({ error: 'SERVICE_UNAVAILABLE' }, 503));
+    render(entry());
+    fill();
+    submit();
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+    );
+    expect(screen.getByRole('heading', { name: '暫時無法確認帳號' })).toBeTruthy();
+    expect(screen.queryByRole('form')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '重新確認帳號' }));
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(mocks.fetch).toHaveBeenCalledOnce();
+    expect(JSON.parse(mocks.fetch.mock.calls[0][1].body).mode).toBe('link-existing');
+    expect(mocks.replace).not.toHaveBeenCalled();
   });
 
   it('does not retry an unknown network outcome and offers a read of account state', async () => {
