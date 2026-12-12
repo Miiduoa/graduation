@@ -857,7 +857,7 @@ function FoodMenu({
       ) : null}
       {selected.length > 0 && confirmClear ? (
         <StatePanel
-          kind="empty"
+          kind="pending"
           title="清空購物車"
           testID="food-clear-cart-confirm"
           rows={[{ label: '已選餐點', value: `${cartCount} 份` }]}

@@ -131,7 +131,7 @@ export function MutationForm({
       <fieldset disabled={busy || uncertain}>{children}</fieldset>
       {error && states && (
         <div className={styles.writeState} data-state={uncertain ? 'unknown' : 'failed'}>
-          <h4>{states.failed}</h4>
+          <h4>{uncertain ? '確認送出結果' : states.failed}</h4>
           <SummaryList
             items={[
               {

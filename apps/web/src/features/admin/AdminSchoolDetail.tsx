@@ -154,6 +154,8 @@ export function AdminSchoolDetail({
   );
   // R222: the server-side check found no active school administrator.
   const [blockedNoAdmin, setBlockedNoAdmin] = useState(false);
+  // The server answered, but not with the expected tenant state: the change may have happened.
+  const [lifecycleUnknown, setLifecycleUnknown] = useState(false);
   const [notice, setNotice] = useState('');
   const [responseError, setResponseError] = useState('');
   useEffect(() => {
@@ -228,6 +230,7 @@ export function AdminSchoolDetail({
     if (
       !action ||
       !reviewed ||
+      lifecycleUnknown ||
       reason.trim().length < 5 ||
       checkingOpenRef.current ||
       mutation.busy
@@ -236,6 +239,7 @@ export function AdminSchoolDetail({
     setNotice('');
     setResponseError('');
     setBlockedNoAdmin(false);
+    setLifecycleUnknown(false);
     setReceipt(null);
     if (action === 'open') {
       if (!hasRoleAdmin) return;
@@ -272,6 +276,16 @@ export function AdminSchoolDetail({
       result.tenantState !== (action === 'suspend' ? 'suspended' : 'open')
     ) {
       setResponseError('無法確認操作結果，請重新讀取學校狀態。');
+      // A well-formed answer for this school that still names the old state means the change
+      // did not happen; anything else leaves the outcome open and must not be resent blindly.
+      const statedOtherwise =
+        !!result &&
+        typeof result === 'object' &&
+        'tenantId' in result &&
+        result.tenantId === tenantId &&
+        'tenantState' in result &&
+        typeof result.tenantState === 'string';
+      setLifecycleUnknown(!statedOtherwise);
       return;
     }
     setNotice(lifecycleCopy[action].done);
@@ -320,7 +334,30 @@ export function AdminSchoolDetail({
           setReviewed(false);
         }}
       />
-      {lifecycleFailure && !blockedNoAdmin ? (
+      {lifecycleFailure && lifecycleUnknown ? (
+        <div className={styles.stack} data-testid="lifecycle-unknown">
+          <h5>確認學校狀態</h5>
+          <SummaryList
+            items={[{ label: '處理狀態', value: '結果尚未確認', tone: 'warning' }]}
+          />
+          <div className={styles.actions}>
+            <Button
+              type="button"
+              onClick={() => {
+                setAction(null);
+                setReason('');
+                setReviewed(false);
+                setLifecycleUnknown(false);
+                setResponseError('');
+                onChanged();
+                proxy.reload();
+              }}
+            >
+              重新讀取學校狀態
+            </Button>
+          </div>
+        </div>
+      ) : lifecycleFailure && !blockedNoAdmin ? (
         <div className={styles.stack} data-testid="lifecycle-failed">
           <h5 className={styles.failureTitle}>{lifecycleCopy[action].failed}</h5>
           <SummaryList
@@ -346,6 +383,7 @@ export function AdminSchoolDetail({
           disabled={
             mutation.busy ||
             checkingOpen ||
+            lifecycleUnknown ||
             !reviewed ||
             reason.trim().length < 5 ||
             (action === 'open' && !hasRoleAdmin)
@@ -361,6 +399,7 @@ export function AdminSchoolDetail({
             setReason('');
             setReviewed(false);
             setBlockedNoAdmin(false);
+            setLifecycleUnknown(false);
           }}
         >
           取消
@@ -375,6 +414,7 @@ export function AdminSchoolDetail({
     setReviewed(false);
     setReceipt(null);
     setBlockedNoAdmin(false);
+    setLifecycleUnknown(false);
     setNotice('');
     setResponseError('');
   };

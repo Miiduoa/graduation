@@ -571,7 +571,7 @@ function MutationForm({
       {error && states ? (
         <StatePanel
           kind={uncertain ? 'pending' : 'error'}
-          title={states.failed}
+          title={uncertain ? '確認送出結果' : states.failed}
           variant="plain"
           rows={[
             {

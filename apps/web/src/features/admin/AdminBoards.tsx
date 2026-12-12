@@ -123,7 +123,8 @@ export function AdminBoards({
                   <div className={styles.resultMain}>
                     <div>
                       <strong>{board.name}</strong>
-                      <p className={styles.muted} aria-label={`所屬校園：${board.tenantName}`}>
+                      <p className={styles.muted}>
+                        <span className={styles.srOnly}>所屬校園：</span>
                         {board.tenantName}
                       </p>
                     </div>

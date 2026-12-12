@@ -216,6 +216,23 @@ it('requires a reason and confirmation before closing a school', async () => {
   });
 });
 
+it('names an unexpected lifecycle answer as unconfirmed, not as not done', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    url.endsWith('/suspend') ? ok({ tenantId: tenant.tenantId }) : standard(url),
+  );
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  fireEvent.click(screen.getByRole('button', { name: '關閉學校' }));
+  fireEvent.change(screen.getByLabelText('操作原因'), { target: { value: '校方要求暫時關閉' } });
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.submit(screen.getByLabelText('操作原因').closest('form')!);
+  expect(await screen.findByRole('heading', { name: '確認學校狀態' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '關閉學校未完成' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '學校已關閉' })).toBeNull();
+  expect(screen.getByRole('button', { name: '確定關閉學校' })).toHaveProperty('disabled', true);
+  expect(screen.getByRole('button', { name: '重新讀取學校狀態' })).toBeTruthy();
+});
+
 it('blocks same-tick duplicate mutations and keeps a retry key after an uncertain failure', async () => {
   const pending = deferred<Response>();
   fetcher.mockImplementation(async (url: string, options: RequestInit) =>
@@ -640,7 +657,7 @@ it('creates one real public board for a provisioned school and refreshes the lis
   // R305: the receipt names what the server created.
   await screen.findByRole('heading', { name: '公開看板已建立' });
   expect(screen.getByText('交流讀書方法', { selector: 'dd' })).toBeTruthy();
-  await screen.findByLabelText('所屬校園：第一學校');
+  await screen.findByText((_, node) => node?.tagName === 'P' && node.textContent === '所屬校園：第一學校');
   expect((screen.getByLabelText('看板名稱') as HTMLInputElement).value).toBe('');
 });
 
