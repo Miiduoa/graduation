@@ -1,0 +1,21 @@
+.page {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.actions > * {
+  min-width: 160px;
+}

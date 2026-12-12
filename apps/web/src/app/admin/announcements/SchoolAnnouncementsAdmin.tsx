@@ -53,9 +53,7 @@ export function SchoolAnnouncementsAdmin() {
     >
       <div className={styles.page}>
         <header className={styles.intro}>
-          <p className={styles.eyebrow}>管理範圍 · 本校</p>
           <h1>{adminAnnouncementsSection.heading}</h1>
-          <p>{adminAnnouncementsSection.purpose}</p>
         </header>
 
         {authLoading ? (
@@ -172,10 +170,11 @@ function AuthorizedAnnouncementsWorkspace({
         editing={editing}
         onCancelEdit={() => setEditing(null)}
         onSaved={() => {
+          // Keep the receipt on screen; the operator leaves it with 完成 / 發布另一則.
           if (!mounted.current) return;
-          setEditing(null);
           void reload();
         }}
+        onRecheck={() => void reload()}
       />
       <section className={styles.panel} aria-labelledby="announcement-list-heading">
         <div className={styles.toolbar}>

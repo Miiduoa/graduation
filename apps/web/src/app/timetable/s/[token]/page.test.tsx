@@ -245,7 +245,9 @@ it('ignores a late token A response after token B has already loaded', async () 
 it('keeps expired and revoked friendly copy', async () => {
   vi.mocked(loadSharedTimetable).mockRejectedValueOnce(new Error('expired'));
   await mount('expired');
-  expect((await screen.findByRole('alert')).textContent).toBe('這份分享已過期。');
+  const alert = await screen.findByRole('alert', { name: '課表分享無法開啟' });
+  expect(alert.textContent).toContain('這份分享已過期。');
+  expect(screen.getByRole('link', { name: '返回我的課表' }).getAttribute('href')).toBe('/timetable');
 
   vi.mocked(loadSharedTimetable).mockRejectedValueOnce(new Error('revoked'));
   await act(async () => {

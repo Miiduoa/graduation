@@ -105,7 +105,7 @@ it('lists school announcements for an admin and allows editing', async () => {
   await waitFor(() => expect(listSchoolAnnouncementsForAdmin).toHaveBeenCalledWith('pu'));
   expect(await screen.findByText('置頂 · 既有公告')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '編輯' }));
-  expect(screen.getByRole('heading', { name: '編輯公告' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '修改校園公告' })).toBeTruthy();
   expect(screen.getByDisplayValue('既有公告')).toBeTruthy();
 });
 
@@ -114,7 +114,7 @@ it('hides the editor when the existing role flag is not admin or editor', async 
   render(<SchoolAnnouncementsAdmin />);
   expect(await screen.findByText('目前帳號無法管理公告')).toBeTruthy();
   expect(listSchoolAnnouncementsForAdmin).not.toHaveBeenCalled();
-  expect(screen.queryByRole('button', { name: '發布公告' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '確認內容' })).toBeNull();
 });
 
 it('asks guests to sign in before managing announcements', () => {
@@ -171,7 +171,7 @@ it('keeps a public exit and retry available while only unconfirmed membership is
   );
   fireEvent.click(screen.getByRole('button', { name: '重新確認權限' }));
   expect(mocks.retry).toHaveBeenCalledOnce();
-  expect(screen.queryByRole('button', { name: '發布公告' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '確認內容' })).toBeNull();
   expect(listSchoolAnnouncementsForAdmin).not.toHaveBeenCalled();
 });
 
@@ -194,7 +194,7 @@ it('recovers from a membership read failure only after retry confirms the curren
   mocks.role = 'admin';
   rerender(<SchoolAnnouncementsAdmin />);
   expect(await screen.findByText('置頂 · 既有公告')).toBeTruthy();
-  expect(screen.getByRole('button', { name: '發布公告' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '確認內容' })).toBeTruthy();
   expect(listSchoolAnnouncementsForAdmin).toHaveBeenCalledExactlyOnceWith('pu');
 });
 
@@ -207,6 +207,8 @@ it.each(['school', 'account'] as const)(
     await screen.findByText('置頂 · 既有公告');
     fireEvent.click(screen.getByRole('button', { name: '編輯' }));
     fireEvent.change(screen.getByLabelText('標題 *'), { target: { value: '前一範圍的草稿' } });
+    fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+    fireEvent.click(screen.getByLabelText('我已核對內容'));
     fireEvent.click(screen.getByRole('button', { name: '儲存變更' }));
     await waitFor(() => expect(upsertSchoolAnnouncement).toHaveBeenCalledOnce());
     expect(upsertSchoolAnnouncement).toHaveBeenCalledWith(
@@ -228,7 +230,7 @@ it.each(['school', 'account'] as const)(
     fireEvent.change(screen.getByLabelText('標題 *'), { target: { value: '目前範圍的新草稿' } });
 
     await act(async () => save.resolve({ success: true, announcementId: 'ann-1' }));
-    expect(screen.getByRole('heading', { name: '編輯公告' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '修改校園公告' })).toBeTruthy();
     expect((screen.getByLabelText('標題 *') as HTMLInputElement).value).toBe('目前範圍的新草稿');
     expect(screen.getByText('目前範圍的公告')).toBeTruthy();
     expect(listSchoolAnnouncementsForAdmin).toHaveBeenCalledTimes(2);
@@ -276,6 +278,6 @@ it('discards private editing state after access is revoked and starts fresh when
   mocks.role = 'admin';
   rerender(<SchoolAnnouncementsAdmin />);
   await waitFor(() => expect(listSchoolAnnouncementsForAdmin).toHaveBeenCalledTimes(2));
-  expect(screen.getByRole('heading', { name: '發布公告' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '發布校園公告' })).toBeTruthy();
   expect((screen.getByLabelText('標題 *') as HTMLInputElement).value).toBe('');
 });

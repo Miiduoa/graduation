@@ -115,7 +115,12 @@ test.each(['announcement', 'cafeteria', 'operator'] as const)(
           ? '輸入餐廳名稱'
           : '輸入 Firebase Auth UID';
     fireEvent.changeText(view.getByPlaceholderText(placeholder), 'school-a-draft');
-    let saveNode = view.getByText('儲存');
+    if (kind === 'announcement') {
+      fireEvent.press(view.getByText('確認內容'));
+      fireEvent.press(view.getByTestId('announcement-review-check'));
+    }
+    let saveNode =
+      kind === 'announcement' ? view.getByTestId('announcement-review-submit') : view.getByText('儲存');
     while (typeof saveNode.props.onPress !== 'function') saveNode = saveNode.parent!;
     const staleSave = saveNode.props.onPress as () => Promise<void>;
     mockSchool = 'school-b';
@@ -134,7 +139,11 @@ test.each(['announcement', 'cafeteria', 'operator'] as const)(
       );
     }
     fireEvent.changeText(view.getByPlaceholderText(placeholder), 'school-b-draft');
-    await act(async () => fireEvent.press(view.getByText('儲存')));
+    if (kind === 'announcement') {
+      fireEvent.press(view.getByText('確認內容'));
+      fireEvent.press(view.getByTestId('announcement-review-check'));
+      await act(async () => fireEvent.press(view.getByTestId('announcement-review-submit')));
+    } else await act(async () => fireEvent.press(view.getByText('儲存')));
     const operation =
       kind === 'announcement'
         ? admin.upsertSchoolAnnouncement
@@ -169,11 +178,39 @@ test('a canceled announcement save cannot close a newer draft in the same school
   const view = render(<AdminDashboardScreen />);
   fireEvent.press(view.getByRole('button', { name: '發布公告' }));
   fireEvent.changeText(view.getByPlaceholderText('輸入公告標題'), '先前草稿');
-  fireEvent.press(view.getByText('儲存'));
+  fireEvent.press(view.getByText('確認內容'));
+  fireEvent.press(view.getByTestId('announcement-review-check'));
+  fireEvent.press(view.getByTestId('announcement-review-submit'));
   fireEvent.press(view.getByText('取消'));
   fireEvent.press(view.getByRole('button', { name: '發布公告' }));
   fireEvent.changeText(view.getByPlaceholderText('輸入公告標題'), '目前草稿');
-  await act(async () => resolve({ success: true }));
+  await act(async () => resolve({ success: true, announcementId: 'old-draft' }));
   expect(view.getByPlaceholderText('輸入公告標題').props.value).toBe('目前草稿');
+  expect(view.queryByText('校園公告已發布')).toBeNull();
+  expect(Alert.alert).not.toHaveBeenCalledWith('成功', expect.anything());
+});
+
+test('announcement shows a receipt only after the server returns its id, and keeps the draft when unconfirmed', async () => {
+  (admin.upsertSchoolAnnouncement as jest.Mock)
+    .mockRejectedValueOnce(new Error('網路中斷'))
+    .mockResolvedValueOnce({ success: true, announcementId: 'ann-new' });
+  const view = render(<AdminDashboardScreen />);
+  fireEvent.press(view.getByRole('button', { name: '發布公告' }));
+  fireEvent.press(view.getByText('確認內容'));
+  expect(view.getByText('請輸入標題')).toBeTruthy();
+  fireEvent.changeText(view.getByPlaceholderText('輸入公告標題'), '期末教室開放時間');
+  fireEvent.press(view.getByText('確認內容'));
+  expect(view.getByTestId('announcement-review-submit').props.accessibilityState).toEqual(
+    expect.objectContaining({ disabled: true }),
+  );
+  fireEvent.press(view.getByTestId('announcement-review-check'));
+  await act(async () => fireEvent.press(view.getByTestId('announcement-review-submit')));
+  expect(view.getByText('校園公告變更未完成')).toBeTruthy();
+  expect(view.getByText('網路中斷')).toBeTruthy();
+  expect(view.getByPlaceholderText('輸入公告標題').props.value).toBe('期末教室開放時間');
+  fireEvent.press(view.getByText('確認內容'));
+  fireEvent.press(view.getByTestId('announcement-review-check'));
+  await act(async () => fireEvent.press(view.getByTestId('announcement-review-submit')));
+  expect(view.getByText('校園公告已發布')).toBeTruthy();
   expect(Alert.alert).not.toHaveBeenCalledWith('成功', expect.anything());
 });

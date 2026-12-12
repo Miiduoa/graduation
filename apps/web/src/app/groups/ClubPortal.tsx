@@ -3,6 +3,7 @@ import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
 import { clubRosterCsv } from '@campus/shared/src/clubExport';
 import { ClubCheckIn } from './ClubCheckIn';
 import Link from 'next/link';
+import { StatusView } from '@/components/ui/StatusView';
 import { useEffect, useRef, useState } from 'react';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
 import { clubProfileFields, clubEventFields, clubEventInput } from '@campus/shared/src/clubForms';
@@ -257,9 +258,11 @@ export function ClubPortal({
   }
   return (
     <section aria-label="社團服務" style={{ display: 'grid', gap: 12 }}>
-      <button className="btn" disabled={busy} onClick={() => setRevision((n) => n + 1)}>
-        重新讀取社團資料
-      </button>
+      {!view && error ? null : (
+        <button className="btn" disabled={busy} onClick={() => setRevision((n) => n + 1)}>
+          重新讀取社團資料
+        </button>
+      )}
       {view?.memberCursor && (
         <button className="btn" disabled={busy} onClick={() => void loadMore('member')}>
           載入更多社員
@@ -276,7 +279,18 @@ export function ClubPortal({
           載入更多活動
         </button>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && !view ? (
+        <StatusView
+          kind="error"
+          size="compact"
+          title="社團資料暫時無法讀取"
+          description={error}
+          retryLabel="重新讀取社團資料"
+          onRetry={() => setRevision((n) => n + 1)}
+        />
+      ) : error ? (
+        <p role="alert">{error}</p>
+      ) : null}
       {notice && <p role="status">{notice}</p>}
       {!view && !error && <p role="status">正在讀取社團資料…</p>}
       {listHref && selected && (
@@ -310,14 +324,28 @@ export function ClubPortal({
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
-          {!view.clubs?.length && <p>學校還沒提供社團名單。</p>}
+          {!view.clubs?.length && (
+            <StatusView
+              kind="unavailable"
+              size="compact"
+              title="學校尚未提供社團名單"
+              action={{ label: '重新讀取社團', onClick: () => setRevision((n) => n + 1) }}
+            />
+          )}
           {(() => {
             const clubs =
               view.clubs
                 ?.filter((c) => `${c.name} ${c.category}`.includes(search))
                 .sort((a, b) => a.category.localeCompare(b.category)) || [];
             if (!clubs.length && search.trim())
-              return <p>{`找不到符合「${search.trim()}」的社團，請試試其他關鍵字。`}</p>;
+              return (
+                <StatusView
+                  kind="empty"
+                  size="compact"
+                  title="找不到符合的學校社團"
+                  action={{ label: '清除搜尋', onClick: () => setSearch('') }}
+                />
+              );
             return clubs.map((c) => (
               <article key={c.id} style={{ minHeight: 64 }}>
                 <strong>{c.name}</strong>

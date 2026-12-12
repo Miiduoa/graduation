@@ -58,7 +58,11 @@ export function workspaceForPath(pathname: string | null | undefined): Workspace
   if (!pathname) return 'student';
   if (within(pathname, '/teacher')) return 'teacher';
   if (within(pathname, '/merchant/workspace')) return 'merchant';
-  if (within(pathname, SCHOOL_ADMIN_PATH) || within(pathname, '/admin/announcements'))
+  if (
+    within(pathname, SCHOOL_ADMIN_PATH) ||
+    within(pathname, '/admin/announcements') ||
+    within(pathname, '/admin/members')
+  )
     return 'school';
   if (within(pathname, '/admin/login')) return 'student';
   if (within(pathname, '/admin')) return 'platform';
@@ -181,6 +185,13 @@ export function workspaceLinks(workspace: WorkspaceId, location: Location): Work
           href: '/admin/announcements',
           icon: 'announcements',
           current: within(pathname, '/admin/announcements'),
+        },
+        {
+          id: 'members',
+          label: '本校會員權限',
+          href: '/admin/members',
+          icon: 'people',
+          current: within(pathname, '/admin/members'),
         },
       ];
     case 'platform': {

@@ -8,6 +8,7 @@ import { SiteShell } from '@/components/SiteShell';
 import { SchoolAccountRequired } from '@/components/SchoolAccountRequired';
 import { useBrowsingSchoolPageContext } from '@/lib/useBrowsingSchoolPageContext';
 import { useTeacherCourse } from '@/lib/useTeacherCourse';
+import { StatusView } from '@/components/ui/StatusView';
 import styles from '../../../../home.module.css';
 import local from '../teacherCourse.module.css';
 
@@ -53,14 +54,22 @@ export default function TeacherGradebookPage(props: {
           alternative="授課請先到課程空間，從你負責的那門課進去。"
         />
       ) : state?.status === 'error' ? (
-        <section className={styles.section}>
-          <p role="alert">{state.error}</p>
-          <button className={styles.primary} onClick={() => void refresh()}>
-            重新讀取
-          </button>
-        </section>
+        <StatusView
+          kind="error"
+          title="成績簿讀取失敗"
+          description={state.error}
+          retryLabel="重新讀取"
+          onRetry={() => void refresh()}
+          secondaryAction={{ label: '返回授課課程', href: `${path}${q}` }}
+        />
+      ) : state?.status === 'ready' && !gradebook ? (
+        <StatusView
+          kind="unavailable"
+          title="無法開啟這門課的成績"
+          action={{ label: '重新選擇授課課程', href: `/teacher${q}` }}
+        />
       ) : !gradebook ? (
-        <p role="status">讀取成績紀錄…</p>
+        <StatusView kind="loading" title="讀取成績紀錄…" />
       ) : (
         <>
           <section className={styles.section}>
@@ -72,12 +81,14 @@ export default function TeacherGradebookPage(props: {
             </div>
             <GradebookExport gradebook={gradebook} className={styles.secondary} />
             {gradebook.rows.length === 0 ? (
-              <p>目前沒有成績紀錄。</p>
+              <StatusView kind="empty" size="compact" title="目前沒有成績紀錄" />
             ) : (
               <>
-                <p className={local.muted}>
-                  共 {gradebook.rows.length} 筆紀錄，其中 {scores.length} 筆已登錄分數，平均{' '}
-                  {average} 分。未登錄分數不列入平均。
+                <p className={local.muted} aria-describedby="gradebook-average-note">
+                  已登錄 {scores.length}／{gradebook.rows.length} 筆 · 平均 {average} 分
+                </p>
+                <p id="gradebook-average-note" hidden>
+                  未登錄分數不列入平均
                 </p>
                 <div
                   className={local.tableWrap}
@@ -134,9 +145,6 @@ export default function TeacherGradebookPage(props: {
               </>
             )}
           </section>
-          <p className={local.muted}>
-            成績以課程儲存的紀錄為準。此頁尚未提供成績修改、發布與撤回操作。
-          </p>
         </>
       )}
     </SiteShell>
