@@ -13,7 +13,8 @@ export type ClubReviewStep =
   | { step: 'decline'; id: string; reason: string }
   | { step: 'decline-confirm'; id: string; reason: string }
   | { step: 'done'; id: string; name: string; decision: ClubReviewDecision; reason: string }
-  | { step: 'failed'; id: string; decision: ClubReviewDecision; reason: string };
+  /** message：伺服器或連線回報的原因（例如「請重新登入」）；沒有時為空字串。 */
+  | { step: 'failed'; id: string; decision: ClubReviewDecision; reason: string; message: string };
 
 export const CLUB_REVIEW_COPY = {
   listTitle: '待審入社申請',
@@ -30,6 +31,7 @@ export const CLUB_REVIEW_COPY = {
   declineConfirm: '確認不通過',
   declineDone: '入社申請未通過',
   reasonLabel: '不通過理由',
+  failureLabel: '原因',
   empty: '目前沒有待審入社申請',
   emptyStatus: '目前沒有符合條件的資料。',
   club: '社團',
@@ -54,4 +56,9 @@ export function clubReviewInput(id: string, decision: ClubReviewDecision, reason
   return decision === 'approved'
     ? { action: 'review', targetUid: id, decision }
     : { action: 'review', targetUid: id, decision, reason: reason.trim().slice(0, CLUB_REVIEW_REASON_MAX) };
+}
+
+/** 失敗時的錯誤原因；只取 Error.message，不猜測其他內容。 */
+export function clubReviewFailureMessage(error: unknown): string {
+  return error instanceof Error ? error.message.trim() : '';
 }

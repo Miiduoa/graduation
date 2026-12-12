@@ -539,6 +539,7 @@ export function ClubPortal({
                 {CLUB_REVIEW_COPY.listTitle}
               </Text>
               <ClubMembershipReview
+                key={selected}
                 clubName={club.name}
                 requests={view.requests || []}
                 disabled={busy}

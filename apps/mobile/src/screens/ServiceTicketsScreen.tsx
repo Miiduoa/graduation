@@ -321,6 +321,8 @@ function ServiceTicketWorkspace({
   const statusLabel = serviceTicketStatusLabel(activeKind, activeStatus);
   const otherKind = kinds.find((item) => item !== activeKind);
   const firstStatus = config.statuses[0];
+  // 空結果時帶到另一個狀態；目前就在第一個狀態時改看下一個。
+  const otherStatus = activeStatus !== firstStatus ? firstStatus : config.statuses[1];
 
   let content: React.ReactNode;
   if (list.state === 'loading') {
@@ -388,8 +390,8 @@ function ServiceTicketWorkspace({
               : undefined
           }
           secondaryAction={
-            activeStatus !== firstStatus
-              ? { label: '查看其他狀態', onPress: () => selectStatus(firstStatus) }
+            otherStatus
+              ? { label: '查看其他狀態', onPress: () => selectStatus(otherStatus) }
               : undefined
           }
         />

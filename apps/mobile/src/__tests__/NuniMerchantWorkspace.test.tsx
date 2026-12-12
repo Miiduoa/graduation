@@ -676,3 +676,28 @@ test('a pause that fails is shown as not completed and never as paused', async (
   fireEvent.press(view.getByRole('button', { name: '查詢目前狀態' }));
   await waitFor(() => expect(view.queryByText('暫停門市接單未完成')).toBeNull());
 });
+
+test('an activation receipt for a paused store never claims the store is open', async () => {
+  workspace = {
+    ...workspace,
+    merchantStatus: 'active',
+    locationStatus: 'closed',
+    publicAccess: false,
+    managerConfirmed: true,
+    termsVersion: 'merchant-terms-v1',
+    publishedMenuItems: 1,
+    missingRequirements: [],
+  };
+  mockRequest.mockImplementation(async (path, _context, input) => {
+    if (input !== undefined && path === `${base}/activate`)
+      return { ...workspace, activated: true, readinessVersion: 2 };
+    return respond(path);
+  });
+  const view = render(ui());
+  fireEvent.press(await view.findByRole('button', { name: '管理門市：第一門市' }));
+  fireEvent.press(await view.findByRole('button', { name: '檢查並啟用門市' }));
+  fireEvent.press(view.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.press(view.getByRole('button', { name: '確認啟用並開始接單' }));
+  expect(await view.findByText('門市狀態已更新：暫停接單。')).toBeTruthy();
+  expect(view.queryByText('門市已開放接單')).toBeNull();
+});

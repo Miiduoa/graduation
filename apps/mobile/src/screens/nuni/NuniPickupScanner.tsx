@@ -21,7 +21,8 @@ export function NuniPickupScanner({
   const [active, setActive] = useState(false);
   const [error, setError] = useState('');
   // 相機權限被拒或相機打不開時，改顯示「無法使用取餐掃描器」（R166）。
-  const [cameraBlocked, setCameraBlocked] = useState(false);
+  const [blockedReason, setBlockedReason] = useState<string | null>(null);
+  const cameraBlocked = blockedReason !== null;
   const mounted = useRef(false);
   const scanned = useRef(false);
   const opening = useRef(false);
@@ -52,16 +53,16 @@ export function NuniPickupScanner({
       const result = permission?.granted ? permission : await requestPermission();
       if (!mounted.current || navigation?.isFocused() === false) return;
       if (!result.granted) {
-        setCameraBlocked(true);
+        setBlockedReason('尚未取得相機權限');
         setError('尚未取得相機權限。請在裝置設定開啟，或返回改用貼上憑證。');
         return;
       }
       scanned.current = false;
-      setCameraBlocked(false);
+      setBlockedReason(null);
       setActive(true);
     } catch {
       if (mounted.current) {
-        setCameraBlocked(true);
+        setBlockedReason('相機暫時無法開啟');
         setError('相機暫時無法開啟，請重試或返回。');
       }
     } finally {
@@ -70,7 +71,8 @@ export function NuniPickupScanner({
   };
   return (
     <View style={{ gap: 12 }}>
-      <PageTitle title={cameraBlocked ? '無法使用取餐掃描器' : '掃描顧客取餐憑證'} />
+      {/* 相機無法使用時由 StatePanel 的標題說明，不再重複一個頁面標題。 */}
+      {cameraBlocked ? null : <PageTitle title="掃描顧客取餐憑證" />}
       {cameraBlocked ? (
         <StatePanel
           testID="pickup-scanner-blocked"
@@ -78,7 +80,10 @@ export function NuniPickupScanner({
           title="無法使用取餐掃描器"
           rows={[
             ...(pickupCode ? [{ label: '待核對訂單', value: pickupCode }] : []),
-            { label: '相機狀態', value: <StatusPill status="error" label="無法使用" /> },
+            {
+              label: '相機狀態',
+              value: <StatusPill status="error" label={blockedReason ?? '無法使用'} />,
+            },
           ]}
         />
       ) : (
@@ -120,12 +125,8 @@ export function NuniPickupScanner({
           }}
         />
       ) : (
-        <FoodButton
-          variant="primary"
-          accessibilityLabel={cameraBlocked ? '重試掃描' : undefined}
-          onPress={() => void start()}
-        >
-          開啟相機掃描
+        <FoodButton variant="primary" onPress={() => void start()}>
+          {cameraBlocked ? '重試掃描' : '開啟相機掃描'}
         </FoodButton>
       )}
       <FoodButton

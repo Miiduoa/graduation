@@ -63,6 +63,22 @@ it('an update that returns no row is not saved and keeps the draft', async () =>
   expect(screen.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
 });
 
+it('a failed re-read after a confirmed save keeps the saved state', async () => {
+  client.readPolicy = vi
+    .fn()
+    .mockResolvedValueOnce({ data: policy, error: null })
+    .mockRejectedValueOnce(new Error('offline'));
+  render(<DataPolicyPanel client={client} />);
+  await screen.findByRole('heading', { name: '資料處理設定' });
+  fireEvent.click(button('確認內容'));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(button('儲存資料處理設定'));
+  expect(await screen.findByRole('heading', { name: '資料處理設定已儲存' })).toBeTruthy();
+  await Promise.resolve();
+  expect(screen.queryByRole('heading', { name: '資料處理設定未完成' })).toBeNull();
+  expect(client.readPolicy).toHaveBeenCalledTimes(2);
+});
+
 it('purging needs the irreversible acknowledgement and a check before it runs', async () => {
   render(<DataPolicyPanel client={client} />);
   await screen.findByRole('heading', { name: '資料處理設定' });

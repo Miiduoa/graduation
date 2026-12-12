@@ -181,7 +181,11 @@ export function AdminSchoolStoreOnboarding({
               aria-description="會顯示在店家的進駐頁，例如招商對象或聯絡窗口。可以留白。"
               maxLength={400}
               value={note}
-              onChange={(event) => setDraft({ base: current.base, note: event.target.value })}
+              onChange={(event) => {
+                // 再次編輯時，上一次的「已儲存／未完成」標題不再適用。
+                setOutcome(null);
+                setDraft({ base: current.base, note: event.target.value });
+              }}
             />
             <div className={styles.actions}>
               {current.open ? (

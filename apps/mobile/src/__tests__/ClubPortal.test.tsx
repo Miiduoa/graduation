@@ -607,6 +607,8 @@ test('幹部不通過申請失敗後可保留理由重試，成功後更新待�
   fireEvent.press(screen.getByRole('button', { name: '確認不通過' }));
   await screen.findByText('不通過入社申請未完成');
   expect(screen.queryByText('入社申請未通過')).toBeNull();
+  // 伺服器或連線回報的原因要留在未完成畫面上。
+  expect(screen.getByText('連線中斷，請重試')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: '返回修改' }));
   expect(screen.getByLabelText('不通過理由：申請人')).toHaveProp('value', '請補充資料');
   jest.mocked(callClubPortal).mockResolvedValue({ ...officerView, requests: [] });

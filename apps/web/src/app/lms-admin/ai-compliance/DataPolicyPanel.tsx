@@ -147,11 +147,17 @@ export function DataPolicyPanel({ client }: { client: DataPolicyClient }) {
     try {
       const { data, error } = await client.savePolicy(normalized(draft));
       if (error || !data) throw error ?? new Error('no row');
-      setPhase('done');
+    } catch {
+      setPhase('failed');
+      return;
+    }
+    // 伺服器已回傳更新後的列；之後重新讀取失敗不能把已儲存改成未完成。
+    setPhase('done');
+    try {
       const fresh = await client.readPolicy();
       if (fresh.data) setPolicy(fresh.data);
     } catch {
-      setPhase('failed');
+      // 保留已儲存狀態；下次讀取時再更新。
     }
   }
 

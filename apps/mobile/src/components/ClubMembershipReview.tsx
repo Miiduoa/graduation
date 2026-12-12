@@ -9,6 +9,7 @@ import {
   CLUB_REVIEW_COPY as C,
   clubReviewAction,
   clubReviewDoneTitle,
+  clubReviewFailureMessage,
   clubReviewInput,
   CLUB_REVIEW_REASON_MAX,
   type ClubReviewDecision,
@@ -70,8 +71,9 @@ export function ClubMembershipReview({
       if (!mounted.current) return;
       setState({ step: 'done', id, name, decision, reason });
       onReviewed();
-    } catch {
-      if (mounted.current) setState({ step: 'failed', id, decision, reason });
+    } catch (error) {
+      if (mounted.current)
+        setState({ step: 'failed', id, decision, reason, message: clubReviewFailureMessage(error) });
     } finally {
       if (mounted.current) setSending(false);
     }
@@ -104,7 +106,10 @@ export function ClubMembershipReview({
           testID="club-review-result"
           phase="failed"
           action={clubReviewAction(state.decision)}
-          rows={state.decision === 'declined' ? withReason(state.id, state.reason) : base(state.id)}
+          rows={[
+            ...(state.decision === 'declined' ? withReason(state.id, state.reason) : base(state.id)),
+            ...(state.message ? [{ label: C.failureLabel, value: state.message }] : []),
+          ]}
           onCheckStatus={() => {
             setState({ step: 'list' });
             onReviewed();

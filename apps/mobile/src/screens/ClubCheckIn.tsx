@@ -120,7 +120,7 @@ export function ClubCheckIn({
       } catch {
         if (!cancelled) {
           setHydrateFailed(true);
-          setMessage('無法讀取暫存，請關閉後重新開啟此頁');
+          setMessage('無法讀取暫存，請重新讀取後再操作');
         }
       }
     });

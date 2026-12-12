@@ -77,3 +77,15 @@ export function merchantAvailabilityNext(locationStatus: string): MerchantAvaila
   if (locationStatus === 'closed') return 'resume';
   return null;
 }
+
+/**
+ * 伺服器回傳的門市狀態是否就是這次變更要的結果。只有符合時才能顯示
+ * 「門市已…接單」；例如重複啟用時伺服器可能回傳已暫停的門市。
+ */
+export function merchantAvailabilityConfirmed(
+  change: MerchantAvailabilityChange,
+  receipt: { activated?: boolean; locationStatus: string; publicAccess: boolean },
+): boolean {
+  if (change === 'pause') return receipt.locationStatus === 'closed' && !receipt.publicAccess;
+  return receipt.activated !== false && receipt.locationStatus === 'open' && receipt.publicAccess;
+}

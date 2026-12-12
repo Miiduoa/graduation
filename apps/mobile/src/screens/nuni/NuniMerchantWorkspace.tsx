@@ -18,6 +18,7 @@ import {
 import {
   MERCHANT_AVAILABILITY_COPY,
   MERCHANT_BLOCKED_TITLE,
+  merchantAvailabilityConfirmed,
   merchantPrerequisiteRows,
   type MerchantAvailabilityChange,
 } from '@campus/shared/src/merchantAvailabilityFlow';
@@ -303,10 +304,18 @@ export function NuniMerchantWorkspace({
         setActivationChecked(false);
         setPauseReview(false);
         setPauseChecked(false);
-        // 只有伺服器回傳新的門市狀態後才顯示「門市已…接單」。
-        if (change) setFlowResult({ change, phase: 'done' });
-        // 開放／暫停／恢復接單的結果由 flowResult 的回執區塊呈現。
-        setMessage(kind === 'settings' ? '營運設定已儲存。' : '');
+        // 只有伺服器回傳的門市狀態符合這次變更時才顯示「門市已…接單」；
+        // 其他結果照實寫出伺服器回傳的狀態。
+        const receipt = result as NuniMerchantWorkspaceDetail;
+        const confirmed = !!change && merchantAvailabilityConfirmed(change, receipt);
+        if (confirmed && change) setFlowResult({ change, phase: 'done' });
+        setMessage(
+          kind === 'settings'
+            ? '營運設定已儲存。'
+            : confirmed
+              ? ''
+              : `門市狀態已更新：${merchantWorkspaceStateLabel(receipt)}。`,
+        );
       }
     } catch (error) {
       if (!current(run)) return;

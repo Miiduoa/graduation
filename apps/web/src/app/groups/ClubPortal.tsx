@@ -564,6 +564,7 @@ export function ClubPortal({
             <section aria-label="幹部管理">
               <h2>{CLUB_REVIEW_COPY.listTitle}</h2>
               <ClubMembershipReview
+                key={selected}
                 clubName={club.name}
                 requests={view.requests || []}
                 disabled={busy}

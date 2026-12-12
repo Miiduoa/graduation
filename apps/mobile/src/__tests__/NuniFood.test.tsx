@@ -1398,9 +1398,10 @@ test('denied camera permission does not mount camera or submit', async () => {
   const view = render(staffUi());
   fireEvent.press(await view.findByRole('button', { name: '掃描取餐 QR：A001' }));
   fireEvent.press(view.getByRole('button', { name: '開啟相機掃描' }));
-  await view.findByText(/尚未取得相機權限/);
+  await view.findByText(/尚未取得相機權限。請在裝置設定開啟/);
   expect(mockPermission).toHaveBeenCalledTimes(1);
-  expect(view.getAllByText('無法使用取餐掃描器').length).toBeGreaterThan(0);
+  expect(view.getByText('無法使用取餐掃描器')).toBeTruthy();
+  expect(view.getByText('尚未取得相機權限')).toBeTruthy();
   expect(view.getByText('A001')).toBeTruthy();
   expect(view.getByRole('button', { name: '重試掃描' })).toBeTruthy();
   expect(view.getByRole('button', { name: '手動輸入憑證' })).toBeTruthy();

@@ -32,6 +32,7 @@ import { WRITE_FLOW_COPY, writeFlowFailedTitle } from '@campus/shared/src/writeF
 import {
   MERCHANT_AVAILABILITY_COPY,
   MERCHANT_BLOCKED_TITLE,
+  merchantAvailabilityConfirmed,
   merchantPrerequisiteRows,
   type MerchantAvailabilityChange,
 } from '@campus/shared/src/merchantAvailabilityFlow';
@@ -1360,9 +1361,7 @@ export function MerchantOperations({
  * 其他結果照實寫出伺服器回傳的狀態。
  */
 function availabilityNotice(change: MerchantAvailabilityChange, confirmed: Detail): string {
-  const accepting = confirmed.locationStatus === 'open' && confirmed.publicAccess;
-  const pausedNow = confirmed.locationStatus === 'closed' && !confirmed.publicAccess;
-  if ((change === 'pause' && pausedNow) || (change !== 'pause' && accepting))
+  if (merchantAvailabilityConfirmed(change, confirmed))
     return MERCHANT_AVAILABILITY_COPY[change].doneTitle;
   return `門市狀態已更新：${merchantWorkspaceStateLabel(confirmed)}。`;
 }

@@ -533,6 +533,7 @@ test('幹部不通過申請失敗後可保留理由重試，成功後更新待�
   fireEvent.click(screen.getByRole('button', { name: '確認不通過' }));
   expect(await screen.findByRole('heading', { name: '不通過入社申請未完成' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: '入社申請未通過' })).toBeNull();
+  expect(screen.getByText('連線中斷，請重試')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
   expect((screen.getByLabelText('不通過理由：申請人') as HTMLTextAreaElement).value).toBe('請補充資料');
   vi.mocked(callClubPortal).mockResolvedValue({ ...officerView, requests: [] });
