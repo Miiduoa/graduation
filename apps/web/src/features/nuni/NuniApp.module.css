@@ -461,3 +461,20 @@
 :global(:root[data-reduced-motion='true']) .button:active:not(:disabled) {
   transform: none;
 }
+
+/* Named write result inside a course form (receipt / not done). */
+.writeState {
+  display: grid;
+  gap: 8px;
+}
+
+.writeState h4 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+}
+
+.writeState[data-state='failed'] h4 {
+  color: var(--danger);
+}

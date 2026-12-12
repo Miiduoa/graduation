@@ -428,7 +428,7 @@ it('keeps the exact school source when copying a notification destination', asyn
     searchParams: Promise.resolve({ schoolId: 'pu', source: 'school-announcement' }),
   });
   fireEvent.click(await screen.findByRole('button', { name: '複製連結' }));
-  await screen.findByText('已複製公告連結。');
+  await screen.findByRole('heading', { name: '公告連結已複製' });
   const copied = new URL(writeText.mock.calls[0][0]);
   expect(copied.pathname).toBe('/announcements/notice-1');
   expect(copied.searchParams.get('schoolId')).toBe('pu');
@@ -442,4 +442,18 @@ it('shows actual scheduled lecture time separately from the publication date', a
   const time = await screen.findByText(/講座時間（台灣時間）/);
   expect(time.textContent).toContain('14:00');
   expect(time.textContent).toContain('15:30');
+});
+
+it('names a failed copy and offers to copy again (LA1357)', async () => {
+  const writeText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  await mount({
+    params: Promise.resolve({ id: 'notice-1' }),
+    searchParams: Promise.resolve({ schoolId: 'pu', source: 'school-announcement' }),
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '複製連結' }));
+  expect(await screen.findByRole('heading', { name: '無法複製公告連結' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '公告連結已複製' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '再次複製' }));
+  expect(await screen.findByRole('heading', { name: '公告連結已複製' })).toBeTruthy();
 });

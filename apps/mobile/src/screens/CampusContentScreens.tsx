@@ -2,6 +2,7 @@ import { EventRegistrationPanel } from '../components/EventRegistrationPanel';
 import { useEventRegistrations } from '../hooks/useEventRegistrations';
 import { eventRegistrationLabel } from '../services/eventRegistration';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import * as Clipboard from 'expo-clipboard';
 import {
   AppState,
   Keyboard,
@@ -579,7 +580,16 @@ function CampusAnnouncementsContent({ navigation }: Props) {
         subtitle="公開處室公告的摘要與原文連結。一般帳號即可查看。"
         onBack={() => navigation?.goBack?.()}
       >
-        <AICard title="目前沒有公告">{null}</AICard>
+        {/* LA1353: this campus has no public announcement feed to show. */}
+        <View style={{ margin: aiTokens.space.md }}>
+          <StatePanel
+            kind="unavailable"
+            title="先選擇要查看的校園"
+            rows={[{ label: '目前校園', value: school.name || '尚未選擇' }]}
+            primaryAction={{ label: '返回校園', onPress: () => navigation?.goBack?.() }}
+            testID="announcements-school-unselected"
+          />
+        </View>
       </AIDetailScreen>
     );
   }
@@ -805,6 +815,21 @@ export function CampusAnnouncementDetailScreen({ navigation, route }: Props) {
   const content = useContent(load, id, JSON.stringify([sourceKind, schoolId]), !exact);
   const announcement = content.value;
   const [actionError, setActionError] = useState<{ scope: string; text: string } | null>(null);
+  // LA1356 / LA1357: the copy result is shown only after the clipboard answered.
+  const [copyState, setCopyState] = useState<{ scope: string; ok: boolean; url: string } | null>(
+    null,
+  );
+  const copyLink = async (url: string) => {
+    if (!content.current()) return;
+    setCopyState(null);
+    let ok = false;
+    try {
+      ok = (await Clipboard.setStringAsync(url)) !== false;
+    } catch {
+      ok = false;
+    }
+    if (content.current()) setCopyState({ scope: content.scope, ok, url });
+  };
   const openAttachment = async (url: string) => {
     if (!content.current()) return;
     setActionError(null);
@@ -869,6 +894,36 @@ export function CampusAnnouncementDetailScreen({ navigation, route }: Props) {
               label="看原文"
               onPress={() => void openAttachment(announcement.originalUrl!)}
             />
+          ) : null}
+          {announcement.originalUrl ? (
+            <AIButton
+              label="複製公告連結"
+              variant="ghost"
+              onPress={() => void copyLink(announcement.originalUrl!)}
+            />
+          ) : null}
+          {copyState?.scope === content.scope ? (
+            <View style={{ margin: aiTokens.space.md }}>
+              {copyState.ok ? (
+                <StatePanel
+                  kind="done"
+                  title="公告連結已複製"
+                  rows={[{ label: '連結內容', value: copyState.url }]}
+                  testID="announcement-link-copied"
+                />
+              ) : (
+                <StatePanel
+                  kind="error"
+                  title="無法複製公告連結"
+                  rows={[{ label: '替代方式', value: '開啟原文後從瀏覽器分享' }]}
+                  primaryAction={{
+                    label: '再次複製',
+                    onPress: () => void copyLink(copyState.url),
+                  }}
+                  testID="announcement-link-copy-failed"
+                />
+              )}
+            </View>
           ) : null}
           {announcement.attachments?.length ? (
             <AISection title="附件">

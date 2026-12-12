@@ -652,3 +652,37 @@ test('幹部操作被拒時關閉管理並顯示尚未取得幹部管理權', as
   fireEvent.press(screen.getByText('重新確認權限'));
   await waitFor(() => expect(screen.queryByText('尚未取得幹部管理權')).toBeNull());
 });
+
+test('a confirmed write whose refresh fails says the write landed and offers a refresh (R956)', async () => {
+  const officerView = {
+    ...profile,
+    role: 'admin',
+    status: 'active',
+    club: { ...profile.club!, meetingTime: '', description: '' },
+  };
+  jest.mocked(loadClubProfile).mockResolvedValue({
+    name: '攝影社',
+    role: 'admin',
+    memberCount: 3,
+    announcements: [],
+    meetingTime: '',
+    description: '',
+  });
+  jest.mocked(callClubPortal).mockResolvedValue(officerView);
+  render(<ClubProfileScreen uid="one" schoolId="pu" groupId="club" />);
+  fireEvent.press(await screen.findByText('填寫社團介紹'));
+  fireEvent.press(await screen.findByText('填寫社團介紹'));
+  fireEvent.changeText(screen.getByLabelText('介紹'), '新的介紹');
+  jest
+    .mocked(callClubPortal)
+    .mockResolvedValueOnce(officerView)
+    .mockRejectedValueOnce(new Error('讀取失敗'));
+  fireEvent.press(screen.getByText('儲存社團資料'));
+  expect(await screen.findByText('社團操作已收到回覆')).toBeTruthy();
+  expect(screen.getByText('先更新社團資料，無須再次建立相同公告或活動。')).toBeTruthy();
+  // The write itself is not reported as failed.
+  expect(screen.queryByText('讀取失敗')).toBeNull();
+  jest.mocked(callClubPortal).mockResolvedValueOnce(officerView);
+  fireEvent.press(screen.getByRole('button', { name: '更新社團資料' }));
+  await waitFor(() => expect(screen.queryByText('社團操作已收到回覆')).toBeNull());
+});

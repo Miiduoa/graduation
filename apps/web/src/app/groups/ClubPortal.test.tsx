@@ -579,3 +579,19 @@ test('幹部操作被伺服器拒絕時關閉管理並顯示尚未取得幹部�
   );
   expect(screen.queryByRole('button', { name: '管理' })).toBeNull();
 });
+
+test('加入已確認但重新讀取失敗時，說明已收到回覆並提供更新 (R956)', async () => {
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+  await screen.findByRole('heading', { name: '攝影社' });
+  vi.mocked(callClubPortal)
+    .mockResolvedValueOnce({ ...profile, status: 'active', role: 'member' })
+    .mockRejectedValueOnce(new Error('讀取失敗'));
+  fireEvent.click(screen.getByRole('button', { name: '加入' }));
+  expect(await screen.findByRole('heading', { name: '社團操作已收到回覆' })).toBeTruthy();
+  expect(screen.getByText('先更新社團資料，無須再次建立相同公告或活動。')).toBeTruthy();
+  expect(screen.queryByText('讀取失敗')).toBeNull();
+  vi.mocked(callClubPortal).mockResolvedValueOnce({ ...profile, status: 'active', role: 'member' });
+  fireEvent.click(screen.getByRole('button', { name: '更新社團資料' }));
+  await screen.findByRole('button', { name: '已加入' });
+  expect(screen.queryByRole('heading', { name: '社團操作已收到回覆' })).toBeNull();
+});

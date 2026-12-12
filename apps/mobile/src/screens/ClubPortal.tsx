@@ -4,8 +4,8 @@ import { ClubCheckIn } from './ClubCheckIn';
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Text, TextInput, View } from 'react-native';
 import { Button, Card } from '../ui/components';
-import { theme } from '../ui/theme';
 import { StatePanel } from '../ui/kit';
+import { theme } from '../ui/theme';
 import { StateCard } from '../ui/StateCard';
 import { callClubPortal } from '../services/clubPortal';
 import { clubRoleLabel } from '../services/clubSummary';
@@ -49,6 +49,8 @@ export function ClubPortal({
     [exportOpen, setExportOpen] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
+    // R956: the write was confirmed but the follow-up read failed.
+    [refreshFailed, setRefreshFailed] = useState(false),
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0),
     [confirmCancelJoin, setConfirmCancelJoin] = useState(false),
@@ -208,6 +210,7 @@ export function ClubPortal({
     setBusy(true);
     setError('');
     setNotice('');
+    setRefreshFailed(false);
     const current = generation.current;
     try {
       await callClubPortal(uid, schoolId, { ...input, groupId: selected });
@@ -220,7 +223,13 @@ export function ClubPortal({
         setSelected('');
         return;
       }
-      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      let next: ClubPortalView;
+      try {
+        next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      } catch {
+        if (generation.current === current) setRefreshFailed(true);
+        return;
+      }
       if (generation.current === current) {
         setView(next);
         setConfirmLeave(false);
@@ -241,6 +250,26 @@ export function ClubPortal({
         return;
       }
       setError(err instanceof Error ? err.message : '伺服器尚未確認，請重試');
+    } finally {
+      if (generation.current === current) {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  async function refreshAfterWrite() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    const current = generation.current;
+    try {
+      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      if (generation.current === current) {
+        setView(next);
+        setRefreshFailed(false);
+      }
+    } catch {
+      // Still confirmed, still stale: keep the same state and the same next step.
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -334,6 +363,15 @@ export function ClubPortal({
         <Text accessibilityRole="alert">{error}</Text>
       ) : null}
       {notice ? <Text accessibilityRole="alert">{notice}</Text> : null}
+      {refreshFailed ? (
+        <StatePanel
+          kind="pending"
+          title="社團操作已收到回覆"
+          message="先更新社團資料，無須再次建立相同公告或活動。"
+          primaryAction={{ label: '更新社團資料', onPress: () => void refreshAfterWrite() }}
+          testID="club-refresh-failed"
+        />
+      ) : null}
       {!view && !error ? <StatePanel kind="loading" title="正在讀取社團資料" variant="plain" /> : null}
       {!view && error ? null : (
         <Button text="重新讀取社團資料" disabled={busy} onPress={() => setRevision((n) => n + 1)} />

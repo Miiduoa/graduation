@@ -514,6 +514,7 @@ function Materials({
           <p className={shared.muted}>填寫文字內容，或貼上學生可以開啟的參考網址。</p>
           <MutationForm
             label="發布教材"
+            states={{ done: '教材已發布', failed: '發布教材未完成' }}
             submit={async (data, key) => {
               setNotice('');
               const receipt = await classes.createMaterial(workspace.id, {

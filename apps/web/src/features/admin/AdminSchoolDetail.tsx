@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Input, Textarea } from '@/components/ui/Input';
 import { ReviewConfirm, WriteResult } from '@/components/ui/ConfirmedWrite';
 import { StatusPill } from '@/components/ui/StatusPill';
-import { SummaryCard, type SummaryItem } from '@/components/ui/Summary';
+import { SummaryCard, SummaryList, type SummaryItem } from '@/components/ui/Summary';
 import { ADMIN_ANNOUNCEMENTS_HREF } from '@/lib/adminNav';
 import {
   adminError,
@@ -36,22 +36,39 @@ const DEFAULT_OPEN_REASON = '已確認學校管理員與服務設定，開通學
 type LifecycleAction = 'open' | 'suspend' | 'reopen';
 const lifecycleCopy: Record<
   LifecycleAction,
-  { heading: string; warning: string; confirm: string; done: string }
+  {
+    heading: string;
+    warning: string;
+    confirm: string;
+    done: string;
+    receipt: string;
+    failed: string;
+    change: string;
+  }
 > = {
   open: {
     heading: '確認開通學校',
+    receipt: '學校已開通',
+    failed: '開通學校未完成',
+    change: '待開通 → 已開通',
     warning: '開通後，學生可以在選校目錄找到這所學校，校方人員可以開始使用已勾選的服務。',
     confirm: '確定開通學校',
     done: '學校已開通。',
   },
   suspend: {
     heading: '確認關閉學校',
+    receipt: '學校已關閉',
+    failed: '關閉學校未完成',
+    change: '已開通 → 已關閉',
     warning: '關閉後，學生無法在選校目錄找到這所學校，請假、證件與點餐也會一併停止。',
     confirm: '確定關閉學校',
     done: '學校已關閉。',
   },
   reopen: {
     heading: '確認重新開通學校',
+    receipt: '學校已重新開通',
+    failed: '重新開通學校未完成',
+    change: '已關閉 → 已開通',
     warning: '重新開通後，學生可以再次在選校目錄找到這所學校，校方人員與原本勾選的服務會恢復可用。',
     confirm: '確定重新開通學校',
     done: '學校已重新開通。',
@@ -169,6 +186,16 @@ export function AdminSchoolDetail({
   const [checkingOpen, setCheckingOpen] = useState(false);
   const checkingOpenRef = useRef(false);
   const [reason, setReason] = useState('');
+  // R211/R215/R219: the change is sent only after 「我已核對內容」.
+  const [reviewed, setReviewed] = useState(false);
+  // R212/R216/R220: shown only after the server returns the new tenant state.
+  const [receipt, setReceipt] = useState<{ action: LifecycleAction; reason: string } | null>(
+    null,
+  );
+  // R222: the server-side check found no active school administrator.
+  const [blockedNoAdmin, setBlockedNoAdmin] = useState(false);
+  // The server answered, but not with the expected tenant state: the change may have happened.
+  const [lifecycleUnknown, setLifecycleUnknown] = useState(false);
   const [notice, setNotice] = useState('');
   const [responseError, setResponseError] = useState('');
   useEffect(() => {
@@ -321,9 +348,20 @@ export function AdminSchoolDetail({
   }
 
   async function changeLifecycle() {
-    if (!action || reason.trim().length < 5 || checkingOpenRef.current || mutation.busy) return;
+    if (
+      !action ||
+      !reviewed ||
+      lifecycleUnknown ||
+      reason.trim().length < 5 ||
+      checkingOpenRef.current ||
+      mutation.busy
+    )
+      return;
     setNotice('');
     setResponseError('');
+    setBlockedNoAdmin(false);
+    setLifecycleUnknown(false);
+    setReceipt(null);
     if (action === 'open') {
       if (!hasRoleAdmin) return;
       // The list on screen is a preview; confirm against the server right before opening.
@@ -336,6 +374,7 @@ export function AdminSchoolDetail({
         );
         if (!parsePeople(latest).hasRoleAdmin) {
           setResponseError('這所學校目前沒有有效的學校管理員，請先新增再開通。');
+          setBlockedNoAdmin(true);
           people.reload();
           return;
         }
@@ -358,15 +397,32 @@ export function AdminSchoolDetail({
       result.tenantState !== (action === 'suspend' ? 'suspended' : 'open')
     ) {
       setResponseError('無法確認操作結果，請重新讀取學校狀態。');
+      // A well-formed answer for this school that still names the old state means the change
+      // did not happen; anything else leaves the outcome open and must not be resent blindly.
+      const statedOtherwise =
+        !!result &&
+        typeof result === 'object' &&
+        'tenantId' in result &&
+        result.tenantId === tenantId &&
+        'tenantState' in result &&
+        typeof result.tenantState === 'string';
+      setLifecycleUnknown(!statedOtherwise);
       return;
     }
     setNotice(lifecycleCopy[action].done);
+    setReceipt({ action, reason: reason.trim() });
     setAction(null);
     setReason('');
+    setReviewed(false);
     onChanged();
     proxy.reload();
   }
 
+  const schoolRows = [
+    { label: '學校', value: savedProfile.displayName },
+    { label: '學校代號', value: tenantId },
+  ];
+  const lifecycleFailure = action ? mutation.error || responseError : '';
   const lifecycleForm = action ? (
     <form
       className={styles.confirmForm}
@@ -376,6 +432,9 @@ export function AdminSchoolDetail({
       }}
     >
       <h4>{lifecycleCopy[action].heading}</h4>
+      <SummaryList
+        items={[...schoolRows, { label: '狀態變更', value: lifecycleCopy[action].change }]}
+      />
       <p className={styles.notice}>
         {lifecycleCopy[action].warning}
         {action === 'suspend' &&
@@ -388,11 +447,56 @@ export function AdminSchoolDetail({
         required
         minLength={5}
         maxLength={1000}
-        hint="至少 5 個字，會記入操作紀錄。"
         value={reason}
+        hint="至少 5 個字，會記入操作紀錄。"
         disabled={mutation.busy}
-        onChange={(event) => setReason(event.target.value)}
+        onChange={(event) => {
+          setReason(event.target.value);
+          setReviewed(false);
+        }}
       />
+      {lifecycleFailure && lifecycleUnknown ? (
+        <div className={styles.stack} data-testid="lifecycle-unknown">
+          <h5>確認學校狀態</h5>
+          <SummaryList
+            items={[{ label: '處理狀態', value: '結果尚未確認', tone: 'warning' }]}
+          />
+          <div className={styles.actions}>
+            <Button
+              type="button"
+              onClick={() => {
+                setAction(null);
+                setReason('');
+                setReviewed(false);
+                setLifecycleUnknown(false);
+                setResponseError('');
+                onChanged();
+                proxy.reload();
+              }}
+            >
+              重新讀取學校狀態
+            </Button>
+          </div>
+        </div>
+      ) : lifecycleFailure && !blockedNoAdmin ? (
+        <div className={styles.stack} data-testid="lifecycle-failed">
+          <h5 className={styles.failureTitle}>{lifecycleCopy[action].failed}</h5>
+          <SummaryList
+            items={[
+              { label: '處理狀態', value: '資料未確認儲存，已保留本次填寫內容。', tone: 'danger' },
+            ]}
+          />
+        </div>
+      ) : null}
+      <label className={styles.checkbox}>
+        <input
+          type="checkbox"
+          checked={reviewed}
+          disabled={mutation.busy || reason.trim().length < 5}
+          onChange={(event) => setReviewed(event.target.checked)}
+        />
+        我已核對內容
+      </label>
       <div className={styles.actions}>
         <Button
           variant={action === 'suspend' ? 'danger' : 'primary'}
@@ -400,11 +504,13 @@ export function AdminSchoolDetail({
           disabled={
             mutation.busy ||
             checkingOpen ||
+            lifecycleUnknown ||
+            !reviewed ||
             reason.trim().length < 5 ||
             (action === 'open' && !hasRoleAdmin)
           }
         >
-          {lifecycleCopy[action].confirm}
+          {mutation.busy || checkingOpen ? '處理中…' : lifecycleCopy[action].confirm}
         </Button>
         <Button
           type="button"
@@ -412,6 +518,9 @@ export function AdminSchoolDetail({
           onClick={() => {
             setAction(null);
             setReason('');
+            setReviewed(false);
+            setBlockedNoAdmin(false);
+            setLifecycleUnknown(false);
           }}
         >
           取消
@@ -419,6 +528,17 @@ export function AdminSchoolDetail({
       </div>
     </form>
   ) : null;
+
+  const startAction = (next: LifecycleAction, initialReason = '') => {
+    setAction(next);
+    setReason(initialReason);
+    setReviewed(false);
+    setReceipt(null);
+    setBlockedNoAdmin(false);
+    setLifecycleUnknown(false);
+    setNotice('');
+    setResponseError('');
+  };
 
   return (
     <div className={styles.stack}>
@@ -447,10 +567,34 @@ export function AdminSchoolDetail({
                 {mutation.error || responseError}
               </p>
             ) : null}
-            {notice && (
+            {receipt ? (
+              <section
+                role="status"
+                className={styles.receipt}
+                aria-labelledby="school-lifecycle-receipt"
+              >
+                <h3 id="school-lifecycle-receipt">{lifecycleCopy[receipt.action].receipt}</h3>
+                <SummaryList
+                  items={[
+                    ...schoolRows,
+                    { label: '狀態變更', value: lifecycleCopy[receipt.action].change },
+                    { label: '操作原因', value: receipt.reason },
+                    { label: '處理狀態', value: lifecycleCopy[receipt.action].receipt },
+                  ]}
+                />
+              </section>
+            ) : notice ? (
               <p role="status" className={styles.success}>
                 {notice}
               </p>
+            ) : null}
+            {blockedNoAdmin && (
+              <section className={styles.receipt} aria-labelledby="school-no-admin-heading">
+                <h3 id="school-no-admin-heading">尚未指定有效管理員</h3>
+                <SummaryList
+                  items={[...schoolRows, { label: '開通條件', value: '至少一位有效學校管理員' }]}
+                />
+              </section>
             )}
             {hasUnsavedChanges && (
               <p role="status" className={styles.notice}>
@@ -533,16 +677,28 @@ export function AdminSchoolDetail({
               </div>
             ) : school.lifecycle === 'suspended' ? (
               <section className={styles.hubSection} aria-labelledby="school-closed-heading">
-                <div className={styles.sectionIntro}>
-                  <h3 id="school-closed-heading">這所學校已關閉</h3>
-                  <p className={styles.muted}>
-                    學生在選校目錄找不到它，請假、證件與點餐也已停止。校方人員與學校資料仍保留在下方。
-                  </p>
-                </div>
+                <h3 id="school-closed-heading">已關閉的學校</h3>
+                <SummaryList
+                  items={[
+                    ...schoolRows,
+                    { label: '學校狀態', value: '已關閉' },
+                    { label: '學生服務', value: '選校目錄、請假、證件、點餐停止' },
+                    { label: '保留資料', value: '校方人員與學校資料保留' },
+                  ]}
+                />
                 {!canReopen ? (
-                  <p className={styles.notice}>
-                    目前系統不能把已關閉的學校重新開通，這一頁沒有重新開通的按鈕。需要恢復時，請聯絡系統維護人員處理。
-                  </p>
+                  <div className={styles.stack} data-testid="school-reopen-unavailable">
+                    <h4>目前無法重新開通學校</h4>
+                    <SummaryList
+                      items={[
+                        {
+                          label: '服務狀態',
+                          value: '此環境目前未提供重新開通能力，請由維護人員處理。',
+                          tone: 'warning',
+                        },
+                      ]}
+                    />
+                  </div>
                 ) : action === 'reopen' ? (
                   lifecycleForm
                 ) : (
@@ -550,10 +706,7 @@ export function AdminSchoolDetail({
                     <Button
                       variant="primary"
                       disabled={mutation.busy}
-                      onClick={() => {
-                        setAction('reopen');
-                        setReason('');
-                      }}
+                      onClick={() => startAction('reopen')}
                     >
                       重新開通學校
                     </Button>
@@ -630,10 +783,7 @@ export function AdminSchoolDetail({
                             <Button
                               variant="primary"
                               disabled={mutation.busy || !hasRoleAdmin}
-                              onClick={() => {
-                                setAction('open');
-                                setReason(DEFAULT_OPEN_REASON);
-                              }}
+                              onClick={() => startAction('open', DEFAULT_OPEN_REASON)}
                             >
                               開通學校
                             </Button>
@@ -816,10 +966,7 @@ export function AdminSchoolDetail({
                     <Button
                       variant="danger"
                       disabled={mutation.busy}
-                      onClick={() => {
-                        setAction('suspend');
-                        setReason('');
-                      }}
+                      onClick={() => startAction('suspend')}
                     >
                       關閉學校
                     </Button>

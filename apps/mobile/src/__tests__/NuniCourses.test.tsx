@@ -3392,6 +3392,37 @@ describe('teacher publishing with a reference due time and unit', () => {
     });
   });
 
+  it('creates a course chapter and names the receipt and the not-done state (R616–R618)', async () => {
+    const base = mockRequest.getMockImplementation()!;
+    let fail = true;
+    mockRequest.mockImplementation((path, context, input) => {
+      if (path === `class-workspaces/${courseId}/units` && input) {
+        if (fail) return Promise.reject(new NuniError(422, 'VALIDATION_FAILED'));
+        return Promise.resolve({
+          id: 'cwu_99999999-9999-4999-8999-999999999999',
+          workspaceId: courseId,
+          title: input.title,
+          position: 3,
+          createdAt: date,
+        });
+      }
+      return base(path, context, input);
+    });
+    const view = await openCourse();
+    fireEvent.press(view.getAllByRole('button', { name: /^教材/ })[0]);
+    fireEvent.press(await view.findByRole('button', { name: '新增教材' }));
+    fireEvent.changeText(view.getByLabelText('章節名稱'), '第 7 週｜資料正規化');
+    fireEvent.press(view.getByRole('button', { name: '建立章節' }));
+    expect(await view.findByText('建立課程章節未完成')).toBeTruthy();
+    expect(view.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
+    expect(view.queryByText('課程章節已建立')).toBeNull();
+    expect(view.getByLabelText('章節名稱').props.value).toBe('第 7 週｜資料正規化');
+    fail = false;
+    fireEvent.press(view.getByRole('button', { name: '建立章節' }));
+    expect((await view.findAllByText('課程章節已建立')).length).toBeGreaterThan(0);
+    expect(view.queryByText('建立課程章節未完成')).toBeNull();
+  });
+
   it('replaces the old website-only guidance with copy that matches the app controls', async () => {
     const view = await openCourse();
     fireEvent.press(view.getByRole('button', { name: '新增作業' }));

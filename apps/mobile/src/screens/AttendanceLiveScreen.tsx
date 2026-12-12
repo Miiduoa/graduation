@@ -42,8 +42,20 @@ import {
   subscribeToSession,
   updateStudentStatus,
   getStatusLabel,
+  isLocalAttendanceAvailable,
 } from '../services/smartAttendanceEngine';
-import { SESSION_FOCUS_MISSING, parseSessionFocusId } from './sessionDeepLink';
+import { parseSessionFocusId } from './sessionDeepLink';
+import { StatePanel } from '../ui/kit';
+
+/** Local sessions are demo-only, so every title says 示範 (R702–R704). */
+const DEMO_MODE_LABEL: Record<string, string> = {
+  number_code: '數字密碼',
+  rotating_qr: '動態 QR',
+  manual: '手動模式',
+};
+export function demoSessionTitle(mode: string): string {
+  return `示範點名：${DEMO_MODE_LABEL[mode] ?? '手動模式'}`;
+}
 
 /** 出席狀態色：取自即時 theme 語意色（隨深淺色切換） */
 function statusTone(status: AttendanceStatus): { fg: string; soft: string } {
@@ -225,6 +237,13 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
   const [checkInMessage, setCheckInMessage] = useState('');
   const [numberInput, setNumberInput] = useState('');
   const [studentFilter, setStudentFilter] = useState<'all' | 'present' | 'late' | 'absent'>('all');
+  // R707: ending is confirmed in the page, not in a system alert.
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [endError, setEndError] = useState(false);
+  // R706: the local record changed; say which status it now has.
+  const [recordNotice, setRecordNotice] = useState('');
+  const localAvailable = isLocalAttendanceAvailable();
 
   // Load historical records and subscribe for both student and teacher views.
   const applySession = useCallback((sess: AttendanceSession | null) => {
@@ -355,30 +374,31 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
 
   const handleEndSession = useCallback(() => {
     if (!session) return;
-    const checkedCount = session.records.filter(
-      (r) => r.status === 'present' || r.status === 'late',
-    ).length;
-    Alert.alert(
-      '結束點名',
-      `確認結束「${session.courseName}」的點名？\n已簽到: ${checkedCount} / ${session.totalStudents}`,
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '確認結束',
-          style: 'destructive',
-          onPress: async () => {
-            await endSession(sessionId);
-            navigation.goBack();
-          },
-        },
-      ],
-    );
-  }, [session, sessionId, navigation]);
+    setEndError(false);
+    setConfirmingEnd(true);
+  }, [session]);
+
+  const confirmEndSession = useCallback(async () => {
+    if (ending) return;
+    setEnding(true);
+    setEndError(false);
+    try {
+      await endSession(sessionId);
+      setConfirmingEnd(false);
+      await loadSession();
+    } catch {
+      setEndError(true);
+    } finally {
+      setEnding(false);
+    }
+  }, [ending, sessionId, loadSession]);
 
   const handleStatusChange = useCallback(
     async (studentId: string, status: AttendanceStatus) => {
+      setRecordNotice('');
       await updateStudentStatus(sessionId, studentId, status);
       await loadSession();
+      setRecordNotice(`示範紀錄已標為${getStatusLabel(status)}`);
     },
     [sessionId, loadSession],
   );
@@ -407,28 +427,47 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
     return `${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
   };
 
-  // ─── Loading / missing deep link ───────────────────────────
-  if (!session) {
-    const missingMessage = invalidSessionLink || (!loading && !loadError)
-      ? SESSION_FOCUS_MISSING
-      : loadError
-        ? '無法載入點名資料'
-        : '載入點名資料...';
+  // ─── Not enabled / loading / missing deep link / read failed ───
+  if (!localAvailable) {
     return (
-      <View style={[s.container, { paddingTop: insets.top }]}>
-        <View style={s.loadingContainer}>
-          <Ionicons name={'hourglass-outline' as any} size={48} color={theme.colors.muted} />
-          <Text style={s.loadingText} accessibilityRole="text">
-            {loading && !invalidSessionLink ? '載入點名資料...' : missingMessage}
-          </Text>
-          {!loading && !invalidSessionLink ? (
-            <TouchableOpacity onPress={loadSession} style={s.fallbackAction} accessibilityRole="button"><Text style={s.fallbackActionText}>重試</Text></TouchableOpacity>
-          ) : null}
-          <TouchableOpacity onPress={() => navigation.goBack()} style={s.fallbackAction} accessibilityRole="button"><Text style={s.fallbackActionText}>返回</Text></TouchableOpacity>
-        </View>
+      <View style={[s.container, s.stateContainer, { paddingTop: insets.top }]}>
+        <StatePanel
+          kind="unavailable"
+          title="這種點名方式尚未開放"
+          rows={[{ label: '可使用的方式', value: '課程內的課堂點名' }]}
+          primaryAction={{ label: '返回點名管理', onPress: () => navigation.goBack() }}
+          testID="attendance-local-unavailable"
+        />
       </View>
     );
   }
+  if (!session) {
+    const missing = invalidSessionLink || (!loading && !loadError);
+    return (
+      <View style={[s.container, s.stateContainer, { paddingTop: insets.top }]}>
+        {loading && !invalidSessionLink ? (
+          <StatePanel kind="loading" title="載入點名資料..." />
+        ) : missing ? (
+          <StatePanel
+            kind="empty"
+            title="找不到指定點名"
+            message="請從課程的點名清單重新選擇場次。"
+            primaryAction={{ label: '返回', onPress: () => navigation.goBack() }}
+            testID="attendance-session-missing"
+          />
+        ) : (
+          <StatePanel
+            kind="error"
+            title="無法讀取點名資料"
+            primaryAction={{ label: '重新讀取', onPress: () => void loadSession() }}
+            secondaryAction={{ label: '返回', onPress: () => navigation.goBack() }}
+            testID="attendance-session-failed"
+          />
+        )}
+      </View>
+    );
+  }
+  const checkedCount = stats.present + stats.late;
 
   // ═══════════════════════════════════════════════════════════
   // RENDER
@@ -442,6 +481,9 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
         </TouchableOpacity>
         <View style={s.headerCenter}>
           <Text style={s.headerTitle} numberOfLines={1} accessibilityRole="header">
+            {demoSessionTitle(session.mode)}
+          </Text>
+          <Text style={s.headerSubtitle} numberOfLines={1}>
             {session.courseName}
           </Text>
           <View style={s.headerMeta}>
@@ -468,6 +510,47 @@ export default function AttendanceLiveScreen({ route, navigation }: AttendanceLi
         {/* ══════════════════════════════════════════════════════
            TEACHER VIEW
         ══════════════════════════════════════════════════════ */}
+        {isTeacher && confirmingEnd && session.status === 'active' ? (
+          <View style={s.statePanelWrap}>
+            <StatePanel
+              kind={endError ? 'error' : 'pending'}
+              title={endError ? '結束示範點名未完成' : '結束示範點名'}
+              rows={[
+                { label: '課程', value: session.courseName },
+                { label: '已簽到', value: `${checkedCount} / ${stats.total}` },
+              ]}
+              primaryAction={{
+                label: ending ? '處理中…' : '確認結束',
+                onPress: () => void confirmEndSession(),
+              }}
+              secondaryAction={{ label: '取消', onPress: () => setConfirmingEnd(false) }}
+              testID="attendance-end-confirm"
+            />
+          </View>
+        ) : null}
+        {isTeacher && session.status !== 'active' ? (
+          <View style={s.statePanelWrap}>
+            <StatePanel
+              kind="done"
+              title="示範點名已結束"
+              rows={[
+                { label: '課程', value: session.courseName },
+                {
+                  label: '出席／遲到／缺席／請假',
+                  value: `${stats.present}／${stats.late}／${stats.absent}／${stats.excused}`,
+                },
+                { label: '資料範圍', value: '示範資料' },
+              ]}
+              primaryAction={{ label: '返回點名管理', onPress: () => navigation.goBack() }}
+              testID="attendance-demo-ended"
+            />
+          </View>
+        ) : null}
+        {isTeacher && recordNotice ? (
+          <Text style={s.recordNotice} accessibilityRole="alert">
+            {recordNotice}
+          </Text>
+        ) : null}
         {isTeacher ? (
           <>
             {/* Stats */}
@@ -748,6 +831,15 @@ const createStyles = () => StyleSheet.create({
 
   // Loading
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  stateContainer: { justifyContent: 'center', paddingHorizontal: 20 },
+  statePanelWrap: { paddingHorizontal: 20, paddingTop: 16 },
+  recordNotice: {
+    marginHorizontal: 20,
+    marginTop: 12,
+    fontSize: 14,
+    lineHeight: 22,
+    color: theme.colors.text,
+  },
   loadingText: { fontSize: 16, color: theme.colors.muted, marginTop: 12 },
 
   // Header
