@@ -64,5 +64,7 @@ const sections: PolicySection[] = [
   },
 ];
 export default function LicensesPage() {
-  return <PolicyDocument title="素材與授權" sections={sections} />;
+  return (
+    <PolicyDocument title="素材與授權" sections={sections} />
+  );
 }

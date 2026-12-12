@@ -56,5 +56,7 @@ const sections: PolicySection[] = [
   },
 ];
 export default function AboutPage() {
-  return <PolicyDocument title="營運資訊" sections={sections} />;
+  return (
+    <PolicyDocument title="營運資訊" sections={sections} />
+  );
 }

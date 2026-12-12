@@ -2,9 +2,6 @@
 
 import { useId, useRef, useState } from 'react';
 import { SUPPORT_EMAIL } from '@/lib/legal';
-import { Button } from '@/components/ui/Button';
-import { Textarea } from '@/components/ui/Input';
-import { ServiceSection } from '@/components/services/ServiceWorkspace';
 import styles from './unsubscribe.module.css';
 
 const subject = 'nuni 行銷訊息退訂';
@@ -31,48 +28,18 @@ export function MarketingUnsubscribeDraft() {
 
   return (
     <div className={styles.draft}>
-      <ServiceSection title="信件草稿">
-        <dl className={styles.values}>
-          <div>
-            <dt>收件人</dt>
-            <dd>
-              <bdi>{SUPPORT_EMAIL}</bdi>
-            </dd>
-          </div>
-          <div>
-            <dt>主旨</dt>
-            <dd>{subject}</dd>
-          </div>
-        </dl>
-        <Textarea
-          label="可複製的行銷退訂信"
-          ref={draftField}
-          readOnly
-          value={draft}
-          rows={7}
-          aria-describedby={helpId}
-        />
-        <p id={helpId}>請使用收到訊息的原信箱自行寄出。</p>
-      </ServiceSection>
-      <ServiceSection title="交接到郵件">
-        <a
-          className={`btn primary ${styles.mailLink}`}
-          href={mailto}
-          onClick={() =>
-            setNotice(
-              '已嘗試開啟郵件程式。請核對後自行寄出，退訂在寄出後才提出；若沒有開啟，可複製草稿。',
-            )
-          }
-        >
-          開啟退訂信
-        </a>
-        <Button variant="outline" fullWidth type="button" onClick={() => void copyDraft()}>
-          複製退訂信
-        </Button>
-      </ServiceSection>
-      <p role="status" aria-live="polite">
-        {notice}
-      </p>
+      <label className={styles.draftField}>
+        可複製的行銷退訂信
+        <textarea ref={draftField} readOnly value={draft} rows={7} aria-describedby={helpId} />
+      </label>
+      <p id={helpId}>沒有設定預設郵件程式時，可複製草稿後貼到你慣用的 Webmail，再自行寄出。</p>
+      <div className={styles.draftActions}>
+        <a className="btn primary" href={mailto} onClick={() => setNotice(
+          '已嘗試開啟郵件程式。請核對後自行寄出，退訂在寄出後才提出；若沒有開啟，可複製草稿。',
+        )}>準備行銷退訂信</a>
+        <button className="btn" type="button" onClick={() => void copyDraft()}>複製退訂信</button>
+      </div>
+      <p role="status" aria-live="polite">{notice}</p>
     </div>
   );
 }

@@ -28,27 +28,16 @@ export function parseCookieConsent(raw: string | null, now = Date.now()): Cookie
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
     const row = value as Record<string, unknown>;
     if (
-      row.version !== COOKIE_CONSENT_VERSION ||
-      row.necessary !== true ||
-      row.analytics !== false ||
-      row.advertising !== false ||
-      typeof row.savedAt !== 'number' ||
-      !Number.isSafeInteger(row.savedAt) ||
-      row.savedAt < 0 ||
-      row.savedAt > now ||
-      typeof row.expiresAt !== 'number' ||
-      !Number.isSafeInteger(row.expiresAt) ||
-      row.expiresAt !== row.savedAt + COOKIE_CONSENT_MAX_AGE ||
-      row.expiresAt <= now
-    )
-      return null;
+      row.version !== COOKIE_CONSENT_VERSION || row.necessary !== true ||
+      row.analytics !== false || row.advertising !== false ||
+      typeof row.savedAt !== 'number' || !Number.isSafeInteger(row.savedAt) ||
+      row.savedAt < 0 || row.savedAt > now ||
+      typeof row.expiresAt !== 'number' || !Number.isSafeInteger(row.expiresAt) ||
+      row.expiresAt !== row.savedAt + COOKIE_CONSENT_MAX_AGE || row.expiresAt <= now
+    ) return null;
     return {
-      version: COOKIE_CONSENT_VERSION,
-      necessary: true,
-      analytics: false,
-      advertising: false,
-      savedAt: row.savedAt,
-      expiresAt: row.expiresAt,
+      version: COOKIE_CONSENT_VERSION, necessary: true, analytics: false,
+      advertising: false, savedAt: row.savedAt, expiresAt: row.expiresAt,
     };
   } catch {
     return null;
@@ -60,26 +49,16 @@ export function cookieConsentSnapshot(): string | null {
   if (typeof window === 'undefined') return null;
   let raw = sessionChoice;
   if (raw === undefined) {
-    try {
-      raw = window.localStorage.getItem(COOKIE_CONSENT_KEY);
-    } catch {
-      raw = null;
-    }
+    try { raw = window.localStorage.getItem(COOKIE_CONSENT_KEY); }
+    catch { raw = null; }
   }
   return parseCookieConsent(raw) ? raw : null;
 }
 
-export function saveNecessaryCookieChoice(now = Date.now()): {
-  persisted: boolean;
-  consent: CookieConsent;
-} {
+export function saveNecessaryCookieChoice(now = Date.now()): { persisted: boolean; consent: CookieConsent } {
   const consent: CookieConsent = {
-    version: COOKIE_CONSENT_VERSION,
-    necessary: true,
-    analytics: false,
-    advertising: false,
-    savedAt: now,
-    expiresAt: now + COOKIE_CONSENT_MAX_AGE,
+    version: COOKIE_CONSENT_VERSION, necessary: true, analytics: false,
+    advertising: false, savedAt: now, expiresAt: now + COOKIE_CONSENT_MAX_AGE,
   };
   if (typeof window === 'undefined') return { persisted: false, consent };
   const raw = JSON.stringify(consent);
@@ -121,10 +100,7 @@ export function subscribeCookieConsent(listener: () => void): () => void {
       timer = setTimeout(changed, Math.min(consent.expiresAt - Date.now(), 2_147_483_647));
     }
   }
-  function changed() {
-    listener();
-    scheduleExpiry();
-  }
+  function changed() { listener(); scheduleExpiry(); }
   function storageChanged(event: StorageEvent) {
     if (event.key !== null && event.key !== COOKIE_CONSENT_KEY) return;
     // A same-origin tab's newer choice supersedes a page-only fallback.

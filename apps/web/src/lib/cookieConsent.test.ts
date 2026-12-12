@@ -1,49 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  COOKIE_CONSENT_KEY,
-  COOKIE_CONSENT_MAX_AGE,
-  COOKIE_CONSENT_VERSION,
-  cookieConsentSnapshot,
-  parseCookieConsent,
-  resetCookieChoice,
-  saveNecessaryCookieChoice,
-  subscribeCookieConsent,
+  COOKIE_CONSENT_KEY, COOKIE_CONSENT_MAX_AGE, COOKIE_CONSENT_VERSION,
+  cookieConsentSnapshot, parseCookieConsent, resetCookieChoice,
+  saveNecessaryCookieChoice, subscribeCookieConsent,
 } from './cookieConsent';
 
 const now = Date.UTC(2026, 11, 3, 12);
 const choice = (savedAt = now) => ({
-  version: COOKIE_CONSENT_VERSION,
-  necessary: true,
-  analytics: false,
-  advertising: false,
-  savedAt,
-  expiresAt: savedAt + COOKIE_CONSENT_MAX_AGE,
+  version: COOKIE_CONSENT_VERSION, necessary: true, analytics: false,
+  advertising: false, savedAt, expiresAt: savedAt + COOKIE_CONSENT_MAX_AGE,
 });
 
-beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(now);
-  resetCookieChoice();
-});
-afterEach(() => {
-  vi.restoreAllMocks();
-  resetCookieChoice();
-  vi.useRealTimers();
-});
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(now); resetCookieChoice(); });
+afterEach(() => { vi.restoreAllMocks(); resetCookieChoice(); vi.useRealTimers(); });
 
 describe('cookie choices', () => {
   it('does not treat missing, malformed, expired, future or outdated choices as consent', () => {
-    for (const raw of [
-      null,
-      '{',
-      '[]',
-      JSON.stringify({ ...choice(), version: 'old' }),
-      JSON.stringify(choice(now + 1)),
-      JSON.stringify(choice(now - COOKIE_CONSENT_MAX_AGE)),
+    for (const raw of [null, '{', '[]', JSON.stringify({ ...choice(), version: 'old' }),
+      JSON.stringify(choice(now + 1)), JSON.stringify(choice(now - COOKIE_CONSENT_MAX_AGE)),
       JSON.stringify({ ...choice(), expiresAt: now + COOKIE_CONSENT_MAX_AGE * 2 }),
-      JSON.stringify({ ...choice(), analytics: true }),
-      JSON.stringify({ ...choice(), advertising: true }),
-    ]) {
+      JSON.stringify({ ...choice(), analytics: true }), JSON.stringify({ ...choice(), advertising: true })]) {
       expect(parseCookieConsent(raw, now)).toBeNull();
     }
     expect(parseCookieConsent(JSON.stringify(choice()), now)).toEqual(choice());
@@ -62,9 +38,7 @@ describe('cookie choices', () => {
   });
 
   it('retains a page-only choice when storage access and writes are blocked', () => {
-    const getter = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
-      throw new Error('denied');
-    });
+    const getter = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => { throw new Error('denied'); });
     expect(cookieConsentSnapshot()).toBeNull();
     expect(saveNecessaryCookieChoice(now).persisted).toBe(false);
     expect(parseCookieConsent(cookieConsentSnapshot())).toEqual(choice());
@@ -92,10 +66,7 @@ describe('cookie choices', () => {
   });
 
   it('expires in an open tab and removes its expiry timer when unsubscribed', () => {
-    window.localStorage.setItem(
-      COOKIE_CONSENT_KEY,
-      JSON.stringify(choice(now - COOKIE_CONSENT_MAX_AGE + 10)),
-    );
+    window.localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify(choice(now - COOKIE_CONSENT_MAX_AGE + 10)));
     const changed = vi.fn();
     const stop = subscribeCookieConsent(changed);
     expect(cookieConsentSnapshot()).not.toBeNull();

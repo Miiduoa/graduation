@@ -78,5 +78,7 @@ const sections: PolicySection[] = [
   },
 ];
 export default function RefundsPage() {
-  return <PolicyDocument title="退款政策" sections={sections} />;
+  return (
+    <PolicyDocument title="退款政策" sections={sections} />
+  );
 }

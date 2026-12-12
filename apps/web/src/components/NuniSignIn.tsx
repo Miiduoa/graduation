@@ -236,7 +236,7 @@ export function NuniSignIn({
         }}
       >
         <AccountConsent disabled={disabled} onChange={setConsented} />
-        <Button variant="primary" type="submit" fullWidth loading={starting} disabled={disabled || !consented}>
+        <Button variant="primary" type="submit" fullWidth loading={starting} disabled={disabled}>
           {starting ? '正在前往 Google…' : '使用 Google 帳號繼續'}
         </Button>
       </form>
