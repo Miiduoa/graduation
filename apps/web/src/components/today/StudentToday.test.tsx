@@ -623,6 +623,10 @@ it('keeps course information when only the personal timetable needs setup', () =
   view({ timetableStatus: 'empty', lmsUnconnected: false });
   expect(screen.getByRole('link', { name: '匯入我的課表' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
+  // Existing-course users keep one way to the campus calendar during timetable setup.
+  const calendars = screen.getAllByRole('link', { name: /行事曆/ });
+  expect(calendars).toHaveLength(1);
+  expect(calendars[0].getAttribute('href')).toBe('/calendar?campus=pu');
   expect(screen.getByTestId('today-work').textContent).toContain(
     '目前已讀取的課程中，沒有今日或即將到期的作業。',
   );

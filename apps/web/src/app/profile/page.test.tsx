@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   params: new URLSearchParams(),
   replace: vi.fn(),
   studentId: false,
+  optionsError: false,
+  retryOptions: vi.fn(),
   signInOptions: vi.fn(),
   nuni: {
     session: null as {
@@ -51,7 +53,13 @@ vi.mock('@/features/nuni/Session', () => ({
 vi.mock('@/lib/signInOptions', () => ({
   useSignInOptions: (schoolId?: string | null, ready = true) => {
     state.signInOptions(schoolId, ready);
-    return { google: true, studentId: ready && state.studentId && schoolId === 'pu', loading: !ready, retry: vi.fn() };
+    return {
+      google: true,
+      studentId: ready && state.studentId && schoolId === 'pu',
+      loading: !ready,
+      error: state.optionsError,
+      retry: state.retryOptions,
+    };
   },
   STUDENT_ID_PREPARING_COPY: '學號登入還在準備，目前請用 Google 帳號登入',
 }));
@@ -80,6 +88,7 @@ beforeEach(() => {
   state.authError = null;
   state.params = new URLSearchParams();
   state.studentId = false;
+  state.optionsError = false;
   localStorage.clear();
   state.nuni.session = null;
   state.nuni.loading = false;
@@ -372,4 +381,23 @@ it('visitors see 尚未登入, a sign-in link and 設定, but no account-only en
   }
   expect(screen.getByRole('link', { name: '設定' }).getAttribute('href')).toBe('/settings');
   expect(state.read).not.toHaveBeenCalled();
+});
+
+it('reports a failed sign-in options check with a retry instead of a sign-in path that may be wrong', () => {
+  state.user = null;
+  state.optionsError = true;
+  state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
+  const { rerender } = render(<ProfilePage />);
+  expect(screen.getByRole('alert').textContent).toBe('無法確認登入方式');
+  expect(screen.queryByRole('link', { name: '確認校園身分' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重新確認' }));
+  expect(state.retryOptions).toHaveBeenCalledTimes(1);
+  state.nuni.session = null;
+  rerender(<ProfilePage />);
+  expect(screen.getByRole('alert').textContent).toBe('無法確認登入方式');
+  expect(screen.getByRole('button', { name: '重新確認' })).toBeTruthy();
+  state.optionsError = false;
+  rerender(<ProfilePage />);
+  expect(screen.queryByText('無法確認登入方式')).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新確認' })).toBeNull();
 });

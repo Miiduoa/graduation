@@ -1362,6 +1362,7 @@ it('loads courses, distinguishes unknown submitted state and permits a read-only
   expect(view.getByText('目前清單狀態：尚未確認')).toBeTruthy();
   await previewDraft(view);
   expect(view.getByText('作業草稿預覽')).toBeTruthy();
+  expect(view.getByText('關閉 App 後草稿不會恢復；離開此工作區會清除附件暫存。')).toBeTruthy();
   expect(view.queryByRole('button', { name: '確認繳交' })).toBeNull();
   expect(actions('prepare')).toHaveLength(2);
   expect(actions('submit')).toHaveLength(0);
@@ -1475,7 +1476,8 @@ it('never resends a lost submit reply and only queries the original operation', 
   await openAssignment(view);
   await previewDraft(view);
   await confirmAndSend(view);
-  await view.findByText('已送出，正在確認收件');
+  await view.findByText('前次送出結果待確認');
+  expect(view.queryByText(/已送出，正在確認收件/)).toBeNull();
   const pending = actions('submit')[0].operationId;
   expect(await readNativeTronClassPending(`platform:${accountA}`, studentKey, 10, 20)).toBe(pending);
   fireEvent.press(view.getByRole('button', { name: /^核對結果/ }));
@@ -1488,7 +1490,7 @@ it('restores a pending operation as read-only reconciliation before any editor c
   await saveNativeTronClassPending(`platform:${accountA}`, studentKey, 10, 20, operationId);
   const view = render(<TronClassWorkspaceScreen />);
   await selectAssignment(view);
-  await view.findByText('已送出，正在確認收件');
+  await view.findByText('前次送出結果待確認');
   await waitFor(() => expect(actions('reconcile')).toHaveLength(1));
   expect(actions('submit')).toHaveLength(0);
   expect(view.queryByLabelText('作業內容')).toBeNull();
@@ -1507,13 +1509,13 @@ it.each([studentKey, 'f'.repeat(64)])(
     fireEvent.press(view.getByRole('button', { name: '驗證並連接 TronClass' }));
     if (key === studentKey) {
       await selectAssignment(view);
-      await view.findByText('已送出，正在確認收件');
+      await view.findByText('前次送出結果待確認');
       await waitFor(() => expect(actions('reconcile')).toEqual([
         { action: 'reconcile', operationId, revision: nextRevision },
       ]));
     } else {
       await openAssignment(view);
-      expect(view.queryByText('已送出，正在確認收件')).toBeNull();
+      expect(view.queryByText('前次送出結果待確認')).toBeNull();
       expect(actions('reconcile')).toHaveLength(0);
     }
     expect(actions('submit')).toHaveLength(0);
@@ -1548,7 +1550,8 @@ it('explicitly stops a failed upload preparation, keeps text and files, and requ
   await view.findByText('答案.pdf · 3 B');
   await previewDraft(view, '保留原本整理的答案');
   await confirmAndSend(view);
-  await view.findByText('已送出，正在確認收件');
+  await view.findByText('前次送出結果待確認');
+  expect(view.queryByText(/已送出，正在確認收件/)).toBeNull();
   const firstOperation = mockUpload.mock.calls[0][4].operationId;
   expect(await readNativeTronClassPending(`platform:${accountA}`, studentKey, 10, 20)).toBe(firstOperation);
   expect(actions('cancel-preparation')).toHaveLength(0);
@@ -1590,7 +1593,7 @@ it.each(['unknown', 'malformed', 'network'])(
     await waitFor(() => expect(actions('cancel-preparation')).toHaveLength(1));
     await waitFor(() => expect(view.getByRole('button', { name: '停止準備並返回編輯' })).not.toBeDisabled());
     expect(await readNativeTronClassPending(`platform:${accountA}`, studentKey, 10, 20)).toBe(operationId);
-    expect(view.getByText('已送出，正在確認收件')).toBeTruthy();
+    expect(view.getByText('前次送出結果待確認')).toBeTruthy();
     expect(view.queryByLabelText('作業內容')).toBeNull();
     expect(AsyncStorage.removeItem).not.toHaveBeenCalled();
     expect(actions('submit')).toHaveLength(0);
@@ -1637,7 +1640,7 @@ it('preserves a newer same-owner pending operation when an earlier cancellation 
   await view.findByText('裝置已有另一筆待查操作，請返回作業清單再開啟，先查證該筆紀錄。');
   expect(await readNativeTronClassPending(`platform:${accountA}`, studentKey, 10, 20)).toBe(newer);
   expect(AsyncStorage.removeItem).toHaveBeenCalledTimes(removals);
-  expect(view.getByText('已送出，正在確認收件')).toBeTruthy();
+  expect(view.getByText('前次送出結果待確認')).toBeTruthy();
   expect(view.queryByLabelText('作業內容')).toBeNull();
   expect(actions('submit')).toHaveLength(0);
   expect(mockUpload).not.toHaveBeenCalled();
@@ -2473,7 +2476,7 @@ it('keeps a denied history download out of the native share sheet without alteri
   expect(await readNativeTronClassPending(`platform:${accountA}`, studentKey, 10, 20)).toBe(operationId);
   expect(actions('submit')).toHaveLength(0);
   expect(actions('reconcile')).toHaveLength(1);
-  expect(view.getByText('已送出，正在確認收件')).toBeTruthy();
+  expect(view.getByText('前次送出結果待確認')).toBeTruthy();
 });
 
 it.each(['owner-change', 'unmount'] as const)('cancels a history download on %s and drops late bytes before sharing', async (change) => {

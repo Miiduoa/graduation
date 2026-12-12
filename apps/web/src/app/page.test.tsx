@@ -357,8 +357,10 @@ it('keeps Firebase tasks and published feedback on Today without the TronClass c
   );
   // The standing TronClass blurb is gone (AGENTS.md: no section blurbs).
   expect(screen.queryByText(/E 校園資料擷取暫停/)).toBeNull();
-  // The nuni course entry stays on Today (TronClass is reached from 課務 › 靜宜玩課雲課程).
-  expect(screen.getAllByRole('link').some((link) => link.getAttribute('href') === '/classroom')).toBe(true);
+  // The nuni course entry stays on Today as the work section's 「全部」 link
+  // (TronClass is reached from 課務 › 靜宜玩課雲課程).
+  const courseEntry = within(screen.getByTestId('today-work')).getByRole('link', { name: '待處理，全部' });
+  expect(courseEntry.getAttribute('href')).toBe('/classroom');
   expect(loadHomeData).toHaveBeenCalledWith('alice');
 });
 

@@ -1024,6 +1024,7 @@ export function TronClassAssignment({
           {phase === 'editing' && prepareOnly && onContinueDraft && (
             <p>整理完成後，選擇「帶著草稿繼續處理」前往 nuni 作業頁。</p>
           )}
+          {phase === 'editing' && !prepareOnly && <p>在校方繳交後回到本頁，即可核對這份作業。你也可以先在這裡整理草稿。</p>}
         </div>
       )}
       {error && (
@@ -1048,8 +1049,8 @@ export function TronClassAssignment({
       ) : phase === 'unknown' ? (
         <div className={styles.notice}>
           <h3>核對繳交結果</h3>
-          <p><strong>已送出，正在確認收件</strong></p>
-          <p>目前還沒取得課程的收件紀錄。</p>
+          <p><strong>繳交結果待確認</strong></p>
+          <p>目前還沒取得課程的收件紀錄。先核對 TronClass 是否收到，再決定後續處理。</p>
           {content && (
             <details>
               <summary>查看這次準備的文字</summary>
@@ -1079,6 +1080,11 @@ export function TronClassAssignment({
         <>
           {phase === 'editing' ? (
             <div className={styles.form}>
+              {limits.confirmed && !hasSchoolSubmission && !(prepareOnly && onContinueDraft) && !(limits.allowsText && canAddAttachments) && <p className={styles.muted}>
+                {limits.allowsText
+                  ? '目前可在 nuni 以文字繳交，附件請至 TronClass 處理。'
+                  : canAddAttachments ? '目前可在 nuni 以附件繳交，請將作業文字整理在附件內。' : 'nuni 目前未開放這份作業的繳交方式。'}
+              </p>}
               <div className={styles.textField}>
                 <label htmlFor={`${fieldId}-answer`}>作業內容</label>
                 <textarea
@@ -1120,7 +1126,7 @@ export function TronClassAssignment({
                   </div>}
                 </>
               ) : attachmentInput}
-              {(canAddAttachments || !hasSchoolSubmission) && <p id={`${fieldId}-attachment-limits`} className={kit.srOnly}>
+              {(canAddAttachments || !hasSchoolSubmission) && <p id={`${fieldId}-attachment-limits`} className={styles.muted}>
                 {canAddAttachments
                   ? `${limits.confirmed ? '本次附件上限' : '本頁整理上限'}：最多 ${limits.maxFiles} 個附件，每個 ${sizeLabel(limits.maxFileBytes)}，合計 ${sizeLabel(limits.maxTotalBytes)}。`
                   : 'nuni 目前未開放這份作業的附件繳交。'}
@@ -1206,6 +1212,9 @@ export function TronClassAssignment({
               我已確認課程、作業內容與附件正確
             </label>
           )}
+          {!prepareOnly && <p className={styles.muted}>
+            返回作業清單會保留本頁的文字與附件。離開或重新整理本頁會清除草稿。
+          </p>}
           <div className={styles.actions}>
             {prepareOnly && onContinueDraft && <button className="btn primary"
               disabled={continueDraftDisabled || working || preparing || !!prepareError || !restored ||

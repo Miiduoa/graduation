@@ -51,7 +51,7 @@ import { resolveDormRepairRoute } from '@campus/shared/src/dormRepairRoutes';
 import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
 import { resolveDormitoryPublicGuide } from '@campus/shared/src/dormitoryGuide';
 import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
-import { EntryGroup, EntryRow } from '../ui/kit';
+import { EntryGroup, EntryRow, SectionHeading } from '../ui/kit';
 import { useAppTopBarPresent } from '../components/AppTopBar';
 import { getThemeVersion, subscribeToTheme } from '../ui/theme';
 import { useSchool } from '../state/school';
@@ -719,6 +719,9 @@ function DormitoryBody({
 
         {!loading && !failure && view === 'repairs' && (
           <>
+            {/* Emergency guidance is risk information: shown on every campus, guide or not. */}
+            <SectionHeading title="緊急請直接打服務台" />
+            <Body>漏水、斷電或受困請先聯絡現場人員，勿等待報修紀錄。</Body>
             {guide ? (
               <EntryGroup>
                 <EntryRow
@@ -736,11 +739,10 @@ function DormitoryBody({
                 />
               </EntryGroup>
             ) : (
-              // No public guide for this school: still say who to call in an emergency.
-              <AICard title="緊急請直接打服務台">
-                <Body>漏水、斷電或受困請撥打宿舍現場公告的服務台電話，勿等待報修紀錄。</Body>
-              </AICard>
+              <Body>請依宿舍現場公告撥打服務台電話。</Body>
             )}
+            {/* The call row dials the main line only; the extension must stay visible to reach the desk. */}
+            {guide ? <Body>服務台 {guide.officePhone} 轉 {guide.officeExtensions}</Body> : null}
             <DormWorkflow key={viewingNotice ? 'notification' : 'workspace'} schoolId={schoolId} sourceSchoolId={sourceSchoolId} uid={cloudUid} building={data.building} room={data.room} notificationParams={viewingNotice ? routeParams : undefined} onTonightLeaveChange={setTonightLeave} onOwnRepairsChange={setOwnRepairs} />
             <AICard title="雲端報修備忘">
               <Body>此應用沒有將備忘送到學校。以下狀態僅是備忘標記，無法據此確認校方收件或設備修復；請依校方正式管道通報並確認。</Body>

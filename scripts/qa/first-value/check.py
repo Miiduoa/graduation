@@ -358,18 +358,20 @@ async def check_journey(page, config, report):
     await expect(welcome).to_be_visible()
     await expect(product.get_by_role("link", name=link_name('加入 nuni 課程'))).to_have_count(0)
     await expect(page.get_by_test_id('today-work')).to_be_visible()
-    # 2026.12: the work heading links to the course directory; the calendar lives under 課務.
+    # 2026.12: the work heading links to the course directory; while the timetable
+    # is still being set up, the welcome keeps the campus calendar link.
     all_work = page.get_by_test_id('today-work').get_by_role('link', name='待處理，全部', exact=True)
     await expect(all_work).to_be_visible()
     all_work_href = urlparse(await all_work.get_attribute('href'))
     assert all_work_href.path == '/classroom', all_work_href
     assert parse_qs(all_work_href.query).get('campus') == ['ntu'], all_work_href
-    report['checks'].append('Existing-course users retain work access and are not told to join again')
+    await calendar_campus(page, 'ntu', report)
+    report['checks'].append('Existing-course users retain work/calendar access and are not told to join again')
 
     await scenario(page, '課表與瀏覽校園不同')
     await expect(starter).to_have_attribute('href', '/import?kind=timetable&campus=nchu')
     await expect(product.get_by_role("link", name=link_name('手動建立課表'))).to_have_attribute('href', '/timetable?campus=nchu')
-    await calendar_campus(page, 'ntu', report, name='待處理，全部', path='/classroom')
+    await calendar_campus(page, 'ntu', report)
     report['checks'].append('Personal timetable destinations remain separate from the public browsing campus')
 
     await scenario(page, '有下一堂課')

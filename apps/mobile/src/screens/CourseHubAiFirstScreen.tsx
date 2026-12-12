@@ -21,6 +21,7 @@ import {
   SegmentedTabs,
   StatePanel,
   StatusPill,
+  SummaryCard,
   TaskCard,
   kitSize,
   kitType,
@@ -605,6 +606,17 @@ function CourseContent({
           </EntryGroup>
         </View>
       ) : null}
+      {data.details.length || data.description ? (
+        <View style={s.section}>
+          <SummaryCard
+            title="課程資訊"
+            testID="course-info"
+            rows={data.details.map(({ label, value }) => ({ label, value }))}
+          >
+            {data.description ? <Text style={s.courseDescription}>{data.description}</Text> : null}
+          </SummaryCard>
+        </View>
+      ) : null}
     </>
   ) : null;
 
@@ -721,6 +733,7 @@ const createStyles = () => {
     status: { ...kitType.small, color: theme.colors.textSecondary },
     panel: { gap: 24 },
     section: { gap: 12 },
+    courseDescription: { ...kitType.body, color: theme.colors.text },
     card: {
       paddingHorizontal: 16,
       borderRadius: kitSize.cardRadius,

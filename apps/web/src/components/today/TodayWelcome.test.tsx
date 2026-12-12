@@ -154,6 +154,7 @@ it('gives a signed-in account a course entry without asking it to sign in again'
   expect(screen.queryByRole('link', { name: '查看玩課雲課程' })).toBeNull();
   rerender(<TodayWelcome unsigned={false} importHref={importHref} timetableHref={timetableHref} />);
   expect(screen.queryByRole('link', { name: '加入 nuni 課程' })).toBeNull();
+  expect(screen.getByRole('link', { name: '查看行事曆' }).getAttribute('href')).toBe('/calendar?campus=ntu');
 });
 
 it('hides the TronClass connect entry when the workspace is off', () => {

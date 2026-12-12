@@ -24,10 +24,12 @@ export type HubMaterial = {
   url: string | null;
   order: number;
 };
+export type CourseHubDetail = { label: string; value: string };
 export type CourseHubData = {
   name: string;
   description: string;
-  details: string[];
+  /** Course facts shown as name/value rows in 課程資訊 (empty values are dropped). */
+  details: CourseHubDetail[];
   canTeach?: boolean;
   assignments: Section<HubAssignment>;
   materials: Section<HubMaterial> | { status: 'partial'; items: HubMaterial[] };
@@ -191,13 +193,16 @@ export async function loadCourseHub(
       name: text(course.name),
       description: '',
       details: [
-        text(course.course_code),
-        text(course.semester?.name),
-        teachers,
-        typeof course.credit === 'number' && Number.isFinite(course.credit)
-          ? `${course.credit} 學分`
-          : '',
-      ].filter(Boolean),
+        { label: '課程代碼', value: text(course.course_code) },
+        { label: '學期', value: text(course.semester?.name) },
+        { label: '授課教師', value: teachers ?? '' },
+        {
+          label: '學分',
+          value: typeof course.credit === 'number' && Number.isFinite(course.credit)
+            ? `${course.credit} 學分`
+            : '',
+        },
+      ].filter((detail) => detail.value),
       assignments: { status: 'ready', items: [] },
       materials: { status: 'ready', items: [] },
     };

@@ -322,11 +322,14 @@ test('cloud parcels show arrival and identity, keep postal items separate, and p
   fireEvent.press(screen.getByText('設備問題'));
   expect(screen.getByText(/備忘標記：已完成 ·/)).toBeTruthy();
   expect(screen.queryByText(/PRIVATE-REF|已送出|單號|你抽中了|通行證|已扣款/)).toBeNull();
-  expect(screen.queryByText(/漏水、斷電或受困請先聯絡現場人員/)).toBeNull();
-  // The emergency guidance moved from a card into the danger call row's screen-reader hint.
+  // Emergency guidance is risk information: visible on every campus, plus the call rows.
+  expect(screen.getByText('緊急請直接打服務台')).toBeTruthy();
+  expect(screen.getByText('漏水、斷電或受困請先聯絡現場人員，勿等待報修紀錄。')).toBeTruthy();
   const emergency = screen.getByRole('button', { name: '撥打校安專線' });
   expect(emergency.props.accessibilityHint).toMatch(/漏水、斷電或受困時使用/);
   expect(screen.getByRole('button', { name: '致電服務台' })).toBeTruthy();
+  // The call row dials the main line; the extension stays visible so the desk can be reached.
+  expect(screen.getByText('服務台 04-26328001 轉 11241–11248、11250–11255')).toBeTruthy();
 });
 
 test.each([
@@ -468,8 +471,10 @@ test('without a public dorm guide the repair view still says to call the desk in
     await screen.findByText('我的住宿備忘');
     fireEvent.press(screen.getByText('設備問題'));
     expect(screen.getByText('緊急請直接打服務台')).toBeTruthy();
-    expect(screen.getByText(/漏水、斷電或受困請撥打宿舍現場公告的服務台電話/)).toBeTruthy();
+    expect(screen.getByText('漏水、斷電或受困請先聯絡現場人員，勿等待報修紀錄。')).toBeTruthy();
+    expect(screen.getByText('請依宿舍現場公告撥打服務台電話。')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '撥打校安專線' })).toBeNull();
+    expect(screen.queryByText(/^服務台 .* 轉 /)).toBeNull();
   } finally {
     spy.mockRestore();
   }
