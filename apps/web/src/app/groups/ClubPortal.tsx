@@ -4,6 +4,8 @@ import { clubRosterCsv } from '@campus/shared/src/clubExport';
 import { ClubCheckIn } from './ClubCheckIn';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { CLUB_REVIEW_COPY } from '@campus/shared/src/clubMembershipReview';
+import { ClubMembershipReview } from './ClubMembershipReview';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
 import { clubProfileFields, clubEventFields, clubEventInput } from '@campus/shared/src/clubForms';
 import { callClubPortal } from './clubPortalService';
@@ -560,34 +562,24 @@ export function ClubPortal({
           </section>
           {manage && officer && (
             <section aria-label="幹部管理">
-              <h2>社員與申請</h2>
-              {view.requests?.map((r) => (
-                <form
-                  key={r.id}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void act({
-                      action: 'review',
-                      targetUid: r.id,
-                      decision: 'declined',
-                      reason: new FormData(e.currentTarget).get('reason'),
-                    });
-                  }}
-                >
-                  <p>{r.name}</p>
-                  {button('通過', { action: 'review', targetUid: r.id, decision: 'approved' })}
-                  <input
-                    aria-label={`不通過理由：${r.name}`}
-                    name="reason"
-                    placeholder="不通過理由（選填）"
-                    maxLength={200}
-                  />
-                  <button className="btn" disabled={busy}>
-                    不通過
-                  </button>
-                </form>
-              ))}
-              {!view.requests?.length && <p>目前沒有待審申請。</p>}
+              <h2>{CLUB_REVIEW_COPY.listTitle}</h2>
+              <ClubMembershipReview
+                clubName={club.name}
+                requests={view.requests || []}
+                disabled={busy}
+                review={(input) => callClubPortal(uid, schoolId, { ...input, groupId: selected })}
+                onReviewed={() => {
+                  const current = generation.current;
+                  onChanged?.();
+                  void callClubPortal(uid, schoolId, { action: 'read', groupId: selected }).then(
+                    (next) => {
+                      if (generation.current === current) setView(next);
+                    },
+                    () => undefined,
+                  );
+                }}
+              />
+              <h2>社員</h2>
               {view.members?.map((m) => (
                 <article key={m.id} style={{ minHeight: 56 }}>
                   <p>

@@ -27,6 +27,14 @@ import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { SummaryList } from '@/components/ui/Summary';
 import { StatusView } from '@/components/ui/StatusView';
+import { WriteConfirmPanel } from '@/components/writeFlow/WriteFlow';
+import { WRITE_FLOW_COPY, writeFlowFailedTitle } from '@campus/shared/src/writeFlow';
+import {
+  MERCHANT_AVAILABILITY_COPY,
+  MERCHANT_BLOCKED_TITLE,
+  merchantPrerequisiteRows,
+  type MerchantAvailabilityChange,
+} from '@campus/shared/src/merchantAvailabilityFlow';
 import styles from './MerchantWorkspace.module.css';
 import { MerchantOrderDesk } from './MerchantOrderDesk';
 import type { FoodDraftCache } from '@/features/food/foodState';
@@ -238,6 +246,9 @@ export function MerchantOperations({
       : null;
   const [menuBlocked, setMenuBlocked] = useState(saved?.menuBlocked ?? false);
   const [activationConfirmed, setActivationConfirmed] = useState(false);
+  // 暫停接單先核對（R127/R128）；開放／暫停／恢復送出後記下動作，失敗時顯示「…未完成」。
+  const [pauseReview, setPauseReview] = useState(false);
+  const [availabilityFlow, setAvailabilityFlow] = useState<MerchantAvailabilityChange | null>(null);
   const [showOrders, setShowOrders] = useState(false);
   const ordersOpen = navigation ? navigation.section === 'orders' : showOrders;
   const [ordersVisited, setOrdersVisited] = useState(false);
@@ -629,6 +640,7 @@ export function MerchantOperations({
     setBusy(action);
     setError('');
     setNotice(null);
+    setAvailabilityFlow(null);
     const revision = nextRevision();
     await task(current, revision).then(async () => {
       if (current()) {
@@ -676,6 +688,24 @@ export function MerchantOperations({
           if (readAfterWrite.current) void read(false, 'after-write', revision);
         }
       }
+    });
+  }
+
+  function changeAvailability(change: 'pause' | 'resume') {
+    if (!detail) return;
+    void mutate('availability', async (current, revision) => {
+      setAvailabilityFlow(change);
+      const next = await operations.setAvailability(tenantId, locationId, change === 'resume');
+      if (!current()) return;
+      setAvailabilityFlow(null);
+      const confirmed = accept(next, revision);
+      if (confirmed)
+        setNotice({
+          value: availabilityNotice(change, confirmed),
+          revision,
+          readinessVersion: confirmed.readinessVersion,
+          statusChange: true,
+        });
     });
   }
 
@@ -765,6 +795,32 @@ export function MerchantOperations({
         <p role="status">已建立 {menuReceipt} 項首次菜單。啟用前請再確認門市資料。</p>
       )}
       {visibleNotice && <p role="status">{visibleNotice}</p>}
+      {availabilityFlow && error && !busy && (
+        // 錯誤原因已由上方的 alert 朗讀；這裡只補上「…未完成」與下一步，不再重複 alert。
+        <section className={styles.panel} aria-labelledby="merchant-availability-failed">
+          <h3 id="merchant-availability-failed">
+            {writeFlowFailedTitle(MERCHANT_AVAILABILITY_COPY[availabilityFlow].action)}
+          </h3>
+          <SummaryList
+            items={[
+              { label: WRITE_FLOW_COPY.statusLabel, value: WRITE_FLOW_COPY.failedStatus, tone: 'danger' },
+            ]}
+          />
+          <div className={styles.toolbar}>
+            <Button onClick={() => setAvailabilityFlow(null)}>{WRITE_FLOW_COPY.backToEdit}</Button>
+            <Button
+              variant="primary"
+              disabled={loading}
+              onClick={() => {
+                setAvailabilityFlow(null);
+                void read();
+              }}
+            >
+              {WRITE_FLOW_COPY.checkStatus}
+            </Button>
+          </div>
+        </section>
+      )}
       {detail && draft && (
         <>
           <section className={styles.intro} aria-label="門市現況">
@@ -1175,6 +1231,22 @@ export function MerchantOperations({
               {detail.activated && <p>{MERCHANT_MENU_CHANGES_UNAVAILABLE}</p>}
               {!detail.activated ? (
                 <>
+                  {(!!settings || (activationRequirements?.length ?? 0) > 0) && (
+                    <StatusView
+                      kind="unavailable"
+                      size="compact"
+                      headingLevel={4}
+                      title={MERCHANT_BLOCKED_TITLE}
+                      details={merchantPrerequisiteRows({
+                        missingRequirements: activationRequirements,
+                        unsavedSettings: !!settings,
+                      }).map((row) => ({
+                        label: row.label,
+                        value: row.detail ? `${row.value}・${row.detail}` : row.value,
+                        tone: 'warning' as const,
+                      }))}
+                    />
+                  )}
                   {settings && <p>營運設定還有未儲存的草稿，請先儲存或改用目前設定。</p>}
                   <label className={styles.confirmation}>
                     <input
@@ -1190,12 +1262,14 @@ export function MerchantOperations({
                     variant="primary"
                     onClick={() =>
                       void mutate('activate', async (current, revision) => {
+                        setAvailabilityFlow('activate');
                         const next = await operations.activate(tenantId, locationId);
                         if (!current()) return;
+                        setAvailabilityFlow(null);
                         const confirmed = accept(next, revision);
                         if (confirmed)
                           setNotice({
-                            value: `門市狀態已更新：${merchantWorkspaceStateLabel(confirmed)}。`,
+                            value: availabilityNotice('activate', confirmed),
                             revision,
                             readinessVersion: confirmed.readinessVersion,
                             statusChange: true,
@@ -1206,6 +1280,24 @@ export function MerchantOperations({
                     確認啟用門市
                   </Button>
                 </>
+              ) : operational && detail.locationStatus === 'open' && pauseReview ? (
+                <WriteConfirmPanel
+                  headingLevel={3}
+                  title={MERCHANT_AVAILABILITY_COPY.pause.confirmTitle ?? ''}
+                  items={[
+                    { label: '門市', value: detail.locationName },
+                    { label: '變更', value: MERCHANT_AVAILABILITY_COPY.pause.change ?? '' },
+                    { label: '未完成訂單', value: '原有訂單仍需處理' },
+                  ]}
+                  confirmLabel={MERCHANT_AVAILABILITY_COPY.pause.confirmLabel}
+                  busy={!!busy}
+                  onBack={() => setPauseReview(false)}
+                  onConfirm={() => {
+                    if (writesLocked) return;
+                    setPauseReview(false);
+                    changeAvailability('pause');
+                  }}
+                />
               ) : operational ? (
                 <>
                   <p>
@@ -1215,24 +1307,14 @@ export function MerchantOperations({
                   </p>
                   <Button
                     disabled={writesLocked}
-                    onClick={() =>
-                      void mutate('availability', async (current, revision) => {
-                        const next = await operations.setAvailability(
-                          tenantId,
-                          locationId,
-                          detail.locationStatus === 'closed',
-                        );
-                        if (!current()) return;
-                        const confirmed = accept(next, revision);
-                        if (confirmed)
-                          setNotice({
-                            value: `門市狀態已更新：${merchantWorkspaceStateLabel(confirmed)}。`,
-                            revision,
-                            readinessVersion: confirmed.readinessVersion,
-                            statusChange: true,
-                          });
-                      })
-                    }
+                    onClick={() => {
+                      if (detail.locationStatus === 'open') {
+                        setAvailabilityFlow(null);
+                        setPauseReview(true);
+                        return;
+                      }
+                      changeAvailability('resume');
+                    }}
                   >
                     {detail.locationStatus === 'open' ? '暫停接單' : '恢復接單'}
                   </Button>
@@ -1271,4 +1353,16 @@ export function MerchantOperations({
       </div>
     </div>
   );
+}
+
+/**
+ * 伺服器回傳的門市狀態符合這次變更時才顯示「門市已…接單」；
+ * 其他結果照實寫出伺服器回傳的狀態。
+ */
+function availabilityNotice(change: MerchantAvailabilityChange, confirmed: Detail): string {
+  const accepting = confirmed.locationStatus === 'open' && confirmed.publicAccess;
+  const pausedNow = confirmed.locationStatus === 'closed' && !confirmed.publicAccess;
+  if ((change === 'pause' && pausedNow) || (change !== 'pause' && accepting))
+    return MERCHANT_AVAILABILITY_COPY[change].doneTitle;
+  return `門市狀態已更新：${merchantWorkspaceStateLabel(confirmed)}。`;
 }

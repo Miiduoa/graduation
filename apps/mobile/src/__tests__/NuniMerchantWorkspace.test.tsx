@@ -188,10 +188,23 @@ test('completes settings, one-time menu, explicit activation and pause/resume us
   });
   fireEvent.press(view.getByRole('button', { name: '檢查並啟用門市' }));
   expect(writes()).toHaveLength(2);
+  expect(view.getByText('確認開放門市接單')).toBeTruthy();
+  // 未勾選「我已核對內容」前不能送出。
+  expect(
+    view.getByRole('button', { name: '確認啟用並開始接單' }).props.accessibilityState.disabled,
+  ).toBe(true);
+  fireEvent.press(view.getByRole('checkbox', { name: '我已核對內容' }));
   fireEvent.press(view.getByRole('button', { name: '確認啟用並開始接單' }));
   await view.findByText('營業中');
+  expect((await view.findAllByText('門市已開放接單')).length).toBeGreaterThan(0);
   fireEvent.press(view.getByRole('button', { name: '暫停接單' }));
+  expect(view.getByText('確認暫停門市接單')).toBeTruthy();
+  expect(view.getByText('原有訂單仍需處理')).toBeTruthy();
+  expect(writes()).toHaveLength(3);
+  fireEvent.press(view.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.press(view.getByRole('button', { name: '確認暫停接單' }));
   await view.findByText('暫停接單');
+  expect((await view.findAllByText('門市已暫停接單')).length).toBeGreaterThan(0);
   expect(writes()[3][2]).toEqual({ acceptingOrders: false });
   await waitFor(() =>
     expect(view.getByRole('button', { name: '恢復接單' }).props.accessibilityState.disabled).toBe(
@@ -201,6 +214,7 @@ test('completes settings, one-time menu, explicit activation and pause/resume us
   fireEvent.press(view.getByRole('button', { name: '恢復接單' }));
   await view.findByText('營業中');
   expect(writes()[4][2]).toEqual({ acceptingOrders: true });
+  expect((await view.findAllByText('門市已恢復接單')).length).toBeGreaterThan(0);
 });
 
 test.each(['12.5', '1e2', '0', '-1', '10000001'])(
@@ -622,4 +636,43 @@ test('provides reload guidance when the approved campus has no workspace yet', a
       2,
     ),
   );
+});
+
+test('lists the unmet activation prerequisites instead of offering activation', async () => {
+  const view = render(ui());
+  await open(view);
+  expect(view.getByText('尚有啟用條件未完成')).toBeTruthy();
+  expect(view.getByText('營運設定')).toBeTruthy();
+  expect(view.getByText('待完成・尚未建立')).toBeTruthy();
+  expect(
+    view.getByRole('button', { name: '檢查並啟用門市' }).props.accessibilityState.disabled,
+  ).toBe(true);
+});
+
+test('a pause that fails is shown as not completed and never as paused', async () => {
+  workspace = {
+    ...workspace,
+    activated: true,
+    merchantStatus: 'active',
+    locationStatus: 'open',
+    publicAccess: true,
+    managerConfirmed: true,
+    termsVersion: 'merchant-terms-v1',
+    publishedMenuItems: 1,
+    missingRequirements: [],
+  };
+  mockRequest.mockImplementation(async (path, _context, input) => {
+    if (input !== undefined) throw new Error('network');
+    return respond(path);
+  });
+  const view = render(ui());
+  fireEvent.press(await view.findByRole('button', { name: '管理門市：第一門市' }));
+  fireEvent.press(await view.findByRole('button', { name: '暫停接單' }));
+  fireEvent.press(view.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.press(view.getByRole('button', { name: '確認暫停接單' }));
+  expect(await view.findByText('暫停門市接單未完成')).toBeTruthy();
+  expect(view.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
+  expect(view.queryByText('門市已暫停接單')).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '查詢目前狀態' }));
+  await waitFor(() => expect(view.queryByText('暫停門市接單未完成')).toBeNull());
 });
