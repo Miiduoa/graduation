@@ -162,9 +162,6 @@ export function AdminMerchants({
           <div className={styles.toolbar}>
             <div className={styles.sectionIntro}>
               <h2 id="merchants-oversight-heading">已登錄的店家</h2>
-              <p className={styles.muted}>
-                店家由店家自己申請加入；這裡可以調整每家店的服務方式，以及學生是否看得到。
-              </p>
             </div>
             <div className={styles.actions}>
               <Button
