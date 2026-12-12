@@ -82,7 +82,7 @@ it('matches the browser chrome to the chosen theme and follows later system chan
       setPreferences({ theme: 'light' });
       window.dispatchEvent(new StorageEvent('storage', { key: webPreferencesStorageKey }));
     });
-    expect(metas.every((meta) => meta.content === '#ffffff')).toBe(true);
+    expect(metas.every((meta) => meta.content === '#f5f6f1')).toBe(true);
     act(() => {
       setPreferences({ theme: 'system' });
       window.dispatchEvent(new StorageEvent('storage', { key: webPreferencesStorageKey }));
@@ -92,7 +92,7 @@ it('matches the browser chrome to the chosen theme and follows later system chan
       systemDark = false;
       change?.();
     });
-    expect(metas.every((meta) => meta.content === '#ffffff')).toBe(true);
+    expect(metas.every((meta) => meta.content === '#f5f6f1')).toBe(true);
   } finally {
     metas.forEach((meta) => meta.remove());
   }

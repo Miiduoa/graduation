@@ -58,8 +58,8 @@ textarea::placeholder {
   --z-modal: 400;
 
   /* ── Backgrounds ── */
-  --bg: light-dark(#ffffff, #000000);
-  --bg-soft: light-dark(#f5f6f7, #080808);
+  --bg: light-dark(#f5f6f1, #000000);
+  --bg-soft: light-dark(#eef1ec, #080808);
 
   /* ── Surfaces ── */
   --surface: light-dark(#ffffff, #151614);
@@ -67,16 +67,16 @@ textarea::placeholder {
   --surface-strong: light-dark(#ffffff, #1b1c19);
   --surface-raised: light-dark(#ffffff, #252621);
   --surface-tint: light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.06));
-  --panel: light-dark(#f0f2f3, #181916);
-  --panel2: light-dark(#e6e8eb, #24251f);
+  --panel: light-dark(#eef1ec, #181916);
+  --panel2: light-dark(#e4e9e3, #24251f);
 
   /* ── Text ── */
   --text: light-dark(#202124, #f2f0e8);
-  --muted: light-dark(#62666c, #b3b4aa);
-  --muted-light: light-dark(#62686e, #9b9e93);
+  --muted: light-dark(#52615a, #b3b4aa);
+  --muted-light: light-dark(#5c6761, #9b9e93);
 
   /* ── Borders & Separators ── */
-  --border: light-dark(#e0e3e6, #34362f);
+  --border: light-dark(#dce3dc, #34362f);
   --border-strong: light-dark(#aeb4bb, #55584e);
   --control-border: light-dark(#747c84, #777a6f);
 
@@ -85,7 +85,7 @@ textarea::placeholder {
   --brand2: light-dark(#345e4c, #ccddce);
   --on-brand: light-dark(#ffffff, #0b140e);
   --accent-soft: light-dark(
-    color-mix(in srgb, var(--brand) 12%, #ffffff),
+    color-mix(in srgb, var(--brand) 10%, #ffffff),
     color-mix(in srgb, var(--brand) 14%, transparent)
   );
 

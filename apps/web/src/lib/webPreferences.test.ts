@@ -183,7 +183,7 @@ describe('first paint', () => {
   });
 
   it('keeps the browser chrome, install manifest and offline page on the page background', () => {
-    expect(themeChromeColors).toEqual({ light: '#ffffff', dark: '#000000' });
+    expect(themeChromeColors).toEqual({ light: '#f5f6f1', dark: '#000000' });
     const publicDir = path.join(process.cwd(), 'public');
     const manifest = JSON.parse(readFileSync(path.join(publicDir, 'manifest.json'), 'utf8')) as {
       background_color: string;
