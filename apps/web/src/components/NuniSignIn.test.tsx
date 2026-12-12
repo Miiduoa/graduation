@@ -310,11 +310,20 @@ it('does not start OAuth until both confirmations are chosen and preserves the n
   const adult = screen.getByRole('checkbox', { name: '我已滿 18 歲。' }) as HTMLInputElement;
   expect(terms.checked).toBe(false);
   expect(adult.checked).toBe(false);
+  expect((button as HTMLButtonElement).disabled).toBe(true);
   expect(fireEvent.submit(form)).toBe(false);
   fireEvent.click(terms);
+  expect((button as HTMLButtonElement).disabled).toBe(true);
   expect(fireEvent.submit(form)).toBe(false);
   expect(onStart).not.toHaveBeenCalled();
   fireEvent.click(adult);
+  expect((button as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(terms);
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect(fireEvent.submit(form)).toBe(false);
+  expect(onStart).not.toHaveBeenCalled();
+  fireEvent.click(terms);
+  expect((button as HTMLButtonElement).disabled).toBe(false);
   expect(fireEvent.submit(form)).toBe(true);
   expect(onStart).toHaveBeenCalledOnce();
   // Inputs must not become disabled during onSubmit: the browser serializes after this event.

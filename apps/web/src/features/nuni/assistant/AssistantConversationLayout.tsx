@@ -1,6 +1,7 @@
-import { useId, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { AssistantConversationNavigation } from './conversationNavigation';
-import type { V2ActionState, V2ActionStates, V2Turn } from './types';
+import type { V2ActionStates, V2Turn } from './types';
+import { assistantTaskNavigation, ASSISTANT_TASK_STATUS_LABELS, type AssistantTaskNavigationItem } from './taskPresentation';
 import styles from './AssistantConversationLayout.module.css';
 
 const wideLayoutQuery = '(min-width: 900px)';
@@ -17,22 +18,6 @@ function subscribeLayout(listener: () => void) {
 const readWideLayout = () => typeof window.matchMedia !== 'function' || window.matchMedia(wideLayoutQuery).matches;
 const serverWideLayout = () => false;
 
-function actionLabel(state: V2ActionState | undefined): string {
-  if (!state) return '待確認';
-  switch (state.status) {
-    case 'executing': return '處理中';
-    case 'checking': return '核對中';
-    case 'unknown': return '結果待核對';
-    case 'blocked': return '需要處理';
-    case 'conflict': return '內容有變動';
-    case 'absent': return '尚未完成';
-    case 'cancelled': return '已取消';
-    case 'superseded': return '已更新提議';
-    case 'handoff': return '待接續';
-    case 'verified': return '已核對';
-  }
-}
-
 /** The side panels only navigate. All confirmation and write handlers stay in the original thread. */
 export function AssistantConversationLayout({
   children, navigation, turns, states, enabled = true,
@@ -45,13 +30,34 @@ export function AssistantConversationLayout({
 }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
+  const [selection, setSelection] = useState<{ key: string; turn: V2Turn; scopeId?: string } | null>(null);
   const wideLayout = useSyncExternalStore(subscribeLayout, readWideLayout, serverWideLayout);
-  const details = turns.flatMap((turn, turnIndex) => turn.reply.cards.map((card) => ({ card, turnIndex })));
-  function showTurn(index: number) {
-    const turn = root.current?.querySelector<HTMLElement>(`[data-assistant-turn-index="${index}"]`);
-    if (!turn) return;
-    turn.scrollIntoView({ block: 'center', behavior: 'auto' });
-    turn.focus({ preventScroll: true });
+  const details = assistantTaskNavigation(turns, states);
+  function showItem(item: AssistantTaskNavigationItem) {
+    const { target } = item;
+    const turn = root.current?.querySelector<HTMLElement>(`[data-assistant-turn-index="${target.turnIndex}"]`);
+    const node = turn?.querySelector<HTMLElement>(target.kind === 'card'
+      ? `[data-assistant-card-index="${target.cardIndex}"]`
+      : `[data-assistant-task-step-index="${target.stepIndex}"]`);
+    if (!node) return;
+    setSelection({ key: item.key, turn: turns[target.turnIndex], scopeId: navigation?.activeId });
+    node.focus({ preventScroll: true });
+    const scroller = root.current?.closest<HTMLElement>('[data-assistant-scroll-root]');
+    if (scroller?.contains(node)) {
+      const top = scroller.scrollTop + node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop - 16;
+      scroller.scrollTop = Math.max(0, Math.min(top, scroller.scrollHeight - scroller.clientHeight));
+    } else {
+      node.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    }
+  }
+  function itemButton(item: AssistantTaskNavigationItem) {
+    const selected = selection?.key === item.key && selection.turn === turns[item.target.turnIndex]
+      && selection.scopeId === navigation?.activeId;
+    return <button type="button" onClick={() => showItem(item)} aria-current={selected ? 'true' : undefined}
+      aria-label={`${item.title}，${ASSISTANT_TASK_STATUS_LABELS[item.status]}`}>
+      <strong>{item.title}</strong>
+      <span className={styles.actionState} data-state={item.status}>{ASSISTANT_TASK_STATUS_LABELS[item.status]}</span>
+    </button>;
   }
   return (
     <div ref={root} className={enabled ? styles.workspace : styles.compact} data-assistant-conversation-layout={enabled || undefined}>
@@ -80,17 +86,19 @@ export function AssistantConversationLayout({
       <div key="conversation" className={enabled ? styles.conversation : styles.compact}>{children}</div>
       {enabled && details.length > 0 && (
         <details className={styles.details} open={wideLayout || undefined}>
-          <summary>本次操作</summary>
-          <ul>
-            {details.map(({ card, turnIndex }, index) => (
-              <li key={`${card.mutationId}:${index}`}>
-                <button type="button" onClick={() => showTurn(turnIndex)}>
-                  <strong>{typeof card.args.title === 'string' ? card.args.title : card.destination}</strong>
-                  <span className={styles.actionState} data-state={states[card.mutationId]?.status ?? 'proposed'}>{actionLabel(states[card.mutationId])}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <summary>本次任務</summary>
+          <nav aria-label="本次任務">
+            <ul>
+              {details.map((item) => (
+                <li key={item.key}>
+                  {itemButton(item)}
+                  {item.cards && <ul className={styles.cardSteps}>
+                    {item.cards.map((card) => <li key={card.key}>{itemButton(card)}</li>)}
+                  </ul>}
+                </li>
+              ))}
+            </ul>
+          </nav>
         </details>
       )}
     </div>

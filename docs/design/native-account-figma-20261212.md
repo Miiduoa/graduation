@@ -81,3 +81,41 @@ CHROME_PATH=/path/to/chromium python scripts/qa/native-account-design/check.py
 ```
 
 預覽實作及裝置替身的範圍見 [QA 說明](../../scripts/qa/native-account-design/README.md)。
+
+## 同日續作：登入同意與裝置記憶確認
+
+另查核 PR #1142 的 `3b20cdfd296ce678e4bc9d8da00b767da44ba3f4`，定位
+[Timetable Browser 失敗 job](https://github.com/Miiduoa/graduation/actions/runs/48940683367/job/150524631615)：
+前面的 9 項課表檢查已通過，後續 `check_unsigned_login_entry` 發現未勾同意時 Google 按鈕仍可操作。
+這是按鈕狀態與原有驗收契約的漂移；既有必填 checkbox 與 submit guard 仍有阻擋，沒有據此判定同意可被繞過。
+
+`NuniSignIn` 恢復未完成兩項同意前停用按鈕，保留送出防重與原生表單資料。
+同一個瀏覽器案例原先先勾完兩項、後半卻要求兩項未勾；改為只走一次原有鍵盤同意流程，
+完整驗證 0／1 項時停用、2 項時開放。沒有重跑遠端 CI 或放寬驗收條件。
+
+原生「記得的事 → 全部忘記」接上標準 `Alert`，明示只清除此裝置記憶、保留提醒與留意項目，
+提供「保留記憶／全部忘記」。確認前不呼叫既有 `forget('all')`；確認鎖定當時帳號與校園範圍。
+取消、關閉對話框、離開頁面、登出、換帳號／校園，以及切走後切回的舊對話框都不能清除資料。
+同一確認只執行一次，沒有更改儲存層或其他提醒操作。
+
+以下是這次小範圍續作的獨立結果，不與前一輪 136 項累加：
+
+| 範圍 | 結果 |
+| --- | --- |
+| NuniSignIn＋login Vitest | 2 suites，199 tests 通過 |
+| 原失敗登入瀏覽器案例 | 真實 Next 開發頁、合成訪客 API；390／1440 px 共 2 情境通過 |
+| 原生 AgentPerceptionSettings Jest | 1 suite，32 tests 通過，包含新增的 8 項確認／取消／範圍保護案例 |
+| Mobile 全案 TypeScript | `pnpm --filter mobile typecheck` 通過 |
+| 本次 4 個 TS／TSX ESLint | 0 errors、0 warnings |
+
+登入驗證伺服器明確停用 Next 遙測；未送出 OAuth，也未宣稱整個正式 CI 已通過。
+原生流程依 N37 `79:5819` 的已取得 metadata 補齊，沒有重試已達額度的 Figma 呼叫；
+缺少該節點高精度設計內容，因此不宣稱 N37 像素還原。原生確認由 Jest 驗證，仍需實機檢查。
+
+[本次檢查結果與相關來源 SHA-256](figma-followup-evidence-20261212/consent-memory-followup.json)
+包含登入頁、同意元件、測試／runner 與原生設定來源，記錄當時 HEAD；不是完整 Next 或原生 runtime 相依圖。
+僅重現該登入案例可執行：
+
+```sh
+NEXT_TELEMETRY_DISABLED=1 CHROME_PATH=/path/to/chromium python scripts/qa/login-consent/check.py
+```

@@ -9,6 +9,7 @@ import {
   priorCalendarActionsVerified,
 } from './execution';
 import styles from './AssistantReply.module.css';
+import { assistantActionDisplayStatus } from './taskPresentation';
 import type { V2ActionState, V2ActionStates, V2Card } from './types';
 
 // Unknown tool names cannot be reviewed as a generic page action.
@@ -21,20 +22,21 @@ function supportedCard(card: V2Card): boolean {
   );
 }
 
-type CardPhase = 'review' | 'running' | 'checking' | 'done' | 'unknown' | 'cancelled' | 'handoff';
+type CardPhase = 'review' | 'running' | 'checking' | 'pending' | 'done' | 'unknown' | 'cancelled' | 'handoff';
 
 const PHASE_LABEL: Record<CardPhase, string> = {
   review: '待確認',
   running: '處理中',
   checking: '核對中',
+  pending: '待核對',
   done: '已完成',
   unknown: '結果不明',
   cancelled: '已取消',
   handoff: '入口已備妥',
 };
 
-/** 已完成 only follows a verified server receipt; every other state stays honest. */
-function cardPhase(state: V2ActionState | undefined): CardPhase {
+/** Completion follows the same exact receipt and readiness rules as the task list. */
+function cardPhase(card: V2Card, state: V2ActionState | undefined): CardPhase {
   if (canConfirmAction(state)) return 'review';
   switch (state!.status) {
     case 'executing':
@@ -42,7 +44,7 @@ function cardPhase(state: V2ActionState | undefined): CardPhase {
     case 'checking':
       return 'checking';
     case 'verified':
-      return 'done';
+      return assistantActionDisplayStatus(card, state) === 'completed' ? 'done' : 'pending';
     case 'cancelled':
     case 'superseded':
       return 'cancelled';
@@ -72,6 +74,13 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
+const CHECK_ICON = (
+  <Icon>
+    <circle cx="7" cy="7" r="4.25" />
+    <path d="m10.25 10.25 3 3" />
+  </Icon>
+);
+
 const PHASE_ICON: Record<CardPhase, ReactNode> = {
   review: (
     <Icon>
@@ -85,12 +94,8 @@ const PHASE_ICON: Record<CardPhase, ReactNode> = {
       <path d="M8 5.25 10.75 8 8 10.75" />
     </Icon>
   ),
-  checking: (
-    <Icon>
-      <circle cx="7" cy="7" r="4.25" />
-      <path d="m10.25 10.25 3 3" />
-    </Icon>
-  ),
+  checking: CHECK_ICON,
+  pending: CHECK_ICON,
   done: (
     <Icon>
       <circle cx="8" cy="8" r="5.5" />
@@ -437,17 +442,19 @@ export function AssistantCard({
     ['unknown', 'absent', 'conflict', 'verified'].includes(prerequisiteState?.status ?? '');
   if (!supportedCard(card)) {
     return (
-      <article className={styles.card} aria-label="無法確認的任務">
+      <article className={styles.card} aria-label="無法確認的任務" data-assistant-card-index={index} tabIndex={-1}>
         <CardHeader kind="blocked" eyebrow="無法確認" title={null} />
         <p className={styles.note}>這種操作尚未支援。沒有送出任何交易，請重新提問。</p>
       </article>
     );
   }
-  const phase = cardPhase(state);
+  const phase = cardPhase(card, state);
   return (
     <article
       className={styles.card}
       data-card-phase={phase}
+      data-assistant-card-index={index}
+      tabIndex={-1}
       aria-label={
         card.tool === 'propose_food_order'
           ? '點餐確認卡'
