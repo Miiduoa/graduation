@@ -41,6 +41,11 @@ import {
   transferGroupOwnershipErrorMessage,
   type GroupOwnershipOrigin,
 } from '../services/groupOwnership';
+import {
+  GROUP_OWNERSHIP_COPY,
+  classifyGroupOwnershipFailure,
+  groupOwnershipRoleAfter,
+} from '@campus/shared/src/groupOwnershipStates';
 
 type MemberRole = 'admin' | 'owner' | 'instructor' | 'moderator' | 'member';
 
@@ -305,9 +310,17 @@ export function GroupMembersScreen(props: any) {
       }
       const actorNow = actorSnap.exists() ? (actorSnap.data() as { role?: string; status?: string }) : {};
       if (actorNow.status !== 'active' || actorNow.role === 'owner') {
+        // The callable answered but the actor seat does not show the transfer yet: result unknown.
         Alert.alert(
-          '請更新列表',
-          '轉讓已送出，但目前還無法確認你已失去擁有者身分。請更新成員列表後再操作。',
+          GROUP_OWNERSHIP_COPY.unknownTitle,
+          `原選擇接任人：${displayName}\n處理狀態：${GROUP_OWNERSHIP_COPY.unknownStatus}`,
+          [
+            { text: '返回', style: 'cancel' },
+            {
+              text: GROUP_OWNERSHIP_COPY.unknownAction,
+              onPress: () => void runOwnershipTransfer(origin, displayName),
+            },
+          ],
         );
         reload();
         reloadGroup();
@@ -321,9 +334,9 @@ export function GroupMembersScreen(props: any) {
       setPendingTransferTarget(null);
       Alert.alert(
         '已轉讓擁有權',
-        `「${displayName}」現在是群組擁有者。你的角色已改為「${getRoleLabel(
+        `新擁有者：${displayName}\n你的角色：${getRoleLabel(
           typeof result.actorNewRole === 'string' ? result.actorNewRole : actorNow.role || 'member',
-        )}」，之後若要退出此群組，可再執行退出。`,
+        )}`,
       );
     } catch (error) {
       if (!ownershipMounted.current || !isGroupOwnershipOriginCurrent(origin, {
@@ -332,6 +345,42 @@ export function GroupMembersScreen(props: any) {
         schoolId: school.id,
         groupId,
       })) {
+        return;
+      }
+      const rawMessage = error instanceof Error ? error.message : '';
+      const code =
+        error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code ?? '') : '';
+      const failure = code.includes('deadline-exceeded') ? 'unknown' : classifyGroupOwnershipFailure(rawMessage);
+      if (failure === 'ineligible') {
+        Alert.alert(
+          GROUP_OWNERSHIP_COPY.ineligibleTitle,
+          `${displayName}：${GROUP_OWNERSHIP_COPY.ineligibleStatus}`,
+          [
+            { text: GROUP_OWNERSHIP_COPY.backToGroup, style: 'cancel' },
+            {
+              text: GROUP_OWNERSHIP_COPY.rechoose,
+              onPress: () => {
+                setPendingTransferTarget(null);
+                setManagingMember(null);
+                reload();
+              },
+            },
+          ],
+        );
+        return;
+      }
+      if (failure === 'unknown') {
+        Alert.alert(
+          GROUP_OWNERSHIP_COPY.unknownTitle,
+          `原選擇接任人：${displayName}\n處理狀態：${GROUP_OWNERSHIP_COPY.unknownStatus}`,
+          [
+            { text: '返回', style: 'cancel' },
+            {
+              text: GROUP_OWNERSHIP_COPY.unknownAction,
+              onPress: () => void runOwnershipTransfer(origin, displayName),
+            },
+          ],
+        );
         return;
       }
       Alert.alert('轉讓失敗', transferGroupOwnershipErrorMessage(error), [
@@ -376,7 +425,7 @@ export function GroupMembersScreen(props: any) {
 
     Alert.alert(
       '確認轉讓擁有權',
-      `確定將此群組的擁有權轉給「${displayName}」？\n\n轉讓成功後，對方會成為唯一擁有者；你會改為一般成員，之後才能退出此群組。`,
+      `接任人：${displayName}\n轉讓後角色：${groupOwnershipRoleAfter(displayName)}`,
       [
         { text: '取消', style: 'cancel' },
         {

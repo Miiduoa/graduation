@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, findNodeHandle, Keyboard, Linking, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, type ViewStyle } from 'react-native';
 import * as Location from 'expo-location';
+import { StatePanel } from '../ui/kit';
+import {
+  TRANSIT_LOCATING_TITLE,
+  TRANSIT_LOCATION_COPY,
+  type TransitLocationProblem,
+} from '@campus/shared/src/transitLocationStates';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../state/theme';
 import { AICard, AIButton, AIChip } from '../ui/aiFirst';
@@ -20,6 +26,9 @@ import {
 
 const RADII = [300, 600, 1000] as const;
 const wrappingButton: ViewStyle = { maxWidth: '100%', flexDirection: 'column', alignItems: 'stretch' };
+
+type LocationProblem = Exclude<TransitLocationProblem, 'inaccurate'>;
+const LOCATION_COPY = TRANSIT_LOCATION_COPY;
 
 export function focusForScreenReader(target: View | null) {
   if (!target) return;
@@ -257,6 +266,9 @@ export function PublicTransitExplorer({
   const [linkBusy, setLinkBusy] = useState(false);
   const [failedLink, setFailedLink] = useState<string | null>(null);
   const [accuracyNotice, setAccuracyNotice] = useState('');
+  /** SV1031–SV1035: locating / cancelled / timeout / denied / failed are distinct states. */
+  const [locationState, setLocationState] = useState<LocationProblem | null>(null);
+  const keywordInput = useRef<TextInput | null>(null);
   const [locating, setLocating] = useState(false);
   const request = useRef<AbortController | null>(null);
   const positionRevision = useRef(0);
@@ -316,6 +328,7 @@ export function PublicTransitExplorer({
     setStatus('idle');
     setMessage('');
     setAccuracyNotice('');
+    setLocationState(null);
   };
 
   const lookup = useCallback(async (query: PublicTransitQuery) => {
@@ -365,7 +378,7 @@ export function PublicTransitExplorer({
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!mounted.current || run !== positionRevision.current) return;
       if (permission.status !== 'granted') {
-        setMessage('尚未授權定位。你仍可輸入站牌名稱查詢。');
+        setLocationState('denied');
         return;
       }
       positionTimer.current = setTimeout(() => {
@@ -373,7 +386,7 @@ export function PublicTransitExplorer({
         positionRevision.current += 1;
         positionTimer.current = null;
         setLocating(false);
-        setMessage('定位逾時，請重新定位或輸入站牌名稱查詢。');
+        setLocationState('timeout');
       }, 10_000);
       const location = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
@@ -386,15 +399,15 @@ export function PublicTransitExplorer({
       const lon = location.coords.longitude;
       if (!Number.isFinite(lat) || !Number.isFinite(lon) ||
         Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-        setMessage('目前無法確認定位資料，請改用站名搜尋。');
+        setLocationState('failed');
         return;
       }
       if (location.coords.accuracy != null && location.coords.accuracy > 500)
-        setAccuracyNotice('定位誤差偏大，請再次確認站牌位置與方向。');
+        setAccuracyNotice(LOCATION_COPY.inaccurate.message);
       await lookup({ action: 'nearby', city, lat, lon, radius });
     } catch {
       if (mounted.current && run === positionRevision.current)
-        setMessage('無法取得位置。你仍可輸入站牌名稱查詢。');
+        setLocationState('failed');
     } finally {
       if (mounted.current && run === positionRevision.current) {
         if (positionTimer.current) clearTimeout(positionTimer.current);
@@ -465,6 +478,7 @@ export function PublicTransitExplorer({
           </SafeAreaView>
         </Modal>
         <TextInput
+          ref={keywordInput}
           accessibilityLabel="搜尋公車站名"
           value={keyword}
           onChangeText={setKeyword}
@@ -503,13 +517,39 @@ export function PublicTransitExplorer({
             variant="ghost"
             onPress={() => {
               cancelPosition();
-              setMessage('已取消定位，仍可搜尋站名。');
+              setLocationState('cancelled');
             }}
           />
         )}
         {status === 'loading' && <Text accessibilityRole="progressbar" style={body}>正在查詢官方站牌…</Text>}
         {message ? <Text accessibilityRole="alert" style={body}>{message}</Text> : null}
-        {accuracyNotice ? <Text style={body}>{accuracyNotice}</Text> : null}
+        {locating ? <StatePanel kind="loading" title={TRANSIT_LOCATING_TITLE} variant="plain" /> : null}
+        {locationState ? (
+          <StatePanel
+            kind={locationState === 'denied' ? 'unavailable' : 'error'}
+            title={LOCATION_COPY[locationState].title}
+            message={LOCATION_COPY[locationState].message}
+            primaryAction={
+              locationState === 'denied'
+                ? { label: '搜尋站名', onPress: () => keywordInput.current?.focus() }
+                : { label: '重新定位', onPress: () => void nearby() }
+            }
+            secondaryAction={
+              locationState === 'denied'
+                ? undefined
+                : { label: '搜尋站名', onPress: () => keywordInput.current?.focus() }
+            }
+            testID="transit-location-state"
+          />
+        ) : null}
+        {accuracyNotice ? (
+          <StatePanel
+            kind="pending"
+            title={LOCATION_COPY.inaccurate.title}
+            message={accuracyNotice}
+            primaryAction={{ label: '重新定位', onPress: () => void nearby() }}
+          />
+        ) : null}
         {stops.map((stop) => {
           const key = stop.city + ':' + stop.id;
           const label = stop.name + (stop.source === 'taichung-open-data' ? ' · ' + catalogSummary(stop) : '（' + stop.id + '）') +

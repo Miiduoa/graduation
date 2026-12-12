@@ -219,6 +219,45 @@ test('failure keeps target and retries with the same operationId', async () => {
   expect(mockTransfer.mock.calls[1][0].targetUid).toBe('bob');
 });
 
+test.each([
+  ['接收對象必須是此群組中仍有效的成員。', '群組轉讓未完成', '重新選擇成員', 1],
+  ['未能確認轉讓結果，請更新列表後再決定是否重試。', '確認原轉讓結果', '確認原操作結果', 2],
+])('classifies %s instead of a generic failure', async (message, title, action, calls) => {
+  mockTransfer.mockReset();
+  mockTransfer.mockRejectedValueOnce(new Error(message)).mockImplementationOnce(async () => {
+    membershipState.aliceRole = 'member';
+    membershipState.bobRole = 'owner';
+    return {
+      success: true,
+      reused: true,
+      groupId: 'g1',
+      schoolId: 'pu',
+      fromUid: 'alice',
+      toUid: 'bob',
+      actorNewRole: 'member',
+      operationId: 'op-check',
+    };
+  });
+  const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
+  await openManageBob(view);
+  fireEvent.press(view.getByText('轉讓擁有權'));
+  await act(async () => {
+    confirmTransfer()?.();
+  });
+  await waitFor(() => expect(alertSpy.mock.calls.some((call) => call[0] === title)).toBe(true));
+  expect(alertSpy.mock.calls.some((call) => call[0] === '轉讓失敗')).toBe(false);
+  expect(alertSpy.mock.calls.some((call) => call[0] === '已轉讓擁有權')).toBe(false);
+  const shown = alertSpy.mock.calls.find((call) => call[0] === title);
+  const buttons = shown?.[2] as Array<{ text: string; onPress?: () => void }>;
+  await act(async () => {
+    buttons.find((b) => b.text === action)?.onPress?.();
+  });
+  await waitFor(() => expect(mockTransfer).toHaveBeenCalledTimes(calls));
+  if (calls === 2) {
+    expect(mockTransfer.mock.calls[1][0].operationId).toBe(mockTransfer.mock.calls[0][0].operationId);
+  }
+});
+
 test('stale confirm callback after identity switch does not dispatch transfer', async () => {
   const view = render(<GroupMembersScreen route={{ params: { groupId: 'g1' } }} navigation={{}} />);
   await openManageBob(view);
