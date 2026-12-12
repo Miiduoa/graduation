@@ -12,7 +12,7 @@ import {
   questions,
 } from './fixtures';
 import { createTools, freeTime, schemas, selectTools, toolNames, validateTool } from './tools';
-import { compactContext, run, toolSummary } from './runner';
+import { compactContext, planningAnswer, run, studyPlanLines, toolSummary } from './runner';
 import { groqModel, providerError } from './groq';
 import { createAdapter } from './adapter';
 const event = {
@@ -300,6 +300,37 @@ describe('confirmation and CAS', () => {
     expect(events).toHaveLength(count);
     expect(events.every((card) => card.args.title === '預留時間')).toBe(true);
     expect(f.writes).toHaveLength(0);
+  });
+  it('tells the person which days did not get a card and why', async () => {
+    const f = fixtureAdapter();
+    f.adapter.work = async () => [];
+    const week = await runCase(async () => result(), { question: '幫我安排這週的空檔', adapter: f.adapter });
+    expect(week.cards.filter(card => card.tool === 'propose_personal_event')).toHaveLength(4);
+    expect(week.answer).toContain('另有 1 天未安排：11/8（本次確認卡已達上限）');
+    expect(week.answer).toContain('確認前尚未執行');
+    const off = fixtureAdapter();
+    off.adapter.work = async () => [];
+    const disabled = await runCase(async () => result(), { question: '幫我安排這週的空檔', adapter: off.adapter, writes: false });
+    expect(disabled.cards).toHaveLength(0);
+    expect(disabled.answer).toContain('另有 5 天未安排：11/4（目前未開放新增行程）');
+    expect(disabled.answer).toContain('可在個人行事曆自行安排');
+    expect(disabled.answer).not.toMatch(/已(?:寫入|新增|加入)/);
+    expect(off.writes).toHaveLength(0);
+  });
+  it('lists unplanned days from the tool receipt for one free day and for no card at all', () => {
+    const receipt = (value: Obj) => [{ tool: 'propose_study_plan', result: value }];
+    expect(studyPlanLines(receipt({ planned: [{ proposed: true }], unplanned: 6, unplannedDates: [
+      '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08', '2026-11-09', '2026-11-10',
+    ].map(date => ({ date, reason: 'no_free_time' })) }))).toEqual([
+      '另有 6 天未安排：11/5（沒有空檔）、11/6（沒有空檔）、11/7（沒有空檔）、11/8（沒有空檔）、11/9（沒有空檔）、11/10（沒有空檔）。',
+    ]);
+    expect(studyPlanLines(receipt({ planned: [], unplanned: 3, unplannedDates: [
+      { date: '2026-11-04', reason: 'no_free_time' }, { date: '2026-11-05', reason: 'no_free_time' },
+      { date: '2026-11-06', reason: 'no_free_time' }] }))[0]).toBe('另有 3 天未安排：11/4（沒有空檔）、11/5（沒有空檔）、11/6（沒有空檔）。');
+    expect(studyPlanLines(receipt({ planned: [], unplanned: 2 }))).toEqual(['另有 2 項未安排。']);
+    expect(studyPlanLines(receipt({ planned: [{ proposed: true }], unplanned: 0 }))).toEqual([]);
+    const answer = planningAnswer(receipt({ planned: [], unplanned: 1, unplannedDates: [{ date: '2026-11-04', reason: 'card_limit' }] }));
+    expect(answer).toContain('11/4（本次確認卡已達上限）');
   });
   it('lets the model pick the tools when the phrase rules only find the day context', async () => {
     const calls: ModelInput[] = [];

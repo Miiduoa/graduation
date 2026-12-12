@@ -1164,8 +1164,14 @@ export async function run(input: RunInput) {
         const plan = (row.data || row) as Obj;
         return Array.isArray(plan.planned) && !plan.planned.length && Number(plan.unplanned) > 0 && !plan.unavailable;
       })) {
+        const homework = evidence.some(({ tool, result }) => {
+          if (tool !== 'propose_study_plan') return false;
+          const row = result as Obj;
+          return !Array.isArray(((row.data || row) as Obj).unplannedDates);
+        });
         finalAnswer = planningAnswer(evidence, tools.cards, executionQuestion, now) +
-          '\n指定時段內找不到能在作業截止前完成的空檔，可以換個時段再安排。';
+          (homework ? '\n指定時段內找不到能在作業截止前完成的空檔，可以換個時段再安排。'
+            : '\n指定時段內找不到空檔，可以換個時段再安排。');
       }
     }
     if (!input.planRevision && /社團/.test(executionQuestion))
@@ -1284,6 +1290,35 @@ function serviceFallback(raw: unknown, allowed: readonly AssistantServiceId[]): 
     // Malformed links do not become navigation suggestions.
   }
   return null;
+}
+
+const UNPLANNED_REASON: Record<string, string> = {
+  no_free_time: '沒有空檔', writes_disabled: '目前未開放新增行程', card_limit: '本次確認卡已達上限',
+};
+
+/** What propose_study_plan did not place, from the tool's own receipt. */
+export function studyPlanLines(evidence: { tool: string; result: unknown }[]): string[] {
+  const lines: string[] = [];
+  for (const { tool, result } of evidence) {
+    if (tool !== 'propose_study_plan' || !result || typeof result !== 'object') continue;
+    const row = result as Obj;
+    const plan = ((row.data && typeof row.data === 'object' ? row.data : row) as Obj);
+    const unplanned = Number(plan.unplanned);
+    if (!Number.isInteger(unplanned) || unplanned <= 0) continue;
+    const dates = Array.isArray(plan.unplannedDates)
+      ? (plan.unplannedDates as unknown[]).flatMap((item) => {
+        const value = item as Obj | null;
+        if (!value || typeof value.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)) return [];
+        const reason = UNPLANNED_REASON[String(value.reason)];
+        return reason ? [`${Number(value.date.slice(5, 7))}/${Number(value.date.slice(8, 10))}（${reason}）`] : [];
+      }) : [];
+    const disabled = (plan.unavailable as Obj | undefined)?.unavailable === 'WRITES_DISABLED';
+    lines.push(dates.length
+      ? `另有 ${unplanned} 天未安排：${dates.join('、')}。`
+      : `另有 ${unplanned} 項未安排${disabled ? '：目前未開放新增行程' : ''}。`);
+    if (disabled) lines.push('目前未開放助理新增行程，可在個人行事曆自行安排：/calendar');
+  }
+  return lines;
 }
 
 export function partialAnswer(
@@ -1432,6 +1467,7 @@ export function partialAnswer(
     );
   }
   lines.push(...[...labels].map((s) => '・' + s));
+  lines.push(...studyPlanLines(evidence));
   lines.push(pages.size ? '其餘資料未查到，請至頁面確認：' + [...pages].join('、')
     : '其餘資料未查到，請回到相關服務頁面確認。');
   if (cards.length)
