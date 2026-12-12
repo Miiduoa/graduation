@@ -893,7 +893,11 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
     scope: '',
     keys: [],
   });
-  const [batchFailed, setBatchFailed] = useState('');
+  // Keys a 全部標為已讀 run could not confirm; the alert lasts only while one of them is still unread.
+  const [batchFailed, setBatchFailed] = useState<{ scope: string; keys: string[] }>({
+    scope: '',
+    keys: [],
+  });
   const failureScope = `${session.uid}:${session.schoolId}`;
   const failedKeys = readFailures.scope === failureScope ? readFailures.keys : [];
   const lock = useRef(false);
@@ -927,8 +931,8 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
     if (!unread.length) return;
     lock.current = true;
     setPending('all');
-    setBatchFailed('');
-    let failed = false;
+    setBatchFailed({ scope: failureScope, keys: [] });
+    const failed: string[] = [];
     try {
       // One confirmed transaction per notification; a rejected one stays unread.
       for (const notification of unread) {
@@ -937,10 +941,10 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
           await markAccountNotificationRead(session, notification);
           if (isCurrent()) recordFailure(notificationKey(notification), false);
         } catch {
-          failed = true;
+          failed.push(notificationKey(notification));
         }
       }
-      if (isCurrent() && failed) setBatchFailed(failureScope);
+      if (isCurrent() && failed.length) setBatchFailed({ scope: failureScope, keys: failed });
     } finally {
       lock.current = false;
       if (isCurrent()) setPending(null);
@@ -952,6 +956,9 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
     (row) => !row.read && failedKeys.includes(notificationKey(row)),
   );
   const loadedUnread = loaded.filter((row) => !row.read).length;
+  const batchStillUnread =
+    batchFailed.scope === failureScope &&
+    loaded.some((row) => !row.read && batchFailed.keys.includes(notificationKey(row)));
   const rows = filterNotifications(loaded, filters).filter((row) =>
     matchesNotificationSegment(row, segment),
   );
@@ -1034,7 +1041,7 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
           正在同步已讀狀態
         </p>
       )}
-      {state.status === 'ready' && batchFailed === failureScope && loadedUnread > 0 && (
+      {state.status === 'ready' && batchStillUnread && (
         <section className={styles.notice} role="alert">
           <h2>全部已讀同步失敗</h2>
           <p className={styles.feedback}>已保留未讀狀態，請確認連線後再試。</p>
@@ -1115,7 +1122,6 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                         {notificationDestinationMissing(notification) ? (
                           <p className={styles.feedback}>
                             通知缺少目的地資料
-                            <span className={styles.srOnly}>，這則通知缺少必要的目的地資料。</span>
                           </p>
                         ) : null}
                         {(target || !notification.read) && (
