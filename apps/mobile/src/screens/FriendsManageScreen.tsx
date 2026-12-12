@@ -158,12 +158,6 @@ export function FriendsManageScreen(props: any) {
     setRefreshing(false);
   }, [refresh]);
 
-  const onPull = useCallback(async () => {
-    setRefreshing(true);
-    await refresh();
-    setRefreshing(false);
-  }, [refresh]);
-
   const addFriendQr = useMemo(() => (myUid ? buildAddFriendDeepLink(myUid) : ''), [myUid]);
   const nameOf = (uid: string) => (profileMap[uid]?.displayName ?? '').trim() || '同校成員';
 

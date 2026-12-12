@@ -158,6 +158,7 @@ test('the real conversation finds a slot and saves its exact selection without t
   expect(nav.navigate).toHaveBeenLastCalledWith('PersonalCalendar', { eventId: ledger.records[0]!.id });
   view.unmount();
   const reopened = render(<CampusAssistantScreen route={route} navigation={nav} />);
+  fireEvent.press(await reopened.findByRole('button', { name: '接續上次的任務' }));
   await reopened.findByText('已在這台手機保存並核對行程。');
   expect(ledgerWrites()).toHaveLength(1);
 });
@@ -220,6 +221,7 @@ test('the real conversation carries an exact assignment through editable time, c
   expect(view.queryByRole('button', { name: '預覽準備行程' })).toBeNull();
   view.unmount();
   const reopened = render(<CampusAssistantScreen route={route} navigation={nav} />);
+  fireEvent.press(await reopened.findByRole('button', { name: '接續上次的任務' }));
   await reopened.findByText('已在這台手機保存並核對行程。');
   expect(reopened.queryByRole('button', { name: '確認建立準備行程' })).toBeNull();
   expect(ledgerWrites()).toHaveLength(1);

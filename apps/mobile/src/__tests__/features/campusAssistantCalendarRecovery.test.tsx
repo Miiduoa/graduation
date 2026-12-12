@@ -101,6 +101,11 @@ function navigation() {
 async function ready(view: ReturnType<typeof render>) {
   await waitFor(() => expect(view.queryByText(RECOVERING)).toBeNull());
 }
+/** Recovered operations wait behind 「接續上次的任務」 on a fresh screen. */
+async function resume(view: ReturnType<typeof render>) {
+  await ready(view);
+  fireEvent.press(await view.findByRole('button', { name: '接續上次的任務' }));
+}
 async function send(view: ReturnType<typeof render>, text: string) {
   await ready(view);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), text);
@@ -145,6 +150,7 @@ test.each(['campus', 'dual-login-platform'] as const)('a fresh %s screen restore
   const view = render(<CampusAssistantScreen navigation={nav}
     route={{ name: audience === 'campus' ? 'CampusAssistant' : 'NuniTimetableAssistant' }} />);
   expect(view.queryByText(VERIFIED)).toBeNull();
+  await resume(view);
   await view.findByText(VERIFIED);
   expect(view.getByText('找回的行程紀錄')).toBeTruthy();
   expect(view.queryByText('另一個帳號的私人行程')).toBeNull();
@@ -178,6 +184,7 @@ test.each(['absent', 'changed', 'unavailable'] as const)('restoring a %s row can
   }
   jest.clearAllMocks();
   const view = render(<CampusAssistantScreen />);
+  await resume(view);
   await view.findByRole('button', { name: '重新核對行程' });
   expect(view.queryByText(VERIFIED)).toBeNull();
   expect(view.queryByRole('button', { name: '查看已建立的行程' })).toBeNull();
@@ -200,6 +207,7 @@ test('an empty conversation reuses a persisted absent operation, and the screen 
     messages: [{ role: 'user', content: question }], mode: 'device' });
   expect(answer.calendarTask).toMatchObject({ state: 'unknown', reason: 'absent', proposal: value });
   const view = render(<CampusAssistantScreen />);
+  await resume(view);
   await view.findByRole('button', { name: '重新核對行程' });
   await send(view, question);
   expect(view.getAllByText(value.event.title)).toHaveLength(1);
@@ -218,6 +226,7 @@ test('the initial 16-card display limit preserves older operations for expansion
   const oldest = entries[0]!;
   jest.clearAllMocks();
   const view = render(<CampusAssistantScreen />);
+  await resume(view);
   const more = await view.findByRole('button', { name: '顯示更多行程紀錄（1）' });
   expect(view.getAllByRole('button', { name: '重新核對行程' })).toHaveLength(16);
   expect(view.queryByText(oldest.event.title)).toBeNull();
@@ -257,6 +266,7 @@ test('a pending journal read blocks a new send until original operations have be
   expect(view.queryByRole('button', { name: '確認加入個人行事曆' })).toBeNull();
   expect(view.queryByText(VERIFIED)).toBeNull();
   await act(async () => gate.resolve(raw));
+  await resume(view);
   await view.findByText(VERIFIED);
   expect(view.queryByText(question)).toBeNull();
   expect(ledgerWrites()).toHaveLength(0);
@@ -308,6 +318,7 @@ test('a renewed platform session can recover the same account, but a late old-se
   await originalSet(ledgerKey, JSON.stringify({ version: 1, records: [], batches: [] }));
   setupPlatform('b'.repeat(43));
   view.rerender(<CampusAssistantScreen {...props} />);
+  await resume(view);
   await view.findByText(/目前沒有讀到這筆行程/);
   await act(async () => gate.resolve(oldLedger));
   expect(view.getByText(value.event.title)).toBeTruthy();
@@ -383,6 +394,7 @@ test('journal load failure offers retry and permits service questions while new 
   expect(view.queryByRole('button', { name: '確認加入個人行事曆' })).toBeNull();
   unavailable = false;
   await act(async () => fireEvent.press(view.getByRole('button', { name: '重新載入行程紀錄' })));
+  await resume(view);
   await view.findByRole('button', { name: '重新核對行程' });
   expect(view.getByText(value.event.title)).toBeTruthy();
   expect(ledgerWrites()).toHaveLength(0);
@@ -394,9 +406,10 @@ test('restored task records survive a mode switch without becoming cloud convers
   await seedRow(value);
   jest.clearAllMocks();
   const view = render(<CampusAssistantScreen />);
+  await resume(view);
   await view.findByText(VERIFIED);
-  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
-  fireEvent.press(view.getByText('校園模式'));
+  fireEvent.press(view.getByRole('button', { name: '工具與設定' }));
+  fireEvent.press(view.getByRole('button', { name: '查詢校園即時資訊' }));
   fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
   expect(view.getByText(VERIFIED)).toBeTruthy();
   await send(view, '說明校園助理的使用方式');

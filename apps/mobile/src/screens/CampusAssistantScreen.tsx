@@ -2569,7 +2569,8 @@ function AssistantConversation({
       )}
       <AssistantCalendarRecovery
         tasks={resumeOpen ? recoveredTasks : []}
-        loading={false}
+        // The journal read blocks new sends, so its loading state stays visible.
+        loading={calendarRecovery.loading}
         error={calendarRecovery.error}
         context={calendarContext}
         navigation={navigation}
@@ -2797,8 +2798,11 @@ function AssistantConversation({
                         });
                     }}
                     onRecheckOperations={() => {
-                      if (!busy && !syncBusy && !studyLock.current && !calendarBusy && current())
+                      if (!busy && !syncBusy && !studyLock.current && !calendarBusy && current()) {
+                        // An explicit recheck shows the recovered records it reads.
+                        setResumeOpen(true);
                         void calendarRecovery.reload();
+                      }
                     }}
                     onTask={(task, sourceCheckedAt, assignmentId) => {
                       if (
