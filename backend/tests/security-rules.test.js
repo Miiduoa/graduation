@@ -2314,7 +2314,8 @@ describe('firestore security rules', () => {
       const alice = testEnv.authenticatedContext('alice').firestore();
       const outsider = testEnv.authenticatedContext('outsider').firestore();
       const fresh = alice.doc('groups/course/posts/new-intent');
-      expect((await assertSucceeds(fresh.get())).exists).toBe(false);
+      const snapshot = await assertSucceeds(fresh.get());
+      assert.equal(snapshot.exists, false);
       await assertFails(outsider.doc('groups/course/posts/new-intent').get());
       await seedFirestore(db => db.doc(postPath).update({ locked: true }));
       await assertSucceeds(alice.doc(commentPath).get());
