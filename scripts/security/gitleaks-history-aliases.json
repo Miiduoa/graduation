@@ -844,5 +844,54 @@
       "sourceBlob": "1fd7b3a3f52077247ba58c121634ca45118efdad",
       "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
     }
-  ]
+  ],
+  "figmaEvidenceDigests": [
+    {
+      "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/native-tested-sources.json:generic-api-key:30",
+      "reportBlob": "1a70d1d43b990acbd2ed8a84a4c15d7e1216beda",
+      "sourcePath": "apps/mobile/src/ui/motion/tokens.ts",
+      "sourceBlob": "316a22f3b5228e3b5b7e2ce7c5e571ceefa16d41",
+      "sha256": "22d8067c48ce0f7917b775e2f699c6adf4dd5c9405cc7b7ca07bb2affaac8e07"
+    },
+    {
+      "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/native-tested-sources.json:generic-api-key:75",
+      "reportBlob": "1a70d1d43b990acbd2ed8a84a4c15d7e1216beda",
+      "sourcePath": "packages/shared/src/courseAccess.ts",
+      "sourceBlob": "97cf8a1a18eebc7689e9f7904e813ce70fdf913e",
+      "sha256": "122c8a27fd23e2830bd07fda31283af0986783d5441a9af1e91237cb868780e0"
+    },
+    {
+      "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json:generic-api-key:94",
+      "reportBlob": "f11c84b9b58a8cd6ac242872c83c7c82f5e45928",
+      "sourcePath": "packages/shared/src/auth.ts",
+      "sourceBlob": "a7ffb15109a18596105c2e9f4b66bbdce4872ace",
+      "sha256": "920ce4dfc7f50715ec05135219c477b92ab35831383075985b1f603f92ae05a9"
+    },
+    {
+      "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json:generic-api-key:148",
+      "reportBlob": "f11c84b9b58a8cd6ac242872c83c7c82f5e45928",
+      "sourcePath": "packages/shared/src/materialAccess.ts",
+      "sourceBlob": "8796e485603d7e1ed83c9541d91ed8f8050520c6",
+      "sha256": "d9f22a31c028dfcbdcac4d00e91c6c45cfcef3f98ff4e17e8fe485f18a5a8de9"
+    },
+    {
+      "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json:generic-api-key:160",
+      "reportBlob": "f11c84b9b58a8cd6ac242872c83c7c82f5e45928",
+      "sourcePath": "packages/shared/src/privateFileAccess.ts",
+      "sourceBlob": "90ab692008145b9fcf0c8fe6595c292156d82676",
+      "sha256": "0c12d86ab9b0c19f6acab4efa7d429c4caddb98e475b983d4be76b1201a4b97f"
+    },
+    {
+      "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-continuation-evidence-20261212/teacher-tested-sources.json:generic-api-key:163",
+      "reportBlob": "f11c84b9b58a8cd6ac242872c83c7c82f5e45928",
+      "sourcePath": "packages/shared/src/puAuth.ts",
+      "sourceBlob": "1fd7b3a3f52077247ba58c121634ca45118efdad",
+      "sha256": "7ec65c247887c76cbb890d2a3f6f9d0e1a6f29c00fff3dab117b6bf19888bbcd"
+    }
+  ],
+  "figmaFileKeyReference": {
+    "fingerprint": "d58383983c6b9814bb49ca8c737e4a98da34afc4:docs/design/figma-page-coverage-20261212.json:generic-api-key:9",
+    "reportBlob": "357c7bcbaacde34d4b040f00cfe8467d626d5592",
+    "figmaFileKey": "0rOjDd7VMebeofIgRALBRJ"
+  }
 }
