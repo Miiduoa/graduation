@@ -1913,7 +1913,10 @@ class Oneoff288Tests(unittest.TestCase):
             destroy_at = next(i for i, call in enumerate(fly.calls) if call[:3] == ['fly', 'machine', 'destroy'])
             self.assertLess(wait_at, logs_at)
             self.assertLess(logs_at, destroy_at)
-            self.assertIn('--max-entries', fly.calls[logs_at])
+            self.assertIn('--no-tail', fly.calls[logs_at])
+            self.assertIn('--machine', fly.calls[logs_at])
+            self.assertNotIn('--max-entries', fly.calls[logs_at])
+            self.assertNotIn('--since', fly.calls[logs_at])
             rejected = FakeFly({
                 'probe-root': probe_identity_logs(root_uid=1000, root_gid=1000, root_groups='1000'),
             })
@@ -2164,7 +2167,7 @@ class Oneoff288Tests(unittest.TestCase):
             json.dumps(MIGRATE_JOB_OK_EVENT),
         ]
         raw = '\n'.join(lines) + '\n'
-        fly = FakeFly({'migrate': raw}, log_page_size=100)
+        fly = FakeFly({'migrate': raw}, log_page_size=oneoff.LOG_DEFAULT_PAGE)
         with tempfile.TemporaryDirectory() as directory:
             owner = self.owner_url(directory)
             record = Path(directory) / 'record'
@@ -2173,18 +2176,24 @@ class Oneoff288Tests(unittest.TestCase):
                 'migrate', image,
                 files={'url': Path(owner), 'token': None, 'request': None},
             )[-1]
-            result = oneoff.execute_job(job, fly, '60s', record)
-            self.assertEqual(result['evaluation']['jobExit'], 0)
-            self.assertTrue(result['evaluation']['completed'])
+            # v0.4.118 cannot page with --since / --max-entries. The 100-record
+            # buffer drops the tail, so this stays UNKNOWN rather than success.
+            with self.assertRaises(oneoff.OneoffUnknown) as raised:
+                oneoff.execute_job(job, fly, '60s', record)
+            self.assertIn(str(raised.exception), {
+                'migrate-exit-unconfirmed',
+                'migrate-completed-unconfirmed',
+            })
             saved = (record / 'migrate.log').read_text()
-            self.assertIn('database.migrate.completed', saved)
-            self.assertIn('migration.job.exit', saved)
-            self.assertGreaterEqual(saved.count('migration.session_timeouts_verified'), 120)
+            self.assertNotIn('database.migrate.completed', saved)
+            self.assertNotIn('migration.job.exit', saved)
+            self.assertGreaterEqual(saved.count('migration.session_timeouts_verified'), 100)
             log_calls = [call for call in fly.calls if call[:2] == ['fly', 'logs']]
-            self.assertGreaterEqual(len(log_calls), 2)
-            self.assertTrue(any('--since' in call for call in log_calls[1:]))
-            self.assertTrue(any('--max-entries' in call for call in log_calls))
+            self.assertGreaterEqual(len(log_calls), 1)
+            self.assertFalse(any('--since' in call for call in log_calls))
+            self.assertFalse(any('--max-entries' in call for call in log_calls))
             self.assertTrue(any('--machine' in call for call in log_calls))
+            self.assertTrue(any('--no-tail' in call for call in log_calls))
 
     def _clock(self):
         class Clock:
@@ -2488,18 +2497,11 @@ class Oneoff288Tests(unittest.TestCase):
                 {'name': 'statement_timeout', 'setting': '60000', 'unit': 'ms'},
             ],
         })
-        base = datetime(2026, 12, 12, 14, 22, 44, tzinfo=timezone.utc)
-        stamps = [
-            (base + timedelta(seconds=index)).strftime('%Y-%m-%dT%H:%M:%SZ')
-            for index in range(99)
-        ]
-        boundary = (base + timedelta(seconds=99)).strftime('%Y-%m-%dT%H:%M:%SZ')
-        lines = [verified] * 99
+        boundary = '2026-12-12T14:22:44Z'
         same_second = [verified, verified, json.dumps(MIGRATE_COMPLETED_EVENT),
                        json.dumps(MIGRATE_JOB_OK_EVENT)]
-        lines.extend(same_second)
-        stamps.extend([boundary] * len(same_second))
-        raw = '\n'.join(lines) + '\n'
+        stamps = [boundary] * len(same_second)
+        raw = '\n'.join(same_second) + '\n'
         fly = FakeFly({'migrate': raw}, log_page_size=100, log_stamps=stamps)
         with tempfile.TemporaryDirectory() as directory:
             owner = self.owner_url(directory)
@@ -2515,12 +2517,55 @@ class Oneoff288Tests(unittest.TestCase):
             saved = (record / 'migrate.log').read_text()
             self.assertIn('database.migrate.completed', saved)
             self.assertIn('migration.job.exit', saved)
-            self.assertGreaterEqual(saved.count('migration.session_timeouts_verified'), 101)
+            self.assertGreaterEqual(saved.count('migration.session_timeouts_verified'), 2)
             log_calls = [call for call in fly.calls if call[:2] == ['fly', 'logs']]
-            self.assertGreaterEqual(len(log_calls), 2)
-            self.assertTrue(any('--since' in call for call in log_calls[1:]))
-            since_values = [call[call.index('--since') + 1] for call in log_calls if '--since' in call]
-            self.assertIn(boundary, since_values)
+            self.assertEqual(len(log_calls), 1)
+            self.assertFalse(any('--since' in call for call in log_calls))
+            self.assertFalse(any('--max-entries' in call for call in log_calls))
+
+    def test_fly_logs_never_passes_unsupported_v04118_flags(self):
+        argv = oneoff.machine_logs_argv('aaaaaaaaaaaa01')
+        self.assertEqual(argv[:2], ['fly', 'logs'])
+        self.assertIn('--no-tail', argv)
+        self.assertIn('--machine', argv)
+        self.assertIn('--json', argv)
+        self.assertIn('--region', argv)
+        self.assertIn('-a', argv)
+        self.assertNotIn('--max-entries', argv)
+        self.assertNotIn('--since', argv)
+        for name in oneoff.argv_flag_names(argv):
+            self.assertIn(name, oneoff.FLYCTL_V04118_LOGS_FLAGS)
+        fly = FakeFly({
+            'precheck': json.dumps({'event': 'grants.precheck_completed', 'duplicateAccounts': 0}) + '\n',
+        })
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            code, output = self.capture(
+                ['--mode=precheck', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+            self.assertEqual(code, 0, output)
+        log_calls = [call for call in fly.calls if call[:2] == ['fly', 'logs']]
+        self.assertTrue(log_calls)
+        for call in log_calls:
+            self.assertNotIn('--max-entries', call)
+            self.assertNotIn('--since', call)
+            self.assertIn('--no-tail', call)
+            self.assertIn('--machine', call)
+            for name in oneoff.argv_flag_names(call):
+                self.assertIn(name, oneoff.FLYCTL_V04118_LOGS_FLAGS, call)
+        with self.assertRaisesRegex(ValueError, 'fly-unknown-flag'):
+            oneoff.refuse_unsupported_logs_flags([
+                'fly', 'logs', '-a', oneoff.APP, '--machine', 'aaaaaaaaaaaa01',
+                '--no-tail', '--max-entries', '5000',
+            ])
+        with self.assertRaisesRegex(ValueError, 'fly-unknown-flag'):
+            oneoff.refuse_unsupported_logs_flags([
+                'fly', 'logs', '-a', oneoff.APP, '--machine', 'aaaaaaaaaaaa01',
+                '--no-tail', '--since', '2026-12-12T00:00:00Z',
+            ])
 
     def test_record_dir_redacts_urls_before_destroy(self):
         leaked = 'connect ' + OWNER_URI + '\n' + json.dumps({
@@ -2617,6 +2662,8 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('30 分鐘', readme)
         self.assertIn('--max-entries', readme)
         self.assertIn('--since', readme)
+        self.assertIn('**沒有** `--max-entries`', readme)
+        self.assertIn('**沒有** `--since`', readme)
         self.assertIn('oneoff.288.unknown', readme)
         self.assertIn('applied, proceed to image switch path', readme)
         self.assertIn('keep-waiting', readme)
