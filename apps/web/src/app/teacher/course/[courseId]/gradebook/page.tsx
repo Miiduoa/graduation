@@ -29,11 +29,6 @@ export default function TeacherGradebookPage(props: {
       ? state.data
       : null;
   const path = `/teacher/course/${encodeURIComponent(courseId)}`;
-  const scores =
-    gradebook?.rows.flatMap((row) => (row.finalScore === null ? [] : [row.finalScore])) ?? [];
-  const average = scores.length
-    ? (scores.reduce((total, value) => total + value, 0) / scores.length).toFixed(1)
-    : '—';
   return (
     <SiteShell
       title={gradebook ? `${gradebook.course.name} · 成績簿` : '成績簿'}
@@ -70,15 +65,11 @@ export default function TeacherGradebookPage(props: {
                 更新資料
               </button>
             </div>
-            <GradebookExport gradebook={gradebook} className={styles.secondary} />
+            <GradebookExport key={gradebook.course.id} gradebook={gradebook} />
             {gradebook.rows.length === 0 ? (
               <p>目前沒有成績紀錄。</p>
             ) : (
               <>
-                <p className={local.muted}>
-                  共 {gradebook.rows.length} 筆紀錄，其中 {scores.length} 筆已登錄分數，平均{' '}
-                  {average} 分。未登錄分數不列入平均。
-                </p>
                 <div
                   className={local.tableWrap}
                   tabIndex={0}
@@ -134,9 +125,6 @@ export default function TeacherGradebookPage(props: {
               </>
             )}
           </section>
-          <p className={local.muted}>
-            成績以課程儲存的紀錄為準。此頁尚未提供成績修改、發布與撤回操作。
-          </p>
         </>
       )}
     </SiteShell>

@@ -3,6 +3,22 @@ import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { ClubScanner } from './ClubScanner';
 import { callClubPortal } from './clubPortalService';
+import { ReviewConfirm, WriteResult } from '@/components/ui/ConfirmedWrite';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { StatusView } from '@/components/ui/StatusView';
+
+type Confirm = null | { kind: 'remove'; entry: string; index: number } | { kind: 'clear'; count: number };
+type Outcome =
+  | null
+  | { kind: 'queued'; code: string }
+  | { kind: 'storeFailed'; code: string }
+  | { kind: 'synced'; count: number; message: string }
+  | { kind: 'partial'; confirmed: number; failed: number }
+  | { kind: 'sendFailed'; failed: number }
+  | { kind: 'removed' }
+  | { kind: 'removeFailed' }
+  | { kind: 'cleared'; count: number }
+  | { kind: 'clearFailed' };
 export function ClubCheckIn({
   uid,
   schoolId,
@@ -32,7 +48,9 @@ export function ClubCheckIn({
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
     [loadedKey, setLoadedKey] = useState<string | null>(null),
-    [loadAttempt, setLoadAttempt] = useState(0);
+    [loadAttempt, setLoadAttempt] = useState(0),
+    [confirm, setConfirm] = useState<Confirm>(null),
+    [outcome, setOutcome] = useState<Outcome>(null);
   const ready = useRef<string | null>(null);
   const sending = useRef(false);
   const key = JSON.stringify(['club-check-in', uid, schoolId, groupId, eventId]);
@@ -75,6 +93,7 @@ export function ClubCheckIn({
     setBusy(true);
     let remaining = entries;
     let confirmedMessage = '';
+    let confirmedCount = 0;
     try {
       const failed: Record<string, string> = {};
       for (const checkInCode of entries) {
@@ -92,16 +111,24 @@ export function ClubCheckIn({
           continue;
         }
         confirmedMessage = result.message || '簽到已由伺服器確認';
+        confirmedCount += 1;
         remaining = remaining.filter((entry) => entry !== checkInCode);
         save(remaining);
       }
       setFailures(failed);
-      setMessage(
-        Object.keys(failed).length ? '部分簽到未完成，請重試或刪除失敗紀錄' : confirmedMessage,
+      const failedCount = Object.keys(failed).length;
+      setOutcome(
+        failedCount && confirmedCount
+          ? { kind: 'partial', confirmed: confirmedCount, failed: failedCount }
+          : failedCount
+            ? { kind: 'sendFailed', failed: failedCount }
+            : confirmedCount
+              ? { kind: 'synced', count: confirmedCount, message: confirmedMessage }
+              : null,
       );
       if (confirmedMessage) onConfirmed();
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : '尚未送出');
+    } catch {
+      setOutcome({ kind: 'sendFailed', failed: remaining.length });
     } finally {
       sending.current = false;
       setBusy(false);
@@ -137,6 +164,15 @@ export function ClubCheckIn({
               重新讀取暫存
             </button>
           )}
+          {!acceptingCheckIns && (
+            <StatusView
+              kind="unavailable"
+              size="inline"
+              headingLevel={3}
+              title="活動已停止現場簽到"
+              details={[{ label: '狀態', value: '已結束' }]}
+            />
+          )}
           {acceptingCheckIns && (
             <>
               {loadedKey === key && (
@@ -150,13 +186,15 @@ export function ClubCheckIn({
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (ready.current !== key || !acceptingCheckIns) return;
-                  const next = [...new Set([...queue, code.trim()])];
+                  const trimmed = code.trim();
+                  const next = [...new Set([...queue, trimmed])];
                   try {
                     save(next);
                     setCode('');
                     if (navigator.onLine) void send(next);
+                    else setOutcome({ kind: 'queued', code: trimmed });
                   } catch {
-                    setMessage('無法暫存，請確認瀏覽器儲存空間');
+                    setOutcome({ kind: 'storeFailed', code: trimmed });
                   }
                 }}
               >
@@ -170,23 +208,82 @@ export function ClubCheckIn({
               </form>
             </>
           )}
-          <p>{queue.length} 筆待送出</p>
-          {queue.map(
-            (entry, index) =>
-              failures[entry] && (
-                <div key={entry}>
-                  <span>
-                    第 {index + 1} 筆：{failures[entry]}
+          {outcome && (
+            <CheckInOutcome
+              outcome={outcome}
+              onDismiss={() => setOutcome(null)}
+              onRetry={() => void send(queue)}
+            />
+          )}
+          {confirm ? (
+            <ReviewConfirm
+              title={confirm.kind === 'remove' ? '確認移除失敗簽到紀錄' : '確認清除尚未送出簽到'}
+              items={
+                confirm.kind === 'remove'
+                  ? [
+                      {
+                        label: '失敗紀錄',
+                        value: `第 ${confirm.index + 1} 筆 · ${failures[confirm.entry] ?? '未完成'}`,
+                      },
+                      { label: '操作範圍', value: '僅移除本裝置尚未確認的資料' },
+                    ]
+                  : [
+                      { label: '待送出紀錄', value: `${confirm.count} 筆` },
+                      { label: '操作範圍', value: '這些紀錄尚未完成簽到' },
+                    ]
+              }
+              confirmLabel={confirm.kind === 'remove' ? '移除此筆暫存' : '確認清除待送出紀錄'}
+              confirmVariant="danger"
+              disabled={busy || loadedKey !== key}
+              onBack={() => setConfirm(null)}
+              onConfirm={() => {
+                const current = confirm;
+                setConfirm(null);
+                try {
+                  if (current.kind === 'remove') {
+                    save(queue.filter((value) => value !== current.entry));
+                    setFailures(({ [current.entry]: _removed, ...rest }) => rest);
+                    setOutcome({ kind: 'removed' });
+                  } else {
+                    save([]);
+                    setFailures({});
+                    setOutcome({ kind: 'cleared', count: current.count });
+                  }
+                } catch {
+                  setOutcome(current.kind === 'remove' ? { kind: 'removeFailed' } : { kind: 'clearFailed' });
+                }
+              }}
+            />
+          ) : null}
+          <h3>{queue.length} 筆待送出</h3>
+          {queue.length > 0 && (
+            <ul aria-label="待送出簽到" style={{ display: 'grid', gap: 8, padding: 0, listStyle: 'none' }}>
+              {queue.map((entry, index) => (
+                <li key={entry} style={{ display: 'grid', gap: 8 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <strong>第 {index + 1} 筆</strong>
+                    <StatusPill
+                      status={failures[entry] ? 'error' : 'pending'}
+                      label={failures[entry] ? '待重試' : '待送出'}
+                    />
                   </span>
-                  <button
-                    className="btn"
-                    disabled={busy || loadedKey !== key}
-                    onClick={() => save(queue.filter((value) => value !== entry))}
-                  >
-                    刪除第 {index + 1} 筆失敗簽到
-                  </button>
-                </div>
-              ),
+                  {failures[entry] && (
+                    <>
+                      <span role="alert" style={{ color: 'var(--danger)' }}>
+                        第 {index + 1} 筆：{failures[entry]}
+                      </span>
+                      <button
+                        className="btn"
+                        disabled={busy || loadedKey !== key}
+                        onClick={() => setConfirm({ kind: 'remove', entry, index })}
+                      >
+                        刪除第 {index + 1} 筆失敗簽到
+                      </button>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
           <button
             className="btn"
@@ -199,9 +296,7 @@ export function ClubCheckIn({
             <button
               className="btn"
               disabled={busy || loadedKey !== key}
-              onClick={() => {
-                if (window.confirm('確定清除尚未送出的簽到？')) save([]);
-              }}
+              onClick={() => setConfirm({ kind: 'clear', count: queue.length })}
             >
               清除待送出紀錄
             </button>
@@ -211,4 +306,106 @@ export function ClubCheckIn({
       )}
     </div>
   );
+}
+
+function CheckInOutcome({
+  outcome,
+  onDismiss,
+  onRetry,
+}: {
+  outcome: NonNullable<Outcome>;
+  onDismiss: () => void;
+  onRetry: () => void;
+}) {
+  const back = { label: '返回簽到', onClick: onDismiss };
+  switch (outcome.kind) {
+    case 'queued':
+      return (
+        <WriteResult
+          kind="pending"
+          title="簽到已暫存於此裝置"
+          items={[
+            { label: '簽到資料', value: outcome.code },
+            { label: '狀態', value: '尚未送至伺服器' },
+          ]}
+          primary={{ label: '繼續掃描', onClick: onDismiss }}
+        />
+      );
+    case 'storeFailed':
+      return (
+        <WriteResult
+          kind="failed"
+          title="無法保留離線簽到"
+          message="無法暫存，請確認瀏覽器儲存空間"
+          items={[
+            { label: '本筆紀錄', value: outcome.code },
+            { label: '狀態', value: '未暫存，也未完成簽到' },
+          ]}
+          primary={back}
+        />
+      );
+    case 'synced':
+      return (
+        <WriteResult
+          kind="done"
+          title={outcome.count > 1 ? '待送出簽到已完成同步' : '簽到已由伺服器確認'}
+          message={outcome.message}
+          items={[{ label: '已確認', value: `${outcome.count} 筆` }]}
+          primary={{ label: '繼續掃描下一位', onClick: onDismiss }}
+        />
+      );
+    case 'partial':
+      return (
+        <WriteResult
+          kind="pending"
+          title="部分簽到尚未確認"
+          items={[
+            { label: '伺服器已確認', value: `${outcome.confirmed} 筆` },
+            { label: '未完成', value: `${outcome.failed} 筆`, tone: 'danger' },
+          ]}
+          primary={{ label: '重試未完成紀錄', onClick: onRetry }}
+          secondary={back}
+        />
+      );
+    case 'sendFailed':
+      return (
+        <WriteResult
+          kind="failed"
+          title="重送待送出簽到未完成"
+          message="資料未確認儲存，已保留待送出紀錄。"
+          items={[{ label: '未完成', value: `${outcome.failed} 筆`, tone: 'danger' }]}
+          primary={{ label: '查詢目前狀態', onClick: onRetry }}
+          secondary={back}
+        />
+      );
+    case 'removed':
+      return <WriteResult kind="done" title="失敗簽到暫存已移除" primary={back} />;
+    case 'removeFailed':
+      return (
+        <WriteResult
+          kind="failed"
+          title="移除失敗簽到紀錄未完成"
+          message="無法更新暫存，請重試"
+          primary={back}
+        />
+      );
+    case 'cleared':
+      return (
+        <WriteResult
+          kind="done"
+          title="待送出暫存已清除"
+          items={[{ label: '已清除', value: `${outcome.count} 筆` }]}
+          primary={back}
+        />
+      );
+    case 'clearFailed':
+      return (
+        <WriteResult
+          kind="failed"
+          title="清除尚未送出簽到未完成"
+          message="無法更新暫存，請重試"
+          primary={back}
+        />
+      );
+  }
 }

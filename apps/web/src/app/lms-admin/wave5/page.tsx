@@ -4,6 +4,27 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
+import { CourseGroupsPanel, type CourseGroup, type CourseGroupsApi } from './CourseGroupsPanel';
+
+const groupsApi: CourseGroupsApi = {
+  async list(courseId) {
+    const { data, error } = await getBrowserSupabase()
+      .from('course_groups')
+      .select('id, name, max_members, is_self_signup')
+      .eq('course_id', courseId)
+      .order('name');
+    if (error) throw error;
+    return (data ?? []) as CourseGroup[];
+  },
+  async autoAssign(courseId, groupCount) {
+    const { data, error } = await getBrowserSupabase().rpc('auto_assign_course_groups', {
+      p_course_id: courseId,
+      p_target_group_count: groupCount,
+    });
+    if (error) throw error;
+    return Number(data);
+  },
+};
 
 type CourseRow = { id: string; title: string };
 type CalendarEvent = {
@@ -15,7 +36,6 @@ type CalendarEvent = {
   source_kind: string | null;
 };
 type Survey = { id: string; title: string; is_anonymous: boolean; open_at: string; closes_at: string | null };
-type Group = { id: string; name: string; max_members: number | null; is_self_signup: boolean };
 type Badge = { id: string; name: string; description: string; criteria: Record<string, unknown> };
 
 type Tab = 'calendar' | 'surveys' | 'groups' | 'badges';
@@ -26,7 +46,6 @@ export default function Wave5Page() {
   const [courseId, setCourseId] = useState('');
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [surveys, setSurveys] = useState<Survey[]>([]);
-  const [groups, setGroups] = useState<Group[]>([]);
   const [badges, setBadges] = useState<Badge[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -67,13 +86,6 @@ export default function Wave5Page() {
         .eq('course_id', courseId)
         .order('created_at', { ascending: false });
       setSurveys((data ?? []) as Survey[]);
-    } else if (tab === 'groups') {
-      const { data } = await supabase
-        .from('course_groups')
-        .select('id, name, max_members, is_self_signup')
-        .eq('course_id', courseId)
-        .order('name');
-      setGroups((data ?? []) as Group[]);
     } else if (tab === 'badges') {
       const { data } = await supabase
         .from('course_badges')
@@ -115,21 +127,6 @@ export default function Wave5Page() {
     setBusy(false);
     if (ie) { window.alert(ie.message); return; }
     setInfo('問卷已建立');
-    void reload();
-  }
-
-  async function autoAssignGroups() {
-    const cntStr = window.prompt('要分多少組？');
-    const cnt = Number(cntStr);
-    if (!cnt || cnt <= 0) return;
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { data, error: re } = await supabase.rpc('auto_assign_course_groups', {
-      p_course_id: courseId, p_target_group_count: cnt,
-    });
-    setBusy(false);
-    if (re) { window.alert(re.message); return; }
-    setInfo(`已分派 ${data ?? 0} 個成員至 ${cnt} 組`);
     void reload();
   }
 
@@ -240,21 +237,7 @@ export default function Wave5Page() {
               </ul>
             </>
           ) : tab === 'groups' ? (
-            <>
-              <button type="button" onClick={() => void autoAssignGroups()} disabled={busy} style={primaryBtn}>
-                自動隨機分組
-              </button>
-              <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
-                {groups.map((g) => (
-                  <li key={g.id} style={listItem}>
-                    <strong>{g.name}</strong>
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>
-                      上限：{g.max_members ?? '∞'}｜自選：{g.is_self_signup ? '是' : '否'}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
+            <CourseGroupsPanel key={courseId} courseId={courseId} courseTitle={subtitle} api={groupsApi} />
           ) : (
             <>
               <div style={{ display: 'flex', gap: 8 }}>

@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { ReviewConfirm, WriteResult } from '@/components/ui/ConfirmedWrite';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { StatusView } from '@/components/ui/StatusView';
+import { SummaryCard } from '@/components/ui/Summary';
 import { Select, Textarea } from '@/components/ui/Input';
 import { nuniRecord } from '@campus/shared/src/nuni';
 import { parseReports, type AdminReport } from './api';
@@ -23,6 +27,25 @@ const stateLabels: Record<AdminReport['state'], string> = {
   dismissed: '已駁回',
 };
 
+export type ReportReceipt = {
+  decision: 'hide' | 'dismiss';
+  caseLabel: string;
+  reason: string;
+};
+
+function caseLabel(report: AdminReport) {
+  return `${reasonLabels[report.reason]} · ${report.snapshot.communityName}`;
+}
+
+function formatTime(value: string) {
+  return new Date(value).toLocaleString('zh-TW', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export function AdminReports({
   context,
   suspended,
@@ -42,6 +65,7 @@ export function AdminReports({
 }) {
   const resource = useAdminResource(`reports?state=${state}`, context, parseReports, !suspended);
   const selected = resource.value?.find((row) => row.id === selectedId) ?? null;
+  const [receipt, setReceipt] = useState<ReportReceipt | null>(null);
   const dirtyRef = useRef(false);
   const updateDraft = useCallback(
     (dirty: boolean) => {
@@ -51,17 +75,45 @@ export function AdminReports({
     [onDraftChange],
   );
 
+  if (receipt)
+    return (
+      <section className={styles.panel} aria-labelledby="reports-heading">
+        <h2 id="reports-heading" className={styles.srOnly}>
+          社群檢舉
+        </h2>
+        <WriteResult
+          kind="done"
+          headingLevel={3}
+          title={receipt.decision === 'hide' ? '貼文已隱藏' : '檢舉已駁回'}
+          items={[
+            { label: '案件', value: receipt.caseLabel },
+            { label: '處理原因', value: receipt.reason },
+            { label: '處理狀態', value: receipt.decision === 'hide' ? '貼文已隱藏' : '檢舉已駁回' },
+          ]}
+          primary={{
+            label: '查看紀錄',
+            onClick: () => {
+              setReceipt(null);
+              onSelect(null);
+              onState(receipt.decision === 'hide' ? 'hidden' : 'dismissed');
+            },
+          }}
+          secondary={{
+            label: '返回工作台',
+            onClick: () => {
+              setReceipt(null);
+              onSelect(null);
+            },
+          }}
+        />
+      </section>
+    );
+
   return (
     <section className={styles.panel} aria-labelledby="reports-heading">
       <div className={styles.stack}>
         <div className={styles.toolbar}>
-          <div className={styles.sectionIntro}>
-            <h2 id="reports-heading">社群檢舉</h2>
-            <p className={styles.muted}>
-              依檢舉當時的公開貼文快照判斷。處理原因會保留，隱藏貼文後內容將停止公開。本次最多顯示最近
-              50 件。
-            </p>
-          </div>
+          <h2 id="reports-heading">社群檢舉</h2>
           <Button
             disabled={resource.loading}
             onClick={() => {
@@ -82,14 +134,19 @@ export function AdminReports({
           onChange={(event) => onState(event.target.value as ReportStateFilter)}
           options={Object.entries(stateLabels).map(([value, label]) => ({ value, label }))}
         />
-        {resource.loading && <p role="status">正在讀取檢舉…</p>}
+        {resource.loading && <StatusView kind="loading" size="inline" title="正在讀取檢舉…" />}
         {resource.error && (
           <p role="alert" className={styles.error}>
             {resource.error}
           </p>
         )}
-        {resource.value?.length === 0 && (
-          <p className={styles.muted}>目前沒有{stateLabels[state]}的檢舉。</p>
+        {resource.value?.length === 0 && !resource.loading && (
+          <StatusView
+            kind="empty"
+            size="compact"
+            headingLevel={3}
+            title={`目前沒有${stateLabels[state]}的檢舉。`}
+          />
         )}
 
         {selected ? (
@@ -99,6 +156,10 @@ export function AdminReports({
             context={context}
             enabled={!suspended && !resource.loading && !resource.error}
             onChanged={resource.reload}
+            onDone={(next) => {
+              setReceipt(next);
+              resource.reload();
+            }}
             onBack={() => onSelect(null)}
             onDraftChange={updateDraft}
           />
@@ -115,19 +176,16 @@ export function AdminReports({
                   >
                     <div className={styles.resultMain}>
                       <div>
-                        <strong>
-                          {reasonLabels[report.reason]} · {report.snapshot.communityName}
-                        </strong>
+                        <strong>{caseLabel(report)}</strong>
                         <p className={styles.muted}>
-                          {report.snapshot.tenantName} · {report.snapshot.author.displayName} ·
-                          檢舉於{' '}
-                          <time dateTime={report.createdAt}>
-                            {new Date(report.createdAt).toLocaleString('zh-TW')}
-                          </time>
+                          <time dateTime={report.createdAt}>{formatTime(report.createdAt)}</time>
                         </p>
                         <p className={styles.preview}>{report.snapshot.text}</p>
                       </div>
-                      <span className={styles.badge}>{stateLabels[report.state]}</span>
+                      <StatusPill
+                        status={report.state === 'open' ? 'pending' : report.state === 'hidden' ? 'done' : 'cancelled'}
+                        label={stateLabels[report.state]}
+                      />
                     </div>
                   </button>
                 </li>
@@ -145,6 +203,7 @@ function ReportDetail({
   context,
   enabled,
   onChanged,
+  onDone,
   onBack,
   onDraftChange,
 }: {
@@ -152,10 +211,12 @@ function ReportDetail({
   context: string;
   enabled: boolean;
   onChanged: () => void;
+  onDone: (receipt: ReportReceipt) => void;
   onBack: () => void;
   onDraftChange?: (dirty: boolean) => void;
 }) {
   const [decision, setDecision] = useState<'hide' | 'dismiss' | null>(null);
+  const [reviewing, setReviewing] = useState(false);
   const [reason, setReason] = useState('');
   const [complete, setComplete] = useState(false);
   const [responseError, setResponseError] = useState('');
@@ -166,6 +227,8 @@ function ReportDetail({
     return () => onDraftChange?.(false);
   }, [dirty, onDraftChange]);
   const canDecide = report.state === 'open' && report.canDecide;
+  const failure = mutation.error || responseError;
+  const label = caseLabel(report);
   async function submit() {
     if (!canDecide || !decision || reason.trim().length < 5 || complete) return;
     setResponseError('');
@@ -174,7 +237,10 @@ function ReportDetail({
       reason: reason.trim(),
       expectedVersion: report.version,
     });
-    if (result === undefined) return;
+    if (result === undefined) {
+      setReviewing(false);
+      return;
+    }
     try {
       const updated = nuniRecord(result);
       if (
@@ -187,65 +253,98 @@ function ReportDetail({
       )
         throw new Error('Unexpected report response');
       setComplete(true);
-      onChanged();
+      onDraftChange?.(false);
+      onDone({ decision, caseLabel: label, reason: reason.trim() });
     } catch {
+      setReviewing(false);
       setResponseError('無法確認檢舉處理結果，請重新讀取後確認。');
     }
   }
+  const reviewTitle = decision === 'hide' ? '確認隱藏被檢舉貼文' : '確認駁回檢舉';
   return (
     <article className={styles.report} aria-label={`檢舉：${report.snapshot.communityName}`}>
       <div className={styles.stack}>
         <div className={styles.toolbar}>
-          <div className={styles.sectionIntro}>
-            <h3>
-              {reasonLabels[report.reason]} · {report.snapshot.communityName}
-            </h3>
-            <p className={styles.muted}>
-              {report.snapshot.tenantName} · {report.snapshot.author.displayName} · 檢舉於{' '}
-              <time dateTime={report.createdAt}>
-                {new Date(report.createdAt).toLocaleString('zh-TW')}
-              </time>
-            </p>
-          </div>
+          <h3>{reviewing ? label : '檢舉內容快照'}</h3>
           <div className={styles.actions}>
-            <span className={styles.badge}>{stateLabels[report.state]}</span>
+            <StatusPill
+              status={report.state === 'open' ? 'pending' : report.state === 'hidden' ? 'done' : 'cancelled'}
+              label={stateLabels[report.state]}
+            />
             <Button onClick={onBack} disabled={mutation.busy}>
               返回檢舉列表
             </Button>
           </div>
         </div>
-        <blockquote className={styles.snapshot}>{report.snapshot.text}</blockquote>
-        {report.detail && <p className={styles.muted}>檢舉補充：{report.detail}</p>}
-        {report.decisionReason && <p className={styles.muted}>處理原因：{report.decisionReason}</p>}
-        {mutation.error || responseError ? (
-          <p role="alert" className={styles.error}>
-            {mutation.error || responseError}
-          </p>
+        {!reviewing && (
+          <SummaryCard
+            as="div"
+            items={[
+              { label: '檢舉分類', value: reasonLabels[report.reason] },
+              { label: '看板', value: report.snapshot.communityName },
+              { label: '學校', value: report.snapshot.tenantName },
+              { label: '作者', value: report.snapshot.author.displayName },
+              {
+                label: '檢舉時間',
+                value: <time dateTime={report.createdAt}>{formatTime(report.createdAt)}</time>,
+              },
+              {
+                label: '貼文快照',
+                value: <blockquote className={styles.snapshot}>{report.snapshot.text}</blockquote>,
+              },
+              { label: '快照來源', value: '檢舉當時保存的公開貼文' },
+              ...(report.detail ? [{ label: '檢舉補充', value: report.detail }] : []),
+              ...(report.decisionReason
+                ? [{ label: '處理原因', value: report.decisionReason }]
+                : []),
+            ]}
+          />
+        )}
+        {failure && !reviewing ? (
+          <WriteResult
+            kind="failed"
+            headingLevel={4}
+            title="社群檢舉變更未完成"
+            message={`${failure} 資料未確認儲存，已保留本次填寫內容。`}
+            items={[{ label: '案件', value: label }]}
+            primary={{ label: '重新核對目前紀錄', onClick: onChanged, disabled: mutation.busy }}
+          />
         ) : null}
         {complete ? (
           <p role="status" className={styles.success}>
             檢舉已處理，正在更新列表。
           </p>
         ) : canDecide ? (
-          decision ? (
+          decision && reviewing ? (
+            <ReviewConfirm
+              title={reviewTitle}
+              headingLevel={4}
+              items={[
+                { label: '案件', value: label },
+                { label: '處理原因', value: reason.trim() },
+              ]}
+              confirmLabel={reviewTitle}
+              confirmVariant={decision === 'hide' ? 'danger' : 'primary'}
+              busy={mutation.busy}
+              disabled={!enabled}
+              onConfirm={() => void submit()}
+              onBack={() => setReviewing(false)}
+            />
+          ) : decision ? (
             <form
               className={styles.form}
               onSubmit={(event) => {
                 event.preventDefault();
-                void submit();
+                if (!enabled || mutation.busy || reason.trim().length < 5) return;
+                setResponseError('');
+                setReviewing(true);
               }}
             >
-              <p className={styles.notice}>
-                {decision === 'hide'
-                  ? '確認隱藏這則貼文？公開社群將不再顯示此內容。'
-                  : '確認駁回這筆檢舉？原貼文會維持目前狀態。'}
-              </p>
               <Textarea
                 label="處理原因"
                 required
                 minLength={5}
                 maxLength={2000}
-                hint="至少 5 字，請說明判斷依據。"
                 value={reason}
                 disabled={!enabled || mutation.busy}
                 onChange={(event) => setReason(event.target.value)}
@@ -253,16 +352,19 @@ function ReportDetail({
               <div className={styles.actions}>
                 <Button
                   type="submit"
+                  size="action"
                   variant={decision === 'hide' ? 'danger' : 'primary'}
                   disabled={!enabled || mutation.busy || reason.trim().length < 5}
                 >
                   確認{decision === 'hide' ? '隱藏貼文' : '駁回檢舉'}
                 </Button>
                 <Button
+                  size="action"
                   disabled={mutation.busy}
                   onClick={() => {
                     setDecision(null);
                     setReason('');
+                    setResponseError('');
                   }}
                 >
                   取消
@@ -271,10 +373,15 @@ function ReportDetail({
             </form>
           ) : (
             <div className={styles.actions}>
-              <Button variant="danger" disabled={!enabled} onClick={() => setDecision('hide')}>
+              <Button
+                variant="danger"
+                size="action"
+                disabled={!enabled}
+                onClick={() => setDecision('hide')}
+              >
                 隱藏貼文
               </Button>
-              <Button disabled={!enabled} onClick={() => setDecision('dismiss')}>
+              <Button size="action" disabled={!enabled} onClick={() => setDecision('dismiss')}>
                 駁回檢舉
               </Button>
             </div>

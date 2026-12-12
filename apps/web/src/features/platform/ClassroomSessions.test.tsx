@@ -55,6 +55,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+
+function confirmStep(name: string) {
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.click(screen.getByRole('button', { name }));
+}
+
 it('shows the teacher short code without offering makeup on an open classroom', async () => {
   render(<ClassroomSessions workspaceId={workspaceId} context={context} isTeacher units={[]} />);
   expect(await screen.findByText('ABCD12')).toBeTruthy();
@@ -111,6 +117,8 @@ it('retains the closed roster and sends the teacher decision to that closed sess
   });
   render(<ClassroomSessions workspaceId={workspaceId} context={context} isTeacher units={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: '接受補簽' }));
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  confirmStep('確認審核補簽');
   await waitFor(() =>
     expect(fetcher.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true),
   );
@@ -181,6 +189,7 @@ it.each(['success', 'failure'] as const)(
       <ClassroomSessions workspaceId={workspaceId} context={context} isTeacher units={[]} />,
     );
     fireEvent.click(await screen.findByRole('button', { name: '結束課堂' }));
+    confirmStep('確認結束課堂');
     view.rerender(
       <ClassroomSessions workspaceId={otherWorkspaceId} context={context} isTeacher units={[]} />,
     );
@@ -261,6 +270,7 @@ it('only offers closed-session makeup decisions for pending requests in the rost
     false,
   );
   fireEvent.click(screen.getByRole('button', { name: '接受補簽' }));
+  confirmStep('確認審核補簽');
   await waitFor(() =>
     expect(fetcher.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true),
   );
@@ -283,6 +293,10 @@ it('ends an open session using an empty JSON object and retains its closed roste
   });
   render(<ClassroomSessions workspaceId={workspaceId} context={context} isTeacher units={[]} />);
   fireEvent.click(await screen.findByRole('button', { name: '結束課堂' }));
+  expect(screen.getByRole('heading', { name: '確認結束課堂' })).toBeTruthy();
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  confirmStep('確認結束課堂');
+  expect(await screen.findByRole('heading', { name: '課堂已結束' })).toBeTruthy();
   expect(await screen.findByRole('button', { name: '接受補簽' })).toBeTruthy();
   const posted = fetcher.mock.calls.find(([, init]) => init?.method === 'POST')!;
   expect(posted[0]).toBe(`${base}/${sessionId}/end`);
@@ -374,3 +388,17 @@ it.each([400, 503])(
     expect(screen.getAllByText('你已簽到。這不會寫進正式出席系統。').length).toBeGreaterThan(0);
   },
 );
+
+it('shows a distinct failed state when ending the classroom is not confirmed by the server', async () => {
+  fetcher.mockImplementation(async (path: string, init?: RequestInit) => {
+    if (path === base) return ok({ sessions: [session()] });
+    if (path.endsWith('/roster')) return ok(roster());
+    if (path === `${base}/${sessionId}/end` && init?.method === 'POST') return ok({}, 503);
+    throw new Error(`Unexpected endpoint ${path}`);
+  });
+  render(<ClassroomSessions workspaceId={workspaceId} context={context} isTeacher units={[]} />);
+  fireEvent.click(await screen.findByRole('button', { name: '結束課堂' }));
+  confirmStep('確認結束課堂');
+  expect(await screen.findByRole('heading', { name: '結束課堂未完成' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '課堂已結束' })).toBeNull();
+});

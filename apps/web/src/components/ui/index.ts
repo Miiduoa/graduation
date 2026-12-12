@@ -62,3 +62,6 @@ export type { TaskCardProps, TimelineRowProps } from './Rows';
 
 export { DataTable } from './DataTable';
 export type { DataTableColumn, DataTableProps, DataTableState } from './DataTable';
+
+export { ReviewConfirm, WriteResult } from './ConfirmedWrite';
+export type { ConfirmedWriteAction } from './ConfirmedWrite';

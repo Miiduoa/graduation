@@ -1,12 +1,16 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import Link from 'next/link';
+import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import { schoolLoginHref } from '@/lib/navigation';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { useAuth } from './AuthGuard';
+import { Button } from './ui/Button';
+import { EntryGroup, EntryRow } from './ui/EntryRow';
+import { StatusView } from './ui/StatusView';
+import { SummaryCard } from './ui/Summary';
+import styles from './RequireAdmin.module.css';
 
 function TeachingDestinations({ signedIn }: { signedIn: boolean }) {
   const params = useSearchParams();
@@ -15,35 +19,64 @@ function TeachingDestinations({ signedIn }: { signedIn: boolean }) {
   const appealsHref = campusServiceHref('/teacher', campus);
   return (
     <nav aria-label="教學工作入口">
-      <ul style={{ display: 'grid', gap: 16, paddingLeft: 20 }}>
-        <li>
-          <Link href={classroomHref}>前往授課課程</Link>
-          <p>從你負責的課程查看教材、作業與點名；各門課依成員資格開放。</p>
-        </li>
-        <li>
-          <Link href={signedIn ? appealsHref : schoolLoginHref(appealsHref)}>
-            {signedIn ? '前往課務申訴審核' : '登入學校帳號後查看課務申訴'}
-          </Link>
-          <p>校方課務申訴需要學校帳號與該課程的審核權限。</p>
-        </li>
-      </ul>
+      <EntryGroup>
+        <EntryRow
+          name="前往授課課程"
+          href={classroomHref}
+          srHint="從你負責的課程查看教材、作業與點名；各門課依成員資格開放。"
+        />
+        <EntryRow
+          name={signedIn ? '前往課務申訴審核' : '登入學校帳號後查看課務申訴'}
+          href={signedIn ? appealsHref : schoolLoginHref(appealsHref)}
+          srHint="校方課務申訴需要學校帳號與該課程的審核權限。"
+        />
+      </EntryGroup>
     </nav>
   );
 }
 
 function TeachingRecoveryLinks({ signedIn }: { signedIn: boolean }) {
   return (
-    <Suspense fallback={<p role="status">正在確認工作入口…</p>}>
+    <Suspense fallback={<StatusView kind="loading" size="inline" title="正在確認工作入口…" />}>
       <TeachingDestinations signedIn={signedIn} />
     </Suspense>
   );
 }
 
-function TeachingAccess() {
+function TeachingPanel({
+  title,
+  srHint,
+  children,
+}: {
+  title: string;
+  srHint?: string;
+  children: ReactNode;
+}) {
+  const hintId = useId();
+  return (
+    <section
+      className={styles.panel}
+      aria-labelledby={`${hintId}-title`}
+      aria-describedby={srHint ? hintId : undefined}
+    >
+      <h2 id={`${hintId}-title`} className={styles.title}>
+        {title}
+      </h2>
+      {srHint ? (
+        <span id={hintId} className={styles.srOnly}>
+          {srHint}
+        </span>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+type ClearState = 'idle' | 'clearing' | 'cleared' | 'failed';
+
+function TeachingAccess({ unboundTitle }: { unboundTitle: string }) {
   const client = getSupabaseClient();
-  const [ending, setEnding] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
+  const [state, setState] = useState<ClearState>('idle');
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -53,59 +86,90 @@ function TeachingAccess() {
   }, []);
 
   async function clearSession() {
-    if (!client || ending) return;
-    setEnding(true);
-    setNotice('');
-    setError('');
+    if (!client || state === 'clearing') return;
+    setState('clearing');
     try {
       const result = await client.auth.signOut({ scope: 'local' });
       if (result.error) throw result.error;
-      if (mounted.current) setNotice('已清除這個瀏覽器的教學服務登入。');
+      if (mounted.current) setState('cleared');
     } catch {
-      if (mounted.current) setError('先前的教學服務登入尚未清除，請重試。');
-    } finally {
-      if (mounted.current) setEnding(false);
+      if (mounted.current) setState('failed');
     }
   }
 
   if (!client)
     return (
-      <section className="card" style={{ padding: 24 }}>
-        <h2>教學管理尚未開放</h2>
-        <p>學校完成服務連結後，具備權限的教職員即可使用。</p>
+      <TeachingPanel
+        title="教學管理尚未連結"
+        srHint="學校完成服務連結後，具備權限的教職員才能使用這個入口。"
+      >
         <TeachingRecoveryLinks signedIn />
-      </section>
+      </TeachingPanel>
+    );
+  if (state === 'cleared')
+    return (
+      <TeachingPanel title="先前的教學服務登入已清除">
+        <p role="status" className={styles.message}>
+          只清除這個瀏覽器的舊教學服務登入。
+        </p>
+        <Button variant="secondary" size="action" fullWidth onClick={() => setState('idle')}>
+          返回教學工作入口
+        </Button>
+      </TeachingPanel>
+    );
+  if (state === 'failed')
+    return (
+      <TeachingPanel title="先前的教學服務登入尚未清除">
+        <p role="alert" className={styles.message} data-tone="danger">
+          請重新確認連線後再試。
+        </p>
+        <Button variant="primary" size="action" fullWidth onClick={() => setState('idle')}>
+          返回重試
+        </Button>
+      </TeachingPanel>
     );
   return (
-    <section className="card" style={{ padding: 24 }}>
-      <h2>教學管理尚未完成帳號連結</h2>
-      <p>
-        這個管理入口尚未開放。教材、作業與點名請從授課課程開啟；校方申訴另依授權處理。
-      </p>
+    <TeachingPanel
+      title={unboundTitle}
+      srHint="這個教學管理入口尚未完成帳號連結。教材、作業與點名請從授課課程開啟；校方申訴另依授權處理。"
+    >
+      <SummaryCard as="div" items={[{ label: '此入口', value: '尚未完成帳號連結' }]} />
       <TeachingRecoveryLinks signedIn />
-      <button className="btn" disabled={ending} onClick={() => void clearSession()}>
-        {ending ? '正在清除…' : '清除先前的教學服務登入'}
-      </button>
-      {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
-    </section>
+      <Button
+        size="action"
+        fullWidth
+        loading={state === 'clearing'}
+        disabled={state === 'clearing'}
+        onClick={() => void clearSession()}
+      >
+        {state === 'clearing' ? '正在清除…' : '清除先前的教學服務登入'}
+      </Button>
+    </TeachingPanel>
   );
 }
 
-export function RequireAdmin({ children }: { children: ReactNode }) {
+export function RequireAdmin({
+  children,
+  unboundTitle = '教學管理尚未完成帳號連結',
+}: {
+  children: ReactNode;
+  /** Page-specific heading for the account-unbound state (e.g. 學生資料管理尚未開放). */
+  unboundTitle?: string;
+}) {
   void children;
   const { user, loading } = useAuth();
-  if (loading) return <p role="status">確認學校帳號…</p>;
+  if (loading) return <StatusView kind="loading" size="inline" title="確認學校帳號…" />;
   if (!user)
     return (
-      <section className="card" style={{ padding: 24 }}>
-        <h2>選擇要處理的教學工作</h2>
-        <p>這個教學管理入口尚未開放。授課課程與校方申訴各自確認所需帳號及權限。</p>
+      <TeachingPanel
+        title="選擇要處理的教學工作"
+        srHint="這個教學管理入口尚未開放。授課課程與校方申訴各自確認所需帳號及權限。"
+      >
         <TeachingRecoveryLinks signedIn={false} />
-      </section>
+      </TeachingPanel>
     );
   // No verified identity binding exists. Do not read another identity store or mount its readers.
-  return <TeachingAccess key={user.uid} />;
+  return <TeachingAccess key={user.uid} unboundTitle={unboundTitle} />;
 }
 
 export default RequireAdmin;

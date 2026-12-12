@@ -506,7 +506,13 @@ it('loads real report snapshots and sends one version-bound decision after confi
   fireEvent.change(screen.getByLabelText('處理原因'), {
     target: { value: '包含未經同意公開的個資' },
   });
-  const form = screen.getByLabelText('處理原因').closest('form')!;
+  fireEvent.submit(screen.getByLabelText('處理原因').closest('form')!);
+  expect(fetcher.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
+  expect(screen.getByRole('heading', { name: '確認隱藏被檢舉貼文' })).toBeTruthy();
+  const confirmButton = screen.getByRole('button', { name: '確認隱藏被檢舉貼文' });
+  expect(confirmButton).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  const form = confirmButton.closest('form')!;
   act(() => {
     fireEvent.submit(form);
     fireEvent.submit(form);
@@ -522,7 +528,30 @@ it('loads real report snapshots and sends one version-bound decision after confi
   });
   closed = true;
   await act(async () => decision.resolve(ok({ ...report, state: 'hidden', version: 4 })));
+  expect(await screen.findByRole('heading', { name: '貼文已隱藏' })).toBeTruthy();
+  expect(screen.getByText('包含未經同意公開的個資')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '返回工作台' }));
   await screen.findByText('目前沒有待處理的檢舉。');
+});
+
+it('keeps the decision draft and shows a distinct write-failed state when the server refuses', async () => {
+  fetcher.mockImplementation(async (url: string, options: RequestInit) => {
+    if (options.method === 'POST') return new Response('{}', { status: 503 });
+    if (url.includes('/reports?')) return ok({ items: [report] });
+    return ok({ schools: [tenant] });
+  });
+  renderSchools();
+  fireEvent.click(screen.getByRole('button', { name: '社群檢舉' }));
+  fireEvent.click(await screen.findByRole('button', { name: '檢舉：校園交流' }));
+  fireEvent.click(await screen.findByRole('button', { name: '駁回檢舉' }));
+  fireEvent.change(screen.getByLabelText('處理原因'), { target: { value: '內容未違反社群規範' } });
+  fireEvent.submit(screen.getByLabelText('處理原因').closest('form')!);
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認駁回檢舉' }));
+  expect(await screen.findByRole('heading', { name: '社群檢舉變更未完成' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '檢舉已駁回' })).toBeNull();
+  expect((screen.getByLabelText('處理原因') as HTMLTextAreaElement).value).toBe('內容未違反社群規範');
+  expect(screen.getByRole('button', { name: '重新核對目前紀錄' })).toBeTruthy();
 });
 
 it('does not offer a report decision when the server denies that operator action', async () => {
