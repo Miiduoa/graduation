@@ -52,9 +52,12 @@ export default function MeAiFirstScreen() {
         ? 'loading'
         : 'signedOut';
   const signedIn = Boolean(uid) || platformReady;
-  // 成就紀錄 needs achievements.view; a role without it would only reach the route guard.
+  // 成就紀錄 needs achievements.view from the verified profile of this uid. No role is
+  // assumed while the profile loads, belongs to another account or the token expired.
   const canViewAchievements =
-    signedIn && hasPermission(auth.profile?.role ?? 'student', 'achievements.view');
+    identity === 'verified' &&
+    !!profile?.role &&
+    hasPermission(profile.role, 'achievements.view');
 
   const displayName =
     profile?.displayName?.trim() ||
