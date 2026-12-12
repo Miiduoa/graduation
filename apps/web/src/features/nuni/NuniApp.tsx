@@ -768,7 +768,7 @@ function NuniContent({ googleLinkEnabled }: { googleLinkEnabled: boolean }) {
       <UnifiedWorkspaceList
         key={`${session.platformAccountId}:${session.context}`}
         session={session}
-        paused={loading || !!error || pendingLogout}
+        paused={loading || !!error || !!pendingLogout}
         refreshSession={refresh}
         sidebarFooter={<>
           <TronClassTimetable connectWhenDisconnected={false} />

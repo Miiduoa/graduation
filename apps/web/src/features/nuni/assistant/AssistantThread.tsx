@@ -73,6 +73,7 @@ import {
   tronClassExplicitNavigationQuestion,
 } from '@/lib/tronClassAgentIntent';
 import {
+  assistantCourseworkKey,
   courseworkLocationQuestion,
   courseworkStudyFollowup,
   parseAssistantCourseworkTargets,
@@ -1062,7 +1063,7 @@ export function AssistantThread({
                       {parseAssistantCourseworkTargets(turn.reply.courseworkTargets).map(
                         (target) => (
                           <button
-                            key={target.workspaceId + ':' + target.kind + ':' + target.taskId}
+                            key={assistantCourseworkKey(target)}
                             type="button"
                             className={styles.courseworkChoice}
                             disabled={pending || !!onStop}
@@ -1127,6 +1128,7 @@ export function AssistantThread({
                 allowBatchConfirmation={allowBatchConfirmation?.(turn) ?? true}
                 states={states}
                 pending={pending}
+                confirmationDisabled={turn.reply.courseworkInactive}
                 onConfirm={onConfirm}
                 onCancel={(index) => onCancel(turn, index)}
                 onReconcile={onReconcile}

@@ -182,9 +182,16 @@ export async function answerAssistantPersonalQuestion(
     }
     const school = await readAssistantSchoolCoursework(scope, options);
     assertActive();
-    if (!work && !school && options.fallbackOnMissing) return null;
-    if (!work && !school)
-      return result('這次無法讀取課程與作業資料，尚未確認有哪些未交項目。請稍後重試；不會把讀取失敗當成沒有作業。', ['classroom']);
+    // No verified school binding means that source failed; it is not an empty success.
+    if (!work && !school?.binding) {
+      if (options.fallbackOnMissing) return null;
+      const content = '這次無法讀取課程與作業資料，尚未確認有哪些未交項目。請稍後重試；不會把讀取失敗當成沒有作業。'
+        + (school?.error ? `\n${school.error}` : '');
+      return {
+        ...result(content, ['classroom']),
+        ...(school ? { schoolCourseworkUnavailable: true as const } : {}),
+      };
+    }
     const partial = !work || work.partial || Boolean(school?.error);
     const courseCount = (work?.courseCount ?? 0) + (school?.courseCount ?? 0);
     const tasks = sortStudyTasks(work?.agenda.tasks ?? [], now).filter((task) => {
@@ -227,15 +234,14 @@ export async function answerAssistantPersonalQuestion(
       (school?.tasks ?? []).some(task => !task.dueAt && !task.submitted)))
       lines.push('另有未設定截止日期的項目，未列入這段日期。');
     lines.push(`查詢時間：${formatTaipeiDateTime(now, { seconds: false })}。`);
-    const courseworkTargets = parseAssistantCourseworkTargets(entries.slice(0, 12).flatMap(task => task.nuni ? [task.nuni] : [])
-      .filter((task) => !intent.submitted && task.state === 'open' && !task.submittedAt &&
-        task.dueAt && Date.parse(task.dueAt) > now.getTime())
-      .map((task) => ({ workspaceId: task.courseId, taskId: task.id, kind: task.kind,
-        title: clean(task.title), courseTitle: clean(task.courseTitle), dueAt: task.dueAt })));
+    const courseworkTargets = parseAssistantCourseworkTargets(entries.slice(0, 12)
+      .filter(task => !intent.submitted && !task.closed && task.dueAt && Date.parse(task.dueAt) > now.getTime())
+      .map(task => ({ ...task.source, title: clean(task.source.title), courseTitle: clean(task.source.courseTitle), dueAt: task.dueAt })));
     return { ...result(lines.join('\n'), ['classroom']), courseworkTargets,
+      ...(partial || entries.length !== courseworkTargets.length ? { courseworkSelectionRequired: true as const } : {}),
       courseworkSources: entries.slice(0, 12).map(task => task.source),
       ...(school?.binding ? { schoolCoursework: school.binding } : school ? { schoolCourseworkUnavailable: true } : {}),
-      sourceCoursework: entries.length === 1 ? entries[0].source : undefined };
+      sourceCoursework: !partial && entries.length === 1 ? entries[0].source : undefined };
   }
   let imported: PersonalImportRecord[] = [];
   let unavailable = false;

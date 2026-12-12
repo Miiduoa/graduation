@@ -88,7 +88,7 @@ export function calendarDeadlinesFromTronClassSnapshot(
     if (!deadline || (role !== 'student' && role !== 'teacher') ||
       !Number.isSafeInteger(item.courseId) || item.courseId <= 0 ||
       !Number.isSafeInteger(item.id) || item.id <= 0) continue;
-    const id = `tronclass:${item.courseId}:${item.id}`;
+    const id = `tronclass:${snapshot.revision}:${item.courseId}:${item.id}`;
     rows.set(id, {
       id,
       title: item.title,
@@ -96,7 +96,8 @@ export function calendarDeadlinesFromTronClassSnapshot(
       courseId: String(item.courseId),
       ...deadline,
       kind: 'assignment',
-      href: schoolCourseHref(item.courseId, role === 'student' ? { homeworkId: item.id } : {}),
+      href: schoolCourseHref(item.courseId, role === 'student'
+        ? { homeworkId: item.id, revision: snapshot.revision } : { revision: snapshot.revision }),
       source: 'tronclass',
       sourceLabel: CALENDAR_DEADLINE_SOURCE_TRONCLASS,
       ...(role === 'student' ? {

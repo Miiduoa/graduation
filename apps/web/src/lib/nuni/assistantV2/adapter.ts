@@ -380,11 +380,27 @@ export function createAdapter(session: PlatformSession, schoolId: string, signal
       context.signal.throwIfAborted();
       return readTronClassCourseworkSource({ ...context, schoolId, target });
     },
+    tronClassCourseworkBatch: async (targets) => {
+      const context = courseworkAccount();
+      if (++apiCalls > 12) throw new V2Error(429, 'API_BUDGET_EXCEEDED');
+      const { readTronClassCourseworkBatch } = await import('./tronClassCourseworkAdapter');
+      context.signal.throwIfAborted();
+      return readTronClassCourseworkBatch({ ...context, schoolId, targets });
+    },
     assertTronClassCourseworkCurrent: async (target, grantVersion) => {
       const context = courseworkAccount();
       const { assertTronClassCourseworkSourceCurrent } = await import('./tronClassCourseworkAdapter');
       context.signal.throwIfAborted();
       return assertTronClassCourseworkSourceCurrent({ ...context, schoolId, target, grantVersion });
+    },
+    workloadCourse: async (courseId) => {
+      // This endpoint verifies the active workspace, active membership, approved
+      // student request and school directory in one transaction. It does not
+      // authorize through a client selection or a truncated list of courses.
+      const receipt = await createCourseAccess(request).workspace(courseId, schoolId);
+      return receipt.status === 'reviewed' && receipt.memberRole === 'student'
+        ? { id: receipt.workspaceId, title: receipt.course.title }
+        : null;
     },
     course: async (courseId) => {
       const active = (await classes.list()).some((course) =>

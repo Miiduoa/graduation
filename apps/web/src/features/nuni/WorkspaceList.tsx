@@ -14,6 +14,7 @@ import { CourseMaterialSearch } from './CourseMaterialSearch';
 import { StudyAgenda } from './StudyAgenda';
 import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import type { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { currentTronClassCourseworkSnapshot } from '@/lib/tronClassCourseworkSnapshot';
 import { classroomCourses, classroomCourseInDirectory, manualClassroomSearch } from './unifiedCoursework';
 import {
   classroomCourseHref,
@@ -155,11 +156,17 @@ export function WorkspaceList({
     .map((item) => `${item.id}:${item.memberRole}:${item.state}:${item.title}`)
     .sort()
     .join('|');
-  const schoolSnapshot = schoolCoursework?.view.snapshot ?? null;
-  const schoolCourses = schoolSnapshot?.courses ?? schoolCoursework?.view.courseIndex?.courses ?? [];
-  const directory = classroomCourses(items ?? [], schoolCourses);
+  const schoolEnabled = !!schoolCoursework && schoolCoursework.view.phase !== 'disabled';
+  const schoolSnapshot = currentTronClassCourseworkSnapshot(schoolCoursework?.view);
+  const hideSchoolDirectory = !schoolEnabled || schoolCoursework?.view.phase === 'checking';
+  const schoolCourses = hideSchoolDirectory ? []
+    : (schoolSnapshot?.courses ?? schoolCoursework?.view.courseIndex?.courses ?? []);
+  const directory = classroomCourses(items ?? [], schoolCourses, schoolSnapshot?.revision);
   const schoolBusy = schoolCoursework?.view.phase === 'checking' || schoolCoursework?.view.phase === 'reading';
-  const directoryReady = items !== null || schoolSnapshot !== null || !!schoolCoursework?.view.courseIndex;
+  const directoryReady = items !== null || schoolSnapshot !== null || (!hideSchoolDirectory && !!schoolCoursework?.view.courseIndex);
+  const schoolMessage = schoolCoursework?.view.message !== '顯示上次讀取的課務，可重新讀取以更新。'
+    ? schoolCoursework?.view.message : '';
+  const directoryComplete = items !== null && !error && (!schoolEnabled || !!schoolSnapshot && !schoolSnapshot.partial && !schoolSnapshot.errors.length);
   const refreshCourses = () => {
     setEpoch(value => value + 1);
     if (schoolCoursework) void schoolCoursework.load(schoolCoursework.view.phase === 'ready');
@@ -256,28 +263,35 @@ export function WorkspaceList({
 
       <div className={styles.homeGrid}>
         <div className={styles.mainColumn}>
-          {schoolCoursework?.view.phase === 'ready' && !schoolSnapshot && !schoolBusy && (
+          {schoolEnabled && schoolCoursework?.view.phase === 'ready' && !schoolSnapshot && !schoolBusy && (
             <button type="button" className={shared.button} onClick={() => void schoolCoursework.load(true)}>確認並重新讀取學校課程</button>
           )}
-          {schoolCoursework && (schoolBusy || schoolCoursework.view.message || schoolCoursework.view.reconnect || schoolSnapshot?.partial) && (
+          {schoolEnabled && schoolCoursework && (schoolBusy || schoolMessage || schoolCoursework.view.reconnect || schoolSnapshot?.partial || schoolSnapshot?.errors.length || !schoolSnapshot) && (
             <div className={shared.notice} role={schoolCoursework.view.phase === 'error' ? 'alert' : 'status'}>
               {schoolBusy ? '正在更新學校課程與作業…'
-                : schoolCoursework.view.message || (schoolCoursework.view.reconnect ? '學校連線已失效，請重新登入。' : '部分學校課務尚未取得。')}
-              {!schoolBusy && <button type="button" className={styles.textButton}
-                onClick={() => void schoolCoursework.load(schoolCoursework.view.phase === 'ready')}>重試學校課務</button>}
-              {schoolCoursework.view.reconnect && <>
+                : schoolCoursework.view.phase === 'disconnected' ? '學校課務尚未連接。'
+                  : schoolMessage ? schoolMessage
+                    : schoolCoursework.view.reconnect ? '學校連線已失效，請重新登入。'
+                    : schoolSnapshot ? '部分學校課務尚未取得。' : '學校課程與作業尚未讀取。'}
+              {!schoolBusy && schoolCoursework.view.phase !== 'disconnected' && <button type="button" className={styles.textButton}
+                onClick={() => void schoolCoursework.load(schoolCoursework.view.phase === 'ready')}>
+                {schoolCoursework.view.phase === 'error' ? '重新確認學校連接' : schoolSnapshot ? '重試學校課務' : '讀取學校課務'}
+              </button>}
+              {schoolCoursework.view.reconnect ? <>
                 <Link href="/auth/platform/campus?returnUrl=%2Fclassroom">重新登入學校帳號</Link>
                 <Link href="/tronclass?campus=pu">重新連接學校帳號</Link>
-              </>}
+              </> : schoolCoursework.view.phase === 'disconnected' && <Link href="/tronclass?campus=pu">連接玩課雲</Link>}
             </div>
           )}
           <div hidden={workspaceView !== 'tasks'}>
           {directoryReady && (
             <StudyAgenda
               workspaces={items ?? emptyWorkspaces}
+              schoolCoursework={schoolCoursework}
               schoolSnapshot={schoolSnapshot}
               schoolPending={schoolBusy}
               schoolIncomplete={!!schoolCoursework && !schoolSnapshot}
+              platformLoading={reading}
               platformIncomplete={items === null || !!error}
               onRefreshSchool={schoolCoursework ? () => void schoolCoursework.load(schoolCoursework.view.phase === 'ready') : undefined}
               filter={taskFilter}
@@ -367,7 +381,7 @@ export function WorkspaceList({
             ) : directoryReady && directory.length === 0 && !schoolBusy ? (
               <div className={styles.empty}>
                 <CampusIcon name="course" size={30} />
-                <h3>{schoolCoursework ? '目前沒有可顯示的課程' : '先加入你的第一門課'}</h3>
+                <h3>{directoryComplete ? schoolEnabled ? '目前沒有可顯示的課程' : '先加入你的第一門課' : '其他課程尚未讀取完成'}</h3>
                 <p>請向授課老師索取邀請碼。</p>
                 <button
                   type="button"
@@ -429,7 +443,7 @@ export function WorkspaceList({
                     <li key={item.key}>
                       <Link
                         className={`${styles.courseCard}${fromTimetable && matchKind === 'unique' ? ` ${styles.courseCardHighlight}` : ''}`}
-                        href={item.source === 'school' ? schoolCourseHref(item.course.id) : classroomCourseHref(item.course.id, context)}
+                        href={item.source === 'school' ? schoolCourseHref(item.course.id, { revision: schoolSnapshot?.revision }) : classroomCourseHref(item.course.id, context)}
                         transitionTypes={['nav-forward']}
                         data-testid={
                           fromTimetable && matchKind === 'unique'

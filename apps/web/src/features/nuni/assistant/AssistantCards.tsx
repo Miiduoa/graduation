@@ -490,7 +490,7 @@ export function AssistantCard({
   const phase = cardPhase(state);
   return (
     <article
-      className={styles.card}
+      className={`${styles.card} ${compact ? styles.compactCard : ''}`}
       data-card-phase={phase}
       aria-label={
         card.tool === 'propose_food_order'
@@ -512,7 +512,7 @@ export function AssistantCard({
         <PageBody card={card} phase={phase} />
       )}
       {state && <Status value={state} card={card} pending={pending} onReconcile={onReconcile} />}
-      {canConfirmAction(state) && prerequisiteHint && (
+      {canConfirmAction(state) && prerequisiteHint && (!compact || prerequisiteState) && (
         <div className={styles.prerequisiteRecovery}>
           <p className={styles.hint}>{prerequisiteHint}</p>
           {canRecheckPrerequisite && (
@@ -529,18 +529,22 @@ export function AssistantCard({
           )}
         </div>
       )}
-      {canConfirmAction(state) && (
+      {(canConfirmAction(state) || state?.status === 'absent') && (
         <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.primary}
-            disabled={
-              pending || confirmationDisabled || !priorCalendarActionsVerified(cards, index, states)
-            }
-            onClick={() => onConfirm([card])}
-          >
-            {card.tool === 'propose_assignment_submission' ? '確認繳交' : state ? '重試原確認' : '確認'}
-          </button>
+          {canConfirmAction(state) && (
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={
+                pending ||
+                confirmationDisabled ||
+                !priorCalendarActionsVerified(cards, index, states)
+              }
+              onClick={() => onConfirm([card])}
+            >
+              {card.tool === 'propose_assignment_submission' ? '確認繳交' : state ? '重試原確認' : '確認'}
+            </button>
+          )}
           <button
             type="button"
             className={styles.secondary}
@@ -559,20 +563,22 @@ export function AssistantCardStack({
   cards,
   states,
   pending,
+  confirmationDisabled = false,
+  compact = false,
   onConfirm,
   onCancel,
   onReconcile,
   allowBatchConfirmation = true,
-  compact = false,
 }: {
   cards: V2Card[];
   states: V2ActionStates;
   pending: boolean;
+  confirmationDisabled?: boolean;
+  compact?: boolean;
   onConfirm: (cards: V2Card[]) => void;
   onCancel: (index: number) => void;
   onReconcile?: (card: V2Card) => void;
   allowBatchConfirmation?: boolean;
-  compact?: boolean;
 }) {
   if (!cards.length) return null;
   const open = cards.filter((c) => supportedCard(c) && canConfirmAction(states[c.mutationId]));
@@ -595,7 +601,7 @@ export function AssistantCardStack({
   ).length;
   const unverified = Math.max(0, cards.length - verified - submitted - handoff - needsReview - stopped);
   return (
-    <div className={styles.stack}>
+    <div className={`${styles.stack} ${compact ? styles.compactStack : ''}`}>
       {!calendarOnly && cards.length > 1 ? (
         <p className={styles.executionSummary} role="status" aria-label="跨功能任務進度">
           {calendar.length ? `個人行程已讀回核對 ${verified}/${calendar.length} 項 · ` : ''}
@@ -617,13 +623,17 @@ export function AssistantCardStack({
         <button
           type="button"
           className={styles.batch}
-          disabled={pending || !priorCalendarActionsVerified(cards, cards.indexOf(open[0]), states)}
+          disabled={
+            pending ||
+            confirmationDisabled ||
+            !priorCalendarActionsVerified(cards, cards.indexOf(open[0]), states)
+          }
           onClick={() => onConfirm(open)}
         >
           依序確認 {open.length} 筆個人行程
         </button>
       ) : null}
-      {cards.length > 1 ? (
+      {cards.length > 1 && !compact ? (
         <p className={styles.hint}>
           {calendarOnly
             ? '個人行程會逐筆建立並讀回核對；若其中一筆結果不明，後續安排會停止。'
@@ -638,6 +648,7 @@ export function AssistantCardStack({
           cards={cards}
           states={states}
           pending={pending}
+          confirmationDisabled={confirmationDisabled}
           compact={compact}
           onConfirm={onConfirm}
           onCancel={onCancel}

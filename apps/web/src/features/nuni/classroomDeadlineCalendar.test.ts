@@ -30,13 +30,13 @@ describe('unified coursework deadline export', () => {
     const content = buildClassroomCalendar(tasks, candidates.map(item => item.selectionKey), now).replace(/\r\n /g, '');
     expect(content.match(/BEGIN:VEVENT/g)).toHaveLength(2);
     expect(content).toContain('UID:study-41:assignment:1@nuni.tw');
-    expect(content).toContain('UID:study-school:pu:41:homework:1@nuni.tw');
+    expect(content).toContain('UID:study-school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:1@nuni.tw');
     expect(content).toContain('來源：nuni');
     expect(content).toContain('來源：靜宜大學 TronClass');
     expect(content).toContain('URL:https://nuni.tw/classroom/course/41?view=assignments#assignment-1');
-    expect(content).toContain('URL:https://nuni.tw/classroom/school/41?campus=pu&homework=1');
+    expect(content).toContain('URL:https://nuni.tw/classroom/school/41?campus=pu&homework=1&revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     const later = buildClassroomCalendar(tasks, candidates.map(item => item.selectionKey), new Date('2026-12-01T00:00:00Z'));
-    expect(later).toContain('UID:study-school:pu:41:homework:1@nuni.tw');
+    expect(later).toContain('UID:study-school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:1@nuni.tw');
   });
 
   it('exports only known pending student work with precise deadlines', () => {
@@ -64,7 +64,7 @@ describe('unified coursework deadline export', () => {
       localTask({ id: 'undated', dueAt: null }),
     ], snapshot);
     expect(classroomCalendarCandidates(tasks).map(item => item.selectionKey)).toEqual([
-      'nuni:41:assignment:1', 'school:pu:41:homework:1',
+      'nuni:41:assignment:1', 'school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:1',
     ]);
   });
 
@@ -90,7 +90,7 @@ describe('unified coursework deadline export', () => {
     const withAnother = classroomTasks([], schoolSnapshot([homework(), homework({ id: 2 })]));
     const content = buildClassroomCalendar(withAnother, [selected.selectionKey], now);
     expect(content.match(/BEGIN:VEVENT/g)).toHaveLength(1);
-    expect(content).not.toContain('UID:study-school:pu:41:homework:2@nuni.tw');
+    expect(content).not.toContain('UID:study-school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:2@nuni.tw');
   });
 
   it('does not export upstream links, description, credentials or submission data, and escapes task text', () => {

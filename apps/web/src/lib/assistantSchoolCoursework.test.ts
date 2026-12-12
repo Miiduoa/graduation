@@ -41,15 +41,15 @@ beforeEach(() => {
 });
 afterEach(() => { clearTronClassSnapshotContinuity(); vi.useRealTimers(); });
 
-it('reads the same verified snapshot with a fresh matching Agent read grant and native source IDs', async () => {
+it('reads the same verified snapshot with a fresh matching Agent read grant and explicit school source IDs', async () => {
   const result = await read(scope, options());
   expect(state.status).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
   expect(state.grant).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), revision);
   expect(result).toMatchObject({ courseCount: 1, error: null, binding: { revision, grantVersion }, tasks: [{
-    source: { source: 'tronclass', schoolId: 'pu', workspaceId: '12', taskId: '51', courseTitle: '校方資料庫' },
+    source: { source: 'tronclass', courseId: 12, homeworkId: 51, revision, courseTitle: '校方資料庫' },
     submitted: false,
   }] });
-  expect(assistantCourseworkSourcePath(result!.tasks[0].source)).toBe('/classroom/school/12?campus=pu&homework=51');
+  expect(assistantCourseworkSourcePath(result!.tasks[0].source)).toBe(`/tronclass?campus=pu&courseId=12&homeworkId=51&revision=${revision}`);
   expect(JSON.stringify(result)).not.toMatch(/私密全文|untrusted\.example|原始課名/);
 });
 
@@ -70,7 +70,7 @@ it('keeps unknown submission and role states unresolved without treating a teach
       { ...original.homework[0], id: 55, courseId: 14 }], partial: true,
   }), 'all');
   const result = await read(scope, options());
-  expect(result?.tasks.map(task => [task.source.taskId, task.submitted])).toEqual([['51', false], ['52', true]]);
+  expect(result?.tasks.map(task => [task.source.homeworkId, task.submitted])).toEqual([[51, false], [52, true]]);
   expect(result?.error).toContain('修課身分尚未確認');
   expect(result?.error).toContain('繳交狀態尚未確認');
 });

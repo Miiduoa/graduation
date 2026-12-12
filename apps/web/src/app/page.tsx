@@ -37,6 +37,7 @@ export default function HomePage() {
     session,
     mergedHomeData: data,
     sourceRows: rows,
+    schoolCoursework,
     now,
     loading,
     failed,
@@ -48,7 +49,6 @@ export default function HomePage() {
     refresh,
     retrySource,
     retryIncompleteSources,
-    schoolCoursework,
   } = useTodaySnapshot();
 
   const {
@@ -113,7 +113,7 @@ export default function HomePage() {
 
 
   const teaching = data?.courses.filter((course) => teachingRoles.includes(course.role)) ?? [];
-  const studying = data?.courses.filter((course) => !teachingRoles.includes(course.role)) ?? [];
+  const studying = data?.courses.filter((course) => course.role === 'student' || course.role === 'member') ?? [];
 
   const [presentation, setPresentation] = useState<{ owner: string; teacherOnly: boolean } | null>(
     null,
@@ -128,6 +128,7 @@ export default function HomePage() {
     const nextTeacherOnly =
       Boolean(teaching.length) &&
       !studying.length &&
+      !data?.courses.some(course => course.role === 'unknown') &&
       !data?.tasks.length &&
       !schoolTasks.length &&
       (!failed || presentationReady);

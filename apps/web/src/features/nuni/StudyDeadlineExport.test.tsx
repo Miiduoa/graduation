@@ -21,7 +21,7 @@ const task = (overrides: Partial<NuniStudyTask> = {}): NuniStudyTask => ({
   ...overrides,
 });
 const schoolTask = (overrides: Partial<TronClassHomeworkItem> = {}): ClassroomTask => ({
-  source: 'school', key: 'school:pu:41:homework:1', courseKey: 'school:pu:41',
+  source: 'school', revision: 'a'.repeat(32), key: 'school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:1', courseKey: 'school:pu:41',
   task: {
     id: 1, courseId: 41, courseName: '校方資料庫', title: '校方報告', submitted: false,
     deadline: '2026-11-02T00:30:00+08:00', deadlineLabel: '',
@@ -200,8 +200,8 @@ it('downloads both sources only after selection and preview, with school status 
   const content = (await blobs[0].text()).replace(/\r\n /g, '');
   expect(content.match(/BEGIN:VEVENT/g)).toHaveLength(2);
   expect(content).toContain('UID:study-c:assignment:a@nuni.tw');
-  expect(content).toContain('UID:study-school:pu:41:homework:1@nuni.tw');
-  expect(content).toContain('URL:https://nuni.tw/classroom/school/41?campus=pu&homework=1');
+  expect(content).toContain('UID:study-school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:1@nuni.tw');
+  expect(content).toContain('URL:https://nuni.tw/classroom/school/41?campus=pu&homework=1&revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
   expect(content).not.toMatch(/學號A12345678|grade=99|token=secret|tronclass\.example|狀態待確認|校方已繳|只有日期/);
 });
 
@@ -220,4 +220,16 @@ it('requires a new preview when a selected school deadline changes and removes a
   expect(screen.queryByRole('checkbox')).toBeNull();
   expect(screen.queryByRole('button', { name: '下載 ICS' })).toBeNull();
   expect(screen.getByRole('button', { name: '預覽已選 0 項' }).hasAttribute('disabled')).toBe(true);
+});
+
+it('does not revive a school selection or approved export after an uncertain task becomes pending again', () => {
+  const view = render(<StudyDeadlineExport tasks={[schoolTask()]} partial={false} retry={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: '匯出未繳期限 ICS' }));
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: '預覽已選 1 項' }));
+  view.rerender(<StudyDeadlineExport tasks={[schoolTask({ submitted: null })]} partial retry={vi.fn()} />);
+  expect(screen.queryByRole('button', { name: '下載 ICS' })).toBeNull();
+  view.rerender(<StudyDeadlineExport tasks={[schoolTask()]} partial={false} retry={vi.fn()} />);
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  expect(screen.queryByRole('button', { name: '下載 ICS' })).toBeNull();
 });

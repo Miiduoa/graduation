@@ -86,6 +86,66 @@ it('shows event time and keeps sequential confirm/cancel actions', () => {
   expect(onCancel).toHaveBeenCalledWith(1);
 });
 
+it('keeps compact review free of repeated notes and leaves cancellation available when new confirmations are disabled', () => {
+  const onCancel = vi.fn();
+  render(
+    <AssistantCardStack
+      compact
+      confirmationDisabled
+      cards={[
+        eventCard('compact-1', '準備作業：期末報告'),
+        eventCard('compact-2', '複習測驗：資料庫'),
+      ]}
+      states={{}}
+      pending={false}
+      onConfirm={vi.fn()}
+      onCancel={onCancel}
+    />,
+  );
+  expect(screen.queryByText('確認後才會寫入帳號的個人行事曆，不會發送推播提醒。')).toBeNull();
+  expect(
+    screen
+      .getAllByRole('button', { name: '確認' })
+      .every((button) => (button as HTMLButtonElement).disabled),
+  ).toBe(true);
+  expect(
+    (screen.getByRole('button', { name: '依序確認 2 筆個人行程' }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  const cancel = screen.getAllByRole('button', { name: '取消' });
+  expect(cancel.every((button) => !(button as HTMLButtonElement).disabled)).toBe(true);
+  fireEvent.click(cancel[0]);
+  expect(onCancel).toHaveBeenCalledWith(0);
+});
+
+it.each(['absent', 'blocked'] as const)(
+  'allows retiring a %s proposal while keeping another write unavailable',
+  (status) => {
+    const card = eventCard('retire-proposal', '準備作業：期末報告');
+    const onCancel = vi.fn();
+    render(
+      <AssistantCardStack
+        cards={[card]}
+        confirmationDisabled
+        pending={false}
+        states={{
+          [card.mutationId]:
+            status === 'absent'
+              ? { status, retryable: false, message: '原行程不存在，請撤銷提議後重新安排。' }
+              : { status, message: '尚未送出，請先處理本機行事曆。' },
+        }}
+        onConfirm={vi.fn()}
+        onCancel={onCancel}
+      />,
+    );
+    expect(screen.queryAllByRole('button', { name: /^(確認|重試原確認)$/ })
+      .every(button => (button as HTMLButtonElement).disabled)).toBe(true);
+    const cancel = screen.getByRole('button', { name: '取消' });
+    expect((cancel as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(cancel);
+    expect(onCancel).toHaveBeenCalledWith(0);
+  },
+);
+
 it('shows food store, item, price and a button to the order page', () => {
   render(
     <AssistantCardStack

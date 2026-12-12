@@ -1,41 +1,25 @@
 import type { NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
+import type { AssistantCourseworkIdentity } from '@campus/shared/src/assistantCourseworkFollowup';
+import { courseworkWorkloadIdentity, courseworkWorkloadKey } from '@campus/shared/src/courseworkWorkload';
 import { courseWorkHrefFromData } from './courseWorkLanding';
-import { schoolCourseHref } from './schoolCourseRoutes';
+import { buildTronClassWorkHref } from './tronClassWorkLanding';
 
 /** A selection hint, never proof of current course access or permission to write. */
-export type AssistantCourseworkTarget = {
-  workspaceId: string;
-  taskId: string;
-  kind: 'assignment' | 'quiz';
-  title: string;
-  courseTitle: string;
-  dueAt: string;
-};
+export type AssistantCourseworkSource = AssistantCourseworkIdentity & { title: string; courseTitle: string };
+export type AssistantCourseworkTarget = AssistantCourseworkSource & { dueAt: string };
+export type AssistantSchoolCourseworkSource = Extract<AssistantCourseworkSource, { source: 'tronclass' }>;
+export const assistantCourseworkKey = courseworkWorkloadKey;
 
-type CourseworkSource = Omit<AssistantCourseworkTarget, 'dueAt'>;
-export type AssistantNuniCourseworkSource = CourseworkSource & { source?: 'nuni' };
-export type AssistantSchoolCourseworkSource = CourseworkSource & {
-  source: 'tronclass';
-  schoolId: 'pu';
-  revision: string;
-};
-export type AssistantCourseworkSource = AssistantNuniCourseworkSource | AssistantSchoolCourseworkSource;
-
-export function assistantCourseworkSource(task: NuniStudyTask): AssistantNuniCourseworkSource {
+export function assistantCourseworkSource(task: NuniStudyTask): AssistantCourseworkSource {
   return { workspaceId: task.courseId, taskId: task.id, title: task.title, courseTitle: task.courseTitle, kind: task.kind };
 }
 
-/** Display destinations preserve their source namespace; a link never authorizes a write. */
+/** A school identity can only open the revision-bound school namespace. */
 export function assistantCourseworkSourcePath(source?: AssistantCourseworkSource): string | null {
   if (!source || !plainLabel(source.title) || !plainLabel(source.courseTitle) ||
     (source.kind !== 'assignment' && source.kind !== 'quiz')) return null;
-  if (source.source === 'tronclass') {
-    if (source.schoolId !== 'pu' || source.kind !== 'assignment' || !/^[a-f0-9]{32}$/.test(source.revision) ||
-      !/^[1-9]\d*$/.test(source.workspaceId) || !/^[1-9]\d*$/.test(source.taskId) ||
-      !Number.isSafeInteger(Number(source.workspaceId)) || !Number.isSafeInteger(Number(source.taskId))) return null;
-    return schoolCourseHref(Number(source.workspaceId), { homeworkId: Number(source.taskId) });
-  }
-  if (source.source !== undefined && source.source !== 'nuni') return null;
+  if (source.source === 'tronclass') return source.kind === 'assignment' ? buildTronClassWorkHref(source) : null;
+  if (source.source !== undefined) return null;
   const path = courseWorkHrefFromData({
     workspaceId: source.workspaceId, kind: source.kind,
     [source.kind === 'quiz' ? 'quizId' : 'assignmentId']: source.taskId,
@@ -43,56 +27,46 @@ export function assistantCourseworkSourcePath(source?: AssistantCourseworkSource
   return path?.startsWith('/classroom/course/') ? path : null;
 }
 
-export type AssistantCourseworkSelection = {
-  target: AssistantCourseworkTarget;
-  date?: string;
-};
-
+export type AssistantCourseworkSelection = { target: AssistantCourseworkTarget; date?: string };
 const identifier = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
-const plainLabel = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  value.trim().length > 0 &&
-  value.length <= 500 &&
-  !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
+const plainLabel = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0 &&
+  value.length <= 500 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value);
 
-/** Keep only the bounded metadata the user needs to select an exact assignment. */
+/** Keep only bounded display metadata and exact, source-qualified selection identity. */
 export function parseAssistantCourseworkTargets(value: unknown): AssistantCourseworkTarget[] {
   if (!Array.isArray(value) || value.length > 12) return [];
   const result: AssistantCourseworkTarget[] = [];
   const seen = new Set<string>();
+  let schoolRevision: string | undefined;
   for (const raw of value) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
     const row = raw as Record<string, unknown>;
-    if (
-      (row.source !== undefined && row.source !== 'nuni') ||
-      typeof row.workspaceId !== 'string' ||
-      !identifier.test(row.workspaceId) ||
-      typeof row.taskId !== 'string' ||
-      !identifier.test(row.taskId) ||
-      (row.kind !== 'assignment' && row.kind !== 'quiz') ||
-      !plainLabel(row.title) ||
-      !plainLabel(row.courseTitle) ||
-      typeof row.dueAt !== 'string' ||
+    if (!plainLabel(row.title) || !plainLabel(row.courseTitle) || typeof row.dueAt !== 'string' ||
       row.dueAt.length > 40 ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(
-        row.dueAt,
-      ) ||
-      !Number.isFinite(Date.parse(row.dueAt))
-    )
-      return [];
+      !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(row.dueAt) ||
+      !Number.isFinite(Date.parse(row.dueAt))) return [];
     const day = row.dueAt.slice(0, 10);
     if (new Date(day + 'T00:00:00Z').toISOString().slice(0, 10) !== day) return [];
-    const key = JSON.stringify([row.workspaceId, row.kind, row.taskId]);
+    let identity: AssistantCourseworkIdentity;
+    if (row.source === 'tronclass') {
+      if (row.kind !== 'assignment' || typeof row.courseId !== 'number' || !Number.isSafeInteger(row.courseId) || row.courseId <= 0 ||
+        typeof row.homeworkId !== 'number' || !Number.isSafeInteger(row.homeworkId) || row.homeworkId <= 0 ||
+        typeof row.revision !== 'string' || !/^[a-f0-9]{32}$/.test(row.revision) ||
+        row.workspaceId !== undefined || row.taskId !== undefined ||
+        (row.schoolId !== undefined && row.schoolId !== 'pu') || (schoolRevision && schoolRevision !== row.revision)) return [];
+      schoolRevision = row.revision;
+      identity = { source: 'tronclass', courseId: row.courseId, homeworkId: row.homeworkId,
+        revision: row.revision, kind: 'assignment' };
+    } else {
+      if (row.source !== undefined || row.courseId !== undefined || row.homeworkId !== undefined || row.revision !== undefined ||
+        typeof row.workspaceId !== 'string' || !identifier.test(row.workspaceId) ||
+        typeof row.taskId !== 'string' || !identifier.test(row.taskId) || (row.kind !== 'assignment' && row.kind !== 'quiz')) return [];
+      identity = { workspaceId: row.workspaceId, taskId: row.taskId, kind: row.kind };
+    }
+    const key = assistantCourseworkKey(identity);
     if (seen.has(key)) return [];
     seen.add(key);
-    result.push({
-      workspaceId: row.workspaceId,
-      taskId: row.taskId,
-      kind: row.kind,
-      title: row.title,
-      courseTitle: row.courseTitle,
-      dueAt: row.dueAt,
-    });
+    result.push({ ...identity, title: row.title, courseTitle: row.courseTitle, dueAt: row.dueAt });
   }
   return result;
 }
@@ -147,10 +121,5 @@ export function courseworkStudyFollowup(
 }
 
 export function courseworkStudyTarget(selection: AssistantCourseworkSelection) {
-  return {
-    workspaceId: selection.target.workspaceId,
-    taskId: selection.target.taskId,
-    kind: selection.target.kind,
-    ...(selection.date ? { date: selection.date } : {}),
-  };
+  return { ...courseworkWorkloadIdentity(selection.target), ...(selection.date ? { date: selection.date } : {}) };
 }

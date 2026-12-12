@@ -26,6 +26,7 @@ import { createProviderModel, fallbackReady, PROVIDER_USER_MESSAGES, providerUse
 import { run, safeCode } from './runner';
 import { courseworkStudyTarget } from './courseworkStudy';
 import { COURSEWORK_STUDY_MESSAGES, prepareCourseworkStudyRequest } from './courseworkStudyRequest';
+import { courseworkWorkloadRequest, prepareCourseworkWorkload } from './courseworkWorkload';
 import { readCourseworkFollowup } from './courseworkFollowup';
 import { courseworkRecoveryProof, prepareCourseworkRecoveryRequest } from './courseworkRecovery';
 import { retryTaskReads } from './taskRetry';
@@ -41,7 +42,7 @@ import { prepareAssignmentSubmission, parseAssignmentSubmissionRequest } from '.
 import { ASSIGNMENT_SUBMISSION_MESSAGES } from './assignmentSubmission';
 import { readAssignmentSubmissionTargets } from './assignmentTargets';
 import { parseAssistantAssignmentIntent } from '@campus/shared/src/assistantAssignmentIntent';
-const ACTIONS = ['capability', 'ask', 'plan', 'pickup-plan', 'event-preview', 'map-read', 'assignment-targets', 'assignment-preview', 'followup', 'retry', 'revise', 'confirm', 'cancel', 'reconcile'];
+const ACTIONS = ['capability', 'ask', 'plan', 'workload', 'pickup-plan', 'event-preview', 'map-read', 'assignment-targets', 'assignment-preview', 'followup', 'retry', 'revise', 'confirm', 'cancel', 'reconcile'];
 const active = new Set<string>();
 const hits = new Map<string, number[]>();
 const followupHits = new Map<string, number[]>();
@@ -163,7 +164,7 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
       });
     }
     const raw = object(
-      await boundedJson(request, ['ask', 'assignment-preview', 'confirm', 'cancel', 'reconcile'].includes(action) ? 65536 : 16384),
+      await boundedJson(request, ['ask', 'assignment-preview', 'workload', 'confirm', 'cancel', 'reconcile'].includes(action) ? 65536 : 16384),
       action === 'ask'
         ? ['schoolId', 'conversationId', 'question', 'history', 'consent', 'preferredInstance', 'routeToken', 'planProtection', 'studyTarget', 'taskProfile', 'situation']
         : action === 'assignment-targets'
@@ -172,6 +173,8 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
           ? ['schoolId', 'conversationId', 'routeToken', 'task']
         : action === 'plan'
           ? ['schoolId', 'conversationId', 'routeToken', 'task', 'recovery']
+          : action === 'workload'
+            ? ['schoolId', 'conversationId', 'routeToken', 'workload']
           : action === 'event-preview'
             ? ['schoolId', 'conversationId', 'routeToken', 'event', 'discovery']
           : action === 'map-read'
@@ -204,6 +207,7 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
       : action === 'ask' && raw.studyTarget !== undefined
         ? courseworkStudyTarget(raw.studyTarget) : undefined;
     const recovery = action === 'plan' && raw.recovery !== undefined ? courseworkRecoveryProof(raw.recovery) : undefined;
+    const workload = action === 'workload' ? courseworkWorkloadRequest(raw.workload) : undefined;
     const pickupTarget = action === 'pickup-plan' ? selectedFoodPickupTarget(raw.target) : undefined;
     const assignmentTask = action === 'assignment-preview' ? parseAssignmentSubmissionRequest(raw.task) : undefined;
     // This whole-question parser also returns bounded, local guidance for an
@@ -224,7 +228,7 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
     if (action === 'followup' && (typeof raw.issuedContext !== 'string' ||
         !/^[A-Za-z0-9_-]{43}$/.test(raw.issuedContext))) throw new V2Error(422, 'INVALID_INPUT');
     const secret = process.env.BFF_SESSION_SECRET?.trim() || '';
-    const preparing = action === 'ask' || action === 'plan' || action === 'event-preview' || action === 'pickup-plan' || action === 'assignment-preview';
+    const preparing = action === 'ask' || action === 'plan' || action === 'workload' || action === 'event-preview' || action === 'pickup-plan' || action === 'assignment-preview';
     const routePurpose = action === 'event-preview' ? 'event-preview' : 'chat';
     const target = action === 'reconcile' || action === 'followup' || action === 'retry' || action === 'map-read' || action === 'assignment-targets' ? undefined : preparing || action === 'revise'
       ? raw.routeToken === undefined && preparing ? undefined : routeTarget(raw.routeToken, { session: sessionContext(session), conversationId, schoolId }, secret, routePurpose)
@@ -386,7 +390,7 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
       sessionKey = hash(session.sessionHandle);
     const now = Date.now();
     // Structured previews have their own allowance; chat quota belongs to chat.
-    const allowance = action === 'plan' || action === 'event-preview' || action === 'pickup-plan' || action === 'assignment-preview' || pickupRequest ? planHits : hits;
+    const allowance = action === 'plan' || action === 'workload' || action === 'event-preview' || action === 'pickup-plan' || action === 'assignment-preview' || pickupRequest ? planHits : hits;
     for (const [k, times] of allowance) {
       if (!times.some((t) => t > now - 3600000)) allowance.delete(k);
     }
@@ -405,6 +409,15 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
         return jsonResponse({ version: 2, ...result, dataRead: true, modelCalls: 0,
           simulation: source.adapter.simulation,
           ...(process.env.FLY_MACHINE_ID ? { issuer: machineId(process.env.FLY_MACHINE_ID) } : {}) });
+      }
+      if (action === 'workload') {
+        const result = await prepareCourseworkWorkload({ workload: workload!, adapter: source.adapter,
+          binding, secret, writes, now, signal });
+        signal.throwIfAborted();
+        return jsonResponse({ version: 2, ...result, modelCalls: 0, simulation: source.adapter.simulation,
+          ...(result.cards.length ? { expiresAt: now + 300000 } : {}),
+          ...(process.env.FLY_MACHINE_ID ? { issuer: machineId(process.env.FLY_MACHINE_ID) } : {}),
+        });
       }
       if (action === 'event-preview' || action === 'pickup-plan') {
         const options = { adapter: source.adapter, binding, secret, writes, now, signal };

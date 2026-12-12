@@ -47,7 +47,10 @@ export function parseTronClassWorkLanding(
   const handoffs = search.getAll('draftHandoff');
   if (handoffs.length > 1 || (handoffs.length === 1 && !isTronClassDraftHandoffId(handoffs[0]))) return null;
   if (campus !== 'pu' || !course || !homework || !/^[1-9]\d{0,15}$/.test(course) ||
-    !/^[1-9]\d{0,15}$/.test(homework) || !validRevision(revision)) return null;
+    !/^[1-9]\d{0,15}$/.test(homework) || !validRevision(revision) ||
+    search.getAll('tab').length > 1 || search.getAll('tab').some(value => value !== 'homework') ||
+    search.getAll('homework').length || ['school', 'schoolId'].some(name =>
+      search.getAll(name).length > 1 || search.getAll(name).some(value => value !== 'pu'))) return null;
   const courseId = Number(course);
   const homeworkId = Number(homework);
   return validId(courseId) && validId(homeworkId)

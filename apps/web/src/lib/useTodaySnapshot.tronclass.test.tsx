@@ -56,7 +56,7 @@ it('automatically merges the login-bound school coursework into the same Today s
   expect(state.status).toHaveBeenCalledTimes(1);
   expect(state.sync).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), state.revision);
   expect(result.current.snapshot.tasks[0]).toMatchObject({ source: 'tronclass',
-    canonicalId: 'tronclass:task:assignment:12:51', href: '/classroom/school/12?campus=pu&homework=51' });
+    canonicalId: 'tronclass:task:assignment:12:51', href: `/classroom/school/12?campus=pu&homework=51&revision=${'a'.repeat(32)}` });
   expect(result.current.courseDataResolved).toBe(true);
   expect(result.current.lmsUnconnected).toBe(false);
 });

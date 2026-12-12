@@ -18,7 +18,7 @@ export type ClassroomCalendarCandidate = StudyCalendarEvent & {
 function selectionKey(item: ClassroomTask): string {
   return item.source === 'nuni'
     ? `nuni:${studyCalendarKey(item.task)}`
-    : `school:pu:${item.task.courseId}:homework:${item.task.id}`;
+    : `school:pu:${item.revision}:${item.task.courseId}:homework:${item.task.id}`;
 }
 
 /** ClassroomTask already limits school coursework to confirmed student courses. */
@@ -45,7 +45,7 @@ export function classroomCalendarCandidates(
     }
     const task = item.task;
     if (
-      task.submitted !== false ||
+      task.submitted !== false || !/^[a-f0-9]{32}$/.test(item.revision) ||
       studyDeadline({ dueAt: task.deadline }) === null ||
       !Number.isSafeInteger(task.id) || task.id <= 0 ||
       !Number.isSafeInteger(task.courseId) || task.courseId <= 0
@@ -59,7 +59,7 @@ export function classroomCalendarCandidates(
       title: task.title,
       courseTitle: task.courseName,
       dueAt: task.deadline!,
-      taskUrl: new URL(schoolCourseHref(task.courseId, { homeworkId: task.id }), 'https://nuni.tw').href,
+      taskUrl: new URL(schoolCourseHref(task.courseId, { homeworkId: task.id, revision: item.revision }), 'https://nuni.tw').href,
     }];
   });
 }

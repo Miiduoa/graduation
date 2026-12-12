@@ -4,7 +4,7 @@ import {
 } from '@campus/shared/src/assistantCourseworkFollowup';
 import { parsePersonalImportSnapshot } from '@campus/shared/src/imports/sync';
 import { authenticateCourseworkFollowup, eventInterval, eventRecord } from './actions';
-import { courseworkIdentity, courseworkStudyWindows, readCourseworkStudySource, studyGuardForTask } from './courseworkStudy';
+import { assertCourseworkSourceCurrent, courseworkIdentity, courseworkStudyWindows, readCourseworkStudySource, studyGuardForTask } from './courseworkStudy';
 import { canonical, fail, type Adapter, type Binding, type Ledger } from './contracts';
 import { operationSignal } from './operation';
 import { validateEventProposal } from './tools';
@@ -53,6 +53,20 @@ export async function readCourseworkFollowup(input: {
     const row = ledger.records.find(record => record.id === proof.mutationId);
     const expected = eventRecord(proof.event, input.binding.schoolId, proof.mutationId, proof.iat);
     calendar = !row ? 'missing' : canonical(row) === canonical(expected) ? 'matching' : 'changed';
+  }
+  if (guard.source === 'tronclass' && sourceRead.status === 'fulfilled') {
+    try {
+      // The source read may finish before a slower ledger read. Pin its freshly
+      // observed grant, including submitted work, before returning any details.
+      await assertCourseworkSourceCurrent(input.adapter, { ...guard,
+        grantVersion: sourceRead.value.task.courseworkGrantVersion });
+      operationSignal()?.throwIfAborted();
+    } catch (error) {
+      operationSignal()?.throwIfAborted();
+      if ((error as { status?: number })?.status === 401) throw error;
+      source = null;
+      return result('unavailable');
+    }
   }
   // A partial read cannot establish completion, readiness or absence of conflicts.
   if (sourceRead.status !== 'fulfilled' || !source || !ledger) return result('unavailable');
