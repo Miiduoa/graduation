@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { SummaryCard } from '@/components/ui/Summary';
 import { useAdminMutation, useAdminResource } from './hooks';
 import {
   applicationStateLabel,
@@ -124,7 +126,7 @@ export function AdminMerchants({
     row: OversightMerchantCatalogRow,
     kind: 'mode' | 'publish',
     input: Record<string, unknown>,
-  ) {
+  ): Promise<boolean> {
     setNotice('');
     setFailedSchool({ tenantId: row.tenantId, name: row.tenantName });
     const result = await mutation.run(
@@ -132,7 +134,7 @@ export function AdminMerchants({
       input,
       false,
     );
-    if (result === undefined) return;
+    if (result === undefined) return false;
     setFailedSchool(null);
     try {
       const updated = parseOversightCatalogRow(result);
@@ -149,9 +151,11 @@ export function AdminMerchants({
             ? `「${row.locationName}」已公開，學生現在看得到。`
             : `「${row.locationName}」已下架，學生暫時看不到。`,
       );
+      return true;
     } catch {
       setNotice('');
       resource.reload();
+      return false;
     }
   }
 
@@ -266,8 +270,9 @@ export function CatalogSection({
     row: OversightMerchantCatalogRow,
     kind: 'mode' | 'publish',
     input: Record<string, unknown>,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 }) {
+  const [editing, setEditing] = useState<string | null>(null);
   return (
     <section className={styles.stack} aria-labelledby="merchant-catalog-heading">
       <h3 id="merchant-catalog-heading">{heading}</h3>
@@ -304,29 +309,26 @@ export function CatalogSection({
                       </span>
                     )}
                   </div>
-                  {actionable && (
+                  {actionable && editing !== `${row.tenantId}:${row.locationId}` && (
                     <div className={styles.storeControls}>
-                      <Select
-                        label="服務方式"
-                        aria-label={`${row.locationName}的服務方式`}
-                        value={row.merchantMode}
-                        disabled={busy}
-                        options={modeOptions}
-                        onChange={(event) =>
-                          void onChange(row, 'mode', { merchantMode: event.target.value })
-                        }
-                      />
                       <Button
                         size="sm"
-                        variant={row.published ? 'default' : 'primary'}
-                        disabled={busy || suspendedStore}
-                        title={suspendedStore ? '已停用的店家不能公開' : undefined}
-                        aria-label={`${row.published ? '下架' : '公開'}${row.locationName}`}
-                        onClick={() => void onChange(row, 'publish', { published: !row.published })}
+                        disabled={busy}
+                        aria-label={`調整${row.locationName}的服務方式`}
+                        onClick={() => setEditing(`${row.tenantId}:${row.locationId}`)}
                       >
-                        {row.published ? '下架' : '公開'}
+                        調整服務方式
                       </Button>
                     </div>
+                  )}
+                  {actionable && editing === `${row.tenantId}:${row.locationId}` && (
+                    <CatalogRowEditor
+                      row={row}
+                      busy={busy}
+                      showSchool={showSchool}
+                      onChange={onChange}
+                      onClose={() => setEditing(null)}
+                    />
                   )}
                 </div>
               </li>
@@ -335,6 +337,145 @@ export function CatalogSection({
         </ul>
       )}
     </section>
+  );
+}
+
+/**
+ * 調整店家服務方式（Figma R310D–R313D）：調整 → 核對（我已核對內容）→ 伺服器回覆後才顯示「已更新」；
+ * 未完成時保留這次填寫的值。服務方式與公開分開送出，只有變更的項目會送出。
+ */
+function CatalogRowEditor({
+  row,
+  busy,
+  showSchool,
+  onChange,
+  onClose,
+}: {
+  row: OversightMerchantCatalogRow;
+  busy: boolean;
+  showSchool: boolean;
+  onChange: (
+    row: OversightMerchantCatalogRow,
+    kind: 'mode' | 'publish',
+    input: Record<string, unknown>,
+  ) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const [mode, setMode] = useState<OversightMerchantMode>(row.merchantMode);
+  const [published, setPublished] = useState(row.published);
+  const [checked, setChecked] = useState(false);
+  const [step, setStep] = useState<'edit' | 'confirm' | 'saving' | 'done' | 'failed'>('edit');
+  const suspendedStore = row.locationStatus === 'suspended';
+  const modeLabel = modeOptions.find((option) => option.value === mode)?.label ?? mode;
+  const changed = mode !== row.merchantMode || published !== row.published;
+  const items = [
+    ...(showSchool ? [{ label: '學校', value: row.tenantName }] : []),
+    { label: '門市', value: row.locationName },
+    { label: '服務方式', value: modeLabel },
+    { label: '公開於店家目錄', value: published ? '開啟' : '關閉' },
+  ];
+
+  async function save() {
+    setStep('saving');
+    let ok = true;
+    if (mode !== row.merchantMode) ok = await onChange(row, 'mode', { merchantMode: mode });
+    if (ok && published !== row.published) ok = await onChange(row, 'publish', { published });
+    setStep(ok ? 'done' : 'failed');
+  }
+
+  if (step === 'done') {
+    return (
+      <div className={styles.stack} data-testid="merchant-catalog-done">
+        <SummaryCard
+          title="店家目錄已更新"
+          headingLevel={4}
+          titleAccessory={<StatusPill status="done" label="已更新" />}
+          items={[...items, { label: '處理狀態', value: '店家目錄已更新' }]}
+        />
+        <div className={styles.actions}>
+          <Button size="action" variant="secondary" onClick={onClose}>
+            返回店家目錄
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (step === 'confirm' || step === 'saving') {
+    return (
+      <div className={styles.stack}>
+        <SummaryCard title="確認調整店家服務方式" headingLevel={4} items={items}>
+          <label>
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={step === 'saving'}
+              onChange={(event) => setChecked(event.target.checked)}
+            />
+            我已核對內容
+          </label>
+        </SummaryCard>
+        <div className={styles.actions}>
+          <Button size="action" variant="secondary" disabled={step === 'saving'} onClick={() => setStep('edit')}>
+            返回修改
+          </Button>
+          <Button
+            size="action"
+            variant="primary"
+            loading={step === 'saving'}
+            disabled={!checked || step === 'saving' || busy}
+            onClick={() => void save()}
+          >
+            確認調整
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.stack}>
+      <h4>{step === 'failed' ? '調整店家服務方式未完成' : '調整店家服務方式'}</h4>
+      {step === 'failed' && (
+        <p role="alert" className={styles.error}>
+          這次變更未完成，請核對內容與目前狀態。
+        </p>
+      )}
+      <Select
+        label="服務方式"
+        aria-label={`${row.locationName}的服務方式`}
+        value={mode}
+        options={modeOptions}
+        onChange={(event) => setMode(event.target.value as OversightMerchantMode)}
+      />
+      <label>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label={`${row.locationName}公開於店家目錄`}
+          checked={published}
+          disabled={suspendedStore && !row.published}
+          onChange={(event) => setPublished(event.target.checked)}
+        />
+        公開於店家目錄
+      </label>
+      <div className={styles.actions}>
+        <Button size="action" variant="secondary" onClick={onClose}>
+          取消
+        </Button>
+        <Button
+          size="action"
+          variant="primary"
+          disabled={!changed}
+          onClick={() => {
+            setChecked(false);
+            setStep('confirm');
+          }}
+        >
+          確認內容
+        </Button>
+      </div>
+    </div>
   );
 }
 

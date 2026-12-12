@@ -45,14 +45,14 @@ export function SchoolAdminStores({ tenantId, context }: { tenantId: string; con
     row: OversightMerchantCatalogRow,
     kind: 'mode' | 'publish',
     input: Record<string, unknown>,
-  ) {
+  ): Promise<boolean> {
     setNotice('');
     const result = await mutation.run(
       `merchants/${encodeURIComponent(row.locationId)}/${kind}`,
       { tenantId, ...input },
       false,
     );
-    if (result === undefined) return;
+    if (result === undefined) return false;
     try {
       const updated = parseOversightCatalogRow(result);
       if (updated.tenantId !== tenantId || updated.locationId !== row.locationId)
@@ -65,8 +65,10 @@ export function SchoolAdminStores({ tenantId, context }: { tenantId: string; con
             ? `「${row.locationName}」已公開，學生現在看得到。`
             : `「${row.locationName}」已下架，學生暫時看不到。`,
       );
+      return true;
     } catch {
       resource.reload();
+      return false;
     }
   }
 

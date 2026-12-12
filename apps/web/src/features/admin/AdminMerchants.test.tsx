@@ -139,6 +139,20 @@ it('filters by the words shown on screen', async () => {
   expect(screen.queryByText('舊意向茶舖 · 第一學校')).toBeNull();
 });
 
+/** 調整 → 核對 → 確認（Figma R310D–R311D）。 */
+async function adjustStore(
+  name: string,
+  change: { publish?: boolean; mode?: string },
+  scope: Pick<typeof screen, 'findByRole' | 'getByRole' | 'getByLabelText'> = screen,
+) {
+  fireEvent.click(await scope.findByRole('button', { name: `調整${name}的服務方式` }));
+  if (change.mode) fireEvent.change(scope.getByLabelText(`${name}的服務方式`), { target: { value: change.mode } });
+  if (change.publish !== undefined) fireEvent.click(scope.getByRole('switch', { name: `${name}公開於店家目錄` }));
+  fireEvent.click(scope.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(scope.getByLabelText('我已核對內容'));
+  fireEvent.click(scope.getByRole('button', { name: '確認調整' }));
+}
+
 it('takes a store off the student pages and puts it back', async () => {
   fetcher.mockImplementation(async (url: string, options?: RequestInit) =>
     options?.method === 'POST'
@@ -146,15 +160,23 @@ it('takes a store off the student pages and puts it back', async () => {
       : ok(merchantsPayload()),
   );
   render(<AdminMerchants context={context} suspended={false} />);
-  fireEvent.click(await screen.findByRole('button', { name: '下架資訊展示店' }));
+  fireEvent.click(await screen.findByRole('button', { name: '調整資訊展示店的服務方式' }));
+  fireEvent.click(screen.getByRole('switch', { name: '資訊展示店公開於店家目錄' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  // 核對前不送出
+  expect(screen.getByRole('button', { name: '確認調整' })).toHaveProperty('disabled', true);
+  expect(posts()).toHaveLength(0);
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認調整' }));
   await screen.findByText('「資訊展示店」已下架，學生暫時看不到。');
+  expect(await screen.findByTestId('merchant-catalog-done')).toBeTruthy();
   expect(posts()[0][0]).toBe('/api/platform-admin/merchants/locations/school-one/loc-1/publish');
   expect(JSON.parse(posts()[0][1].body)).toEqual({ published: false });
   expect(screen.getByText('未公開')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '公開資訊展示店' }));
+  fireEvent.click(screen.getByRole('button', { name: '返回店家目錄' }));
+  await adjustStore('資訊展示店', { publish: true });
   await screen.findByText('「資訊展示店」已公開，學生現在看得到。');
   expect(JSON.parse(posts()[1][1].body)).toEqual({ published: true });
-  expect(screen.getByRole('button', { name: '下架資訊展示店' })).toBeTruthy();
 });
 
 it('changes how a store serves students', async () => {
@@ -164,7 +186,8 @@ it('changes how a store serves students', async () => {
       : ok(merchantsPayload()),
   );
   render(<AdminMerchants context={context} suspended={false} />);
-  const mode = (await screen.findByLabelText('資訊展示店的服務方式')) as HTMLSelectElement;
+  fireEvent.click(await screen.findByRole('button', { name: '調整資訊展示店的服務方式' }));
+  const mode = screen.getByLabelText('資訊展示店的服務方式') as HTMLSelectElement;
   expect(mode.value).toBe('info_only');
   expect(
     within(mode)
@@ -172,10 +195,13 @@ it('changes how a store serves students', async () => {
       .map((option) => option.textContent),
   ).toEqual(['完整服務（可線上點餐）', '外連點餐（連到店家自己的頁面）', '僅顯示資訊（不可點餐）']);
   fireEvent.change(mode, { target: { value: 'full' } });
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認調整' }));
   await screen.findByText('已更新「資訊展示店」的服務方式。');
   expect(posts()[0][0]).toBe('/api/platform-admin/merchants/locations/school-one/loc-1/mode');
   expect(JSON.parse(posts()[0][1].body)).toEqual({ merchantMode: 'full' });
-  expect((screen.getByLabelText('資訊展示店的服務方式') as HTMLSelectElement).value).toBe('full');
+  expect(await screen.findByTestId('merchant-catalog-done')).toBeTruthy();
   expect(screen.getByText('完整服務，接單依開通與營業狀態')).toBeTruthy();
 });
 
@@ -187,12 +213,13 @@ it('leads to the school page when an open school needs a proxy session first', a
   );
   const onSchool = vi.fn();
   render(<AdminMerchants context={context} suspended={false} onSchool={onSchool} />);
-  fireEvent.click(await screen.findByRole('button', { name: '下架資訊展示店' }));
-  expect((await screen.findByRole('alert')).textContent).toBe(
+  await adjustStore('資訊展示店', { publish: false });
+  expect((await screen.findAllByRole('alert'))[0].textContent).toBe(
     '代操作已到期或尚未開始，請先開始代操作再試一次。',
   );
-  // Nothing changed, and the way forward is one click away.
-  expect(screen.getByRole('button', { name: '下架資訊展示店' })).toBeTruthy();
+  // Nothing changed: the form keeps what was entered and says it did not finish.
+  expect(screen.getByText('調整店家服務方式未完成')).toBeTruthy();
+  expect(screen.queryByText('店家目錄已更新')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '到第一學校開始代操作' }));
   expect(onSchool).toHaveBeenCalledWith('school-one');
 });
@@ -202,8 +229,8 @@ it('does not offer the proxy shortcut for an unrelated failure', async () => {
     options?.method === 'POST' ? ok({}, 503) : ok(merchantsPayload()),
   );
   render(<AdminMerchants context={context} suspended={false} onSchool={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: '下架資訊展示店' }));
-  await screen.findByRole('alert');
+  await adjustStore('資訊展示店', { publish: false });
+  await screen.findAllByRole('alert');
   expect(screen.queryByRole('button', { name: /開始代操作/ })).toBeNull();
 });
 
@@ -214,12 +241,12 @@ it('reads the list again instead of trusting an answer about another store', asy
       : ok(merchantsPayload()),
   );
   render(<AdminMerchants context={context} suspended={false} />);
-  fireEvent.click(await screen.findByRole('button', { name: '下架資訊展示店' }));
+  await adjustStore('資訊展示店', { publish: false });
   await waitFor(() =>
     expect(fetcher.mock.calls.filter(([, options]) => options?.method === 'GET')).toHaveLength(2),
   );
   expect(screen.queryByText(/已下架/)).toBeNull();
-  expect(await screen.findByRole('button', { name: '下架資訊展示店' })).toBeTruthy();
+  expect(screen.queryByText('店家目錄已更新')).toBeNull();
 });
 
 it('cannot publish a store that has been suspended, and leaves odd records read-only', async () => {
@@ -235,11 +262,11 @@ it('cannot publish a store that has been suspended, and leaves odd records read-
     }),
   );
   render(<AdminMerchants context={context} suspended={false} onReview={vi.fn()} />);
-  const publish = await screen.findByRole('button', { name: '公開資訊展示店' });
+  fireEvent.click(await screen.findByRole('button', { name: '調整資訊展示店的服務方式' }));
+  const publish = screen.getByRole('switch', { name: '資訊展示店公開於店家目錄' });
   expect(publish).toHaveProperty('disabled', true);
-  expect(publish.getAttribute('title')).toBe('已停用的店家不能公開');
   expect(screen.getByText('已停用')).toBeTruthy();
-  expect(screen.queryByLabelText('舊資料店的服務方式')).toBeNull();
+  expect(screen.queryByRole('button', { name: '調整舊資料店的服務方式' })).toBeNull();
   expect(screen.queryByText(/等待審核/)).toBeNull();
   expect(screen.getByText('還沒有處理過的正式申請。')).toBeTruthy();
   expect(screen.getByText('還沒有處理過的合作意向。')).toBeTruthy();

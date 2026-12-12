@@ -113,6 +113,10 @@ test('既有後端回傳會長或幹部時，社長列不顯示設為幹部，�
   expect(officerRow.querySelector('button')?.textContent).toBe('改為社員');
   expect(memberRow.querySelector('button')?.textContent).toBe('設為幹部');
   fireEvent.click(officerRow.querySelector('button')!);
+  expect(screen.getByText('確認調整社團幹部')).toBeTruthy();
+  expect(callClub).not.toHaveBeenCalledWith('one', 'school', 'club', expect.objectContaining({ action: 'role' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認調整' }));
   await waitFor(() =>
     expect(callClub).toHaveBeenCalledWith('one', 'school', 'club', {
       action: 'role',
@@ -200,4 +204,26 @@ test('匯出使用最新快照，初次載入晚回不可覆蓋匯出結果', as
     click.mockRestore();
     vi.unstubAllGlobals();
   }
+});
+
+test('角色調整失敗時顯示未完成，不顯示已更新', async () => {
+  vi.mocked(callClub).mockImplementation(async (...args: unknown[]) => {
+    const input = args[3] as { action?: string } | undefined;
+    if (input?.action === 'role') throw new Error('offline');
+    return { ...view, role: '會長', members: [{ id: 'two', name: '乙', role: '社員' }] };
+  });
+  render(<ClubBoard uid="one" schoolId="school" groupId="club" />);
+  await screen.findByText('乙');
+  fireEvent.click(screen.getByRole('button', { name: '設為幹部' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認調整' }));
+  expect(await screen.findByText('調整社團幹部未完成')).toBeTruthy();
+  expect(screen.queryByText('社團角色已更新')).toBeNull();
+});
+
+test('幹部看到只有社長能調整幹部', async () => {
+  vi.mocked(callClub).mockResolvedValue({ ...view, role: 'admin' });
+  render(<ClubBoard uid="one" schoolId="school" groupId="club" />);
+  fireEvent.click(await screen.findByRole('button', { name: '調整社團幹部' }));
+  expect(screen.getByText('只有社長能調整幹部')).toBeTruthy();
 });
