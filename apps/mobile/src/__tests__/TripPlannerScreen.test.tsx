@@ -67,7 +67,8 @@ test('uses the school catalog and leaves the unknown origin to Google Maps', asy
   expect(loadPlaces).toHaveBeenCalledWith('pu');
   fireEvent.press(view.getByText('正式圖書館'));
   expect(view.getByText('在 Google Maps 確認出發地點')).toBeTruthy();
-  await act(async () => fireEvent.press(view.getByText('在 Google Maps 查看路線')));
+  fireEvent.press(view.getByText('規劃行程'));
+  await act(async () => fireEvent.press(view.getByText('在 Google 地圖規劃')));
   const url = new URL(jest.mocked(Linking.openURL).mock.calls[0][0]);
   expect(url.origin + url.pathname).toBe('https://www.google.com/maps/dir/');
   expect(url.searchParams.get('api')).toBe('1');
@@ -88,7 +89,8 @@ test.each([
   const view = render(<TripPlannerScreen />);
   await waitFor(() => expect(view.getByText('正式圖書館')).toBeTruthy());
   fireEvent.press(view.getByText(label));
-  await act(async () => fireEvent.press(view.getByText('在 Google Maps 查看路線')));
+  fireEvent.press(view.getByText('規劃行程'));
+  await act(async () => fireEvent.press(view.getByText('在 Google 地圖規劃')));
   const url = new URL(jest.mocked(Linking.openURL).mock.calls[0][0]);
   expect(url.searchParams.get('travelmode')).toBe(mode);
   expect(url.searchParams.has('origin')).toBe(false);
@@ -110,7 +112,8 @@ test('resolves POI parameters from the current school and ignores conflicting ro
   expect(view.getByText('正式校門')).toBeTruthy();
   expect(view.queryByText('舊地點')).toBeNull();
   expect(Linking.openURL).not.toHaveBeenCalled();
-  await act(async () => fireEvent.press(view.getByText('在 Google Maps 查看路線')));
+  fireEvent.press(view.getByText('規劃行程'));
+  await act(async () => fireEvent.press(view.getByText('在 Google 地圖規劃')));
   const url = new URL(jest.mocked(Linking.openURL).mock.calls[0][0]);
   expect(url.searchParams.get('destination')).toBe('24.22,120.56');
   expect(url.searchParams.get('origin')).toBe('24.23,120.57');
@@ -124,12 +127,14 @@ test('allows selecting a catalog origin and then clearing it for confirmation in
   fireEvent.press(view.getByText('選擇校園起點'));
   fireEvent.changeText(view.getByLabelText('搜尋起點'), '入口');
   fireEvent.press(view.getByText('正式校門'));
-  await act(async () => fireEvent.press(view.getByText('在 Google Maps 查看路線')));
+  fireEvent.press(view.getByText('規劃行程'));
+  await act(async () => fireEvent.press(view.getByText('在 Google 地圖規劃')));
   expect(new URL(jest.mocked(Linking.openURL).mock.calls[0][0]).searchParams.get('origin')).toBe(
     '24.23,120.57',
   );
   fireEvent.press(view.getByText('改在 Google Maps 設定起點'));
-  await act(async () => fireEvent.press(view.getByText('在 Google Maps 查看路線')));
+  fireEvent.press(view.getByText('規劃行程'));
+  await act(async () => fireEvent.press(view.getByText('在 Google 地圖規劃')));
   expect(new URL(jest.mocked(Linking.openURL).mock.calls[1][0]).searchParams.has('origin')).toBe(
     false,
   );
@@ -142,7 +147,8 @@ test('accepts explicit valid coordinates including zero without presenting them 
   await waitFor(() => expect(view.getByText('這所學校尚未提供地點')).toBeTruthy());
   expect(view.getByText('帶入地點')).toBeTruthy();
   expect(view.getByText(/由開啟此頁的地點帶入/)).toBeTruthy();
-  await act(async () => fireEvent.press(view.getByText('在 Google Maps 查看路線')));
+  fireEvent.press(view.getByText('規劃行程'));
+  await act(async () => fireEvent.press(view.getByText('在 Google 地圖規劃')));
   expect(
     new URL(jest.mocked(Linking.openURL).mock.calls[0][0]).searchParams.get('destination'),
   ).toBe('0,0');
@@ -159,7 +165,7 @@ test.each([
   mockParams = params;
   const view = render(<TripPlannerScreen />);
   await waitFor(() => expect(view.getByText('正式圖書館')).toBeTruthy());
-  fireEvent.press(view.getByText('在 Google Maps 查看路線'));
+  fireEvent.press(view.getByText('規劃行程'));
   expect(Linking.openURL).not.toHaveBeenCalled();
   expect(view.queryByText('無效位置')).toBeNull();
 });
@@ -168,11 +174,12 @@ test('an unknown POI does not silently use an arbitrary coordinate fallback', as
   mockParams = { toPoiId: 'old-poi', toLat: 24, toLng: 120, toName: '旧清单地点' };
   const view = render(<TripPlannerScreen />);
   await waitFor(() => expect(view.getByRole('alert')).toHaveTextContent(/不在目前學校的清單/));
-  fireEvent.press(view.getByText('在 Google Maps 查看路線'));
+  fireEvent.press(view.getByText('規劃行程'));
   expect(Linking.openURL).not.toHaveBeenCalled();
   fireEvent.press(view.getByText('選擇目的地'));
   fireEvent.press(view.getByText('正式校門'));
-  await act(async () => fireEvent.press(view.getByText('在 Google Maps 查看路線')));
+  fireEvent.press(view.getByText('規劃行程'));
+  await act(async () => fireEvent.press(view.getByText('在 Google 地圖規劃')));
   expect(
     new URL(jest.mocked(Linking.openURL).mock.calls[0][0]).searchParams.get('destination'),
   ).toBe('24.23,120.57');
@@ -182,10 +189,11 @@ test('does not silently omit an unavailable explicit origin', async () => {
   mockParams = { toPoiId: 'library', fromPoiId: 'missing-origin' };
   const view = render(<TripPlannerScreen />);
   await waitFor(() => expect(view.getByRole('alert')).toHaveTextContent(/不在目前學校的清單/));
-  fireEvent.press(view.getByText('在 Google Maps 查看路線'));
+  fireEvent.press(view.getByText('規劃行程'));
   expect(Linking.openURL).not.toHaveBeenCalled();
   fireEvent.press(view.getByText('改在 Google Maps 設定起點'));
-  await act(async () => fireEvent.press(view.getByText('在 Google Maps 查看路線')));
+  fireEvent.press(view.getByText('規劃行程'));
+  await act(async () => fireEvent.press(view.getByText('在 Google 地圖規劃')));
   expect(new URL(jest.mocked(Linking.openURL).mock.calls[0][0]).searchParams.has('origin')).toBe(
     false,
   );
@@ -206,7 +214,7 @@ test('does not fabricate a destination when the server confirms an empty catalog
   const view = render(<TripPlannerScreen />);
   await waitFor(() => expect(view.getByText('這所學校尚未提供地點')).toBeTruthy());
   expect(view.getByText('尚未選擇')).toBeTruthy();
-  fireEvent.press(view.getByText('在 Google Maps 查看路線'));
+  fireEvent.press(view.getByText('規劃行程'));
   expect(Linking.openURL).not.toHaveBeenCalled();
 });
 
@@ -216,12 +224,13 @@ test('deduplicates pending opens and lets a failed external handoff be retried',
   jest.mocked(Linking.openURL).mockReturnValueOnce(pending.promise);
   const view = render(<TripPlannerScreen />);
   await waitFor(() => expect(view.getByText('正式圖書館')).toBeTruthy());
-  fireEvent.press(view.getByText('在 Google Maps 查看路線'));
+  fireEvent.press(view.getByText('規劃行程'));
+  fireEvent.press(view.getByText('在 Google 地圖規劃'));
   fireEvent.press(view.getByText('正在開啟…'));
   expect(Linking.openURL).toHaveBeenCalledTimes(1);
   await act(async () => pending.reject(new Error('unavailable')));
   expect(view.getByRole('alert')).toHaveTextContent(/無法開啟 Google Maps/);
-  await act(async () => fireEvent.press(view.getByText('在 Google Maps 查看路線')));
+  await act(async () => fireEvent.press(view.getByText('重試')));
   expect(Linking.openURL).toHaveBeenCalledTimes(2);
   expect(view.queryByRole('alert')).toBeNull();
 });
@@ -248,14 +257,15 @@ test('account changes clear carried coordinates and ignore late handoff errors',
   jest.mocked(Linking.openURL).mockReturnValueOnce(pending.promise);
   const view = render(<TripPlannerScreen />);
   await waitFor(() => expect(view.queryByText('正在讀取校園地點…')).toBeNull());
-  fireEvent.press(view.getByText('在 Google Maps 查看路線'));
+  fireEvent.press(view.getByText('規劃行程'));
+  fireEvent.press(view.getByText('在 Google 地圖規劃'));
   mockUser = { uid: 'student-b' };
   view.rerender(<TripPlannerScreen />);
   await act(async () => pending.reject(new Error('unavailable')));
   expect(view.queryByText('先前帳號的地點')).toBeNull();
   expect(view.queryByRole('alert')).toBeNull();
   expect(view.getByText('尚未選擇')).toBeTruthy();
-  fireEvent.press(view.getByText('在 Google Maps 查看路線'));
+  fireEvent.press(view.getByText('規劃行程'));
   expect(Linking.openURL).toHaveBeenCalledTimes(1);
   mockUser = { uid: 'student-a' };
   view.rerender(<TripPlannerScreen />);
@@ -272,8 +282,23 @@ test('a new navigation intent replaces the previous selection without opening au
   await waitFor(() => expect(view.getByText('正式校門')).toBeTruthy());
   expect(view.queryByText('正式圖書館')).toBeNull();
   expect(Linking.openURL).not.toHaveBeenCalled();
-  await act(async () => fireEvent.press(view.getByText('在 Google Maps 查看路線')));
+  fireEvent.press(view.getByText('規劃行程'));
+  await act(async () => fireEvent.press(view.getByText('在 Google 地圖規劃')));
   const url = new URL(jest.mocked(Linking.openURL).mock.calls[0][0]);
   expect(url.searchParams.get('destination')).toBe('24.23,120.57');
   expect(url.searchParams.get('travelmode')).toBe('driving');
+});
+
+test('checks both locations before handoff and permits editing without launching a map', async () => {
+  mockParams = { toPoiId: 'library', fromPoiId: 'library' };
+  const view = render(<TripPlannerScreen />);
+  await waitFor(() => expect(view.getByRole('alert')).toHaveTextContent(/請選擇不同位置的起點與終點/));
+  fireEvent.press(view.getByText('規劃行程'));
+  expect(view.queryByText('確認行程地點')).toBeNull();
+  fireEvent.press(view.getByText('改在 Google Maps 設定起點'));
+  fireEvent.press(view.getByText('規劃行程'));
+  expect(view.getByText('確認行程地點')).toBeTruthy();
+  fireEvent.press(view.getByText('修改地點'));
+  expect(view.getByText('選擇校園起點')).toBeTruthy();
+  expect(Linking.openURL).not.toHaveBeenCalled();
 });

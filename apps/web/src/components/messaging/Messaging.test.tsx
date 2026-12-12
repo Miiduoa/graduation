@@ -22,6 +22,7 @@ import {
   markConversationRead,
   togglePrivateMessageReaction,
   markAccountNotificationRead,
+  markLoadedNotificationsRead,
   type PrivateConversation,
   type ConversationContents,
   type NotificationFeed,
@@ -73,6 +74,7 @@ vi.mock('@/lib/privateMessages', async (original) => {
     markConversationRead: vi.fn(),
     togglePrivateMessageReaction: vi.fn(),
     markAccountNotificationRead: vi.fn(),
+    markLoadedNotificationsRead: vi.fn(),
   };
 });
 function conversation(patch: Partial<PrivateConversation> = {}): PrivateConversation {
@@ -185,6 +187,7 @@ beforeEach(() => {
   vi.mocked(markConversationRead).mockResolvedValue();
   vi.mocked(togglePrivateMessageReaction).mockResolvedValue();
   vi.mocked(markAccountNotificationRead).mockResolvedValue();
+  vi.mocked(markLoadedNotificationsRead).mockResolvedValue();
 });
 
 it('uses the authenticated account and real directory content instead of demo role or fake recipients', async () => {
@@ -736,7 +739,7 @@ it('shows source labels and limited coverage without inferring a campus', async 
   });
   render(<MessagesPage />);
   await screen.findByText('成績已公布');
-  expect(screen.getByText(/每個來源最多 50 則/)).toBeTruthy();
+  expect(screen.getByText(/搜尋目前已載入的本校通知/)).toBeTruthy();
   expect(screen.getByText(/成績 · 靜宜大學/)).toBeTruthy();
   expect(screen.getByText('請假 · 未標示校園')).toBeTruthy();
 });
@@ -1348,4 +1351,42 @@ it('only confirms marking a notification as read after the matching feed updates
   updated.notifications[0].read = true;
   act(() => publish(updated));
   expect(screen.getByText('通知已標為已讀')).toBeTruthy();
+});
+
+it('keeps loaded notifications during history loading and clears old results when the account changes', async () => {
+  const expand = vi.fn();
+  vi.mocked(watchAccountNotifications).mockImplementationOnce((_session, receive) => {
+    receive({ ...notifications(), loadEarlier: expand });
+    return () => {};
+  });
+  const page = render(<MessagesPage />);
+  await screen.findByText('成績已公布');
+  const publish = vi.mocked(watchAccountNotifications).mock.lastCall![1];
+  fireEvent.click(screen.getByRole('button', { name: '載入更早通知' }));
+  expect(expand).toHaveBeenCalledTimes(1);
+  act(() => publish({ ...notifications(), loadingEarlier: true }));
+  expect(screen.getByText('正在載入更早通知…')).toBeTruthy();
+  expect(screen.getByText('成績已公布')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '載入更早通知' })).toBeNull();
+  account.user = null;
+  page.rerender(<MessagesPage />);
+  act(() => publish(notifications()));
+  expect(screen.queryByText('成績已公布')).toBeNull();
+});
+
+it('retries only the original loaded unread set without marking a newer arrival or hiding partial success', async () => {
+  vi.mocked(markLoadedNotificationsRead).mockRejectedValueOnce(new Error('unavailable'));
+  render(<MessagesPage />);
+  await screen.findByText('成績已公布');
+  const publish = vi.mocked(watchAccountNotifications).mock.lastCall![1];
+  fireEvent.click(screen.getByRole('button', { name: '將已載入的通知全部標為已讀' }));
+  await screen.findByText('全部已讀同步失敗，請確認連線後重試。');
+  const next = notifications();
+  next.notifications[0].read = true;
+  next.notifications.push({ ...next.notifications[1], id: 'new', title: '新通知' });
+  act(() => publish(next));
+  fireEvent.click(screen.getByRole('button', { name: '重試全部已讀' }));
+  await screen.findByText('已同步這次選取的 1 則通知。');
+  expect(vi.mocked(markLoadedNotificationsRead).mock.lastCall![1].map((row) => row.id)).toEqual(['n-2']);
+  expect(screen.getByText('新通知')).toBeTruthy();
 });

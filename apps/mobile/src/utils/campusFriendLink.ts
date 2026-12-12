@@ -1,9 +1,6 @@
 /** 加好友 QR / deep link：`campus://add-friend?uid=<FirebaseAuthUid>` */
 
-export function buildAddFriendDeepLink(uid: string): string {
-  const q = encodeURIComponent(uid.trim());
-  return `campus://add-friend?uid=${q}`;
-}
+export { buildAddFriendDeepLink } from '@campus/shared/src/campusQr';
 
 export function parseAddFriendUid(raw: string): string | null {
   const s = raw.trim();

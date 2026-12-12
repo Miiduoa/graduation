@@ -836,3 +836,8 @@
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
+.campusServiceEntry {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  min-height: 52px; padding: 12px 16px; border-radius: 16px;
+  color: var(--brand); background: var(--bg-soft); font-weight: 600; text-decoration: none;
+}

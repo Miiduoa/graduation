@@ -843,6 +843,13 @@ export default function LearnAiFirstScreen({
             styles={s}
           />
           <LearnRow
+            title="專注計時"
+            onPress={() => safeNavigate(navigation, 'PomodoroSession', {
+              owner: uid, schoolId, courseName: selectedCourseName,
+            })}
+            styles={s}
+          />
+          <LearnRow
             title="課程申訴"
             onPress={() => safeNavigate(navigation, 'CourseAppeals')}
             styles={s}

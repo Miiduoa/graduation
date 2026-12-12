@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AdminOverview } from './AdminOverview';
+import { AdminSchoolReviewResult } from './AdminSchoolReviewResult';
 
 const createdAt = '2026-11-06T08:00:00.000Z';
 const school = {
@@ -394,4 +395,66 @@ it('does not count an unavailable history as empty', async () => {
   fireEvent.click(screen.getByRole('button', { name: '已完成' }));
   await screen.findByText('部分審核結果讀取失敗，請更新案件。');
   expect(screen.queryByText('目前沒有已完成的案件。')).toBeNull();
+});
+
+it('opens confirmed school decisions without treating opening a manually created school as an approval', async () => {
+  const decidedAt = '2026-11-09T08:00:00Z';
+  const approved = { ...school, applicationId: 'approved-a', createdAt, decidedAt };
+  const denied = {
+    ...approved,
+    kind: 'application',
+    lifecycle: 'rejected',
+    applicationId: 'rejected-b',
+    tenantId: null,
+    displayName: '安和大學',
+    justification: '申請接入教務服務',
+  };
+  fetcher.mockImplementation(async (url: string) => {
+    if (url.endsWith('/schools'))
+      return ok({
+        schools: [approved, denied, { ...school, lifecycle: 'open', displayName: '手動建校' }],
+      });
+    if (url.endsWith('state=hidden') || url.endsWith('state=dismissed')) return ok({ items: [] });
+    return ok(payload(url.replace('/api/platform-admin/', '')));
+  });
+  const queue = render(
+    <AdminOverview context={context} suspended={false} onNavigate={onNavigate} />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '已完成' }));
+  const table = within(await screen.findByRole('table', { name: '已完成的審核' }));
+  expect(table.getByRole('button', { name: '查看學校審核結果：青禾大學' })).toBeTruthy();
+  expect(table.queryByText('手動建校')).toBeNull();
+  expect(table.queryByText('山川大學')).toBeNull();
+  fireEvent.click(table.getByRole('button', { name: '查看學校審核結果：安和大學' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('school-review', { reviewId: 'result:rejected-b' });
+  queue.unmount();
+  const result = (
+    <AdminSchoolReviewResult
+      applicationId="rejected-b"
+      context={context}
+      suspended={false}
+      onBack={vi.fn()}
+      onManageSchool={vi.fn()}
+    />
+  );
+  const view = render(result);
+  const receipt = within(await screen.findByRole('article', { name: '安和大學的審核結果' }));
+  expect(receipt.getByText('未通過')).toBeTruthy();
+  expect(receipt.getByText('申請接入教務服務')).toBeTruthy();
+  expect(receipt.queryByRole('button')).toBeNull();
+  fetcher.mockResolvedValue(new Response('{}', { status: 403 }));
+  fireEvent.click(screen.getByRole('button', { name: '更新結果' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByText('安和大學')).toBeNull();
+  view.rerender(
+    <AdminSchoolReviewResult
+      applicationId="rejected-b"
+      context={context}
+      suspended
+      onBack={vi.fn()}
+      onManageSchool={vi.fn()}
+    />,
+  );
+  expect(screen.queryByText('申請接入教務服務')).toBeNull();
+  expect(fetcher.mock.calls.every(([, options]) => options.method === 'GET')).toBe(true);
 });

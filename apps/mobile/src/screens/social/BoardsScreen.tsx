@@ -27,6 +27,7 @@ import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../../ui/navigationTheme';
 import { useSchool } from '../../state/school';
 import { useAuth } from '../../state/auth';
 import { isFirebaseMockMode } from '../../firebase';
+import { canManageSchoolContent } from '../../ui/SchoolManagementGuard';
 import {
   listBoards,
   readSubscribedBoardIds,
@@ -87,6 +88,10 @@ function BoardsContent() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
+  const canCreate = canManageSchoolContent(auth) && !isFirebaseMockMode();
+  useEffect(() => {
+    if (!canCreate) setComposeOpen(false);
+  }, [canCreate]);
   const [loadError, setLoadError] = useState('');
   const loadVersion = useRef(0);
   const accessGeneration = useRef(0);
@@ -653,7 +658,7 @@ function BoardsContent() {
                 </Text>
                 <Text style={styles.emptyDesc}>
                   {boards.length === 0
-                    ? '這所學校還沒有看板。你可以建立一個，邀請同學一起討論。'
+                    ? (canCreate ? '你可以建立看板，邀請同學一起討論。' : '校方建立看板後，就能在這裡瀏覽。')
                     : '試試其他關鍵字，或清除搜尋。'}
                 </Text>
               </View>
@@ -698,10 +703,10 @@ function BoardsContent() {
                     <Text style={styles.rowTitle} numberOfLines={1}>
                       {b.name}
                     </Text>
-                    {b.defaultAnonymous ? (
+                    {(b.requiresSignedPosts === true || b.defaultAnonymous) ? (
                       <View style={styles.anonChip}>
-                        <Ionicons name="eye-off" size={10} color={theme.colors.textSecondary} />
-                        <Text style={styles.anonChipTxt}>匿名</Text>
+                        <Ionicons name={b.requiresSignedPosts === true ? "person" : "eye-off"} size={10} color={theme.colors.textSecondary} />
+                        <Text style={styles.anonChipTxt}>{b.requiresSignedPosts === true ? '發文必須署名' : '匿名'}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -743,23 +748,27 @@ function BoardsContent() {
         />
       )}
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="建立新看板"
-        style={[styles.fab, { bottom: insets.bottom + TAB_BAR_CONTENT_BOTTOM_PADDING + 16 }]}
-        onPress={() => setComposeOpen(true)}
-      >
-        <Ionicons name="add" size={24} color={theme.colors.onAccent} />
-      </Pressable>
+      {canCreate && (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="建立新看板"
+            style={[styles.fab, { bottom: insets.bottom + TAB_BAR_CONTENT_BOTTOM_PADDING + 16 }]}
+            onPress={() => setComposeOpen(true)}
+          >
+            <Ionicons name="add" size={24} color={theme.colors.onAccent} />
+          </Pressable>
 
-      <CreateBoardModal
-        visible={composeOpen}
-        onDismiss={() => setComposeOpen(false)}
-        onCreated={async () => {
-          setComposeOpen(false);
-          await load();
-        }}
-      />
+          <CreateBoardModal
+            visible={composeOpen}
+            onDismiss={() => setComposeOpen(false)}
+            onCreated={async () => {
+              setComposeOpen(false);
+              await load();
+            }}
+          />
+        </>
+      )}
     </View>
   );
 }
@@ -778,6 +787,13 @@ function CreateBoardModal(props: {
   const [type, setType] = useState<CampusBoardType>('topic');
   const [rules, setRules] = useState('');
   const [anon, setAnon] = useState(false);
+  const [requiresSignedPosts, setRequiresSignedPosts] = useState(false);
+  const pending = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -786,6 +802,7 @@ function CreateBoardModal(props: {
       setRules('');
       setType('topic');
       setAnon(false);
+      setRequiresSignedPosts(false);
     }
   }, [props.visible]);
 
@@ -794,6 +811,7 @@ function CreateBoardModal(props: {
   }, [type]);
 
   const submit = async () => {
+    if (pending.current || !canManageSchoolContent(auth)) return;
     const uid = auth.user?.uid;
     const sid = school?.id;
     if (!uid || !sid || isFirebaseMockMode()) {
@@ -807,6 +825,7 @@ function CreateBoardModal(props: {
       Alert.alert('看板名稱', '請至少 2 個字');
       return;
     }
+    pending.current = true;
     setBusy(true);
     try {
       await createBoard({
@@ -814,15 +833,18 @@ function CreateBoardModal(props: {
         name: name.trim(),
         type,
         rules: rules.trim(),
-        defaultAnonymous: anon,
+        defaultAnonymous: !requiresSignedPosts && anon,
+        ...(requiresSignedPosts && { requiresSignedPosts: true }),
         createdBy: uid,
       });
+      if (!mounted.current) return;
       Alert.alert('已建立', '看板已上架，下拉重新整理即可看到。');
       props.onCreated();
     } catch (e: any) {
-      Alert.alert('建立失敗', e?.message ?? String(e));
+      if (mounted.current) Alert.alert('建立失敗', e?.message ?? String(e));
     } finally {
-      setBusy(false);
+      pending.current = false;
+      if (mounted.current) setBusy(false);
     }
   };
 
@@ -870,11 +892,25 @@ function CreateBoardModal(props: {
           </View>
 
           <View style={styles.switchRow}>
+            <Text style={[styles.fieldLabel, { flex: 1 }]}>發文必須署名</Text>
+            <Switch
+              accessibilityLabel="發文必須署名"
+              value={requiresSignedPosts}
+              disabled={busy}
+              onValueChange={setRequiresSignedPosts}
+            />
+          </View>
+          <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.fieldLabel}>預設匿名發文</Text>
               <Text style={styles.hintMuted}>開啟後此看板的發文預設「匿名」</Text>
             </View>
-            <Switch value={anon} onValueChange={setAnon} />
+            <Switch
+              accessibilityLabel="預設匿名發文"
+              value={!requiresSignedPosts && anon}
+              disabled={busy || requiresSignedPosts}
+              onValueChange={setAnon}
+            />
           </View>
 
           <Text style={styles.fieldLabel}>看板規則（選填）</Text>
@@ -889,6 +925,8 @@ function CreateBoardModal(props: {
           />
 
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="建立看板"
             style={[styles.primaryBtn, busy && { opacity: 0.6 }]}
             disabled={busy}
             onPress={submit}

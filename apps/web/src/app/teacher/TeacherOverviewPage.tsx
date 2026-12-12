@@ -17,6 +17,7 @@ import { isTeacherOverviewId, type TeacherOverviewCourse } from '@/lib/teacherOv
 import { useTeacherOverview } from '@/lib/useTeacherOverview';
 import { usePersonalTodayRecords } from '@/lib/usePersonalTodayRecords';
 import { useDemoRole } from '@/lib/demoRole';
+import { TeacherAssignments, type GradeDraftCache } from '@/components/teaching/TeacherAssignments';
 import { TeacherRequests } from './TeacherRequests';
 import styles from './teacherOverview.module.css';
 
@@ -86,16 +87,35 @@ function TodayClasses({ uid, schoolId, courses, now }: Scope & Courses & { now: 
   </section>;
 }
 
-function AssignmentQueue({ courses, schoolId, partial }: Courses & { partial: boolean }) {
+function AssignmentQueue({ courses, schoolId, partial, refresh }: Courses & { partial: boolean; refresh: () => void }) {
+  const [current, setCurrent] = useState('');
+  const [completed, setCompleted] = useState<string[]>([]);
+  const [drafts] = useState<GradeDraftCache>(() => new Map());
   const rows = courses.flatMap(course => course.assignments.map(work => ({ course, work })))
     .sort((a, b) => b.work.pending - a.work.pending || (a.work.dueAt ?? '9999').localeCompare(b.work.dueAt ?? '9999'));
   const pending = rows.reduce((count, { work }) => count + work.pending, 0);
+  const keyOf = (row: typeof rows[number]) => JSON.stringify([row.course.id, row.work.id]);
+  const selected = rows.find(row => keyOf(row) === current);
+  const next = rows.find(row => (row.work.pending > 0 || row.work.partial) && keyOf(row) !== current && !completed.includes(keyOf(row)));
+  if (selected) return <section className={styles.panel} aria-label="逐份批改">
+    <div className={styles.heading}>
+      <h2>批改與成績</h2>
+      <Button onClick={() => { setCurrent(''); setCompleted([]); refresh(); }}>返回授課總覽</Button>
+    </div>
+    <Select label="選擇課程與作業" value={current} onChange={event => setCurrent(event.target.value)}
+      options={rows.map(row => ({ value: keyOf(row), label: `${row.course.name}・${row.work.title}` }))} />
+    <Link href={courseHref(selected.course.id, schoolId, '/gradebook')}>成績冊</Link>
+    <TeacherAssignments key={current} schoolId={schoolId} courseId={selected.course.id}
+      assignments={[selected.work]} refresh={refresh} continuous={{ assignmentId: selected.work.id, drafts,
+        next: next ? () => { setCompleted(previous => [...previous, current]); setCurrent(keyOf(next)); } : undefined }} />
+  </section>;
   return <section className={styles.panel} aria-labelledby="teacher-queue">
     <div className={styles.heading}>
       <h2 id="teacher-queue">待批改 <span>{count(pending, partial)}</span></h2>
       {courses.length === 1 ? <Link href={courseHref(courses[0].id, schoolId, '/gradebook')}>成績冊</Link>
         : <a href="#teacher-management">成績冊</a>}
     </div>
+    {next && <Button variant="primary" onClick={() => setCurrent(keyOf(next))}>逐份批改</Button>}
     {!rows.length ? <p>{partial ? '目前無法確認完整的作業清單。' : '目前沒有已發布的作業。'}</p> :
       <div role="table" aria-label="授課課程" className={styles.table}>
         <div className={styles.tableHeading} role="row">
@@ -192,7 +212,7 @@ function TeacherOverviewContent({ uid, schoolId, schoolName, leaveApiEnabled }: 
       {data && data.courses.length > 0 ? <div className={styles.columns}>
         <div className={styles.stack}>
           <TodayClasses uid={uid} schoolId={schoolId} courses={data.courses} now={now} />
-          <AssignmentQueue schoolId={schoolId} courses={data.courses} partial={data.partial} />
+          <AssignmentQueue schoolId={schoolId} courses={data.courses} partial={data.partial} refresh={refresh} />
         </div>
         <div className={styles.stack}>
           <TeacherRequests uid={uid} schoolId={schoolId} leaveApiEnabled={leaveApiEnabled} />

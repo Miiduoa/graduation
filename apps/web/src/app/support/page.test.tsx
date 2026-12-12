@@ -122,3 +122,20 @@ it('無法分享與超長說明均能改用複製，不將開啟外部應用視�
   expect(writeText).toHaveBeenCalledWith(expect.stringContaining(text));
   expect(screen.queryByText(/已送出/)).toBeNull();
 });
+
+it('搜尋並展開通知說明，清除無結果搜尋後可重新選擇說明', () => {
+  render(<SupportPage />);
+  const search = screen.getByRole('searchbox', { name: '搜尋常見問題' });
+  fireEvent.change(search, { target: { value: '免打擾' } });
+  const notifications = screen.getByRole('button', { name: '如何設定通知？' });
+  fireEvent.click(notifications);
+  expect(screen.getByRole('link', { name: '前往通知設定' }).getAttribute('href')).toBe('/settings?section=notifications');
+  fireEvent.click(notifications);
+  expect(screen.queryByRole('link', { name: '前往通知設定' })).toBeNull();
+  fireEvent.change(search, { target: { value: '不存在的問題' } });
+  expect(screen.getByRole('status').textContent).toBe('找不到相關說明');
+  expect(screen.getByRole('link', { name: '意見回饋' }).getAttribute('href')).toBe('#support-form');
+  fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
+  expect(document.activeElement).toBe(search);
+  expect(screen.getByRole('button', { name: '如何修改個人資料？' })).toBeTruthy();
+});

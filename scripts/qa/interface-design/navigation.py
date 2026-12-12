@@ -1,4 +1,5 @@
 import re
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.async_api import expect
 
@@ -6,6 +7,56 @@ from playwright.async_api import expect
 def link_name(label):
     """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
     return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
+
+async def check_campus_directory(page, capture):
+    entry = page.get_by_role('link', name='搜尋校園服務', exact=True)
+    await entry.click()
+    content = page.locator('#campus-services-result')
+    search = page.locator('main').get_by_role('searchbox', name='搜尋服務', exact=True)
+    await expect(page.locator('main a[href*="pickup="]')).to_have_count(0)
+    for group, name, service, path in [
+        ('daily', '餐飲與住宿', '宿舍', '/dormitory'),
+        ('resources', '校園資源', '列印', '/print'),
+        ('travel', '出行與設施', '無障礙設施', '/map/accessibility'),
+    ]:
+        await content.get_by_role('link', name=name, exact=True).click()
+        await expect(page.get_by_role('heading', name=name, level=1)).to_be_visible()
+        assert parse_qs(urlsplit(page.url).query)['group'] == [group]
+        destination = urlsplit(await content.get_by_role('link', name=service, exact=True).get_attribute('href'))
+        assert destination.path == path and parse_qs(destination.query).get('schoolId') == ['pu'], destination
+        await page.get_by_role('link', name='收合分類', exact=True).click()
+
+    await search.fill('公車')
+    await expect(page.get_by_role('heading', name='校園服務搜尋結果', level=1)).to_be_visible()
+    await search.press('Enter')
+    await expect(content).to_be_focused()
+    assert parse_qs(urlsplit(page.url).query)['q'] == ['公車']
+    await content.get_by_role('link', name='台中交通', exact=True).click()
+    await expect(page).to_have_url(re.compile(r'/bus\?'))
+    await page.go_back()
+    await expect(search).to_have_value('公車')
+    await search.fill('借書')
+    await content.get_by_role('link', name='圖書館', exact=True).click()
+    await expect(page).to_have_url(re.compile(r'/library\?'))
+    await page.go_back()
+    await expect(search).to_have_value('借書')
+    await search.fill('找不到的校園服務xyz')
+    await expect(page.get_by_role('heading', name='找不到相關服務', level=1)).to_be_visible()
+    assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+    await capture('campus-directory-empty')
+    await page.get_by_role('button', name='查看所有服務', exact=True).click()
+    await expect(search).to_be_focused()
+    await expect(search).to_have_value('')
+    await expect(content.get_by_role('link')).to_have_count(3)
+    await search.fill('怎麼看作業')
+    await expect(page.get_by_role('heading', name='依需求前往服務', level=1)).to_be_visible()
+    task = urlsplit(await content.get_by_role('link', name='查看待交作業', exact=True).get_attribute('href'))
+    query = parse_qs(task.query)
+    assert task.path == '/classroom' and query.get('task') == ['pending'] and query.get('schoolId') == ['pu'], task
+    await page.get_by_role('button', name='清除搜尋', exact=True).click()
+    await page.get_by_role('link', name='返回校園', exact=True).click()
+    await expect(entry).to_be_visible()
 
 
 async def check_navigation_geometry(page, config, report):
@@ -236,7 +287,7 @@ async def check_service_navigation(page, config, report, capture):
     report['checks'].append('Services adapt to panel width and text size; hover keeps words still; new-tab click preserves the task; real Back restores the source menu and Escape clears its draft; Enter retains query and campus without submitting during IME composition')
 
     await page.get_by_role('button', name='查看生活服務', exact=True).click()
-    await expect(page.get_by_role('heading', name='生活', exact=True)).to_be_visible()
+    await expect(page.get_by_role('heading', name='校園', exact=True, level=1)).to_be_visible()
     card = page.locator('a[data-service-href="/library"]')
     await card.scroll_into_view_if_needed()
     await card.hover()
@@ -250,5 +301,7 @@ async def check_service_navigation(page, config, report, capture):
     await page.mouse.up()
     assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
     await capture('life-service-directory')
+    await check_campus_directory(page, capture)
+    report['checks'].append('Campus directory follows all three categories, preserves the selected school, restores submitted searches on Back, and recovers from an empty result.')
     report['checks'].append('Life directory uses actual product components; pressing a service gives visible feedback without moving content or overflowing the viewport')
     await page.get_by_role('button', name='返回今天', exact=True).click()

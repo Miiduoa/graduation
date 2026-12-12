@@ -22,6 +22,7 @@ export default function MapPage(props: {
     schoolId?: string;
     campus?: string;
     route?: string | string[];
+    planner?: string | string[];
     focus?: string | string[];
     query?: string | string[];
   }>;
@@ -42,7 +43,7 @@ export default function MapPage(props: {
 
   return (
     <SiteShell
-      title="校園地圖"
+      title={searchParams?.planner === '1' ? '規劃行程' : '校園地圖'}
       schoolName={schoolName}
       compactHeading
     >
@@ -52,6 +53,7 @@ export default function MapPage(props: {
           school={schoolId}
           schoolName={schoolName}
           route={route}
+          planner={searchParams?.planner === '1'}
           focus={focus}
           query={query}
           publicTask={port}

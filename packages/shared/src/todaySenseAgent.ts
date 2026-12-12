@@ -1,4 +1,4 @@
-import { makeScopedStorageKey } from './tenant';
+import { makeScopedStorageKey, makeScopedStoragePrefix } from './tenant';
 import { formatTaipeiDateTime, type SenseCard } from './todaySense';
 
 export const AGENT_CONSENT_VERSION = 1 as const;
@@ -111,7 +111,7 @@ export function listAcceptedAgentConsentKeys(
   const keys: string[] = [];
   for (let index = 0; index < storage.length; index += 1) {
     const key = storage.key(index);
-    if (!key || !key.includes('todaySenseAgent')) continue;
+    if (!key?.startsWith(makeScopedStoragePrefix('todaySenseAgent'))) continue;
     if (parseAgentConsent(storage.getItem(key)) === 'accepted') keys.push(key);
   }
   return keys;

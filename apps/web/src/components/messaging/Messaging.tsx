@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  notificationListFilter,
   notificationTypeLabel,
   notificationCampusLabel,
 } from '@campus/shared/src/notificationListFilter';
@@ -51,6 +50,7 @@ import {
   markConversationRead,
   togglePrivateMessageReaction,
   markAccountNotificationRead,
+  markLoadedNotificationsRead,
   notificationDestination,
   type MessagingSession,
   type MessagingFailure,
@@ -1013,13 +1013,18 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
   const searchRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [bulk, setBulk] = useState<{
+    status: 'pending' | 'failed' | 'saved';
+    targets: AccountNotification[];
+  } | null>(null);
   const [marked, setMarked] = useState<string | null>(null);
   const lock = useRef(false);
   const mark = async (notification: AccountNotification) => {
-    if (!isCurrent() || lock.current || state.status !== 'ready') return;
+    if (!isCurrent() || lock.current || state.status !== 'ready' || state.data?.loadingEarlier) return;
     lock.current = true;
     const key = `${notification.source}:${notification.id}`;
     setPending(key);
+    setBulk(null);
     setMarked(null);
     setError('');
     try {
@@ -1032,9 +1037,33 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
       if (isCurrent()) setPending(null);
     }
   };
-  const rows = filterNotifications(state.data?.notifications ?? [], filters);
+  const loaded = state.data?.notifications ?? [];
+  const failedTargets = new Set(bulk?.status === 'failed'
+    ? bulk.targets.map((row) => `${row.source}:${row.id}`) : []);
+  const loadedUnread = loaded.filter((row) => !row.read);
+  const remaining = loadedUnread.filter((row) => failedTargets.has(`${row.source}:${row.id}`));
+  async function markAll() {
+    if (!isCurrent() || lock.current || state.status !== 'ready' || state.data?.loadingEarlier) return;
+    // A retry stays scoped to the original selection, even if newer unread rows arrived.
+    const targets = remaining.length ? remaining : loadedUnread;
+    if (!targets.length) return;
+    lock.current = true;
+    setError('');
+    setMarked(null);
+    setBulk({ status: 'pending', targets });
+    try {
+      await markLoadedNotificationsRead(session, targets, isCurrent);
+      if (isCurrent()) setBulk({ status: 'saved', targets });
+    } catch {
+      if (isCurrent()) setBulk({ status: 'failed', targets });
+    } finally {
+      lock.current = false;
+    }
+  }
+  const bulkPending = bulk?.status === 'pending';
+  const rows = filterNotifications(loaded, filters);
   const hasSearchFilters = !!filters.q.trim() || filters.category !== 'all';
-  const unreadCount = notificationListFilter(state.data?.notifications ?? [], 'unread').length;
+  const unreadCount = loadedUnread.length;
   return (
     <div className={styles.stack}>
       <div className={styles.quickFilters} role="group" aria-label="通知分類">
@@ -1107,9 +1136,27 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
       </div>
       </details>
       <span className={styles.srOnly} id="notification-search-range">
-        搜尋已載入的通知，每個來源最多 50 則。
+        搜尋目前已載入的本校通知。
       </span>
       <StateNotice status={state.status} retry={retry} />
+      {state.status === 'ready' && (
+        <div className={styles.toolbar}>
+          {state.data?.loadEarlier && (
+            <button className={styles.button} type="button" disabled={!!pending || bulkPending}
+              onClick={state.data.loadEarlier}>載入更早通知</button>
+          )}
+          {state.data?.loadingEarlier && <p role="status">正在載入更早通知…</p>}
+          {unreadCount > 0 && (
+            <button className={styles.button} type="button"
+              disabled={!!pending || bulkPending || state.data?.loadingEarlier} onClick={() => void markAll()}>
+              {remaining.length ? '重試全部已讀' : '將已載入的通知全部標為已讀'}
+            </button>
+          )}
+          {bulkPending && <p role="status">正在同步已讀狀態…</p>}
+          {remaining.length > 0 && <p role="alert">全部已讀同步失敗，請確認連線後重試。</p>}
+          {bulk?.status === 'saved' && <p role="status">已同步這次選取的 {bulk.targets.length} 則通知。</p>}
+        </div>
+      )}
       {marked && state.status === 'ready' && state.data?.notifications.some((item) =>
         `${item.source}:${item.id}` === marked && item.read
       ) && <p role="status">通知已標為已讀</p>}
@@ -1168,7 +1215,7 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                         <button
                           className={styles.button}
                           type="button"
-                          disabled={pending !== null}
+                          disabled={pending !== null || bulkPending || state.data?.loadingEarlier}
                           onClick={() => void mark(notification)}
                         >
                           {pending === id ? '更新中…' : '標記已讀'}

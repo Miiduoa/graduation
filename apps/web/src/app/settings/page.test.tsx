@@ -13,6 +13,7 @@ import {
   serializeAgentConsent,
 } from '@campus/shared/src/todaySenseAgent';
 const agentRuntime = vi.hoisted(() => ({
+  inspectTodaySenseModelCache: vi.fn<() => Promise<'present' | 'empty' | 'unavailable'>>(),
   deleteTodaySenseModelCache: vi.fn(async () => ({
     released: true,
     message: '模型已刪除，已改回規則版。',
@@ -98,6 +99,7 @@ beforeEach(() => {
   clearPlatformAssistantDrafts();
   window.history.replaceState({}, '', '/settings');
   localStorage.clear();
+  agentRuntime.inspectTodaySenseModelCache.mockResolvedValue('empty');
   agentRuntime.deleteTodaySenseModelCache.mockResolvedValue({
     released: true,
     message: '模型已刪除，已改回規則版。',
@@ -245,6 +247,33 @@ it('does not report saved when the server readback differs from the draft', asyn
   expect((screen.getByRole('button', { name: '儲存資料' }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getAllByRole('button', { name: '重新讀取帳號設定' })).toHaveLength(1);
 });
+it('rechecks an unknown write without replacing the draft or repeating the mutation', async () => {
+  render(<SettingsPage />);
+  await openProfile();
+  fireEvent.change(screen.getByLabelText('姓名'), { target: { value: 'Draft change' } });
+  fireEvent.click(screen.getByRole('button', { name: '儲存資料' }));
+  await expectUnconfirmed('profile-save-status');
+  state.read.mockRejectedValueOnce(new Error('offline'));
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取帳號設定' }));
+  await expectUnconfirmed('profile-save-status');
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取帳號設定' }));
+  await waitFor(() => expect(saveStatus('profile-save-status')).toBe('有未儲存的變更'));
+  expect((screen.getByLabelText('姓名') as HTMLInputElement).value).toBe('Draft change');
+  expect(state.saveProfile).toHaveBeenCalledTimes(1);
+});
+
+it('marks the original profile draft saved when a later server read matches it', async () => {
+  render(<SettingsPage />);
+  await openProfile();
+  fireEvent.change(screen.getByLabelText('姓名'), { target: { value: 'Draft change' } });
+  fireEvent.click(screen.getByRole('button', { name: '儲存資料' }));
+  await expectUnconfirmed('profile-save-status');
+  state.profiles.a = state.saveProfile.mock.calls[0][1];
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取帳號設定' }));
+  await expectSaved('profile-save-status');
+  expect(state.saveProfile).toHaveBeenCalledTimes(1);
+});
+
 it('reports a profile update only after matching server readback', async () => {
   state.saveProfile.mockImplementation(async (uid: string, values: Record<string, string>) => {
     state.profiles[uid] = values;
@@ -582,12 +611,32 @@ it('shows delete-model in privacy after download and returns to the rule list', 
   expect(await screen.findByRole('button', { name: AGENT_DELETE_MODEL_ACTION })).toBeTruthy();
   expect(screen.queryByRole('switch')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: AGENT_DELETE_MODEL_ACTION }));
+  expect(agentRuntime.deleteTodaySenseModelCache).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '保留模型' }));
+  expect(parseAgentConsent(localStorage.getItem(agentConsentStorageKey('school:a')))).toBe('accepted');
+  fireEvent.click(screen.getByRole('button', { name: AGENT_DELETE_MODEL_ACTION }));
+  fireEvent.click(screen.getByRole('button', { name: '確認刪除' }));
   await waitFor(() =>
     expect(screen.queryByRole('button', { name: AGENT_DELETE_MODEL_ACTION })).toBeNull(),
   );
   expect(agentRuntime.deleteTodaySenseModelCache).toHaveBeenCalled();
   expect(parseAgentConsent(localStorage.getItem(agentConsentStorageKey('school:a')))).toBe('unset');
   expect(screen.getByText(AGENT_MODEL_DELETED_TEXT)).toBeTruthy();
+});
+it('finds leftover model files without consent and preserves a recovery action after a partial deletion', async () => {
+  agentRuntime.inspectTodaySenseModelCache.mockResolvedValue('present');
+  agentRuntime.deleteTodaySenseModelCache.mockResolvedValueOnce({ released: false, message: 'partial' });
+  render(<SettingsPage />);
+  fireEvent.click(screen.getByRole('button', { name: '隱私' }));
+  await screen.findByText('這台裝置有模型檔案。');
+  fireEvent.click(screen.getByRole('button', { name: AGENT_DELETE_MODEL_ACTION }));
+  fireEvent.click(screen.getByRole('button', { name: '確認刪除' }));
+  await screen.findByText('尚未確認模型檔案與同意紀錄均已清除。');
+  expect(screen.queryByText(AGENT_MODEL_DELETED_TEXT)).toBeNull();
+  agentRuntime.inspectTodaySenseModelCache.mockResolvedValue('empty');
+  fireEvent.click(screen.getByRole('button', { name: '重新確認' }));
+  await screen.findByText('裝置尚未安裝模型');
+  expect(agentRuntime.deleteTodaySenseModelCache).toHaveBeenCalledTimes(1);
 });
 it('locks profile fields while a save is pending so readback cannot erase a newer draft', async () => {
   state.saveProfile.mockImplementation(() => new Promise(() => {}));

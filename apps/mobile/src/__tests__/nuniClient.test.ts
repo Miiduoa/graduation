@@ -488,3 +488,15 @@ it('native ask can await the 55-second server turn while confirmation times out 
   expect(await confirm).toMatchObject({ code: 'NETWORK_ERROR' });
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
+
+it('accepts published menu item identifiers containing dots only in the merchant item segment', async () => {
+  const fetcher = jest.fn(async () => ({ ok: true, status: 200, text: async () => '{}' }));
+  global.fetch = fetcher as unknown as typeof fetch;
+  const base = 'merchant-workspaces/school-one/shop-a/menu/items/';
+  await nuniPlatformRequest(base + 'meal.v2', handle, {}, undefined, 'PUT');
+  expect(fetcher).toHaveBeenCalledWith('https://api.nuni.tw/v1/auth/platform/' + base + 'meal.v2',
+    expect.objectContaining({ method: 'PUT' }));
+  for (const path of [base + '..', base + '../orders', 'orders/meal.v2', base + 'meal%2Fdetail'])
+    await expect(nuniPlatformRequest(path, handle)).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PolicyDocument, type PolicySection } from '@/components/legal/PolicyDocument';
+import { SupportQuestions } from './SupportQuestions';
 import { SupportRequest } from './SupportRequest';
 import { SUPPORT_EMAIL } from '@/lib/legal';
 import { publicPageMetadata } from '@/lib/publicPageMetadata';
@@ -59,6 +60,7 @@ const sections: PolicySection[] = [
 export default function SupportPage() {
   return (
     <PolicyDocument title="支援" sections={sections}>
+      <SupportQuestions />
       <SupportRequest />
     </PolicyDocument>
   );

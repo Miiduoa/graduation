@@ -33,13 +33,7 @@ import {
   type AssistantWritePermissions,
   type QuietHoursTimeKey,
 } from '@campus/shared/src';
-import {
-  AGENT_DELETE_MODEL_ACTION,
-  AGENT_MODEL_EVENT,
-  listAcceptedAgentConsentKeys,
-  notifyAgentModelChanged,
-} from '@campus/shared/src/todaySenseAgent';
-import { deleteTodaySenseModelCache } from '@/lib/todaySenseAgentRuntime';
+import { DeviceModelSettings } from './DeviceModelSettings';
 
 import { AccountDemoSettings } from '@/components/AccountDemoSettings';
 import { PWAInstallSettings } from '@/components/PWAInstallSettings';
@@ -319,6 +313,7 @@ function SettingsContent({
   const schoolLoginReady = useSignInOptions(selection?.selectedSchoolId ?? null, schoolReady, 'school').studentId;
   const mounted = useRef(true);
   const profileLock = useRef(false);
+  const pendingProfile = useRef<ProfileFormState | null>(null);
   const notificationLock = useRef(false);
   const signOutLock = useRef(false);
   const [profileLoadError, setProfileLoadError] = useState('');
@@ -360,6 +355,7 @@ function SettingsContent({
   }
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [checkingProfile, setCheckingProfile] = useState(false);
   const [savingNotifications, setSavingNotifications] = useState(false);
   const [savingAssistantPermissions, setSavingAssistantPermissions] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -393,27 +389,6 @@ function SettingsContent({
   );
   const [localPrefsReady, setLocalPrefsReady] = useState(false);
   const [localPrefsSaved, setLocalPrefsSaved] = useState(true);
-  const [agentModelInstalled, setAgentModelInstalled] = useState(false);
-  const [agentModelMessage, setAgentModelMessage] = useState('');
-  const [deletingAgentModel, setDeletingAgentModel] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    const refreshAgentModel = () => {
-      setAgentModelInstalled(listAcceptedAgentConsentKeys(window.localStorage).length > 0);
-    };
-    refreshAgentModel();
-    window.addEventListener('storage', refreshAgentModel);
-    window.addEventListener(AGENT_MODEL_EVENT, refreshAgentModel);
-    return () => {
-      window.removeEventListener('storage', refreshAgentModel);
-      window.removeEventListener(AGENT_MODEL_EVENT, refreshAgentModel);
-    };
-  }, []);
-
   useEffect(() => {
     if (typeof window === 'undefined') {
       return;
@@ -581,7 +556,47 @@ function SettingsContent({
     setUnconfirmedScope(scope);
     setSavedScopes((previous) => ({ ...previous, [scope]: false }));
   };
-  const reloadAccountSettings = () => setLoadAttempt((value) => value + 1);
+  async function readProfileReceipt(owner: User, expected: ProfileFormState) {
+    const snapshot = await getDocFromServer(doc(getDb(), 'users', owner.uid));
+    if (!snapshot.exists() || snapshot.metadata?.fromCache || snapshot.metadata?.hasPendingWrites) {
+      throw new Error('Profile is unavailable on the server');
+    }
+    const data = snapshot.data();
+    return {
+      stored: emptyProfileForm(owner, data as UserProfile),
+      matches: Object.entries(expected).every(([key, value]) => data[key] === value),
+    };
+  }
+
+  const reloadAccountSettings = async () => {
+    const expected = pendingProfile.current;
+    if (!expected) {
+      setLoadAttempt((value) => value + 1);
+      return;
+    }
+    if (!user || !isCurrent() || profileLock.current || signOutLock.current) return;
+    profileLock.current = true;
+    setCheckingProfile(true);
+    try {
+      const { stored, matches } = await readProfileReceipt(user, expected);
+      if (!isCurrent()) return;
+      setBaselines((current) => ({ ...current, profile: stored }));
+      if (matches) {
+        setProfileForm(stored);
+        markSaved('profile');
+      } else {
+        info('伺服器上的個人資料與這次修改不同。你可以繼續編輯。');
+      }
+      pendingProfile.current = null;
+      setUnconfirmedScope(null);
+      setProfileLoadError('');
+    } catch {
+      if (isCurrent()) markUnconfirmed('profile', '暫時無法確認儲存結果，請重新讀取個人資料。');
+    } finally {
+      profileLock.current = false;
+      if (isCurrent()) setCheckingProfile(false);
+    }
+  };
   // Unsaved drafts survive switching sections; warn before leaving the page.
   useEffect(() => {
     if (!anyDirty) return;
@@ -749,20 +764,16 @@ function SettingsContent({
         throw new Error(result.error ?? 'Unknown profile update error');
       }
 
-      const saved = await getDocFromServer(doc(getDb(), 'users', user.uid));
+      const { stored: savedProfile, matches } = await readProfileReceipt(user, expected);
       if (!isCurrent()) return;
-      if (
-        !saved.exists() ||
-        Object.entries(expected).some(([key, value]) => saved.data()[key] !== value)
-      )
-        throw new Error('Profile changes were not confirmed');
-      const savedProfile = emptyProfileForm(user, saved.data() as UserProfile);
+      if (!matches) throw new Error('Profile changes were not confirmed');
       setBaselines((current) => ({ ...current, profile: savedProfile }));
       setProfileForm(savedProfile);
       markSaved('profile');
     } catch (saveError) {
       console.error('Failed to save profile:', saveError);
       if (isCurrent()) {
+        pendingProfile.current = expected;
         markUnconfirmed('profile', '個人資料的儲存結果尚未確認。請重新讀取後檢查。');
       }
     } finally {
@@ -776,6 +787,7 @@ function SettingsContent({
       signOutLock.current ||
       nuni.loading ||
       savingProfile ||
+      checkingProfile ||
       savingNotifications ||
       (user && !isCurrent()) ||
       (!user && !nuni.session && !nuni.pendingLogout)
@@ -1279,37 +1291,8 @@ function SettingsContent({
           <SettingRow title="取消通知訂閱">
             <Link className="btn" href="/unsubscribe">取消通知訂閱</Link>
           </SettingRow>
-          {agentModelInstalled ? (
-            <SettingRow
-              title="裝置端模型"
-              subtitle="刪除後將改用規則排序。"
-            >
-              <button
-                type="button"
-                className="btn"
-                disabled={deletingAgentModel}
-                onClick={async () => {
-                  if (deletingAgentModel) return;
-                  setDeletingAgentModel(true);
-                  try {
-                    for (const key of listAcceptedAgentConsentKeys(window.localStorage)) {
-                      window.localStorage.removeItem(key);
-                    }
-                    const result = await deleteTodaySenseModelCache();
-                    notifyAgentModelChanged();
-                    setAgentModelInstalled(false);
-                    setAgentModelMessage(result.message);
-                  } finally {
-                    setDeletingAgentModel(false);
-                  }
-                }}
-              >
-                {AGENT_DELETE_MODEL_ACTION}
-              </button>
-            </SettingRow>
-          ) : null}
+          <DeviceModelSettings />
         </div>
-        {agentModelMessage ? <p role="status">{agentModelMessage}</p> : null}
         <div>
           <Link className="btn" href={`/privacy${schoolSearch}`}>
             查看隱私政策
@@ -1338,7 +1321,7 @@ function SettingsContent({
           type="button"
           className={`btn ${styles.signOutButton}`}
           onClick={() => void handleSignOut()}
-          disabled={nuni.loading || savingProfile || savingNotifications}
+          disabled={nuni.loading || savingProfile || checkingProfile || savingNotifications}
         >
           登出帳號
         </button>
@@ -1500,7 +1483,11 @@ function SettingsContent({
             id="profile-save-status"
             state={saveState('profile', savingProfile)}
             detail="請重新讀取後檢查，不會自動重送。"
-            verify={{ label: '重新讀取帳號設定', onClick: reloadAccountSettings, disabled: loadingProfile }}
+            verify={{
+              label: checkingProfile ? '讀取中…' : '重新讀取帳號設定',
+              onClick: reloadAccountSettings,
+              disabled: loadingProfile || checkingProfile,
+            }}
           >
             <button
               type="submit"
@@ -1608,8 +1595,8 @@ function SettingsContent({
             !(unconfirmedScope && SAVE_SCOPE_SECTION[unconfirmedScope] === activeSection) && (
               <section className={styles.notice} role="alert">
                 <p>{profileLoadError}</p>
-                <button className="btn" onClick={reloadAccountSettings}>
-                  重新讀取帳號設定
+                <button className="btn" onClick={reloadAccountSettings} disabled={checkingProfile}>
+                  {checkingProfile ? '讀取中…' : '重新讀取帳號設定'}
                 </button>
               </section>
             )}

@@ -511,13 +511,22 @@ export function WorkspaceList({
               查看收藏的教材
             </Link>
           </section>
-          {directory.length > 0 && (
+          {directoryReady && (
             <section className={styles.sidePanel}>
               <div className={styles.sideTitle}>
                 <CampusIcon name="search" size={20} />
                 <h2>找教材</h2>
               </div>
-              <CourseMaterialSearch key={membershipKey} compact context={context} schoolCoursework={schoolCoursework?.view} />
+              <CourseMaterialSearch
+                key={membershipKey}
+                compact
+                context={context}
+                schoolCoursework={schoolCoursework?.view}
+                onJoin={() => {
+                  setAction('join');
+                  requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#join-course-form input[name="code"]')?.focus());
+                }}
+              />
             </section>
           )}
           <section className={styles.sidePanel} id="course-entry">

@@ -170,6 +170,9 @@ test('help uses actual version and feedback route, with searchable answers and n
   await act(async () => {});
   expect(view.getByText('2.4.6')).toBeTruthy();
   expect(view.queryByText(/support@|MVP|2024 年|影片和圖文/)).toBeNull();
+  fireEvent.press(view.getByRole('button', { name: '如何設定通知？' }));
+  fireEvent.press(view.getByRole('button', { name: '前往通知設定' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('NotificationSettings');
   fireEvent.changeText(view.getByLabelText('搜尋常見問題'), '深色');
   fireEvent.press(view.getByRole('button', { name: '如何切換深色模式？' }));
   expect(view.getByText(/選擇後立即套用/)).toBeTruthy();

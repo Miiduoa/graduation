@@ -317,6 +317,15 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('workload selection and preview', () => {
+  it('offers the local focus timer without requiring school calendar draft access', () => {
+    render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} showWeek={false} />);
+    open();
+    fireEvent.click(screen.getByText('專注計時', { selector: 'summary' }));
+    fireEvent.click(screen.getByRole('button', { name: '開始 25 分鐘' }));
+    expect(screen.getByRole('heading', { name: '專注中' })).toBeTruthy();
+    expect(mocks.request).not.toHaveBeenCalled();
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
   it('starts collapsed with no selected work, no read request and no write', () => {
     render(<StudyWorkloadPlannerContent scope={scope} tasks={TASKS} />);
     expect(screen.queryByRole('checkbox')).toBeNull();

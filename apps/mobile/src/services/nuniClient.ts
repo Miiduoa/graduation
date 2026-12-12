@@ -29,7 +29,9 @@ export const nuniPlatformRequest: NuniTransport = async (
   method,
   query,
 ) => {
-  if (!/^[a-z0-9-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path) || (handle && !NUNI_HANDLE.test(handle)))
+  const validPath = /^[a-z0-9-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path) ||
+    /^merchant-workspaces\/[a-z0-9][a-z0-9-]*[a-z0-9]\/[A-Za-z0-9_-]+\/menu\/items\/[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(path);
+  if (!validPath || (handle && !NUNI_HANDLE.test(handle)))
     throw new NuniError(400, 'INVALID_REQUEST');
   if (
     query &&

@@ -741,7 +741,8 @@ service cloud.firestore {
 
       match /boards/{boardId} {
         allow read: if isSchoolMember(schoolId);
-        allow create, update: if hasEditorRole(schoolId);
+        allow create, update: if hasEditorRole(schoolId)
+          && request.resource.data.get('requiresSignedPosts', false) is bool;
         allow delete: if hasRole(schoolId, 'admin');
       }
 
@@ -760,14 +761,18 @@ service cloud.firestore {
           let post = request.resource.data;
           return post.schoolId == schoolId
             && post.boardId is string
+            && post.boardId.matches('^[^/]+$')
+            && exists(/databases/$(database)/documents/schools/$(schoolId)/boards/$(post.boardId))
             && post.createdAt != null
             && post.title is string
             && post.get('likes', 0) == 0 && post.get('likedBy', []) == []
             && (
-              (post.anonymous == true && !('authorUid' in post) && post.aliasSnapshot is string)
+              (post.anonymous == true && !('authorUid' in post) && post.aliasSnapshot is string
+                && getAfter(/databases/$(database)/documents/schools/$(schoolId)/boards/$(post.boardId)).data.get('requiresSignedPosts', false) == false)
               || (
                 post.anonymous == false
                 && post.authorUid == request.auth.uid
+                && !('aliasSnapshot' in post)
               )
             );
         }
