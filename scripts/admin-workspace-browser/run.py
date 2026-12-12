@@ -570,8 +570,8 @@ async def scenarios(browser, report):
             page = await new_page(browser, fixture, report, width, height)
             await page.goto(f"{ORIGIN}/admin?theme={theme}")
             await expect(page.get_by_role("heading", level=1, name="平台管理")).to_be_visible()
-            await expect(page.get_by_role("button", name=re.compile(r"^查看店家申請："))).to_be_visible()
-            await expect(page.get_by_role("button", name=re.compile(r"^查看掛靠申請："))).to_be_visible()
+            await expect(page.get_by_role("button", name=re.compile(r"^查看店家申請：")).first).to_be_visible()
+            await expect(page.get_by_role("button", name=re.compile(r"^查看掛靠申請：")).first).to_be_visible()
             await check_layout(page, report, f"{width}-{theme}/overview")
             await capture(page, report, f"overview-{width}-{theme}.png")
             for title, section in (("學校申請", "school-review"), ("店家申請", "merchants"),
