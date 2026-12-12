@@ -2,7 +2,8 @@ name: nuni gate evidence revalidation
 on:
   workflow_run:
     workflows: [CI, CodeQL, Course access review, E2E Tests (Maestro), Mobile Agent Regression, Campus Spatial Browser, Preview Deploy, nuni gate review evidence changed]
-    # requested is not emitted for reruns. in_progress is essential here.
+    # Keep invalidation while a new run is queued/running, including reruns where
+    # GitHub emits no requested event. Coalesce inspections below, not withdrawals.
     types: [requested, in_progress, completed]
   issue_comment:
     types: [edited, deleted]
@@ -22,16 +23,26 @@ jobs:
     if: >-
       github.repository == 'Miiduoa/graduation' && github.ref == 'refs/heads/main' &&
       (github.event_name != 'issue_comment' || github.event.issue.pull_request)
+    # Every replacement reads live evidence for the same head. Limit cancellation
+    # to this read-only job: an earlier withdrawal may be awaiting environment approval.
+    # Distinct heads and full-repository polls must not cancel each other's inspection.
+    concurrency:
+      group: ${{ github.workflow }}-inspect-${{ github.event.workflow_run.pull_requests[0].head.sha || github.event.workflow_run.head_commit.id || github.event.issue.number || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       needs_revocation: ${{ steps.inspect.outputs.needs_revocation }}
     steps:
-      - name: Fetch only trusted default-branch revision
+      - name: Fetch trusted gate scripts only
         run: |
           set -euo pipefail
           git init -q
-          git fetch --no-tags --depth=1 https://github.com/Miiduoa/graduation.git "$GITHUB_SHA"
+          git remote add origin https://github.com/Miiduoa/graduation.git
+          git config remote.origin.promisor true
+          git config remote.origin.partialclonefilter blob:none
+          git sparse-checkout set --no-cone /scripts/merge-gate/
+          git -c protocol.version=2 fetch --no-tags --depth=1 --filter=blob:none origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Inspect published pilot evidence without App credentials
@@ -51,11 +62,15 @@ jobs:
     timeout-minutes: 15
     environment: nuni-merge-gate
     steps:
-      - name: Fetch only trusted default-branch revision
+      - name: Fetch trusted gate scripts only
         run: |
           set -euo pipefail
           git init -q
-          git fetch --no-tags --depth=1 https://github.com/Miiduoa/graduation.git "$GITHUB_SHA"
+          git remote add origin https://github.com/Miiduoa/graduation.git
+          git config remote.origin.promisor true
+          git config remote.origin.partialclonefilter blob:none
+          git sparse-checkout set --no-cone /scripts/merge-gate/
+          git -c protocol.version=2 fetch --no-tags --depth=1 --filter=blob:none origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Revalidate again and withdraw only invalid App checks

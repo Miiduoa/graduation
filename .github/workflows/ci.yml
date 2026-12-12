@@ -8,7 +8,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # PR result jobs may outlive cancellation. They must not hold the next PR run.
+  # Preserve the original branch-wide lock for push/manual runs and production.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-run-{0}', github.run_id) || github.ref }}
   # A newer main run must not interrupt a partially applied production deployment.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -19,6 +21,9 @@ env:
 jobs:
   security-gates:
     name: Security Gates
+    concurrency:
+      group: ${{ github.workflow }}-security-gates-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     # Process-level installer recovery must match the supported Ubuntu runtime
     # used by every job that actually installs the browser and system packages.
     runs-on: ubuntu-24.04
@@ -182,6 +187,9 @@ jobs:
 
   lint-and-typecheck:
     name: Lint & Type Check
+    concurrency:
+      group: ${{ github.workflow }}-lint-and-typecheck-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -223,6 +231,9 @@ jobs:
 
   test-mobile:
     name: Mobile Tests
+    concurrency:
+      group: ${{ github.workflow }}-test-mobile-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -289,6 +300,9 @@ jobs:
 
   test-web:
     name: Web Tests shard ${{ matrix.shard }}/4
+    concurrency:
+      group: ${{ github.workflow }}-test-web-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ matrix.shard || 'all' }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -457,6 +471,9 @@ jobs:
 
   test-nuni-assistant:
     name: Assistant Integration Tests
+    concurrency:
+      group: ${{ github.workflow }}-test-nuni-assistant-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -484,6 +501,9 @@ jobs:
 
   test-functions:
     name: Functions Tests
+    concurrency:
+      group: ${{ github.workflow }}-test-functions-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -506,6 +526,9 @@ jobs:
 
   test-rules:
     name: Firestore Rules Tests
+    concurrency:
+      group: ${{ github.workflow }}-test-rules-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -545,6 +568,9 @@ jobs:
 
   build-mobile:
     name: Build Mobile
+    concurrency:
+      group: ${{ github.workflow }}-build-mobile-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     needs: [security-gates, lint-and-typecheck, test-mobile, test-functions, test-rules]
     steps:
@@ -611,6 +637,9 @@ jobs:
 
   build-web:
     name: Build Web
+    concurrency:
+      group: ${{ github.workflow }}-build-web-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     # Match the OS supported by the pinned Chromium tooling used by browser checks.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
