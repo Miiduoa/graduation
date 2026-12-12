@@ -161,7 +161,8 @@ class PackagingTests(unittest.TestCase):
 
     def test_grants_script_unit_suite(self):
         result = subprocess.run(
-            ['node', '--test', str(HERE / 'apply-288-grants.test.mjs')],
+            ['node', '--test', str(HERE / 'apply-288-grants.test.mjs'),
+             str(HERE / 'readonly-288.test.mjs')],
             cwd=HERE, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

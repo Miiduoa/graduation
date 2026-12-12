@@ -23,14 +23,54 @@ pnpm --filter @campus/api build
 
 ### Assertion keys
 
-Confirmed from `apps/web/src/lib/server/tronClassCampusSignIn.ts` and `platform-entry-host.mjs`:
-
 | Side | Names |
 | --- | --- |
 | Web | `NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY`, `NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID` |
 | API | `NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY`, `NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID` |
 
-Generate a dedicated Ed25519 pair in the deployment secret store. Do not reuse cookie, OAuth or session keys, and do not print key material.
+The API host reads both names from `process.env` in `platform-entry-host.mjs` (`env.NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY` / `env.NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID`, defaulting to `process.env`). Web documents the private key and key ID in `apps/web/nuni.env.example`. The Web signer module (`tronClassCampusSignIn.ts`) is not on this tree yet; when it lands it must keep the same `process.env` names. Fly secrets and per-machine `--env` are the same at runtime: both become `process.env`. The process does not distinguish how a variable was injected.
+
+#### Production key-setup plan
+
+1. Generate a dedicated Ed25519 pair outside the repo. Do not reuse cookie, OAuth or session keys, and do not print PEM material:
+
+```sh
+openssl genpkey -algorithm Ed25519 -out /path/outside/repo/campus-login.p8
+openssl pkey -in /path/outside/repo/campus-login.p8 -pubout -out /path/outside/repo/campus-login.pub
+# Choose a short KEY_ID (1–80 of A–Z a–z 0–9 _ -). Keep the files off the checkout.
+```
+
+2. **nuni-api** — public key and key ID as **per-machine env** on the two serving machines only. Never `fly secrets set`, never `fly secrets deploy`, never plain `fly deploy` on nuni-api (any of those creates an app-wide release and can restart every machine, including the do-not-touch box). Never touch `8303d0c7191918`.
+
+```sh
+export EXPO_NO_DOTENV=1
+# Public key only. Do not put the private key on nuni-api.
+fly machine update 857656ef1e7798 -a nuni-api \
+  --env NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY="$(cat /path/outside/repo/campus-login.pub)" \
+  --env NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID='<key-id>'
+fly machine update d897e35f345428 -a nuni-api \
+  --env NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY="$(cat /path/outside/repo/campus-login.pub)" \
+  --env NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID='<key-id>'
+```
+
+3. **nuni-web** — private key and the same key ID via `fly secrets set --stage`. `--stage` does not restart machines. The existing Web release script (`.github/workflows/web-release.yml`) applies staged secrets on the next `flyctl deploy --app nuni-web --update-only` rolling update.
+
+```sh
+export EXPO_NO_DOTENV=1
+fly secrets set --app nuni-web --stage \
+  NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID='<key-id>'
+# Private key from stdin / file, not from shell history. Then the Web release workflow.
+```
+
+Do this after the candidate API image is serving with flags still off. An unrecognized `KEY_ID` fails closed. Do not enable `NUNI_CAMPUS_LOGIN_ENABLED` until both sides have the matching pair.
+
+#### Pitfalls
+
+- `fly secrets set` without `--stage` on nuni-api, `fly secrets deploy`, and `fly deploy -a nuni-api` are forbidden here: they are app-wide and can restart `8303d0c7191918`.
+- `fly machine update --env` restarts that one machine. Set keys before flipping flags. `--env` values can appear in `fly machine status` JSON; that is why the **public** key is per-machine env and the **private** key is a Fly secret on web.
+- `--stage` secrets are invisible until the next Web deploy. Staging KEY_ID on web and setting KEY_ID on API machines in different windows leaves a mismatch.
+- PEM newlines: keep the public key in a file and let `$(cat …)` pass it; do not paste private key material into argv or this README.
+- Runtime equality of secret vs env does not make them equal operationally. A machine `--env` of the same name as a secret is overridden by the secret on Fly. Do not set the API public key both ways.
 
 ### Migration role, duplicate precheck, grants
 
@@ -45,9 +85,11 @@ MIGRATION_DATABASE_URL=... node deploy/nuni-api/account-linking/apply-288-grants
 
 Section A is empty: serving already has account/credential/session DML. Section B grants `SELECT, INSERT, UPDATE, DELETE` on the two new transaction tables to `neondb_owner`, only after 288 is recorded with checksum `ee03d488…`, and only as the owner of those tables.
 
-### Compatible rollback
+### Compatible rollback and database rollback reality
 
-Once 288 is recorded, the current production image cannot boot in verify mode. Build the compatibility image from live digest `8e615c8e…` plus the same 288 SQL only. Do not reuse `composed/Dockerfile.rollback` or digest `be815455` / `a0b2bd6c`. This does not roll the database back and does not push an image. Read the full current digest from the registry at build time; do not paste it into this file:
+288 has **no down SQL**. The numbered file is additive: method CHECK, TronClass source CHECK, one-tronclass unique index, two transaction tables, `REVOKE PUBLIC`. The runner cannot un-apply it. Do not DELETE from `schema_migrations`, DROP the new tables, or restore a pre-288 image that lacks the 288 file: boot verify fails with `unexpected migration records`.
+
+Image rollback after 288 is recorded: build the compatibility image from the live digest plus the same 288 SQL only. That image can boot; it does not undo DDL. Do not reuse `composed/Dockerfile.rollback` or digest `be815455` / `a0b2bd6c`. Read the full current digest from the registry at build time; do not paste it into this file:
 
 ```sh
 python3 deploy/nuni-api/build.py --campus-login-compatible-rollback --prepare-only --output-dir /tmp/nuni-288-rollback
@@ -56,17 +98,61 @@ python3 deploy/nuni-api/build.py --campus-login-compatible-rollback --prepare-on
 #   python3 deploy/nuni-api/build.py --campus-login-compatible-rollback
 ```
 
+Database rollback is a Neon restore of a point taken **before** 288, not this overlay:
+
+```sh
+python3 deploy/nuni-api/account-linking/create_restore_point.py --dry-run \
+  --project-id "$NEON_PROJECT_ID" --branch-id "$NEON_BRANCH_ID"
+# Live (operator machine with NEON_API_KEY; never print it):
+# python3 deploy/nuni-api/account-linking/create_restore_point.py \
+#   --confirm=create-288-restore-point \
+#   --project-id "$NEON_PROJECT_ID" --branch-id "$NEON_BRANCH_ID"
+```
+
+The created name is `pre-288-prod-<Taipei time>` (Asia/Taipei `YYYYMMDD-HHMM`). Restoring that point is a DBA operation on Neon; this script only names and creates the point. Take it after duplicate precheck is clean and before migrate.
+
+### Fly one-off runner (288)
+
+`run_oneoff_288.py` is the 288 counterpart of the 285 one-off path (`fly machine run` + `--file-local`, modeled on `composed/fly-migrate.mjs` → `dist/migrate.js`). It never prints secrets or connection strings, never targets serving machines `857656ef1e7798` / `d897e35f345428` or do-not-touch `8303d0c7191918`, and `--dry-run` prints planned fly commands only.
+
+| Mode | What it does |
+| --- | --- |
+| `precheck` | `apply-288-grants.mjs --precheck` (read-only; must be 0 rows) |
+| `readonly` | `readonly-288.mjs` (read-only; registered? checksum vs `ee03d488…`) |
+| `migrate` | runs precheck then readonly first; applies 288 only if precheck=0 and 288 is unregistered; owner preload refuses `nuni_migrator` |
+| `grantsB` | `apply-288-grants.mjs --section=B --confirm=apply-288-grants` |
+
+```sh
+export EXPO_NO_DOTENV=1
+python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=precheck --dry-run
+python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly --dry-run
+# migrate needs the candidate image that already contains 288 SQL (not the current serving digest):
+python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=migrate --dry-run \
+  --image registry.fly.io/nuni-api@sha256:<candidate-with-288>
+python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=grantsB --dry-run
+# Live one-offs (operator with Fly + injected MIGRATION_DATABASE_URL; migrate URL must be neondb_owner):
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=precheck --confirm=run-288-oneoff
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly --confirm=run-288-oneoff
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=migrate --confirm=run-288-oneoff \
+#   --image registry.fly.io/nuni-api@sha256:<candidate-with-288>
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=grantsB --confirm=run-288-oneoff
+```
+
+The one-off inherits the app's already-injected `MIGRATION_DATABASE_URL`. For **migrate** that URL must already be the `neondb_owner` direct (non-pooler) connection. Do not `fly secrets set` a new URL for this window. If the injected role is `nuni_migrator`, `verify-288-owner.mjs` fails closed and 288 is not applied.
+
 ### Recommended production order
 
 1. Build and keep the compatible rollback image (288 SQL on current digest). Do not enable flags.
-2. Read-only duplicate precheck. If any row exists, stop; reconcile by hand. Do not run 288.
-3. Run migration 288 as `neondb_owner` (not `nuni_migrator`) through the existing runner.
-4. Apply section B grants with `apply-288-grants.mjs`.
-5. Deploy the candidate API image with flags still off. Confirm boot against the new migration list.
-6. Set matching assertion `KEY_ID`, Web private key, API public key.
-7. Enable `NUNI_CAMPUS_LOGIN_ENABLED` then `NUNI_GOOGLE_ACCOUNT_LINK_ENABLED` on Web and API.
+2. Create Neon restore point `pre-288-prod-<Taipei time>` with `create_restore_point.py`.
+3. `run_oneoff_288.py --mode=precheck`. If any row exists, stop; reconcile by hand. Do not run 288.
+4. `run_oneoff_288.py --mode=readonly` must show 288 unregistered.
+5. `run_oneoff_288.py --mode=migrate` as `neondb_owner` (not `nuni_migrator`) through `fly-migrate-288.mjs` → `dist/migrate.js`. The migrate mode itself re-runs precheck and readonly and refuses unless precheck=0 and 288 is still unregistered.
+6. `run_oneoff_288.py --mode=grantsB`.
+7. Deploy the candidate API image with flags still off (`fly machine update` on the two serving machines only). Confirm boot against the new migration list.
+8. Set matching assertion `KEY_ID`, Web private key (`fly secrets set --stage` + Web release), API public key (`fly machine update --env` on the two serving machines). See key-setup plan above.
+9. Enable `NUNI_CAMPUS_LOGIN_ENABLED` then `NUNI_GOOGLE_ACCOUNT_LINK_ENABLED` on Web and API.
 
-This overlay still produces local source only.
+This overlay still produces local source only. The one-off runner plans Fly commands; it does not push images.
 
 ## Prepare and exercise the host
 

@@ -1,0 +1,406 @@
+"""Plan and run Fly one-off machines for migration 288.
+
+Modes:
+  precheck  — 288 duplicate precheck (must return 0 rows). Read-only.
+  readonly  — report whether 288 is registered and its checksum (ee03d488…). Read-only.
+  migrate   — apply 288 via fly-migrate.mjs → dist/migrate.js as neondb_owner, not nuni_migrator.
+  grantsB   — apply-288-grants.mjs --section=B --confirm=apply-288-grants.
+
+Must run on a new Fly one-off machine (same pattern as 285 / composed RUNBOOK).
+Never prints secrets or connection strings. Never targets serving or do-not-touch
+machines. --dry-run prints the planned fly commands only.
+
+Live migrate refuses unless this invocation's precheck is 0 rows and readonly
+shows 288 unregistered. Live runs require --confirm=run-288-oneoff.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+HERE = Path(__file__).resolve().parent
+API = HERE.parent
+ROOT = API.parents[1]
+COMPOSED = API / 'composed'
+APP = 'nuni-api'
+REGION = 'nrt'
+DO_NOT_TOUCH = ('8303d0c7191918',)
+SERVING = ('857656ef1e7798', 'd897e35f345428')
+FORBIDDEN_MACHINES = DO_NOT_TOUCH + SERVING
+PRODUCTION_IMAGE = (
+    'registry.fly.io/nuni-api@sha256:'
+    '8e615c8eb44e9d9d4ec0fe97bc707eddaff65aed7cd5fecbdc9bd0af22823ba7'
+)
+MIGRATION_ID = '288_platform_tronclass_entry_and_google_link'
+MIGRATION_CHECKSUM = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a'
+REQUIRED_ROLE = 'neondb_owner'
+FORBIDDEN_ROLE = 'nuni_migrator'
+LIVE_CONFIRM = 'run-288-oneoff'
+GRANTS_CONFIRM = 'apply-288-grants'
+MODES = ('precheck', 'readonly', 'migrate', 'grantsB')
+URL_RE = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*://[^\s\'"]+|postgres(?:ql)?://[^\s\'"]+', re.I)
+
+
+def redact(value):
+    return URL_RE.sub('[redacted]', str(value))
+
+
+def log_event(event, fields=None):
+    payload = {'event': event}
+    if fields:
+        payload.update(fields)
+    print(json.dumps(payload, ensure_ascii=False))
+
+
+def stamp():
+    return datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--mode', required=True, choices=MODES)
+    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--confirm', default=None)
+    parser.add_argument('--image', default=None, help='registry.fly.io/nuni-api@sha256:…')
+    parser.add_argument('--app', default=APP)
+    parser.add_argument('--region', default=REGION)
+    parser.add_argument('--name', default=None)
+    parser.add_argument('--wait-timeout', default='300s')
+    args = parser.parse_args(argv)
+    if args.app != APP:
+        parser.error('app-must-be-nuni-api')
+    if args.region != REGION:
+        parser.error('region-must-be-nrt')
+    if not args.dry_run and args.confirm != LIVE_CONFIRM:
+        parser.error('confirm-required')
+    return args
+
+
+def default_image(mode, explicit):
+    if explicit:
+        return explicit
+    if mode == 'migrate':
+        raise ValueError('migrate-image-required')
+    return PRODUCTION_IMAGE
+
+
+def refuse_forbidden_target(text):
+    lowered = text.lower()
+    for machine in FORBIDDEN_MACHINES:
+        if machine in lowered:
+            raise ValueError('forbidden-machine')
+    if 'fly secrets set' in lowered or 'flyctl secrets set' in lowered:
+        raise ValueError('secrets-set-forbidden')
+    if 'fly secrets deploy' in lowered or 'flyctl secrets deploy' in lowered:
+        raise ValueError('secrets-deploy-forbidden')
+    if re.search(r'\bfly(?:ctl)? deploy\b', lowered) and 'nuni-api' in lowered:
+        raise ValueError('plain-deploy-forbidden')
+
+
+def machine_env(mode):
+    name = {
+        'precheck': 'nuni-288-precheck',
+        'readonly': 'nuni-288-readonly',
+        'migrate': 'nuni-288-migrate',
+        'grantsB': 'nuni-288-grants-b',
+    }[mode]
+    env = {
+        'EXPO_NO_DOTENV': '1',
+        'NODE_ENV': 'production',
+        'DATABASE_APPLICATION_NAME': name,
+        'DATABASE_POOL_MAX': '1',
+        'DATABASE_CONNECTION_TIMEOUT_MS': '5000',
+        'DATABASE_STATEMENT_TIMEOUT_MS': '60000',
+        'DATABASE_QUERY_TIMEOUT_MS': '70000',
+        'DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS': '90000',
+    }
+    if mode == 'migrate':
+        env['NUNI_288_REQUIRED_ROLE'] = REQUIRED_ROLE
+        env['NUNI_288_FORBIDDEN_ROLE'] = FORBIDDEN_ROLE
+    return env
+
+
+def machine_cmd(mode):
+    if mode == 'precheck':
+        return ['node', '/opt/release/apply-288-grants.mjs', '--precheck', f'--confirm={GRANTS_CONFIRM}']
+    if mode == 'readonly':
+        return ['node', '/opt/release/readonly-288.mjs']
+    if mode == 'migrate':
+        return ['node', '/opt/release/fly-migrate-288.mjs']
+    if mode == 'grantsB':
+        return ['node', '/opt/release/apply-288-grants.mjs', '--section=B', f'--confirm={GRANTS_CONFIRM}']
+    raise ValueError('unknown-mode')
+
+
+def file_locals(mode):
+    grants = HERE / 'apply-288-grants.mjs'
+    sql = HERE / '288_runtime_grants.review-only.sql'
+    readonly = HERE / 'readonly-288.mjs'
+    wrapper = HERE / 'fly-migrate-288.mjs'
+    owner = HERE / 'verify-288-owner.mjs'
+    fly_migrate = COMPOSED / 'fly-migrate.mjs'
+    verifier = COMPOSED / 'verify-migration-session.mjs'
+    if mode == 'precheck':
+        return [('/opt/release/apply-288-grants.mjs', grants)]
+    if mode == 'readonly':
+        return [
+            ('/opt/release/readonly-288.mjs', readonly),
+            ('/opt/release/apply-288-grants.mjs', grants),
+        ]
+    if mode == 'migrate':
+        return [
+            ('/opt/release/fly-migrate-288.mjs', wrapper),
+            ('/opt/release/verify-288-owner.mjs', owner),
+            ('/opt/release/verify-migration-session.mjs', verifier),
+            ('/opt/release/fly-migrate.mjs', fly_migrate),
+        ]
+    if mode == 'grantsB':
+        return [
+            ('/opt/release/apply-288-grants.mjs', grants),
+            ('/opt/release/288_runtime_grants.review-only.sql', sql),
+        ]
+    raise ValueError('unknown-mode')
+
+
+def machine_config(mode):
+    config = {
+        'init': {'cmd': machine_cmd(mode)},
+        'services': [],
+        'mounts': [],
+        'restart': {'policy': 'no'},
+        'env': machine_env(mode),
+    }
+    dumped = json.dumps(config)
+    refuse_forbidden_target(dumped)
+    if URL_RE.search(dumped):
+        raise ValueError('config-must-not-contain-urls')
+    return config
+
+
+def fly_run_argv(mode, image, name):
+    argv = [
+        'fly', 'machine', 'run', image,
+        '-a', APP, '--region', REGION,
+        '--name', name, '--restart', 'no', '--autostart=false',
+        '--skip-dns-registration', '--detach',
+        '--machine-config', f'/tmp/nuni-288-{mode}-machine.json',
+    ]
+    for remote, local in file_locals(mode):
+        argv.extend(['--file-local', f'{remote}={local.relative_to(ROOT)}'])
+    refuse_forbidden_target(' '.join(argv))
+    return argv
+
+
+def planned_jobs(mode, image, name=None):
+    when = stamp()
+    jobs = []
+    sequence = ('precheck', 'readonly', 'migrate') if mode == 'migrate' else (mode,)
+    for step in sequence:
+        step_image = image if step == 'migrate' else (image if mode != 'migrate' else PRODUCTION_IMAGE)
+        step_name = name if (name and step == mode) else f'nuni-288-{step}-{when}'
+        jobs.append({
+            'mode': step,
+            'name': step_name,
+            'image': step_image,
+            'argv': fly_run_argv(step, step_image, step_name),
+            'config': machine_config(step),
+            'wait': ['fly', 'machine', 'wait', '<one-off-id>', '-a', APP, '--state', 'stopped',
+                     '--wait-timeout', '300s'],
+            'logs': ['fly', 'logs', '-a', APP, '--machine', '<one-off-id>', '--no-tail'],
+            'destroy': ['fly', 'machine', 'destroy', '<one-off-id>', '-a', APP, '--force'],
+        })
+    return jobs
+
+
+def parse_precheck_logs(text):
+    text = redact(text)
+    duplicates = None
+    failed = False
+    for line in text.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        name = event.get('event')
+        if name == 'grants.precheck_completed':
+            duplicates = int(event.get('duplicateAccounts', 0))
+        if name == 'grants.duplicate_precheck' and 'duplicateAccounts' in event:
+            duplicates = int(event['duplicateAccounts'])
+        if name == 'grants.failed':
+            failed = True
+    if failed:
+        raise ValueError('precheck-failed')
+    if duplicates is None:
+        raise ValueError('precheck-unconfirmed')
+    return {'duplicateAccounts': duplicates}
+
+
+def parse_readonly_logs(text):
+    text = redact(text)
+    report = None
+    failed = False
+    for line in text.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        name = event.get('event')
+        if name in {'migration.288.readonly', 'migration.288.readonly_completed'}:
+            report = {
+                'registered': bool(event.get('registered')),
+                'checksum': event.get('checksum'),
+                'matchesExpected': bool(event.get('matchesExpected')),
+                'role': event.get('role'),
+            }
+        if name == 'migration.288.readonly_failed':
+            failed = True
+    if failed:
+        raise ValueError('readonly-failed')
+    if report is None:
+        raise ValueError('readonly-unconfirmed')
+    return report
+
+
+def migrate_allowed(precheck, readonly):
+    if precheck.get('duplicateAccounts') != 0:
+        return False
+    if readonly.get('registered'):
+        return False
+    return True
+
+
+def print_plan(jobs):
+    for job in jobs:
+        log_event('oneoff.288.plan', {
+            'mode': job['mode'],
+            'name': job['name'],
+            'image': job['image'],
+            'argv': job['argv'],
+            'init': job['config']['init']['cmd'],
+            'envKeys': sorted(job['config']['env']),
+            'requiredRole': REQUIRED_ROLE if job['mode'] == 'migrate' else None,
+            'forbiddenRole': FORBIDDEN_ROLE if job['mode'] == 'migrate' else None,
+            'expectedChecksum': MIGRATION_CHECKSUM if job['mode'] == 'readonly' else None,
+            'wait': job['wait'],
+            'destroy': job['destroy'],
+        })
+
+
+def write_config(path, config):
+    path = Path(path)
+    path.write_text(json.dumps(config, indent=2) + '\n')
+    return path
+
+
+def run_fly(argv, runner):
+    rendered = [redact(part) for part in argv]
+    refuse_forbidden_target(' '.join(rendered))
+    result = runner(argv)
+    stdout = redact(getattr(result, 'stdout', '') or '')
+    stderr = redact(getattr(result, 'stderr', '') or '')
+    code = result.returncode
+    if code != 0:
+        log_event('oneoff.288.fly_failed', {'code': code})
+        raise ValueError('fly-failed')
+    return stdout, stderr
+
+
+def extract_machine_id(text):
+    text = redact(text)
+    match = re.search(r'\b([a-f0-9]{14})\b', text)
+    if not match:
+        raise ValueError('oneoff-id-missing')
+    machine = match.group(1)
+    if machine in FORBIDDEN_MACHINES:
+        raise ValueError('forbidden-machine')
+    return machine
+
+
+def execute_job(job, runner, wait_timeout):
+    config_path = Path(f"/tmp/nuni-288-{job['mode']}-machine.json")
+    write_config(config_path, job['config'])
+    stdout, stderr = run_fly(job['argv'], runner)
+    machine = extract_machine_id(stdout + '\n' + stderr)
+    wait = ['fly', 'machine', 'wait', machine, '-a', APP, '--state', 'stopped',
+            '--wait-timeout', wait_timeout]
+    run_fly(wait, runner)
+    logs_argv = ['fly', 'logs', '-a', APP, '--machine', machine, '--no-tail']
+    logs, _ = run_fly(logs_argv, runner)
+    destroy = ['fly', 'machine', 'destroy', machine, '-a', APP, '--force']
+    run_fly(destroy, runner)
+    return {'id': machine, 'logs': logs}
+
+
+def default_runner(argv):
+    env = {key: value for key, value in os.environ.items()
+           if key not in {'DATABASE_URL', 'MIGRATION_DATABASE_URL', 'NEON_API_KEY'}}
+    return subprocess.run(argv, capture_output=True, text=True, env=env)
+
+
+def main(argv=None, runner=default_runner):
+    args = parse_args(argv)
+    try:
+        image = default_image(args.mode, args.image)
+        jobs = planned_jobs(args.mode, image, args.name)
+        if args.dry_run:
+            print_plan(jobs)
+            log_event('oneoff.288.dry_run', {
+                'mode': args.mode,
+                'jobs': [job['mode'] for job in jobs],
+                'migrateGated': args.mode == 'migrate',
+            })
+            return 0
+        if args.mode == 'migrate':
+            precheck_job, readonly_job, migrate_job = jobs
+            precheck = execute_job(precheck_job, runner, args.wait_timeout)
+            precheck_report = parse_precheck_logs(precheck['logs'])
+            log_event('oneoff.288.precheck', precheck_report)
+            readonly = execute_job(readonly_job, runner, args.wait_timeout)
+            readonly_report = parse_readonly_logs(readonly['logs'])
+            log_event('oneoff.288.readonly', {
+                'registered': readonly_report['registered'],
+                'checksum': readonly_report['checksum'],
+                'matchesExpected': readonly_report['matchesExpected'],
+                'expectedChecksum': MIGRATION_CHECKSUM,
+            })
+            if not migrate_allowed(precheck_report, readonly_report):
+                log_event('oneoff.288.migrate_refused', {
+                    'reason': 'precheck-or-registered',
+                    'duplicateAccounts': precheck_report['duplicateAccounts'],
+                    'registered': readonly_report['registered'],
+                })
+                return 1
+            execute_job(migrate_job, runner, args.wait_timeout)
+            log_event('oneoff.288.migrate_completed', {'requiredRole': REQUIRED_ROLE})
+            return 0
+        result = execute_job(jobs[0], runner, args.wait_timeout)
+        if args.mode == 'precheck':
+            report = parse_precheck_logs(result['logs'])
+            log_event('oneoff.288.precheck', report)
+            return 0 if report['duplicateAccounts'] == 0 else 1
+        if args.mode == 'readonly':
+            report = parse_readonly_logs(result['logs'])
+            log_event('oneoff.288.readonly', {
+                'registered': report['registered'],
+                'checksum': report['checksum'],
+                'matchesExpected': report['matchesExpected'],
+                'expectedChecksum': MIGRATION_CHECKSUM,
+            })
+            return 0
+        log_event('oneoff.288.grantsB_completed', {'confirm': GRANTS_CONFIRM})
+        return 0
+    except ValueError as error:
+        log_event('oneoff.288.failed', {'code': redact(str(error))})
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
