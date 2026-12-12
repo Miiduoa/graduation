@@ -4,6 +4,10 @@
  * owner/session preloads into a root-owned dir, chmod 0444, read the owner
  * URL into the child env, seal the secret files, then drop to node before
  * fly-migrate-288.mjs. Serving never imports this file.
+ *
+ * node:24 alpine BusyBox cannot honor util-linux drop flags. Never spawn an
+ * external helper. Drop with setgroups([]) then spawn Node as uid 1000 / gid 1000.
+ * The child self-checks before any DB connection.
  */
 import { accessSync, chmodSync, chownSync, constants, copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -15,10 +19,13 @@ export const SOURCE_VERIFIER = '/opt/release/verify-migration-session.mjs';
 export const PROTECTED_DIR = '/opt/release/root-readonly';
 export const PROTECTED_OWNER = `${PROTECTED_DIR}/verify-288-owner.mjs`;
 export const PROTECTED_VERIFIER = `${PROTECTED_DIR}/verify-migration-session.mjs`;
+export const LAUNCHER_PATH = '/opt/release/launch-288-migrate.mjs';
 export const NODE_UID = 1000;
 export const NODE_GID = 1000;
 export const DEFAULT_CHILD = ['/opt/release/fly-migrate-288.mjs'];
 export const SECRET_PATHS = [OWNER_URL_PATH, TOKEN_PATH];
+export const PROBE_ROOT_FLAG = '--probe-root';
+export const PRINT_DROPPED_IDENTITY_FLAG = '--print-dropped-identity';
 
 const SAFE_REASONS = new Set([
   'launcher-not-root',
@@ -144,61 +151,81 @@ function failClosed(call) {
   }
 }
 
-export function dropAndExec(argv, {
-  which = resolveBinary,
-  spawn = spawnSync,
-  execPath = process.execPath,
-  setuid = (uid) => process.setuid(uid),
-  setgid = (gid) => process.setgid(gid),
-  setgroups = process.setgroups?.bind(process),
+export function formatIdentity(role, {
   getuid = () => process.getuid(),
   getgid = () => process.getgid(),
   getgroups = () => (typeof process.getgroups === 'function' ? process.getgroups() : []),
-  access = accessSync,
+} = {}) {
+  const uid = getuid();
+  const gid = getgid();
+  const groups = [...(getgroups() || [])];
+  return `probe.${role} uid=${uid} gid=${gid} groups=${groups.join(',')} getgroups=${groups.join(' ')}`;
+}
+
+export function dropAndExec(argv, {
+  spawn = spawnSync,
+  execPath = process.execPath,
+  setgroups = process.setgroups?.bind(process),
   cwd = '/app',
   env = process.env,
-  secretPaths = [],
 } = {}) {
-  const spawnOpts = { cwd, stdio: 'inherit', env };
-  const setpriv = which('setpriv');
-  if (setpriv) {
-    return spawn(setpriv, [
-      `--reuid=${NODE_UID}`,
-      `--regid=${NODE_GID}`,
-      '--clear-groups',
-      '--no-new-privs',
-      execPath,
-      ...argv,
-    ], spawnOpts);
-  }
   if (typeof setgroups !== 'function') throw new Error('privilege-drop-failed');
   failClosed(() => setgroups([]));
-  failClosed(() => setgid(NODE_GID));
-  failClosed(() => setuid(NODE_UID));
-  assertDroppedPrivileges({ getuid, getgid, getgroups });
-  assertUnreadable(secretPaths, { access });
-  return spawn(execPath, argv, spawnOpts);
+  const spawnOpts = {
+    cwd,
+    stdio: 'inherit',
+    env,
+    uid: NODE_UID,
+    gid: NODE_GID,
+  };
+  let result;
+  try {
+    result = spawn(execPath, argv, spawnOpts);
+  } catch {
+    throw new Error('privilege-drop-failed');
+  }
+  if (!result || result.error || !Number.isInteger(result.status)) {
+    throw new Error('privilege-drop-failed');
+  }
+  return result;
 }
 
 export async function main(argv = process.argv.slice(2), io = {}) {
   let code = 1;
+  const flag = argv[0];
+  const emitExit = flag !== PROBE_ROOT_FLAG && flag !== PRINT_DROPPED_IDENTITY_FLAG;
   try {
     const getuid = io.getuid ?? (() => process.getuid());
-    if (getuid() !== 0) throw new Error('launcher-not-root');
-    protectPreloads(io);
-    const url = await (io.resolveOwnerUrl ?? resolveOwnerUrl)(io);
-    const secretPaths = io.secretPaths ?? SECRET_PATHS;
-    const sealed = sealSecretFiles(secretPaths, io);
-    const childEnv = { ...(io.env ?? process.env), MIGRATION_DATABASE_URL: url };
-    delete childEnv.DATABASE_URL;
-    const child = argv.length ? argv : DEFAULT_CHILD;
-    const result = dropAndExec(child, { ...io, env: childEnv, secretPaths: sealed });
-    code = Number.isInteger(result.status) ? result.status : 1;
+    if (flag === PRINT_DROPPED_IDENTITY_FLAG) {
+      assertDroppedPrivileges(io);
+      console.log(formatIdentity('dropped', io));
+      code = 0;
+    } else if (getuid() !== 0) {
+      throw new Error('launcher-not-root');
+    } else if (flag === PROBE_ROOT_FLAG) {
+      console.log(formatIdentity('root', io));
+      const launcherPath = io.launcherPath ?? LAUNCHER_PATH;
+      const result = dropAndExec([launcherPath, PRINT_DROPPED_IDENTITY_FLAG], io);
+      code = result.status;
+      if (code !== 0) throw new Error('privilege-drop-failed');
+    } else {
+      protectPreloads(io);
+      const url = await (io.resolveOwnerUrl ?? resolveOwnerUrl)(io);
+      const secretPaths = io.secretPaths ?? SECRET_PATHS;
+      sealSecretFiles(secretPaths, io);
+      const childEnv = { ...(io.env ?? process.env), MIGRATION_DATABASE_URL: url };
+      delete childEnv.DATABASE_URL;
+      const child = argv.length ? argv : DEFAULT_CHILD;
+      const result = dropAndExec(child, { ...io, env: childEnv });
+      code = result.status;
+    }
   } catch (error) {
     logEvent('migration.job.precondition_failed', { reason: reasonCode(error) });
     code = 1;
   }
-  console.log(JSON.stringify({ event: 'migration.job.exit', code }));
+  if (emitExit) {
+    console.log(JSON.stringify({ event: 'migration.job.exit', code }));
+  }
   return code;
 }
 

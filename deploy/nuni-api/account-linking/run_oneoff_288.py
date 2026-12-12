@@ -3,9 +3,11 @@
 Modes:
   precheck   — 288 duplicate precheck (must return 0 rows). Read-only.
   readonly   — report whether 288 is registered and its checksum (ee03d488…). Read-only.
-  probe-root — candidate-image machine with the same root exec wiring as migrate,
-               but exec=['id'] (and getgroups). No secrets, owner URL, or DB env.
-               No auto_destroy: record logs and exit, then destroy like other modes.
+  probe-root — candidate-image machine with the same root exec wiring as migrate.
+               exec runs launch-288-migrate.mjs --probe-root: print root id, then the
+               launcher's Node drop, then the dropped child prints uid/gid/groups.
+               No secrets, owner URL, or DB env. No auto_destroy: record logs and
+               exit, then destroy like other modes.
   migrate    — apply 288 via fly-migrate.mjs → dist/migrate.js as neondb_owner, not nuni_migrator.
                Refuses unless a successful probe-root record for the same image digest exists.
   grantsB    — apply-288-grants.mjs --section=B --confirm=apply-288-grants.
@@ -20,7 +22,8 @@ ENTRYPOINT) and a single processes[] row with the same exec plus user=root.
 entrypoint and cmd are empty so no second process can run the image default CMD.
 The launcher copies owner/session preloads into /opt/release/root-readonly
 (0444, root:root), reads the owner URL while still root, seals the secret files,
-then drops to node before fly-migrate-288.mjs. The writable check is not removed.
+then Node-drops (setgroups([]), spawn uid=1000/gid=1000; never an external helper)
+before fly-migrate-288.mjs. The writable check is not removed.
 
 `fly machine wait` is not success. Logs must show migration.job.exit code 0
 (migrate) or grants.completed without grants.failed (grantsB), and the machine
@@ -29,10 +32,11 @@ has no `machine status --json`). `fly logs --json` on v0.4.118 is pretty-printed
 concatenated JSON, not NDJSON; events come from each record's `message`, filtered
 by instance / meta.Instance. Prefixed text logs remain a fallback. Only the
 one-off machine id counts. Redacted logs are saved to --record-dir before destroy.
-No mode sets auto_destroy: a sub-second probe-root `id` would otherwise vanish
+No mode sets auto_destroy: a sub-second probe-root would otherwise vanish
 before wait. If the machine is already gone after a successful start, probe-root
 accepts only that exact id's `Main child exited normally with code: 0` plus
-uid=0/gid=0; otherwise fail closed.
+probe.root uid=0/gid=0 and probe.dropped uid=1000/gid=1000 groups empty or
+[1000]; otherwise fail closed.
 
 Live migrate refuses unless this invocation's precheck is 0 rows and readonly
 shows 288 unregistered. Live runs require --confirm=run-288-oneoff.
@@ -74,11 +78,16 @@ LIVE_CONFIRM = 'run-288-oneoff'
 GRANTS_CONFIRM = 'apply-288-grants'
 MODES = ('precheck', 'readonly', 'probe-root', 'migrate', 'grantsB')
 OWNER_MODES = ('precheck', 'readonly', 'migrate', 'grantsB')
-PROBE_ROOT_EXEC = ['/bin/sh', '-c', 'id; echo getgroups=$(id -G)']
+NODE_UID = 1000
+NODE_GID = 1000
+PROBE_ROOT_EXEC = ['node', '/opt/release/launch-288-migrate.mjs', '--probe-root']
 PROBE_RECORD_NAME = 'probe-root.json'
-UID_RE = re.compile(r'\buid=(\d+)')
-GID_RE = re.compile(r'\bgid=(\d+)')
-GETGROUPS_RE = re.compile(r'\bgetgroups=|\bgroups=')
+PROBE_ROOT_LINE_RE = re.compile(
+    r'probe\.root\s+uid=(\d+)\s+gid=(\d+)\s+groups=([\d,]*)(?:\s+getgroups=([\d ]*))?'
+)
+PROBE_DROPPED_LINE_RE = re.compile(
+    r'probe\.dropped\s+uid=(\d+)\s+gid=(\d+)\s+groups=([\d,]*)(?:\s+getgroups=([\d ]*))?'
+)
 # nuni-api does not inject MIGRATION_DATABASE_URL (285 passed a URI per run).
 APP_HAS_MIGRATION_DATABASE_URL = False
 NEON_PROJECT_ID = 'orange-breeze-10512949'
@@ -222,6 +231,23 @@ def probe_record_path(record_dir):
     return Path(record_dir) / PROBE_RECORD_NAME
 
 
+def parse_group_ids(text, sep=','):
+    if text is None:
+        return None
+    text = str(text).strip()
+    if text == '':
+        return []
+    return [int(part) for part in text.split(sep) if part != '']
+
+
+def dropped_groups_allowed(groups):
+    unique = []
+    for gid in groups or []:
+        if gid not in unique:
+            unique.append(gid)
+    return unique == [] or unique == [NODE_GID]
+
+
 def write_probe_record(record_dir, image, report):
     record_dir = Path(record_dir)
     record_dir.mkdir(parents=True, exist_ok=True)
@@ -231,6 +257,9 @@ def write_probe_record(record_dir, image, report):
         'digest': image_digest(image),
         'uid': int(report['uid']),
         'gid': int(report['gid']),
+        'droppedUid': int(report['droppedUid']),
+        'droppedGid': int(report['droppedGid']),
+        'droppedGroups': [int(gid) for gid in report['droppedGroups']],
     }
     dumped = json.dumps(payload, ensure_ascii=False) + '\n'
     if URL_RE.search(dumped):
@@ -255,6 +284,11 @@ def require_probe_record(record_dir, image):
     if data.get('digest') != image_digest(image):
         raise ValueError('probe-root-image-mismatch')
     if int(data.get('uid', -1)) != 0 or int(data.get('gid', -1)) != 0:
+        raise ValueError('probe-root-required')
+    if int(data.get('droppedUid', -1)) != NODE_UID or int(data.get('droppedGid', -1)) != NODE_GID:
+        raise ValueError('probe-root-required')
+    groups = data.get('droppedGroups')
+    if not isinstance(groups, list) or not dropped_groups_allowed(groups):
         raise ValueError('probe-root-required')
     return data
 
@@ -383,7 +417,7 @@ def file_locals(mode, files=None):
             ('/opt/release/288_runtime_grants.review-only.sql', sql),
         ]
     elif mode == 'probe-root':
-        return []
+        return [('/opt/release/launch-288-migrate.mjs', launcher)]
     else:
         raise ValueError('unknown-mode')
     if inject:
@@ -723,19 +757,31 @@ def parse_probe_root_logs(text, machine_id=None):
                 continue
             kept.append(line)
         blob = '\n'.join(kept)
-    uids = [int(value) for value in UID_RE.findall(blob)]
-    gids = [int(value) for value in GID_RE.findall(blob)]
-    if not uids or not gids:
+    roots = list(PROBE_ROOT_LINE_RE.finditer(blob))
+    dropped = list(PROBE_DROPPED_LINE_RE.finditer(blob))
+    if len(roots) != 1 or len(dropped) != 1:
         raise ValueError('probe-root-unconfirmed')
-    if not GETGROUPS_RE.search(blob):
-        raise ValueError('probe-root-unconfirmed')
-    if any(uid == 1000 for uid in uids) or any(gid == 1000 for gid in gids):
+    root_uid = int(roots[0].group(1))
+    root_gid = int(roots[0].group(2))
+    if root_uid != 0 or root_gid != 0:
         raise ValueError('probe-root-not-root')
-    if any(uid != 0 for uid in uids) or any(gid != 0 for gid in gids):
-        raise ValueError('probe-root-not-root')
-    if set(uids) != {0} or set(gids) != {0}:
-        raise ValueError('probe-root-not-single-process')
-    return {'uid': 0, 'gid': 0}
+    dropped_uid = int(dropped[0].group(1))
+    dropped_gid = int(dropped[0].group(2))
+    dropped_groups = parse_group_ids(dropped[0].group(3), ',')
+    getgroups = parse_group_ids(dropped[0].group(4), ' ')
+    if dropped_uid != NODE_UID or dropped_gid != NODE_GID:
+        raise ValueError('probe-root-drop-failed')
+    if not dropped_groups_allowed(dropped_groups):
+        raise ValueError('probe-root-drop-failed')
+    if getgroups is not None and not dropped_groups_allowed(getgroups):
+        raise ValueError('probe-root-drop-failed')
+    return {
+        'uid': 0,
+        'gid': 0,
+        'droppedUid': NODE_UID,
+        'droppedGid': NODE_GID,
+        'droppedGroups': dropped_groups,
+    }
 
 
 def unknown_flag_error(text):
@@ -897,7 +943,8 @@ def parse_gone_machine_exit(mode, logs, machine_id):
     """Exit code when the one-off is already gone from machines list.
 
     Fail closed. Probe-root may recover only with that exact machine id's
-    `Main child exited normally with code: 0` and uid=0/gid=0. Other modes
+    `Main child exited normally with code: 0`, probe.root uid=0/gid=0, and
+    probe.dropped uid=1000/gid=1000 groups empty or [1000]. Other modes
     have no auto_destroy race and do not guess from logs.
     """
     if mode != 'probe-root':
@@ -1199,6 +1246,9 @@ def main(argv=None, runner=default_runner, env=None):
             log_event('oneoff.288.probe_root_completed', {
                 'uid': result['evaluation']['uid'],
                 'gid': result['evaluation']['gid'],
+                'droppedUid': result['evaluation']['droppedUid'],
+                'droppedGid': result['evaluation']['droppedGid'],
+                'droppedGroups': result['evaluation']['droppedGroups'],
                 'digest': image_digest(image),
                 'machineExit': result['exit'],
                 'recordDir': record_dir,

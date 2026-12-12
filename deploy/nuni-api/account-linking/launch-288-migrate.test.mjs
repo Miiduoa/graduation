@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
-import { chmodSync, constants, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
   DEFAULT_CHILD,
+  LAUNCHER_PATH,
   NODE_GID,
   NODE_UID,
+  PRINT_DROPPED_IDENTITY_FLAG,
+  PROBE_ROOT_FLAG,
   PROTECTED_DIR,
   PROTECTED_OWNER,
   PROTECTED_VERIFIER,
@@ -16,6 +19,7 @@ import {
   assertDroppedPrivileges,
   assertUnreadable,
   dropAndExec,
+  formatIdentity,
   main,
   protectPreloads,
   reasonCode,
@@ -25,6 +29,7 @@ import {
 import { assertVerifiersNotWritable } from './fly-migrate-288.mjs';
 
 const OWNER_URI = 'postgresql://neondb_owner:placeholder@ep-direct.neon.tech/nuni_database';
+const BUSYBOX_SETPRIV = '/bin/setpriv';
 
 async function captureMain(argv, io) {
   const lines = { out: [], err: [] };
@@ -50,7 +55,7 @@ function alpineIo(extra = {}) {
     setgroups: (gids) => { state.groups = gids; },
     setgid: (gid) => { state.gid = gid; },
     setuid: (uid) => { state.uid = uid; },
-    which: () => null,
+    which: (name) => (name === 'setpriv' ? BUSYBOX_SETPRIV : null),
     resolveOwnerUrl: async () => OWNER_URI,
     exists: () => false,
     mkdir: () => {},
@@ -69,6 +74,7 @@ test('protected dest is a root-owned dir, not the Fly 1000:1000 file-local paths
   assert.equal(PROTECTED_VERIFIER, '/opt/release/root-readonly/verify-migration-session.mjs');
   assert.equal(SOURCE_OWNER, '/opt/release/verify-288-owner.mjs');
   assert.equal(SOURCE_VERIFIER, '/opt/release/verify-migration-session.mjs');
+  assert.equal(LAUNCHER_PATH, '/opt/release/launch-288-migrate.mjs');
   assert.notEqual(PROTECTED_OWNER, SOURCE_OWNER);
   assert.notEqual(PROTECTED_VERIFIER, SOURCE_VERIFIER);
   assert.deepEqual(DEFAULT_CHILD, ['/opt/release/fly-migrate-288.mjs']);
@@ -153,72 +159,84 @@ test('launcher-not-root fails closed with a non-secret reason and does not exec 
   assert.equal(out.includes('placeholder'), false);
 });
 
-test('as root, launcher protects preloads then drops via setpriv before migrate only', async () => {
+test('BusyBox setpriv present is not used; Node spawn uses uid/gid after setgroups', () => {
+  const io = alpineIo();
+  assert.equal(io.which('setpriv'), BUSYBOX_SETPRIV);
+  const spawned = [];
+  const result = dropAndExec(DEFAULT_CHILD, {
+    ...io,
+    spawn: (bin, argv, options) => {
+      spawned.push({ bin, argv, options, groups: [...io.state.groups] });
+      return { status: 0 };
+    },
+  });
+  assert.equal(result.status, 0);
+  assert.equal(spawned.length, 1);
+  assert.equal(spawned[0].bin, '/usr/local/bin/node');
+  assert.deepEqual(spawned[0].argv, DEFAULT_CHILD);
+  assert.equal(spawned[0].options.uid, NODE_UID);
+  assert.equal(spawned[0].options.gid, NODE_GID);
+  assert.deepEqual(spawned[0].groups, []);
+  assert.equal(io.state.uid, 0);
+  assert.equal(JSON.stringify(spawned[0]).includes('setpriv'), false);
+  assert.equal(JSON.stringify(spawned[0]).includes('reuid'), false);
+  assert.notEqual(spawned[0].bin, BUSYBOX_SETPRIV);
+});
+
+test('as root, launcher protects preloads then Node-drops before migrate only', async () => {
   const spawned = [];
   const protectedOps = [];
-  const { code, err, out } = await captureMain(DEFAULT_CHILD, {
-    getuid: () => 0,
-    which: (name) => (name === 'setpriv' ? '/usr/bin/setpriv' : null),
-    resolveOwnerUrl: async () => OWNER_URI,
-    exists: () => false,
+  const io = alpineIo({
     spawn: (bin, argv, options) => {
-      spawned.push([bin, argv, options.env]);
+      spawned.push([bin, argv, options]);
       return { status: 0 };
     },
     mkdir: (dir) => protectedOps.push(['mkdir', dir]),
     copyFile: (from, to) => protectedOps.push(['copy', from, to]),
     chown: (path, uid, gid) => protectedOps.push(['chown', path, uid, gid]),
     chmod: (path, mode) => protectedOps.push(['chmod', path, mode]),
-    execPath: '/usr/local/bin/node',
   });
+  const { code, err, out } = await captureMain(DEFAULT_CHILD, io);
   assert.equal(code, 0);
   assert.equal(err, '');
   assert.ok(protectedOps.some((row) => row[0] === 'chown' && row[2] === 0 && row[3] === 0));
   assert.ok(protectedOps.some((row) => row[0] === 'chmod' && row[2] === 0o444));
   assert.equal(spawned.length, 1);
-  assert.equal(spawned[0][0], '/usr/bin/setpriv');
-  assert.deepEqual(spawned[0][1], [
-    '--reuid=1000',
-    '--regid=1000',
-    '--clear-groups',
-    '--no-new-privs',
-    '/usr/local/bin/node',
-    '/opt/release/fly-migrate-288.mjs',
-  ]);
-  assert.equal(spawned[0][2].MIGRATION_DATABASE_URL, OWNER_URI);
-  assert.equal('DATABASE_URL' in spawned[0][2], false);
+  assert.equal(spawned[0][0], '/usr/local/bin/node');
+  assert.deepEqual(spawned[0][1], DEFAULT_CHILD);
+  assert.equal(spawned[0][2].uid, NODE_UID);
+  assert.equal(spawned[0][2].gid, NODE_GID);
+  assert.equal(spawned[0][2].env.MIGRATION_DATABASE_URL, OWNER_URI);
+  assert.equal('DATABASE_URL' in spawned[0][2].env, false);
   assert.equal(JSON.stringify(spawned[0][1]).includes('postgresql'), false);
+  assert.equal(JSON.stringify(spawned[0]).includes('setpriv'), false);
   assert.equal(err.includes('placeholder'), false);
   assert.equal(out.includes('placeholder'), false);
 });
 
-test('Alpine-without-setpriv path uses setuid with uid/gid/groups checks', () => {
+test('Node drop path success: setgroups then spawn execPath with uid/gid', () => {
   const io = alpineIo();
-  let spawnedUid;
+  let spawnedGroups;
   const result = dropAndExec(DEFAULT_CHILD, {
     ...io,
-    spawn: (_bin, argv) => {
-      spawnedUid = io.state.uid;
-      assert.equal(io.state.gid, NODE_GID);
-      assert.deepEqual(io.state.groups, []);
+    spawn: (bin, argv, options) => {
+      spawnedGroups = [...io.state.groups];
+      assert.equal(bin, '/usr/local/bin/node');
+      assert.equal(options.uid, NODE_UID);
+      assert.equal(options.gid, NODE_GID);
       return { status: 0, argv };
     },
   });
   assert.equal(result.status, 0);
-  assert.equal(io.state.gid, NODE_GID);
-  assert.equal(io.state.uid, NODE_UID);
-  assert.equal(spawnedUid, NODE_UID);
   assert.deepEqual(io.state.groups, []);
+  assert.deepEqual(spawnedGroups, []);
 });
 
 test('setgroups failure stops without spawning migrate', () => {
   let spawned = false;
   assert.throws(
     () => dropAndExec(DEFAULT_CHILD, {
-      which: () => null,
       setgroups: () => { throw new Error('EPERM'); },
-      setgid: () => {},
-      setuid: () => {},
       spawn: () => {
         spawned = true;
         return { status: 0 };
@@ -229,32 +247,31 @@ test('setgroups failure stops without spawning migrate', () => {
   assert.equal(spawned, false);
 });
 
-test('setgid failure stops without spawning migrate', () => {
-  let spawned = false;
-  assert.throws(
-    () => dropAndExec(DEFAULT_CHILD, {
-      which: () => null,
-      setgroups: () => {},
-      setgid: () => { throw new Error('EPERM'); },
-      setuid: () => {},
-      spawn: () => {
-        spawned = true;
-        return { status: 0 };
-      },
-    }),
-    /privilege-drop-failed/,
-  );
-  assert.equal(spawned, false);
+test('spawn error is privilege-drop-failed and does not look like migrate success', async () => {
+  let spawned = 0;
+  const { code, err, out } = await captureMain(DEFAULT_CHILD, alpineIo({
+    spawn: () => {
+      spawned += 1;
+      return { error: Object.assign(new Error('EPERM'), { code: 'EPERM' }), status: null };
+    },
+  }));
+  assert.equal(spawned, 1);
+  assert.equal(code, 1);
+  assert.equal(err, JSON.stringify({
+    event: 'migration.job.precondition_failed',
+    reason: 'privilege-drop-failed',
+  }));
+  assert.match(out, /"event":"migration.job.exit"/);
+  assert.equal(err.includes('EPERM'), false);
+  assert.equal(out.includes('placeholder'), false);
 });
 
 test('missing setgroups is fail-closed and does not use su-exec', () => {
   let spawned = false;
   assert.throws(
     () => dropAndExec(DEFAULT_CHILD, {
-      which: (name) => (name === 'su-exec' ? '/sbin/su-exec' : null),
+      which: (name) => (name === 'su-exec' ? '/sbin/su-exec' : name === 'setpriv' ? BUSYBOX_SETPRIV : null),
       setgroups: undefined,
-      setgid: () => {},
-      setuid: () => {},
       spawn: (bin) => {
         spawned = bin;
         return { status: 0 };
@@ -265,19 +282,14 @@ test('missing setgroups is fail-closed and does not use su-exec', () => {
   assert.equal(spawned, false);
 });
 
-test('su-exec is ignored; alpine path uses setuid with checks', () => {
-  const state = { uid: 0, gid: 0, groups: [0] };
+test('su-exec is ignored; Node spawn uses uid/gid after setgroups', () => {
+  const state = { groups: [0] };
   const spawned = [];
   dropAndExec(DEFAULT_CHILD, {
-    which: (name) => (name === 'su-exec' ? '/sbin/su-exec' : null),
-    getuid: () => state.uid,
-    getgid: () => state.gid,
-    getgroups: () => state.groups,
+    which: (name) => (name === 'su-exec' ? '/sbin/su-exec' : name === 'setpriv' ? BUSYBOX_SETPRIV : null),
     setgroups: (gids) => { state.groups = gids; },
-    setgid: (gid) => { state.gid = gid; },
-    setuid: (uid) => { state.uid = uid; },
-    spawn: (bin, argv) => {
-      spawned.push([bin, argv, state.uid, state.gid, state.groups]);
+    spawn: (bin, argv, options) => {
+      spawned.push([bin, argv, options, [...state.groups]]);
       return { status: 0 };
     },
     execPath: '/usr/local/bin/node',
@@ -285,66 +297,105 @@ test('su-exec is ignored; alpine path uses setuid with checks', () => {
   assert.equal(spawned.length, 1);
   assert.equal(spawned[0][0], '/usr/local/bin/node');
   assert.deepEqual(spawned[0][1], DEFAULT_CHILD);
-  assert.equal(spawned[0][2], NODE_UID);
-  assert.equal(spawned[0][3], NODE_GID);
-  assert.deepEqual(spawned[0][4], []);
+  assert.equal(spawned[0][2].uid, NODE_UID);
+  assert.equal(spawned[0][2].gid, NODE_GID);
+  assert.deepEqual(spawned[0][3], []);
+  assert.notEqual(spawned[0][0], '/sbin/su-exec');
 });
 
-test('setuid drop that stays root fails closed', () => {
-  assert.throws(
-    () => dropAndExec(DEFAULT_CHILD, {
-      which: () => null,
-      getuid: () => 0,
-      getgid: () => 1000,
-      getgroups: () => [],
-      setgroups: () => {},
-      setgid: () => {},
-      setuid: () => {},
-      spawn: () => ({ status: 0 }),
-    }),
-    /privilege-drop-failed/,
-  );
-});
-
-test('drop that leaves supplementary groups fails closed', () => {
-  assert.throws(
-    () => dropAndExec(DEFAULT_CHILD, {
-      which: () => null,
-      getuid: () => 1000,
-      getgid: () => 1000,
-      getgroups: () => [0, 1000],
-      setgroups: () => {},
-      setgid: () => {},
-      setuid: () => {},
-      spawn: () => ({ status: 0 }),
-    }),
-    /privilege-drop-failed/,
-  );
+test('child post-check failure: dropped identity must be uid 1000 gid 1000 groups empty or [1000]', async () => {
+  const { code, err, out } = await captureMain([PRINT_DROPPED_IDENTITY_FLAG], {
+    getuid: () => 0,
+    getgid: () => 0,
+    getgroups: () => [0],
+  });
+  assert.equal(code, 1);
+  assert.equal(err, JSON.stringify({
+    event: 'migration.job.precondition_failed',
+    reason: 'privilege-drop-failed',
+  }));
+  assert.equal(out.includes('probe.dropped'), false);
+  assertDroppedPrivileges({
+    getuid: () => 1000,
+    getgid: () => 1000,
+    getgroups: () => [],
+  });
   assertDroppedPrivileges({
     getuid: () => 1000,
     getgid: () => 1000,
     getgroups: () => [1000],
   });
+  assert.throws(
+    () => assertDroppedPrivileges({
+      getuid: () => 1000,
+      getgid: () => 1000,
+      getgroups: () => [0, 1000],
+    }),
+    /privilege-drop-failed/,
+  );
 });
 
-test('secret file is sealed and not readable before migrate spawn', async () => {
+test('dropped child prints labeled uid/gid/groups after self-check', async () => {
+  const { code, err, out } = await captureMain([PRINT_DROPPED_IDENTITY_FLAG], {
+    getuid: () => NODE_UID,
+    getgid: () => NODE_GID,
+    getgroups: () => [],
+  });
+  assert.equal(code, 0);
+  assert.equal(err, '');
+  assert.equal(out, 'probe.dropped uid=1000 gid=1000 groups= getgroups=');
+  assert.equal(out.includes('migration.job.exit'), false);
+});
+
+test('probe-root prints root identity then uses the same Node drop path', async () => {
+  const spawned = [];
+  const { code, err, out } = await captureMain([PROBE_ROOT_FLAG], alpineIo({
+    spawn: (bin, argv, options) => {
+      spawned.push({ bin, argv, options });
+      return { status: 0 };
+    },
+  }));
+  assert.equal(code, 0, err);
+  assert.equal(err, '');
+  assert.match(out, /^probe\.root uid=0 gid=0 groups=0 getgroups=0$/m);
+  assert.equal(out.includes('migration.job.exit'), false);
+  assert.equal(spawned.length, 1);
+  assert.equal(spawned[0].bin, '/usr/local/bin/node');
+  assert.deepEqual(spawned[0].argv, [LAUNCHER_PATH, PRINT_DROPPED_IDENTITY_FLAG]);
+  assert.equal(spawned[0].options.uid, NODE_UID);
+  assert.equal(spawned[0].options.gid, NODE_GID);
+  assert.equal(JSON.stringify(spawned[0]).includes('setpriv'), false);
+  assert.equal(formatIdentity('dropped', {
+    getuid: () => 1000,
+    getgid: () => 1000,
+    getgroups: () => [1000],
+  }), 'probe.dropped uid=1000 gid=1000 groups=1000 getgroups=1000');
+});
+
+test('probe-root drop failure emits privilege-drop-failed without secrets', async () => {
+  const { code, err, out } = await captureMain([PROBE_ROOT_FLAG], alpineIo({
+    spawn: () => ({ error: new Error('spawn failed'), status: null }),
+  }));
+  assert.equal(code, 1);
+  assert.equal(err, JSON.stringify({
+    event: 'migration.job.precondition_failed',
+    reason: 'privilege-drop-failed',
+  }));
+  assert.match(out, /probe\.root uid=0 gid=0/);
+  assert.equal(out.includes('placeholder'), false);
+  assert.equal(err.includes('spawn failed'), false);
+});
+
+test('secret file is sealed before Node spawn with uid/gid', async () => {
   const order = [];
-  const sealed = new Set();
   const io = alpineIo({
     secretPaths: ['/opt/release/owner-database-url'],
     exists: (path) => path === '/opt/release/owner-database-url',
     chmod: (path, mode) => {
       order.push(['chmod', path, mode]);
-      if (mode === 0o000) sealed.add(path);
-    },
-    access: (path, mode) => {
-      order.push(['access', path, mode, io.state.uid]);
-      if (mode === constants.R_OK && sealed.has(path)) {
-        throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
-      }
     },
     spawn: (_bin, argv, options) => {
-      order.push(['spawn', argv, io.state.uid]);
+      order.push(['spawn', argv, options.uid, options.gid]);
       assert.equal(options.env.MIGRATION_DATABASE_URL, OWNER_URI);
       assert.equal(JSON.stringify(argv).includes('postgresql'), false);
       return { status: 0 };
@@ -354,34 +405,14 @@ test('secret file is sealed and not readable before migrate spawn', async () => 
   assert.equal(code, 0, err);
   assert.ok(order.some((row) => row[0] === 'chmod' && row[1] === '/opt/release/owner-database-url' && row[2] === 0o000));
   const chmodAt = order.findIndex((row) => row[0] === 'chmod' && row[2] === 0o000);
-  const accessAt = order.findIndex((row) => row[0] === 'access' && row[2] === constants.R_OK);
   const spawnAt = order.findIndex((row) => row[0] === 'spawn');
-  assert.ok(chmodAt >= 0 && accessAt > chmodAt && spawnAt > accessAt);
-  assert.equal(order[accessAt][3], NODE_UID);
+  assert.ok(chmodAt >= 0 && spawnAt > chmodAt);
   assert.equal(order[spawnAt][2], NODE_UID);
+  assert.equal(order[spawnAt][3], NODE_GID);
   assert.deepEqual(order[spawnAt][1], DEFAULT_CHILD);
   assert.equal(err.includes('placeholder'), false);
   assert.equal(out.includes('placeholder'), false);
   assert.equal(out.includes(OWNER_URI), false);
-});
-
-test('readable secret file after seal stops before migrate spawn', async () => {
-  let spawned = false;
-  const io = alpineIo({
-    secretPaths: ['/opt/release/owner-database-url'],
-    exists: () => true,
-    chmod: () => {},
-    access: () => {},
-    spawn: () => {
-      spawned = true;
-      return { status: 0 };
-    },
-  });
-  const { code, err } = await captureMain(DEFAULT_CHILD, io);
-  assert.equal(code, 1);
-  assert.equal(spawned, false);
-  assert.match(err, /secret-still-readable/);
-  assert.equal(err.includes('placeholder'), false);
 });
 
 test('sealSecretFiles chmods 0o000 and assertUnreadable fails closed when still readable', () => {

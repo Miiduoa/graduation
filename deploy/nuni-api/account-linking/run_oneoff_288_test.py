@@ -202,10 +202,18 @@ def prefix_text_logs(text, machine_id):
     return '\n'.join(lines) + ('\n' if lines else '')
 
 
+def probe_identity_logs(root_uid=0, root_gid=0, dropped_uid=1000, dropped_gid=1000,
+                        dropped_groups='', root_groups='0'):
+    return (
+        f'probe.root uid={root_uid} gid={root_gid} groups={root_groups} getgroups={root_groups}\n'
+        f'probe.dropped uid={dropped_uid} gid={dropped_gid} groups={dropped_groups} '
+        f'getgroups={dropped_groups.replace(",", " ")}\n'
+    )
+
+
 PROBE_ROOT_OK_LOGS = (
-    'uid=0(root) gid=0(root) groups=0(root)\n'
-    'getgroups=0\n'
-    'Main child exited normally with code: 0\n'
+    probe_identity_logs()
+    + 'Main child exited normally with code: 0\n'
 )
 
 
@@ -344,16 +352,23 @@ class Oneoff288Tests(unittest.TestCase):
         }) + '\n')
         return token, request
 
-    def write_probe(self, record_dir, image, uid=0, gid=0, ok=True):
+    def write_probe(self, record_dir, image, uid=0, gid=0, ok=True,
+                    dropped_uid=1000, dropped_gid=1000, dropped_groups=None,
+                    include_dropped=True):
         record_dir = Path(record_dir)
         record_dir.mkdir(parents=True, exist_ok=True)
-        (record_dir / oneoff.PROBE_RECORD_NAME).write_text(json.dumps({
+        payload = {
             'ok': ok,
             'image': image,
             'digest': oneoff.image_digest(image),
             'uid': uid,
             'gid': gid,
-        }) + '\n')
+        }
+        if include_dropped:
+            payload['droppedUid'] = dropped_uid
+            payload['droppedGid'] = dropped_gid
+            payload['droppedGroups'] = [] if dropped_groups is None else dropped_groups
+        (record_dir / oneoff.PROBE_RECORD_NAME).write_text(json.dumps(payload) + '\n')
 
     def test_dry_run_precheck_prints_fly_commands_only(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -613,6 +628,9 @@ class Oneoff288Tests(unittest.TestCase):
         jobs = oneoff.planned_jobs('probe-root', image)
         job = jobs[0]
         cmd = list(oneoff.PROBE_ROOT_EXEC)
+        self.assertEqual(cmd, [
+            'node', '/opt/release/launch-288-migrate.mjs', '--probe-root',
+        ])
         self.assertEqual(job['config']['init']['exec'], cmd)
         self.assertEqual(job['config']['init']['cmd'], [])
         self.assertEqual(job['config']['init']['entrypoint'], [])
@@ -627,19 +645,24 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertEqual(job['config']['env'], {})
         self.assertNotIn('auto_destroy', job['config'])
         argv = ' '.join(job['argv'])
-        self.assertNotIn('--file-local', argv)
+        self.assertIn('--file-local', argv)
+        self.assertIn('launch-288-migrate.mjs', argv)
         self.assertNotIn('owner-database-url', argv)
         self.assertNotIn('inject-owner-url.mjs', argv)
+        self.assertNotIn('fly-migrate-288.mjs', argv)
         self.assertNotIn('DATABASE_', json.dumps(job['config']))
-        self.assertIn('id', cmd[0] if len(cmd) == 1 else cmd[-1])
-        self.assertIn('getgroups', cmd[-1] if cmd else '')
+        self.assertEqual(oneoff.file_locals('probe-root'), [
+            ('/opt/release/launch-288-migrate.mjs', HERE / 'launch-288-migrate.mjs'),
+        ])
 
     def test_parse_gone_machine_exit_requires_this_machine_main_child_and_root(self):
         machine = 'aaaaaaaaaaaa01'
         other = SERVING_ID
+        root_line = 'probe.root uid=0 gid=0 groups=0 getgroups=0'
+        dropped_line = 'probe.dropped uid=1000 gid=1000 groups= getgroups='
         ok = '\n'.join((
-            flyctl_v04118_text_log_line(machine, 'uid=0(root) gid=0(root) groups=0(root)'),
-            flyctl_v04118_text_log_line(machine, 'getgroups=0'),
+            flyctl_v04118_text_log_line(machine, root_line),
+            flyctl_v04118_text_log_line(machine, dropped_line),
             flyctl_v04118_text_log_line(machine, 'Main child exited normally with code: 0'),
         )) + '\n'
         self.assertEqual(oneoff.parse_gone_machine_exit('probe-root', ok, machine), 0)
@@ -653,49 +676,69 @@ class Oneoff288Tests(unittest.TestCase):
                 'meta': {'Instance': machine},
             }, indent=1, ensure_ascii=False) + '\n'
             for msg in (
-                'uid=0(root) gid=0(root) groups=0(root)',
-                'getgroups=0',
+                root_line,
+                dropped_line,
                 'Main child exited normally with code: 0',
             )
         )
         self.assertEqual(oneoff.parse_gone_machine_exit('probe-root', json_ok, machine), 0)
         with self.assertRaisesRegex(ValueError, 'probe-root-not-root'):
             oneoff.parse_gone_machine_exit('probe-root', '\n'.join((
-                flyctl_v04118_text_log_line(machine, 'uid=1000(node) gid=1000(node) groups=1000(node)'),
-                flyctl_v04118_text_log_line(machine, 'getgroups=1000'),
+                flyctl_v04118_text_log_line(machine, 'probe.root uid=1000 gid=1000 groups=1000 getgroups=1000'),
+                flyctl_v04118_text_log_line(machine, dropped_line),
+                flyctl_v04118_text_log_line(machine, 'Main child exited normally with code: 0'),
+            )) + '\n', machine)
+        with self.assertRaisesRegex(ValueError, 'probe-root-drop-failed'):
+            oneoff.parse_gone_machine_exit('probe-root', '\n'.join((
+                flyctl_v04118_text_log_line(machine, root_line),
+                flyctl_v04118_text_log_line(machine, 'probe.dropped uid=0 gid=0 groups=0 getgroups=0'),
                 flyctl_v04118_text_log_line(machine, 'Main child exited normally with code: 0'),
             )) + '\n', machine)
         self.assertIsNone(oneoff.parse_gone_machine_exit(
             'probe-root',
-            flyctl_v04118_text_log_line(machine, 'uid=0(root) gid=0(root) groups=0(root)')
-            + '\n' + flyctl_v04118_text_log_line(machine, 'getgroups=0') + '\n',
+            flyctl_v04118_text_log_line(machine, root_line)
+            + '\n' + flyctl_v04118_text_log_line(machine, dropped_line) + '\n',
             machine,
         ))
         stolen = '\n'.join((
-            flyctl_v04118_text_log_line(other, 'uid=0(root) gid=0(root) groups=0(root)'),
-            flyctl_v04118_text_log_line(other, 'getgroups=0'),
+            flyctl_v04118_text_log_line(other, root_line),
+            flyctl_v04118_text_log_line(other, dropped_line),
             flyctl_v04118_text_log_line(other, 'Main child exited normally with code: 0'),
         )) + '\n'
         self.assertIsNone(oneoff.parse_gone_machine_exit('probe-root', stolen, machine))
         for mode in ('precheck', 'readonly', 'migrate', 'grantsB'):
             self.assertIsNone(oneoff.parse_gone_machine_exit(mode, ok, machine), mode)
 
-    def test_parse_probe_root_logs_accepts_uid0_rejects_uid1000(self):
-        ok = 'uid=0(root) gid=0(root) groups=0(root)\ngetgroups=0\n'
-        self.assertEqual(oneoff.parse_probe_root_logs(ok), {'uid': 0, 'gid': 0})
+    def test_parse_probe_root_logs_requires_root_and_dropped_child(self):
+        ok = probe_identity_logs()
+        self.assertEqual(oneoff.parse_probe_root_logs(ok), {
+            'uid': 0, 'gid': 0, 'droppedUid': 1000, 'droppedGid': 1000, 'droppedGroups': [],
+        })
+        grouped = probe_identity_logs(dropped_groups='1000')
+        self.assertEqual(oneoff.parse_probe_root_logs(grouped)['droppedGroups'], [1000])
         with self.assertRaisesRegex(ValueError, 'probe-root-not-root'):
-            oneoff.parse_probe_root_logs('uid=1000(node) gid=1000(node) groups=1000(node)\ngetgroups=1000\n')
-        with self.assertRaisesRegex(ValueError, 'probe-root-not-root'):
+            oneoff.parse_probe_root_logs(probe_identity_logs(root_uid=1000, root_gid=1000, root_groups='1000'))
+        with self.assertRaisesRegex(ValueError, 'probe-root-drop-failed'):
+            oneoff.parse_probe_root_logs(probe_identity_logs(dropped_uid=0, dropped_gid=0, dropped_groups='0'))
+        with self.assertRaisesRegex(ValueError, 'probe-root-drop-failed'):
+            oneoff.parse_probe_root_logs(probe_identity_logs(dropped_groups='0,1000'))
+        with self.assertRaisesRegex(ValueError, 'probe-root-unconfirmed'):
+            oneoff.parse_probe_root_logs('probe.root uid=0 gid=0 groups=0 getgroups=0\n')
+        with self.assertRaisesRegex(ValueError, 'probe-root-unconfirmed'):
             oneoff.parse_probe_root_logs(
                 'uid=0(root) gid=0(root) groups=0(root)\n'
                 'uid=1000(node) gid=1000(node) groups=1000(node)\ngetgroups=0\n')
         with self.assertRaisesRegex(ValueError, 'probe-root-unconfirmed'):
             oneoff.parse_probe_root_logs('machine started\n')
         oneoff_id = 'aaaaaaaaaaaa01'
-        wrapped = flyctl_v04118_log_line(oneoff_id, {'event': 'noise'}) + '\nuid=0 gid=0 groups=0\ngetgroups=0\n'
+        wrapped = (
+            flyctl_v04118_log_line(oneoff_id, {'event': 'noise'}) + '\n'
+            + flyctl_v04118_text_log_line(oneoff_id, 'probe.root uid=0 gid=0 groups=0 getgroups=0') + '\n'
+            + flyctl_v04118_text_log_line(oneoff_id, 'probe.dropped uid=1000 gid=1000 groups= getgroups=') + '\n'
+        )
         self.assertEqual(
             oneoff.parse_probe_root_logs(wrapped, machine_id=oneoff_id),
-            {'uid': 0, 'gid': 0},
+            {'uid': 0, 'gid': 0, 'droppedUid': 1000, 'droppedGid': 1000, 'droppedGroups': []},
         )
 
     def test_dry_run_probe_root_requires_image_and_forbids_owner_files(self):
@@ -720,6 +763,8 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertEqual(plan['processCount'], 1)
         self.assertEqual(plan['envKeys'], [])
         self.assertFalse(plan.get('autoDestroy'))
+        self.assertIn('launch-288-migrate.mjs', output)
+        self.assertIn('--probe-root', output)
         self.assertNotIn('owner-database-url', output)
         self.assertNotIn('placeholder', output)
 
@@ -1352,6 +1397,32 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('probe-root-image-mismatch', output)
         self.assertEqual([call for call in fly.calls if call[:3] == ['fly', 'machine', 'run']], [])
+        fly = FakeFly(logs)
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            self.write_probe(record, image, include_dropped=False)
+            code, output = self.capture(
+                ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+        self.assertEqual(code, 1)
+        self.assertIn('probe-root-required', output)
+        self.assertEqual([call for call in fly.calls if call[:3] == ['fly', 'machine', 'run']], [])
+        fly = FakeFly(logs)
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            self.write_probe(record, image, dropped_groups=[0, 1000])
+            code, output = self.capture(
+                ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+                 f'--owner-url-file={owner}', f'--record-dir={record}'],
+                runner=fly,
+            )
+        self.assertEqual(code, 1)
+        self.assertIn('probe-root-required', output)
+        self.assertEqual([call for call in fly.calls if call[:3] == ['fly', 'machine', 'run']], [])
 
     def test_no_oneoff_mode_sets_auto_destroy(self):
         image = 'registry.fly.io/nuni-api@sha256:' + 'ab' * 32
@@ -1367,7 +1438,7 @@ class Oneoff288Tests(unittest.TestCase):
     def test_live_probe_root_writes_record_for_matching_digest(self):
         image = 'registry.fly.io/nuni-api@sha256:' + '77' * 32
         fly = FakeFly({
-            'probe-root': 'uid=0(root) gid=0(root) groups=0(root)\ngetgroups=0\n',
+            'probe-root': probe_identity_logs(),
         })
         with tempfile.TemporaryDirectory() as directory:
             record = Path(directory) / 'record'
@@ -1384,7 +1455,12 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertEqual(saved['digest'], oneoff.image_digest(image))
             self.assertEqual(saved['uid'], 0)
             self.assertEqual(saved['gid'], 0)
-            self.assertNotIn('--file-local', ' '.join(fly.calls[0]))
+            self.assertEqual(saved['droppedUid'], 1000)
+            self.assertEqual(saved['droppedGid'], 1000)
+            self.assertEqual(saved['droppedGroups'], [])
+            self.assertIn('--file-local', ' '.join(fly.calls[0]))
+            self.assertIn('launch-288-migrate.mjs', ' '.join(fly.calls[0]))
+            self.assertNotIn('owner-database-url', ' '.join(fly.calls[0]))
             self.assertTrue(any('probe' in part for part in fly.calls[0]))
             prefixes = [tuple(call[:3]) for call in fly.calls]
             self.assertEqual(prefixes[0], ('fly', 'machine', 'run'))
@@ -1393,7 +1469,7 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertEqual(prefixes[3][:2], ('fly', 'logs'))
             self.assertEqual(prefixes[4], ('fly', 'machine', 'destroy'))
             rejected = FakeFly({
-                'probe-root': 'uid=1000(node) gid=1000(node) groups=1000(node)\ngetgroups=1000\n',
+                'probe-root': probe_identity_logs(root_uid=1000, root_gid=1000, root_groups='1000'),
             })
             bad = Path(directory) / 'bad'
             code, output = self.capture(
@@ -1404,6 +1480,18 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertEqual(code, 1, output)
             self.assertIn('probe-root-not-root', output)
             self.assertFalse((bad / oneoff.PROBE_RECORD_NAME).is_file())
+            drop_fail = FakeFly({
+                'probe-root': probe_identity_logs(dropped_uid=0, dropped_gid=0, dropped_groups='0'),
+            })
+            dropped_bad = Path(directory) / 'dropped-bad'
+            code, output = self.capture(
+                ['--mode=probe-root', f'--confirm={oneoff.LIVE_CONFIRM}',
+                 f'--image={image}', f'--record-dir={dropped_bad}'],
+                runner=drop_fail,
+            )
+            self.assertEqual(code, 1, output)
+            self.assertIn('probe-root-drop-failed', output)
+            self.assertFalse((dropped_bad / oneoff.PROBE_RECORD_NAME).is_file())
 
     def test_live_probe_root_destroyed_before_wait_recovers_from_logs(self):
         image = 'registry.fly.io/nuni-api@sha256:' + '88' * 32
@@ -1423,8 +1511,12 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertEqual(saved['ok'], True)
             self.assertEqual(saved['uid'], 0)
             self.assertEqual(saved['gid'], 0)
+            self.assertEqual(saved['droppedUid'], 1000)
+            self.assertEqual(saved['droppedGid'], 1000)
+            self.assertEqual(saved['droppedGroups'], [])
             self.assertTrue((record / 'probe-root.log').is_file())
-            self.assertIn('uid=0', (record / 'probe-root.log').read_text())
+            self.assertIn('probe.root uid=0', (record / 'probe-root.log').read_text())
+            self.assertIn('probe.dropped uid=1000', (record / 'probe-root.log').read_text())
             self.assertIn('Main child exited normally with code: 0',
                           (record / 'probe-root.log').read_text())
             self.assertTrue(any(call[:3] == ['fly', 'machine', 'destroy'] for call in fly.calls))
@@ -1434,7 +1526,7 @@ class Oneoff288Tests(unittest.TestCase):
     def test_live_probe_root_destroyed_before_wait_fails_without_main_child_or_root(self):
         image = 'registry.fly.io/nuni-api@sha256:' + '99' * 32
         missing_child = FakeFly({
-            'probe-root': 'uid=0(root) gid=0(root) groups=0(root)\ngetgroups=0\n',
+            'probe-root': probe_identity_logs(),
         }, destroyed_before_wait=True)
         with tempfile.TemporaryDirectory() as directory:
             record = Path(directory) / 'missing-child'
@@ -1450,9 +1542,8 @@ class Oneoff288Tests(unittest.TestCase):
 
             not_root = FakeFly({
                 'probe-root': (
-                    'uid=1000(node) gid=1000(node) groups=1000(node)\n'
-                    'getgroups=1000\n'
-                    'Main child exited normally with code: 0\n'
+                    probe_identity_logs(root_uid=1000, root_gid=1000, root_groups='1000')
+                    + 'Main child exited normally with code: 0\n'
                 ),
             }, destroyed_before_wait=True)
             bad = Path(directory) / 'not-root'
@@ -1469,8 +1560,9 @@ class Oneoff288Tests(unittest.TestCase):
             other_id = 'bbbbbbbbbbbb02'
             crossed = FakeFly({
                 'probe-root': (
-                    flyctl_v04118_text_log_line(other_id, 'uid=0(root) gid=0(root) groups=0(root)')
-                    + '\n' + flyctl_v04118_text_log_line(other_id, 'getgroups=0')
+                    flyctl_v04118_text_log_line(other_id, 'probe.root uid=0 gid=0 groups=0 getgroups=0')
+                    + '\n' + flyctl_v04118_text_log_line(
+                        other_id, 'probe.dropped uid=1000 gid=1000 groups= getgroups=')
                     + '\n' + flyctl_v04118_text_log_line(
                         other_id, 'Main child exited normally with code: 0') + '\n'
                 ),
@@ -1636,7 +1728,12 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('entrypoint', readme)
         self.assertIn('getgroups', readme)
         self.assertIn('uid=0', readme)
+        self.assertIn('uid=1000', readme)
+        self.assertIn('probe.root', readme)
+        self.assertIn('probe.dropped', readme)
         self.assertIn('probe-root-required', readme)
+        self.assertIn('setgroups', readme)
+        self.assertIn('BusyBox', readme)
         self.assertIn('Do **not** set `auto_destroy`', readme)
         self.assertIn('Main child exited normally with code: 0', readme)
         self.assertIn('chmod 000', readme)
@@ -1688,11 +1785,15 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('chown', launcher)
         self.assertIn('0o444', launcher)
         self.assertIn('0o000', launcher)
-        self.assertIn('setpriv', launcher)
-        self.assertIn('setuid', launcher)
+        self.assertNotIn('setpriv', launcher)
+        self.assertNotIn('--reuid', launcher)
+        self.assertIn('uid: NODE_UID', launcher)
+        self.assertIn('gid: NODE_GID', launcher)
         self.assertIn('setgroups', launcher)
         self.assertIn('launcher-not-root', launcher)
         self.assertIn('privilege-drop-failed', launcher)
+        self.assertIn('--probe-root', launcher)
+        self.assertIn('--print-dropped-identity', launcher)
         self.assertNotIn('su-exec', launcher)
         owner = (HERE / 'verify-288-owner.mjs').read_text()
         self.assertIn("REQUIRED_ROLE = 'neondb_owner'", owner)

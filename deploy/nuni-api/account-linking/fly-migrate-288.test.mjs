@@ -129,7 +129,25 @@ test('child self-check refuses to connect unless uid 1000 gid 1000 and groups em
   });
   assert.equal(code, 1);
   assert.equal(spawned, false);
-  assert.match(err, /privilege-drop-failed/);
+  assert.equal(err, JSON.stringify({
+    event: 'migration.job.precondition_failed',
+    reason: 'privilege-drop-failed',
+  }));
+  const leftover = captureRun({
+    owner: '/opt/release/root-readonly/verify-288-owner.mjs',
+    verifier: '/opt/release/root-readonly/verify-migration-session.mjs',
+    env: { MIGRATION_DATABASE_URL: OWNER_URI },
+    getuid: () => NODE_UID,
+    getgid: () => NODE_GID,
+    getgroups: () => [0, 1000],
+    spawn: () => {
+      spawned = true;
+      return { status: 0 };
+    },
+  });
+  assert.equal(leftover.code, 1);
+  assert.equal(spawned, false);
+  assert.match(leftover.err, /privilege-drop-failed/);
   assertDroppedPrivileges({
     getuid: () => 1000,
     getgid: () => 1000,
