@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Text, TextInput, View } from 'react-native';
+import { campusTripUrl, travelModes, type TravelMode } from '@campus/shared/src/campusTrip';
 import { useRoute } from '@react-navigation/native';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
@@ -7,13 +8,6 @@ import { useTheme } from '../state/theme';
 import { AIScreen, AICard, AISection, AIRow, AIButton, AIChip } from '../ui/aiFirst';
 import { loadCampusMapPlaces, type CampusMapPlace } from '../features/campusMap';
 
-type TravelMode = 'walking' | 'transit' | 'bicycling' | 'driving';
-const MODES: ReadonlyArray<{ value: TravelMode; label: string }> = [
-  { value: 'walking', label: '步行' },
-  { value: 'transit', label: '大眾運輸' },
-  { value: 'bicycling', label: '自行車' },
-  { value: 'driving', label: '開車' },
-];
 type CoordinateDestination = { name: string; lat: number; lng: number };
 type Destination =
   | { kind: 'place'; id: string }
@@ -50,7 +44,7 @@ function initialMode(value: unknown): TravelMode {
   if (value === 'bus') return 'transit';
   if (value === 'drive') return 'driving';
   if (value === 'bike') return 'bicycling';
-  return MODES.some((mode) => mode.value === value) ? (value as TravelMode) : 'walking';
+  return travelModes.some((mode) => mode.value === value) ? (value as TravelMode) : 'walking';
 }
 
 export function TripPlannerScreen() {
@@ -112,6 +106,7 @@ function TripPlannerContent({
     initialDestination ? null : 'destination',
   );
   const [query, setQuery] = useState('');
+  const [reviewing, setReviewing] = useState(false);
   const [opening, setOpening] = useState(false);
   const [linkError, setLinkError] = useState('');
 
@@ -146,6 +141,9 @@ function TripPlannerContent({
   const origin = places.find((place) => place.id === originId);
   const missingOrigin = Boolean(originId && !origin);
   const missingDestination = destination?.kind === 'place' && !target;
+  const samePlace = !!origin && !!target && origin.lat === target.lat &&
+    (origin.lng === target.lng || Math.abs(origin.lat) === 90 || Math.abs(origin.lng - target.lng) === 360);
+  const canReview = !!target && !missingOrigin && !samePlace;
   const results = useMemo(() => {
     const keyword = query.trim().toLocaleLowerCase();
     return places.filter((place) =>
@@ -160,17 +158,14 @@ function TripPlannerContent({
     setLinkError('');
   };
   const openDirections = async () => {
-    if (!mounted.current || openingLock.current || !target || missingOrigin) return;
+    if (!mounted.current || openingLock.current || !reviewing || !canReview || !target) return;
     openingLock.current = true;
     setOpening(true);
     setLinkError('');
-    const destinationValue = encodeURIComponent(`${target.lat},${target.lng}`);
-    const originValue = origin
-      ? `&origin=${encodeURIComponent(`${origin.lat},${origin.lng}`)}`
-      : '';
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${destinationValue}&travelmode=${mode}${originValue}`;
+    const url = campusTripUrl(target, origin, mode);
     try {
       await Linking.openURL(url);
+      if (mounted.current) setReviewing(false);
     } catch {
       if (mounted.current) setLinkError('無法開啟 Google Maps，請確認網路連線後再試一次。');
     } finally {
@@ -181,6 +176,29 @@ function TripPlannerContent({
   const body = { ...theme.typography.body, color: theme.colors.text };
   const detail = { ...theme.typography.bodySmall, color: theme.colors.muted };
 
+  if (reviewing && target && canReview) {
+    return (
+      <AIScreen contentContainerStyle={{ paddingTop: theme.space.md }}>
+        <AICard title={linkError ? '無法開啟地圖服務' : '確認行程地點'}>
+          <View style={{ gap: theme.space.md }}>
+            <Text style={detail}>起點</Text>
+            <Text style={body}>{origin?.name ?? '在 Google Maps 確認出發地點'}</Text>
+            <Text style={detail}>終點</Text>
+            <Text style={body}>{target.name}</Text>
+            <Text style={detail}>交通方式</Text>
+            <Text style={body}>{travelModes.find((option) => option.value === mode)?.label}</Text>
+            {linkError ? <Text accessibilityRole="alert" style={{ ...detail, color: theme.colors.danger }}>
+              {linkError}
+            </Text> : null}
+            <AIButton label={linkError ? '返回行程' : '修改地點'} variant="ghost" disabled={opening}
+              onPress={() => { setReviewing(false); setLinkError(''); }} />
+            <AIButton label={opening ? '正在開啟…' : linkError ? '重試' : '在 Google 地圖規劃'}
+              disabled={opening} onPress={() => void openDirections()} />
+          </View>
+        </AICard>
+      </AIScreen>
+    );
+  }
   return (
     <AIScreen contentContainerStyle={{ paddingTop: theme.space.md }}>
       <AICard title="這次要去哪裡？">
@@ -316,7 +334,7 @@ function TripPlannerContent({
       <AICard title="交通方式">
         <View style={{ gap: theme.space.md }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space.sm }}>
-            {MODES.map((option) => (
+            {travelModes.map((option) => (
               <AIChip
                 key={option.value}
                 label={option.label}
@@ -340,16 +358,10 @@ function TripPlannerContent({
           {mode === 'transit' ? (
             <Text style={detail}>班次與轉乘以 Google Maps 及交通業者公布的資訊為準。</Text>
           ) : null}
-          {linkError ? (
-            <Text accessibilityRole="alert" style={{ ...detail, color: theme.colors.danger }}>
-              {linkError}
-            </Text>
-          ) : null}
-          <AIButton
-            label={opening ? '正在開啟…' : '在 Google Maps 查看路線'}
-            disabled={opening || !target || missingOrigin}
-            onPress={() => void openDirections()}
-          />
+          {samePlace && <Text accessibilityRole="alert" style={detail}>請選擇不同位置的起點與終點。</Text>}
+          <AIButton label="規劃行程" disabled={!canReview}
+            onPress={() => { if (canReview) { setPicker(null); setReviewing(true); } }} />
+
         </View>
       </AICard>
     </AIScreen>

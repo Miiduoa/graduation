@@ -279,7 +279,7 @@ export const browserRequest = async (path: string) => {
 };
 window.fetch = async (input, init) => {
   if (tronClassMode && String(input) === '/api/tronclass' && init?.method === 'POST') {
-    const { action, revision: expected } = JSON.parse(String(init.body));
+    const { action, revision: expected, courseContextVersion } = JSON.parse(String(init.body));
     const context = new Headers(init.headers).get('X-Campus-Session') ?? '';
     ledger.tronClassRequests.push({ action, context });
     if (context !== `fixture-${state.uid}` || !['status', 'sync'].includes(action)) {

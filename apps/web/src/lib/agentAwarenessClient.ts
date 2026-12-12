@@ -14,6 +14,18 @@ const ENDPOINT = '/api/nuni/agent-awareness';
 const BODY_LIMIT = 6_000_000;
 const CHANGE_PREFIX = 'campus.agent-awareness.changed.v1:';
 const CHANGE_EVENT = 'campus:agent-awareness-changed';
+const DEFINITE_REJECTIONS = new Set([400, 401, 403, 409, 422]);
+
+/** The bounded readback already ran; callers may show `latest` but must not read again. */
+export class AgentAwarenessResultUnknownError extends NuniError {
+  constructor(
+    public readonly latest: AgentAwarenessSnapshot | null,
+    public readonly writeError: unknown,
+    public readonly readError?: unknown,
+  ) {
+    super(502, 'AGENT_AWARENESS_RESULT_UNKNOWN');
+  }
+}
 
 export function isAgentAwarenessScope(scope: AgentAwarenessScope | null): scope is AgentAwarenessScope {
   return !!scope && /^pa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(scope.accountId) &&
@@ -67,6 +79,7 @@ async function requestAwareness(
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort, { once: true });
   const timer = setTimeout(abort, 20_000);
+  let responseStatus: number | undefined;
   try {
     const post = mutation !== undefined || refreshSources;
     const response = await fetch(refreshSources ? ENDPOINT + '/refresh' : mutation ? ENDPOINT : ENDPOINT + '?' + new URLSearchParams({ schoolId: scope.schoolId }), {
@@ -82,6 +95,7 @@ async function requestAwareness(
       },
       ...(post ? { body: JSON.stringify(mutation ?? { schoolId: scope.schoolId }) } : {}),
     });
+    responseStatus = response.status;
     const body = await response.text();
     if (body.length > BODY_LIMIT) throw new NuniError(502, 'INVALID_RESPONSE');
     let raw: unknown;
@@ -102,8 +116,14 @@ async function requestAwareness(
       throw new NuniError(502, 'INVALID_RESPONSE');
     }
   } catch (error) {
+    if (signal?.aborted) throw new NuniError(499, 'REQUEST_CANCELLED');
+    // A malformed or interrupted rejection body cannot turn a definite refusal
+    // into an ambiguous write and start a second request.
+    if (responseStatus !== undefined && DEFINITE_REJECTIONS.has(responseStatus) &&
+        (!(error instanceof NuniError) || error.status !== responseStatus))
+      throw new NuniError(responseStatus, 'INVALID_RESPONSE');
     if (error instanceof NuniError) throw error;
-    throw new NuniError(signal?.aborted ? 499 : 0, signal?.aborted ? 'REQUEST_CANCELLED' : 'NETWORK_ERROR');
+    throw new NuniError(0, 'NETWORK_ERROR');
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', abort);
@@ -119,27 +139,62 @@ export function refreshAgentAwarenessSources(scope: AgentAwarenessScope, signal?
   return requestAwareness(scope, undefined, signal, true);
 }
 
-/** A lost write response must be reconciled by reading; mutations are never automatically retried. */
+function confirmsMutation(result: AgentAwarenessSnapshot, mutation: AgentAwarenessMutation): boolean {
+  if (result.revision !== mutation.expectedRevision + 1) return false;
+  const command = mutation.command;
+  if (command.type === 'preferences.update') return JSON.stringify(result.preferences) === JSON.stringify(command.preferences);
+  if (command.type === 'memory.upsert') return result.memories.some(memory =>
+    memory.id === command.memory.id && memory.kind === command.memory.kind && memory.text === command.memory.text && memory.expiresAt === command.memory.expiresAt);
+  if (command.type === 'memory.delete') return !result.memories.some(memory => memory.id === command.id);
+  if (command.type === 'memory.clear') return result.memories.length === 0;
+  return result.notifications.some(item => item.id === command.id &&
+    item.state === (command.type === 'notification.read' ? 'read' : 'dismissed'));
+}
+
+/** A lost write response gets one bounded readback; mutations are never automatically retried. */
 export async function updateAgentAwareness(
   scope: AgentAwarenessScope,
   input: AgentAwarenessMutation,
   signal?: AbortSignal,
 ): Promise<AgentAwarenessSnapshot> {
   const mutation = parseAgentAwarenessMutation(input);
-  if (mutation.schoolId !== scope.schoolId) throw new NuniError(400, 'INVALID_REQUEST');
-  const result = await requestAwareness(scope, mutation, signal);
-  if (result.revision !== mutation.expectedRevision + 1) throw new NuniError(502, 'INVALID_RESPONSE');
-  const command = mutation.command;
-  let confirmed = false;
-  if (command.type === 'preferences.update') confirmed = JSON.stringify(result.preferences) === JSON.stringify(command.preferences);
-  else if (command.type === 'memory.upsert') confirmed = result.memories.some(memory =>
-    memory.id === command.memory.id && memory.kind === command.memory.kind && memory.text === command.memory.text && memory.expiresAt === command.memory.expiresAt);
-  else if (command.type === 'memory.delete') confirmed = !result.memories.some(memory => memory.id === command.id);
-  else if (command.type === 'memory.clear') confirmed = result.memories.length === 0;
-  else confirmed = result.notifications.some(item => item.id === command.id &&
-    item.state === (command.type === 'notification.read' ? 'read' : 'dismissed'));
-  if (!confirmed) throw new NuniError(502, 'INVALID_RESPONSE');
-  return result;
+  const target = { accountId: scope.accountId, context: scope.context, schoolId: scope.schoolId };
+  if (!isAgentAwarenessScope(target) || mutation.schoolId !== target.schoolId)
+    throw new NuniError(400, 'INVALID_REQUEST');
+  const assertCurrent = () => {
+    if (signal?.aborted) throw new NuniError(499, 'REQUEST_CANCELLED');
+    if (scope.accountId !== target.accountId || scope.context !== target.context || scope.schoolId !== target.schoolId)
+      throw new NuniError(409, 'SESSION_CHANGED');
+  };
+  assertCurrent();
+  let writeError: unknown;
+  try {
+    const result = await requestAwareness(target, mutation, signal);
+    assertCurrent();
+    if (!confirmsMutation(result, mutation)) throw new NuniError(502, 'INVALID_RESPONSE');
+    return result;
+  } catch (error) {
+    assertCurrent();
+    writeError = error;
+    if (!(error instanceof NuniError) || error.code === 'SESSION_CHANGED' ||
+        DEFINITE_REJECTIONS.has(error.status) ||
+        !(error.status === 0 || error.status >= 500 || error.status === 408 || error.status === 499 || error.code === 'INVALID_RESPONSE'))
+      throw error;
+  }
+  // An unchanged read can race the original write; a later revision may belong
+  // to another command. Neither proves this mutation failed or succeeded.
+  let latest: AgentAwarenessSnapshot | null = null;
+  let readError: unknown;
+  try {
+    const result = await requestAwareness(target, undefined, signal);
+    assertCurrent();
+    if (confirmsMutation(result, mutation)) return result;
+    latest = result;
+  } catch (error) {
+    assertCurrent();
+    readError = error;
+  }
+  throw new AgentAwarenessResultUnknownError(latest, writeError, readError);
 }
 
 export function agentAwarenessErrorMessage(error: unknown): string {

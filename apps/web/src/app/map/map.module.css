@@ -510,3 +510,40 @@
     background: var(--accent-soft);
   }
 }
+
+.planner {
+  display: grid;
+  gap: 16px;
+  max-width: 48rem;
+  min-width: 0;
+}
+.planner h2, .planSummary dd { margin: 0; }
+.planner > button, .planner > a { justify-self: start; }
+.planChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 13rem;
+  overflow: auto;
+  padding: 4px;
+}
+.planSummary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px 20px;
+  margin: 0;
+}
+.planSummary dd { overflow-wrap: anywhere; }
+.modeOptions { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; margin: 0; padding: 0; border: 0; }
+.modeOptions legend { margin-bottom: 8px; font-weight: 600; }
+.modeOptions label {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px;
+  color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.modeOptions label:has(:checked) { color: var(--brand); background: var(--accent-soft); border-color: var(--brand); }
+.modeOptions input { accent-color: var(--brand); }
+.planActions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 600px) {
+  .planActions { flex-direction: column-reverse; }
+  .planner > button { justify-self: stretch; }
+}

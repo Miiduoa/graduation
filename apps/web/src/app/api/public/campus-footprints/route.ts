@@ -291,8 +291,10 @@ function loadPersistedState(): unknown {
   const path = lastGoodSnapshotPath();
   if (!path) return null;
   try {
-    if (statSync(path).size > MAX_LAST_GOOD_BYTES) return null;
-    return JSON.parse(readFileSync(path, 'utf8')) as unknown;
+    // This cache is written at runtime in the configured volume or tmpdir.
+    // It is never a source asset to copy into the standalone server.
+    if (statSync(/* turbopackIgnore: true */ path).size > MAX_LAST_GOOD_BYTES) return null;
+    return JSON.parse(readFileSync(/* turbopackIgnore: true */ path, 'utf8')) as unknown;
   } catch {
     return null;
   }

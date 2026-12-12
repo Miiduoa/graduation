@@ -4,7 +4,7 @@ service cloud.firestore {
 
     function hasTronClassSchoolClaims() {
       return request.auth.token.keys().hasAny([
-        'schoolIdentitySource', 'tronClassOwnerKey', 'tronClassGrantId',
+        'schoolIdentitySource', 'schoolIdentityAuthorityVersion', 'tronClassOwnerKey', 'tronClassGrantId',
         'bindingRevision', 'schoolIdentityExpiresAt'
       ]);
     }
@@ -14,6 +14,7 @@ service cloud.firestore {
       // Mandatory fields use direct access: absent/wrong-type fields deny the
       // request without spending the rules expression budget on fallback maps.
       return token.schoolIdentitySource == 'tronclass'
+        && token.schoolIdentityAuthorityVersion == '2'
         && token.firebase.sign_in_provider == 'custom'
         && token.tronClassGrantId.matches('[0-9a-f]{64}')
         && token.tronClassOwnerKey.size() <= 200
@@ -35,6 +36,7 @@ service cloud.firestore {
       let bindingPath = /databases/$(database)/documents/_tronClassBindings/$(token.tronClassGrantId);
       let binding = exists(bindingPath) ? get(bindingPath).data : {};
       return grant.state == 'active'
+        && grant.authorityVersion == '2'
         && grant.uid == request.auth.uid
         && grant.ownerKey == token.tronClassOwnerKey
         && grant.schoolId == token.schoolId
@@ -739,7 +741,8 @@ service cloud.firestore {
 
       match /boards/{boardId} {
         allow read: if isSchoolMember(schoolId);
-        allow create, update: if hasEditorRole(schoolId);
+        allow create, update: if hasEditorRole(schoolId)
+          && request.resource.data.get('requiresSignedPosts', false) is bool;
         allow delete: if hasRole(schoolId, 'admin');
       }
 
@@ -758,14 +761,18 @@ service cloud.firestore {
           let post = request.resource.data;
           return post.schoolId == schoolId
             && post.boardId is string
+            && post.boardId.matches('^[^/]+$')
+            && exists(/databases/$(database)/documents/schools/$(schoolId)/boards/$(post.boardId))
             && post.createdAt != null
             && post.title is string
             && post.get('likes', 0) == 0 && post.get('likedBy', []) == []
             && (
-              (post.anonymous == true && !('authorUid' in post) && post.aliasSnapshot is string)
+              (post.anonymous == true && !('authorUid' in post) && post.aliasSnapshot is string
+                && getAfter(/databases/$(database)/documents/schools/$(schoolId)/boards/$(post.boardId)).data.get('requiresSignedPosts', false) == false)
               || (
                 post.anonymous == false
                 && post.authorUid == request.auth.uid
+                && !('aliasSnapshot' in post)
               )
             );
         }
@@ -1096,8 +1103,8 @@ service cloud.firestore {
         }
 
         allow get: if isActiveGroupMember(groupId)
-          && (hasGroupManagerRole(groupId)
-            || resource.data.get('authorId', '') == request.auth.uid
+          && (!exists(/databases/$(database)/documents/groups/$(groupId)/posts/$(postId))
+            || hasGroupManagerRole(groupId) || resource.data.get('authorId', '') == request.auth.uid
             || isVisiblePostForReactions());
         allow list: if isActiveGroupMember(groupId)
           && (hasGroupManagerRole(groupId) || isCanonicalVisiblePost());
@@ -1105,6 +1112,7 @@ service cloud.firestore {
         allow create: if isActiveGroupMember(groupId)
           && postTextWithinLimits()
           && request.resource.data.authorId == request.auth.uid
+          && (request.resource.data.get('locked', false) == false || hasGroupManagerRole(groupId))
           && !('assistantReply' in request.resource.data)
           // AI origin fields are server-owned, including legacy/alternate SDK writes.
           && request.resource.data.get('isAI', false) == false
@@ -1137,6 +1145,8 @@ service cloud.firestore {
         }
 
         allow update: if isActiveGroupMember(groupId)
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['locked'])
+            || hasGroupManagerRole(groupId))
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['title', 'body'])
             || postTextWithinLimits())
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
@@ -1213,6 +1223,7 @@ service cloud.firestore {
           }
 
           allow create: if canReadPostComments()
+            && get(/databases/$(database)/documents/groups/$(groupId)/posts/$(postId)).data.get('locked', false) != true
             && commentId != 'assistant'
             && request.resource.data.authorId == request.auth.uid
             && request.resource.data.get('isAI', false) != true

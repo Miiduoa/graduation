@@ -78,6 +78,22 @@ describe('private object downloads', () => {
     expect(document.querySelector('a[download]')).toBeNull();
   });
 
+  it.each([['index.html', 'text/html'], ['main.js', 'text/javascript']])(
+    'keeps %s source assignments available only as explicit binary downloads',
+    async (name, type) => {
+      const source = new Blob(['course work'], { type });
+      state.resolve.mockResolvedValue(source);
+      render(<PrivateAttachment path={`groups/g1/posts/p1/${name}`} />);
+      expect(screen.queryByRole('button', { name: /預覽/ })).toBeNull();
+      expect(state.resolve).not.toHaveBeenCalled();
+      await press(downloadButton());
+      const binary = createObjectURL.mock.calls[0][0] as Blob;
+      expect(binary.type).toBe('application/octet-stream');
+      expect(await binary.text()).toBe('course work');
+      expect(clicks).toEqual([{ href: 'blob:campus/1', download: name }]);
+    },
+  );
+
   it('keeps focus on an in-place busy button and ignores repeat activation', async () => {
     const pending = deferred<Blob>();
     state.resolve.mockReturnValue(pending.promise);
@@ -252,6 +268,8 @@ describe('legacy HTTP(S) links', () => {
 describe('unavailable paths', () => {
   it.each([
     'javascript:alert(1)',
+    'https://example.test/o/code%2Ftest.svg?token=opaque',
+    'https://example.test/index.HTML',
     'data:text/html,<b>x</b>',
     'ftp://example.test/a.pdf',
     'blob:https://example.test/id',

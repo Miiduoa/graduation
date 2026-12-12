@@ -1,5 +1,9 @@
 /* Teacher appeals desk — ruled review queue & sticky controls */
 
+.classroomEntries { display: flex; gap: 12px 24px; flex-wrap: wrap; margin-block: 20px; }
+.classroomEntries a { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--brand); font-weight: 600; }
+.classroomEntries a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+
 .toolbar {
   position: sticky;
   top: 0;

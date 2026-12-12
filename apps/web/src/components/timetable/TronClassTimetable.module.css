@@ -1,0 +1,102 @@
+.root,
+.card {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+.root {
+  color: var(--text);
+}
+.card {
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.card h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.53;
+}
+.card p,
+.card dl {
+  margin: 0;
+}
+.card p,
+.card time,
+.values {
+  overflow-wrap: anywhere;
+  line-height: 1.625;
+}
+.values {
+  display: grid;
+  gap: 12px;
+}
+.values > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.values dt,
+.values dd {
+  min-width: 0;
+  margin: 0;
+}
+.values dd {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  min-height: 48px;
+  border-radius: 10px;
+  text-decoration: none;
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.6;
+}
+.entry span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.entry img {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  filter: var(--nuni-mark-filter, none);
+}
+.card button:global(.btn) {
+  min-height: 48px;
+  height: auto;
+  border-radius: 14px;
+  padding: 10px 16px;
+  border-color: var(--border);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.root select {
+  min-height: 48px;
+}
+.warning {
+  justify-self: start;
+  padding: 4px 12px;
+  border-radius: 999px;
+  color: var(--warning);
+  background: var(--warning-soft);
+  font-size: 0.8125rem;
+}
+.error {
+  color: var(--danger);
+}
+.card :is(a, button):focus-visible,
+.root select:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}

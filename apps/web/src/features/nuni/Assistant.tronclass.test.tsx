@@ -6,13 +6,15 @@ import type { TronClassPreparation } from '@/lib/tronClassIntegrationTypes';
 import { Assistant } from './Assistant';
 
 const state = vi.hoisted(() => ({ context: 'a'.repeat(43), accountId: 'alice', school: 'pu' }));
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('@/lib/useAssistantWorkContexts', () => import('@/test/assistantWorkContexts'));
 vi.mock('./Session', () => ({
   useNuniSession: () => ({ loading: false, error: '', pendingLogout: false,
     session: { context: state.context, platformAccountId: state.accountId } }),
   browserRequest: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(),
+  usePathname: () => '/assistant', useRouter: () => navigation }));
 vi.mock('@/lib/useCampusBrowseContext', () => ({ useCampusBrowseContext: () => ({ status: 'ready', schoolId: state.school }) }));
 vi.mock('@/components/SiteShell', () => ({ SiteShell: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
 
@@ -49,6 +51,7 @@ async function ask(question: string) {
 }
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear();
+  navigation.push.mockReset();
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
@@ -182,6 +185,7 @@ it('keeps automatic supplements on the first successful binding of the compound 
   fireEvent.click(await screen.findByRole('checkbox'));
   await ask(compoundQuestion);
   expect(await screen.findByText('TronClass 連線已變更，請重新查詢。')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '繼續處理 私人期中報告' })).toBeNull();
   expect(calls).toEqual([
     { action: 'ask', question: announcement, compoundQuestion },
     { action: 'ask', question: homework, compoundQuestion, revision },
@@ -357,6 +361,23 @@ it.each([
   },
 );
 
+it('shows authorized text-only material inside a read-only assistant reply', async () => {
+  const fetch = vi.fn(async (url: string) => {
+    expect(url).toBe('/api/tronclass/agent');
+    return json({ ...base, intent: 'materials', snapshot: {
+      ...base.snapshot!, homework: [], materials: [{
+        id: 71, courseId: 12, courseName: course.name, title: '課前閱讀', type: 'page',
+        content: '先讀第三章並列出兩個問題', href: 'https://tronclass.pu.edu.tw/course/12', files: [],
+      }],
+    } });
+  });
+  vi.stubGlobal('fetch', fetch);
+  render(<Assistant cloudEnabled={false} />);
+  await ask('查 TronClass 教材');
+  expect(await screen.findByText('先讀第三章並列出兩個問題')).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 it('continues an ambiguous material request with a verified course selection', async () => {
   const calls: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -438,7 +459,9 @@ it('sends the homework card revision when preparing and shows a binding change',
 it('opens the existing preview for Agent preparation without resuming or executing manual submission', async () => {
   const preparation: TronClassPreparation = { source: 'tronclass', schoolId: 'pu', courseId: 12, homeworkId: 51,
     revision, title: homework.title, description: homework.description, deadline: null, canSubmit: false,
-    blockedReason: '目前僅開放作業準備。', maxFiles: 4, maxFileBytes: 10485760, allowedContentTypes: [], receipt: null };
+    blockedReason: '目前僅開放作業準備。', maxFiles: 4, maxFileBytes: 10485760, allowedContentTypes: [],
+    rules: { status: 'confirmed', allowsText: true, allowsAttachments: true, maxTotalBytes: 20 * 1024 * 1024 },
+    receipt: null };
   sessionStorage.setItem('nuni.tronclass.pending:platform:alice:12:51', 'manual-operation-123456');
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     expect(url).toBe('/api/tronclass/agent');
@@ -449,12 +472,34 @@ it('opens the existing preview for Agent preparation without resuming or executi
   render(<Assistant cloudEnabled={false} />);
   await ask('幫我準備 TronClass 作業');
   const answer = await screen.findByLabelText('作業內容');
+  expect(await screen.findByText('整理完成後，選擇「帶著草稿繼續處理」前往 nuni 作業頁。')).toBeTruthy();
+  expect(screen.queryByText('目前可在本頁整理與預覽；正式繳交請使用 TronClass 原頁。')).toBeNull();
+  expect(screen.queryByText('可以先整理內容與附件，再開啟原作業完成繳交。')).toBeNull();
   fireEvent.change(answer, { target: { value: '我的作業草稿' } });
+  expect(screen.queryByRole('link', { name: '繼續處理 私人期中報告' })).toBeNull();
+  const choose = await screen.findByRole('button', {name: '選擇附件'});
+  fireEvent.click(choose);
+  const go = screen.getByRole('button', {name: '前往作業附件'});
+  expect(go).toHaveProperty('disabled', true);
+  const input = screen.getByLabelText('附件');
+  fireEvent.change(input, { target: { files: [new File([], 'empty.pdf')] } });
+  expect(await screen.findByText(/附件是空白檔案/)).toBeTruthy();
+  expect(go).toHaveProperty('disabled', true);
+  fireEvent.change(input, { target: { files: [new File(['local'], 'local.pdf', {type:'application/pdf'})] } });
+  expect(go).toHaveProperty('disabled', false);
+  fireEvent.change(screen.getByRole('textbox', {name:'對話問題'}), {target:{value:'這份作業何時截止？'}});
+  fireEvent.click(screen.getByRole('button', {name:'返回對話'}));
+  expect(document.activeElement).toBe(screen.getByLabelText('問題'));
+  expect(screen.getByLabelText('問題')).toHaveProperty('value', '這份作業何時截止？');
+  expect(answer).toHaveProperty('value','我的作業草稿');
+  expect(screen.getByText('local.pdf')).toBeTruthy();
+  expect(JSON.stringify(fetch.mock.calls)).not.toMatch(/local.pdf|這份作業何時截止/);
   fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
   await screen.findByText('目前僅開放作業準備。');
-  expect(screen.queryByLabelText('我已確認課程、作業內容與附件正確')).toBeNull();
   expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
-  expect(screen.getByRole('link', { name: '開啟站內作業（另開分頁）' })).toBeTruthy();
+  expect(screen.queryByLabelText('我已確認課程、作業內容與附件正確')).toBeNull();
+  expect((screen.getByRole('button', { name: '帶著草稿繼續處理' }) as HTMLButtonElement).disabled).toBe(false);
+  expect(navigation.push).not.toHaveBeenCalled();
   expect(screen.queryByText('繳交結果待確認')).toBeNull();
   expect(fetch.mock.calls.every(([, init]) => ['ask', 'prepare'].includes(String(body(init).action)))).toBe(true);
   expect(fetch.mock.calls.map(([, init]) => body(init))).toContainEqual({ action: 'prepare', courseId: 12, homeworkId: 51, revision });

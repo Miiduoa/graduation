@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { SiteShell } from '@/components/SiteShell';
-import { SchoolSelector } from '@/components/SchoolSelector';
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import { useSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { Button } from '@/components/ui/Button';
 import { Select, Textarea } from '@/components/ui/Input';
@@ -26,9 +26,9 @@ import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import styles from './Social.module.css';
 
 type Client = { context: string; enabled: boolean; onExpired: () => void };
-const reportState = { open: '待處理', hidden: '已隱藏貼文', dismissed: '已結案，未隱藏貼文' };
-function date(value: string) {
-  return new Date(value).toLocaleString('zh-TW', {
+
+function date(value: string, locale: string) {
+  return new Date(value).toLocaleString(locale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -44,7 +44,14 @@ function parseAction(value: unknown) {
   return row;
 }
 
-export function SocialWorkspace() {
+export function SocialWorkspace({
+  boardHome = false,
+  children,
+}: {
+  boardHome?: boolean;
+  children?: ReactNode;
+}) {
+  const t = useWebLanguage();
   const auth = useNuniSession();
   const params = useSearchParams();
   const schools = useSelectedSchool();
@@ -53,31 +60,51 @@ export function SocialWorkspace() {
   if (campus && (campus === 'all' || /^[a-z0-9][a-z0-9-]{0,78}[a-z0-9]$/.test(campus)))
     browseQuery.set('campus', campus);
   // Only this page and its browsing preference survive sign-in; URL return targets are ignored.
-  const returnUrl = `/social${browseQuery.size ? `?${browseQuery}` : ''}`;
-  const loginHref = `/classroom/login?returnUrl=${encodeURIComponent(returnUrl)}`;
+  const returnUrl = `${boardHome ? '/connect' : '/social'}${browseQuery.size ? `?${browseQuery}` : ''}`;
+  const loginHref = `${boardHome ? '/login' : '/classroom/login'}?returnUrl=${encodeURIComponent(returnUrl)}`;
   return (
-    <SiteShell title="跨校公開交流">
+    <SiteShell title={boardHome ? t('交流', 'Community') : t('跨校公開交流', 'Campus board')}>
+      {boardHome && (
+        <nav className={styles.tabs} aria-label={t('交流工具', 'Community tools')}>
+          <Link className={styles.tabLink} href={'/dms?' + browseQuery}>
+            {t('訊息', 'Messages')}
+          </Link>
+          <Link className={styles.tabLink} href={'/messages?' + browseQuery}>
+            {t('通知', 'Notifications')}
+          </Link>
+        </nav>
+      )}
+      {children}
       {auth.session ? (
         <Workspace
+          boardHome={boardHome}
           key={`${auth.session.platformAccountId}:${auth.session.context}`}
           context={auth.session.context}
           suspended={auth.loading || auth.pendingLogout}
           loginHref={loginHref}
         />
       ) : auth.loading ? (
-        <p role="status">正在確認登入狀態…</p>
+        <p role="status">{t('正在確認登入狀態…', 'Checking your sign-in\u2026')}</p>
       ) : (
         <section className={styles.panel}>
-          <h2>登入後參與公開交流</h2>
-          <p>{auth.error || `使用 ${ACCOUNT_TERMS.platformAccount}，閱讀與發表跨校公開貼文。`}</p>
+          <h2>{t('登入後參與公開交流', 'Sign in to join the campus board')}</h2>
+          <p>
+            {auth.error ||
+              t(
+                `使用 ${ACCOUNT_TERMS.platformAccount}，閱讀與發表跨校公開貼文。`,
+                'Use your platform account to read and publish posts across campuses.',
+              )}
+          </p>
           <div className={styles.actions}>
             <Link className={styles.link} href={loginHref}>
-              登入帳號
+              {t('登入帳號', 'Sign in')}
             </Link>
             <Link className={styles.link} href="/community">
-              前往校內交流
+              {t('前往校內交流', 'School community')}
             </Link>
-            {auth.error && <Button onClick={() => void auth.refresh()}>重新確認</Button>}
+            {auth.error && (
+              <Button onClick={() => void auth.refresh()}>{t('重新確認', 'Check again')}</Button>
+            )}
           </div>
         </section>
       )}
@@ -86,14 +113,17 @@ export function SocialWorkspace() {
 }
 
 function Workspace({
+  boardHome,
   context,
   suspended,
   loginHref,
 }: {
+  boardHome: boolean;
   context: string;
   suspended: boolean;
   loginHref: string;
 }) {
+  const t = useWebLanguage();
   const [expired, setExpired] = useState(false);
   const onExpired = useCallback(() => setExpired(true), []);
   const client = { context, enabled: !suspended && !expired, onExpired };
@@ -108,10 +138,15 @@ function Workspace({
   if (expired)
     return (
       <section className={styles.panel}>
-        <h2>請重新確認登入</h2>
-        <p role="alert">登入已失效或帳號已變更，這個頁面的資料已清除。</p>
+        <h2>{t('請重新確認登入', 'Sign in again')}</h2>
+        <p role="alert">
+          {t(
+            '登入已失效或帳號已變更，這個頁面的資料已清除。',
+            'Your session expired or your account changed. Sign in again to load your board.',
+          )}
+        </p>
         <Link className={styles.link} href={loginHref}>
-          回到登入頁
+          {t('回到登入頁', 'Return to sign-in')}
         </Link>
       </section>
     );
@@ -120,16 +155,18 @@ function Workspace({
     : '';
   return (
     <div className={styles.stack}>
-      {suspended && <p role="status">正在重新確認登入狀態…</p>}
+      {suspended && (
+        <p role="status">{t('正在重新確認登入狀態…', 'Checking your session\u2026')}</p>
+      )}
       <div hidden={suspended} className={styles.stack}>
-        <nav className={styles.tabs} aria-label="公開交流分類">
+        <nav className={styles.tabs} aria-label={t('公開交流分類', 'Campus board sections')}>
           <button
             type="button"
             className={styles.tabButton}
             aria-pressed={tab === 'feed'}
             onClick={() => setTab('feed')}
           >
-            公開動態
+            {t('公開動態', 'Board feed')}
           </button>
           <button
             type="button"
@@ -137,23 +174,26 @@ function Workspace({
             aria-pressed={tab === 'safety'}
             onClick={() => setTab('safety')}
           >
-            封鎖與檢舉
+            {t('封鎖與檢舉', 'Blocks and reports')}
           </button>
           <Link className={styles.tabLink} href="/community">
-            校內交流
+            {t('校內交流', 'School community')}
           </Link>
         </nav>
         {tab === 'feed' ? (
-          <div className={styles.layout}>
+          <div className={styles.stack}>
             <div className={styles.stack}>
-              <Composer
-                {...client}
-                boards={visibleBoards}
-                loading={boards.loading}
-                error={boards.error}
-                onRetry={boards.reload}
-                onSaved={() => setRevision((value) => value + 1)}
-              />
+              <details className={styles.composePanel} open={boardHome ? undefined : true}>
+                <summary>{t('發起討論', 'Start a discussion')}</summary>
+                <Composer
+                  {...client}
+                  boards={visibleBoards}
+                  loading={boards.loading}
+                  error={boards.error}
+                  onRetry={boards.reload}
+                  onSaved={() => setRevision((value) => value + 1)}
+                />
+              </details>
               <Feed
                 key={`${filter}:${revision}`}
                 {...client}
@@ -161,22 +201,6 @@ function Workspace({
                 onChanged={() => setRevision((value) => value + 1)}
               />
             </div>
-            <aside className={styles.rail}>
-              <section className={styles.railSection}>
-                <h2>看看其他校園</h2>
-                <SchoolSelector />
-                <p className={styles.muted}>選校只會篩選公開看板，不會取得校籍或校務權限。</p>
-              </section>
-              <section className={styles.railSection}>
-                <h2>公開發表前</h2>
-                <p className={styles.muted}>
-                  這裡的內容可由不同校園的帳號閱讀。不要分享學號、電話或他人的私人資料。
-                </p>
-                <p className={styles.muted}>
-                  這裡分享你主動公開的貼文。校內交流仍保留原本的學校權限。
-                </p>
-              </section>
-            </aside>
           </div>
         ) : (
           <Safety {...client} />
@@ -200,29 +224,40 @@ function Composer({
   onRetry: () => void;
   onSaved: () => void;
 }) {
+  const t = useWebLanguage();
   const [boardKey, setBoardKey] = useState(''),
     [text, setText] = useState(''),
-    [success, setSuccess] = useState('');
+    [success, setSuccess] = useState(false);
   const mutation = useSocialMutation(client.context, client.enabled, client.onExpired);
   const selected = boards.find(
     (board) => `${board.tenantId}/${board.id}` === boardKey && board.canPost,
   );
   return (
     <section className={styles.panel}>
-      <h2>分享近況或提出問題</h2>
+      <h2>{t('分享近況或提出問題', 'Start a discussion')}</h2>
       {loading ? (
-        <p role="status">正在載入公開看板…</p>
+        <p role="status">{t('正在載入公開看板…', 'Loading boards\u2026')}</p>
       ) : error ? (
         <>
           <p role="alert" className={styles.error}>
             {error}
           </p>
-          <Button onClick={onRetry}>重新載入看板</Button>
+          <Button onClick={onRetry}>{t('重新載入看板', 'Reload boards')}</Button>
         </>
       ) : boards.length === 0 ? (
-        <p className={styles.muted}>目前範圍還沒有公開看板。可以切換校園，或選擇「不限校園」。</p>
+        <p className={styles.muted}>
+          {t(
+            '目前範圍還沒有公開看板。可以切換校園，或選擇「不限校園」。',
+            'There are no public boards for this campus. Choose another campus or select all campuses.',
+          )}
+        </p>
       ) : !boards.some((board) => board.canPost) ? (
-        <p className={styles.muted}>這些公開看板可供閱讀；發表需要既有成員或管理員資格。</p>
+        <p className={styles.muted}>
+          {t(
+            '這些公開看板可供閱讀；發表需要既有成員或管理員資格。',
+            'You can read these boards. Only members and administrators can post here.',
+          )}
+        </p>
       ) : (
         <form
           className={styles.form}
@@ -238,23 +273,23 @@ function Composer({
               .then((result) => {
                 if (result) {
                   setText('');
-                  setSuccess('已公開發表。');
+                  setSuccess(true);
                   onSaved();
                 }
               });
           }}
         >
           <Select
-            label="發表看板"
+            label={t('發表看板', 'Post to board')}
             value={selected ? boardKey : ''}
             required
             disabled={mutation.busy || !client.enabled}
             onChange={(event) => {
               setBoardKey(event.target.value);
-              setSuccess('');
+              setSuccess(false);
             }}
             options={[
-              { value: '', label: '請選擇公開看板' },
+              { value: '', label: t('請選擇公開看板', 'Choose a public board') },
               ...boards
                 .filter((board) => board.canPost)
                 .map((board) => ({
@@ -264,7 +299,7 @@ function Composer({
             ]}
           />
           <Textarea
-            label="貼文內容"
+            label={t('貼文內容', 'Post text')}
             rows={4}
             maxLength={10000}
             required
@@ -272,9 +307,12 @@ function Composer({
             disabled={mutation.busy || !client.enabled}
             onChange={(event) => {
               setText(event.target.value);
-              setSuccess('');
+              setSuccess(false);
             }}
-            hint="此貼文會公開給跨校讀者。首次發表會加入所選的公開看板。"
+            hint={t(
+              '此貼文會公開給跨校讀者。首次發表會加入所選的公開看板。',
+              'Students across campuses can read your post. Your first post joins you to the selected board.',
+            )}
           />
           <Button
             type="submit"
@@ -282,7 +320,7 @@ function Composer({
             loading={mutation.busy}
             disabled={!selected || !text.trim() || !client.enabled}
           >
-            公開發表
+            {t('公開發表', 'Publish post')}
           </Button>
         </form>
       )}
@@ -293,7 +331,7 @@ function Composer({
       )}
       {success && (
         <p className={styles.success} role="status">
-          {success}
+          {t('已公開發表。', 'Your post is published.')}
         </p>
       )}
     </section>
@@ -305,6 +343,7 @@ function Feed({
   onChanged,
   ...client
 }: Client & { filter: string; onChanged: () => void }) {
+  const t = useWebLanguage();
   const [cursor, setCursor] = useState<string | null>(null);
   const [earlier, setEarlier] = useState<PublicPost[]>([]);
   const path = `feed${filter}${cursor ? `${filter ? '&' : '?'}cursor=${encodeURIComponent(cursor)}` : ''}`;
@@ -317,11 +356,11 @@ function Feed({
   );
   const items = [...earlier, ...(resource.value?.items ?? [])];
   return (
-    <section className={styles.stack} aria-label="公開貼文">
+    <section className={styles.stack} aria-label={t('公開貼文', 'Public posts')}>
       <div className={styles.feedHeader}>
-        <h2>最新公開動態</h2>
+        <h2>{t('最新公開動態', 'Latest posts')}</h2>
         <Button variant="ghost" onClick={onChanged} disabled={resource.loading}>
-          更新動態
+          {t('更新動態', 'Refresh feed')}
         </Button>
       </div>
       {items.length > 0 && (
@@ -336,21 +375,26 @@ function Feed({
           ))}
         </div>
       )}
-      {resource.loading && <p role="status">正在載入公開動態…</p>}
+      {resource.loading && <p role="status">{t('正在載入公開動態…', 'Loading posts\u2026')}</p>}
       {resource.error && (
         <div className={styles.panel}>
           <p className={styles.error} role="alert">
             {resource.error}
           </p>
           <div className={styles.actions}>
-            <Button onClick={resource.reload}>重新載入動態</Button>
+            <Button onClick={resource.reload}>{t('重新載入動態', 'Reload feed')}</Button>
           </div>
         </div>
       )}
       {resource.value && items.length === 0 && (
         <div className={styles.emptyStream}>
-          <h3>還沒有公開貼文</h3>
-          <p className={styles.muted}>有適合跨校分享的消息或問題，可以選一個公開看板開始交流。</p>
+          <h3>{t('還沒有公開貼文', 'No posts yet')}</h3>
+          <p className={styles.muted}>
+            {t(
+              '有適合跨校分享的消息或問題，可以選一個公開看板開始交流。',
+              'Choose a public board to share news or ask students across campuses a question.',
+            )}
+          </p>
         </div>
       )}
       {resource.value?.nextCursor && (
@@ -360,7 +404,7 @@ function Feed({
             setCursor(resource.value!.nextCursor);
           }}
         >
-          載入更早的貼文
+          {t('載入更早的貼文', 'Load older posts')}
         </Button>
       )}
     </section>
@@ -372,6 +416,7 @@ function Post({
   onChanged,
   ...client
 }: Client & { post: PublicPost; onChanged: () => void }) {
+  const t = useWebLanguage();
   const [action, setAction] = useState<'report' | 'block' | null>(null),
     [reason, setReason] = useState('harassment'),
     [detail, setDetail] = useState(''),
@@ -380,16 +425,16 @@ function Post({
   return (
     <article
       className={styles.post}
-      aria-label={`${post.author.displayName}的公開貼文`}
+      aria-label={t(`${post.author.displayName}的公開貼文`, `Post by ${post.author.displayName}`)}
     >
       <div className={styles.postHeader}>
         <div className={styles.postMeta}>
           <strong className={styles.postAuthor}>
             {post.author.displayName}
-            {post.author.isSelf ? ' · 你' : ''}
+            {post.author.isSelf ? t(' · 你', ' · you') : ''}
           </strong>
           <time className={styles.muted} dateTime={post.publishedAt}>
-            {date(post.publishedAt)}
+            {date(post.publishedAt, t('zh-TW', 'en-US'))}
           </time>
         </div>
         <p className={styles.postBoard}>
@@ -405,14 +450,14 @@ function Post({
               disabled={mutation.busy || reported}
               onClick={() => setAction(action === 'report' ? null : 'report')}
             >
-              {reported ? '已送出檢舉' : '檢舉'}
+              {reported ? t('已送出檢舉', 'Report submitted') : t('檢舉', 'Report')}
             </Button>
             <Button
               aria-expanded={action === 'block'}
               disabled={mutation.busy}
               onClick={() => setAction(action === 'block' ? null : 'block')}
             >
-              封鎖作者
+              {t('封鎖作者', 'Block author')}
             </Button>
           </div>
           {action === 'report' && (
@@ -436,14 +481,14 @@ function Post({
               }}
             >
               <Select
-                label="檢舉原因"
+                label={t('檢舉原因', 'Reason for reporting')}
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
-                options={reportReasons}
+                options={reportReasons(t)}
                 disabled={mutation.busy}
               />
               <Textarea
-                label="補充說明（選填）"
+                label={t('補充說明（選填）', 'Additional details (optional)')}
                 value={detail}
                 onChange={(event) => setDetail(event.target.value)}
                 maxLength={2000}
@@ -451,13 +496,18 @@ function Post({
                 disabled={mutation.busy}
               />
               <Button type="submit" loading={mutation.busy}>
-                送出檢舉
+                {t('送出檢舉', 'Submit report')}
               </Button>
             </form>
           )}
           {action === 'block' && (
             <div className={styles.notice}>
-              <p>封鎖後，你們的貼文將不再出現在彼此的公開動態。可以在「封鎖與檢舉」解除。</p>
+              <p>
+                {t(
+                  '封鎖後，你們的貼文將不再出現在彼此的公開動態。可以在「封鎖與檢舉」解除。',
+                  'Blocking hides your posts from each other. You can unblock this author under Blocks and reports.',
+                )}
+              </p>
               <div className={styles.actions}>
                 <Button
                   variant="danger"
@@ -470,17 +520,20 @@ function Post({
                       })
                   }
                 >
-                  確認封鎖
+                  {t('確認封鎖', 'Confirm block')}
                 </Button>
                 <Button disabled={mutation.busy} onClick={() => setAction(null)}>
-                  取消
+                  {t('取消', 'Cancel')}
                 </Button>
               </div>
             </div>
           )}
           {reported && (
             <p role="status" className={styles.success}>
-              已記錄你的檢舉。處理狀態可在「封鎖與檢舉」查看。
+              {t(
+                '已記錄你的檢舉。處理狀態可在「封鎖與檢舉」查看。',
+                'We received your report. Track its status under Blocks and reports.',
+              )}
             </p>
           )}
         </>
@@ -495,6 +548,12 @@ function Post({
 }
 
 function Safety(client: Client) {
+  const t = useWebLanguage();
+  const reportState = {
+    open: t('待處理', 'Pending'),
+    hidden: t('已隱藏貼文', 'Post hidden'),
+    dismissed: t('已結案，未隱藏貼文', 'Closed · post remains visible'),
+  };
   const blocks = useSocialResource(
     'blocks',
     client.context,
@@ -513,47 +572,62 @@ function Safety(client: Client) {
   return (
     <div className={styles.layout}>
       <section className={styles.safetySection}>
-        <h2>我的檢舉</h2>
+        <h2>{t('我的檢舉', 'My reports')}</h2>
         <p className={styles.muted}>
-          顯示最近 100 筆檢舉。待處理代表已收到，並不表示已有處理結果。
+          {t(
+            '顯示最近 100 筆檢舉。待處理代表已收到，並不表示已有處理結果。',
+            'Your latest 100 reports appear here. Pending reports are awaiting a decision.',
+          )}
         </p>
         <div className={styles.actions}>
           <Button onClick={reports.reload} disabled={reports.loading}>
-            更新處理狀態
+            {t('更新處理狀態', 'Refresh report status')}
           </Button>
         </div>
-        {reports.loading && <p role="status">正在讀取檢舉…</p>}
+        {reports.loading && <p role="status">{t('正在讀取檢舉…', 'Loading reports\u2026')}</p>}
         {reports.error && (
           <p role="alert" className={styles.error}>
             {reports.error}
           </p>
         )}
-        {reports.value?.length === 0 && <p className={styles.muted}>目前沒有送出的檢舉。</p>}
+        {reports.value?.length === 0 && (
+          <p className={styles.muted}>
+            {t('目前沒有送出的檢舉。', 'You have not submitted any reports.')}
+          </p>
+        )}
         <ul className={styles.list}>
           {reports.value?.map((report) => (
             <li key={report.id}>
               <strong>
-                {reportReasons.find((reason) => reason.value === report.reason)?.label ||
-                  '內容檢舉'}{' '}
+                {reportReasons(t).find((reason) => reason.value === report.reason)?.label ||
+                  t('內容檢舉', 'Content report')}{' '}
                 · {reportState[report.state]}
               </strong>
-              <p className={styles.muted}>{date(report.createdAt)}</p>
+              <p className={styles.muted}>{date(report.createdAt, t('zh-TW', 'en-US'))}</p>
             </li>
           ))}
         </ul>
       </section>
       <section className={styles.safetySection}>
-        <h2>已封鎖的帳號</h2>
-        {blocks.loading && <p role="status">正在讀取封鎖名單…</p>}
+        <h2>{t('已封鎖的帳號', 'Blocked accounts')}</h2>
+        {blocks.loading && (
+          <p role="status">{t('正在讀取封鎖名單…', 'Loading blocked accounts\u2026')}</p>
+        )}
         {blocks.error && (
           <>
             <p role="alert" className={styles.error}>
               {blocks.error}
             </p>
-            <Button onClick={blocks.reload}>重新載入封鎖名單</Button>
+            <Button onClick={blocks.reload}>
+              {t('重新載入封鎖名單', 'Reload blocked accounts')}
+            </Button>
           </>
         )}
-        {blocks.value?.length === 0 && <p className={styles.muted}>目前沒有封鎖任何帳號。</p>}
+        {blocks.value?.length === 0 && (
+          <p className={styles.muted}>
+            {t('目前沒有封鎖任何帳號。', 'You have not blocked any accounts.')}
+          </p>
+        )}
         <ul className={styles.list}>
           {blocks.value?.map((block) => (
             <li key={block.id}>
@@ -573,7 +647,7 @@ function Safety(client: Client) {
                       })
                   }
                 >
-                  解除封鎖 {block.displayName}
+                  {t('解除封鎖', 'Unblock')} {block.displayName}
                 </Button>
               </div>
             </li>

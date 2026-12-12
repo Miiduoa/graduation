@@ -52,3 +52,14 @@ it('hides old account details on switch and rejects malformed or cross-campus ta
   }
   expect(state.read).toHaveBeenCalledTimes(2);
 });
+
+it('returns to the original notice after sign-in without trusting a different school', () => {
+  state.uid = '';
+  const view = render(<LibraryLoanNotice {...props} />);
+  const href = screen.getByRole('link', { name: '登入原帳號查看借閱' }).getAttribute('href')!;
+  const url = new URL(href, 'https://campus.local');
+  expect(url.searchParams.get('returnUrl')).toBe('/library?schoolId=tw-pu&campus=pu&loanId=loan-9');
+  view.rerender(<LibraryLoanNotice {...props} sourceSchoolId="nthu" />);
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(state.read).not.toHaveBeenCalled();
+});

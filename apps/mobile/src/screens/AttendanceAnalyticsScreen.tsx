@@ -121,15 +121,22 @@ function BarChart({
           const color = rateColor(item.value);
           return (
             <View key={i} style={{ alignItems: 'center', width: barWidth }}>
-              <Text style={{ color: theme.colors.muted, fontSize: 9, marginBottom: 2 }}>
+              <Text
+                style={{ color: theme.colors.muted, fontSize: 11, marginBottom: 2 }}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+              >
                 {Math.round(item.value)}%
               </Text>
               <View
                 style={{ width: barWidth, height: barH, backgroundColor: color, borderRadius: 4 }}
               />
               <Text
-                style={{ color: theme.colors.muted, fontSize: 9, marginTop: 4 }}
+                style={{ color: theme.colors.muted, fontSize: 11, marginTop: 4 }}
                 numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
               >
                 {item.label}
               </Text>
@@ -462,7 +469,7 @@ const createStyles = () => StyleSheet.create({
   weekdayItem: { alignItems: 'center' },
   weekdayBar: { width: 28, borderRadius: 4, minHeight: 8 },
   weekdayLabel: { fontSize: 12, fontWeight: '600', color: theme.colors.text, marginTop: 6 },
-  weekdayRate: { fontSize: 10, fontWeight: '600', marginTop: 2 },
+  weekdayRate: { fontSize: 11, fontWeight: '600', marginTop: 2 },
 
   // Course detail (student)
   courseDetailRow: {

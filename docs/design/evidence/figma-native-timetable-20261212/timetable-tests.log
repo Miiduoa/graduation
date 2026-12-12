@@ -1,0 +1,90 @@
+(node:6) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:21) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/PersonalTimetableScreen.test.tsx (7.746 s)
+FAIL src/__tests__/TronClassTimetableCourses.test.tsx (16.344 s)
+  ● a refresh clears the prior rows and serializes captured duplicate taps
+
+    TypeError: retry is not a function
+
+      134 |   const status = deferred<unknown>();
+      135 |   mockRequest.mockImplementation((_path, _context, input) => input.action === 'status' ? status.promise : Promise.resolve(index()));
+    > 136 |   act(() => { retry(); retry(); });
+          |               ^
+      137 |   expect(actions()).toEqual(['status', 'courses', 'status']);
+      138 |   expect(view.queryByText('程式設計')).toBeNull();
+      139 |   act(() => staleOpen());
+
+      at retry (src/__tests__/TronClassTimetableCourses.test.tsx:136:15)
+      at callback (../../../../57e15d87baa6/graduation/node_modules/@testing-library/react-native/src/act.ts:31:24)
+      at Object.<anonymous>.process.env.NODE_ENV.exports.act (../../../../57e15d87baa6/graduation/node_modules/react/cjs/react.development.js:789:22)
+      at actImplementation (../../../../57e15d87baa6/graduation/node_modules/@testing-library/react-native/src/act.ts:30:25)
+      at Object.<anonymous> (src/__tests__/TronClassTimetableCourses.test.tsx:136:6)
+      at asyncGeneratorStep (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● backgrounding hides rows, invalidates captured actions and rechecks on resume
+
+    TypeError: open is not a function
+
+      167 |   act(() => mockAppListener!('background'));
+      168 |   expect(view.queryByText('程式設計')).toBeNull();
+    > 169 |   act(() => open());
+          |             ^
+      170 |   expect(safeNavigate).not.toHaveBeenCalled();
+      171 |   act(() => mockAppListener!('active'));
+      172 |   await view.findByText('程式設計');
+
+      at open (src/__tests__/TronClassTimetableCourses.test.tsx:169:13)
+      at callback (../../../../57e15d87baa6/graduation/node_modules/@testing-library/react-native/src/act.ts:31:24)
+      at Object.<anonymous>.process.env.NODE_ENV.exports.act (../../../../57e15d87baa6/graduation/node_modules/react/cjs/react.development.js:789:22)
+      at actImplementation (../../../../57e15d87baa6/graduation/node_modules/@testing-library/react-native/src/act.ts:30:25)
+      at Object.<anonymous> (src/__tests__/TronClassTimetableCourses.test.tsx:169:6)
+      at asyncGeneratorStep (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● the school expiry removes all rows while the platform session is still valid
+
+    TypeError: open is not a function
+
+      186 |   expect(view.queryByText('程式設計')).toBeNull();
+      187 |   expect(view.getByText('校方連接已到期。')).toBeTruthy();
+    > 188 |   act(() => open());
+          |             ^
+      189 |   expect(safeNavigate).not.toHaveBeenCalled();
+      190 | });
+      191 |
+
+      at open (src/__tests__/TronClassTimetableCourses.test.tsx:188:13)
+      at callback (../../../../57e15d87baa6/graduation/node_modules/@testing-library/react-native/src/act.ts:31:24)
+      at Object.<anonymous>.process.env.NODE_ENV.exports.act (../../../../57e15d87baa6/graduation/node_modules/react/cjs/react.development.js:789:22)
+      at actImplementation (../../../../57e15d87baa6/graduation/node_modules/@testing-library/react-native/src/act.ts:30:25)
+      at Object.<anonymous> (src/__tests__/TronClassTimetableCourses.test.tsx:188:6)
+      at asyncGeneratorStep (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (../../../../57e15d87baa6/graduation/node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● the school expiry removes all rows while the platform session is still valid
+
+    thrown: "Exceeded timeout of 15000 ms for a hook.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout."
+
+      1 | import React from 'react';
+      2 | import { AppState } from 'react-native';
+    > 3 | import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+        | ^
+      4 | import { TronClassTimetableCourses } from '../screens/tronclass/TronClassTimetableCourses';
+      5 | import { readNativeTronClassTimetableEntry } from '../services/tronClassTimetableEntry';
+      6 | import { safeNavigate } from '../utils/safeNavigate';
+
+      at Object.afterEach (../../../../57e15d87baa6/graduation/node_modules/@testing-library/react-native/src/index.ts:15:5)
+      at Object.require (src/__tests__/TronClassTimetableCourses.test.tsx:3:1)
+
+PASS src/__tests__/tronClassTimetableEntry.test.ts
+
+Test Suites: 1 failed, 2 passed, 3 total
+Tests:       3 failed, 68 passed, 71 total
+Snapshots:   0 total
+Time:        24.96 s
+Ran all test suites matching /src\/__tests__\/TronClassTimetableCourses.test.tsx|src\/__tests__\/tronClassTimetableEntry.test.ts|src\/__tests__\/PersonalTimetableScreen.test.tsx/i.
+Test results written to: ../../docs/design/evidence/figma-native-timetable-20261212/timetable-tests.json

@@ -8,6 +8,11 @@ from pathlib import Path
 from urllib.parse import urlparse
 from playwright.async_api import async_playwright, expect
 
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
 BASE = os.environ.get('TIMETABLE_TEST_URL', 'http://127.0.0.1:3100')
 if urlparse(BASE).hostname not in ('127.0.0.1', 'localhost'):
     raise RuntimeError('Timetable smoke tests must not run against a deployed service')
@@ -206,7 +211,7 @@ async def main():
             assert await weekly.evaluate('el => getComputedStyle(el).gridTemplateColumns.split(" ").length') == 1, 'Mobile weekly courses are not a single readable column'
             await expect(page.get_by_role('region', name='課表捲動區')).to_have_count(0)
             await expect(page.get_by_role('combobox', name='上課日', exact=True)).to_have_count(0)
-            await expect(page.get_by_role('link', name='匯入截圖或檔案', exact=True)).to_have_attribute(
+            await expect(page.get_by_role("link", name=link_name('匯入截圖或檔案'))).to_have_attribute(
                 'href', '/import?kind=timetable&campus=pu'
             )
             await page.screenshot(path=str(OUT / 'mobile-week.png'), full_page=True, animations='disabled')
@@ -248,7 +253,7 @@ async def main():
             await page.reload(wait_until='networkidle')
             await expect(page.get_by_role('button', name='今天空堂', exact=True)).to_be_disabled()
             await expect(page.get_by_role('button', name='排讀書時間', exact=True)).to_be_disabled()
-            await expect(friend_availability.get_by_role('link', name='匯入自己的課表', exact=True)).to_have_attribute(
+            await expect(friend_availability.get_by_role("link", name=link_name('匯入自己的課表'))).to_have_attribute(
                 'href', '/import?kind=timetable&campus=pu'
             )
             results.append('incomplete schedules do not produce planning suggestions')

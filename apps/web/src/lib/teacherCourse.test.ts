@@ -163,3 +163,28 @@ it('keeps textbook links limited to web URLs', () => {
   expect(teacherResourceUrl('javascript:alert(1)')).toBeNull();
   expect(teacherResourceUrl('https://account@school.test/notes')).toBeNull();
 });
+
+it('clears access when an allowed instructor role becomes moderator', () => {
+  const invalidate = vi.fn();
+  watchTeacherAccess(scope, invalidate, 'instructor');
+  const memberCallback = vi.mocked(onSnapshot).mock.calls[1][1] as (snapshot: unknown) => void;
+  memberCallback(snapshot({ status: 'active', role: 'instructor' }));
+  expect(invalidate).not.toHaveBeenCalled();
+  memberCallback(snapshot({ status: 'active', role: 'moderator' }));
+  expect(invalidate).toHaveBeenCalledTimes(1);
+});
+it('discards data when the authorized role changes during protected reads', async () => {
+  vi.mocked(getDocsFromServer).mockImplementationOnce(async () => {
+    documents['groups/course-a/members/teacher'] = { role: 'moderator', status: 'active' };
+    return { docs: [] } as never;
+  });
+  await expect(loadTeacherGradebook(scope)).rejects.toThrow('權限已變更');
+});
+it.each(['uid', 'schoolId', 'courseId'] as const)('never sends a platform cw_ %s into Firebase', async key => {
+  current.uid = key === 'uid' ? 'cw_alice' : 'teacher';
+  const platformScope = { ...scope, [key]: 'cw_alice' };
+  await expect(loadTeacherWorkspace(platformScope)).rejects.toThrow();
+  expect(() => watchTeacherAccess(platformScope, vi.fn())).toThrow();
+  expect(getDocFromServer).not.toHaveBeenCalled();
+  expect(onSnapshot).not.toHaveBeenCalled();
+});

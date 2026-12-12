@@ -70,7 +70,7 @@ function assertCurrent(scope: TeacherScope, isCurrent: () => boolean) {
   ) {
     throw new TeacherCourseError('請登入課程教師帳號後再試。');
   }
-  if ([scope.uid, scope.schoolId, scope.courseId].some((part) => !part || part.includes('/'))) {
+  if ([scope.uid, scope.schoolId, scope.courseId].some((part) => !part || part.includes('/') || part.startsWith('cw_'))) {
     throw new TeacherCourseError('課程連結不完整，請回到課程列表重新選擇。');
   }
 }
@@ -116,7 +116,8 @@ export async function loadTeacherWorkspace(
     getDocsFromServer(collection(db, 'groups', scope.courseId, 'modules')),
     getDocsFromServer(collection(db, 'groups', scope.courseId, 'assignments')),
   ]);
-  await authorizeTeacherCourse(scope, isCurrent);
+  const confirmed = await authorizeTeacherCourse(scope, isCurrent);
+  if (confirmed.role !== course.role) throw new TeacherCourseError('課程權限已變更，請重新讀取。');
   return {
     course,
     modules: moduleSnap.docs
@@ -157,7 +158,8 @@ export async function loadTeacherGradebook(
   const snapshot = await getDocsFromServer(
     collection(getDb(), 'groups', scope.courseId, 'gradebook'),
   );
-  await authorizeTeacherCourse(scope, isCurrent);
+  const confirmed = await authorizeTeacherCourse(scope, isCurrent);
+  if (confirmed.role !== course.role) throw new TeacherCourseError('課程權限已變更，請重新讀取。');
   return {
     course,
     rows: snapshot.docs.map((entry) => {
@@ -176,7 +178,8 @@ export async function loadTeacherGradebook(
 }
 
 // These listeners only invalidate access; cached snapshots never grant permission.
-export function watchTeacherAccess(scope: TeacherScope, invalidate: () => void) {
+export function watchTeacherAccess(scope: TeacherScope, invalidate: () => void, expectedRole?: string) {
+  assertCurrent(scope, () => true);
   const db = getDb();
   const stops: Array<() => void> = [];
   try {
@@ -196,7 +199,8 @@ export function watchTeacherAccess(scope: TeacherScope, invalidate: () => void) 
           if (
             !snapshot.exists() ||
             snapshot.data().status !== 'active' ||
-            !ROLES.includes(snapshot.data().role)
+            !ROLES.includes(snapshot.data().role) ||
+            (expectedRole !== undefined && snapshot.data().role !== expectedRole)
           )
             invalidate();
         },

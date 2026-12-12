@@ -28,6 +28,7 @@ import { isSupportedUtf8JsonMediaType } from './jsonMediaType';
 import BuildingPlanPreview from './buildingPlans/BuildingPlanPreview';
 import OfficialEntranceReference from './OfficialEntranceReference';
 import styles from './CampusSpatialExplorer.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 type CombinedDatedReference = {
   batches: ProvidenceHistoricalReference[];
@@ -2294,13 +2295,13 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
     <section className={styles.actions} aria-label="校方校園安全與無障礙參考">
       <p className={styles.note}>
         <a href={PROVIDENCE_ACCESSIBILITY_GUIDE_URL} target="_blank" rel="noopener noreferrer" aria-describedby={accessibilityGuideNoteId}>
-          校方無障礙設施位置資料（PDF）
+          校方無障礙設施位置資料（PDF）<ExternalMark glyph={false} />
         </a>
         {' '}<span id={accessibilityGuideNoteId}>供出發前查詢校園設施；不代表目前地點的入口或無障礙路線已核實，請向校方確認最新狀況。</span>
       </p>
       <p className={styles.note}>
         <a href={PROVIDENCE_SAFETY_CORRIDOR_URL} target="_blank" rel="noopener noreferrer" aria-describedby={safetyCorridorNoteId}>
-          校方校園安全走廊（PDF 第 5 頁）
+          校方校園安全走廊（PDF 第 5 頁）<ExternalMark glyph={false} />
         </a>
         {' '}<span id={safetyCorridorNoteId}>2026 年 9 月校安通報；供夜間行走前參考，非即時道路開放、入口或無障礙導航資料，請依現場標示。</span>
       </p>
@@ -2409,7 +2410,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                       此歷史參考未涵蓋：{missingOutlineCandidates.map((point) => point.name).join('、')}。仍顯示地點標記，不代表建築不存在或已核實入口。
                     </span>}
                     <span>獨立 OSM 圖徵匯出，非同一時間快照；所有量體高度皆為示意，並非實際樓高、外觀、入口或室內樓層。</span>
-                    <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL 1.0 圖資授權</a>
+                    <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL 1.0 圖資授權<ExternalMark glyph={false} /></a>
                   </>}
                   {footprintRetryAfter !== null && (!footprintStale || historicalReference) && <span id={footprintCooldownNoteId} role="status">
                     為避免頻繁請求，建築輪廓更新約 {footprintRetryAfter.minutes} 分鐘冷卻，到期後可再試。
@@ -2466,8 +2467,8 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     </>}
                   </>
                 )}
-                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap 貢獻者</a>
-                <a href={PROVIDENCE_CAMPUS_SOURCE.officialCampusTourUrl} target="_blank" rel="noopener noreferrer">靜宜官方校園圖與實境導覽</a>
+                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap 貢獻者<ExternalMark glyph={false} /></a>
+                <a href={PROVIDENCE_CAMPUS_SOURCE.officialCampusTourUrl} target="_blank" rel="noopener noreferrer">靜宜官方校園圖與實境導覽<ExternalMark glyph={false} /></a>
               </div>
             )}
             {model.excludedCount > 0 && <p className={styles.note} role="status">部分地點資料無法用於空間圖。</p>}
@@ -2513,9 +2514,9 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                   </small>}
                   {classroomFallback && matchingPoints.length > 0 && (
                     <p className={styles.note}>
-                      <a ref={trackSearchControl} href={PROVIDENCE_CLASSROOM_BUILDING_CODES_URL} target="_blank" rel="noopener noreferrer">查看校方樓別簡稱表</a>
+                      <a ref={trackSearchControl} href={PROVIDENCE_CLASSROOM_BUILDING_CODES_URL} target="_blank" rel="noopener noreferrer">查看校方樓別簡稱表<ExternalMark glyph={false} /></a>
                       {' · '}
-                      <a ref={trackSearchControl} href={PROVIDENCE_CLASSROOM_LIST_URL} target="_blank" rel="noopener noreferrer">查看校方教室設備及借用清單</a>
+                      <a ref={trackSearchControl} href={PROVIDENCE_CLASSROOM_LIST_URL} target="_blank" rel="noopener noreferrer">查看校方教室設備及借用清單<ExternalMark glyph={false} /></a>
                       {' '}（僅供核對，非已驗證的教室位置）
                     </p>
                   )}
@@ -2523,7 +2524,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     <>
                       <small>若要找課表教室，可查校方教室清單；清單不代表目前教室位置或通行路線已核實。</small>
                       <a ref={trackSearchControl} className="btn" href={PROVIDENCE_CLASSROOM_LIST_URL} target="_blank" rel="noopener noreferrer">
-                        查看校方教室設備及借用清單
+                        查看校方教室設備及借用清單<ExternalMark glyph={false} />
                       </a>
                     </>
                   )}
@@ -2615,8 +2616,8 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     </>}
                     導航僅以目前地點標記為目的地，並非已核實的校舍入口、可通行道路或無障礙動線；請依現場指標確認。
                   </p>
-                  <a className="btn" href={walkingDirectionsUrl(place, routeOrigin)} target="_blank" rel="noopener noreferrer" aria-describedby={directionsNoteId}>開啟步行導航</a>
-                  <a className="btn" href={appleWalkingDirectionsUrl(place, routeOrigin)} target="_blank" rel="noopener noreferrer" aria-describedby={directionsNoteId}>開啟 Apple 地圖步行導航</a>
+                  <a className="btn" href={walkingDirectionsUrl(place, routeOrigin)} target="_blank" rel="noopener noreferrer" aria-describedby={directionsNoteId}>開啟步行導航<ExternalMark glyph={false} /></a>
+                  <a className="btn" href={appleWalkingDirectionsUrl(place, routeOrigin)} target="_blank" rel="noopener noreferrer" aria-describedby={directionsNoteId}>開啟 Apple 地圖步行導航<ExternalMark glyph={false} /></a>
                   <button className="btn primary" type="button" onClick={() => { onSelect(place); onClose(); }}>
                     在平面地圖查看
                   </button>
@@ -2642,7 +2643,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                 {sourceFootprint && (
                   <p className={styles.note}>
                     <a href={sourceFootprint.sourceUrl} target="_blank" rel="noopener noreferrer">
-                      {historicalReference || footprintStale ? '查看 OpenStreetMap 目前的建築圖徵' : '查看此棟建築的 OpenStreetMap 原始輪廓'}
+                      {historicalReference || footprintStale ? '查看 OpenStreetMap 目前的建築圖徵' : '查看此棟建築的 OpenStreetMap 原始輪廓'}<ExternalMark glyph={false} />
                     </a>
                     {' '}{historicalReference
                       ? `（畫面使用 ${sourceReferenceDate} 的歷史外框；連結指向目前圖徵，可能已變更，並非該日期的原始資料或已驗證入口）`
@@ -2666,7 +2667,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     <p>7 樓：會計室、校友聯絡暨就業輔導室、國際暨兩岸事務處。</p>
                     <p>8 樓：校長室、副校長室、秘書室、研發處、人事室。</p>
                     <a href={PROVIDENCE_OFFICIAL_BUILDING_UNITS_URL} target="_blank" rel="noopener noreferrer">
-                      查看校史資料室主顧樓單位清單
+                      查看校史資料室主顧樓單位清單<ExternalMark glyph={false} />
                     </a>
                     <small>依校方校史資料室公開的主顧樓樓層單位資訊整理；單位可能調整，請以校方最新公告為準。這不是教室座標，不代表建築入口或室內動線已查證。</small>
                   </div>
@@ -2684,10 +2685,10 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     <p>2 樓：數位學習中心、音樂欣賞室。</p>
                     <p>3、4、6、8 樓：討論室；10 樓：蓋夏廳。</p>
                     <a href="https://library.pu.edu.tw/p/426-1054-34.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
-                      查看圖書館完整樓層導覽
+                      查看圖書館完整樓層導覽<ExternalMark glyph={false} />
                     </a>
                     <a href="https://library.pu.edu.tw/p/426-1054-32.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
-                      查看各樓層開放時間
+                      查看各樓層開放時間<ExternalMark glyph={false} />
                     </a>
                     <small>依圖書館公開樓層總覽整理，非完整設施清單；請確認最新開放及預約資訊。未查證室內座標、入口或通行路線。</small>
                   </div>
@@ -2697,7 +2698,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     <strong>伯鐸樓 · 校方公開門牌參考</strong>
                     <p>205 室：外語學院辦公室。</p>
                     <a href="https://foreign.pu.edu.tw/p/412-1016-1153.php" target="_blank" rel="noopener noreferrer">
-                      查看外語學院辦公室位置
+                      查看外語學院辦公室位置<ExternalMark glyph={false} />
                     </a>
                     <p>中文系公布的空間：</p>
                     <p>1 樓：127 辦公室、121 階梯教室、122 書法教室、132 多功能教室。</p>
@@ -2705,7 +2706,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     <p>3 樓：331 錄音教室。</p>
                     <p>4 樓：433 研究生教室與研討室。</p>
                     <a href="https://c088.pu.edu.tw/p/412-1158-699.php" target="_blank" rel="noopener noreferrer">
-                      查看中文系公布的教室位置
+                      查看中文系公布的教室位置<ExternalMark glyph={false} />
                     </a>
                     <small>門牌及樓層依校方公開資料整理，非完整教室清單；請核對最新公告。未查證室內座標、入口、開放時段或通行路線。</small>
                   </div>
@@ -2715,15 +2716,15 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     <strong>任垣樓 · 校方公開門牌參考</strong>
                     <p>208 室：推廣教育處。</p>
                     <a href="https://dpcd.pu.edu.tw/p/412-1047-2298.php" target="_blank" rel="noopener noreferrer">
-                      查看推廣教育處公布地址
+                      查看推廣教育處公布地址<ExternalMark glyph={false} />
                     </a>
                     <p>218 室：社會科學院。</p>
                     <a href="https://huso.pu.edu.tw/app/index.php" target="_blank" rel="noopener noreferrer">
-                      查看社會科學院公布地址
+                      查看社會科學院公布地址<ExternalMark glyph={false} />
                     </a>
                     <p>546 室：社會工作與兒童少年福利學系。</p>
                     <a href="https://swcw.pu.edu.tw/index.php" target="_blank" rel="noopener noreferrer">
-                      查看社工系公布地址
+                      查看社工系公布地址<ExternalMark glyph={false} />
                     </a>
                     <small>依校方公開地址整理，非完整門牌清單；樓層未核實，請以最新公告為準。未查證室內座標、入口、開放時段或通行路線。</small>
                   </div>
@@ -2733,11 +2734,11 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     <strong>格倫樓 · 校方公開門牌參考</strong>
                     <p>1 樓 102 室：食品營養學系。</p>
                     <a href="https://fn.pu.edu.tw/" target="_blank" rel="noopener noreferrer">
-                      查看食品營養學系公布地址
+                      查看食品營養學系公布地址<ExternalMark glyph={false} />
                     </a>
                     <p>603 室：觀光事業學系辦公室。</p>
                     <a href="https://tourism.pu.edu.tw/" target="_blank" rel="noopener noreferrer">
-                      查看觀光事業學系公布地址
+                      查看觀光事業學系公布地址<ExternalMark glyph={false} />
                     </a>
                     <small>依校方系所網站公布地址整理，非完整教室清單；603 室樓層未核實。請以校方最新公告為準，未查證室內座標、入口、開放時段或通行路線。</small>
                   </div>
@@ -2747,11 +2748,11 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     <strong>文興樓 · 校方公開樓層資訊</strong>
                     <p>2 樓：教務處綜合業務組。</p>
                     <a href="https://dorac.pu.edu.tw/p/412-1059-3643.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
-                      查看綜合業務組辦公室位置
+                      查看綜合業務組辦公室位置<ExternalMark glyph={false} />
                     </a>
                     <p>3 樓：學生事務處。</p>
                     <a href="https://osa.pu.edu.tw/" target="_blank" rel="noopener noreferrer">
-                      查看學務處辦公室位置
+                      查看學務處辦公室位置<ExternalMark glyph={false} />
                     </a>
                     <small>公開單位位置僅供找校舍參考；請以校方最新公告為準，不代表室內定位、入口或通行路線已核實。</small>
                   </div>
@@ -2761,7 +2762,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
                     <strong>思源樓 · 校方公開樓層資訊</strong>
                     <p>管理學院辦公室：303 室。</p>
                     <a href="https://mgt.pu.edu.tw/p/406-1010-66734%2Cr740.php?Lang=zh-tw" target="_blank" rel="noopener noreferrer">
-                      查看管理學院辦公室位置
+                      查看管理學院辦公室位置<ExternalMark glyph={false} />
                     </a>
                     <small>公開辦公室門牌僅供找校舍參考；請以校方最新公告為準，不代表室內定位、入口或通行路線已核實。</small>
                   </div>
@@ -2769,7 +2770,7 @@ function SpatialDialog({ school, locations, sourceLocations = locations, selecte
               </section>
               <div className={styles.actions}>
                 <button className="btn" type="button" onClick={() => setBuildingPlanChoice({ id: place.id, identity: spatialDestinationIdentity(place) })}>平面圖建模預覽</button>
-                {source && <a className={styles.source} href={source} target="_blank" rel="noopener noreferrer">查看地點資料來源 ↗</a>}
+                {source && <a className={styles.source} href={source} target="_blank" rel="noopener noreferrer">查看地點資料來源<ExternalMark /></a>}
               </div>
               </> : <p className={styles.note} role="status" aria-live="polite" aria-atomic="true">
                 {selection === 'revoked'

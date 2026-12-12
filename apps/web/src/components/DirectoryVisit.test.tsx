@@ -42,7 +42,7 @@ it('returns to the filtered results and focuses the chosen row without forwardin
   fireEvent.click(screen.getByRole('link', { name: '公車' }));
   go(target);
   view.rerender(<Shell />);
-  const back = screen.getByRole('link', { name: '返回生活目錄' });
+  const back = screen.getByRole('link', { name: '返回校園目錄' });
   expect(back.getAttribute('data-replace')).toBe('true');
   expect(back.getAttribute('href')).toBe('/life?campus=pu&q=%E5%85%AC%E8%BB%8A');
   fireEvent.click(back);
@@ -58,28 +58,28 @@ it('returns to the filtered results and focuses the chosen row without forwardin
 it('keeps ordinary breadcrumbs on a deep link, new-tab activation, or a different confirmed account or campus', () => {
   go(target);
   const view = render(<Shell />);
-  expect(screen.getByRole('link', { name: '探索' }).getAttribute('href')).toBe('/explore?campus=pu');
+  expect(screen.getByRole('link', { name: '校園' }).getAttribute('href')).toBe('/life?campus=pu');
   go(source);
   view.rerender(<Shell />);
   fireEvent.click(screen.getByRole('link', { name: '公車' }), { metaKey: true });
   go(target);
   view.rerender(<Shell />);
-  expect(screen.queryByText('返回生活目錄')).toBeNull();
+  expect(screen.queryByText('返回校園目錄')).toBeNull();
   go(source);
   view.rerender(<Shell />);
   fireEvent.click(screen.getByRole('link', { name: '公車' }));
   go(target);
   view.rerender(<Shell />);
-  expect(screen.getByText('返回生活目錄')).toBeTruthy();
+  expect(screen.getByText('返回校園目錄')).toBeTruthy();
   view.rerender(<Shell scope={undefined} />);
-  expect(screen.queryByText('返回生活目錄')).toBeNull();
+  expect(screen.queryByText('返回校園目錄')).toBeNull();
   view.rerender(<Shell />);
-  expect(screen.getByText('返回生活目錄')).toBeTruthy();
+  expect(screen.getByText('返回校園目錄')).toBeTruthy();
   view.rerender(<Shell scope={null} />);
   view.rerender(<Shell scope="second-account-pu" />);
-  expect(screen.queryByText('返回生活目錄')).toBeNull();
+  expect(screen.queryByText('返回校園目錄')).toBeNull();
   view.rerender(<Shell scope="guest-pu" />);
-  expect(screen.queryByText('返回生活目錄')).toBeNull();
+  expect(screen.queryByText('返回校園目錄')).toBeNull();
 });
 
 it('does not restore a prior account’s service row when an older directory history entry is revisited', () => {

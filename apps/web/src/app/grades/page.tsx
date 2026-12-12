@@ -1,7 +1,10 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { currentSemesterStartUtc, rocSchoolYear } from '@campus/shared/src/campusAnnouncementQuality';
+import { useClientNow } from '@/lib/useMaterialClientState';
 import { AcademicPage } from '@/components/academic/AcademicPage';
 import { GradesTabs } from '@/components/academic/GradesTabs';
 import { SchoolSemesterSummary } from '@/components/academic/SchoolSemesterSummary';
@@ -13,9 +16,18 @@ import {
 } from '@/lib/academicRecords';
 import styles from '@/components/academic/academic.module.css';
 import bookStyles from './grades.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
-function Grades({ records }: { records: AcademicGradeResponse }) {
+function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolId: string }) {
   const [semester, setSemester] = useState('');
+  const now = useClientNow();
+  const current = now === null ? null : new Date(now);
+  const currentTerm = current
+    ? `${rocSchoolYear(current)}${currentSemesterStartUtc(current).getUTCMonth() === 7 ? '1' : '2'}`
+    : '';
+  const terms = [...records.semesters].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  // A missing current semester must never surface last semester's results as current.
+  if (currentTerm && semester === currentTerm && !terms.includes(currentTerm)) terms.unshift(currentTerm);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('semester');
   const selected = useMemo(
@@ -46,13 +58,29 @@ function Grades({ records }: { records: AcademicGradeResponse }) {
   );
   return (
     <>
+      <div className={bookStyles.shortcuts} role="group" aria-label="成績與學分">
+        <button
+          type="button"
+          disabled={!currentTerm}
+          aria-pressed={!!currentTerm && semester === currentTerm}
+          onClick={() => { setSemester(semester === currentTerm ? '' : currentTerm); setSearch(''); }}
+        >
+          本學期
+        </button>
+        {schoolId === 'pu' && (
+          <>
+            <Link href="/credit-planner?school=pu">學分規劃</Link>
+            <Link href="/credit-planner/review?school=pu">學分採計核對</Link>
+          </>
+        )}
+      </div>
       <div className={`${styles.toolbar} ${bookStyles.toolbar}`}>
         <h2 id="grade-records-title">你的成績紀錄</h2>
         <label className={styles.field}>
           學期
           <select value={semester} onChange={(event) => setSemester(event.target.value)}>
             <option value="">全部學期</option>
-            {[...records.semesters].sort((a, b) => b.localeCompare(a, undefined, { numeric: true })).map((code) => (
+            {terms.map((code) => (
               <option key={code} value={code}>
                 {formatSemester(code)}
               </option>
@@ -122,7 +150,7 @@ function Grades({ records }: { records: AcademicGradeResponse }) {
                       {grade.credits} 學分
                     </p>
                     {grade.class && <p>{grade.class}</p>}
-                    <a href="https://ecampus.pu.edu.tw/" target="_blank" rel="noopener noreferrer">查看校方原始紀錄</a>
+                    <a href="https://ecampus.pu.edu.tw/" target="_blank" rel="noopener noreferrer">查看校方原始紀錄<ExternalMark glyph={false} /></a>
                   </div>
                   <div
                     className={`${bookStyles.score} ${typeof grade.score === 'string' && grade.score.length > 3 ? bookStyles.scoreText : ''}`}
@@ -136,7 +164,9 @@ function Grades({ records }: { records: AcademicGradeResponse }) {
             </ul>
           ) : (
             <p className={bookStyles.empty}>
-              {records.grades.length
+              {currentTerm && semester === currentTerm && !selected.length
+                ? '校方這次沒有提供本學期的成績紀錄。'
+                : records.grades.length
                 ? '沒有符合條件的成績。'
                 : '學校這次回傳的成績清單是空的，請稍後更新或至 e 校園確認。'}
             </p>
@@ -163,7 +193,7 @@ export default function GradesPage() {
       closedAlternative="成績請先到學校的 e 校園查看。"
       lead={<GradesTabs active="semester" />}
     >
-      {({ records }) => <Grades records={records} />}
+      {({ records, schoolId }) => <Grades records={records} schoolId={schoolId} />}
     </AcademicPage>
   );
 }

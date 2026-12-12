@@ -479,9 +479,9 @@ test('assistant offers the existing service directly instead of inventing a tran
   const view = render(<CampusAssistantScreen navigation={{ navigate }} />);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '圖書館怎麼走');
   fireEvent.press(view.getByText('前往校園地圖'));
-  expect(navigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'MapV2', params: undefined, initial: false },
+  expect(navigate).toHaveBeenCalledWith('校園', {
+    screen: 'MapV2',
+    params: undefined,
     initial: false,
   });
   expect(request).not.toHaveBeenCalled();
@@ -581,9 +581,9 @@ test('a server proposal requires review and a second explicit tap before writing
   ).toBeTruthy();
   expect(view.queryByText('確認並執行')).toBeNull();
   fireEvent.press(view.getByText('開啟服務頁核對紀錄'));
-  expect(navigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'Dormitory', params: undefined, initial: false },
+  expect(navigate).toHaveBeenCalledWith('校園', {
+    screen: 'Dormitory',
+    params: undefined,
     initial: false,
   });
 });
@@ -671,9 +671,9 @@ test('the campus chat confirms the chosen washing cancellation and opens its act
   );
   expect(view.getByText('洗衣預約已取消')).toBeTruthy();
   fireEvent.press(view.getByText('開啟服務頁核對紀錄'));
-  expect(navigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'Dormitory', params: undefined, initial: false },
+  expect(navigate).toHaveBeenCalledWith('校園', {
+    screen: 'Dormitory',
+    params: undefined,
     initial: false,
   });
 });
@@ -2069,16 +2069,28 @@ test('a missing nuni timetable opens the public import screen; unrelated questio
   expect(view.queryByText('查看公車')).toBeNull();
 });
 
-test('the general assistant keeps its model status check and masks the Firebase timetable while a nuni account is active', async () => {
+test.each(['CampusAssistant', 'AIChat'])('the %s entry binds a nuni session without exposing the stale Firebase timetable', async name => {
   setPlatformFixture('student-b');
-  const view = render(<CampusAssistantScreen route={{ name: 'CampusAssistant' }} />);
-  expect(view.queryByText('現在有課嗎？')).toBeNull();
-  openCampusTools(view);
-  // 裝置模型管理入口（AIModelManager）已於 2026-12 第二階段下導覽；工具區僅保留狀態檢查。
+  request.mockResolvedValueOnce({ content: '目前沒有可核對的課程。', source: 'device', tool: 'saved-timetable' });
+  const view = render(<CampusAssistantScreen route={{ name }} />);
+  await waitForCalendarRecovery(view);
+  expect(view.queryByRole('tab', { name: '已儲存計畫' })).toBeNull();
+  expect(view.getByRole('tab', { name: '工作工具' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '切換工作情境' })).toBeTruthy();
   expect(view.queryByText('下載／管理免費 AI 模型')).toBeNull();
-  expect(view.getByText('重新檢查模型狀態')).toBeTruthy();
-  expect(getOnDeviceAssistantReadiness).toHaveBeenCalled();
-  expect(request).not.toHaveBeenCalled();
+  expect(view.queryByText('重新檢查模型狀態')).toBeNull();
+  expect(getOnDeviceAssistantReadiness).not.toHaveBeenCalled();
+  fireEvent.changeText(view.getByLabelText('詢問校園助理'), '現在有課嗎？');
+  await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
+  const call = request.mock.calls[0][0];
+  expect(call.scope).toEqual({ uid: '', schoolId: 'pu' });
+  expect(call.platformTimetable.accountId).toBe('student-b');
+  expect(call.platformTimetable.isCurrent()).toBe(true);
+  expect(call).not.toHaveProperty('senseSnapshot');
+  expect(refreshCampusSenseSnapshot).not.toHaveBeenCalled();
+  setPlatformFixture('student-b', 'replacement-context');
+  await act(async () => view.rerender(<CampusAssistantScreen route={{ name }} />));
+  expect(call.platformTimetable.isCurrent()).toBe(false);
 });
 
 test('the nuni course action opens a specific assignment and keeps a typed draft intact', async () => {

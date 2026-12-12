@@ -1,5 +1,5 @@
-import { deleteDoc, getDocs, getDocsFromServer, setDoc } from 'firebase/firestore';
-import { isSubscribedToBoard, subscribeToBoard, unsubscribeFromBoard } from '../../services/boards';
+import { addDoc, getDoc, deleteDoc, getDocs, getDocsFromServer, setDoc } from 'firebase/firestore';
+import { createBoard, listBoards, getBoardById, isSubscribedToBoard, subscribeToBoard, unsubscribeFromBoard } from '../../services/boards';
 
 beforeEach(() => {
   jest.mocked(getDocs).mockReset();
@@ -95,4 +95,20 @@ test('propagates a server-read failure so the caller can keep the rollback', asy
   );
   await expect(isSubscribedToBoard('alice', 'pu', 'board', { fromServer: true })).rejects.toThrow('offline');
   expect(getDocs).not.toHaveBeenCalled();
+});
+
+test.each([undefined, false, true])('writes and reads the scoped board signature setting (%s)', async (requiresSignedPosts) => {
+  jest.mocked(addDoc).mockClear().mockResolvedValue({ id: 'discussion' } as never);
+  await expect(createBoard({ schoolId: 'pu', name: '校務討論', type: 'anon', createdBy: 'editor', defaultAnonymous: true, requiresSignedPosts })).resolves.toBe('discussion');
+  const [path, saved] = jest.mocked(addDoc).mock.calls[0];
+  expect(path).toEqual([{}, 'schools', 'pu', 'boards']);
+  expect(saved.defaultAnonymous).toBe(requiresSignedPosts !== true);
+  if (requiresSignedPosts) expect(saved.requiresSignedPosts).toBe(true);
+  else expect(saved).not.toHaveProperty('requiresSignedPosts');
+  const doc = { id: 'discussion', data: () => saved, exists: () => true };
+  jest.mocked(getDocs).mockResolvedValue({ docs: [doc] } as never);
+  jest.mocked(getDoc).mockResolvedValue(doc as never);
+  const expected = { id: doc.id, ...saved };
+  await expect(listBoards('pu')).resolves.toEqual([expected]);
+  await expect(getBoardById('pu', doc.id)).resolves.toEqual(expected);
 });

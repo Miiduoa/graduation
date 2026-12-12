@@ -11,7 +11,7 @@ import {
 
 /**
  * The route names are checked against the navigator source itself: the tab names in App.tsx
- * (AppTabNavigator), each tab's stack, the nested 校園 / 訊息 stacks, and PreAuthStack.
+ * (AppTabNavigator), each tab's stack (校園 and 訊息 are tabs again), and PreAuthStack.
  */
 const MOBILE = path.resolve(__dirname, '..', '..');
 const read = (file: string) => fs.readFileSync(path.join(MOBILE, file), 'utf8');
@@ -20,25 +20,19 @@ const names = (source: string, element: string) =>
 
 const TAB_STACKS: Record<AgentTabName, string> = {
   Today: 'src/screens/HomeStack.tsx',
-  助理: 'src/screens/AssistantStack.tsx',
   學習: 'src/screens/LearnStack.tsx',
-  我的: 'src/screens/MeStack.tsx',
-};
-const NEST_STACKS = {
   校園: 'src/screens/MapStack.tsx',
   訊息: 'src/screens/MessagesStack.tsx',
-} as const;
+  我的: 'src/screens/MeStack.tsx',
+  助理: 'src/screens/AssistantStack.tsx',
+};
 const tabs = names(read('App.tsx'), 'Tab\\.Screen');
 const stackScreens = Object.fromEntries(
   Object.entries(TAB_STACKS).map(([tab, file]) => [tab, names(read(file), 'Stack\\.Screen')]),
 ) as Record<AgentTabName, Set<string>>;
-const nestScreens = Object.fromEntries(
-  Object.entries(NEST_STACKS).map(([nest, file]) => [nest, names(read(file), 'Stack\\.Screen')]),
-) as Record<keyof typeof NEST_STACKS, Set<string>>;
 const publicScreens = names(read('src/screens/PreAuthStack.tsx'), 'Stack\\.Screen');
 const allSchoolScreens = new Set([
   ...Object.values(stackScreens).flatMap((set) => [...set]),
-  ...Object.values(nestScreens).flatMap((set) => [...set]),
 ]);
 
 const school = { nav: 'school' as const, schoolId: 'pu' };
@@ -46,9 +40,11 @@ const publicNav = { nav: 'public' as const, schoolId: 'pu' };
 
 describe('navigator source', () => {
   it('is read correctly', () => {
-    expect([...tabs].sort()).toEqual(['Today', '助理', '學習', '我的'].sort());
+    expect([...tabs].sort()).toEqual(['Today', '助理', '學習', '我的', '校園', '訊息'].sort());
     expect(stackScreens.助理.has('校園')).toBe(true);
     expect(stackScreens.我的.has('訊息')).toBe(true);
+    expect(stackScreens.校園.has('Dormitory')).toBe(true);
+    expect(stackScreens.訊息.has('Notifications')).toBe(true);
     expect(stackScreens.Today.has('TodayHome')).toBe(true);
     expect(publicScreens.has('AIChat')).toBe(true);
     expect(publicScreens.has('AgentPerceptionSettings')).toBe(true);
@@ -63,9 +59,9 @@ describe('agentRouteForHref', () => {
     ['/timetable', { tab: '學習', screen: 'PersonalTimetable' }, 'PersonalTimetable'],
     ['/calendar', { tab: '學習', screen: 'PersonalCalendar' }, 'PersonalCalendar'],
     ['/announcements', { tab: 'Today', screen: '公告總覽' }, '公告總覽'],
-    ['/dormitory', { tab: '助理', nest: '校園', screen: 'Dormitory' }, 'Dormitory'],
-    ['/messages?view=unread', { tab: '我的', nest: '訊息', screen: 'Notifications' }, 'AgentPerceptionSettings'],
-    ['/dms', { tab: '我的', nest: '訊息', screen: 'Dms' }, 'AgentPerceptionSettings'],
+    ['/dormitory', { tab: '校園', screen: 'Dormitory' }, 'Dormitory'],
+    ['/messages?view=unread', { tab: '訊息', screen: 'Notifications' }, 'AgentPerceptionSettings'],
+    ['/dms', { tab: '訊息', screen: 'Dms' }, 'AgentPerceptionSettings'],
     ['/classroom', { tab: '學習', screen: 'CoursesHome' }, 'AgentPerceptionSettings'],
     // A reminder has no page of its own: it lands on the screen that holds the list, which every
     // role and both navigations have (the Today card is the student's only).
@@ -74,9 +70,9 @@ describe('agentRouteForHref', () => {
     ['/', { tab: 'Today', screen: 'TodayHome' }, 'AgentPerceptionSettings'],
     ['/today', { tab: 'Today', screen: 'TodayHome' }, 'AgentPerceptionSettings'],
     ['/events', { tab: 'Today', screen: '活動總覽' }, '活動總覽'],
-    ['/library', { tab: '助理', nest: '校園', screen: 'Library' }, 'Library'],
-    ['/bus', { tab: '助理', nest: '校園', screen: 'BusV2' }, 'BusSchedule'],
-    ['/food', { tab: '助理', nest: '校園', screen: '餐廳總覽' }, 'AgentPerceptionSettings'],
+    ['/library', { tab: '校園', screen: 'Library' }, 'Library'],
+    ['/bus', { tab: '校園', screen: 'BusV2' }, 'BusSchedule'],
+    ['/food', { tab: '校園', screen: '餐廳總覽' }, 'AgentPerceptionSettings'],
     // Changed in review: 「開啟持續留意」 (agentAsk) links here; it must open the screen that has the switch.
     ['/settings?section=assistant', { tab: '我的', screen: 'AgentPerceptionSettings' }, 'AgentPerceptionSettings'],
     ['/settings', { tab: '我的', screen: 'Settings' }, 'AgentPerceptionSettings'],
@@ -152,7 +148,7 @@ describe('agentRouteForHref', () => {
       expect(tabs.has(schoolRoute.tab)).toBe(true);
       if (schoolRoute.nest) {
         expect({ href, nest: stackScreens[schoolRoute.tab].has(schoolRoute.nest) }).toEqual({ href, nest: true });
-        expect({ href, ok: nestScreens[schoolRoute.nest].has(schoolRoute.screen) }).toEqual({ href, ok: true });
+        expect({ href, ok: stackScreens[schoolRoute.nest].has(schoolRoute.screen) }).toEqual({ href, ok: true });
       } else {
         expect({ href, ok: stackScreens[schoolRoute.tab].has(schoolRoute.screen) }).toEqual({ href, ok: true });
       }

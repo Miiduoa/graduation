@@ -70,7 +70,7 @@ export function AssistantWorkContextPicker({
         </Pressable>;
       })}
     </View>}
-    {disabled && <Text style={{ color: aiTokens.muted }}>請先完成目前的查詢，或處理待確認的行程。</Text>}
+    {disabled && <Text style={{ color: aiTokens.muted }}>請先完成目前的查詢，或處理待確認的操作。</Text>}
     {showExamples && !expanded && example && <View style={{ gap: 6 }}>
       {profileId === 'teacher' && <AIButton variant="ghost" label={TEACHING_REVIEW_PLAN_PROMPT}
         onPress={() => onExample(TEACHING_REVIEW_PLAN_PROMPT)} />}

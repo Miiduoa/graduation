@@ -29,13 +29,13 @@ export function ProfileServiceLink({
   service: PersonalService;
   navigationSearch: string;
 }) {
-  return (
-    <Link
-      href={campusServiceHref(service.href, navigationSearch)}
-      className={styles.service}
-      aria-label={service.accessibilityLabel}
-      transitionTypes={['nav-forward']}
-    >
+  const linkProps = {
+    href: campusServiceHref(service.href, navigationSearch),
+    className: styles.service,
+    'aria-label': service.accessibilityLabel,
+  };
+  const content = (
+    <>
       {service.icon === 'social' ? (
         <ProfileIcon name="social" />
       ) : (
@@ -43,6 +43,13 @@ export function ProfileServiceLink({
       )}
       <span className={styles.serviceName}>{service.label}</span>
       <ProfileIcon name="arrow" />
+    </>
+  );
+  // A fresh document applies the scanner route's camera permissions policy.
+  if (service.href === '/friends/qr') return <a {...linkProps}>{content}</a>;
+  return (
+    <Link {...linkProps} transitionTypes={['nav-forward']}>
+      {content}
     </Link>
   );
 }

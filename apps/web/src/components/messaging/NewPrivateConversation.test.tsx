@@ -101,11 +101,15 @@ beforeEach(() => {
 
 it('searches the current school directory and links the selected real recipient', async () => {
   render(<NewPrivateConversation session={session} />);
-  const input = screen.getByRole('searchbox', { name: '同校同學姓名' });
+  const input = screen.getByRole('searchbox', { name: '搜尋校園成員' });
   expect(document.activeElement).toBe(input);
   fireEvent.change(input, { target: { value: '陳' } });
   fireEvent.submit(input.closest('form')!);
-  const recipient = await screen.findByRole('link', { name: /陳小文/ });
+  const option = await screen.findByRole('button', { name: /陳小文/ });
+  expect(screen.queryByRole('link', { name: /開啟與/ })).toBeNull();
+  fireEvent.click(option);
+  expect(option.getAttribute('aria-pressed')).toBe('true');
+  const recipient = screen.getByRole('link', { name: '開啟與陳小文的對話' });
   expect(recipient.getAttribute('href')).toBe('/dms/new?peer=bob');
   expect(findPrivateMessageRecipients).toHaveBeenCalledWith(session, '陳', expect.any(AbortSignal));
   expect(screen.getByText('資訊管理學系')).toBeTruthy();
@@ -116,7 +120,7 @@ it('searches the current school directory and links the selected real recipient'
 it('offers retry for directory failure and discards old results after editing the search', async () => {
   vi.mocked(findPrivateMessageRecipients).mockRejectedValueOnce(new Error('offline'));
   render(<NewPrivateConversation session={session} />);
-  const input = screen.getByRole('searchbox', { name: '同校同學姓名' });
+  const input = screen.getByRole('searchbox', { name: '搜尋校園成員' });
   fireEvent.change(input, { target: { value: '陳' } });
   fireEvent.submit(input.closest('form')!);
   await screen.findByText('這次沒有搜尋成功');
@@ -125,13 +129,14 @@ it('offers retry for directory failure and discards old results after editing th
   retry.focus();
   fireEvent.click(retry);
   expect(document.activeElement).toBe(input);
-  await screen.findByRole('link', { name: /陳小文/ });
+  fireEvent.click(await screen.findByRole('button', { name: /陳小文/ }));
   const old = deferred<{ uid: string; displayName: string; department: null }[]>();
   vi.mocked(findPrivateMessageRecipients).mockReturnValueOnce(old.promise);
   fireEvent.submit(input.closest('form')!);
   const signal = vi.mocked(findPrivateMessageRecipients).mock.lastCall![2];
   fireEvent.change(input, { target: { value: '林' } });
   expect(signal.aborted).toBe(true);
+  expect(screen.queryByRole('link', { name: /開啟與/ })).toBeNull();
   await act(async () => old.resolve([{ uid: 'old', displayName: '舊查詢姓名', department: null }]));
   expect(screen.queryByText('舊查詢姓名')).toBeNull();
   expect(screen.queryByRole('link', { name: /陳小文/ })).toBeNull();
@@ -374,5 +379,25 @@ it('preserves the intended new-message recipient through the login return URL', 
   expect(login.getAttribute('href')).toBe(
     '/login?reconnect=school&returnUrl=%2Fdms%2Fnew%3Fpeer%3Dbob',
   );
+  expect(preparePrivateConversation).not.toHaveBeenCalled();
+});
+
+it('selects one peer at a time and clears the previous choice when the directory scope changes', async () => {
+  vi.mocked(findPrivateMessageRecipients).mockResolvedValueOnce([
+    { uid: 'bob', displayName: '陳小文', department: null },
+    { uid: 'charlie', displayName: '陳小雨', department: null },
+  ]);
+  const view = render(<NewPrivateConversation session={session} />);
+  const input = screen.getByRole('searchbox', { name: '搜尋校園成員' });
+  fireEvent.change(input, { target: { value: '陳' } });
+  fireEvent.submit(input.closest('form')!);
+  const first = await screen.findByRole('button', { name: /陳小文/ });
+  fireEvent.click(first);
+  fireEvent.click(screen.getByRole('button', { name: /陳小雨/ }));
+  expect(first.getAttribute('aria-pressed')).toBe('false');
+  expect(screen.getByRole('link', { name: '開啟與陳小雨的對話' }).getAttribute('href')).toBe('/dms/new?peer=charlie');
+  view.rerender(<NewPrivateConversation session={{ ...session, schoolId: 'ntu' }} />);
+  expect(screen.queryByRole('link', { name: /開啟與/ })).toBeNull();
+  expect(screen.queryByText('陳小雨')).toBeNull();
   expect(preparePrivateConversation).not.toHaveBeenCalled();
 });

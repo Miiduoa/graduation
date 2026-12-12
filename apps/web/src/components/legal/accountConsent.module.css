@@ -35,11 +35,19 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.consent p {
-  margin: 10px 0 0;
+.consent details {
   font-size: 16px;
   line-height: 26px;
   overflow-wrap: anywhere;
+}
+.consent summary {
+  display: list-item;
+  min-height: 44px;
+  padding-block: 9px;
+  cursor: pointer;
+}
+.consent details div {
+  margin-top: 8px;
 }
 .consent :focus-visible {
   outline: 3px solid var(--focus-ring);

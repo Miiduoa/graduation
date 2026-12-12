@@ -1,0 +1,54 @@
+{
+  "sourceHead": "e79b8314c94f9983bf425dadb7d99a56598e866f",
+  "sourceTree": "4f8ae8bf89052e69511e78e3d0f926a51470b1a0",
+  "integratedMain": "5a3123cb50fa11eb0099b582b28e61bcbf071f56",
+  "browserHeadRemains": "49ad50af5c3ac6ed8dd099e539276bd2ddac6003",
+  "changedPathsFromCore": [
+    "apps/web/src/app/map/campusWalkingGraph.test.ts",
+    "apps/web/src/app/map/campusWalkingGraph.ts"
+  ],
+  "browserRerunOnThisHeadClaimed": false,
+  "tests": [
+    {
+      "path": "apps/web/src/app/map/campusWalkingGraph.test.ts",
+      "report": "activity-index-root/map-graph-main5a-results.json",
+      "passed": 40,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 40,
+      "source": {
+        "path": "apps/web/src/app/map/campusWalkingGraph.test.ts",
+        "commit": "e79b8314c94f9983bf425dadb7d99a56598e866f",
+        "gitBlob": "fac7cfc00f50121c319cda26205423507cb41664",
+        "sha256": "d6bfaf5ee64ff0f3a500645b98ff984ce29fb5eb088258be13d28b6bea5ac215",
+        "bytes": 17891
+      },
+      "group": "main5a_map_compatibility",
+      "runRecordedHead": "e79b8314c94f9983bf425dadb7d99a56598e866f",
+      "sourceMetadata": "activity-index-root/map-graph-main5a.json",
+      "testSourceMatchesTarget": true
+    }
+  ],
+  "sourceFiles": [
+    {
+      "path": "apps/web/src/app/map/campusWalkingGraph.test.ts",
+      "commit": "e79b8314c94f9983bf425dadb7d99a56598e866f",
+      "gitBlob": "fac7cfc00f50121c319cda26205423507cb41664",
+      "sha256": "d6bfaf5ee64ff0f3a500645b98ff984ce29fb5eb088258be13d28b6bea5ac215",
+      "bytes": 17891
+    },
+    {
+      "path": "apps/web/src/app/map/campusWalkingGraph.ts",
+      "commit": "e79b8314c94f9983bf425dadb7d99a56598e866f",
+      "gitBlob": "b78497cbf27d18b4e9df2149763df984ae759113",
+      "sha256": "f6439d73713dc72d927c479c7d4852729243bc7f109e21641a7bbb2dd329abff",
+      "bytes": 12014
+    }
+  ],
+  "mapSourcesExactlyMatchIntegratedMain": true,
+  "webTypecheck": {
+    "exitCode": 0,
+    "metadata": "activity-index-root/web-typecheck-main5a.json",
+    "sourceUnchanged": true
+  }
+}

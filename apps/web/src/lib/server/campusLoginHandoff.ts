@@ -21,18 +21,26 @@ function expiry(value: unknown): number {
 /** Only high-entropy hashes and expiry are stored; no source credentials or identity claims. */
 export function createCampusLoginHandoffStore(db: RateLimitFirestore) {
   const browserRef = (browserFlow: string) => db.doc(`${CAMPUS_LOGIN_HANDOFF_COLLECTION}/browser_${digest(browserFlow)}`);
+  async function beginIntent(browserFlow: string, state: string, now: number, requireUncreated: boolean) {
+    await db.runTransaction(async tx => {
+      const existing = await tx.get(browserRef(browserFlow));
+      // Delivery retries must not replace a newer browser epoch before discovering
+      // that their one-time state was already created/consumed by another request.
+      if (requireUncreated && (await tx.get(db.doc(`${CAMPUS_LOGIN_HANDOFF_COLLECTION}/${digest(state)}`))).exists)
+        throw new NuniError(409, 'CAMPUS_LOGIN_EXPIRED');
+      const previous = existing.exists ? existing.data() : null;
+      if (previous && typeof previous.issuedAt === 'number' && previous.issuedAt > now &&
+          expiry(previous.expiresAt) > now) throw new NuniError(409, 'SESSION_CHANGED');
+      tx.set(browserRef(browserFlow), { stateHash: digest(state), issuedAt: now,
+        expiresAt: new Date(now + CAMPUS_LOGIN_INTENT_TTL_MS), delivered: false });
+    });
+  }
   return {
     async begin(browserFlow: string, state: string, now: number): Promise<void> {
-      await db.runTransaction(async (tx) => {
-        const existing = await tx.get(browserRef(browserFlow));
-        const previous = existing.exists ? existing.data() : null;
-        if (previous && typeof previous.issuedAt === 'number' && previous.issuedAt > now &&
-            expiry(previous.expiresAt) > now) throw new NuniError(409, 'SESSION_CHANGED');
-        tx.set(browserRef(browserFlow), {
-          stateHash: digest(state), issuedAt: now,
-          expiresAt: new Date(now + CAMPUS_LOGIN_INTENT_TTL_MS), delivered: false,
-        });
-      });
+      await beginIntent(browserFlow, state, now, false);
+    },
+    async beginUnclaimed(browserFlow: string, state: string, now: number): Promise<void> {
+      await beginIntent(browserFlow, state, now, true);
     },
     async create(state: string, handle: string, expiresAt: number, browserFlow: string): Promise<void> {
       const ref = db.doc(`${CAMPUS_LOGIN_HANDOFF_COLLECTION}/${digest(state)}`);

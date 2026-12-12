@@ -165,6 +165,8 @@ document.addEventListener('message',function(event){
    var start=data.start,end=data.end;
    if(start&&end&&[start.lat,start.lng,end.lat,end.lng].every(Number.isFinite)){
     routeLine=L.polyline([[start.lat,start.lng],[end.lat,end.lng]],{color:colors.accent,weight:3,opacity:.85,dashArray:'6 9',interactive:false}).addTo(map);
+    // Show both selected endpoints; the dashed line is a location preview, not a verified route.
+    map.fitBounds(routeLine.getBounds(),{padding:[28,28],maxZoom:18});
    }
   }
   if(data.type==='focus')map.setView([data.lat,data.lng],18);
@@ -173,7 +175,7 @@ document.addEventListener('message',function(event){
    if(userMarker)map.removeLayer(userMarker);
    userMarker=L.circleMarker([data.lat,data.lng],{radius:8,color:colors.surface,weight:3,fillColor:'#2563eb',fillOpacity:1}).addTo(map);
    userMarker.bindTooltip('目前位置');
-   if(campusCenter.distanceTo([data.lat,data.lng])<=2000)map.setView([data.lat,data.lng],17);
+   if(!routeLine&&campusCenter.distanceTo([data.lat,data.lng])<=2000)map.setView([data.lat,data.lng],17);
   }
  }catch(error){}
 });

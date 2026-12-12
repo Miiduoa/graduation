@@ -1,7 +1,11 @@
+'use client';
+
+import { useWebLanguage } from '@/lib/useWebLanguage';
 import Link from 'next/link';
 import styles from '@/app/home.module.css';
 
 export function SiteFooter() {
+  const t = useWebLanguage();
   return (
     <footer className={styles.footer}>
       <span className={styles.footerBrand}>
@@ -10,17 +14,17 @@ export function SiteFooter() {
         nuni
       </span>
       <nav aria-label="網站資訊">
-        <Link href="/about">營運資訊</Link>
-        <Link href="/terms">服務條款</Link>
-        <Link href="/privacy">隱私權政策</Link>
-        <Link href="/refunds">退款政策</Link>
-        <Link href="/cookies">Cookie 政策與設定</Link>
-        <Link href="/privacy/requests">資料權利申請</Link>
-        <Link href="/account-deletion">刪除帳號</Link>
-        <Link href="/unsubscribe">取消通知訂閱</Link>
-        <Link href="/licenses">素材與授權</Link>
-        <Link href="/support">支援</Link>
-        <Link href="/settings">設定</Link>
+        <Link href="/about">{t('營運資訊', 'About')}</Link>
+        <Link href="/terms">{t('服務條款', 'Terms')}</Link>
+        <Link href="/privacy">{t('隱私權政策', 'Privacy')}</Link>
+        <Link href="/refunds">{t('退款政策', 'Refunds')}</Link>
+        <Link href="/cookies">{t('Cookie 設定', 'Cookies')}</Link>
+        <Link href="/privacy/requests">{t('資料權利申請', 'Privacy requests')}</Link>
+        <Link href="/account-deletion">{t('刪除帳號', 'Delete account')}</Link>
+        <Link href="/unsubscribe">{t('取消通知訂閱', 'Unsubscribe')}</Link>
+        <Link href="/licenses">{t('素材與授權', 'Licenses')}</Link>
+        <Link href="/support">{t('支援', 'Support')}</Link>
+        <Link href="/settings">{t('設定', 'Settings')}</Link>
       </nav>
     </footer>
   );

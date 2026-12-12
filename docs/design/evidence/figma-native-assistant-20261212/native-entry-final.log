@@ -1,0 +1,154 @@
+(node:29) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:44) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/CampusAssistantScreen.test.tsx (6.663 s)
+  ✓ the CampusAssistant entry binds a nuni session without exposing the stale Firebase timetable (2048 ms)
+  ✓ the AIChat entry binds a nuni session without exposing the stale Firebase timetable (1723 ms)
+  ○ skipped campus follow-up questions reuse one sessionId
+  ○ skipped legacy selected school preserves assistant access and school scope
+  ○ skipped legacy caller without readiness preserves assistant access and school scope
+  ○ skipped explicit selection preserves assistant access and school scope
+  ○ skipped explicitly unselected school preserves assistant access and school scope
+  ○ skipped selection still loading preserves assistant access and school scope
+  ○ skipped changing account starts a new campus sessionId
+  ○ skipped changing school starts a new campus sessionId
+  ○ skipped failed questions remain editable and retry does not add duplicated history
+  ○ skipped retrying 今日重點 refreshes its sources and leaves the draft intact
+  ○ skipped retrying 未來七天 refreshes its sources and leaves the draft intact
+  ○ skipped an assignment retry resends only the selected page with draft ""
+  ○ skipped an assignment retry resends only the selected page with draft "待會才要送出的問題"
+  ○ skipped an assignment retry cannot run after its source expires or is cleared
+  ○ skipped stopping a brief during sync discards late data and offers the same brief again
+  ○ skipped account changes hide old questions and ignore a late reply
+  ○ skipped school changes hide old questions and ignore a late reply
+  ○ skipped account-back changes hide old questions and ignore a late reply
+  ○ skipped a proposal is clearly unsent and double press cannot execute or duplicate a request
+  ○ skipped guests can draft offline, but cannot submit authenticated campus queries
+  ○ skipped global chat entry uses the same callable UI without running the prompt automatically
+  ○ skipped global quick entry uses the same callable UI without running the prompt automatically
+  ○ skipped global insights entry uses the same callable UI without running the prompt automatically
+  ○ skipped suggested questions fill an editable draft without calling the backend until submitted
+  ○ skipped shows one announcement shortcut and reuses the current account’s synced source when pressed
+  ○ skipped assistant offers the existing service directly instead of inventing a transaction
+  ○ skipped a verified offline timetable result opens only its allowlisted local service
+  ○ skipped a service route outside the local allowlist is never turned into a direct navigation
+  ○ skipped a server proposal requires review and a second explicit tap before writing
+  ○ skipped a lost write receipt is never displayed as success or offered for automatic retry
+  ○ skipped the campus chat confirms the chosen washing cancellation and opens its actual service
+  ○ skipped a user explicitly syncs authorized context before it reaches local inference
+  ○ skipped switching schools drops sensed data and ignores a late sync response
+  ○ skipped one-tap daily brief senses authorized sources and synthesizes on the phone
+  ○ skipped stopping on-device generation aborts the owned request and discards a late reply
+  ○ skipped the empty conversation greets once, leads with two suggestions and folds the rest behind 更多用法
+  ○ skipped panel tabs play the selection haptic only for a change the screen accepted
+  ○ skipped switching to the campus mode requires consent and preserves the unsent draft
+  ○ skipped a long on-device answer shows the question, then says it is still working and can be stopped
+  ○ skipped a campus answer that cannot be stopped keeps a disabled waiting control and never offers stop
+  ○ skipped leaving the assistant aborts any in-progress on-device generation
+  ○ skipped the seven-day agent entry shows sourced steps and only navigates to verified screens
+  ○ skipped an idle campus sense dashboard expires automatically rather than showing stale data as synced
+  ○ skipped one-tap weekly plan still uses local timetable when the campus is offline
+  ○ skipped a temporary network error reuses only a recent, authorized in-memory sense
+  ○ skipped a denied campus permission drops the old snapshot even when it was recently valid
+  ○ skipped source-verified assignment requires review and confirmation before a local reminder exists
+  ○ skipped an already scheduled local reminder is restored when reopening the assistant
+  ○ skipped unverified OS reminder status blocks scheduling until a successful recheck
+  ○ skipped no real due time means the agent never offers a notification action
+  ○ skipped tapping a result retains the unsent draft and opens only the selected source; a reminder still needs confirmation
+  ○ skipped moves between assignment pages without sending the draft and keeps the back button on a one-row last page
+  ○ skipped the next-class shortcut opens the selected occurrence in its own term and account
+  ○ skipped puts the imminent class first only when the timetable hint confirms it (false)
+  ○ skipped puts the imminent class first only when the timetable hint confirms it (true)
+  ○ skipped one tap on current class checks the device and can open a staggered overlap by its original start
+  ○ skipped a verified free period offers the next class without erasing an unsent draft
+  ○ skipped unavailable evidence displays its explanation and offers the timetable without declaring a free period
+  ○ skipped a failed next-class shortcut retries the original read in one tap
+  ○ skipped an unresolved or active platform session cannot open the campus account timetable
+  ○ skipped firebase students can refine a saved timetable gap without retyping or syncing
+  ○ skipped nuni students can refine a saved timetable gap without retyping or syncing
+  ○ skipped the gap shortcut and its results stay in the signed-in local timetable scope
+  ○ skipped gap filter controls keep the latest query and draft when clearing a no-match result
+  ○ skipped platform lookup, room follow-up and exact class link use the same nuni owner with no Firebase features
+  ○ skipped switching to a nuni timetable during announcement sync cannot expose the Firebase result or start a second sync
+  ○ skipped a platform session replacement discards pending results even for the same platform account
+  ○ skipped a missing nuni timetable opens the public import screen; unrelated questions expose no unregistered service shortcut
+  ○ skipped the nuni course action opens a specific assignment and keeps a typed draft intact
+  ○ skipped course choices show reviewed class details, verify the selected ID, and mark an open late assignment as overdue
+  ○ skipped today’s announcement shortcut uses the indicated source and opens the selected record (already synced: false)
+  ○ skipped today’s announcement shortcut uses the indicated source and opens the selected record (already synced: true)
+  ○ skipped saves a real plan, resumes after remount, and records personal progress without executing a task
+  ○ skipped saved-plan read failures cannot be shown as an empty shelf or a successful save
+  ○ skipped account and campus switches hide saved plans, while returning to the original scope restores them
+  ○ skipped replanning keeps the old checklist and unsent draft without trusting saved assistant text
+  ○ skipped replanning shows deadline changes, opens the exact original and saves a separate unchecked plan
+  ○ skipped retrying a failed saved-plan refresh retains the original comparison target
+  ○ skipped a late replan cannot publish saved evidence after account changes
+  ○ skipped a late replan cannot publish saved evidence after school changes
+  ○ skipped a late replan cannot publish saved evidence after cancel changes
+  ○ skipped a late replan cannot publish saved evidence after signout changes
+  ○ skipped revoking the saved-plan session removes a comparison that is already displayed
+  ○ skipped a failed sign-out revokes saved-plan UI and an explicit reload can save again
+  ○ skipped platform weekly planning uses its captured session and saves a resumable nuni plan without Firebase tools
+  ○ skipped platform plan links open the nuni workspace and never a Firebase course or announcement screen
+  ○ skipped a live platform plan retries the same precise assignment, preserves the draft and never restores its action from storage
+  ○ skipped a precise plan assignment cannot navigate after its account changes during verification
+  ○ skipped a precise plan assignment cannot navigate after its context changes during verification
+  ○ skipped a precise plan assignment cannot navigate after its school changes during verification
+  ○ skipped a precise plan assignment cannot navigate after its logout changes during verification
+  ○ skipped a precise plan assignment cannot navigate after its unmount changes during verification
+  ○ skipped platform saved plans stay separate from a Firebase account with the same id and from other campuses
+  ○ skipped platform replanning retries with the original target, compares changes and preserves the old progress and draft
+  ○ skipped a late platform replan cannot return old evidence after account changes
+  ○ skipped a late platform replan cannot return old evidence after session changes
+  ○ skipped a late platform replan cannot return old evidence after school changes
+  ○ skipped a late platform replan cannot return old evidence after cancel changes
+  ○ skipped a late platform replan cannot return old evidence after signout changes
+  ○ skipped an expired platform route never falls back to the still-signed-in Firebase saved plans
+  ○ skipped all platform source limitations remain accessible in both live and saved plans
+  ○ skipped device question leaves the composer usable and never clears a follow-up typed during the reply
+  ○ skipped campus question leaves the composer usable and never clears a follow-up typed during the reply
+  ○ skipped an unsuccessful mobile question can be recovered without deleting the newer draft
+  ○ skipped cancelling device inference restores its original question without wiping a follow-up
+  ○ skipped reading older phone replies stays in place until the user requests the latest reply
+  ○ skipped reading the newest reply from its start is not offered a way back to it; scrolling above it is
+  ○ skipped a running study brief still names its original task while the next draft is being written
+  ○ skipped work contexts are explicit on the platform route and isolate professional tasks, drafts and chat
+  ○ skipped work context and drafts reset on account change
+  ○ skipped work context and drafts reset on session change
+  ○ skipped work context and drafts reset on school change
+  ○ skipped switching work context cannot drop an in-flight answer or an unconfirmed personal calendar preview
+  ○ skipped an exploration entry opens the selected platform context with a draft and never sends automatically
+  ○ skipped returning from exploration replaces the intended draft in an existing conversation without a send
+  ○ skipped a new exploration handoff is accepted after a account change in the same mounted screen
+  ○ skipped a new exploration handoff is accepted after a session change in the same mounted screen
+  ○ skipped a new exploration handoff is accepted after a school change in the same mounted screen
+  ○ skipped a stale exploration entry cannot replay after a account change or a newer handoff
+  ○ skipped a stale exploration entry cannot replay after a session change or a newer handoff
+  ○ skipped a stale exploration entry cannot replay after a school change or a newer handoff
+  ○ skipped an exploration handoff waits for session-loading when its receiving identity stays the same
+  ○ skipped an exploration handoff waits for school-loading when its receiving identity stays the same
+  ○ skipped a pending exploration handoff is discarded after a real account change and offers recovery
+  ○ skipped a pending exploration handoff is discarded after a real school change and offers recovery
+  ○ skipped the platform assistant does not read account work on its own until the work menu is opened
+  ○ skipped an account without other work only gets 學生與個人, even from a work entry
+  ○ skipped a club entry has no account work evidence on the phone and opens as 學生與個人
+  ○ skipped a school entry has no account work evidence on the phone and opens as 學生與個人
+  ○ skipped 本校管理員在選單看得到「校務與課務」
+  ○ skipped 公告編輯在選單看得到「校務與課務」
+  ○ skipped a failed work lookup falls back to 學生與個人 for good and checks again when the menu is opened
+  ○ skipped a failed work lookup shows the confirmed work and a notice instead of guessing
+  class assignment follow-ups in the nuni timetable assistant
+    ○ skipped shows Taipei times both before and after confirmation and accepts just one tap while scheduling
+    ○ skipped clarifies same-title receipts, preserves exact selection, keeps the time of the source read and opens that assignment
+    ○ skipped prioritization displays only the identified assignment and keeps the capped-source notice
+    ○ skipped a changed assignment only offers a fresh read, keeps its exact destination and suppresses a stale receipt claim
+
+(node:52) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Test Suites: 1 passed, 1 total
+Tests:       137 skipped, 2 passed, 139 total
+Snapshots:   0 total
+Time:        7.216 s, estimated 88 s
+Ran all test suites matching /src\/__tests__\/CampusAssistantScreen.test.tsx/i with tests matching "entry binds a nuni session".
+Test results written to: ../../docs/design/evidence/figma-native-assistant-20261212/native-entry-final.json

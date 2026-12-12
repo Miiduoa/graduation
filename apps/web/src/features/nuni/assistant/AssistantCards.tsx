@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AssistantReplyLink } from '@/components/AssistantReplyLink';
 import { formatEventWhen, formatPickup, formatYuan, inAppHref, pageLabel } from './copy';
 import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
+import { parseAssistantAssignmentSubmissionArgs } from '@campus/shared/src/assistantAssignmentSubmission';
+import { courseWorkHrefFromData } from '@/lib/courseWorkLanding';
 import {
   canConfirmAction,
   firstUnverifiedCalendarAction,
@@ -9,11 +11,16 @@ import {
   priorCalendarActionsVerified,
 } from './execution';
 import styles from './AssistantReply.module.css';
+import { assistantActionDisplayStatus } from './taskPresentation';
 import type { V2ActionState, V2ActionStates, V2Card } from './types';
 
 // Unknown tool names cannot be reviewed as a generic page action.
 // The server independently verifies signed tokens and current authorization.
 function supportedCard(card: V2Card): boolean {
+  if (card.tool === 'propose_assignment_submission') {
+    try { parseAssistantAssignmentSubmissionArgs(card.args); return true; }
+    catch { return false; }
+  }
   return (
     card.tool === 'propose_personal_event' ||
     card.tool === 'propose_open_page' ||
@@ -21,20 +28,21 @@ function supportedCard(card: V2Card): boolean {
   );
 }
 
-type CardPhase = 'review' | 'running' | 'checking' | 'done' | 'unknown' | 'cancelled' | 'handoff';
+type CardPhase = 'review' | 'running' | 'checking' | 'pending' | 'done' | 'unknown' | 'cancelled' | 'handoff';
 
 const PHASE_LABEL: Record<CardPhase, string> = {
   review: '待確認',
   running: '處理中',
   checking: '核對中',
+  pending: '待核對',
   done: '已完成',
   unknown: '結果不明',
   cancelled: '已取消',
   handoff: '入口已備妥',
 };
 
-/** 已完成 only follows a verified server receipt; every other state stays honest. */
-function cardPhase(state: V2ActionState | undefined): CardPhase {
+/** Completion follows the same exact receipt and readiness rules as the task list. */
+function cardPhase(card: V2Card, state: V2ActionState | undefined): CardPhase {
   if (canConfirmAction(state)) return 'review';
   switch (state!.status) {
     case 'executing':
@@ -42,6 +50,8 @@ function cardPhase(state: V2ActionState | undefined): CardPhase {
     case 'checking':
       return 'checking';
     case 'verified':
+      return assistantActionDisplayStatus(card, state) === 'completed' ? 'done' : 'pending';
+    case 'submitted':
       return 'done';
     case 'cancelled':
     case 'superseded':
@@ -72,6 +82,13 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
+const CHECK_ICON = (
+  <Icon>
+    <circle cx="7" cy="7" r="4.25" />
+    <path d="m10.25 10.25 3 3" />
+  </Icon>
+);
+
 const PHASE_ICON: Record<CardPhase, ReactNode> = {
   review: (
     <Icon>
@@ -85,12 +102,8 @@ const PHASE_ICON: Record<CardPhase, ReactNode> = {
       <path d="M8 5.25 10.75 8 8 10.75" />
     </Icon>
   ),
-  checking: (
-    <Icon>
-      <circle cx="7" cy="7" r="4.25" />
-      <path d="m10.25 10.25 3 3" />
-    </Icon>
-  ),
+  checking: CHECK_ICON,
+  pending: CHECK_ICON,
   done: (
     <Icon>
       <circle cx="8" cy="8" r="5.5" />
@@ -119,6 +132,11 @@ const PHASE_ICON: Record<CardPhase, ReactNode> = {
 };
 
 const KIND_ICON = {
+  assignment: (
+    <Icon>
+      <path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3M6 8h4M6 10.5h3" />
+    </Icon>
+  ),
   event: (
     <Icon>
       <rect x="2.5" y="3.5" width="11" height="10" rx="2" />
@@ -220,6 +238,20 @@ function Status({
   pending: boolean;
   onReconcile?: (card: V2Card) => void;
 }) {
+  if (value.status === 'submitted') {
+    const href = courseWorkHrefFromData(value.receipt);
+    return (
+      <div className={styles.receipt} aria-label="作業繳交回執">
+        <p className={`${styles.status} ${styles.statusOk}`}>已繳交，並核對原文與繳交紀錄</p>
+        <p className={styles.when}>繳交時間：{formatTaipeiDateTime(value.receipt.submittedAt, { seconds: true })}（台灣時間）</p>
+        <p className={styles.when}>核對時間：{formatTaipeiDateTime(value.receipt.verifiedAt, { seconds: true })}（台灣時間）</p>
+        {value.verificationWarning && <p className={styles.reason}>{value.verificationWarning}</p>}
+        {href && <AssistantReplyLink className={styles.pageLink} href={href}>查看這份作業的繳交紀錄</AssistantReplyLink>}
+        {onReconcile && <button type="button" className={styles.secondary} disabled={pending}
+          onClick={() => onReconcile(card)}>重新核對原操作</button>}
+      </div>
+    );
+  }
   if (value.status === 'handoff') {
     const href = inAppHref(value.href);
     return (
@@ -283,8 +315,8 @@ function Status({
               ? value.message
               : '正在核對執行狀態…';
   const canCheck =
-    card.tool === 'propose_personal_event' &&
-    ['unknown', 'absent', 'conflict'].includes(value.status);
+    ['propose_personal_event', 'propose_assignment_submission'].includes(card.tool) &&
+    ['unknown', 'absent', 'conflict', 'historical'].includes(value.status);
   return (
     <div className={styles.statusBlock}>
       <p className={`${styles.status} ${styles.statusMuted}`}>{message}</p>
@@ -295,10 +327,10 @@ function Status({
           disabled={pending}
           onClick={() => onReconcile(card)}
         >
-          重新核對結果
+          {card.tool === 'propose_assignment_submission' ? '重新核對原操作' : '重新核對結果'}
         </button>
       )}
-      {value.status === 'conflict' && (
+      {value.status === 'conflict' && card.tool === 'propose_personal_event' && (
         <AssistantReplyLink
           className={styles.pageLink}
           href={'/calendar?schoolId=' + encodeURIComponent(card.schoolId)}
@@ -306,18 +338,37 @@ function Status({
           開啟個人行事曆
         </AssistantReplyLink>
       )}
+      {['unknown', 'absent', 'conflict', 'historical'].includes(value.status) && card.tool === 'propose_assignment_submission' && (
+        <AssistantReplyLink className={styles.pageLink} href={courseWorkHrefFromData(card.args)!}>
+          查看這份作業的繳交紀錄
+        </AssistantReplyLink>
+      )}
     </div>
   );
 }
 
-function EventBody({ args, phase }: { args: Record<string, unknown>; phase: CardPhase }) {
+function AssignmentBody({ card, phase }: { card: V2Card; phase: CardPhase }) {
+  const args = parseAssistantAssignmentSubmissionArgs(card.args);
+  return (
+    <>
+      <CardHeader kind="assignment" eyebrow={args.courseTitle} title={args.assignmentTitle} phase={phase} />
+      <dl className={styles.submissionFacts}>
+        <div><dt>來源</dt><dd>nuni 課程</dd></div>
+      </dl>
+      {args.dueAt && <p className={styles.when}>截止：{formatTaipeiDateTime(args.dueAt)}（台灣時間）</p>}
+      <div className={styles.submissionBody} role="region" tabIndex={0} aria-label="待繳交原文">{args.body}</div>
+    </>
+  );
+}
+
+function EventBody({ args, phase, compact }: { args: Record<string, unknown>; phase: CardPhase; compact?: boolean }) {
   const title = typeof args.title === 'string' ? args.title : '行程';
   const when = formatEventWhen(args);
   return (
     <>
       <CardHeader kind="event" eyebrow="行程確認" title={title} phase={phase} />
       {when ? <p className={styles.when}>{when}</p> : null}
-      {phase === 'review' && (
+      {phase === 'review' && !compact && (
         <>
           {/* Both limits are honesty-critical: nothing is written before
             confirmation, and the event brings no push reminder. */}
@@ -412,6 +463,7 @@ export function AssistantCard({
   states,
   pending,
   confirmationDisabled = false,
+  compact = false,
   onConfirm,
   onCancel,
   onReconcile,
@@ -423,6 +475,7 @@ export function AssistantCard({
   pending: boolean;
   /** Keep read-only reconciliation and cancellation usable when new writes are unavailable. */
   confirmationDisabled?: boolean;
+  compact?: boolean;
   onConfirm: (cards: V2Card[]) => void;
   onCancel: (index: number) => void;
   onReconcile?: (card: V2Card) => void;
@@ -437,34 +490,41 @@ export function AssistantCard({
     ['unknown', 'absent', 'conflict', 'verified'].includes(prerequisiteState?.status ?? '');
   if (!supportedCard(card)) {
     return (
-      <article className={styles.card} aria-label="無法確認的任務">
+      <article className={styles.card} aria-label="無法確認的任務" data-assistant-card-index={index} tabIndex={-1}>
         <CardHeader kind="blocked" eyebrow="無法確認" title={null} />
         <p className={styles.note}>這種操作尚未支援。沒有送出任何交易，請重新提問。</p>
       </article>
     );
   }
-  const phase = cardPhase(state);
+  const phase = cardPhase(card, state);
   return (
     <article
-      className={styles.card}
+      className={`${styles.card} ${compact ? styles.compactCard : ''}`}
       data-card-phase={phase}
+      data-assignment-submission={card.tool === 'propose_assignment_submission' || undefined}
+      data-assistant-card-index={index}
+      tabIndex={-1}
       aria-label={
         card.tool === 'propose_food_order'
           ? '點餐確認卡'
           : card.tool === 'propose_personal_event'
             ? '行程確認卡'
+            : card.tool === 'propose_assignment_submission'
+              ? '作業繳交確認卡'
             : '頁面確認卡'
       }
     >
       {card.tool === 'propose_food_order' ? (
         <FoodBody card={card} phase={phase} />
       ) : card.tool === 'propose_personal_event' ? (
-        <EventBody args={card.args} phase={phase} />
+        <EventBody args={card.args} phase={phase} compact={compact} />
+      ) : card.tool === 'propose_assignment_submission' ? (
+        <AssignmentBody card={card} phase={phase} />
       ) : (
         <PageBody card={card} phase={phase} />
       )}
       {state && <Status value={state} card={card} pending={pending} onReconcile={onReconcile} />}
-      {canConfirmAction(state) && prerequisiteHint && (
+      {canConfirmAction(state) && prerequisiteHint && (!compact || prerequisiteState) && (
         <div className={styles.prerequisiteRecovery}>
           <p className={styles.hint}>{prerequisiteHint}</p>
           {canRecheckPrerequisite && (
@@ -481,25 +541,29 @@ export function AssistantCard({
           )}
         </div>
       )}
-      {canConfirmAction(state) && (
+      {(canConfirmAction(state) || state?.status === 'absent') && (
         <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.primary}
-            disabled={
-              pending || confirmationDisabled || !priorCalendarActionsVerified(cards, index, states)
-            }
-            onClick={() => onConfirm([card])}
-          >
-            {state ? '重試原確認' : '確認'}
-          </button>
+          {canConfirmAction(state) && (
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={
+                pending ||
+                confirmationDisabled ||
+                !priorCalendarActionsVerified(cards, index, states)
+              }
+              onClick={() => onConfirm([card])}
+            >
+              {card.tool === 'propose_assignment_submission' ? '確認繳交這段原文' : state ? '重試原確認' : '確認'}
+            </button>
+          )}
           <button
             type="button"
             className={styles.secondary}
             disabled={pending}
             onClick={() => onCancel(index)}
           >
-            取消
+            {card.tool === 'propose_assignment_submission' ? '取消這筆提議' : '取消'}
           </button>
         </div>
       )}
@@ -511,6 +575,8 @@ export function AssistantCardStack({
   cards,
   states,
   pending,
+  confirmationDisabled = false,
+  compact = false,
   onConfirm,
   onCancel,
   onReconcile,
@@ -519,6 +585,8 @@ export function AssistantCardStack({
   cards: V2Card[];
   states: V2ActionStates;
   pending: boolean;
+  confirmationDisabled?: boolean;
+  compact?: boolean;
   onConfirm: (cards: V2Card[]) => void;
   onCancel: (index: number) => void;
   onReconcile?: (card: V2Card) => void;
@@ -536,23 +604,25 @@ export function AssistantCardStack({
     ['cancelled', 'superseded'].includes(states[card.mutationId]?.status),
   ).length;
   const handoff = cards.filter((card) => states[card.mutationId]?.status === 'handoff').length;
+  const submitted = cards.filter((card) => states[card.mutationId]?.status === 'submitted').length;
   const needsReview = cards.filter((card) =>
     ['unknown', 'executing', 'checking', 'conflict'].includes(states[card.mutationId]?.status),
   ).length;
   const stopped = cards.filter((card) =>
     ['cancelled', 'superseded'].includes(states[card.mutationId]?.status),
   ).length;
-  const unverified = Math.max(0, cards.length - verified - handoff - needsReview - stopped);
+  const unverified = Math.max(0, cards.length - verified - submitted - handoff - needsReview - stopped);
   return (
-    <div className={styles.stack}>
+    <div className={`${styles.stack} ${compact ? styles.compactStack : ''}`}>
       {!calendarOnly && cards.length > 1 ? (
         <p className={styles.executionSummary} role="status" aria-label="跨功能任務進度">
           {calendar.length ? `個人行程已讀回核對 ${verified}/${calendar.length} 項 · ` : ''}
+          {submitted ? `作業已繳交並讀回核對 ${submitted} 項 · ` : ''}
           服務入口已備妥 {handoff} 項{needsReview ? ` · 待核對或有衝突 ${needsReview} 項` : ''}
           {unverified ? ` · 其他 ${unverified} 項尚未確認完成` : ''}
           {stopped ? ` · 已停止 ${stopped} 項提議` : ''}。服務入口不代表訂單、付款或作業已完成。
         </p>
-      ) : calendar.length > 0 ? (
+      ) : calendar.length > 0 && (!compact || cards.length > 1 || uncertain > 0) ? (
         <p className={styles.executionSummary} role="status" aria-label="行程執行進度">
           已核對 {verified}/{calendar.length} 項{uncertain ? ` · 待核對 ${uncertain} 項` : ''}
           {calendar.length - verified - uncertain - retired
@@ -565,13 +635,17 @@ export function AssistantCardStack({
         <button
           type="button"
           className={styles.batch}
-          disabled={pending || !priorCalendarActionsVerified(cards, cards.indexOf(open[0]), states)}
+          disabled={
+            pending ||
+            confirmationDisabled ||
+            !priorCalendarActionsVerified(cards, cards.indexOf(open[0]), states)
+          }
           onClick={() => onConfirm(open)}
         >
           依序確認 {open.length} 筆個人行程
         </button>
       ) : null}
-      {cards.length > 1 ? (
+      {cards.length > 1 && !compact ? (
         <p className={styles.hint}>
           {calendarOnly
             ? '個人行程會逐筆建立並讀回核對；若其中一筆結果不明，後續安排會停止。'
@@ -586,6 +660,8 @@ export function AssistantCardStack({
           cards={cards}
           states={states}
           pending={pending}
+          confirmationDisabled={confirmationDisabled}
+          compact={compact}
           onConfirm={onConfirm}
           onCancel={onCancel}
           onReconcile={onReconcile}

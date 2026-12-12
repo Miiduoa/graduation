@@ -5,7 +5,13 @@ import type {
   NuniFoodShiftProjection,
   NuniFoodStaffOrderQueueItem,
 } from '@campus/shared/src/nuniFood';
-import { future, money, queueFixture, shiftFixture } from '@/features/food/foodTestFixtures';
+import {
+  future,
+  money,
+  menuFixture,
+  queueFixture,
+  shiftFixture,
+} from '@/features/food/foodTestFixtures';
 import { loadFoodPending } from '@/features/food/foodPersistence';
 import { merchantWorkspaceHref } from '@/lib/merchantWorkspaceNavigation';
 import { MerchantOrderDesk } from './MerchantOrderDesk';
@@ -238,16 +244,16 @@ it('retains an uncertain handover with its original key when a newer shift is ob
 
 it('keeps unpaid counter work under desk confirmation before moving prep into the active lane', async () => {
   mount();
-  const incoming = await screen.findByLabelText('待收款與確認');
+  const incoming = await screen.findByRole('region', { name: '待接單' });
   expect(incoming.textContent).toContain('先登記櫃檯已收款項');
-  expect(screen.queryByLabelText('進行中訂單')).toBeNull();
+  expect(within(screen.getByRole('region', { name: '備餐中' })).queryByRole('article')).toBeNull();
   await confirm('登記櫃檯收款', '我已實際收到這筆訂單的款項');
   await screen.findByText('取餐 A101 · 已付款，待店家接單');
-  expect(screen.getByLabelText('待收款與確認').textContent).toContain('確認是否接單');
+  expect(screen.getByRole('region', { name: '待接單' }).textContent).toContain('確認是否接單');
   await confirm('接單', '我已確認這筆訂單與處理內容');
-  await screen.findByLabelText('進行中訂單');
-  expect(screen.queryByLabelText('待收款與確認')).toBeNull();
-  expect(screen.getByLabelText('進行中訂單').textContent).toMatch(/開始備餐|備餐/);
+  await screen.findByRole('button', { name: '開始備餐：A101，熱食，ticket-1' });
+  expect(within(screen.getByRole('region', { name: '待接單' })).queryByRole('article')).toBeNull();
+  expect(screen.getByRole('region', { name: '備餐中' }).textContent).toMatch(/開始備餐|備餐/);
 });
 
 it('completes real cashier, preparation, token handoff and counted-cash handover with explicit confirmations', async () => {
@@ -262,8 +268,12 @@ it('completes real cashier, preparation, token handoff and counted-cash handover
   await confirm('登記櫃檯收款', '我已實際收到這筆訂單的款項');
   await screen.findByText('取餐 A101 · 已付款，待店家接單');
   await confirm('接單', '我已確認這筆訂單與處理內容');
-  fireEvent.click(await screen.findByRole('button', { name: '開始備餐：ticket-1' }));
-  fireEvent.click(await screen.findByRole('button', { name: '餐點已備妥：ticket-1' }));
+  fireEvent.click(await screen.findByRole('button', { name: '開始備餐：A101，熱食，ticket-1' }));
+  fireEvent.click(await screen.findByRole('button', { name: '餐點已備妥：A101，熱食，ticket-1' }));
+  expect(button('確認：完成備餐單').disabled).toBe(true);
+  expect(mocks.request.mock.calls.some(([path]) => path.endsWith('/ready'))).toBe(false);
+  fireEvent.click(screen.getByLabelText('我已核對備餐單與餐點'));
+  fireEvent.click(button('確認：完成備餐單'));
   fireEvent.click(await screen.findByRole('button', { name: '核對憑證並交付餐點：A101' }));
   fireEvent.click(button('測試掃描帶入'));
   expect((screen.getByLabelText('顧客的一次性取餐憑證') as HTMLInputElement).value).toBe(
@@ -718,5 +728,224 @@ it('offers first-page recovery when a restored cursor is no longer accepted', as
   const reads = mocks.request.mock.calls.filter(([path]) => path.endsWith('/orders'));
   expect(reads[0][4]).toMatchObject({ cursor: 'expired-page' });
   expect(reads.at(-1)?.[4]?.cursor).toBeUndefined();
+  expect(mocks.request.mock.calls.filter(([, , input]) => input)).toHaveLength(0);
+});
+
+it('orders each lane by pickup time and keeps kitchen orders out of the register', async () => {
+  queue = [
+    { ...activeQueueOrder(), id: 'later', pickupDisplayCode: 'Z203' },
+    { ...activeQueueOrder(), requestedPickupAt: '2099-10-13T11:30:00.000Z' },
+    {
+      id: 'prep',
+      locationId: 'store-1',
+      state: 'preparing',
+      viewerScope: 'kitchen',
+      pickupDisplayCode: 'C333',
+      requestedPickupAt: future,
+      lines: [
+        {
+          menuItemId: 'hot',
+          nameSnapshot: '小份餐',
+          quantity: 2,
+          selectedOptions: [],
+          customerNote: '不要蔥',
+        },
+      ],
+      allowedActions: [],
+    },
+    { ...queueFixture(), allowedActions: [] },
+  ];
+  mount();
+  const pickup = await screen.findByRole('region', { name: '等待取餐' });
+  expect(
+    within(pickup)
+      .getAllByRole('article')
+      .map((x) => x.querySelector('strong')?.textContent),
+  ).toEqual(['#B202', '#Z203']);
+  const kitchen = screen.getByRole('region', { name: '備餐中' });
+  expect(kitchen.textContent).toContain('不要蔥');
+  expect(kitchen.textContent).not.toContain('NT$');
+  expect(within(kitchen).queryByRole('button')).toBeNull();
+  expect(screen.getByRole('region', { name: '待接單' }).textContent).toContain('A101');
+  fireEvent.click(button('收款與對帳'));
+  expect(screen.getByRole('table', { name: '交易紀錄' }).textContent).not.toContain('C333');
+  queue = [queue[2]!];
+  await quietRefresh();
+  expect(screen.queryByRole('table', { name: '交易紀錄' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '收款與對帳' })).toBeNull();
+});
+
+it('reviews each payment without counting simulations, unverified amounts, or refunds as receipts', async () => {
+  const row = queueFixture();
+  if (row.viewerScope !== 'cash-register') throw Error('cash fixture required');
+  queue = [
+    row,
+    {
+      ...row,
+      id: 'paid',
+      pickupDisplayCode: 'B102',
+      state: 'paid',
+      paidAt: future,
+      paymentChannel: 'cash',
+      total: money(215),
+      allowedActions: ['accept'],
+    },
+    {
+      ...row,
+      id: 'refund',
+      pickupDisplayCode: 'C103',
+      state: 'rejection-pending-refund',
+      paidAt: future,
+      paymentChannel: 'counter',
+      total: money(135),
+      allowedActions: ['confirm-counter-refund'],
+    },
+    {
+      ...row,
+      id: 'test',
+      pickupDisplayCode: 'D104',
+      state: 'paid',
+      paidAt: future,
+      paymentChannel: 'demo',
+      allowedActions: [],
+    },
+    { ...row, id: 'missing', pickupDisplayCode: 'E105', state: 'accepted', allowedActions: [] },
+  ];
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '收款與對帳' }));
+  const review = screen.getByRole('region', { name: '收款與對帳' });
+  expect([...review.querySelectorAll('dd')].map((x) => x.textContent)).toEqual([
+    'NT$215',
+    'NT$120',
+    'NT$135',
+  ]);
+  expect(screen.getByRole('region', { name: '交易詳情' }).textContent).toContain(
+    'C103 · 取消與退款',
+  );
+  fireEvent.click(button('核對 A101，訂單 order-1'));
+  const action = button('登記櫃檯收款：A101');
+  fireEvent.click(action);
+  expect(document.activeElement).toBe(screen.getByRole('region', { name: '確認訂單操作' }));
+  fireEvent.click(button('先不操作'));
+  expect(document.activeElement).toBe(action);
+  fireEvent.click(action);
+  fireEvent.click(screen.getByLabelText('我已實際收到這筆訂單的款項'));
+  fireEvent.click(button('核對 B102，訂單 paid'));
+  expect(screen.queryByRole('region', { name: '確認訂單操作' })).toBeNull();
+  fireEvent.click(button('返回訂單'));
+  expect(screen.getByRole('region', { name: '待接單' })).toBeTruthy();
+  expect(mocks.request.mock.calls.filter(([, , input]) => input)).toHaveLength(0);
+});
+
+it('invalidates a confirmed amount if the order changes and cannot revive an earlier check', async () => {
+  const row = queueFixture();
+  if (row.viewerScope !== 'cash-register') throw Error('cash fixture required');
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '登記櫃檯收款：A101' }));
+  fireEvent.click(screen.getByLabelText('我已實際收到這筆訂單的款項'));
+  expect(button('確認：登記櫃檯收款').disabled).toBe(false);
+  queue = [{ ...row, total: money(350) }];
+  await quietRefresh();
+  expect(button('確認：登記櫃檯收款').disabled).toBe(true);
+  queue = [row];
+  await quietRefresh();
+  expect(button('確認：登記櫃檯收款').disabled).toBe(true);
+  expect(mocks.request.mock.calls.filter(([, , input]) => input)).toHaveLength(0);
+});
+
+it('calculates only verified drawer differences and clears approval when a poll changes the expected cash', async () => {
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '開班與交班' }));
+  expect(document.activeElement).toBe(screen.getByLabelText('收銀班別'));
+  fireEvent.change(screen.getByLabelText('交班實點現金（元）'), { target: { value: '600' } });
+  expect(screen.getByLabelText('現金交班').textContent).toContain('待交班核對');
+  shift = { ...shift!, expectedCash: money(595) };
+  await quietRefresh();
+  expect(screen.getByText('+NT$5')).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('已重新清點並確認差額'));
+  fireEvent.click(button('重新清點'));
+  expect(document.activeElement).toBe(screen.getByLabelText('交班實點現金（元）'));
+  expect(button('確認含差額交班').disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('已重新清點並確認差額'));
+  shift = { ...shift!, expectedCash: money(620) };
+  await quietRefresh();
+  expect(screen.getByText('−NT$20')).toBeTruthy();
+  expect(button('確認含差額交班').disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('已重新清點並確認差額'));
+  fireEvent.click(button('確認含差額交班'));
+  await screen.findByText(/交班已完成。應有現金 NT\$620，實點 NT\$600。待核對差額 −NT\$20/);
+});
+
+function mountStore() {
+  const onChange = vi.fn();
+  const props = {
+    context: 'context-a',
+    tenantId: 'campus-one',
+    locationId: 'store-1',
+    cache: new Map(),
+  };
+  const desk = (revision: number) => (
+    <MerchantOrderDesk
+      {...props}
+      availability={{ open: true, revision, campusId: 'main', onChange }}
+    />
+  );
+  const view = render(desk(1));
+  return { onChange, refresh: () => view.rerender(desk(2)) };
+}
+
+it('requires confirmation before pausing new orders and discards it on a new store revision', async () => {
+  const store = mountStore();
+  fireEvent.click(await screen.findByRole('button', { name: '暫停接單' }));
+  expect(button('確認暫停門市接單')).toBeTruthy();
+  store.refresh();
+  expect(screen.queryByRole('button', { name: '確認暫停門市接單' })).toBeNull();
+  expect(store.onChange).not.toHaveBeenCalled();
+  fireEvent.click(button('暫停接單'));
+  fireEvent.click(button('確認暫停門市接單'));
+  expect(store.onChange).toHaveBeenCalledTimes(1);
+});
+
+it('loads only the selected store menu on demand and hides it when a reload belongs to another campus', async () => {
+  const menu = menuFixture();
+  mocks.request.mockImplementation((path, context, input) =>
+    path.endsWith('/menu') ? Promise.resolve(menu) : respond(path, context, input),
+  );
+  mountStore();
+  const settings = await screen.findByRole('button', { name: '門市設定' });
+  expect(mocks.request.mock.calls.some(([path]) => path.endsWith('/menu'))).toBe(false);
+  fireEvent.click(settings);
+  await screen.findByRole('table', { name: '今日菜單' });
+  expect(
+    mocks.request.mock.calls.some(
+      ([path]) => path === 'realms/campus-one/food/locations/store-1/menu',
+    ),
+  ).toBe(true);
+  fireEvent.click(button('查看 蔬菜便當'));
+  expect(screen.getByRole('region', { name: '品項明細' }).textContent).toContain('加飯+NT$20');
+  menu.location.campusId = 'different-campus';
+  fireEvent.click(button('更新菜單'));
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('table', { name: '今日菜單' })).toBeNull();
+  expect(screen.queryByText('蔬菜便當')).toBeNull();
+  expect(mocks.request.mock.calls.filter(([, , input]) => input)).toHaveLength(0);
+});
+
+it('invalidates a kitchen ticket after replacement even if the same order can still be marked ready', async () => {
+  const preparing = (id: string): NuniFoodStaffOrderQueueItem => ({
+    ...queueFixture(),
+    state: 'preparing',
+    allowedActions: ['mark-ready'],
+    kitchenTickets: [{ id, station: 'hot', state: 'preparing', allowedActions: ['mark-ready'] }],
+  });
+  queue = [preparing('kitchen-1')];
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '餐點已備妥：A101，熱食，kitchen-1' }));
+  fireEvent.click(screen.getByLabelText('我已核對備餐單與餐點'));
+  expect(button('確認：完成備餐單').disabled).toBe(false);
+  queue = [preparing('kitchen-2')];
+  await quietRefresh();
+  expect(screen.queryByRole('region', { name: '確認訂單操作' })).toBeNull();
+  expect(button('餐點已備妥：A101，熱食，kitchen-2')).toBeTruthy();
   expect(mocks.request.mock.calls.filter(([, , input]) => input)).toHaveLength(0);
 });

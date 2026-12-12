@@ -428,6 +428,7 @@ it.each(['guest', 'platform'] as const)(
     await classHref(owner);
     if (identity === 'guest') {
       expect(screen.queryByTestId('today-conflict')).toBeNull();
+      expect(screen.queryByRole('link', { name: /小組討論/ })).toBeNull();
       return;
     }
     const card = await screen.findByTestId('today-conflict');
@@ -445,33 +446,58 @@ it.each(['guest', 'platform'] as const)(
     expect(url.pathname).toBe('/calendar');
     expect(url.searchParams.get('eventId')).toBe(eventId);
     expect(url.searchParams.get('campus')).toBe('ntu');
+    const timeline = within(screen.getByTestId('today-classes'));
+    const event = timeline.getByRole('link', { name: /小組討論.*已加入/ });
+    expect(event.getAttribute('href')).toBe(url.pathname + url.search);
     state.search = 'campus=ncku';
     view.rerender(<App />);
     await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe(owner + '|ncku'));
     expect(screen.queryByTestId('today-conflict')).toBeNull();
+    expect(screen.queryByRole('link', { name: /小組討論/ })).toBeNull();
   },
 );
+
+it('shows a real personal event before timetable setup and removes it at its end', async () => {
+  const owner = prepare('platform');
+  await savePersonalImportBatch({ owner, schoolId: 'ntu' }, [
+    {
+      id: 'study',
+      kind: 'events',
+      title: '圖書館討論',
+      schoolId: 'ntu',
+      academicYear: '',
+      semester: '',
+      date: '2026-11-02',
+      startTime: '08:00',
+      endTime: '09:00',
+      source: { type: 'paste', line: 1, rawText: '' },
+    },
+  ]);
+  const view = render(<App />);
+  const event = await screen.findByRole('link', { name: /圖書館討論.*進行中/ });
+  expect(event.getAttribute('href')).toBe('/calendar?campus=ntu&eventId=study');
+  expect(await screen.findByRole('link', { name: TODAY_COPY.importTimetable })).toBeTruthy();
+  view.rerender(<App at={new Date('2026-11-02T09:00:00+08:00')} />);
+  expect(screen.queryByRole('link', { name: /圖書館討論/ })).toBeNull();
+});
 
 it('shows a grounded conflict on Sunday for Monday and drops it at the end of the overlap', async () => {
   const owner = prepare('platform');
   await seedImport(owner);
-  await savePersonalImportBatch(
-    { owner, schoolId: 'ntu' },
-    [
-      {
-        id: 'monday-event',
-        kind: 'events',
-        title: '系學會會議',
-        schoolId: 'ntu',
-        academicYear: '',
-        semester: '',
-        date: '2026-11-02',
-        startTime: '09:30',
-        endTime: '11:00',
-        source: { type: 'paste', line: 1, rawText: '' },
-      },
-    ],
-  );
+  await savePersonalImportBatch({ owner, schoolId: 'ntu' }, [
+    {
+      id: 'monday-event',
+      kind: 'events',
+      title: '系學會會議',
+      schoolId: 'ntu',
+      academicYear: '',
+      semester: '',
+      date: '2026-11-02',
+      startTime: '09:30',
+      endTime: '11:00',
+      source: { type: 'paste', line: 1, rawText: '' },
+    },
+  ]);
   const view = render(<App at={new Date('2026-11-01T23:59:00+08:00')} />);
   const card = within(await screen.findByTestId('today-conflict'));
   expect(card.getByRole('heading').textContent).toContain('11月2日 週一');

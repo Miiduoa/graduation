@@ -1,0 +1,70 @@
+{
+  "synthetic": true,
+  "files": [
+    {
+      "path": "apps/web/src/app/globals.css",
+      "sha256": "ac1a986c158fcd398f6f14a827cd59c4539d971bda6d49bc49e1302ef8dacf65"
+    },
+    {
+      "path": "apps/web/src/app/teacher/page.tsx",
+      "sha256": "ad8a644fef7146ecee34dcfd70ef132b1a9b00fac46c457edf9141bd7a554fe9"
+    },
+    {
+      "path": "apps/web/src/app/teacher/teacherOverview.module.css",
+      "sha256": "ba2ec573c94e1e8137e1ecf70f63b226083fc85e1588e394634bf287b9d1cae5"
+    },
+    {
+      "path": "apps/web/src/components/teaching/assignmentDeepLink.ts",
+      "sha256": "af27e96179ede492bd11bc823955a4988411023f951e8999d43666f3055bfe1d"
+    },
+    {
+      "path": "apps/web/src/components/ui/Button.module.css",
+      "sha256": "32d77954809e1c681040d7c95f8b3da05ebf2908f04e6f869374187130a89151"
+    },
+    {
+      "path": "apps/web/src/components/ui/Button.tsx",
+      "sha256": "3fb0e738f977e5053ccdac5aa5c1f316d343793cff15c7b552e5e124bcb95ecc"
+    },
+    {
+      "path": "apps/web/src/lib/teacherCourse.ts",
+      "sha256": "231fb0456cefd02f23dbb67a3b6d8c11fa9f6614c7283fd6801ab621eea1e7d1"
+    },
+    {
+      "path": "apps/web/src/lib/teacherOverview.ts",
+      "sha256": "752ade1928b1c1b8fedde30448a97fdbde7b0d5c36ae85c4659a90c9f93cb44c"
+    },
+    {
+      "path": "apps/web/src/lib/useTeacherOverview.ts",
+      "sha256": "a28f60e172dd6ebfc136788e1fac8819e0a25721de174c4d2d411be3c58c3e38"
+    },
+    {
+      "path": "scripts/qa/teacher-overview/boundaries.tsx",
+      "sha256": "af73083330dda8bc3c288c033e92e06ffa8a810a6d1177850c7dcef99023f0fc"
+    },
+    {
+      "path": "scripts/qa/teacher-overview/fixture.tsx",
+      "sha256": "ddd7a67c6aa4d905201ceb57ec7d56b566129b9f44ce3a2a9d3bf4eb3ecdebdb"
+    }
+  ],
+  "regressionOnlyFiles": [
+    {
+      "path": "apps/web/src/app/teacher/appeals/page.tsx",
+      "sha256": "8a5072689ed265c7361b4f3190a97e5ed0ff5e7201b2c779cba9908d5e7287de"
+    },
+    {
+      "path": "apps/web/src/app/teacher/appeals/page.test.tsx",
+      "sha256": "71c545c956527dc9d84a00af2611644d7b0ce0ac46e91a9010087d2f150a4746"
+    }
+  ],
+  "replacedImportBoundaries": [
+    "./firebase",
+    "@/components/AuthGuard",
+    "@/components/SchoolAccountRequired",
+    "@/components/SchoolScopePlaceholder",
+    "@/components/SelectedSchoolProvider",
+    "@/components/SiteShell",
+    "firebase/firestore",
+    "next/link"
+  ],
+  "scope": "Actual teacher page, overview reader, role watcher and scope hooks. Synthetic Firebase transport/auth and shared shell boundaries. No production data or writes."
+}

@@ -55,6 +55,39 @@ beforeEach(() => {
   vi.mocked(isFirebaseConfigured).mockReturnValue(true);
 });
 
+it.each([
+  ['https://activity.pu.edu.tw/registration?id=42', true],
+  ['https://pu.edu.tw/events', true],
+  ['https://attackerpu.edu.tw', false],
+  ['https://pu.edu.tw.attacker.example', false],
+  ['https://name@activity.pu.edu.tw', false],
+  ['https://pu.edu.tw:8000/events', false],
+  ['http://www.pu.edu.tw/events', false],
+  ['javascript:alert(1)', false],
+  ['https://www.nthu.edu.tw/events', false],
+  ['not a URL', false],
+])('restricts the official event handoff to the current school (%s)', async (registrationUrl, valid) => {
+  vi.mocked(getDocFromServer).mockResolvedValueOnce(
+    eventDocument('e1', 'schools/pu/events', { registrationUrl }) as never,
+  );
+  const event = await loadCampusEvent('pu', 'e1', 'school-events');
+  expect(event?.registrationUrl).toBe(valid ? registrationUrl : undefined);
+  expect(event?.appRegistrationConfigured).toBe(false);
+});
+
+it.each([true, false])('keeps club registration in the app and reflects enabled=%s', async (enabled) => {
+  const closesAt = '2026-12-16T15:59:00.000Z';
+  vi.mocked(getDocFromServer).mockResolvedValueOnce(eventDocument('e1', 'schools/pu/clubEvents', {
+    registrationUrl: 'https://pu.edu.tw/events',
+    registrationPolicy: { version: 1, enabled, free: true, eligibility: 'active-school-members', closesAt },
+    appRegistrationCount: 0,
+  }) as never);
+  const event = await loadCampusEvent('pu', 'e1', 'school-club-events');
+  expect(event?.registrationUrl).toBeUndefined();
+  expect(event?.registrationDeadline).toBe(closesAt);
+  expect(event?.appRegistrationConfigured).toBe(enabled);
+});
+
 it('falls back only after a confirmed empty source and never after a denied read', async () => {
   const docs = [eventDocument('e1', 'schools/pu/events')];
   vi.mocked(getDocsFromServer)

@@ -1,0 +1,636 @@
+{
+  "sourceHead": "0d389a172093d065b23d0e6b013105a91c9ca37f",
+  "sourceDigest": "a1a331c523cabcab9c1e0a9aaa993a64aa18feee7683507bed4332216216e7ad",
+  "scope": "Production HomePage, useTodaySnapshot, NuniSessionProvider, classroom, workload picker, calendar and TronClass workspace. Synthetic catalog, Firebase state, Next navigation, site chrome and local API responses. No production backend or real school account.",
+  "browserVersion": "158.0.8127.0",
+  "expectedJourneys": 4,
+  "completedJourneys": 4,
+  "passed": true,
+  "syntheticFixtures": true,
+  "productionBackendValidated": false,
+  "results": [
+    {
+      "width": 1280,
+      "theme": "light",
+      "checks": [
+        "Mounting home does not automatically read private school coursework",
+        "One explicit read places the bound school assignment in the real home task list",
+        "Keyboard navigation opens that exact assignment through current status and source revalidation",
+        "Returning to classroom reuses the unchanged original overview without another all-course read",
+        "Workload picker receives the same verified parent source without a second reader or school sync",
+        "Calendar shows the same pending deadline and source-bound destination without another all-course read",
+        "Calendar returns to the same assignment without school submission"
+      ],
+      "layouts": {
+        "home": {
+          "viewport": 1280,
+          "document": 1280,
+          "body": 1280
+        },
+        "homework": {
+          "viewport": 1280,
+          "document": 1280,
+          "body": 1280
+        },
+        "classroom": {
+          "viewport": 1280,
+          "document": 1280,
+          "body": 1280
+        },
+        "calendar": {
+          "viewport": 1280,
+          "document": 1280,
+          "body": 1280
+        }
+      },
+      "success": true,
+      "requests": [
+        {
+          "path": "/api/nuni/sign-in-options",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/session",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/merchant-applications",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/merchant-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "sync",
+          "courseId": null
+        },
+        {
+          "path": "/api/nuni/assistant/plan",
+          "method": "POST",
+          "task": {
+            "source": "tronclass",
+            "courseId": 12,
+            "homeworkId": 51,
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "kind": "assignment"
+          }
+        },
+        {
+          "path": "/api/nuni/assistant/plan",
+          "method": "POST",
+          "task": {
+            "source": "tronclass",
+            "courseId": 12,
+            "homeworkId": 51,
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "kind": "assignment"
+          }
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "path": "/api/tronclass/agent-permissions",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "prepare",
+          "courseId": 12
+        },
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "path": "/api/tronclass/agent-permissions",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "prepare",
+          "courseId": 12
+        }
+      ],
+      "externalRequests": [],
+      "writes": [],
+      "boundaryErrors": [],
+      "pageErrors": []
+    },
+    {
+      "width": 320,
+      "theme": "light",
+      "checks": [
+        "Mounting home does not automatically read private school coursework",
+        "One explicit read places the bound school assignment in the real home task list",
+        "Keyboard navigation opens that exact assignment through current status and source revalidation",
+        "Returning to classroom reuses the unchanged original overview without another all-course read",
+        "Workload picker receives the same verified parent source without a second reader or school sync",
+        "Calendar shows the same pending deadline and source-bound destination without another all-course read",
+        "Calendar returns to the same assignment without school submission"
+      ],
+      "layouts": {
+        "home": {
+          "viewport": 320,
+          "document": 320,
+          "body": 320
+        },
+        "homework": {
+          "viewport": 320,
+          "document": 320,
+          "body": 320
+        },
+        "classroom": {
+          "viewport": 320,
+          "document": 320,
+          "body": 320
+        },
+        "calendar": {
+          "viewport": 320,
+          "document": 320,
+          "body": 320
+        }
+      },
+      "success": true,
+      "requests": [
+        {
+          "path": "/api/nuni/sign-in-options",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/session",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/merchant-applications",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/merchant-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "sync",
+          "courseId": null
+        },
+        {
+          "path": "/api/nuni/assistant/plan",
+          "method": "POST",
+          "task": {
+            "source": "tronclass",
+            "courseId": 12,
+            "homeworkId": 51,
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "kind": "assignment"
+          }
+        },
+        {
+          "path": "/api/nuni/assistant/plan",
+          "method": "POST",
+          "task": {
+            "source": "tronclass",
+            "courseId": 12,
+            "homeworkId": 51,
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "kind": "assignment"
+          }
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "path": "/api/tronclass/agent-permissions",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "prepare",
+          "courseId": 12
+        },
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "path": "/api/tronclass/agent-permissions",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "prepare",
+          "courseId": 12
+        }
+      ],
+      "externalRequests": [],
+      "writes": [],
+      "boundaryErrors": [],
+      "pageErrors": []
+    },
+    {
+      "width": 320,
+      "theme": "dark",
+      "checks": [
+        "Mounting home does not automatically read private school coursework",
+        "One explicit read places the bound school assignment in the real home task list",
+        "Keyboard navigation opens that exact assignment through current status and source revalidation",
+        "Returning to classroom reuses the unchanged original overview without another all-course read",
+        "Workload picker receives the same verified parent source without a second reader or school sync",
+        "Calendar shows the same pending deadline and source-bound destination without another all-course read",
+        "Calendar returns to the same assignment without school submission"
+      ],
+      "layouts": {
+        "home": {
+          "viewport": 320,
+          "document": 320,
+          "body": 320
+        },
+        "homework": {
+          "viewport": 320,
+          "document": 320,
+          "body": 320
+        },
+        "classroom": {
+          "viewport": 320,
+          "document": 320,
+          "body": 320
+        },
+        "calendar": {
+          "viewport": 320,
+          "document": 320,
+          "body": 320
+        }
+      },
+      "success": true,
+      "requests": [
+        {
+          "path": "/api/nuni/sign-in-options",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/session",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/merchant-applications",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/merchant-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "sync",
+          "courseId": null
+        },
+        {
+          "path": "/api/nuni/assistant/plan",
+          "method": "POST",
+          "task": {
+            "source": "tronclass",
+            "courseId": 12,
+            "homeworkId": 51,
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "kind": "assignment"
+          }
+        },
+        {
+          "path": "/api/nuni/assistant/plan",
+          "method": "POST",
+          "task": {
+            "source": "tronclass",
+            "courseId": 12,
+            "homeworkId": 51,
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "kind": "assignment"
+          }
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "path": "/api/tronclass/agent-permissions",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "prepare",
+          "courseId": 12
+        },
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "path": "/api/tronclass/agent-permissions",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "prepare",
+          "courseId": 12
+        }
+      ],
+      "externalRequests": [],
+      "writes": [],
+      "boundaryErrors": [],
+      "pageErrors": []
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "checks": [
+        "Mounting home does not automatically read private school coursework",
+        "One explicit read places the bound school assignment in the real home task list",
+        "Keyboard navigation opens that exact assignment through current status and source revalidation",
+        "Returning to classroom reuses the unchanged original overview without another all-course read",
+        "Workload picker receives the same verified parent source without a second reader or school sync",
+        "Calendar shows the same pending deadline and source-bound destination without another all-course read",
+        "Calendar returns to the same assignment without school submission"
+      ],
+      "layouts": {
+        "home": {
+          "viewport": 390,
+          "document": 390,
+          "body": 390
+        },
+        "homework": {
+          "viewport": 390,
+          "document": 390,
+          "body": 390
+        },
+        "classroom": {
+          "viewport": 390,
+          "document": 390,
+          "body": 390
+        },
+        "calendar": {
+          "viewport": 390,
+          "document": 390,
+          "body": 390
+        }
+      },
+      "success": true,
+      "requests": [
+        {
+          "path": "/api/nuni/sign-in-options",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/session",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/merchant-applications",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/merchant-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "sync",
+          "courseId": null
+        },
+        {
+          "path": "/api/nuni/assistant/plan",
+          "method": "POST",
+          "task": {
+            "source": "tronclass",
+            "courseId": 12,
+            "homeworkId": 51,
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "kind": "assignment"
+          }
+        },
+        {
+          "path": "/api/nuni/assistant/plan",
+          "method": "POST",
+          "task": {
+            "source": "tronclass",
+            "courseId": 12,
+            "homeworkId": 51,
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "kind": "assignment"
+          }
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "path": "/api/tronclass/agent-permissions",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "prepare",
+          "courseId": 12
+        },
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/nuni/class-workspaces",
+          "method": "GET"
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "status",
+          "courseId": null
+        },
+        {
+          "path": "/api/tronclass",
+          "action": "sync",
+          "courseId": 12
+        },
+        {
+          "path": "/api/tronclass/agent-permissions",
+          "action": "status",
+          "courseId": null
+        }
+      ],
+      "externalRequests": [],
+      "writes": [],
+      "boundaryErrors": [],
+      "pageErrors": []
+    }
+  ]
+}

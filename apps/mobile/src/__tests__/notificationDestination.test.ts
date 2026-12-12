@@ -43,7 +43,7 @@ describe('resolveNotificationDestination', () => {
       }),
     ).toMatchObject({
       ok: true,
-      tab: '我的', nest: '訊息',
+      tab: '訊息',
       screen: 'GroupPost',
       params: { groupId: 'g1', postId: 'p1' },
     });
@@ -205,7 +205,7 @@ describe('resolveNotificationDestination', () => {
       read: false, data: { loanId: 'loan-9', schoolId: 'tw-pu', url: '/forged' },
     };
     expect(resolveNotificationRow(row, { schoolId: 'pu' })).toMatchObject({
-      ok: true, tab: '助理', nest: '校園', screen: 'Library', params: { loanId: 'loan-9', sourceSchoolId: 'tw-pu' },
+      ok: true, tab: '校園', screen: 'Library', params: { loanId: 'loan-9', sourceSchoolId: 'tw-pu' },
     });
     expect(resolveNotificationRow(row, { schoolId: 'nthu' })).toMatchObject({ ok: false, code: 'school_mismatch' });
     expect(resolveNotificationRow({ ...row, data: { loanId: 'bad/id' } }, { schoolId: 'pu' })).toMatchObject({
@@ -217,7 +217,7 @@ describe('resolveNotificationDestination', () => {
     expect(resolveNotificationDestination({ data: { type: 'library_due' } })).toMatchObject({
       ok: true,
       mode: 'nested',
-      tab: '我的', nest: '訊息',
+      tab: '訊息',
       screen: 'Notifications',
     });
     expect(resolveNotificationDestination({})).toMatchObject({
@@ -285,7 +285,7 @@ test('menu reminders open only the current account list and ignore payload-suppl
   const destination = {
     ok: true,
     mode: 'nested',
-    tab: '助理', nest: '校園',
+    tab: '校園',
     screen: 'MenuSubscription',
     summary: '查看我的菜單訂閱',
   };
@@ -329,7 +329,7 @@ test.each([
 ])('routes dormitory %s (%s) to the resident view %s', (type, dormSection, notificationView) => {
   const data = { type, dormSection, channel: 'dormitory', schoolId: 'pu' };
   expect(resolveNotificationDestination({ data }, { schoolId: 'tw-pu' })).toMatchObject({
-    ok: true, mode: 'nested', tab: '助理', nest: '校園', screen: 'Dormitory', params: { notificationView, sourceSchoolId: 'pu' },
+    ok: true, mode: 'nested', tab: '校園', screen: 'Dormitory', params: { notificationView, sourceSchoolId: 'pu' },
   });
   expect(resolveNotificationDestination({ data }, { schoolId: 'nthu' })).toMatchObject({
     ok: false, code: 'school_mismatch',
@@ -363,7 +363,7 @@ test('validates both inbox school fields and keeps the original payload collecti
 test('dorm bulletin IDs stay within the resident dorm route', () => {
   const data = { type: 'announcement', channel: 'dormitory', schoolId: 'pu', dormAnnouncementId: 'dorm_a' };
   expect(resolveNotificationDestination({ data }, { schoolId: 'pu' })).toMatchObject({
-    ok: true, tab: '助理', nest: '校園', screen: 'Dormitory', params: { notificationView: 'announcements', dormAnnouncementId: 'dorm_a' },
+    ok: true, tab: '校園', screen: 'Dormitory', params: { notificationView: 'announcements', dormAnnouncementId: 'dorm_a' },
   });
   expect(resolveNotificationDestination({ data: { ...data, dormAnnouncementId: 'bad/path' } }, { schoolId: 'pu' })).toMatchObject({
     ok: false, code: 'malformed_id',

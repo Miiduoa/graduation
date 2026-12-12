@@ -1,0 +1,999 @@
+{
+  "date": "2026-12-12",
+  "fileKey": "0rOjDd7VMebeofIgRALBRJ",
+  "frames": [
+    {
+      "code": "N16",
+      "node": "69:4615",
+      "figmaUrl": "https://www.figma.com/design/0rOjDd7VMebeofIgRALBRJ/nuni?node-id=69-4615",
+      "liveContextRead": true,
+      "screenshotReviewed": true,
+      "copy": [
+        "核對校方帳號",
+        "開啟校方表單前",
+        "課程",
+        "資料庫管理",
+        "項目",
+        "期末測驗",
+        "目前連線帳號",
+        "學號末三碼 123",
+        "請先在校方登入頁確認目前使用的帳號。",
+        "其他開啟方式",
+        "用瀏覽器開啟原校方頁面",
+        "今天",
+        "助理",
+        "課務",
+        "我的"
+      ],
+      "buttonLabels": [
+        "返回",
+        "前往校方登入核對帳號"
+      ],
+      "interaction": [
+        {
+          "mode": "detail",
+          "rootNodeId": "69:4615",
+          "sources": [
+            {
+              "id": "78:5693",
+              "name": "action / 返回",
+              "path": [
+                "N16 · 核對校方帳號 · 分支保留補稿",
+                "header",
+                "action / 返回"
+              ],
+              "topLevelNode": {
+                "id": "69:4615",
+                "name": "N16 · 核對校方帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7434",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "69:4535",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5710",
+              "name": "action / 前往校方登入核對帳號",
+              "path": [
+                "N16 · 核對校方帳號 · 分支保留補稿",
+                "scroll viewport",
+                "scroll content",
+                "section / 開啟校方表單前",
+                "action / 前往校方登入核對帳號"
+              ],
+              "topLevelNode": {
+                "id": "69:4615",
+                "name": "N16 · 核對校方帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7435",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "69:6285",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5714",
+              "name": "entry / 用瀏覽器開啟原校方頁面",
+              "path": [
+                "N16 · 核對校方帳號 · 分支保留補稿",
+                "scroll viewport",
+                "scroll content",
+                "section / 其他開啟方式",
+                "entry / 用瀏覽器開啟原校方頁面"
+              ],
+              "topLevelNode": {
+                "id": "69:4615",
+                "name": "N16 · 核對校方帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7436",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "69:6285",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5726",
+              "name": "nuni/NavItem/light/default",
+              "path": [
+                "N16 · 核對校方帳號 · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/default"
+              ],
+              "topLevelNode": {
+                "id": "69:4615",
+                "name": "N16 · 核對校方帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7437",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "51:3499",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5735",
+              "name": "nuni/NavItem/light/default",
+              "path": [
+                "N16 · 核對校方帳號 · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/default"
+              ],
+              "topLevelNode": {
+                "id": "69:4615",
+                "name": "N16 · 核對校方帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7438",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "50:3305",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5743",
+              "name": "nuni/NavItem/light/active",
+              "path": [
+                "N16 · 核對校方帳號 · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/active"
+              ],
+              "topLevelNode": {
+                "id": "69:4615",
+                "name": "N16 · 核對校方帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7439",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "51:3606",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5751",
+              "name": "nuni/NavItem/light/default",
+              "path": [
+                "N16 · 核對校方帳號 · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/default"
+              ],
+              "topLevelNode": {
+                "id": "69:4615",
+                "name": "N16 · 核對校方帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7440",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "51:3756",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "total": 7,
+          "emitted": 7,
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "code": "N17",
+      "node": "69:6285",
+      "figmaUrl": "https://www.figma.com/design/0rOjDd7VMebeofIgRALBRJ/nuni?node-id=69-6285",
+      "liveContextRead": true,
+      "screenshotReviewed": true,
+      "copy": [
+        "確認目前帳號",
+        "校方登入",
+        "目前連線帳號",
+        "學號末三碼 123",
+        "已在校方頁面確認為目前連線帳號後，再前往原項目。",
+        "今天",
+        "助理",
+        "課務",
+        "我的"
+      ],
+      "buttonLabels": [
+        "返回",
+        "我已確認，前往原項目",
+        "重新核對或切換帳號"
+      ],
+      "interaction": [
+        {
+          "mode": "detail",
+          "rootNodeId": "69:6285",
+          "sources": [
+            {
+              "id": "78:5761",
+              "name": "action / 返回",
+              "path": [
+                "N17 · 確認目前帳號 · 分支保留補稿",
+                "header",
+                "action / 返回"
+              ],
+              "topLevelNode": {
+                "id": "69:6285",
+                "name": "N17 · 確認目前帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7441",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "69:4615",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5772",
+              "name": "action / 我已確認，前往原項目",
+              "path": [
+                "N17 · 確認目前帳號 · 分支保留補稿",
+                "scroll viewport",
+                "scroll content",
+                "section / 校方登入",
+                "action / 我已確認，前往原項目"
+              ],
+              "topLevelNode": {
+                "id": "69:6285",
+                "name": "N17 · 確認目前帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7442",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "79:5548",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5774",
+              "name": "action / 重新核對或切換帳號",
+              "path": [
+                "N17 · 確認目前帳號 · 分支保留補稿",
+                "scroll viewport",
+                "scroll content",
+                "section / 校方登入",
+                "action / 重新核對或切換帳號"
+              ],
+              "topLevelNode": {
+                "id": "69:6285",
+                "name": "N17 · 確認目前帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7443",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "69:4615",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5777",
+              "name": "nuni/NavItem/light/default",
+              "path": [
+                "N17 · 確認目前帳號 · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/default"
+              ],
+              "topLevelNode": {
+                "id": "69:6285",
+                "name": "N17 · 確認目前帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7444",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "51:3499",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5786",
+              "name": "nuni/NavItem/light/default",
+              "path": [
+                "N17 · 確認目前帳號 · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/default"
+              ],
+              "topLevelNode": {
+                "id": "69:6285",
+                "name": "N17 · 確認目前帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7445",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "50:3305",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5794",
+              "name": "nuni/NavItem/light/active",
+              "path": [
+                "N17 · 確認目前帳號 · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/active"
+              ],
+              "topLevelNode": {
+                "id": "69:6285",
+                "name": "N17 · 確認目前帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7446",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "51:3606",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5802",
+              "name": "nuni/NavItem/light/default",
+              "path": [
+                "N17 · 確認目前帳號 · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/default"
+              ],
+              "topLevelNode": {
+                "id": "69:6285",
+                "name": "N17 · 確認目前帳號 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7447",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "51:3756",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "total": 7,
+          "emitted": 7,
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "code": "N18",
+      "node": "69:6335",
+      "figmaUrl": "https://www.figma.com/design/0rOjDd7VMebeofIgRALBRJ/nuni?node-id=69-6335",
+      "liveContextRead": true,
+      "screenshotReviewed": true,
+      "copy": [
+        "離開校方頁面？",
+        "期末測驗",
+        "離開後會重新查詢校方紀錄。請先確認校方頁面的填寫或交卷狀態。",
+        "今天",
+        "助理",
+        "課務",
+        "我的"
+      ],
+      "buttonLabels": [
+        "返回",
+        "繼續留在校方頁面",
+        "離開並查詢校方紀錄"
+      ],
+      "interaction": [
+        {
+          "mode": "detail",
+          "rootNodeId": "69:6335",
+          "sources": [
+            {
+              "id": "78:5812",
+              "name": "action / 返回",
+              "path": [
+                "N18 · 離開校方頁面？ · 分支保留補稿",
+                "header",
+                "action / 返回"
+              ],
+              "topLevelNode": {
+                "id": "69:6335",
+                "name": "N18 · 離開校方頁面？ · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7448",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "79:5548",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5820",
+              "name": "action / 繼續留在校方頁面",
+              "path": [
+                "N18 · 離開校方頁面？ · 分支保留補稿",
+                "scroll viewport",
+                "scroll content",
+                "section / 期末測驗",
+                "action / 繼續留在校方頁面"
+              ],
+              "topLevelNode": {
+                "id": "69:6335",
+                "name": "N18 · 離開校方頁面？ · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7449",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "79:5548",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5822",
+              "name": "action / 離開並查詢校方紀錄",
+              "path": [
+                "N18 · 離開校方頁面？ · 分支保留補稿",
+                "scroll viewport",
+                "scroll content",
+                "section / 期末測驗",
+                "action / 離開並查詢校方紀錄"
+              ],
+              "topLevelNode": {
+                "id": "69:6335",
+                "name": "N18 · 離開校方頁面？ · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7450",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "69:4535",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5825",
+              "name": "nuni/NavItem/light/default",
+              "path": [
+                "N18 · 離開校方頁面？ · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/default"
+              ],
+              "topLevelNode": {
+                "id": "69:6335",
+                "name": "N18 · 離開校方頁面？ · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7451",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "51:3499",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5834",
+              "name": "nuni/NavItem/light/default",
+              "path": [
+                "N18 · 離開校方頁面？ · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/default"
+              ],
+              "topLevelNode": {
+                "id": "69:6335",
+                "name": "N18 · 離開校方頁面？ · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7452",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "50:3305",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5842",
+              "name": "nuni/NavItem/light/active",
+              "path": [
+                "N18 · 離開校方頁面？ · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/active"
+              ],
+              "topLevelNode": {
+                "id": "69:6335",
+                "name": "N18 · 離開校方頁面？ · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7453",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "51:3606",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "78:5850",
+              "name": "nuni/NavItem/light/default",
+              "path": [
+                "N18 · 離開校方頁面？ · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/default"
+              ],
+              "topLevelNode": {
+                "id": "69:6335",
+                "name": "N18 · 離開校方頁面？ · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7454",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "51:3756",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "total": 7,
+          "emitted": 7,
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "code": "N36",
+      "node": "79:5548",
+      "figmaUrl": "https://www.figma.com/design/0rOjDd7VMebeofIgRALBRJ/nuni?node-id=79-5548",
+      "liveContextRead": true,
+      "screenshotReviewed": true,
+      "copy": [
+        "校方測驗頁",
+        "期末測驗",
+        "課程",
+        "資料庫管理",
+        "目前連線帳號",
+        "學號末三碼 123",
+        "校方表單會在這裡開啟。",
+        "今天",
+        "助理",
+        "課務",
+        "我的"
+      ],
+      "buttonLabels": [
+        "返回",
+        "校方原頁載入中",
+        "返回課程"
+      ],
+      "interaction": [
+        {
+          "mode": "detail",
+          "rootNodeId": "79:5548",
+          "sources": [
+            {
+              "id": "79:5551",
+              "name": "action / 返回",
+              "path": [
+                "N36 · 校方測驗頁 · 分支保留補稿",
+                "header",
+                "action / 返回"
+              ],
+              "topLevelNode": {
+                "id": "79:5548",
+                "name": "N36 · 校方測驗頁 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7549",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "69:4615",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "79:5567",
+              "name": "action / 返回課程",
+              "path": [
+                "N36 · 校方測驗頁 · 分支保留補稿",
+                "scroll viewport",
+                "scroll content",
+                "section / 期末測驗",
+                "action / 返回課程"
+              ],
+              "topLevelNode": {
+                "id": "79:5548",
+                "name": "N36 · 校方測驗頁 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7550",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "69:6335",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "79:5570",
+              "name": "nuni/NavItem/light/default",
+              "path": [
+                "N36 · 校方測驗頁 · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/default"
+              ],
+              "topLevelNode": {
+                "id": "79:5548",
+                "name": "N36 · 校方測驗頁 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7551",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "51:3499",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "79:5579",
+              "name": "nuni/NavItem/light/default",
+              "path": [
+                "N36 · 校方測驗頁 · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/default"
+              ],
+              "topLevelNode": {
+                "id": "79:5548",
+                "name": "N36 · 校方測驗頁 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7552",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "50:3305",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "79:5587",
+              "name": "nuni/NavItem/light/active",
+              "path": [
+                "N36 · 校方測驗頁 · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/active"
+              ],
+              "topLevelNode": {
+                "id": "79:5548",
+                "name": "N36 · 校方測驗頁 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7553",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "51:3606",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "79:5595",
+              "name": "nuni/NavItem/light/default",
+              "path": [
+                "N36 · 校方測驗頁 · 分支保留補稿",
+                "native four tabs",
+                "nuni/NavItem/light/default"
+              ],
+              "topLevelNode": {
+                "id": "79:5548",
+                "name": "N36 · 校方測驗頁 · 分支保留補稿"
+              },
+              "interactions": [
+                {
+                  "id": "81:7554",
+                  "trigger": {
+                    "type": "ON_CLICK"
+                  },
+                  "actions": [
+                    {
+                      "type": "NAVIGATE_TO",
+                      "destinationId": "51:3756",
+                      "transition": {
+                        "type": "INSTANT"
+                      },
+                      "resetScrollPosition": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "total": 6,
+          "emitted": 6,
+          "truncated": false
+        }
+      ]
+    }
+  ],
+  "interpretation": "採用現有 React Native 元件與深淺主題；Figma 樣本課名與帳號改為實際來源。校方測驗內容由校方原頁提供，未產生答案、啟動測驗或自動交卷。"
+}

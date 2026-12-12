@@ -122,6 +122,32 @@ it('verifies a remembered all-course snapshot without implicitly reading the sch
   expect(api.sync).not.toHaveBeenCalled();
 });
 
+it.each(['status', 'sync'] as const)('retires cached coursework only for an explicit disabled service during %s', async stage => {
+  publishTronClassSnapshot(scope, revision, snapshot(), 'all');
+  const disabled = new TronClassRequestError('TRONCLASS_DISABLED', '學校課務尚未開通。', 503);
+  if (stage === 'status') api.status.mockRejectedValueOnce(disabled);
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  if (stage === 'sync') {
+    await waitFor(() => expect(result.current.view.phase).toBe('ready'));
+    api.sync.mockRejectedValueOnce(disabled);
+    await act(async () => { await result.current.load(true); });
+  }
+  await waitFor(() => expect(result.current.view.phase).toBe('disabled'));
+  expect(result.current.view.snapshot).toBeNull();
+  expect(result.current.view.connection).toBeNull();
+  expect(readTronClassSnapshot(scope, connection())).toBeNull();
+});
+
+it.each([403, 500])('preserves retry for a %s status error that does not disable the service', async status => {
+  api.status.mockRejectedValueOnce(new TronClassRequestError('READ_UNAVAILABLE', '暫時無法讀取。', status));
+  const { result } = renderHook(() => useTronClassCoursework(options));
+  await waitFor(() => expect(result.current.view.phase).toBe('error'));
+  expect(result.current.view.message).toContain('暫時無法讀取');
+  await act(async () => { await result.current.load(false); });
+  expect(result.current.view.phase).toBe('ready');
+  expect(api.sync).not.toHaveBeenCalled();
+});
+
 it.each(['status', 'sync'] as const)(
   'does not interrupt an explicit refresh on focus or pageshow while awaiting %s',
   async stage => {

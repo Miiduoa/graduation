@@ -9,9 +9,9 @@ export function isCallableMissing(error: unknown): boolean {
     e.status === 404 || e.status === 'NOT_FOUND' || e.response?.status === 404;
 }
 
-/** These three handlers always use same-origin /api/fn. Do not probe Firebase first. */
+/** Use the same-origin hosted callable with the expected account's ID token. */
 export async function callWithHostedFallback<Input, Output>(
-  name: 'prepareDmConversation' | 'sendDmText' | 'replyToCampusStory',
+  name: 'prepareDmConversation' | 'sendDmText' | 'replyToCampusStory' | 'listCourseVerifications' | 'decideCourseVerification',
   data: Input,
   viewerUid: string,
   signal?: AbortSignal,
@@ -29,9 +29,11 @@ export async function callWithHostedFallback<Input, Output>(
     signal,
   });
   const body = await response.json();
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  if (getAuth()?.currentUser?.uid !== viewerUid) throw Object.assign(new Error('請先登入。'), { code: 'functions/unauthenticated' });
   if (!response.ok || body.error) {
     const status = String(body.error?.status || 'internal').toLowerCase().replaceAll('_', '-');
-    throw Object.assign(new Error(body.error?.message || '目前無法使用。'), { code: `functions/${status}` });
+    throw Object.assign(new Error(body.error?.message || '目前無法使用。'), { code: `functions/${status}`, details: body.error?.details });
   }
   return { data: body.result as Output };
 }

@@ -492,17 +492,15 @@ it('does not start the next course batch after a fence cancels mid first-batch',
   expect(catalog.courses).toEqual([]);
 });
 
-it('does not invent a complete catalogue when a first-page read is offline', async () => {
-  await expect(
-    loadSearchableMaterials(
-      {
-        materialsPage: async () => {
-          throw new TypeError('Failed to fetch');
-        },
-      },
-      [{ id: course, title: '資料庫系統', state: 'active', memberRole: 'student' }],
-    ),
-  ).rejects.toBeInstanceOf(TypeError);
+it('keeps the workspace available for an explicit retry when its first page is offline', async () => {
+  const result = await loadSearchableMaterials(
+    { materialsPage: async () => { throw new TypeError('Failed to fetch'); } },
+    [{ id: course, title: '資料庫系統', state: 'active', memberRole: 'student' }],
+  );
+  expect(result.truncated).toBe(true);
+  expect(result.items).toEqual([]);
+  expect(result.courses[0]).toMatchObject({ courseId: course, complete: false, needsRestart: true });
+  expect(result.partialError).toMatch(/無法連線/);
 });
 
 it('loads a course path page and retries a failed later page without dropping rows', async () => {

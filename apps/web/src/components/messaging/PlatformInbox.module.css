@@ -2,11 +2,18 @@
   display: grid;
   justify-items: start;
   gap: 12px;
+  min-width: 0;
 }
 .header h2 {
   margin: 0;
   font-size: 20px;
   line-height: 30px;
+  overflow-wrap: anywhere;
+}
+.form,
+.messages,
+.composer {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 .form {
@@ -32,10 +39,10 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 60px;
-  padding: 12px;
+  min-height: 80px;
+  padding: 16px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   color: var(--text);
   background: var(--surface);
   cursor: pointer;
@@ -82,42 +89,53 @@
   font-weight: 500;
 }
 .messages {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
+  max-height: 60dvh;
+  overflow-y: auto;
+}
+.day {
+  align-self: center;
+  font-size: var(--font-label-size);
+  color: var(--muted);
 }
 .message {
+  flex-shrink: 0;
+  align-self: flex-start;
+  width: min(80%, 540px);
   min-width: 0;
-  margin: 0;
   padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 .message[data-mine] {
-  border-color: var(--brand);
+  align-self: flex-end;
+  background: var(--accent-soft);
 }
-.message header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px 16px;
-  font-size: 15px;
-  line-height: 24px;
+.thread time,
+.message time {
+  font-size: var(--font-label-size);
+  color: var(--muted);
 }
 .message p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  margin: 12px 0 0;
-  font-size: 16px;
+  margin: 0 0 8px;
+  font-size: var(--font-body-size);
   line-height: 26px;
 }
 .composer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
+}
+.composer textarea {
+  min-height: 56px;
+  max-height: 32dvh;
+  font-size: var(--font-body-size);
+  field-sizing: content;
 }
 .thread:focus-visible,
 .header h2:focus-visible {

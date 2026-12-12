@@ -337,6 +337,7 @@ export type CampusBoard = {
   slug?: string;
   type?: CampusBoardType;
   defaultAnonymous?: boolean;
+  requiresSignedPosts?: boolean;
   mods?: string[];
   rules?: string;
   coverImage?: string | null;
@@ -408,6 +409,7 @@ export async function createBoard(input: {
   slug?: string;
   rules?: string;
   defaultAnonymous?: boolean;
+  requiresSignedPosts?: boolean;
   coverImage?: string | null;
   createdBy: string;
 }): Promise<string> {
@@ -423,7 +425,8 @@ export async function createBoard(input: {
     slug,
     type: input.type,
     rules: input.rules ?? '',
-    defaultAnonymous: input.defaultAnonymous ?? input.type === 'anon',
+    defaultAnonymous: input.requiresSignedPosts === true ? false : (input.defaultAnonymous ?? input.type === 'anon'),
+    ...(input.requiresSignedPosts === true && { requiresSignedPosts: true }),
     coverImage: input.coverImage ?? null,
     subscriberCount: 0,
     mods: [input.createdBy],

@@ -21,6 +21,11 @@ from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
 
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(os.environ.get("ADMIN_BROWSER_OUTPUT", ROOT / "tmp/admin-workspace-browser")).resolve()
 DIST = OUT / "dist"
@@ -549,7 +554,7 @@ async def scenarios(browser, report):
             fixtures.append(fixture)
             page = await new_page(browser, fixture, report, width, height)
             await page.goto(f"{ORIGIN}/admin?theme={theme}")
-            await expect(page.get_by_role("heading", level=1, name="工作總覽")).to_be_visible()
+            await expect(page.get_by_role("heading", level=1, name="平台管理")).to_be_visible()
             await expect(page.get_by_role("button", name="查看店家申請", exact=True)).to_be_visible()
             await expect(page.get_by_role("button", name="查看掛靠申請", exact=True)).to_be_visible()
             await check_layout(page, report, f"{width}-{theme}/overview")
@@ -736,7 +741,7 @@ async def scenarios(browser, report):
     await expect(page).to_have_url(ORIGIN + "/admin#school-review/" + SCHOOL_APPLICATION)
     await expect(page.get_by_role("heading", name="申請詳情", exact=True)).to_be_visible()
     await page.go_back()
-    await expect(page.get_by_role("heading", level=1, name="工作總覽")).to_be_visible()
+    await expect(page.get_by_role("heading", level=1, name="平台管理")).to_be_visible()
     await page.get_by_role("button", name="查看店家申請：青禾咖啡", exact=True).click()
     await expect(page).to_have_url(ORIGIN + "/admin#merchants/interest%3A" + MERCHANT_INTEREST)
     await expect(page.get_by_role("button", name="核准意向", exact=True)).to_be_visible()
@@ -755,11 +760,14 @@ async def scenarios(browser, report):
     merchant_queue = page.get_by_role("region", name="店家申請", exact=True)
     await expect(merchant_queue.get_by_role("alert")).to_be_visible()
     await expect(merchant_queue.get_by_label("件數尚未確認", exact=True)).to_be_visible()
+    await expect(merchant_queue.get_by_label("0 件待處理", exact=True)).to_have_count(0)
     await expect(merchant_queue.get_by_text("目前沒有待審核的店家申請。", exact=True)).to_have_count(0)
     fixture.failed_reads.clear()
     await merchant_queue.get_by_role("button", name="重試店家申請", exact=True).click()
     await expect(merchant_queue.get_by_label("2 件待處理", exact=True)).to_be_visible()
-    await expect(merchant_queue.get_by_role("button", name="查看店家申請：青禾咖啡", exact=True)).to_be_visible()
+    await expect(merchant_queue.get_by_role("alert")).to_have_count(0)
+    pending = page.get_by_role("table", name="需要處理", exact=True)
+    await expect(pending.get_by_role("button", name="查看店家申請：青禾咖啡", exact=True)).to_be_visible()
     report["checks"].append("Failed queue reads show unknown counts and retry independently instead of reporting zero work")
     await capture(page, report, "queue-recovered-390-light.png")
     await page.close()
@@ -884,7 +892,7 @@ async def scenarios(browser, report):
     await audit.focus()
     await page.keyboard.press("Enter")
     await expect(audit).to_have_attribute("aria-current", "page")
-    skip = page.get_by_role("link", name="跳到主要內容", exact=True)
+    skip = page.get_by_role("link", name=link_name("跳到主要內容"))
     await skip.focus()
     await page.keyboard.press("Enter")
     await expect(page.locator("#page-content")).to_be_focused()
@@ -914,7 +922,7 @@ async def scenarios(browser, report):
         await page.goto(f"{ORIGIN}/admin?role={role}#merchants")
         await expect(page.get_by_text("請先登入管理員帳號" if role == "guest" else "沒有管理權限", exact=True)).to_be_visible()
         if role == "member":
-            await expect(page.get_by_role("link", name="前往學校管理頁", exact=True)).to_have_attribute("href", "/school/admin")
+            await expect(page.get_by_role("link", name=link_name("前往學校管理頁"))).to_have_attribute("href", "/school/admin")
         assert not fixture.requests
         report["checks"].append(f"{role} never requests management data")
         await page.close()
@@ -988,7 +996,8 @@ async def scenarios(browser, report):
     await page.get_by_role("button", name="新增人員", exact=True).click()
     await page.get_by_role("button", name="保留身分，等對方登入", exact=True).click()
     await expect(page.get_by_text(re.compile(r"^已保留 never-signed-in-clerk@example\.test 的學校職員身分。"))).to_be_visible()
-    await expect(page.get_by_role("cell", name="never-signed-in-clerk@example.test", exact=True)).to_be_visible()
+    waiting = page.get_by_role("group", name="等待對方第一次登入", exact=True)
+    await expect(waiting.get_by_role("cell", name="never-signed-in-clerk@example.test", exact=True)).to_be_visible()
     assert [row["path"].removeprefix("/api/school-admin/") for row in fixture.writes] == ["people/bind", "invites"]
     assert fixture.invites["school-b"][0]["role"] == "school_staff"
     overflow = await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
@@ -1036,7 +1045,7 @@ async def scenarios(browser, report):
     fixtures.append(fixture)
     page = await new_page(browser, fixture, report, 390, 844)
     await page.goto(f"{ORIGIN}/school/admin?role=guest")
-    await expect(page.get_by_role("link", name="用 Google 帳號登入", exact=True)).to_be_visible()
+    await expect(page.get_by_role("link", name=link_name("用 Google 帳號登入"))).to_be_visible()
     assert not fixture.requests
     await page.close()
     fixture = Fixture("member")

@@ -1,8 +1,14 @@
+import re
 from urllib.parse import urlencode, urlsplit
 
 from playwright.async_api import expect
 
 from settle import settle_entrance_motion
+
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
 
 
 async def checkpoint_ledger(page, report, stage):
@@ -73,7 +79,7 @@ async def check_course_editing(page, config, report, capture):
     report['courseEditing']['geometry'] = geometry
     await capture('course-editor', full_page=False)
 
-    link = editor.get_by_role('link', name='作業與教材', exact=True)
+    link = editor.get_by_role("link", name=link_name('作業與教材'))
     await link.click()
     confirmation = page.get_by_role('dialog', name='放棄修改並開啟課業？', exact=True)
     await expect(confirmation).to_be_visible()

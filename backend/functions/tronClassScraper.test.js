@@ -8,6 +8,7 @@ const https = require('https');
 const {
   tcLogin,
   tcFetchCourses,
+  normalizeTcCourse,
   tcFetchProfile,
   tcFetchIdentityProfile,
   tcFetchHomeworkActivitiesPage,
@@ -18,6 +19,8 @@ const {
   tcFetchAnnouncementsStrict,
   tcFetchHomeworkActivityStrict,
   tcFetchStudentHomeworkSubmissionList,
+  tcFetchMyHomeworkGroup,
+  tcFetchGroupHomeworkSubmissionList,
   setCampusHttpFetch,
 } = require('./tronClassScraper');
 
@@ -165,6 +168,27 @@ describe('tronClassScraper', () => {
       student_count: 42,
       role: 'student',
     });
+    expect(courses[0]).not.toHaveProperty('enroll_role');
+  });
+
+  test.each([
+    [{}, {}],
+    [{ enroll_role: 'teacher' }, { role: 'teacher', enroll_role: 'teacher' }],
+    [{ role: 'student', enroll_role: 'teacher' }, { role: 'student', enroll_role: 'teacher' }],
+    [{ role: 'student', enroll_role: null }, { role: 'student', enroll_role: null }],
+    [{ role: 'assistant' }, { role: 'assistant' }],
+  ])('preserves raw course role fields without inventing student: %j', async (patch, expected) => {
+    mockHttpsResponse({
+      body: JSON.stringify({
+        courses: [{ id: 9, name: '角色核對課程', ...patch }],
+        paging: { pages: 1 },
+      }),
+    });
+    const [course] = await tcFetchCourses({ session: 'cookie' });
+    expect(course).toMatchObject({ id: 9, name: '角色核對課程', ...expected });
+    if (!Object.hasOwn(expected, 'role')) expect(course).not.toHaveProperty('role');
+    if (!Object.hasOwn(expected, 'enroll_role')) expect(course).not.toHaveProperty('enroll_role');
+    expect(normalizeTcCourse({ id: 9, name: '角色核對課程', ...patch }, 'ongoing')).toEqual(course);
   });
 
   test('treats unauthorized profile responses as expired TronClass sessions', async () => {
@@ -840,6 +864,18 @@ describe('tronClassScraper', () => {
       expect(https.request.mock.results[0].value.write).not.toHaveBeenCalled();
     });
 
+    test('uses the bound session to request its group and then the fixed group submission list', async () => {
+      const cookies = { session: 'private-fixture' };
+      mockHttpsResponse({ body: '{"group":{"id":702}}' });
+      mockHttpsResponse({ body: '{"list":[]}' });
+      const membership = await tcFetchMyHomeworkGroup(cookies, 701);
+      await expect(tcFetchGroupHomeworkSubmissionList(cookies, 20001, membership.group.id)).resolves.toEqual({ list: [] });
+      expect(https.request.mock.calls.map(([options]) => [options.method, options.path, options.headers.Cookie])).toEqual([
+        ['GET', '/api/group-sets/701/group', 'session=private-fixture'],
+        ['GET', '/api/activities/20001/groups/702/submission_list', 'session=private-fixture'],
+      ]);
+    });
+
     test('distinguishes an explicit empty list from a missing list', async () => {
       mockHttpsResponse({ body: '{"list":[]}' });
       await expect(tcFetchStudentHomeworkSubmissionList({}, 20001, 123)).resolves.toEqual({ list: [] });
@@ -851,6 +887,8 @@ describe('tronClassScraper', () => {
         await expect(tcFetchHomeworkActivityStrict({}, id)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
         await expect(tcFetchStudentHomeworkSubmissionList({}, id, 123)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
         await expect(tcFetchStudentHomeworkSubmissionList({}, 20001, id)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
+        await expect(tcFetchMyHomeworkGroup({}, id)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
+        await expect(tcFetchGroupHomeworkSubmissionList({}, 20001, id)).rejects.toMatchObject({ code: 'TC_HOMEWORK_INVALID_ID', status: 400 });
         expect(https.request).not.toHaveBeenCalled();
       },
     );

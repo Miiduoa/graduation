@@ -579,6 +579,58 @@
   font-size: 14px;
   line-height: 1.7;
 }
+.compare,
+.roomCheck {
+  display: flex;
+  gap: 8px 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.compare a,
+.rowBadges button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font: inherit;
+  color: var(--brand);
+  cursor: pointer;
+  text-decoration: none;
+}
+.compare a:hover,
+.rowBadges button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--brand);
+}
+.roomCheck {
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  justify-content: space-between;
+}
+.roomCheck p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.roomCheck strong {
+  display: block;
+  color: var(--warning);
+}
+.reviewContent,
+.sourcePane {
+  scroll-margin-top: 96px;
+}
+.reviewContent:focus-visible,
+.sourcePane:focus-visible,
+.compare a:focus-visible,
+.rowBadges button:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
 .reviewSummary {
   display: flex;
   align-items: center;
@@ -699,6 +751,7 @@
 }
 .rowBadges {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 6px;
   margin: 0 0 12px;

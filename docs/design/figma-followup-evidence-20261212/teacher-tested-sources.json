@@ -1,0 +1,19 @@
+{
+  "generatedAt": "2026-12-12T06:43:55.469Z",
+  "gitHead": "ae65e47997106f3d5731c740dbba513a1bb8770d",
+  "scope": "Actual gradebook workspace, shared fields, CSV serializer and stylesheet with synthetic authorized records. The source hashes include working tree changes; not production verification.",
+  "sourceFiles": {
+    "apps/web/src/app/globals.css": "39273b525204ae5e23e20fda6087e9a4174d2b82faf3d7cf48b83691c9f6cd93",
+    "apps/web/src/components/teaching/GradebookExport.tsx": "ba9f99ae6c6d79d2f46f57dfa9134f42dda2f5eb2635b1d96b9f7f6fe39cb1c0",
+    "apps/web/src/components/teaching/TeacherGradebookWorkspace.module.css": "373d5451fe745e323b80abbd7e69c8fef80a9623359b4743b37366d9f3217802",
+    "apps/web/src/components/teaching/TeacherGradebookWorkspace.tsx": "b847257066c24faad2c6b1cb8ac136bd1922a16a52006fab99f990f23bcb3af7",
+    "apps/web/src/components/teaching/teacherGradebookView.ts": "2a8ea36a0097e359654603427a77e88149ebfd06b85f4476379554d1be41058b",
+    "apps/web/src/components/ui/Button.module.css": "32d77954809e1c681040d7c95f8b3da05ebf2908f04e6f869374187130a89151",
+    "apps/web/src/components/ui/Button.tsx": "3fb0e738f977e5053ccdac5aa5c1f316d343793cff15c7b552e5e124bcb95ecc",
+    "apps/web/src/components/ui/Field.module.css": "3a28cb3f8fd78e7ce00ce21f5aaf72da5b1ad063c92528387b970e4691e31237",
+    "apps/web/src/components/ui/Input.tsx": "6cbebb7617ac0b71a21e63d3bcf27049b6dbd9111f3906a36d61dd31a2949da9",
+    "apps/web/src/lib/teacherGradebookExport.ts": "d24ec6a70003c90d212ad60eda730646ecc44273cdfc515dde87cfdfde20e885",
+    "packages/shared/src/taipeiTime.ts": "40625bbfacecb32d2c7b3fcd95e9c2d6b59cbcb02bb7b25ef27bbd3a08372569",
+    "scripts/qa/teacher-gradebook/fixture.tsx": "ed3960938912aab96e777684d3856fd4e0e6298ab98b260077c53f4f64aef3f8"
+  }
+}

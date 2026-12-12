@@ -1,0 +1,135 @@
+{
+  "runtime": "v22.23.5",
+  "typecheck": {
+    "reason": "Final-source Mobile product TypeScript gate at final integration commit, using verified Node 22 runtime. No Jest or lint reruns.",
+    "command": [
+      "/workspace/scratch/30d0447134ca/node-v22.23.5-linux-x64/bin/node",
+      "--max-old-space-size=4096",
+      "node_modules/typescript/bin/tsc",
+      "-p",
+      "apps/mobile/tsconfig.json",
+      "--noEmit",
+      "--incremental",
+      "false"
+    ],
+    "cwd": "/workspace/scratch/30d0447134ca/graduation",
+    "runtime": "v22.23.5",
+    "headBefore": "4b8f12e0909f77c95d669c83dc64b513bd619858",
+    "sourceFingerprintBefore": "8ef4f3e6ecaa35e484ddc05af00a7959a118579131f98280708035cf99f80c2c",
+    "exitCode": 0,
+    "durationSeconds": 35.339,
+    "sourceStableDuringTypecheck": true,
+    "headAfter": "4b8f12e0909f77c95d669c83dc64b513bd619858",
+    "sourceFingerprintAfter": "8ef4f3e6ecaa35e484ddc05af00a7959a118579131f98280708035cf99f80c2c",
+    "logBytes": 0,
+    "sourceFingerprint": "8ef4f3e6ecaa35e484ddc05af00a7959a118579131f98280708035cf99f80c2c",
+    "scopeNote": "Final integration commit Mobile product typecheck. tsconfig excludes test files; no TypeScript diagnostics. No source changes occurred during this gate."
+  },
+  "lint": {
+    "command": [
+      "node",
+      "../../node_modules/eslint/bin/eslint.js",
+      "src/screens/TronClassWorkspaceScreen.tsx",
+      "src/screens/tronclass/TronClassCourseExams.tsx",
+      "src/screens/preAuthTypes.ts",
+      "src/__tests__/TronClassWorkspaceScreen.test.tsx"
+    ],
+    "exitCode": 0,
+    "durationSeconds": 2.405,
+    "runtime": "v24.22.3",
+    "sourceFingerprint": "d2f76151ba1ddea8f6a4f3c769aa7130f003932ba28845b4bae3498c2548e7cd"
+  },
+  "coverageAccounting": {
+    "method": "Latest result per unique test file: 33 files from broad integration, 4 from the final 5-file focused gate, and 1 from the final Node 22 mounted-lifecycle Workspace rerun. Repeated executions are not additive. These gates have separately recorded source snapshots; this does not claim a complete final-head 38-suite rerun.",
+    "uniqueTestFiles": 38,
+    "uniqueTestCases": 1341,
+    "passed": 1341,
+    "failed": 0,
+    "pending": 0,
+    "broadCases": 1339,
+    "focusedCases": 291,
+    "excludedChangedUnitTests": 0,
+    "nativeDeviceFlowsNotExecuted": 4,
+    "latestFileOrigins": {
+      "broad": 33,
+      "focused": 4,
+      "layout": 1
+    },
+    "latestWorkspaceCases": 151
+  },
+  "finalSourceFingerprint": "8ef4f3e6ecaa35e484ddc05af00a7959a118579131f98280708035cf99f80c2c",
+  "finalHead": "4b8f12e0909f77c95d669c83dc64b513bd619858",
+  "runtimeScope": "Final product TypeScript, final mounted-lifecycle Workspace rerun, and final file lint used verified Node 22.23.5. The broad 38-suite integration and first 5-suite focused gates used Node 24.22.3; their original evidence remains separately recorded.",
+  "latestLayoutWorkspace": {
+    "reason": "Synchronize mounted lifecycle via useLayoutEffect so first visible exam action is enabled at commit; data fetching remains useEffect. Tests unchanged; scoped rerun only.",
+    "runtime": "v22.23.5",
+    "command": [
+      "/workspace/scratch/30d0447134ca/node-v22.23.5-linux-x64/bin/node",
+      "--max-old-space-size=4096",
+      "../../node_modules/jest/bin/jest.js",
+      "src/__tests__/TronClassWorkspaceScreen.test.tsx",
+      "--maxWorkers=1",
+      "--json",
+      "--outputFile=/workspace/scratch/30d0447134ca/mobile-integration-layout-workspace.json"
+    ],
+    "cwd": "/workspace/scratch/30d0447134ca/graduation/apps/mobile",
+    "headBefore": "4b8f12e0909f77c95d669c83dc64b513bd619858",
+    "sourceFilesChangedSincePreviousFocusedSnapshot": [
+      "apps/mobile/src/screens/tronclass/TronClassCourseExams.tsx"
+    ],
+    "fingerprintSerialization": [
+      {
+        "sort_keys": true,
+        "separators": [
+          ",",
+          ":"
+        ]
+      },
+      ""
+    ],
+    "exitCode": 0,
+    "durationSeconds": 47.484,
+    "sourceStableDuringTest": true,
+    "headAfter": "4b8f12e0909f77c95d669c83dc64b513bd619858",
+    "finalSourceFingerprint": "8ef4f3e6ecaa35e484ddc05af00a7959a118579131f98280708035cf99f80c2c",
+    "summary": {
+      "numTotalTestSuites": 1,
+      "numPassedTestSuites": 1,
+      "numFailedTestSuites": 0,
+      "numTotalTests": 151,
+      "numPassedTests": 151,
+      "numFailedTests": 0,
+      "numPendingTests": 0,
+      "numTodoTests": 0,
+      "success": true
+    }
+  },
+  "latestLayoutLint": {
+    "runtime": "v22.23.5",
+    "command": [
+      "/workspace/scratch/30d0447134ca/node-v22.23.5-linux-x64/bin/node",
+      "../../node_modules/eslint/bin/eslint.js",
+      "src/screens/tronclass/TronClassCourseExams.tsx"
+    ],
+    "exitCode": 0,
+    "durationSeconds": 2.181
+  },
+  "finalSourceManifest": "mobile-integration-source-final.json",
+  "previousProductTypecheck": {
+    "command": [
+      "node",
+      "--max-old-space-size=4096",
+      "node_modules/typescript/bin/tsc",
+      "-p",
+      "apps/mobile/tsconfig.json",
+      "--noEmit",
+      "--incremental",
+      "false"
+    ],
+    "exitCode": 0,
+    "durationSeconds": 32.97,
+    "runtime": "v24.22.3",
+    "sourceFingerprint": "d2f76151ba1ddea8f6a4f3c769aa7130f003932ba28845b4bae3498c2548e7cd",
+    "scopeNote": "Product typecheck passed before the final useEffect-to-useLayoutEffect mounted lifecycle adjustment; no data-fetch or test changes in that adjustment. Not rerun after this two-line change."
+  }
+}
