@@ -37,6 +37,7 @@ import { loginHref } from '@/lib/navigation';
 import { assignmentHref, todayClassesFromSchedule } from '@/lib/todayScreen';
 import { Skeleton } from '@/components/ui/Skeleton';
 import styles from './StudentToday.module.css';
+import { TodayUnreadNotifications } from './TodayUnreadNotifications';
 import { NextDayClasses, TodayClassRows } from './TodayClassRows';
 import { TodayWelcome } from './TodayWelcome';
 import { TodayHero } from './TodayHero';
@@ -370,6 +371,10 @@ export function StudentToday(props: Props) {
       ) : null}
       {/* School coursework keeps one position while the planner loads, so it never remounts. */}
       {props.schoolCoursework}
+      {/* Signed-in unread notifications for this account and campus; the bell opens the full inbox. */}
+      {!props.skeleton && showPlanner && !props.unsigned ? (
+        <TodayUnreadNotifications unsigned={false} />
+      ) : null}
       {!props.skeleton && props.unsigned && !showWelcome ? (
         <p className={styles.guestAccess}>
           <Link href={loginHref(campusServiceHref('/', returnSearch))}>登入查看作業與通知</Link>

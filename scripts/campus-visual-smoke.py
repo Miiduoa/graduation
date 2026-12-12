@@ -249,7 +249,7 @@ async def check_mobile_navigation(page, site_footer=True):
 UNSIGNED_TODAY = '登入後，這裡會列出近期要處理的課程待辦。'
 TODAY_FLOW_CLASS_TITLE = '今日課表'
 TODAY_FLOW_WORK_TITLE = '課程待辦'
-TODAY_NOTIFY_TITLE = '未讀通知'
+TODAY_NOTIFY_TITLE = '通知'
 # Guest first-use regions are named after the chosen school (interface v2).
 GUEST_SCHOOL_NAMES = {'pu': '靜宜大學', 'nthu': '國立清華大學'}
 

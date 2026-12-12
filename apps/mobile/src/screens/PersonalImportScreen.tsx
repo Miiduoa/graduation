@@ -1,4 +1,5 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { isEmptyImportReviewDraft, readImportReviewDraft, writeImportReviewDraft } from '../services/personalImportDrafts';
 import { TimetableReviewGrid } from '../components/TimetableReviewGrid';
 import {
@@ -1619,7 +1620,7 @@ function ImportWorkspace({
                   {session
                     ? cloudImageConsent
                       ? '已選雲端看圖：圖片將直接送至 Cloudflare 視覺模型；請先裁掉姓名、學號等個資。'
-                      : '目前由手機 OCR 讀取圖片，再遮罩辨識文字交給雲端整理；原圖不會上傳。'
+                      : '目前由手機 OCR 讀取圖片，只把遮罩後的文字交給雲端整理；原圖留在手機。'
                     : '未登入時由手機 OCR 或本機模型處理，不會上傳原圖。'}
                   {rows.some((row) => !row.academicYear || !row.semester)
                     ? '請在下方補上這批課程的學年度與學期。'
@@ -2656,9 +2657,18 @@ function ImportWorkspace({
                     gap: 6,
                   }}
                 >
-                  <Text style={{ ...textStyle, fontWeight: '600' }}>
-                    {aiReviewed ? '☑' : '□'} 我已對照來源，逐筆核對這次整理的內容
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Ionicons
+                      name={aiReviewed ? 'checkbox' : 'square-outline'}
+                      size={20}
+                      color={aiReviewed ? theme.colors.accent : theme.colors.muted}
+                      accessible={false}
+                      importantForAccessibility="no"
+                    />
+                    <Text style={{ ...textStyle, flex: 1, fontWeight: '600' }}>
+                      我已對照來源，逐筆核對這次整理的內容
+                    </Text>
+                  </View>
                 </Pressable>
               ) : null}
               <Button
