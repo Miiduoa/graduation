@@ -120,9 +120,11 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   ]) {
     assert.match(sources, new RegExp(`testID=["'\`]${id}\\b`));
   }
+  // me-home must sit on the AIScreen ScrollView: a plain View wrapper is
+  // not an iOS accessibility element, so Maestro cannot see it.
   assert.match(
     readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8'),
-    /testID="me-home"[\s\S]{0,120}collapsable=\{false\}/,
+    /<AIScreen[\s\S]{0,120}testID="me-home"/,
   );
   assert.match(helper, /runFlow: open-emulator-login.yaml/);
   assert.match(
