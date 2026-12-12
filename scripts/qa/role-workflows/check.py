@@ -276,6 +276,9 @@ async def merchant_scenario(browser, origin, width, theme, reports):
             return 200, {'orders': []}
         if path == 'merchant-workspaces/qa-campus/qa-operating/shift':
             return 404, {'error': 'FOOD_SHIFT_NOT_FOUND'}
+        if path == 'food-counter/merchant':
+            # 到店付款接單台：這個合成店家帳號不是任何店的店員。
+            return 200, {'stores': []}
         return 501, {'error': 'FIXTURE_UNEXPECTED_PATH'}
 
     failure = None

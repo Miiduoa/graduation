@@ -125,7 +125,13 @@ insert into expected_access values
   ('public_course_catalog', 'v', 'S', 'S', ''),
   ('reporting_at_risk_students', 'v', '', 'S', ''),
   ('reporting_participation_score', 'v', '', 'S', ''),
-  ('course_search_index', 'v', '', 'S', '');
+  ('course_search_index', 'v', '', 'S', ''),
+  -- 到店付款點餐：只有 Web 伺服器（service_role）經由下列函式寫入。
+  ('food_counter_stores', 'r', '', '', 'SIU'),
+  ('food_counter_staff', 'r', '', '', 'SIU'),
+  ('food_counter_account_emails', 'r', '', '', 'SIU'),
+  ('food_counter_menu_items', 'r', '', '', 'SIUD'),
+  ('food_counter_orders', 'r', '', '', 'SIU');
 
 do $$
 declare
@@ -227,6 +233,17 @@ insert into expected_functions values
   ('public.duplicate_course(uuid,text)', true, false),
   ('public.enqueue_webhook_event(text,jsonb)', false, true),
   ('public.enroll_by_code(text)', true, false),
+  ('public.food_counter_bind_email(text,text)', false, true),
+  ('public.food_counter_customer_cancel(uuid,text)', false, true),
+  ('public.food_counter_delete_menu_item(text,text,text,text)', false, true),
+  ('public.food_counter_fail(text)', false, true),
+  ('public.food_counter_invite_staff(text,text,text,text,text)', false, true),
+  ('public.food_counter_is_staff(text,text,text)', false, true),
+  ('public.food_counter_place_order(text,text,text,uuid,jsonb,text)', false, true),
+  ('public.food_counter_remove_staff(uuid,text)', false, true),
+  ('public.food_counter_save_menu_item(text,text,text,text,text,text,text,integer,boolean)', false, true),
+  ('public.food_counter_set_accepting(text,text,text,boolean)', false, true),
+  ('public.food_counter_staff_transition(uuid,text,text)', false, true),
   ('public.forum_posts_audit_edit()', false, false),
   ('public.handle_new_user()', false, false),
   ('public.import_bank_questions_to_quiz(uuid,uuid[],boolean)', true, false),
@@ -295,7 +312,7 @@ begin
       raise exception 'Unexpected routine ACL: %',f.signature;
     end if;
   end loop;
-  raise notice 'Passed 249 application function-role ACL assertions';
+  raise notice 'Passed % application function-role ACL assertions', (select count(*) from expected_functions);
 end $$;
 
 -- Internal helpers and invoker triggers use a fixed, trusted lookup order.

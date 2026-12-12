@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { NuniError, nuniRecord, parseNuniPrincipal } from '@campus/shared/src/nuni';
 import { validateMerchantApplicationInput } from '@campus/shared/src/nuniMerchant';
 import { readOpsCapabilities } from './opsCapabilitiesServer';
+import { handleFoodCounterAdmin } from './foodCounter/routes';
 import {
   HANDLE,
   SESSION_COOKIE,
@@ -131,6 +132,8 @@ export async function handlePlatformAdmin(request: NextRequest, segments: string
     const session = requireSession(request);
     const principal = parseNuniPrincipal(await platformRequest('sessions/current', session));
     if (!principal.isPlatformOperator) throw new NuniError(403, 'OPERATOR_REQUIRED');
+    if (segments[0] === 'store-staff')
+      return await handleFoodCounterAdmin(request, path, principal.platformAccountId);
     if (request.method === 'GET') {
       if (path === 'capabilities') {
         query(request, {});

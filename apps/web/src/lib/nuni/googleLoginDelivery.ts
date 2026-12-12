@@ -7,6 +7,7 @@ import { ACCOUNT_LOGIN_FLOW_TOKEN } from '../accountLoginCoordination';
 import { GOOGLE_LOGIN_COMPLETE_PAGE, GOOGLE_LOGIN_DELIVERY_PATH, GOOGLE_LOGIN_DELIVERY_STATE,
   GOOGLE_LOGIN_DELIVERY_TTL_MS } from '../googleLoginDeliveryContract';
 import { campusLoginHandoffStore } from '../server/campusLoginHandoff';
+import { foodCounterStore, readFoodCounterConfig } from '../foodCounter/store';
 import { apiOrigin, boundedJson, equalSecret, errorResponse, fetchJson, HANDLE, jsonResponse, LOGIN_COOKIE,
   nuniEnabled, openCookie, publicOrigin, readSession, requireSameOrigin, revokeSession, SESSION_COOKIE,
   setCookie, type PlatformSession } from './server';
@@ -14,6 +15,8 @@ import { apiOrigin, boundedJson, equalSecret, errorResponse, fetchJson, HANDLE, 
 type PendingGoogleLogin = {
   state: string; loginState: string; transactionId: string; loginExpiresAt: number;
   issuedAt: number; expiresAt: number; session: PlatformSession; returnUrl: string;
+  /** Google 驗證過的信箱，只用於綁定後台邀請的店員。 */
+  verifiedEmail?: string;
 };
 export function googleLoginPendingCookie(state: string): string {
   if (!GOOGLE_LOGIN_DELIVERY_STATE.test(state)) throw new NuniError(409, 'GOOGLE_LOGIN_EXPIRED');
@@ -29,7 +32,8 @@ function validSession(value: unknown, now: number): value is PlatformSession {
 }
 
 /** The callback stages an opaque session. It never installs the browser's active login. */
-export function stageGoogleLogin(session: PlatformSession, transaction: Record<string, unknown>, now = Date.now()): NextResponse {
+export function stageGoogleLogin(session: PlatformSession, transaction: Record<string, unknown>, now = Date.now(),
+  verifiedEmail?: string): NextResponse {
   if (!validSession(session, now) || typeof transaction.state !== 'string' || !GOOGLE_LOGIN_DELIVERY_STATE.test(transaction.state) ||
       typeof transaction.transactionId !== 'string' || !/^pt_[A-Za-z0-9_-]{43}$/.test(transaction.transactionId) ||
       !Number.isSafeInteger(transaction.expiresAt) || (transaction.expiresAt as number) <= now ||
@@ -38,7 +42,8 @@ export function stageGoogleLogin(session: PlatformSession, transaction: Record<s
   const returnUrl = platformDestination(typeof transaction.returnUrl === 'string' ? transaction.returnUrl : undefined);
   const expiresAt = Math.min(now + GOOGLE_LOGIN_DELIVERY_TTL_MS, transaction.expiresAt as number, session.expiresAt);
   const pending: PendingGoogleLogin = { state, loginState: transaction.state, transactionId: transaction.transactionId,
-    loginExpiresAt: transaction.expiresAt as number, issuedAt: now, expiresAt, session, returnUrl };
+    loginExpiresAt: transaction.expiresAt as number, issuedAt: now, expiresAt, session, returnUrl,
+    ...(verifiedEmail ? { verifiedEmail } : {}) };
   const query = new URLSearchParams({ state, returnUrl });
   const response = NextResponse.redirect(new URL(`${GOOGLE_LOGIN_COMPLETE_PAGE}?${query}`, publicOrigin()), 303);
   response.headers.set('Cache-Control', 'no-store');
@@ -58,6 +63,11 @@ const defaults = {
     `${apiOrigin()}/v1/auth/platform/sessions/current`, { headers: { Accept: 'application/json',
       Authorization: `Platform ${session.sessionHandle}` }, signal }, 16_384, { retry: false })).platformAccountId,
   revoke: revokeSession,
+  // 店員綁定失敗不影響登入；下次登入會再試。
+  bindStaff: async (accountId: string, email: string) => {
+    if (!readFoodCounterConfig()) return;
+    try { await foodCounterStore().bindEmail(accountId, email); } catch { /* retried on next sign-in */ }
+  },
 };
 
 function readPending(request: NextRequest, state: string, now: number): PendingGoogleLogin {
@@ -117,6 +127,9 @@ export function createGoogleLoginDeliveryRoute(overrides: Partial<typeof default
       await deps.claim(input.browserFlow, pending.state, deps.now());
       signal.throwIfAborted();
       if (pending.expiresAt <= deps.now()) throw new NuniError(409, 'GOOGLE_LOGIN_EXPIRED');
+      if (typeof pending.verifiedEmail === 'string') {
+        try { await deps.bindStaff(account, pending.verifiedEmail); } catch { /* never blocks sign-in */ }
+      }
       const response = jsonResponse({ returnUrl: pending.returnUrl });
       setCookie(response, SESSION_COOKIE, pending.session, pending.session.expiresAt);
       owned = null;
