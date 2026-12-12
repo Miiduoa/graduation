@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validateTarget, validateFirebase, summarizeMachines, requireStable, inspectPublic, inspectLocalPages, getJson, EXPECTED_MACHINES, PUBLIC_RELEASE_PAGES, rollbackImage, rollbackDeployArgs, requireRolledBack } from './release-check.mjs';
+import { validateTarget, validateFirebase, summarizeMachines, requireStable, inspectPublic, inspectAssistantEntry, inspectLocalPages, getJson, EXPECTED_MACHINES, PUBLIC_RELEASE_PAGES, rollbackImage, rollbackDeployArgs, requireRolledBack } from './release-check.mjs';
 // Reduced from the public /bus SSR response: campus selection resolves after hydration.
 const busLoadingHtml = readFileSync(new URL('./fixtures/bus-loading.html', import.meta.url), 'utf8');
 const sha = 'a'.repeat(40);
@@ -54,6 +54,7 @@ function fakeFetch(health = {}, transit = { status: 'unavailable', reason: 'not-
   return async (url, init) => {
     assert.equal(init.redirect, 'error'); assert.equal(init.credentials, 'omit');
     if (url.endsWith('/health/ready')) return Response.json({ service: 'campus-one-web', status: 'ready', legacy: 'ready', revision: sha, ...health });
+    if (url.endsWith('/api/nuni/assistant/capability')) return Response.json({ error: 'SIGN_IN_REQUIRED' }, { status: 401 });
     if (url.endsWith('/api/transit')) {
       assert.deepEqual(JSON.parse(init.body), { action: 'campus', schoolId: 'pu' });
       return Response.json(transit, { status: transit.status === 'ready' ? 200 : 503 });
@@ -169,4 +170,36 @@ test('an explicit links profile is recorded without claiming live transit or bro
   assert.equal(report.browserControlsVerified,false);
   assert.equal(report.liveArrivalsVerified,false);
   await assert.rejects(inspectPublic(sha,()=>assert.fail('must not request'),'unknown'),/unknown-transit-profile/);
+});
+
+test('an assistant that is turned off or open to anonymous use blocks the public release', async () => {
+  const healthy = fakeFetch();
+  const origin = 'https://nuni.tw';
+  assert.equal(await inspectAssistantEntry(origin, healthy), true);
+  for (const status of [200, 404, 500]) {
+    const fetcher = (url, init) => url.endsWith('/api/nuni/assistant/capability')
+      ? Promise.resolve(Response.json({ error: 'NOT_FOUND' }, { status }))
+      : healthy(url, init);
+    const report = await inspectPublic(sha, fetcher);
+    assert.equal(report.assistantSignInRequired, false);
+    assert.equal(report.webDeployed, false);
+  }
+});
+
+test('snapshot detects missing assistant settings and unsafe write changes without recording env values', () => {
+  const configured = machines();
+  Object.assign(configured[0].config.env, { CAMPUS_ASSISTANT_ENABLED: 'true', CAMPUS_ASSISTANT_V2_ENABLED: 'true' });
+  Object.assign(configured[1].config.env, configured[0].config.env, { CAMPUS_ASSISTANT_V2_WRITES_ENABLED: 'true' });
+  assert.deepEqual(summarizeMachines(configured).map(row => row.assistant), [
+    { reads: true, writes: false }, { reads: true, writes: true },
+  ]);
+  assert.throws(() => requireStable(summarizeMachines(machines()), summarizeMachines(configured)));
+});
+
+test('Fly declares only the existing read-only assistant settings', () => {
+  const manifest = readFileSync(new URL('./fly.nuni.toml', import.meta.url), 'utf8');
+  const env = manifest.split(/^\[env\]$/m)[1].split(/^\[/m)[0];
+  assert.match(env, /^\s*CAMPUS_ASSISTANT_ENABLED = "true"$/m);
+  assert.match(env, /^\s*CAMPUS_ASSISTANT_V2_ENABLED = "true"$/m);
+  assert.match(env, /^\s*CAMPUS_ASSISTANT_V2_WRITES_ENABLED = "false"$/m);
 });
