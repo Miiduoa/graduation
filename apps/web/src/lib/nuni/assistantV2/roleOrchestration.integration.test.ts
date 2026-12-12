@@ -339,7 +339,7 @@ describe('role orchestration through the authenticated BFF', () => {
     expect(response.status).toBe(200);
     const reply = await response.json();
     expect(reply.cards).toHaveLength(1);
-    f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true });
+    f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
     const denied = await f.send('confirm', { token: reply.cards[0].token, args: reply.cards[0].args });
     expect(denied.status).toBe(403);
     expect(await denied.json()).toMatchObject({ error: 'ASSISTANT_PERMISSION_DENIED' });

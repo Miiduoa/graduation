@@ -54,6 +54,20 @@ export async function readCourseworkFollowup(input: {
     const expected = eventRecord(proof.event, input.binding.schoolId, proof.mutationId, proof.iat);
     calendar = !row ? 'missing' : canonical(row) === canonical(expected) ? 'matching' : 'changed';
   }
+  if (guard.source === 'tronclass' && sourceRead.status === 'fulfilled') {
+    try {
+      // The source read may finish before a slower ledger read. Pin its freshly
+      // observed grant, including submitted work, before returning any details.
+      await assertCourseworkSourceCurrent(input.adapter, { ...guard,
+        grantVersion: sourceRead.value.task.courseworkGrantVersion });
+      operationSignal()?.throwIfAborted();
+    } catch (error) {
+      operationSignal()?.throwIfAborted();
+      if ((error as { status?: number })?.status === 401) throw error;
+      source = null;
+      return result('unavailable');
+    }
+  }
   // A partial read cannot establish completion, readiness or absence of conflicts.
   if (sourceRead.status !== 'fulfilled' || !source || !ledger) return result('unavailable');
   if (source.submitted) return result('submitted');

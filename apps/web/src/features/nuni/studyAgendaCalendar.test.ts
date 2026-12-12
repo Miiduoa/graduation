@@ -23,6 +23,22 @@ const task = (overrides: Partial<NuniStudyTask> = {}): NuniStudyTask => ({
   ...overrides,
 });
 
+it('exports only exact revision-bound school homework URLs and rejects credentials or ambiguous selectors', () => {
+  const allowed = `https://nuni.tw/tronclass?campus=pu&courseId=41&homeworkId=1&revision=${'a'.repeat(32)}`;
+  const event = { key: 'school-task', kind: 'assignment' as const, title: '報告', courseTitle: '資料庫',
+    dueAt: '2026-11-02T00:30:00+08:00', taskUrl: allowed };
+  expect(serializeStudyCalendar([event]).replace(/\r\n /g, '')).toContain(`URL:${allowed}`);
+  for (const taskUrl of [
+    allowed.replace('https://nuni.tw', 'https://other.example'),
+    allowed.replace('https://nuni.tw', 'https://user:secret@nuni.tw'),
+    allowed.replace(`&revision=${'a'.repeat(32)}`, ''),
+    `${allowed}&courseId=42`, `${allowed}&token=secret`, `${allowed}#work`,
+    allowed.replace('courseId=41', 'courseId=0'),
+    allowed.replace('homeworkId=1', 'homeworkId=9007199254740993'),
+    'https://nuni.tw/classroom?campus=pu',
+  ]) expect(() => serializeStudyCalendar([{ ...event, taskUrl }])).toThrow('課程連結無法匯出');
+});
+
 describe('未繳期限快照', () => {
   it('excludes submitted, uncertain receipts, closed, missing and invalid deadlines; deduplicates identities', () => {
     const valid = task();

@@ -23,6 +23,8 @@ export function SiteShell(props: {
   schoolCode?: string;
   compactHeading?: boolean;
   showAcademicNavigation?: boolean;
+  /** Optional action alongside the page title. */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const t = useWebLanguage();
@@ -41,9 +43,12 @@ export function SiteShell(props: {
             props.compactHeading ? `${styles.heading} ${styles.headingMap}` : styles.heading
           }
         >
-          <div>
-            {props.schoolName && <p className={styles.eyebrow}>{props.schoolName}</p>}
-            <h1>{title}</h1>
+          <div className={props.action ? styles.headingRow : undefined}>
+            <div>
+              {props.schoolName && <p className={styles.eyebrow}>{props.schoolName}</p>}
+              <h1>{title}</h1>
+            </div>
+            {props.action && <div className={styles.headingAction}>{props.action}</div>}
           </div>
           {props.subtitle && <p className={styles.intro}>{props.subtitle}</p>}
         </header>

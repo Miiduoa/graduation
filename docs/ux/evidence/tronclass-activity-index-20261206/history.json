@@ -1,0 +1,90 @@
+{
+  "scope": "原始失敗與局部結果保留，不加入最新通過總數。",
+  "runs": [
+    {
+      "report": "activity-index/source-red.json",
+      "category": "產品回歸",
+      "reason": "forum/discussion 被當教材；新增其他活動投影並從教材排除已確認活動類型。",
+      "counts": {
+        "passed": 0,
+        "failed": 1,
+        "skipped": 132
+      },
+      "includedInLatestTotals": false
+    },
+    {
+      "report": "activity-index-web/focused-initial-results.json",
+      "category": "測試環境邊界",
+      "reason": "10項新斷言使用此repo沒有載入的jest-dom matcher；改成等價原生disabled/textContent檢查。",
+      "counts": {
+        "passed": 64,
+        "failed": 10,
+        "skipped": 0
+      },
+      "includedInLatestTotals": false
+    },
+    {
+      "report": "activity-index-web/source-error-results.json",
+      "category": "測試selector邊界",
+      "reason": "新的來源錯誤ul被過廣list不存在斷言誤認；改為精確其他活動清單，保留alert與原錯誤訊息斷言。",
+      "counts": {
+        "passed": 76,
+        "failed": 1,
+        "skipped": 0
+      },
+      "includedInLatestTotals": false
+    },
+    {
+      "report": "activity-index/mobile-tests-initial-red.json.gz",
+      "category": "產品與fixture混合",
+      "reason": "5失敗：新sibling key碰撞造成成績重掛載、表格fixture展開錯誤，以及真實legacy reader未定義readOptionalString。原成績查詢次數等斷言保留。",
+      "counts": {
+        "passed": 334,
+        "failed": 5,
+        "skipped": 0
+      },
+      "includedInLatestTotals": false
+    },
+    {
+      "report": "activity-index/mobile-legacy-readers-red.json",
+      "category": "產品回歸",
+      "reason": "8失敗含未定義exams、不完整module collection與session變更後繼續讀取；後續reader修正與新增缺activities案例。",
+      "counts": {
+        "passed": 5,
+        "failed": 8,
+        "skipped": 0
+      },
+      "includedInLatestTotals": false
+    },
+    {
+      "report": "activity-index-legacy/red-results.json",
+      "category": "產品流程缺口",
+      "reason": "非demo空教材畫面缺少同課校方活動入口；原老師未發布推論及錯誤討論入口已修。15例被test-name filter排除，不是最新驗證skip。",
+      "counts": {
+        "passed": 0,
+        "failed": 1,
+        "skipped": 15
+      },
+      "includedInLatestTotals": false
+    },
+    {
+      "report": "activity-index-type-overlap/red-results.json",
+      "category": "產品分類缺陷",
+      "reason": "同ID一般活動缺type時被補material；現在依已讀作業membership補homework，保留明確video/未知類型。",
+      "counts": {
+        "passed": 14,
+        "failed": 1,
+        "skipped": 0
+      },
+      "includedInLatestTotals": false
+    },
+    {
+      "metadata": "activity-index-root/web-typecheck-initial-red.json",
+      "log": "activity-index-root/web-typecheck-initial-red.log",
+      "category": "型別檢查抓到過時測試fixture",
+      "exitCode": 2,
+      "reason": "CourseGrades.test兩處render缺新增的四個必填props。補完整fixture，未改產品Props要求；同檔13例與49ad完整Web型別檢查通過。",
+      "includedInLatestTotals": false
+    }
+  ]
+}

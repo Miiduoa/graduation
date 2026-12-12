@@ -1,3 +1,5 @@
+import { useCampusLmsMode } from './SchoolLmsReadonlyProvider';
+import { campusLmsServicePath, TRONCLASS_WORKSPACE_SERVICE } from '@/lib/campusServices';
 import { AssistantReplyLink } from '@/components/AssistantReplyLink';
 import {
   assistantServiceHref,
@@ -25,10 +27,19 @@ export function AssistantServiceLinks({
   schoolId: string;
   audience?: 'school' | 'platform';
 }) {
+  const scope = new URLSearchParams({ schoolId }).toString();
+  const mode = useCampusLmsMode(scope);
+  let hasWorkspace = false;
   const services = [...new Set(serviceIds)].flatMap((id) => {
     const service = getAssistantService(id);
     const href = assistantServiceHref(id, schoolId, audience);
-    return service && href ? [{ ...service, href }] : [];
+    if (!service || !href) return [];
+    if (campusLmsServicePath(service.href, mode) === '/tronclass') {
+      if (hasWorkspace) return [];
+      hasWorkspace = true;
+      return [{ ...service, label: TRONCLASS_WORKSPACE_SERVICE.name, href: campusServiceHref(TRONCLASS_WORKSPACE_SERVICE.href, scope) }];
+    }
+    return [{ ...service, href }];
   });
   if (!services.length) return null;
   const links = (items: typeof services) => (

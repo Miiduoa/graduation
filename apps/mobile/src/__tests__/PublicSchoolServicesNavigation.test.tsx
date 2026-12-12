@@ -721,9 +721,9 @@ test.each(['guest', 'platform-account'])('selecting a campus as %s resumes the s
     return root.routes[root.index].name;
   };
   const view = render(tree(''));
-  // 開啟 App 的圖書館連結落在「助理」分頁；取消選校後回到分頁首頁。
+  // 開啟 App 的圖書館連結落在「校園」分頁；取消選校後回到分頁首頁。
   fireEvent.press(await view.findByText('取消開啟圖書館'));
-  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('AIChat'));
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('CampusDirectory'));
   expect(focusedTab()).toBe('PublicExplore');
   view.rerender(tree('', identity));
   act(() => navigation.navigate('公告詳情', params));
@@ -738,5 +738,5 @@ test.each(['guest', 'platform-account'])('selecting a campus as %s resumes the s
   expect(focusedTab()).toBe('PublicExplore');
   expect(view.queryByTestId('public-library-screen')).toBeNull();
   act(() => navigation.goBack());
-  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('AIChat'));
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('CampusDirectory'));
 });

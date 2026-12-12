@@ -1,18 +1,29 @@
 # Google 帳號的 AI 動作權限
 
-`/settings?section=assistant` 的 Google 平台帳號權限透過 BFF 的 `GET/POST /api/nuni/assistant-permissions` 儲存到 nuni PostgreSQL。每個平台帳號一份，跨瀏覽器、分頁與重新登入共用。公開社群及雲端 AI 服務仍維持啟用；這份設定只控制可由助理提出與執行的動作。
+`/settings?section=assistant` 的 Google 平台帳號權限透過 BFF 的 `GET/POST /api/nuni/assistant-permissions/v2` 儲存到 nuni PostgreSQL；舊 `/assistant-permissions` 路徑仍保留。每個平台帳號一份，跨瀏覽器、分頁與重新登入共用。公開社群及雲端 AI 服務仍維持啟用；這份設定只控制可由助理提出與執行的動作。
 
-目前兩項權限為 `createPersonalEvent`（新增個人行程）及 `prepareFoodOrder`（整理訂餐草稿）。沒有設定紀錄時兩項均視為開啟，與既有可用行為相容；設定寫入失敗仍回 503，不以本機狀態、cookie 或記憶體冒充儲存成功。校內請假、圖書、點名等既有學校帳號權限不會與 Google 帳號合併。
+既有兩項權限為 `createPersonalEvent`（新增個人行程）及 `prepareFoodOrder`（整理訂餐草稿）。沒有設定紀錄時兩項均視為開啟，與既有可用行為相容。新版另有 `submitAssignment`（繳交 nuni 課程作業），新帳號與舊資料缺值一律關閉；必須明確儲存開啟後，才可經逐次確認送出。設定寫入失敗仍回 503，不以本機狀態、cookie 或記憶體冒充儲存成功。校內請假、圖書、點名等既有學校帳號權限不會與 Google 帳號合併。
 
 ## API 與儲存
 
-- GET 回 `{ scope: 'platform-account', accountId, revision, permissions }`。
-- POST 只接受 `{ expectedRevision, permissions: { createPersonalEvent, prepareFoodOrder } }`，兩項都必須是布林值。
+- GET 回 `{ scope: 'platform-account', accountId, revision, permissions }`。舊 `/assistant-permissions` 保持精確兩項權限的回應，讓既有嚴格驗證 client 繼續運作；新版 `/assistant-permissions/v2` 回傳完整三項權限。
+- 舊 POST 只接受 `{ expectedRevision, permissions: { createPersonalEvent, prepareFoodOrder } }`。新版 POST 可明確提供第三項 `submitAssignment`，所有提供的值必須是布林值；缺少原本兩項、額外欄位或非布林值均拒絕。
+- 新舊版本共用同一份 revision。省略 `submitAssignment` 的更新只改原本兩個資料庫欄位，在同一個 CAS 操作保留第三項現值；不先把缺值補為 false 再覆寫。讀取舊資料的缺值才正規化為 false。
 - 帳號 ID 只從已驗證的 `sessions/current` 取得；不接受 request body、query、Firebase UID 或 email 指定帳號。
 - 沿用 HttpOnly session、同源檢查、`x-campus-session` 與上游撤銷驗證，回應 `Cache-Control: no-store`。不重寫登入 cookie。
 - 原生 App 沿用既有精確 `Authorization: Platform ps_…` 傳輸，不依賴瀏覽器 cookie；仍向上游驗證主體。帶有 cookie 的混合身分、格式不符的 Authorization、跨來源請求皆拒絕。Web 與 App 共用同一帳號偏好，不新增 Firebase 對應身分。
 - 使用 revision 比較後更新。缺省 revision 為 0，首次成功儲存為 1。兩個分頁從同一 revision 更新，只有一個成功；另一個回 `ASSISTANT_PERMISSION_REVISION_CONFLICT`（409），重新讀取後再確認。
 - 所有讀取都查 PostgreSQL，不快取權限。助理提出動作及送出確認前各自重查；關閉後不能用舊確認卡開始新的寫入。已經送至上游的操作仍須依原回執核對結果。
+
+## 作業權限的增量 migration
+
+`287_platform_assistant_assignment_permission.sql` 只新增 `submit_assignment boolean NOT NULL DEFAULT false`，不改 283 或其 checksum、不改原本兩項選擇與 revision。帳號關閉及刪除仍沿用同一張表的既有 trigger／外鍵。既有 BFF 的表級 SELECT、INSERT、UPDATE 授權可涵蓋新欄位；發布時仍須核對實際 ACL。
+
+新 `../assignment-first-submission/prepare.py` 將 287 與原子首次繳交的 API 程式一起納入以 `security/current-base` 固定來源為輸入的新候選，並在新 manifest 核對來源與 checksum。下方既有 283 `prepare.py`／`source.json` 的固定 candidate 並未自動包含 287，也沒有被改寫。這份封裝程式不代表已完成完整來源物化、正式 migration 或部署；發布時須由既有 migrator 記錄 checksum，再核對原有設定與新版權限。不得修改既有 manifest 的信任檢查或在 BFF request 中建立欄位。
+
+新版 store 以可兼容舊表的投影讀取第三項，缺欄時為 false。舊 client 的兩項更新照常運作；新版明確保留第三項為 false 時，只有 PostgreSQL 的缺欄錯誤（確定該 statement 尚未提交）可改走舊欄位更新。開啟第三項而尚未 migration 時回 503；網路斷線等結果不明的寫入不自動重送。新版設定頁使用 `/v2`，須在支援該路徑的 BFF 發布後使用。
+
+本機隔離資料庫回歸包含執行 283／287、舊表讀寫、新欄位預設關閉、舊 client 保留已開啟的新權限及跨版本 CAS 衝突；正式 migration 與實際帳號驗收仍須對發布映像完成。
 
 ## 可重現的 API 候選
 

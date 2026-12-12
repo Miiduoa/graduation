@@ -192,18 +192,18 @@ describe('actions', () => {
     expect(rootNavigateNested2).not.toHaveBeenCalled();
   });
 
-  test('開啟 a campus link goes through 助理 then 校園', () => {
+  test('開啟 a campus link opens the 校園 tab', () => {
     host(value({ nudge: insight({ href: '/dormitory' }) }), navigation({ key: 'r1', name: 'TodayHome' }));
     fireEvent.press(screen.getByText('開啟'));
-    expect(rootNavigateNested2).toHaveBeenCalledWith('助理', '校園', 'Dormitory', undefined);
-    expect(rootNavigateNested).not.toHaveBeenCalled();
+    expect(rootNavigateNested).toHaveBeenCalledWith('校園', 'Dormitory', undefined);
+    expect(rootNavigateNested2).not.toHaveBeenCalled();
   });
 
-  test('開啟 a messages link goes through 我的 then 訊息', () => {
+  test('開啟 a messages link opens the 交流 tab', () => {
     host(value({ nudge: insight({ href: '/messages' }) }), navigation({ key: 'r2', name: 'TodayHome' }));
     fireEvent.press(screen.getByText('開啟'));
-    expect(rootNavigateNested2).toHaveBeenCalledWith('我的', '訊息', 'Notifications', undefined);
-    expect(rootNavigateNested).not.toHaveBeenCalled();
+    expect(rootNavigateNested).toHaveBeenCalledWith('訊息', 'Notifications', undefined);
+    expect(rootNavigateNested2).not.toHaveBeenCalled();
   });
 
   test('開啟 in the public navigation navigates in that tree', () => {

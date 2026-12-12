@@ -2,7 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import { isSchoolNavigationReady, rootNavigateNested } from '../app/rootNavigation';
 import { AgentNoticedCard } from '../components/agentPerception/AgentNoticedCard';
-import { AgentPerceptionSettingsSection } from '../components/agentPerception/AgentPerceptionSettingsSection';
+import { AGENT_SETTINGS_TITLE, AgentPerceptionSettingsSection } from '../components/agentPerception/AgentPerceptionSettingsSection';
 import { useOptionalAgentPerception } from '../state/agentPerceptionContext';
 import { AICard, AIDetailScreen, aiTokens } from '../ui/aiFirst';
 
@@ -34,7 +34,7 @@ export function AgentPerceptionSettingsScreen({ navigation }: Props) {
     return true;
   };
   return (
-    <AIDetailScreen title="nuni 注意到" onBack={() => navigation?.goBack?.()}>
+    <AIDetailScreen title={AGENT_SETTINGS_TITLE} onBack={() => navigation?.goBack?.()}>
       {waiting ? (
         <AICard title="nuni 注意到">
           <Text accessibilityLiveRegion="polite" style={{ color: aiTokens.muted }}>
@@ -43,11 +43,11 @@ export function AgentPerceptionSettingsScreen({ navigation }: Props) {
         </AICard>
       ) : (
         <>
+          <AgentPerceptionSettingsSection showTitle={false} />
           {/* Off: the switch below is the one control, so the card's own 「打開持續留意」 is left out. */}
           {perception?.enabled ? (
             <AgentNoticedCard placement="settings" withField onAsk={handOn} />
           ) : null}
-          <AgentPerceptionSettingsSection />
         </>
       )}
     </AIDetailScreen>

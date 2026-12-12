@@ -215,7 +215,7 @@ describe('TronClass assignment history refresh', () => {
     render(<TronClassAssignment client={client} revision={revision} owner="platform:account-a" homework={homework}
       onBusy={vi.fn()} onClose={vi.fn()} onConnectionChanged={vi.fn()} onSubmitted={vi.fn()} />);
     await screen.findByText('校方已記錄繳交');
-    const school = screen.getByRole('link', { name: '在 TronClass 查看原作業' });
+    const school = screen.getByRole('link', { name: '在 TronClass 查看原作業（另開分頁）' });
     expect(school.getAttribute('href')).toBe(homework.href);
     expect(school.classList.contains('primary')).toBe(false);
     expect(screen.queryByText(/在校方繳交後回到本頁/)).toBeNull();
@@ -234,7 +234,7 @@ describe('TronClass assignment history refresh', () => {
     } else {
       expect(screen.getByText('保留附件.pdf')).toBeTruthy();
       expect(screen.queryByText(/請使用 TronClass 作業頁|請在原作業重新選取|在校方繳交後回到本頁/)).toBeNull();
-      expect(screen.getByRole('link', { name: '在 TronClass 查看原作業' }).classList.contains('primary')).toBe(false);
+      expect(screen.getByRole('link', { name: '在 TronClass 查看原作業（另開分頁）' }).classList.contains('primary')).toBe(false);
     }
     expect(client.submit).not.toHaveBeenCalled();
   });

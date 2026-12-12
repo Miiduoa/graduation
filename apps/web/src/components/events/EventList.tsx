@@ -21,7 +21,6 @@ import {
   campusEventSourceLabel,
   CAMPUS_EVENT_VIEWS,
   EVENT_RESTORE_BATCH_SIZE,
-  formatCampusEventDateTime,
   readCampusEventFilters,
   userFacingCampusEventError,
   type CampusEventFilters,
@@ -29,6 +28,7 @@ import {
 import { CampusEventSaveButton } from './CampusEventSaveButton';
 import styles from './events.module.css';
 import { useEventClock } from './useEventClock';
+import { EventTime, eventDayLabel } from './EventFacts';
 
 type ReadyState = {
   status: 'ready';
@@ -92,9 +92,11 @@ export function EventList({ schoolId, schoolSearch, initialFilters, shortlist }:
   const activeMore = useRef<symbol | null>(null);
   const mounted = useRef(false);
   const searchInput = useRef<HTMLInputElement>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const view = listForSchool(state, schoolId);
 
   function updateFilters(next: CampusEventFilters) {
+    setToolsOpen(true);
     const normalized = readCampusEventFilters(campusEventFilterQuery(next));
     setSelection({ queryKey, filters: normalized });
     replaceServiceListQuery('/events', schoolId, ['q', 'view'], campusEventFilterQuery(normalized));
@@ -222,10 +224,46 @@ export function EventList({ schoolId, schoolSearch, initialFilters, shortlist }:
     .sort((a, b) => compareCampusEventTime(a, b, now));
   const searching = filters.q.trim().length > 0;
   const filtering = searching || filters.view !== 'all';
+  const first = filtered[0];
+  const featured = first && !filtering && ['ongoing', 'upcoming'].includes(campusEventPhase(first, now))
+    ? first : null;
+  const other = featured ? filtered.slice(1) : filtered;
+  function destination(event: CampusEvent, page: number) {
+    return buildCampusEventDetailHref(event.id, event.source, schoolSearch, { ...filters, page });
+  }
 
   return (
     <div className={styles.page}>
-      <section className={styles.browse} aria-label="尋找校園活動">
+      {featured && (
+        <article className={styles.featured}>
+          <div className={styles.featureHeading}>
+            <time dateTime={featured.startsAt}>{eventDayLabel(featured.startsAt, 'tile')}</time>
+            {shortlist && <CampusEventSaveButton event={featured} shortlist={shortlist} />}
+          </div>
+          <h2>{featured.title}</h2>
+          <p>{featured.organizer?.trim() || campusEventSourceLabel(featured.source)}</p>
+          <div className={styles.when}>
+            <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" fill="none" width="20" height="20" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" /><path d="M12 5v7h6" />
+            </svg>
+            <span>{eventDayLabel(featured.startsAt, 'weekday')} <EventTime event={featured} /></span>
+          </div>
+          {featured.location && <p className={styles.srOnly}>{featured.location}</p>}
+          {featured.organizer?.trim() && <span className={styles.srOnly}>{campusEventSourceLabel(featured.source)}</span>}
+          <Link className={styles.featureAction} href={destination(featured, view.pagesLoaded)}>
+            查看活動<span className={styles.srOnly}>「{featured.title}」</span>
+          </Link>
+        </article>
+      )}
+      {featured && (
+        <div className={styles.sectionBar}>
+          {other.length > 0 && <h2 className={styles.upNext}>接下來</h2>}
+          <button type="button" className={styles.filterToggle} aria-expanded={toolsOpen}
+            onClick={() => setToolsOpen(!toolsOpen)}>搜尋與篩選</button>
+        </div>
+      )}
+      <section className={styles.browse} hidden={!!featured && !toolsOpen}
+        aria-label="尋找校園活動">
         <div className={styles.toolbar}>
           <label className={styles.search}>
             在已載入的活動中搜尋
@@ -260,14 +298,13 @@ export function EventList({ schoolId, schoolSearch, initialFilters, shortlist }:
             <button key={option.value} type="button" aria-pressed={filters.view === option.value}
               onClick={() => updateFilters({ ...filters, view: option.value })}>
               {option.label}
-              <span aria-hidden="true">{view.items.filter((event) => campusEventMatchesView(event, option.value, now)).length}</span>
             </button>
           ))}
         </div>
-        <p className={styles.resultCount} role="status" aria-live="polite">
+        {searching && <p className={styles.resultCount} role="status" aria-live="polite">
           已載入 {view.items.length} 場，顯示 {filtered.length} 場。
           {view.nextCursor ? '可繼續載入更多活動。' : ''}
-        </p>
+        </p>}
       </section>
 
       {view.refreshError ? <p className={styles.notice} role="alert">{view.refreshError} 目前列表已保留，可再次更新。</p> : null}
@@ -301,45 +338,32 @@ export function EventList({ schoolId, schoolSearch, initialFilters, shortlist }:
         </section>
       ) : (
         <div className={styles.list} aria-label="校園活動列表">
-          {filtered.map((event) => (
-            <article key={campusEventKey(event)} className={styles.item}>
-              <div className={styles.dateTile} aria-hidden="true">
-                {Number.isFinite(Date.parse(event.startsAt)) ? <>
-                  <span>{new Date(event.startsAt).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei', month: 'short' })}</span>
-                  <strong>{new Date(event.startsAt).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei', day: 'numeric' }).replace('日', '')}</strong>
-                </> : <span>待公告</span>}
-              </div>
-              <div className={styles.itemContent}>
-              <div className={styles.meta}>
-                <span className={styles.phase} data-phase={campusEventPhase(event, now)}>
-                  {campusEventPhaseLabel(campusEventPhase(event, now))}
-                </span>
-                <span>{campusEventSourceLabel(event.source)}</span>
-                <time dateTime={event.startsAt || undefined}>
-                  {formatCampusEventDateTime(event.startsAt)}
-                </time>
-                {event.location ? <span>{event.location}</span> : null}
-              </div>
-              <h2>
-                <Link href={buildCampusEventDetailHref(event.id, event.source, schoolSearch, { ...filters, page: view.pagesLoaded })}>
-                  {event.title}
-                </Link>
-              </h2>
-              {event.description ? (
-                <p className={styles.summary}>
-                  {event.description.length > 160
-                    ? `${event.description.slice(0, 160)}…`
-                    : event.description}
-                </p>
-              ) : null}
-              {shortlist ? (
-                <div className={styles.itemActions}>
-                  <CampusEventSaveButton event={event} shortlist={shortlist} />
+          {other.map((event) => {
+            const phase = campusEventPhase(event, now);
+            return (
+              <article key={campusEventKey(event)} className={styles.item}>
+                <div className={styles.itemContent}>
+                  <div className={styles.itemHeader}>
+                    <h2><Link href={destination(event, view.pagesLoaded)}>{event.title}</Link></h2>
+                    {(event.appRegistrationConfigured || event.registrationUrl) && phase === 'upcoming' &&
+                      <span className={styles.badge}>需報名</span>}
+                  </div>
+                  <div className={styles.meta}>
+                    {phase !== 'upcoming' &&
+                      <span className={styles.phase} data-phase={phase}>{campusEventPhaseLabel(phase)}</span>}
+                    <span>{eventDayLabel(event.startsAt, 'short')} <EventTime event={event} /></span>
+                    {event.location && <span>・{event.location}</span>}
+                    <span className={styles.srOnly}>{campusEventSourceLabel(event.source)}</span>
+                  </div>
+                  {searching && event.description && (
+                    <p className={styles.summary}>{event.description.length > 160
+                      ? event.description.slice(0, 160) + '…' : event.description}</p>
+                  )}
                 </div>
-              ) : null}
-              </div>
-            </article>
-          ))}
+                {shortlist && <CampusEventSaveButton event={event} shortlist={shortlist} />}
+              </article>
+            );
+          })}
         </div>
       )}
 

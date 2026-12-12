@@ -139,11 +139,35 @@ test('pre-cancelled requests never start the public transport', async () => {
   expect(fetchSource).not.toHaveBeenCalled();
 });
 
-test('personal class questions and the platform-specific assistant keep their existing paths', async () => {
+test('personal class questions keep their scoped reader', async () => {
   const personal = await askCampusAssistant(input('我現在有課嗎？'));
   expect(personal.tool).toBe('saved-timetable');
-  const platform = await askCampusAssistant({ ...input(), scope: { uid: '', schoolId: 'pu' },
-    platformTimetable: { accountId: 'platform-a', isCurrent: () => true } });
-  expect(platform.tool).toBe('saved-timetable');
   expect(fetchSource).not.toHaveBeenCalled();
+});
+
+test.each(['student', 'teacher', 'merchant', 'club', 'school', 'platform'] as const)(
+  'nuni %s users reach the same anonymous course reader without private credentials', async taskProfile => {
+    const request = jest.fn(), bffRequest = jest.fn();
+    const reply = await askCampusAssistant({ ...input(), scope: { uid: '', schoolId: 'pu' }, taskProfile,
+      platformTimetable: { accountId: 'platform-a', isCurrent: () => true },
+      courseworkRequests: { request, bffRequest } });
+    expect(reply).toMatchObject({ tool: 'public-course-catalog', publicCourseRead: { schoolId: 'nthu',
+      query: '資料庫', status: 'ready', courses: [course] } });
+    expect(fetchSource.mock.calls[0][1]).toMatchObject({ credentials: 'omit', headers: { Accept: 'application/json' } });
+    expect(fetchSource.mock.calls[0][1].headers).not.toHaveProperty('Authorization');
+    expect(request).not.toHaveBeenCalled(); expect(bffRequest).not.toHaveBeenCalled();
+    expect(collectOnDeviceSchoolContext).not.toHaveBeenCalled();
+    expect(localLLM.generate).not.toHaveBeenCalled(); expect(mockCallable).not.toHaveBeenCalled();
+  },
+);
+
+test('a nuni session change discards a pending public lookup before it reaches the view', async () => {
+  const delayed = deferred<ReturnType<typeof response>>();
+  fetchSource.mockReturnValue(delayed.promise);
+  let current = true;
+  const pending = askCampusAssistant({ ...input(), scope: { uid: '', schoolId: 'pu' },
+    platformTimetable: { accountId: 'platform-a', isCurrent: () => current } });
+  current = false;
+  delayed.resolve(response());
+  await expect(pending).rejects.toMatchObject({ code: 'session-changed' });
 });

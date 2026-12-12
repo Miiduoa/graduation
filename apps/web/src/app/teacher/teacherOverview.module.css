@@ -1,0 +1,132 @@
+.overview, .columns, .stack, .panel, .tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  min-width: 0;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+
+.overview h1, .overview h2, .overview h3, .overview p { margin: 0; }
+.overview h1 { font-size: var(--page-title-size); }
+.overview h2 { font-size: 1.125rem; }
+.overview h3 { font-size: 1rem; }
+.overview h2:focus-visible, .overview a:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.overview h2 { scroll-margin-block-start: 96px; }
+
+.toolbar, .actions, .heading, .startRow, .request {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.toolbar, .heading, .startRow, .request { justify-content: space-between; }
+.toolbar p { color: var(--muted); }
+.actions :global(.btn) { min-height: 48px; border-radius: 14px; }
+.actions :global(.primary) {
+  min-width: min(100%, 168px);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.columns { grid-template-columns: minmax(0, 1.82fr) minmax(270px, 1fr); gap: 24px; }
+.panel { padding: clamp(16px, 2vw, 24px); border-radius: 20px; background: var(--surface); gap: 12px; }
+.heading a, .courseRow a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--brand);
+  font-weight: 600;
+}
+.heading a { font-size: .9375rem; }
+.panel h2 span, .request strong {
+  display: inline-block;
+  padding: 4px 10px;
+  font-size: .875rem;
+  background: var(--bg-soft);
+  color: var(--brand);
+  border-radius: 8px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.meeting {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 24px;
+  align-items: baseline;
+  min-height: 44px;
+  font-weight: 600;
+}
+.meeting time { color: var(--brand); font-variant-numeric: tabular-nums; }
+.meeting span span, .request span span, .courseRow time, .deadline, .session time {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 400;
+}
+
+.table { font-size: .9375rem; }
+.tableHeading, .courseRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(96px, .7fr);
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+}
+.tableHeading { background: var(--bg-soft); color: var(--muted); font-size: .875rem; border-radius: 8px; }
+.courseRow { min-height: 64px; border-bottom: 1px solid var(--border); }
+.courseRow:nth-child(odd) { background: var(--bg); }
+.courseRow > div:first-child { font-weight: 600; }
+.courseRow .review {
+  width: 100%;
+  border-radius: 14px;
+  background: var(--bg-soft);
+  justify-content: center;
+  text-align: center;
+  padding: 6px;
+}
+.session, .startRow { padding-block: 12px; border-top: 1px solid var(--border); }
+.session { display: grid; gap: 8px; }
+.session :global(.primary) { color: var(--on-brand); }
+.startRow :global(.btn) { flex-shrink: 0; }
+.error { color: var(--danger); }
+.request { min-height: 68px; padding: 10px 8px; border-radius: 12px; font-weight: 600; }
+.tools { gap: 4px; }
+.tools a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  min-height: 56px;
+  border-radius: 12px;
+}
+.tools svg { color: var(--brand); }
+@media (hover: hover) {
+  .tools a:hover, .request:hover, .review:hover { background: var(--accent-soft); }
+  .meeting:hover, .heading a:hover, .courseRow a:hover { text-decoration: underline; }
+}
+@media (max-width: 980px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .columns, .stack, .overview { gap: 16px; }
+  .toolbar .actions { width: 100%; }
+  .actions :global(.btn) { flex: 1 1 108px; min-width: 0; }
+  .tableHeading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .courseRow { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px; }
+  .courseRow > div:first-child, .courseRow > div:nth-child(2) { grid-column: 1 / -1; }
+  .courseRow > div:last-child { max-width: 108px; }
+  .courseRow .review { padding: 8px 12px; }
+  .meeting { gap: 16px; }
+}

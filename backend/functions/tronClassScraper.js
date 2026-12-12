@@ -1725,6 +1725,7 @@ module.exports = {
   setCampusHttpFetch,
   tcLogin,
   tcFetchCourses,
+  normalizeTcCourse,
   tcFetchModules,
   tcFetchActivities,
   tcFetchAttendance,

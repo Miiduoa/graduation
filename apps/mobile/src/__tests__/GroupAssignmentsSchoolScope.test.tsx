@@ -1,20 +1,10 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { GroupAssignmentsScreen } from '../screens/GroupAssignmentsScreen';
-import { getAnyCachedTCCourses, refreshTCCourses } from '../services/puDataCache';
-import { tcFetchHomeworkActivities, type TCCourse } from '../services/tronClassClient';
 import { webBrowserOpenWithPuTronClassGate } from '../services/tronClassWebUiGate';
 
-const mockAuth = {
-  user: { uid: 'alice' },
-  profile: { uid: 'alice', schoolId: 'pu' },
-  loading: false,
-  profileLoading: false,
-  tokenExpired: false,
-};
 let mockSchool = { id: 'pu', name: '靜宜大學' };
 let mockSelected: string | null = 'pu';
-jest.mock('../state/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('../state/school', () => ({
   useSchool: () => ({
     school: mockSchool,
@@ -22,11 +12,11 @@ jest.mock('../state/school', () => ({
     selectionReady: true,
   }),
 }));
-jest.mock('../services/puDataCache', () => ({
-  getAnyCachedTCCourses: jest.fn(),
-  refreshTCCourses: jest.fn(),
+jest.mock('../screens/TronClassWorkspaceScreen', () => ({
+  TronClassWorkspaceScreen: ({ initialCourse }: { initialCourse?: number | null }) => (
+    require('react').createElement(require('react-native').Text, null, initialCourse === null ? '跨課程作業總覽' : '課程清單')
+  ),
 }));
-jest.mock('../services/tronClassClient', () => ({ tcFetchHomeworkActivities: jest.fn() }));
 jest.mock('../services/tronClassWebUiGate', () => ({
   webBrowserOpenWithPuTronClassGate: jest.fn(),
 }));
@@ -36,21 +26,16 @@ jest.mock('../ui/navigationTheme', () => ({
   useTabBarContentBottomPadding: () => 80,
 }));
 
-const courses = [{ id: 101, name: '靜宜個人課程' }] as TCCourse[];
 beforeEach(() => {
   // Reset this suite's service responses without erasing native API contracts
   // such as AccessibilityInfo's Promise and subscription return values.
   jest.clearAllMocks();
-  jest.mocked(getAnyCachedTCCourses).mockReset();
-  jest.mocked(refreshTCCourses).mockReset();
-  jest.mocked(tcFetchHomeworkActivities).mockReset();
   jest.mocked(webBrowserOpenWithPuTronClassGate).mockReset().mockResolvedValue(true);
-  mockAuth.profile = { uid: 'alice', schoolId: 'pu' };
   mockSchool = { id: 'pu', name: '靜宜大學' };
   mockSelected = 'pu';
 });
 
-test('other campuses open their own LMS and never read the device-wide Providence course cache', async () => {
+test('other campuses open their own LMS and never mount the Providence workspace', async () => {
   mockSelected = 'nthu';
   mockSchool = { id: 'nthu', name: '國立清華大學' };
   const view = render(<GroupAssignmentsScreen />);
@@ -61,41 +46,23 @@ test('other campuses open their own LMS and never read the device-wide Providenc
     ['https://elearn.nthu.edu.tw/'],
     ['https://eeclass.nthu.edu.tw/'],
   ]);
-  expect(getAnyCachedTCCourses).not.toHaveBeenCalled();
-  expect(refreshTCCourses).not.toHaveBeenCalled();
-  expect(tcFetchHomeworkActivities).not.toHaveBeenCalled();
+  expect(view.queryByText('跨課程作業總覽')).toBeNull();
 });
 
-test('a late Providence cache read after switching never starts homework requests', async () => {
-  let resolve!: (value: TCCourse[]) => void;
-  jest.mocked(getAnyCachedTCCourses).mockReturnValue(
-    new Promise((done) => {
-      resolve = done;
-    }),
-  );
+test('the selected Providence student goes straight to bound homework and changing campus removes it', () => {
   const view = render(<GroupAssignmentsScreen />);
+  expect(view.getByText('跨課程作業總覽')).toBeTruthy();
+  expect(webBrowserOpenWithPuTronClassGate).not.toHaveBeenCalled();
   mockSchool = { id: 'ntu', name: '國立臺灣大學' };
   mockSelected = mockSchool.id;
   view.rerender(<GroupAssignmentsScreen />);
-  await act(async () => resolve(courses));
+  expect(view.queryByText('跨課程作業總覽')).toBeNull();
   expect(view.getByRole('link', { name: 'NTU COOL' })).toBeTruthy();
-  expect(tcFetchHomeworkActivities).not.toHaveBeenCalled();
-  expect(view.queryByText('靜宜個人課程')).toBeNull();
 });
 
-test('Providence assignments require a matching current profile and resolved selection', async () => {
-  mockAuth.profile.uid = 'old-account';
-  const view = render(<GroupAssignmentsScreen />);
-  expect(getAnyCachedTCCourses).not.toHaveBeenCalled();
-  mockAuth.profile.uid = 'alice';
+test('an unresolved campus never mounts private homework', () => {
   mockSelected = null;
-  view.rerender(<GroupAssignmentsScreen />);
-  expect(getAnyCachedTCCourses).not.toHaveBeenCalled();
+  const view = render(<GroupAssignmentsScreen />);
+  expect(view.queryByText('跨課程作業總覽')).toBeNull();
   expect(view.queryByRole('link')).toBeNull();
-  jest.mocked(getAnyCachedTCCourses).mockResolvedValue(courses);
-  jest.mocked(tcFetchHomeworkActivities).mockResolvedValue([{ id: 42, title: '學期報告' }]);
-  mockSelected = 'pu';
-  view.rerender(<GroupAssignmentsScreen />);
-  await view.findByText('學期報告');
-  expect(tcFetchHomeworkActivities).toHaveBeenCalledWith(101);
 });

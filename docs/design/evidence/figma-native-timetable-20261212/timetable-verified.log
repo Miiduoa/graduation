@@ -1,0 +1,14 @@
+(node:6) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:21) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/TronClassTimetableCourses.test.tsx
+PASS src/__tests__/PersonalTimetableScreen.test.tsx
+PASS src/__tests__/tronClassTimetableEntry.test.ts
+
+Test Suites: 3 passed, 3 total
+Tests:       72 passed, 72 total
+Snapshots:   0 total
+Time:        8.941 s, estimated 23 s
+Ran all test suites matching /src\/__tests__\/TronClassTimetableCourses.test.tsx|src\/__tests__\/tronClassTimetableEntry.test.ts|src\/__tests__\/PersonalTimetableScreen.test.tsx/i.
+Test results written to: ../../docs/design/evidence/figma-native-timetable-20261212/timetable-verified.json

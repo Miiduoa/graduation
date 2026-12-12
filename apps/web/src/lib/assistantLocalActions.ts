@@ -30,6 +30,7 @@ export type LocalAssistantResult = {
   schoolCoursework?: { revision: string; grantVersion: string; fetchedAt: string };
   schoolCourseworkUnavailable?: true;
   courseworkTargets?: import('./assistantCoursework').AssistantCourseworkTarget[];
+  courseworkSelectionRequired?: true;
 };
 
 export function localScheduleFollowup(question: string, previous?: LocalAssistantResult): string {

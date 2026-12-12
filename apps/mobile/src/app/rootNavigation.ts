@@ -21,6 +21,7 @@ type NestedStackParams = NavigatorScreenParams<ParamListBase> | undefined;
  * 會被推斷為 never。params 統一放寬為 Record，畫面各自驗證。
  */
 export type CampusStackParamList = {
+  CampusDirectory: undefined;
   Explore: Record<string, unknown> | undefined;
   CampusHome: Record<string, unknown> | undefined;
   MapV2: Record<string, unknown> | undefined;
@@ -47,6 +48,7 @@ export type CampusStackParamList = {
 };
 
 export type MessagesStackParamList = {
+  ConnectHome: undefined;
   CampusSocialScreen: Record<string, unknown> | undefined;
   BoardDetail: Record<string, unknown> | undefined;
   PostCompose: Record<string, unknown> | undefined;
@@ -69,17 +71,19 @@ export type MessagesStackParamList = {
   AdminCourseVerify: Record<string, unknown> | undefined;
 };
 
-/** 助理分頁：AIChat 為首頁，校園服務為巢狀堆疊（MapStack）。 */
+/** 助理（隱藏分頁）：不在分頁列上，由頂部列「問 nuni」從任何畫面開啟。 */
 export type AssistantTabParamList = {
   AssistantAwareness: undefined;
   AssistantMemory: undefined;
   AIChat: Record<string, unknown> | undefined;
+  /** 相容仍使用助理 → 校園的舊版導覽容器。 */
   校園: NavigatorScreenParams<CampusStackParamList>;
 };
 
-/** 我的分頁：MeHome 為首頁，訊息為巢狀堆疊（MessagesStack）。 */
+/** 我的分頁：MeHome 為首頁。 */
 export type MeTabParamList = {
   MeHome: Record<string, unknown> | undefined;
+  PrivacySettings: undefined;
   Settings: Record<string, unknown> | undefined;
   LanguageSettings: undefined;
   NotificationSettings: Record<string, unknown> | undefined;
@@ -93,14 +97,21 @@ export type MeTabParamList = {
   BlockedUsers: Record<string, unknown> | undefined;
   SSOLogin: Record<string, unknown> | undefined;
   NuniWorkspace: Record<string, unknown> | undefined;
+  /** 相容仍使用我的 → 訊息的舊版導覽容器。 */
   訊息: NavigatorScreenParams<MessagesStackParamList>;
 };
 
+/**
+ * 根分頁（Figma 2026-12）：今天｜課務｜校園｜交流｜我的，加上不在分頁列上的「助理」。
+ * route key 沿用既有名稱：學習＝課務、訊息＝交流。
+ */
 export type RootTabParamList = {
   Today: NestedStackParams;
-  助理: NavigatorScreenParams<AssistantTabParamList>;
   學習: NestedStackParams;
-  我的: NavigatorScreenParams<MeTabParamList>;
+  校園: NavigatorScreenParams<CampusStackParamList> | undefined;
+  訊息: NavigatorScreenParams<MessagesStackParamList> | undefined;
+  我的: NavigatorScreenParams<MeTabParamList> | undefined;
+  助理: NavigatorScreenParams<AssistantTabParamList> | undefined;
 };
 
 export type RootTabName = keyof RootTabParamList;
@@ -179,8 +190,8 @@ export function rootNavigateNested(
 }
 
 /**
- * 根 Tab → 巢狀 Stack → 某一 screen：例如「我的」分頁內的「訊息」巢狀堆疊、
- * 「助理」分頁內的「校園」巢狀堆疊。
+ * 根 Tab → 巢狀 Stack → 某一 screen：給掛在分頁堆疊內的巢狀堆疊使用
+ *（例如通知目的地或代理路由帶有 nest 時）。
  */
 export function rootNavigateNested2(
   tab: RootTabName,
@@ -193,7 +204,7 @@ export function rootNavigateNested2(
       params !== undefined && Object.keys(params).length > 0
         ? { screen, params, initial: false }
         : { screen, initial: false };
-    // outer 指向的是巢狀堆疊（例如「訊息」「校園」），不是葉子畫面：若該堆疊已存在，
+    // outer 指向的是巢狀堆疊，不是葉子畫面：若該堆疊已存在，
     // 必須回到它而不是再疊一個。React Navigation v7 的 NAVIGATE 預設不會回到已存在
     // 但非目前的 route（沒有 pop 時一律 push），因此這裡在外層 params 帶 pop: true；
     // 巢狀 builder 會把它轉成外層 NAVIGATE 的 pop，內層葉子畫面仍維持 push 新實例。
@@ -206,12 +217,17 @@ export function rootNavigateNested2(
   });
 }
 
-/** 「我的」隱藏 Tab 內的 MeStack route */
+/** 「我的」分頁內的 MeStack route */
 export function rootNavigateMeScreen(screen: string, screenParams?: Record<string, unknown>) {
   return rootNavigateNested('我的', screen, screenParams);
 }
 
-/** 「我的」內的訊息巢狀堆疊 → 校園社群；Today 內的舊路由繼續支援既有程式導覽。 */
+/** 交流分頁 → 校園社群；Today 內的舊路由繼續支援既有程式導覽。 */
 export function rootNavigateCampusCommunity() {
-  return rootNavigateNested2('我的', '訊息', 'CampusSocialScreen');
+  return rootNavigateNested('訊息', 'CampusSocialScreen');
+}
+
+/** 頂部列「問 nuni」：從任何畫面開啟助理對話（隱藏的助理分頁）。 */
+export function rootNavigateAssistant(params?: Record<string, unknown>) {
+  return rootNavigateNested('助理', 'AIChat', params);
 }

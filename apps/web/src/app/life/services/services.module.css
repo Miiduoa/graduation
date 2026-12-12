@@ -1,0 +1,144 @@
+.directory {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(100%, 760px);
+  min-height: min(65svh, 46rem);
+  color: var(--text);
+}
+.search,
+.row {
+  background: var(--surface);
+  border-radius: 20px;
+  padding: 16px;
+}
+.search {
+  display: grid;
+  gap: 8px;
+}
+.notice {
+  margin: 0;
+  padding: 16px;
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--warning-soft);
+}
+.search label,
+.row {
+  font-weight: 500;
+}
+.field {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding-inline: 14px 4px;
+}
+.field:focus-within,
+.row:focus-visible,
+.footer :is(button, a):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.field input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.field input:focus {
+  outline: 0;
+}
+.field button {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.list {
+  display: grid;
+  gap: 16px;
+}
+.row,
+.footer a {
+  text-decoration: none;
+}
+.row {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--text);
+}
+.row svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.row:hover {
+  background: var(--bg-soft);
+}
+.footer {
+  margin-top: auto;
+}
+.footer :is(button, a) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (min-width: 768px) {
+  .directory {
+    gap: 20px;
+    min-height: 0;
+  }
+  .search {
+    padding: 24px;
+  }
+  .footer :is(button, a) {
+    background: var(--bg-soft);
+    color: var(--brand);
+  }
+  .footer[data-empty] button {
+    background: var(--brand);
+    color: var(--on-brand);
+  }
+}
+.pickup {
+  display: grid;
+  gap: 16px;
+}
+.pickup h2 {
+  margin: 0;
+}
+.pickup dl {
+  margin: 0;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--surface);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px 24px;
+}
+.pickup dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

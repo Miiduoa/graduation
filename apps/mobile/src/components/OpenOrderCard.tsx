@@ -5,34 +5,36 @@ import { useSchool } from '../state/school';
 import { useTheme } from '../state/theme';
 import { safeNavigate } from '../utils/safeNavigate';
 import { watchMyOrders, type MyOrder } from '../features/dining';
-import { describePickupNumber, formatShortOrderCode } from '@campus/shared/src/ordering/pickupNumber';
-
-const OPEN_STATUSES = ['pending', 'confirmed', 'preparing', 'ready'];
-
-/** 最新一張還沒取餐的單；沒有就回 null */
-export function latestOpenOrder(orders: MyOrder[]): MyOrder | null {
-  return orders.find((order) => OPEN_STATUSES.includes(order.status)) ?? null;
-}
+import { describePickupNumber, formatShortOrderCode, latestOpenOrder } from '@campus/shared/src/ordering/pickupNumber';
+import { parseOrderFocusId } from '../screens/orderDeepLink';
+export { latestOpenOrder };
 
 /**
  * 首頁的取餐卡：有還沒取餐的單時顯示號碼（沒號碼就寫待給號碼兩行），點了開「我的訂單」。
  * 沒有這種單、沒登入、讀不到就整張不出現。
  */
 export function OpenOrderCard({ navigation }: { navigation?: unknown }) {
+  const auth = useAuth();
+  const { school, selectionReady } = useSchool();
+  if (!auth.user || auth.user.isAnonymous || auth.profile?.uid !== auth.user.uid ||
+      auth.loading || auth.profileLoading || auth.tokenExpired || selectionReady === false || !school.id) return null;
+  return <ConfirmedOrderCard key={JSON.stringify([auth.user.uid, school.id])}
+    uid={auth.user.uid} schoolId={school.id} navigation={navigation} />;
+}
+
+function ConfirmedOrderCard({ uid, schoolId, navigation }: {
+  uid: string; schoolId: string; navigation?: unknown;
+}) {
   const theme = useTheme();
-  const { user } = useAuth();
-  const { school } = useSchool();
-  const uid = user?.uid ?? '';
   const [order, setOrder] = useState<MyOrder | null>(null);
 
   useEffect(() => {
-    setOrder(null);
-    if (!uid || !school.id) return undefined;
     let active = true;
     const stop = watchMyOrders(
-      { userId: uid, schoolId: school.id },
-      (orders, fromCache) => {
-        if (active) setOrder(fromCache ? null : latestOpenOrder(orders));
+      { userId: uid, schoolId },
+      (orders, fromCache, pending) => {
+        if (active) setOrder(fromCache || pending ? null :
+          latestOpenOrder(orders.filter((item) => parseOrderFocusId(item.id) === item.id)));
       },
       () => {
         if (active) setOrder(null);
@@ -42,15 +44,16 @@ export function OpenOrderCard({ navigation }: { navigation?: unknown }) {
       active = false;
       stop();
     };
-  }, [uid, school.id]);
+  }, [uid, schoolId]);
 
   if (!order) return null;
   const pickup = describePickupNumber(order);
+  const status = order.status === 'ready' ? '餐點可取餐' : '還沒取餐';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`還沒取餐的單，${pickup.text}，打開我的訂單`}
-      onPress={() => safeNavigate(navigation as never, 'StudentOrders')}
+      accessibilityLabel={`${status}，${pickup.text}，打開我的訂單`}
+      onPress={() => safeNavigate(navigation as never, 'StudentOrders', { orderId: order.id, schoolId })}
       style={{
         borderWidth: 1,
         borderColor: theme.colors.border,
@@ -61,7 +64,7 @@ export function OpenOrderCard({ navigation }: { navigation?: unknown }) {
         marginVertical: 12,
       }}
     >
-      <Text style={{ color: theme.colors.muted, fontSize: 13 }}>還沒取餐 · {order.shop}</Text>
+      <Text style={{ color: theme.colors.muted, fontSize: 13 }}>{status} · {order.shop}</Text>
       <Text style={{ color: theme.colors.text, fontSize: pickup.state === 'assigned' ? 22 : 16, fontWeight: '700' }}>
         {pickup.text}
       </Text>

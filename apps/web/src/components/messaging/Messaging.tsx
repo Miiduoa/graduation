@@ -1,13 +1,12 @@
 'use client';
 
 import {
-  notificationListFilter,
   notificationTypeLabel,
   notificationCampusLabel,
 } from '@campus/shared/src/notificationListFilter';
 
-
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -27,6 +26,9 @@ import { notificationInboxView } from '@/lib/notificationInboxNavigation';
 import { subscribeServiceListQuery } from '@/lib/serviceListNavigation';
 import { findSchoolById } from '@campus/shared/src/schools';
 import { useAuth } from '@/components/AuthGuard';
+import { courseHrefFromData, isCourseWorkPath, parseCourseWorkHash } from '@/lib/courseWorkLanding';
+import { useMinuteClock } from '@/lib/useMinuteClock';
+import { taipeiDayKey, taipeiParts } from '@campus/shared/src/taipeiTime';
 import { SiteShell } from '@/components/SiteShell';
 import { getAuth } from '@/lib/firebase';
 import {
@@ -48,6 +50,7 @@ import {
   markConversationRead,
   togglePrivateMessageReaction,
   markAccountNotificationRead,
+  markLoadedNotificationsRead,
   notificationDestination,
   type MessagingSession,
   type MessagingFailure,
@@ -57,6 +60,11 @@ import {
 import { isConversationUnread } from '@/lib/conversationAccess';
 import { DmPhotoComposer, DmPhotoMessage } from './DmPhotos';
 import styles from './messaging.module.css';
+
+const reactionChoices = [
+  { emoji: '👍', label: '讚' }, // ui-copy-allow: Firestore reaction key, only the text label is displayed.
+  { emoji: '❤️', label: '愛心' }, // ui-copy-allow: Firestore reaction key, only the text label is displayed.
+] as const;
 
 type FeedState<T> = {
   scope: string;
@@ -188,6 +196,7 @@ export function MessagingShell({
     <SiteShell
       title={title}
       subtitle={subtitle}
+      showAcademicNavigation={false}
       schoolName={session ? findSchoolById(session.schoolId)?.name : undefined}
     >
       <div className={styles.stack}>
@@ -199,13 +208,19 @@ export function MessagingShell({
             {t('通知', 'Notifications')}
           </Link>
         </nav>
-        {listPage && platformReady && <Link className={styles.button} href={campusServiceHref(inboxPath + (platformBox ? '?inbox=school' : '?inbox=platform'), campusSearch)}>
-          {platformBox ? t('查看校內收件匣', 'School inbox') : t('查看平台收件匣', 'Platform inbox')}
+        {listPage && platformReady && !platformBox && <Link className={styles.button} href={campusServiceHref(inboxPath + '?inbox=platform', campusSearch)}>
+          {t('查看平台收件匣', 'Platform inbox')}
         </Link>}
         {loading || (platformBox && platform?.loading) ? (
           <StateNotice status="loading" retry={retry} />
         ) : platformBox && platformReady && platform?.session ? (
-          <PlatformInbox key={platform.session.context + inboxPath} context={platform.session.context} notifications={section === 'notifications'} />
+          <PlatformInbox
+            key={platform.session.context + inboxPath}
+            context={platform.session.context}
+            notifications={section === 'notifications'}
+            schoolHref={campusServiceHref(inboxPath + '?inbox=school', campusSearch)}
+            notificationsHref={campusServiceHref('/messages?inbox=platform', campusSearch)}
+          />
         ) : platformBox ? (
           <div className={styles.notice}>
             <h2>{t('登入後開啟收件匣', 'Sign in to open your inbox')}</h2>
@@ -232,16 +247,48 @@ export function MessagingShell({
     </SiteShell>
   );
 }
-function time(value: string | null) {
-  return value
-    ? new Intl.DateTimeFormat('zh-TW', {
-        month: 'numeric',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }).format(new Date(value))
-    : '時間未提供';
+function clock(value: string | null) {
+  const parts = value && taipeiParts(value);
+  if (!parts) return '時間未提供';
+  return `${String(parts.hour24).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
 }
+
+function dayLabel(value: string | null, now: number | null) {
+  if (!value) return '時間未提供';
+  const parts = taipeiParts(value);
+  if (!parts) return '時間未提供';
+  const key = taipeiDayKey(value);
+  if (now !== null && key === taipeiDayKey(now)) return '今天';
+  if (now !== null && key === taipeiDayKey(now - 86400000)) return '昨天';
+  const year = now !== null && taipeiParts(now)?.year === parts.year ? '' : `${parts.year} 年 `;
+  return `${year}${parts.month} 月 ${parts.day} 日`;
+}
+
+function firstOfDay(rows: { createdAt: string | null }[], index: number) {
+  const key = (value: string | null) => value && taipeiDayKey(value);
+  return index === 0 || key(rows[index].createdAt) !== key(rows[index - 1].createdAt);
+}
+
+function PeerAvatar({ name }: { name: string | null }) {
+  return <span className={styles.avatar} aria-hidden="true">{Array.from(name?.trim() || '訊')[0]}</span>;
+}
+
+/** Only recognize a complete internal course link. Arbitrary message text stays plain text. */
+function CourseMessageLink({ text, campusSearch }: { text: string; campusSearch: string }) {
+  const match = /^(?:https:\/\/nuni\.tw)?(\/(?:classroom\/)?course\/([\w.-]{1,200}))(#[^\s?#]+)?$/u.exec(text.trim());
+  if (!match || !isCourseWorkPath(match[1])) return null;
+  const path = courseHrefFromData({ courseId: match[2] });
+  if (!path || path !== match[1]) return null;
+  const work = parseCourseWorkHash(match[3]);
+  if (match[3] && !work) return null;
+  const href = work ? `${path}#${work.kind}-${encodeURIComponent(work.id)}` : path;
+  return (
+    <Link className={styles.startThread} prefetch={false} href={campusServiceHref(href, campusSearch)}>
+      查看課程
+    </Link>
+  );
+}
+
 function useCurrent(session: MessagingSession) {
   const active = useRef(true);
   const scope = `${session.uid}:${session.schoolId}`;
@@ -257,6 +304,8 @@ function useCurrent(session: MessagingSession) {
     active.current && currentScope.current === scope && getAuth()?.currentUser?.uid === session.uid;
 }
 export function PrivateConversationList({ session }: { session: MessagingSession }) {
+  const campusSearch = useCampusNavigationSearch(useSearchParams());
+  const now = useMinuteClock();
   const subscribe = useCallback(
     (
       receive: Parameters<typeof watchPrivateConversations>[1],
@@ -275,41 +324,23 @@ export function PrivateConversationList({ session }: { session: MessagingSession
       lastReadAt: row.lastReadAt,
       lastMessageSenderId: row.lastSenderId,
     });
-  const unreadCount = conversations.filter(isUnread).length;
   const query = search.trim().toLocaleLowerCase();
-  const rows = conversations.filter(
-    (row) =>
-      (!onlyUnread || isUnread(row)) &&
-      (!query || `${row.peerName ?? ''} ${row.preview}`.toLocaleLowerCase().includes(query)),
+  const matching = conversations.filter(
+    (row) => !query || `${row.peerName ?? ''} ${row.preview}`.toLocaleLowerCase().includes(query),
   );
+  const unreadRows = matching.filter(isUnread);
+  const rows = onlyUnread ? unreadRows : matching;
 
   return (
     <div className={styles.stack}>
-      <div className={styles.inboxHeading}>
-        <div>
-          <h2>我的對話</h2>
-          <p className={styles.muted}>只有目前帳號所屬學校、且你是成員的對話會出現在這裡。</p>
-        </div>
-        <div className={styles.inboxActions}>
-          <Link className={styles.primary} href="/dms/new">
-            新增訊息
-          </Link>
-          <Link className={styles.button} href="/friends">
-            尋找同學
-          </Link>
-          <Link className={styles.button} href="/groups">
-            我的群組
-          </Link>
-        </div>
-      </div>
-      <div className={styles.inboxToolbar}>
+      <div className={styles.threadSearch}>
         <label className={styles.field}>
           搜尋對話
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="姓名、最近訊息"
+            placeholder="搜尋姓名或訊息"
           />
         </label>
         <div className={styles.filterRow} role="group" aria-label="對話篩選">
@@ -319,7 +350,7 @@ export function PrivateConversationList({ session }: { session: MessagingSession
             aria-pressed={!onlyUnread}
             onClick={() => setOnlyUnread(false)}
           >
-            全部 <span>{conversations.length}</span>
+            全部{query && <span>{matching.length}</span>}
           </button>
           <button
             type="button"
@@ -327,7 +358,7 @@ export function PrivateConversationList({ session }: { session: MessagingSession
             aria-pressed={onlyUnread}
             onClick={() => setOnlyUnread(true)}
           >
-            未讀 <span>{unreadCount}</span>
+            未讀{query && <span>{unreadRows.length}</span>}
           </button>
         </div>
         <button className={styles.button} type="button" onClick={retry}>
@@ -338,31 +369,30 @@ export function PrivateConversationList({ session }: { session: MessagingSession
       {state.status === 'ready' &&
         (rows.length ? (
           <div className={styles.list} aria-label="對話列表">
-            <p className={styles.resultCount} role="status">
+            {query && <p className={styles.resultCount} role="status">
               {onlyUnread ? `尚未讀取的 ${rows.length} 個對話` : `顯示 ${rows.length} 個對話`}
-            </p>
+            </p>}
             {rows.map((row) => {
               const unread = isUnread(row);
+              const day = dayLabel(row.lastMessageAt, now);
               return (
                 <Link
                   className={styles.conversation}
                   data-unread={unread}
                   key={row.id}
-                  href={`/dms/${encodeURIComponent(row.id)}`}
+                  href={campusServiceHref(`/dms/${encodeURIComponent(row.id)}`, campusSearch)}
                 >
-                  <div className={styles.avatar} aria-hidden="true">
-                    {row.peerName?.slice(0, 1) || '訊'}
-                  </div>
+                  <PeerAvatar name={row.peerName} />
                   <div className={styles.conversationBody}>
                     <div className={styles.row}>
                       <strong>{row.peerName || '對話'}</strong>
-                      {unread && <span className={styles.badge}>未讀</span>}
+                      <time dateTime={row.lastMessageAt ?? undefined}>
+                        {day === '今天' ? clock(row.lastMessageAt) : day}
+                      </time>
                     </div>
                     <p>{row.preview || '尚無訊息內容'}</p>
+                    {unread && <span className={styles.badge}>未讀</span>}
                   </div>
-                  <time className={styles.muted} dateTime={row.lastMessageAt ?? undefined}>
-                    {time(row.lastMessageAt)}
-                  </time>
                 </Link>
               );
             })}
@@ -394,14 +424,23 @@ export function PrivateConversationList({ session }: { session: MessagingSession
                   查看全部對話
                 </button>
               )}
-              {!search.trim() && !onlyUnread && (
-                <Link className={styles.primary} href="/dms/new">
-                  新增訊息
-                </Link>
-              )}
             </div>
           </section>
         ))}
+      <Link className={styles.startThread} href={campusServiceHref('/dms/new', campusSearch)}>
+        建立對話
+      </Link>
+      <div className={styles.inboxActions}>
+        <Link className={styles.button} href={campusServiceHref('/community', campusSearch)}>
+          返回交流
+        </Link>
+        <Link className={styles.button} href={campusServiceHref('/friends', campusSearch)}>
+          尋找同學
+        </Link>
+        <Link className={styles.button} href={campusServiceHref('/groups', campusSearch)}>
+          我的群組
+        </Link>
+      </div>
     </div>
   );
 }
@@ -414,6 +453,8 @@ export function PrivateConversationView({
   conversationId: string;
   prepared?: PreparedPrivateConversation;
 }) {
+  const campusSearch = useCampusNavigationSearch(useSearchParams());
+  const now = useMinuteClock();
   const viewScope = JSON.stringify([session.uid, session.schoolId, conversationId, prepared?.peerUid]);
   const attempt = useRef<{ scope: string; id: string; body: string; confirmed: boolean } | null>(null);
   const [acknowledgedScope, setAcknowledgedScope] = useState<string | null>(null);
@@ -594,7 +635,7 @@ export function PrivateConversationView({
       if (active()) setReading(false);
     }
   };
-  const react = async (messageId: string, emoji: '👍' | '❤️') => {
+  const react = async (messageId: string, emoji: (typeof reactionChoices)[number]['emoji']) => {
     if (reactionLock.current || state.status !== 'ready' || !active()) return;
     reactionLock.current = true;
     setReacting(`${messageId}:${emoji}`);
@@ -629,51 +670,66 @@ export function PrivateConversationView({
   return (
     <div className={styles.stack}>
       <div className={styles.toolbar}>
-        <Link href="/dms">返回對話列表</Link>
-        {prepared && <Link href="/dms/new">更換收件人</Link>}
-        <button className={styles.button} type="button" onClick={retry} disabled={sending}>
-          重新連線
-        </button>
+        <Link href={campusServiceHref('/dms', campusSearch)}>返回對話列表</Link>
+        {prepared && <Link href={campusServiceHref('/dms/new', campusSearch)}>更換收件人</Link>}
+        {state.status === 'ready' && (
+          <button className={styles.button} type="button" onClick={retry} disabled={sending}>
+            重新連線
+          </button>
+        )}
       </div>
       <StateNotice status={state.status} retry={retry} />
       {state.data && (
         <>
           <div className={styles.chatHeader}>
-            <div>
+            <div className={styles.peer}>
+              <PeerAvatar name={state.data.conversation.peerName} />
               <h2>{state.data.conversation.peerName || '同學'}</h2>
-              {state.data.exists !== false && (
-                <p className={styles.muted}>顯示最近 100 則訊息，搜尋範圍限於已載入的內容。</p>
-              )}
             </div>
-            {state.data.exists !== false && (isConversationUnread({
-              uid: session.uid,
-              lastMessageAt: state.data.conversation.lastMessageAt,
-              lastReadAt: state.data.conversation.lastReadAt,
-              lastMessageSenderId: state.data.conversation.lastSenderId,
-            }) ? (
-              <button className={styles.button} type="button" onClick={read} disabled={reading || state.status !== 'ready'}>
-                {reading ? '更新中…' : '標記已讀'}
-              </button>
-            ) : (
-              <span className={styles.readIndicator}>對話已讀</span>
-            ))}
+            {state.data.exists !== false &&
+              (isConversationUnread({
+                uid: session.uid,
+                lastMessageAt: state.data.conversation.lastMessageAt,
+                lastReadAt: state.data.conversation.lastReadAt,
+                lastMessageSenderId: state.data.conversation.lastSenderId,
+              }) ? (
+                <button
+                  className={styles.button}
+                  type="button"
+                  onClick={read}
+                  disabled={reading || state.status !== 'ready'}
+                >
+                  {reading ? '更新中…' : '標記已讀'}
+                </button>
+              ) : (
+                <span className={styles.readIndicator}>對話已讀</span>
+              ))}
           </div>
-          {state.data.exists !== false && <div className={styles.toolbar}>
-            <label className={styles.field}>
-              搜尋此對話
-              <input
-                type="search"
-                value={messageSearch}
-                onChange={(event) => setMessageSearch(event.target.value)}
-                placeholder="搜尋最近 100 則訊息"
-              />
-            </label>
-            {messageSearch && (
-              <button className={styles.button} type="button" onClick={() => setMessageSearch('')}>
-                清除搜尋
-              </button>
-            )}
-          </div>}
+          {state.data.exists !== false && (
+            <details className={styles.searchOptions}>
+              <summary>{messageSearch ? '調整搜尋' : '搜尋最近訊息'}</summary>
+              <div className={styles.toolbar}>
+                <label className={styles.field}>
+                  搜尋此對話
+                  <input
+                    type="search"
+                    value={messageSearch}
+                    onChange={(event) => setMessageSearch(event.target.value)}
+                    placeholder="搜尋最近 100 則訊息"
+                  />
+                </label>
+                {messageSearch && (
+                  <button
+                    className={styles.button}
+                    type="button"
+                    onClick={() => setMessageSearch('')}
+                  >
+                    清除搜尋
+                  </button>
+                )}
+              </div>
+            </details>
+          )}
           {showJumpToLatest && !messageSearch.trim() && (
             <div className={styles.jumpRow}>
               <button className={styles.jumpButton} type="button" onClick={jumpToLatest}>
@@ -696,63 +752,109 @@ export function PrivateConversationView({
             }}
           >
             {visibleMessages.length ? (
-              visibleMessages.map((row) => (
-                <li
-                  key={row.id}
-                  className={row.senderId === session.uid ? styles.mine : styles.theirs}
-                >
-                  {!row.recalled && row.isStoryReply && (
-                    <small className={styles.messageMeta}>回覆了限時動態</small>
+              visibleMessages.map((row, index) => (
+                <Fragment key={row.id}>
+                  {firstOfDay(visibleMessages, index) && row.createdAt && (
+                    <li className={styles.day}>{dayLabel(row.createdAt, now)}</li>
                   )}
-                  {!row.recalled && row.type === 'image' && row.attachmentPath ? (
-                    <DmPhotoMessage
-                      key={JSON.stringify([session.uid, session.schoolId, conversationId, row.id, row.attachmentPath])}
-                      scope={{ ...photoScope, messageId: row.id }}
-                      path={row.attachmentPath}
-                    />
-                  ) : (
-                    <p>
-                      {row.recalled
-                        ? '訊息已收回'
-                        : row.type === 'text' || row.type === 'reply'
-                          ? row.content
-                          : '此類型訊息請在 App 中查看。'}
-                    </p>
-                  )}
-                  <div className={styles.messageMeta}>
-                    <time dateTime={row.createdAt ?? undefined}>{time(row.createdAt)}</time>
-                    {!row.recalled && (row.type === 'text' || row.type === 'reply') && (
-                      <button
-                        className={styles.copyMessage}
-                        type="button"
-                        onClick={() => void copyMessage(row.id, row.content)}
-                      >
-                        {copiedMessageId === row.id ? '已複製' : '複製'}
-                      </button>
+                  <li className={row.senderId === session.uid ? styles.mine : styles.theirs}>
+                    <span className={styles.srOnly}>
+                      {row.senderId === session.uid
+                        ? '我'
+                        : state.data?.conversation.peerName || '同學'}
+                    </span>
+                    {!row.recalled && row.isStoryReply && (
+                      <span className={styles.messageMeta}>回覆了限時動態</span>
                     )}
-                  </div>
-                  {!row.recalled && (row.type === 'text' || row.type === 'reply') && (
-                    <div className={styles.messageReactions} aria-label="訊息表情回應">
-                      {(['👍', '❤️'] as const).map((emoji) => {
-                        const members = row.reactions?.[emoji] ?? [];
-                        const mine = members.includes(session.uid);
-                        return (
-                          <button
-                            key={emoji}
-                            type="button"
-                            aria-label={`${emoji === '👍' ? '讚' : '愛心'}，目前 ${members.length} 人回應`}
-                            aria-pressed={mine}
-                            className={styles.reactionButton}
-                            disabled={reacting !== null || state.status !== 'ready'}
-                            onClick={() => void react(row.id, emoji)}
-                          >
-                            {emoji}{members.length ? ` ${members.length}` : ''}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </li>
+                    {!row.recalled && row.type === 'image' && row.attachmentPath ? (
+                      <DmPhotoMessage
+                        key={JSON.stringify([
+                          session.uid,
+                          session.schoolId,
+                          conversationId,
+                          row.id,
+                          row.attachmentPath,
+                        ])}
+                        scope={{ ...photoScope, messageId: row.id }}
+                        path={row.attachmentPath}
+                      />
+                    ) : (
+                      <p>
+                        {row.recalled
+                          ? '訊息已收回'
+                          : row.type === 'text' || row.type === 'reply'
+                            ? row.content
+                            : '此類型訊息請在 App 中查看。'}
+                      </p>
+                    )}
+                    {!row.recalled && (row.type === 'text' || row.type === 'reply') ? (
+                      <>
+                        {state.status === 'ready' && (
+                          <CourseMessageLink text={row.content} campusSearch={campusSearch} />
+                        )}
+                        <details className={styles.messageActions}>
+                          <summary aria-label={`${clock(row.createdAt)} 訊息操作`}>
+                            <time dateTime={row.createdAt ?? undefined}>
+                              {clock(row.createdAt)}
+                            </time>
+                            <span aria-hidden="true">•••</span>
+                          </summary>
+                          <div className={styles.messageMeta}>
+                            <button
+                              className={styles.copyMessage}
+                              type="button"
+                              disabled={sending || state.status !== 'ready'}
+                              onClick={() => {
+                                const quote = Array.from(row.content.trim().replace(/\s+/gu, ' '));
+                                const excerpt =
+                                  quote.slice(0, 100).join('') + (quote.length > 100 ? '…' : '');
+                                const next = `「${excerpt}」\n${draft}`;
+                                if (next.length > 4000) {
+                                  setFeedback('草稿加上引文超過 4,000 字，請先縮短草稿。');
+                                  return;
+                                }
+                                setFeedback('');
+                                setDraft(next);
+                                textInput.current?.focus();
+                              }}
+                            >
+                              回覆
+                            </button>
+                            <button
+                              className={styles.copyMessage}
+                              type="button"
+                              onClick={() => void copyMessage(row.id, row.content)}
+                            >
+                              {copiedMessageId === row.id ? '已複製' : '複製'}
+                            </button>
+                          </div>
+                          <div className={styles.messageReactions} aria-label="訊息表情回應">
+                            {reactionChoices.map(({ emoji, label }) => {
+                              const members = row.reactions?.[emoji] ?? [];
+                              const mine = members.includes(session.uid);
+                              return (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  aria-label={`${label}，目前 ${members.length} 人回應`}
+                                  aria-pressed={mine}
+                                  className={styles.reactionButton}
+                                  disabled={reacting !== null || state.status !== 'ready'}
+                                  onClick={() => void react(row.id, emoji)}
+                                >
+                                  {label}
+                                  {members.length ? ` ${members.length}` : ''}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </details>
+                      </>
+                    ) : (
+                      <time dateTime={row.createdAt ?? undefined}>{clock(row.createdAt)}</time>
+                    )}
+                  </li>
+                </Fragment>
               ))
             ) : (
               <li className={styles.empty}>
@@ -784,46 +886,59 @@ export function PrivateConversationView({
             ref={textInput}
             value={draft}
             maxLength={4000}
-            rows={3}
+            rows={1}
             disabled={sending || state.status !== 'ready'}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (!event.nativeEvent.isComposing && (event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+              if (
+                !event.nativeEvent.isComposing &&
+                (event.metaKey || event.ctrlKey) &&
+                event.key === 'Enter'
+              ) {
                 event.preventDefault();
                 void send();
               }
             }}
-            placeholder="輸入訊息，按 Cmd / Ctrl + Enter 傳送"
+            placeholder="輸入訊息"
+            aria-keyshortcuts="Meta+Enter Control+Enter"
           />
         </label>
+        <button
+          className={styles.primary}
+          type="submit"
+          aria-label={sending ? '傳送中…' : '傳送訊息'}
+          disabled={sending || state.status !== 'ready' || !draft.trim()}
+        >
+          {sending ? '傳送中…' : '傳送'}
+        </button>
         {state.status !== 'permission' && (
           <DmPhotoComposer
             key={draftKey}
             scope={prepared ? { ...photoScope, peerUid: prepared.peerUid } : photoScope}
             ready={state.status === 'ready'}
-            confirmedPhotos={state.status === 'ready' ? state.data?.messages.filter((message) =>
-              message.senderId === session.uid && message.type === 'image',
-            ) : undefined}
+            confirmedPhotos={
+              state.status === 'ready'
+                ? state.data?.messages.filter(
+                    (message) => message.senderId === session.uid && message.type === 'image',
+                  )
+                : undefined
+            }
             onSent={confirmedDelivery}
           />
         )}
-        <div className={styles.row}>
-          <small className={styles.muted}>
-            {draft.length} / 4000 · 草稿保留在目前瀏覽器分頁
-          </small>
-          <button
-            className={styles.primary}
-            type="submit"
-            disabled={sending || state.status !== 'ready' || !draft.trim()}
-          >
-            {sending ? '傳送中…' : '傳送訊息'}
-          </button>
-        </div>
+        {draft.length > 3600 && <span className={styles.muted}>{draft.length} / 4000</span>}
       </form>
     </div>
   );
 }
+const quickFilters = [
+  { category: 'all', label: '全部' },
+  { category: 'course', label: '課務' },
+  { category: 'services', label: '生活' },
+] as const;
+
 export function PrivateNotifications({ session }: { session: MessagingSession }) {
+  const now = useMinuteClock();
   const subscribe = useCallback(
     (
       receive: Parameters<typeof watchAccountNotifications>[1],
@@ -898,14 +1013,23 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
   const searchRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [bulk, setBulk] = useState<{
+    status: 'pending' | 'failed' | 'saved';
+    targets: AccountNotification[];
+  } | null>(null);
+  const [marked, setMarked] = useState<string | null>(null);
   const lock = useRef(false);
   const mark = async (notification: AccountNotification) => {
-    if (!isCurrent() || lock.current || state.status !== 'ready') return;
+    if (!isCurrent() || lock.current || state.status !== 'ready' || state.data?.loadingEarlier) return;
     lock.current = true;
-    setPending(`${notification.source}:${notification.id}`);
+    const key = `${notification.source}:${notification.id}`;
+    setPending(key);
+    setBulk(null);
+    setMarked(null);
     setError('');
     try {
       await markAccountNotificationRead(session, notification);
+      if (isCurrent()) setMarked(key);
     } catch {
       if (isCurrent()) setError('未能更新已讀狀態，請稍後再試。');
     } finally {
@@ -913,16 +1037,55 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
       if (isCurrent()) setPending(null);
     }
   };
-  const rows = filterNotifications(state.data?.notifications ?? [], filters);
+  const loaded = state.data?.notifications ?? [];
+  const failedTargets = new Set(bulk?.status === 'failed'
+    ? bulk.targets.map((row) => `${row.source}:${row.id}`) : []);
+  const loadedUnread = loaded.filter((row) => !row.read);
+  const remaining = loadedUnread.filter((row) => failedTargets.has(`${row.source}:${row.id}`));
+  async function markAll() {
+    if (!isCurrent() || lock.current || state.status !== 'ready' || state.data?.loadingEarlier) return;
+    // A retry stays scoped to the original selection, even if newer unread rows arrived.
+    const targets = remaining.length ? remaining : loadedUnread;
+    if (!targets.length) return;
+    lock.current = true;
+    setError('');
+    setMarked(null);
+    setBulk({ status: 'pending', targets });
+    try {
+      await markLoadedNotificationsRead(session, targets, isCurrent);
+      if (isCurrent()) setBulk({ status: 'saved', targets });
+    } catch {
+      if (isCurrent()) setBulk({ status: 'failed', targets });
+    } finally {
+      lock.current = false;
+    }
+  }
+  const bulkPending = bulk?.status === 'pending';
+  const rows = filterNotifications(loaded, filters);
   const hasSearchFilters = !!filters.q.trim() || filters.category !== 'all';
-  const unreadCount = notificationListFilter(state.data?.notifications ?? [], 'unread').length;
+  const unreadCount = loadedUnread.length;
   return (
     <div className={styles.stack}>
+      <div className={styles.quickFilters} role="group" aria-label="通知分類">
+        {quickFilters.map(({ category, label }) => (
+          <button
+            type="button"
+            key={category}
+            aria-pressed={filters.category === category}
+            onClick={() => setFilters({ ...filters, category })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <details className={styles.searchOptions}>
+        <summary>{hasSearchFilters || filters.onlyUnread ? '調整篩選' : '搜尋與篩選'}</summary>
       <div className={styles.inboxToolbar}>
         <label className={styles.field}>
           搜尋通知
           <input
             ref={searchRef}
+            aria-describedby="notification-search-range"
             type="search"
             value={filters.q}
             maxLength={200}
@@ -971,10 +1134,32 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
           更新通知
         </button>
       </div>
-      <p className={styles.muted}>
-        搜尋與篩選涵蓋已載入的近期通知，每個來源最多 50 則。開啟連結後，請在對應服務確認處理結果。
-      </p>
+      </details>
+      <span className={styles.srOnly} id="notification-search-range">
+        搜尋目前已載入的本校通知。
+      </span>
       <StateNotice status={state.status} retry={retry} />
+      {state.status === 'ready' && (
+        <div className={styles.toolbar}>
+          {state.data?.loadEarlier && (
+            <button className={styles.button} type="button" disabled={!!pending || bulkPending}
+              onClick={state.data.loadEarlier}>載入更早通知</button>
+          )}
+          {state.data?.loadingEarlier && <p role="status">正在載入更早通知…</p>}
+          {unreadCount > 0 && (
+            <button className={styles.button} type="button"
+              disabled={!!pending || bulkPending || state.data?.loadingEarlier} onClick={() => void markAll()}>
+              {remaining.length ? '重試全部已讀' : '將已載入的通知全部標為已讀'}
+            </button>
+          )}
+          {bulkPending && <p role="status">正在同步已讀狀態…</p>}
+          {remaining.length > 0 && <p role="alert">全部已讀同步失敗，請確認連線後重試。</p>}
+          {bulk?.status === 'saved' && <p role="status">已同步這次選取的 {bulk.targets.length} 則通知。</p>}
+        </div>
+      )}
+      {marked && state.status === 'ready' && state.data?.notifications.some((item) =>
+        `${item.source}:${item.id}` === marked && item.read
+      ) && <p role="status">通知已標為已讀</p>}
       {error && (
         <p role="alert" className={styles.feedback}>
           {error}
@@ -982,23 +1167,26 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
       )}
       {state.status === 'ready' && (
         <>
-          <p role="status" className={styles.muted}>
+          {(hasSearchFilters || filters.onlyUnread) && <p role="status" className={styles.muted}>
             顯示 {rows.length} / {state.data?.notifications.length ?? 0} 則通知
             {' · '}
             <span>{unreadCount} 則未讀（只含已載入）</span>
-          </p>
+          </p>}
           {!!state.data?.unscopedCount && (
             <p className={styles.muted}>部分通知尚未標示學校，未列入本頁。</p>
           )}
           {rows.length ? (
             <div className={styles.list}>
-              {rows.map((notification) => {
+              {rows.map((notification, index) => {
                 const target = notificationDestination(notification);
                 const DestinationLink = notification.type === 'live_session' ? 'a' : Link;
                 const id = `${notification.source}:${notification.id}`;
                 return (
+                  <Fragment key={id}>
+                  {firstOfDay(rows, index) && notification.createdAt && (
+                    <h2 className={styles.day}>{dayLabel(notification.createdAt, now)}</h2>
+                  )}
                   <article
-                    key={id}
                     className={styles.notification}
                     data-unread={!notification.read}
                   >
@@ -1012,7 +1200,7 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                     </p>
                     <p>{notification.body}</p>
                     <time className={styles.muted} dateTime={notification.createdAt ?? undefined}>
-                      {time(notification.createdAt)}
+                      {clock(notification.createdAt)}
                     </time>
                     <div className={styles.actions}>
                       {target && (
@@ -1027,7 +1215,7 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                         <button
                           className={styles.button}
                           type="button"
-                          disabled={pending !== null}
+                          disabled={pending !== null || bulkPending || state.data?.loadingEarlier}
                           onClick={() => void mark(notification)}
                         >
                           {pending === id ? '更新中…' : '標記已讀'}
@@ -1035,6 +1223,7 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                       )}
                     </div>
                   </article>
+                  </Fragment>
                 );
               })}
             </div>
@@ -1060,6 +1249,8 @@ export function PrivateNotifications({ session }: { session: MessagingSession })
                   type="button"
                   onClick={() => {
                     setFilters(DEFAULT_NOTIFICATION_FILTERS);
+                    const options = searchRef.current?.closest('details');
+                    if (options) options.open = true;
                     searchRef.current?.focus();
                   }}
                 >

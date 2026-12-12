@@ -18,8 +18,8 @@ export function SiteFooter() {
         <Link href="/terms">{t('服務條款', 'Terms')}</Link>
         <Link href="/privacy">{t('隱私權政策', 'Privacy')}</Link>
         <Link href="/refunds">{t('退款政策', 'Refunds')}</Link>
-        <Link href="/cookies">{t('Cookie 政策與設定', 'Cookie policy')}</Link>
-        <Link href="/privacy/requests">{t('資料權利申請', 'Data requests')}</Link>
+        <Link href="/cookies">{t('Cookie 設定', 'Cookies')}</Link>
+        <Link href="/privacy/requests">{t('資料權利申請', 'Privacy requests')}</Link>
         <Link href="/account-deletion">{t('刪除帳號', 'Delete account')}</Link>
         <Link href="/unsubscribe">{t('取消通知訂閱', 'Unsubscribe')}</Link>
         <Link href="/licenses">{t('素材與授權', 'Licenses')}</Link>

@@ -12,6 +12,7 @@ import {
   PublicTodayHomeScreen,
   SchoolConnectionScreen,
 } from './PublicHomeScreens';
+import { CampusDirectoryScreen } from './CampusDirectoryScreen';
 import { ExploreScreen } from './ExploreScreen';
 import { GoogleMapsLikeScreen } from './GoogleMapsLikeScreen';
 import BusAiFirstScreen from './BusAiFirstScreen';
@@ -53,8 +54,7 @@ const SCHOOL_INDEPENDENT_ROUTES = new Set<keyof PreAuthStackParamList>([
   'PublicTodayHome',
   'PublicLearnHome',
   'PublicConnectHome',
-  'DeviceSettings',
-  'LanguageSettings',
+  'CampusDirectory',
   'SchoolConnection',
   'Explore',
   'AIChat',

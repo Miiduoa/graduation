@@ -1,0 +1,25 @@
+{
+  "mode": "actual Next dev login with synthetic guest API responses; no OAuth submission",
+  "headAtRun": "ae65e47997106f3d5731c740dbba513a1bb8770d",
+  "checks": [
+    {
+      "width": 390,
+      "case": "check_unsigned_login_entry",
+      "passed": true
+    },
+    {
+      "width": 1440,
+      "case": "check_unsigned_login_entry",
+      "passed": true
+    }
+  ],
+  "pageErrors": [],
+  "sourceScope": "Related login sources only; this is not a complete Next runtime dependency graph.",
+  "sourceSha256": {
+    "apps/web/src/components/NuniSignIn.tsx": "5821099188d0f5d33920276205740d24394263a127c21ec9293b9088c3a2354d",
+    "apps/web/src/components/legal/AccountConsent.tsx": "2836f4acdfee61faa91b08795e3a2e8f0da03f15ded7228419c6fd31be2ff4ce",
+    "apps/web/src/app/login/page.tsx": "c4200eb2b4d57efa7c27f9f74eb9ee37f351bc205c74082fcef72b1f1143d22e",
+    "scripts/campus-visual-smoke.py": "b75a636471d83b049ebf1b1994353a88427b6b6e8941b6dcdd15febefafe7ebe",
+    "scripts/qa/login-consent/check.py": "9261c2dfa8bf6180a54849c3e5ef89c076e58dfebe255452d1a5c017bd2d0bb2"
+  }
+}

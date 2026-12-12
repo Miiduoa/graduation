@@ -61,6 +61,7 @@ import {
 } from '@/lib/personalImports';
 import { loadHomeData } from '@/lib/homeOverview';
 import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import { currentTronClassCourseworkSnapshot } from '@/lib/tronClassCourseworkSnapshot';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
 import {
@@ -361,7 +362,7 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
 }) {
   const { view } = coursework;
   const busy = view.phase === 'checking' || view.phase === 'reading';
-  const snapshot = view.snapshot;
+  const snapshot = currentTronClassCourseworkSnapshot(view);
   const readTime = snapshot ? Date.parse(snapshot.fetchedAt) : NaN;
   if (view.phase === 'disabled') return null;
   const message = view.message === '顯示上次讀取的課務，可重新讀取以更新。' ? '' : view.message;
@@ -434,7 +435,7 @@ function PersonalCalendarWorkspace({
   });
   const tronClassEnabled = !!tronClassSession && isProvidenceSchoolId(scope.schoolId) && !paused && !nuniLoading &&
     !nuni?.error && !nuni?.pendingLogout && tronClass.view.phase !== 'disabled';
-  const tronClassSnapshot = tronClassEnabled ? tronClass.view.snapshot : null;
+  const tronClassSnapshot = tronClassEnabled ? currentTronClassCourseworkSnapshot(tronClass.view) : null;
   const tronClassDeadlines = useMemo(() =>
     calendarDeadlinesFromTronClassSnapshot(tronClassSnapshot), [tronClassSnapshot]);
   const tronClassCoverage = useMemo(() => calendarTronClassCoverage(tronClassSnapshot), [tronClassSnapshot]);

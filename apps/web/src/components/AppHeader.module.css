@@ -61,12 +61,6 @@
   height: 36px;
 }
 
-.destinationIcon {
-  display: none;
-  flex: none;
-  width: 22px;
-  height: 22px;
-}
 
 .nav {
   grid-area: navigation;
@@ -100,8 +94,7 @@
     background-color var(--motion-fast) var(--ease-out);
 }
 
-.nav > a > svg,
-.destinationIcon img {
+.nav > a > svg {
   display: none;
   flex-shrink: 0;
   width: 22px;
@@ -119,7 +112,9 @@
   display: contents;
 }
 
-.workspaceTools {
+.workspaceTools,
+.workspaceSwitch,
+.roleNav {
   display: none;
 }
 
@@ -234,6 +229,57 @@
 .account > .voiceTrigger[aria-expanded='true'] {
   color: var(--brand);
   font-weight: 600;
+}
+
+.brand .wordmark {
+  color: var(--brand);
+}
+
+.account > .notifications {
+  position: relative;
+  color: var(--text);
+}
+
+.account > .voiceTrigger {
+  min-height: 48px;
+  background: var(--bg-soft);
+  color: var(--brand);
+  padding-inline: 14px;
+  border-radius: 16px;
+  font-weight: 600;
+}
+
+.account .voiceTrigger > svg {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .header .account > .voiceTrigger {
+    padding-inline: 9px;
+  }
+  .header .account .voiceTrigger > span {
+    display: inline;
+  }
+  .header .accountMenu > summary > svg {
+    display: block;
+  }
+  .header .accountMenu > summary > span:not(.retryIndicator) {
+    display: none;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1139px), (max-width: 480px) {
+  .header .account .voiceTrigger > svg { display: block; }
+  .header .account .voiceTrigger > span { display: none; }
+}
+
+@media (max-width: 760px) {
+  .account .noticedCount {
+    position: absolute;
+    top: -4px;
+    right: -3px;
+  }
+  .account .voiceTrigger { position: relative; }
 }
 
 /* How many things the assistant noticed and the user has not looked at yet. */
@@ -518,7 +564,8 @@
   touch-action: manipulation;
 }
 
-.workspaceTools > a {
+.workspaceTools > a,
+.roleNav > a {
   position: relative;
 }
 
@@ -600,7 +647,7 @@
 
 @media (max-width: 760px) {
   .header {
-    grid-template-columns: auto minmax(0, 1fr) 44px auto;
+    grid-template-columns: auto minmax(44px, 1fr) 44px auto;
     grid-template-areas: 'brand campus search account';
     column-gap: 8px;
     row-gap: 0;
@@ -608,7 +655,12 @@
     padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
   }
 
-  .wordmark,
+  .brand .wordmark {
+    font-size: clamp(20px, 6.5vw, 28px);
+    letter-spacing: -0.04em;
+  }
+
+  .brand .mark,
   .accountMenu > summary > svg {
     display: none;
   }
@@ -641,18 +693,18 @@
     z-index: var(--z-nav);
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: stretch;
     gap: 0;
     /* The measured offset is shared with content and floating panels. It must
        not size this bar, or enlarged labels would create a resize loop. */
     min-height: calc(var(--mobile-nav-height, 72px) + env(safe-area-inset-bottom, 0px));
     height: auto;
-    padding: 0 max(0px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px)
-      max(0px, env(safe-area-inset-left, 0px));
+    padding: 10px max(8px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px))
+      max(8px, env(safe-area-inset-left, 0px));
     overflow: visible;
     border-top: 1px solid var(--border);
-    background: var(--bg);
+    background: var(--surface);
   }
 
   /* Translucent material where the platform supports it; solid otherwise,
@@ -662,7 +714,7 @@
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .nav {
       border-top-color: color-mix(in srgb, var(--border) 70%, transparent);
-      background: color-mix(in srgb, var(--bg) 90%, transparent);
+      background: color-mix(in srgb, var(--surface) 95%, transparent);
       -webkit-backdrop-filter: saturate(180%) blur(20px);
       backdrop-filter: saturate(180%) blur(20px);
     }
@@ -687,26 +739,17 @@
     border-radius: var(--radius-sm);
   }
 
-  .nav > a > svg,
-  .destinationIcon img {
+  .nav > a > svg {
     display: block;
   }
 
-  .destinationIcon {
-    display: block;
-  }
 
   .navLabel {
     flex-shrink: 0;
   }
 
   .nav > a::after {
-    top: 0;
-    bottom: auto;
-    inset-inline: 0;
-    width: 24px;
-    height: 2px;
-    margin-inline: auto;
+    display: none;
   }
 
   .nav > a:not([aria-current='page']) > svg {
@@ -714,6 +757,8 @@
   }
 
   .nav > a[aria-current='page'] {
+    border-radius: 16px;
+    background: var(--bg-soft);
     color: var(--brand);
   }
 
@@ -732,6 +777,10 @@
   }
 
   .account > .login {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    text-align: center;
     margin-inline-start: 0;
     padding-inline: 16px;
   }
@@ -800,7 +849,7 @@
 
 @media (max-width: 340px) {
   .header {
-    grid-template-columns: auto minmax(0, 1fr) 44px auto;
+    grid-template-columns: auto minmax(44px, 1fr) 44px auto;
     grid-template-areas: 'brand campus search account';
     row-gap: 0;
     min-height: calc(56px + env(safe-area-inset-top, 0px));
@@ -826,9 +875,12 @@
     gap: 0;
   }
 
-  .accountMenu > summary > span {
-    display: none;
-  }
+  /* Seven 44px targets leave 12px for both edges on a 320px screen. */
+  .header { padding-inline: 6px; column-gap: 0; }
+  .header .account > a, .header .account > button { padding-inline: 4px; }
+  /* At 200% text the label fills the 44px target; padding would push the
+     row past a 320px viewport. */
+  .header .account > a.login { padding-inline: 0; justify-content: center; }
 
   .campus > details > div,
   .accountPanel {
@@ -836,44 +888,139 @@
   }
 }
 
+/* Desktop shell (Figma D01–D16): a 220px white sidebar with the wordmark, the
+   space switcher, that space's destinations and settings at the bottom, beside
+   an 80px toolbar with the school, search, 問 nuni and notifications. */
 @media screen and (min-width: 1140px) {
   :global([data-workspace-shell='true']) > .header {
-    grid-template-columns: minmax(120px, 180px) minmax(180px, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 340px) auto;
     grid-template-areas: 'campus search account';
+    column-gap: 20px;
+    max-width: none;
     min-height: 80px;
-    padding-block: 16px;
+    padding-block: 14px;
+    border: 0;
     row-gap: 0;
+    background: var(--surface);
+  }
+
+  :global([data-workspace-shell='true']) > .header .campus {
+    max-width: 320px;
+    font-weight: 500;
+  }
+
+  :global([data-workspace-shell='true']) > .header .serviceSearch {
+    max-width: 340px;
+    justify-self: end;
   }
 
   :global([data-workspace-shell='true']) > .header .brand {
     position: fixed;
     z-index: var(--z-nav);
-    inset: 12px auto auto 26px;
+    inset: 24px auto auto 24px;
+    justify-content: flex-start;
+    min-height: 56px;
+    padding-inline: 4px;
     gap: 10px;
   }
 
+  :global([data-workspace-shell='true']) > .header .mark {
+    display: none;
+  }
+
   :global([data-workspace-shell='true']) > .header .wordmark {
-    font-size: 1.625rem;
-    letter-spacing: -0.045em;
+    font-size: 1.875rem;
+    letter-spacing: -0.03em;
   }
 
   /* Keep all destinations reachable when the window is short or type is large. */
   :global([data-workspace-shell='true']) > .header .navigationRail {
     position: fixed;
     z-index: var(--z-nav);
-    inset: max(80px, calc(36px + 1.625rem), var(--navigation-header-bottom, 80px)) auto 0 0;
+    inset: max(80px, calc(36px + 1.875rem), var(--navigation-header-bottom, 80px)) auto 0 0;
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 8px;
     width: var(--workspace-navigation-width);
-    padding: 24px 24px 22px;
+    padding: 8px 24px 24px;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
   }
 
-  :global([data-workspace-shell='true']) .navigationRail .nav,
-  :global([data-workspace-shell='true']) .navigationRail .workspaceTools {
+  :global([data-workspace-shell='true']) .navigationRail .workspaceSwitch {
+    position: relative;
+    display: block;
+    flex: none;
+    margin-bottom: 12px;
+  }
+
+  .workspaceSwitch > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 48px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--font-body-sm-size);
+    font-weight: 500;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .workspaceSwitch > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .workspaceSwitch > summary > svg {
+    flex-shrink: 0;
+    color: var(--muted);
+    transform: rotate(90deg);
+    transition: transform var(--motion-fast) var(--ease-out);
+  }
+
+  .workspaceSwitch[open] > summary > svg {
+    transform: rotate(270deg);
+  }
+
+  .workspaceChoices {
+    position: absolute;
+    z-index: var(--z-popover);
+    top: calc(100% + 6px);
+    inset-inline: 0;
+    margin: 0;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+    list-style: none;
+  }
+
+  .workspaceChoices a {
+    display: flex;
+    overflow-wrap: anywhere;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .workspaceChoices a[aria-current='true'] {
+    background: var(--accent-soft);
+    color: var(--brand);
+    font-weight: 600;
+  }
+
+  :global([data-workspace-shell='true']) .navigationRail :is(.nav, .roleNav, .workspaceTools) {
     display: flex;
     flex: none;
     flex-direction: column;
@@ -883,23 +1030,31 @@
   :global([data-workspace-shell='true']) .navigationRail .nav {
     padding: 0;
     border: 0;
+    background: none;
+  }
+
+  /* A role space replaces the personal destinations with its own. */
+  :global([data-workspace-shell='true']) .navigationRail:not([data-workspace='student']) .nav {
+    display: none;
   }
 
   :global([data-workspace-shell='true']) .navigationRail .workspaceTools {
     margin-top: auto;
     padding-top: 12px;
-    border-top: 1px solid var(--border);
   }
 
-  :global([data-workspace-shell='true']) .navigationRail :is(.nav, .workspaceTools) > a {
+  :global([data-workspace-shell='true']) .navigationRail :is(.nav, .roleNav, .workspaceTools) > a {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: flex-start;
     gap: 12px;
-    min-height: 52px;
+    min-height: 48px;
     padding: 9px 12px;
     border-radius: var(--radius-sm);
     color: var(--muted);
+    font-size: var(--font-body-size);
+    font-weight: 500;
     line-height: 1.45;
     text-decoration: none;
     white-space: normal;
@@ -910,13 +1065,13 @@
       background-color var(--duration-normal) var(--ease-standard);
   }
 
-  :global([data-workspace-shell='true']) .navigationRail .nav > a {
-    font-size: var(--font-body-size);
-  }
-
-  :global([data-workspace-shell='true']) .navigationRail .nav > a > svg,
-  :global([data-workspace-shell='true']) .navigationRail .destinationIcon img {
+  :global([data-workspace-shell='true'])
+    .navigationRail
+    :is(.nav, .roleNav, .workspaceTools)
+    > a
+    > svg {
     display: block;
+    flex-shrink: 0;
     width: 20px;
     height: 20px;
   }
@@ -925,9 +1080,6 @@
     text-align: start;
   }
 
-  .destinationIcon {
-    display: block;
-  }
 
   :global([data-workspace-shell='true']) .navigationRail .nav > a::after {
     display: none;
@@ -935,45 +1087,56 @@
 
   :global([data-workspace-shell='true'])
     .navigationRail
-    :is(.nav, .workspaceTools)
+    :is(.nav, .roleNav, .workspaceTools)
     > a[aria-current='page'] {
     background: var(--accent-soft);
     color: var(--brand);
-    font-weight: 650;
+    font-weight: 600;
   }
 
-  :global([data-workspace-shell='true']) .navigationRail :is(.nav, .workspaceTools) > a:active {
+  :global([data-workspace-shell='true'])
+    .navigationRail
+    :is(.nav, .roleNav, .workspaceTools)
+    > a:active {
     background: var(--panel2);
     color: var(--text);
   }
 
   :global([data-workspace-shell='true'])
     .navigationRail
-    :is(.nav, .workspaceTools)
+    :is(.nav, .roleNav, .workspaceTools)
     > a[aria-current='page']:active {
     background: var(--accent-soft);
     color: var(--brand);
   }
 
-  .workspaceTools > a {
-    font-size: var(--font-body-sm-size);
-  }
-
-  .workspaceTools > a > svg {
-    flex-shrink: 0;
+  :global([data-workspace-shell='true']) > .header .account {
+    gap: 8px;
   }
 
   :global([data-workspace-shell='true']) > .header .account > .voiceTrigger {
-    margin-inline-end: 4px;
-    padding-inline: 14px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text);
-    background: var(--surface);
+    min-height: 52px;
+    padding-inline: 18px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--accent-soft);
+    color: var(--brand);
+    font-size: var(--font-body-size);
+    font-weight: 500;
+  }
+
+  :global([data-workspace-shell='true']) > .header .account > .voiceTrigger > span {
+    text-decoration: none;
   }
 
   .header .voiceTrigger > span {
     display: inline;
+  }
+
+  :global([data-workspace-shell='true']) > .header .account > .notifications {
+    padding: 0;
+    border-radius: 12px;
+    color: var(--text);
   }
 
   .voicePanel {
@@ -984,10 +1147,15 @@
 @media screen and (min-width: 1140px) and (hover: hover) and (pointer: fine) {
   :global([data-workspace-shell='true'])
     .navigationRail
-    :is(.nav, .workspaceTools)
-    > a:not([aria-current='page']):hover {
+    :is(.nav, .roleNav, .workspaceTools)
+    > a:not([aria-current='page']):hover,
+  .workspaceChoices a:not([aria-current='true']):hover {
     color: var(--text);
-    background: color-mix(in srgb, var(--text) 6%, var(--workspace-sidebar));
+    background: color-mix(in srgb, var(--text) 5%, var(--surface));
+  }
+
+  .workspaceSwitch > summary:hover {
+    border-color: color-mix(in srgb, var(--text) 30%, var(--border));
   }
 }
 
@@ -1009,6 +1177,10 @@
 }
 
 @media (forced-colors: active) {
+  .nav > a[aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
   .nav > a[aria-current='page']::after {
     background: Highlight;
   }
@@ -1048,6 +1220,8 @@
 
 @media print {
   .workspaceTools,
+  .workspaceSwitch,
+  .roleNav,
   .nav,
   .account,
   .voicePanel {

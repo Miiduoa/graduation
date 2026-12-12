@@ -13,7 +13,7 @@ import { TodayAgent } from '@/features/nuni/TodayAgent';
 import type { HomeCourse } from '@/lib/homeOverview';
 import { ACCOUNT_TERMS, TEACHING_ROLE_LABEL, schoolWorkLinks } from '@campus/shared/src/accountWork';
 import { StudentTodayPage } from '@/components/today/StudentToday';
-import { TronClassTimetable } from '@/components/timetable/TronClassTimetable';
+import { LinkedSchoolTimetable } from '@/components/timetable/TronClassTimetable';
 import { TodaySchoolCoursework } from '@/components/today/TodaySchoolCoursework';
 import { TeacherTodayPage } from '@/components/today/TeacherToday';
 import type { TodayWorkItem } from '@/components/today/todayTimeline';
@@ -38,6 +38,7 @@ export default function HomePage() {
     session,
     mergedHomeData: data,
     sourceRows: rows,
+    schoolCoursework,
     now,
     loading,
     failed,
@@ -120,7 +121,7 @@ export default function HomePage() {
 
 
   const teaching = data?.courses.filter((course) => teachingRoles.includes(course.role)) ?? [];
-  const studying = data?.courses.filter((course) => !teachingRoles.includes(course.role)) ?? [];
+  const studying = data?.courses.filter((course) => course.role === 'student' || course.role === 'member') ?? [];
 
   const [presentation, setPresentation] = useState<{ owner: string; teacherOnly: boolean } | null>(
     null,
@@ -135,6 +136,7 @@ export default function HomePage() {
     const nextTeacherOnly =
       Boolean(teaching.length) &&
       !studying.length &&
+      !data?.courses.some(course => course.role === 'unknown') &&
       !data?.tasks.length &&
       !schoolTasks.length &&
       (!failed || presentationReady);
@@ -148,6 +150,7 @@ export default function HomePage() {
   // Each to-do keeps the source it was read from, so Today can label it when
   // sources are mixed. Removed to-dos leave through the list's own exit animation.
   const nuniTasks = rows.nuni?.data?.tasks;
+  const schoolLmsTasks = rows.tronclass?.data?.tasks;
   const todos = useMemo<TodayWorkItem[]>(() => {
     const existing = sources.flatMap(source =>
       todayTodosFromHomeTasks(rows[source]?.data?.tasks ?? []).map(todo => ({
@@ -331,7 +334,7 @@ export default function HomePage() {
           onRetryTodos={retryIncompleteSources}
         />
       )}
-      {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <TronClassTimetable />}
+      {!blocked && teacherOnly && platformSession && schoolCourseworkCampusId && <LinkedSchoolTimetable />}
       {blocked && assistant}
       {!teacherOnly && signedIn && platformSession && tronClassConnectEnabled && (!rows.tronclass || !schoolCoursework.view.connection?.connected) ? (
         <p className={styles.todayNotice}>

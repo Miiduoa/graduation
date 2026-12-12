@@ -7,7 +7,13 @@ import {
   type TodayClass,
   type TodayTodo,
 } from '@campus/shared/src/pickNextAction';
-import { taipeiParts } from '@campus/shared/src/taipeiTime';
+import { taipeiDayKey, taipeiParts } from '@campus/shared/src/taipeiTime';
+import { personalEventsOnDate } from '@campus/shared/src/imports/monthCalendar';
+import {
+  PERSONAL_IMPORT_MAX_ID_LENGTH,
+  type PersonalImportRecord,
+} from '@campus/shared/src/imports/types';
+import { validatePersonalImportRow } from '@campus/shared/src/imports/validation';
 
 /** Where a to-do was read from. Classes always come from the personal timetable. */
 export type TodayWorkSource = 'nuni' | 'school' | 'tronclass';

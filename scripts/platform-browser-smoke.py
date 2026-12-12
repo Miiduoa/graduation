@@ -10,6 +10,7 @@ aborted and unlisted private routes fail. DTOs follow Miiduoa/nuni-prod@9de47b4b
 the browser transport is Campus One /api/nuni and /api/platform-admin.
 """
 import asyncio
+import re
 import importlib.util
 import json
 import os
@@ -19,6 +20,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from playwright.async_api import async_playwright, expect
+
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = os.environ.get('PLATFORM_BROWSER_URL', os.environ.get('CAMPUS_VISUAL_URL', 'http://127.0.0.1:3100'))
@@ -404,7 +410,7 @@ async def admin_returns(browser, checks, errors):
                     action = await button.locator('..').get_attribute('action')
                     assert parse_qs(urlparse(action).query)['returnUrl'] == [target], action
                 else:
-                    action = page.get_by_role('link', name='繼續使用', exact=True)
+                    action = page.get_by_role("link", name=link_name('繼續使用'))
                     await expect(action).to_have_attribute('href', target)
                     await action.click()
                     await page.wait_for_url(lambda value: urlparse(value).path == path)

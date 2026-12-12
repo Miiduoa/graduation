@@ -21,7 +21,10 @@ import { useSignOutFeedback } from './useSignOutFeedback';
 
 type Navigation = { goBack?: () => void; navigate?: (screen: string, params?: Record<string, unknown>) => void };
 
-export default function SettingsAiFirstScreen({ navigation }: { navigation?: Navigation }) {
+export default function SettingsAiFirstScreen({
+  navigation,
+  route,
+}: { navigation?: Navigation; route?: { name?: string } }) {
   const auth = useAuth();
   const confirmSignedOut = useSignOutFeedback();
   const bottomPadding = useTabBarContentBottomPadding();
@@ -157,6 +160,75 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
     ]);
   };
 
+  const dataActions = (
+    <>
+      <AIRow
+        testID="settings-blocked-users"
+        title="已封鎖的對象"
+        hint="查看你封鎖的人，或移除封鎖"
+        onPress={go('BlockedUsers')}
+      />
+      <AIRow
+        testID="settings-export-data"
+        title="匯出我的資料"
+        onPress={go('DataExport')}
+      />
+    </>
+  );
+  const legalActions = (
+    <>
+      <AIRow
+        title="服務條款"
+        tag={termsUrl ? undefined : '暫無連結'}
+        tagTone="warning"
+        disabled={!termsUrl}
+        onPress={() => void openLegal(termsUrl)}
+      />
+      <AIRow
+        title="隱私政策"
+        tag={privacyUrl ? undefined : '暫無連結'}
+        tagTone="warning"
+        disabled={!privacyUrl}
+        onPress={() => void openLegal(privacyUrl)}
+      />
+      {legalError?.scope === scope ? (
+        <Text testID="settings-legal-error" accessibilityRole="alert" style={{ color: aiTokens.danger, padding: 12 }}>
+          {legalError.message}
+        </Text>
+      ) : null}
+    </>
+  );
+  const deleteAction = (
+    <AIRow
+      title="刪除帳號"
+      disabled={busy}
+      onPress={go('AccountDeletion')}
+    />
+  );
+
+  if (route?.name === 'PrivacySettings') {
+    return (
+      <AIDetailScreen
+        title="隱私與資料"
+        bottomPadding={bottomPadding}
+        onBack={() => navigation?.goBack?.()}
+      >
+        {uid ? (
+          <>
+            <AISection title="目前使用的資料">
+              <AIRow title="課程與作業" tag="學校連線" static />
+              <AIRow title="校園動態" tag="依公開範圍" static />
+              <AIRow title="助理權限" hint="送出操作前，逐次核對內容" onPress={go('AssistantPermissions')} />
+            </AISection>
+            <AISection title="資料權利">{dataActions}</AISection>
+          </>
+        ) : null}
+        <AISection title="政策">{legalActions}</AISection>
+        {uid ? <AISection title="帳號管理">{deleteAction}</AISection> : null}
+      </AIDetailScreen>
+    );
+  }
+
   return (
     <AIDetailScreen
       testID="settings-screen"
@@ -261,6 +333,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
       {uid ? (
         <>
           <AISection title="通知與個人資料">
+            <AIRow title="隱私與資料" onPress={go('PrivacySettings')} />
             <AIRow
               title="通知設定"
               onPress={go('NotificationSettings')}
@@ -269,17 +342,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
               title="個人資料"
               onPress={go('ProfileEdit')}
             />
-            <AIRow
-              testID="settings-blocked-users"
-              title="已封鎖的對象"
-              hint="查看你封鎖的人，或移除封鎖"
-              onPress={go('BlockedUsers')}
-            />
-            <AIRow
-              testID="settings-export-data"
-              title="匯出我的資料"
-              onPress={go('DataExport')}
-            />
+            {dataActions}
           </AISection>
           <AICard title="學校帳號與密碼">
             <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
@@ -291,23 +354,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
 
       <AISection title="關於 nuni">
         {version ? <AIRow title="版本" tag={version} static /> : null}
-        <AIRow
-          title="服務條款"
-          subtitle={termsUrl ? undefined : '目前無法提供條款連結'}
-          disabled={!termsUrl}
-          onPress={() => void openLegal(termsUrl)}
-        />
-        <AIRow
-          title="隱私政策"
-          subtitle={privacyUrl ? undefined : '目前無法提供隱私政策連結'}
-          disabled={!privacyUrl}
-          onPress={() => void openLegal(privacyUrl)}
-        />
-        {legalError?.scope === scope ? (
-          <Text testID="settings-legal-error" accessibilityRole="alert" style={{ color: aiTokens.danger, padding: 12 }}>
-            {legalError.message}
-          </Text>
-        ) : null}
+        {legalActions}
         <AIRow title="意見回饋" onPress={go('Feedback')} />
       </AISection>
 
@@ -323,11 +370,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
               {logoutError.message}
             </Text>
           ) : null}
-          <AIRow
-            title="刪除帳號"
-            disabled={busy}
-            onPress={go('AccountDeletion')}
-          />
+          {deleteAction}
         </AISection>
       ) : null}
     </AIDetailScreen>

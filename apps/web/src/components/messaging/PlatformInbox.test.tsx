@@ -4,7 +4,7 @@ import { PlatformInbox } from './PlatformInbox';
 
 const language = vi.hoisted(() => ({ english: false }));
 vi.mock('@/lib/useWebLanguage', () => {
-  const chinese = (zh: string, _en: string) => zh;
+  const chinese = (zh: string) => zh;
   const english = (_zh: string, en: string) => en;
   return { useWebLanguage: () => (language.english ? english : chinese) };
 });
@@ -87,6 +87,7 @@ it('retains both invitation fields after 429 and never treats the response as an
 it('shows only the returned invitation and expiry, and keeps the previous code if regeneration fails', async () => {
   language.english = false;
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-11T06:30:00Z'));
   let invites = 0;
   vi.stubGlobal(
     'fetch',
@@ -115,6 +116,9 @@ it('shows only the returned invitation and expiry, and keeps the previous code i
   expect(screen.queryByText('NU-EXAMPLE')).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: '單次邀請碼' }));
   fireEvent.click(screen.getByRole('button', { name: '重新產生邀請碼' }));
+  expect(invites).toBe(1);
+  expect(screen.getByLabelText('對方看到的名字')).toHaveProperty('value', '本人');
+  fireEvent.click(screen.getByRole('button', { name: '產生一天有效的單次邀請碼' }));
   await screen.findByRole('alert');
   expect(screen.getByText('b'.repeat(32))).toBeTruthy();
 });

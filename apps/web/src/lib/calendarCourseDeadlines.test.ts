@@ -183,7 +183,7 @@ it('keeps undated, malformed and orphaned school work out of date lists and dedu
     { ...item, id: 52, deadline: null }, { ...item, id: 53, deadline: 'invalid' },
     { ...item, id: 54, courseId: 999 }, { ...item, id: -1 },
   ];
-  expect(calendarDeadlinesFromTronClassSnapshot(snapshot).map((row) => row.id)).toEqual(['tronclass:12:51']);
+  expect(calendarDeadlinesFromTronClassSnapshot(snapshot).map((row) => row.id)).toEqual([`tronclass:${schoolSnapshot().revision}:12:51`]);
   expect(calendarDeadlinesFromTronClassSnapshot(null)).toEqual([]);
 });
 

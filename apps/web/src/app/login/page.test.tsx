@@ -657,7 +657,7 @@ it('keeps a school task school-only when student ID is not available', () => {
   state.user = null;
   render(<LoginPage />);
   expect(screen.queryByTestId('platform-sign-in')).toBeNull();
-  expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 TronClass 官網選校（另開分頁）' })).toBeNull();
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('連線學校帳號');
   expectSchoolLoginClosed();
   expect(notOpenState()).toBeNull();
@@ -1145,7 +1145,7 @@ it.each(['/merchant', '/merchant/apply', '/merchant/workspace'])(
     state.studentId = true;
     render(<LoginPage />);
     expect(screen.getByTestId('platform-sign-in').getAttribute('data-return-url')).toBe(returnUrl);
-    expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '在 TronClass 官網選校（另開分頁）' })).toBeNull();
     expect(screen.queryByLabelText('學號')).toBeNull();
     expect(screen.queryByLabelText('密碼')).toBeNull();
     expect(replace).not.toHaveBeenCalled();
@@ -1316,7 +1316,7 @@ it('opens the external TronClass institution directory without a selected nuni s
   state.params = new URLSearchParams();
   state.user = null;
   render(<LoginPage />);
-  const directory = screen.getByRole('link', { name: '在 TronClass 官網選校' });
+  const directory = screen.getByRole('link', { name: '在 TronClass 官網選校（另開分頁）' });
   expect(directory.getAttribute('href')).toBe('https://az.tronclass.com/login#/');
   expect(directory.getAttribute('target')).toBe('_blank');
   expect(directory.getAttribute('rel')).toContain('noreferrer');
@@ -1502,7 +1502,7 @@ it('offers the selected school’s official LMS even when in-app school login is
   expect(ntuPortal.getAttribute('href')).toBe('https://cool.ntu.edu.tw/');
   expect(ntuPortal.closest('details')).toBeNull();
   expect(ntuPortal.closest('form')).toBeNull();
-  expect(screen.queryByRole('link', { name: '在 TronClass 官網選校' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '在 TronClass 官網選校（另開分頁）' })).toBeNull();
   expect(signIn).not.toHaveBeenCalled();
 });
 

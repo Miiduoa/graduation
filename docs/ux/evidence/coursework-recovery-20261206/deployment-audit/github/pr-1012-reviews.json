@@ -1,0 +1,128 @@
+[
+  {
+    "id": 6201700644,
+    "node_id": "PRR_kwDORvCyI88AAAABcaZxJA",
+    "user": {
+      "login": "Miiduoa",
+      "id": 107848266,
+      "node_id": "U_kgDOBm2iSg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/107848266?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/Miiduoa",
+      "html_url": "https://github.com/Miiduoa",
+      "followers_url": "https://api.github.com/users/Miiduoa/followers",
+      "following_url": "https://api.github.com/users/Miiduoa/following{/other_user}",
+      "gists_url": "https://api.github.com/users/Miiduoa/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/Miiduoa/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/Miiduoa/subscriptions",
+      "organizations_url": "https://api.github.com/users/Miiduoa/orgs",
+      "repos_url": "https://api.github.com/users/Miiduoa/repos",
+      "events_url": "https://api.github.com/users/Miiduoa/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/Miiduoa/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "body": "12/05 16:27 跨端整合逐檔核對（非核准）：目前 main `56941bfbda527e482d722502c1a9dc2918076a9e`。#1011 (`c16e13c9bb6c6899001c4423cd46e4a0c9df43f0`, 280 檔) 與本 PR（515 檔）重疊 279 檔；唯一不在本 PR diff 的 #1011 檔案是 `apps/mobile/src/hooks/useReducedMotion.ts`。已直接比對兩邊及 main 的完整原始碼，確認本 PR hook blob 仍為 main `b7761db9930e02dcb89f5d0b7474acafe06bd747`，而 #1011 是 `f58035155bfeefdf91a86b6daf0f657a187dec6f`，提供共享 `useSystemReduceMotionStatus`（loading/enabled/disabled/unavailable）。本 PR `AccessibilitySettingsScreen.tsx` blob `f05bb7cd642b60abaea50f1152a294847ac57ae8` 仍自行註冊 reduceMotionChanged 與發起獨立系統讀取；#1011 blob `4fac821870d87a4c4c1e2b9d57eeaafd7d60c54f` 已合併觀察器。這是具體的待整合差異，不是宣稱本 PR 目前 runtime 崩潰。請整合時成對保留共享 hook 與設定頁、測試事件先於初始查詢、拒絕時維持減少動態、最後訂閱者卸載清理及設定頁與按壓動畫一致，保留課務功能與其他測試。#1013 另有 28 檔不在本 PR diff，含 AssistantThread、AssistantWorkspaceEntry、course workspace、TodayWelcome；不能只依綠燈關閉或覆蓋。#1013 精確候選 `7ceb42491cf8b9bf5a6fbbfbb4007afd9273da6a` 原始 Maestro 日誌 13 passed/0 failed/0 skipped：https://github.com/Miiduoa/graduation/actions/runs/47488670201/job/145576158033 ，不移植為 #1012 驗收。#1011/#1012 iOS 已建置成功但完整 suite 仍執行中。此輪先協調既有 PR，不推送重複程式、不重置進行中的驗收，尚未取得授權審查。",
+    "state": "COMMENTED",
+    "html_url": "https://github.com/Miiduoa/graduation/pull/1012#pullrequestreview-6201700644",
+    "pull_request_url": "https://api.github.com/repos/Miiduoa/graduation/pulls/1012",
+    "author_association": "OWNER",
+    "is_copilot_code_review": false,
+    "copilot_code_review_effort": null,
+    "_links": {
+      "html": {
+        "href": "https://github.com/Miiduoa/graduation/pull/1012#pullrequestreview-6201700644"
+      },
+      "pull_request": {
+        "href": "https://api.github.com/repos/Miiduoa/graduation/pulls/1012"
+      }
+    },
+    "submitted_at": "2026-12-05T08:28:55Z",
+    "commit_id": "10726093e0f5470cb0e7760f4ab02ecee91cb91d"
+  },
+  {
+    "id": 6202709648,
+    "node_id": "PRR_kwDORvCyI88AAAABcbXWkA",
+    "user": {
+      "login": "Miiduoa",
+      "id": 107848266,
+      "node_id": "U_kgDOBm2iSg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/107848266?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/Miiduoa",
+      "html_url": "https://github.com/Miiduoa",
+      "followers_url": "https://api.github.com/users/Miiduoa/followers",
+      "following_url": "https://api.github.com/users/Miiduoa/following{/other_user}",
+      "gists_url": "https://api.github.com/users/Miiduoa/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/Miiduoa/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/Miiduoa/subscriptions",
+      "organizations_url": "https://api.github.com/users/Miiduoa/orgs",
+      "repos_url": "https://api.github.com/users/Miiduoa/repos",
+      "events_url": "https://api.github.com/users/Miiduoa/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/Miiduoa/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "body": "#1011 已合併至 main 8fa0f13d78f9b50338b35f132261b9f4ed230dcf，但主線仍以自訂 responder 處理 ActionPressable；#1012 目前相對該 main ahead 56 / behind 3、存在合併衝突。本輪由 main 建立窄幅草稿 #1019（head dca811e6adbee890a1f598ffa593c0cdc85d504e），復用本 PR 的原生 Pressable 動畫架構，保留 main 預設無障礙 role 並補長按、手勢取消測試。全 28 個原開放 PR 文件列表已比對，只有本 PR 與這兩個檔案重疊；請整合時保留 #1019 的新增測試及本 PR 的課務功能，不要全檔覆蓋。#1019 尚待精確候選 SHA CI/CodeQL/Maestro/獨立審查，未驗證拖離、讀屏、鍵盤；此為協調紀錄，非核准。",
+    "state": "COMMENTED",
+    "html_url": "https://github.com/Miiduoa/graduation/pull/1012#pullrequestreview-6202709648",
+    "pull_request_url": "https://api.github.com/repos/Miiduoa/graduation/pulls/1012",
+    "author_association": "OWNER",
+    "is_copilot_code_review": false,
+    "copilot_code_review_effort": null,
+    "_links": {
+      "html": {
+        "href": "https://github.com/Miiduoa/graduation/pull/1012#pullrequestreview-6202709648"
+      },
+      "pull_request": {
+        "href": "https://api.github.com/repos/Miiduoa/graduation/pulls/1012"
+      }
+    },
+    "submitted_at": "2026-12-05T11:35:01Z",
+    "commit_id": "2b8cee3fb15235c8b28b878baf762aa34446f25c"
+  },
+  {
+    "id": 6206878584,
+    "node_id": "PRR_kwDORvCyI88AAAABcfVzeA",
+    "user": {
+      "login": "Miiduoa",
+      "id": 107848266,
+      "node_id": "U_kgDOBm2iSg",
+      "avatar_url": "https://avatars.githubusercontent.com/u/107848266?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/Miiduoa",
+      "html_url": "https://github.com/Miiduoa",
+      "followers_url": "https://api.github.com/users/Miiduoa/followers",
+      "following_url": "https://api.github.com/users/Miiduoa/following{/other_user}",
+      "gists_url": "https://api.github.com/users/Miiduoa/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/Miiduoa/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/Miiduoa/subscriptions",
+      "organizations_url": "https://api.github.com/users/Miiduoa/orgs",
+      "repos_url": "https://api.github.com/users/Miiduoa/repos",
+      "events_url": "https://api.github.com/users/Miiduoa/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/Miiduoa/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "body": "跨分支協調：最新 main 1087c3180b64826dd5fffe2913123ca10a8105b8 已包含 #997 原有服務讀屏名稱與測試，保留新版精簡可視文案。#997 已同步 main 並於 a571dc3d1219841145c29bbd8475449e18d67b66 補上 QuickCampusEntry 雲端搜尋結果的同目的地 preview message/items 讀屏名稱及切換帳號回歸測試。此 #1012 精確 head 的同一元件仍僅用 action.description，請在整合時保留 #997 這兩檔的新增邏輯與自身既有變更，不使用整檔覆蓋。新候選 CI/Maestro 尚未通過，VoiceOver/TalkBack 未實測；此為協調記錄，不是核准。",
+    "state": "COMMENTED",
+    "html_url": "https://github.com/Miiduoa/graduation/pull/1012#pullrequestreview-6206878584",
+    "pull_request_url": "https://api.github.com/repos/Miiduoa/graduation/pulls/1012",
+    "author_association": "OWNER",
+    "is_copilot_code_review": false,
+    "copilot_code_review_effort": null,
+    "_links": {
+      "html": {
+        "href": "https://github.com/Miiduoa/graduation/pull/1012#pullrequestreview-6206878584"
+      },
+      "pull_request": {
+        "href": "https://api.github.com/repos/Miiduoa/graduation/pulls/1012"
+      }
+    },
+    "submitted_at": "2026-12-05T23:38:04Z",
+    "commit_id": "2b8cee3fb15235c8b28b878baf762aa34446f25c"
+  }
+]

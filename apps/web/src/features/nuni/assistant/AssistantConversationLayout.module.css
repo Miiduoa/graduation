@@ -52,10 +52,17 @@
 .conversation { min-width: 0; min-height: 100%; }
 .details ul { list-style: none; margin: 0; padding: 0 12px 12px; display: grid; gap: 8px; }
 .details button { display: grid; gap: 8px; border: 1px solid var(--border); background: var(--surface); }
+.details button[aria-current='true'] { border-color: var(--brand); background: var(--accent-soft); }
+.details ul.cardSteps { margin-top: 8px; padding: 0 0 0 12px; border-inline-start: 1px solid var(--border); }
 .details strong { font-weight: 600; }
 .actionState { width: fit-content; font-size: var(--font-body-sm-size); line-height: 1.5; color: var(--muted); }
-.actionState[data-state='verified'] { color: var(--brand); }
-.actionState[data-state='unknown'], .actionState[data-state='conflict'] { color: var(--danger); }
+.actionState[data-state='completed'] { color: var(--brand); }
+.actionState[data-state='unknown'], .actionState[data-state='blocked'] { color: var(--danger); }
+.workspace [data-assistant-card-index]:focus-visible,
+.workspace [data-assistant-task-step-index]:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 4px;
+}
 @media (hover: hover) {
   .history button:hover:not(:disabled), .details button:hover { background: var(--bg-soft); }
 }
@@ -76,4 +83,28 @@
   .history nav button { flex: 0 0 auto; max-width: 230px; width: auto; }
   .historyBody { padding: 0 12px 12px; }
   .history .newConversation { min-width: 112px; width: fit-content; }
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 12px 12px;
+}
+.filters button {
+  display: block;
+  flex: 1 1 auto;
+  width: auto;
+  padding: 8px;
+  text-align: center;
+  font-size: var(--font-body-sm-size);
+}
+.filters button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--brand);
+  font-weight: 650;
+}
+.details button:disabled { opacity: .65; cursor: default; }
+@media (min-width: 1280px) {
+  .details { max-height: 85dvh; overflow-y: auto; }
 }

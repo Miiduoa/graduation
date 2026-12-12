@@ -1,6 +1,6 @@
 import { validateMerchantWorkspaceIdentity } from '@campus/shared/src/nuniMerchantOperations';
 
-export type MerchantWorkspaceSection = 'overview' | 'orders';
+export type MerchantWorkspaceSection = 'overview' | 'orders' | 'menu';
 export type MerchantWorkspaceQueue = 'all' | 'incoming' | 'active';
 export type MerchantWorkspaceLocation =
   | { status: 'list' }
@@ -25,7 +25,7 @@ export const merchantLocationsHref = `${workspacePath}?view=locations`;
 export const merchantApplicationsHref = `${workspacePath}?view=applications#merchant-applications-title`;
 
 function readSection(value: unknown): MerchantWorkspaceSection {
-  return value === 'orders' ? 'orders' : 'overview';
+  return value === 'orders' || value === 'menu' ? value : 'overview';
 }
 
 function readQueue(value: unknown): MerchantWorkspaceQueue {

@@ -8,7 +8,7 @@ const bindingPath = (owner) => `_tronClassBindings/${createHash('sha256').update
 
 function addSchoolGrant(state, ownerKey, uid, revision = 'a'.repeat(32)) {
   const id = createHash('sha256').update(ownerKey).digest('hex');
-  const entry = { ownerKey, bindingRevision: revision, role: 'student', studentId: '410123456',
+  const entry = { authorityVersion: '2', ownerKey, bindingRevision: revision, role: 'student', studentId: '410123456',
     expiresAt: new Date(NOW + 86_400_000) };
   const grantPath = `_tronClassSchoolGrants/${id}`;
   const userPath = `users/${uid}`, memberPath = `schools/pu/members/${uid}`;
@@ -560,7 +560,7 @@ test.each(['revoked', 'removed'])('the callable boundary lets the same closing o
     const grant = addSchoolGrant(state, ownerKey, uid);
     const signedRequest = request({}, uid);
     Object.assign(signedRequest.auth.token, {
-      schoolIdentitySource: 'tronclass', tronClassOwnerKey: ownerKey, tronClassGrantId: grant.id,
+      schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2', tronClassOwnerKey: ownerKey, tronClassGrantId: grant.id,
       bindingRevision: grant.entry.bindingRevision, schoolId: 'pu', role: 'student',
       campusCardStudentId: grant.entry.studentId, schoolIdentityExpiresAt: String(NOW + 86_400_000),
       firebase: { sign_in_provider: 'custom' },

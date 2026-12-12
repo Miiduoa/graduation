@@ -465,7 +465,7 @@ export interface PersonaMission {
   primaryActionLabel: string;
   /** 主要 CTA navigate 目標 — { tab, screen, params } */
   primaryAction: {
-    tab?: 'Today' | '學習' | '助理' | '我的';
+    tab?: 'Today' | '學習' | '校園' | '訊息' | '我的';
     screen: string;
     params?: Record<string, unknown>;
   };
@@ -495,7 +495,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
             detail: '研討室 G-3 已預約 14:00-16:00，AI 已準備好討論大綱。',
             savedMinutes: 12,
             primaryActionLabel: '進入分組',
-            primaryAction: { tab: '我的', screen: 'GroupDetail', params: { groupId: 'project-team-1' } },
+            primaryAction: { tab: '訊息', screen: 'GroupDetail', params: { groupId: 'project-team-1' } },
             crossRoleHint: '由你的組員「顧晉瑋」發起',
           },
         ];
@@ -530,7 +530,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
           detail: 'AI 估計 12:05 排隊最短，已預扣 $90 並通知商家備餐。',
           savedMinutes: 18,
           primaryActionLabel: '確認預訂',
-          primaryAction: { tab: '助理', screen: '餐廳總覽' },
+          primaryAction: { tab: '校園', screen: '餐廳總覽' },
           crossRoleHint: '商家後台會即時看到你的訂單',
         },
       ];
@@ -544,7 +544,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
           detail: 'AI 已驗證：出席率 96%、無相關小考、補課方案已準備。',
           savedMinutes: 6,
           primaryActionLabel: '審核請假',
-          primaryAction: { tab: '我的', screen: 'Inbox' },
+          primaryAction: { tab: '訊息', screen: 'Inbox' },
           crossRoleHint: '審核後家長與系主任會同步收到',
         },
         {
@@ -565,7 +565,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
           title: '產生關懷訊息草稿',
           detail: 'AI 已寫好溫和提醒訊息，附上補課資源連結。',
           primaryActionLabel: '預覽並發送',
-          primaryAction: { tab: '我的', screen: 'Chat', params: { peerId: DEMO_PERSONAS.STUDENT_PEER } },
+          primaryAction: { tab: '訊息', screen: 'Chat', params: { peerId: DEMO_PERSONAS.STUDENT_PEER } },
         },
       ];
     case 'ta':
@@ -588,7 +588,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
           title: '檢視今日學生問題',
           detail: 'AI 已分群：第三正規化 2 題、ER 圖 1 題。建議集中說明。',
           primaryActionLabel: '進入答疑室',
-          primaryAction: { tab: '我的', screen: 'GroupDetail', params: { groupId: 'ta-office-hour' } },
+          primaryAction: { tab: '訊息', screen: 'GroupDetail', params: { groupId: 'ta-office-hour' } },
         },
         {
           id: 'ta-3',
@@ -597,7 +597,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
           title: '回覆 ER 圖討論',
           detail: '對話已開啟，AI 標示「需要看圖才能回答」。',
           primaryActionLabel: '查看對話',
-          primaryAction: { tab: '我的', screen: 'Chat', params: { peerId: DEMO_PERSONAS.STUDENT_KU } },
+          primaryAction: { tab: '訊息', screen: 'Chat', params: { peerId: DEMO_PERSONAS.STUDENT_KU } },
         },
       ];
     case 'department_head':
@@ -629,7 +629,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
           title: '檢視商家評議報告',
           detail: 'AI 摘要：素食選項評論增加 18 次，建議擴充。',
           primaryActionLabel: '查看商家報告',
-          primaryAction: { tab: '助理', screen: '餐廳總覽' },
+          primaryAction: { tab: '校園', screen: '餐廳總覽' },
           crossRoleHint: '商家阿英也會收到同份報告（不含個別評論）',
         },
       ];
@@ -643,7 +643,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
           detail: 'AI 已比對教務處名單，10 位可一鍵通過，2 位需人工審核。',
           savedMinutes: 45,
           primaryActionLabel: '前往認證佇列',
-          primaryAction: { tab: '我的', screen: 'AdminCourseVerify' },
+          primaryAction: { tab: '訊息', screen: 'AdminCourseVerify' },
         },
         {
           id: 'adm-2',
@@ -674,7 +674,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
           detail: '已自動推播給內場員工，預估減少 12 分鐘排隊。',
           savedMinutes: 18,
           primaryActionLabel: '查看備料清單',
-          primaryAction: { tab: '助理', screen: '餐廳總覽' },
+          primaryAction: { tab: '校園', screen: '餐廳總覽' },
           crossRoleHint: '學生端會看到「目前等候 < 5 分」標籤',
         },
         {
@@ -684,7 +684,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
           title: '上架明日新菜「番茄牛肉麵」',
           detail: 'AI 建議定價 $95，預估明日 + 14% 客流。',
           primaryActionLabel: '前往菜單管理',
-          primaryAction: { tab: '助理', screen: 'MenuDetail' },
+          primaryAction: { tab: '校園', screen: 'MenuDetail' },
         },
         {
           id: 'ven-3',
@@ -693,7 +693,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
           title: '檢視 AI 評論摘要',
           detail: '正面：份量、辣度可調。負面：素食選項少。',
           primaryActionLabel: '查看評論摘要',
-          primaryAction: { tab: '助理', screen: '餐廳總覽' },
+          primaryAction: { tab: '校園', screen: '餐廳總覽' },
         },
       ];
     case 'parent':
@@ -715,7 +715,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
           title: '查看訊息',
           detail: '對話已標記，僅您與張老師可見。',
           primaryActionLabel: '開啟對話',
-          primaryAction: { tab: '我的', screen: 'Chat', params: { peerId: DEMO_PERSONAS.TEACHER_CHANG } },
+          primaryAction: { tab: '訊息', screen: 'Chat', params: { peerId: DEMO_PERSONAS.TEACHER_CHANG } },
         },
       ];
     case 'club_officer':
@@ -728,7 +728,7 @@ export function getPersonaMissions(uid: string | undefined | null): PersonaMissi
           detail: 'AI 已草擬訊息，分群推播（未回應、可能參加、確認參加）。',
           savedMinutes: 25,
           primaryActionLabel: '檢視草稿並發送',
-          primaryAction: { tab: '我的', screen: 'Groups' },
+          primaryAction: { tab: '訊息', screen: 'Groups' },
         },
         {
           id: 'co-2',
@@ -760,7 +760,7 @@ export interface PersonaInboxTask {
   courseId?: string;
   /** 點下去要做什麼 */
   action: {
-    tab?: 'Today' | '學習' | '助理' | '我的';
+    tab?: 'Today' | '學習' | '校園' | '訊息' | '我的';
     screen: string;
     params?: Record<string, unknown>;
   };
@@ -796,7 +796,7 @@ const ALL_INBOX_TASKS: Record<string, PersonaInboxTask[]> = {
       title: 'TA 林助教回覆了你的 ER 圖問題',
       subtitle: '資料庫管理 — 私訊 1 則',
       fromUid: DEMO_PERSONAS.TA_LIN,
-      action: { tab: '我的', screen: 'Chat', params: { peerId: DEMO_PERSONAS.TA_LIN } },
+      action: { tab: '訊息', screen: 'Chat', params: { peerId: DEMO_PERSONAS.TA_LIN } },
       priority: 5,
     },
   ],
@@ -806,7 +806,7 @@ const ALL_INBOX_TASKS: Record<string, PersonaInboxTask[]> = {
       kind: 'announcement_ack',
       title: '專題分組通知',
       subtitle: '你和顧晉瑋同組 — 請確認分工',
-      action: { tab: '我的', screen: 'Chat', params: { peerId: DEMO_PERSONAS.STUDENT_KU } },
+      action: { tab: '訊息', screen: 'Chat', params: { peerId: DEMO_PERSONAS.STUDENT_KU } },
       priority: 8,
     },
   ],
@@ -818,7 +818,7 @@ const ALL_INBOX_TASKS: Record<string, PersonaInboxTask[]> = {
       subtitle: 'AI 建議：低風險，可一鍵核可',
       fromUid: DEMO_PERSONAS.STUDENT_KU,
       courseId: 'db101',
-      action: { tab: '我的', screen: 'Chat', params: { peerId: DEMO_PERSONAS.STUDENT_KU } },
+      action: { tab: '訊息', screen: 'Chat', params: { peerId: DEMO_PERSONAS.STUDENT_KU } },
       priority: 1,
       dueAt: hoursAgo(-24),
     },
@@ -837,7 +837,7 @@ const ALL_INBOX_TASKS: Record<string, PersonaInboxTask[]> = {
       title: '林宏志連續 3 次未到 — AI 草擬關懷訊息',
       subtitle: '資料庫管理',
       fromUid: DEMO_PERSONAS.STUDENT_PEER,
-      action: { tab: '我的', screen: 'Chat', params: { peerId: DEMO_PERSONAS.STUDENT_PEER } },
+      action: { tab: '訊息', screen: 'Chat', params: { peerId: DEMO_PERSONAS.STUDENT_PEER } },
       priority: 12,
     },
   ],
@@ -857,7 +857,7 @@ const ALL_INBOX_TASKS: Record<string, PersonaInboxTask[]> = {
       title: '顧晉瑋私訊：ER 圖問題',
       subtitle: 'AI 已標：需要看圖才能回答',
       fromUid: DEMO_PERSONAS.STUDENT_KU,
-      action: { tab: '我的', screen: 'Chat', params: { peerId: DEMO_PERSONAS.STUDENT_KU } },
+      action: { tab: '訊息', screen: 'Chat', params: { peerId: DEMO_PERSONAS.STUDENT_KU } },
       priority: 5,
     },
   ],
@@ -885,7 +885,7 @@ const ALL_INBOX_TASKS: Record<string, PersonaInboxTask[]> = {
       title: '商家「中餐部」本月評議報告',
       subtitle: 'AI 建議擴充素食選項',
       fromUid: DEMO_PERSONAS.VENDOR_AYING,
-      action: { tab: '助理', screen: '餐廳總覽' },
+      action: { tab: '校園', screen: '餐廳總覽' },
       priority: 15,
     },
   ],
@@ -895,7 +895,7 @@ const ALL_INBOX_TASKS: Record<string, PersonaInboxTask[]> = {
       kind: 'verify',
       title: '12 位新學生帳號待認證',
       subtitle: 'AI 已比對教務處名單',
-      action: { tab: '我的', screen: 'AdminCourseVerify' },
+      action: { tab: '訊息', screen: 'AdminCourseVerify' },
       priority: 1,
     },
     {
@@ -913,7 +913,7 @@ const ALL_INBOX_TASKS: Record<string, PersonaInboxTask[]> = {
       kind: 'order_action',
       title: '尖峰預測：11:30 — 12:30 估 78 份',
       subtitle: 'AI 已自動推播給內場',
-      action: { tab: '助理', screen: '餐廳總覽' },
+      action: { tab: '校園', screen: '餐廳總覽' },
       priority: 1,
     },
     {
@@ -921,7 +921,7 @@ const ALL_INBOX_TASKS: Record<string, PersonaInboxTask[]> = {
       kind: 'order_action',
       title: '咖哩雞腿飯 23/40 份',
       subtitle: '預估 13:00 售完，是否補餐？',
-      action: { tab: '助理', screen: 'MenuDetail' },
+      action: { tab: '校園', screen: 'MenuDetail' },
       priority: 5,
     },
     {
@@ -929,7 +929,7 @@ const ALL_INBOX_TASKS: Record<string, PersonaInboxTask[]> = {
       kind: 'verify',
       title: '本週評論摘要',
       subtitle: '4.3⭐ — 素食選項評論 +18',
-      action: { tab: '助理', screen: '餐廳總覽' },
+      action: { tab: '校園', screen: '餐廳總覽' },
       priority: 18,
     },
   ],
@@ -948,7 +948,7 @@ const ALL_INBOX_TASKS: Record<string, PersonaInboxTask[]> = {
       title: '張老師回覆了您的詢問',
       subtitle: '私訊 1 則',
       fromUid: DEMO_PERSONAS.TEACHER_CHANG,
-      action: { tab: '我的', screen: 'Chat', params: { peerId: DEMO_PERSONAS.TEACHER_CHANG } },
+      action: { tab: '訊息', screen: 'Chat', params: { peerId: DEMO_PERSONAS.TEACHER_CHANG } },
       priority: 5,
     },
   ],
@@ -958,7 +958,7 @@ const ALL_INBOX_TASKS: Record<string, PersonaInboxTask[]> = {
       kind: 'announcement_ack',
       title: '資管之夜 2026 — RSVP 達 64/120',
       subtitle: '距活動只剩 14 天',
-      action: { tab: '我的', screen: 'Groups' },
+      action: { tab: '訊息', screen: 'Groups' },
       priority: 2,
     },
   ],

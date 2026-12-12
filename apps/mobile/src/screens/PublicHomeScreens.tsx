@@ -11,7 +11,6 @@ import { useI18n } from '../i18n';
 import { useAuth } from '../state/auth';
 import { useNuniSession } from '../state/nuniSession';
 import { useSchool } from '../state/school';
-import { useI18n } from '../i18n';
 import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { CampusSessionGoogleLink } from './tronclass/CampusAccountEntry';
 import { CampusTimetable } from './tronclass/CampusTimetable';

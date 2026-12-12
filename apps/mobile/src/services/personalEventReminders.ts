@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import type { PersonalImportRecord } from '@campus/shared';
+import { personalImportRecordsEqual } from '@campus/shared/src/imports/sync';
 import { loadPersonalImports, type PersonalImportScope } from './personalImports';
 import {
   PersonalEventReminderCleanupCorruptError,
@@ -181,8 +182,10 @@ async function cancelFeatureNotification(osIdentifier: string): Promise<void> {
 async function scheduleFeatureNotification(
   entry: PersonalEventReminderEntry,
   triggerAt: Date,
+  active: () => boolean,
 ): Promise<void> {
   await ensurePersonalReminderAndroidChannel();
+  if (!active()) return;
   const content: Notifications.NotificationContentInput = {
     title: PERSONAL_EVENT_REMINDER_TITLE,
     body: PERSONAL_EVENT_REMINDER_BODY,
@@ -932,6 +935,7 @@ async function reconcileScopeJournal(
       const liveBefore = (await listFeatureScheduled()).find(
         (row) => row.identifier === entry.osIdentifier,
       );
+      if (!active()) return;
       if (osMatchesDesired(liveBefore, latestEntry, triggerAt)) {
         await persistIntentBeforeOs(scope, active, entry.eventId, (row) => {
           if (row.intentGeneration !== entry.intentGeneration) return;
@@ -942,7 +946,7 @@ async function reconcileScopeJournal(
         continue;
       }
 
-      await scheduleFeatureNotification(entry, triggerAt);
+      await scheduleFeatureNotification(entry, triggerAt, active);
       if (!active()) {
         try {
           await cancelFeatureNotification(entry.osIdentifier);
@@ -1337,6 +1341,43 @@ export async function getPersonalEventReminderEntry(
     }
     throw error;
   }
+}
+
+/** Read the exact owned intent and OS request without scheduling, cancelling or prompting. */
+export async function readPersonalEventReminderReceipt(
+  scope: PersonalImportScope,
+  record: PersonalImportRecord,
+  leadMinutes: TimedLeadMinutes,
+  active: () => boolean,
+): Promise<{ status: PersonalEventReminderStatus | 'not_set' | 'changed'; entry: PersonalEventReminderEntry | null }> {
+  const check = () => { if (!active()) throw new Error('帳號或學校已切換，請稍後再試。'); };
+  check();
+  if (record.schoolId !== scope.schoolId || record.kind !== 'events' || record.allDay)
+    throw new Error('無法核對這筆行程的提醒。');
+  const ledger = await loadPersonalImports(scope); check();
+  if (!personalImportRecordsEqual(ledger.records.filter(row => row.id === record.id), [record]))
+    return { status: 'changed', entry: null };
+  const entry = await getPersonalEventReminderEntry(scope, record.id); check();
+  if (!entry) return { status: 'not_set', entry };
+  if (entry.status === 'corrupt_blocked') return { status: entry.status, entry };
+  if (entry.revision !== personalEventReminderRevision(record) || !entry.preference.enabled ||
+      entry.preference.mode !== 'timed' || entry.preference.leadMinutes !== leadMinutes)
+    return { status: 'changed', entry };
+  const permission = await readPersonalReminderPermission(); check();
+  if (permission.unsupported) return { status: 'unsupported', entry };
+  if (!permission.granted) return { status: 'permission_needed', entry };
+  const trigger = computePersonalEventReminderTrigger(record, entry.preference, new Date());
+  if (trigger.ok === false) return { status: trigger.reason === 'elapsed' ? 'elapsed' : 'error', entry };
+  const rows = await listFeatureScheduled(); check();
+  // The journal may have changed while the OS inventory was being read.
+  const latest = await getPersonalEventReminderEntry(scope, record.id); check();
+  if (JSON.stringify(latest) !== JSON.stringify(entry)) return { status: 'changed', entry: latest };
+  const latestLedger = await loadPersonalImports(scope); check();
+  if (!personalImportRecordsEqual(latestLedger.records.filter(row => row.id === record.id), [record]))
+    return { status: 'changed', entry };
+  const matching = rows.find(row => row.identifier === entry.osIdentifier);
+  return { status: osMatchesDesired(matching, entry, trigger.triggerAt) ? 'scheduled'
+    : ['scheduled', 'permission_needed', 'unsupported'].includes(entry.status) ? 'pending' : entry.status, entry };
 }
 
 export async function listPersonalEventReminderEntries(

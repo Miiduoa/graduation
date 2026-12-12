@@ -25,6 +25,7 @@ const noAgentWrite = async (): Promise<never> => {
 export function AssistantTronClassResult({ data, question, client, owner, context, pending, onAsk, onGrantRead, onAuthorityChanged }: {
   data: NonNullable<V2Turn['tronClass']>;
   question: string;
+  composer?: AttachmentQuestion;
   client: TronClassAgentClient;
   owner: string;
   context: string;
@@ -46,10 +47,32 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
     if (handoffFlight.current?.from !== pageKey) handoffFlight.current = null;
   }, [pageKey]);
   const result = data.result;
+  const snapshot = result?.snapshot;
+  // Only a confirmed student course may open the student editor.
+  const courseworkRoles = new Map(snapshot?.courses.map(course => [course.id, course.courseRole]));
+  const [returnDraft] = useState(() => {
+    if (!result?.preparation || courseworkRoles.get(result.preparation.courseId) !== 'student') return null;
+    const scope = { owner, context, campus: 'pu' as const, revision: result.revision,
+      courseId: result.preparation.courseId, homeworkId: result.preparation.homeworkId };
+    const retained = readTronClassPreparationHandoff(scope, result.requestId);
+    return retained ? { ...retained, scope } : null;
+  });
+  const handoffFlight = useRef<{ from: string; scope: TronClassDraftHandoffScope; id: string; href: string; navigating: boolean } | null>(
+    returnDraft ? { from: pageKey, scope: returnDraft.scope, id: returnDraft.id,
+      href: buildTronClassWorkHref({ ...returnDraft.scope, draftHandoff: returnDraft.id })!, navigating: false } : null);
+  const [navigationOrigin, setNavigationOrigin] = useState<string | null>(null);
+  const [navigationError, setNavigationError] = useState('');
+  if (navigationOrigin !== null && navigationOrigin !== pageKey) setNavigationOrigin(null);
+  const continuing = navigationOrigin === pageKey;
+  useEffect(() => {
+    if (handoffFlight.current && handoffFlight.current.from !== pageKey) handoffFlight.current.navigating = false;
+  }, [pageKey]);
   const [access, setAccess] = useState<'source' | 'current' | null>(data.accessRequired ? 'source' : null);
-  const [selected, setSelected] = useState(() => result?.preparation
+  const [selected, setSelected] = useState(() => result?.preparation &&
+    courseworkRoles.get(result.preparation.courseId) === 'student'
     ? result.snapshot?.homework.find(item => item.courseId === result.preparation!.courseId && item.id === result.preparation!.homeworkId) ?? null
     : null);
+  const selectedCourseRole = selected ? courseworkRoles.get(selected.courseId) : undefined;
   const [changed, setChanged] = useState(false);
   const sourceRevision = result?.revision ?? data.sourceRevision;
   const scopeKey = JSON.stringify([owner, context, sourceRevision]);
@@ -66,6 +89,12 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
     setChanged(true);
     authorityChanged.current();
   }, []);
+  useEffect(() => {
+    if (selected && selectedCourseRole !== 'student') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a changed course role retires the old student preview
+      setSelected(null);
+    }
+  }, [selected, selectedCourseRole]);
   const preparations = useRef(new Set<AbortController>());
   useEffect(() => {
     const requests = preparations.current;
@@ -73,7 +102,7 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
       for (const controller of requests) controller.abort();
       requests.clear();
     };
-  }, [client, owner, result?.revision, inactive]);
+  }, [client, owner, result?.revision, inactive, selectedCourseRole]);
   const preparationClient = useMemo(() => ({
     prepare: async (courseId: number, homeworkId: number, revision: string) => {
       const controller = new AbortController();
@@ -87,7 +116,6 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
     },
     upload: noAgentWrite, submit: noAgentWrite, reconcile: noAgentWrite,
   }), [client, invalidate]);
-  const snapshot = result?.snapshot;
   const showHomework = result && ['homework', 'prepare'].includes(result.intent);
   const showMaterials = result && ['materials', 'download'].includes(result.intent);
   function continueDraft(draft: TronClassLocalDraft) {
@@ -176,6 +204,7 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
       {showMaterials && !!snapshot?.materials.length && <ul className={styles.items} aria-label="TronClass 教材">
         {snapshot.materials.map(material => <li key={`${material.courseId}:${material.id}`}>
           <h4>{material.title}</h4><p className={styles.meta}>{material.courseName}</p>
+          {material.content && <p className={styles.literal}>{material.content}</p>}
           {material.files.map((file, index) => {
             const action = result.actions.find(action => action.kind === 'download_material' && action.courseId === material.courseId && String(action.activityId) === String(material.id) && action.uploadKey === tronClassUploadKey(file.downloadHref));
             return action ? null : <p key={index} className={styles.meta}>{file.name}{!file.allowDownload ? ' · 此附件未開放下載' : !result.capabilities.downloadMaterials ? ' · 尚未允許助理下載' : ' · 尚無可確認的下載方式'}</p>;

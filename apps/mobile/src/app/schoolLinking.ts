@@ -1,52 +1,23 @@
 import { getStateFromPath, type LinkingOptions, type PathConfig } from '@react-navigation/native';
 import * as Linking from 'expo-linking';
-import type { AssistantTabParamList, MeTabParamList, RootTabParamList } from './rootNavigation';
+import type {
+  AssistantTabParamList,
+  CampusStackParamList,
+  MeTabParamList,
+  MessagesStackParamList,
+  RootTabParamList,
+} from './rootNavigation';
 import { rewriteLegacyShopsPath } from './legacyShopsPath';
 import { rewriteDeprecatedCampusPath } from './deprecatedCampusPath';
 import { isReservedMaestroHarnessUrl } from './maestroHarnessLink';
 
-/**
- * 助理／我的分頁的連結設定單獨標註型別：巢狀堆疊的 initialRouteName
- * 若寫在 schoolLinking 的物件字面值內，會被 React Navigation v7 的
- * PathConfigMap 條件型別推斷為 never（NavigatorScreenParams 聯合型別
- * 的推斷限制），但執行期 getStateFromPath 需要它來補上返回首頁
- *（例如 career 連結返回 Explore）。單獨標註後直接以索引型別檢查，
- * 可正確推斷。
- */
+/** Each stack supplies its own home so a cold deep link can return to the correct section. */
 const assistantLinking: PathConfig<AssistantTabParamList> = {
   initialRouteName: 'AIChat',
   screens: {
     AIChat: 'assistant',
     AssistantAwareness: 'assistant/awareness',
     AssistantMemory: 'assistant/memory',
-    校園: {
-      initialRouteName: 'Explore',
-      screens: {
-        Explore: 'explore',
-        CampusHome: 'campus',
-        MapV2: 'map',
-        PoiDetail: 'poi/:id',
-        AccessibleRoute: 'accessible-route/:destination',
-        BusSchedule: 'bus',
-        餐廳總覽: 'cafeteria',
-        MenuDetail: 'menu/:id',
-        Ordering: 'ordering/:menuId',
-        MenuSubscription: 'menu-subscription',
-        Library: 'library',
-        Dormitory: 'dormitory',
-        Career: 'career',
-        Clubs: 'clubs',
-        ClubDetail: 'clubs/:groupId',
-        SchoolInfo: 'school-info',
-        Health: 'health',
-        PrintService: 'print',
-        LostFound: 'lost-found',
-        PlatformLostFound: 'platform-lost-found/:id?',
-        LostFoundDetail: 'lost-found/:id',
-        LostFoundPost: 'lost-found/post',
-        Payment: 'payment',
-      },
-    },
   },
 };
 
@@ -54,6 +25,7 @@ const meLinking: PathConfig<MeTabParamList> = {
   initialRouteName: 'MeHome',
   screens: {
     MeHome: 'profile',
+    PrivacySettings: 'settings/privacy',
     Settings: 'settings',
     LanguageSettings: 'settings/language',
     NotificationSettings: 'notification-settings',
@@ -67,31 +39,63 @@ const meLinking: PathConfig<MeTabParamList> = {
     BlockedUsers: 'blocked-users',
     SSOLogin: 'sso-login',
     NuniWorkspace: 'campus-one',
-    訊息: {
-      initialRouteName: 'Inbox',
-      screens: {
-        CampusSocialScreen: 'community',
-        BoardDetail: 'board/:boardId',
-        PostCompose: 'post/new',
-        StoryCompose: 'story/new',
-        PostDetail: 'post/:postId',
-        CreatorProfile: 'community/member/:memberUid',
-        Notifications: 'notifications',
-        Inbox: 'inbox',
-        MessagesHome: 'messages',
-        Groups: 'groups',
-        GroupDetail: 'group/:groupId',
-        GroupPost: 'group/:groupId/post/:postId',
-        GroupAssignments: 'group/:groupId/assignments',
-        AssignmentDetail: 'group/:groupId/assignment/:assignmentId',
-        Dms: 'dms',
-        FriendSearch: 'friend-search',
-        FriendsManage: 'friends',
-        FollowingLists: 'following-lists',
-        Chat: 'chat/:peerId',
-        AdminCourseVerify: 'messages/course-verify',
-      },
-    },
+  },
+};
+
+const campusLinking: PathConfig<CampusStackParamList> = {
+  initialRouteName: 'CampusDirectory',
+  screens: {
+    CampusDirectory: 'campus-directory',
+    Explore: 'explore',
+    CampusHome: 'campus',
+    MapV2: 'map',
+    PoiDetail: 'poi/:id',
+    AccessibleRoute: 'accessible-route/:destination',
+    BusSchedule: 'bus',
+    餐廳總覽: 'cafeteria',
+    MenuDetail: 'menu/:id',
+    Ordering: 'ordering/:menuId',
+    MenuSubscription: 'menu-subscription',
+    Library: 'library',
+    Dormitory: 'dormitory',
+    Career: 'career',
+    Clubs: 'clubs',
+    ClubDetail: 'clubs/:groupId',
+    SchoolInfo: 'school-info',
+    Health: 'health',
+    PrintService: 'print',
+    LostFound: 'lost-found',
+    PlatformLostFound: 'platform-lost-found/:id?',
+    LostFoundDetail: 'lost-found/:id',
+    LostFoundPost: 'lost-found/post',
+    Payment: 'payment',
+  },
+};
+
+const messagesLinking: PathConfig<MessagesStackParamList> = {
+  initialRouteName: 'ConnectHome',
+  screens: {
+    ConnectHome: 'connect',
+    CampusSocialScreen: 'community',
+    BoardDetail: 'board/:boardId',
+    PostCompose: 'post/new',
+    StoryCompose: 'story/new',
+    PostDetail: 'post/:postId',
+    CreatorProfile: 'community/member/:memberUid',
+    Notifications: 'notifications',
+    Inbox: 'inbox',
+    MessagesHome: 'messages',
+    Groups: 'groups',
+    GroupDetail: 'group/:groupId',
+    GroupPost: 'group/:groupId/post/:postId',
+    GroupAssignments: 'group/:groupId/assignments',
+    AssignmentDetail: 'group/:groupId/assignment/:assignmentId',
+    Dms: 'dms',
+    FriendSearch: 'friend-search',
+    FriendsManage: 'friends',
+    FollowingLists: 'following-lists',
+    Chat: 'chat/:peerId',
+    AdminCourseVerify: 'messages/course-verify',
   },
 };
 
@@ -143,6 +147,8 @@ export const schoolLinking: LinkingOptions<RootTabParamList> = {
           AdminCourseVerify: 'course-verify',
         },
       },
+      校園: campusLinking,
+      訊息: messagesLinking,
       助理: assistantLinking,
       我的: meLinking,
     },

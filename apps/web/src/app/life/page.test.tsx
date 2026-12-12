@@ -32,10 +32,10 @@ afterEach(() => {
   navigation.suspend = false;
 });
 
-it('生活只列日常服務，課務、交流與學生證有自己的分類', () => {
+it('校園只列日常服務，課務、交流與學生證有自己的分類', () => {
   render(<LifePage />);
   for (const name of ['出門與交通', '吃飯與住宿', '校園資源']) {
-    expect(screen.getByRole('heading', { name })).toBeTruthy();
+    expect(screen.getByRole('button', { name })).toBeTruthy();
   }
   expect(screen.queryByRole('link', { name: '跨校公開交流' })).toBeNull();
   expect(screen.queryByRole('link', { name: '校園交流' })).toBeNull();
@@ -47,21 +47,25 @@ it('生活只列日常服務，課務、交流與學生證有自己的分類', (
   const idleCount = screen.getByRole('status');
   expect(idleCount.textContent).toBe('共 10 項服務');
   expect(idleCount.className).toMatch(/srOnly/);
+  const tiles = screen.getByRole('link', { name: '公車' }).closest('ul')!;
+  expect(Array.from(tiles.querySelectorAll(':scope > li > a'), link => link.getAttribute('href'))).toEqual([
+    '/map', '/bus', '/cafeteria', '/library', '/dormitory', '/lost-found', '/events', '/clubs', '/career', '/school-info',
+  ]);
+  expect(screen.getByPlaceholderText('搜尋地點、餐廳與服務')).toBeTruthy();
 });
 
-it('點餐未開時隱藏訂單；餐廳收在同一主入口內，列上只顯示名稱', () => {
+it('附近餐廳可直接瀏覽，點餐與取餐保留原限制', () => {
   render(<LifePage />);
+  expect(screen.getByRole('link', { name: '附近餐廳' }).getAttribute('href')).toBe('/cafeteria');
+  fireEvent.click(screen.getByLabelText('附近餐廳的其他入口'));
   const food = screen.getByRole('link', { name: '點餐與取餐' });
   expect(food.getAttribute('href')).toBe('/food');
-  expect(food.querySelector('h3, h4')?.textContent).toBe('點餐與取餐');
+  expect(food.querySelector('span')?.textContent).toBe('點餐與取餐');
   const foodAccess = document.getElementById(food.getAttribute('aria-describedby')!);
   expect(foodAccess?.textContent).toContain('目前還不能線上點餐');
   expect(foodAccess?.textContent).toContain('nuni 帳號');
   expect(foodAccess?.className).toMatch(/srOnly/);
   expect(document.querySelector('a[href="/orders"]')).toBeNull();
-  expect(screen.queryByRole('heading', { name: '餐廳' })).toBeNull();
-  fireEvent.click(screen.getByLabelText('點餐與取餐的其他入口'));
-  expect(screen.getByRole('link', { name: '餐廳' }).getAttribute('href')).toBe('/cafeteria');
 });
 
 it('點餐開啟後可由同一主入口展開餐廳訂單，搜尋也能直達', () => {
@@ -69,7 +73,7 @@ it('點餐開啟後可由同一主入口展開餐廳訂單，搜尋也能直達'
   render(<LifePage />);
   const secondary = screen.getByRole('link', { name: 'App 餐廳訂單' }).closest('details');
   expect(secondary?.open).toBe(false);
-  fireEvent.click(screen.getByLabelText('點餐與取餐的其他入口'));
+  fireEvent.click(screen.getByLabelText('附近餐廳的其他入口'));
   expect(secondary?.open).toBe(true);
   expect(screen.getByRole('link', { name: 'App 餐廳訂單' }).getAttribute('href')).toBe('/orders');
   fireEvent.change(screen.getByRole('searchbox', { name: '快速找服務' }), {
@@ -187,7 +191,7 @@ it('目錄未就緒時沿用 URL 校園，不採用過期選校', () => {
     catalogStatus: 'loading',
   });
   render(<LifePage />);
-  for (const name of ['校園地圖', '圖書館', '學校資訊', '失物招領', '校園活動']) {
+  for (const name of ['地圖', '圖書館', '學校資訊', '失物招領', '校園活動']) {
     const href = new URL(
       screen.getByRole('link', { name }).getAttribute('href')!,
       'https://campus.example',
@@ -224,7 +228,7 @@ it('全校與未知校園查詢不被改寫成舊學校', () => {
     catalogStatus: 'loading',
   });
   const view = render(<LifePage />);
-  expect(screen.getByRole('link', { name: '校園地圖' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '地圖' }).getAttribute('href')).toBe(
     '/map?campus=all',
   );
   navigation.search = 'campus=not-a-real-school&school=???';
@@ -259,7 +263,7 @@ it('目錄就緒後採用 provider；清除選校使用 campus=all', () => {
   selectedSchool.mockReturnValue({ selectedSchool: null, loading: false, catalogStatus: 'ready' });
   view.rerender(<LifePage />);
   href = new URL(
-    screen.getByRole('link', { name: '校園地圖' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '地圖' }).getAttribute('href')!,
     'https://campus.example',
   );
   expect([...href.searchParams.entries()]).toEqual([['campus', 'all']]);

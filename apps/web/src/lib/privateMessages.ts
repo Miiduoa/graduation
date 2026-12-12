@@ -88,7 +88,12 @@ export type AccountNotification = {
   createdAt: string | null;
   data: Record<string, unknown>;
 };
-export type NotificationFeed = { notifications: AccountNotification[]; unscopedCount: number };
+export type NotificationFeed = {
+  notifications: AccountNotification[];
+  unscopedCount: number;
+  loadingEarlier?: boolean;
+  loadEarlier?: () => void;
+};
 type Fail = (reason: MessagingFailure) => void;
 function reason(error: unknown): MessagingFailure {
   if (error instanceof MessagingError) return error.reason;
@@ -745,6 +750,9 @@ export function parseNotification(
     data: { ...data, schoolId },
   };
 }
+const NOTIFICATION_PAGE_SIZE = 50;
+const NOTIFICATION_WRITE_CHUNK = 20;
+
 export function watchAccountNotifications(
   session: MessagingSession,
   receive: (feed: NotificationFeed) => void,
@@ -752,86 +760,135 @@ export function watchAccountNotifications(
 ) {
   assertUser(session.uid);
   let active = true;
-  const sources: Partial<Record<AccountNotification['source'], NotificationFeed>> = {};
-  const listen = (source: AccountNotification['source']) =>
-    onSnapshot(
-      source === 'user'
-        ? query(
-            collection(getDb(), 'users', session.uid, 'notifications'),
-            orderBy('createdAt', 'desc'),
-            limit(50),
-          )
-        : query(
-            collection(getDb(), 'notifications'),
-            where('userId', '==', session.uid),
-            orderBy('createdAt', 'desc'),
-            limit(50),
-          ),
-      { includeMetadataChanges: true },
-      (snapshot) => {
-        try {
-          assertUser(session.uid);
-          if (!confirmed(snapshot.metadata)) return;
-          const parsed = snapshot.docs.map((entry) =>
-            parseNotification(entry.id, entry.data(), source, session),
-          );
-          sources[source] = {
-            notifications: parsed.filter(
-              (row): row is AccountNotification => !!row && row !== 'unscoped',
-            ),
-            unscopedCount: parsed.filter((row) => row === 'unscoped').length,
-          };
-          if (active && sources.user && sources.global)
-            receive({
-              notifications: [...sources.user.notifications, ...sources.global.notifications].sort(
-                (a, b) =>
-                  (Date.parse(b.createdAt ?? '') || 0) - (Date.parse(a.createdAt ?? '') || 0),
-              ),
-              unscopedCount: sources.user.unscopedCount + sources.global.unscopedCount,
-            });
-        } catch (error) {
-          delete sources[source];
-          if (active) fail(reason(error));
-        }
-      },
-      (error) => {
-        delete sources[source];
-        if (active) fail(reason(error));
-      },
+  const names = ['user', 'global'] as const;
+  type Source = typeof names[number];
+  type Window = { notifications: AccountNotification[]; unscopedCount: number; hasMore: boolean };
+  const sources: Partial<Record<Source, Window>> = {};
+  const listeners: Partial<Record<Source, () => void>> = {};
+  const generations = { user: 0, global: 0 };
+  const sizes = { user: NOTIFICATION_PAGE_SIZE, global: NOTIFICATION_PAGE_SIZE };
+  const expanding = new Set<Source>();
+
+  function publish() {
+    if (!active || !sources.user || !sources.global) return;
+    const notifications = [...sources.user.notifications, ...sources.global.notifications].sort(
+      (a, b) => (Date.parse(b.createdAt ?? '') || 0) - (Date.parse(a.createdAt ?? '') || 0),
     );
-  const user = listen('user');
-  const global = listen('global');
+    receive({
+      notifications,
+      unscopedCount: sources.user.unscopedCount + sources.global.unscopedCount,
+      loadingEarlier: expanding.size > 0,
+      loadEarlier: !expanding.size && names.some((source) => sources[source]?.hasMore)
+        ? loadEarlier : undefined,
+    });
+  }
+  function loadEarlier() {
+    if (!active || expanding.size || !sources.user || !sources.global) return;
+    const more = names.filter((source) => sources[source]?.hasMore);
+    if (!more.length) return;
+    for (const source of more) expanding.add(source);
+    publish();
+    try {
+      assertUser(session.uid);
+      for (const source of more) {
+        sizes[source] += NOTIFICATION_PAGE_SIZE;
+        listen(source);
+      }
+    } catch (error) {
+      // A synchronous subscription failure invalidates the whole view until retry.
+      active = false;
+      names.forEach((source) => listeners[source]?.());
+      fail(reason(error));
+    }
+  }
+  function listen(source: Source) {
+    // Expand only full sources. A live window keeps inserts/deletions at the page
+    // boundary in sync without gaps between a stale cursor and newer notifications.
+    const generation = ++generations[source];
+    listeners[source]?.();
+    const size = sizes[source];
+    const current = () => active && generations[source] === generation;
+    const reject = (error: unknown) => {
+      if (!current()) return;
+      delete sources[source];
+      expanding.delete(source);
+      fail(reason(error));
+    };
+    const target = source === 'user'
+      ? query(collection(getDb(), 'users', key(session.uid), 'notifications'),
+          orderBy('createdAt', 'desc'), limit(size + 1))
+      : query(collection(getDb(), 'notifications'), where('userId', '==', session.uid),
+          orderBy('createdAt', 'desc'), limit(size + 1));
+    listeners[source] = onSnapshot(target, { includeMetadataChanges: true }, (snapshot) => {
+      if (!current()) return;
+      try {
+        assertUser(session.uid);
+        if (!confirmed(snapshot.metadata)) return;
+        const parsed = snapshot.docs.slice(0, size).map((entry) =>
+          parseNotification(entry.id, entry.data(), source, session));
+        sources[source] = {
+          notifications: parsed.filter((row): row is AccountNotification => !!row && row !== 'unscoped'),
+          unscopedCount: parsed.filter((row) => row === 'unscoped').length,
+          hasMore: snapshot.docs.length > size,
+        };
+        expanding.delete(source);
+        publish();
+      } catch (error) {
+        reject(error);
+      }
+    }, reject);
+  }
+  try {
+    names.forEach(listen);
+  } catch (error) {
+    active = false;
+    names.forEach((source) => listeners[source]?.());
+    throw error;
+  }
   return () => {
     active = false;
-    user();
-    global();
+    names.forEach((source) => listeners[source]?.());
   };
 }
-export async function markAccountNotificationRead(
+
+export async function markLoadedNotificationsRead(
   session: MessagingSession,
-  notification: AccountNotification,
+  notifications: readonly AccountNotification[],
+  isCurrent: () => boolean = () => true,
 ) {
-  assertUser(session.uid);
-  const reference =
-    notification.source === 'user'
-      ? doc(getDb(), 'users', session.uid, 'notifications', key(notification.id))
-      : doc(getDb(), 'notifications', key(notification.id));
-  await runTransaction(getDb(), async (transaction) => {
-    await transactionSession(transaction, session);
-    const snapshot = await transaction.get(reference);
-    const parsed = snapshot.exists()
-      ? parseNotification(snapshot.id, snapshot.data(), notification.source, session)
-      : null;
-    if (!parsed || parsed === 'unscoped') throw new MessagingError('permission');
+  const assertCurrent = () => {
     assertUser(session.uid);
-    transaction.update(
-      reference,
-      notification.source === 'user'
-        ? { read: true, readAt: serverTimestamp() }
-        : { isRead: true, readAt: serverTimestamp(), updatedAt: serverTimestamp() },
-    );
-  });
-  assertUser(session.uid);
+    if (!isCurrent()) throw new MessagingError('permission');
+  };
+  assertCurrent();
+  for (let offset = 0; offset < notifications.length; offset += NOTIFICATION_WRITE_CHUNK) {
+    const chunk = notifications.slice(offset, offset + NOTIFICATION_WRITE_CHUNK);
+    const refs = chunk.map((row) => row.source === 'user'
+      ? doc(getDb(), 'users', key(session.uid), 'notifications', key(row.id))
+      : doc(getDb(), 'notifications', key(row.id)));
+    await runTransaction(getDb(), async (transaction) => {
+      assertCurrent();
+      await transactionSession(transaction, session);
+      const snapshots = await Promise.all(refs.map((reference) => transaction.get(reference)));
+      const current = snapshots.map((snapshot, index) => {
+        const row = snapshot.exists()
+          ? parseNotification(snapshot.id, snapshot.data(), chunk[index].source, session) : null;
+        if (!row || row === 'unscoped') throw new MessagingError('permission');
+        return row;
+      });
+      assertCurrent();
+      current.forEach((row, index) => {
+        if (!row.read) transaction.update(refs[index], row.source === 'user'
+          ? { read: true, readAt: serverTimestamp() }
+          : { isRead: true, readAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      });
+    });
+    assertCurrent();
+  }
+}
+
+export function markAccountNotificationRead(session: MessagingSession, notification: AccountNotification) {
+  return markLoadedNotificationsRead(session, [notification]);
 }
 function safeNoticeId(value: unknown): string | null {
   return typeof value === 'string' &&

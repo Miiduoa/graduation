@@ -1,0 +1,280 @@
+{
+  "sourceDigest": "b6f8b173b33faf034c4ec2c48e897141b6cb48d01eb1488310a8bc3169dc9e6c",
+  "browserVersion": "158.0.8127.0",
+  "fixtureTime": "2026-12-11T00:00:00Z",
+  "passed": 18,
+  "checks": [
+    "keyboard expansion has no preselection or automatic request",
+    "reload restores effort and availability without selecting a task",
+    "preview transmits original proof and separates covered from newly planned minutes",
+    "1280px light has no horizontal overflow",
+    "320px light has no horizontal overflow",
+    "320px dark has no horizontal overflow",
+    "390px dark has no horizontal overflow",
+    "editing effort invalidates the old confirmation cards",
+    "a real second-tab update invalidates cards and reloads settings without preselection",
+    "a changed coursework deadline invalidates old confirmation cards",
+    "another account starts with isolated defaults",
+    "another school has independent estimates and settings",
+    "same-ID nuni and school tasks retain separate effort and source identities in one request",
+    "mixed-source results link the exact school assignment and fit 320px/390px dark and desktop light",
+    "a real second-tab binding replacement removes the old preview and does not inherit school effort",
+    "a late workload response cannot restore cards from a retired school binding",
+    "school-only planning remains usable when the independent nuni source fails",
+    "no browser JavaScript errors"
+  ],
+  "requests": [
+    {
+      "action": "workload",
+      "body": {
+        "schoolId": "pu",
+        "workload": {
+          "tasks": [
+            {
+              "workspaceId": "12",
+              "taskId": "51",
+              "kind": "assignment",
+              "estimatedMinutes": 90
+            },
+            {
+              "source": "tronclass",
+              "courseId": 12,
+              "homeworkId": 51,
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "kind": "assignment",
+              "estimatedMinutes": 45
+            }
+          ],
+          "fromTime": "17:30",
+          "toTime": "22:30",
+          "dailyBudgetMinutes": 180,
+          "sessionMinutes": 30,
+          "existingPlans": [
+            {
+              "issuedContext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conversationId": "qa-original-conversation",
+              "token": "qa-original.fake-proof",
+              "args": {
+                "title": "準備作業：期末報告",
+                "date": "2026-12-11",
+                "allDay": false,
+                "startTime": "18:00",
+                "endTime": "18:30"
+              }
+            }
+          ]
+        },
+        "conversationId": "ac64ae6f-c6b8-4351-a92a-5386f9b44529"
+      }
+    },
+    {
+      "action": "workload",
+      "body": {
+        "schoolId": "pu",
+        "workload": {
+          "tasks": [
+            {
+              "workspaceId": "12",
+              "taskId": "51",
+              "kind": "assignment",
+              "estimatedMinutes": 90
+            },
+            {
+              "source": "tronclass",
+              "courseId": 12,
+              "homeworkId": 51,
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "kind": "assignment",
+              "estimatedMinutes": 45
+            }
+          ],
+          "fromTime": "17:30",
+          "toTime": "22:30",
+          "dailyBudgetMinutes": 180,
+          "sessionMinutes": 30,
+          "existingPlans": [
+            {
+              "issuedContext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conversationId": "qa-original-conversation",
+              "token": "qa-original.fake-proof",
+              "args": {
+                "title": "準備作業：期末報告",
+                "date": "2026-12-11",
+                "allDay": false,
+                "startTime": "18:00",
+                "endTime": "18:30"
+              }
+            }
+          ]
+        },
+        "conversationId": "qa-workload-conversation",
+        "routeToken": "qa-route-token"
+      }
+    },
+    {
+      "action": "workload",
+      "body": {
+        "schoolId": "pu",
+        "workload": {
+          "tasks": [
+            {
+              "workspaceId": "12",
+              "taskId": "51",
+              "kind": "assignment",
+              "estimatedMinutes": 90
+            },
+            {
+              "source": "tronclass",
+              "courseId": 12,
+              "homeworkId": 51,
+              "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "kind": "assignment",
+              "estimatedMinutes": 60
+            }
+          ],
+          "fromTime": "17:30",
+          "toTime": "22:30",
+          "dailyBudgetMinutes": 180,
+          "sessionMinutes": 30,
+          "existingPlans": [
+            {
+              "issuedContext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conversationId": "qa-original-conversation",
+              "token": "qa-original.fake-proof",
+              "args": {
+                "title": "準備作業：期末報告",
+                "date": "2026-12-11",
+                "allDay": false,
+                "startTime": "18:00",
+                "endTime": "18:30"
+              }
+            }
+          ]
+        },
+        "conversationId": "53c6f27f-5bf9-41a2-9154-309ccaad29f7"
+      }
+    },
+    {
+      "action": "workload",
+      "body": {
+        "schoolId": "pu",
+        "workload": {
+          "tasks": [
+            {
+              "workspaceId": "12",
+              "taskId": "51",
+              "kind": "assignment",
+              "estimatedMinutes": 90
+            },
+            {
+              "source": "tronclass",
+              "courseId": 12,
+              "homeworkId": 51,
+              "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "kind": "assignment",
+              "estimatedMinutes": 60
+            }
+          ],
+          "fromTime": "17:30",
+          "toTime": "22:30",
+          "dailyBudgetMinutes": 180,
+          "sessionMinutes": 30,
+          "existingPlans": [
+            {
+              "issuedContext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conversationId": "qa-original-conversation",
+              "token": "qa-original.fake-proof",
+              "args": {
+                "title": "準備作業：期末報告",
+                "date": "2026-12-11",
+                "allDay": false,
+                "startTime": "18:00",
+                "endTime": "18:30"
+              }
+            }
+          ]
+        },
+        "conversationId": "qa-workload-conversation",
+        "routeToken": "qa-route-token"
+      }
+    },
+    {
+      "action": "workload",
+      "body": {
+        "schoolId": "pu",
+        "workload": {
+          "tasks": [
+            {
+              "source": "tronclass",
+              "courseId": 12,
+              "homeworkId": 51,
+              "revision": "cccccccccccccccccccccccccccccccc",
+              "kind": "assignment",
+              "estimatedMinutes": 60
+            }
+          ],
+          "fromTime": "17:30",
+          "toTime": "22:30",
+          "dailyBudgetMinutes": 180,
+          "sessionMinutes": 30,
+          "existingPlans": [
+            {
+              "issuedContext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conversationId": "qa-original-conversation",
+              "token": "qa-original.fake-proof",
+              "args": {
+                "title": "準備作業：期末報告",
+                "date": "2026-12-11",
+                "allDay": false,
+                "startTime": "18:00",
+                "endTime": "18:30"
+              }
+            }
+          ]
+        },
+        "conversationId": "17642c3d-5333-48b5-b445-a91f4dbe3bbf"
+      }
+    },
+    {
+      "action": "workload",
+      "body": {
+        "schoolId": "pu",
+        "workload": {
+          "tasks": [
+            {
+              "source": "tronclass",
+              "courseId": 12,
+              "homeworkId": 51,
+              "revision": "cccccccccccccccccccccccccccccccc",
+              "kind": "assignment",
+              "estimatedMinutes": 60
+            }
+          ],
+          "fromTime": "17:30",
+          "toTime": "22:30",
+          "dailyBudgetMinutes": 180,
+          "sessionMinutes": 30,
+          "existingPlans": [
+            {
+              "issuedContext": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "conversationId": "qa-original-conversation",
+              "token": "qa-original.fake-proof",
+              "args": {
+                "title": "準備作業：期末報告",
+                "date": "2026-12-11",
+                "allDay": false,
+                "startTime": "18:00",
+                "endTime": "18:30"
+              }
+            }
+          ]
+        },
+        "conversationId": "qa-workload-conversation",
+        "routeToken": "qa-route-token"
+      }
+    }
+  ],
+  "writes": [],
+  "browserErrors": [],
+  "scope": "Actual component/client/preferences/TronClass lifecycle and BroadcastChannel; synthetic account/API/signatures; no production or school service"
+}

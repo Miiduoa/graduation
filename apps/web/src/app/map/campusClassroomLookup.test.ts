@@ -610,3 +610,52 @@ it('rejects a conflicting public name or displaced Jing An marker for a science 
   expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [point, stop] }).status).toBe('unmatched');
   expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [{ ...point, lat: point.lat + 0.02 }] }).status).toBe('unmatched');
 });
+
+
+// Official Food & Nutrition teaching-environment directory, rechecked 2026-12-11.
+// https://c046.pu.edu.tw/p/404-1079-34990.php?Lang=zh-tw
+it.each([
+  'G113營養教育推廣室',
+  'G113 營養教育推廣室',
+  'G325生物技術實驗室',
+  'G325 生物技術實驗室',
+  'G327細胞培養室',
+  'G327 細胞培養室',
+  'G402碩士班討論室',
+  'G402 碩士班討論室',
+  'G412教學實驗室',
+  'G412 教學實驗室',
+  'G415教學實驗室',
+  'G415 教學實驗室',
+  'G417烹調實習教室',
+  'G417 烹調實習教室',
+  'G511團膳供餐教室',
+  'G511 團膳供餐教室',
+  'G513團膳烹調實習教室',
+  'G513 團膳烹調實習教室',
+  'Ｇ３２５　生物技術實驗室',
+])('resolves the published Gelun room label %s to the existing outdoor hall', (query) => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gelun')!;
+  const result = resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES });
+  expect(result.status).toBe('matched');
+  expect(result.matchKind).toBe('alias');
+  expect(result.matches).toEqual([point]);
+  expect(result.matches[0]).toBe(point);
+  expect(resolveCampusClassroom({ schoolId: 'other-school', query, locations: [point] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [] }).status).toBe('unmatched');
+});
+
+it.each([
+  'G326生物技術實驗室', 'G325細胞培養室', 'G417烹調實習教室入口',
+  'G511團膳供餐教室5F', 'G999教學實驗室', '教學實驗室', '討論室',
+])('does not infer an unpublished Gelun room or access point from %s', (query) => {
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: PROVIDENCE_CAMPUS_PLACES }).status).toBe('unmatched');
+});
+
+it('rejects a conflicting public name or displaced Gelun marker for a published room label', () => {
+  const point = PROVIDENCE_CAMPUS_PLACES.find((place) => place.id === 'pu-gelun')!;
+  const query = 'G325生物技術實驗室';
+  const stop = { ...point, id: 'test-gelun-stop', name: query, category: '公車站' };
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [point, stop] }).status).toBe('unmatched');
+  expect(resolveCampusClassroom({ schoolId: 'pu', query, locations: [{ ...point, lat: point.lat + 0.02 }] }).status).toBe('unmatched');
+});

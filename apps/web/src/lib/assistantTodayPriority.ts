@@ -3,7 +3,7 @@ import type { NuniStudyTask } from '@campus/shared/src/nuniStudyAgenda';
 import { pickTodayPriority } from '@campus/shared/src/todayPriority';
 import { formatTaipeiDateTime, parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { validClassDate } from '@campus/shared/src/timetable/classExceptions';
-import { assistantCourseworkSource, parseAssistantCourseworkTargets } from './assistantCoursework';
+import { assistantCourseworkKey, assistantCourseworkSource, parseAssistantCourseworkTargets } from './assistantCoursework';
 import type { LocalAssistantResult } from './assistantLocalActions';
 import type { AssistantSchoolCoursework, AssistantSchoolTask } from './assistantSchoolCoursework';
 

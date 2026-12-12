@@ -1,4 +1,11 @@
+import re
+
 from playwright.async_api import expect
+
+
+def link_name(label):
+    """Exact link name; a link that opens a new tab may end with （另開分頁）, with or without a space before it."""
+    return re.compile('^' + re.escape(label) + r'(?: ?（另開分頁）)?$')
 
 
 async def document_url(page):
@@ -76,7 +83,7 @@ async def assert_results_visible(page, target, report):
 
 
 async def check_directory_submit(page, config, report, capture):
-    for destination, name, term in [('生活', '生活服務搜尋', '借書'), ('交流', '交流服務搜尋', '訊息')]:
+    for destination, name, term in [('生活', '校園服務搜尋', '借書'), ('交流', '交流服務搜尋', '訊息')]:
         if destination == '生活':
             await page.get_by_role('button', name='查看生活服務', exact=True).click()
         else:
@@ -330,7 +337,7 @@ async def check_search_return(page, config, report, capture):
 
     if config['role'] != 'guest':
         await field.fill('幫我整理今天的事情')
-        assistant = form.get_by_role('link', name='交給校園助理', exact=True)
+        assistant = form.get_by_role("link", name=link_name('交給校園助理'))
         destination = await assistant.evaluate('link => link.href')
         await assistant.click()
         await page.wait_for_url(destination)

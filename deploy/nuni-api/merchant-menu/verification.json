@@ -1,0 +1,57 @@
+{
+  "asOf": "2026-12-12 Asia/Taipei",
+  "candidateOnly": true,
+  "deployed": false,
+  "runtime": {
+    "node": "22.23.5",
+    "pglite": "0.3.15",
+    "upstreamDeclaredPglite": "0.5.4",
+    "pnpm": "10.28.2",
+    "runtimeSource": "repository-pinned executable PATH"
+  },
+  "checks": [
+    {
+      "command": "node deploy/nuni-api/merchant-menu/tests/run.mjs",
+      "status": "passed",
+      "tests": 16,
+      "boundary": "real selected pinned PostgreSQL DDL in PGlite; original approved-manager resolver; route fake provider, no live HTTP/session"
+    },
+    {
+      "command": "python deploy/nuni-api/merchant-menu/tests/prepare_test.py",
+      "status": "passed",
+      "tests": 8,
+      "boundary": "synthetic git fixture under test-only manifest mock; actual CLI rejects unpinned commit"
+    },
+    {
+      "command": "node scripts/check-figma-coverage.mjs",
+      "status": "passed",
+      "frames": 298,
+      "webRoutes": 142,
+      "flowMappedWebRoutes": 134,
+      "boundary": "static source/path mapping only; visual and interaction acceptance remain unverified"
+    }
+  ],
+  "notVerified": [
+    "complete pinned upstream prepare run",
+    "full upstream TypeScript/build/runtime grants and complete migration graph",
+    "PostgreSQL multi-connection contention, publication integration and retries",
+    "production deployment"
+  ],
+  "sha256": {
+    "contracts.ts": "61d5ae1844c42ddd4d15814f112f8fe49527ae0e7b60e70dd2952b04c5eb9dc1",
+    "service.ts": "496b09afc0041d6c6645e10f48a3f5e29ccb6e40becacb975e96f69fe568111e",
+    "routes.ts": "fd23ee2d8c3f792bf3e439010509e2b631e21628d204e2f42517ad451a7de0c7",
+    "prepare.py": "989cfe521680a3776f6f542b31e5419e8fe03481279b43fcaa752654404ed39c",
+    "source.json": "f108c973fdb1b7dec222dc012de5c9a8398581dfda09e7476ac11b37164963ee",
+    "tests/service.test.ts": "85688483dc23abd5ef30a58f550b23b604cb64b6ecae70519cd240b5507efc86",
+    "tests/prepare_test.py": "c417accbd50229bef3f3146d9521750813b85a75a6552e109f49c1579a00baa8",
+    "tests/run.mjs": "b64a168dc29ac3f01b8d57a433fee788a46bf5bb01452f89b2b88effec5d5eea",
+    "verification-service.txt": "60bf88d625461e0522051cedded8c3943bc76c718bb8eaac090bc47adb16a88d",
+    "verification-prepare.txt": "be0ab10d7f86c6e23770619743a766cd59bad3f188ce3508c018d43e93048981"
+  },
+  "consumerContractSha256": "d64acd03b6832a902c5f7d475f8adbeeacb17eb947ba8761074c7efb23bc66b2",
+  "logs": [
+    "verification-service.txt",
+    "verification-prepare.txt"
+  ]
+}

@@ -1,14 +1,14 @@
 'use client';
 
-import type { Ref } from 'react';
+import { isImeComposing } from '@/lib/imeSafeEnter';
 import Form from 'next/form';
+import type { Ref } from 'react';
 import Link from 'next/link';
 import { CampusIcon, type CampusIconName } from '@/components/CampusIcon';
 import { SchoolSelector } from '@/components/SchoolSelector';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { TODAY_SERVICE_SHORTCUTS } from '@campus/shared/src/todayServiceShortcuts';
 import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavigationLinks';
-import { isImeComposing } from '@/lib/imeSafeEnter';
 import { loginHref } from '@/lib/navigation';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import styles from './TodayWelcome.module.css';

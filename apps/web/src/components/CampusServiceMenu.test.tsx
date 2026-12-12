@@ -365,9 +365,9 @@ it('keeps the nuni header and original school login around the complete shared m
   render(<AppHeader />);
   fireEvent.click(screen.getByText('搜尋與所有服務'));
   expandAllServices();
-  const menu = screen.getByText('搜尋與所有服務').closest('details')!;
+  const menu = within(screen.getByText('搜尋與所有服務').closest('details')!);
   for (const [, label] of originalServices)
-    expect(within(menu).getByRole('link', { name: label === '成績' ? /^成績$/ : label })).toBeTruthy();
+    expect(menu.getByRole('link', { name: label === '成績' ? /^成績$/ : label })).toBeTruthy();
   expect(screen.getByRole('link', { name: '課程與作業' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '登入' }).getAttribute('href')).toBe(
     '/login?returnUrl=%2Fmap%3FschoolId%3Dtw-pu&schoolId=tw-pu',
@@ -482,17 +482,17 @@ it('identifies a nested service without selecting a route with only a matching p
   expect(screen.getByRole('link', { name: '公告' }).getAttribute('aria-current')).toBeNull();
 });
 
-it('marks 探索 active for campus event list and detail without replacing 社團活動', () => {
+it('marks 校園 active for campus event list and detail without replacing 社團活動', () => {
   navigation.pathname = '/events';
   const { rerender } = render(<AppHeader />);
-  expect(screen.getByRole('link', { name: '探索' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('link', { name: '校園' }).getAttribute('aria-current')).toBe('page');
   fireEvent.click(screen.getByText('搜尋與所有服務'));
   expect(screen.getByRole('link', { name: '校園活動' }).getAttribute('href')).toBe('/events');
   expect(screen.getByRole('link', { name: '社團活動' }).getAttribute('href')).toBe('/clubs');
   navigation.pathname = '/events/talk-1';
   navigation.search = 'schoolId=nthu&source=school-club-events';
   rerender(<AppHeader />);
-  expect(screen.getByRole('link', { name: '探索' }).getAttribute('aria-current')).toBe('page');
+  expect(screen.getByRole('link', { name: '校園' }).getAttribute('aria-current')).toBe('page');
 });
 
 it('selects only the specific account service and closes its overview link on the current page', () => {
@@ -566,15 +566,15 @@ it('opens service search with the keyboard shortcut without taking over text edi
 });
 
 it.each([
-  ['/cafeteria/restaurant-1', '探索'],
-  ['/bus/registered', '探索'],
-  ['/library', '探索'],
+  ['/cafeteria/restaurant-1', '校園'],
+  ['/bus/registered', '校園'],
+  ['/library', '校園'],
   ['/grades', '課務'],
   ['/credit-planner', '課務'],
   ['/classroom/grades', '課務'],
   ['/classroom/account', '我的'],
-  ['/orders/order-1', '探索'],
-  ['/school-info', '探索'],
+  ['/orders/order-1', '校園'],
+  ['/school-info', '校園'],
   ['/community/post/topic-1', '交流'],
   ['/social', '交流'],
   ['/dms/chat-1', '交流'],
@@ -945,16 +945,17 @@ it('continues a filtered menu search in the directory while keeping only the cam
   });
 });
 
-it('keeps four primary destinations and retains exploration, conversation and service search separately', () => {
+it('keeps five primary destinations and retains exploration, the assistant and service search separately', () => {
   navigation.search = 'schoolId=nthu&session=private';
   render(<AppHeader />);
   const nav = screen.getByRole('navigation', { name: '主要導覽' });
   const links = Array.from(nav.querySelectorAll('a'));
-  expect(links.map((link) => link.textContent)).toEqual(['今天', '助理', '課務', '我的']);
+  expect(links.map((link) => link.textContent)).toEqual(['今天', '課務', '校園', '交流', '我的']);
   expect(links.map((link) => new URL(link.href).pathname)).toEqual([
     '/',
-    '/ai-assistant',
     '/classroom',
+    '/life',
+    '/connect',
     '/profile',
   ]);
   expect(new URL(screen.getByRole<HTMLAnchorElement>('link', { name: '探索' }).href).pathname).toBe('/explore');
@@ -1286,4 +1287,70 @@ describe('asking nuni from the service search', () => {
     ).toBe('Ctrl K');
     platform.mockRestore();
   });
+});
+
+it('measures the sticky title row into the sheet scroll padding as its height changes', () => {
+  // jsdom has no layout or ResizeObserver, so stub both and drive each measurement by hand.
+  const callbacks: ResizeObserverCallback[] = [];
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  class ResizeObserverStub {
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(callback);
+    }
+    observe = observe;
+    unobserve = vi.fn();
+    disconnect = disconnect;
+  }
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+  try {
+    const { unmount } = render(<CampusServiceMenu />);
+    const head = screen.getByRole('heading', { name: '校園服務' }).parentElement!;
+    const sheet = head.parentElement!;
+    const notify = () => callbacks[callbacks.length - 1]?.([], {} as ResizeObserver);
+
+    head.getBoundingClientRect = () => ({ height: 75.39 }) as DOMRect;
+    act(() => notify());
+    expect(sheet.style.getPropertyValue('--menu-head-height')).toBe('76px');
+    expect(observe).toHaveBeenCalledWith(head, { box: 'border-box' });
+
+    head.getBoundingClientRect = () => ({ height: 118.2 }) as DOMRect;
+    act(() => notify());
+    expect(sheet.style.getPropertyValue('--menu-head-height')).toBe('119px');
+
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('re-measures the title row after navigation remounts the sheet', () => {
+  // The root <details> is keyed by pathname, so a navigation replaces the sheet and head nodes.
+  const callbacks: ResizeObserverCallback[] = [];
+  const observe = vi.fn();
+  class ResizeObserverStub {
+    constructor(callback: ResizeObserverCallback) {
+      callbacks.push(callback);
+    }
+    observe = observe;
+    unobserve = vi.fn();
+    disconnect = vi.fn();
+  }
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+  try {
+    const { rerender } = render(<CampusServiceMenu />);
+    navigation.pathname = '/lms-admin/members';
+    rerender(<CampusServiceMenu />);
+    const head = screen.getByRole('heading', { name: '校園服務' }).parentElement!;
+    const sheet = head.parentElement!;
+    head.getBoundingClientRect = () => ({ height: 57.2 }) as DOMRect;
+
+    act(() => callbacks[callbacks.length - 1]?.([], {} as ResizeObserver));
+
+    expect(observe).toHaveBeenLastCalledWith(head, { box: 'border-box' });
+    expect(sheet.style.getPropertyValue('--menu-head-height')).toBe('58px');
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

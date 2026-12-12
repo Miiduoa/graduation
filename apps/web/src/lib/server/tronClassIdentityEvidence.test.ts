@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  matchesTronClassCampusProfileLogin,
   parseTronClassCampusIdentityEvidence as campus,
   parseTronClassStudentIdentityEvidence as parse,
 } from './tronClassIdentityEvidence';
@@ -65,3 +66,11 @@ it.each(['changyi@other.example', 'changyi@o365.pu.edu.tw', 'a', '', 'a/b', 'c'.
     expect(campus({ id: 57, login_name: account }, account)).toBeNull();
   },
 );
+
+it('rejects an invalid user object even alongside a matching compatibility login', () => {
+  for (const user of [false, 's1234567', [{ login_name: 's1234567' }], new Date(0)]) {
+    expect(matchesTronClassCampusProfileLogin({ ...valid, user }, 's1234567')).toBe(false);
+  }
+  expect(matchesTronClassCampusProfileLogin({ ...valid, user: null }, 's1234567')).toBe(true);
+  expect(matchesTronClassCampusProfileLogin({ ...valid, user: { user_no: 's1234568' } }, 's1234567')).toBe(false);
+});

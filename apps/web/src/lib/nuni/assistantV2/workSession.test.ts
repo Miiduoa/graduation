@@ -192,7 +192,7 @@ describe('personal work sessions through the production dispatcher', () => {
 
   it('withdraws an earlier pending work card when its permission is revoked before the next proposal', async () => {
     const f = setup(); let reads = 0;
-    f.adapter.permissions = async () => ({ createPersonalEvent: ++reads <= 2, prepareFoodOrder: false });
+    f.adapter.permissions = async () => ({ createPersonalEvent: ++reads <= 2, prepareFoodOrder: false, submitAssignment: false });
     const { result } = await prepare('安排明天下午一小時備課，安排明天下午半小時批改', f);
     expect(result.cards).toEqual([]);
     expect(result.taskPlan.steps.filter(step => step.label.startsWith('準備個人'))
@@ -204,7 +204,7 @@ describe('personal work sessions through the production dispatcher', () => {
     const f = setup();
     f.adapter.permissions = async () => {
       if (mode === 'unavailable') throw new Error('Permission store unavailable');
-      return { createPersonalEvent: false, prepareFoodOrder: false };
+      return { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment: false };
     };
     const { result } = await prepare('安排明天下午一小時備課，查公車', f);
     expect(result.cards).toEqual([]);

@@ -20,6 +20,7 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 function pressHandlerForLabel(view: ReturnType<typeof render>, label: string) {
+  // Capture the callback now; invoking it after rerender must not read the new button's props.
   let node: { parent?: unknown; props?: { onPress?: () => void } } | undefined = view.getByRole(
     'button',
     { name: label },

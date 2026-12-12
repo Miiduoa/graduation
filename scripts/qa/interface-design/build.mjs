@@ -89,17 +89,18 @@ await copyFile(
   path.join(root, 'apps/web/public/icons/mark.svg'),
   path.join(output, 'icons/mark.svg'),
 );
-const nuniDesignSource = path.join(root, 'apps/web/public/design/nuni');
-const nuniDesignOutput = path.join(output, 'design/nuni');
-await mkdir(nuniDesignOutput, { recursive: true });
-const nuniDesignFiles = (await readdir(nuniDesignSource))
-  .filter((file) => file.endsWith('.svg'))
-  .sort();
-await Promise.all(
-  nuniDesignFiles.map((file) =>
-    copyFile(path.join(nuniDesignSource, file), path.join(nuniDesignOutput, file)),
-  ),
-);
+const designFiles = [];
+for (const group of ['nuni', 'services']) {
+  const sourceFolder = path.join('apps/web/public/design', group);
+  const outputFolder = path.join(output, 'design', group);
+  await mkdir(outputFolder, { recursive: true });
+  const icons = (await readdir(path.join(root, sourceFolder))).filter((file) => file.endsWith('.svg'));
+  await Promise.all(icons.map((file) => {
+    const source = path.join(sourceFolder, file);
+    designFiles.push(source);
+    return copyFile(path.join(root, source), path.join(outputFolder, file));
+  }));
+}
 await writeFile(path.join(output, 'bundle-meta.json'), JSON.stringify(result.metafile, null, 2));
 await writeFile(
   path.join(output, 'task-flow-bundle-meta.json'),
@@ -119,6 +120,7 @@ const inputs = [
     'scripts/qa/interface-design/task_flow.py',
     'scripts/qa/interface-design/loading.py',
     'scripts/qa/interface-design/course_editing.py',
+    'scripts/qa/interface-design/course_notes.py',
     'scripts/qa/interface-design/record_editing.py',
     'scripts/qa/interface-design/search_continuity.py',
     'scripts/qa/interface-design/settle.py',
@@ -129,7 +131,7 @@ const inputs = [
     'pnpm-lock.yaml',
     '.github/workflows/interface-design-browser.yml',
     'apps/web/public/icons/mark.svg',
-    ...nuniDesignFiles.map((file) => `apps/web/public/design/nuni/${file}`),
+    ...designFiles,
   ]),
 ].sort();
 const files = await Promise.all(

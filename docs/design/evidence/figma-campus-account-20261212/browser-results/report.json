@@ -1,0 +1,214 @@
+{
+  "date": "2026-12-12",
+  "source": "actual components and CSS",
+  "authentication": "synthetic localhost-only boundary",
+  "results": [
+    {
+      "width": 320,
+      "colorScheme": "light",
+      "view": "form",
+      "fits": true,
+      "smallestButton": 44,
+      "externalWrites": 0
+    },
+    {
+      "width": 320,
+      "colorScheme": "light",
+      "view": "unknown",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 320,
+      "colorScheme": "light",
+      "view": "conflict",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 320,
+      "colorScheme": "light",
+      "view": "closed",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 320,
+      "colorScheme": "dark",
+      "view": "form",
+      "fits": true,
+      "smallestButton": 44,
+      "externalWrites": 0
+    },
+    {
+      "width": 320,
+      "colorScheme": "dark",
+      "view": "unknown",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 320,
+      "colorScheme": "dark",
+      "view": "conflict",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 320,
+      "colorScheme": "dark",
+      "view": "closed",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 390,
+      "colorScheme": "light",
+      "view": "form",
+      "fits": true,
+      "smallestButton": 44,
+      "externalWrites": 0
+    },
+    {
+      "width": 390,
+      "colorScheme": "light",
+      "view": "unknown",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 390,
+      "colorScheme": "light",
+      "view": "conflict",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 390,
+      "colorScheme": "light",
+      "view": "closed",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 390,
+      "colorScheme": "dark",
+      "view": "form",
+      "fits": true,
+      "smallestButton": 44,
+      "externalWrites": 0
+    },
+    {
+      "width": 390,
+      "colorScheme": "dark",
+      "view": "unknown",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 390,
+      "colorScheme": "dark",
+      "view": "conflict",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 390,
+      "colorScheme": "dark",
+      "view": "closed",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 1440,
+      "colorScheme": "light",
+      "view": "form",
+      "fits": true,
+      "smallestButton": 44,
+      "externalWrites": 0
+    },
+    {
+      "width": 1440,
+      "colorScheme": "light",
+      "view": "unknown",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 1440,
+      "colorScheme": "light",
+      "view": "conflict",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 1440,
+      "colorScheme": "light",
+      "view": "closed",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 1440,
+      "colorScheme": "dark",
+      "view": "form",
+      "fits": true,
+      "smallestButton": 44,
+      "externalWrites": 0
+    },
+    {
+      "width": 1440,
+      "colorScheme": "dark",
+      "view": "unknown",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 1440,
+      "colorScheme": "dark",
+      "view": "conflict",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    },
+    {
+      "width": 1440,
+      "colorScheme": "dark",
+      "view": "closed",
+      "fits": true,
+      "smallestButton": 48,
+      "externalWrites": 0
+    }
+  ],
+  "errors": [],
+  "sources": {
+    "apps/web/src/app/auth/platform/campus/CampusAccountEntry.tsx": "b20390df033f1965b95742ba2f655ab304d24634d311838e1a865afdbea901ef",
+    "apps/web/src/app/auth/platform/campus/CampusAccountEntry.module.css": "9902dd05c85c7baaf24e9be18a1df73e890792be4994d60e810c2a1dd1cfaabc",
+    "apps/web/src/components/legal/AccountConsent.tsx": "2692e1a7c7b4f7ff1a5d5a80de11ed6e427e8bfd8cb30fce366e4fd2a80ab563"
+  },
+  "additionalSourceHashes": {
+    "apps/web/src/app/auth/platform/campus/CampusAccountEntry.tsx": "b20390df033f1965b95742ba2f655ab304d24634d311838e1a865afdbea901ef",
+    "apps/web/src/app/auth/platform/campus/CampusAccountEntry.module.css": "9902dd05c85c7baaf24e9be18a1df73e890792be4994d60e810c2a1dd1cfaabc",
+    "apps/web/src/components/legal/AccountConsent.tsx": "2692e1a7c7b4f7ff1a5d5a80de11ed6e427e8bfd8cb30fce366e4fd2a80ab563",
+    "apps/web/src/lib/accountLoginCoordination.ts": "678aa926a7672aeeb35ae8bad913c9f78e73ba05f28562fc9c36f8a1595902d6",
+    "scripts/qa/campus-account-20261212/check.mjs": "79c6f020b901a0c104407e8d23a21cc7b4660abe9e58b8cc1b4296985352c656",
+    "scripts/qa/campus-account-20261212/fixture.tsx": "7ec18ab677a0c241fd6bbbb1d191acaeac2e6ab92182691227a39ce7125cfa71",
+    "scripts/qa/campus-account-20261212/session.tsx": "e399b83b6bf891ab70a6f0bac3dbe97a7bb43fb0d705ac68ae16f83e636d6091"
+  }
+}

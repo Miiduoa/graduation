@@ -126,7 +126,6 @@ function TrackedArrangement({ row, showTitle = false, onRecover, disabled }: {
   const time = formatEventWhen({ ...row.event });
   const calendarHref = '/calendar?schoolId=' + encodeURIComponent(row.schoolId) +
     '&eventId=' + encodeURIComponent(row.mutationId);
-  // These are the same platform course anchors used by nuniHomeOverview.
   // The source identity comes from the verified follow-up, never a title or a supplied URL.
   const taskHref = row.task
     ? 'source' in row.task && row.task.source === 'tronclass'

@@ -4,6 +4,7 @@ import { formatPublicCatalogFetchedAt } from '@campus/shared/src/publicCourseCat
 import { publicCourseFilterLabel, publicCourseWeekdays } from '@campus/shared/src/publicCourseFilters';
 import { formatSemester } from '@/lib/academicRecords';
 import styles from './PublicCourseAssistantResult.module.css';
+import { ExternalMark } from '@/components/ExternalMark';
 
 /** A read-only result from the reviewed public catalog, separate from action proposals. */
 export function PublicCourseAssistantResult({ read }: { read: PublicCourseAssistantRead }) {
@@ -56,7 +57,7 @@ export function PublicCourseAssistantResult({ read }: { read: PublicCourseAssist
       ) : <p>這次暫時無法取得可核對的課程資料，請至查課頁重試或查看校方來源。</p>}
       <div className={styles.links}>
         <AssistantReplyLink href={read.href}>查看課程與課表核對</AssistantReplyLink>
-        <AssistantReplyAnchor href={read.sourceUrl} target="_blank" rel="noopener noreferrer">校方資料來源</AssistantReplyAnchor>
+        <AssistantReplyAnchor href={read.sourceUrl} target="_blank" rel="noopener noreferrer">校方資料來源<ExternalMark glyph={false} /></AssistantReplyAnchor>
       </div>
       <p className={styles.meta}>到查課頁選擇課程，再按「帶入課表核對」確認學期、時段與教室。</p>
     </section>

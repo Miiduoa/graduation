@@ -135,6 +135,30 @@ it('creates once and reports success only for the currently authorized scope', a
   expect(screen.getByText('已建立「讀書討論」看板。')).toBeTruthy();
 });
 
+it('lets a moderator require signatures and prevents conflicting anonymous defaults', async () => {
+  allow();
+  render(<BoardsTab schoolId="pu" schoolSearch="?schoolId=pu" />);
+  const dialog = await openCreate();
+  const anonymous = within(dialog).getByRole('checkbox', { name: '預設匿名發文' });
+  const signed = within(dialog).getByRole('checkbox', { name: '發文必須署名' });
+  fireEvent.click(anonymous);
+  fireEvent.click(signed);
+  expect(anonymous).toHaveProperty('disabled', true);
+  expect(anonymous).toHaveProperty('checked', false);
+  fireEvent.click(within(dialog).getByRole('button', { name: /匿名/ }));
+  expect(anonymous).toHaveProperty('checked', false);
+  fireEvent.click(signed);
+  expect(anonymous).toHaveProperty('disabled', false);
+  expect(anonymous).toHaveProperty('checked', true);
+  fireEvent.click(signed);
+  fireEvent.click(within(dialog).getByRole('button', { name: '建立' }));
+  await screen.findByText('已建立「讀書討論」看板。');
+  expect(mocks.create).toHaveBeenCalledExactlyOnceWith({
+    schoolId: 'pu', name: '讀書討論', type: 'anon', rules: '',
+    defaultAnonymous: false, requiresSignedPosts: true, createdBy: 'student',
+  });
+});
+
 it('cancels without a write, restores focus, and starts with a fresh form', async () => {
   allow();
   render(<BoardsTab schoolId="pu" schoolSearch="?schoolId=pu" />);

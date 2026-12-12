@@ -96,8 +96,14 @@ export async function prepareCourseworkRecoveryRequest(input: {
       const guard = { mutationId: proof.mutationId,
         recordHash: hash(eventRecord(proof.event, input.binding.schoolId, proof.mutationId, proof.iat)) };
       verifyCourseworkRecoveryCalendar(input.binding, guard, study, ledger, currentTime());
-      steps.push({ name: 'get_coursework_recovery', status: 'ok', summary: '已重新核對作業、原行程與其他已知安排' });
       const event = selectCourseworkStudyEvent(ledger, input.binding, task, currentTime(), target.date);
+      if (event && input.writes) await requireAssistantPermission(input.adapter, 'createPersonalEvent');
+      signal.throwIfAborted();
+      // A read-only/no-slot result still claims a current school source. Recheck
+      // after the ledger await before any of the normal result branches.
+      await assertCourseworkSourceCurrent(input.adapter, study);
+      signal.throwIfAborted();
+      steps.push({ name: 'get_coursework_recovery', status: 'ok', summary: '已重新核對作業、原行程與其他已知安排' });
       if (!event) return { answer: '今天起七天內、截止前的已知課間空堂沒有符合條件的 30 分鐘；原行程保留，尚未建立新行程。',
         cards: [], steps, stopReason: 'NO_STUDY_SLOT', dataRead: true as const };
       if (!input.writes) return { answer: '已找到新的 30 分鐘時段，但目前未開放由助理儲存個人行程；尚未建立新行程。',

@@ -76,6 +76,8 @@ export interface UseTodaySnapshotResult {
   refresh: () => Promise<void>;
   retrySource: (source: ActiveSource) => void;
   retryIncompleteSources: () => void;
+  /** The single school LMS read behind the `tronclass` row; never start a second one. */
+  schoolCoursework: ReturnType<typeof useTodayCoursework>;
 }
 
 export function useTodaySnapshot(): UseTodaySnapshotResult {
@@ -427,6 +429,7 @@ export function useTodaySnapshot(): UseTodaySnapshotResult {
     snapshot,
     mergedHomeData,
     sourceRows,
+    schoolCoursework,
     focusTasks,
     now,
     loading,

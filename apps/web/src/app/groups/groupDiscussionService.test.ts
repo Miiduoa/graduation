@@ -483,3 +483,13 @@ it('discards a hosted response when the account changes during loading', async (
     'Account or connection changed',
   );
 });
+
+it('creates a title-only course discussion, enforces its 60-character title, and keeps empty bodies unavailable to other group types', async () => {
+  const input = { title: '請問資料庫', body: '', postId: 'intent', courseDiscussion: true as const };
+  await expect(createGroupDiscussionPost('alice', 'pu', 'g1', input, () => true)).rejects.toThrow();
+  vi.mocked(readMemberGroup).mockResolvedValue({ ...membership, type: 'course' });
+  await expect(createGroupDiscussionPost('alice', 'pu', 'g1', { ...input, title: '字'.repeat(61) }, () => true)).rejects.toThrow();
+  await expect(createGroupDiscussionPost('alice', 'pu', 'g1', input, () => true)).resolves.toMatchObject({ id: 'intent', body: '' });
+  await expect(createGroupDiscussionPost('alice', 'pu', 'g1', input, () => true)).resolves.toMatchObject({ id: 'intent', body: '' });
+  expect(runtime.docs.get('groups/g1/posts/intent')).toMatchObject({ courseDiscussion: true, body: '', authorId: 'alice' });
+});
