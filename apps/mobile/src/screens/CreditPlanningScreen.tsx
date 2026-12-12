@@ -104,7 +104,7 @@ export default function CreditPlanningScreen({ navigation }: Props = {}) {
   const { user, loading } = useAuth();
   const { school } = useSchool();
   if (loading || !school?.id) {
-    return <Screen title="未來學分規劃"><Spinner size={28} />
+    return <Screen title="下一學期規劃"><Spinner size={28} />
       <Text style={{ color: theme.colors.muted }}>正在確認帳號與校園…</Text>
     </Screen>;
   }
@@ -400,12 +400,12 @@ function Workspace({ scopeKey, schoolName, guest, navigation }: {
     dispatch={navigation.dispatch} /> : null;
   const back = navigation?.goBack ? <Action title="返回" label="返回學分總覽" disabled={busy}
     onPress={() => navigation.dispatch ? navigation.goBack?.() : requestLeave(() => navigation.goBack?.())} /> : undefined;
-  if (phase === 'loading') return <Screen title="未來學分規劃" headerRight={back}>
+  if (phase === 'loading') return <Screen title="下一學期規劃" headerRight={back}>
     {navigationGuard}
     <View style={{ padding: 24, gap: 14 }}><Spinner size={28} />
       <Text style={{ color: t.muted }}>正在讀取這台裝置的個人規劃…</Text></View>
   </Screen>;
-  if (phase === 'error' || !plan || !summary) return <Screen title="未來學分規劃" headerRight={back}>
+  if (phase === 'error' || !plan || !summary) return <Screen title="下一學期規劃" headerRight={back}>
     {navigationGuard}
     <View style={{ padding: 24, gap: 14 }}>
       <Text style={{ color: t.text, fontSize: 15, lineHeight: 23 }}>{workspace.error || '目前無法載入規劃。'}</Text>
@@ -416,15 +416,12 @@ function Workspace({ scopeKey, schoolName, guest, navigation }: {
     </View>
   </Screen>;
 
-  return <Screen title="未來學分規劃" subtitle={`${schoolName} · 個人修課草稿`} headerRight={back}>
+  return <Screen title="下一學期規劃" headerRight={back}>
     {navigationGuard}
     {dirtySections.length > 0 ? <View testID="credit-plan-save-bar" style={{ margin: 16, marginBottom: 0,
       padding: 14, gap: 6, borderRadius: 12, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface2 }}>
       <Text accessibilityLiveRegion="polite" style={{ color: t.text, fontWeight: '700' }}>
         {`尚未儲存：${dirtySections.join('、')}`}
-      </Text>
-      <Text style={{ color: t.muted, fontSize: 12, lineHeight: 19 }}>
-        可一次儲存所有變更，或分區儲存；試算與備份仍以已儲存內容為準。
       </Text>
       <Action title="儲存所有變更" primary disabled={busy} onPress={commitAll} />
     </View> : null}
@@ -445,14 +442,13 @@ function Workspace({ scopeKey, schoolName, guest, navigation }: {
             style={{ height: 8, borderRadius: 8, backgroundColor: t.border, overflow: 'hidden' }}>
             <View style={{ height: 8, width: `${summary.progress}%`, backgroundColor: t.accent }} />
           </View> : null}
-        <Text style={{ color: t.muted, fontSize: 12, lineHeight: 19 }}>假設規劃課程全部通過且可採計，才有上述預估值。已選課不代表已取得，達到總學分也不等於正式畢業。</Text>
       </View>
       <CreditPlanFeasibilityCard plan={plan} scenarioWriter={commitScenario}
         scenarioBlocked={busy ? '正在儲存或處理備份，請完成後再採用方案。'
           : dirtySections.length
             ? `請先儲存或取消尚未儲存的輸入（${dirtySections.join('、')}），再採用或復原方案。`
             : undefined} />
-      <Heading title="設定學分目標" subtitle="只填學校已確認採計的學分；未來課程請安排在下方。" />
+      <Heading title="設定目標" />
       <Card>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
           <Field label="已確認可採計學分" value={goals.recognized} keyboardType="decimal-pad" disabled={busy}
@@ -464,7 +460,7 @@ function Workspace({ scopeKey, schoolName, guest, navigation }: {
           onChangeText={(extra) => setGoals((old) => ({ ...old, extra }))} />
         <Action title="儲存學分目標" primary disabled={busy} onPress={commitGoals} />
       </Card>
-      <Heading title="分學期安排" subtitle="候選課程與已選課都屬於尚未取得學分。" />
+      <Heading title="分學期安排" />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 9 }}>
         {summary.perTerm.map((term) => <Chip key={term.term} selected={form.term === term.term} disabled={busy}
           label={`第 ${term.term} 學期 · ${formatCredits(term.credits)}`}
@@ -523,7 +519,6 @@ function Workspace({ scopeKey, schoolName, guest, navigation }: {
       </Pressable>
       {advanced ? <>
         <Card>
-          <Text style={{ color: t.muted, lineHeight: 19 }}>請依自己的學制、系所與入學年度，從正式審查單填入分類門檻。</Text>
           {categories.map(({ key, label }) => {
             const gap = summary.categoryGaps.find((item) => item.key === key)!;
             return <View key={key} style={{ gap: 10, paddingVertical: 10 }}>
@@ -542,7 +537,6 @@ function Workspace({ scopeKey, schoolName, guest, navigation }: {
         </Card>
         <Card>
           <Text style={{ color: t.text, fontSize: 16, fontWeight: '700' }}>非學分畢業條件</Text>
-          <Text style={{ color: t.muted, fontSize: 12, lineHeight: 19 }}>例如語言檢定、服務學習；勾選只是個人紀錄，不代表校方已通過。</Text>
           {plan.milestones.map((item) => <View key={item.id} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
             <Pressable accessibilityRole="checkbox" accessibilityLabel={item.label}
               accessibilityState={{ checked: item.done, disabled: busy }} disabled={busy}
@@ -565,14 +559,12 @@ function Workspace({ scopeKey, schoolName, guest, navigation }: {
           <Action title="新增非學分條件" disabled={busy} onPress={addMilestone} />
         </Card>
       </> : null}
-      <Heading title="備份與跨裝置移轉" subtitle="手機與 Web 使用相同的 JSON 格式；不會自動雲端同步。" />
+      <Heading title="匯出與匯入" />
       <Card>
-        <Text style={{ color: t.muted, fontSize: 12, lineHeight: 20 }}>規劃只存在此帳號、此校園的本機空間。匯入前會列出課程數與目標，確認後才取代目前內容。</Text>
         <Action title="匯出規劃 JSON" disabled={busy} onPress={requestExport} />
         <Action title="匯入 Web／手機 JSON 備份" disabled={busy} onPress={() => void importBackup()} />
         {guest ? <Text style={{ color: t.muted, fontSize: 12 }}>目前是訪客模式；共用裝置請避免輸入私人資料，並在使用後清除裝置資料。</Text> : null}
       </Card>
-      <Text style={{ color: t.muted, fontSize: 12, lineHeight: 20 }}>學分規劃不等於畢業資格審查，也不會替你選課。必修、抵免、通識領域與其他門檻，請依校方正式認定確認。</Text>
       {busy ? <Text accessibilityLiveRegion="polite" style={{ color: t.muted }}>{saving ? '正在儲存規劃…' : '正在處理備份…'}</Text> : null}
       {workspace.notice ? <Text accessibilityLiveRegion="polite" style={{ color: t.muted, fontSize: 12 }}>{workspace.notice}</Text> : null}
     </ScrollView>

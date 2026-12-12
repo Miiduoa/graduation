@@ -12,6 +12,7 @@ import {
 } from '../../../../packages/shared/src/career';
 import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
 import { CareerHost } from '../components/career/CareerHost';
+import { useAppTopBarPresent } from '../components/AppTopBar';
 import { useSchool } from '../state/school';
 import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
 import { safeNavigate } from '../utils/safeNavigate';
@@ -41,9 +42,6 @@ function Content({ schoolId }: { schoolId: string }) {
   return (
     <View style={{ gap: 18 }}>
       <AICard title="接下來">
-        <Body>
-          職產處、系所與校園徵才的明確日期，最多顯示 5 筆。日期來自標題，詳細時段請回原文確認。
-        </Body>
         {feedFailed ? (
           <Text accessibilityRole="alert">{CAREER_FEED_UNAVAILABLE}</Text>
         ) : !feed ? (
@@ -56,6 +54,7 @@ function Content({ schoolId }: { schoolId: string }) {
               key={item.url}
               accessibilityRole="link"
               accessibilityLabel={`${item.date} ${item.title}，加入行事曆`}
+              accessibilityHint="開啟 Google 日曆確認後才會加入"
               onPress={() => open(careerCalendarUrl(item))}
               style={{
                 height: 56,
@@ -89,7 +88,6 @@ function Content({ schoolId }: { schoolId: string }) {
             </Pressable>
           ))
         )}
-        <Body>點選日期列可「加入行事曆」，將開啟 Google 日曆確認；不會自動建立或發送提醒。</Body>
         {feed?.sourceSettingsStale && <Body>{CAREER_SOURCES_STALE}</Body>}
         {feed?.announcementsUnavailable && <Body>部分校方公告暫時讀不到，仍可前往官方網站。</Body>}
         <AIButton
@@ -108,33 +106,31 @@ function Content({ schoolId }: { schoolId: string }) {
         <CareerHost schoolId={schoolId} />
       </AICard>
       <AICard title="校方職涯公告">
-        <Body>只顯示標題、公告日期與原文連結；公告日期不是截止日。</Body>
         {feed && !feed.supported && (
           <Body>目前尚未接上這所學校的公告來源，請從校方職涯入口查詢。</Body>
         )}
         {feed?.announcements.length
           ? feed.announcements.map((a) => (
               <View key={a.url} style={{ gap: 6, paddingVertical: 10 }}>
-                <Body>
+                <Text style={{ color: aiTokens.muted, fontSize: 14, lineHeight: 22 }}>
                   {a.source} · {a.date || '未提供公告日期'}
-                </Body>
-                <AIButton label={`${a.title} ↗`} onPress={() => open(a.url)} />
+                </Text>
+                <AIButton label={a.title} onPress={() => open(a.url)} />
               </View>
             ))
           : feed && <Body>目前沒有可顯示的公告。</Body>}
-        {official && <AIButton label="前往校方職涯資源 ↗" onPress={() => open(official.url)} />}
+        {official && <AIButton label="前往校方職涯資源" onPress={() => open(official.url)} />}
       </AICard>
       <AICard title="附近職缺補充">
         <AIButton
-          label="來源：台灣就業通開放資料 ↗"
+          label="台灣就業通開放資料"
           onPress={() => open('https://data.gov.tw/dataset/44062')}
         />
-        <Body>
-          {feed?.supported !== false
-            ? '靜宜周邊：沙鹿（433）。'
-            : '目前僅接入靜宜周邊沙鹿（433），不套用到其他學校。'}
-          外站職缺不代表校方推薦或可抵實習學分。
-        </Body>
+        {feed?.supported !== false ? (
+          <Text style={{ color: aiTokens.muted, fontSize: 14, lineHeight: 22 }}>沙鹿（433）</Text>
+        ) : (
+          <Body>這所學校尚未提供附近職缺。</Body>
+        )}
         {feed?.jobsUnavailable ? (
           <Body>{CAREER_JOBS_UNAVAILABLE}</Body>
         ) : feed?.supported && !feed.jobs.length ? (
@@ -143,17 +139,12 @@ function Content({ schoolId }: { schoolId: string }) {
         {feed?.jobs.map((j) => (
           <View key={j.url}>
             <Body>台灣就業通 · {j.company}</Body>
-            <AIButton label={`${j.title} ↗`} onPress={() => open(j.url)} />
+            <AIButton label={j.title} onPress={() => open(j.url)} />
           </View>
         ))}
         {CAREER_LINKS.map((link) => (
-          <AIButton key={link.url} label={`${link.label} ↗`} onPress={() => open(link.url)} />
+          <AIButton key={link.url} label={link.label} onPress={() => open(link.url)} />
         ))}
-      </AICard>
-      <AICard title="給學生、職涯承辦與平台營運">
-        <Body>
-          公開資訊與校方連結持續提供。登入後依校方授權顯示申請與承辦工作台；諮詢預約請依校方網站流程辦理。
-        </Body>
       </AICard>
       {!!error && (
         <Text accessibilityRole="alert" style={{ color: aiTokens.text }}>
@@ -169,11 +160,11 @@ export function CareerScreen({
   navigation?: Parameters<typeof safeNavigate>[0] & { goBack?: () => void };
 }) {
   const { school, selectionReady } = useSchool();
+  const topBarPresent = useAppTopBarPresent();
   return (
     <AIDetailScreen
-      title="職涯"
-      subtitle={`生活 › 職涯 · ${school.name}`}
-      onBack={() => navigation?.goBack?.()}
+      title="職涯與實習"
+      onBack={topBarPresent ? undefined : () => navigation?.goBack?.()}
     >
       <AIButton label="查看校方公告" onPress={() => safeNavigate(navigation, '公告總覽')} />
       {selectionReady !== false && school.id ? (

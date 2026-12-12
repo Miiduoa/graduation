@@ -65,6 +65,33 @@
   --button-border: var(--brand);
 }
 
+/* Links rendered with buttonClassName() keep the button look. */
+a.button:global(.btn) {
+  text-decoration: none;
+}
+
+.button.secondary {
+  --button-background: var(--accent-soft);
+  --button-hover: color-mix(in srgb, var(--brand) 16%, var(--surface));
+  --button-foreground: var(--brand);
+  --button-border: transparent;
+}
+
+/* On a brand-filled card: a surface button with brand text, and an outline one. */
+.button.inverse {
+  --button-background: var(--on-brand);
+  --button-hover: var(--accent-soft);
+  --button-foreground: var(--brand);
+  --button-border: transparent;
+}
+
+.button.onBrand {
+  --button-background: transparent;
+  --button-hover: var(--brand2);
+  --button-foreground: var(--on-brand);
+  --button-border: var(--on-brand);
+}
+
 .button.sm {
   padding-inline: 14px;
   font-size: calc(var(--font-body-size, 0.9375rem) - 0.0625rem);
@@ -74,6 +101,14 @@
   min-height: 52px;
   padding-inline: 24px;
   font-size: var(--font-h3-size, 1.0625rem);
+}
+
+.button.action {
+  min-height: 52px;
+  padding-inline: 20px;
+  border-radius: 16px;
+  font-size: var(--font-body-size, 1rem);
+  line-height: 1.5;
 }
 
 .button.fullWidth {

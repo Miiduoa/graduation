@@ -38,7 +38,7 @@ afterEach(() => {
 
 it('lets a guest save room notes without inventing a school allocation', () => {
   render(<DormitoryPage />);
-  expect(screen.getByText(/訪客模式/)).toBeTruthy();
+  expect(screen.queryByText(/訪客模式/)).toBeNull();
   fireEvent.change(screen.getByRole('textbox', { name: '宿舍或學苑名稱' }), { target: { value: '希嘉學苑' } });
   fireEvent.change(screen.getByRole('textbox', { name: '寢室' }), { target: { value: '203' } });
   fireEvent.click(screen.getByRole('button', { name: '儲存住宿備忘' }));

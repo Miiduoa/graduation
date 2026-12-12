@@ -141,18 +141,7 @@ export default function CourseMaterialViewerScreen(props: RouteProps) {
         <Text
           style={{ color: theme.colors.text, fontSize: 17, fontWeight: '700', textAlign: 'center' }}
         >
-          LMS（TronClass）已關閉
-        </Text>
-        <Text
-          style={{
-            color: theme.colors.textSecondary,
-            fontSize: 14,
-            lineHeight: 21,
-            marginTop: 12,
-            textAlign: 'center',
-          }}
-        >
-          {TRONCLASS_DATA_DISABLED_MESSAGE}
+          靜宜玩課雲未開通
         </Text>
         <Pressable
           onPress={goLeave}
@@ -234,19 +223,6 @@ export default function CourseMaterialViewerScreen(props: RouteProps) {
         </Pressable>
       </View>
 
-      <View
-        style={{
-          paddingHorizontal: 14,
-          paddingVertical: 10,
-          backgroundColor: theme.colors.surfaceMuted,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: theme.colors.separator,
-        }}
-      >
-        <Text style={{ color: theme.colors.textSecondary, fontSize: 12, lineHeight: 18 }}>
-          校方教材預覽：這裡可以閱讀；作業繳交與正式紀錄請到校方系統完成。閱讀不算作業完成。
-        </Text>
-      </View>
       {/* 主內容（PuWebView 內建 LMS／玩課雲請求過濾） */}
       <View style={{ flex: 1 }}>
         {loading && (

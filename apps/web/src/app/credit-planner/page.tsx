@@ -26,22 +26,14 @@ function SchoolCreditRecords({ records }: { records: AcademicGradeResponse }) {
   return (
     <section aria-label="學校成績紀錄參考" className={styles.section}>
       <h2>學校成績紀錄參考</h2>
-      <p className={styles.note}>
-        以下是目前連線學校回傳的原始修課紀錄，包含未通過與重修，不等於已採計學分。
-        核對後可在下方安排個人規劃，這份紀錄不會直接改寫已確認可採計學分。
-      </p>
       <section className={styles.creditReadout} aria-label="學分讀取結果">
         <div>
           <p>依成績推算通過學分</p>
           <strong>{records.creditSummary ? records.creditSummary.totalEarned : '—'}</strong>
-          <small>{records.creditSummary
-            ? '以 60 分或通過判斷，可能包含重修紀錄'
-            : '目前未取得可核對的推算摘要'}</small>
         </div>
         <div>
           <p>學校畢業採計學分</p>
           <strong className={styles.creditUnknown}>尚未取得</strong>
-          <small>抵免、重修與各類門檻仍需核對學校學分試算表</small>
         </div>
       </section>
       <div className={styles.overview}>
@@ -52,12 +44,10 @@ function SchoolCreditRecords({ records }: { records: AcademicGradeResponse }) {
         <div className={styles.metric}>
           <p>課程紀錄</p>
           <strong>{summary.courseCount}</strong>
-          <small>包含重修與未通過的紀錄</small>
         </div>
         <div className={styles.metric}>
           <p>紀錄中的修課學分</p>
           <strong>{summary.courseCount ? summary.totalCredits : '—'}</strong>
-          <small>不代表畢業可採計學分</small>
         </div>
       </div>
       <div className={styles.categories}>
@@ -122,7 +112,7 @@ export default function CreditPlannerPage() {
     <AcademicPage
       kind="grades"
       title="學分規劃"
-      closedAlternative="學分請先到學校的 e 校園或向系辦確認；下方個人試算仍可使用。"
+      closedAlternative="學分紀錄尚未開通"
       workspace={({ userId, schoolId, schoolName }) => (
         <>
           {schoolId === 'pu' ? (

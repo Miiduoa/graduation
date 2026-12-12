@@ -21,7 +21,7 @@ export function BusContext({ availabilityNotice }: { availabilityNotice?: ReactN
   const schoolName = browse.status === 'ready' ? browse.schoolName : '';
   const schoolSearch = browse.schoolSearch;
   return (
-    <SiteShell schoolName={schoolId ? schoolName : undefined}>
+    <SiteShell title="公車" schoolName={schoolId ? schoolName : undefined}>
       {availabilityNotice}
       {browse.status === 'loading' || browse.status === 'error' || !schoolId ? (
         <>
@@ -33,7 +33,6 @@ export function BusContext({ availabilityNotice }: { availabilityNotice?: ReactN
                 ? '無法確認所選校園'
                 : '請先選擇一所學校'}
           </h2>
-          <p>選擇校園後才能查看對應的站牌資訊，不會載入其他學校的路線。</p>
           {browse.status === 'error' && selection?.onRetryCatalog ? (
             <button className="btn" type="button" onClick={selection.onRetryCatalog}>
               重新讀取

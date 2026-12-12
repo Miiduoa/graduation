@@ -31,10 +31,7 @@ export default function CampusEventsPage(props: {
                 : '先選擇一所學校'}
           </h2>
           {context.status === 'unselected' ? (
-            <>
-              <p>選好學校，就能看該校的公開活動。</p>
-              <SchoolQuickPicker label="選擇學校" />
-            </>
+            <SchoolQuickPicker label="選擇學校" />
           ) : null}
         </section>
       ) : (

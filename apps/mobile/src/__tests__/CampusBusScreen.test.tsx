@@ -51,23 +51,27 @@ afterEach(() => {
 });
 test('shows source routes and arrivals without a fake timetable or reminder', async () => {
   const view = render(<BusScreen />);
-  await view.findByText('校門 · 查到站');
+  await view.findByLabelText('校門 · 查到站');
   expect(view.queryByText(/14:20|32 分鐘|設定提醒|乘車紀錄/)).toBeNull();
-  await act(async () => fireEvent.press(view.getByText('校門 · 查到站')));
+  await act(async () => fireEvent.press(view.getByLabelText('校門 · 查到站')));
   expect(loadBusArrivals).toHaveBeenCalledWith({
     schoolId: 'pu',
     stopId: 'stop-a',
     city: 'Taichung',
   });
-  expect(view.getByText('300 去程 · 約 8 分鐘')).toBeTruthy();
+  expect(view.getByLabelText('300 去程，校門，約 8 分鐘')).toBeTruthy();
+  expect(view.getByRole('header', { name: '公車' })).toBeTruthy();
+  // The standing official-site paragraph is gone.
+  expect(view.queryByText(/路線異動、完整班次與營運資訊/)).toBeNull();
+  expect(view.queryByText('臺中市公車查詢')).toBeNull();
 });
 test('distinguishes route failure, retry and confirmed emptiness', async () => {
   jest.mocked(loadBusRoutes).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]);
   const view = render(<BusScreen />);
   await view.findByText('無法讀取公車路線');
-  expect(view.queryByText('尚未提供公車路線')).toBeNull();
+  expect(view.queryByText('尚無已登錄站點')).toBeNull();
   await act(async () => fireEvent.press(view.getByText('重新讀取路線')));
-  expect(view.getByText('尚未提供公車路線')).toBeTruthy();
+  expect(view.getByText('尚無已登錄站點')).toBeTruthy();
 });
 test('drops late arrivals after another stop or account becomes current', async () => {
   let resolve!: (value: BusArrivals) => void;
@@ -77,9 +81,9 @@ test('drops late arrivals after another stop or account becomes current', async 
     }),
   );
   const view = render(<BusScreen />);
-  await view.findByText('校門 · 查到站');
-  fireEvent.press(view.getByText('校門 · 查到站'));
-  await act(async () => fireEvent.press(view.getByText('第二站 · 查到站')));
+  await view.findByLabelText('校門 · 查到站');
+  fireEvent.press(view.getByLabelText('校門 · 查到站'));
+  await act(async () => fireEvent.press(view.getByLabelText('第二站 · 查到站')));
   await act(async () =>
     resolve({
       status: 'ready',
@@ -90,7 +94,7 @@ test('drops late arrivals after another stop or account becomes current', async 
   expect(view.queryByText(/過期站牌/)).toBeNull();
   mockUser = { uid: 'second' };
   view.rerender(<BusScreen />);
-  expect(view.queryByText('第二站 到站資訊')).toBeNull();
+  expect(view.queryByTestId('bus-arrivals')).toBeNull();
   await act(async () => {});
 });
 test('discards route responses across schools and recovers official-link failure', async () => {
@@ -104,6 +108,7 @@ test('discards route responses across schools and recovers official-link failure
     )
     .mockResolvedValueOnce([]);
   const view = render(<BusScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '路線' }));
   jest.mocked(Linking.openURL).mockRejectedValueOnce(new Error('offline'));
   await act(async () => fireEvent.press(view.getByText('開啟官方公車查詢')));
   expect(view.getByText(/無法開啟公車網站/)).toBeTruthy();
@@ -112,18 +117,18 @@ test('discards route responses across schools and recovers official-link failure
   mockSchool = { id: 'other' };
   view.rerender(<BusScreen />);
   await act(async () => resolve(routes));
-  expect(view.queryByText('校門 · 查到站')).toBeNull();
+  expect(view.queryByLabelText('校門 · 查到站')).toBeNull();
   expect(view.queryByText('開啟官方公車查詢')).toBeNull();
 });
 test('expires stale estimates while background polling is paused', async () => {
   jest.useFakeTimers();
   const view = render(<BusScreen />);
   await act(async () => {});
-  await act(async () => fireEvent.press(view.getByText('校門 · 查到站')));
-  expect(view.getByText('300 去程 · 約 8 分鐘')).toBeTruthy();
+  await act(async () => fireEvent.press(view.getByLabelText('校門 · 查到站')));
+  expect(view.getByLabelText('300 去程，校門，約 8 分鐘')).toBeTruthy();
   await act(async () => jest.advanceTimersByTime(90000));
-  expect(view.queryByText('300 去程 · 約 8 分鐘')).toBeNull();
-  expect(view.getByText(/目前沒有可確認的即時到站資訊/)).toBeTruthy();
+  expect(view.queryByLabelText('300 去程，校門，約 8 分鐘')).toBeNull();
+  expect(view.getByText('目前沒有到站資訊')).toBeTruthy();
   view.unmount();
   jest.useRealTimers();
 });
@@ -131,8 +136,8 @@ test('expires stale estimates while background polling is paused', async () => {
 test('a visitor can query the public bus source without a school identity', async () => {
   mockUser = null;
   const view = render(<BusScreen />);
-  fireEvent.press(await view.findByText('校門 · 查到站'));
-  await view.findByText('300 去程 · 約 8 分鐘');
+  fireEvent.press(await view.findByLabelText('校門 · 查到站'));
+  await view.findByLabelText('300 去程，校門，約 8 分鐘');
   expect(loadBusRoutes).toHaveBeenCalledWith('pu');
   expect(loadBusArrivals).toHaveBeenCalledWith({
     schoolId: 'pu',
@@ -147,8 +152,9 @@ test('explains a login requirement without calling it a connection failure', asy
     .mocked(loadBusArrivals)
     .mockResolvedValue({ status: 'login-required', arrivals: [], fetchedAt: null });
   const view = render(<BusScreen />);
-  fireEvent.press(await view.findByText('校門 · 查到站'));
-  expect(await view.findByText(/此站點的到站查詢需要登入/)).toBeTruthy();
-  expect(view.queryByText(/無法連線取得到站資訊/)).toBeNull();
+  fireEvent.press(await view.findByLabelText('校門 · 查到站'));
+  expect(await view.findByText('登入以查看學校站點')).toBeTruthy();
+  expect(view.queryByText('無法讀取到站資訊')).toBeNull();
+  fireEvent.press(view.getByRole('tab', { name: '路線' }));
   expect(view.getByText('開啟官方公車查詢')).toBeTruthy();
 });

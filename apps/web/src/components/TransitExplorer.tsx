@@ -263,7 +263,7 @@ function StopResults({ query, saved, toggleSaved, onFindStops }: {
     <div className={css.workspace}>
       <section className={css.stops} aria-labelledby="transit-stops-title" aria-busy={busy} data-testid="stop-groups">
         <div className={css.sectionHeading}><h3 id="transit-stops-title">{query?.action === 'nearby' ? '附近站牌' : query ? '可搭乘站牌' : '我的常用站牌'}</h3>{!waiting && !failed && (shownStops.length > 0 || !query) && <span className={css.count}>{grouped ? `${shownStops.length} 組` : `${stops.length} 站`}</span>}</div>
-        {query?.action === 'nearby' && !waiting && !failed && <p className={css.note}>{TRANSIT_CITIES[query.city]} · {query.radius} 公尺內，依直線距離排序。實際步行路線請看導航。</p>}
+        {query?.action === 'nearby' && !waiting && !failed && <p className={css.note}>{TRANSIT_CITIES[query.city]} · {query.radius} 公尺內</p>}
         {waiting && <p className={css.empty} role="status">正在讀取站牌…</p>}
         {!waiting && !failed && grouped && shownStops.length > 0 && <p className={css.note}>依站序和位置分成學生常用的幾組。點開後再確認路線與方向。</p>}
         {!waiting && !failed && !grouped && stops.length > 1 && new Set(stops.map((stop) => stop.name)).size < stops.length && <p className={css.note}>同名站牌不只一個，可能是道路兩側或行經路線不同；點開後先看路線與方向，再決定在哪裡上車。</p>}

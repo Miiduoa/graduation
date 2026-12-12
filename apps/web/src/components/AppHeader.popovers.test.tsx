@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AppHeader } from './AppHeader';
 
@@ -95,10 +95,12 @@ it('keeps account actions in one disclosure and removes privileged links while r
   const disclosure = screen.getByLabelText('帳號').closest('details');
   expect(disclosure?.open).toBe(false);
   expect(screen.getByRole('link', { name: '我的帳號' }).closest('details')).toBe(disclosure);
-  expect(screen.getByRole('link', { name: '平台管理' }).closest('details')).toBe(disclosure);
+  // The workspace switcher also offers 平台管理; the account menu keeps its own link.
+  const account = within(disclosure as HTMLElement);
+  expect(account.getByRole('link', { name: '平台管理' }).closest('details')).toBe(disclosure);
   fireEvent.click(screen.getByLabelText('帳號'));
   expect(screen.getByRole('link', { name: '我的帳號' }).getAttribute('href')).toBe('/profile');
-  expect(screen.getByRole('link', { name: '平台管理' }).getAttribute('href')).toBe('/admin');
+  expect(account.getByRole('link', { name: '平台管理' }).getAttribute('href')).toBe('/admin');
   expect(screen.getByRole('button', { name: '登出' })).toBeTruthy();
 
   state.nuni.loading = true;

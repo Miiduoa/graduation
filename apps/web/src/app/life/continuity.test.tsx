@@ -127,12 +127,13 @@ it('網址中的分類只接受生活頁分類，過長查詢與控制字元會�
   expect((search as HTMLInputElement).value).toBe('書'.repeat(80));
   expect(screen.getByRole('button', { name: '全部' }).getAttribute('aria-pressed')).toBe('true');
 
-  fireEvent.click(screen.getByRole('button', { name: '清除關鍵字' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看所有服務' }));
   const current = new URL(window.location.href);
   expect(current.searchParams.has('q')).toBe(false);
   expect(current.searchParams.has('category')).toBe(false);
-  expect(screen.getByRole('link', { name: '搜尋校園服務' })).toBeTruthy();
-  expect(screen.getAllByRole('link')).toHaveLength(13);
+  // The categorised directory entry stays beside the ten 校園 tiles while idle.
+  expect(screen.getByRole('link', { name: '搜尋校園服務' }).getAttribute('href')).toMatch(/^\/life\/services(?:\?|$)/);
+  expect(screen.getAllByRole('link')).toHaveLength(11);
   expect(document.activeElement).toBe(search);
 });
 
@@ -236,6 +237,7 @@ it('瀏覽器拒絕更新網址時仍能搜尋與清除', () => {
   expect(screen.getAllByRole('link')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
   expect((search as HTMLInputElement).value).toBe('');
-  expect(screen.getByRole('link', { name: '搜尋校園服務' })).toBeTruthy();
-  expect(screen.getAllByRole('link')).toHaveLength(13);
+  // The categorised directory entry stays beside the ten 校園 tiles while idle.
+  expect(screen.getByRole('link', { name: '搜尋校園服務' }).getAttribute('href')).toMatch(/^\/life\/services(?:\?|$)/);
+  expect(screen.getAllByRole('link')).toHaveLength(11);
 });

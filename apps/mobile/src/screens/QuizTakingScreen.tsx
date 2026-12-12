@@ -176,7 +176,7 @@ function QuizAttempt({ uid, schoolId, groupId, quizId }: {
       if (!mounted.current) return;
       setSubmittedAt(receipt.submittedAt);
       if (navigation.isFocused()) {
-        Alert.alert('已繳交', '這份評量已寫入與作業相同的繳交紀錄。', [
+        Alert.alert('已繳交', undefined, [
           { text: '返回', onPress: () => {
             if (mounted.current && navigation.isFocused()) navigation.goBack();
           } },

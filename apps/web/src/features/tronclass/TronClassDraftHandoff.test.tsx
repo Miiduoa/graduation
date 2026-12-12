@@ -209,7 +209,7 @@ it('does not import a new draft into an unresolved operation for the same studen
   const api = school(), handoff = stage();
   sessionStorage.setItem(pendingOperationKey(scope.owner, studentKey, revision, 12, 51), 'pending_operation_123456789');
   locate(handoff.href); render(<TronClassWorkspace workLanding={parseTronClassWorkLanding(navigation.params)} />);
-  await screen.findByRole('heading', { name: '繳交結果待確認' });
+  await screen.findByRole('heading', { name: '核對繳交結果' });
   await waitFor(() => expect(api.prepare).toHaveBeenCalledOnce());
   expect(readTronClassDraftHandoff(handoff.id, scope)).not.toBeNull();
   expect(screen.queryByText('report.pdf')).toBeNull();
@@ -226,7 +226,7 @@ it('waits for an asynchronous legacy operation lookup even if prepare finishes f
   expect(screen.queryByText('report.pdf')).toBeNull();
   await act(async () => recovery.resolve(Response.json({ source: 'tronclass', schoolId: 'pu', courseId: 12, homeworkId: 51,
     revision, operationId: 'pending_operation_123456789' })));
-  await screen.findByRole('heading', { name: '繳交結果待確認' });
+  await screen.findByRole('heading', { name: '核對繳交結果' });
   expect(readTronClassDraftHandoff(handoff.id, scope)).not.toBeNull();
   expect(screen.queryByText('report.pdf')).toBeNull();
 });

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Switch, Text, TextInput, View } from 'react-native';
+import Constants from 'expo-constants';
 import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
+import { NextClassLiveActivitySetting } from '../widgets/NextClassLiveActivitySetting';
 import { getThemeVersion, subscribeToTheme } from '../ui/theme';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
@@ -234,6 +236,10 @@ function NotificationEditor({
   );
   return (
     <AIDetailScreen title="通知設定" onBack={() => navigation?.goBack?.()}>
+      {/* Moved from 設定 (M47): the live-activity switch is a notification surface. */}
+      {Constants.expoConfig?.extra?.release?.features?.widgets === true ? (
+        <NextClassLiveActivitySetting />
+      ) : null}
       <AICard title="通知設定">
         <View style={{ gap: 12 }}>
           <Text style={{ color: aiTokens.muted }}>

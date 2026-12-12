@@ -170,10 +170,15 @@ async function planned(view: ReturnType<typeof render>) {
     sessionContext,
   );
 }
+/** Recovered operations wait behind 「接續上次的任務」 on a fresh screen. */
+async function resumeRecovered(view: ReturnType<typeof render>) {
+  fireEvent.press(await view.findByRole('button', { name: '接續上次的任務' }));
+}
+
 async function saveAndExpand(view: ReturnType<typeof render>) {
   await act(async () => fireEvent.press(view.getByRole('button', { name: '儲存這份計畫' })));
   await view.findByText('計畫已儲存');
-  fireEvent.press(view.getByRole('tab', { name: '工作工具' }));
+  fireEvent.press(view.getByRole('button', { name: '查看已儲存計畫' }));
   fireEvent.press(await view.findByRole('button', { name: /^查看.*已處理 /u }));
   return view.findByRole('button', { name: '依目前資料重新規劃' });
 }
@@ -381,7 +386,7 @@ test('a real live plan rereads the selected assignment, saves one chosen slot an
   await planned(view);
   const plannedReads = mockBff.mock.calls.length;
   const savedReplan = await saveAndExpand(view);
-  fireEvent.press(view.getByRole('tab', { name: '對話' }));
+  fireEvent.press(view.getByRole('button', { name: '返回對話' }));
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '下一個問題先留著');
   mockAssignment = { ...mockAssignment, title: '期末資料模型（修訂）' };
   const confirm = await selectStudySlot(view);
@@ -406,8 +411,8 @@ test('a real live plan rereads the selected assignment, saves one chosen slot an
   await waitFor(() => expect(dispatched).toBe(true));
   const sourceReads = mockBff.mock.calls.length;
   const lockedActions = [
-    view.getByRole('tab', { name: '工作工具' }),
-    view.getByRole('button', { name: '已儲存計畫' }),
+    view.getByRole('button', { name: '工具與設定' }),
+    view.getByRole('button', { name: '查看已儲存計畫' }),
     savedReplan,
     ...view.getAllByRole('button', { name: '開啟課程與作業核對' }),
     ...view.getAllByRole('button', { name: studyLabel }),
@@ -418,7 +423,8 @@ test('a real live plan rereads the selected assignment, saves one chosen slot an
       fireEvent.press(action);
     }
   });
-  expect(view.getByRole('tab', { name: '對話' }).props.accessibilityState.selected).toBe(true);
+  // Still on the conversation: the tools page (with its 返回對話) never opened.
+  expect(view.queryByRole('button', { name: '返回對話' })).toBeNull();
   expect(nav.navigate).not.toHaveBeenCalled();
   expect(mockBff).toHaveBeenCalledTimes(sourceReads);
   await act(async () => heldWrite.resolve(undefined));
@@ -448,6 +454,7 @@ test('a real live plan rereads the selected assignment, saves one chosen slot an
   });
   view.unmount();
   const reopened = render(<CampusAssistantScreen route={route} navigation={nav} />);
+  await resumeRecovered(reopened);
   await reopened.findByText('已在這台手機保存並核對行程。');
   expect((await loadPersonalImports(scope)).records).toHaveLength(1);
   expect(ledgerWrites()).toHaveLength(1);
@@ -527,7 +534,7 @@ test('restored historical plans show their checklist and replan action without a
   const sourceReads = mockBff.mock.calls.length;
   const reopened = render(<CampusAssistantScreen route={route} navigation={navigation()} />);
   await waitFor(() => expect(reopened.queryByText('正在找回並核對先前的行程操作…')).toBeNull());
-  fireEvent.press(await reopened.findByRole('button', { name: '已儲存計畫' }));
+  fireEvent.press(await reopened.findByRole('button', { name: '工具與設定' }));
   fireEvent.press(await reopened.findByRole('button', { name: /^查看.*已處理 /u }));
   await reopened.findByRole('button', { name: '依目前資料重新規劃' });
   expect(reopened.getByRole('checkbox', { name: '我已處理：期末資料模型' })).toBeTruthy();
@@ -638,6 +645,7 @@ test('one live-plan confirmation schedules two real source-bound study events an
   }
   view.unmount();
   const reopened = render(<CampusAssistantScreen route={route} navigation={navigation()} />);
+  await resumeRecovered(reopened);
   await reopened.findByText('已逐筆保存並核對 2 筆準備行程。');
   expect(ledgerWrites()).toHaveLength(2);
   expect(await readAssistantCalendarJournal(scope, () => true)).toHaveLength(2);
@@ -679,6 +687,7 @@ test('a source change after the first readback preserves its result and stops th
   expect(await readAssistantCalendarJournal(scope, () => true)).toHaveLength(1);
   view.unmount();
   const reopened = render(<CampusAssistantScreen route={route} navigation={navigation()} />);
+  await resumeRecovered(reopened);
   await reopened.findByText('已核對 1／2 筆行程');
   expect(ledgerWrites()).toHaveLength(1);
   const resume = await reopened.findByRole('button', { name: '確認接續剩餘 1 筆行程' });
@@ -719,6 +728,7 @@ test.each(['post-commit readback', 'native write response'] as const)(
     const firstId = attempts[0].proposal.mutationId;
     view.unmount();
     const reopened = render(<CampusAssistantScreen route={route} navigation={navigation()} />);
+    await resumeRecovered(reopened);
     if (duringWrite) {
       await reopened.findByText('已核對 0／2 筆行程');
       expect(reopened.getAllByText(/目前沒有讀到這筆行程/).length).toBeGreaterThan(0);

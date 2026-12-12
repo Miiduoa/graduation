@@ -230,3 +230,12 @@
   font-size: 13px;
   font-weight: 500;
 }
+
+/* D11 社團工作台: next-event title (heading 22/30). */
+.clubHeroTitle {
+  margin: 0;
+  color: var(--text);
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 700;
+}

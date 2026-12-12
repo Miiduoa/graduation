@@ -105,11 +105,9 @@ export function FoodOrderReceipt({
           <p className={styles.updated}>
             資料更新 <time dateTime={order.updatedAt}>{receiptTime(order.updatedAt)}</time>
           </p>
-          <p className={styles.timezone}>時間皆為臺灣時間（UTC+8）</p>
           <p className={styles.brand}>nuni</p>
         </footer>
       </div>
-      <p className={styles.caption}>依店家訂單資料整理，付款與取餐請以本頁最新狀態為準。</p>
     </section>
   );
 }

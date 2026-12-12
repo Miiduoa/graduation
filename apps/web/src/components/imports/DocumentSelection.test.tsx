@@ -50,7 +50,7 @@ it('offers AI for manually chosen ranges without requiring recognizable column h
   expect(ai).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('checkbox', { name: '第二學期 · 2 列' }));
   fireEvent.change(screen.getByLabelText('「第二學期」的標題列'), { target: { value: '3' } });
-  fireEvent.click(screen.getByRole('button', { name: '用 AI 整理選取內容' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理不規則欄位' }));
   expect(ai).toHaveBeenCalledWith({ selected: ['one', 'two'], headers: { one: 1, two: 3 } });
   expect(confirm).not.toHaveBeenCalled();
 });
@@ -60,7 +60,7 @@ it('explains unavailable AI and keeps ordinary document review available', () =>
   render(<DocumentSelection document={document} options={options}
     initialSelection={{ selected: ['one'], headers: { one: 3, two: 2 } }}
     onConfirm={confirm} onCancel={noop} onAi={ai} aiDisabled aiNote="這個瀏覽器不支援 WebGPU。" />);
-  const action = screen.getByRole('button', { name: '用 AI 整理選取內容' });
+  const action = screen.getByRole('button', { name: '整理不規則欄位' });
   expect(action.hasAttribute('disabled')).toBe(true);
   expect(globalThis.document.getElementById(action.getAttribute('aria-describedby') || '')).toBe(screen.getByText('這個瀏覽器不支援 WebGPU。'));
   fireEvent.click(action);
@@ -131,7 +131,7 @@ it('blocks partial confirmation and offers the still-available AI path when a se
   fireEvent.click(action);
   expect(confirm).not.toHaveBeenCalled();
   expect(screen.getByText(/不會只讀入其餘部分/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '用 AI 整理選取內容' }));
+  fireEvent.click(screen.getByRole('button', { name: '整理不規則欄位' }));
   expect(ai).toHaveBeenCalledOnce();
 });
 

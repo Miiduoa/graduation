@@ -27,7 +27,7 @@ export function EventShortlistTabs({
         backgroundColor: aiTokens.panel,
       }}
     >
-      {['探索活動', '已收藏'].map((label, index) => {
+      {['探索', '已收藏'].map((label, index) => {
         const selected = saved === (index === 1);
         return (
           <Pressable

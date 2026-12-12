@@ -154,6 +154,11 @@ export function useSchedule(): ScheduleContextType {
   return context;
 }
 
+/** Like useSchedule, but null outside a ScheduleProvider (screens also rendered in isolation). */
+export function useOptionalSchedule(): ScheduleContextType | null {
+  return useContext(ScheduleContext);
+}
+
 // ===== Helper Functions =====
 
 function getCurrentSemester(): string {

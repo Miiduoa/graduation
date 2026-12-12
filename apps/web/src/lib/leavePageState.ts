@@ -6,7 +6,7 @@ export const LEAVE_LOAD_TIMEOUT_MS = 8000;
 export const LEAVE_COPY = {
   loadingSubmit: '正在讀取請假資料…',
   loadingReview: '正在讀取請假核閱…',
-  unavailableSubmit: '請假線上送出尚未開放',
+  unavailableSubmit: '此請假方式尚未開放',
   unavailableReview: '請假線上審核尚未開放',
   emptySubmit: '還沒有請假紀錄',
   emptySubmitHint: '建立後，會在這裡看到每門課的站內核閱狀態。',

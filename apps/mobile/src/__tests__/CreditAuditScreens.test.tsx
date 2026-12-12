@@ -500,13 +500,19 @@ test('CreditSummaryScreen failure then retry; non-PU summary omits PU graduation
   mockListGrades.mockRejectedValueOnce(new Error('summary offline'));
   const summary = render(<CreditSummaryScreen />);
   await summary.findByText(/summary offline/);
-  expect(summary.getByText(/不是「沒有成績」/)).toBeTruthy();
+  expect(summary.getByText('學分讀取失敗')).toBeTruthy();
+  expect(summary.queryByText(/不是「沒有成績」/)).toBeNull();
 
   mockListGrades.mockResolvedValueOnce([grade()]);
   await act(async () => {
     fireEvent.press(summary.getByText('重新讀取'));
   });
-  await waitFor(() => expect(summary.getByText(/粗估已修/)).toBeTruthy());
+  await waitFor(() => expect(summary.getByText('已取得學分')).toBeTruthy());
+  // No reference-model disclaimers or 粗估 wording; no goal set yet → 設定目標.
+  expect(summary.queryByText(/粗估|靜宜模型|請以學校審查為準/)).toBeNull();
+  expect(summary.getByText('設定目標')).toBeTruthy();
+  expect(summary.getByText('設定分類門檻')).toBeTruthy();
+  expect(summary.queryByText('實習學分進度')).toBeNull();
   summary.unmount();
 
   mockSchool = { id: 'ncku', name: '國立成功大學', shortName: '成大' };
@@ -514,7 +520,30 @@ test('CreditSummaryScreen failure then retry; non-PU summary omits PU graduation
     grade({ schoolId: 'ncku', courseName: '成大課', courseCode: 'N1', courseId: 'n1' }),
   ]);
   const other = render(<CreditSummaryScreen />);
-  await other.findByText('修課學分加總');
-  expect(other.getAllByText(/未套用畢業門檻|沒有套用靜宜/).length).toBeGreaterThan(0);
-  expect(other.queryByText(/總學分已達標/)).toBeNull();
+  await other.findByText('已取得學分');
+  expect(other.queryByText(/靜宜|總學分已達標/)).toBeNull();
+  for (const entry of ['逐科核對採計', '下一學期規劃', '各學期明細']) {
+    expect(other.getByText(entry)).toBeTruthy();
+  }
+});
+
+test('CreditSummaryScreen shows saved goals as earned / target and only categories still short', async () => {
+  const { emptyCreditPlan } = jest.requireActual('@campus/shared/src/creditPlanner');
+  const { writeMobileCreditPlan, mobileCreditPlanKey } = jest.requireActual(
+    '../features/academics/creditPlanRepository',
+  );
+  const plan = emptyCreditPlan();
+  plan.recognized = '94';
+  plan.target = '128';
+  plan.categoryGoals.required = { recognized: '40', target: '52' };
+  plan.categoryGoals.general = { recognized: '28', target: '28' };
+  await writeMobileCreditPlan(mobileCreditPlanKey('user-a', 'pu'), plan);
+  mockListGrades.mockResolvedValue([grade()]);
+  const view = render(<CreditSummaryScreen />);
+  await view.findByText('94 / 128');
+  expect(view.getByText('還需要')).toBeTruthy();
+  expect(view.getByText('必修')).toBeTruthy();
+  expect(view.getByText('12 學分')).toBeTruthy();
+  expect(view.queryByText('通識')).toBeNull();
+  expect(view.queryByText('設定目標')).toBeNull();
 });

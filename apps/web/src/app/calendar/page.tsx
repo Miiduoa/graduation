@@ -40,7 +40,7 @@ function CalendarScopeNavigation() {
 
 export default function CalendarPage() {
   return (
-    <SiteShell title="個人行事曆">
+    <SiteShell title="行事曆">
       <CalendarScopeNavigation />
       <PersonalCalendar />
     </SiteShell>

@@ -275,13 +275,14 @@ function Workspace({ id }: { id: string }) {
   const teacher = data.workspace.memberRole !== 'student';
   const tab = requestedTab === 'members' && !teacher ? 'assignments' : requestedTab;
   const tabs: Array<[CoursePanel, string]> = [
-    ['outline', teacher ? '學習路徑' : '總覽'],
+    ['outline', '總覽'],
     ['materials', '教材'],
     ['assignments', '作業'],
     ['quizzes', '測驗'],
+    ['announcements', '公告'],
     ['discussion', '課程討論'],
     ['notes', '課程筆記'],
-    ['attendance', teacher ? '點名' : '出席'],
+    ['attendance', '出席'],
     ...(teacher ? [['members', '名冊'] as [CoursePanel, string]] : []),
   ];
   const pending =
@@ -368,13 +369,6 @@ function Workspace({ id }: { id: string }) {
             <span className={workspaceStyles.archived}>已封存</span>
           ) : null
         }
-        description={
-          data.workspace.memberRole === 'owner-teacher'
-            ? '你負責這門課，可以邀請學生、發布內容與回覆繳交。'
-            : data.workspace.memberRole === 'co-teacher'
-              ? '你可以發布內容與回覆繳交；邀請學生由課程負責老師處理。'
-              : undefined
-        }
         actions={
           <button
             type="button"
@@ -385,16 +379,19 @@ function Workspace({ id }: { id: string }) {
             更新內容
           </button>
         }
-        status={refreshing ? '正在更新課程內容，未送出的內容會保留。' : null}
+        status={refreshing ? '正在更新…' : null}
       />
       {error && (
         <p role="alert" className={styles.notice}>
-          {error} 已保留目前內容，可再次更新。
-        </p>
-      )}
-      {data.assignments.length >= 100 && (
-        <p className={styles.note}>
-          目前已載入 {data.assignments.length} 份作業，較早的內容可能未包含在清單與筆數中。
+          {error} 已保留目前內容。{' '}
+          <button
+            type="button"
+            className={`${styles.button} ${styles.secondary}`}
+            onClick={reload}
+            disabled={refreshing}
+          >
+            重試
+          </button>
         </p>
       )}
       {!teacher && navigation}
@@ -481,6 +478,12 @@ function Workspace({ id }: { id: string }) {
               beginRequest={beginCourseRequest}
               refreshVersion={epoch}
             />
+          </section>
+        )}
+        {tab === 'announcements' && (
+          // nuni courses have no announcement model yet: an honest empty state, no sample rows.
+          <section role="tabpanel" id="panel-announcements" aria-labelledby="tab-announcements">
+            <StatusView kind="empty" size="compact" title="尚無課程公告" />
           </section>
         )}
         {tab === 'members' && teacher && session && (
@@ -630,7 +633,6 @@ function Workspace({ id }: { id: string }) {
                   )}
                 </>
               )}
-              <p className={styles.note}>這裡保留課程內的作業與回饋，正式成績請以學校紀錄為準。</p>
             </aside>
           </div>
         </section>

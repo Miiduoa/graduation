@@ -21,7 +21,6 @@ import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 import type { NuniPlanAssignmentNavigation } from './NuniPlanAssignmentOpenButton';
 import { useAssistantContinuation } from '../services/assistantContinuation';
 import {
-  AssistantScopeNote,
   AssistantStateFade,
   AssistantStatusBadge,
   type AssistantActionTone,
@@ -383,21 +382,6 @@ export function AssistantCalendarBatchAction({
         </>
       ) : (
         <>
-          {canContinue ? (
-            <>
-              <Text style={{ color: aiTokens.textSecondary, lineHeight: 23 }}>
-                確認後會依序處理上方尚未開始的 {batch.progress.notStarted}{' '}
-                筆行程。遇到結果不明或衝突會暫停；已完成的行程會保留。
-                {/* What is not checked stays visible before consent; the rest of the scope is folded below. */}
-                {coursework ? '' : '只檢查個人行程是否重疊，課表與校方排程請另外核對。'}
-              </Text>
-              {coursework ? (
-                <Text style={{ color: aiTokens.textSecondary, lineHeight: 23 }}>
-                  會先核對整組未開始的作業，每筆建立前再核對原作業與上方固定時段。作業已繳交、期限改變或時段衝突時，會停止後續安排。
-                </Text>
-              ) : null}
-            </>
-          ) : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {canContinue ? (
               <AIButton
@@ -405,6 +389,11 @@ export function AssistantCalendarBatchAction({
                   batch.progress.verified
                     ? `確認接續剩餘 ${batch.progress.notStarted} 筆行程`
                     : `確認加入 ${batch.progress.notStarted} 筆行程`
+                }
+                accessibilityHint={
+                  coursework
+                    ? '依序建立尚未開始的行程；每筆建立前再核對原作業與時段，有變更會停止'
+                    : '依序建立尚未開始的行程，並檢查個人行程是否重疊；結果不明或衝突時會暫停'
                 }
                 disabled={disabled}
                 onPress={() => void execute('confirm')}
@@ -426,11 +415,6 @@ export function AssistantCalendarBatchAction({
           />
         </>
       )}
-      <AssistantScopeNote>
-        {coursework
-          ? '準備行程保存在這台手機目前帳號的個人行事曆；各段保留至少 10 分鐘間隔。重開 App 後需要再次確認與核對來源，才會接續原先預覽的時段。作業完成與繳交進度以課程頁為準。'
-          : '行程保存在這台手機目前帳號的個人行事曆；重開 App 後需要再次確認，才會接續尚未開始的安排。會檢查個人行程的重疊，課表與校方排程請另外核對。'}
-      </AssistantScopeNote>
       {error ? (
         <Text accessibilityRole="alert" style={{ color: aiTokens.danger, lineHeight: 22 }}>
           {error}

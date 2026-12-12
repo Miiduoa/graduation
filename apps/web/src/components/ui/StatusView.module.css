@@ -92,6 +92,11 @@
   overflow-wrap: anywhere;
 }
 
+.details {
+  inline-size: min(100%, 32em);
+  text-align: start;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

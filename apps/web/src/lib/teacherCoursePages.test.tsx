@@ -69,6 +69,7 @@ it('keeps missing and zero grades distinct without offering a fake publish actio
   });
   expect(screen.getByRole('cell', { name: '未登錄' })).toBeTruthy();
   expect(screen.getByText('40.0')).toBeTruthy();
+  expect(screen.queryByText(/成績以課程儲存的紀錄為準/)).toBeNull();
   expect(screen.getByRole('cell', { name: '0' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /發布|撤回/ })).toBeNull();
 });

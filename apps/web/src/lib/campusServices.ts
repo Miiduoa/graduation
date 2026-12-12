@@ -89,6 +89,14 @@ export const CAMPUS_SERVICES = [
     category: 'study',
   },
   {
+    name: '申請進度',
+    text: '查看請假、外宿申請與課務申訴的處理進度',
+    href: '/requests',
+    access: 'school',
+    keywords: '申請 進度 請假紀錄 外宿 申訴 狀態 requests',
+    category: 'study',
+  },
+  {
     name: '請假核閱',
     text: '授課教師依指派課程核閱請假，查看待辦與已處理紀錄',
     href: '/leave/review',
@@ -98,11 +106,11 @@ export const CAMPUS_SERVICES = [
     category: 'study',
   },
   {
-    name: '課程申訴',
-    text: '送出課程申訴，看老師處理到哪',
+    name: '課務申訴',
+    text: '送出課務申訴，看老師處理到哪',
     href: '/appeals',
     access: 'school',
-    keywords: '申訴 出缺席 成績 appeal',
+    keywords: '課程申訴 申訴 出缺席 成績 appeal',
     category: 'study',
   },
   {
@@ -138,6 +146,15 @@ export const CAMPUS_SERVICES = [
     access: 'public',
     keywords: 'nuni 課程 教材 作業 測驗 繳交 作答 老師 回饋 邀請 classroom 課程空間 課務',
     category: 'study',
+  },
+  {
+    name: '作業',
+    text: '依截止時間查看各門課待完成與已繳交的作業',
+    href: '/assignments',
+    access: 'platform',
+    keywords: '作業 待繳 待完成 已繳交 截止 繳交 assignment homework',
+    category: 'study',
+    parentHref: '/classroom',
   },
   {
     name: '玩課雲課程',

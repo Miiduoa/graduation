@@ -119,7 +119,7 @@ function External({ label, url }: { label: string; url: string }) {
           void Linking.openURL(url).catch(() => setError('無法開啟連結，請稍後重試。'))
         }
       >
-        <Text style={{ color: '#2453a6' }}>{label} ↗</Text>
+        <Text style={{ color: '#2453a6' }}>{label}</Text>
       </Pressable>
       {!!error && <AlertText>{error}</AlertText>}
     </View>
@@ -363,7 +363,7 @@ function Content({ schoolId, uid, audience, service, onLogin, onAddCalendar }: P
   function addRecordCalendar(record: InternshipRecord, index: number) {
     void run(
       () => onAddCalendar(internshipCalendarItem(record, index)),
-      '已加入個人行事曆。這是期限快照；請至行事曆查看，不會自動發送推播。',
+      '已加入個人行事曆',
     );
   }
   if (!uid)
@@ -402,11 +402,7 @@ function Content({ schoolId, uid, audience, service, onLogin, onAddCalendar }: P
               ? '實習規則與操作紀錄'
               : '實習紀錄確認'}
         </Heading>
-        {studentUI && <Body>實習申請目前在產業實習網，這裡只幫你記進度。</Body>}
         {studentUI && official && <External label="前往校方實習服務入口" url={official.url} />}
-        <Body>
-          每 1 學分至少 60 小時，依系所公布規則計算；自行登錄不代表已取得學分。每 10 秒更新一次。
-        </Body>
         {loadError && <AlertText>{loadError}</AlertText>}
         {notice && errorTarget.startsWith('page:') && <Body>{notice}</Body>}
         <Button

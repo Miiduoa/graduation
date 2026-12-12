@@ -30,7 +30,7 @@ tags: [smoke, navigation]
     id: tab-訊息
 - extendedWaitUntil:
     visible:
-      id: connect-home
+      id: community-tabs
     timeout: 30000
 - assertVisible: '^發表$'
 - assertVisible: '^訊息$'

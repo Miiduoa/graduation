@@ -48,7 +48,6 @@ export default function TeacherGradebookPage(props: {
       ) : !signedIn ? (
         <SchoolAccountRequired
           returnUrl={`${path}/gradebook${q}`}
-          alternative="授課請先到課程空間，從你負責的那門課進去。"
         />
       ) : state?.status === 'error' ? (
         <section className={styles.section}>

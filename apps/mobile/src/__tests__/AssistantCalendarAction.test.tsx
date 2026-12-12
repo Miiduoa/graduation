@@ -85,6 +85,7 @@ test('review requires an explicit click, duplicate taps create once, and the ver
   expect(AsyncStorage.setItem).not.toHaveBeenCalled();
   expect(view.getByLabelText('狀態：待確認')).toBeTruthy();
   const confirm = view.getByRole('button', { name: '確認加入個人行事曆' });
+  expect(confirm.props.accessibilityHint).toMatch(/沒有排程手機通知/);
   await act(async () => {
     fireEvent.press(confirm);
     fireEvent.press(confirm);
@@ -96,10 +97,9 @@ test('review requires an explicit click, duplicate taps create once, and the ver
   expect(changed.mock.calls.map(([next]) => next.state)).toEqual(['saving', 'verified']);
   expect(view.getByText('已在這台手機保存並核對行程。')).toBeTruthy();
   expect(view.getByLabelText('狀態：已核對')).toBeTruthy();
-  // The fixed scope note is folded, but still says what was not done.
-  expect(view.queryByText(/沒有排程手機通知/)).toBeNull();
-  fireEvent.press(view.getByRole('button', { name: '這項操作的範圍' }));
-  expect(view.getByText(/沒有排程手機通知/)).toBeTruthy();
+  // The receipt still says no phone reminder was scheduled; the folded scope note is gone.
+  expect(view.getByText('沒有排程手機通知')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '這項操作的範圍' })).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '查看已建立的行程' }));
   expect(nav.navigate).toHaveBeenCalledWith('PersonalCalendar', {
     eventId: task.proposal.mutationId,
@@ -298,6 +298,7 @@ test('the preview describes renewed timetable and permission checks only for an 
     />,
   );
   expect(view.queryByText(/確認時會重新核對權限/)).toBeNull();
+  expect(view.queryByText(/確認後會加入目前帳號/)).toBeNull();
   const checked = createAssistantCalendarTask(event, context, undefined, {
     availabilityCheck: jest.fn(),
   });
@@ -310,6 +311,10 @@ test('the preview describes renewed timetable and permission checks only for an 
       onChange={jest.fn()}
     />,
   );
-  expect(view.getByText(/確認時會重新核對權限/)).toBeTruthy();
+  // The condition is spoken with the confirm button, not shown as a caption.
+  expect(view.queryByText(/確認時會重新核對權限/)).toBeNull();
+  expect(
+    view.getByRole('button', { name: '確認加入個人行事曆' }).props.accessibilityHint,
+  ).toMatch(/重新核對權限.*沒有排程手機通知/);
   expect(ledgerWrites()).toHaveLength(0);
 });

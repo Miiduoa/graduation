@@ -69,11 +69,11 @@ test.each(['職涯', '實習', '工讀', '就業', '工作', '徵才', '履歷',
     const view = render(<CampusHubScreen navigation={navigation} />);
     fireEvent.changeText(view.getByLabelText('搜尋校園服務'), keyword);
     expect(view.queryByText('學校資訊')).toBeNull();
-    const career = view.getByRole('button', { name: '職涯' });
+    const career = view.getByRole('button', { name: '職涯與實習' });
     expect(career.props.accessibilityHint).toContain('找實習、工讀與校方職涯資訊');
     fireEvent.press(career);
     expect(safeNavigate).toHaveBeenCalledWith(navigation, 'Career', undefined, {
-      fallbackMessage: '「職涯」目前無法開啟。',
+      fallbackMessage: '「職涯與實習」目前無法開啟。',
     });
   },
 );
@@ -95,7 +95,7 @@ test('closed modules stay out of the directory while official information has cl
   fireEvent.press(view.getByRole('button', { name: /^展開餐飲與住宿/ }));
   fireEvent.press(view.getByRole('button', { name: /^展開校園資源/ }));
   expect(view.getByText('宿舍')).toBeTruthy();
-  expect(view.getByText('職涯')).toBeTruthy();
+  expect(view.getByText('職涯與實習')).toBeTruthy();
   expect(view.getByText('社團')).toBeTruthy();
   expect(view.queryByText('校園錢包')).toBeNull();
   expect(view.queryByText('報修')).toBeNull();
@@ -107,7 +107,7 @@ test('closed modules stay out of the directory while official information has cl
 test('frequent services open their actual routes without duplicate map entries', () => {
   const navigation = { navigate: jest.fn() };
   const view = render(<CampusHubScreen navigation={navigation} />);
-  expect(view.getAllByText('校園地圖')).toHaveLength(1);
+  expect(view.getAllByText('地圖')).toHaveLength(1);
   fireEvent.press(view.getByTestId('e2e-campus-open-map'));
   expect(safeNavigate).toHaveBeenCalledWith(navigation, 'MapV2', undefined, expect.any(Object));
   fireEvent.press(view.getByRole('button', { name: /^展開校園資源/ }));
@@ -130,13 +130,13 @@ test('常用捷徑隨字級改用單欄，兩種版面都保留朗讀名稱與�
     resize(390, 1);
     const navigation = { navigate: jest.fn() };
     const view = render(<CampusHubScreen navigation={navigation} />);
-    const map = view.getByRole('button', { name: '校園地圖' });
+    const map = view.getByRole('button', { name: '地圖' });
     expect(map.props.accessibilityHint).toBe('找大樓與教室');
     expect(view.queryByText('找大樓與教室')).toBeNull();
 
     resize(320, 2);
     expect(view.queryByText('找大樓與教室')).toBeNull();
-    fireEvent.press(view.getByRole('button', { name: '校園地圖' }));
+    fireEvent.press(view.getByRole('button', { name: '地圖' }));
     expect(safeNavigate).toHaveBeenCalledWith(navigation, 'MapV2', undefined, expect.any(Object));
   } finally {
     act(() => Dimensions.set(previous));
@@ -185,10 +185,10 @@ test('the compact school control opens the picker directly from campus services'
 test('clearing an empty search restores the complete service directory', () => {
   const view = render(<CampusHubScreen />);
   fireEvent.changeText(view.getByPlaceholderText('搜尋地點或服務'), '不存在的服務');
-  expect(view.getByText('找不到「不存在的服務」相關的服務')).toBeTruthy();
-  expect(view.queryByText('校園地圖')).toBeNull();
+  expect(view.getByText('找不到相關服務')).toBeTruthy();
+  expect(view.queryByText('地圖')).toBeNull();
   fireEvent.press(view.getByText('查看所有服務'));
-  expect(view.getByText('校園地圖')).toBeTruthy();
+  expect(view.getByText('地圖')).toBeTruthy();
 });
 
 test('changing school resets the search and regional service matches', () => {
@@ -199,7 +199,7 @@ test('changing school resets the search and regional service matches', () => {
   view.rerender(<CampusHubScreen />);
   expect(view.getByPlaceholderText('搜尋地點或服務').props.value).toBe('');
   expect(view.queryByText('台中交通')).toBeNull();
-  expect(view.getByText('校園地圖')).toBeTruthy();
+  expect(view.getByText('地圖')).toBeTruthy();
 });
 
 test('the wallet is offered only when payments are available', () => {
@@ -324,7 +324,7 @@ test('搜尋與展開都不能啟用未開放的支付服務', () => {
 
 test('只先顯示常用服務，分類按需展開；搜尋仍會找到收合項目且不改變原展開狀態', () => {
   const view = render(<CampusHubScreen />);
-  for (const title of ['校園地圖', '餐廳', '校園公車', '圖書館']) expect(view.getByText(title)).toBeTruthy();
+  for (const title of ['地圖', '餐廳', '公車', '圖書館']) expect(view.getByText(title)).toBeTruthy();
   expect(view.queryByText('校園活動')).toBeNull();
   expect(view.queryByText('宿舍')).toBeNull();
   const toggle = view.getByRole('button', { name: /^展開校園資源/ });
@@ -378,14 +378,16 @@ test('an Explore search opens matching directory entries and clears when the sch
 
 test('the directory is named for what it lists and offers a way back when opened from 探索', () => {
   const root = render(<CampusHubScreen navigation={{ navigate: jest.fn(), canGoBack: () => false }} />);
-  expect(root.getByRole('header', { name: '全部校園服務' })).toBeTruthy();
-  expect(root.queryByRole('header', { name: '生活' })).toBeNull();
-  expect(root.queryByRole('button', { name: '返回' })).toBeNull();
+  expect(root.getByRole('header', { name: '搜尋校園服務' })).toBeTruthy();
+  expect(root.queryByRole('header', { name: '全部校園服務' })).toBeNull();
+  expect(root.queryByRole('button', { name: '返回校園' })).toBeNull();
+  // Categories no longer announce or show a standing item count.
+  expect(root.queryByRole('button', { name: /共 \d+ 項服務/ })).toBeNull();
   root.unmount();
   const goBack = jest.fn();
   const pushed = render(
     <CampusHubScreen navigation={{ navigate: jest.fn(), canGoBack: () => true, goBack }} />,
   );
-  fireEvent.press(pushed.getByRole('button', { name: '返回' }));
+  fireEvent.press(pushed.getByRole('button', { name: '返回校園' }));
   expect(goBack).toHaveBeenCalledTimes(1);
 });

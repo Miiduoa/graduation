@@ -593,21 +593,6 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
           </View>
         ) : (
           <>
-            <View
-              style={{
-                marginTop: 16,
-                backgroundColor: theme.colors.surface,
-                borderRadius: 12,
-                padding: 16,
-              }}
-            >
-              <Text style={{ fontSize: 14, fontWeight: '600', color: theme.colors.text }}>繳交方式</Text>
-              <Text style={{ marginTop: 6, fontSize: 13, color: theme.colors.textSecondary, lineHeight: 20 }}>
-                {uploadEnabled ? '可繳交文字與圖片或文件附件。'
-                  : reviewedDraft.current.length ? '可保留或移除草稿附件，目前無法新增附件。'
-                  : '目前只支援文字繳交，無法從 App 傳檔。檔案上傳尚未開放。'}
-              </Text>
-            </View>
             {quizLike ? (
               <Text style={{ marginTop: 16, fontSize: 14, color: theme.colors.textSecondary, lineHeight: 22 }}>
                 請透過評量頁面作答。
@@ -749,6 +734,9 @@ function HomeworkSubmitContent({ route, uid, scopeKey, activeScope }: RouteProps
                     maxLength={20000}
                     editable={!attachmentControlsLocked}
                     accessibilityLabel="文字作業內容"
+                    accessibilityHint={uploadEnabled ? '可繳交文字與圖片或文件附件'
+                      : reviewedDraft.current.length ? '可保留或移除草稿附件，目前無法新增附件'
+                      : '目前只支援文字繳交，無法從 App 傳檔'}
                     style={{
                       backgroundColor: theme.colors.surface,
                       borderRadius: 12,

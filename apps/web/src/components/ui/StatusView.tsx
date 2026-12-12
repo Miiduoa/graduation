@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Button } from './Button';
+import { SummaryList, type SummaryItem } from './Summary';
 import styles from './StatusView.module.css';
 
 /** A button action, or a link to another page. */
@@ -19,6 +20,8 @@ type StatusViewBase = {
   size?: 'regular' | 'compact' | 'inline';
   headingLevel?: 2 | 3 | 4;
   className?: string;
+  /** Summary rows (狀態 / 錯誤 / 讀取時間…) shown under the title instead of a paragraph. */
+  details?: readonly SummaryItem[];
 };
 
 export type StatusViewProps =
@@ -149,6 +152,9 @@ export function StatusView(props: StatusViewProps) {
       )}
       <Heading className={styles.title}>{title}</Heading>
       {body && <p className={styles.description}>{body}</p>}
+      {props.details?.length ? (
+        <SummaryList items={props.details} className={styles.details} />
+      ) : null}
       {actions && <div className={styles.actions}>{actions}</div>}
     </div>
   );

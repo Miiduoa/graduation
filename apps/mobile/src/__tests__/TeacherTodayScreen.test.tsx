@@ -283,3 +283,40 @@ test('學習分頁傳入的授課／修課切換顯示在今日授課頂端，�
   await plain.findByText('教師 A 的課程');
   expect(plain.queryByText('授課修課切換')).toBeNull();
 });
+
+test('the desk has no count caption and shows the not-assigned state without courses', async () => {
+  jest.mocked(loadTeacherHome).mockResolvedValueOnce({ courses: [], tasks: [] });
+  const view = render(<TeacherTodayScreen />);
+  expect(view.getByRole('header', { name: '授課工作台' })).toBeTruthy();
+  expect(await view.findByText('尚未取得授課課程')).toBeTruthy();
+  expect(view.getByText('學校尚未提供授課對應資料。')).toBeTruthy();
+  expect(view.queryByText(/門課程 ·/)).toBeNull();
+  expect(view.queryByText('課程管理員加入你的授課帳號後，課程會顯示在這裡。')).toBeNull();
+  expect(view.queryByRole('button', { name: '開啟點名' })).toBeNull();
+});
+
+test('開啟點名 starts the only course directly and offers a chooser for several', async () => {
+  jest.mocked(startAttendanceSession).mockResolvedValueOnce(liveQr);
+  const single = render(<TeacherTodayScreen />);
+  fireEvent.press(await single.findByRole('button', { name: '開啟點名' }));
+  await waitFor(() =>
+    expect(safeNavigate).toHaveBeenCalledWith({}, 'Classroom', {
+      groupId: '教師 A 的課程',
+      groupName: '教師 A 的課程',
+      sessionId: 'live-1',
+    }),
+  );
+  single.unmount();
+
+  jest.mocked(loadTeacherHome).mockResolvedValue({
+    courses: [
+      { id: 'a', groupId: 'group-a', name: '資料結構', role: 'instructor' },
+      { id: 'b', groupId: 'group-b', name: '資料庫', role: 'instructor' },
+    ],
+    tasks: [],
+  });
+  const many = render(<TeacherTodayScreen />);
+  fireEvent.press(await many.findByRole('button', { name: '開啟點名' }));
+  expect(many.getByTestId('teacher-attendance-chooser')).toBeTruthy();
+  expect(startAttendanceSession).toHaveBeenCalledTimes(1);
+});

@@ -409,6 +409,11 @@ jest.mock('../screens/DiscussionThreadDetailScreen', () => {
     default: () => React.createElement(Text, null, 'DiscussionThreadDetailScreen'),
   };
 });
+jest.mock('../screens/social/CampusFeedSection', () => {
+  const React = require('react');
+  const { Text } = require('react-native');
+  return { __esModule: true, CampusFeedSection: () => React.createElement(Text, null, 'CampusFeedSection') };
+});
 jest.mock('../screens/DmsScreen', () => {
   const React = require('react');
   const { Text } = require('react-native');
@@ -1304,9 +1309,10 @@ test.each(['AIChat', 'AIAgentConsole'])(
   async (route) => {
     const { view, navigation } = await mount(HomeStack);
     act(() => navigation.navigate(route));
-    fireEvent.press(view.getByText('工作工具'));
-    fireEvent.press(view.getByText('校園模式'));
-  fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
+    fireEvent.press(view.getByRole('button', { name: '工具與設定' }));
+    fireEvent.press(view.getAllByText(/^(校園模式|查詢校園即時資訊)$/)[0]);
+    // Campus mode sends questions to the cloud, so it needs explicit consent first.
+    fireEvent.press(view.getByRole('button', { name: '同意並使用校園模式' }));
     fireEvent.changeText(view.getByLabelText('詢問校園助理'), '本週有哪些活動？');
     await act(async () => fireEvent.press(view.getByRole('button', { name: '送出問題' })));
     expect(askCampusAssistant).toHaveBeenCalledTimes(1);
@@ -1335,7 +1341,7 @@ test('Map has a dedicated dormitory workspace route', async () => {
   act(() => navigation.navigate('Dormitory'));
   expect(navigation.getCurrentRoute()?.name).toBe('Dormitory');
   expect(view.queryByText(/宿舍包裹查詢與線上報修尚未開放/)).toBeNull();
-  expect(await view.findByText('住得安心，事情好處理')).toBeTruthy();
+  expect(await view.findByText('我的住宿')).toBeTruthy();
 });
 
 test('opening a resident parcel notice keeps the current dorm draft on the back stack', async () => {
@@ -1383,7 +1389,10 @@ test('Map school information keeps real official housing and career services aft
   const { view, navigation } = await mount(MapStack);
   act(() => navigation.navigate('SchoolInfo'));
   expect(navigation.getCurrentRoute()?.name).toBe('SchoolInfo');
-  expect(view.getByText('住宿與職涯資訊')).toBeTruthy();
+  expect(view.getByRole('header', { name: '服務資訊' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '學校連線與登入' })).toBeTruthy();
+  // The old section heading is removed copy; the official service rows themselves stay.
+  expect(view.queryByText('住宿與職涯資訊')).toBeNull();
   expect(view.getByText('前往靜宜住宿服務組')).toBeTruthy();
   expect(view.getByText('前往靜宜職涯發展暨產業促進處')).toBeTruthy();
 });
@@ -1419,16 +1428,18 @@ test('message landing reaches live private conversations and its old alias has n
   fireEvent.press(view.getByRole('button', { name: '回到校園' }));
   fireEvent.press(view.getByRole('tab', { name: '追蹤' }));
   expect(view.getByRole('tab', { name: '追蹤' })).toHaveAccessibilityState({ selected: true });
-  fireEvent.press(view.getByRole('button', { name: '訊息' }));
-  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
-  // The live conversation list is embedded on the landing page, not behind the old button.
-  expect(view.getByText('DmsScreen')).toBeTruthy();
-  expect(view.getByText('我的群組')).toBeTruthy();
+  // 交流首頁（ConnectHome）以發表／訊息為主要動作；對話清單在「訊息」頁，不再嵌在首頁。
+  expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
+  expect(view.getByTestId('community-messages')).toBeTruthy();
+  expect(view.queryByText('DmsScreen')).toBeNull();
   expect(view.queryByTestId('messages-back')).toBeNull();
+  fireEvent.press(view.getByTestId('community-messages'));
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Dms'));
+  expect(view.getAllByText('DmsScreen').length).toBeGreaterThan(0);
   act(() => navigation.navigate('MessagesHome'));
-  await waitFor(() => expect(view.getAllByText('DmsScreen').length).toBeGreaterThan(0));
+  await waitFor(() => expect(view.getAllByTestId('community-messages').length).toBeGreaterThan(0));
   expect(view.queryByText('林助教')).toBeNull();
-  fireEvent.press(view.getAllByText('我的群組').at(-1)!);
+  act(() => navigation.navigate('Groups'));
   await waitFor(() => expect(view.getByText('GroupsScreen')).toBeTruthy());
 });
 test('從我的開啟交流後，返回控制會回到 MeHome', async () => {
@@ -1436,9 +1447,10 @@ test('從我的開啟交流後，返回控制會回到 MeHome', async () => {
   expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
   act(() => navigation.navigate('訊息', { screen: 'Inbox' }));
   expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
-  fireEvent.press(view.getByTestId('messages-back'));
-  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
+  // Inside 我的 the shared top bar offers 返回, so the page draws no second back control.
   expect(view.queryByTestId('messages-back')).toBeNull();
+  fireEvent.press(view.getAllByTestId('top-bar-back').at(-1)!);
+  expect(navigation.getCurrentRoute()?.name).toBe('MeHome');
 });
 test('HomeworkSubmit mounts the live text submission page', async () => {
   const { view, navigation } = await mount(LearnStack);
@@ -1520,6 +1532,8 @@ test('student grade row reaches its workspace gradebook through the navigator', 
   });
   await view.findByText('測試課程');
   fireEvent.press(view.getByText('測試課程'));
+  expect(navigation.getCurrentRoute()?.name).toBe('GradeRecordDetail');
+  fireEvent.press(await view.findByRole('button', { name: '查看課內成績' }));
   await view.findByText('CourseGradebookScreen:course-1');
   expect(navigation.getCurrentRoute()?.name).toBe('CourseGradebook');
   expect(navigation.getCurrentRoute()?.params).toMatchObject({
@@ -1548,8 +1562,9 @@ test.each([HomeStack, MessagesStack])(
 test('交流首頁開啟社群與貼文後，返回仍在原來的交流堆疊', async () => {
   const { view, navigation } = await mount(MessagesStack);
   expect(view.getByText('交流')).toBeTruthy();
-  fireEvent.press(view.getByRole('button', { name: '訊息' }));
-  fireEvent.press(view.getByRole('button', { name: '前往校園社群' }));
+  expect(view.queryByRole('button', { name: '前往校園社群' })).toBeNull();
+  // 看板與動態 on the 交流 home is the in-app entry to the campus community.
+  fireEvent.press(view.getByTestId('community-boards'));
   expect(navigation.getCurrentRoute()?.name).toBe('CampusSocialScreen');
   expect(view.getByText('CommunityScreen')).toBeTruthy();
   act(() => navigation.navigate('BoardDetail', { boardId: 'campus-board', boardName: '校園板' }));
@@ -1561,19 +1576,20 @@ test('交流首頁開啟社群與貼文後，返回仍在原來的交流堆疊',
   act(() => navigation.goBack());
   expect(navigation.getCurrentRoute()?.name).toBe('CampusSocialScreen');
   act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
-  expect(view.getByText('DmsScreen')).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
+  expect(view.getByTestId('community-compose')).toBeTruthy();
 });
 
 test('交流的通知入口留在同一堆疊，返回仍保有對話入口', async () => {
   const { view, navigation } = await mount(MessagesStack);
-  fireEvent.press(view.getByRole('button', { name: '訊息' }));
-  fireEvent.press(view.getByRole('button', { name: '前往通知' }));
+  expect(view.queryByRole('button', { name: '前往通知' })).toBeNull();
+  // Notifications open from the shared top-bar bell.
+  fireEvent.press(view.getAllByTestId('top-bar-notifications').at(-1)!);
   expect(navigation.getCurrentRoute()?.name).toBe('Notifications');
   expect(view.getByText('NotificationsAiFirstScreen')).toBeTruthy();
   act(() => navigation.goBack());
-  expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
-  expect(view.getByText('DmsScreen')).toBeTruthy();
+  expect(navigation.getCurrentRoute()?.name).toBe('ConnectHome');
+  expect(view.getByTestId('community-messages')).toBeTruthy();
 });
 
 test.each([
