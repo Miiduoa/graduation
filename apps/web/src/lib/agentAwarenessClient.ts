@@ -16,6 +16,17 @@ const CHANGE_PREFIX = 'campus.agent-awareness.changed.v1:';
 const CHANGE_EVENT = 'campus:agent-awareness-changed';
 const DEFINITE_REJECTIONS = new Set([400, 401, 403, 409, 422]);
 
+/** The bounded readback already ran; callers may show `latest` but must not read again. */
+export class AgentAwarenessResultUnknownError extends NuniError {
+  constructor(
+    public readonly latest: AgentAwarenessSnapshot | null,
+    public readonly writeError: unknown,
+    public readonly readError?: unknown,
+  ) {
+    super(502, 'AGENT_AWARENESS_RESULT_UNKNOWN');
+  }
+}
+
 export function isAgentAwarenessScope(scope: AgentAwarenessScope | null): scope is AgentAwarenessScope {
   return !!scope && /^pa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(scope.accountId) &&
     /^[A-Za-z0-9_-]{43}$/.test(scope.context) && /^[a-z0-9][a-z0-9-]{0,78}[a-z0-9]$/.test(scope.schoolId);
@@ -156,6 +167,7 @@ export async function updateAgentAwareness(
       throw new NuniError(409, 'SESSION_CHANGED');
   };
   assertCurrent();
+  let writeError: unknown;
   try {
     const result = await requestAwareness(target, mutation, signal);
     assertCurrent();
@@ -163,6 +175,7 @@ export async function updateAgentAwareness(
     return result;
   } catch (error) {
     assertCurrent();
+    writeError = error;
     if (!(error instanceof NuniError) || error.code === 'SESSION_CHANGED' ||
         DEFINITE_REJECTIONS.has(error.status) ||
         !(error.status === 0 || error.status >= 500 || error.status === 408 || error.status === 499 || error.code === 'INVALID_RESPONSE'))
@@ -170,14 +183,18 @@ export async function updateAgentAwareness(
   }
   // An unchanged read can race the original write; a later revision may belong
   // to another command. Neither proves this mutation failed or succeeded.
+  let latest: AgentAwarenessSnapshot | null = null;
+  let readError: unknown;
   try {
     const result = await requestAwareness(target, undefined, signal);
     assertCurrent();
     if (confirmsMutation(result, mutation)) return result;
-  } catch {
+    latest = result;
+  } catch (error) {
     assertCurrent();
+    readError = error;
   }
-  throw new NuniError(502, 'AGENT_AWARENESS_RESULT_UNKNOWN');
+  throw new AgentAwarenessResultUnknownError(latest, writeError, readError);
 }
 
 export function agentAwarenessErrorMessage(error: unknown): string {
