@@ -338,7 +338,7 @@ export default function TeacherTodayScreen({
                   <ButtonPair>
                     {!activeSession?.sessionId && !canStartAttendance(course.role) ? (
                       // 助教可進入已開始的課堂，但點名由授課教師開始（伺服器同樣拒絕）。
-                      <Text style={s.note}>點名由授課教師開始</Text>
+                      <Text style={s.note}>點名由授課教師開始</Text>{/* ui-gate: allow-helper-copy: who can start attendance, a permission state */}
                     ) : (
                       <ActionButton
                         label={

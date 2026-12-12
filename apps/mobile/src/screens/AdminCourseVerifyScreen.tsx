@@ -472,7 +472,7 @@ export function AdminCourseVerifyScreen() {
           {/* Course List */}
           <AnimatedCard
             title={`${getStatusLabel(filterStatus === 'all' ? undefined : filterStatus === 'pending' ? 'unverified' : filterStatus === 'verified' ? 'verified_teacher' : 'rejected')}課程`}
-            subtitle={searchQuery.trim() ? `找到 ${filteredItems.length} 門` : undefined}
+            subtitle={searchQuery.trim() ? `找到 ${filteredItems.length} 門` : undefined} // ui-gate: allow-helper-copy: search result count, not an entry caption
             delay={100}
           >
             <View style={{ gap: 12 }}>
