@@ -362,9 +362,21 @@ it('blocks partial statistics until all 51 records have loaded', async () => {
   expect(screen.queryByText('授予包裹及報修權限')).toBeNull();
   expect(screen.queryByText('移除宿舍服務權限')).toBeNull();
   expect(screen.getByText('請先載入全部紀錄，再查看或匯出完整統計。')).toBeTruthy();
+  expect(screen.getByText('尚未載入完整宿舍統計')).toBeTruthy();
+  expect(await screen.findByRole('button', { name: '載入剩餘紀錄' })).toBeTruthy();
   fireEvent.click(await screen.findByText('載入更多紀錄'));
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   expect(screen.getByText(/"A","51","0","0"/)).toBeTruthy();
+  expect(screen.getByText('完整宿舍統計')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '載入剩餘紀錄' })).toBeNull();
+  const createObjectURL = vi.fn(() => 'blob:summary');
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }));
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  fireEvent.click(button);
+  expect(await screen.findByText('宿舍統計已準備完成')).toBeTruthy();
+  expect(createObjectURL).toHaveBeenCalledOnce();
+  click.mockRestore();
   const count = api.call.mock.calls.length;
   await act(async () => {
     for (const [tick, ms] of polling.mock.calls) {

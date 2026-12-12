@@ -14,6 +14,7 @@ import { ReviewPanel, WriteResultPanel } from '@/components/ui/WriteFlow';
 import type { Announcement } from '@/lib/firebase';
 import {
   announcementPublicHref,
+  isAnnouncementSaveUnconfirmed,
   upsertSchoolAnnouncement,
   validateSchoolAnnouncementDraft,
   type SchoolAnnouncementDraft,
@@ -27,7 +28,7 @@ export type AnnouncementAdminFormProps = {
   onCancelEdit: () => void;
   onSaved: (announcementId: string, mode: 'create' | 'update') => void;
   /** Re-reads the current records after an unconfirmed write. */
-  onRecheck?: () => void;
+  onReread?: () => void;
 };
 
 function draftFromAnnouncement(
@@ -70,7 +71,7 @@ function AnnouncementAdminFormFields({
   editing,
   onCancelEdit,
   onSaved,
-  onRecheck,
+  onReread,
 }: AnnouncementAdminFormProps) {
   const fallbackSource = schoolName.trim();
   const [draft, setDraft] = useState<SchoolAnnouncementDraft>(() =>
@@ -84,6 +85,8 @@ function AnnouncementAdminFormFields({
     initialConfirmedWrite as ConfirmedWriteState<Receipt>,
   );
   const startRef = useRef<HTMLInputElement>(null);
+  // The server may have saved it: hold resends until the list is reread.
+  const [saveUnknown, setSaveUnknown] = useState(false);
   const mode: Receipt['mode'] = editing ? 'update' : 'create';
 
   function validate() {
@@ -115,6 +118,7 @@ function AnnouncementAdminFormFields({
 
   function handleReview(event: FormEvent) {
     event.preventDefault();
+    if (saveUnknown) return;
     if (validate()) dispatch({ type: 'review' });
   }
 
@@ -124,6 +128,7 @@ function AnnouncementAdminFormFields({
       dispatch({ type: 'backToEdit' });
       return;
     }
+    if (saveUnknown) return;
     dispatch({ type: 'submit' });
     try {
       const result = await upsertSchoolAnnouncement(input);
@@ -132,6 +137,7 @@ function AnnouncementAdminFormFields({
       dispatch({ type: 'receipt', receipt });
       if (receipt) onSaved(receipt.announcementId, mode);
     } catch (failure) {
+      setSaveUnknown(isAnnouncementSaveUnconfirmed(failure));
       dispatch({
         type: 'failed',
         message: failure instanceof Error && failure.message.trim() ? failure.message : undefined,
@@ -207,9 +213,19 @@ function AnnouncementAdminFormFields({
       {flow.step === 'unconfirmed' ? (
         <WriteResultPanel
           kind="unconfirmed"
-          title="校園公告變更未完成"
+          title={saveUnknown ? '公告儲存結果待確認' : '校園公告變更未完成'}
           message={flow.message}
-          primary={{ label: '重新核對目前紀錄', onClick: () => onRecheck?.() }}
+          primary={
+            saveUnknown
+              ? {
+                  label: '重新讀取公告',
+                  onClick: () => {
+                    setSaveUnknown(false);
+                    onReread?.();
+                  },
+                }
+              : { label: '重新核對目前紀錄', onClick: () => onReread?.() }
+          }
         />
       ) : null}
       {timeError ? (
@@ -280,7 +296,7 @@ function AnnouncementAdminFormFields({
               取消
             </Button>
           ) : null}
-          <Button type="submit" variant="primary" size="action">
+          <Button type="submit" variant="primary" size="action" disabled={saveUnknown}>
             確認內容
           </Button>
         </div>

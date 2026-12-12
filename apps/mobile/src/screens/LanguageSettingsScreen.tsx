@@ -1,15 +1,35 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AIDetailScreen, AICard } from '../ui/aiFirst';
 import { useTheme } from '../state/theme';
-import { useI18n, LANGUAGE_OPTIONS } from '../i18n';
+import { useI18n, LANGUAGE_OPTIONS, type Language } from '../i18n';
 
 type Props = { navigation?: { goBack?: () => void } };
 
 export function LanguageSettingsScreen({ navigation }: Props) {
   const theme = useTheme();
   const { language, setLanguage, t } = useI18n();
+  const current = useRef(language);
+  current.current = language;
+  const [result, setResult] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
+  const [pending, setPending] = useState<Language | null>(null);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    // setLanguage swallows storage errors; only report 「已更新」 once the saved language applies.
+    if (result !== 'saving' || !pending) return;
+    if (language === pending) setResult('saved');
+    else if (settled) setResult('failed');
+  }, [language, pending, result, settled]);
+  const choose = async (code: Language) => {
+    if (code === current.current || result === 'saving') return;
+    setPending(code);
+    setSettled(false);
+    setResult('saving');
+    await setLanguage(code);
+    setSettled(true);
+  };
+  const coverageHint = '尚未翻譯的頁面仍顯示繁體中文；課程、公告與活動維持發布時的語言。';
   return (
     <AIDetailScreen title={t.settings.language} onBack={() => navigation?.goBack?.()}>
       <AICard title="介面語言">
@@ -19,11 +39,14 @@ export function LanguageSettingsScreen({ navigation }: Props) {
             return (
               <Pressable
                 key={option.code}
-                onPress={() => void setLanguage(option.code)}
+                onPress={() => void choose(option.code)}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: selected }}
                 aria-checked={selected}
                 accessibilityLabel={option.nativeName}
+                accessibilityHint={
+                  option.nativeName !== option.name ? `${option.name}。${coverageHint}` : coverageHint
+                }
                 style={({ pressed }) => ({
                   minHeight: 56,
                   padding: theme.layout.cardPadding,
@@ -47,11 +70,6 @@ export function LanguageSettingsScreen({ navigation }: Props) {
                   >
                     {option.nativeName}
                   </Text>
-                  {option.nativeName !== option.name ? (
-                    <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>
-                      {option.name}
-                    </Text>
-                  ) : null}
                 </View>
                 {selected ? (
                   <Ionicons name="checkmark-circle" size={22} color={theme.colors.accent} />
@@ -61,11 +79,34 @@ export function LanguageSettingsScreen({ navigation }: Props) {
           })}
         </View>
       </AICard>
-      <AICard title="翻譯範圍">
-        <Text style={{ ...theme.typography.bodySmall, color: theme.colors.muted }}>
-          選擇會套用至已提供翻譯的介面。尚未翻譯的頁面仍會顯示繁體中文；課程、公告與活動內容維持發布時的語言。
+      {result === 'saved' ? (
+        <Text
+          testID="language-saved"
+          accessibilityRole="alert"
+          accessibilityHint={coverageHint}
+          style={{
+            ...theme.typography.bodySmall,
+            color: theme.colors.success,
+            paddingHorizontal: theme.space.lg,
+            marginTop: theme.space.md,
+          }}
+        >
+          語言已更新
         </Text>
-      </AICard>
+      ) : null}
+      {result === 'failed' ? (
+        <Text
+          accessibilityRole="alert"
+          style={{
+            ...theme.typography.bodySmall,
+            color: theme.colors.danger,
+            paddingHorizontal: theme.space.lg,
+            marginTop: theme.space.md,
+          }}
+        >
+          語言未更新，請再試一次。
+        </Text>
+      ) : null}
     </AIDetailScreen>
   );
 }

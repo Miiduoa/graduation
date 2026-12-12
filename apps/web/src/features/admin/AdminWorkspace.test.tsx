@@ -335,9 +335,42 @@ it('keeps existing non-operator sessions intact until explicit logout', () => {
   render(<AdminLogin />);
   expect(screen.queryByLabelText('電子郵件')).toBeNull();
   expect(mocks.auth.logout).not.toHaveBeenCalled();
+  expect(screen.getByRole('heading', { name: '目前帳號沒有管理權限' })).toBeTruthy();
+  expect(screen.getByText('已登入帳號未被授予平台管理能力。')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '重新確認權限' }));
+  expect(mocks.auth.refresh).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button', { name: '登出目前帳號' }));
   expect(mocks.auth.logout).toHaveBeenCalledOnce();
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('shows a confirmed operator and an unreadable capability as distinct states', () => {
+  const view = render(<AdminLogin />);
+  expect(screen.getByRole('heading', { name: '管理員權限已確認' })).toBeTruthy();
+  view.unmount();
+  mocks.auth.session = null;
+  mocks.auth.error = '暫時無法連線';
+  render(<AdminLogin />);
+  expect(screen.getByRole('heading', { name: '重新確認管理能力' })).toBeTruthy();
+  expect(screen.getByText('無法讀取管理能力')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '管理員權限已確認' })).toBeNull();
+  expect(screen.queryByLabelText('電子郵件')).toBeNull();
+});
+
+it('reports a failed operator login without claiming access', async () => {
+  mocks.auth.session = null;
+  fetcher.mockResolvedValue(ok({ authenticated: true, ...principal, isPlatformOperator: false }));
+  render(<AdminLogin />);
+  expect(screen.queryByText(/僅限平台營運帳號/)?.className ?? '').toMatch(/srOnly/);
+  fireEvent.change(screen.getByLabelText('電子郵件'), {
+    target: { value: 'operator@example.test' },
+  });
+  fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
+  fireEvent.click(screen.getByRole('button', { name: '登入並確認權限' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('管理員登入未完成');
+  expect(mocks.auth.refresh).not.toHaveBeenCalled();
+  expect(mocks.replace).not.toHaveBeenCalled();
 });
 
 it('routes administrator Google sign-in through the shared flow and preserves the admin task', () => {

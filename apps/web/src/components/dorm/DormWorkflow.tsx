@@ -168,6 +168,7 @@ async function exportSummary(text: string) {
   a.download = '宿舍統計.csv';
   a.click();
   URL.revokeObjectURL(url);
+  return true;
 }
 async function pickPhotos(remaining: number, call: DormRequest): Promise<string[]> {
   const files = await new Promise<File[]>((resolve) => {
@@ -793,19 +794,25 @@ export function DormWorkflow({
         <>
           {config.admin && (
             <Box>
-              <Label strong>住服組總覽</Label>
+              <Label strong>{summaryReady ? '完整宿舍統計' : '尚未載入完整宿舍統計'}</Label>
               <Label>
                 {summaryReady
                   ? dormWorkflowSummary(rows)
                   : '請先載入全部紀錄，再查看或匯出完整統計。'}
               </Label>
+              {rowsLoaded && !summaryReady && (
+                <Btn label="載入剩餘紀錄" disabled={busy} onPress={() => void loadMore()} />
+              )}
               <Btn
                 label="匯出宿舍統計"
                 disabled={busy || !summaryReady}
                 onPress={() => {
                   if (!summaryReady || busy) return;
-                  void exportSummary(dormWorkflowSummary(rows)).catch(() =>
-                    setNotice('匯出失敗。'),
+                  void exportSummary(dormWorkflowSummary(rows)).then(
+                    (done) => {
+                      if (done) setNotice('宿舍統計已準備完成');
+                    },
+                    () => setNotice('匯出失敗，請先確認完整紀錄已載入。'),
                   );
                 }}
               />

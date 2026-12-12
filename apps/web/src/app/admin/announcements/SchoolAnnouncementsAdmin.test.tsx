@@ -2,7 +2,10 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SchoolAnnouncementsAdmin } from './SchoolAnnouncementsAdmin';
 import type { Announcement } from '@/lib/firebase';
+import { FirebaseError } from 'firebase/app';
 import {
+  bulkUpdateSchoolAnnouncements,
+  deleteSchoolAnnouncement,
   listSchoolAnnouncementsForAdmin,
   upsertSchoolAnnouncement,
 } from '@/lib/schoolAnnouncementsAdmin';
@@ -39,6 +42,8 @@ vi.mock('@/lib/schoolAnnouncementsAdmin', async (importOriginal) => {
     ...actual,
     listSchoolAnnouncementsForAdmin: vi.fn(),
     upsertSchoolAnnouncement: vi.fn(),
+    deleteSchoolAnnouncement: vi.fn(),
+    bulkUpdateSchoolAnnouncements: vi.fn(),
   };
 });
 vi.mock('next/link', () => ({
@@ -144,7 +149,9 @@ it.each(['pu', 'nthu'])(
 it('keeps the public list reachable before the first announcement is published', async () => {
   vi.mocked(listSchoolAnnouncementsForAdmin).mockResolvedValue([]);
   render(<SchoolAnnouncementsAdmin />);
-  expect(await screen.findByText('尚無公告。可在左側表單發布第一則。')).toBeTruthy();
+  expect(await screen.findByText('尚無本校公告')).toBeTruthy();
+  expect(screen.queryByText(/可在左側表單發布第一則/)).toBeNull();
+  expect(screen.queryByRole('group', { name: '處理目前篩選的公告' })).toBeNull();
   expect(screen.getByRole('link', { name: '查看公開公告列表' })).toBeTruthy();
 });
 
@@ -280,4 +287,105 @@ it('discards private editing state after access is revoked and starts fresh when
   await waitFor(() => expect(listSchoolAnnouncementsForAdmin).toHaveBeenCalledTimes(2));
   expect(screen.getByRole('heading', { name: '發布校園公告' })).toBeTruthy();
   expect((screen.getByLabelText('標題 *') as HTMLInputElement).value).toBe('');
+});
+
+const twoAnnouncements = (): Announcement[] => [
+  { ...announcement('ann-1', '期末圖書館開放時間'), source: '圖書館', pinned: true },
+  { ...announcement('ann-2', '校園交通調整'), source: '總務處' },
+];
+
+it('searches only loaded announcements and offers a clear action when nothing matches', async () => {
+  vi.mocked(listSchoolAnnouncementsForAdmin).mockResolvedValue(twoAnnouncements());
+  render(<SchoolAnnouncementsAdmin />);
+  await screen.findByText('置頂 · 期末圖書館開放時間');
+  const search = screen.getByRole('searchbox', { name: '搜尋已載入的標題、內容、來源' });
+  fireEvent.change(search, { target: { value: '總務' } });
+  expect(screen.queryByText('置頂 · 期末圖書館開放時間')).toBeNull();
+  expect(screen.getByText('校園交通調整')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '刪除這 1 則' })).toBeTruthy();
+  fireEvent.change(search, { target: { value: '不存在' } });
+  expect(screen.getByText('已載入公告中找不到結果')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));
+  expect(screen.getByText('置頂 · 期末圖書館開放時間')).toBeTruthy();
+});
+
+it('deletes one announcement only after confirmation and reports the server receipt', async () => {
+  vi.mocked(listSchoolAnnouncementsForAdmin).mockResolvedValue(twoAnnouncements());
+  const removal = deferred<void>();
+  vi.mocked(deleteSchoolAnnouncement).mockReturnValue(removal.promise);
+  render(<SchoolAnnouncementsAdmin />);
+  fireEvent.click(await screen.findByRole('button', { name: '刪除「校園交通調整」' }));
+  expect(screen.getByText('刪除這則公告')).toBeTruthy();
+  expect(deleteSchoolAnnouncement).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '確認刪除' }));
+  expect(deleteSchoolAnnouncement).toHaveBeenCalledWith({ schoolId: 'pu', announcementId: 'ann-2' });
+  expect(screen.queryByText('公告已刪除')).toBeNull();
+  await act(async () => removal.resolve());
+  expect(await screen.findByText('公告已刪除')).toBeTruthy();
+  await waitFor(() => expect(listSchoolAnnouncementsForAdmin).toHaveBeenCalledTimes(2));
+});
+
+it('confirms a batch pin over the filtered set and keeps an unconfirmed result pending', async () => {
+  vi.mocked(listSchoolAnnouncementsForAdmin).mockResolvedValue(twoAnnouncements());
+  vi.mocked(bulkUpdateSchoolAnnouncements)
+    .mockRejectedValueOnce(new Error('network'))
+    .mockRejectedValueOnce(new FirebaseError('functions/permission-denied', 'denied'))
+    .mockResolvedValueOnce(undefined);
+  render(<SchoolAnnouncementsAdmin />);
+  fireEvent.click(await screen.findByRole('button', { name: '全部設為置頂' }));
+  expect(screen.getByText('確認批次置頂')).toBeTruthy();
+  expect(screen.getByText('2 則')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '確認設為置頂' }));
+  expect(await screen.findByText('公告更新結果待確認')).toBeTruthy();
+  expect(screen.queryByText('批次公告操作已完成')).toBeNull();
+  expect(screen.getByRole('button', { name: '重新讀取公告' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '返回公告管理' }));
+  fireEvent.click(screen.getByRole('button', { name: '全部取消置頂' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認取消置頂' }));
+  expect(await screen.findByText('公告更新未完成')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '返回公告管理' }));
+  fireEvent.click(screen.getByRole('button', { name: '全部設為置頂' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認設為置頂' }));
+  expect(await screen.findByText('批次公告操作已完成')).toBeTruthy();
+  expect(bulkUpdateSchoolAnnouncements).toHaveBeenLastCalledWith({
+    schoolId: 'pu',
+    announcementIds: ['ann-1', 'ann-2'],
+    action: 'pin',
+  });
+});
+
+it('prepares a CSV of the filtered loaded announcements', async () => {
+  vi.mocked(listSchoolAnnouncementsForAdmin).mockResolvedValue(twoAnnouncements());
+  const createObjectURL = vi.fn(() => 'blob:csv');
+  Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  render(<SchoolAnnouncementsAdmin />);
+  fireEvent.click(await screen.findByRole('button', { name: '匯出目前篩選結果' }));
+  expect(await screen.findByText('公告 CSV 已準備')).toBeTruthy();
+  expect(screen.getByText('2 則公告')).toBeTruthy();
+  expect(createObjectURL).toHaveBeenCalledOnce();
+  click.mockRestore();
+});
+
+it('shows an unreadable list as its own state with a retry', async () => {
+  vi.mocked(listSchoolAnnouncementsForAdmin)
+    .mockRejectedValueOnce(new Error('連線逾時'))
+    .mockResolvedValueOnce(twoAnnouncements());
+  render(<SchoolAnnouncementsAdmin />);
+  expect(await screen.findByText('無法讀取本校公告')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
+  expect(await screen.findByText('校園交通調整')).toBeTruthy();
+});
+
+it('a list reload during a delete keeps the delete receipt', async () => {
+  vi.mocked(listSchoolAnnouncementsForAdmin).mockResolvedValue(twoAnnouncements());
+  const removal = deferred<void>();
+  vi.mocked(deleteSchoolAnnouncement).mockReturnValue(removal.promise);
+  render(<SchoolAnnouncementsAdmin />);
+  fireEvent.click(await screen.findByRole('button', { name: '刪除「校園交通調整」' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認刪除' }));
+  fireEvent.click(screen.getByRole('button', { name: '重新整理' }));
+  await act(async () => removal.resolve());
+  expect(await screen.findByText('公告已刪除')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '確認刪除' })).toBeNull();
 });
