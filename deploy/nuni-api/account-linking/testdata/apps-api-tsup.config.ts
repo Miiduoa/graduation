@@ -1,0 +1,32 @@
+import { defineConfig } from "tsup";
+
+export default defineConfig({
+  entry: [
+    "src/index.ts",
+    "src/migrate.ts",
+    "src/database-role-readiness.ts",
+    "src/database-deployment-contract.mjs",
+    "src/outbox-worker.ts",
+    "src/food-expiry-worker.ts",
+    "src/dormitory-expiry-worker.ts",
+    "src/registration-waitlist-expiry-worker.ts",
+    "src/registration-reservation-expiry-worker.ts",
+    "src/leave-fulfillment-worker.ts",
+    "src/leave-workflow-timeout-worker.ts",
+    "src/ai-agent-retention-worker.ts",
+    "src/ai-agent-run-coordinator-worker.ts",
+    "src/evidence-purge-worker.ts",
+    "src/notification-delivery-worker.ts",
+    "src/calendar-reminder-delivery-worker.ts",
+    "src/iot-grant-expiry-worker.ts",
+    "src/iot-command-expiry-worker.ts",
+    "src/pu-food-wave1-cli.ts",
+    "src/install-builtin-event-schemas-cli.ts",
+  ],
+  format: ["esm"],
+  platform: "node",
+  outDir: "dist",
+  clean: true,
+  sourcemap: true,
+  noExternal: ["@campus/contracts"],
+});

@@ -111,10 +111,19 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY', example)
         self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID', example)
         web = HERE.parents[2] / 'apps/web/src/lib/server/tronClassCampusSignIn.ts'
-        if web.exists():
-            text = web.read_text()
-            self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', text)
-            self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID', text)
+        self.assertTrue(web.exists())
+        signer_blob = subprocess.check_output(['git', 'hash-object', str(web)], text=True).strip()
+        self.assertEqual(signer_blob, 'ab3cd062c143cc2dfd565f120231aaf74be2728d')
+        web_src = web.read_text()
+        self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', web_src)
+        self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID', web_src)
+        readme = (HERE / 'README.md').read_text()
+        self.assertIn('apps/web/src/lib/server/tronClassCampusSignIn.ts', readme)
+        self.assertIn('NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY', readme)
+        self.assertIn('44963b6d1b9e85219f7b18612c7b75ee7d64c008', readme)
+        self.assertIn('ab3cd062c143cc2dfd565f120231aaf74be2728d', readme)
+        self.assertIn('live deploy evidence', readme)
+        self.assertNotIn('still has no Web signer file', readme)
         self.assertEqual(prepare.ASSERTION_ENV['webPrivateKey'], 'NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY')
         self.assertEqual(prepare.ASSERTION_ENV['apiPublicKey'], 'NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY')
 
@@ -161,8 +170,21 @@ class PackagingTests(unittest.TestCase):
 
     def test_grants_script_unit_suite(self):
         result = subprocess.run(
-            ['node', '--test', str(HERE / 'apply-288-grants.test.mjs')],
+            ['node', '--test', str(HERE / 'apply-288-grants.test.mjs'),
+             str(HERE / 'readonly-288.test.mjs'),
+             str(HERE / 'inject-owner-url.test.mjs'),
+             str(HERE / 'fly-migrate-288.test.mjs'),
+             str(HERE / 'launch-288-migrate.test.mjs'),
+             str(HERE / 'verify-migration-session.test.mjs')],
             cwd=HERE, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_oneoff_runner_unit_suite(self):
+        result = subprocess.run(
+            ['python3', '-m', 'unittest',
+             str(HERE / 'run_oneoff_288_test.py'),
+             str(HERE / 'create_restore_point_test.py')],
+            cwd=HERE.parents[2], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_source_drift_stops_before_clone_or_build(self):

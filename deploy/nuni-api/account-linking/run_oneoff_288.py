@@ -1,0 +1,1360 @@
+"""Plan and run Fly one-off machines for migration 288.
+
+Modes:
+  precheck   — 288 duplicate precheck (must return 0 rows). Read-only.
+  readonly   — report whether 288 is registered and its checksum (ee03d488…). Read-only.
+  probe-root — candidate-image machine with the same root exec wiring as migrate.
+               exec runs launch-288-migrate.mjs --probe-root: print root id, then the
+               launcher's Node drop, then the dropped child prints uid/gid/groups.
+               No secrets, owner URL, or DB env. No auto_destroy: record logs and
+               exit, then destroy like other modes.
+  migrate    — apply 288 via fly-migrate.mjs → dist/migrate.js as neondb_owner, not nuni_migrator.
+               Refuses unless a successful probe-root record for the same image digest exists.
+  grantsB    — apply-288-grants.mjs --section=B --confirm=apply-288-grants.
+
+Must run on a new Fly one-off machine (same pattern as 285 / composed RUNBOOK).
+Never prints secrets or connection strings. Never targets serving or do-not-touch
+machines. --dry-run prints the planned fly commands only.
+
+Fly init chowns --file-local files to 1000:1000. MachineInit has no user field.
+migrate and probe-root use init.exec (full override, not cmd appended to the image
+ENTRYPOINT) and a single processes[] row with the same exec plus user=root.
+entrypoint and cmd are empty so no second process can run the image default CMD.
+The launcher copies owner/session preloads into /opt/release/root-readonly
+(0444, root:root), reads the owner URL while still root, seals the secret files,
+then Node-drops (setgroups([]), spawn uid=1000/gid=1000; never an external helper)
+before fly-migrate-288.mjs. The writable check is not removed.
+
+`fly machine wait` is not success. Logs must show migration.job.exit code 0
+(migrate) or grants.completed without grants.failed (grantsB), and the machine
+exit code must be 0 (from `fly machines list --json` on flyctl v0.4.118, which
+has no `machine status --json`). `fly logs --json` on v0.4.118 is pretty-printed
+concatenated JSON, not NDJSON; events come from each record's `message`, filtered
+by instance / meta.Instance. Prefixed text logs remain a fallback. Only the
+one-off machine id counts. Redacted logs are saved to --record-dir before destroy.
+No mode sets auto_destroy: a sub-second probe-root would otherwise vanish
+before wait. If the machine is already gone after a successful start, probe-root
+accepts only that exact id's `Main child exited normally with code: 0` plus
+probe.root uid=0/gid=0 and probe.dropped uid=1000/gid=1000 groups empty or
+[1000]; otherwise fail closed.
+
+Live migrate refuses unless this invocation's precheck is 0 rows and readonly
+shows 288 unregistered. Live runs require --confirm=run-288-oneoff.
+
+nuni-api has no MIGRATION_DATABASE_URL secret. Every mode except probe-root
+accepts --owner-url-file or --neon-token-file plus --neon-owner-request,
+injected via --file-local. Those files are REQUIRED unless an inherited
+migrator URL is known to exist (it does not on nuni-api). Never fall back
+to DATABASE_URL. probe-root must not receive secrets or owner URL files.
+
+dist/migrate.js rejects DATABASE_URL sslmode / other query params and requires
+DATABASE_TLS_MODE=verify-full. inject-owner-url / the launcher strip libpq TLS
+query params. This runner copies non-secret DATABASE_TLS_* from serving machine
+config (or hardcodes verify-full) onto the one-off. disable / unverified TLS
+fails closed as tls-not-enforced. probe-root runs the API config parser dry
+against a dummy sanitized URL (no secrets, no connect).
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+HERE = Path(__file__).resolve().parent
+API = HERE.parent
+ROOT = API.parents[1]
+COMPOSED = API / 'composed'
+APP = 'nuni-api'
+REGION = 'nrt'
+DO_NOT_TOUCH = ('8303d0c7191918',)
+SERVING = ('857656ef1e7798', 'd897e35f345428')
+FORBIDDEN_MACHINES = DO_NOT_TOUCH + SERVING
+PRODUCTION_IMAGE = (
+    'registry.fly.io/nuni-api@sha256:'
+    '8e615c8eb44e9d9d4ec0fe97bc707eddaff65aed7cd5fecbdc9bd0af22823ba7'
+)
+MIGRATION_ID = '288_platform_tronclass_entry_and_google_link'
+MIGRATION_CHECKSUM = 'ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a'
+REQUIRED_ROLE = 'neondb_owner'
+FORBIDDEN_ROLE = 'nuni_migrator'
+LIVE_CONFIRM = 'run-288-oneoff'
+GRANTS_CONFIRM = 'apply-288-grants'
+MODES = ('precheck', 'readonly', 'probe-root', 'migrate', 'grantsB')
+OWNER_MODES = ('precheck', 'readonly', 'migrate', 'grantsB')
+NODE_UID = 1000
+NODE_GID = 1000
+PROBE_ROOT_EXEC = ['node', '/opt/release/launch-288-migrate.mjs', '--probe-root']
+PROBE_RECORD_NAME = 'probe-root.json'
+# Identity must start the line (optional fly text prefix or JSON "message"),
+# so `notprobe.root` cannot match.
+PROBE_LINE_PREFIX = (
+    r'(?:[^\n]*?(?:app|runner|proxy)\[[0-9a-f]{14}\][^\n]*?\[[^\]]+\]|"message":\s*")'
+)
+PROBE_ROOT_LINE_RE = re.compile(
+    r'(?m)^[ \t]*(?:' + PROBE_LINE_PREFIX + r')?probe\.root\s+'
+    r'uid=(\d+)\s+gid=(\d+)\s+groups=([\d,]*)(?:\s+getgroups=([\d ]*))?'
+)
+PROBE_DROPPED_LINE_RE = re.compile(
+    r'(?m)^[ \t]*(?:' + PROBE_LINE_PREFIX + r')?probe\.dropped\s+'
+    r'uid=(\d+)\s+gid=(\d+)\s+groups=([\d,]*)(?:\s+getgroups=([\d ]*))?'
+)
+# nuni-api does not inject MIGRATION_DATABASE_URL (285 passed a URI per run).
+APP_HAS_MIGRATION_DATABASE_URL = False
+TLS_MODE_KEY = 'DATABASE_TLS_MODE'
+REQUIRED_TLS_MODE = 'verify-full'
+TLS_ENV_PREFIX = 'DATABASE_TLS_'
+NEON_PROJECT_ID = 'orange-breeze-10512949'
+NEON_PRODUCTION_BRANCH = 'br-broad-cell-b33p2qst'
+URL_RE = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*://[^\s\'"]+|postgres(?:ql)?://[^\s\'"]+', re.I)
+OWNER_REQUEST_SECRET_KEYS = ('uri', 'url', 'password', 'token', 'connectionString', 'apiKey')
+UNKNOWN_FLAG_RE = re.compile(
+    r'(?i)unknown (?:shorthand )?flag(?:\s*:\s*(\S+))?|flag provided but not defined(?:\s*:\s*(\S+))?'
+)
+EXIT_CODE_FIELD_RE = re.compile(r'exit_code=(-?\d+)')
+EXIT_CODE_LABEL_RE = re.compile(r'(?im)^Exit Code:\s*(-?\d+)\s*$')
+MAIN_CHILD_EXIT_RE = re.compile(r'Main child exited normally with code:\s*(-?\d+)')
+ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
+LOG_INSTANCE_RE = re.compile(r'(?i)(?:app|runner|proxy)\[([a-f0-9]{14})\]')
+
+
+def redact(value):
+    return URL_RE.sub('[redacted]', str(value))
+
+
+def log_event(event, fields=None):
+    payload = {'event': event}
+    if fields:
+        payload.update(fields)
+    print(json.dumps(payload, ensure_ascii=False))
+
+
+def stamp():
+    return datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--mode', required=True, choices=MODES)
+    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--confirm', default=None)
+    parser.add_argument('--image', default=None, help='registry.fly.io/nuni-api@sha256:…')
+    parser.add_argument('--app', default=APP)
+    parser.add_argument('--region', default=REGION)
+    parser.add_argument('--name', default=None)
+    parser.add_argument('--wait-timeout', default='300s')
+    parser.add_argument('--record-dir', default=None)
+    parser.add_argument(
+        '--owner-url-file', default=None,
+        help='0600 file of a direct neondb_owner URI; required for every mode unless an inherited MIGRATION_DATABASE_URL exists (nuni-api has none). Python stats mode only and never reads the bytes.',
+    )
+    parser.add_argument(
+        '--neon-token-file', default=None,
+        help='0600 Neon API token file; same inject path as --owner-url-file. Mutually exclusive with --owner-url-file.',
+    )
+    parser.add_argument('--neon-owner-request', default=None)
+    args = parser.parse_args(argv)
+    if args.app != APP:
+        parser.error('app-must-be-nuni-api')
+    if args.region != REGION:
+        parser.error('region-must-be-nrt')
+    if not args.dry_run and args.confirm != LIVE_CONFIRM:
+        parser.error('confirm-required')
+    return args
+
+
+def default_image(mode, explicit):
+    if explicit:
+        return explicit
+    if mode in ('migrate', 'probe-root'):
+        raise ValueError('migrate-image-required' if mode == 'migrate' else 'probe-root-image-required')
+    return PRODUCTION_IMAGE
+
+
+def refuse_forbidden_target(text):
+    lowered = text.lower()
+    for machine in FORBIDDEN_MACHINES:
+        if machine in lowered:
+            raise ValueError('forbidden-machine')
+    if 'fly secrets set' in lowered or 'flyctl secrets set' in lowered:
+        raise ValueError('secrets-set-forbidden')
+    if 'fly secrets deploy' in lowered or 'flyctl secrets deploy' in lowered:
+        raise ValueError('secrets-deploy-forbidden')
+    if re.search(r'\bfly(?:ctl)? deploy\b', lowered) and 'nuni-api' in lowered:
+        raise ValueError('plain-deploy-forbidden')
+
+
+def assert_tls_enforced(env):
+    mode = str(env.get(TLS_MODE_KEY) or '').strip()
+    sidecar = str(env.get('DATABASE_TRUSTED_SIDECAR') or '').strip().lower()
+    if mode != REQUIRED_TLS_MODE or sidecar == 'true':
+        raise ValueError('tls-not-enforced')
+    for key, value in env.items():
+        if not str(key).startswith(TLS_ENV_PREFIX):
+            continue
+        text = str(value).strip().lower()
+        if text in {'disable', 'allow', 'prefer', 'require', 'verify-ca', 'no-verify'}:
+            raise ValueError('tls-not-enforced')
+
+
+def serving_tls_env(machines, serving=SERVING):
+    collected = {}
+    found = False
+    for row in machines or []:
+        if not isinstance(row, dict) or row.get('id') not in serving:
+            continue
+        env = ((row.get('config') or {}).get('env') or {})
+        if not isinstance(env, dict):
+            continue
+        tls = {key: value for key, value in env.items()
+               if str(key).startswith(TLS_ENV_PREFIX)}
+        if not tls:
+            continue
+        found = True
+        for key, value in tls.items():
+            collected.setdefault(key, set()).add(value)
+    if not found:
+        return {TLS_MODE_KEY: REQUIRED_TLS_MODE}
+    resolved = {}
+    for key, values in collected.items():
+        if len(values) != 1:
+            raise ValueError('tls-not-enforced')
+        resolved[key] = next(iter(values))
+    if TLS_MODE_KEY not in resolved:
+        resolved[TLS_MODE_KEY] = REQUIRED_TLS_MODE
+    assert_tls_enforced(resolved)
+    return resolved
+
+
+def parse_machines_list(text):
+    text = strip_ansi(text)
+    start = text.find('[')
+    if start == -1:
+        return []
+    try:
+        data, _ = json.JSONDecoder().raw_decode(text[start:])
+    except json.JSONDecodeError:
+        return []
+    return data if isinstance(data, list) else []
+
+
+def load_serving_tls_env(runner):
+    try:
+        stdout, stderr = run_fly(machine_list_argv(), runner, allow_failure=True)
+    except ValueError:
+        return {TLS_MODE_KEY: REQUIRED_TLS_MODE}
+    return serving_tls_env(parse_machines_list(stdout + '\n' + stderr))
+
+
+def machine_env(mode, tls_env=None):
+    if mode == 'probe-root':
+        return {}
+    name = {
+        'precheck': 'nuni-288-precheck',
+        'readonly': 'nuni-288-readonly',
+        'migrate': 'nuni-288-migrate',
+        'grantsB': 'nuni-288-grants-b',
+    }[mode]
+    env = {
+        'EXPO_NO_DOTENV': '1',
+        'NODE_ENV': 'production',
+        'DATABASE_APPLICATION_NAME': name,
+        'DATABASE_POOL_MAX': '1',
+        'DATABASE_CONNECTION_TIMEOUT_MS': '5000',
+        'DATABASE_STATEMENT_TIMEOUT_MS': '60000',
+        'DATABASE_QUERY_TIMEOUT_MS': '70000',
+        'DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS': '90000',
+        TLS_MODE_KEY: REQUIRED_TLS_MODE,
+    }
+    if tls_env:
+        for key, value in tls_env.items():
+            if str(key).startswith(TLS_ENV_PREFIX):
+                env[key] = value
+    if mode == 'migrate':
+        env['NUNI_288_REQUIRED_ROLE'] = REQUIRED_ROLE
+        env['NUNI_288_FORBIDDEN_ROLE'] = FORBIDDEN_ROLE
+    assert_tls_enforced(env)
+    return env
+
+
+def inner_cmd(mode):
+    if mode == 'precheck':
+        return ['/opt/release/apply-288-grants.mjs', '--precheck', f'--confirm={GRANTS_CONFIRM}']
+    if mode == 'readonly':
+        return ['/opt/release/readonly-288.mjs']
+    if mode == 'migrate':
+        return ['/opt/release/fly-migrate-288.mjs']
+    if mode == 'grantsB':
+        return ['/opt/release/apply-288-grants.mjs', '--section=B', f'--confirm={GRANTS_CONFIRM}']
+    raise ValueError('unknown-mode')
+
+
+def machine_cmd(mode, inject=True):
+    if mode == 'probe-root':
+        return list(PROBE_ROOT_EXEC)
+    inner = inner_cmd(mode)
+    if mode == 'migrate':
+        # Root launcher copies preloads, reads the owner URL, then drops to node
+        # and runs only fly-migrate-288.mjs. Inject logic lives in the launcher.
+        return ['node', '/opt/release/launch-288-migrate.mjs', *inner]
+    if inject:
+        return ['node', '/opt/release/inject-owner-url.mjs', *inner]
+    return ['node', *inner]
+
+
+def image_digest(image):
+    match = re.search(r'@sha256:([0-9a-fA-F]{64})\b', str(image))
+    if not match:
+        raise ValueError('image-digest-required')
+    return 'sha256:' + match.group(1).lower()
+
+
+def probe_record_path(record_dir):
+    return Path(record_dir) / PROBE_RECORD_NAME
+
+
+def parse_group_ids(text, sep=','):
+    if text is None:
+        return None
+    text = str(text).strip()
+    if text == '':
+        return []
+    return [int(part) for part in text.split(sep) if part != '']
+
+
+def dropped_groups_allowed(groups):
+    unique = []
+    for gid in groups or []:
+        if gid not in unique:
+            unique.append(gid)
+    return unique == [] or unique == [NODE_GID]
+
+
+def write_probe_record(record_dir, image, report):
+    record_dir = Path(record_dir)
+    record_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        'ok': True,
+        'image': image,
+        'digest': image_digest(image),
+        'uid': int(report['uid']),
+        'gid': int(report['gid']),
+        'droppedUid': int(report['droppedUid']),
+        'droppedGid': int(report['droppedGid']),
+        'droppedGroups': [int(gid) for gid in report['droppedGroups']],
+    }
+    dumped = json.dumps(payload, ensure_ascii=False) + '\n'
+    if URL_RE.search(dumped):
+        raise ValueError('record-leaked-url')
+    path = probe_record_path(record_dir)
+    path.write_text(dumped)
+    return str(path)
+
+
+def require_probe_record(record_dir, image):
+    if not record_dir:
+        raise ValueError('probe-root-required')
+    path = probe_record_path(record_dir)
+    if not path.is_file():
+        raise ValueError('probe-root-required')
+    try:
+        data = json.loads(path.read_text())
+    except json.JSONDecodeError as error:
+        raise ValueError('probe-root-required') from error
+    if not isinstance(data, dict) or not data.get('ok'):
+        raise ValueError('probe-root-required')
+    if data.get('digest') != image_digest(image):
+        raise ValueError('probe-root-image-mismatch')
+    if int(data.get('uid', -1)) != 0 or int(data.get('gid', -1)) != 0:
+        raise ValueError('probe-root-required')
+    if int(data.get('droppedUid', -1)) != NODE_UID or int(data.get('droppedGid', -1)) != NODE_GID:
+        raise ValueError('probe-root-required')
+    groups = data.get('droppedGroups')
+    if not isinstance(groups, list) or not dropped_groups_allowed(groups):
+        raise ValueError('probe-root-required')
+    return data
+
+
+def neonctl_connection_string_argv(branch=NEON_PRODUCTION_BRANCH, database='<db>'):
+    return [
+        'neonctl', 'connection-string', branch,
+        '--role-name', REQUIRED_ROLE,
+        '--database-name', database,
+        '--project-id', NEON_PROJECT_ID,
+    ]
+
+
+def neonctl_restore_point_argv(name, project_id=NEON_PROJECT_ID, parent=NEON_PRODUCTION_BRANCH):
+    return [
+        'neonctl', 'branches', 'create',
+        '--project-id', project_id,
+        '--parent', parent,
+        '--name', name,
+    ]
+
+
+def require_secret_mode(path, code='owner-url-file-mode'):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError('owner-url-file-missing')
+    if stat.S_IMODE(info.st_mode) != 0o600:
+        raise ValueError(code)
+
+
+def local_file_arg(path):
+    path = Path(path)
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
+def owner_files(args):
+    return {
+        'url': Path(args.owner_url_file) if args.owner_url_file else None,
+        'token': Path(args.neon_token_file) if args.neon_token_file else None,
+        'request': Path(args.neon_owner_request) if args.neon_owner_request else None,
+    }
+
+
+def validate_owner_request(path):
+    text = Path(path).read_text()
+    if URL_RE.search(text):
+        raise ValueError('owner-request-must-not-contain-urls')
+    spec = json.loads(text)
+    if not isinstance(spec, dict):
+        raise ValueError('owner-request-invalid')
+    for key in OWNER_REQUEST_SECRET_KEYS:
+        if key in spec:
+            raise ValueError('owner-request-must-not-contain-secrets')
+    if spec.get('roleName') != REQUIRED_ROLE:
+        raise ValueError('owner-request-role')
+    if spec.get('pooled') is True:
+        raise ValueError('owner-request-must-not-be-pooled')
+    if spec.get('host') not in (None, 'console.neon.tech'):
+        raise ValueError('owner-request-host')
+    if not spec.get('projectId') or not spec.get('branchId') or not spec.get('databaseName'):
+        raise ValueError('owner-request-incomplete')
+
+
+def validate_owner_files(mode, files, inherited_migration_url=APP_HAS_MIGRATION_DATABASE_URL, env=None):
+    env = os.environ if env is None else env
+    has_url = files['url'] is not None
+    has_neon = files['token'] is not None and files['request'] is not None
+    if has_url and has_neon:
+        raise ValueError('owner-credential-conflict')
+    if files['token'] is not None and files['request'] is None:
+        raise ValueError('owner-credential-required')
+    if files['request'] is not None and files['token'] is None:
+        raise ValueError('owner-credential-required')
+    if not has_url and not has_neon:
+        if inherited_migration_url and mode in ('precheck', 'readonly'):
+            return 'inherit-migrator'
+        if env.get('DATABASE_URL'):
+            raise ValueError('database-url-fallback-forbidden')
+        raise ValueError('owner-credential-required')
+    if has_url:
+        path = files['url']
+        if not path.is_file():
+            raise ValueError('owner-url-file-missing')
+        require_secret_mode(path, 'owner-url-file-mode')
+        return 'file'
+    if not files['token'].is_file() or not files['request'].is_file():
+        raise ValueError('owner-neon-files-missing')
+    require_secret_mode(files['token'], 'neon-token-file-mode')
+    validate_owner_request(files['request'])
+    return 'neon-api'
+
+
+def file_locals(mode, files=None):
+    grants = HERE / 'apply-288-grants.mjs'
+    sql = HERE / '288_runtime_grants.review-only.sql'
+    readonly = HERE / 'readonly-288.mjs'
+    wrapper = HERE / 'fly-migrate-288.mjs'
+    launcher = HERE / 'launch-288-migrate.mjs'
+    owner = HERE / 'verify-288-owner.mjs'
+    inject_js = HERE / 'inject-owner-url.mjs'
+    fly_migrate = COMPOSED / 'fly-migrate.mjs'
+    verifier = COMPOSED / 'verify-migration-session.mjs'
+    files = files or {'url': None, 'token': None, 'request': None}
+    inject = bool(files['url'] or files['token'] or files['request'])
+    if mode == 'precheck':
+        rows = [('/opt/release/apply-288-grants.mjs', grants)]
+    elif mode == 'readonly':
+        rows = [
+            ('/opt/release/readonly-288.mjs', readonly),
+            ('/opt/release/apply-288-grants.mjs', grants),
+        ]
+    elif mode == 'migrate':
+        rows = [
+            ('/opt/release/launch-288-migrate.mjs', launcher),
+            ('/opt/release/fly-migrate-288.mjs', wrapper),
+            ('/opt/release/verify-288-owner.mjs', owner),
+            ('/opt/release/verify-migration-session.mjs', verifier),
+            ('/opt/release/fly-migrate.mjs', fly_migrate),
+        ]
+    elif mode == 'grantsB':
+        rows = [
+            ('/opt/release/apply-288-grants.mjs', grants),
+            ('/opt/release/288_runtime_grants.review-only.sql', sql),
+        ]
+    elif mode == 'probe-root':
+        return [('/opt/release/launch-288-migrate.mjs', launcher)]
+    else:
+        raise ValueError('unknown-mode')
+    if inject:
+        rows.insert(0, ('/opt/release/inject-owner-url.mjs', inject_js))
+    if files['url'] is not None:
+        rows.append(('/opt/release/owner-database-url', files['url']))
+    if files['token'] is not None:
+        rows.append(('/opt/release/neon-api-token', files['token']))
+    if files['request'] is not None:
+        rows.append(('/opt/release/neon-owner-request.json', files['request']))
+    return rows
+
+
+def root_exec_config(cmd, env, *, ignore_app_secrets=False):
+    exec_cmd = list(cmd)
+    process = {'user': 'root', 'exec': exec_cmd}
+    if ignore_app_secrets:
+        process['ignore_app_secrets'] = True
+    config = {
+        'init': {'exec': exec_cmd, 'entrypoint': [], 'cmd': []},
+        'processes': [process],
+        'services': [],
+        'mounts': [],
+        'restart': {'policy': 'no'},
+        'env': env,
+    }
+    if len(config['processes']) != 1:
+        raise ValueError('extra-process-forbidden')
+    if config['init']['exec'] != config['processes'][0]['exec']:
+        raise ValueError('process-exec-mismatch')
+    return config
+
+
+def machine_config(mode, inject=True, tls_env=None):
+    cmd = machine_cmd(mode, inject=inject)
+    env = machine_env(mode, tls_env=tls_env)
+    if mode in ('migrate', 'probe-root'):
+        # flyctl v0.4.118 MachineInit has no user field. processes[].user must
+        # sit on the same process that has the full exec override. Empty
+        # entrypoint/cmd so the image default CMD cannot run as a second process.
+        # Never auto_destroy: probe-root's id is sub-second and would be gone
+        # before wait. Destroy explicitly after logs, same as other modes.
+        config = root_exec_config(
+            cmd,
+            env,
+            ignore_app_secrets=(mode == 'probe-root'),
+        )
+    else:
+        config = {
+            'init': {'cmd': cmd},
+            'services': [],
+            'mounts': [],
+            'restart': {'policy': 'no'},
+            'env': env,
+        }
+    dumped = json.dumps(config)
+    refuse_forbidden_target(dumped)
+    if URL_RE.search(dumped):
+        raise ValueError('config-must-not-contain-urls')
+    return config
+
+
+def fly_run_argv(mode, image, name, files):
+    argv = [
+        'fly', 'machine', 'run', image,
+        '-a', APP, '--region', REGION,
+        '--name', name, '--restart', 'no', '--autostart=false',
+        '--skip-dns-registration', '--detach',
+        '--machine-config', f'/tmp/nuni-288-{mode}-machine.json',
+    ]
+    for remote, local in file_locals(mode, files):
+        argv.extend(['--file-local', f'{remote}={local_file_arg(local)}'])
+    refuse_forbidden_target(' '.join(argv))
+    if URL_RE.search(' '.join(argv)):
+        raise ValueError('argv-must-not-contain-urls')
+    return argv
+
+
+def planned_jobs(mode, image, name=None, files=None, owner_source='file', tls_env=None):
+    when = stamp()
+    jobs = []
+    inject = owner_source != 'inherit-migrator'
+    empty = {'url': None, 'token': None, 'request': None}
+    sequence = ('precheck', 'readonly', 'migrate') if mode == 'migrate' else (mode,)
+    for step in sequence:
+        step_image = image if step == 'migrate' else (image if mode != 'migrate' else PRODUCTION_IMAGE)
+        step_name = name if (name and step == mode) else f'nuni-288-{step}-{when}'
+        step_files = files if inject else empty
+        jobs.append({
+            'mode': step,
+            'name': step_name,
+            'image': step_image,
+            'argv': fly_run_argv(step, step_image, step_name, step_files),
+            'config': machine_config(step, inject=inject, tls_env=tls_env),
+            'wait': ['fly', 'machine', 'wait', '<one-off-id>', '-a', APP, '--state', 'stopped',
+                     '--wait-timeout', '300s'],
+            'status': ['fly', 'machines', 'list', '-a', APP, '--json'],
+            'logs': ['fly', 'logs', '-a', APP, '--machine', '<one-off-id>', '--no-tail', '--json'],
+            'destroy': ['fly', 'machine', 'destroy', '<one-off-id>', '-a', APP, '--force'],
+        })
+    return jobs
+
+
+def strip_ansi(text):
+    return ANSI_RE.sub('', str(text))
+
+
+def decode_json_object(text):
+    text = strip_ansi(text)
+    start = text.find('{')
+    if start == -1:
+        return None
+    try:
+        data, _ = json.JSONDecoder().raw_decode(text[start:])
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def first_present(record, keys):
+    if not isinstance(record, dict):
+        return None
+    for key in keys:
+        value = record.get(key)
+        if value:
+            return str(value)
+    lowered = {str(key).lower(): value for key, value in record.items()}
+    for key in keys:
+        value = lowered.get(str(key).lower())
+        if value:
+            return str(value)
+    return None
+
+
+def record_instance(record, line=''):
+    if isinstance(record, dict):
+        found = first_present(record, ('instance', 'Instance', 'machine', 'machine_id'))
+        if found:
+            return found
+        meta = record.get('meta') or record.get('Meta') or {}
+        found = first_present(meta, ('instance', 'Instance'))
+        if found:
+            return found
+        fly = record.get('fly') or record.get('Fly') or {}
+        app = fly.get('app') if isinstance(fly, dict) else None
+        if not isinstance(app, dict) and isinstance(fly, dict):
+            app = fly.get('App')
+        found = first_present(app if isinstance(app, dict) else {}, ('instance', 'Instance'))
+        if found:
+            return found
+    match = LOG_INSTANCE_RE.search(strip_ansi(line))
+    if match:
+        return match.group(1)
+    return None
+
+
+def is_fly_log_record(record):
+    if not isinstance(record, dict) or 'message' not in record:
+        return False
+    return any(key in record for key in (
+        'instance', 'Instance', 'level', 'timestamp', 'region', 'meta', 'Meta',
+    ))
+
+
+def payload_from_message(message):
+    if isinstance(message, dict):
+        if isinstance(message.get('event'), str):
+            return message
+        return payload_from_record(message)
+    if not isinstance(message, str):
+        return None
+    inner = decode_json_object(message)
+    if isinstance(inner, dict) and isinstance(inner.get('event'), str):
+        return inner
+    if isinstance(inner, dict):
+        return payload_from_record(inner)
+    return None
+
+
+def payload_from_record(record):
+    if not isinstance(record, dict):
+        return None
+    if is_fly_log_record(record):
+        return payload_from_message(record.get('message'))
+    if isinstance(record.get('event'), str):
+        return record
+    return payload_from_message(record.get('message'))
+
+
+def iter_concatenated_json(text):
+    decoder = json.JSONDecoder()
+    blob = redact(text)
+    index = 0
+    length = len(blob)
+    while index < length:
+        while index < length and blob[index] in ' \t\r\n':
+            index += 1
+        if index >= length:
+            break
+        try:
+            value, end = decoder.raw_decode(blob, index)
+        except json.JSONDecodeError:
+            brace = blob.find('{', index)
+            if brace == -1:
+                break
+            if brace == index:
+                index += 1
+            else:
+                index = brace
+            continue
+        if end <= index:
+            break
+        if isinstance(value, dict):
+            yield value
+        index = end
+
+
+def iter_prefixed_line_events(text, machine_id=None):
+    wanted = str(machine_id) if machine_id else None
+    for line in redact(text).splitlines():
+        cleaned = strip_ansi(line).strip()
+        if not cleaned:
+            continue
+        envelope = decode_json_object(cleaned)
+        instance = record_instance(envelope, cleaned)
+        payload = payload_from_record(envelope) if envelope else decode_json_object(cleaned)
+        if not isinstance(payload, dict) or not isinstance(payload.get('event'), str):
+            continue
+        if wanted and instance != wanted:
+            continue
+        yield payload
+
+
+def iter_events(text, machine_id=None):
+    wanted = str(machine_id) if machine_id else None
+    fly_records = []
+    other_records = []
+    for record in iter_concatenated_json(text):
+        if is_fly_log_record(record):
+            fly_records.append(record)
+        else:
+            other_records.append(record)
+    records = fly_records or other_records
+    yielded = False
+    for record in records:
+        payload = payload_from_record(record)
+        instance = record_instance(record)
+        if not isinstance(payload, dict) or not isinstance(payload.get('event'), str):
+            continue
+        if wanted and instance != wanted:
+            continue
+        yielded = True
+        yield payload
+    if fly_records or yielded or (other_records and not wanted):
+        return
+    yield from iter_prefixed_line_events(text, machine_id=machine_id)
+
+
+def parse_precheck_logs(text, machine_id=None):
+    duplicates = None
+    failed = False
+    for event in iter_events(text, machine_id=machine_id):
+        name = event.get('event')
+        if name == 'grants.precheck_completed':
+            duplicates = int(event.get('duplicateAccounts', 0))
+        if name == 'grants.duplicate_precheck' and 'duplicateAccounts' in event:
+            duplicates = int(event['duplicateAccounts'])
+        if name == 'grants.failed':
+            failed = True
+    if failed:
+        raise ValueError('precheck-failed')
+    if duplicates is None:
+        raise ValueError('precheck-unconfirmed')
+    return {'duplicateAccounts': duplicates}
+
+
+def parse_readonly_logs(text, machine_id=None):
+    report = None
+    failed = False
+    for event in iter_events(text, machine_id=machine_id):
+        name = event.get('event')
+        if name in {'migration.288.readonly', 'migration.288.readonly_completed'}:
+            report = {
+                'registered': bool(event.get('registered')),
+                'checksum': event.get('checksum'),
+                'matchesExpected': bool(event.get('matchesExpected')),
+                'role': event.get('role'),
+            }
+        if name == 'migration.288.readonly_failed':
+            failed = True
+    if failed:
+        raise ValueError('readonly-failed')
+    if report is None:
+        raise ValueError('readonly-unconfirmed')
+    return report
+
+
+def parse_migrate_logs(text, machine_id=None):
+    job_exit = None
+    for event in iter_events(text, machine_id=machine_id):
+        if event.get('event') == 'migration.job.precondition_failed':
+            reason = event.get('reason')
+            if isinstance(reason, str) and reason:
+                raise ValueError(f'migrate-precondition-failed:{reason}')
+            raise ValueError('migrate-precondition-failed')
+        if event.get('event') == 'migration.job.exit':
+            job_exit = event.get('code')
+    if job_exit is None:
+        raise ValueError('migrate-exit-unconfirmed')
+    if int(job_exit) != 0:
+        raise ValueError('migrate-exit-nonzero')
+    return {'jobExit': 0}
+
+
+def parse_grants_logs(text, machine_id=None):
+    completed = False
+    failed = False
+    for event in iter_events(text, machine_id=machine_id):
+        if event.get('event') == 'grants.completed':
+            completed = True
+        if event.get('event') == 'grants.failed':
+            failed = True
+    if failed:
+        raise ValueError('grants-failed')
+    if not completed:
+        raise ValueError('grants-unconfirmed')
+    return {'completed': True}
+
+
+def parse_probe_root_logs(text, machine_id=None):
+    blob = strip_ansi(redact(text))
+    wanted = str(machine_id) if machine_id else None
+    if wanted and LOG_INSTANCE_RE.search(blob):
+        kept = []
+        for line in blob.splitlines():
+            instance = record_instance(None, line)
+            if instance and instance != wanted:
+                continue
+            kept.append(line)
+        blob = '\n'.join(kept)
+    roots = list(PROBE_ROOT_LINE_RE.finditer(blob))
+    dropped = list(PROBE_DROPPED_LINE_RE.finditer(blob))
+    if len(roots) != 1 or len(dropped) != 1:
+        raise ValueError('probe-root-unconfirmed')
+    root_uid = int(roots[0].group(1))
+    root_gid = int(roots[0].group(2))
+    if root_uid != 0 or root_gid != 0:
+        raise ValueError('probe-root-not-root')
+    dropped_uid = int(dropped[0].group(1))
+    dropped_gid = int(dropped[0].group(2))
+    dropped_groups = parse_group_ids(dropped[0].group(3), ',')
+    getgroups = parse_group_ids(dropped[0].group(4), ' ')
+    if dropped_uid != NODE_UID or dropped_gid != NODE_GID:
+        raise ValueError('probe-root-drop-failed')
+    if not dropped_groups_allowed(dropped_groups):
+        raise ValueError('probe-root-drop-failed')
+    if getgroups is not None and not dropped_groups_allowed(getgroups):
+        raise ValueError('probe-root-drop-failed')
+    return {
+        'uid': 0,
+        'gid': 0,
+        'droppedUid': NODE_UID,
+        'droppedGid': NODE_GID,
+        'droppedGroups': dropped_groups,
+    }
+
+
+def unknown_flag_error(text):
+    text = redact(text)
+    match = UNKNOWN_FLAG_RE.search(text)
+    if not match:
+        return None
+    return (match.group(1) or match.group(2) or '').strip('.,\'"') or True
+
+
+def exit_code_from_event(event):
+    if not isinstance(event, dict):
+        return None
+    request = event.get('request') or {}
+    monitor = request.get('MonitorEvent') or {}
+    exit_event = None
+    if isinstance(monitor, dict) and isinstance(monitor.get('exit_event'), dict):
+        exit_event = monitor['exit_event']
+    elif isinstance(request.get('exit_event'), dict):
+        exit_event = request['exit_event']
+    elif isinstance(event.get('exit_event'), dict):
+        exit_event = event['exit_event']
+    if exit_event is not None:
+        if 'exit_code' in exit_event:
+            return int(exit_event['exit_code'])
+        return 0
+    if event.get('type') == 'exit' and 'exit_code' in event:
+        return int(event['exit_code'])
+    return None
+
+
+def latest_exit_code(events):
+    found = []
+    for index, event in enumerate(events or []):
+        code = exit_code_from_event(event)
+        if code is None:
+            continue
+        timestamp = event.get('timestamp') if isinstance(event, dict) else None
+        found.append((timestamp, index, code))
+    if not found:
+        return None
+    numbered = [row for row in found if isinstance(row[0], (int, float))]
+    if numbered:
+        numbered.sort(key=lambda row: (row[0], row[1]))
+        return numbered[-1][2]
+    return found[-1][2]
+
+
+def machine_from_list(data, machine_id):
+    if isinstance(data, dict):
+        machines = data.get('machines') or data.get('Machines') or [data]
+    elif isinstance(data, list):
+        machines = data
+    else:
+        return None
+    wanted = str(machine_id) if machine_id else None
+    if wanted:
+        for row in machines:
+            if isinstance(row, dict) and str(row.get('id') or row.get('ID') or '') == wanted:
+                return row
+        return None
+    if len(machines) == 1 and isinstance(machines[0], dict):
+        return machines[0]
+    return None
+
+
+def load_machines_payload(text):
+    text = redact(text)
+    flag = unknown_flag_error(text)
+    if flag:
+        raise ValueError('fly-unknown-flag')
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    start = text.find('[')
+    end = text.rfind(']')
+    if start != -1 and end > start:
+        try:
+            return json.loads(text[start:end + 1])
+        except json.JSONDecodeError:
+            pass
+    start = text.find('{')
+    end = text.rfind('}')
+    if start != -1 and end > start:
+        try:
+            return json.loads(text[start:end + 1])
+        except json.JSONDecodeError:
+            pass
+    return None
+
+
+def listed_machine(text, machine_id=None):
+    data = load_machines_payload(text)
+    if data is None:
+        return None
+    return machine_from_list(data, machine_id)
+
+
+def parse_machine_exit(text, machine_id=None):
+    text = redact(text)
+    data = load_machines_payload(text)
+    if data is not None:
+        machine = machine_from_list(data, machine_id)
+        if isinstance(machine, dict):
+            code = latest_exit_code(machine.get('events') or machine.get('Events'))
+            if code is not None:
+                return code
+            if 'exit_code' in machine:
+                return int(machine['exit_code'])
+        elif isinstance(data, dict):
+            code = latest_exit_code(data.get('events') or data.get('Events'))
+            if code is not None:
+                return code
+            if 'exit_code' in data:
+                return int(data['exit_code'])
+    matches = EXIT_CODE_FIELD_RE.findall(text)
+    if matches:
+        return int(matches[0])
+    labeled = EXIT_CODE_LABEL_RE.search(text)
+    if labeled:
+        return int(labeled.group(1))
+    raise ValueError('machine-exit-unconfirmed')
+
+
+def messages_for_machine(text, machine_id):
+    wanted = str(machine_id)
+    fly_records = [record for record in iter_concatenated_json(text) if is_fly_log_record(record)]
+    if fly_records:
+        parts = []
+        for record in fly_records:
+            if record_instance(record) != wanted:
+                continue
+            message = record.get('message')
+            if isinstance(message, str):
+                parts.append(strip_ansi(message))
+            elif message is not None:
+                parts.append(strip_ansi(json.dumps(message, ensure_ascii=False)))
+        return '\n'.join(parts)
+    parts = []
+    for line in strip_ansi(redact(text)).splitlines():
+        if record_instance(None, line) != wanted:
+            continue
+        parts.append(line)
+    return '\n'.join(parts)
+
+
+def parse_main_child_exit(text, machine_id):
+    scoped = messages_for_machine(text, machine_id)
+    if not scoped:
+        return None
+    matches = MAIN_CHILD_EXIT_RE.findall(scoped)
+    if not matches:
+        return None
+    return int(matches[-1])
+
+
+def parse_gone_machine_exit(mode, logs, machine_id):
+    """Exit code when the one-off is already gone from machines list.
+
+    Fail closed. Probe-root may recover only with that exact machine id's
+    `Main child exited normally with code: 0`, probe.root uid=0/gid=0, and
+    probe.dropped uid=1000/gid=1000 groups empty or [1000]. Other modes
+    have no auto_destroy race and do not guess from logs.
+    """
+    if mode != 'probe-root':
+        return None
+    scoped = messages_for_machine(logs, machine_id)
+    if not scoped:
+        return None
+    code = parse_main_child_exit(logs, machine_id)
+    if code is None:
+        return None
+    parse_probe_root_logs(scoped)
+    return code
+
+
+def evaluate_job(mode, logs, machine_exit, machine_id=None):
+    if mode == 'migrate':
+        try:
+            report = parse_migrate_logs(logs, machine_id=machine_id)
+        except ValueError as error:
+            if str(error).startswith('migrate-precondition-failed'):
+                raise
+            if machine_exit != 0:
+                raise ValueError('machine-exit-nonzero')
+            raise
+        if machine_exit != 0:
+            raise ValueError('machine-exit-nonzero')
+        return report
+    if machine_exit != 0:
+        raise ValueError('machine-exit-nonzero')
+    if mode == 'grantsB':
+        return parse_grants_logs(logs, machine_id=machine_id)
+    if mode == 'precheck':
+        return parse_precheck_logs(logs, machine_id=machine_id)
+    if mode == 'readonly':
+        return parse_readonly_logs(logs, machine_id=machine_id)
+    if mode == 'probe-root':
+        return parse_probe_root_logs(logs, machine_id=machine_id)
+    raise ValueError('unknown-mode')
+
+
+def migrate_allowed(precheck, readonly):
+    if precheck.get('duplicateAccounts') != 0:
+        return False
+    if readonly.get('registered'):
+        return False
+    return True
+
+
+def print_plan(jobs, owner_source=None, record_dir=None):
+    for job in jobs:
+        init = job['config']['init']
+        process = (job['config'].get('processes') or [{}])[0]
+        log_event('oneoff.288.plan', {
+            'mode': job['mode'],
+            'name': job['name'],
+            'image': job['image'],
+            'argv': job['argv'],
+            'init': init.get('exec') or init.get('cmd'),
+            'initExec': init.get('exec'),
+            'initCmd': init.get('cmd'),
+            'initEntrypoint': init.get('entrypoint'),
+            'processUser': process.get('user'),
+            'processExec': process.get('exec'),
+            'processCount': len(job['config'].get('processes') or []),
+            'autoDestroy': job['config'].get('auto_destroy'),
+            'envKeys': sorted(job['config']['env']),
+            'requiredRole': REQUIRED_ROLE if job['mode'] in ('migrate', 'grantsB') else None,
+            'forbiddenRole': FORBIDDEN_ROLE if job['mode'] in ('migrate', 'grantsB') else None,
+            'ownerSource': owner_source,
+            'expectedChecksum': MIGRATION_CHECKSUM if job['mode'] == 'readonly' else None,
+            'wait': job['wait'],
+            'status': job['status'],
+            'destroy': job['destroy'],
+            'recordDir': record_dir,
+            'waitIsNotSuccess': True,
+        })
+
+
+def write_config(path, config):
+    path = Path(path)
+    path.write_text(json.dumps(config, indent=2) + '\n')
+    return path
+
+
+def run_fly(argv, runner, allow_failure=False):
+    rendered = [redact(part) for part in argv]
+    refuse_forbidden_target(' '.join(rendered))
+    result = runner(argv)
+    stdout = redact(getattr(result, 'stdout', '') or '')
+    stderr = redact(getattr(result, 'stderr', '') or '')
+    flag = unknown_flag_error(stdout + '\n' + stderr)
+    if flag:
+        log_event('oneoff.288.fly_unknown_flag', {
+            'flag': flag if flag is not True else 'unknown',
+            'command': rendered[:4],
+        })
+        raise ValueError('fly-unknown-flag')
+    code = result.returncode
+    if code != 0 and not allow_failure:
+        log_event('oneoff.288.fly_failed', {'code': code})
+        raise ValueError('fly-failed')
+    return stdout, stderr
+
+
+def extract_machine_id(text):
+    text = redact(text)
+    match = re.search(r'\b([a-f0-9]{14})\b', text)
+    if not match:
+        raise ValueError('oneoff-id-missing')
+    machine = match.group(1)
+    if machine in FORBIDDEN_MACHINES:
+        raise ValueError('forbidden-machine')
+    return machine
+
+
+def save_record(record_dir, mode, machine, create_out, status_out, logs):
+    record_dir = Path(record_dir)
+    record_dir.mkdir(parents=True, exist_ok=True)
+    files = {
+        f'{mode}-machine-id.txt': machine + '\n',
+        f'{mode}-machine-create.txt': redact(create_out),
+        f'{mode}-machine-status.txt': redact(status_out),
+        f'{mode}.log': redact(logs),
+    }
+    for name, content in files.items():
+        if URL_RE.search(content):
+            raise ValueError('record-leaked-url')
+        (record_dir / name).write_text(content)
+    return str(record_dir)
+
+
+def machine_list_argv():
+    return ['fly', 'machines', 'list', '-a', APP, '--json']
+
+
+def machine_status_argv(machine):
+    return ['fly', 'machine', 'status', machine, '-a', APP]
+
+
+def machine_logs_argv(machine, json_output=True):
+    argv = ['fly', 'logs', '-a', APP, '--machine', machine, '--no-tail']
+    if json_output:
+        argv.append('--json')
+    return argv
+
+
+def read_machine_logs(machine, runner):
+    try:
+        return run_fly(machine_logs_argv(machine, True), runner, allow_failure=True)
+    except ValueError as error:
+        if str(error) != 'fly-unknown-flag':
+            raise
+        return run_fly(machine_logs_argv(machine, False), runner, allow_failure=True)
+
+
+def read_machine_status(machine, runner):
+    listed_out, listed_err = run_fly(machine_list_argv(), runner, allow_failure=True)
+    listed = listed_out + '\n' + listed_err
+    try:
+        parse_machine_exit(listed, machine_id=machine)
+        return listed_out, listed_err
+    except ValueError as error:
+        if str(error) == 'fly-unknown-flag':
+            raise
+    human_out, human_err = run_fly(machine_status_argv(machine), runner, allow_failure=True)
+    return listed_out + '\n' + human_out, listed_err + '\n' + human_err
+
+
+def resolve_machine_exit(mode, status_blob, logs, machine, wait_ok):
+    listed = listed_machine(status_blob, machine)
+    if not wait_ok and listed is not None:
+        raise ValueError('wait-unsuccessful')
+    try:
+        return parse_machine_exit(status_blob, machine_id=machine)
+    except ValueError as error:
+        if str(error) == 'fly-unknown-flag':
+            raise
+        if listed is not None:
+            raise
+        gone_exit = parse_gone_machine_exit(mode, logs, machine)
+        if gone_exit is not None:
+            return gone_exit
+        raise ValueError('wait-unsuccessful' if not wait_ok else 'machine-exit-unconfirmed')
+
+
+def execute_job(job, runner, wait_timeout, record_dir):
+    config_path = Path(f"/tmp/nuni-288-{job['mode']}-machine.json")
+    write_config(config_path, job['config'])
+    stdout, stderr = run_fly(job['argv'], runner)
+    machine = extract_machine_id(stdout + '\n' + stderr)
+    wait = ['fly', 'machine', 'wait', machine, '-a', APP, '--state', 'stopped',
+            '--wait-timeout', wait_timeout]
+    wait_ok = True
+    try:
+        run_fly(wait, runner)
+    except ValueError:
+        wait_ok = False
+        log_event('oneoff.288.wait_unsuccessful', {'mode': job['mode']})
+    status_out, status_err = read_machine_status(machine, runner)
+    logs_out, logs_err = read_machine_logs(machine, runner)
+    logs = logs_out + '\n' + logs_err
+    save_record(record_dir, job['mode'], machine, stdout + stderr, status_out + status_err, logs)
+    destroy = ['fly', 'machine', 'destroy', machine, '-a', APP, '--force']
+    run_fly(destroy, runner, allow_failure=True)
+    status_blob = status_out + '\n' + status_err
+    machine_exit = resolve_machine_exit(job['mode'], status_blob, logs, machine, wait_ok)
+    evaluation = evaluate_job(job['mode'], logs, machine_exit, machine_id=machine)
+    return {
+        'id': machine,
+        'logs': logs,
+        'exit': machine_exit,
+        'evaluation': evaluation,
+    }
+
+
+def default_runner(argv):
+    env = {key: value for key, value in os.environ.items()
+           if key not in {'DATABASE_URL', 'MIGRATION_DATABASE_URL', 'NEON_API_KEY'}}
+    return subprocess.run(argv, capture_output=True, text=True, env=env)
+
+
+def default_record_dir(explicit):
+    if explicit:
+        return Path(explicit)
+    return Path('/tmp') / f'nuni-288-records-{stamp()}'
+
+
+def main(argv=None, runner=default_runner, env=None):
+    env = os.environ if env is None else env
+    args = parse_args(argv)
+    try:
+        image = default_image(args.mode, args.image)
+        files = owner_files(args)
+        if args.mode == 'probe-root':
+            if files['url'] is not None or files['token'] is not None or files['request'] is not None:
+                raise ValueError('probe-root-must-not-include-secrets')
+            owner_source = None
+            files = {'url': None, 'token': None, 'request': None}
+        else:
+            owner_source = validate_owner_files(args.mode, files, env=env)
+        tls_env = {TLS_MODE_KEY: REQUIRED_TLS_MODE}
+        if not args.dry_run:
+            tls_env = load_serving_tls_env(runner)
+        jobs = planned_jobs(
+            args.mode, image, args.name, files, owner_source=owner_source, tls_env=tls_env,
+        )
+        record_dir = str(default_record_dir(args.record_dir))
+        if args.dry_run:
+            print_plan(jobs, owner_source=owner_source, record_dir=record_dir)
+            log_event('oneoff.288.dry_run', {
+                'mode': args.mode,
+                'jobs': [job['mode'] for job in jobs],
+                'migrateGated': args.mode == 'migrate',
+                'probeRequired': args.mode == 'migrate',
+                'ownerSource': owner_source,
+                'waitIsNotSuccess': True,
+            })
+            return 0
+        if args.mode == 'migrate':
+            require_probe_record(record_dir, image)
+            precheck_job, readonly_job, migrate_job = jobs
+            precheck = execute_job(precheck_job, runner, args.wait_timeout, record_dir)
+            precheck_report = precheck['evaluation']
+            log_event('oneoff.288.precheck', precheck_report)
+            readonly = execute_job(readonly_job, runner, args.wait_timeout, record_dir)
+            readonly_report = readonly['evaluation']
+            log_event('oneoff.288.readonly', {
+                'registered': readonly_report['registered'],
+                'checksum': readonly_report['checksum'],
+                'matchesExpected': readonly_report['matchesExpected'],
+                'expectedChecksum': MIGRATION_CHECKSUM,
+            })
+            if not migrate_allowed(precheck_report, readonly_report):
+                log_event('oneoff.288.migrate_refused', {
+                    'reason': 'precheck-or-registered',
+                    'duplicateAccounts': precheck_report['duplicateAccounts'],
+                    'registered': readonly_report['registered'],
+                })
+                return 1
+            migrated = execute_job(migrate_job, runner, args.wait_timeout, record_dir)
+            log_event('oneoff.288.migrate_completed', {
+                'requiredRole': REQUIRED_ROLE,
+                'jobExit': migrated['evaluation']['jobExit'],
+                'machineExit': migrated['exit'],
+                'recordDir': record_dir,
+            })
+            return 0
+        result = execute_job(jobs[0], runner, args.wait_timeout, record_dir)
+        if args.mode == 'precheck':
+            report = result['evaluation']
+            log_event('oneoff.288.precheck', report)
+            return 0 if report['duplicateAccounts'] == 0 else 1
+        if args.mode == 'readonly':
+            report = result['evaluation']
+            log_event('oneoff.288.readonly', {
+                'registered': report['registered'],
+                'checksum': report['checksum'],
+                'matchesExpected': report['matchesExpected'],
+                'expectedChecksum': MIGRATION_CHECKSUM,
+            })
+            return 0
+        if args.mode == 'probe-root':
+            write_probe_record(record_dir, image, result['evaluation'])
+            log_event('oneoff.288.probe_root_completed', {
+                'uid': result['evaluation']['uid'],
+                'gid': result['evaluation']['gid'],
+                'droppedUid': result['evaluation']['droppedUid'],
+                'droppedGid': result['evaluation']['droppedGid'],
+                'droppedGroups': result['evaluation']['droppedGroups'],
+                'digest': image_digest(image),
+                'machineExit': result['exit'],
+                'recordDir': record_dir,
+            })
+            return 0
+        log_event('oneoff.288.grantsB_completed', {
+            'confirm': GRANTS_CONFIRM,
+            'machineExit': result['exit'],
+            'recordDir': record_dir,
+        })
+        return 0
+    except ValueError as error:
+        log_event('oneoff.288.failed', {'code': redact(str(error))})
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -23,6 +23,7 @@ import { accessSync, constants, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { postgresTlsClientOptions } from './inject-owner-url.mjs';
 
 export const MIGRATION_ID = '288_platform_tronclass_entry_and_google_link';
 export const MIGRATION_CHECKSUM =
@@ -301,11 +302,8 @@ function fail(code) {
 export async function main(argv = process.argv.slice(2), env = process.env, io = {
   loadPg,
   readFile: readFileSync,
-  connect: async (Client, url) => {
-    const client = new Client({
-      connectionString: url,
-      connectionTimeoutMillis: 5000,
-    });
+  connect: async (Client, url, options) => {
+    const client = new Client(options ?? postgresTlsClientOptions(url));
     await client.connect();
     return client;
   },
@@ -318,6 +316,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, io =
   }
   const url = env.MIGRATION_DATABASE_URL;
   if (!url) return fail('migrator-not-configured');
+  let clientOptions;
+  try {
+    clientOptions = postgresTlsClientOptions(url, env);
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : 'tls-not-enforced');
+  }
   let sqlText;
   if (!flags.precheck) {
     try {
@@ -329,7 +333,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, io =
   let client;
   try {
     const { Client } = io.loadPg();
-    client = await io.connect(Client, url);
+    client = await io.connect(Client, clientOptions.connectionString, clientOptions);
     const query = (sql, params) => client.query(sql, params);
     if (flags.precheck) await runDuplicatePrecheck({ query });
     else await applySection({ query, section: flags.section, sqlText });

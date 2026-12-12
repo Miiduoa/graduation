@@ -23,14 +23,57 @@ pnpm --filter @campus/api build
 
 ### Assertion keys
 
-Confirmed from `apps/web/src/lib/server/tronClassCampusSignIn.ts` and `platform-entry-host.mjs`:
-
 | Side | Names |
 | --- | --- |
 | Web | `NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY`, `NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID` |
 | API | `NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY`, `NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID` |
 
-Generate a dedicated Ed25519 pair in the deployment secret store. Do not reuse cookie, OAuth or session keys, and do not print key material.
+The API host reads both names from `process.env` in `platform-entry-host.mjs` (`env.NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY` / `env.NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID`, defaulting to `process.env`). This repository's `main` includes `apps/web/src/lib/server/tronClassCampusSignIn.ts` (merged in #1159, `a81cdb51`). Git blob SHA `ab3cd062c143cc2dfd565f120231aaf74be2728d` matches the same path on `44963b6d1b9e85219f7b18612c7b75ee7d64c008`. That is source identity only: the serving nuni-web revision must be confirmed from live deploy evidence, not from this README. The campus-login JWT is signed only by `apps/web/src/lib/server/tronClassCampusSignIn.ts` (`readConfiguration` / `assertion`): `process.env.NUNI_CAMPUS_LOGIN_ASSERTION_PRIVATE_KEY` (Ed25519 PKCS#8 PEM) and `process.env.NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID` (`/^[A-Za-z0-9_-]{1,64}$/`). `campusLoginHandoff.ts` does not sign. Fly secrets and per-machine `--env` are the same at runtime: both become `process.env`. The process does not distinguish how a variable was injected.
+
+The signer in this tree is **code-ready** for these names: setting the staged secrets and running the existing Web release is enough for the signer to see them. It is not flag-ready by secrets alone. `getTronClassCampusLoginCapability()` still returns `available: false` unless `NUNI_CAMPUS_LOGIN_ENABLED=true`, TronClass integration + retention are on, session secrets / Firebase Admin / closure worker config are already valid, and KEY_ID is 1–64 of `A–Z a–z 0–9 _ -`. Do not enable campus-login until those are already true on the serving Web image. This does not mean migration 288 is applied or that flags may be turned on.
+
+#### Production key-setup plan
+
+1. Generate a dedicated Ed25519 pair outside the repo. Do not reuse cookie, OAuth or session keys, and do not print PEM material:
+
+```sh
+openssl genpkey -algorithm Ed25519 -out /path/outside/repo/campus-login.p8
+openssl pkey -in /path/outside/repo/campus-login.p8 -pubout -out /path/outside/repo/campus-login.pub
+# Choose a short KEY_ID (1–64 of A–Z a–z 0–9 _ -; production signer rejects longer or '/'). Keep the files off the checkout.
+```
+
+2. **nuni-api** — public key and key ID as **per-machine env** on the two serving machines only. Never `fly secrets set`, never `fly secrets deploy`, never plain `fly deploy` on nuni-api (any of those creates an app-wide release and can restart every machine, including the do-not-touch box). Never touch `8303d0c7191918`.
+
+```sh
+export EXPO_NO_DOTENV=1
+# Public key only. Do not put the private key on nuni-api.
+fly machine update 857656ef1e7798 -a nuni-api \
+  --env NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY="$(cat /path/outside/repo/campus-login.pub)" \
+  --env NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID='<key-id>'
+fly machine update d897e35f345428 -a nuni-api \
+  --env NUNI_CAMPUS_LOGIN_ASSERTION_PUBLIC_KEY="$(cat /path/outside/repo/campus-login.pub)" \
+  --env NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID='<key-id>'
+```
+
+3. **nuni-web** — private key and the same key ID via `fly secrets set --stage`. `--stage` does not restart machines. The existing Web release script (`.github/workflows/web-release.yml`) applies staged secrets on the next `flyctl deploy --app nuni-web --update-only` rolling update.
+
+```sh
+export EXPO_NO_DOTENV=1
+fly secrets set --app nuni-web --stage \
+  NUNI_CAMPUS_LOGIN_ASSERTION_KEY_ID='<key-id>'
+# Private key from stdin / file, not from shell history. Then the Web release workflow.
+```
+
+Do this after the candidate API image is serving with flags still off. An unrecognized `KEY_ID` fails closed. Do not enable `NUNI_CAMPUS_LOGIN_ENABLED` until both sides have the matching pair.
+
+#### Pitfalls
+
+- `fly secrets set` without `--stage` on nuni-api, `fly secrets deploy`, and `fly deploy -a nuni-api` are forbidden here: they are app-wide and can restart `8303d0c7191918`.
+- `fly machine update --env` restarts that one machine. Set keys before flipping flags. `--env` values can appear in `fly machine status` JSON; that is why the **public** key is per-machine env and the **private** key is a Fly secret on web.
+- `--stage` secrets are invisible until the next Web deploy. Staging KEY_ID on web and setting KEY_ID on API machines in different windows leaves a mismatch.
+- PEM newlines: keep the public key in a file and let `$(cat …)` pass it; do not paste private key material into argv or this README.
+- Runtime equality of secret vs env does not make them equal operationally. A machine `--env` of the same name as a secret is overridden by the secret on Fly. Do not set the API public key both ways.
+- Production Web KEY_ID is 1–64 (`A–Z a–z 0–9 _ -`). A longer id that this README previously allowed would fail closed in `tronClassCampusSignIn.ts`.
 
 ### Migration role, duplicate precheck, grants
 
@@ -43,11 +86,13 @@ MIGRATION_DATABASE_URL=... node deploy/nuni-api/account-linking/apply-288-grants
 MIGRATION_DATABASE_URL=... node deploy/nuni-api/account-linking/apply-288-grants.mjs --section=B --confirm=apply-288-grants
 ```
 
-Section A is empty: serving already has account/credential/session DML. Section B grants `SELECT, INSERT, UPDATE, DELETE` on the two new transaction tables to `neondb_owner`, only after 288 is recorded with checksum `ee03d488…`, and only as the owner of those tables.
+Section A is empty: serving already has account/credential/session DML. Section B grants `SELECT, INSERT, UPDATE, DELETE` on the two new transaction tables to `neondb_owner`, only after 288 is recorded with checksum `ee03d488…`, and only as the owner of those tables. Serving API machines connect as **`neondb_owner`** (grants target that role; 285’s dedicated `nuni_migrator` is not the serving login). Do **not** `ALTER ROLE neondb_owner … SET lock_timeout` — that would change new serving sessions. 288 SQL has no lock_timeout of its own; the migrate transaction only needs the verifier’s 5s.
 
-### Compatible rollback
+### Compatible rollback and database rollback reality
 
-Once 288 is recorded, the current production image cannot boot in verify mode. Build the compatibility image from live digest `8e615c8e…` plus the same 288 SQL only. Do not reuse `composed/Dockerfile.rollback` or digest `be815455` / `a0b2bd6c`. This does not roll the database back and does not push an image. Read the full current digest from the registry at build time; do not paste it into this file:
+288 has **no down SQL**. The numbered file is additive: method CHECK, TronClass source CHECK, one-tronclass unique index, two transaction tables, `REVOKE PUBLIC`. The runner cannot un-apply it. Do not DELETE from `schema_migrations`, DROP the new tables, or restore a pre-288 image that lacks the 288 file: boot verify fails with `unexpected migration records`.
+
+Image rollback after 288 is recorded: build the compatibility image from the live digest plus the same 288 SQL only. That image can boot; it does not undo DDL. Do not reuse `composed/Dockerfile.rollback` or digest `be815455` / `a0b2bd6c`. Read the full current digest from the registry at build time; do not paste it into this file:
 
 ```sh
 python3 deploy/nuni-api/build.py --campus-login-compatible-rollback --prepare-only --output-dir /tmp/nuni-288-rollback
@@ -56,17 +101,134 @@ python3 deploy/nuni-api/build.py --campus-login-compatible-rollback --prepare-on
 #   python3 deploy/nuni-api/build.py --campus-login-compatible-rollback
 ```
 
+Database rollback is a Neon restore of a point taken **before** 288, not this overlay:
+
+```sh
+python3 deploy/nuni-api/account-linking/create_restore_point.py --dry-run \
+  --project-id orange-breeze-10512949 --branch-id br-broad-cell-b33p2qst
+# Live (operator machine with NEON_API_KEY; never print it):
+# python3 deploy/nuni-api/account-linking/create_restore_point.py \
+#   --confirm=create-288-restore-point \
+#   --project-id orange-breeze-10512949 --branch-id br-broad-cell-b33p2qst
+```
+
+Without `NEON_API_KEY` (OAuth `neonctl` on the operator machine), create a named branch off production instead of calling the restore-points API. Do not echo the result:
+
+```sh
+neonctl branches create \
+  --project-id orange-breeze-10512949 \
+  --parent br-broad-cell-b33p2qst \
+  --name pre-288-prod-<Taipei YYYYMMDD-HHMM>
+```
+
+The created name is `pre-288-prod-<Taipei time>` (Asia/Taipei `YYYYMMDD-HHMM`). Restoring that point is a DBA operation on Neon. Take it after duplicate precheck is clean and before migrate.
+
+### Fly one-off runner (288)
+
+`run_oneoff_288.py` is the 288 counterpart of the 285 one-off path (`fly machine run` + `--file-local`, modeled on `composed/fly-migrate.mjs` → `dist/migrate.js`). It never prints secrets or connection strings, never targets serving machines `857656ef1e7798` / `d897e35f345428` or do-not-touch `8303d0c7191918`, and `--dry-run` prints planned fly commands only.
+
+Fly init chowns every `--file-local` file to the image user `1000:1000` (log: `chowning file, /opt/release/verify-288-owner.mjs, to 1000:1000`, same for `verify-migration-session.mjs`). The image is `node:24` alpine with `USER node`, so those copies are writable and `fly-migrate-288.mjs` must refuse them (`verifier-is-writable`). The writable check stays. Migrate does **not** bake the verifiers into the candidate image (no image rebuild).
+
+flyctl v0.4.118 `MachineInit` has no `user` field. `cmd` is appended to the image `ENTRYPOINT`; migrate and probe-root therefore use a full `init.exec` override with empty `entrypoint` and `cmd`, and a **single** `processes[]` row that carries both `user=root` and the same `exec` (so no second process can run the image default `CMD`):
+
+```json
+{
+  "init": {"exec": ["node", "/opt/release/launch-288-migrate.mjs", "/opt/release/fly-migrate-288.mjs"], "entrypoint": [], "cmd": []},
+  "processes": [{"user": "root", "exec": ["node", "/opt/release/launch-288-migrate.mjs", "/opt/release/fly-migrate-288.mjs"]}]
+}
+```
+
+`--mode=probe-root` starts a candidate-image machine with that same init/process wiring. `exec` is `node /opt/release/launch-288-migrate.mjs --probe-root` (the launcher is `--file-local`'d; no `inject-owner-url.mjs`, owner URL, neon token, or migrate wrapper — the launcher must not statically import inject). As root it prints `probe.root uid=0 gid=0 groups=… getgroups=…`, then runs the **same** Node drop as migrate (`setgroups([])`, then `spawn(process.execPath, …, {uid:1000, gid:1000})`). The dropped child prints `probe.dropped uid=1000 gid=1000 groups=… getgroups=…`, then `--preflight-tls`: walk relative ESM imports from `/app/apps/api/dist/migrate.js` (tsup `format: ["esm"]` splits `readDatabaseRuntimeConfig` into a hashed `chunk-*.js`; there is no `dist/database-runtime-config.js`) and run that export against a dummy sanitized URL plus `DATABASE_TLS_MODE=verify-full` (no connect, no secrets, do not execute migrate). It must accept that pair, reject `sslmode` in the URL, and reject `DATABASE_TLS_MODE=disable`; success logs `probe.tls-config ok`. Missing parser or a parser that would reject the sanitized pair / accept sslmode fails closed (`tls-config-parser-unavailable` / `tls-config-rejected` / `tls-config-accepted-sslmode` / `tls-not-enforced`). The dropped child logs that inner reason; the root parent must not re-wrap a non-zero child exit as `privilege-drop-failed` (`privilege-drop-failed` is only setgroups/spawn/uid failure). No secrets, no owner URL, no DB env, `ignore_app_secrets`, `services: []`. Do **not** set `auto_destroy`: the probe is short-lived, so the machine is often already gone before `fly machine wait --state stopped`, and the runner would report `wait-unsuccessful` / `fly-failed` without writing `probe-root.json`. Destroy explicitly after redacted logs and exit, same as precheck / readonly / migrate / grantsB. Logs must show **both** `probe.root` `uid=0` `gid=0` **and** `probe.dropped` `uid=1000` `gid=1000` with groups empty or `[1000]`. Exit comes from `fly machines list --json` `exit_code` / events for this machine id. If the machine is already gone after a successful start, probe-root recovers only when **that exact id** has `Main child exited normally with code: 0` plus both identities; otherwise fail closed. Live `--mode=migrate` refuses unless `--record-dir` already has a successful `probe-root.json` for the same image digest that includes both root and dropped identities (`probe-root-required`).
+
+`launch-288-migrate.mjs` (still root) copies owner/session preloads into `/opt/release/root-readonly` (`chown root:root`, `chmod 0444`), reads the owner URL (and any neon token file) into the child env, `chmod 000` those files, then drops. The candidate image is `node:24` alpine: BusyBox `/bin/setpriv` v1.38.0 does not support `--reuid`/`--regid`/`--clear-groups`, so the launcher **never** calls `setpriv` (or `su-exec`). It `setgroups([])` as root (throw on failure), then `spawn(process.execPath, argv, {uid:1000, gid:1000})`. Any drop/spawn failure logs `{"event":"migration.job.precondition_failed","reason":"privilege-drop-failed"}` (no secrets) and exits non-zero. `fly-migrate-288.mjs` must self-check `getuid()===1000`, `getgid()===1000`, `getgroups()` empty or `[1000]`, and that the sealed secret files are unreadable, before any DB connection; failure is the same `privilege-drop-failed` event. The child is only `fly-migrate-288.mjs` (inject logic stays in the launcher). URI never goes on argv or logs. If the launcher is not root it exits 1 with `{"event":"migration.job.precondition_failed","reason":"launcher-not-root"}`. The wrapper still checks `W_OK` on the root-owned copies and logs a non-secret reason, e.g. `{"event":"migration.job.precondition_failed","reason":"verifier-is-writable"}`.
+
+`fly machine wait` 只表示狀態，不能當 runner 退出碼（同 `composed/RUNBOOK.md` 與 285 grants runbook）。成功必須同時有：stopped machine 的 exit code 0，以及日誌事件 `migration.job.exit` code 0（migrate）或 `grants.completed` 且沒有 `grants.failed`（grantsB）。缺事件、非零、wait 失敗都不發 `*_completed`。redacted 日誌先寫入 `--record-dir`，然後才 `fly machine destroy`。任何模式都不要 `auto_destroy`。機器若在 wait 前已消失：probe-root 只在該 id 同時有 `Main child exited normally with code: 0`、`probe.root` `uid=0`/`gid=0` 與 `probe.dropped` `uid=1000`/`gid=1000`（groups 空或 `[1000]`）才算成功；其他模式 fail closed（`wait-unsuccessful`）。
+
+flyctl v0.4.118 的 `fly machine status` **沒有** `--json`（unknown flag）。runner 用 `fly machines list -a nuni-api --json` 依本次 one-off id 過濾，讀最後一次 exit event 的 `exit_code`（fly-go `omitempty` 時 0 會省略，視為 0）。讀不到再解析 `fly machine status <id>` 的 Event Logs 表（`exit_code=N`）。`status -d` 只印 config、沒有 exit。無法判定則 fail closed（`machine-exit-unconfirmed`）。若 flyctl 回 unknown flag，事件為 `oneoff.288.fly_unknown_flag`／`fly-unknown-flag`。
+
+`fly logs --no-tail` 行有時間戳、`app[<id>]`、region、`[info]` 前綴，且可能帶 ANSI。runner 先剝 CSI 色碼（`ESC [ … m`），再從該行第一個 `{` 解析 JSON。flyctl v0.4.118 的 `fly logs --json` **不是** NDJSON，而是 pretty-print、前後相接的多行 JSON 物件；runner 用 `JSONDecoder.raw_decode` 掃描整段輸出，讀每筆 `message`（剝色碼後從第一個 `{` 解內層事件），並以 `instance`／`meta.Instance` 對上本次 one-off id。其他機器忽略。讀不到則 fail closed（`precheck-unconfirmed`／`readonly-unconfirmed`／`migrate-exit-unconfirmed`／`grants-unconfirmed`／`probe-root-unconfirmed`）。
+
+| Mode | What it does |
+| --- | --- |
+| `precheck` | `inject-owner-url.mjs` then `apply-288-grants.mjs --precheck` (read-only; must be 0 rows) |
+| `readonly` | `inject-owner-url.mjs` then `readonly-288.mjs` (read-only; registered? checksum vs `ee03d488…`) |
+| `probe-root` | throwaway candidate image; same `init.exec` / single `processes[].user=root` wiring as migrate; launcher `--probe-root` exercises the Node drop then a dry API TLS-config preflight; logs must show `probe.root` uid=0, `probe.dropped` uid=1000, and `probe.tls-config ok`; no secrets / owner URL / DB env |
+| `migrate` | refuses without a successful probe-root record for this digest; then re-runs precheck and readonly; applies 288 only if precheck=0 and 288 is unregistered; root `launch-288-migrate.mjs` reads owner URL, seals files, drops, then `fly-migrate-288.mjs`; owner preload refuses `nuni_migrator`; session verifier `SET LOCAL lock_timeout='5s'` after **every** migrate `BEGIN` (each registered migration is its own transaction; 288 is not the first) |
+| `grantsB` | `inject-owner-url.mjs` then `apply-288-grants.mjs --section=B --confirm=apply-288-grants` |
+
+nuni-api has **no** `MIGRATION_DATABASE_URL` secret (285 fetched a per-run URI with `neonctl` and passed it in). Every mode except `probe-root` requires `--owner-url-file` or `--neon-token-file` + `--neon-owner-request`. Missing credentials fail closed (`owner-credential-required`). Never fall back to `DATABASE_URL`. `probe-root` must not receive owner files.
+
+```sh
+export EXPO_NO_DOTENV=1
+# Produce a 0600 owner URI file on the operator machine. Redirect only; do not echo or `cat`.
+umask 077
+neonctl connection-string br-broad-cell-b33p2qst \
+  --role-name neondb_owner \
+  --database-name <db> \
+  --project-id orange-breeze-10512949 \
+  > /path/outside/repo/neondb-owner-url
+chmod 0600 /path/outside/repo/neondb-owner-url
+python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=precheck --dry-run \
+  --owner-url-file /path/outside/repo/neondb-owner-url
+python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly --dry-run \
+  --owner-url-file /path/outside/repo/neondb-owner-url
+python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=probe-root --dry-run \
+  --image registry.fly.io/nuni-api@sha256:<candidate-with-288>
+python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=migrate --dry-run \
+  --image registry.fly.io/nuni-api@sha256:<candidate-with-288> \
+  --owner-url-file /path/outside/repo/neondb-owner-url
+python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=grantsB --dry-run \
+  --neon-token-file /path/outside/repo/neon.token \
+  --neon-owner-request /path/outside/repo/neon-owner-request.json
+# Live one-offs:
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=precheck --confirm=run-288-oneoff \
+#   --owner-url-file /path/outside/repo/neondb-owner-url
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=readonly --confirm=run-288-oneoff \
+#   --owner-url-file /path/outside/repo/neondb-owner-url
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=probe-root --confirm=run-288-oneoff \
+#   --image registry.fly.io/nuni-api@sha256:<candidate-with-288> \
+#   --record-dir "$RECORD"
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=migrate --confirm=run-288-oneoff \
+#   --image registry.fly.io/nuni-api@sha256:<candidate-with-288> \
+#   --owner-url-file /path/outside/repo/neondb-owner-url \
+#   --record-dir "$RECORD"
+# python3 deploy/nuni-api/account-linking/run_oneoff_288.py --mode=grantsB --confirm=run-288-oneoff \
+#   --neon-token-file /path/outside/repo/neon.token \
+#   --neon-owner-request /path/outside/repo/neon-owner-request.json \
+#   --record-dir "$RECORD"
+```
+
+#### Owner URL (every mode)
+
+Do not `fly secrets set` / `fly secrets deploy` a replacement URL on nuni-api (app-wide, can restart `8303d0c7191918`). Do not put the URI on fly argv, machine env, or logs. Do not use `DATABASE_URL`.
+
+`inject-owner-url.mjs` sets `MIGRATION_DATABASE_URL` inside the one-off only and deletes `DATABASE_URL`. `neonctl connection-string` includes `sslmode=require` (and often `channel_binding`); `dist/migrate.js` / `readDatabaseRuntimeConfig` reject those query params (`DATABASE_URL must not set sslmode; use the dedicated DATABASE_TLS_* settings`). inject, the root launcher, and `fly-migrate-288.mjs` strip `sslmode` / other libpq ssl and `channel_binding` query params (and any leftover query) before exporting the URL. The runner sets `DATABASE_TLS_MODE=verify-full` on owner-mode machines (copied from serving `DATABASE_TLS_*` machine env when `fly machines list --json` has it; otherwise hardcoded). `disable` / unverified TLS fails closed (`tls-not-enforced`). precheck, readonly and grantsB use the same sanitized URL plus `ssl: { rejectUnauthorized: true }` on the `pg` Client (they do not go through `dist/migrate.js`, but must not connect without verified TLS). On migrate, the root launcher calls that same resolve path, `chmod 000` the injected files, then Node-spawns only `fly-migrate-288.mjs` as uid 1000. That child verifies the files are unreadable before connecting. Choose **one**:
+
+1. **`--owner-url-file`** — operator writes the **direct** (non-pooler) `neondb_owner` URI to a `0600` file outside the checkout (`neonctl connection-string <branch> --role-name neondb_owner --database-name <db> --project-id orange-breeze-10512949 > file`, then `chmod 0600`; never `echo` / `cat`). `--file-local` copies it to `/opt/release/owner-database-url`. Python `lstat`s `0600` and never reads the file bytes.
+2. **`--neon-token-file` + `--neon-owner-request`** — token file (`0600`) plus a JSON of ids only (`projectId`, `branchId`, `databaseName`, `roleName: neondb_owner`). The one-off `GET https://console.neon.tech/api/v2/projects/{id}/connection_uri?role_name=neondb_owner&pooled=false` with a 15s timeout. The request JSON must not contain `uri` / password / token. Needs egress from the one-off to `console.neon.tech`; if that is blocked, use option 1 (fetch the URI on an operator machine that can reach Neon, then inject the file).
+
+`verify-288-owner.mjs` still fails closed if `current_user` is not `neondb_owner`.
+
 ### Recommended production order
 
 1. Build and keep the compatible rollback image (288 SQL on current digest). Do not enable flags.
-2. Read-only duplicate precheck. If any row exists, stop; reconcile by hand. Do not run 288.
-3. Run migration 288 as `neondb_owner` (not `nuni_migrator`) through the existing runner.
-4. Apply section B grants with `apply-288-grants.mjs`.
-5. Deploy the candidate API image with flags still off. Confirm boot against the new migration list.
-6. Set matching assertion `KEY_ID`, Web private key, API public key.
-7. Enable `NUNI_CAMPUS_LOGIN_ENABLED` then `NUNI_GOOGLE_ACCOUNT_LINK_ENABLED` on Web and API.
+2. Create Neon restore point `pre-288-prod-<Taipei time>` with `create_restore_point.py`, or `neonctl branches create --project-id orange-breeze-10512949 --parent br-broad-cell-b33p2qst --name pre-288-prod-<Taipei YYYYMMDD-HHMM>` when `NEON_API_KEY` is absent.
+3. `run_oneoff_288.py --mode=precheck`. If any row exists, stop; reconcile by hand. Do not run 288.
+4. `run_oneoff_288.py --mode=readonly` must show 288 unregistered.
+5. `run_oneoff_288.py --mode=probe-root` on the candidate image (same `--record-dir` you will use for migrate). Logs must show `probe.root` `uid=0` `gid=0` **and** `probe.dropped` `uid=1000` `gid=1000` with `getgroups` empty or `[1000]`, plus `probe.tls-config ok`; stop if either identity is missing or wrong, or if the dry TLS-config preflight fails.
+6. `run_oneoff_288.py --mode=migrate` as `neondb_owner` (not `nuni_migrator`) through root `launch-288-migrate.mjs` → `fly-migrate-288.mjs` → `dist/migrate.js`. Refuses without the probe-root record for this digest (`probe-root-required`). The migrate mode itself re-runs precheck and readonly and refuses unless precheck=0 and 288 is still unregistered. Runner env supplies statement=60000 / query=70000 / idle-in-transaction=90000; production `readDatabaseRuntimeConfig` has **no** `DATABASE_LOCK_TIMEOUT_MS` and forbids `PGOPTIONS` / URL query. Candidate `dist/migrate.js` runs **each** registered migration in its own transaction (`BEGIN` → `SET TRANSACTION ISOLATION LEVEL READ COMMITTED` → search_path / advisory lock / control table / checksum → `COMMIT`; 288 DDL is a later transaction, not the first `BEGIN`). `--import verify-migration-session.mjs` therefore runs `SET LOCAL lock_timeout = '5s'` (originalQuery) and checks `pg_settings` lock=5000ms / statement=60000ms / idle=90000ms **after every** `BEGIN` / `START TRANSACTION` (including `BEGIN ISOLATION LEVEL …`) on that client, before any later statement in that transaction (`migration.session_timeouts_verified` each time). `SET LOCAL` does not survive `COMMIT`; a first-transaction-only hook would leave 288’s `ACCESS EXCLUSIVE` on `platform_account_credentials` with only the 60s statement timeout. An unmatched transaction-start form fails closed (`migration-transaction-start-unverified`) and is not executed. Missing or wrong values fail closed (`Migration session timeout verification failed`) and the runner ROLLBACK. No `ALTER ROLE` and no candidate rebuild. Success is `migration.job.exit` code 0 **and** machine exit 0, not `fly machine wait`. If logs show `migration.job.precondition_failed` with `reason: verifier-is-writable`, `launcher-not-root`, or `privilege-drop-failed`, stop; do not rebuild the candidate solely to embed the verifiers.
+7. **Immediately** switch both serving machines to the candidate image that contains 288. Flags stay off. 288 一登記，缺 288 SQL 的舊映像重啟會失敗（同 285 runbook：先 migration、立刻切 API）。Never touch `8303d0c7191918`.
 
-This overlay still produces local source only.
+```sh
+fly machine update 857656ef1e7798 -a nuni-api --image registry.fly.io/nuni-api@sha256:<candidate-with-288>
+fly machine update d897e35f345428 -a nuni-api --image registry.fly.io/nuni-api@sha256:<candidate-with-288>
+```
+
+8. `run_oneoff_288.py --mode=grantsB` as `neondb_owner`. Success is `grants.completed` with no `grants.failed`, and machine exit 0.
+9. Set matching assertion `KEY_ID`, Web private key (`fly secrets set --stage` + Web release), API public key (`fly machine update --env` on the two serving machines). See key-setup plan above.
+10. Enable `NUNI_CAMPUS_LOGIN_ENABLED` then `NUNI_GOOGLE_ACCOUNT_LINK_ENABLED` on Web and API. Web also needs the TronClass integration/retention/closure config already required by `tronClassCampusSignIn.ts` on `44963b6d`.
+
+This overlay still produces local source only. The one-off runner plans Fly commands; it does not push images.
 
 ## Prepare and exercise the host
 

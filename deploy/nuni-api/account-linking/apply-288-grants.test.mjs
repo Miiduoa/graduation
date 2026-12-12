@@ -208,6 +208,63 @@ test('main never prints the connection string and does not fall back to DATABASE
   }
 });
 
+test('main fails closed when TLS would be disabled and never connects', async () => {
+  const lines = [];
+  const originalLog = console.log;
+  console.log = (...args) => { lines.push(args.map(String).join(' ')); };
+  let connected = false;
+  try {
+    const url = 'postgresql://neondb_owner:placeholder@db.example.internal/nuni_database?sslmode=require';
+    const code = await main(
+      [`--precheck`, `--confirm=${REQUIRED_CONFIRM}`],
+      { MIGRATION_DATABASE_URL: url, DATABASE_TLS_MODE: 'disable' },
+      {
+        loadPg() { connected = true; return { Client: class {} }; },
+        connect: async () => { connected = true; throw new Error('should-not-connect'); },
+      },
+    );
+    assert.equal(code, 1);
+    assert.equal(connected, false);
+    const joined = lines.join('\n');
+    assert.match(joined, /tls-not-enforced/);
+    assert.equal(joined.includes('placeholder'), false);
+    assert.equal(joined.includes('sslmode'), false);
+  } finally {
+    console.log = originalLog;
+  }
+});
+
+test('main passes sanitized URL and verified TLS options to pg', async () => {
+  const url = 'postgresql://neondb_owner:placeholder@db.example.internal/nuni_database?sslmode=require&channel_binding=require';
+  let seen;
+  const client = {
+    async query(sql) {
+      const text = String(sql).trim();
+      if (text === 'BEGIN READ ONLY') return { rows: [] };
+      if (text === 'COMMIT') return { rows: [] };
+      if (text.startsWith('SELECT current_user')) return { rows: [{ role: 'neondb_owner' }] };
+      if (text.includes('platform_account_credentials')) return { rows: [] };
+      throw new Error(`unexpected-sql:${text.slice(0, 80)}`);
+    },
+    async end() {},
+  };
+  const code = await main(
+    [`--precheck`, `--confirm=${REQUIRED_CONFIRM}`],
+    { MIGRATION_DATABASE_URL: url },
+    {
+      loadPg() { return { Client: class {} }; },
+      connect: async (_Client, connectionString, options) => {
+        seen = { connectionString, options };
+        return client;
+      },
+    },
+  );
+  assert.equal(code, 0);
+  assert.equal(seen.connectionString.includes('sslmode'), false);
+  assert.equal(seen.options.ssl.rejectUnauthorized, true);
+  assert.equal(seen.connectionString.includes('placeholder'), true);
+});
+
 test('main refuses to run without MIGRATION_DATABASE_URL', async () => {
   const lines = [];
   const originalLog = console.log;
