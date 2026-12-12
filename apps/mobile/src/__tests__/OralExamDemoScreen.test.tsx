@@ -54,7 +54,8 @@ test('teacher approval is visible on the student leave status after the role rou
   const view = render(<OralExamDemoScreen />);
   fireEvent.press(view.getByTestId('oral-exam-request-leave'));
   expect(view.getByTestId('oral-exam-leave-status')).toBeTruthy();
-  expect(view.getByText(/待審/)).toBeTruthy();
+  expect(view.getByText(/病假：待審/)).toBeTruthy();
+  expect(view.getByText('病假待審 · 示範')).toBeTruthy();
   fireEvent.press(view.getByTestId('oral-exam-role-teacher'));
   expect(view.getByText('待審')).toBeTruthy();
   fireEvent.press(view.getByTestId('oral-exam-approve-leave'));
@@ -125,6 +126,8 @@ test('reset before demo hydration does not restore stale stored actions', async 
     const view = render(<OralExamDemoScreen />);
     fireEvent.press(view.getByTestId('oral-exam-submit-hw'));
     fireEvent.press(view.getByTestId('oral-exam-reset'));
+    expect(view.getByText('還原示範狀態？')).toBeTruthy();
+    fireEvent.press(view.getByTestId('oral-exam-reset-confirm-button'));
     await act(async () => {
       resolveRead({ ...emptyOralExamPlayState(), assignmentSubmitted: true, orderReady: true });
     });
@@ -186,4 +189,11 @@ test('switching demo roles resets the scroll workspace without losing shared act
     read.mockRestore();
     write.mockRestore();
   }
+});
+
+test('teacher without a leave request sees the demo empty state', () => {
+  const view = render(<OralExamDemoScreen />);
+  fireEvent.press(view.getByTestId('oral-exam-role-teacher'));
+  expect(view.getByText('尚無請假可審核 · 示範')).toBeTruthy();
+  expect(view.getByTestId('oral-exam-approve-leave')).toBeDisabled();
 });

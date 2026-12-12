@@ -88,6 +88,7 @@ const meLinking: PathConfig<MeTabParamList> = {
     DataExport: 'data-export',
     AccountDeletion: 'account-deletion',
     BlockedUsers: 'blocked-users',
+    SyncStatus: 'sync-status',
     SSOLogin: 'sso-login',
     NuniWorkspace: 'campus-one',
   },

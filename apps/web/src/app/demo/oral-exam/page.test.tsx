@@ -44,7 +44,8 @@ it('lets a labelled demo student submit homework and check in without real crede
   fireEvent.click(screen.getByRole('button', { name: '繳交鏈結串列作業' }));
   fireEvent.click(screen.getByRole('button', { name: '簽到' }));
   expect(screen.getAllByText(/已繳交/).length).toBeGreaterThan(0);
-  expect(screen.getByText(/已簽到/)).toBeTruthy();
+  expect(screen.getByText(/：已簽到/)).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toContain('已簽到 · 示範');
   expect(window.localStorage.getItem(ORAL_EXAM_STORAGE_KEY)).toMatch(/assignmentSubmitted/);
 });
 
@@ -107,4 +108,24 @@ it('exposes every role entry on the hub', () => {
   expect(screen.getByRole('link', { name: /校方管理員 · 示範校務陳志明/ })).toBeTruthy();
   expect(screen.getByRole('link', { name: /店家 · 示範店長黃阿英/ })).toBeTruthy();
   expect(screen.getByRole('link', { name: /平台營運 · 示範營運吳平台/ })).toBeTruthy();
+});
+
+it('示範動作完成後顯示帶「示範」標記的結果，還原前需確認', () => {
+  window.localStorage.clear();
+  render(<OralExamPlayground />);
+  fireEvent.click(screen.getByRole('button', { name: '繳交鏈結串列作業' }));
+  const status = screen.getByRole('status');
+  expect(status.textContent).toContain('作業已繳交 · 示範');
+  expect(status.textContent).toContain('本機示範');
+  expect(screen.getByRole('link', { name: '切換角色查看' }).getAttribute('href')).toContain(
+    'role=teacher',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '還原示範狀態' }));
+  expect(screen.getByRole('heading', { name: '還原示範狀態？' })).toBeTruthy();
+  expect(screen.getAllByText(/已繳交/).length).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole('button', { name: '還原' }));
+  expect(screen.queryByRole('heading', { name: '還原示範狀態？' })).toBeNull();
+  expect(JSON.parse(window.localStorage.getItem(ORAL_EXAM_STORAGE_KEY) || '{}').assignmentSubmitted).toBe(
+    false,
+  );
 });

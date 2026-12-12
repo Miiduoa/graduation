@@ -9,6 +9,23 @@ import { clubProfileFields, clubEventFields, clubEventInput } from '@campus/shar
 import { callClubPortal } from './clubPortalService';
 import { leaveMemberGroup } from './groupService';
 import { clubRoleLabel } from './clubService';
+import { writeFlowErrorPhase } from '@campus/shared/src/writeFlow';
+import type { SummaryItem } from '@/components/ui/Summary';
+import { WriteConfirmPanel, WriteResultPanel } from '@/components/writeFlow/WriteFlow';
+
+type ClubWriteKind = 'profile' | 'official' | 'officer';
+type ClubWrite = {
+  kind: ClubWriteKind;
+  phase: 'confirming' | 'submitting' | 'done' | 'failed' | 'denied';
+  input: Record<string, unknown>;
+  items: SummaryItem[];
+};
+const CLUB_WRITE_COPY: Record<ClubWriteKind, { action: string; done: string; confirm: string }> = {
+  profile: { action: '編輯社團介紹', done: '社團介紹已儲存', confirm: '儲存社團資料' },
+  official: { action: '確認社團官方資料', done: '社團官方資料已更新', confirm: '確認官方資料' },
+  officer: { action: '確認官方幹部', done: '官方幹部身分已確認', confirm: '確認官方幹部' },
+};
+const APPROVAL_LABEL: Record<string, string> = { approved: '核可', suspended: '停權' };
 
 const MEETING_TIME_PLACEHOLDER = '社課時間未提供';
 const roleOfficeLabel = (role: string) =>
@@ -50,7 +67,12 @@ export function ClubPortal({
     [office, setOffice] = useState(false),
     [confirmCancelJoin, setConfirmCancelJoin] = useState(false),
     [confirmLeave, setConfirmLeave] = useState(false),
-    [revision, setRevision] = useState(0);
+    [revision, setRevision] = useState(0),
+    [write, setWrite] = useState<ClubWrite | null>(null),
+    [officeDenied, setOfficeDenied] = useState(false),
+    [officialDraft, setOfficialDraft] = useState<{ category: string; status: string } | null>(
+      null,
+    );
   const generation = useRef(0),
     lock = useRef(false),
     operation = useRef<string | null>(null);
@@ -72,6 +94,9 @@ export function ClubPortal({
     setShowPastEvents(false);
     setConfirmLeave(false);
     setConfirmCancelJoin(false);
+    setWrite(null);
+    setOfficeDenied(false);
+    setOfficialDraft(null);
     operation.current = null;
     callClubPortal(
       uid,
@@ -83,8 +108,10 @@ export function ClubPortal({
       (data) => {
         if (generation.current === current) setView(data);
       },
-      () => {
-        if (generation.current === current) setError('社團服務暫時無法使用，請稍後重試。');
+      (err) => {
+        if (generation.current !== current) return;
+        if (office && !selected && writeFlowErrorPhase(err) === 'denied') setOfficeDenied(true);
+        else setError('社團服務暫時無法使用，請稍後重試。');
       },
     );
     return () => {
@@ -180,8 +207,9 @@ export function ClubPortal({
       }
     }
   }
-  async function act(input: Record<string, unknown>) {
+  async function act(input: Record<string, unknown>, tracked?: Omit<ClubWrite, 'phase' | 'input'>) {
     if (lock.current) return;
+    if (tracked) setWrite({ ...tracked, input, phase: 'submitting' });
     lock.current = true;
     setBusy(true);
     setError('');
@@ -213,11 +241,14 @@ export function ClubPortal({
         setView(next);
         setConfirmLeave(false);
         setConfirmCancelJoin(false);
+        if (tracked) setWrite({ ...tracked, input, phase: 'done' });
         if (input.action === 'leave') onLeft?.();
       }
     } catch (err) {
-      if (generation.current === current)
+      if (generation.current === current) {
         setError(err instanceof Error ? err.message : '伺服器尚未確認，請重新整理');
+        if (tracked) setWrite({ ...tracked, input, phase: writeFlowErrorPhase(err) });
+      }
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -248,12 +279,68 @@ export function ClubPortal({
       string
     >;
     if (['createEvent', 'announcement'].includes(action)) operation.current ??= crypto.randomUUID();
-    void act({
+    const input = {
       ...(action === 'createEvent' ? clubEventInput(values) : values),
       recruiting: values.recruiting === 'on',
       action,
       ...(operation.current ? { operationId: operation.current } : {}),
-    });
+    };
+    if (action === 'official') {
+      setOfficialDraft({ category: values.category, status: values.status });
+      setWrite({
+        kind: 'official',
+        phase: 'confirming',
+        input,
+        items: [
+          { label: '社團', value: club?.name || '—' },
+          { label: '學校類別', value: values.category || '—' },
+          { label: '核可狀態', value: APPROVAL_LABEL[values.status] || '—' },
+        ],
+      });
+      return;
+    }
+    void act(
+      input,
+      action === 'profile'
+        ? {
+            kind: 'profile',
+            items: [
+              { label: '社名', value: values.name || club?.name || '—' },
+              { label: '社課時間', value: values.meetingTime || '—' },
+              { label: '入社方式', value: values.joinPolicy === 'review' ? '需幹部審核' : '開放入社' },
+              { label: '招新', value: values.recruiting === 'on' ? '招新中' : '未招新' },
+            ],
+          }
+        : undefined,
+    );
+  }
+  function writePanel(kinds: readonly ClubWriteKind[]) {
+    if (!write || !kinds.includes(write.kind)) return null;
+    const copy = CLUB_WRITE_COPY[write.kind];
+    if (write.phase === 'confirming' || (write.phase === 'submitting' && write.kind !== 'profile'))
+      return (
+        <WriteConfirmPanel
+          title={write.kind === 'officer' ? '核對官方幹部' : '核對社團官方資料'}
+          items={write.items}
+          confirmLabel={copy.confirm}
+          busy={write.phase === 'submitting'}
+          onBack={() => setWrite(null)}
+          onConfirm={() => void act(write.input, { kind: write.kind, items: write.items })}
+        />
+      );
+    if (write.phase === 'submitting') return null;
+    return (
+      <WriteResultPanel
+        phase={write.phase}
+        action={copy.action}
+        title={write.phase === 'done' ? copy.done : '沒有這所學校的核可權限'}
+        items={write.items}
+        deniedHint="課外組與平台維運只能在已授權學校處理社團核可。"
+        onCheckStatus={() => setRevision((n) => n + 1)}
+        onBack={() => setWrite(null)}
+        actions={write.phase === 'done' ? [{ label: '完成', onClick: () => setWrite(null) }] : undefined}
+      />
+    );
   }
   return (
     <section aria-label="社團服務" style={{ display: 'grid', gap: 12 }}>
@@ -278,7 +365,17 @@ export function ClubPortal({
       )}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {!view && !error && <p role="status">正在讀取社團資料…</p>}
+      {!view && !error && !officeDenied && <p role="status">正在讀取社團資料…</p>}
+      {officeDenied && (
+        <WriteResultPanel
+          phase="denied"
+          action="本校社團核可"
+          title="沒有這所學校的核可權限"
+          deniedHint="課外組與平台維運只能在已授權學校處理社團核可。"
+          onBack={() => setOffice(false)}
+          onCheckStatus={() => setRevision((n) => n + 1)}
+        />
+      )}
       {listHref && selected && (
         <Link className="btn" href={listHref}>
           回找社團
@@ -632,6 +729,7 @@ export function ClubPortal({
                   儲存社團資料
                 </button>
               </form>
+              {writePanel(['profile'])}
               <form onSubmit={(e) => submit(e, 'announcement')}>
                 <h2>發布公告</h2>
                 <input aria-label="公告標題" name="title" required maxLength={120} />
@@ -692,27 +790,69 @@ export function ClubPortal({
               {m.status === 'confirmed' ? '課外組已確認' : '待課外組確認'}{' '}
               {view.office &&
                 m.status === 'pending' &&
-                button('確認官方幹部', { action: 'confirmOfficer', targetUid: m.id, role: m.role })}
+                !write &&
+                (
+                  <button
+                    className="btn"
+                    style={{ minHeight: 44 }}
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      setWrite({
+                        kind: 'officer',
+                        phase: 'confirming',
+                        input: { action: 'confirmOfficer', targetUid: m.id, role: m.role },
+                        items: [
+                          { label: '社團', value: club.name },
+                          {
+                            label: '幹部',
+                            value: view.members?.find((r) => r.id === m.id)?.name || '—',
+                          },
+                          { label: '角色', value: roleOfficeLabel(m.role) },
+                        ],
+                      })
+                    }
+                  >
+                    確認官方幹部
+                  </button>
+                )}
             </p>
           ))}
-          {view.office && (
+          {writePanel(['official', 'officer'])}
+          {view.office && !(write && write.kind !== 'profile') && (
             <form onSubmit={(e) => submit(e, 'official')}>
-              <h2>課外組核可</h2>
+              <h2>確認社團官方資料</h2>
               <label>
-                學校類別
-                <input name="category" defaultValue={club.category} required maxLength={80} />
+                學校類別 *
+                <input
+                  name="category"
+                  defaultValue={officialDraft?.category ?? club.category}
+                  required
+                  maxLength={80}
+                />
               </label>
-              <select
-                name="status"
-                defaultValue={club.approval === 'suspended' ? 'suspended' : 'approved'}
+              <label>
+                核可狀態 *
+                <select
+                  name="status"
+                  defaultValue={
+                    officialDraft?.status ?? (club.approval === 'suspended' ? 'suspended' : 'approved')
+                  }
+                >
+                  <option value="approved">核可</option>
+                  <option value="suspended">停權</option>
+                </select>
+              </label>
+              <button
+                className="btn"
+                disabled={busy}
+                aria-describedby="club-official-scope"
               >
-                <option value="approved">核可</option>
-                <option value="suspended">停權</option>
-              </select>
-              <button className="btn" disabled={busy}>
-                確認官方資料
+                確認內容
               </button>
-              <p>平台維運須持有本校授權；不提供跨校覆寫。</p>
+              <span id="club-official-scope" hidden>
+                平台維運須持有本校授權，不能跨校修改。
+              </span>
             </form>
           )}
         </>

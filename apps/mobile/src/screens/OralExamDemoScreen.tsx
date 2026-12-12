@@ -14,10 +14,14 @@ import {
   ORAL_EXAM_MENU,
   ORAL_EXAM_OPS_SNAPSHOT,
   ORAL_EXAM_ORDERS,
+  ORAL_EXAM_RESULT_TITLE,
+  ORAL_EXAM_SCOPE_LABEL,
+  ORAL_EXAM_SCOPE_VALUE,
   ORAL_EXAM_SCHOOL_NAME,
   ORAL_EXAM_TENANT_ID,
   emptyOralExamPlayState,
   getOralExamAccount,
+  oralExamResultKey,
   type OralExamPlayState,
   type OralExamRole,
 } from '@campus/shared/src/oralExamDemo';
@@ -35,6 +39,8 @@ export default function OralExamDemoScreen() {
     dirty: false,
   }));
   const { play, hydrated, dirty } = state;
+  const [result, setResult] = useState<keyof OralExamPlayState | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const account = getOralExamAccount(role);
 
   useEffect(() => {
@@ -55,6 +61,8 @@ export default function OralExamDemoScreen() {
   }, []);
 
   const update = useCallback((patch: Partial<OralExamPlayState>) => {
+    setResult(oralExamResultKey(patch));
+    setConfirmReset(false);
     setState((current) => ({
       ...current,
       play: { ...current.play, ...patch },
@@ -105,6 +113,40 @@ export default function OralExamDemoScreen() {
             </Pressable>
           ))}
         </View>
+        {confirmReset ? (
+          <View testID="oral-exam-reset-confirm" style={s.card}>
+            <Text accessibilityRole="header" style={s.cardTitle}>
+              還原示範狀態？
+            </Text>
+            <Text style={s.body}>影響範圍：本機示範資料</Text>
+            <Pressable accessibilityRole="button" onPress={() => setConfirmReset(false)} style={s.button}>
+              <Text style={s.buttonText}>取消</Text>
+            </Pressable>
+            <Pressable
+              testID="oral-exam-reset-confirm-button"
+              accessibilityRole="button"
+              onPress={() => {
+                update(emptyOralExamPlayState());
+                setResult(null);
+              }}
+              style={s.button}
+            >
+              <Text style={s.buttonText}>還原</Text>
+            </Pressable>
+          </View>
+        ) : result ? (
+          <View testID="oral-exam-result" accessibilityLiveRegion="polite" style={s.card}>
+            <Text accessibilityRole="header" style={s.cardTitle}>
+              {ORAL_EXAM_RESULT_TITLE[result]}
+            </Text>
+            <Text style={s.body}>
+              {ORAL_EXAM_SCOPE_LABEL}：{ORAL_EXAM_SCOPE_VALUE}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={() => setResult(null)} style={s.button}>
+              <Text style={s.buttonText}>返回示範工作區</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <Text testID={`oral-exam-active-role-${role}`} accessibilityRole="header" style={s.heading}>
           {account.title}：{account.displayName}
         </Text>
@@ -140,7 +182,8 @@ export default function OralExamDemoScreen() {
             testID="oral-exam-reset"
             accessibilityRole="button"
             onPress={() => {
-              update(emptyOralExamPlayState());
+              setResult(null);
+              setConfirmReset(true);
             }}
             style={s.button}
           >
@@ -250,9 +293,11 @@ function TeacherBlocks({ play, update, styles: s }: BlockProps) {
       </View>
       <View style={s.card}>
         <Text style={s.cardTitle}>請假審核</Text>
-        <Text style={s.body}>{ORAL_EXAM_LEAVE.reason}</Text>
+        {play.leaveRequested || play.leaveApproved ? (
+          <Text style={s.body}>{ORAL_EXAM_LEAVE.reason}</Text>
+        ) : null}
         <Text testID="oral-exam-leave-status" style={s.body}>
-          {play.leaveApproved ? '已核准' : play.leaveRequested ? '待審' : '未送出'}
+          {play.leaveApproved ? '已核准' : play.leaveRequested ? '待審' : '尚無請假可審核 · 示範'}
         </Text>
         <Pressable
           testID="oral-exam-approve-leave"

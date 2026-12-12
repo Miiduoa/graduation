@@ -297,13 +297,19 @@ export function GroupPostScreen(props: any) {
           if (!groupId || !postId) return;
           try {
             await deleteDoc(doc(db, 'groups', groupId, 'posts', postId, 'comments', commentId));
+          } catch {
+            setErr('留言操作尚未完成：留言沒有刪除，請再試一次。');
+            return;
+          }
+          reloadComments();
+          try {
             await updateDoc(doc(db, 'groups', groupId, 'posts', postId), {
               commentCount: increment(-1),
             });
-            reloadComments();
             setSuccessMsg('留言已刪除');
-          } catch (e: any) {
-            setErr(e?.message ?? '刪除失敗');
+          } catch {
+            // The comment is gone; only the counter write failed. Say exactly that.
+            setErr('留言操作尚未完成：留言已刪除，留言數尚未更新。');
           }
         },
       },
@@ -318,21 +324,26 @@ export function GroupPostScreen(props: any) {
       return;
     }
     try {
-      // Update comment
       await updateDoc(doc(db, 'groups', groupId, 'posts', postId, 'comments', commentId), {
         isAnswer: true,
       });
-      // Mark post as solved
+    } catch {
+      setErr('留言操作尚未完成：解答沒有標記，請再試一次。');
+      return;
+    }
+    reloadComments();
+    try {
       await updateDoc(doc(db, 'groups', groupId, 'posts', postId), {
         solved: true,
         solvedBy: auth.user.uid,
         solvedAt: serverTimestamp(),
       });
-      reloadComments();
       reloadPost();
-      setSuccessMsg('已標記為最佳解答');
-    } catch (e: any) {
-      setErr(e?.message ?? '操作失敗');
+      setSuccessMsg('問題已標記解決');
+    } catch {
+      // The answer is marked but the question is not; never show it as solved.
+      reloadPost();
+      setErr('問題尚未標記解決：已選擇解答，問題狀態尚未更新。');
     }
   };
 

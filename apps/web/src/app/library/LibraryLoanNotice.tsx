@@ -3,10 +3,18 @@
 import { useEffect, useState } from 'react';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import {
-  libraryLoanNoticeTitle,
   libraryLoanNoticeUnavailable,
-  readLibraryLoanNotice,
+  libraryLoanStatusMessage,
+  libraryLoanStatusRows,
+  libraryLoanStatusTitle,
+  readLibraryLoanStatus,
+  type LibraryLoanStatus,
 } from '@campus/shared/src/libraryLoanNotice';
+import { Button } from '@/components/ui/Button';
+import kit from '@/components/ui/Kit.module.css';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { StatusView } from '@/components/ui/StatusView';
+import { SummaryCard } from '@/components/ui/Summary';
 import { useAuth } from '@/components/AuthGuard';
 import { getDb } from '@/lib/firebase';
 
@@ -16,8 +24,15 @@ export function LibraryLoanNotice(props: {
   loanId: string;
 }) {
   const { user, loading } = useAuth();
-  if (loading) return <p role="status">正在確認學校帳號…</p>;
-  if (!user) return <p role="status">請登入原學校帳號查看這筆借閱。</p>;
+  if (loading) return <StatusView kind="loading" title="正在確認學校帳號…" />;
+  if (!user)
+    return (
+      <StatusView
+        kind="unavailable"
+        title="登入原帳號查看借閱"
+        description="請登入原學校帳號查看這筆站內借閱。"
+      />
+    );
   return (
     <LoanDetails
       key={JSON.stringify([user.uid, props.schoolId, props.sourceSchoolId, props.loanId])}
@@ -38,38 +53,57 @@ function LoanDetails({
   sourceSchoolId?: string;
   loanId: string;
 }) {
-  const [message, setMessage] = useState('');
+  const [status, setStatus] = useState<LibraryLoanStatus | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    void readLibraryLoanNotice(uid, schoolId, sourceSchoolId, loanId, async (school, id) => {
+    void readLibraryLoanStatus(uid, schoolId, sourceSchoolId, loanId, async (school, id) => {
       const snap = await getDocFromServer(doc(getDb(), 'schools', school, 'libraryLoans', id));
       return snap.data();
     })
-      .catch(() => libraryLoanNoticeUnavailable)
+      .catch((): LibraryLoanStatus => ({ kind: 'unavailable' }))
       .then((value) => {
-        if (active) setMessage(value);
+        if (active) setStatus(value);
       });
     return () => {
       active = false;
     };
   }, [uid, schoolId, sourceSchoolId, loanId, attempt]);
+  const recheck = () => {
+    setStatus(null);
+    setAttempt((value) => value + 1);
+  };
+  if (!status) return <StatusView kind="loading" title="正在核對借閱紀錄…" />;
+  if (status.kind === 'unavailable')
+    return (
+      <StatusView
+        kind="error"
+        title={libraryLoanStatusTitle(status)}
+        description={libraryLoanNoticeUnavailable}
+        retryLabel="重新核對借閱"
+        onRetry={recheck}
+      />
+    );
   return (
-    <section className="card">
-      <h2>{libraryLoanNoticeTitle}</h2>
-      <p role="status">{message || '正在核對借閱紀錄…'}</p>
-      {message && (
-        <button
-          className="btn"
-          type="button"
-          onClick={() => {
-            setMessage('');
-            setAttempt((value) => value + 1);
-          }}
-        >
+    <SummaryCard
+      title={libraryLoanStatusTitle(status)}
+      titleAccessory={
+        status.kind === 'returned' ? (
+          <StatusPill status="done" label="已歸還" />
+        ) : status.kind === 'due' ? null : (
+          <StatusPill status="unknown" />
+        )
+      }
+      items={libraryLoanStatusRows(status)}
+    >
+      <p className={kit.srOnly} role="status">
+        {libraryLoanStatusMessage(status)}
+      </p>
+      <div>
+        <Button type="button" size="action" onClick={recheck}>
           重新核對借閱
-        </button>
-      )}
-    </section>
+        </Button>
+      </div>
+    </SummaryCard>
   );
 }

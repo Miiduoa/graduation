@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
+import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
+import { StatusView } from '@/components/ui/StatusView';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
+import { RubricContentUnavailable, RubricNameCreator } from './RubricNameCreator';
 
 type CourseRow = { id: string; title: string };
 type LtiTool = {
@@ -43,6 +46,10 @@ export default function Wave6Page() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rubricMode, setRubricMode] = useState<
+    { kind: 'list' } | { kind: 'create' } | { kind: 'content'; title: string }
+  >({ kind: 'list' });
+  const [rubricState, setRubricState] = useState<'loading' | 'ready' | 'error'>('ready');
 
   useEffect(() => {
     (async () => {
@@ -71,11 +78,12 @@ export default function Wave6Page() {
       setWorkload((data ?? []) as Workload[]);
     } else if (courseId) {
       if (tab === 'rubric') {
+        setRubricState('loading');
         const { data, error: e } = await supabase
           .from('rubrics')
           .select('id, course_id, title, description, bound_kind, bound_id')
           .eq('course_id', courseId);
-        if (e) setError(e.message);
+        setRubricState(e ? 'error' : 'ready');
         setRubrics((data ?? []) as Rubric[]);
       } else if (tab === 'meeting') {
         const { data, error: e } = await supabase
@@ -120,19 +128,6 @@ export default function Wave6Page() {
     setBusy(false);
     if (e) { window.alert(e.message); return; }
     setInfo('LTI 工具新增成功');
-    void reload();
-  }
-
-  async function addRubric() {
-    if (!courseId) { window.alert('請先選課'); return; }
-    const title = window.prompt('Rubric 名稱');
-    if (!title) return;
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { error: e } = await supabase.from('rubrics').insert({ course_id: courseId, title });
-    setBusy(false);
-    if (e) { window.alert(e.message); return; }
-    setInfo('Rubric 新增成功');
     void reload();
   }
 
@@ -221,17 +216,43 @@ export default function Wave6Page() {
             </ul>
           </>
         ) : tab === 'rubric' ? (
-          <>
-            <button type="button" onClick={() => void addRubric()} disabled={busy || !courseId} style={primaryBtn}>新增 Rubric</button>
-            <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
-              {rubrics.map((r) => (
-                <li key={r.id} style={listItem}>
-                  <strong>{r.title}</strong>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>{r.description || '—'}</div>
-                </li>
-              ))}
-            </ul>
-          </>
+          rubricMode.kind === 'create' ? (
+            <RubricNameCreator
+              courses={courses}
+              initialCourseId={courseId}
+              onClose={() => {
+                setRubricMode({ kind: 'list' });
+                void reload();
+              }}
+            />
+          ) : rubricMode.kind === 'content' ? (
+            <RubricContentUnavailable
+              title={rubricMode.title}
+              onBack={() => setRubricMode({ kind: 'list' })}
+            />
+          ) : (
+            <>
+              <button type="button" onClick={() => setRubricMode({ kind: 'create' })} disabled={busy} style={primaryBtn}>建立評分規準</button>
+              {!courseId ? null : rubricState === 'loading' ? (
+                <StatusView kind="loading" size="compact" title="正在讀取評分規準" />
+              ) : rubricState === 'error' ? (
+                <StatusView kind="error" size="compact" title="無法讀取評分規準" onRetry={() => void reload()} />
+              ) : rubrics.length === 0 ? (
+                <StatusView kind="empty" size="compact" title="這門課還沒有評分規準" />
+              ) : (
+                <EntryGroup label="評分規準">
+                  {rubrics.map((r) => (
+                    <EntryRow
+                      key={r.id}
+                      name={r.title}
+                      srHint="規準分項、等級與配分尚未開放編輯"
+                      onClick={() => setRubricMode({ kind: 'content', title: r.title })}
+                    />
+                  ))}
+                </EntryGroup>
+              )}
+            </>
+          )
         ) : tab === 'meeting' ? (
           <>
             <button type="button" onClick={() => void addMeeting()} disabled={busy || !courseId} style={primaryBtn}>新增會議</button>
@@ -297,7 +318,7 @@ export default function Wave6Page() {
 
 function labelOf(t: Tab): string {
   if (t === 'lti') return 'LTI 工具';
-  if (t === 'rubric') return 'Rubric';
+  if (t === 'rubric') return '評分規準';
   if (t === 'meeting') return '會議';
   if (t === 'livestream') return '直播';
   return '工作量';

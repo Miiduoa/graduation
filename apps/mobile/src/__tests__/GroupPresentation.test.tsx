@@ -573,3 +573,18 @@ test('group feed uses the hosted list and never lists posts through client Fires
   expect(firestore.getDocs.mock.calls.some(([ref]: [{ path: string }]) => ref.path.endsWith('/posts'))).toBe(false);
 });
 
+
+test('標記解答後問題狀態沒寫入時，不顯示問題已標記解決', async () => {
+  mockMemberRole = 'owner';
+  const updateDoc = require('firebase/firestore').updateDoc;
+  updateDoc.mockReset();
+  updateDoc.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+  const view = render(
+    <GroupPostScreen route={{ params: { groupId: 'course-actual', postId: 'post-actual' } }} />,
+  );
+  const mark = await view.findByText('標為解答');
+  await act(async () => fireEvent.press(mark));
+  expect(await view.findByText('問題尚未標記解決：已選擇解答，問題狀態尚未更新。')).toBeTruthy();
+  expect(view.queryByText('問題已標記解決')).toBeNull();
+  updateDoc.mockReset();
+});

@@ -89,6 +89,7 @@ export type MeTabParamList = {
   DataExport: Record<string, unknown> | undefined;
   AccountDeletion: Record<string, unknown> | undefined;
   BlockedUsers: Record<string, unknown> | undefined;
+  SyncStatus: Record<string, unknown> | undefined;
   SSOLogin: Record<string, unknown> | undefined;
   GoogleSignIn: Record<string, unknown> | undefined;
   LoginMethods: Record<string, unknown> | undefined;
