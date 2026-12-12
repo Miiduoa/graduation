@@ -78,7 +78,7 @@ const sections: PolicySection[] = [
   },
   {
     id: 'ai',
-    title: 'AI 與雲端辨識',
+    title: '助理與雲端辨識',
     content: (
       <>
         <p>

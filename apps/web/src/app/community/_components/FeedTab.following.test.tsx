@@ -99,6 +99,22 @@ function postCard(title: string) {
   return within(article);
 }
 
+it.each([1, 3])('gives an image-only feed link an accessible name for %i images', async (imageCount) => {
+  mocks.fetchPosts.mockResolvedValue([{
+    ...bob,
+    mediaUrls: Array.from({ length: imageCount }, (_, index) => `https://example.test/photo-${index}.jpg`),
+  }]);
+  render(<FeedTab schoolId="pu" schoolSearch="?schoolId=pu" />);
+  const label = imageCount === 1 ? '觀看「小明的貼文」的圖片' : `觀看「小明的貼文」的 ${imageCount} 張圖片`;
+  const link = await screen.findByRole('link', { name: label });
+  expect(link.getAttribute('href')).toBe('/community/post/p-bob?schoolId=pu');
+  link.focus();
+  expect(document.activeElement).toBe(link);
+  for (let index = 0; index < imageCount; index += 1) {
+    expect(within(link).getByRole('img', { name: `「小明的貼文」的第 ${index + 1} 張附圖` })).toBeTruthy();
+  }
+});
+
 it('shows followed authors without exposing an anonymous post by the same author', async () => {
   render(<FeedTab schoolId="pu" schoolSearch="?schoolId=pu" />);
   await screen.findByText('小明的貼文');
