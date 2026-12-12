@@ -672,7 +672,9 @@ export function createPuCampusGateway(
     }
     const context = init.context || {};
     const cancelled = () => new PuCampusError('unavailable', '學校登入已取消', { ...context, code: 'CANCELLED' });
-    const deadline = init.strictCookies
+    const strictJar = init.strictCookies;
+    const pinLmsCookies = Boolean(strictJar) && target.origin === TRONCLASS_ORIGIN;
+    const deadline = strictJar
       ? Math.min(init.deadline ?? Infinity, Date.now() + (init.timeoutMs ?? timeoutMs))
       : init.deadline;
     const deadlineError = () => new PuCampusError('timeout', '學校系統無回應', {
@@ -688,11 +690,11 @@ export function createPuCampusGateway(
       deadline === undefined ? Infinity : deadline - Date.now());
     const controller = new AbortController();
     let rejectDeadline: ((reason: PuCampusError) => void) | undefined;
-    const expired = init.strictCookies ? new Promise<never>((_resolve, reject) => {
+    const expired = strictJar ? new Promise<never>((_resolve, reject) => {
       rejectDeadline = reject;
     }) : null;
     const timer = setTimeout(() => {
-      if (init.strictCookies) {
+      if (strictJar) {
         deadlineExpired = true;
         rejectDeadline?.(deadlineError());
       }
@@ -715,8 +717,8 @@ export function createPuCampusGateway(
       const headers = new Headers(init.headers);
       headers.set('User-Agent', USER_AGENT);
       headers.set('Accept-Language', 'zh-TW,zh;q=0.9');
-      const jar = init.strictCookies
-        ? strictCookieValues(init.strictCookies, url)
+      const jar = pinLmsCookies && strictJar
+        ? strictCookieValues(strictJar, url)
         : (init.cookiesByOrigin ? init.cookiesByOrigin.get(target.origin) : init.cookies) ?? {};
       if (Object.keys(jar).length > 0) headers.set('Cookie', cookieHeader(jar));
       const read = async () => {
@@ -748,11 +750,13 @@ export function createPuCampusGateway(
           ? normalizeRelayTarget(new URL(locationHeader, url).toString()) ||
             new URL(locationHeader, url).toString()
           : null;
-      if (init.strictCookies) mergeStrictTronClassCookies(init.strictCookies, response.headers, url, receivedAt, context);
-      const cookies = init.strictCookies
-        ? strictCookieValues(init.strictCookies, TRONCLASS_PROFILE_URL)
+      if (pinLmsCookies && strictJar) {
+        mergeStrictTronClassCookies(strictJar, response.headers, url, receivedAt, context);
+      }
+      const cookies = pinLmsCookies && strictJar
+        ? strictCookieValues(strictJar, TRONCLASS_PROFILE_URL)
         : mergeCookies(jar, response.headers);
-      if (!init.strictCookies) init.cookiesByOrigin?.set(target.origin, cookies);
+      if (!pinLmsCookies) init.cookiesByOrigin?.set(target.origin, cookies);
       let json: unknown = null;
       try { json = JSON.parse(html) as unknown; } catch { /* HTML responses remain valid in compatibility mode. */ }
       assertDeadline();
@@ -809,6 +813,7 @@ export function createPuCampusGateway(
       deadline?: number;
       context?: CampusErrorDetails;
       signal?: AbortSignal;
+      strictCookies?: StrictTronClassCookies;
     },
   ): Promise<SentPage> {
     let current = url;
@@ -825,6 +830,7 @@ export function createPuCampusGateway(
       signal: init.signal,
       context: init.context,
       confineOrigins: lmsAllowedOrigins,
+      strictCookies: init.strictCookies,
     });
     while ([301, 302, 303, 307, 308].includes(page.status) && page.location && hops > 0) {
       current = page.location;
@@ -842,6 +848,7 @@ export function createPuCampusGateway(
         signal: init.signal,
         context: init.context,
         confineOrigins: lmsAllowedOrigins,
+        strictCookies: init.strictCookies,
       });
       hops -= 1;
     }
@@ -859,6 +866,7 @@ export function createPuCampusGateway(
       deadline?: number;
       context?: CampusErrorDetails;
       signal?: AbortSignal;
+      strictCookies?: StrictTronClassCookies;
     },
   ): Promise<SentPage> {
     if (!isCasPasswordPostUrl(action)) {
@@ -884,6 +892,7 @@ export function createPuCampusGateway(
       signal: init.signal,
       context: init.context,
       confineOrigins: lmsAllowedOrigins,
+      strictCookies: init.strictCookies,
     });
     while ([301, 302, 303, 307, 308].includes(page.status) && hops > 0) {
       const preservesBody = page.status === 307 || page.status === 308;
@@ -910,6 +919,7 @@ export function createPuCampusGateway(
           signal: init.signal,
           context: init.context,
           confineOrigins: lmsAllowedOrigins,
+          strictCookies: init.strictCookies,
         });
         hops -= 1;
         continue;
@@ -926,6 +936,7 @@ export function createPuCampusGateway(
         signal: init.signal,
         context: init.context,
         confineOrigins: lmsAllowedOrigins,
+        strictCookies: init.strictCookies,
       });
       hops -= 1;
     }
@@ -1228,13 +1239,24 @@ export function createPuCampusGateway(
         }
         // Student identity evidence stays native-only. Campus login follows the
         // working workspace path: PU native /api/login currently answers 400,
-        // so continue through identity CAS with a fresh origin-isolated jar.
-        // HTML from CAS is still not campus identity evidence; campus callers
-        // must read /api/profile after CAS. A native 200 without a usable
-        // session is not treated as "API disabled".
+        // so continue through identity CAS with a fresh LMS cookie jar. Native
+        // 401/403/429 are refusals, not a disabled API, so they do not resubmit
+        // the password to CAS. HTML from CAS is still not campus identity
+        // evidence; campus callers must read /api/profile after CAS. A native
+        // 200 without a usable session is not treated as "API disabled".
         if (identityEvidence === 'student' || (strict && posted.status === 200)) {
           throw new PuCampusError('unverified', '目前無法驗證校園帳號', {
             route, stage: 'verify', code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+          });
+        }
+        if (identityEvidence === 'campus' && (posted.status === 401 || posted.status === 403)) {
+          throw new PuCampusError('unverified', '目前無法驗證校園帳號', {
+            route, stage: 'verify', code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+          });
+        }
+        if (identityEvidence === 'campus' && posted.status === 429) {
+          throw new PuCampusError('unavailable', '學校系統無回應', {
+            route, stage: 'submit', code: 'HTTP_429',
           });
         }
         const nativeFallback = new PuCampusError('unavailable', '學校系統無回應', {
@@ -1248,6 +1270,8 @@ export function createPuCampusGateway(
         }
 
         const cookiesByOrigin = new Map<string, CookieJar>();
+        const campusLmsCookies: StrictTronClassCookies | undefined =
+          identityEvidence === 'campus' ? new Map() : undefined;
         const loginPage = await followLms(`${lmsOrigin}/login?next=/user/index`, {
           cookiesByOrigin,
           headers: { Accept: 'text/html' },
@@ -1256,6 +1280,7 @@ export function createPuCampusGateway(
           deadline,
           signal: options.signal,
           context: { route, stage: 'redirect' },
+          strictCookies: campusLmsCookies,
         });
         if (loginPage.status !== 200) {
           throw nativeFallback || new PuCampusError('unavailable', '學校系統無回應', {
@@ -1290,6 +1315,7 @@ export function createPuCampusGateway(
           deadline,
           signal: options.signal,
           context: { route, stage: 'submit' },
+          strictCookies: campusLmsCookies,
         });
         if (isCredentialPage(postedCas.html)) {
           throw new PuCampusError('credentials', '學號或密碼錯誤', { route, stage: 'submit' });
@@ -1305,6 +1331,7 @@ export function createPuCampusGateway(
                 deadline,
                 signal: options.signal,
                 context: { route, stage: 'verify' },
+                strictCookies: campusLmsCookies,
               });
         if (isCredentialPage(indexPage.html)) {
           throw new PuCampusError('credentials', '學號或密碼錯誤', { route, stage: 'verify' });
@@ -1322,6 +1349,24 @@ export function createPuCampusGateway(
                 role: route === 'student' ? 'student' : '',
               }
             : null;
+        if (identityEvidence === 'campus') {
+          const verified = await readTronClassProfile(
+            {},
+            account,
+            {},
+            route,
+            remaining('verify'),
+            'missing',
+            deadline,
+            options.signal,
+            identityEvidence,
+            campusLmsCookies,
+          );
+          if (verified) { remaining('verify'); return verified; }
+          throw new PuCampusError('unverified', '目前無法驗證校園帳號', {
+            route, stage: 'verify', code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+          });
+        }
         const profileWait = leftover();
         if (profileWait >= LMS_PROFILE_MIN_REMAINING_MS) {
           try {
@@ -1334,18 +1379,12 @@ export function createPuCampusGateway(
               'missing',
               deadline,
               options.signal,
-              identityEvidence,
             );
             if (verified) { remaining('verify'); return verified; }
           } catch (error) {
             const timedOut = error instanceof PuCampusError && error.kind === 'timeout';
-            if (strict || !timedOut || !casSession) throw error;
+            if (!timedOut || !casSession) throw error;
           }
-        }
-        if (strict) {
-          throw new PuCampusError('unverified', '目前無法驗證校園帳號', {
-            route, stage: 'verify', code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
-          });
         }
         if (casSession) {
           remaining('verify');
