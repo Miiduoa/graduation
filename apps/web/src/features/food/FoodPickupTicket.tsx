@@ -91,7 +91,10 @@ function Ticket({
             retryLabel="重新讀取訂單"
           />
         ) : (
-          <StatusView kind="loading" description="正在讀取取餐憑證…" />{/* ui-gate: allow-helper-copy: loading status text, not an entry caption */}
+          <>
+            {/* ui-gate: allow-helper-copy: loading status text, not an entry caption */}
+            <StatusView kind="loading" description="正在讀取取餐憑證…" />
+          </>
         )}
         {actions}
       </div>
