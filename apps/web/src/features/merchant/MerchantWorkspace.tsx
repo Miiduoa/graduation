@@ -683,11 +683,11 @@ function AccountWorkspace({
   if (location.status === 'invalid')
     return withOperations(
       <section className={styles.panel} role="alert" aria-label="無法開啟這間門市">
-        {/* R105D: permission denied for this store. */}
+        {/* R105D layout. This branch is a malformed store link, not a permission refusal. */}
         <StatusView
           kind="unavailable"
           title="無法開啟這間門市"
-          details={[{ label: '存取狀態', value: '這個帳號沒有此門市授權，請選擇已授權門市。' }]}
+          details={[{ label: '存取狀態', value: '門市連結無法辨識，請從我的門市重新選擇。' }]}
         />
         <Link className="btn primary" href="/merchant/workspace" onClick={onNavigate}>
           查看我的門市

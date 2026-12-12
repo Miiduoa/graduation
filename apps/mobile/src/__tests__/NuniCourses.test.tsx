@@ -3303,7 +3303,9 @@ describe('teacher stops accepting work from the app', () => {
     const view = await openCourse();
     confirmClose(view, '校園訪談');
     await view.findByText(/尚未確認是否已停止收件/);
-    expect(view.getByText('停止作業收件未完成')).toBeTruthy();
+    // No server answer is a distinct state, not 停止作業收件未完成.
+    expect(view.getByTestId('write-uncertain')).toBeTruthy();
+    expect(view.queryByText('停止作業收件未完成')).toBeNull();
     expect(view.queryByTestId('write-done')).toBeNull();
     expect(view.getByText('未設定參考期限 · 開放繳交')).toBeTruthy();
     fireEvent.press(view.getByRole('button', { name: '返回修改' }));

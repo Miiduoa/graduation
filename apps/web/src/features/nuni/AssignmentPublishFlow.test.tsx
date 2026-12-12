@@ -30,18 +30,29 @@ describe('AssignmentPublishFlow (R028D–R031D)', () => {
     );
   });
 
-  it('keeps the draft and idempotency key after a failure', async () => {
+  it('keeps the draft and idempotency key when the server did not answer', async () => {
     const publish = vi.fn().mockRejectedValue(new NuniError(500, 'REQUEST_FAILED'));
     render(<AssignmentPublishFlow courseTitle="資料庫設計實作" units={[]} publish={publish} />);
     fill();
-    expect(await screen.findByRole('heading', { name: '發布課程作業未完成' })).toBeTruthy();
+    // No server answer is not the same as a refused write: say it is unconfirmed.
+    expect(await screen.findByRole('heading', { name: '尚未確認作業是否已發布' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '發布課程作業未完成' })).toBeNull();
     expect(screen.queryByRole('heading', { name: '課程作業已發布' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '返回修改' }));
     expect((screen.getByLabelText(/作業名稱/) as HTMLInputElement).value).toBe('第 6 週實作');
     fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
     fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
     fireEvent.click(screen.getByRole('button', { name: '發布作業' }));
-    await screen.findByRole('heading', { name: '發布課程作業未完成' });
+    await screen.findByRole('heading', { name: '尚未確認作業是否已發布' });
     expect(publish.mock.calls[0][1]).toBe(publish.mock.calls[1][1]);
+  });
+
+  it('shows 發布課程作業未完成 when the server refuses the write', async () => {
+    const publish = vi.fn().mockRejectedValue(new NuniError(422, 'REQUEST_FAILED'));
+    render(<AssignmentPublishFlow courseTitle="資料庫設計實作" units={[]} publish={publish} />);
+    fill();
+    expect(await screen.findByRole('heading', { name: '發布課程作業未完成' })).toBeTruthy();
+    expect(screen.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '查看紀錄' })).toBeNull();
   });
 });

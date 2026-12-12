@@ -8,6 +8,7 @@ import { SummaryCard, type SummaryItem } from '@/components/ui/Summary';
 import {
   WriteConfirmPanel,
   WriteResultPanel,
+  isUncertainFailure,
   type WriteOutcome,
 } from '@/components/writeSteps/WriteSteps';
 
@@ -67,7 +68,9 @@ export function AssignmentPublishFlow({
       setOutcome(
         failure instanceof NuniError && failure.status === 403
           ? { kind: 'denied' }
-          : { kind: 'failed', message: nuniErrorMessage(failure) },
+          : isUncertainFailure(failure)
+            ? { kind: 'failed', uncertain: true }
+            : { kind: 'failed', message: nuniErrorMessage(failure) },
       );
     } finally {
       setBusy(false);
@@ -87,13 +90,11 @@ export function AssignmentPublishFlow({
         outcome={outcome}
         doneTitle="課程作業已發布"
         failedTitle="發布課程作業未完成"
+        uncertainTitle="尚未確認作業是否已發布"
         items={items}
         onBack={() => (outcome.kind === 'done' ? reset() : setStep('edit'))}
         onCheck={onRecheck}
-        doneActions={[
-          { label: '返回工作台', onClick: reset },
-          { label: '查看紀錄', onClick: reset },
-        ]}
+        doneActions={[{ label: '返回工作台', onClick: reset }]}
       />
     );
   }

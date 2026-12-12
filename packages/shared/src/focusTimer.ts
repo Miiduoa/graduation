@@ -64,11 +64,15 @@ function armFocus(state: FocusTimerState, running: boolean): FocusTimerState {
   };
 }
 
-function completePhase(state: FocusTimerState): FocusTimerState {
+/**
+ * `counted` is false when the student skips a focus round: it moves on to a short
+ * break but is not reported as a completed round (完成回合 / 已完成 stay honest).
+ */
+function completePhase(state: FocusTimerState, counted = true): FocusTimerState {
   if (state.phase === 'focus') {
-    const completedRounds = state.completedRounds + 1;
+    const completedRounds = state.completedRounds + (counted ? 1 : 0);
     const phase: FocusPhase =
-      completedRounds % ROUNDS_BEFORE_LONG_BREAK === 0 ? 'long_break' : 'short_break';
+      counted && completedRounds % ROUNDS_BEFORE_LONG_BREAK === 0 ? 'long_break' : 'short_break';
     return {
       ...state,
       phase,
@@ -107,7 +111,7 @@ export function focusTimerReducer(
       return { ...state, secondsLeft: state.secondsLeft - 1 };
     case 'skip':
       if (state.phase === 'idle' || state.phase === 'ended') return state;
-      return completePhase(state);
+      return completePhase(state, false);
     case 'backToFocus':
       if (state.phase !== 'short_break' && state.phase !== 'long_break') return state;
       return armFocus(state, true);

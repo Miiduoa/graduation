@@ -31,9 +31,12 @@ describe('focusTimer model', () => {
     expect(focusTimerView(shortBreak)).toMatchObject({ title: '短休息', clock: '05:00', primary: 'startBreak', secondary: ['skipBreak'] });
     expect(focusTimerView(run(shortBreak, 'resume')).title).toBe('休息中');
     expect(focusTimerView(run(shortBreak, 'resume', 'pause')).title).toBe('短休息已暫停');
+    // A skipped focus round goes to a short break but is not counted as completed.
+    expect(shortBreak.completedRounds).toBe(0);
     let s = idle;
     for (let i = 0; i < 4; i += 1) {
-      s = run(s, 'start', 'skip');
+      s = run(s, 'start');
+      while (s.phase === 'focus') s = run(s, 'tick');
       if (i < 3) s = run(s, 'skip');
     }
     expect(s.completedRounds).toBe(4);

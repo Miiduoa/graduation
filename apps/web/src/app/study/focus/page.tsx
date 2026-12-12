@@ -12,6 +12,7 @@ import {
 } from '@campus/shared/src/focusTimer';
 import { SiteShell } from '@/components/SiteShell';
 import { Button, StatusPill, StatusView, SummaryCard } from '@/components/ui';
+import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNavigation';
 import styles from './focus.module.css';
 
 /** 專注計時 (Figma NX031D–NX038D, NX206D–NX208D). Local timer; no cloud record. */
@@ -19,6 +20,8 @@ export default function FocusTimerPage() {
   const router = useRouter();
   const params = useSearchParams();
   const courseName = (params.get('course') ?? '').trim().slice(0, 80);
+  // Keep the selected campus when returning to 課務.
+  const studyHref = campusServiceHref('/study', useCampusNavigationSearch(params));
   const [state, dispatch] = useReducer(focusTimerReducer, initialFocusTimerState);
 
   useEffect(() => {
@@ -27,7 +30,7 @@ export default function FocusTimerPage() {
     return () => window.clearInterval(id);
   }, [state.running]);
 
-  const leave = () => router.push('/study');
+  const leave = () => router.push(studyHref);
 
   if (state.confirmingEnd) {
     return (
@@ -67,7 +70,7 @@ export default function FocusTimerPage() {
               { label: '完成回合', value: `${state.completedRounds} 回合` },
             ]}
             action={{ label: '再次開始', onClick: () => dispatch({ type: 'restart' }) }}
-            secondaryAction={{ label: '回到學習', href: '/study' }}
+            secondaryAction={{ label: '回到學習', href: studyHref }}
           />
         </div>
       </SiteShell>

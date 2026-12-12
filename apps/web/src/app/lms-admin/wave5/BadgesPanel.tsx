@@ -113,7 +113,7 @@ export function BadgesPanel({ courseId, courseTitle }: { courseId: string; cours
       return;
     }
     if (!parsed.ok) {
-      setFieldError('門檻請填 1 到 100 的數字');
+      setFieldError('門檻請填大於 0、最多 100 的數字');
       return;
     }
     setFieldError('');
@@ -173,16 +173,7 @@ export function BadgesPanel({ courseId, courseTitle }: { courseId: string; cours
           setStep({ kind: 'list' });
           void load();
         }}
-        doneActions={[
-          { label: '返回工作台', onClick: backToList },
-          {
-            label: '查看紀錄',
-            onClick: () => {
-              backToList();
-              void load();
-            },
-          },
-        ]}
+        doneActions={[{ label: '返回工作台', onClick: backToList }]}
       />
     );
   }
@@ -274,10 +265,7 @@ export function BadgesPanel({ courseId, courseTitle }: { courseId: string; cours
           setStep({ kind: 'list' });
           void load();
         }}
-        doneActions={[
-          { label: '返回工作台', onClick: backToList },
-          { label: '查看紀錄', onClick: backToList },
-        ]}
+        doneActions={[{ label: '返回工作台', onClick: backToList }]}
       />
     );
   }

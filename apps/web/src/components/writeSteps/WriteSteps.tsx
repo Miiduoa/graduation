@@ -14,10 +14,22 @@ import styles from './WriteSteps.module.css';
  */
 export type WriteOutcome =
   | { kind: 'done'; items?: readonly SummaryItem[] }
-  | { kind: 'failed'; message?: string }
+  /** `uncertain`: no server answer (network / 5xx); the write may or may not have landed. */
+  | { kind: 'failed'; message?: string; uncertain?: boolean }
   | { kind: 'denied' };
 
 export const WRITE_FAILED_STATUS = '資料未確認儲存，已保留本次填寫內容。';
+export const WRITE_UNCERTAIN_TITLE = '尚未確認處理結果';
+export const WRITE_UNCERTAIN_STATUS = '尚未收到伺服器回覆，已保留本次填寫內容。';
+export const WRITE_UNCERTAIN_LINE = '請先查詢目前狀態，再決定是否重試。';
+
+/** No server answer: a network error or a 408 / 5xx. Such a write may still have landed. */
+export function isUncertainFailure(failure: unknown): boolean {
+  if (!failure || typeof failure !== 'object') return true;
+  const status = (failure as { status?: unknown }).status;
+  if (typeof status !== 'number' || status === 0) return true;
+  return status === 408 || status >= 500;
+}
 export const WRITE_FAILED_LINE = '這次變更未完成，請核對內容與目前狀態。';
 
 export type WriteAction = { label: string; onClick: () => void } | { label: string; href: string };
@@ -109,6 +121,7 @@ export function WriteResultPanel({
   outcome,
   doneTitle,
   failedTitle,
+  uncertainTitle = WRITE_UNCERTAIN_TITLE,
   deniedTitle = '沒有這項操作的權限',
   items,
   onBack,
@@ -119,6 +132,8 @@ export function WriteResultPanel({
   outcome: WriteOutcome;
   doneTitle: string;
   failedTitle: string;
+  /** Title when the server did not answer; defaults to 尚未確認處理結果. */
+  uncertainTitle?: string;
   deniedTitle?: string;
   items: readonly SummaryItem[];
   onBack: () => void;
@@ -167,15 +182,29 @@ export function WriteResultPanel({
       </div>
     );
   }
+  const uncertain = !!outcome.uncertain;
   return (
-    <div className={styles.panel} role="alert" data-testid="write-failed">
+    <div
+      className={styles.panel}
+      role="alert"
+      data-testid={uncertain ? 'write-uncertain' : 'write-failed'}
+    >
       <SummaryCard
-        title={failedTitle}
+        title={uncertain ? uncertainTitle : failedTitle}
         headingLevel={headingLevel}
-        titleAccessory={<StatusPill status="error" />}
-        items={[...items, { label: '處理狀態', value: WRITE_FAILED_STATUS, tone: 'danger' }]}
+        titleAccessory={
+          uncertain ? <StatusPill status="unknown" /> : <StatusPill status="error" />
+        }
+        items={[
+          ...items,
+          uncertain
+            ? { label: '處理狀態', value: WRITE_UNCERTAIN_STATUS, tone: 'warning' as const }
+            : { label: '處理狀態', value: WRITE_FAILED_STATUS, tone: 'danger' as const },
+        ]}
       >
-        <p className={styles.error}>{outcome.message || WRITE_FAILED_LINE}</p>
+        <p className={styles.error}>
+          {outcome.message || (uncertain ? WRITE_UNCERTAIN_LINE : WRITE_FAILED_LINE)}
+        </p>
       </SummaryCard>
       <div className={styles.actions}>
         {onCheck ? (

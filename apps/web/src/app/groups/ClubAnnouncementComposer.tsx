@@ -7,6 +7,7 @@ import {
   WriteConfirmPanel,
   WriteResultPanel,
   isPermissionFailure,
+  isUncertainFailure,
   type WriteOutcome,
 } from '@/components/writeSteps/WriteSteps';
 
@@ -57,7 +58,9 @@ export function ClubAnnouncementComposer({
       setOutcome(
         isPermissionFailure(failure)
           ? { kind: 'denied' }
-          : { kind: 'failed', message: failure instanceof Error ? failure.message : undefined },
+          : isUncertainFailure(failure)
+            ? { kind: 'failed', uncertain: true }
+            : { kind: 'failed', message: failure instanceof Error ? failure.message : undefined },
       );
     } finally {
       setBusy(false);
@@ -78,13 +81,11 @@ export function ClubAnnouncementComposer({
         outcome={outcome}
         doneTitle="社團公告已發布"
         failedTitle="發布社團公告未完成"
+        uncertainTitle="尚未確認公告是否已發布"
         items={items}
         onBack={() => (outcome.kind === 'done' ? reset() : setStep('edit'))}
         onCheck={onRecheck}
-        doneActions={[
-          { label: '返回工作台', onClick: reset },
-          { label: '查看紀錄', onClick: reset },
-        ]}
+        doneActions={[{ label: '返回工作台', onClick: reset }]}
       />
     );
   }

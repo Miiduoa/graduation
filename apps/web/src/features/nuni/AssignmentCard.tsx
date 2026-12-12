@@ -33,6 +33,7 @@ import { SummaryCard } from '@/components/ui/Summary';
 import {
   WriteConfirmPanel,
   WriteResultPanel,
+  isUncertainFailure,
   type WriteOutcome,
 } from '@/components/writeSteps/WriteSteps';
 import { useNuniSession } from './Session';
@@ -290,7 +291,9 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
       setCloseOutcome(
         failure instanceof NuniError && failure.status === 403
           ? { kind: 'denied' }
-          : { kind: 'failed', message: nuniErrorMessage(failure) },
+          : isUncertainFailure(failure)
+            ? { kind: 'failed', uncertain: true }
+            : { kind: 'failed', message: nuniErrorMessage(failure) },
       );
     } finally {
       if (mounted.current) setClosing(false);
@@ -741,6 +744,7 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
               outcome={closeOutcome}
               doneTitle="已停止作業收件"
               failedTitle="停止作業收件未完成"
+              uncertainTitle="尚未確認是否已停止收件"
               items={[...closeRows, { label: '我了解學生將無法新增或修改繳交', value: '開啟' }]}
               onBack={() => {
                 if (closeOutcome.kind === 'done') resetClose();

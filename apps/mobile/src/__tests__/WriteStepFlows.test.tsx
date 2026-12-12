@@ -31,14 +31,15 @@ describe('ClubAnnouncementComposer (mobile)', () => {
     expect(view.getAllByText('社團公告已發布').length).toBeGreaterThan(0);
   });
 
-  it('keeps the draft after a failure and reuses the operation id', async () => {
+  it('keeps the draft when the portal did not answer and reuses the operation id', async () => {
     const publish = jest.fn().mockRejectedValue(new Error('伺服器尚未確認，請重試'));
     const view = render(<ClubAnnouncementComposer schoolName="靜宜大學" clubName="攝影社" publish={publish} />);
     fill(view);
     fireEvent.press(view.getByTestId('write-confirm-check'));
     fireEvent.press(view.getByTestId('write-confirm-submit'));
     await flush();
-    expect(view.getByText('發布社團公告未完成')).toBeTruthy();
+    expect(view.getByText('尚未確認公告是否已發布')).toBeTruthy();
+    expect(view.queryByText('發布社團公告未完成')).toBeNull();
     expect(view.queryByText('社團公告已發布')).toBeNull();
     fireEvent.press(view.getByText('返回修改'));
     expect(view.getByTestId('club-announcement-title').props.value).toBe('本週社課');
@@ -47,6 +48,20 @@ describe('ClubAnnouncementComposer (mobile)', () => {
     fireEvent.press(view.getByTestId('write-confirm-submit'));
     await flush();
     expect(publish.mock.calls[0][0].operationId).toBe(publish.mock.calls[1][0].operationId);
+  });
+
+  it('shows 發布社團公告未完成 when the portal refuses the write', async () => {
+    const refused = Object.assign(new Error('公告標題太長'), { status: 400 });
+    const view = render(
+      <ClubAnnouncementComposer schoolName="靜宜大學" clubName="攝影社" publish={jest.fn().mockRejectedValue(refused)} />,
+    );
+    fill(view);
+    fireEvent.press(view.getByTestId('write-confirm-check'));
+    fireEvent.press(view.getByTestId('write-confirm-submit'));
+    await flush();
+    expect(view.getByTestId('write-failed')).toBeTruthy();
+    expect(view.getByText('發布社團公告未完成')).toBeTruthy();
+    expect(view.queryByText('查看紀錄')).toBeNull();
   });
 
   it('separates a permission refusal', async () => {

@@ -413,6 +413,18 @@ it('does not treat any conflict or an unconfirmed read as a successful close', a
   expect(state.request).toHaveBeenCalledTimes(2);
 });
 
+it('says the close is unconfirmed, not failed, when the server did not answer', async () => {
+  state.request
+    .mockRejectedValueOnce(new TypeError('lost response'))
+    .mockResolvedValueOnce({ assignments: [assignment] });
+  render(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
+  confirmClose();
+  expect(await screen.findByRole('heading', { name: '尚未確認是否已停止收件' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '停止作業收件未完成' })).toBeNull();
+  expect(screen.queryByRole('heading', CLOSED_RECEIPT)).toBeNull();
+  expect(screen.getByRole('button', { name: '查詢目前狀態' })).toBeTruthy();
+});
+
 it('shows a students real feedback and allows an open assignment revision without teacher controls', async () => {
   const mySubmission = {
     ...reviewed(),

@@ -2702,12 +2702,9 @@ function CloseActivity({
       setOutcome(
         failure instanceof NuniError && failure.status === 403
           ? { kind: 'denied' }
-          : {
-              kind: 'failed',
-              message: isUncertainFailure(failure)
-                ? '尚未確認是否已停止收件。'
-                : nuniErrorMessage(failure),
-            },
+          : isUncertainFailure(failure)
+            ? { kind: 'failed', uncertain: true }
+            : { kind: 'failed', message: nuniErrorMessage(failure) },
       );
     } finally {
       lock.current = false;
@@ -2743,6 +2740,7 @@ function CloseActivity({
         outcome={outcome}
         doneTitle={`已停止${noun}收件`}
         failedTitle={`停止${noun}收件未完成`}
+        uncertainTitle="尚未確認是否已停止收件"
         rows={[...rows, { label: ackLabel, value: '開啟' }]}
         onBack={() => {
           if (outcome.kind === 'done') reset();
