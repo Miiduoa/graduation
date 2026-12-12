@@ -26,6 +26,7 @@ import { AdminSchools } from './AdminSchools';
 import { SCHOOL_ADMIN_PATH } from './AdminSchoolPeople';
 import { AdminMerchants } from './AdminMerchants';
 import { merchantProgramLoader } from './AdminMerchantGuide';
+import { AdminStoreStaff } from './AdminStoreStaff';
 import { AdminMerchantReview } from './AdminMerchantReview';
 import { AdminAffiliationReview } from './AdminAffiliationReview';
 import { OpsCapabilitiesContext } from './capabilities';
@@ -442,6 +443,8 @@ function Workspace({ context, suspended }: { context: string; suspended: boolean
                   go({ section: 'schools', schoolId, schoolQuery: '', schoolLifecycle: 'all' })
                 }
               />
+            ) : location.section === 'store-staff' ? (
+              <AdminStoreStaff context={context} suspended={suspended} />
             ) : location.section === 'affiliation' ? (
               !suspended && (
                 <AdminAffiliationReview

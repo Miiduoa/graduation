@@ -30,6 +30,7 @@ import {
   resolveOrderFocus,
 } from './orderDeepLink';
 import { PlatformOrders } from './PlatformOrders';
+import { CounterMyOrders } from '@/features/foodCounter/CounterMyOrders';
 
 const ORDER_STATUS_LABELS: Record<string, string> = {
   pending: '等店家接單',
@@ -320,21 +321,23 @@ function OrdersSources({
   const [cache] = useState<FoodDraftCache>(() => new Map());
   const [selectedSource, setSource] = useState<'platform' | 'legacy' | null>(null);
   // Follow resolved sign-in state until the user explicitly chooses a source.
-  const source = selectedSource ?? (() => {
-    if (platformLink.orderId && !platformLink.invalid) return 'platform';
-    if (focusOrderId && !platformLink.orderId) return 'legacy';
-    if (campusEntry && !platformLink.invalid && !platformLink.tenant) return 'legacy';
-    if (!platform) return 'legacy';
-    if (
-      platform.session ||
-      platform.loading ||
-      platform.error ||
-      platform.pendingLogout ||
-      !legacyUid
-    )
-      return 'platform';
-    return 'legacy';
-  })();
+  const source =
+    selectedSource ??
+    (() => {
+      if (platformLink.orderId && !platformLink.invalid) return 'platform';
+      if (focusOrderId && !platformLink.orderId) return 'legacy';
+      if (campusEntry && !platformLink.invalid && !platformLink.tenant) return 'legacy';
+      if (!platform) return 'legacy';
+      if (
+        platform.session ||
+        platform.loading ||
+        platform.error ||
+        platform.pendingLogout ||
+        !legacyUid
+      )
+        return 'platform';
+      return 'legacy';
+    })();
   const showSources = !!platform && (!!legacyUid || !!focusOrderId || campusEntry);
   const signInSearch = new URLSearchParams({ campus: schoolId });
   if (!platformLink.invalid && platformLink.tenant) {
@@ -344,7 +347,9 @@ function OrdersSources({
   const signInHref = '/login?returnUrl=' + encodeURIComponent(`/orders?${signInSearch.toString()}`);
   let content;
   if (source === 'legacy' || !platform) {
-    content = <OrdersRoute schoolId={schoolId} focusOrderId={focusOrderId} campusEntry={campusEntry} />;
+    content = (
+      <OrdersRoute schoolId={schoolId} focusOrderId={focusOrderId} campusEntry={campusEntry} />
+    );
   } else if (platform.pendingLogout) {
     content = (
       <div role="alert">
@@ -385,15 +390,18 @@ function OrdersSources({
     );
   } else {
     content = (
-      <PlatformOrders
-        accountId={platform.session.platformAccountId}
-        context={platform.session.context}
-        schoolId={schoolId}
-        schoolName={schoolName}
-        tenant={platformLink.tenant}
-        orderId={platformLink.orderId}
-        cache={cache}
-      />
+      <>
+        <PlatformOrders
+          accountId={platform.session.platformAccountId}
+          context={platform.session.context}
+          schoolId={schoolId}
+          schoolName={schoolName}
+          tenant={platformLink.tenant}
+          orderId={platformLink.orderId}
+          cache={cache}
+        />
+        <CounterMyOrders context={platform.session.context} />
+      </>
     );
   }
   return (
@@ -454,10 +462,7 @@ export default function OrdersPage() {
   }, [accountId, hasPlatform, platformLoading, platformError, pendingLogout]);
   const ready = campus.status === 'ready' && !!campus.schoolId;
   return (
-    <SiteShell
-      title="我的訂單"
-      schoolName={ready ? campus.schoolName : undefined}
-    >
+    <SiteShell title="我的訂單" schoolName={ready ? campus.schoolName : undefined}>
       <div className={styles.page}>
         {cleanupError ? <p role="alert">{cleanupError}</p> : null}
         {ready ? (
