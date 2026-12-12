@@ -1,73 +1,352 @@
-/* Teacher appeals desk — ruled review queue & sticky controls */
+/* Desktop teaching workspace (授課工作台 D03 / 批改與成績 D04 / 點名 D05 / 申請審核). */
+
+.page {
+  display: grid;
+  gap: 24px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 732fr) minmax(0, 400fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.column {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.cardBody {
+  display: grid;
+  gap: 12px;
+}
+
+.queueHeading {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+}
+
+.queueHeading:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.stateLine {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--muted);
+}
+
+.errorRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.errorRow p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--danger);
+}
+
+.cellStatus {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--muted);
+}
+
+.cellStatus[data-pending='true'] {
+  color: var(--text);
+  font-weight: 600;
+}
 
 .toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px 16px;
-  margin: 20px 0;
-  padding: 12px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 2px solid var(--border-strong);
-  background: var(--bg);
 }
 
-.toolbar button,
-.decisions button {
+.segment {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+}
+
+.segment button {
   min-height: 44px;
-  border-radius: 2px;
+  min-width: 96px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
 }
 
-.toolbar button:focus-visible,
+.segment button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--brand);
+}
+
+.segment button:focus-visible,
 .decisions button:focus-visible {
   outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
-li.row {
+.queue {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queue > li {
+  display: flex;
+  justify-content: space-between;
   gap: 16px 24px;
-  padding: 18px 4px;
-  transition: background-color var(--motion-fast) ease;
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
 }
 
-li.row:hover {
-  background: var(--bg-soft);
+.queue > li:first-child {
+  border-top: 0;
+  padding-top: 4px;
 }
 
-.row > div:first-child {
+.queueBody {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.queueBody h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.queueBody p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.queueMeta {
+  color: var(--muted);
+}
+
+.field {
   display: grid;
   gap: 6px;
-  min-width: 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.field input,
+.field select,
+.field textarea {
+  min-height: 56px;
+  padding: 0 16px;
+  border: 1px solid var(--control-border, var(--border));
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.field textarea {
+  min-height: 112px;
+  padding: 14px 16px;
+  resize: vertical;
+}
+
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.fieldError {
+  margin: 0;
+  color: var(--danger);
+  font-size: 14px;
+  line-height: 22px;
 }
 
 .decisions {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 8px 10px;
+  gap: 8px 12px;
   flex-shrink: 0;
 }
 
-:global(:root[data-density='compact']) .toolbar {
-  margin: 14px 0;
-  padding: 8px 0;
+.chooser {
+  display: grid;
+  gap: 16px;
 }
 
-:global(:root[data-density='compact']) li.row {
-  padding-block: 14px;
+.search {
+  max-width: 480px;
+}
+
+.courseRows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.courseRows > li + li {
+  border-top: 1px solid var(--border);
+}
+
+/* 批改與成績: queue · document · rubric */
+.grading {
+  display: grid;
+  grid-template-columns: minmax(200px, 240fr) minmax(0, 560fr) minmax(260px, 308fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.tiles {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-height: 74px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.tile[aria-current='true'] {
+  border-color: var(--brand);
+  background: var(--accent-soft);
+}
+
+.tile:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.tileName {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+
+.document {
+  display: grid;
+  gap: 16px;
+}
+
+.fileHeader {
+  display: grid;
+  gap: 4px;
+}
+
+.fileHeader h3 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+}
+
+.answer {
+  margin: 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  line-height: 26px;
+}
+
+.rubric {
+  display: grid;
+  gap: 16px;
+}
+
+.totalRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.actionStack {
+  display: grid;
+  gap: 12px;
+}
+
+.confirm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.confirm input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--brand);
+}
+
+@media (max-width: 1100px) {
+  .grading {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 640px) {
-  li.row {
+  .queue > li {
     flex-direction: column;
-  }
-
-  .row > div {
-    width: 100%;
   }
 
   .decisions {
@@ -76,11 +355,5 @@ li.row:hover {
 
   .decisions button {
     flex: 1 1 120px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  li.row {
-    transition: none;
   }
 }

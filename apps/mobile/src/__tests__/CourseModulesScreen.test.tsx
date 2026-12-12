@@ -133,3 +133,33 @@ test.each([null, ''])('keeps missing description %p out of the text preview', as
   expect(view.UNSAFE_getAllByType(Text).filter((node) => node.props.numberOfLines === 5)).toHaveLength(0);
   expect(view.getByRole('button', { name: '在 APP 內查看' })).toBeTruthy();
 });
+
+test('names the record sources that failed instead of hiding them (LA1178)', async () => {
+  jest.mocked(tcFetchHomeworkDetail).mockResolvedValue(null);
+  jest.mocked(tcFetchHomeworkSubmissions).mockRejectedValue(new Error('timeout'));
+  const view = render(
+    <CourseModulesScreen
+      navigation={mockNavigation}
+      route={{ params: { groupId: 42, groupName: '程式設計' } }}
+    />,
+  );
+  expect(await view.findByText('課程單元紀錄未完整取得')).toBeTruthy();
+  expect(view.getByText('作業紀錄')).toBeTruthy();
+  expect(view.getByText('第一章')).toBeTruthy();
+});
+
+test('a course whose sources all failed is not shown as an empty course', async () => {
+  jest.mocked(tcFetchModules).mockRejectedValue(new Error('down'));
+  jest.mocked(tcFetchCourseActivities).mockRejectedValue(new Error('down'));
+  jest.mocked(tcFetchCourseExams).mockRejectedValue(new Error('down'));
+  jest.mocked(tcFetchHomeworkActivities).mockRejectedValue(new Error('down'));
+  const view = render(
+    <CourseModulesScreen
+      navigation={mockNavigation}
+      route={{ params: { groupId: 42, groupName: '程式設計' } }}
+    />,
+  );
+  expect(await view.findByText('課程單元紀錄未完整取得')).toBeTruthy();
+  expect(view.queryByText('此課程還沒上傳教材')).toBeNull();
+  expect(view.getByText('重新讀取單元')).toBeTruthy();
+});

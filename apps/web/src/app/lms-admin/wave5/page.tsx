@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
+import { CourseSurveysPanel } from '@/features/lms-surveys/CourseSurveysPanel';
 
 type CourseRow = { id: string; title: string };
 type CalendarEvent = {
@@ -14,7 +15,6 @@ type CalendarEvent = {
   starts_at: string;
   source_kind: string | null;
 };
-type Survey = { id: string; title: string; is_anonymous: boolean; open_at: string; closes_at: string | null };
 type Group = { id: string; name: string; max_members: number | null; is_self_signup: boolean };
 type Badge = { id: string; name: string; description: string; criteria: Record<string, unknown> };
 
@@ -25,7 +25,6 @@ export default function Wave5Page() {
   const [courses, setCourses] = useState<CourseRow[]>([]);
   const [courseId, setCourseId] = useState('');
   const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [surveys, setSurveys] = useState<Survey[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [badges, setBadges] = useState<Badge[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -60,13 +59,6 @@ export default function Wave5Page() {
         p_to: new Date(Date.now() + 90 * 86400_000).toISOString(),
       });
       setEvents(((data ?? []) as CalendarEvent[]).filter((e) => e.course_id === courseId || e.scope === 'platform'));
-    } else if (tab === 'surveys') {
-      const { data } = await supabase
-        .from('surveys')
-        .select('id, title, is_anonymous, open_at, closes_at')
-        .eq('course_id', courseId)
-        .order('created_at', { ascending: false });
-      setSurveys((data ?? []) as Survey[]);
     } else if (tab === 'groups') {
       const { data } = await supabase
         .from('course_groups')
@@ -101,20 +93,6 @@ export default function Wave5Page() {
     setBusy(false);
     if (ie) { window.alert(ie.message); return; }
     setInfo('建立成功');
-    void reload();
-  }
-
-  async function createSurvey() {
-    const title = window.prompt('問卷標題');
-    if (!title) return;
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { error: ie } = await supabase.from('surveys').insert({
-      course_id: courseId, title, is_anonymous: true,
-    });
-    setBusy(false);
-    if (ie) { window.alert(ie.message); return; }
-    setInfo('問卷已建立');
     void reload();
   }
 
@@ -223,22 +201,7 @@ export default function Wave5Page() {
               </ul>
             </>
           ) : tab === 'surveys' ? (
-            <>
-              <button type="button" onClick={() => void createSurvey()} disabled={busy} style={primaryBtn}>
-                新增問卷
-              </button>
-              <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
-                {surveys.map((s) => (
-                  <li key={s.id} style={listItem}>
-                    <strong>{s.title}</strong>
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>
-                      匿名：{s.is_anonymous ? '是' : '否'}｜開放：{new Date(s.open_at).toLocaleString()}
-                      {s.closes_at ? `｜關閉：${new Date(s.closes_at).toLocaleString()}` : ''}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
+            <CourseSurveysPanel key={courseId} courseId={courseId} courseTitle={subtitle} />
           ) : tab === 'groups' ? (
             <>
               <button type="button" onClick={() => void autoAssignGroups()} disabled={busy} style={primaryBtn}>

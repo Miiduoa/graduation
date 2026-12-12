@@ -13,7 +13,6 @@ import {
   dormAnnouncementPublishedTime,
   dormAnnouncementReceipt,
   dormRequestKey,
-  parseDormResidentsCsv,
   dormWorkflowSummary,
   type DormAnnouncementReceipt,
   type DormWorkflowConfig,
@@ -23,6 +22,7 @@ import {
   type DormTicketStatus,
 } from '@campus/shared/src/dormWorkflow';
 import { getAuth } from '@/lib/firebase';
+import { DormResidentsPanel } from './DormResidentsPanel';
 import { DormWorkflowRequestError, invokeDormWorkflow } from '@/lib/dormWorkflowClient';
 type FocusTarget = HTMLInputElement;
 const READ_FAILED = '讀取失敗，請重試。';
@@ -956,33 +956,14 @@ export function DormWorkflow({
           )}
           {tab === 'residents' && config.packages && (
             <>
-              <Label>
-                CSV：學號、棟、房、床。每批最多 400 位；學號必須對應本校已啟用帳號；一般 SSO
-                帳號需完成校方身分同步；若仍無法匯入，請聯絡管理員確認校方提供的學號。
-              </Label>
-              {f('csv', '貼上住宿生 CSV', '', true)}
-              <Btn
-                label="驗證並匯入住宿生"
+              <DormResidentsPanel
+                key={capabilityKey}
+                residents={rows.residents}
+                call={call}
+                refresh={() => refresh()}
+                rosterComplete={rowsLoaded && !rows.nextCursors?.residents}
                 disabled={busy}
-                onPress={() => {
-                  try {
-                    void act({
-                      action: 'importResidents',
-                      rows: parseDormResidentsCsv(get('csv')),
-                    });
-                  } catch (e) {
-                    setNotice(e instanceof Error ? e.message : 'CSV 格式錯誤');
-                  }
-                }}
               />
-              {rows.residents.map((r) => (
-                <Box key={r.id}>
-                  <Label>
-                    {r.studentId} {r.name} · {r.building} {r.room} {r.bed}
-                  </Label>
-                  {button('移出住宿名冊', { action: 'deactivateResident', studentId: r.id })}
-                </Box>
-              ))}
               <Label strong>本棟公告</Label>
               {f('announceBuilding', '公告棟別')}
               {f('announceTitle', '公告標題')}

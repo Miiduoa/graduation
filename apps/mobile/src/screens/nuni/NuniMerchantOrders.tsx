@@ -3,11 +3,14 @@ import { ScrollView, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { NuniError } from '@campus/shared/src/nuni';
 import type {
+  NuniFoodHandoverReceipt,
+  NuniFoodShiftProjection,
   NuniFoodStaffOrderQueueItem,
   NuniFoodStaffRejectReason,
 } from '@campus/shared/src/nuniFoodTypes';
 import { useNuniDraftState } from '../../state/nuniDrafts';
 import { NuniPickupScanner } from './NuniPickupScanner';
+import { FlowCheck } from '../../components/flow/FlowCheck';
 import {
   FOOD_POLL_MS,
   FoodButton,
@@ -81,7 +84,16 @@ export function NuniMerchantOrders({
     {},
   );
   const [review, setReview] = useState<Intent | null>(null);
+  /** R175: a cash difference needs an explicit recount confirmation before handover. */
+  const [varianceChecked, setVarianceChecked] = useState(false);
+  useEffect(() => setVarianceChecked(false), [review]);
   const [notice, setNotice] = useState('');
+  /** Shift receipts (R169 / R173) are built only from the server's returned projection. */
+  const [shiftReceipt, setShiftReceipt] = useState<
+    | { kind: 'open'; shift: NuniFoodShiftProjection }
+    | { kind: 'handover'; value: NuniFoodHandoverReceipt }
+    | null
+  >(null);
   const [scanOrder, setScanOrder] = useState<string | null>(null);
   const [error, setError] = useState('');
   const loader = useCallback(async () => {
@@ -150,8 +162,12 @@ export function NuniMerchantOrders({
           });
       }
     },
-    (_receipt, intent) => {
+    (receipt, intent) => {
       setReview(null);
+      if (intent.kind === 'open')
+        setShiftReceipt({ kind: 'open', shift: receipt as NuniFoodShiftProjection });
+      else if (intent.kind === 'handover')
+        setShiftReceipt({ kind: 'handover', value: receipt as NuniFoodHandoverReceipt });
       if (intent.kind === 'fulfill')
         setTokens((previous) => ({ ...previous, [intent.orderId]: '' }));
       if (intent.kind === 'open' || intent.kind === 'handover') {
@@ -261,6 +277,12 @@ export function NuniMerchantOrders({
       idempotencyKey: `food-${Crypto.randomUUID()}`,
     });
   };
+  const expectedCash =
+    resource.data?.shift.kind === 'open' ? resource.data.shift.value.expectedCash : undefined;
+  const handoverVariance =
+    review && review.kind === 'handover' && expectedCash
+      ? review.cash - expectedCash.amountMinor
+      : null;
   const scanning =
     scanOrder &&
     resource.data?.queue.orders.find(
@@ -328,9 +350,30 @@ export function NuniMerchantOrders({
           {review.kind === 'handover' ? (
             <FoodText>這會結束目前班次，不會自動開下一班。</FoodText>
           ) : null}
+          {review.kind === 'handover' && handoverVariance !== null && handoverVariance !== 0 ? (
+            <>
+              <FoodText title>交班現金有差額</FoodText>
+              <FoodText>{`應有現金 ${money(expectedCash!)}`}</FoodText>
+              <FoodText>{`實點現金 ${money({ ...expectedCash!, amountMinor: review.cash })}`}</FoodText>
+              <FoodText alert>{`差額 ${varianceLabel(handoverVariance)}`}</FoodText>
+              <FlowCheck
+                label="已重新清點並確認差額"
+                checked={varianceChecked}
+                disabled={mutation.locked}
+                onChange={setVarianceChecked}
+              />
+            </>
+          ) : null}
           <FoodButton
-            disabled={mutation.locked || !reviewAllowed || resource.loading || !!resource.error}
+            disabled={
+              mutation.locked ||
+              !reviewAllowed ||
+              resource.loading ||
+              !!resource.error ||
+              (!!handoverVariance && !varianceChecked)
+            }
             onPress={() => {
+              if (handoverVariance && !varianceChecked) return;
               if (reviewAllowed) void mutation.send(review);
             }}
           >
@@ -340,11 +383,42 @@ export function NuniMerchantOrders({
                 ? '我已實際退還款項，確認登記'
                 : review.kind === 'fulfill'
                   ? '確認交付餐點並核銷'
-                  : '確認執行這次操作'}
+                  : review.kind === 'handover' && handoverVariance
+                    ? '確認含差額交班'
+                    : '確認執行這次操作'}
           </FoodButton>
           <FoodButton disabled={mutation.busy} onPress={() => setReview(null)}>
             返回檢查
           </FoodButton>
+        </FoodCard>
+      ) : null}
+      {shiftReceipt ? (
+        <FoodCard>
+          {shiftReceipt.kind === 'open' ? (
+            <>
+              <FoodText title>收銀班別已開啟</FoodText>
+              <FoodText>{`開班時間 ${foodTime(shiftReceipt.shift.openedAt)}`}</FoodText>
+              <FoodText>{`期初現金 ${money(shiftReceipt.shift.openingCash)}`}</FoodText>
+            </>
+          ) : (
+            <>
+              <FoodText title>本班已交班</FoodText>
+              <FoodText>
+                {`應有／實點現金 ${shiftReceipt.value.closed.expectedCash ? money(shiftReceipt.value.closed.expectedCash) : '—'} / ${shiftReceipt.value.closed.countedCash ? money(shiftReceipt.value.closed.countedCash) : '—'}`}
+              </FoodText>
+              {shiftReceipt.value.closed.expectedCash && shiftReceipt.value.closed.countedCash ? (
+                <FoodText>
+                  {`現金差額 ${varianceLabel(shiftReceipt.value.closed.countedCash.amountMinor - shiftReceipt.value.closed.expectedCash.amountMinor)}`}
+                </FoodText>
+              ) : null}
+              <FoodText>
+                {shiftReceipt.value.next
+                  ? `下一班期初現金 ${money(shiftReceipt.value.next.openingCash)}`
+                  : '未開啟下一班'}
+              </FoodText>
+            </>
+          )}
+          <FoodButton onPress={() => setShiftReceipt(null)}>返回工作台</FoodButton>
         </FoodCard>
       ) : null}
       {resource.data ? (
@@ -576,4 +650,10 @@ export function NuniMerchantOrders({
       ) : null}
     </ScrollView>
   );
+}
+
+function varianceLabel(delta: number): string {
+  if (delta === 0) return '0 元';
+  const amount = `${Math.abs(delta).toLocaleString('zh-TW')} 元`;
+  return delta < 0 ? `短少 ${amount}` : `多出 ${amount}`;
 }

@@ -82,6 +82,7 @@ import { useAdminCollectionPage } from './admin/useAdminCollectionPage';
 import { cleanupAdminExportFile, type AdminExportScopeToken } from './admin/adminScopedExport';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { Paths, File } from 'expo-file-system';
+import { AuditExportStatePanel, type AuditExportView } from '../components/admin/AuditExportStatePanel';
 
 /** 與後端 bulkUpdateSchoolAnnouncements 相同的單次上限；超過時不送出。 */
 const ANNOUNCEMENT_BATCH_LIMIT = 200;
@@ -199,13 +200,6 @@ function parseDateTimeInput(input: string): Date | null {
 
 function buildCsv(headers: string[], rows: Array<Array<unknown>>): string {
   return buildAdminCsv(headers, rows);
-}
-
-function loadedScopeHint(loaded: number, hasMore: boolean, noun: string): string {
-  if (hasMore) {
-    return `已載入 ${loaded} ${noun}；尚有未載入資料。搜尋、篩選與「已載入」匯出只涵蓋目前已載入列，不是全校全部。`;
-  }
-  return `已載入全部可讀取的 ${loaded} ${noun}；搜尋與匯出範圍即為此批資料。`;
 }
 
 function FormInput(props: {
@@ -354,6 +348,7 @@ export function AdminDashboardScreen(props: any) {
   const [logFilter, setLogFilter] = useState<LogFilterMode>('all');
   const [exportingLogs, setExportingLogs] = useState(false);
   const [exportingAllLogs, setExportingAllLogs] = useState(false);
+  const [auditExportView, setAuditExportView] = useState<AuditExportView | null>(null);
   // auth.tsx can swap user before profile settles; loading/profileLoading must deny export.
   const authSettling = Boolean(auth.loading || auth.profileLoading);
   const canExportAdminData = Boolean(
@@ -383,6 +378,8 @@ export function AdminDashboardScreen(props: any) {
       setExportingEvents(false);
       setExportingLogs(false);
       setExportingAllLogs(false);
+      setAuditExportView(null);
+      auditExportTicketRef.current = null;
     }
   }, [
     auth.user?.uid,
@@ -1365,7 +1362,9 @@ export function AdminDashboardScreen(props: any) {
         scopeNote,
       ]),
     );
-    return shareCsvFile(`admin-logs-${token.captured.schoolCode}-${Date.now()}.csv`, csv, token);
+    return shareCsvFile(`admin-logs-${token.captured.schoolCode}-${Date.now()}.csv`, csv, token, {
+      allowCacheOnlyAlert: false,
+    });
   };
 
   type LoadedLogsExportTicket = {
@@ -1495,6 +1494,8 @@ export function AdminDashboardScreen(props: any) {
     }
   };
 
+  const auditExportTicketRef = useRef<LoadedLogsExportTicket | null>(null);
+
   const exportLoadedAdminLogsCsv = async (ticket: LoadedLogsExportTicket) => {
     const session = exportSessionRef.current;
     const token = session.begin('logs-loaded', ticket.origin);
@@ -1504,9 +1505,10 @@ export function AdminDashboardScreen(props: any) {
     }
     if (ticket.rows.length === 0) {
       if (session.end(token)) setExportingLogs(false);
-      Alert.alert('提示', '目前沒有可匯出的操作紀錄。');
+      setAuditExportView({ kind: 'nothing' });
       return;
     }
+    setAuditExportView(null);
     setExportingLogs(true);
     try {
       assertExportStillCurrent(session, token);
@@ -1515,16 +1517,19 @@ export function AdminDashboardScreen(props: any) {
         count: ticket.rows.length,
       };
       const scopeNote = describeAdminLogExportScope(scope);
-      if (!(await writeAdminLogsCsv(ticket.rows, scopeNote, token))) return;
+      if (!(await writeAdminLogsCsv(ticket.rows, scopeNote, token))) {
+        if (session.isCurrent(token)) setAuditExportView({ kind: 'no-share' });
+        return;
+      }
       assertExportStillCurrent(session, token);
       logAdminAction(
         'export_admin_logs_csv',
         `count=${ticket.rows.length};scope=loaded_filtered;hasMore=${ticket.hasMore};school=${token.captured.schoolId}`,
       );
-      Alert.alert('匯出完成', scopeNote);
+      setAuditExportView({ kind: 'loaded-ready', count: ticket.rows.length });
     } catch (e: any) {
       if (e?.name === 'AbortError' || !session.isCurrent(token)) return;
-      Alert.alert('錯誤', e?.message ?? '匯出操作紀錄 CSV 失敗');
+      setAuditExportView({ kind: 'failed', message: e?.message ?? '匯出操作紀錄 CSV 失敗' });
     } finally {
       if (session.end(token)) setExportingLogs(false);
     }
@@ -1533,13 +1538,13 @@ export function AdminDashboardScreen(props: any) {
   const cancelAdminLogsFullExport = () => {
     if (exportSessionRef.current.cancel('logs-full')) {
       setExportingAllLogs(false);
-      Alert.alert('已取消', '完整操作紀錄匯出已取消；不會產生宣稱完整歷史的檔案。');
+      setAuditExportView({ kind: 'cancelled' });
     }
   };
 
   const exportAllAdminLogsCsv = async (origin: AdminExportOrigin) => {
     if (demoMode) {
-      Alert.alert('提示', '示範模式僅能匯出畫面上已載入的操作紀錄，不會向伺服器分頁擷取完整歷史。');
+      setAuditExportView({ kind: 'demo', loaded: auditExportTicketRef.current?.rows.length ?? 0 });
       return;
     }
     const session = exportSessionRef.current;
@@ -1548,6 +1553,7 @@ export function AdminDashboardScreen(props: any) {
       return;
     }
     setExportingAllLogs(true);
+    setAuditExportView({ kind: 'running', schoolName: school.name ?? '' });
 
     try {
       assertExportStillCurrent(session, token);
@@ -1559,7 +1565,7 @@ export function AdminDashboardScreen(props: any) {
       });
       assertExportStillCurrent(session, token);
       if (result.rows.length === 0) {
-        Alert.alert('提示', '目前沒有可匯出的操作紀錄。');
+        setAuditExportView({ kind: 'nothing' });
         return;
       }
       const scope = {
@@ -1569,13 +1575,21 @@ export function AdminDashboardScreen(props: any) {
         capped: result.capped,
       };
       const scopeNote = describeAdminLogExportScope(scope);
-      if (!(await writeAdminLogsCsv(result.rows, scopeNote, token))) return;
+      if (!(await writeAdminLogsCsv(result.rows, scopeNote, token))) {
+        if (session.isCurrent(token)) setAuditExportView({ kind: 'no-share' });
+        return;
+      }
       assertExportStillCurrent(session, token);
       logAdminAction(
         'export_admin_logs_csv',
         `count=${result.rows.length};scope=school_paged;complete=${result.complete};capped=${result.capped};school=${token.captured.schoolId}`,
       );
-      Alert.alert('匯出完成', scopeNote);
+      setAuditExportView({
+        kind: 'paged-ready',
+        count: result.rows.length,
+        complete: result.complete,
+        capped: result.capped,
+      });
     } catch (e: any) {
       if (
         e?.name === 'AbortError' ||
@@ -1590,13 +1604,10 @@ export function AdminDashboardScreen(props: any) {
         /permission-denied|insufficient permissions/i.test(message) ||
         e?.code === 'permission-denied'
       ) {
-        Alert.alert(
-          '權限不足',
-          '讀取操作紀錄的權限已失效或被撤銷，請重新確認 Firebase 學校管理員身分後再試。',
-        );
+        setAuditExportView({ kind: 'permission' });
         return;
       }
-      Alert.alert('錯誤', e?.message ?? '分頁匯出操作紀錄失敗');
+      setAuditExportView({ kind: 'failed', message: e?.message ?? '分頁匯出操作紀錄失敗' });
     } finally {
       if (session.end(token)) setExportingAllLogs(false);
     }
@@ -1650,21 +1661,35 @@ export function AdminDashboardScreen(props: any) {
       rows: [...filteredAdminLogs],
       hasMore: moreLogs,
     };
-    Alert.alert(
-      '匯出操作紀錄',
-      `${loadedScopeHint(adminLogs.length, moreLogs, '筆操作紀錄')}\n\n請選擇匯出範圍：`,
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: `已載入且符合篩選（${loadedTicket.rows.length} 筆）`,
-          onPress: () => void exportLoadedAdminLogsCsv(loadedTicket),
-        },
-        {
-          text: `分頁匯出完整歷史（上限 ${ADMIN_LOG_EXPORT_MAX_ROWS} 筆）`,
-          onPress: () => void exportAllAdminLogsCsv(origin),
-        },
-      ],
+    auditExportTicketRef.current = loadedTicket;
+    setAuditExportView(
+      demoMode
+        ? { kind: 'demo', loaded: loadedTicket.rows.length }
+        : {
+            kind: 'chooser',
+            filtered: loadedTicket.rows.length,
+            loaded: adminLogs.length,
+            hasMore: moreLogs,
+            maxRows: ADMIN_LOG_EXPORT_MAX_ROWS,
+          },
     );
+  };
+
+  const exportAuditTicketLoaded = () => {
+    const ticket = auditExportTicketRef.current;
+    if (!ticket) return;
+    void exportLoadedAdminLogsCsv(ticket);
+  };
+
+  const exportAuditTicketPaged = () => {
+    const ticket = auditExportTicketRef.current;
+    if (!ticket) return;
+    void exportAllAdminLogsCsv(ticket.origin);
+  };
+
+  const closeAuditExport = () => {
+    auditExportTicketRef.current = null;
+    setAuditExportView(null);
   };
 
   const logAdminAction = async (action: string, details?: string) => {
@@ -2565,10 +2590,26 @@ export function AdminDashboardScreen(props: any) {
                     }
                     onPress={promptAdminLogsExport}
                   />
-                  {exportingAllLogs && (
+                  {exportingAllLogs && !auditExportView && (
                     <Button text="取消完整匯出" kind="danger" onPress={cancelAdminLogsFullExport} />
                   )}
                 </View>
+                {auditExportView ? (
+                  <View style={{ marginTop: 12 }}>
+                    <AuditExportStatePanel
+                      view={auditExportView}
+                      onClose={closeAuditExport}
+                      onExportLoaded={exportAuditTicketLoaded}
+                      onExportPaged={exportAuditTicketPaged}
+                      onCancelRunning={cancelAdminLogsFullExport}
+                      onChooseAgain={promptAdminLogsExport}
+                      onRecheckRole={() => {
+                        closeAuditExport();
+                        void reloadLogs();
+                      }}
+                    />
+                  </View>
+                ) : null}
                 {logsLoading ? (
                   <Text style={[adminStyles.mutedNote, { marginTop: 8 }]}>載入中…</Text>
                 ) : logsError && adminLogs.length === 0 ? (

@@ -26,7 +26,7 @@ tags: [smoke, settings]
 - assertVisible:
     id: me-open-settings
     enabled: true
-- assertVisible: '使用設定'
+- assertVisible: '設定'
 - retry:
     maxRetries: 2
     commands:
@@ -39,14 +39,10 @@ tags: [smoke, settings]
           visible:
             id: settings-screen
           timeout: 15000
-      - extendedWaitUntil:
-          visible:
-            id: settings-current-account
-          timeout: 15000
 - assertVisible:
-    id: settings-current-account
-- assertVisible: '目前登入帳號'
-- assertVisible: '測試學生甲'
+    id: settings-screen
+- assertVisible:
+    id: settings-login-methods
 # Campus browsing stays on this screen; do not center, or the control sits
 # under the sticky 設定 header the same way the export row did.
 # scrollUntilVisible aborts before the opposite direction can run; probe
@@ -84,24 +80,27 @@ tags: [smoke, settings]
     text: '目前瀏覽靜宜大學，選擇其他學校'
 - scrollUntilVisible:
     element:
-      text: '^深色$'
-    direction: DOWN
-    timeout: 20000
-- tapOn: '^深色$'
-- assertVisible: '目前使用深色模式。'
-- tapOn: '^淺色$'
-- assertVisible: '目前使用淺色模式。'
-- scrollUntilVisible:
-    element:
-      id: settings-accessibility
+      id: settings-appearance
     direction: DOWN
     centerElement: true
     timeout: 20000
-- assertVisible:
-    id: settings-accessibility
-- assertVisible: '無障礙設定'
 - tapOn:
-    id: settings-accessibility
+    id: settings-appearance
+- extendedWaitUntil:
+    visible:
+      id: appearance-settings
+    timeout: 10000
+- tapOn: '^深色$'
+- tapOn: '^淺色$'
+- tapOn: '返回'
+- scrollUntilVisible:
+    element:
+      id: settings-reduce-motion
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: settings-reduce-motion
 - extendedWaitUntil:
     visible: '閱讀與操作'
     timeout: 10000
@@ -116,7 +115,6 @@ tags: [smoke, settings]
     timeout: 20000
 - assertVisible:
     id: settings-language
-- assertVisible: '介面語言'
 - tapOn:
     id: settings-language
 - extendedWaitUntil:
@@ -128,52 +126,39 @@ tags: [smoke, settings]
 - waitForAnimationToEnd:
     timeout: 5000
 - tapOn: '返回'
-# Language return keeps the previous Settings scroll offset. The account card
-# is then off-screen and omitted from the iOS tree, so identify the settings
-# shell first and scroll up until 目前登入帳號 is on screen again.
 - waitForAnimationToEnd:
     timeout: 5000
 - extendedWaitUntil:
     visible:
       id: settings-screen
     timeout: 15000
+# 匯出我的資料 moved to 設定 › 隱私與資料 › 申請匯出與刪除資料 (M48).
 - scrollUntilVisible:
     element:
-      id: settings-current-account
-    direction: UP
+      id: settings-privacy
+    direction: DOWN
+    centerElement: true
     timeout: 20000
-- assertVisible:
-    id: settings-current-account
-- assertVisible: '目前登入帳號'
-- assertVisible: '測試學生甲'
-# The account assertion above establishes a known position before export.
-# The 4+4 generic swipes missed the row in the iPhone 15 run. Restore
-# target-aware downward scrolling from that known position, as in the
-# previously passing settings flow. Re-anchor each retry if needed.
+- tapOn:
+    id: settings-privacy
+- extendedWaitUntil:
+    visible:
+      id: privacy-data
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: privacy-data-rights
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: privacy-data-rights
+- extendedWaitUntil:
+    visible:
+      id: settings-export-data
+    timeout: 15000
 - retry:
     maxRetries: 2
     commands:
-      - runFlow:
-          when:
-            notVisible:
-              id: settings-export-data
-          commands:
-            - scrollUntilVisible:
-                element:
-                  id: settings-current-account
-                direction: UP
-                timeout: 20000
-            - assertVisible:
-                id: settings-current-account
-            - scrollUntilVisible:
-                element:
-                  id: settings-export-data
-                direction: DOWN
-                timeout: 20000
-      - assertVisible:
-          id: settings-export-data
-      - assertVisible: '匯出我的資料'
-      - waitForAnimationToEnd
       - tapOn:
           id: settings-export-data
           retryTapIfNoChange: true

@@ -41,6 +41,10 @@ import {
   transferGroupOwnershipErrorMessage,
   type GroupOwnershipOrigin,
 } from '../services/groupOwnership';
+import {
+  GroupOwnershipStatePage,
+  type GroupOwnershipView,
+} from '../components/groups/GroupOwnershipStatePage';
 
 type MemberRole = 'admin' | 'owner' | 'instructor' | 'moderator' | 'member';
 
@@ -108,12 +112,17 @@ export function GroupMembersScreen(props: any) {
   const [managingMember, setManagingMember] = useState<string | null>(null);
   const [transferringOwnership, setTransferringOwnership] = useState(false);
   const [pendingTransferTarget, setPendingTransferTarget] = useState<string | null>(null);
+  const [ownershipView, setOwnershipView] = useState<GroupOwnershipView | null>(null);
+  const ownershipInFlight = useRef(false);
   const ownershipGeneration = useRef(0);
   const ownershipMounted = useRef(true);
   useEffect(() => {
     ownershipMounted.current = true;
     ownershipGeneration.current += 1;
     // New scope gets a clean transfer UI; in-flight origins keep their own operationId.
+    // A transfer still running for the old scope is shown as stale (R943), never applied.
+    setOwnershipView(ownershipInFlight.current ? { kind: 'stale' } : null);
+    ownershipInFlight.current = false;
     setTransferringOwnership(false);
     setPendingTransferTarget(null);
     setManagingMember(null);
@@ -266,18 +275,61 @@ export function GroupMembersScreen(props: any) {
     ]);
   };
 
-  const runOwnershipTransfer = async (origin: GroupOwnershipOrigin, displayName: string) => {
-    const live = {
+  const ownershipOriginLive = (origin: GroupOwnershipOrigin) =>
+    ownershipMounted.current &&
+    isGroupOwnershipOriginCurrent(origin, {
       generation: ownershipGeneration.current,
       uid: auth.user?.uid,
       schoolId: school.id,
       groupId,
-    };
-    if (!isGroupOwnershipOriginCurrent(origin, live) || !ownershipMounted.current) {
+    });
+
+  /** Re-read the actor seat: the callable reply alone is not proof of the new role. */
+  const confirmActorSeat = async (origin: GroupOwnershipOrigin, targetName: string, actorNewRole?: string) => {
+    const actorSnap = await getDoc(doc(db, 'groups', origin.groupId, 'members', origin.uid));
+    if (!ownershipOriginLive(origin)) return;
+    const actorNow = actorSnap.exists() ? (actorSnap.data() as { role?: string; status?: string }) : {};
+    reload();
+    reloadGroup();
+    reloadMyMembership();
+    if (actorNow.status !== 'active' || actorNow.role === 'owner') {
+      setOwnershipView({ kind: 'unconfirmed', targetName, origin });
       return;
     }
+    setManagingMember(null);
+    setPendingTransferTarget(null);
+    setOwnershipView({
+      kind: 'done',
+      targetName,
+      actorRole: getRoleLabel(
+        typeof actorNewRole === 'string' && actorNewRole ? actorNewRole : actorNow.role || 'member',
+      ),
+    });
+  };
+
+  const recheckOwnership = async (origin: GroupOwnershipOrigin, targetName: string) => {
+    if (!ownershipOriginLive(origin)) return;
+    setOwnershipView({ kind: 'checking', targetName, origin });
+    try {
+      await confirmActorSeat(origin, targetName);
+    } catch (error) {
+      if (!ownershipOriginLive(origin)) return;
+      setOwnershipView({
+        kind: 'unconfirmed',
+        targetName,
+        origin,
+        message: transferGroupOwnershipErrorMessage(error),
+      });
+    }
+  };
+
+  const runOwnershipTransfer = async (origin: GroupOwnershipOrigin, displayName: string) => {
+    if (!ownershipOriginLive(origin)) return;
     setTransferringOwnership(true);
     setPendingTransferTarget(origin.targetUid);
+    ownershipInFlight.current = true;
+    setOwnershipView({ kind: 'pending', targetName: displayName, groupName: group?.name ?? '' });
+    let replied = false;
     try {
       const result = await transferGroupOwnership({
         groupId: origin.groupId,
@@ -285,72 +337,30 @@ export function GroupMembersScreen(props: any) {
         operationId: origin.operationId,
         expectedCurrentOwnerUid: origin.uid,
       });
-      if (!ownershipMounted.current || !isGroupOwnershipOriginCurrent(origin, {
-        generation: ownershipGeneration.current,
-        uid: auth.user?.uid,
-        schoolId: school.id,
-        groupId,
-      })) {
-        return;
-      }
-      // Receipt / callable result is not proof of current ownership — re-read actor seat.
-      const actorSnap = await getDoc(doc(db, 'groups', origin.groupId, 'members', origin.uid));
-      if (!ownershipMounted.current || !isGroupOwnershipOriginCurrent(origin, {
-        generation: ownershipGeneration.current,
-        uid: auth.user?.uid,
-        schoolId: school.id,
-        groupId,
-      })) {
-        return;
-      }
-      const actorNow = actorSnap.exists() ? (actorSnap.data() as { role?: string; status?: string }) : {};
-      if (actorNow.status !== 'active' || actorNow.role === 'owner') {
-        Alert.alert(
-          '請更新列表',
-          '轉讓已送出，但目前還無法確認你已失去擁有者身分。請更新成員列表後再操作。',
-        );
-        reload();
-        reloadGroup();
-        reloadMyMembership();
-        return;
-      }
-      reload();
-      reloadGroup();
-      reloadMyMembership();
-      setManagingMember(null);
-      setPendingTransferTarget(null);
-      Alert.alert(
-        '已轉讓擁有權',
-        `「${displayName}」現在是群組擁有者。你的角色已改為「${getRoleLabel(
-          typeof result.actorNewRole === 'string' ? result.actorNewRole : actorNow.role || 'member',
-        )}」，之後若要退出此群組，可再執行退出。`,
-      );
+      replied = true;
+      if (!ownershipOriginLive(origin)) return;
+      await confirmActorSeat(origin, displayName, result.actorNewRole);
     } catch (error) {
-      if (!ownershipMounted.current || !isGroupOwnershipOriginCurrent(origin, {
-        generation: ownershipGeneration.current,
-        uid: auth.user?.uid,
-        schoolId: school.id,
-        groupId,
-      })) {
+      if (!ownershipOriginLive(origin)) return;
+      if (replied) {
+        // The server replied but the seat re-read failed: do not offer a second transfer.
+        setOwnershipView({
+          kind: 'unconfirmed',
+          targetName: displayName,
+          origin,
+          message: transferGroupOwnershipErrorMessage(error),
+        });
         return;
       }
-      Alert.alert('轉讓失敗', transferGroupOwnershipErrorMessage(error), [
-        { text: '關閉', style: 'cancel' },
-        {
-          text: '用同一操作重試',
-          onPress: () => void runOwnershipTransfer(origin, displayName),
-        },
-      ]);
+      setOwnershipView({
+        kind: 'failed',
+        targetName: displayName,
+        origin,
+        message: transferGroupOwnershipErrorMessage(error),
+      });
     } finally {
-      if (
-        ownershipMounted.current &&
-        isGroupOwnershipOriginCurrent(origin, {
-          generation: ownershipGeneration.current,
-          uid: auth.user?.uid,
-          schoolId: school.id,
-          groupId,
-        })
-      ) {
+      if (ownershipOriginLive(origin)) {
+        ownershipInFlight.current = false;
         setTransferringOwnership(false);
       }
     }
@@ -360,7 +370,7 @@ export function GroupMembersScreen(props: any) {
     if (!groupId || !auth.user || myRole !== 'owner') return;
     if (member.uid === auth.user.uid || member.role === 'owner') return;
     if (auth.loading || auth.profileLoading) {
-      Alert.alert('請稍候', '正在確認登入身分，請稍後再轉讓擁有權。');
+      setOwnershipView({ kind: 'identity' });
       return;
     }
 
@@ -419,6 +429,31 @@ export function GroupMembersScreen(props: any) {
       },
     ]);
   };
+
+  if (ownershipView) {
+    const backToList = () => {
+      setOwnershipView(null);
+      setPendingTransferTarget(null);
+    };
+    return (
+      <Screen>
+        <GroupOwnershipStatePage
+          view={ownershipView}
+          groupName={group?.name ?? ''}
+          identityLoading={Boolean(auth.loading || auth.profileLoading)}
+          onBack={backToList}
+          onRetry={(origin, targetName) => void runOwnershipTransfer(origin, targetName)}
+          onRecheck={(origin, targetName) => void recheckOwnership(origin, targetName)}
+          onReloadScope={() => {
+            backToList();
+            reload();
+            reloadGroup();
+            reloadMyMembership();
+          }}
+        />
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
