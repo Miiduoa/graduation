@@ -38,6 +38,7 @@ const messages: Record<string, string> = {
   CAMPUS_LOGIN_CONFLICT: '這個校園帳號已連結到另一個 nuni 帳號。請使用原本的登入方式。',
   CAMPUS_LOGIN_DISABLED: '靜宜校園帳號登入尚未開放，請使用其他已開放的登入方式。',
   CAMPUS_LOGIN_UNAVAILABLE: '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+  SERVICE_UNAVAILABLE: '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
   CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE: '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
   CAMPUS_LOGIN_EXPIRED: '這次登入流程已過期，請重新確認帳號後再開始。',
   CAMPUS_LOGIN_INPUT_INVALID: '請確認校園帳號與密碼已正確填寫，並重新勾選同意。',
@@ -77,19 +78,25 @@ async function readReply(response: Response): Promise<Record<string, unknown>> {
   if (!response.ok) {
     const code = typeof value.error === 'string' ? value.error : '';
     const known = Object.hasOwn(messages, code);
+    const retryableSchoolLogin = [
+      'CAMPUS_LOGIN_UNAVAILABLE',
+      'SERVICE_UNAVAILABLE',
+      'CAMPUS_IDENTITY_UNVERIFIED',
+    ].includes(code);
     throw new CampusEntryFailure(
       known ? messages[code] : UNKNOWN_OUTCOME,
-      !known ||
-        response.status >= 500 ||
-        [
-          'SESSION_CHANGED',
-          'SIGN_IN_REQUIRED',
-          'CAMPUS_LOGIN_EXPIRED',
-          'ORIGIN_REJECTED',
-          'CAMPUS_LOGIN_REAUTH_REQUIRED',
-          'CAMPUS_LOGIN_CANCELLED',
-          'CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE',
-        ].includes(code),
+      !retryableSchoolLogin &&
+        (!known ||
+          response.status >= 500 ||
+          [
+            'SESSION_CHANGED',
+            'SIGN_IN_REQUIRED',
+            'CAMPUS_LOGIN_EXPIRED',
+            'ORIGIN_REJECTED',
+            'CAMPUS_LOGIN_REAUTH_REQUIRED',
+            'CAMPUS_LOGIN_CANCELLED',
+            'CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE',
+          ].includes(code)),
       code,
     );
   }

@@ -1226,11 +1226,17 @@ export function createPuCampusGateway(
             route, stage: 'verify', ...(strict ? { code: 'IDENTITY_EVIDENCE_UNAVAILABLE' } : {}),
           });
         }
-        // The existing CAS compatibility flow is intentionally not an account proof.
-        // Origin-isolated legacy CAS remains separate from strict profile identity evidence.
-        if (strict) throw new PuCampusError('unverified', '目前無法驗證校園帳號', {
-          route, stage: 'verify', code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
-        });
+        // Student identity evidence stays native-only. Campus login follows the
+        // working workspace path: PU native /api/login currently answers 400,
+        // so continue through identity CAS with a fresh origin-isolated jar.
+        // HTML from CAS is still not campus identity evidence; campus callers
+        // must read /api/profile after CAS. A native 200 without a usable
+        // session is not treated as "API disabled".
+        if (identityEvidence === 'student' || (strict && posted.status === 200)) {
+          throw new PuCampusError('unverified', '目前無法驗證校園帳號', {
+            route, stage: 'verify', code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+          });
+        }
         const nativeFallback = new PuCampusError('unavailable', '學校系統無回應', {
           route,
           stage: 'submit',
@@ -1328,12 +1334,18 @@ export function createPuCampusGateway(
               'missing',
               deadline,
               options.signal,
+              identityEvidence,
             );
             if (verified) { remaining('verify'); return verified; }
           } catch (error) {
             const timedOut = error instanceof PuCampusError && error.kind === 'timeout';
-            if (!timedOut || !casSession) throw error;
+            if (strict || !timedOut || !casSession) throw error;
           }
+        }
+        if (strict) {
+          throw new PuCampusError('unverified', '目前無法驗證校園帳號', {
+            route, stage: 'verify', code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+          });
         }
         if (casSession) {
           remaining('verify');

@@ -409,12 +409,18 @@ describe('campus account entry boundaries', () => {
       'CAMPUS_LOGIN_UNAVAILABLE',
       503,
       '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
-      true,
+      false,
+    ],
+    [
+      'SERVICE_UNAVAILABLE',
+      503,
+      '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+      false,
     ],
     ['CAMPUS_LOGIN_INPUT_INVALID', 422, '請確認校園帳號與密碼已正確填寫，並重新勾選同意。', false],
     ['CAMPUS_LOGIN_CONSENT_REQUIRED', 403, '請確認這是自己的校園帳號，並勾選同意後再繼續。', false],
     ['CAMPUS_LOGIN_REAUTH_REQUIRED', 401, '校園帳號需要重新驗證，請重新確認帳號後再試。', true],
-    ['CAMPUS_IDENTITY_UNVERIFIED', 502, '目前無法確認校園帳號的回應，請稍後再試。', true],
+    ['CAMPUS_IDENTITY_UNVERIFIED', 502, '目前無法確認校園帳號的回應，請稍後再試。', false],
     ['CAMPUS_LOGIN_INVALID_RESPONSE', 502, '目前無法確認校園帳號的回應，請稍後再試。', true],
     ['CAMPUS_LOGIN_CANCELLED', 499, '已停止等待這次操作，請先重新確認帳號狀態。', true],
     [
@@ -444,6 +450,22 @@ describe('campus account entry boundaries', () => {
       expect(mocks.replace).not.toHaveBeenCalled();
     },
   );
+
+  it('keeps the form after a named school login failure instead of an unconfirmed outcome', async () => {
+    mocks.fetch.mockResolvedValue(response({ error: 'CAMPUS_LOGIN_UNAVAILABLE' }, 503));
+    render(entry());
+    fill();
+    submit();
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+    );
+    expect(screen.getByRole('heading', { name: '使用校園帳號登入' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '暫時無法確認帳號' })).toBeNull();
+    expect(screen.getByRole('form')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '重新確認帳號' })).toBeNull();
+    expect(mocks.fetch).toHaveBeenCalledOnce();
+  });
 
   it('does not retry an unknown network outcome and offers a read of account state', async () => {
     mocks.fetch.mockRejectedValue(new Error('private-credential-material'));
