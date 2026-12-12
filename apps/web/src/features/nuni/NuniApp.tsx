@@ -8,7 +8,7 @@ import {
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   NuniError,
   nuniErrorMessage,
@@ -46,6 +46,8 @@ import {
 import { LoginLink } from '@/components/LoginLink';
 import { StatusView } from '@/components/ui/StatusView';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useCampusBrowseContext } from '@/lib/useCampusBrowseContext';
+import { PlatformCourseNotes } from './PlatformCourseNotes';
 import { UnconnectedCourseDiscussion } from './UnconnectedCourseDiscussion';
 import { CourseAssignments } from './CourseAssignments';
 import { UnifiedWorkspaceList } from './UnifiedWorkspaceList';
@@ -109,7 +111,8 @@ function Workspace({ id }: { id: string }) {
   const hash = useLocationHash();
   const params = useSearchParams();
   const classes = useClasses(beginCourseRequest);
-  const { refresh, session, pendingLogout } = useNuniSession();
+  const { refresh, session, pendingLogout, loading: sessionLoading, error: sessionError } = useNuniSession();
+  const notesCampus = useCampusBrowseContext({ schoolId: params.get('schoolId') ?? undefined, campus: params.get('campus') ?? undefined });
   const [data, setData] = useState<{
     workspace: NuniWorkspace;
     assignments: NuniAssignment[];
@@ -121,6 +124,7 @@ function Workspace({ id }: { id: string }) {
   useEffect(() => {
     liveClasses.current = classes;
   });
+  const readNotesWorkspace = useCallback(() => liveClasses.current.get(id), [id]);
   const [assignmentSync, setAssignmentSync] = useState<AssignmentSync>({
     state: 'updating',
     updatedAt: null,
@@ -276,6 +280,7 @@ function Workspace({ id }: { id: string }) {
     ['assignments', '作業'],
     ['quizzes', '測驗'],
     ['discussion', '課程討論'],
+    ['notes', '課程筆記'],
     ['attendance', teacher ? '點名' : '出席'],
     ...(teacher ? [['members', '名冊'] as [CoursePanel, string]] : []),
   ];
@@ -486,6 +491,16 @@ function Workspace({ id }: { id: string }) {
               beginRequest={beginCourseRequest}
               refreshVersion={epoch}
             />
+          </section>
+        )}
+        {tab === 'notes' && (
+          <section role="tabpanel" id="panel-notes" aria-labelledby="tab-notes">
+            {sessionLoading || notesCampus.status === 'loading' ? <p role="status">正在確認課程…</p>
+              : !session || pendingLogout || sessionError || !notesCampus.schoolId || notesCampus.status !== 'ready' ?
+                <p role="status">請確認登入帳號及所選校園後開啟筆記。</p>
+              : <PlatformCourseNotes key={JSON.stringify([session.context, session.platformAccountId, notesCampus.schoolId, id])}
+                  scope={{ source: 'nuni', ownerId: session.platformAccountId, schoolId: notesCampus.schoolId, courseId: id }}
+                  read={readNotesWorkspace} onBack={() => setTab('outline')} />}
           </section>
         )}
         {tab === 'discussion' && session && (

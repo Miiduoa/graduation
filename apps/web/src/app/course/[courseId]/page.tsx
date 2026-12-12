@@ -533,10 +533,12 @@ function CourseContent({ courseId, uid, campusSearch }: { courseId: string; uid:
         description={course.description || undefined}
         actions={
           <>
-            <Link className="btn" href={campusServiceHref(
-              `/course/${encodeURIComponent(courseId)}/discussion`,
-              course.schoolId ? new URLSearchParams({ schoolId: course.schoolId, campus: course.schoolId }).toString() : campusSearch,
-            )}>課程討論</Link>
+            {([['discussion', '課程討論'], ['notes', '課程筆記']] as const).map(([path, label]) => (
+              <Link key={path} className="btn" href={campusServiceHref(
+                `/course/${encodeURIComponent(courseId)}/${path}`,
+                course.schoolId ? new URLSearchParams({ schoolId: course.schoolId, campus: course.schoolId }).toString() : campusSearch,
+              )}>{label}</Link>
+            ))}
             {/* A document navigation applies the attendance page's camera policy. */}
             <a href={`/course/${encodeURIComponent(courseId)}/attendance`} className="btn">
               {course.canTeach ? '管理課堂點名' : '簽到與出席紀錄'}

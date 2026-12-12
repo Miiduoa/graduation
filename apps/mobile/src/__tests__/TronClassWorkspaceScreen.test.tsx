@@ -55,6 +55,15 @@ let mockSchool: {
   user: { uid: string } | null; loading: boolean; tokenExpired: boolean;
   profile?: { uid: string; schoolId: string }; profileLoading?: boolean;
 };
+let mockNotesSchoolId: string | null = null;
+jest.mock('../state/school', () => ({
+  ...jest.requireActual('../state/school'),
+  useOptionalSchool: () => ({ selectionReady: true, schoolId: mockNotesSchoolId }),
+}));
+jest.mock('../screens/CourseNotesScreen', () => ({
+  VerifiedCourseNotes: ({ scope }: { scope: unknown }) =>
+    require('react').createElement(require('react-native').Text, null, JSON.stringify(scope)),
+}));
 let mockPreparation = preparation;
 let mockConnection = connection;
 let mockSnapshot = snapshot;
@@ -191,6 +200,8 @@ async function defaultRequest(_path: string, _context: string, input: Record<str
       throw new Error('unexpected action');
   }
 }
+afterEach(() => { mockNotesSchoolId = null; });
+
 beforeEach(async () => {
   retainNativeTronClassAttendanceRevision(`platform:${accountA}`, null);
   retainNativeTronClassAttendanceRevision(`platform:${accountB}`, null);
@@ -500,6 +511,32 @@ it('requires a current school profile for a Firebase-only course handoff and sup
   expect(await view.findByRole('button', { name: homework.title })).toBeTruthy();
   expect(actions('sync')).toHaveLength(1);
   expect(actions('sync')[0]).not.toHaveProperty('courseId');
+});
+
+it('opens private notes only from the current school course and isolates a changed school login under the same platform user', async () => {
+  mockNotesSchoolId = 'pu';
+  const open = async (key: string) => {
+    const view = render(<TronClassWorkspaceScreen initialCourse={10} />);
+    fireEvent.press(await view.findByRole('button', { name: '課程筆記' }));
+    await view.findByText(JSON.stringify({
+      source: 'tronclass',
+      ownerId: JSON.stringify([`platform:${accountA}`, key]),
+      schoolId: 'pu',
+      courseId: '10',
+    }));
+    return view;
+  };
+  const first = await open(studentKey);
+  mockNotesSchoolId = 'other-campus';
+  first.rerender(<TronClassWorkspaceScreen initialCourse={10} />);
+  expect(first.queryByText(new RegExp(studentKey))).toBeNull();
+  expect(first.queryByRole('button', { name: '課程筆記' })).toBeNull();
+  first.unmount();
+  mockNotesSchoolId = 'pu';
+  mockConnection = { ...connection, revision: nextRevision, studentKey: 'f'.repeat(64) };
+  mockSnapshot = { ...snapshot, revision: nextRevision };
+  await open('f'.repeat(64));
+  expect(actions('connect')).toHaveLength(0);
 });
 
 it('keeps the course directory when the bound account cannot see the requested course', async () => {

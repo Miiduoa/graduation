@@ -28,7 +28,7 @@ const hiddenStates = [
   'deleted',
 ];
 const validId = (id: string) => Boolean(id && id.length <= 160 && !id.includes('/'));
-export function watchCourseDiscussion(scope: Scope, publish: (access: Access) => void) {
+export function watchCourseAccess(scope: Scope, publish: (access: Access) => void) {
   const { uid, schoolId, courseId } = scope;
   if (![uid, schoolId, courseId].every(validId)) {
     publish({ status: 'denied' });
@@ -99,6 +99,8 @@ export function watchCourseDiscussion(scope: Scope, publish: (access: Access) =>
     stopMember();
   };
 }
+
+export const watchCourseDiscussion = watchCourseAccess;
 
 function assertScope({ uid, schoolId, courseId }: Scope, ids: string[], current: () => boolean) {
   if (

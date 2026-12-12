@@ -45,7 +45,7 @@ const path = { campus: 'pu', courseId: '12', homeworkId: '51' };
 const page = (query: Record<string, string | string[] | undefined> = path) =>
   TronClassPage({ searchParams: Promise.resolve(query) });
 
-function school() {
+function school(studentKey: string | null = 'c'.repeat(64)) {
   const index: TronClassCourseIndex = { kind: 'course-index', revision, fetchedAt: snapshot.fetchedAt, courses: [course], errors: [], partial: false };
   const directory = vi.fn(async () => index);
   const prepare = vi.fn(async () => Response.json(preparation));
@@ -59,7 +59,7 @@ function school() {
     calls.push(input);
     switch (input.action) {
       case 'status': return Response.json({ schoolId: 'pu', connected: true, revision, account: 'fixture',
-        userName: '測試學生', studentKey: 'c'.repeat(64), expiresAt: '2099-12-05T02:00:00.000Z' });
+        userName: '測試學生', studentKey, expiresAt: '2099-12-05T02:00:00.000Z' });
       case 'courses': return Response.json(await directory());
       case 'exams': return exams();
       case 'attendance': return Response.json({ source: 'tronclass', schoolId: 'pu', courseId: input.courseId, revision, fetchedAt: snapshot.fetchedAt, sessions: [] });
@@ -658,4 +658,28 @@ it('sends a confirmed teacher to school attendance management without student ch
   expect(schoolLink.getAttribute('href')).toBe('https://tronclass.pu.edu.tw/course/12/content');
   expect(calls.map(row => row.action)).toEqual(['status', 'courses']);
   expect(screen.queryByRole('button', { name: '重新整理點名' })).toBeNull();
+});
+
+it('opens a verified bound school course notebook on this device without sending a school write', async () => {
+  const { calls } = school();
+  browseNavigation.params = new URLSearchParams('campus=pu&tab=attendance');
+  render(await page({ campus:'pu', tab:'attendance' }));
+  fireEvent.click(await screen.findByRole('button', { name: tronClassCourseDirectoryAccessName(course) }));
+  fireEvent.click(await screen.findByRole('button', { name: '課程筆記' }));
+  fireEvent.click(await screen.findByRole('button', { name: '新增第一則筆記' }));
+  fireEvent.change(screen.getByLabelText('筆記內容'), { target: {value:'只在此裝置的文字'} });
+  fireEvent.click(screen.getByRole('button',{name:'取消'}));
+  expect(screen.getByRole('heading',{name:'保留筆記草稿'})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'放棄修改'})); fireEvent.click(screen.getByRole('button',{name:'返回課程'}));
+  expect(screen.getByRole('button',{name:'課程筆記'})).toBeTruthy();
+  expect(JSON.stringify(calls)).not.toContain('只在此裝置的文字');
+});
+
+it('keeps course notes closed when a school connection has no verified student identity', async () => {
+  school(null);
+  browseNavigation.params = new URLSearchParams('campus=pu&tab=attendance');
+  render(await page({ campus: 'pu', tab: 'attendance' }));
+  fireEvent.click(await screen.findByRole('button', { name: tronClassCourseDirectoryAccessName(course) }));
+  await screen.findByRole('heading', { name: course.name });
+  expect(screen.queryByRole('button', { name: '課程筆記' })).toBeNull();
 });

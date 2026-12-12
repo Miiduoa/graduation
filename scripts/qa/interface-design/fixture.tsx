@@ -14,6 +14,7 @@ import { PageRecovery } from '../../../apps/web/src/components/PageRecovery';
 import { PageLoadingCard } from '../../../apps/web/src/components/PageLoadingCard';
 import { ServiceDirectory } from '../../../apps/web/src/components/ServiceDirectory';
 import { CourseEditing } from './course-editing';
+import { CourseNotes } from '../../../apps/web/src/features/nuni/CourseNotes';
 import { RecordEditing } from './record-editing';
 import SearchPage from '../../../apps/web/src/app/search/page';
 import LifePage from '../../../apps/web/src/app/life/page';
@@ -356,6 +357,14 @@ function Fixture() {
                 <PageLoadingCard message="正在讀取課程內容…" />
                 <PageLoadingCard message="正在確認登入狀態…" compact />
                 <PageLoadingCard message="正在讀取跨領域人工智慧實務與應用專題課程的教材與作業資料…" />
+              </section>
+            ) : pathname === '/course/interface-notes/notes' ? (
+              <section aria-label="課程筆記驗收">
+                <CourseNotes
+                  scope={{ source: 'school-group', ownerId: 'interface-student', schoolId: 'pu', courseId: 'interface-notes' }}
+                  courseName="資料庫"
+                  onBack={() => navigate('/course/interface-notes')}
+                />
               </section>
             ) : pathname === '/interface-course-editing' ? (
               <CourseEditing />

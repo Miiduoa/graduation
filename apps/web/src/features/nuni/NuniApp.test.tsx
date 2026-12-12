@@ -1052,3 +1052,25 @@ it('opens the course discussion connection state from the real platform course a
   fireEvent.click(screen.getByRole('button', { name: '查看課程來源' }));
   expect(screen.getByRole('tab', { name: '總覽' })).toHaveProperty('ariaSelected', 'true');
 });
+
+it('opens scoped local course notes from the permitted platform workspace and returns to the overview', async () => {
+  memberRole = 'student';
+  renderEligiblePuStudentApp();
+  fireEvent.click(await screen.findByRole('tab', {name:'課程筆記'}));
+  expect(await screen.findByRole('button', {name:'新增第一則筆記'})).toBeTruthy();
+  expect(new URLSearchParams(window.location.search).get('view')).toBe('notes');
+  fireEvent.click(screen.getByRole('button',{name:'返回課程'}));
+  expect(screen.getByRole('tab',{name:'總覽'}).getAttribute('aria-selected')).toBe('true');
+});
+
+it('closes the current notebook when the workspace membership is revoked on return', async () => {
+  memberRole = 'student';
+  renderEligiblePuStudentApp();
+  fireEvent.click(await screen.findByRole('tab', { name: '課程筆記' }));
+  fireEvent.click(await screen.findByRole('button', { name: '新增第一則筆記' }));
+  fireEvent.change(screen.getByLabelText('筆記內容'), { target: { value: '原課程的草稿' } });
+  failure = new NuniError(403, 'FORBIDDEN');
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  await screen.findByRole('heading', {name: '無法開啟這門課程'});
+  expect(screen.queryByDisplayValue('原課程的草稿')).toBeNull();
+});

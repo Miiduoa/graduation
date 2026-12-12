@@ -1,3 +1,6 @@
+import { useOptionalSchool } from '../state/school';
+import { VerifiedCourseNotes } from './CourseNotesScreen';
+import { courseNotesStorageKey } from '@campus/shared/src/courseNotes';
 import { TronClassExamList } from './tronclass/TronClassExamList';
 import { canPreviewNativeTronClassMaterial, createNativeTronClassMaterialPreview, type NativeTronClassMaterialPreview } from '../services/tronClassNativeMaterialPreview';
 import { createTronClassBindingConsent, type TronClassBindingConsent } from '@campus/shared/src/tronClassBindingConsent';
@@ -315,6 +318,8 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
   entry: WorkspaceEntry;
 }) {
   const navigation = React.useContext(NavigationContext);
+  const notesSchool = useOptionalSchool();
+  const [openedNotes, setOpenedNotes] = useState('');
   const session = useNuniSession().session;
   const loginRevision = session?.courseworkRevision;
   const [connection, setConnection] = useState<TronClassConnection | null>(null);
@@ -1151,6 +1156,33 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
     // closing the form alone is never evidence that a school action succeeded.
     void readCourseData(binding, page.returnScope);
   }
+  const noteSchoolId = notesSchool?.selectionReady && isProvidenceSchoolId(notesSchool.schoolId)
+    ? notesSchool.schoolId : null;
+  const studentKey = connection?.studentKey;
+  // The selected course and student identity must belong to the same live school binding.
+  const directoryRevision = (courseIndex ?? snapshot)?.revision;
+  const notesScope = canReadCourses && selectedCourse && noteSchoolId && studentKey &&
+    /^[a-f0-9]{64}$/.test(studentKey) && directoryRevision === connection?.revision && isBindingCurrent()
+    ? {
+        source: 'tronclass' as const,
+        ownerId: JSON.stringify([owner, studentKey]),
+        schoolId: noteSchoolId,
+        courseId: String(selectedCourse.id),
+      }
+    : null;
+  const notesVisit = notesScope ? JSON.stringify([courseNotesStorageKey(notesScope), connection?.revision]) : '';
+  if (notesScope && openedNotes === notesVisit && selectedCourse) {
+    return (
+      <VerifiedCourseNotes
+        key={notesVisit}
+        scope={notesScope}
+        courseName={selectedCourse.name}
+        navigation={navigation ?? undefined}
+        onClose={() => setOpenedNotes('')}
+        isCurrent={isBindingCurrent}
+      />
+    );
+  }
   return (
     <TronClassSchoolAccount.Provider value={{
       account: connection?.account ?? null,
@@ -1404,6 +1436,7 @@ function NativeTronClassWorkspace({ client, owner, bindingConsent, entry }: {
       ) : null}
       {canReadCourses && !selected && courseId !== undefined ? (
         <AICard title={courseId === null ? '跨課程作業總覽' : selectedCourse?.name || '所選課程'}>
+          {notesScope && <AIButton label="課程筆記" onPress={() => setOpenedNotes(notesVisit)} />}
           <Text style={copy}>
             {selectedCourse
               ? [tronClassCourseMeta(selectedCourse), tronClassCourseStatusLabel(selectedCourse.status)].filter(Boolean).join(' · ')

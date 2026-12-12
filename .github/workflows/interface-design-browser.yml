@@ -29,6 +29,9 @@ on:
       - 'apps/web/src/components/ui/**'
       - 'apps/web/src/features/nuni/AssignmentFileFields*'
       - 'apps/web/src/features/nuni/CourseLearning.module.css'
+      - 'apps/web/src/features/nuni/CourseNotes*'
+      - 'apps/web/src/lib/courseNotes*'
+      - 'packages/shared/src/courseNotes*'
       - 'apps/web/src/features/nuni/NuniApp.module.css'
       - 'apps/web/src/features/nuni/PhotoPdfEditor*'
       - 'apps/web/src/features/nuni/photoPdf*'
@@ -107,6 +110,9 @@ jobs:
       - name: Verify teacher tasks, attachment feedback and real community forms
         if: success() || failure()
         run: python scripts/qa/interface-design/task_flow.py
+      - name: Verify the nine course-note screens in Chromium
+        if: success() || failure()
+        run: python scripts/qa/interface-design/course_notes.py
       - name: Upload rendered evidence and source hashes
         if: always()
         uses: actions/upload-artifact@v7

@@ -20,10 +20,11 @@ def require(condition, message):
 
 def records(file, header):
     lines = file.read_text(encoding='utf-8').splitlines()
-    require(lines and lines[0].split('\t') == header.split(), f'{file.name} 表頭有誤')
+    columns = header.split()
+    require(lines and lines[0].split('\t') == columns, f'{file.name} 表頭有誤')
     for i, line in enumerate(lines[1:], 2):
         fields = line.split('\t')
-        require(len(fields) == 4 and all(s.strip() for s in fields), f'{file.name}:{i} 欄位有誤')
+        require(len(fields) == len(columns) and all(s.strip() for s in fields), f'{file.name}:{i} 欄位有誤')
         yield fields
 
 
@@ -130,6 +131,26 @@ def load_controls(file, frames):
     return controls
 
 
+def load_overview(file):
+    items, seen = [], set()
+    for node, kind, name, variants, actions in records(file, 'node kind name variants url_actions'):
+        require(kind in {'FRAME', 'COMPONENT', 'COMPONENT_SET'}, f'{node} 設計項目類型有誤')
+        require(bool(re.fullmatch(r'0|[1-9]\d*', actions)), f'{node} 外部連結數有誤')
+        members = [] if variants == '-' else variants.split('|')
+        require(bool(members) == (kind == 'COMPONENT_SET'), f'{node} 元件組的變體有誤')
+        identifiers = [node]
+        for member in members:
+            match = re.fullmatch(r'(\d+:\d+),([\w -]+=[\w -]+)', member)
+            require(match, f'{node} 變體格式有誤')
+            identifiers.append(match[1])
+        for identifier in identifiers:
+            require(re.fullmatch(r'\d+:\d+', identifier) and identifier not in seen,
+                    f'{identifier} 節點格式有誤或重複')
+            seen.add(identifier)
+        items.append((node, kind, name, variants, int(actions)))
+    return items
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('code', nargs='*', help='畫板代碼或節點，例如 M19 LA014D 6:24')
@@ -139,7 +160,17 @@ def main():
     parser.add_argument('--all', action='store_true', help='將展開的 TSV 輸出至標準輸出')
     parser.add_argument('--controls', action='store_true', help='一併列出 Figma 可見控制項類別和原型綁定')
     parser.add_argument('--missing-controls', action='store_true', help='列出尚未讀取 Figma 控制項的畫板')
+    parser.add_argument('--overview', action='store_true', help='列出設計總覽頁的說明畫板、元件與變體')
     args = parser.parse_args()
+    if args.overview:
+        if args.code or args.compare or args.gaps or args.all or args.controls or args.missing_controls:
+            parser.error('--overview 可搭配 --search，以名稱或節點篩選設計總覽')
+        items = load_overview(HERE / 'overview.tsv')
+        print('節點', '類型', '名稱', '變體節點與名稱', '開啟網址動作數', sep='\t')
+        for item in items:
+            if not args.search or args.search.casefold() in ' '.join(item[:4]).casefold():
+                print(*item, sep='\t')
+        return
     frames = load_frames(HERE / 'frames.tsv')
     rules = load_rules(HERE / 'coverage.tsv', {f[0] for f in frames.values()})
     controls = load_controls(HERE / 'controls.tsv', frames) if args.controls or args.missing_controls else {}
@@ -173,7 +204,10 @@ def main():
               FIGMA + '?node-id=' + node.replace(':', '-'), *extra, sep='\t')
         count += 1
     if listing:
-        require(count, '沒有符合條件的畫板')
+        if not count and args.missing_controls:
+            print('沒有缺少控制項索引的畫板。')
+        else:
+            require(count, '沒有符合條件的畫板')
     else:
         unique = {p for _, paths, _ in rules.values() for p in paths}
         print(f'{len(frames)} 張畫板，{len(rules)} 組代碼，{len(unique)} 個相關程式檔')

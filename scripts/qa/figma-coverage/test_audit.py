@@ -28,13 +28,18 @@ class CoverageTest(unittest.TestCase):
 
     def test_live_controls_and_prototype_links(self):
         controls = load_controls(HERE / 'controls.tsv', self.frames)
-        self.assertEqual(len(controls), 3530)
-        self.assertTrue(controls.keys() < self.frames.keys())
-        self.assertEqual(Counter(self.frames[code][1] for code in controls), {'手機': 3105, '桌面': 425})
+        self.assertEqual(len(controls), 6186)
+        self.assertEqual(controls.keys(), self.frames.keys())
+        self.assertEqual(Counter(self.frames[code][1] for code in controls), {'手機': 3105, '桌面': 3081})
         self.assertIn('Field=3', controls['M02'][0].split(','))
         self.assertIn('6:151,ON_CLICK,NODE,NAVIGATE,6:174', controls['M02'][1].split('|'))
         self.assertIn('Field=1', controls['NX321'][0].split(','))
         self.assertEqual(controls['NX321'][1], '-')
+        self.assertIn('Search=1', controls['SV946D'][0].split(','))
+        self.assertEqual(controls['SV946D'][1], '-')
+        self.assertEqual(sum(int(role.split('=')[1]) for value, _ in controls.values()
+                             for role in value.split(',') if role != '-'), 48550)
+        self.assertEqual(sum(len(actions.split('|')) for _, actions in controls.values() if actions != '-'), 1038)
 
     def test_missing_and_overlapping_rules_fail(self):
         with tempfile.TemporaryDirectory() as directory:
