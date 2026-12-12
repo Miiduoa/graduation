@@ -150,12 +150,16 @@ function perception(
   };
 }
 
-function show(value: AgentPerceptionValue | null) {
-  return render(
+function settingsFor(value: AgentPerceptionValue | null) {
+  return (
     <AgentPerceptionContext.Provider value={value}>
       <AgentPerceptionSettingsSection />
-    </AgentPerceptionContext.Provider>,
+    </AgentPerceptionContext.Provider>
   );
+}
+
+function show(value: AgentPerceptionValue | null) {
+  return render(settingsFor(value));
 }
 
 const toggle = (name: string | RegExp) => screen.getByRole('switch', { name });
@@ -340,6 +344,7 @@ test('turns system notifications off without asking the phone again', () => {
 });
 
 test('shows what it remembers, watches and will remind, each with its own way out', () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   const state = taughtMind();
   const value = perception(state);
   show(value);
@@ -357,7 +362,74 @@ test('shows what it remembers, watches and will remind, each with its own way ou
   expect(value.cancelReminders).toHaveBeenLastCalledWith([reminder.id]);
   expect(screen.queryByText('1 個留意・1 個提醒')).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: '全部忘記' }));
-  expect(value.forget).toHaveBeenLastCalledWith('all');
+  expect(value.forget).toHaveBeenLastCalledWith([memory.id]);
+  expect(alert.mock.calls[0][0]).toBe('忘記所有記得的事？');
+});
+
+test('forgets all device memories only after confirmation, once, without clearing watches or reminders', () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const value = perception(taughtMind());
+  show(value);
+  openGroup('記得的事');
+  fireEvent.press(screen.getByRole('button', { name: '全部忘記' }));
+  expect(value.forget).not.toHaveBeenCalled();
+  expect(alert.mock.calls[0][0]).toBe('忘記所有記得的事？');
+  expect(alert.mock.calls[0][1]).toBe('將清除這台裝置記得的事。提醒與留意項目會保留。');
+  const confirm = alert.mock.calls[0][2]!.find(button => button.text === '全部忘記')!;
+  expect(confirm.style).toBe('destructive');
+  confirm.onPress?.();
+  confirm.onPress?.();
+  expect(value.forget).toHaveBeenCalledTimes(1);
+  expect(value.forget).toHaveBeenCalledWith('all');
+  expect(value.unwatch).not.toHaveBeenCalled();
+  expect(value.cancelReminders).not.toHaveBeenCalled();
+  expect(value.erase).not.toHaveBeenCalled();
+  expect(value.updateSettings).not.toHaveBeenCalled();
+});
+
+test.each(['cancel', 'dismiss'])('retains memories after %s and ignores a late confirmation from the closed dialog', action => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const value = perception(taughtMind());
+  show(value);
+  openGroup('記得的事');
+  fireEvent.press(screen.getByRole('button', { name: '全部忘記' }));
+  const [, , buttons, options] = alert.mock.calls[0];
+  if (action === 'cancel') buttons!.find(button => button.text === '保留記憶')!.onPress?.();
+  else options?.onDismiss?.();
+  buttons!.find(button => button.text === '全部忘記')!.onPress?.();
+  expect(value.forget).not.toHaveBeenCalled();
+  expect(screen.getByText(value.state!.memories[0].text)).toBeTruthy();
+});
+
+test.each(['account', 'campus', 'logout', 'away-and-back'])('ignores an old forget dialog after a %s transition', change => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const value = perception(taughtMind());
+  const view = show(value);
+  openGroup('記得的事');
+  fireEvent.press(screen.getByRole('button', { name: '全部忘記' }));
+  const confirm = alert.mock.calls[0][2]!.find(button => button.text === '全部忘記')!;
+  const next = perception(taughtMind(), change === 'logout'
+    ? { ready: false, state: null, identity: null }
+    : { identity: change === 'campus'
+      ? { ...value.identity!, schoolId: 'nthu' }
+      : { ...value.identity!, owner: 'firebase:student-b', kind: 'firebase', firebaseUid: 'student-b' } });
+  view.rerender(settingsFor(next));
+  if (change === 'away-and-back') view.rerender(settingsFor(value));
+  confirm.onPress?.();
+  expect(value.forget).not.toHaveBeenCalled();
+  expect(next.forget).not.toHaveBeenCalled();
+});
+
+test('an unmounted settings screen cannot clear memories through a remaining native dialog', () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const value = perception(taughtMind());
+  const view = show(value);
+  openGroup('記得的事');
+  fireEvent.press(screen.getByRole('button', { name: '全部忘記' }));
+  const confirm = alert.mock.calls[0][2]!.find(button => button.text === '全部忘記')!;
+  view.unmount();
+  confirm.onPress?.();
+  expect(value.forget).not.toHaveBeenCalled();
 });
 
 test('words a reminder put off past midnight for the day it is read on', () => {

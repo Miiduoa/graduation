@@ -1,0 +1,70 @@
+{
+  "date": "2026-12-12",
+  "timezone": "Asia/Taipei",
+  "workingBase": "ae65e47997106f3d5731c740dbba513a1bb8770d",
+  "remoteEquivalentBase": "bc5e2d0108ab13d117b4a5c27d86419cfe0b9144",
+  "runtime": {
+    "node": "22.23.5",
+    "pnpm": "10.28.2"
+  },
+  "tests": {
+    "assistant": 100,
+    "teacherGradebook": 60,
+    "login": 199,
+    "nativeMemory": 32,
+    "mergedUpstreamDelta": 215,
+    "total": 606
+  },
+  "browser": {
+    "assistant": {
+      "scenarios": 8,
+      "checks": 136
+    },
+    "teacherGradebook": {
+      "scenarios": 4,
+      "checks": 36
+    },
+    "login": {
+      "scenarios": 2,
+      "mode": "actual Next development page with synthetic guest API; no OAuth submission"
+    },
+    "totalScenarios": 14
+  },
+  "gates": {
+    "webTypecheck": 0,
+    "mobileTypecheck": 0,
+    "changedWebEslint": 0,
+    "loginNativeEslint": 0,
+    "uiDesignWorkingTreeIssues": [],
+    "inventoryProblems": [],
+    "diffCheck": 0
+  },
+  "sourceVerification": [
+    {
+      "scope": "assistant",
+      "files": 243,
+      "drift": []
+    },
+    {
+      "scope": "teacherGradebook",
+      "files": 12,
+      "drift": []
+    },
+    {
+      "scope": "login",
+      "files": 5,
+      "drift": []
+    },
+    {
+      "scope": "nativeRelated",
+      "files": 9,
+      "drift": []
+    }
+  ],
+  "limits": [
+    "No production deployment or merge into main.",
+    "Browser scenarios use synthetic data and isolated handlers; native Alert verification is Jest, not device acceptance.",
+    "298 frames remain a static inventory; proposal and pixel acceptance are unchanged.",
+    "This targeted test total is not a whole-project unique coverage claim."
+  ]
+}

@@ -769,3 +769,24 @@ it('keeps unavailable school services unknown and exposes an actionable retry', 
   expect(screen.queryByRole('table', { name: '待處理工作' })).toBeNull();
   expect(reads().filter((url) => url.endsWith('/workspace'))).toHaveLength(1);
 });
+
+it('filters only this school’s roster without changing permissions or issuing writes', async () => {
+  fetcher.mockImplementation(async () => ok(workspace([admin, teacher])));
+  render(<SchoolAdminConsole />);
+  fireEvent.click(await screen.findByRole('button', { name: '邀請成員' }));
+  expect(document.activeElement).toBe(screen.getByLabelText('對方的 Google 登入信箱'));
+  fireEvent.change(await screen.findByLabelText('搜尋成員'), {
+    target: { value: ' LIN@one.edu.tw ' },
+  });
+  expect(screen.queryByText(admin.email)).toBeNull();
+  expect(screen.getByText(teacher.email)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '停用林老師' }));
+  fireEvent.change(screen.getByLabelText('成員身分'), { target: { value: 'school_admin' } });
+  expect(screen.getByText('找不到符合條件的成員。')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '清除成員篩選' }));
+  expect(screen.queryByRole('button', { name: '確定停用' })).toBeNull();
+  expect(screen.getByRole('button', { name: '停用王主任' })).toHaveProperty('disabled', true);
+  fireEvent.change(screen.getByLabelText('成員狀態'), { target: { value: 'suspended' } });
+  expect(screen.queryByText(teacher.email)).toBeNull();
+  expect(posts()).toHaveLength(0);
+});

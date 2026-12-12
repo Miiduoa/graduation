@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { AGENT_INSIGHT_GROUPS } from '@campus/shared/src/agentInsights';
 import type { AgentMindSettings } from '@campus/shared/src/agentMind';
@@ -11,7 +11,7 @@ import {
 } from '@campus/shared/src/agentReminders';
 import { describeAgentWatch } from '@campus/shared/src/agentWatch';
 import type { AgentNotificationPermission } from '../../services/agentPerception/types';
-import { useOptionalAgentPerception } from '../../state/agentPerceptionContext';
+import { useOptionalAgentPerception, type AgentPerceptionValue } from '../../state/agentPerceptionContext';
 import { AIChip } from '../../ui/aiFirst';
 import { ActionPressable } from '../../ui/interactive/ActionPressable';
 import { theme } from '../../ui/theme';
@@ -22,6 +22,12 @@ import { agentCoverageReachText, agentCoverageStatusText } from './AgentNoticedC
 const LEAD_MINUTES = [5, 10, 15, 20, 30, 45, 60];
 const MEMORY_LABELS = { preference: '偏好', goal: '目標', note: '筆記' } as const;
 const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+function memoryScopeKey(value: AgentPerceptionValue | null): string | null {
+  if (!value?.ready || !value.state || !value.identity) return null;
+  const { owner, schoolId, kind, firebaseUid, platformAccountId } = value.identity;
+  return JSON.stringify([owner, schoolId, kind, firebaseUid, platformAccountId]);
+}
 
 export const AGENT_SETTINGS_TITLE = '留意與通知設定';
 /**
@@ -156,6 +162,16 @@ export function AgentPerceptionSettingsSection({ showTitle = true }: { showTitle
   const [leadOpen, setLeadOpen] = useState(false);
   const [drafts, setDrafts] = useState<Partial<Record<QuietEnd, string>>>({});
   const [invalid, setInvalid] = useState<QuietEnd[]>([]);
+  const currentPerception = useRef(perception);
+  currentPerception.current = perception;
+  const key = memoryScopeKey(perception);
+  const scope = useRef({ key });
+  if (scope.current.key !== key) scope.current = { key };
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   if (!perception?.ready || !perception.state) return null;
   const { state, now } = perception;
   const settings = state.settings;
@@ -164,6 +180,28 @@ export function AgentPerceptionSettingsSection({ showTitle = true }: { showTitle
   const off = !settings.enabled;
   const update = (patch: Partial<AgentMindSettings>) => perception.updateSettings(patch);
 
+  const confirmForgetAll = () => {
+    const requested = scope.current;
+    if (!requested.key || !state.memories.length) return;
+    let settled = false;
+    Alert.alert(
+      '忘記所有記得的事？',
+      '將清除這台裝置記得的事。提醒與留意項目會保留。',
+      [
+        { text: '保留記憶', style: 'cancel', onPress: () => { settled = true; } },
+        {
+          text: '全部忘記', style: 'destructive', onPress: () => {
+            if (settled) return;
+            settled = true;
+            const active = currentPerception.current;
+            if (!mounted.current || scope.current !== requested || memoryScopeKey(active) !== requested.key) return;
+            active?.forget('all');
+          },
+        },
+      ],
+      { cancelable: true, onDismiss: () => { settled = true; } },
+    );
+  };
 
   const editQuiet = (end: QuietEnd, text: string) => {
     const value = text.trim();
@@ -388,7 +426,7 @@ export function AgentPerceptionSettingsSection({ showTitle = true }: { showTitle
                 />
               </View>
             ))}
-            <TextButton s={s} label="全部忘記" danger onPress={() => perception.forget('all')} />
+            <TextButton s={s} label="全部忘記" danger onPress={confirmForgetAll} />
           </>
         )}
       </Group>

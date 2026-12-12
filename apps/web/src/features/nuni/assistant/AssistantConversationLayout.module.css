@@ -52,10 +52,17 @@
 .conversation { min-width: 0; min-height: 100%; }
 .details ul { list-style: none; margin: 0; padding: 0 12px 12px; display: grid; gap: 8px; }
 .details button { display: grid; gap: 8px; border: 1px solid var(--border); background: var(--surface); }
+.details button[aria-current='true'] { border-color: var(--brand); background: var(--accent-soft); }
+.details ul.cardSteps { margin-top: 8px; padding: 0 0 0 12px; border-inline-start: 1px solid var(--border); }
 .details strong { font-weight: 600; }
 .actionState { width: fit-content; font-size: var(--font-body-sm-size); line-height: 1.5; color: var(--muted); }
-.actionState[data-state='verified'] { color: var(--brand); }
-.actionState[data-state='unknown'], .actionState[data-state='conflict'] { color: var(--danger); }
+.actionState[data-state='completed'] { color: var(--brand); }
+.actionState[data-state='unknown'], .actionState[data-state='blocked'] { color: var(--danger); }
+.workspace [data-assistant-card-index]:focus-visible,
+.workspace [data-assistant-task-step-index]:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 4px;
+}
 @media (hover: hover) {
   .history button:hover:not(:disabled), .details button:hover { background: var(--bg-soft); }
 }

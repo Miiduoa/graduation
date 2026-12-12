@@ -1,6 +1,7 @@
 'use client';
 import { useLayoutEffect, useId, useRef, useState } from 'react';
 import { CampusIcon } from './CampusIcon';
+import { PrivateAttachmentPreview } from './PrivateAttachmentPreview';
 import { PrivateImage } from './PrivateImage';
 import { LoadingSpinner } from './ui/Button';
 import { isPrivateFileObjectPath, resolvePrivateMedia } from '@/lib/privateFiles';
@@ -9,6 +10,7 @@ import styles from './PrivateAttachment.module.css';
 const FALLBACK_NAME = '附件';
 const OBJECT_URL_LIFETIME_MS = 30_000;
 const IMAGE_NAME = /\.(png|jpe?g|webp|gif|avif)$/i;
+const ACTIVE_NAME = /\.(?:s?html?|xhtml|svgz?|xml|m?js|cjs|hta|exe|bat|cmd|ps1|vbs|docm|xlsm|pptm)$/i;
 // Control and bidi-override characters must not reach labels or download names.
 const UNSAFE_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
 
@@ -53,7 +55,9 @@ function describeAttachment(path: string, ordinal: number): Attachment {
     // pathname never contains the search or hash. Firebase keeps its object path in one
     // encoded segment (`o/groups%2Fg%2Ffile.pdf`), so decoding then taking the basename works.
     const { pathname } = new URL(path);
-    return { kind: 'external', name: safeName(decodeLoosely(pathname)), href: path };
+    const name = safeName(decodeLoosely(pathname));
+    if (ACTIVE_NAME.test(name)) return { kind: 'unavailable' };
+    return { kind: 'external', name, href: path };
   } catch {
     return { kind: 'unavailable' };
   }
@@ -70,6 +74,7 @@ const STATUS_TEXT: Record<Status, string> = {
 
 function PrivateAttachmentRow({ path, ordinal = 1 }: Props) {
   const attachment = describeAttachment(path, ordinal);
+  const [preview, setPreview] = useState(false);
   const [status, setStatus] = useState<Status>('idle');
   const active = useRef(false);
   const busy = useRef(false);
@@ -94,7 +99,9 @@ function PrivateAttachmentRow({ path, ordinal = 1 }: Props) {
         setStatus('error');
         return;
       }
-      const url = URL.createObjectURL(media);
+      // Preserve source-code assignments as downloads without opening active content.
+      const binary = media.slice(0, media.size, 'application/octet-stream');
+      const url = URL.createObjectURL(binary);
       const link = document.createElement('a');
       let clicked = false;
       try {
@@ -146,6 +153,21 @@ function PrivateAttachmentRow({ path, ordinal = 1 }: Props) {
         <span className={styles.name} title={name}>
           {name}
         </span>
+        {attachment.kind === 'private' && /\.(pdf|txt)$/i.test(name) && (
+          <>
+            <button
+              type="button"
+              className={`btn ${styles.action}`}
+              aria-label={`預覽 ${name}`}
+              aria-haspopup="dialog"
+              onClick={() => setPreview(true)}
+            >
+              <CampusIcon name="search" size={18} />
+              <span>預覽</span>
+            </button>
+            {preview && <PrivateAttachmentPreview path={path} name={name} onClose={() => setPreview(false)} />}
+          </>
+        )}
         {attachment.kind === 'external' ? (
           <a
             className={`btn ${styles.action} ${styles.external}`}

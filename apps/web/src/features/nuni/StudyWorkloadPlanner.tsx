@@ -18,6 +18,8 @@ import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
 import { useClientNow } from '@/lib/useMaterialClientState';
 import { useNuniSession } from './Session';
 import { StudyWorkloadCards } from './StudyWorkloadCards';
+import { StudyWeek } from './StudyWeek';
+import { StudyFocus } from './StudyFocus';
 import { isAssistantCalendarActionReady } from './assistant/execution';
 import {
   nuniWorkloadSources,
@@ -38,6 +40,7 @@ import {
 import styles from './StudyWorkloadPlanner.module.css';
 
 type Props = {
+  showWeek?: boolean;
   tasks: NuniStudyTask[];
   loading?: boolean;
   partial?: boolean;
@@ -102,6 +105,7 @@ export function StudyWorkloadPlannerContent(props: Props & { scope: StudyWorkloa
 
 function StudyWorkloadPlannerForm({
   scope,
+  showWeek,
   preferences,
   tasks,
   loading = false,
@@ -339,8 +343,14 @@ function StudyWorkloadPlannerForm({
       >
         安排讀書時間
       </Button>
+      {showWeek && (
+        <div hidden={!expanded}>
+          <StudyFocus courses={[...new Set(sources.map(item => item.courseTitle).filter(Boolean))]} />
+        </div>
+      )}
       {expanded && (
         <div id={panelId} className={styles.workspace}>
+          {showWeek && clock !== null && <StudyWeek scope={scope} now={clock} />}
           <div className={styles.heading}>
             <h3>{execution.recoveryCards.length ? '接續未完成的安排' : '七天課務安排'}</h3>
             {onRefresh && (
@@ -784,7 +794,7 @@ export function ScopedStudyWorkloadPlanner(
 
 export function StudyWorkloadPlanner(props: Props) {
   const { session, loading, error, pendingLogout, refresh } = useNuniSession();
-  const { scope, loading: scopeLoading } = usePersonalImportScope();
+  const { scope, loading: scopeLoading, canPrepareSchoolDraft } = usePersonalImportScope();
   if (
     loading ||
     error ||
@@ -802,13 +812,19 @@ export function StudyWorkloadPlanner(props: Props) {
   };
   if (props.school)
     return (
-      <StudyWorkloadPlannerContent key={JSON.stringify(identity)} {...props} scope={identity} />
+      <StudyWorkloadPlannerContent
+        key={JSON.stringify(identity)}
+        {...props}
+        scope={identity}
+        showWeek={canPrepareSchoolDraft}
+      />
     );
   return (
     <ScopedStudyWorkloadPlanner
       key={JSON.stringify(identity)}
       {...props}
       scope={identity}
+      showWeek={canPrepareSchoolDraft}
       onSessionInvalidated={() => {
         void refresh();
       }}

@@ -1,0 +1,24 @@
+Changed Web TypeScript files: 17
+[
+  "src/app/teacher/course/[courseId]/gradebook/page.tsx",
+  "src/components/NuniSignIn.test.tsx",
+  "src/components/NuniSignIn.tsx",
+  "src/components/teaching/GradebookExport.tsx",
+  "src/components/teaching/TeacherGradebookWorkspace.test.tsx",
+  "src/components/teaching/TeacherGradebookWorkspace.tsx",
+  "src/components/teaching/teacherGradebookView.test.ts",
+  "src/components/teaching/teacherGradebookView.ts",
+  "src/features/nuni/assistant/AssistantCards.test.tsx",
+  "src/features/nuni/assistant/AssistantCards.tsx",
+  "src/features/nuni/assistant/AssistantConversationLayout.test.tsx",
+  "src/features/nuni/assistant/AssistantConversationLayout.tsx",
+  "src/features/nuni/assistant/AssistantTaskPlan.tsx",
+  "src/features/nuni/assistant/taskPresentation.test.ts",
+  "src/features/nuni/assistant/taskPresentation.ts",
+  "src/lib/teacherCoursePages.test.tsx",
+  "src/lib/teacherGradebookExport.page.test.tsx"
+]
+(node:21) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:33) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)

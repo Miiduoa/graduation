@@ -137,6 +137,7 @@ export function SchoolPeopleEditor({
   onDraftChange,
 }: PeopleEditorProps & { invites: SchoolInvitesState }) {
   const parsePeople = useMemo(() => createPeopleParser(tenantId), [tenantId]);
+  const accountInput = useRef<HTMLInputElement>(null);
   const [account, setAccount] = useState('');
   const [role, setRole] = useState<Role>('school_staff');
   const [busy, setBusy] = useState(false);
@@ -168,6 +169,21 @@ export function SchoolPeopleEditor({
   const listVisible = !people.error && !!data;
   const listReady = listVisible && !people.loading;
   const hasRoleAdmin = data?.hasRoleAdmin ?? false;
+  const [filters, setFilters] = useState({ query: '', role: '', state: '' });
+  function filterPeople(next: Partial<typeof filters>) {
+    setConfirming(null);
+    setFilters({ ...filters, ...next });
+  }
+  const query = filters.query.trim().toLowerCase();
+  const matching = (data?.people ?? []).filter(
+    (person) =>
+      (!filters.role || person.role === filters.role) &&
+      (!filters.state || person.state === filters.state) &&
+      (!query ||
+        [person.displayName, person.email, person.personId].some((field) =>
+          field?.toLowerCase().includes(query),
+        )),
+  );
   const activeAdmins = data?.roleAdmins.length ?? 0;
   const ready = listReady && canEdit && !disabled && !demo;
   const effectiveRole: Role = hasRoleAdmin ? role : 'school_admin';
@@ -320,6 +336,16 @@ export function SchoolPeopleEditor({
             學校管理員可以自己新增、停用或移除這所學校的校方人員；學校職員沒有管理權限。
           </p>
         </div>
+        {ready && (
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={busy || invites.busy}
+            onClick={() => accountInput.current?.focus()}
+          >
+            邀請成員
+          </Button>
+        )}
         <Button size="sm" disabled={people.loading || busy} onClick={people.reload}>
           重新讀取名單
         </Button>
@@ -351,9 +377,52 @@ export function SchoolPeopleEditor({
         </p>
       ) : null}
 
+      {listVisible && data.people.length > 0 && (
+        <div role="search" aria-label="成員與權限" className={styles.filterRow}>
+          <Input
+            label="搜尋成員"
+            type="search"
+            autoComplete="off"
+            placeholder="姓名、信箱或帳號"
+            value={filters.query}
+            onChange={(event) => filterPeople({ query: event.target.value })}
+          />
+          <Select
+            label="成員身分"
+            value={filters.role}
+            onChange={(event) => filterPeople({ role: event.target.value })}
+            options={[
+              { value: '', label: '所有身分' },
+              { value: 'school_admin', label: '管理員' },
+              { value: 'school_staff', label: '職員' },
+            ]}
+          />
+          <Select
+            label="成員狀態"
+            value={filters.state}
+            onChange={(event) => filterPeople({ state: event.target.value })}
+            options={[
+              { value: '', label: '所有狀態' },
+              { value: 'active', label: '使用中' },
+              { value: 'suspended', label: '已停用' },
+              { value: 'revoked', label: '已移除' },
+            ]}
+          />
+          {(filters.query || filters.role || filters.state) && (
+            <Button
+              variant="ghost"
+              onClick={() => filterPeople({ query: '', role: '', state: '' })}
+            >
+              清除成員篩選
+            </Button>
+          )}
+        </div>
+      )}
       {listVisible &&
         (data.people.length === 0 ? (
           <p className={styles.muted}>目前沒有任何校方人員。</p>
+        ) : matching.length === 0 ? (
+          <p role="status">找不到符合條件的成員。</p>
         ) : (
           <div className={styles.tableWrap}>
             <table className={styles.table}>
@@ -367,7 +436,7 @@ export function SchoolPeopleEditor({
                 </tr>
               </thead>
               <tbody>
-                {data.people.map((person) => {
+                {matching.map((person) => {
                   const lastAdmin =
                     person.role === 'school_admin' &&
                     person.state === 'active' &&
@@ -469,6 +538,7 @@ export function SchoolPeopleEditor({
         ) : null}
         <div className={styles.addPersonFields}>
           <Input
+            ref={accountInput}
             label="對方的 Google 登入信箱"
             type="text"
             inputMode="email"

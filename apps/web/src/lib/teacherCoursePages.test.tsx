@@ -67,8 +67,8 @@ it('keeps missing and zero grades distinct without offering a fake publish actio
   await act(async () => {
     render(<TeacherGradebookPage params={Promise.resolve({ courseId: 'course-a' })} />);
   });
-  expect(screen.getByText('未登錄')).toBeTruthy();
-  expect(screen.getByText(/平均 40.0 分/)).toBeTruthy();
+  expect(screen.getByRole('cell', { name: '未登錄' })).toBeTruthy();
+  expect(screen.getByText('40.0')).toBeTruthy();
   expect(screen.getByRole('cell', { name: '0' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /發布|撤回/ })).toBeNull();
 });
@@ -127,16 +127,23 @@ it('does not render records or tool links while access is denied', async () => {
 
 it('returns a signed-out teacher to the notified assignment after school sign-in', async () => {
   vi.mocked(useTeacherCourse).mockReturnValue({
-    state: null, refresh, authLoading: false, signedIn: false,
+    state: null,
+    refresh,
+    authLoading: false,
+    signedIn: false,
   });
   await act(async () => {
-    render(<TeacherCoursePage
-      params={Promise.resolve({ courseId: 'course-a' })}
-      searchParams={Promise.resolve({ schoolId: 'pu', assignmentId: 'hw-1' })}
-    />);
+    render(
+      <TeacherCoursePage
+        params={Promise.resolve({ courseId: 'course-a' })}
+        searchParams={Promise.resolve({ schoolId: 'pu', assignmentId: 'hw-1' })}
+      />,
+    );
   });
   const link = screen.getByRole('link', { name: '用學校帳號登入' });
   const login = new URL(link.getAttribute('href')!, 'https://campus.local');
-  expect(login.searchParams.get('returnUrl')).toBe('/teacher/course/course-a?schoolId=pu&assignmentId=hw-1');
+  expect(login.searchParams.get('returnUrl')).toBe(
+    '/teacher/course/course-a?schoolId=pu&assignmentId=hw-1',
+  );
   expect(login.searchParams.get('reconnect')).toBe('school');
 });
