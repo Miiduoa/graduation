@@ -31,18 +31,23 @@ The launcher copies owner/session preloads into /opt/release/root-readonly
 then Node-drops (setgroups([]), spawn uid=1000/gid=1000; never an external helper)
 before fly-migrate-288.mjs. The writable check is not removed.
 
-`fly machine wait` is not success. Logs must show migration.job.exit code 0
-(migrate) or grants.completed without grants.failed (grantsB), and the machine
-exit code must be 0 (from `fly machines list --json` on flyctl v0.4.118, which
-has no `machine status --json`). `fly logs --json` on v0.4.118 is pretty-printed
-concatenated JSON, not NDJSON; events come from each record's `message`, filtered
-by instance / meta.Instance. Prefixed text logs remain a fallback. Only the
-one-off machine id counts. Redacted logs are saved to --record-dir before destroy.
-No mode sets auto_destroy: a sub-second probe-root would otherwise vanish
-before wait. If the machine is already gone after a successful start, probe-root
-accepts only that exact id's `Main child exited normally with code: 0` plus
-probe.root uid=0/gid=0 and probe.dropped uid=1000/gid=1000 groups empty or
-[1000]; otherwise fail closed.
+`fly machine wait` is not success and must not decide destroy. flyctl wait has a
+server-side cap (often ~90s) even when `--wait-timeout` is larger, so every mode
+polls `fly machines list --json` state in a loop, tolerating wait errors, until
+stopped/destroyed or a total budget expires (migrate 30 min). On total timeout
+the runner reports machine id/state and does **not** destroy a still-running
+one-off. Destroy only after confirmed `stopped`. Success is machine exit 0 plus
+log events: migrate requires `database.migrate.completed` and
+`migration.job.exit` code 0; grantsB requires grants.completed without
+grants.failed. `fly logs --json` on v0.4.118 is pretty-printed concatenated JSON,
+not NDJSON; the default fetch is 100 records, so the runner pages by `--since`
+(and asks for a larger `--max-entries`) scoped to `--machine`. Prefixed text
+logs remain a fallback. Only the one-off machine id counts. Redacted logs are
+saved to --record-dir before destroy. No mode sets auto_destroy: a sub-second
+probe-root would otherwise vanish before wait. If the machine is already gone
+after a successful start, probe-root accepts only that exact id's `Main child
+exited normally with code: 0` plus probe.root uid=0/gid=0 and probe.dropped
+uid=1000/gid=1000 groups empty or [1000]; otherwise fail closed.
 
 Live migrate refuses unless this invocation's precheck is 0 rows and readonly
 shows 288 unregistered. Live runs require --confirm=run-288-oneoff.
@@ -68,6 +73,7 @@ import re
 import stat
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 
 HERE = Path(__file__).resolve().parent
@@ -126,6 +132,23 @@ EXIT_CODE_LABEL_RE = re.compile(r'(?im)^Exit Code:\s*(-?\d+)\s*$')
 MAIN_CHILD_EXIT_RE = re.compile(r'Main child exited normally with code:\s*(-?\d+)')
 ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
 LOG_INSTANCE_RE = re.compile(r'(?i)(?:app|runner|proxy)\[([a-f0-9]{14})\]')
+WAIT_SLICE_DEFAULT = '60s'
+MIGRATE_TOTAL_WAIT_SECONDS = 1800
+DEFAULT_TOTAL_WAIT_SECONDS = 300
+TOTAL_WAIT_SECONDS = {
+    'precheck': DEFAULT_TOTAL_WAIT_SECONDS,
+    'readonly': DEFAULT_TOTAL_WAIT_SECONDS,
+    'probe-root': DEFAULT_TOTAL_WAIT_SECONDS,
+    'timeout-preflight': DEFAULT_TOTAL_WAIT_SECONDS,
+    'migrate': MIGRATE_TOTAL_WAIT_SECONDS,
+    'grantsB': DEFAULT_TOTAL_WAIT_SECONDS,
+}
+STOPPED_STATES = frozenset({'stopped', 'destroyed'})
+LOG_DEFAULT_PAGE = 100
+LOG_PAGE_SIZE = 5000
+LOG_TIMESTAMP_RE = re.compile(
+    r'(?P<ts>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?)'
+)
 
 
 def redact(value):
@@ -152,7 +175,11 @@ def parse_args(argv=None):
     parser.add_argument('--app', default=APP)
     parser.add_argument('--region', default=REGION)
     parser.add_argument('--name', default=None)
-    parser.add_argument('--wait-timeout', default='300s')
+    parser.add_argument(
+        '--wait-timeout', default=WAIT_SLICE_DEFAULT,
+        help='per-call fly machine wait slice; flyctl caps this server-side. '
+             'migrate polls until stopped for 30 min; other modes 5 min.',
+    )
     parser.add_argument('--record-dir', default=None)
     parser.add_argument(
         '--owner-url-file', default=None,
@@ -627,10 +654,12 @@ def planned_jobs(mode, image, name=None, files=None, owner_source='file', tls_en
             'argv': fly_run_argv(step, step_image, step_name, step_files),
             'config': machine_config(step, inject=inject, tls_env=tls_env),
             'wait': ['fly', 'machine', 'wait', '<one-off-id>', '-a', APP, '--state', 'stopped',
-                     '--wait-timeout', '300s'],
+                     '--wait-timeout', WAIT_SLICE_DEFAULT],
             'status': ['fly', 'machines', 'list', '-a', APP, '--json'],
-            'logs': ['fly', 'logs', '-a', APP, '--machine', '<one-off-id>', '--no-tail', '--json'],
+            'logs': ['fly', 'logs', '-a', APP, '--machine', '<one-off-id>', '--no-tail',
+                     '--json', '--max-entries', str(LOG_PAGE_SIZE)],
             'destroy': ['fly', 'machine', 'destroy', '<one-off-id>', '-a', APP, '--force'],
+            'totalWaitSeconds': TOTAL_WAIT_SECONDS[step],
         })
     return jobs
 
@@ -876,19 +905,24 @@ def parse_timeout_preflight_logs(text, machine_id=None):
 
 def parse_migrate_logs(text, machine_id=None):
     job_exit = None
+    completed = False
     for event in iter_events(text, machine_id=machine_id):
         if event.get('event') == 'migration.job.precondition_failed':
             reason = event.get('reason')
             if isinstance(reason, str) and reason:
                 raise ValueError(f'migrate-precondition-failed:{reason}')
             raise ValueError('migrate-precondition-failed')
+        if event.get('event') == 'database.migrate.completed':
+            completed = True
         if event.get('event') == 'migration.job.exit':
             job_exit = event.get('code')
     if job_exit is None:
         raise ValueError('migrate-exit-unconfirmed')
     if int(job_exit) != 0:
         raise ValueError('migrate-exit-nonzero')
-    return {'jobExit': 0}
+    if not completed:
+        raise ValueError('migrate-completed-unconfirmed')
+    return {'jobExit': 0, 'completed': True}
 
 
 def parse_grants_logs(text, machine_id=None):
@@ -1203,6 +1237,8 @@ def print_plan(jobs, owner_source=None, record_dir=None):
             'destroy': job['destroy'],
             'recordDir': record_dir,
             'waitIsNotSuccess': True,
+            'totalWaitSeconds': job.get('totalWaitSeconds'),
+            'destroyOnlyWhenStopped': True,
         })
 
 
@@ -1267,24 +1303,149 @@ def machine_status_argv(machine):
     return ['fly', 'machine', 'status', machine, '-a', APP]
 
 
-def machine_logs_argv(machine, json_output=True):
+def parse_wait_seconds(value):
+    text = str(value).strip().lower()
+    if text.endswith('ms'):
+        return float(text[:-2]) / 1000.0
+    if text.endswith('s'):
+        return float(text[:-1])
+    if text.endswith('m'):
+        return float(text[:-1]) * 60.0
+    if text.endswith('h'):
+        return float(text[:-1]) * 3600.0
+    return float(text)
+
+
+def machine_state(blob, machine_id):
+    row = listed_machine(blob, machine_id)
+    if not isinstance(row, dict):
+        return None
+    state = row.get('state') or row.get('State') or row.get('status') or row.get('Status')
+    if not state:
+        return None
+    return str(state).strip().lower()
+
+
+def slice_wait_timeout(wait_timeout, remaining):
+    slice_seconds = max(1, int(parse_wait_seconds(wait_timeout)))
+    budget = max(1, int(remaining))
+    return f'{min(slice_seconds, budget)}s'
+
+
+def machine_logs_argv(machine, json_output=True, since=None, max_entries=LOG_PAGE_SIZE):
     argv = ['fly', 'logs', '-a', APP, '--machine', machine, '--no-tail']
     if json_output:
         argv.append('--json')
+    if max_entries is not None:
+        argv.extend(['--max-entries', str(max_entries)])
+    if since:
+        argv.extend(['--since', since])
     return argv
 
 
-def read_machine_logs(machine, runner):
+def log_record_timestamp(record, line=''):
+    if isinstance(record, dict):
+        found = first_present(record, ('timestamp', 'Timestamp', 'time', 'Time'))
+        if found:
+            match = LOG_TIMESTAMP_RE.search(found)
+            if match:
+                return match.group('ts')
+        meta = record.get('meta') or record.get('Meta') or {}
+        if isinstance(meta, dict):
+            found = first_present(meta, ('timestamp', 'Timestamp', 'time', 'Time'))
+            if found:
+                match = LOG_TIMESTAMP_RE.search(found)
+                if match:
+                    return match.group('ts')
+    match = LOG_TIMESTAMP_RE.search(strip_ansi(line))
+    if match:
+        return match.group('ts')
+    return None
+
+
+def log_record_key(record, line=''):
+    stamp = log_record_timestamp(record, line) or ''
+    message = ''
+    if isinstance(record, dict) and record.get('message') is not None:
+        message = str(record.get('message'))
+    elif line:
+        message = strip_ansi(line)
+    return (stamp, message)
+
+
+def fetch_log_page(machine, runner, json_output, since=None, max_entries=LOG_PAGE_SIZE):
+    argv = machine_logs_argv(machine, json_output, since=since, max_entries=max_entries)
     try:
-        return run_fly(machine_logs_argv(machine, True), runner, allow_failure=True)
+        return run_fly(argv, runner, allow_failure=True)
     except ValueError as error:
         if str(error) != 'fly-unknown-flag':
             raise
-        return run_fly(machine_logs_argv(machine, False), runner, allow_failure=True)
+        fallback = machine_logs_argv(machine, json_output, since=since, max_entries=None)
+        if fallback == argv:
+            raise
+        return run_fly(fallback, runner, allow_failure=True)
+
+
+def merge_log_text(pages):
+    return '\n'.join(part for part in pages if part)
+
+
+def read_machine_logs(machine, runner):
+    pages = []
+    seen = set()
+    since = None
+    json_output = True
+    while True:
+        try:
+            stdout, stderr = fetch_log_page(
+                machine, runner, json_output, since=since, max_entries=LOG_PAGE_SIZE)
+        except ValueError as error:
+            if str(error) != 'fly-unknown-flag' or not json_output:
+                raise
+            json_output = False
+            stdout, stderr = fetch_log_page(
+                machine, runner, False, since=since, max_entries=LOG_PAGE_SIZE)
+        blob = stdout + '\n' + stderr
+        fly_records = [record for record in iter_concatenated_json(blob) if is_fly_log_record(record)]
+        new_count = 0
+        last_stamp = since
+        if fly_records:
+            for record in fly_records:
+                key = log_record_key(record)
+                if key in seen:
+                    continue
+                seen.add(key)
+                new_count += 1
+                stamp = log_record_timestamp(record)
+                if stamp:
+                    last_stamp = stamp
+            page_size = len(fly_records)
+        else:
+            lines = [line for line in strip_ansi(redact(blob)).splitlines() if line.strip()]
+            for line in lines:
+                key = log_record_key(None, line)
+                if key in seen:
+                    continue
+                seen.add(key)
+                new_count += 1
+                stamp = log_record_timestamp(None, line)
+                if stamp:
+                    last_stamp = stamp
+            page_size = len(lines)
+        pages.append(blob)
+        truncated = page_size >= LOG_DEFAULT_PAGE and new_count > 0
+        if not truncated or not last_stamp or last_stamp == since:
+            return merge_log_text(pages), ''
+        since = last_stamp
+
+
+def read_machine_list(runner):
+    listed_out, listed_err = run_fly(machine_list_argv(), runner, allow_failure=True)
+    return listed_out, listed_err
 
 
 def read_machine_status(machine, runner):
-    listed_out, listed_err = run_fly(machine_list_argv(), runner, allow_failure=True)
+    listed_out, listed_err = read_machine_list(runner)
     listed = listed_out + '\n' + listed_err
     try:
         parse_machine_exit(listed, machine_id=machine)
@@ -1296,10 +1457,54 @@ def read_machine_status(machine, runner):
     return listed_out + '\n' + human_out, listed_err + '\n' + human_err
 
 
-def resolve_machine_exit(mode, status_blob, logs, machine, wait_ok):
+def wait_for_machine(machine, mode, runner, wait_timeout, total_seconds, clock, sleep):
+    deadline = clock() + total_seconds
+    last_blob = ''
+    last_state = None
+    while True:
+        remaining = deadline - clock()
+        if remaining <= 0:
+            log_event('oneoff.288.wait_timeout', {
+                'mode': mode,
+                'machine': machine,
+                'state': last_state,
+            })
+            raise ValueError('wait-timeout-still-running')
+        slice_timeout = slice_wait_timeout(wait_timeout, remaining)
+        wait = ['fly', 'machine', 'wait', machine, '-a', APP, '--state', 'stopped',
+                '--wait-timeout', slice_timeout]
+        wait_started = clock()
+        run_fly(wait, runner, allow_failure=True)
+        listed_out, listed_err = read_machine_list(runner)
+        last_blob = listed_out + '\n' + listed_err
+        last_state = machine_state(last_blob, machine)
+        if last_state in STOPPED_STATES or last_state is None:
+            return last_state, last_blob
+        log_event('oneoff.288.wait_unsuccessful', {
+            'mode': mode,
+            'machine': machine,
+            'state': last_state,
+        })
+        waited = clock() - wait_started
+        if waited < 1:
+            nap = min(2.0, max(0.0, deadline - clock()))
+            if nap > 0:
+                sleep(nap)
+
+
+def destroy_if_stopped(machine, state, runner):
+    if state != 'stopped':
+        return False
+    destroy = ['fly', 'machine', 'destroy', machine, '-a', APP, '--force']
+    run_fly(destroy, runner, allow_failure=True)
+    return True
+
+
+def resolve_machine_exit(mode, status_blob, logs, machine, wait_ok=True):
     listed = listed_machine(status_blob, machine)
-    if not wait_ok and listed is not None:
-        raise ValueError('wait-unsuccessful')
+    state = machine_state(status_blob, machine)
+    if state and state not in STOPPED_STATES:
+        raise ValueError('wait-timeout-still-running')
     try:
         return parse_machine_exit(status_blob, machine_id=machine)
     except ValueError as error:
@@ -1310,36 +1515,45 @@ def resolve_machine_exit(mode, status_blob, logs, machine, wait_ok):
         gone_exit = parse_gone_machine_exit(mode, logs, machine)
         if gone_exit is not None:
             return gone_exit
-        raise ValueError('wait-unsuccessful' if not wait_ok else 'machine-exit-unconfirmed')
+        raise ValueError('machine-exit-unconfirmed')
 
 
-def execute_job(job, runner, wait_timeout, record_dir):
+def execute_job(job, runner, wait_timeout, record_dir, clock=time.monotonic, sleep=time.sleep,
+                total_seconds=None):
     config_path = Path(f"/tmp/nuni-288-{job['mode']}-machine.json")
     write_config(config_path, job['config'])
     stdout, stderr = run_fly(job['argv'], runner)
     machine = extract_machine_id(stdout + '\n' + stderr)
-    wait = ['fly', 'machine', 'wait', machine, '-a', APP, '--state', 'stopped',
-            '--wait-timeout', wait_timeout]
-    wait_ok = True
+    budget = total_seconds if total_seconds is not None else TOTAL_WAIT_SECONDS[job['mode']]
     try:
-        run_fly(wait, runner)
-    except ValueError:
-        wait_ok = False
-        log_event('oneoff.288.wait_unsuccessful', {'mode': job['mode']})
+        state, list_blob = wait_for_machine(
+            machine, job['mode'], runner, wait_timeout, budget, clock, sleep)
+    except ValueError as error:
+        if str(error) != 'wait-timeout-still-running':
+            raise
+        listed_out, listed_err = read_machine_list(runner)
+        list_blob = listed_out + '\n' + listed_err
+        state = machine_state(list_blob, machine)
+        logs_out, logs_err = read_machine_logs(machine, runner)
+        logs = logs_out + '\n' + logs_err
+        save_record(record_dir, job['mode'], machine, stdout + stderr, list_blob, logs)
+        raise
     status_out, status_err = read_machine_status(machine, runner)
+    status_blob = status_out + '\n' + status_err
+    if not status_blob.strip():
+        status_blob = list_blob
     logs_out, logs_err = read_machine_logs(machine, runner)
     logs = logs_out + '\n' + logs_err
-    save_record(record_dir, job['mode'], machine, stdout + stderr, status_out + status_err, logs)
-    destroy = ['fly', 'machine', 'destroy', machine, '-a', APP, '--force']
-    run_fly(destroy, runner, allow_failure=True)
-    status_blob = status_out + '\n' + status_err
-    machine_exit = resolve_machine_exit(job['mode'], status_blob, logs, machine, wait_ok)
+    save_record(record_dir, job['mode'], machine, stdout + stderr, status_blob, logs)
+    destroy_if_stopped(machine, state, runner)
+    machine_exit = resolve_machine_exit(job['mode'], status_blob, logs, machine)
     evaluation = evaluate_job(job['mode'], logs, machine_exit, machine_id=machine)
     return {
         'id': machine,
         'logs': logs,
         'exit': machine_exit,
         'evaluation': evaluation,
+        'state': state,
     }
 
 
