@@ -511,11 +511,11 @@ test.each([
     expect(view.queryByLabelText('聯絡方式')).toBeNull();
     expect(view.queryByRole('button', { name: '送出申請' })).toBeNull();
     if (hasSource) {
-      expect(view.getByRole('link', { name: '校方原始公告 ↗' }).getAttribute('href')).toBe(
+      expect(view.getByRole('link', { name: '校方原始公告' }).getAttribute('href')).toBe(
         opportunity.sourceUrl,
       );
     } else {
-      expect(view.queryByRole('link', { name: '校方原始公告 ↗' })).toBeNull();
+      expect(view.queryByRole('link', { name: '校方原始公告' })).toBeNull();
     }
     expect(service.execute).not.toHaveBeenCalled();
   },

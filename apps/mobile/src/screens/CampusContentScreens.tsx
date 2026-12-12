@@ -17,7 +17,9 @@ import { AIDetailScreen, AICard, AISection, AIRow, AIButton, aiTokens } from '..
 import { useAuth } from '../state/auth';
 import { useRevokedCampusEventDraftOwner } from '../state/personalImportAuthority';
 import { usePersonalImportScope } from '../state/personalImportScope';
-import { getThemeVersion, subscribeToTheme } from '../ui/theme';
+import { getCurrentTheme, getThemeVersion, subscribeToTheme } from '../ui/theme';
+import { ActionButton, ButtonPair, StatePanel, SummaryCard, kitType } from '../ui/kit';
+import { useAppTopBarPresent } from '../components/AppTopBar';
 import { useSchool } from '../state/school';
 import { useCampusEvents } from '../hooks/useCampusEvents';
 import { useCampusEventShortlist } from '../state/campusEventShortlist';
@@ -945,6 +947,7 @@ function CampusEventsContent({ navigation, route, publicBrowse }: Props) {
   const [search, setSearch] = useState('');
   const now = useCampusEventClock();
   const filtered = period !== 'all' || Boolean(search.trim());
+  const topBarPresent = useAppTopBarPresent();
   const resetFilters = () => {
     setPeriod('all');
     setSearch('');
@@ -967,7 +970,7 @@ function CampusEventsContent({ navigation, route, publicBrowse }: Props) {
   return (
     <AIDetailScreen
       title="活動"
-      onBack={() => navigation?.goBack?.()}
+      onBack={topBarPresent ? undefined : () => navigation?.goBack?.()}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
     >
@@ -1022,21 +1025,20 @@ function CampusEventsContent({ navigation, route, publicBrowse }: Props) {
               />
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-              <Text
-                accessibilityLiveRegion="polite"
-                style={{ flex: 1, minWidth: 160, color: aiTokens.muted, lineHeight: 21 }}
-              >
-                {filtered ? `找到 ${visible.length} 場` : `${visible.length} 場活動`}
-              </Text>
+              {filtered ? (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{ flex: 1, minWidth: 160, color: aiTokens.muted, lineHeight: 21 }}
+                >
+                  找到 {visible.length} 場
+                </Text>
+              ) : null}
               {filtered ? (
                 <AIButton label="清除活動篩選" variant="ghost" onPress={resetFilters} />
               ) : null}
             </View>
           </View>
-          <AISection
-            title="學校活動"
-            subtitle={`已載入 ${content.items.length} 場；篩選與日期排序僅適用已載入的活動。`}
-          >
+          <AISection title="學校活動">
             {visible.length ? (
               visible.map((row, index) => {
                 const entry = {
@@ -1085,17 +1087,11 @@ function CampusEventsContent({ navigation, route, publicBrowse }: Props) {
                 );
               })
             ) : (
-              <AICard
-                title={content.items.length ? '已載入的活動中沒有符合項目' : '目前沒有活動資訊'}
-              >
-                <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-                  {content.cursor
-                    ? '可以繼續載入活動，或調整搜尋與篩選。'
-                    : filtered
-                      ? '試著改用其他關鍵字，或清除篩選。'
-                      : '主辦單位發布後會顯示在這裡。'}
-                </Text>
-              </AICard>
+              <StatePanel
+                kind="empty"
+                title={content.items.length ? '目前沒有符合的活動' : '目前沒有活動資訊'}
+                secondaryAction={filtered ? { label: '清除篩選', onPress: resetFilters } : undefined}
+              />
             )}
           </AISection>
           {content.error ? (
@@ -1174,6 +1170,7 @@ function ScopedCampusEventDetail({ navigation, route, publicBrowse }: Props) {
   const id = route?.params?.id ?? route?.params?.eventId ?? '';
   const source = route?.params?.source;
   const shortlist = useCampusEventShortlist();
+  const topBarPresent = useAppTopBarPresent();
   const loader = useCallback(
     (schoolId: string, eventId: string) =>
       !boundSchool || toPublicSchoolId(boundSchool) !== toPublicSchoolId(schoolId)
@@ -1255,123 +1252,101 @@ function ScopedCampusEventDetail({ navigation, route, publicBrowse }: Props) {
     }
   };
   return (
-    <AIDetailScreen title="活動詳情" onBack={() => navigation?.goBack?.()}>
+    <AIDetailScreen title="活動詳情" onBack={topBarPresent ? undefined : () => navigation?.goBack?.()}>
       {!boundSchool ? (
         <Text style={{ color: aiTokens.muted }}>正在確認校園…</Text>
       ) : content.loading || content.error || !event ? (
         <ReadState {...content} empty="找不到這場活動，可能已移除或不屬於目前學校。" />
       ) : (
         <>
-          <AICard title={event.title}>
-            <View style={{ gap: 8 }}>
-              <Text style={{ color: aiTokens.text, lineHeight: 22 }}>
-                {dateLabel(event.startsAt)}
-                {event.endsAt ? ` 至 ${dateLabel(event.endsAt)}` : ''}
+          <View style={{ marginHorizontal: aiTokens.space.md, gap: 12 }}>
+            <SummaryCard variant="soft" testID="event-heading">
+              <Text accessibilityRole="header" style={{ ...kitType.heading, color: getCurrentTheme().colors.text }}>
+                {event.title}
               </Text>
-              <Text
-                accessibilityLabel={event.location || '尚未公布'}
-                style={{ color: aiTokens.muted }}
-              >
-                地點：{event.location || '尚未公布'}
-              </Text>
-              <Text
-                accessibilityLabel={event.organizer || '尚未公布'}
-                style={{ color: aiTokens.muted }}
-              >
-                主辦：{event.organizer || '尚未公布'}
-              </Text>
-              {event.fee != null ? (
-                <Text style={{ color: aiTokens.muted }}>
-                  費用：{event.fee === 0 ? '免費' : `NT$ ${event.fee}`}
-                </Text>
+              {event.organizer ? (
+                <Text style={{ ...kitType.body, color: getCurrentTheme().colors.text }}>{event.organizer}</Text>
               ) : null}
-              <EventSaveButton
-                event={{
-                  schoolId: school.id,
-                  id: event.id,
-                  source: event.source,
-                  title: event.title,
-                }}
-                shortlist={shortlist}
-                showLabel
-              />
-            </View>
-          </AICard>
+            </SummaryCard>
+            <SummaryCard
+              testID="event-details"
+              rows={[
+                { label: '日期', value: eventDayLabel(event.startsAt) ?? '尚未公布' },
+                ...(eventTimeRange(event.startsAt, event.endsAt)
+                  ? [{ label: '時間', value: eventTimeRange(event.startsAt, event.endsAt)! }]
+                  : []),
+                { label: '地點', value: event.location || '尚未公布' },
+                ...(event.registrationDeadline
+                  ? [{ label: '報名截止', value: dateLabel(event.registrationDeadline) }]
+                  : []),
+                ...(event.fee != null && event.fee !== 0 ? [{ label: '費用', value: `NT$ ${event.fee}` }] : []),
+              ]}
+            />
+            <EventSaveButton
+              event={{
+                schoolId: school.id,
+                id: event.id,
+                source: event.source,
+                title: event.title,
+              }}
+              shortlist={shortlist}
+              showLabel
+            />
+          </View>
           <EventShortlistError shortlist={shortlist} />
-          {suggestion ? (
-            <AICard title="nuni · 安排這場活動">
-              <View style={{ gap: 10 }}>
-                <Text style={{ color: aiTokens.text, lineHeight: 22 }}>
-                  「{event.title}」的開始時間是 {suggestion.draft.date} {suggestion.draft.startTime}
-                  {suggestion.draft.location ? `，地點在${suggestion.draft.location}` : ''}
-                  。我可以先把活動資料帶進你的個人行程。
-                </Text>
-                <AIButton
-                  label="開啟行程草稿"
-                  onPress={() => {
-                    if (!content.current()) return;
-                    const current = campusEventCalendarDraft(event, calendarScope, Date.now());
-                    if (current)
-                      safeNavigate(navigation, 'CampusEventCalendarDraft', {
-                        campusEvent: current,
-                      });
-                  }}
-                />
-              </View>
+          {event.description ? (
+            <AICard title="活動介紹">
+              <Text selectable style={{ color: aiTokens.text, lineHeight: 26, fontSize: 16 }}>
+                {event.description}
+              </Text>
             </AICard>
           ) : null}
-          <AICard title="活動介紹">
-            <Text selectable style={{ color: aiTokens.text, lineHeight: 25 }}>
-              {event.description || '主辦單位尚未提供活動介紹。'}
-            </Text>
-          </AICard>
           {event.source === 'school-club-events' && event.appRegistrationConfigured ? (
             publicBrowse ? (
-              <AICard title="App 報名">
-                <Text style={{ color: aiTokens.text, lineHeight: 22 }}>
-                  請登入目前學校的帳號，再確認報名資格與狀態。
-                </Text>
-              </AICard>
+              <View style={{ marginHorizontal: aiTokens.space.md }}>
+                <StatePanel kind="unavailable" title="登入以確認活動資格" />
+              </View>
             ) : (
               <EventRegistrationPanel eventId={event.id} />
             )
-          ) : (
-            <AICard title="報名方式">
-              <View style={{ gap: 8 }}>
-                {event.registrationDeadline ? (
-                  <Text style={{ color: aiTokens.text }}>
-                    報名截止：{dateLabel(event.registrationDeadline)}
-                  </Text>
-                ) : null}
-                <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-                  請依活動介紹中的方式向主辦單位報名。目前此頁提供活動資訊，不受理報名或付款。
-                </Text>
-              </View>
-            </AICard>
-          )}
-          <AICard title="安排參加">
-            <View style={{ gap: 12 }}>
-              <Text style={{ color: aiTokens.muted, lineHeight: 22 }}>
-                將活動分享給朋友，或匯出檔案後加入自己的行事曆。加入行事曆不代表完成報名；報名與時間異動請從檔案內的連結回到活動頁確認。
-              </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                <AIButton
-                  label="分享活動"
-                  disabled={busyScope === content.scope}
-                  onPress={() => void run('share')}
-                />
-                <AIButton
-                  label="匯出行事曆"
-                  variant="ghost"
-                  disabled={
-                    busyScope === content.scope ||
-                    !Number.isFinite(Date.parse(event.startsAt ?? ''))
-                  }
-                  onPress={() => void run('calendar')}
-                />
-              </View>
-            </View>
-          </AICard>
+          ) : null}
+          <View style={{ marginHorizontal: aiTokens.space.md, gap: 12 }}>
+            {suggestion ? (
+              <ActionButton
+                label="開啟行程草稿"
+                variant="secondary"
+                icon="calendar-outline"
+                onPress={() => {
+                  if (!content.current()) return;
+                  const current = campusEventCalendarDraft(event, calendarScope, Date.now());
+                  if (current)
+                    safeNavigate(navigation, 'CampusEventCalendarDraft', {
+                      campusEvent: current,
+                    });
+                }}
+              />
+            ) : null}
+            <ButtonPair>
+              <ActionButton
+                label="分享活動"
+                variant="ghost"
+                fullWidth={false}
+                disabled={busyScope === content.scope}
+                onPress={() => void run('share')}
+              />
+              <ActionButton
+                label="匯出行事曆"
+                variant="ghost"
+                fullWidth={false}
+                accessibilityHint="匯出活動檔案，加入自己的行事曆；報名仍需另外完成"
+                disabled={
+                  busyScope === content.scope ||
+                  !Number.isFinite(Date.parse(event.startsAt ?? ''))
+                }
+                onPress={() => void run('calendar')}
+              />
+            </ButtonPair>
+          </View>
           {actionError?.scope === content.scope ? (
             <AICard>
               <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
@@ -1383,4 +1358,28 @@ function ScopedCampusEventDetail({ navigation, route, publicBrowse }: Props) {
       )}
     </AIDetailScreen>
   );
+}
+
+
+/** M53 主打活動：最近一場即將開始的活動（只用真實資料）。 */
+/** 「12/18 星期五」 in Asia/Taipei. */
+function eventDayLabel(value?: string | null) {
+  const date = value ? new Date(value) : null;
+  if (!date || !Number.isFinite(date.getTime())) return null;
+  const opts = { timeZone: 'Asia/Taipei' } as const;
+  return `${date.toLocaleString('zh-TW', { ...opts, month: 'numeric', day: 'numeric' })} ${date.toLocaleString('zh-TW', { ...opts, weekday: 'long' })}`;
+}
+
+/** 「14:00–16:00」 in Asia/Taipei; only the start when no end is published. */
+function eventTimeRange(start?: string | null, end?: string | null) {
+  const hm = (value?: string | null) => {
+    const date = value ? new Date(value) : null;
+    return date && Number.isFinite(date.getTime())
+      ? date.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })
+      : null;
+  };
+  const from = hm(start);
+  if (!from) return null;
+  const to = hm(end);
+  return to ? `${from}–${to}` : from;
 }

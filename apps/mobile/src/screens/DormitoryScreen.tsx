@@ -51,6 +51,8 @@ import { resolveDormRepairRoute } from '@campus/shared/src/dormRepairRoutes';
 import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
 import { resolveDormitoryPublicGuide } from '@campus/shared/src/dormitoryGuide';
 import { AIDetailScreen, AICard, AIButton, aiTokens } from '../ui/aiFirst';
+import { EntryGroup, EntryRow } from '../ui/kit';
+import { useAppTopBarPresent } from '../components/AppTopBar';
 import { getThemeVersion, subscribeToTheme } from '../ui/theme';
 import { useSchool } from '../state/school';
 import { useAuth } from '../state/auth';
@@ -193,6 +195,7 @@ function DormitoryBody({
   openWorkspace: () => void;
 }) {
   useSyncExternalStore(subscribeToTheme, getThemeVersion, getThemeVersion);
+  const topBarPresent = useAppTopBarPresent();
   const [cloud, setCloud] = useState(() => emptyDormCloud(!cloudUid));
   const [cloudRetry, setCloudRetry] = useState(0);
   const [showIdentity, setShowIdentity] = useState(false);
@@ -562,7 +565,7 @@ function DormitoryBody({
 
   const viewingNotice = view === noticeView;
   return (
-    <AIDetailScreen title="宿舍" subtitle={schoolName} onBack={onBack} scrollRef={scrollRef}
+    <AIDetailScreen title="宿舍" onBack={topBarPresent ? undefined : onBack} scrollRef={scrollRef}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <View style={{ ...pad, gap: 12 }}>
         {viewingNotice && <AIButton label="查看宿舍總覽" variant="ghost" onPress={openWorkspace} />}
@@ -571,8 +574,8 @@ function DormitoryBody({
         )}
         {view === 'home' && <DormWorkflow schoolId={schoolId} uid={cloudUid} building={data.building} room={data.room} onTonightLeaveChange={setTonightLeave} onOwnRepairsChange={setOwnRepairs} />}
         {!viewingNotice && <>
-        <AICard title={data.building || '住得安心，事情好處理'}>
-          <Body>{data.room ? ('寢室 ' + data.room + (data.bed ? ' · ' + data.bed : '')) : '把入住事項、設備問題與重要日期放在一起。'}</Body>
+        <AICard title={data.building || '我的住宿'}>
+          {data.room ? <Body>{'寢室 ' + data.room + (data.bed ? ' · ' + data.bed : '')}</Body> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 16 }}>
             {([
               { id: 'parcels' as const, count: String(pendingParcels.length), label: '我記的待領包裹' },
@@ -616,9 +619,6 @@ function DormitoryBody({
             </Pressable>
           ))}
         </ScrollView>
-        <Body muted>{guest
-          ? '訪客紀錄只存在此裝置，不會在登入後自動移到帳號，也不會同步到其他裝置。'
-          : '「我自己記的」只存在此裝置，依帳號及校園分開；登錄的包裹與報修備忘從目前帳號的雲端資料讀取。'}</Body>
         </>}
         {loading && <AICard><Body>正在讀取住宿紀錄…</Body></AICard>}
         {!!failure && <AICard badge="讀取失敗" badgeTone="danger"><Body>{failure}</Body></AICard>}
@@ -641,7 +641,6 @@ function DormitoryBody({
               {!tonightLeave && !cloud.packages.some(p => p.status === 'waiting' && !p.postal) && !tonightRepairs.some(r => r.status && r.status !== 'closed' && r.status !== 'cancelled') && !(data.laundryEndAt && remaining > 0) && !['loading', 'error'].includes(cloud.packagesState) && !['loading', 'error'].includes(cloud.repairsState) && <Body>今晚沒有待辦。</Body>}
             </AICard>
             <AICard title="我的住宿備忘">
-              <Body muted>此處資料由你自行填寫，不代表實際床位分配結果。</Body>
               <Field label="宿舍／學苑" value={room.building} maxLength={70} placeholder="例如：○○學苑" onChangeText={(value) => setRoom({ ...room, building: value })} />
               <Field label="寢室" value={room.room} maxLength={50} placeholder="自行記錄房號" onChangeText={(value) => setRoom({ ...room, room: value })} />
               <Field label="床位" value={room.bed} maxLength={40} placeholder="例如：A 床" onChangeText={(value) => setRoom({ ...room, bed: value })} />
@@ -662,10 +661,9 @@ function DormitoryBody({
               </View>
             </AICard>
             <AICard title="學校正式入口">
-              <Body>床位、抽籤、繳費、退宿和正式報修，請以校方公告或指定平台為準。</Body>
               {official ? (
                 <>
-                  <View style={{ marginTop: 14 }}><AIButton variant="ghost" label={official.label + ' ↗'} onPress={() => void openOfficial()} /></View>
+                  <View style={{ marginTop: 14 }}><AIButton variant="ghost" label={official.label} onPress={() => void openOfficial()} /></View>
                   <View style={{ marginTop: 10 }}><Body muted>來源：{official.sourceLabel}</Body></View>
                 </>
               ) : <Body muted>這所學校目前沒有已核實的住宿專屬網站。請從學校官網查詢。</Body>}
@@ -677,10 +675,9 @@ function DormitoryBody({
         {!loading && !failure && view === 'guide' && (
           <>
             <AICard title={schoolName + '住宿指南'}>
-              <Body muted>房型、費用與規則是公開參考資訊，不是即時床位、個人住宿申請或繳費紀錄。</Body>
               {official ? (
                 <View style={{ marginTop: 14 }}>
-                  <AIButton variant="ghost" label={official.label + ' ↗'} onPress={() => void openOfficial()} />
+                  <AIButton variant="ghost" label={official.label} onPress={() => void openOfficial()} />
                 </View>
               ) : <Body muted>這所學校的住宿專屬網站尚未核實，請從學校官網查詢。</Body>}
             </AICard>
@@ -709,25 +706,36 @@ function DormitoryBody({
                     ))}
                   </AICard>
                 ))}
-                <AICard title="資料來源與使用提醒">
-                  <Body muted>以上費用不含另計冷氣電費；資料核對日 {guide.checkedAt}。床位是否開放及實際金額，請以當學期校方公告為準。</Body>
-                  <View style={{ marginTop: 12 }}><AIButton variant="ghost" label="查看校方房型與收費表 ↗" onPress={() => void openPublicLink(guide.feeSource)} /></View>
+                <AICard title="資料來源">
+                  <Body muted>資料核對日 {guide.checkedAt}</Body>
+                  <View style={{ marginTop: 12 }}><AIButton variant="ghost" label="查看校方房型與收費表" onPress={() => void openPublicLink(guide.feeSource)} /></View>
                 </AICard>
               </>
             ) : (
-              <AICard title="尚無可核實的房型資訊">
-                <Body>此校的房型和住宿費尚未核實，不會顯示其他學校的資料。個人設備、日期及清單仍可使用。</Body>
-              </AICard>
+              <AICard title="尚無學校住宿資訊">{null}</AICard>
             )}
           </>
         )}
 
         {!loading && !failure && view === 'repairs' && (
           <>
-            <AICard title="緊急請直接打服務台">
-              <Body>漏水、斷電或受困請先聯絡現場人員，勿等待報修紀錄。</Body>
-              {guide ? <><Body>{guide.officePhone} 轉 {guide.officeExtensions}</Body><AIButton variant="ghost" label="致電服務台" onPress={() => void openPublicLink('tel:' + guide.officePhone)} /></> : <Body>請依住宿指南或宿舍現場公告撥打服務台電話。</Body>}
-            </AICard>
+            {guide ? (
+              <EntryGroup>
+                <EntryRow
+                  icon="call-outline"
+                  name="撥打校安專線"
+                  danger
+                  accessibilityHint={`漏水、斷電或受困時使用，${guide.emergencyPhone}`}
+                  onPress={() => void openPublicLink('tel:' + guide.emergencyPhone)}
+                />
+                <EntryRow
+                  icon="call-outline"
+                  name="致電服務台"
+                  accessibilityHint={`${guide.officePhone} 轉 ${guide.officeExtensions}`}
+                  onPress={() => void openPublicLink('tel:' + guide.officePhone)}
+                />
+              </EntryGroup>
+            ) : null}
             <DormWorkflow key={viewingNotice ? 'notification' : 'workspace'} schoolId={schoolId} sourceSchoolId={sourceSchoolId} uid={cloudUid} building={data.building} room={data.room} notificationParams={viewingNotice ? routeParams : undefined} onTonightLeaveChange={setTonightLeave} onOwnRepairsChange={setOwnRepairs} />
             <AICard title="雲端報修備忘">
               <Body>此應用沒有將備忘送到學校。以下狀態僅是備忘標記，無法據此確認校方收件或設備修復；請依校方正式管道通報並確認。</Body>

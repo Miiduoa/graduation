@@ -36,7 +36,7 @@ afterEach(() => {
 
 it('lets a guest save room notes without inventing a school allocation', () => {
   render(<DormitoryPage />);
-  expect(screen.getByText(/訪客模式/)).toBeTruthy();
+  expect(screen.queryByText(/訪客模式/)).toBeNull();
   fireEvent.change(screen.getByRole('textbox', { name: '宿舍或學苑名稱' }), { target: { value: '希嘉學苑' } });
   fireEvent.change(screen.getByRole('textbox', { name: '寢室' }), { target: { value: '203' } });
   fireEvent.click(screen.getByRole('button', { name: '儲存住宿備忘' }));
@@ -158,7 +158,7 @@ it('shows verified PU housing reference only for the selected school', () => {
   fireEvent.click(screen.getByRole('button', { name: '宿舍指南' }));
   expect(screen.getByRole('heading', { name: '思高學苑' })).toBeTruthy();
   expect(screen.getByText(/24 小時校安專線/)).toBeTruthy();
-  expect(screen.getByText(/不代表有空床或可直接申請/)).toBeTruthy();
+  expect(screen.queryByText(/不代表有空床或可直接申請/)).toBeNull();
   selectedCampus.schoolId = 'ncku';
   selectedCampus.schoolName = '國立成功大學';
   page.rerender(<DormitoryPage />);

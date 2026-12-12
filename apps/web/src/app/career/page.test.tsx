@@ -59,7 +59,7 @@ afterEach(() => {
 it('uses one page title and one campus-preserving route back to explore', async () => {
   render(<CareerPage />);
   await screen.findByText('目前沒有可確認日期的近期截止日或活動。');
-  expect(screen.getAllByRole('heading', { name: '職涯', level: 1 })).toHaveLength(1);
+  expect(screen.getAllByRole('heading', { name: '職涯與實習', level: 1 })).toHaveLength(1);
   const links = screen.getAllByRole('link', { name: '探索' });
   expect(links).toHaveLength(1);
   const target = new URL(links[0].getAttribute('href')!, 'https://nuni.tw');
@@ -79,8 +79,8 @@ it('opens the public career page with locked empty copy and official link withou
   );
   expect(screen.queryByText(/登入以使用/)).toBeNull();
   expect(screen.queryByText(/新增紀錄/)).toBeNull();
-  expect(screen.getByRole('link', { name: '到 104 找更多 ↗' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '到 Cake 找更多 ↗' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '到 104 找更多' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '到 Cake 找更多' })).toBeTruthy();
 });
 it('renders sourced announcements and calendar confirmation links, not publication dates as deadlines', async () => {
   respond({
@@ -105,7 +105,7 @@ it('renders sourced announcements and calendar confirmation links, not publicati
     ],
   });
   render(<CareerPage />);
-  expect(await screen.findByText('實習公告 ↗')).toBeTruthy();
+  expect(await screen.findByText('實習公告')).toBeTruthy();
   const calendar = screen.getByRole('link', { name: /加入行事曆/ });
   expect(new URL(calendar.getAttribute('href')!).searchParams.get('dates')).toBe(
     '20261208/20261209',
@@ -137,7 +137,7 @@ it('labels TaiwanJobs records and links directly to the original job page', asyn
   });
   render(<CareerPage />);
   expect(
-    (await screen.findByRole('link', { name: '開放資料職缺 ↗' })).getAttribute('href'),
+    (await screen.findByRole('link', { name: '開放資料職缺' })).getAttribute('href'),
   ).toContain('job.taiwanjobs.gov.tw');
   expect(screen.getByText('台灣就業通 · 來源公司欄位')).toBeTruthy();
 });

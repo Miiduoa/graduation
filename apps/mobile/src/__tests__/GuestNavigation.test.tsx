@@ -243,7 +243,7 @@ test.each([null, { platformAccountId: 'google-only' }])(
     expect(navigation.getCurrentRoute()).toMatchObject({
       name: '活動詳情', params: { id: publicEvent.id, schoolId: 'pu', source: publicEvent.source },
     });
-    expect(await view.findByText('請登入目前學校的帳號，再確認報名資格與狀態。')).toBeTruthy();
+    expect(await view.findByText('登入以確認活動資格')).toBeTruthy();
     fireEvent.press(view.getByRole('button', { name: '收藏活動：天文觀測夜' }));
     await view.findByRole('button', { name: '取消收藏：天文觀測夜' });
     act(() => navigation.goBack());

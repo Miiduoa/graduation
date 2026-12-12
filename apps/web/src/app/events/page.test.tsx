@@ -48,7 +48,7 @@ it('requires a selected school before listing events', () => {
 
 it('renders the school-scoped list when browse context is ready', () => {
   render(<CampusEventsPage />);
-  expect(screen.getByRole('heading', { name: '校園活動' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '活動' })).toBeTruthy();
   expect(screen.getByTestId('event-list').textContent).toBe('nthu');
 });
 

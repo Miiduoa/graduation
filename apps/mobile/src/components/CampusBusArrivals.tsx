@@ -120,7 +120,8 @@ export function CampusBusArrivals({
             />
           )}
           <Text style={{ ...kitType.small, color: theme.colors.textSecondary }}>
-            {fetchedTime} 更新
+            {/* Open-data attribution stays with the fetch time. */}
+            交通部 TDX 資料 · {fetchedTime} 更新
           </Text>
           <ActionButton
             label={loading ? '正在更新…' : '重新整理'}

@@ -406,7 +406,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
 
   if (storage.status !== 'ready') {
     return (
-      <SiteShell title="宿舍" subtitle={schoolName}>
+      <SiteShell title="宿舍" schoolName={schoolName}>
         <section className={styles.panel} role={storage.status === 'error' ? 'alert' : 'status'}>
           <h2>{storage.status === 'loading' ? '正在開啟你的住宿工作區…' : '宿舍紀錄暫時無法載入'}</h2>
           {storage.status === 'error' && <><p>{storage.message}</p><button type="button" onClick={() => reload(true)}>重新讀取</button></>}
@@ -439,10 +439,8 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
         {view === 'overview' && <DormWorkflow schoolId={schoolId} uid={cloudUid} building={data.building} room={data.room} onTonightLeaveChange={setTonightLeave} onOwnRepairsChange={setOwnRepairs} />}
         <section className={styles.hero}>
           <div className={styles.heroIntro}>
-            <h2>{data.building || '我的住宿紀錄'}</h2>
-            <p>{data.room
-              ? '寢室 ' + data.room + (data.bed ? ' · ' + data.bed : '') + '｜你自己的住宿紀錄'
-              : '把要辦的事、需要修的設備和重要日期放在一起。住宿資格仍以校方系統為準。'}</p>
+            <h2>{data.building || '我的住宿'}</h2>
+            {data.room ? <p>{'寢室 ' + data.room + (data.bed ? ' · ' + data.bed : '')}</p> : null}
             <div className={styles.heroActions}>
               <button type="button" className={styles.heroPrimary} onClick={() => beginRepair()}>記錄設備問題</button>
               <button type="button" className={styles.heroSecondary} onClick={() => setView('guide')}>查看宿舍指南</button>
@@ -466,12 +464,6 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
           ))}
         </nav>
 
-        {guest && (
-          <p className={styles.note}>目前是訪客模式。紀錄只保存在此瀏覽器，不會在登入後自動轉到其他帳號，也不會同步到手機。</p>
-        )}
-        {!guest && (
-          <p className={styles.note}>此處是個人管理工具，「我自己記的」僅存在這台裝置；登錄的包裹與報修備忘紀錄從目前帳號的雲端資料讀取。</p>
-        )}
         {conflict && (
           <section className={styles.warning} role="alert">
             <strong>有另一處修改了這份紀錄</strong>
@@ -529,7 +521,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
                 {official ? (
                   <>
                     <p>抽籤、床位、繳費、退宿與正式報修，請從校方指定管道確認。</p>
-                    <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">{official.label} ↗</a>
+                    <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">{official.label}</a>
                     <p className={styles.source}>來源：{official.sourceLabel}</p>
                   </>
                 ) : <p>目前尚未核實這所學校的住宿專屬入口，請使用學校官方網站或詢問住宿服務單位。</p>}
@@ -544,9 +536,8 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
             <section className={styles.panel}>
               <div className={styles.sectionTitle}>
                 <div><p className={styles.eyebrow}>校方公開資訊</p><h3>{schoolName}住宿指南</h3></div>
-                {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">前往住宿服務單位 ↗</a>}
+                {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">前往住宿服務單位</a>}
               </div>
-              <p className={styles.muted}>房型、規則及收費為公開參考資訊，並非即時床位、個人申請或繳費查詢。請以校方當學期公告及正式系統為準。</p>
               {guide ? (
                 <>
                   <div className={styles.contactGrid}>
@@ -569,13 +560,13 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
                       </article>
                     ))}
                   </div>
-                  <p className={styles.source}>資料核對：{guide.checkedAt}。以上費用不含另計冷氣電費，亦不代表有空床或可直接申請。<a href={guide.feeSource} target="_blank" rel="noopener noreferrer">校方房型與收費表 ↗</a></p>
+                  <p className={styles.source}>資料核對：{guide.checkedAt}。<a href={guide.feeSource} target="_blank" rel="noopener noreferrer">校方房型與收費表</a></p>
                 </>
               ) : (
                 <div className={styles.empty}>
                   <h4>這所學校尚無可核實的房型與費用清單</h4>
                   <p>不會借用其他學校的資訊；你仍可使用設備、重要日期與入住清單等個人工具。</p>
-                  {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">{official.label} ↗</a>}
+                  {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">{official.label}</a>}
                 </div>
               )}
             </section>
@@ -722,7 +713,7 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
             </div>
             <p className={styles.muted}>自行記下要領的包裹或掛號郵件。此處沒有接入學校收發室、物流追蹤或自動取件通知；請勿儲存取件驗證碼。</p>
             <p className={styles.muted}>官方包裹查詢未串接。請先到校方住宿網站確認查件方式或聯絡收發室，再記下待領事項。</p>
-            {official ? <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">到校方確認包裹查詢方式 ↗</a>
+            {official ? <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">到校方確認包裹查詢方式</a>
               : <p className={styles.muted}>目前沒有這所學校的住宿入口，請從學校官網尋找住宿單位。</p>}
             {!parcelEditorOpen && <div className={styles.shortcutBar} aria-label="快速記錄包裹">
               <span>快速開始</span>
@@ -899,8 +890,8 @@ function DormitoryWorkspace({ scope, schoolId, schoolName, guest }: {
               <div className={styles.actions}><button className={styles.primary} type="button" onClick={() => { if (save({ ...data, laundryEndAt: Date.now() + laundryMinutes * 60000 })) setNow(Date.now()); }}>開始計時</button>{data.laundryEndAt && remaining > 0 && <button className={styles.secondary} type="button" onClick={() => save({ ...data, laundryEndAt: data.laundryEndAt! + 10 * 60000 })}>延長 10 分鐘</button>}{data.laundryEndAt && <button className={styles.secondary} type="button" onClick={() => save({ ...data, laundryEndAt: null })}>清除計時</button>}</div>
             </section>
             <section className={styles.panel}>
-              <h3>使用提醒</h3><p>實際機台運作、開放時段、費用與故障處理，以宿舍現場與承包廠商公告為準。</p>
-              {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">查看校方住宿資訊 ↗</a>}
+              <h3>校方住宿資訊</h3>
+              {official && <a className={styles.external} href={official.url} target="_blank" rel="noopener noreferrer">查看校方住宿資訊</a>}
             </section>
           </div>
         )}

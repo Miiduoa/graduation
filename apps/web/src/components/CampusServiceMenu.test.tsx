@@ -160,7 +160,7 @@ it('keeps modified and composing arrow keys in the search field', () => {
 const originalServices = [
   ['/announcements', '公告'],
   ['/timetable', '課表'],
-  ['/appeals', '課程申訴'],
+  ['/appeals', '課務申訴'],
   ['/grades?tab=semester', '成績'],
   ['/credit-planner', '學分規劃'],
   ['/groups', '課程與群組'],

@@ -294,7 +294,7 @@ function BusContext() {
   const schoolName = browse.status === 'ready' ? browse.schoolName : '';
   return (
     <SiteShell
-      title="公車與交通"
+      title="公車"
       schoolName={schoolId ? schoolName : undefined}
     >
       {browse.status === 'loading' || browse.status === 'error' || !schoolId ? (
@@ -306,7 +306,6 @@ function BusContext() {
                 ? '無法確認所選校園'
                 : '請先選擇一所學校'}
           </h2>
-          <p>選擇校園後才能查看已登錄的路線，不會載入其他學校的站牌。</p>
         </section>
       ) : (
         <SchoolBus key={schoolId} schoolId={schoolId} />
@@ -319,7 +318,7 @@ export default function BusPage() {
   return (
     <Suspense
       fallback={
-        <SiteShell title="公車與交通">
+        <SiteShell title="公車">
           <p role="status">讀取校園交通資料…</p>
         </SiteShell>
       }

@@ -95,7 +95,7 @@ function BusDirectory({ schoolId, schoolName, navigation }: Props & { schoolId: 
             { id: 'routes', label: '路線' },
           ]}
           selected={tab}
-          onSelect={setTab}
+          onSelect={(id) => setTab(id === 'routes' ? 'routes' : 'arrivals')}
           accessibilityLabel="公車資訊"
           testID="bus-tabs"
         />

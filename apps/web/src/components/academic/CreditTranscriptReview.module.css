@@ -48,3 +48,14 @@
 .standard { padding: 12px 18px; border: 1px solid var(--border); background: var(--surface); border-radius: 14px; }
 .standard summary { font-size: 14px; font-weight: 700; }
 .standard[open] p { margin: 4px 0 12px; }
+
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.card h2 { font-size: 18px; line-height: 28px; font-weight: 600; }
+.passMark { display: block; margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 22px; }
+.select { width: 100%; max-width: 320px; min-height: 52px; margin-top: 6px; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface); color: var(--text); font: inherit; font-size: 16px; }
+.count { margin: 0; color: var(--muted); font-size: 14px; line-height: 22px; }
+.row { display: grid; gap: 10px; padding: 16px 20px; border: 1px solid var(--border); background: var(--surface); border-radius: 16px; min-width: 0; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; margin-left: 31px; }
+.empty { margin: 0; color: var(--muted); font-size: 14px; line-height: 22px; }
+.pending { margin: 0; padding: 14px 16px; border: 1px solid var(--warning); background: var(--warning-soft); color: var(--text); border-radius: 16px; font-size: 16px; line-height: 24px; font-weight: 600; }
+.footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }

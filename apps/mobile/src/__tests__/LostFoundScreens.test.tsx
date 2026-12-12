@@ -148,14 +148,19 @@ test('lists real school records, filters text and type, and navigates using the 
     item({ id: 'found-2', type: 'found', title: '水壺', location: '體育館' }),
   ]);
   const view = render(<LostFoundScreen navigation={navigation} />);
+  fireEvent.press(view.getByRole('tab', { name: '遺失' }));
   await view.findByText('圖書館的筆記本');
   expect(mockSource.listLostFoundItems).toHaveBeenCalledWith('pu', { limit: 100 });
+  // No standing captions such as 「依發布時間顯示最近 100 筆。」
+  expect(view.queryByText(/最近 100 筆|本校刊登資訊/)).toBeNull();
   expect(view.queryByText(/AI|歸還率|信譽|智慧/)).toBeNull();
   fireEvent.changeText(view.getByLabelText('搜尋物品'), '體育館');
   expect(view.queryByText('圖書館的筆記本')).toBeNull();
+  fireEvent.press(view.getByRole('tab', { name: '拾獲' }));
   fireEvent.press(view.getByLabelText('查看水壺'));
   expect(navigation.navigate).toHaveBeenCalledWith('LostFoundDetail', { id: 'found-2' });
-  fireEvent.press(view.getByText('我遺失了'));
+  fireEvent.press(view.getByRole('tab', { name: '遺失' }));
+  fireEvent.press(view.getByText('刊登物品'));
   expect(navigation.navigate).toHaveBeenCalledWith('LostFoundPost', { type: 'lost' });
 });
 
@@ -229,7 +234,7 @@ test('list school and account changes hide old records and ignore late responses
   view.rerender(<LostFoundScreen />);
   await act(async () => old.resolve([item()]));
   expect(view.queryByText('圖書館的筆記本')).toBeNull();
-  await act(async () => next.resolve([item({ schoolId: 'other', title: '新學校物品' })]));
+  await act(async () => next.resolve([item({ schoolId: 'other', type: 'found', title: '新學校物品' })]));
   expect(view.getByText('新學校物品')).toBeTruthy();
 });
 
@@ -370,6 +375,8 @@ test('publishing waits for source persistence and returns the real record to the
   view.unmount();
   mockSource.listLostFoundItems.mockResolvedValueOnce([posted]);
   const list = render(<LostFoundScreen navigation={navigation} />);
+  // Your own listings are under 「我的」.
+  fireEvent.press(list.getByRole('tab', { name: '我的' }));
   await list.findByText('真的新刊登');
   fireEvent.press(list.getByLabelText('查看真的新刊登'));
   expect(navigation.navigate).toHaveBeenLastCalledWith('LostFoundDetail', { id: 'draft-doc-1' });

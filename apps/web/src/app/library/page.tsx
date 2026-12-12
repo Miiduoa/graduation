@@ -8,6 +8,9 @@ import {
   hasVerifiedCatalogSearch,
 } from '@campus/shared/src/officialLibraries';
 import { SiteShell } from '@/components/SiteShell';
+import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
+import { SummaryCard } from '@/components/ui/Summary';
+import { buttonClassName } from '@/components/ui/Button';
 import { useCampusBrowseContext, type CampusBrowseContext } from '@/lib/useCampusBrowseContext';
 import styles from './library.module.css';
 import { LibraryLoanNotice } from './LibraryLoanNotice';
@@ -55,13 +58,6 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
       <SiteShell title="圖書館">
         <section className="card" role="status">
           <h2>{loading ? '正在讀取所選校園…' : failed ? '暫時無法確認校園' : '先選擇一所學校'}</h2>
-          <p>
-            {loading
-              ? '確認校園後再提供對應圖書館，不會先顯示其他學校的館藏。'
-              : failed
-                ? '校園目錄讀取失敗，請在頁首重新取得目錄。'
-                : '選好學校，即可開啟該校已核對的圖書館服務。'}
-          </p>
         </section>
         {status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}
       </SiteShell>
@@ -72,8 +68,7 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
     return (
       <SiteShell title="圖書館" schoolName={schoolName}>
         <section className="card">
-          <h2>尚未提供這所學校的圖書館入口</h2>
-          <p>尚未核對到這所學校的官方圖書館網站，因此不會顯示其他學校的館藏或借閱入口。</p>
+          <h2>館藏入口尚未提供</h2>
         </section>
       </SiteShell>
     );
@@ -84,14 +79,11 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
       <div className={styles.libraryContent}>
         <section className={styles.catalogCard} aria-labelledby="library-catalog-title">
           <header className={styles.catalogHeader}>
-            <h2 id="library-catalog-title">找一本書</h2>
+            <h2 id="library-catalog-title">搜尋館藏</h2>
             <p className={styles.libraryName}>{library.name}</p>
           </header>
           {library.catalogSearch === 'pu-webpac' ? (
             <>
-              <p className={styles.catalogDescription}>
-                搜尋結果會在圖書館網站的新分頁開啟。
-              </p>
               <form
                 action={new URL('search', library.catalogUrl).toString()}
                 method="get"
@@ -133,18 +125,18 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
                     type="submit"
                     disabled={!keyword.trim()}
                   >
-                    搜尋學校館藏 ↗
+                    搜尋學校館藏 
                   </button>
                 </div>
               </form>
             </>
           ) : (
             <CatalogSearchPanel enabled={verifiedSearch} searchUrl={catalogSearchUrl}>
-              <p className={styles.catalogDescription}>
-                {verifiedSearch
-                  ? '搜尋結果會在新分頁開啟，可到館方網站查看借閱與預約狀態。'
-                  : '請前往校方館藏網站搜尋。可先在這裡輸入並複製關鍵字，開啟後再貼上。'}
-              </p>
+              {verifiedSearch ? null : (
+                <p id="library-manual-search" className={styles.srOnly}>
+                  請前往校方館藏網站搜尋。可先在這裡輸入並複製關鍵字，開啟後再貼上。
+                </p>
+              )}
               {verifiedSearch && library.catalogSearch !== 'primo-ve' ? (
                 <label className={styles.searchField}>
                   <span>搜尋範圍</span>
@@ -174,10 +166,11 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
                   }}
                   maxLength={queryMaxLength}
                   required={verifiedSearch}
+                  aria-describedby={verifiedSearch ? undefined : 'library-manual-search'}
                 />
               </label>
               {library.catalogQueryMaxLength ? (
-                <p className={styles.queryLimit}>
+                <p className={styles.srOnly}>
                   此校官方館藏關鍵字上限為 {library.catalogQueryMaxLength} 字。
                 </p>
               ) : null}
@@ -188,7 +181,7 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
                     type="submit"
                     disabled={!catalogSearchUrl}
                   >
-                    直接搜尋本校館藏 ↗
+                    直接搜尋本校館藏 
                   </button>
                 )}
                 <a
@@ -197,7 +190,7 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  前往官方館藏入口 ↗
+                  前往官方館藏入口 
                 </a>
                 {!verifiedSearch && (
                   <button
@@ -218,49 +211,45 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
             </CatalogSearchPanel>
           )}
         </section>
-        <section className={styles.entry} aria-labelledby="library-account-title">
-          <h2 id="library-account-title">借閱紀錄與續借</h2>
-          <div className={styles.entryBody}>
-            <p className={styles.meta}>
-              登入圖書館帳號，即可查看到期日及續借資格。
-            </p>
-            {library.accountUrl ? (
-              <a className="btn" href={library.accountUrl} target="_blank" rel="noopener noreferrer">
-                前往我的借閱紀錄 ↗
-              </a>
-            ) : (
-              <a className="btn" href={library.websiteUrl} target="_blank" rel="noopener noreferrer">
-                從本校圖書館官網登入 ↗
-              </a>
-            )}
-          </div>
-        </section>
-        <section className={styles.entry} aria-labelledby="library-visit-title">
-          <h2 id="library-visit-title">到館前先看看</h2>
-          <div className={styles.entryBody}>
-            <p className={styles.meta}>開放時間與空間使用規定可能因假日或館方公告調整。</p>
-            <div className={styles.entryLinks}>
-              {library.hoursUrl && (
-                <a className="btn" href={library.hoursUrl} target="_blank" rel="noopener noreferrer">
-                  開館時間 ↗
-                </a>
-              )}
-              {library.spacesUrl && (
-                <a className="btn" href={library.spacesUrl} target="_blank" rel="noopener noreferrer">
-                  空間與設備預約 ↗
-                </a>
-              )}
-              {library.electronicResourcesUrl && (
-                <a className="btn" href={library.electronicResourcesUrl} target="_blank" rel="noopener noreferrer">
-                  電子資源 ↗
-                </a>
-              )}
-              <a className="btn" href={library.websiteUrl} target="_blank" rel="noopener noreferrer">
-                {library.hoursUrl ? '圖書館官網 ↗' : '開館時間與服務資訊 ↗'}
-              </a>
-            </div>
-          </div>
-        </section>
+        <SummaryCard
+          title="借閱與續借"
+          items={[
+            { label: '學校', value: schoolName },
+            { label: '入口', value: '圖書館讀者帳戶' },
+          ]}
+        >
+          {library.accountUrl ? (
+            <a
+              className={buttonClassName({ variant: 'primary', size: 'action' })}
+              href={library.accountUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              前往我的借閱紀錄
+            </a>
+          ) : (
+            <a
+              className={buttonClassName({ variant: 'secondary', size: 'action' })}
+              href={library.websiteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              從本校圖書館官網登入
+            </a>
+          )}
+        </SummaryCard>
+        <EntryGroup label="圖書館服務">
+          {library.hoursUrl && <EntryRow name="開館時間" href={library.hoursUrl} external />}
+          {library.spacesUrl && <EntryRow name="空間與座位" href={library.spacesUrl} external />}
+          {library.electronicResourcesUrl && (
+            <EntryRow name="電子資源" href={library.electronicResourcesUrl} external />
+          )}
+          <EntryRow
+            name={library.hoursUrl ? '圖書館官網' : '開館時間與服務資訊'}
+            href={library.websiteUrl}
+            external
+          />
+        </EntryGroup>
       </div>
     </SiteShell>
   );

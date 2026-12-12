@@ -25,7 +25,7 @@ type ExploreProps = ServiceScreenProps & { nativeHeaderShown?: boolean };
 type Navigation = ExploreProps['navigation'];
 type IconName = React.ComponentProps<typeof EntryRow>['icon'];
 
-type SearchResult = { key: string; name: string; icon: IconName; route: string; params?: object; hint?: string };
+type SearchResult = { key: string; name: string; icon: IconName; route: string; params?: Record<string, unknown>; hint?: string };
 
 export function ExploreScreen(props: ExploreProps) {
   const { school, selectionReady } = useSchool();
@@ -82,7 +82,7 @@ function ExploreContent({ navigation, nativeHeaderShown }: ExploreProps) {
     .map((service) => ({ service, route: firstRoute(navigation, service.routes) }))
     .filter((tile): tile is { service: (typeof campusHomeServices)[number]; route: string } => !!tile.route);
   const results = searching ? searchServices(navigation, terms, school.id) : [];
-  const open = (route: string, params?: object) => {
+  const open = (route: string, params?: Record<string, unknown>) => {
     Keyboard.dismiss();
     safeNavigate(navigation, route, params);
   };

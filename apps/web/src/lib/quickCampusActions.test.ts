@@ -60,6 +60,7 @@ it('keeps 34 navigable voice shortcuts inside the expanded service catalog', () 
     '/leave',
     '/leave/review',
     '/orders',
+    '/requests',
     '/school-lms',
     '/social',
     '/student-card',

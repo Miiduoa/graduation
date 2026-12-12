@@ -769,7 +769,6 @@ export function DormWorkflow({
               {rows.repairs.map((r) => ticket(r, false))}
               <Box>
                 <Label strong>外宿卡</Label>
-                <Label>棟別與寢室依校方住宿名冊帶入</Label>
                 {f('leaveDate', '外宿日期 YYYY-MM-DD')}
                 {f('reason', '外宿原因', '', true)}
                 {button(
@@ -794,7 +793,7 @@ export function DormWorkflow({
         <>
           {config.admin && (
             <Box>
-              <Label strong>住服組總覽（不含學生個資）</Label>
+              <Label strong>住服組總覽</Label>
               <Label>
                 {summaryReady
                   ? dormWorkflowSummary(rows)

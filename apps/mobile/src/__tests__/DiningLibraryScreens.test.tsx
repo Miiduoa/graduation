@@ -431,6 +431,7 @@ test.each(['button', 'keyboard'])('library search opens the submitted catalog qu
 });
 test('borrowing and renewal open the official personal account instead of local writes', async () => {
   const view = render(<LibraryAiFirstScreen />);
+  fireEvent.press(view.getByRole('tab', { name: '借閱帳號' }));
   await act(async () => fireEvent.press(view.getByText('開啟我的借閱紀錄')));
   expect(Linking.openURL).toHaveBeenCalledWith('https://webpacx.lib.pu.edu.tw/personal/');
   expect(view.queryByText('續借成功')).toBeNull();
@@ -457,9 +458,10 @@ test('library account switches clear the previous keyword', () => {
 test('library fallback explains manual pasting before any clipboard or browser action', () => {
   mockSchool = { id: 'cgu' };
   const view = render(<LibraryAiFirstScreen />);
-  expect(
-    view.getByText('這個入口不會自動帶入關鍵字。開啟後請將關鍵字貼到館藏網站的搜尋欄位；是否可借請以館方系統為準。'),
-  ).toBeTruthy();
+  // The manual-paste condition is announced, not printed as a standing disclaimer.
+  expect(view.queryByText(/這個入口不會自動帶入關鍵字/)).toBeNull();
+  expect(view.queryByText(/以館方系統為準/)).toBeNull();
+  expect(view.getByLabelText('館藏關鍵字').props.accessibilityHint).toMatch(/不會自動帶入關鍵字/);
   expect(view.getByRole('button', { name: '複製關鍵字並開啟館藏網站' })).toBeDisabled();
   expect(view.getByRole('button', { name: '開啟館藏網站' })).not.toBeDisabled();
   fireEvent.changeText(view.getByLabelText('館藏關鍵字'), ' 護理 ');
@@ -680,6 +682,7 @@ test('Chung Yuan library account and catalog stay on its official domain', async
   await act(async () => fireEvent.press(view.getByText('複製關鍵字並開啟館藏網站')));
   expect(Linking.openURL).toHaveBeenCalledWith('https://cylis.lib.cycu.edu.tw/search*cht');
   expect(Clipboard.setStringAsync).toHaveBeenCalledWith('企業管理');
+  fireEvent.press(view.getByRole('tab', { name: '借閱帳號' }));
   await act(async () => fireEvent.press(view.getByText('開啟我的借閱紀錄')));
   expect(Linking.openURL).toHaveBeenCalledWith('https://cylis.lib.cycu.edu.tw/patroninfo*cht');
   expect(view.queryByText('蓋夏圖書館')).toBeNull();
@@ -736,7 +739,7 @@ test('Fu Jen library search opens Sierra results with the 75-character limit', a
   const navigate = jest.fn();
   const view = render(<LibraryAiFirstScreen navigation={{ navigate }} />);
   expect(view.getByLabelText('館藏關鍵字').props.maxLength).toBe(75);
-  expect(view.getByText('此校官方館藏關鍵字上限為 75 字。')).toBeTruthy();
+  expect(view.getByLabelText('館藏關鍵字').props.accessibilityHint).toMatch(/上限 75 字/);
   fireEvent.changeText(view.getByLabelText('館藏關鍵字'), '資料庫');
   await act(async () => fireEvent.press(view.getByText('開啟官方館藏結果')));
   expect(Clipboard.setStringAsync).not.toHaveBeenCalled();
@@ -746,6 +749,7 @@ test('Fu Jen library search opens Sierra results with the 75-character limit', a
   expect(url.port).toBe('444');
   expect(url.pathname).toBe('/search~S0*cht/');
   expect(url.searchParams.get('searcharg')).toBe('資料庫');
+  fireEvent.press(view.getByRole('button', { name: '借閱與續借' }));
   await act(async () => fireEvent.press(view.getByText('開啟我的借閱紀錄')));
   expect(Linking.openURL).toHaveBeenCalledWith(
     'https://library.lib.fju.edu.tw:444/patroninfo*cht',
