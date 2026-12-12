@@ -23,7 +23,7 @@
     ".github/workflows/eas-build.yml": "9443708408ebbe0ba33a5dafa70931ca2ffa1b25",
     ".github/workflows/firestore-rules.yml": "f13ee753bc9d1448764092f3e0828ca3e66cc359",
     ".github/workflows/first-value-browser.yml": "5d465e23aa9d90f8da034716edfe8c9af0558deb",
-    ".github/workflows/interface-design-browser.yml": "044241de55d544fa1d1b1ea043a5f60c79f051ea",
+    ".github/workflows/interface-design-browser.yml": "58bf677f5b94077e04ae59b41ea4bf8ccf470080",
     ".github/workflows/maestro-e2e.yml": "760abe1720509f706ed14a8f254f8a863b58c949",
     ".github/workflows/merchant-workspace-browser.yml": "39e43045a35f30f2ab801d1e2ce31bfe4913b000",
     ".github/workflows/mlx-arm64-compat.yml": "fa4b30f848f274dbbf86e88f3cb963c9c930ef76",
