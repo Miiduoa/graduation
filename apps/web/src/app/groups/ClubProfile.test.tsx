@@ -131,7 +131,7 @@ test.each(['owner', 'admin', 'member'])(
     vi.mocked(clubEnabled).mockReturnValue(true);
     vi.mocked(loadClubProfile).mockResolvedValue({ ...profile, role, description: '' });
     render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
-    await screen.findByText('社團尚未提供介紹。');
+    await screen.findByText('社團介紹待補齊');
     for (const name of ['填寫社課時間', '填寫社團介紹']) {
       const link = screen.queryByRole('link', { name });
       if (role === 'member') expect(link).toBeNull();
@@ -175,7 +175,7 @@ test.each([false, true])(
           expect(entry !== null).toBe(show);
         }
         expect(screen.queryByText(/社課時間未提供$/) !== null).toBe(missingTime);
-        expect(screen.queryByText('社團尚未提供介紹。') !== null).toBe(missingIntro);
+        expect(screen.queryByText('社團介紹待補齊') !== null).toBe(missingIntro);
         if (!missingTime) expect(screen.getByText(new RegExp(meetingTime.trim()))).toBeTruthy();
         if (!missingIntro) expect(screen.getByText(description.trim())).toBeTruthy();
       }

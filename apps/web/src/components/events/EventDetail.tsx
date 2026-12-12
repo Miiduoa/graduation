@@ -192,7 +192,7 @@ export function EventDetail({
   if (view.status === 'failed') {
     return (
       <section className={styles.status} role="alert">
-        <h2>無法讀取這場活動</h2>
+        <h2>活動讀取失敗</h2>
         <p>{view.message}</p>
         <button type="button" className="btn" onClick={reload}>
           重新讀取
@@ -209,8 +209,8 @@ export function EventDetail({
     const savedCopy = stored ? toSavedCampusEvent(stored) : null;
     return (
       <section className={styles.status}>
-        <h2>找不到這場活動</h2>
-        <p>活動可能已移除，或不屬於目前查看的學校與來源。</p>
+        <h2>這場活動無法開啟</h2>
+        <p>活動已移除，或不屬於目前學校。</p>
         {savedCopy ? (
           <>
             <p>此活動仍在這個裝置的收藏中，可先移除。</p>

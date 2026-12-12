@@ -117,7 +117,8 @@ test('a refresh permission failure removes old actions and offers a retry', asyn
   await view.findByText('教師 A 的課程');
   jest.mocked(loadTeacherHome).mockRejectedValueOnce(new Error('permission-denied'));
   fireEvent(view.UNSAFE_getByType(RefreshControl), 'refresh');
-  await view.findByText('無法讀取教學資料。請確認登入狀態與網路連線後重試。');
+  await view.findByText('教學資料尚未取得');
+  expect(view.getByText('請確認登入狀態與連線後重新讀取。')).toBeTruthy();
   expect(view.queryByText('教師 A 的課程')).toBeNull();
   expect(view.queryByText('尚未加入授課課程')).toBeNull();
   fireEvent.press(view.getByText('重新讀取'));
@@ -132,11 +133,13 @@ test('starting attendance prevents duplicate taps, retries the same request and 
   fireEvent.press(button);
   fireEvent.press(button);
   expect(startAttendanceSession).toHaveBeenCalledTimes(1);
+  expect(view.getByText('正在開始課堂點名')).toBeTruthy();
   expect(safeNavigate).not.toHaveBeenCalled();
   await act(async () => {
     attempt.reject(new Error('timeout'));
   });
-  await view.findByText('無法開始「教師 A 的課程」的點名，請確認連線後重試。');
+  await view.findByText('「教師 A 的課程」的點名尚未確認開始，請確認連線後再試。');
+  expect(view.getByText('點名尚未確認開始')).toBeTruthy();
   jest.mocked(startAttendanceSession).mockResolvedValueOnce(liveQr);
   fireEvent.press(view.getByRole('button', { name: '教師 A 的課程，開始點名' }));
   await waitFor(() =>
@@ -247,12 +250,12 @@ test('each teaching course opens its own workspace without starting attendance',
     tasks: [],
   });
   const view = render(<TeacherTodayScreen />);
-  fireEvent.press(await view.findByRole('button', { name: '資料結構，開啟課程工作台' }));
+  fireEvent.press(await view.findByRole('button', { name: '資料結構，授課教師，開啟課程工作台' }));
   expect(safeNavigate).toHaveBeenLastCalledWith({}, 'CourseHub', {
     groupId: 'group-a',
     groupName: '資料結構',
   });
-  fireEvent.press(view.getByRole('button', { name: '資料庫，開啟課程工作台' }));
+  fireEvent.press(view.getByRole('button', { name: '資料庫，授課教師，開啟課程工作台' }));
   expect(safeNavigate).toHaveBeenLastCalledWith({}, 'CourseHub', {
     groupId: 'group-b',
     groupName: '資料庫',
@@ -268,9 +271,10 @@ test('a teaching assistant is told attendance is started by the instructor inste
     tasks: [],
   });
   const view = render(<TeacherTodayScreen />);
-  expect(await view.findByText('點名由授課教師開始')).toBeTruthy();
+  expect(await view.findByText('助教')).toBeTruthy();
+  expect(view.queryByText('點名由授課教師開始')).toBeNull();
   expect(view.queryByRole('button', { name: '演算法，開始點名' })).toBeNull();
-  expect(view.getByRole('button', { name: '演算法，開啟課程工作台' })).toBeTruthy();
+  expect(view.getByRole('button', { name: '演算法，助教，開啟課程工作台' })).toBeTruthy();
   expect(startAttendanceSession).not.toHaveBeenCalled();
 });
 
@@ -288,7 +292,7 @@ test('the desk has no count caption and shows the not-assigned state without cou
   jest.mocked(loadTeacherHome).mockResolvedValueOnce({ courses: [], tasks: [] });
   const view = render(<TeacherTodayScreen />);
   expect(view.getByRole('header', { name: '授課工作台' })).toBeTruthy();
-  expect(await view.findByText('尚未取得授課課程')).toBeTruthy();
+  expect(await view.findByText('尚未加入授課課程')).toBeTruthy();
   expect(view.getByText('學校尚未提供授課對應資料。')).toBeTruthy();
   expect(view.queryByText(/門課程 ·/)).toBeNull();
   expect(view.queryByText('課程管理員加入你的授課帳號後，課程會顯示在這裡。')).toBeNull();

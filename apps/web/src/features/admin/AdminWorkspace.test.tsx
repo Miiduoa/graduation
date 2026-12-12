@@ -174,6 +174,15 @@ it('uses the current operator session and keeps an open school read-only until p
     screen.getByText('已開通的學校要先在上方開始代操作，才能新增或調整校方人員。'),
   ).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: '開始代操作' }));
+  // Nothing is sent until the scope is reviewed.
+  expect(await screen.findByRole('heading', { name: '確認開始學校代操作' })).toBeTruthy();
+  expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/proxy/start'))).toBe(false);
+  const confirmStart = screen.getByRole('button', { name: '確認開始代操作' });
+  expect(confirmStart).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByLabelText('已核對學校與代操作範圍'));
+  fireEvent.click(confirmStart);
+  expect(await screen.findByRole('heading', { name: '學校代操作已開始' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '完成' }));
   await waitFor(() =>
     expect(
       (screen.getByLabelText('學校名稱') as HTMLInputElement).closest('fieldset')!.disabled,
@@ -186,6 +195,55 @@ it('uses the current operator session and keeps an open school read-only until p
     headers: { 'X-Campus-Session': context },
   });
   expect(screen.queryByText('已使用平台管理員帳號登入')).toBeNull();
+});
+
+it('keeps the proxy unconfirmed when starting it fails, and says nothing started', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    url.endsWith('/proxy/start') ? new Response('{}', { status: 503 }) : standard(url),
+  );
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  fireEvent.click(await screen.findByRole('button', { name: '開始代操作' }));
+  fireEvent.click(screen.getByLabelText('已核對學校與代操作範圍'));
+  fireEvent.click(screen.getByRole('button', { name: '確認開始代操作' }));
+  expect(await screen.findByRole('heading', { name: '開始學校代操作未完成' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '學校代操作已開始' })).toBeNull();
+  expect(
+    (screen.getByLabelText('學校名稱') as HTMLInputElement).closest('fieldset')!.disabled,
+  ).toBe(true);
+});
+
+it('reviews ending the proxy and shows the receipt only after the server answers', async () => {
+  let proxy = { ...inactiveProxy, ended: false, expiresAt: new Date(Date.now() + 900000).toISOString() };
+  fetcher.mockImplementation(async (url: string) => {
+    if (url.endsWith('/proxy/end')) {
+      proxy = { ...proxy, ended: true };
+      return ok(proxy);
+    }
+    if (url.endsWith('/proxy')) return ok(proxy);
+    return standard(url);
+  });
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  fireEvent.click(await screen.findByRole('button', { name: '結束代操作' }));
+  expect(screen.getByText('學校資料恢復唯讀')).toBeTruthy();
+  expect(posts()).toHaveLength(0);
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認結束代操作' }));
+  expect(await screen.findByRole('heading', { name: '代操作已結束' })).toBeTruthy();
+  expect(posts().map(([url]) => url)).toEqual(['/api/platform-admin/schools/school-one/proxy/end']);
+});
+
+it('shows an expired proxy as read-only and keeps the draft', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    url.endsWith('/proxy')
+      ? ok({ ...inactiveProxy, ended: false, expiresAt: new Date(Date.now() - 1000).toISOString() })
+      : standard(url),
+  );
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  expect(await screen.findByRole('heading', { name: '代操作已到期' })).toBeTruthy();
+  expect(screen.getByText('唯讀')).toBeTruthy();
 });
 
 it('requires a reason and confirmation before closing a school', async () => {

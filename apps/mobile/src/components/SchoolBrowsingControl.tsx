@@ -27,6 +27,7 @@ import { fetchSchoolDirectory } from '../services/schoolDirectory';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useHaptics } from '../ui/haptics';
+import { StatePanel } from '../ui/kit';
 
 export function SchoolBrowsingControl({
   compact = false,
@@ -170,21 +171,21 @@ export function SchoolBrowsingControl({
             </Text>
           </View>
         ) : error ? (
-          <View style={{ padding: 28, gap: 14 }}>
-            <Text accessibilityRole="alert" style={{ color: theme.colors.text }}>
-              無法讀取學校目錄，請檢查網路後重試。
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setDirectory(null);
-                setError(false);
-                setAttempt((value) => value + 1);
+          <View style={{ padding: 20 }}>
+            <StatePanel
+              kind="error"
+              variant="plain"
+              title="學校目錄暫時無法讀取"
+              message="請檢查網路後重試。"
+              primaryAction={{
+                label: '重新讀取',
+                onPress: () => {
+                  setDirectory(null);
+                  setError(false);
+                  setAttempt((value) => value + 1);
+                },
               }}
-              style={({ pressed }) => [s.button, pressed && s.pressed]}
-            >
-              <Text style={s.buttonText}>重新讀取</Text>
-            </Pressable>
+            />
           </View>
         ) : (
           <View style={s.results}>
@@ -207,7 +208,7 @@ export function SchoolBrowsingControl({
               keyboardDismissMode="on-drag"
               contentContainerStyle={s.resultList}
               ListEmptyComponent={
-                <Text style={s.emptyResult}>找不到符合的學校，請換個關鍵字。</Text>
+                <Text style={s.emptyResult}>找不到符合的學校</Text>
               }
               renderItem={({ item: entry }) => {
                 const englishName = matchingSchoolEnglishName(entry, query);

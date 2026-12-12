@@ -137,7 +137,7 @@ test('filters real tasks by course and search term without changing the course m
   expect(view.queryByText('資料結構作業')).toBeNull();
 
   fireEvent.changeText(view.getByLabelText('搜尋課務'), '不存在的作業');
-  expect(view.getByText('沒有符合條件的課務')).toBeTruthy();
+  expect(view.getByText('目前沒有符合的課務')).toBeTruthy();
 });
 
 test('initially renders a manageable number of tasks and reveals remaining items on demand', async () => {

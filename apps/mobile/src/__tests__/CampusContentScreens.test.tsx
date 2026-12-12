@@ -689,7 +689,7 @@ test('an event read denied by the server offers no share or calendar action', as
 test('a scoped event link cannot suggest a same-ID event from a different school', async () => {
   mockSchool = { id: 'other' };
   const view = render(<EventScreen route={{ params: { id: event.id, schoolId: 'pu' } }} />);
-  await view.findByText('找不到這場活動，可能已移除或不屬於目前學校。');
+  await view.findByText('這場活動無法開啟');
   expect(loadCampusEvent).not.toHaveBeenCalled();
   expect(view.queryByText('開啟行程草稿')).toBeNull();
 });
@@ -931,7 +931,7 @@ test('changing detail source clears same-ID content synchronously and sends the 
   jest.mocked(loadCampusEvent).mockResolvedValueOnce(null);
   view.rerender(<EventScreen route={{ params: { id: 'e1', source: 'legacy-events' } }} />);
   expect(view.queryByText('校方的新活動')).toBeNull();
-  await view.findByText('找不到這場活動，可能已移除或不屬於目前學校。');
+  await view.findByText('這場活動無法開啟');
   expect(loadCampusEvent).toHaveBeenLastCalledWith('pu', 'e1', 'legacy-events');
 });
 
@@ -1315,7 +1315,7 @@ test('saved events survive a failed first page and reopen the exact school and s
   const detail = render(
     <EventScreen route={{ params: { schoolId: 'pu', id: later.id, source: later.source } }} />,
   );
-  await detail.findByText('找不到這場活動，可能已移除或不屬於目前學校。');
+  await detail.findByText('這場活動無法開啟');
   expect(loadCampusEvent).toHaveBeenCalledWith('pu', later.id, later.source);
   expect(detail.queryByText('職涯分享')).toBeNull();
   detail.unmount();
@@ -1338,7 +1338,7 @@ test('detail and list share the same saved state and only read the linked school
   mockSchool = { id: 'ntu' };
   detail.rerender(<EventScreen route={detailRoute} />);
   expect(detail.queryByText('校方的新活動')).toBeNull();
-  await detail.findByText('找不到這場活動，可能已移除或不屬於目前學校。');
+  await detail.findByText('這場活動無法開啟');
   expect(loadCampusEvent).toHaveBeenCalledTimes(1);
 });
 

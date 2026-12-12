@@ -106,7 +106,7 @@ it('renders the teaching desk with real rows and no appeal-only title', async ()
 it('shows the not-assigned state when no teaching course exists', async () => {
   desk.loadTeachingCourses.mockResolvedValue([]);
   render(<TeacherDeskPage />);
-  expect(await screen.findByText('尚未取得授課課程')).toBeTruthy();
+  expect(await screen.findByText('尚未加入授課課程')).toBeTruthy();
   expect(screen.getByText('學校尚未提供授課對應資料。')).toBeTruthy();
   expect(desk.loadGradingQueue).not.toHaveBeenCalled();
 });

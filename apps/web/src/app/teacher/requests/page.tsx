@@ -12,6 +12,7 @@ import { Button, buttonClassName } from '@/components/ui/Button';
 import { EntryGroup, EntryRow } from '@/components/ui/EntryRow';
 import { SummaryCard, SummaryList } from '@/components/ui/Summary';
 import { StatusPill } from '@/components/ui/StatusPill';
+import { WriteResult } from '@/components/ui/ConfirmedWrite';
 import { useDemoRole } from '@/lib/demoRole';
 import {
   decideCourseAppeal,
@@ -99,6 +100,12 @@ function TeacherRequestsContent({ schoolId }: { schoolId: string }) {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState('');
   const [notice, setNotice] = useState('');
+  const [outcome, setOutcome] = useState<{
+    kind: 'done' | 'pending';
+    item: TeacherAppealRow;
+    status: 'approved' | 'rejected';
+    note: string;
+  } | null>(null);
   const [view, setView] = useState<'pending' | 'done'>('pending');
   const [refreshing, setRefreshing] = useState(false);
   const [mustRefresh, setMustRefresh] = useState(false);
@@ -130,6 +137,7 @@ function TeacherRequestsContent({ schoolId }: { schoolId: string }) {
       setNotice((current) =>
         current === UNCONFIRMED_DECISION ? '已重新讀取申訴，請依最新處理狀態繼續。' : current,
       );
+      setOutcome((current) => (current?.kind === 'pending' ? null : current));
       freshRead.current = true;
       return true;
     } catch (error) {
@@ -155,22 +163,25 @@ function TeacherRequestsContent({ schoolId }: { schoolId: string }) {
 
   const decide = async (id: string, status: 'approved' | 'rejected') => {
     if (opLock.current || !mounted.current || !freshRead.current) return;
+    const item = (items || []).find((row) => row.id === id);
+    if (!item) return;
+    const note = notes[id] || '';
     opLock.current = true;
     freshRead.current = false;
     setBusyId(id);
     setNotice('');
+    setOutcome(null);
     try {
       // Server rules authorize via resource.data.schoolId; only id/status/note are written.
-      await decideCourseAppeal(id, status, notes[id] || '');
+      await decideCourseAppeal(id, status, note);
       if (!mounted.current) return;
-      setNotice(
-        status === 'approved' ? '已核准，學生那邊會看到「老師已核准。」' : '已標成不核准。',
-      );
+      setOutcome({ kind: 'done', item, status, note });
       if (await load()) queueHeading.current?.focus();
     } catch {
       if (mounted.current) {
         setMustRefresh(true);
         setNotice(UNCONFIRMED_DECISION);
+        setOutcome({ kind: 'pending', item, status, note });
       }
     } finally {
       if (mounted.current) {
@@ -223,11 +234,35 @@ function TeacherRequestsContent({ schoolId }: { schoolId: string }) {
   return (
     <SiteShell title={PAGE_TITLE}>
       <div className={local.page}>
-        {notice && (
+        {outcome?.kind === 'done' ? (
+          <WriteResult
+            kind="done"
+            title="申訴審核已完成"
+            items={[
+              { label: '學生', value: outcome.item.studentName || '—' },
+              { label: '課程與申訴', value: `${outcome.item.courseName} · ${outcome.item.title}` },
+              { label: '審核決定', value: outcome.status === 'approved' ? '已核准' : '不核准' },
+              { label: '給學生的回覆', value: outcome.note || '—' },
+              { label: '處理狀態', value: '申訴審核已完成' },
+            ]}
+            secondary={{ label: '關閉', onClick: () => setOutcome(null) }}
+          />
+        ) : outcome?.kind === 'pending' && notice === UNCONFIRMED_DECISION ? (
+          <WriteResult
+            kind="pending"
+            title="重新確認申訴審核結果"
+            items={[
+              { label: '申訴', value: appealHeading(outcome.item) },
+              { label: '回覆草稿', value: outcome.note || '—' },
+              { label: '處理狀態', value: '結果尚未確認', tone: 'warning' },
+            ]}
+            message={notice}
+          />
+        ) : notice ? (
           <p className={local.stateLine} role="status">
             {notice}
           </p>
-        )}
+        ) : null}
         <EntryGroup label="其他申請">
           <EntryRow name="課堂請假" icon={<CampusIcon name="calendar" />} href="/leave/review" />
         </EntryGroup>
@@ -301,7 +336,7 @@ function TeacherRequestsContent({ schoolId }: { schoolId: string }) {
                 </ul>
               )
             ) : open.length === 0 ? (
-              <p className={local.stateLine}>現在沒有待處理的申訴。</p>
+              <h3 className={local.queueHeading}>沒有待處理申訴</h3>
             ) : (
               <ul className={local.queue}>
                 {open.map((item) => (

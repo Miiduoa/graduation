@@ -79,7 +79,12 @@ export default function TeacherTodayScreen({
   };
   const inFlight = useRef<{ scope: string; groupId: string } | null>(null);
   const [starting, setStarting] = useState<{ scope: string; groupId: string } | null>(null);
-  const [actionError, setActionError] = useState<{ scope: string; message: string } | null>(null);
+  const [actionError, setActionError] = useState<{
+    scope: string;
+    message: string;
+    /** The start was sent but the server never confirmed it; retrying reuses the same request. */
+    unconfirmed?: { groupId: string; groupName: string; role: string | null | undefined };
+  } | null>(null);
   const [state, setState] = useState<HomeState>({ scope, status: 'loading' });
   // The pull indicator belongs to a pull; the first load already shows the skeleton.
   const [pulling, setPulling] = useState(false);
@@ -151,7 +156,11 @@ export default function TeacherTodayScreen({
           // denied 也可能來自帳號切換或資料不完整；只有角色不符時才說明是權限。
           session.status === 'denied' && !canStartAttendance(role)
             ? `「${groupName}」的點名只能由授課教師開始。`
-            : `無法開始「${groupName}」的點名，請確認連線後重試。`,
+            : session.status === 'unconfirmed'
+              ? `「${groupName}」的點名尚未確認開始，請確認連線後再試。`
+              : `無法開始「${groupName}」的點名，請確認連線後重試。`,
+        unconfirmed:
+          session.status === 'unconfirmed' ? { groupId, groupName, role } : undefined,
       });
     } finally {
       if (inFlight.current === operation) {
@@ -185,6 +194,9 @@ export default function TeacherTodayScreen({
     } else setChoosing((value) => !value);
   };
   const busyStarting = starting?.scope === scope;
+  const startingName = busyStarting
+    ? courses.find((course) => course.groupId === starting?.groupId)?.name
+    : undefined;
 
   return (
     <View style={s.page}>
@@ -257,11 +269,34 @@ export default function TeacherTodayScreen({
         {current?.status === 'error' ? (
           <StatePanel
             kind="error"
-            title="無法讀取教學資料。請確認登入狀態與網路連線後重試。"
+            title="教學資料尚未取得"
+            message="請確認登入狀態與連線後重新讀取。"
             primaryAction={{ label: '重新讀取', onPress: () => void load() }}
           />
         ) : null}
-        {actionError?.scope === scope ? (
+        {busyStarting ? (
+          <StatePanel
+            kind="loading"
+            title="正在開始課堂點名"
+            message={startingName ? startingName : undefined}
+            testID="teacher-attendance-starting"
+          />
+        ) : actionError?.scope === scope && actionError.unconfirmed ? (
+          <StatePanel
+            kind="pending"
+            title="點名尚未確認開始"
+            message={actionError.message}
+            primaryAction={{
+              label: '重新確認',
+              accessibilityHint: '沿用同一個開始請求，不會重複建立場次',
+              onPress: () => {
+                const pending = actionError.unconfirmed!;
+                void startClassroom(pending.groupId, pending.groupName, pending.role);
+              },
+            }}
+            testID="teacher-attendance-unconfirmed"
+          />
+        ) : actionError?.scope === scope ? (
           <View accessibilityRole="alert" style={s.error}>
             <Text style={s.errorText}>{actionError.message}</Text>
           </View>
@@ -270,7 +305,7 @@ export default function TeacherTodayScreen({
         {data && !courses.length ? (
           <StatePanel
             kind="empty"
-            title="尚未取得授課課程"
+            title="尚未加入授課課程"
             rows={[{ label: '狀態', value: '學校尚未提供授課對應資料。' }]}
             primaryAction={{ label: '重新讀取', onPress: () => void load() }}
           />
@@ -324,7 +359,18 @@ export default function TeacherTodayScreen({
                     <EntryRow
                       name={course.name}
                       icon="book-outline"
-                      accessibilityLabel={`${course.name}，開啟課程工作台`}
+                      trailing={
+                        activeSession?.sessionId ? (
+                          <StatusPill status="processing" label="課堂進行中" />
+                        ) : (
+                          <StatusPill
+                            label={canStartAttendance(course.role) ? '授課教師' : '助教'}
+                            tone="neutral"
+                            icon={null}
+                          />
+                        )
+                      }
+                      accessibilityLabel={`${course.name}，${activeSession?.sessionId ? '課堂進行中，' : ''}${canStartAttendance(course.role) ? '授課教師' : '助教'}，開啟課程工作台`}
                       onPress={() =>
                         safeNavigate(navigation, 'CourseHub', {
                           groupId: course.groupId,
@@ -335,8 +381,9 @@ export default function TeacherTodayScreen({
                   </EntryGroup>
                   <ButtonPair>
                     {!activeSession?.sessionId && !canStartAttendance(course.role) ? (
-                      // 助教可進入已開始的課堂，但點名由授課教師開始（伺服器同樣拒絕）。
-                      <Text style={s.note}>點名由授課教師開始</Text>
+                      // 助教可進入已開始的課堂，但點名由授課教師開始（伺服器同樣拒絕）；
+                      // 只留課程工作台與成績簿，不顯示說明文字。
+                      null
                     ) : (
                       <ActionButton
                         label={
@@ -385,11 +432,6 @@ const createStyles = () =>
     empty: {
       ...kitType.small,
       color: theme.colors.textSecondary,
-    },
-    note: {
-      ...kitType.small,
-      color: theme.colors.textSecondary,
-      alignSelf: 'center',
     },
     course: { gap: 12 },
     error: {

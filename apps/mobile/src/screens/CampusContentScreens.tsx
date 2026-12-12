@@ -270,26 +270,39 @@ function ReadState({
   loading,
   error,
   empty,
+  emptyMessage,
+  errorTitle = '無法讀取資料',
   reload,
 }: {
   loading: boolean;
   error: string;
+  /** Empty / not-found title. */
   empty: string;
+  /** One line under the empty title (e.g. why a detail cannot open). */
+  emptyMessage?: string;
+  errorTitle?: string;
   reload: () => Promise<void>;
 }) {
   return (
-    <AICard title={loading ? '正在讀取' : error ? '無法讀取資料' : empty}>
-      {!loading ? (
-        <View style={{ gap: 12 }}>
-          {error ? (
-            <Text accessibilityRole="alert" style={{ color: aiTokens.danger }}>
-              {error}
-            </Text>
-          ) : null}
-          <AIButton label={error ? '重新讀取' : '更新資料'} onPress={() => void reload()} />
-        </View>
-      ) : null}
-    </AICard>
+    <View style={{ marginHorizontal: aiTokens.space.md }}>
+      {loading ? (
+        <StatePanel kind="loading" title="正在讀取" />
+      ) : error ? (
+        <StatePanel
+          kind="error"
+          title={errorTitle}
+          message={error}
+          primaryAction={{ label: '重新讀取', onPress: () => void reload() }}
+        />
+      ) : (
+        <StatePanel
+          kind="empty"
+          title={empty}
+          message={emptyMessage}
+          primaryAction={{ label: '更新資料', onPress: () => void reload() }}
+        />
+      )}
+    </View>
   );
 }
 
@@ -991,6 +1004,7 @@ function CampusEventsContent({ navigation, route, publicBrowse }: Props) {
           loading={content.loading}
           error={content.error}
           reload={content.reload}
+          errorTitle="活動讀取失敗"
           empty="目前沒有活動資訊"
         />
       ) : (
@@ -1256,7 +1270,12 @@ function ScopedCampusEventDetail({ navigation, route, publicBrowse }: Props) {
       {!boundSchool ? (
         <Text style={{ color: aiTokens.muted }}>正在確認校園…</Text>
       ) : content.loading || content.error || !event ? (
-        <ReadState {...content} empty="找不到這場活動，可能已移除或不屬於目前學校。" />
+        <ReadState
+          {...content}
+          errorTitle="活動讀取失敗"
+          empty="這場活動無法開啟"
+          emptyMessage="活動已移除，或不屬於目前學校。"
+        />
       ) : (
         <>
           <View style={{ marginHorizontal: aiTokens.space.md, gap: 12 }}>

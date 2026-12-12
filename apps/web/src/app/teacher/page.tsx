@@ -238,7 +238,7 @@ function TeacherDeskContent({ uid, schoolId }: { uid: string; schoolId: string }
       <SiteShell title={PAGE_TITLE}>
         <StatusView
           kind="empty"
-          title="尚未取得授課課程"
+          title="尚未加入授課課程"
           details={[{ label: '狀態', value: '學校尚未提供授課對應資料。' }]}
           action={{ label: '重新讀取', onClick: () => void load() }}
         />
@@ -251,7 +251,8 @@ function TeacherDeskContent({ uid, schoolId }: { uid: string; schoolId: string }
       {courses.status === 'error' ? (
         <StatusView
           kind="error"
-          title="無法讀取授課課程"
+          title="教學資料尚未取得"
+          description="請確認登入狀態與連線後重新讀取。"
           onRetry={() => void load()}
           retryLabel="重新讀取"
         />

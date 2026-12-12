@@ -110,7 +110,7 @@ export function ClubProfile({
           </section>
           <section>
             <h2>介紹</h2>
-            <p style={{ whiteSpace: 'pre-wrap' }}>{description || '社團尚未提供介紹。'}</p>
+            <p style={{ whiteSpace: 'pre-wrap' }}>{description || '社團介紹待補齊'}</p>
             {clubEnabled() && ['owner', 'admin'].includes(group.role) && !description && (
               <Link
                 className="btn"

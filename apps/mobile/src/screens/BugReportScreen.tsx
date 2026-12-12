@@ -20,6 +20,7 @@ import { theme } from '../ui/theme';
 import { useAuth } from '../state/auth';
 import { useSchool } from '../state/school';
 import { getDb } from '../firebase';
+import { PageTitle, StatePanel } from '../ui/kit';
 
 type BugCategory = 'crash' | 'ui' | 'performance' | 'data' | 'feature' | 'other';
 type BugSeverity = 'low' | 'medium' | 'high' | 'critical';
@@ -56,6 +57,7 @@ export function BugReportScreen(props: any) {
   const [includeUserInfo, setIncludeUserInfo] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitFailed, setSubmitFailed] = useState(false);
 
   const getDeviceInfo = () => ({
     platform: Platform.OS,
@@ -105,15 +107,12 @@ export function BugReportScreen(props: any) {
 
       await addDoc(collection(db, 'bugReports'), reportData);
 
+      // addDoc resolves only after the server accepted the write.
+      setSubmitFailed(false);
       setSubmitted(true);
-      setTimeout(() => {
-        Alert.alert('感謝回報', '我們已收到您的問題回報，將盡快處理。', [
-          { text: '確定', onPress: () => nav?.goBack?.() },
-        ]);
-      }, 500);
     } catch (error: any) {
       console.error('Bug report error:', error);
-      Alert.alert('提交失敗', error?.message || '無法提交回報，請稍後再試');
+      setSubmitFailed(true);
     } finally {
       setSubmitting(false);
     }
@@ -126,37 +125,12 @@ export function BugReportScreen(props: any) {
           style={{ flex: 1 }}
           contentContainerStyle={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
         >
-          <AnimatedCard title="" subtitle="">
-            <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-              <View
-                style={{
-                  width: 80,
-                  height: 80,
-                  borderRadius: 40,
-                  backgroundColor: theme.colors.success + '20',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: 16,
-                }}
-              >
-                <Ionicons name="checkmark-circle" size={48} color={theme.colors.success} />
-              </View>
-              <Text style={{ color: theme.colors.text, fontSize: 20, fontWeight: '700' }}>
-                回報已送出
-              </Text>
-              <Text
-                style={{
-                  color: theme.colors.muted,
-                  textAlign: 'center',
-                  marginTop: 12,
-                  lineHeight: 22,
-                }}
-              >
-                感謝您的回報！{'\n'}
-                我們會盡快處理並改善問題。
-              </Text>
-            </View>
-          </AnimatedCard>
+          <StatePanel
+            kind="done"
+            title="問題回報已送出"
+            primaryAction={{ label: '返回', onPress: () => nav?.goBack?.() }}
+            testID="bug-report-done"
+          />
         </ScrollView>
       </Screen>
     );
@@ -168,21 +142,15 @@ export function BugReportScreen(props: any) {
         style={{ flex: 1 }}
         contentContainerStyle={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
       >
-        <AnimatedCard title="回報問題">
-          <View style={{ alignItems: 'center', paddingVertical: 12 }}>
-            <Ionicons name="bug-outline" size={40} color={theme.colors.accent} />
-            <Text
-              style={{
-                color: theme.colors.muted,
-                textAlign: 'center',
-                marginTop: 8,
-                lineHeight: 20,
-              }}
-            >
-              發現 Bug？請詳細描述問題，{'\n'}我們會盡快修復。
-            </Text>
-          </View>
-        </AnimatedCard>
+        <PageTitle title="回報操作問題" />
+        {submitFailed && !submitting ? (
+          <StatePanel
+            kind="error"
+            title="問題回報未能提交"
+            message="請稍後重試，內容仍保留。"
+            testID="bug-report-failed"
+          />
+        ) : null}
 
         <Card title="問題類型">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -368,15 +336,10 @@ export function BugReportScreen(props: any) {
         </Card>
 
         {submitting ? (
-          <Card title="">
-            <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-              <ActivityIndicator size="large" color={theme.colors.accent} />
-              <Text style={{ color: theme.colors.muted, marginTop: 12 }}>正在提交回報...</Text>
-            </View>
-          </Card>
+          <StatePanel kind="loading" title="正在提交回報" />
         ) : (
           <View style={{ gap: 10 }}>
-            <Button text="提交回報" kind="primary" onPress={handleSubmit} />
+            <Button text={submitFailed ? '重試提交' : '提交回報'} kind="primary" onPress={handleSubmit} />
             <Button text="取消" onPress={() => nav?.goBack?.()} />
           </View>
         )}
