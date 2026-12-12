@@ -250,7 +250,8 @@ export function ClubPortal({
       if (generation.current !== current) return 'failed';
       setView(next);
       const row = next.members?.find((m) => m.id === targetUid);
-      return !row || row.duesPaid === duesPaid ? 'done' : 'failed';
+      // 重讀後找不到這位社員，無法確認已寫入，不當成完成。
+      return row && row.duesPaid === duesPaid ? 'done' : 'failed';
     } catch {
       return 'failed';
     } finally {

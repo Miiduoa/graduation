@@ -288,3 +288,22 @@ it('reads nothing while the session is being revalidated', () => {
   render(<AdminMerchants context={context} suspended />);
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+it('says which part was saved when the mode write lands but the publish write does not', async () => {
+  fetcher.mockImplementation(async (url: string, options?: RequestInit) => {
+    if (options?.method !== 'POST') return ok(merchantsPayload());
+    return url.endsWith('/mode')
+      ? ok({ ...store, merchantMode: 'full', merchantModeLabel: '完整服務' })
+      : ok({}, 503);
+  });
+  render(<AdminMerchants context={context} suspended={false} />);
+  fireEvent.click(await screen.findByRole('button', { name: '調整資訊展示店的服務方式' }));
+  fireEvent.change(screen.getByLabelText('資訊展示店的服務方式'), { target: { value: 'full' } });
+  fireEvent.click(screen.getByRole('switch', { name: '資訊展示店公開於店家目錄' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認調整' }));
+  expect(await screen.findByText('服務方式已更新；公開於店家目錄的變更未完成。')).toBeTruthy();
+  expect(screen.getByText('調整店家服務方式未完成')).toBeTruthy();
+  expect(screen.queryByTestId('merchant-catalog-done')).toBeNull();
+});

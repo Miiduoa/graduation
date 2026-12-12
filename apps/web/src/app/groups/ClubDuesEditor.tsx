@@ -33,7 +33,7 @@ export function ClubDuesEditor({
 
   if (status === 'done') {
     return (
-      <section aria-labelledby="club-dues-heading" data-testid="club-dues-done">
+      <section aria-label={`社費紀錄：${member.name}`} data-testid="club-dues-done">
         <SummaryCard
           title="社費紀錄已更新"
           headingLevel={3}
@@ -53,12 +53,16 @@ export function ClubDuesEditor({
 
   const failed = status === 'failed';
   return (
-    <section aria-labelledby="club-dues-heading" data-testid="club-dues-editor">
+    <section aria-label={`更新社費紀錄：${member.name}`} data-testid="club-dues-editor">
       <SummaryCard
         title={failed ? '更新社費紀錄未完成' : '更新社費紀錄'}
         headingLevel={3}
         titleAccessory={failed ? <StatusPill status="error" /> : undefined}
-        items={identity}
+        items={
+          failed
+            ? [...identity, { label: '處理狀態', value: '資料未確認儲存，已保留本次填寫內容。', tone: 'warning' as const }]
+            : identity
+        }
       >
         <label style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 60 }}>
           <input

@@ -62,7 +62,7 @@ export function ClubBoard({
       const expected = change.role === 'admin' ? '幹部' : '社員';
       setRoleChange({
         ...change,
-        status: !row || clubRoleLabel(row.role) === expected ? 'done' : 'failed',
+        status: row && clubRoleLabel(row.role) === expected ? 'done' : 'failed',
       });
     } catch {
       if (isLatest()) setRoleChange({ ...change, status: 'failed' });

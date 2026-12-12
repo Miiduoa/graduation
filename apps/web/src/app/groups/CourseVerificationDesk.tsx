@@ -10,6 +10,7 @@ import {
   summarizeCourseVerificationBatch,
   type CourseVerificationBatchOutcome,
   type CourseVerificationFailure,
+  type CourseVerificationFlowStatus,
 } from '@campus/shared/src/courseVerificationFlow';
 import { Button } from '@/components/ui/Button';
 import { Input, Textarea } from '@/components/ui/Input';
@@ -33,11 +34,20 @@ type Course = CourseVerificationCourse;
 
 type Step =
   | { kind: 'list' }
+  | { kind: 'scope' }
   | { kind: 'detail'; id: string }
   | { kind: 'confirm-approve'; id: string; reverify: boolean }
   | { kind: 'reject-form'; id: string }
   | { kind: 'confirm-reject'; id: string; reason: string }
-  | { kind: 'result'; id: string; name: string; decision: Decision; alreadyDecided: boolean; decidedAt: string | null }
+  | {
+      kind: 'result';
+      id: string;
+      name: string;
+      decision: Decision;
+      status: CourseVerificationFlowStatus | null;
+      alreadyDecided: boolean;
+      decidedAt: string | null;
+    }
   | { kind: 'blocked'; id: string; name: string; failure: CourseVerificationFailure }
   | { kind: 'pending'; id: string; name: string; decision: Decision }
   | { kind: 'batch-select'; ids: string[] }
@@ -161,6 +171,7 @@ export function CourseVerificationDesk({ uid, schoolId, schoolName }: { uid: str
         id: course.id,
         name: course.name,
         decision,
+        status: result.status ?? null,
         alreadyDecided: Boolean(result.alreadyDecided),
         decidedAt: result.decidedAt ?? null,
       });
@@ -271,7 +282,10 @@ export function CourseVerificationDesk({ uid, schoolId, schoolName }: { uid: str
           titleAccessory={<StatusPill status="done" label="認證結果已更新" />}
           items={[
             { label: '課程', value: step.name },
-            approved ? { label: '認證', value: '老師課程' } : { label: '結果', value: '已拒絕' },
+            approved
+              ? { label: '認證', value: courseVerificationStatusLabel(step.status ?? 'verified_teacher') }
+              : { label: '結果', value: courseVerificationStatusLabel(step.status ?? 'rejected') },
+            { label: '處理人', value: '我' },
             ...(time ? [{ label: '時間', value: time }] : []),
           ]}
         />
@@ -467,6 +481,48 @@ export function CourseVerificationDesk({ uid, schoolId, schoolName }: { uid: str
               重新選擇未完成項目
             </Button>
           ) : null}
+        </ActionFooter>
+      </div>
+    );
+  }
+
+  if (step.kind === 'scope') {
+    const q = search.trim().toLowerCase();
+    const loaded = q ? courses.filter((c) => c.name.toLowerCase().includes(q)) : [];
+    return (
+      <div className={styles.stack}>
+        <PageTitle title={`目前顯示 ${courses.length} 門課程`} />
+        <SummaryCard items={[{ label: '已載入', value: `${courses.length} 門` }]} />
+        <Input
+          label="搜尋已載入課程"
+          value={search}
+          inputSize="xl"
+          aria-describedby="course-verify-scope-hint"
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <span id="course-verify-scope-hint" className={styles.srOnly}>
+          統計與搜尋只涵蓋這次已載入的課程
+        </span>
+        {q ? <p className={styles.count}>{`${loaded.length} 門課程`}</p> : null}
+        {loaded.length ? (
+          <div className={styles.list}>
+            {loaded.map((c) => (
+              <TaskCard
+                key={c.id}
+                title={c.name}
+                status={coursePill(c)}
+                onClick={() => setStep({ kind: 'detail', id: c.id })}
+              />
+            ))}
+          </div>
+        ) : null}
+        <ActionFooter label="已載入範圍動作">
+          <Button size="action" variant="secondary" onClick={() => backToList(false)}>
+            返回清單
+          </Button>
+          <Button size="action" variant="primary" onClick={() => backToList(true)}>
+            重新整理
+          </Button>
         </ActionFooter>
       </div>
     );
@@ -695,8 +751,17 @@ export function CourseVerificationDesk({ uid, schoolId, schoolName }: { uid: str
       <SegmentedTabs tabs={FILTERS} selected={filter} onSelect={setFilter} label="認證狀態" />
       {truncated ? (
         <p className={styles.scope}>
-          <StatusPill label={`目前顯示 ${courses.length} 門課程`} tone="neutral" />
-          <span className={styles.srOnly}>統計與搜尋只涵蓋這次已載入的課程</span>
+          <button
+            type="button"
+            className={styles.scopeButton}
+            aria-describedby="course-verify-scope-note"
+            onClick={() => setStep({ kind: 'scope' })}
+          >
+            <StatusPill label={`目前顯示 ${courses.length} 門課程`} tone="neutral" />
+          </button>
+          <span id="course-verify-scope-note" className={styles.srOnly}>
+            統計與搜尋只涵蓋這次已載入的課程
+          </span>
         </p>
       ) : null}
       {search.trim() ? <p className={styles.count}>{`${filtered.length} 門課程`}</p> : null}

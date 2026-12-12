@@ -107,7 +107,7 @@ export function CrossCourseMaterialSearch({
   const progressRows = courses
     ? [
         { label: '目前搜尋', value: submitted },
-        { label: '完成課數', value: `完成課數：${doneCount}／${courses.length}` },
+        { label: '完成課數', value: `${doneCount}／${courses.length}` },
       ]
     : [];
   const resetQuery = () => {
@@ -213,9 +213,12 @@ export function CrossCourseMaterialSearch({
               onPress={() => void search(true)}
             />
           ) : null}
-          {!incomplete ? (
-            <ActionButton variant="ghost" label={hits.length ? '修改關鍵字' : '換個關鍵字'} onPress={resetQuery} />
-          ) : null}
+          <ActionButton
+            variant="ghost"
+            label={hits.length || incomplete ? '修改關鍵字' : '換個關鍵字'}
+            disabled={busy}
+            onPress={resetQuery}
+          />
         </>
       ) : null}
     </View>

@@ -56,6 +56,19 @@
   margin: 0;
 }
 
+.scopeButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: 999px;
+}
+
+.scopeButton:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .count {
   margin: 0;
   font-size: 14px;

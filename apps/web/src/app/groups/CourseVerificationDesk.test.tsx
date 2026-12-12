@@ -120,3 +120,19 @@ test('批次認證逐筆列出未完成原因', async () => {
   await waitFor(() => expect(screen.getByRole('heading', { name: '部分課程尚未認證' })).toBeTruthy());
   expect(screen.getByText('建立者已不是本校有效成員或帳號已停用，無法認證。')).toBeTruthy();
 });
+
+test('清單被截斷時可打開已載入範圍，搜尋只涵蓋已載入課程', async () => {
+  vi.mocked(listCourseVerificationsForWeb).mockResolvedValue({
+    courses: [course('c1', '資料庫系統'), course('c3', '資訊安全')],
+    truncated: true,
+  });
+  renderDesk();
+  fireEvent.click(await screen.findByRole('button', { name: '目前顯示 2 門課程' }));
+  expect(screen.getByRole('heading', { name: '目前顯示 2 門課程' })).toBeTruthy();
+  expect(screen.getByText('2 門')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('搜尋已載入課程'), { target: { value: '資訊' } });
+  expect(screen.getByText('資訊安全')).toBeTruthy();
+  expect(screen.queryByText('資料庫系統')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '返回清單' }));
+  expect(screen.getByRole('heading', { name: '課程認證' })).toBeTruthy();
+});

@@ -365,6 +365,8 @@ function CatalogRowEditor({
   const [published, setPublished] = useState(row.published);
   const [checked, setChecked] = useState(false);
   const [step, setStep] = useState<'edit' | 'confirm' | 'saving' | 'done' | 'failed'>('edit');
+  /** 服務方式已寫入、公開狀態沒有寫入時，要分開說清楚，不能整筆說成未完成。 */
+  const [modeSaved, setModeSaved] = useState(false);
   const suspendedStore = row.locationStatus === 'suspended';
   const modeLabel = modeOptions.find((option) => option.value === mode)?.label ?? mode;
   const changed = mode !== row.merchantMode || published !== row.published;
@@ -377,9 +379,15 @@ function CatalogRowEditor({
 
   async function save() {
     setStep('saving');
+    setModeSaved(false);
     let ok = true;
-    if (mode !== row.merchantMode) ok = await onChange(row, 'mode', { merchantMode: mode });
+    let wroteMode = false;
+    if (mode !== row.merchantMode) {
+      ok = await onChange(row, 'mode', { merchantMode: mode });
+      wroteMode = ok;
+    }
     if (ok && published !== row.published) ok = await onChange(row, 'publish', { published });
+    setModeSaved(!ok && wroteMode);
     setStep(ok ? 'done' : 'failed');
   }
 
@@ -438,7 +446,9 @@ function CatalogRowEditor({
       <h4>{step === 'failed' ? '調整店家服務方式未完成' : '調整店家服務方式'}</h4>
       {step === 'failed' && (
         <p role="alert" className={styles.error}>
-          這次變更未完成，請核對內容與目前狀態。
+          {modeSaved
+            ? '服務方式已更新；公開於店家目錄的變更未完成。'
+            : '這次變更未完成，請核對內容與目前狀態。'}
         </p>
       )}
       <Select
