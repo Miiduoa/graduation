@@ -8,7 +8,7 @@ import {
   inviteCounterStaff,
   listAdminCounterStores,
   removeCounterStaff,
-} from '@/features/foodCounter/client';
+} from '@/features/foodCounter/adminClient';
 import { FOOD_COUNTER_EMAIL, type FoodCounterAdminStore } from '@/lib/foodCounter/types';
 import { parseSchools } from './api';
 import { useAdminResource } from './hooks';
