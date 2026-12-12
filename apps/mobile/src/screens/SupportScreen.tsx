@@ -99,7 +99,9 @@ export function SupportScreen() {
     ]);
   });
 
-  const go = (screen: string) => () => safeNavigate(navigation, screen);
+  const go = (screen: string) => () => {
+    safeNavigate(navigation, screen);
+  };
 
   const submit = async () => {
     if (lock.current || !uid || !schoolId) return;
@@ -150,12 +152,16 @@ export function SupportScreen() {
     { label: '無法登入學校帳號', onPress: go('SSOLogin'), show: true },
     {
       label: '核對作業是否繳交',
-      onPress: () => rootNavigateNested('學習', 'Assignments'),
+      onPress: () => {
+        rootNavigateNested('學習', 'Assignments');
+      },
       show: Boolean(uid) && isFeatureEnabled('courses'),
     },
     {
       label: '查看訂單處理狀態',
-      onPress: () => rootNavigateNested('校園', 'StudentOrders'),
+      onPress: () => {
+        rootNavigateNested('校園', 'StudentOrders');
+      },
       show: Boolean(uid),
     },
   ].filter((item) => item.show);

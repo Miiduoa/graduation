@@ -38,20 +38,26 @@ export function RecordsHomeScreen() {
       id: 'assistant-tasks',
       name: '助理任務',
       icon: 'checkbox-outline',
-      onPress: () => rootNavigateNested('助理', 'AssistantTaskLog'),
+      onPress: () => {
+        rootNavigateNested('助理', 'AssistantTaskLog');
+      },
     });
   if (uid) {
     entries.push({
       id: 'orders',
       name: '訂單',
       icon: 'receipt-outline',
-      onPress: () => rootNavigateNested('校園', 'StudentOrders'),
+      onPress: () => {
+        rootNavigateNested('校園', 'StudentOrders');
+      },
     });
     entries.push({
       id: 'requests',
       name: '請假與申請進度',
       icon: 'document-text-outline',
-      onPress: () => rootNavigateNested('學習', 'RequestProgress'),
+      onPress: () => {
+        rootNavigateNested('學習', 'RequestProgress');
+      },
     });
   }
   if (serviceTicketAccess(auth) !== null)
@@ -59,14 +65,18 @@ export function RecordsHomeScreen() {
       id: 'service-tickets',
       name: '設施與工單',
       icon: 'construct-outline',
-      onPress: () => safeNavigate(navigation, 'ServiceTickets'),
+      onPress: () => {
+        safeNavigate(navigation, 'ServiceTickets');
+      },
     });
   if (uid)
     entries.push({
       id: 'support',
       name: '支援請求',
       icon: 'help-buoy-outline',
-      onPress: () => safeNavigate(navigation, 'Support'),
+      onPress: () => {
+        safeNavigate(navigation, 'Support');
+      },
     });
 
   return (

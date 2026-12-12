@@ -89,8 +89,10 @@ export function PrivacyDataScreen() {
   const { scope, schoolScope } = useIdentityScope(uid);
   const legal = useLegalLinks(scope);
   const schoolConnected = ready && hasAdmittedTronClassSchoolSession(auth.user, schoolScope);
-  const go = (screen: string, params?: Record<string, unknown>) => () =>
-    params ? safeNavigate(navigation, screen, params) : safeNavigate(navigation, screen);
+  const go = (screen: string, params?: Record<string, unknown>) => () => {
+    if (params) safeNavigate(navigation, screen, params);
+    else safeNavigate(navigation, screen);
+  };
 
   const dataRows = [
     ...(uid || ready
@@ -157,7 +159,9 @@ export function PrivacyDataScreen() {
 export function DataRightsScreen() {
   const navigation = useNavigation();
   const auth = useAuth();
-  const go = (screen: string) => () => safeNavigate(navigation, screen);
+  const go = (screen: string) => () => {
+    safeNavigate(navigation, screen);
+  };
   return (
     <Page testID="data-rights">
       <PageTitle title="申請匯出與刪除資料" />
@@ -199,7 +203,9 @@ export function ServicesAuthorizationScreen() {
   const navigation = useNavigation();
   const auth = useAuth();
   const { ready } = usePlatformReady();
-  const go = (screen: string) => () => safeNavigate(navigation, screen);
+  const go = (screen: string) => () => {
+    safeNavigate(navigation, screen);
+  };
   const signedIn = Boolean(auth.user) || ready;
   return (
     <Page testID="services-authorization">

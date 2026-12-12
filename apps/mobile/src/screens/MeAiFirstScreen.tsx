@@ -56,8 +56,10 @@ export default function MeAiFirstScreen() {
   const schoolName = uid ? schoolContext?.school.name?.trim() : '';
   const affiliation = [schoolName, profile?.department?.trim()].filter(Boolean).join('・');
 
-  const go = (screen: string, params?: Record<string, unknown>) => () =>
-    params ? safeNavigate(navigation, screen, params) : safeNavigate(navigation, screen);
+  const go = (screen: string, params?: Record<string, unknown>) => () => {
+    if (params) safeNavigate(navigation, screen, params);
+    else safeNavigate(navigation, screen);
+  };
   const settingsRow = accountRows.settings;
 
   return (
@@ -67,7 +69,6 @@ export default function MeAiFirstScreen() {
       testID="me-home"
       style={s.page}
       contentContainerStyle={[s.content, { paddingBottom: bottomPadding }]}
-      delayContentTouches={false}
     >
       <PageTitle title="我的" />
 
@@ -134,7 +135,9 @@ export default function MeAiFirstScreen() {
           <ActionButton
             variant="secondary"
             label="朋友"
-            onPress={() => rootNavigateNested('訊息', 'FriendsManage')}
+            onPress={() => {
+              rootNavigateNested('訊息', 'FriendsManage');
+            }}
             testID="me-friends"
           />
         </ButtonPair>

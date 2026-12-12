@@ -472,7 +472,9 @@ function Wallet({
         testID="student-card-privacy"
         icon="shield-checkmark-outline"
         name="驗證與隱私設定"
-        onPress={() => safeNavigate(navigation, 'PrivacyData')}
+        onPress={() => {
+          safeNavigate(navigation, 'PrivacyData');
+        }}
       />
       <StudentCardNfc onPresent={demo ? undefined : () => setShow('nfc')} />
       <OfficialService schoolId={schoolId} />

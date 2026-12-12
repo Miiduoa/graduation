@@ -195,8 +195,7 @@ export function MessagingShell({
           <StateNotice status="loading" retry={retry} />
         ) : !uid ? (
           <section className={styles.notice}>
-            <h2>登入後查看訊息</h2>
-            <p>校內訊息只提供已確認學校身分、且具備對話或通知存取資格的成員。Google 平台登入不會自動連結校內帳號或讀取私人對話。</p>
+            <h2>{section === 'notifications' ? '登入後查看通知' : '登入學校以使用校園訊息'}</h2>
             <Link
               className={styles.primary}
               href={schoolLoginHref(campusServiceHref(
@@ -269,19 +268,12 @@ export function PrivateConversationList({ session }: { session: MessagingSession
   return (
     <div className={styles.stack}>
       <div className={styles.inboxHeading}>
-        <div>
-          <h2>我的對話</h2>
-          <p className={styles.muted}>只有目前帳號所屬學校、且你是成員的對話會出現在這裡。</p>
-        </div>
         <div className={styles.inboxActions}>
           <Link className={styles.primary} href="/dms/new">
-            新增訊息
-          </Link>
-          <Link className={styles.button} href="/friends">
-            尋找同學
+            建立對話
           </Link>
           <Link className={styles.button} href="/groups">
-            我的群組
+            群組
           </Link>
         </div>
       </div>
@@ -292,7 +284,7 @@ export function PrivateConversationList({ session }: { session: MessagingSession
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="姓名、最近訊息"
+            placeholder="搜尋姓名或訊息"
           />
         </label>
         <div className={styles.filterRow} role="group" aria-label="對話篩選">
@@ -302,7 +294,7 @@ export function PrivateConversationList({ session }: { session: MessagingSession
             aria-pressed={!onlyUnread}
             onClick={() => setOnlyUnread(false)}
           >
-            全部 <span>{conversations.length}</span>
+            全部
           </button>
           <button
             type="button"
@@ -310,7 +302,7 @@ export function PrivateConversationList({ session }: { session: MessagingSession
             aria-pressed={onlyUnread}
             onClick={() => setOnlyUnread(true)}
           >
-            未讀 <span>{unreadCount}</span>
+            未讀
           </button>
         </div>
         <button className={styles.button} type="button" onClick={retry}>
@@ -321,9 +313,11 @@ export function PrivateConversationList({ session }: { session: MessagingSession
       {state.status === 'ready' &&
         (rows.length ? (
           <div className={styles.list} aria-label="對話列表">
-            <p className={styles.resultCount} role="status">
-              {onlyUnread ? `尚未讀取的 ${rows.length} 個對話` : `顯示 ${rows.length} 個對話`}
-            </p>
+            {query ? (
+              <p className={styles.resultCount} role="status">
+                {`符合 ${rows.length} 則對話`}
+              </p>
+            ) : null}
             {rows.map((row) => {
               const unread = isUnread(row);
               return (
@@ -339,7 +333,7 @@ export function PrivateConversationList({ session }: { session: MessagingSession
                   <div className={styles.conversationBody}>
                     <div className={styles.row}>
                       <strong>{row.peerName || '對話'}</strong>
-                      {unread && <span className={styles.badge}>未讀</span>}
+                      {unread && <StatusPill label="未讀" tone="brand" icon={false} />}
                     </div>
                     <p>{row.preview || '尚無訊息內容'}</p>
                   </div>
@@ -354,18 +348,11 @@ export function PrivateConversationList({ session }: { session: MessagingSession
           <section className={styles.notice}>
             <h2>
               {search.trim()
-                ? '沒有符合的對話'
+                ? '找不到符合的對話'
                 : onlyUnread
-                  ? '所有對話都已讀'
-                  : '目前沒有訊息'}
+                  ? '目前沒有未讀訊息'
+                  : '尚未開始對話'}
             </h2>
-            <p>
-              {search.trim()
-                ? '可以試著改用對方姓名，或清除搜尋重新查看。'
-                : onlyUnread
-                  ? '有新訊息時會出現在這個分類。'
-                  : '選一位同校同學，傳送文字或照片開始聊天。'}
-            </p>
             <div className={styles.actions}>
               {search.trim() && (
                 <button className={styles.button} type="button" onClick={() => setSearch('')}>
@@ -379,7 +366,7 @@ export function PrivateConversationList({ session }: { session: MessagingSession
               )}
               {!search.trim() && !onlyUnread && (
                 <Link className={styles.primary} href="/dms/new">
-                  新增訊息
+                  建立對話
                 </Link>
               )}
             </div>
@@ -612,7 +599,7 @@ export function PrivateConversationView({
   return (
     <div className={styles.stack}>
       <div className={styles.toolbar}>
-        <Link href="/dms">返回對話列表</Link>
+        <Link href="/dms" aria-label="返回訊息">‹ 訊息</Link>
         {prepared && <Link href="/dms/new">更換收件人</Link>}
         <button className={styles.button} type="button" onClick={retry} disabled={sending}>
           重新連線
@@ -622,11 +609,11 @@ export function PrivateConversationView({
       {state.data && (
         <>
           <div className={styles.chatHeader}>
-            <div>
+            <div className={styles.contactRow}>
+              <span className={styles.avatar} aria-hidden="true">
+                {Array.from((state.data.conversation.peerName || '同學').trim())[0]}
+              </span>
               <h2>{state.data.conversation.peerName || '同學'}</h2>
-              {state.data.exists !== false && (
-                <p className={styles.muted}>顯示最近 100 則訊息，搜尋範圍限於已載入的內容。</p>
-              )}
             </div>
             {state.data.exists !== false && (isConversationUnread({
               uid: session.uid,
@@ -637,9 +624,7 @@ export function PrivateConversationView({
               <button className={styles.button} type="button" onClick={read} disabled={reading || state.status !== 'ready'}>
                 {reading ? '更新中…' : '標記已讀'}
               </button>
-            ) : (
-              <span className={styles.readIndicator}>對話已讀</span>
-            ))}
+            ) : null)}
           </div>
           {state.data.exists !== false && <div className={styles.toolbar}>
             <label className={styles.field}>
@@ -648,7 +633,7 @@ export function PrivateConversationView({
                 type="search"
                 value={messageSearch}
                 onChange={(event) => setMessageSearch(event.target.value)}
-                placeholder="搜尋最近 100 則訊息"
+                placeholder="搜尋訊息"
               />
             </label>
             {messageSearch && (
@@ -729,7 +714,7 @@ export function PrivateConversationView({
                             disabled={reacting !== null || state.status !== 'ready'}
                             onClick={() => void react(row.id, emoji)}
                           >
-                            {emoji}{members.length ? ` ${members.length}` : ''}
+                            {emoji === '👍' ? '讚' : '愛心'}{members.length ? ` ${members.length}` : ''}
                           </button>
                         );
                       })}
@@ -740,10 +725,8 @@ export function PrivateConversationView({
             ) : (
               <li className={styles.empty}>
                 {messageSearch.trim()
-                  ? '找不到符合的訊息，試著調整關鍵字。'
-                  : state.data.exists === false
-                    ? '傳送文字或照片，開始這段對話。'
-                    : '目前還沒有訊息。'}
+                  ? '找不到符合的訊息'
+                  : '開始這段私人對話'}
               </li>
             )}
           </ol>
@@ -762,7 +745,7 @@ export function PrivateConversationView({
         }}
       >
         <label className={styles.field}>
-          訊息內容
+          訊息
           <textarea
             ref={textInput}
             value={draft}
@@ -776,7 +759,8 @@ export function PrivateConversationView({
                 void send();
               }
             }}
-            placeholder="輸入訊息，按 Cmd / Ctrl + Enter 傳送"
+            placeholder="輸入訊息"
+            aria-keyshortcuts="Control+Enter Meta+Enter"
           />
         </label>
         {state.status !== 'permission' && (
@@ -791,8 +775,8 @@ export function PrivateConversationView({
           />
         )}
         <div className={styles.row}>
-          <small className={styles.muted}>
-            {draft.length} / 4000 · 草稿保留在目前瀏覽器分頁
+          <small className={styles.muted} aria-live="polite">
+            {draft.length >= 3600 ? `${draft.length} / 4000` : ''}
           </small>
           <button
             className={styles.primary}

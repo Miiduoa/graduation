@@ -85,7 +85,9 @@ export default function WorkspaceSwitchScreen() {
           {isStudent ? '學生' : '個人'}
         </Text>
         {school.name ? <Text style={s.schoolName}>{school.name}</Text> : null}
-        <ActionButton label="回到今天" onPress={() => rootNavigate('Today')} testID="workspace-today" />
+        <ActionButton label="回到今天" onPress={() => {
+            rootNavigate('Today');
+          }} testID="workspace-today" />
       </SummaryCard>
 
       {roles.entries.length ? (
