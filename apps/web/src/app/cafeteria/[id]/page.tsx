@@ -42,6 +42,8 @@ import {
   safeStorefrontUrl,
   studentCafeteriaAction,
 } from '@campus/shared/src/merchantMode';
+import { CounterOrderPanel } from '@/features/foodCounter/CounterOrderPanel';
+import type { FoodCounterStore } from '@/lib/foodCounter/types';
 import styles from './storefront.module.css';
 
 export default function StorefrontPage(props: {
@@ -73,6 +75,7 @@ function StorefrontContent({
   const [menus, setMenus] = useState<MenuItem[]>([]);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [counter, setCounter] = useState<FoodCounterStore | null | undefined>(undefined);
   useEffect(() => {
     let active = true;
     void fetchCafeteriaDetail(context.schoolId, id).then(
@@ -147,7 +150,12 @@ function StorefrontContent({
                 <a href="#shop-info">店家資訊</a>
                 <a href="#shop-updates">最新消息</a>
               </nav>
-              {action.kind === 'showcase' ? (
+              {counter?.accepting ? (
+                <a className={styles.primaryAction} href="#counter-order-heading">
+                  點餐
+                  <CampusIcon name="arrow" size={18} />
+                </a>
+              ) : !counter && action.kind === 'showcase' ? (
                 <Link
                   className={styles.primaryAction}
                   href={`/cafeteria/${encodeURIComponent(id)}/order?schoolId=${encodeURIComponent(context.schoolId)}`}
@@ -158,7 +166,15 @@ function StorefrontContent({
               ) : null}
             </div>
             <div className={styles.layout}>
-              <StorefrontMenu menus={menus} shop={shop} />
+              <div id={counter ? 'shop-menu' : undefined} className={counter ? styles.menuPanel : undefined} hidden={!counter}>
+                <CounterOrderPanel
+                  tenantId={context.schoolId}
+                  locationId={id}
+                  returnPath={`/cafeteria/${encodeURIComponent(id)}?schoolId=${encodeURIComponent(context.schoolId)}`}
+                  onLoaded={setCounter}
+                />
+              </div>
+              {counter === null ? <StorefrontMenu menus={menus} shop={shop} /> : null}
               <aside id="shop-info" className={styles.infoPanel} aria-labelledby="shop-info-title">
                 <div className={styles.sectionHeading}>
                   <CampusIcon name="cafeteria" size={20} />
@@ -185,7 +201,7 @@ function StorefrontContent({
                 >
                   <p>菜單同步時間不代表位置、營業時間或價格已經店家核對；出發前請再確認。</p>
                 </PublicSourceNotice>
-                {action.kind === 'showcase' ? (
+                {counter ? null : action.kind === 'showcase' ? (
                   <p className={styles.caption}>{SHOWCASE_ORDER_CAPTION}</p>
                 ) : (
                   <p className={styles.caption}>目前提供菜單瀏覽，訂餐請向店家確認。</p>
