@@ -65,6 +65,7 @@ jest.mock('../state/auth', () => ({
 jest.mock('../state/nuniSession', () => ({ useNuniSession: () => mockPlatformAuth }));
 jest.mock('../state/school', () => ({
   useSchool: () => ({ school: mockSchool, selectionReady: mockSchoolReady }),
+  useOptionalSchool: () => ({ school: mockSchool, selectionReady: mockSchoolReady }),
 }));
 jest.mock('../services/tronClassWebUiGate', () => ({
   ...jest.requireActual('../services/tronClassWebUiGate'),
@@ -1021,59 +1022,39 @@ test('legacy teacher LMS copy still shows the current teacher-unavailable notice
   expect(view.queryByText(/暫未開放|純數字學號/)).toBeNull();
 });
 
-test('the school-account settings shortcut precedes personal content and opens the actual settings route', () => {
+test('the school-account settings entry opens the actual settings route', () => {
   mockAuthUser = { uid: 'firebase-a', displayName: '同學' };
   mockAuthProfile = { uid: 'firebase-a', displayName: '同學' };
   const view = render(<MeAiFirstScreen />);
   expect(view.getByTestId('me-home')).toBeTruthy();
   expect(view.getByRole('header', { name: '同學' })).toBeTruthy();
-  const settings = view.getByRole('button', { name: '使用設定' });
+  const settings = view.getByRole('button', { name: '設定' });
   expect(settings.props.testID).toBe('me-open-settings');
-  expect(view.getAllByRole('button', { name: '使用設定' })).toHaveLength(1);
-  const buttons = view.getAllByRole('button');
-  expect(buttons.indexOf(settings)).toBeLessThan(
-    buttons.indexOf(view.getByRole('button', { name: '收藏的活動' })),
-  );
+  expect(view.getAllByRole('button', { name: '設定' })).toHaveLength(1);
+  expect(view.queryByRole('button', { name: '使用設定' })).toBeNull();
   fireEvent.press(settings);
   expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'Settings');
 });
 
-test('school-account me page opens the timetable assistant only with a verified nuni session', () => {
+test('school-account me page no longer lists the timetable assistant (reached via 問 nuni)', () => {
   mockAuthUser = { uid: 'firebase-a', displayName: '同學', email: 'a@pu.edu.tw' };
   mockAuthProfile = { uid: 'firebase-a', displayName: '同學', department: '資訊系' };
   mockPlatformAuth.session = { platformAccountId: 'pa-restored' };
   const view = render(<MeAiFirstScreen />);
-  fireEvent.press(view.getByText('開啟課表助理'));
-  expect(safeNavigate).toHaveBeenCalledWith(mockNavigation, 'NuniTimetableAssistant');
+  expect(view.queryByText('開啟課表助理')).toBeNull();
 });
 
-test('school-account me page shows the nuni chip only for a verified nuni session', () => {
+test('school-account me page shows one identity status and never an unverified nuni chip', () => {
   mockAuthUser = { uid: 'firebase-a', displayName: '同學' };
   mockAuthProfile = { uid: 'firebase-a', displayName: '同學' };
   const view = render(<MeAiFirstScreen />);
-  expect(view.getByText('學校帳號 已登入')).toBeTruthy();
+  expect(view.getByText('校園身分已確認')).toBeTruthy();
+  expect(view.queryByText('學校帳號 已登入')).toBeNull();
+  expect(view.queryByText('nuni 帳號 已登入')).toBeNull();
+  mockPlatformAuth.session = { platformAccountId: 'pa-restored' };
+  view.rerender(<MeAiFirstScreen />);
   expect(view.queryByText('nuni 帳號 已登入')).toBeNull();
   expect(view.queryByText('Google 帳號 已連線')).toBeNull();
-  mockPlatformAuth.session = { platformAccountId: 'pa-restored' };
-  view.rerender(<MeAiFirstScreen />);
-  expect(view.getByText('nuni 帳號 已登入')).toBeTruthy();
-  expect(view.queryByText('Google 帳號 已連線')).toBeNull();
-  for (const state of [{ loading: true }, { pendingLogout: true }, { error: '無法確認登入狀態' }]) {
-    mockPlatformAuth = { session: { platformAccountId: 'pa-restored' }, loading: false, error: '', pendingLogout: false, ...state };
-    view.rerender(<MeAiFirstScreen />);
-    expect(view.queryByText('nuni 帳號 已登入')).toBeNull();
-  }
-});
-
-test('school-account me page hides the timetable assistant without a verified nuni session', () => {
-  mockAuthUser = { uid: 'firebase-a', displayName: '同學' };
-  mockAuthProfile = { uid: 'firebase-a', displayName: '同學' };
-  const view = render(<MeAiFirstScreen />);
-  expect(view.queryByText('開啟課表助理')).toBeNull();
-  mockPlatformAuth.session = { platformAccountId: 'pa-restored' };
-  mockPlatformAuth.pendingLogout = true;
-  view.rerender(<MeAiFirstScreen />);
-  expect(view.queryByText('開啟課表助理')).toBeNull();
 });
 
 test('native school login failure clears the password and allows a fresh attempt', async () => {

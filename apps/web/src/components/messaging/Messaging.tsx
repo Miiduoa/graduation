@@ -745,7 +745,7 @@ export function PrivateConversationView({
         }}
       >
         <label className={styles.field}>
-          訊息
+          訊息內容
           <textarea
             ref={textInput}
             value={draft}

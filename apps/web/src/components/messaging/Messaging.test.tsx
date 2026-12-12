@@ -179,7 +179,7 @@ it('uses the authenticated account and real directory content instead of demo ro
     expect.any(Function),
   );
   expect(screen.queryByRole('button', { name: /^新對話|核准|刪除/ })).toBeNull();
-  expect(screen.getByRole('link', { name: '新增訊息' }).getAttribute('href')).toBe('/dms/new');
+  expect(screen.getByRole('link', { name: '建立對話' }).getAttribute('href')).toBe('/dms/new');
   expect(screen.getByRole('link', { name: /真實目錄姓名/ }).getAttribute('href')).toBe(
     '/dms/opaque_conversation_id_with_underscores',
   );
@@ -187,7 +187,7 @@ it('uses the authenticated account and real directory content instead of demo ro
 it('logged-out visitors do not subscribe to private data', async () => {
   account.user = null;
   render(<MessagesPage />);
-  await screen.findByText('登入後查看訊息');
+  await screen.findByText('登入後查看通知');
   expect(screen.getByRole('heading', { name: '通知' })).toBeTruthy();
   expect(watchMessagingSession).not.toHaveBeenCalled();
   expect(watchAccountNotifications).not.toHaveBeenCalled();
@@ -196,7 +196,7 @@ it('logged-out visitors do not subscribe to private data', async () => {
   expect(screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')).toBe(
     '/login?reconnect=school&returnUrl=%2Fmessages',
   );
-  expect(screen.getByText(/Google 平台登入不會自動連結校內帳號/)).toBeTruthy();
+  expect(screen.queryByText(/Google 平台登入不會自動連結校內帳號/)).toBeNull();
 });
 
 it('keeps the current section clear and allows recovery from an empty conversation search', async () => {
@@ -233,7 +233,7 @@ it('successful empty conversations stay empty and an error remains distinct', as
     return vi.fn();
   });
   const view = render(<DmsListPage />);
-  await screen.findByText('目前沒有訊息');
+  await screen.findByText('尚未開始對話');
   view.unmount();
   vi.mocked(watchPrivateConversations).mockImplementationOnce((_session, _receive, fail) => {
     fail('unavailable');
@@ -241,7 +241,7 @@ it('successful empty conversations stay empty and an error remains distinct', as
   });
   render(<DmsListPage />);
   await screen.findByText('暫時無法連線');
-  expect(screen.queryByText('目前沒有訊息')).toBeNull();
+  expect(screen.queryByText('尚未開始對話')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '重新連線' }));
   await screen.findByText('真實目錄姓名');
 });
@@ -283,7 +283,7 @@ it('changing accounts clears names immediately and ignores old callback deliveri
   expect(screen.queryByText('真實目錄姓名')).toBeNull();
   act(() => old([conversation({ peerName: '不該出現的舊姓名' })]));
   expect(screen.queryByText('不該出現的舊姓名')).toBeNull();
-  await screen.findByText('目前沒有訊息');
+  await screen.findByText('尚未開始對話');
 });
 it('a server school switch remounts the conversation reader without retaining the old school content', async () => {
   render(<DmsListPage />);
@@ -295,7 +295,7 @@ it('a server school switch remounts the conversation reader without retaining th
   });
   act(() => session({ uid: 'alice', schoolId: 'another-school' }));
   expect(screen.queryByText('真實目錄姓名')).toBeNull();
-  await screen.findByText('目前沒有訊息');
+  await screen.findByText('尚未開始對話');
 });
 it('sending waits for the confirmed write and a double click cannot duplicate it', async () => {
   const sent = deferred<void>();
@@ -430,10 +430,10 @@ it('separates unread and read conversations without treating own messages as unr
   });
   render(<DmsListPage />);
   await screen.findByText('未讀同學');
-  fireEvent.click(screen.getByRole('button', { name: /未讀 1/ }));
+  fireEvent.click(screen.getByRole('button', { name: '未讀' }));
   expect(screen.getByText('未讀同學')).toBeTruthy();
   expect(screen.queryByText('已讀同學')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: /全部 2/ }));
+  fireEvent.click(screen.getByRole('button', { name: '全部' }));
   expect(screen.getByText('已讀同學')).toBeTruthy();
 });
 
@@ -444,8 +444,8 @@ it('offers a recoverable unread empty state without erasing conversations', asyn
   });
   render(<DmsListPage />);
   await screen.findByText('真實目錄姓名');
-  fireEvent.click(screen.getByRole('button', { name: /未讀 0/ }));
-  expect(screen.getByText('所有對話都已讀')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '未讀' }));
+  expect(screen.getByText('目前沒有未讀訊息')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '查看全部對話' }));
   expect(screen.getByText('真實目錄姓名')).toBeTruthy();
 });
@@ -456,7 +456,7 @@ it('filters only the loaded thread messages and can restore them', async () => {
   const field = screen.getByRole('searchbox', { name: '搜尋此對話' });
   fireEvent.change(field, { target: { value: '不在對話內' } });
   expect(screen.queryByText('伺服器的訊息')).toBeNull();
-  expect(screen.getByText('找不到符合的訊息，試著調整關鍵字。')).toBeTruthy();
+  expect(screen.getByText('找不到符合的訊息')).toBeTruthy();
   fireEvent.change(field, { target: { value: '伺服器' } });
   expect(screen.getByText('伺服器的訊息')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '清除搜尋' }));

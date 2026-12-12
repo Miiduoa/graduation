@@ -15,6 +15,7 @@ import { useOptionalNuniSession } from '../state/nuniSession';
 import { useThemeMode } from '../state/theme';
 import { useTabBarContentBottomPadding } from '../ui/navigationTheme';
 import { useSignOutFeedback } from './useSignOutFeedback';
+import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 
 type Navigation = {
   goBack?: () => void;
@@ -180,6 +181,7 @@ export default function SettingsAiFirstScreen({ navigation }: { navigation?: Nav
             onPress={go('SchoolInfo')}
           />
         </EntryGroup>
+        <SchoolBrowsingControl />
 
         <SectionHeading title="偏好" />
         <EntryGroup testID="settings-preferences">

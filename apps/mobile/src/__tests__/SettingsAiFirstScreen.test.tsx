@@ -9,7 +9,7 @@ const mockUnifiedFoodCleanup = jest.fn().mockResolvedValue(undefined);
 jest.mock('../state/foodPersistence', () => ({ clearAllFoodPendingForAccount: (...args: unknown[]) => mockUnifiedFoodCleanup(...args) }));
 
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { Alert, Linking, ScrollView, StyleSheet } from 'react-native';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
 import SettingsAiFirstScreen from '../screens/SettingsAiFirstScreen';
 
 let mockBottomPadding = 32;
@@ -102,182 +102,135 @@ test.each([32, 66])('settings preserves the full %i dp scroll-end padding withou
   );
 });
 
-test('settings rows keep their titles as native labels so the visible copy is findable', () => {
+test('settings follows the Figma order: 帳號, 偏好 values, then 查看通知 / 隱私與資料 / 支援', () => {
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);
   expect(view.getByTestId('settings-screen')).toBeTruthy();
-  const accessibility = view.getByLabelText('無障礙設定');
-  expect(accessibility.props.testID).toBe('settings-accessibility');
-  expect(accessibility.props.accessibilityHint).toBe('查看裝置輔助功能與閱讀設定');
-  expect(view.getByText('無障礙設定')).toBeTruthy();
-  expect(view.getByLabelText('介面語言').props.testID).toBe('settings-language');
-  expect(view.getByLabelText('匯出我的資料').props.testID).toBe('settings-export-data');
-  fireEvent.press(accessibility);
-  expect(navigation.navigate).toHaveBeenCalledWith('AccessibilitySettings');
-  fireEvent.press(view.getByLabelText('匯出我的資料'));
-  expect(navigation.navigate).toHaveBeenCalledWith('DataExport');
-});
-
-test('signed-in settings open the blocked people list; visitors are not offered it', () => {
-  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  const row = view.getByLabelText('已封鎖的對象');
-  expect(row.props.testID).toBe('settings-blocked-users');
-  expect(row.props.accessibilityRole).toBe('button');
-  expect(row.props.accessibilityHint).toBe('查看你封鎖的人，或移除封鎖');
-  fireEvent.press(row);
-  expect(navigation.navigate).toHaveBeenCalledWith('BlockedUsers');
-
-  mockAuth.user = null;
-  mockAuth.profile = null;
-  view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.queryByLabelText('已封鎖的對象')).toBeNull();
-});
-
-test('export does not swallow a missing navigator', () => {
-  const view = render(<SettingsAiFirstScreen />);
-  expect(() => fireEvent.press(view.getByLabelText('匯出我的資料'))).toThrow('DataExport');
-});
-
-test('account heading has a stable native accessibility target across identity changes', () => {
-  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  const heading = view.getByTestId('settings-current-account');
-  expect(heading.props.collapsable).toBe(false);
-  expect(heading.props.accessible).toBe(true);
-  expect(heading.props.accessibilityRole).toBe('header');
-  expect(heading.props.accessibilityLabel).toBe('目前登入帳號');
-  expect(view.getByText('目前登入帳號')).toBeTruthy();
-  expect(view.getByText('陳同學')).toBeTruthy();
-
-  mockAuth.user = null;
-  mockAuth.profile = null;
-  view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.getByTestId('settings-current-account').props.accessibilityLabel).toBe('尚未登入');
-  expect(view.getByText('尚未登入')).toBeTruthy();
-  expect(view.queryByText('陳同學')).toBeNull();
-});
-
-test('settings shows real account and version without fabricated permissions, devices or sync state', () => {
-  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  const accountHeading = view.getByTestId('settings-current-account');
-  expect(accountHeading.props.accessible).toBe(true);
-  expect(accountHeading.props.accessibilityLabel).toBe('目前登入帳號');
-  expect(view.getByTestId('settings-screen')).toBeTruthy();
-  expect(view.getByText('陳同學')).toBeTruthy();
-  expect(view.getByText('student-a@example.edu')).toBeTruthy();
-  expect(view.getByText('2.3.4')).toBeTruthy();
-  expect(view.queryByText(/AI 控制|GDPR|32 MB|09:43|2 台|Google · 已連結|清空 AI/)).toBeNull();
-  fireEvent.press(view.getByText('通知設定'));
-  expect(navigation.navigate).toHaveBeenCalledWith('NotificationSettings');
-  fireEvent.press(view.getByText('助理權限'));
-  expect(navigation.navigate).toHaveBeenCalledWith('AssistantPermissions');
-  expect(view.getByRole('tab', { name: '淺色' })).toHaveAccessibilityState({ selected: true });
-  fireEvent.press(view.getByRole('tab', { name: '跟隨系統' }));
-  expect(mockSetMode).toHaveBeenCalledWith('system');
-  fireEvent.press(view.getByText('深色'));
-  expect(mockSetMode).toHaveBeenCalledWith('dark');
+  expect(view.getByRole('header', { name: '設定' })).toBeTruthy();
+  fireEvent.press(view.getByLabelText('外觀，淺色'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('AppearanceSettings');
+  fireEvent.press(view.getByLabelText('語言，繁體中文'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('LanguageSettings');
+  fireEvent.press(view.getByLabelText('減少動態，關閉'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('AccessibilitySettings');
+  fireEvent.press(view.getByLabelText('觸覺回饋，開啟'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('AccessibilitySettings');
+  fireEvent.press(view.getByText('查看通知'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('NotificationSettings');
+  fireEvent.press(view.getByText('隱私與資料'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('PrivacyData');
+  fireEvent.press(view.getByText('支援'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('Support');
+  fireEvent.press(view.getByText('學校資訊'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('SchoolInfo');
+  fireEvent.press(view.getByText('登入方式'));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('LoginMethods');
   mockMode = 'dark';
   view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.getByText('目前使用深色模式。')).toBeTruthy();
+  expect(view.getByLabelText('外觀，深色')).toBeTruthy();
 });
 
-test('Google-only accounts can open assistant permissions while school account actions stay separate', () => {
+test('settings drops the account card, captions, AI heading and moved rows', () => {
+  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
+  for (const removed of [
+    '目前登入帳號',
+    'student-a@example.edu',
+    'AI 助理',
+    '學校帳號與密碼',
+    '關於 nuni',
+    '查看裝置輔助功能與閱讀設定',
+    '查看你封鎖的人，或移除封鎖',
+    '逐項開關助理可執行的代辦動作（預設開啟，每次執行仍需確認）',
+    '意見回饋',
+    '服務條款',
+    '隱私政策',
+    '匯出我的資料',
+    '刪除帳號',
+    '2.3.4',
+  ]) {
+    expect(view.queryByText(removed)).toBeNull();
+  }
+  expect(view.queryByText(/學校帳號的密碼由校方管理/)).toBeNull();
+  expect(view.queryByText(/只在這支手機/)).toBeNull();
+  expect(view.queryByText(/AI 控制|GDPR|32 MB|09:43|2 台|Google · 已連結|清空 AI/)).toBeNull();
+});
+
+test('a missing navigator is not swallowed', () => {
+  const view = render(<SettingsAiFirstScreen />);
+  expect(() => fireEvent.press(view.getByText('隱私與資料'))).toThrow('PrivacyData');
+});
+
+test('Google-only accounts reach 隱私與資料 while school account actions stay separate', () => {
   mockAuth.user = null;
   mockPlatform = { session: { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' } };
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.getByText('AI 助理')).toBeTruthy();
-  expect(view.getByTestId('settings-current-account').props.accessibilityLabel).toBe('nuni 帳號已登入');
-  expect(view.getByText('尚未登入學校帳號')).toBeTruthy();
-  expect(view.getByText('仍可管理助理權限；登入學校帳號後可管理校園個人資料。')).toBeTruthy();
   expect(view.queryByText('陳同學')).toBeNull();
-  expect(view.queryByText('尚未登入')).toBeNull();
-  fireEvent.press(view.getByText('學校登入'));
+  fireEvent.press(view.getByText('登入'));
   expect(navigation.navigate).toHaveBeenCalledWith('SSOLogin');
-  fireEvent.press(view.getByText('助理權限'));
-  expect(navigation.navigate).toHaveBeenCalledWith('AssistantPermissions');
-  expect(view.queryByText('通知設定')).toBeNull();
-  expect(view.queryByText('個人資料')).toBeNull();
-  expect(view.queryByText('匯出我的資料')).toBeNull();
-  expect(view.queryByText('刪除帳號')).toBeNull();
+  fireEvent.press(view.getByText('隱私與資料'));
+  expect(navigation.navigate).toHaveBeenCalledWith('PrivacyData');
+  expect(view.queryByText('查看通知')).toBeNull();
+  expect(view.queryByText('登出學校帳號')).toBeNull();
   mockPlatform = { session: null };
   view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.queryByText('助理權限')).toBeNull();
-  expect(view.getByTestId('settings-current-account').props.accessibilityLabel).toBe('尚未登入');
-  expect(view.queryByText('nuni 帳號已登入')).toBeNull();
-  expect(view.queryByText('尚未登入學校帳號')).toBeNull();
+  expect(view.queryByText('隱私與資料')).toBeNull();
 });
 
 test.each([
-  [{ loading: true }, '正在確認 nuni 帳號'],
-  [{ error: 'offline' }, '無法確認 nuni 帳號'],
-  [{ pendingLogout: true, loading: true }, 'nuni 帳號登出處理中'],
-] as const)('unverified platform session %j does not advertise signed-in assistant access', (status, heading) => {
+  [{ loading: true }],
+  [{ error: 'offline' }],
+  [{ pendingLogout: true, loading: true }],
+] as const)('unverified platform session %j does not advertise signed-in access', (status) => {
   mockAuth.user = null;
   const session = { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' };
   mockPlatform = { session, ...status };
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.getByTestId('settings-current-account').props.accessibilityLabel).toBe(heading);
-  expect(view.queryByText('nuni 帳號已登入')).toBeNull();
-  expect(view.queryByText('助理權限')).toBeNull();
+  expect(view.queryByText('隱私與資料')).toBeNull();
   expect(view.queryByText('陳同學')).toBeNull();
-  fireEvent.press(view.getByText('學校登入'));
+  fireEvent.press(view.getByText('登入'));
   expect(navigation.navigate).toHaveBeenCalledWith('SSOLogin');
 
   mockPlatform = { session, loading: false, error: '', pendingLogout: false };
   view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.getByTestId('settings-current-account').props.accessibilityLabel).toBe('nuni 帳號已登入');
-  fireEvent.press(view.getByText('助理權限'));
-  expect(navigation.navigate).toHaveBeenCalledWith('AssistantPermissions');
+  fireEvent.press(view.getByText('隱私與資料'));
+  expect(navigation.navigate).toHaveBeenCalledWith('PrivacyData');
 });
 
 test.each([
-  { session: null },
-  { session: null, loading: true },
-  { session: null, error: 'offline' },
-  { session: null, pendingLogout: true },
-  { session: { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' } },
-])('platform account recovery is directly reachable from settings in state %j', (platform) => {
+  [{ session: null }, undefined],
+  [{ session: null, loading: true }, '正在確認登入狀態'],
+  [{ session: null, error: 'offline' }, '無法確認 nuni 帳號登入狀態'],
+  [{ session: null, pendingLogout: true }, 'nuni 帳號登出尚未完成'],
+  [{ session: { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' } }, '已登入 nuni 帳號'],
+] as const)('platform account recovery is directly reachable from 登入方式 in state %j', (platform, hint) => {
   mockAuth.user = null;
   mockAuth.profile = null;
   mockPlatform = platform;
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  const entry = view.getByLabelText('Google 帳號與連線');
-  expect(entry.props.testID).toBe('settings-google-account');
-  expect(entry).toBeEnabled();
+  const entry = view.getByTestId('settings-login-methods');
+  expect(entry.props.accessibilityHint).toBe(hint);
+  // The hint is for screen readers only: no grey caption under the row.
+  if (hint) expect(view.queryByText(hint)).toBeNull();
   fireEvent.press(entry);
   expect(navigation.navigate).toHaveBeenCalledTimes(1);
-  expect(navigation.navigate).toHaveBeenCalledWith('NuniWorkspace', { tab: 'account' });
+  expect(navigation.navigate).toHaveBeenCalledWith('LoginMethods');
   expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
-  expect(view.queryByText('匯出我的資料')).toBeNull();
-  expect(view.queryByText('刪除帳號')).toBeNull();
 });
 
-test('settings does not offer platform account navigation without a platform provider', () => {
+test('signed-out settings without a platform provider offer 登入 but no 登入方式', () => {
+  mockAuth.user = null;
+  mockAuth.profile = null;
   mockPlatform = null;
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.queryByTestId('settings-google-account')).toBeNull();
+  expect(view.queryByTestId('settings-login-methods')).toBeNull();
+  expect(view.getByTestId('settings-sign-in')).toBeTruthy();
 });
 
-test('dual account settings retain one assistant permissions entry', () => {
+test('dual account settings retain one 隱私與資料 entry and 查看通知', () => {
   mockPlatform = { session: { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' } };
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.getAllByText('助理權限')).toHaveLength(1);
-  expect(view.getByTestId('settings-current-account').props.accessibilityLabel).toBe('目前登入帳號');
-  expect(view.queryByText('尚未登入學校帳號')).toBeNull();
-  expect(view.getByText('通知設定')).toBeTruthy();
-});
-
-test.each([
-  [{ session: null }, '登入 nuni 帳號或管理學校資格'],
-  [{ session: null, loading: true }, '正在確認登入狀態'],
-  [{ session: null, error: 'offline' }, '無法確認登入狀態；前往帳號管理重試'],
-  [{ session: null, pendingLogout: true }, '登出尚未完成；前往帳號管理重試'],
-  [{ session: { platformAccountId: 'pa_11111111-1111-4111-8111-111111111111' } }, '已登入 nuni 帳號；管理學校資格與連線狀態'],
-] as const)('school sign-in does not mask independent platform status %j', (platform, subtitle) => {
-  mockPlatform = platform;
-  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.getByTestId('settings-current-account').props.accessibilityLabel).toBe('目前登入帳號');
-  expect(view.getByLabelText('Google 帳號與連線').props.accessibilityHint).toBe(subtitle);
-  expect(view.getByText(subtitle)).toBeTruthy();
-  expect(view.getAllByText('助理權限')).toHaveLength(1);
+  expect(view.getAllByText('隱私與資料')).toHaveLength(1);
+  expect(view.getByText('查看通知')).toBeTruthy();
+  expect(view.queryByTestId('settings-sign-in')).toBeNull();
 });
 
 test('school logout clearly scopes the action and leaves the platform account independently visible', async () => {
@@ -295,10 +248,9 @@ test('school logout clearly scopes the action and leaves the platform account in
   mockAuth.user = null;
   mockAuth.profile = null;
   view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.getByTestId('settings-current-account').props.accessibilityLabel).toBe('nuni 帳號已登入');
   expect(view.queryByLabelText('登出學校帳號')).toBeNull();
-  expect(view.getByLabelText('Google 帳號與連線')).toBeTruthy();
-  expect(view.getByText('助理權限')).toBeTruthy();
+  expect(view.getByTestId('settings-login-methods').props.accessibilityHint).toBe('已登入 nuni 帳號');
+  expect(view.getByText('隱私與資料')).toBeTruthy();
 });
 
 test('logout invokes real auth once, and cancellation never changes navigation', async () => {
@@ -340,19 +292,8 @@ test('logout rejection remains on settings with retry and does not pretend to si
   await act(async () => alert.mock.calls[0][2]?.find((item) => item.text === '確定登出')?.onPress?.());
   expect(view.getByTestId('settings-logout-error').props.accessibilityRole).toBe('alert');
   expect(view.getByText('無法登出，請稍後重試。')).toBeTruthy();
-  expect(view.queryByTestId('settings-legal-error')).toBeNull();
   expect(view.getByText('登出學校帳號')).toBeTruthy();
   expect(navigation.navigate).not.toHaveBeenCalled();
-});
-
-test('legal entries open configured documents and report opening failures', async () => {
-  const open = jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('offline'));
-  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  await act(async () => fireEvent.press(view.getByText('隱私政策')));
-  expect(open).toHaveBeenCalledWith('https://nuni.tw/privacy');
-  expect(view.getByTestId('settings-legal-error').props.accessibilityRole).toBe('alert');
-  expect(view.getByText('無法開啟網頁，請確認網路連線後重試。')).toBeTruthy();
-  expect(view.queryByTestId('settings-logout-error')).toBeNull();
 });
 
 test('returning to the same school UID invalidates an earlier logout confirmation', async () => {
@@ -368,63 +309,13 @@ test('returning to the same school UID invalidates an earlier logout confirmatio
   expect(mockAuth.signOutWithWarning).not.toHaveBeenCalled();
 });
 
-test('late legal link rejection cannot reappear after switching away and returning to the same UID', async () => {
-  const pending = deferred<void>();
-  jest.spyOn(Linking, 'openURL').mockReturnValue(pending.promise);
-  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  fireEvent.press(view.getByText('隱私政策'));
-  const previous = mockAuth.user;
-  mockAuth.user = { uid: 'student-b', email: 'student-b@example.edu' };
-  view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
-  mockAuth.user = previous;
-  view.rerender(<SettingsAiFirstScreen navigation={navigation} />);
-  await act(async () => pending.reject(new Error('offline')));
-  expect(view.queryByTestId('settings-legal-error')).toBeNull();
-});
-
-test('a late legal failure cannot replace the outcome of a newer link request', async () => {
-  const first = deferred<void>();
-  const open = jest.spyOn(Linking, 'openURL')
-    .mockReturnValueOnce(first.promise)
-    .mockResolvedValueOnce(undefined);
-  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  fireEvent.press(view.getByText('隱私政策'));
-  await act(async () => fireEvent.press(view.getByText('服務條款')));
-  expect(open).toHaveBeenNthCalledWith(2, 'https://nuni.tw/terms');
-  await act(async () => first.reject(new Error('offline')));
-  expect(view.queryByTestId('settings-legal-error')).toBeNull();
-});
-
-test('legal and logout errors remain independently recoverable', async () => {
-  const open = jest.spyOn(Linking, 'openURL')
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValueOnce(undefined);
-  mockAuth.signOutWithWarning.mockRejectedValue(new Error('offline'));
-  const alert = jest.spyOn(Alert, 'alert');
-  const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  await act(async () => fireEvent.press(view.getByText('隱私政策')));
-  fireEvent.press(view.getByText('登出學校帳號'));
-  await act(async () => alert.mock.calls[0][2]?.find((item) => item.text === '確定登出')?.onPress?.());
-  expect(view.getByTestId('settings-legal-error')).toBeTruthy();
-  expect(view.getByTestId('settings-logout-error')).toBeTruthy();
-  await act(async () => fireEvent.press(view.getByText('隱私政策')));
-  expect(open).toHaveBeenCalledTimes(2);
-  expect(view.queryByTestId('settings-legal-error')).toBeNull();
-  expect(view.getByTestId('settings-logout-error')).toBeTruthy();
-});
-
-test('missing legal configuration is unavailable and signed-out users see no account actions', () => {
-  mockLegalBase = null;
+test('signed-out users see 登入 and no account actions', () => {
   mockAuth.user = null;
-  const open = jest.spyOn(Linking, 'openURL');
   const view = render(<SettingsAiFirstScreen navigation={navigation} />);
-  expect(view.getByText('目前無法提供隱私政策連結')).toBeTruthy();
-  fireEvent.press(view.getByText('隱私政策'));
-  expect(open).not.toHaveBeenCalled();
   expect(view.queryByText('陳同學')).toBeNull();
   expect(view.queryByText('登出學校帳號')).toBeNull();
-  expect(view.queryByText('匯出我的資料')).toBeNull();
-  fireEvent.press(view.getByText('學校登入'));
+  expect(view.queryByText('查看通知')).toBeNull();
+  fireEvent.press(view.getByText('登入'));
   expect(navigation.navigate).toHaveBeenCalledWith('SSOLogin');
 });
 
@@ -443,7 +334,7 @@ test('selecting another campus changes browsing identity without changing the si
     themeColor: '#7a0019',
     domains: null,
   });
-  expect(view.getByText('student-a@example.edu')).toBeTruthy();
+  expect(view.getByText('登出學校帳號')).toBeTruthy();
 });
 
 test('school search can be cleared and dismissed without changing the selected campus', async () => {
