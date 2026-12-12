@@ -8,13 +8,7 @@
  *   - tcFetchCourseExams(courseId) + tcFetchExamSubmissions：測驗分數
  */
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  RefreshControl,
-} from 'react-native';
+import { View, ScrollView, RefreshControl } from 'react-native';
 
 import { predictCurrent, commonTargets } from '@campus/shared';
 import {
@@ -38,14 +32,14 @@ import {
   demoFetchHomeworkActivities,
 } from '../data/demoCoursesAdapter';
 import { theme } from '../ui/theme';
-import { EmptyState } from '../ui/components';
 import {
-  CourseChipErrorBanner,
-  CourseChipHeader,
-  CourseChipLoading,
-  CourseDemoDataRibbon,
-  courseChipScrollContentStyle,
-} from '../ui/courseChipShell';
+  ActionButton,
+  StatePanel,
+  StatusPill,
+  SummaryCard,
+  TaskCard,
+  type StatusPillStatus,
+} from '../ui/kit';
 
 type RouteProps = {
   route?: {
@@ -78,6 +72,9 @@ export default function CourseScoresScreen(props: RouteProps) {
   const [error, setError] = useState<string | null>(null);
   const [selfScore, setSelfScore] = useState<unknown>(null);
   const [rows, setRows] = useState<ScoreRow[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [selfFailed, setSelfFailed] = useState(false);
+  const [showOutlook, setShowOutlook] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -107,6 +104,7 @@ export default function CourseScoresScreen(props: RouteProps) {
           ]);
 
       setSelfScore(self);
+      setSelfFailed(failures.includes('總成績'));
 
       const out: ScoreRow[] = [];
 
@@ -164,6 +162,7 @@ export default function CourseScoresScreen(props: RouteProps) {
       if (failures.length) setError(`${failures.join('、')}尚未取得；完整進度未知，請重新整理。`);
     } catch (e) {
       setSelfScore(null);
+      setSelfFailed(true);
       setRows([]);
       setError((e as Error)?.message ?? '載入失敗');
     } finally {
@@ -196,269 +195,252 @@ export default function CourseScoresScreen(props: RouteProps) {
     return { snapshot, targets: commonTargets(items) };
   }, [rows, error]);
 
-  if (loading) {
-    return (
-      <CourseChipLoading
-        title="正在載入課程成績"
-        subtitle="同步作業、測驗與評分項目…"
-        accessibilityHint="載入完成即可瀏覽加權與項目分數"
-      />
-    );
-  }
+  const demo = isDemoCourseId(courseId);
+  const retry = () => {
+    setRefreshing(true);
+    void load();
+  };
+  const openOriginal = (r: ScoreRow) => {
+    const id = Number(r.id.replace(/^(hw|exam|item)-/, ''));
+    const url =
+      r.category === 'homework'
+        ? tcBuildFileViewUrl(courseId, id)
+        : r.category === 'exam' || r.category === 'quiz'
+          ? tcBuildExamViewUrl(courseId, id)
+          : tcBuildScoreUrl(courseId);
+    void webBrowserOpenWithPuTronClassGate(url);
+  };
+  const readAt = checkedAt
+    ? new Date(checkedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false })
+    : '待確認';
 
   const weightedSelf =
-    !error && selfScore &&
+    selfScore &&
     typeof selfScore === 'object' &&
     selfScore !== null &&
     typeof (selfScore as { final_score?: unknown }).final_score === 'number'
       ? `${(selfScore as { final_score: number }).final_score}`
       : null;
 
-  return (
+  const page = (body: React.ReactNode) => (
     <ScrollView
-      style={{ flex: 1, backgroundColor: theme.colors.surfaceMuted }}
-      contentContainerStyle={courseChipScrollContentStyle(true)}
+      style={{ flex: 1, backgroundColor: theme.colors.bg }}
+      contentContainerStyle={{
+        paddingHorizontal: theme.layout.screenHorizontalPadding,
+        paddingTop: 16,
+        paddingBottom: 64,
+        gap: 16,
+      }}
       accessibilityLabel="課內成績列表"
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
           title="重新整理"
-          tintColor={theme.colors.primary}
+          tintColor={theme.colors.accent}
           accessibilityLabel="重新整理課內成績"
-          onRefresh={() => {
-            setRefreshing(true);
-            load();
-          }}
+          onRefresh={retry}
         />
       }
     >
-      {isDemoCourseId(courseId) ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: theme.space.sm }}>
-          <CourseDemoDataRibbon />
+      {demo ? (
+        <View style={{ flexDirection: 'row' }} testID="course-scores-demo">
+          <StatusPill tone="neutral" label="課內成績示範" icon="flask-outline" />
         </View>
       ) : null}
-      <CourseChipHeader
-        emoji="📊"
-        eyebrow="課內成績"
-        title={groupName}
-        meta={
-          weightedSelf !== null
-            ? `系統試算總分 ${weightedSelf}（僅供參考） · 評分項目 ${stats.count}`
-            : `評分項目 ${stats.count}`
-        }
-      />
-
-      <Text style={{ color: theme.colors.muted }}>來源：{isDemoCourseId(courseId) ? '示範資料' : '校方正式（TronClass）'} · 本次讀取：{checkedAt ? new Date(checkedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) : '尚未確認'}。平均＝各已批改項目的得分百分比總和 ÷ 已批改項目數；待評與未取得不換算成零分，項目平均不等於學期總分。</Text>
-      {/* 頂部統計 */}
-      <View
-        style={{
-          backgroundColor: theme.colors.primary,
-          borderRadius: theme.radius.lg,
-          padding: theme.space.lg,
-        }}
-      >
-        <Text style={{ color: theme.colors.onAccent, fontSize: 12, opacity: 0.92 }}>
-          已批改表現快照
-        </Text>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
-          <View>
-            <Text style={{ color: theme.colors.onAccent, fontSize: 28, fontWeight: '700' }}>
-              {stats.avgPct ?? '—'}
-              {stats.avgPct !== null && <Text style={{ fontSize: 14 }}>%</Text>}
-            </Text>
-            <Text style={{ color: theme.colors.onAccent, fontSize: 11, opacity: 0.88 }}>
-              已批改項目平均
-            </Text>
-          </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={{ color: theme.colors.onAccent, fontSize: 24, fontWeight: '700' }}>
-              {error ? '未知' : `${stats.gradedCount} / ${stats.count}`}
-            </Text>
-            <Text style={{ color: theme.colors.onAccent, fontSize: 11, opacity: 0.88 }}>
-              已批改 / 總項
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {gradeOutlook ? (
-        <View
-          style={{
-            marginTop: theme.space.md,
-            backgroundColor: theme.colors.surface,
-            borderRadius: theme.radius.lg,
-            padding: theme.space.lg,
-            borderWidth: 1,
-            borderColor: theme.colors.border,
-            gap: 10,
-          }}
-          accessibilityRole="summary"
-          accessibilityLabel="依加權試算的可能成績、樂觀與悲觀範圍"
-        >
-          <Text style={{ fontSize: 13, fontWeight: '700', color: theme.colors.text }}>
-            加權成績預估（試算）
-          </Text>
-          <Text style={{ fontSize: 12, color: theme.colors.muted, lineHeight: 18 }}>
-            以目前同步到的權重與批改狀態推估總成績範圍，協助規劃剩餘評量；與 TronClass
-            正式欄位不同步時，以校方系統為準。
-          </Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            <View style={{ minWidth: '45%', flex: 1 }}>
-              <Text style={{ fontSize: 11, color: theme.colors.muted }}>可能情境</Text>
-              <Text style={{ fontSize: 22, fontWeight: '700', color: theme.colors.primary }}>
-                {gradeOutlook.snapshot.likelyCase !== null
-                  ? `${gradeOutlook.snapshot.likelyCase}%`
-                  : '—'}
-              </Text>
-              {gradeOutlook.snapshot.letterGrade ? (
-                <Text style={{ fontSize: 12, color: theme.colors.muted }}>
-                  參考等第 {gradeOutlook.snapshot.letterGrade}
-                </Text>
-              ) : null}
-            </View>
-            <View style={{ minWidth: '45%', flex: 1 }}>
-              <Text style={{ fontSize: 11, color: theme.colors.muted }}>成績區間（加權）</Text>
-              <Text style={{ fontSize: 16, fontWeight: '700', color: theme.colors.text }}>
-                {gradeOutlook.snapshot.worstCase}% — {gradeOutlook.snapshot.bestCase}%
-              </Text>
-              <Text style={{ fontSize: 11, color: theme.colors.muted }}>悲觀 · 樂觀</Text>
-            </View>
-          </View>
-          <Text style={{ fontSize: 12, fontWeight: '700', color: theme.colors.text, marginTop: 4 }}>
-            常見目標門檻（未批改項目平均需）
-          </Text>
-          {gradeOutlook.targets.map(({ target, result }) => (
-            <View
-              key={target}
-              style={{
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                paddingVertical: 6,
-                borderTopWidth: 1,
-                borderTopColor: theme.colors.border,
-              }}
-            >
-              <Text style={{ fontSize: 12, color: theme.colors.text }}>總成績 {target}%</Text>
-              <Text style={{ fontSize: 12, color: theme.colors.muted, flex: 1, textAlign: 'right' }}>
-                {result.requiredAveragePercent !== null
-                  ? `均標 ${result.requiredAveragePercent}% · ${feasibilityLabelZh(result.feasibility)}`
-                  : result.explanation}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      {error ? <CourseChipErrorBanner message={error} onRetry={() => load()} /> : null}
-
-      {rows.length === 0 && !error ? (
-        <EmptyState
-          icon="stats-chart-outline"
-          title="尚無可顯示的成績"
-          subtitle="當教師發布作業、測驗或評分項目後，分數會自動匯總到此頁。"
-          hint="請確認已登入課務帳號，或稍後下拉重新整理。"
-          showCalmHero
-        />
-      ) : (
-        rows.map((r) => {
-          const pct = r.score !== null && r.totalScore ? (r.score / r.totalScore) * 100 : null;
-          const tone =
-            r.status === 'graded'
-              ? pct !== null && pct >= 60
-                ? theme.colors.success
-                : theme.colors.danger
-              : r.status === 'pending'
-              ? theme.colors.muted
-              : theme.colors.danger;
-          const catLabel =
-            r.category === 'homework'
-              ? '作業'
-              : r.category === 'exam'
-              ? '考試'
-              : r.category === 'quiz'
-              ? '小考'
-              : '評量項';
-          return (
-            <View
-              key={r.id}
-              style={{
-                marginTop: 8,
-                backgroundColor: theme.colors.surface,
-                borderRadius: theme.radius.lg,
-                padding: 14,
-                borderLeftWidth: 4,
-                borderLeftColor: tone,
-                borderWidth: 1,
-                borderColor: theme.colors.border,
-              }}
-            >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <View style={{ flex: 1 }}>
-                  <Text
-                    style={{ fontSize: 14, fontWeight: '600', color: theme.colors.text }}
-                    numberOfLines={1}
-                  >
-                    {r.title}
-                  </Text>
-                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-                    <Text style={{ fontSize: 11, color: theme.colors.muted }}>{catLabel}</Text>
-                    {r.weight !== null && (
-                      <Text style={{ fontSize: 11, color: theme.colors.muted }}>權重 {r.weight}%</Text>
-                    )}
-                  </View>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  {r.score !== null ? (
-                    <>
-                      <Text style={{ fontSize: 22, fontWeight: '700', color: tone }}>
-                        {r.score}
-                        {r.totalScore ? (
-                          <Text style={{ fontSize: 12 }}> / {r.totalScore}</Text>
-                        ) : null}
-                      </Text>
-                      {pct !== null && (
-                        <Text style={{ fontSize: 11, color: tone }}>{Math.round(pct)}%</Text>
-                      )}
-                    </>
-                  ) : (
-                    <Text style={{ fontSize: 12, color: theme.colors.muted }}>
-                      {r.status === 'unknown' ? '未知（尚未取得）' : r.status === 'pending' ? '待批改' : '未繳交'}
-                    </Text>
-                  )}
-                </View>
-              </View>
-              <Pressable accessibilityRole="link" onPress={() => {
-                const id = Number(r.id.replace(/^(hw|exam|item)-/, ''));
-                const url = r.category === 'homework' ? tcBuildFileViewUrl(courseId, id) : r.category === 'exam' || r.category === 'quiz' ? tcBuildExamViewUrl(courseId, id) : tcBuildScoreUrl(courseId);
-                void webBrowserOpenWithPuTronClassGate(url);
-              }}><Text style={{ color: theme.colors.primary }}>查看原始紀錄 · 更新時間：未知</Text></Pressable>
-              {pct !== null && (
-                <View
-                  style={{
-                    marginTop: 6,
-                    height: 4,
-                    backgroundColor: theme.colors.border,
-                    borderRadius: 2,
-                    overflow: 'hidden',
-                  }}
-                >
-                  <View
-                    style={{
-                      width: `${Math.min(100, pct)}%`,
-                      height: 4,
-                      backgroundColor: tone,
-                    }}
-                  />
-                </View>
-              )}
-            </View>
-          );
-        })
-      )}
+      {body}
     </ScrollView>
   );
+
+  if (loading) {
+    return page(<StatePanel kind="loading" title="正在讀取課內成績" testID="course-scores-loading" />);
+  }
+  if (!courseId) {
+    return page(<StatePanel kind="error" title="找不到這門課的成績" testID="course-scores-missing-course" />);
+  }
+
+  const selectedRow = selected ? rows.find((r) => r.id === selected) : null;
+  if (selectedRow) {
+    const r = selectedRow;
+    const back = () => setSelected(null);
+    const statusLabel = STATUS_PILL[r.status].label;
+    const weightRow = { label: '評分權重', value: r.weight !== null ? `${r.weight}%` : '未提供' };
+    if (r.status === 'graded') {
+      return page(
+        <>
+          <SummaryCard
+            title="課內評分項目"
+            titleAccessory={<StatusPill status="done" label="已批改" />}
+            rows={[
+              { label: '項目', value: r.title },
+              { label: '得分／滿分', value: `${r.score}${r.totalScore ? ` / ${r.totalScore}` : ''}` },
+              weightRow,
+              { label: '來源更新時間', value: '待確認' },
+              { label: '本次讀取', value: readAt },
+            ]}
+            testID="course-score-item"
+          />
+          <ActionButton label="查看原始作業" icon="open-outline" onPress={() => openOriginal(r)} />
+          <ActionButton label="返回課內成績" variant="ghost" onPress={back} />
+        </>,
+      );
+    }
+    const title =
+      r.status === 'pending'
+        ? '這個評分項目尚未公布'
+        : r.status === 'missing'
+          ? '這個評量尚未繳交'
+          : '這個評量結果未知';
+    return page(
+      <>
+        <StatePanel
+          kind={r.status === 'unknown' ? 'pending' : r.status === 'missing' ? 'unavailable' : 'empty'}
+          title={title}
+          rows={[{ label: '項目', value: r.title }, weightRow, { label: '狀態', value: statusLabel }]}
+          testID="course-score-item-state"
+        />
+        <ActionButton
+          label={r.status === 'unknown' ? '重新整理' : '查看校方繳交紀錄'}
+          icon={r.status === 'unknown' ? undefined : 'open-outline'}
+          onPress={() => (r.status === 'unknown' ? retry() : openOriginal(r))}
+        />
+        <ActionButton label="返回成績" variant="ghost" onPress={back} />
+      </>,
+    );
+  }
+
+  if (showOutlook && gradeOutlook) {
+    return page(
+      <>
+        <SummaryCard
+          title="加權成績試算"
+          rows={[
+            {
+              label: '可能情境',
+              value:
+                gradeOutlook.snapshot.likelyCase !== null ? `${gradeOutlook.snapshot.likelyCase}%` : '—',
+            },
+            {
+              label: '成績區間',
+              value: `${gradeOutlook.snapshot.worstCase}% — ${gradeOutlook.snapshot.bestCase}%`,
+            },
+            ...(gradeOutlook.snapshot.letterGrade
+              ? [{ label: '參考等第', value: gradeOutlook.snapshot.letterGrade }]
+              : []),
+          ]}
+          testID="course-score-outlook"
+        />
+        <SummaryCard
+          title="達到目標還需要多少分"
+          rows={gradeOutlook.targets.map(({ target, result }) => ({
+            label: `總成績 ${target}%`,
+            value:
+              result.requiredAveragePercent !== null
+                ? `均標 ${result.requiredAveragePercent}% · ${feasibilityLabelZh(result.feasibility)}`
+                : result.explanation,
+            tone: result.feasibility === 'impossible' ? ('danger' as const) : ('default' as const),
+          }))}
+          testID="course-score-targets"
+        />
+        <SummaryCard
+          title="加權試算依據"
+          rows={[
+            { label: '已批改項目', value: `${stats.gradedCount} / ${stats.count}` },
+            { label: '本次讀取', value: readAt },
+            { label: '待批改與未取得', value: '不換算成零分' },
+          ]}
+          testID="course-score-basis"
+        />
+        <ActionButton label="返回課內成績" variant="ghost" onPress={() => setShowOutlook(false)} />
+      </>,
+    );
+  }
+
+  return page(
+    <>
+      <SummaryCard
+        title={`${groupName}課內成績`}
+        rows={[
+          {
+            label: '已批改項目平均',
+            value: stats.avgPct === null ? '—' : `${stats.avgPct}%`,
+          },
+          { label: '已批改／總項目', value: error ? '待確認' : `${stats.gradedCount} / ${stats.count}` },
+          {
+            label: '校方總成績',
+            value: selfFailed ? '待確認' : weightedSelf ?? '未公布',
+            tone: selfFailed ? 'warning' : 'default',
+          },
+          { label: '來源', value: demo ? '示範資料' : '校方正式（TronClass）' },
+        ]}
+        testID="course-scores-summary"
+      />
+      {error ? (
+        <StatePanel
+          kind="pending"
+          title="課內成績目前不完整"
+          message={error}
+          primaryAction={{ label: '重新整理', onPress: retry }}
+          testID="course-scores-partial"
+        />
+      ) : null}
+      {rows.length === 0 && !error ? (
+        <StatePanel
+          kind="empty"
+          title="尚無可顯示的課內成績"
+          primaryAction={{ label: '重新整理', onPress: retry }}
+          testID="course-scores-empty"
+        />
+      ) : (
+        <View style={{ gap: 12 }}>
+          {rows.map((r) => {
+            const pill = STATUS_PILL[r.status];
+            const meta = [
+              r.score !== null ? `${r.score}${r.totalScore ? ` / ${r.totalScore}` : ''}` : '',
+              r.weight !== null ? `權重 ${r.weight}%` : '',
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            return (
+              <TaskCard
+                key={r.id}
+                testID={`course-score-${r.id}`}
+                title={r.title}
+                status={<StatusPill status={pill.status} label={pill.label} />}
+                meta={meta || CATEGORY_LABEL[r.category]}
+                accessibilityLabel={[r.title, CATEGORY_LABEL[r.category], pill.label, meta]
+                  .filter(Boolean)
+                  .join('，')}
+                onPress={() => setSelected(r.id)}
+              />
+            );
+          })}
+        </View>
+      )}
+      {gradeOutlook ? (
+        <ActionButton
+          label="查看加權試算"
+          variant="secondary"
+          accessibilityHint="依目前讀到的權重與批改狀態推估總成績範圍"
+          onPress={() => setShowOutlook(true)}
+        />
+      ) : null}
+    </>,
+  );
 }
+
+const STATUS_PILL: Record<ScoreRow['status'], { status: StatusPillStatus; label: string }> = {
+  graded: { status: 'done', label: '已批改' },
+  pending: { status: 'pending', label: '待批改' },
+  missing: { status: 'error', label: '未繳交' },
+  unknown: { status: 'unknown', label: '待確認' },
+};
+
+const CATEGORY_LABEL: Record<ScoreRow['category'], string> = {
+  homework: '作業',
+  exam: '考試',
+  quiz: '小考',
+  item: '評量項',
+};
 
 function feasibilityLabelZh(f: 'easy' | 'doable' | 'hard' | 'impossible'): string {
   switch (f) {

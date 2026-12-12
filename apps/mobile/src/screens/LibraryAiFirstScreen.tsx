@@ -17,9 +17,11 @@ import {
   FieldInput,
   SegmentedTabs,
   StatePanel,
+  StatusPill,
   SummaryCard,
   kitType,
 } from '../ui/kit';
+import { SchoolBrowsingControl } from '../components/SchoolBrowsingControl';
 import { useAppTopBarPresent } from '../components/AppTopBar';
 import { useAuth } from '../state/auth';
 import { LibraryWebsiteFallback } from './LibraryWebsiteFallback';
@@ -81,7 +83,9 @@ function LibraryContent({
   const queryMaxLength = getOfficialLibraryCatalogQueryMaxLength(library);
   const [keyword, setKeyword] = useState('');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  /** SV147 copied / SV148 clipboard unavailable: the query must be copied by hand. */
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [tab, setTab] = useState<'catalog' | 'account'>('catalog');
   const topBarPresent = useAppTopBarPresent();
   const theme = getCurrentTheme();
@@ -99,10 +103,14 @@ function LibraryContent({
   const open = async (url: string) => {
     if (!isCurrent() || !library) return;
     setError('');
+    setFailedUrl(null);
     try {
       await Linking.openURL(url);
     } catch {
-      if (isCurrent()) setError('無法開啟圖書館網頁，請確認網路連線後重試。');
+      if (isCurrent()) {
+        setError('無法開啟圖書館網頁，請確認網路連線後重試。');
+        setFailedUrl(url);
+      }
     }
   };
 
@@ -124,11 +132,22 @@ function LibraryContent({
     }
     try {
       await Clipboard.setStringAsync(keyword.trim());
-      if (isCurrent()) setNotice('已複製關鍵字，請貼到圖書館網站的搜尋欄位。');
+      if (isCurrent()) setCopyState('copied');
     } catch {
-      if (isCurrent()) setNotice('請在學校圖書館網站自行輸入關鍵字。');
+      if (isCurrent()) setCopyState('failed');
     }
     await open(library.catalogUrl);
+  };
+
+  const copyQuery = async () => {
+    const query = keyword.trim();
+    if (!isCurrent() || !query) return;
+    try {
+      await Clipboard.setStringAsync(query);
+      if (isCurrent()) setCopyState('copied');
+    } catch {
+      if (isCurrent()) setCopyState('failed');
+    }
   };
 
   const searchLabel = library?.catalogSearch === 'pu-webpac'
@@ -139,9 +158,14 @@ function LibraryContent({
   return (
     <AIDetailScreen title="圖書館" onBack={topBarPresent ? undefined : () => navigation?.goBack?.()}>
       <View style={{ paddingHorizontal: theme.layout.screenHorizontalPadding, gap: 16 }}>
-        {!library ? (
-          <StatePanel kind="unavailable" title="館藏入口尚未提供">
+        {!schoolId ? (
+          <StatePanel kind="empty" title="選擇圖書館所屬學校" testID="library-school-required">
+            <SchoolBrowsingControl variant="scope" />
+          </StatePanel>
+        ) : !library ? (
+          <StatePanel kind="unavailable" title="館藏入口尚未提供" testID="library-not-configured">
             <LibraryWebsiteFallback schoolId={schoolId} schoolName={schoolName} />
+            <SchoolBrowsingControl variant="scope" />
           </StatePanel>
         ) : (
           <>
@@ -163,7 +187,7 @@ function LibraryContent({
               returnKeyType={canSubmitSearch ? 'search' : 'done'}
               onSubmitEditing={canSubmitSearch ? () => void searchOfficialCatalog() : undefined}
               maxLength={queryMaxLength}
-              onChangeText={(value) => { setKeyword(value); setNotice(''); }}
+              onChangeText={(value) => { setKeyword(value); setCopyState('idle'); }}
               testID="library-search"
             />
             <SegmentedTabs
@@ -202,10 +226,26 @@ function LibraryContent({
                     }}
                   />
                 ) : null}
-                {notice ? (
-                  <Text accessibilityRole="text" style={{ ...kitType.small, color: theme.colors.textSecondary }}>
-                    {notice}
-                  </Text>
+                {copyState === 'copied' ? (
+                  <View style={{ flexDirection: 'row' }}>
+                    <StatusPill status="done" label="查詢字詞已複製" testID="library-copied" />
+                  </View>
+                ) : null}
+                {copyState === 'failed' ? (
+                  <StatePanel
+                    kind="unavailable"
+                    title="手動複製查詢字詞"
+                    message="請在學校圖書館網站自行輸入關鍵字。"
+                    testID="library-manual-copy"
+                  >
+                    <Text
+                      selectable
+                      accessibilityLabel={`查詢字詞：${keyword.trim()}`}
+                      style={{ ...kitType.label, color: theme.colors.text }}
+                    >
+                      {keyword.trim()}
+                    </Text>
+                  </StatePanel>
                 ) : null}
               </View>
             ) : library.accountUrl ? (
@@ -252,9 +292,16 @@ function LibraryContent({
               <EntryRow icon="library-outline" name="圖書館官網" external onPress={() => void open(library.websiteUrl)} />
             </EntryGroup>
             {error ? (
-              <Text accessibilityRole="alert" style={{ ...kitType.small, color: theme.colors.danger }}>
-                {error}
-              </Text>
+              <StatePanel
+                kind="error"
+                title="無法開啟館藏查詢"
+                message={error}
+                testID="library-open-failed"
+                primaryAction={failedUrl ? { label: '重新開啟', onPress: () => void open(failedUrl) } : undefined}
+                secondaryAction={keyword.trim() && !verifiedSearch && library.catalogSearch !== 'pu-webpac'
+                  ? { label: '複製字詞', onPress: () => void copyQuery() }
+                  : undefined}
+              />
             ) : null}
           </>
         )}

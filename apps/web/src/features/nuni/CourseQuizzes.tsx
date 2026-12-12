@@ -40,6 +40,7 @@ import { useNuniSession } from './Session';
 import { gradeReadOwner, markPublishedGradeReadByLanding } from '@/lib/lmsStudentGrades';
 import styles from './NuniApp.module.css';
 import quizStyles from './CourseQuizzes.module.css';
+import kit from '@/components/ui/Kit.module.css';
 import workspaceStyles from './CourseWorkspace.module.css';
 import { matchesQuizSearch, prioritizeCourseQuizzes } from './courseAssignmentDiscovery';
 
@@ -391,6 +392,19 @@ function QuizList({
           <MutationForm
             label="發布測驗"
             success="測驗已發布。"
+            failureTitle="發布文字測驗未完成"
+            review={{
+              title: '確認發布文字測驗',
+              rows: (form) => [
+                { label: '課程', value: workspace.title },
+                { label: '測驗名稱', value: String(form.get('title') || '').trim() },
+                { label: '題目', value: String(form.get('prompt') || '').trim() },
+                {
+                  label: '建議完成時間',
+                  value: String(form.get('dueAt') || '').replace('T', ' ') || '未設定',
+                },
+              ],
+            }}
             submit={async (form, key) => {
               const due = String(form.get('dueAt') || '');
               if (due && !Number.isFinite(Date.parse(due)))
@@ -829,6 +843,8 @@ function Quiz({
               <summary>結束測驗</summary>
               <MutationForm
                 label="確認結束測驗"
+                success="測驗已結束。"
+                failureTitle="結束文字測驗未完成"
                 submit={async (form, key) => {
                   if (form.get('confirmClose') !== 'yes')
                     throw new NuniError(422, 'CONFIRMATION_REQUIRED');
@@ -849,13 +865,19 @@ function Quiz({
                   }
                 }}
               >
-                <p className={styles.muted}>
-                  結束後學生無法再送出作答。已送出的內容會保留，老師仍可查看並留下回饋。
-                </p>
                 <label className={quizStyles.confirmation}>
-                  <input name="confirmClose" type="checkbox" value="yes" required />
-                  <span>我確認結束這份測驗。</span>
+                  <input
+                    name="confirmClose"
+                    type="checkbox"
+                    value="yes"
+                    required
+                    aria-describedby={`${item.id}-close-hint`}
+                  />
+                  <span>我了解結束後學生無法新增或更新回答</span>
                 </label>
+                <p id={`${item.id}-close-hint`} className={kit.srOnly}>
+                  已送出的內容會保留，老師仍可查看並留下回饋。
+                </p>
               </MutationForm>
             </details>
           )}

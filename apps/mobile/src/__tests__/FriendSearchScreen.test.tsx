@@ -60,6 +60,7 @@ test('failed searches retain the query, show retry, and do not claim an empty re
   expect(view.getByDisplayValue('小林')).toBeTruthy();
   expect(view.getByText('暫時無法搜尋。請確認網路後再試，輸入的內容仍保留。')).toBeTruthy();
   expect(view.queryByText(/找不到符合的成員/)).toBeNull();
+  expect(view.getByText('暫時無法搜尋成員')).toBeTruthy();
   search.mockResolvedValueOnce([member('lin', '小林同學')]);
   await act(async () => {
     fireEvent.press(view.getByText('重新搜尋'));
@@ -76,6 +77,8 @@ test('permission failure explains school access instead of saying nobody matched
   expect(
     view.getByText('目前無法查詢這所學校的成員。請確認登入狀態與學校資格後再試。'),
   ).toBeTruthy();
+  expect(view.getByText('確認同校查詢資格')).toBeTruthy();
+  expect(view.getByText('返回朋友')).toBeTruthy();
   expect(view.queryByText(/找不到符合的成員/)).toBeNull();
 });
 
@@ -346,4 +349,20 @@ describe('opened with a name to look for (e.g. from a study-buddy card)', () => 
     expect(view.getByDisplayValue('林同學')).toBeTruthy();
     expect(search).toHaveBeenCalledWith('pu', '林同學', 24);
   });
+});
+
+test('without a school the search asks for one before any directory read', async () => {
+  mockSchoolId = '';
+  const view = render(<FriendSearchScreen navigation={navigation} />);
+  await enter(view, '小林');
+  expect(view.getByText('先選擇學校')).toBeTruthy();
+  expect(search).not.toHaveBeenCalled();
+});
+
+test('no matches is an empty state with 修改搜尋, distinct from a failure', async () => {
+  const view = render(<FriendSearchScreen navigation={navigation} />);
+  await enter(view, '不存在');
+  expect(view.getByText('找不到符合的同校成員')).toBeTruthy();
+  expect(view.getByText('修改搜尋')).toBeTruthy();
+  expect(view.queryByText('暫時無法搜尋成員')).toBeNull();
 });

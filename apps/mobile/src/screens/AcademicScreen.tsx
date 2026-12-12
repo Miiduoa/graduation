@@ -2,7 +2,7 @@
 /**
  * 📊 學業總覽 — Academic Screen
  *
- * 整合學業相關功能：成績查詢 | AI 分析 | 成績簿(教師) | 學習分析(教師/管理)
+ * 整合學業相關功能：成績查詢 | 學業分析 | 成績簿(教師) | 學習分析(教師/管理)
  * 根據使用者角色自動顯示可用的 tab。
  */
 import React, { useState, useEffect, useMemo } from 'react';
@@ -16,6 +16,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { CourseGradebookScreen } from './CourseGradebookScreen';
 import { LearningAnalyticsScreen } from './LearningAnalyticsScreen';
 import { AcademicInsightsScreen } from './AcademicInsightsScreen';
+import { StatePanel } from '../ui/kit';
 
 type TabKey = 'gradebook' | 'analytics' | 'insights';
 
@@ -28,7 +29,7 @@ interface TabDef {
 // 「成績」分頁（舊版 GradesScreen）已於 2026-12 移除；成績改由 GradesAiFirstScreen（M24）提供。
 // 成績唯一入口改為 LearnStack 的 Grades 路由（GradesAiFirstScreen）。
 const ALL_TABS: TabDef[] = [
-  { key: 'insights', label: 'AI 分析', icon: 'sparkles-outline' },
+  { key: 'insights', label: '學業分析', icon: 'analytics-outline' },
   { key: 'gradebook', label: '成績簿', icon: 'clipboard-outline' },
   { key: 'analytics', label: '學習分析', icon: 'analytics-outline' },
 ];
@@ -71,21 +72,13 @@ export function AcademicScreen(props: Record<string, unknown>) {
 
   if (tabs.length === 0) {
     return (
-      <View style={{ flex: 1, backgroundColor: theme.colors.bg, justifyContent: 'center', padding: 24 }}>
-        <Text style={{ fontSize: 17, fontWeight: '700', color: theme.colors.text, textAlign: 'center' }}>
-          此身分無法開啟學業總覽
-        </Text>
-        <Text
-          style={{
-            marginTop: 10,
-            fontSize: 14,
-            color: theme.colors.textSecondary,
-            textAlign: 'center',
-            lineHeight: 21,
-          }}
-        >
-          需要「檢視課程工作區」（courses.view）等權限。若您是職員，請改用課綱查詢或校園服務入口。
-        </Text>
+      <View style={{ flex: 1, backgroundColor: theme.colors.bg, justifyContent: 'center', padding: 16 }}>
+        <StatePanel
+          kind="unavailable"
+          title="此身分無法開啟學業總覽"
+          message="需要檢視課程工作區權限。"
+          testID="academic-no-permission"
+        />
       </View>
     );
   }

@@ -5,9 +5,11 @@ import { activateServiceWorkerUpdate } from '@/lib/serviceWorkerUpdates';
 import { loadFailureCopy } from '@campus/shared/src/loadFailureCopy';
 import { Button } from './ui/Button';
 import styles from './SystemNotice.module.css';
+import kit from './ui/Kit.module.css';
 
 export function UpdateBanner() {
   const [showUpdate, setShowUpdate] = useState(false);
+  const [deferred, setDeferred] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const registration = useRef<ServiceWorkerRegistration | null>(null);
@@ -56,17 +58,28 @@ export function UpdateBanner() {
     }
   }
 
-  if (!showUpdate) return null;
+  if (!showUpdate || deferred) return null;
 
   return (
-    <section className={styles.notice} aria-label="版本更新">
+    <section className={styles.notice} aria-label="版本更新" aria-busy={busy || undefined}>
       <div className={styles.content}>
-        <h2 className={styles.title}>有新版本可用</h2>
-        <p className={styles.description}>儲存正在編輯的內容後，再重新載入。</p>
+        <h2 className={styles.title}>{busy ? '正在更新' : '新版本已準備完成'}</h2>
+        <p id="update-banner-hint" className={kit.srOnly}>
+          儲存正在編輯的內容後，再重新載入。
+        </p>
       </div>
       <div className={styles.actions}>
-        <Button type="button" variant="primary" loading={busy} onClick={() => void handleRefresh()}>
-          {busy ? '正在更新…' : '更新並重新載入'}
+        <Button
+          type="button"
+          variant="primary"
+          loading={busy}
+          aria-describedby="update-banner-hint"
+          onClick={() => void handleRefresh()}
+        >
+          {busy ? '正在套用新版本…' : '更新並重新載入'}
+        </Button>
+        <Button type="button" disabled={busy} onClick={() => setDeferred(true)}>
+          稍後更新
         </Button>
       </div>
       {error && (

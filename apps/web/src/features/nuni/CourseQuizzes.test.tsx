@@ -88,6 +88,12 @@ function fillAnswer() {
   });
   fireEvent.click(screen.getByLabelText(/我已檢查回答/));
 }
+function reviewAndPublish() {
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '發布測驗' }));
+}
+
 function openPublish() {
   fireEvent.click(screen.getByText('發布文字測驗'));
   fireEvent.change(screen.getByLabelText('測驗名稱'), { target: { value: '新的題目' } });
@@ -183,17 +189,25 @@ it('preserves the original publish payload and key across an uncertain response 
   fireEvent.change(screen.getByLabelText('建議完成時間（選填）'), {
     target: { value: '2026-10-09T14:00' },
   });
-  const button = screen.getByRole('button', { name: '發布測驗' });
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  expect(requestsTo('/quizzes')).toHaveLength(0);
+  const review = screen.getByRole('region', { name: '確認發布文字測驗' });
+  expect(within(review).getByText('新的題目')).toBeTruthy();
+  const button = screen.getByRole('button', { name: '發布測驗' }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
   fireEvent.click(button);
   fireEvent.click(button);
   expect(requestsTo('/quizzes')).toHaveLength(1);
   expect(screen.queryByText('測驗已發布。')).toBeNull();
   await act(async () => pending.reject(new TypeError('connection lost')));
+  expect(screen.getByRole('heading', { name: '發布文字測驗未完成' })).toBeTruthy();
+  expect(screen.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
   expect(
     (screen.getByLabelText('測驗名稱') as HTMLInputElement).closest('fieldset')?.disabled,
   ).toBe(true);
   fireEvent.change(screen.getByLabelText('測驗名稱'), { target: { value: '不應另建的內容' } });
-  fireEvent.click(screen.getByRole('button', { name: '確認送出結果' }));
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
   await screen.findByText('測驗已發布。');
   const writes = requestsTo('/quizzes');
   expect(writes).toHaveLength(2);
@@ -223,7 +237,7 @@ it('links a new quiz to its selected teaching chapter without replacing text qui
   await screen.findByText('還沒有測驗。可以先發布一個文字題目。');
   openPublish();
   fireEvent.change(screen.getByLabelText('所屬章節（選填）'), { target: { value: unitId } });
-  fireEvent.click(screen.getByRole('button', { name: '發布測驗' }));
+  reviewAndPublish();
   await screen.findByText('測驗已發布。');
   expect(requestsTo('/quizzes')[0][2]).toEqual(
     expect.objectContaining({ unitId, idempotencyKey: expect.any(String) }),
@@ -239,7 +253,7 @@ it('treats teacher permission rejection as a failed publish, retaining editable 
   render(<CourseQuizzes workspace={workspace('co-teacher')} />);
   await screen.findByText('還沒有測驗。可以先發布一個文字題目。');
   openPublish();
-  fireEvent.click(screen.getByRole('button', { name: '發布測驗' }));
+  reviewAndPublish();
   await screen.findByText('你目前沒有這項操作的權限。');
   expect(screen.queryByText('測驗已發布。')).toBeNull();
   expect((screen.getByLabelText('測驗名稱') as HTMLInputElement).value).toBe('新的題目');
@@ -290,10 +304,10 @@ it('updates an existing answer, preserves an uncertain update key, and uses a fr
   fireEvent.change(editor, { target: { value: updated.answer } });
   fireEvent.click(screen.getByLabelText(/我已檢查回答/));
   fireEvent.click(screen.getByRole('button', { name: '更新回答' }));
-  await screen.findByRole('button', { name: '確認送出結果' });
+  await screen.findByRole('button', { name: '查詢目前狀態' });
   expect(screen.getByText(answer().answer)).toBeTruthy();
   expect((editor.closest('fieldset') as HTMLFieldSetElement).disabled).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: '確認送出結果' }));
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
   await screen.findByText('回答已更新。');
   expect(requestsTo('/submit')[1][2]).toEqual(requestsTo('/submit')[0][2]);
   expect(editor.value).toBe(updated.answer);
@@ -335,12 +349,12 @@ it('retries an uncertain answer with the same content and idempotency key', asyn
   await screen.findByRole('heading', { name: '說明研究方法' });
   fillAnswer();
   fireEvent.click(screen.getByRole('button', { name: '送出作答' }));
-  await screen.findByRole('button', { name: '確認送出結果' });
+  await screen.findByRole('button', { name: '查詢目前狀態' });
   expect(screen.queryByText('已送出作答')).toBeNull();
   fireEvent.change(screen.getByLabelText('你的回答'), {
     target: { value: '新的回答不應替換原送出內容' },
   });
-  fireEvent.click(screen.getByRole('button', { name: '確認送出結果' }));
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
   await screen.findByText('已送出作答');
   expect(requestsTo('/submit')[1][2]).toEqual(requestsTo('/submit')[0][2]);
 });
@@ -404,9 +418,9 @@ it('teacher response errors do not become empty responses, and feedback only cha
     target: { value: '請補充研究對象。' },
   });
   fireEvent.click(screen.getByRole('button', { name: '儲存回饋' }));
-  await screen.findByRole('button', { name: '確認送出結果' });
+  await screen.findByRole('button', { name: '查詢目前狀態' });
   expect(screen.queryByText('已儲存的回饋')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '確認送出結果' }));
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
   await screen.findByText('回饋已儲存，學生現在可以查看。');
   expect(
     within(screen.getByText('已儲存的回饋').parentElement!).getByText('請補充研究對象。'),
@@ -454,7 +468,7 @@ it('late publish acknowledgment cannot add a quiz after account switch', async (
   const view = render(<CourseQuizzes workspace={workspace('owner-teacher')} />);
   await screen.findByText('還沒有測驗。可以先發布一個文字題目。');
   openPublish();
-  fireEvent.click(screen.getByRole('button', { name: '發布測驗' }));
+  reviewAndPublish();
   session(otherId, 'b'.repeat(43));
   view.rerender(<CourseQuizzes workspace={workspace()} />);
   await screen.findByText('老師還沒有發布測驗。');
@@ -472,14 +486,14 @@ it('closing requires explicit confirmation and recovers a lost acknowledgment by
   render(<CourseQuizzes workspace={workspace('owner-teacher')} />);
   await screen.findByRole('heading', { name: '說明研究方法' });
   fireEvent.click(screen.getByText('結束測驗'));
-  const checkbox = screen.getByLabelText('我確認結束這份測驗。');
+  const checkbox = screen.getByLabelText('我了解結束後學生無法新增或更新回答');
   fireEvent.submit(checkbox.closest('form')!);
   await screen.findByRole('alert');
   expect(requestsTo('/close')).toHaveLength(0);
   fireEvent.click(checkbox);
   fireEvent.click(screen.getByRole('button', { name: '確認結束測驗' }));
-  await screen.findByRole('button', { name: '確認送出結果' });
-  fireEvent.click(screen.getByRole('button', { name: '確認送出結果' }));
+  await screen.findByRole('button', { name: '查詢目前狀態' });
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
   await screen.findByText('已結束');
   expect(requestsTo('/close')).toHaveLength(1);
   expect(screen.queryByText('確認結束測驗')).toBeNull();
@@ -494,7 +508,7 @@ it('a close conflict is not success when the fresh server read still says open',
   render(<CourseQuizzes workspace={workspace('owner-teacher')} />);
   await screen.findByRole('heading', { name: '說明研究方法' });
   fireEvent.click(screen.getByText('結束測驗'));
-  fireEvent.click(screen.getByLabelText('我確認結束這份測驗。'));
+  fireEvent.click(screen.getByLabelText('我了解結束後學生無法新增或更新回答'));
   fireEvent.click(screen.getByRole('button', { name: '確認結束測驗' }));
   await screen.findByText('資料已變更，請更新後確認目前狀態。');
   expect(screen.queryByText('已結束')).toBeNull();
@@ -512,7 +526,7 @@ it('a refresh started before a confirmed publish cannot erase the new quiz after
   await screen.findByText('還沒有測驗。可以先發布一個文字題目。');
   fireEvent.click(screen.getByRole('button', { name: '更新測驗' }));
   openPublish();
-  fireEvent.click(screen.getByRole('button', { name: '發布測驗' }));
+  reviewAndPublish();
   await screen.findByRole('heading', { name: '已確認的新題目' });
   await act(async () => refresh.resolve({ quizzes: [] }));
   expect(screen.getByRole('heading', { name: '已確認的新題目' })).toBeTruthy();
@@ -648,7 +662,7 @@ it('replays an uncertain quiz feedback attempt unchanged after refreshed feedbac
   const editor = await openFeedbackEditor();
   fireEvent.change(editor, { target: { value: '自己的草稿' } });
   fireEvent.submit(editor.closest('form')!);
-  await screen.findByRole('button', { name: '確認送出結果' });
+  await screen.findByRole('button', { name: '查詢目前狀態' });
   const original = requestsTo('/feedback')[0][2];
   fireEvent.click(screen.getByRole('button', { name: '更新作答' }));
   await screen.findByRole('region', { name: '回饋內容已更新' });
@@ -657,7 +671,7 @@ it('replays an uncertain quiz feedback attempt unchanged after refreshed feedbac
     (screen.getByRole('button', { name: '改用目前回饋' }) as HTMLButtonElement).closest('fieldset')
       ?.disabled,
   ).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: '確認送出結果' }));
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
   await screen.findByText('這份回饋已有新的內容，上方顯示目前儲存的版本。');
   expect(requestsTo('/feedback')[1][2]).toEqual(original);
   expect(editor.value).toBe(latest.teacherFeedback);
@@ -752,13 +766,13 @@ it('retains an uncertain submission and its original key while a student switche
   await screen.findByRole('heading', { name: '說明研究方法' });
   fillAnswer();
   fireEvent.click(screen.getByRole('button', { name: '送出作答' }));
-  await screen.findByRole('button', { name: '確認送出結果' });
+  await screen.findByRole('button', { name: '查詢目前狀態' });
   fireEvent.click(screen.getByRole('button', { name: '已作答 0' }));
   fireEvent.click(screen.getByRole('button', { name: '待作答 1' }));
   expect(
     (screen.getByLabelText('你的回答').closest('fieldset') as HTMLFieldSetElement).disabled,
   ).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: '確認送出結果' }));
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
   await screen.findByText('已送出作答');
   expect(requestsTo('/submit')[1][2]).toEqual(requestsTo('/submit')[0][2]);
 });
@@ -837,7 +851,7 @@ it('teachers can find quizzes with received responses and publishing reveals a n
   expect(screen.queryByRole('article', { name: '測驗：說明研究方法' })).toBeNull();
   expect(screen.queryByRole('button', { name: /待作答/ })).toBeNull();
   openPublish();
-  fireEvent.click(screen.getByRole('button', { name: '發布測驗' }));
+  reviewAndPublish();
   await screen.findByRole('heading', { name: '新的題目' });
   expect(screen.getByRole('article', { name: '測驗：新的題目' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '全部 3' }).getAttribute('aria-pressed')).toBe('true');
@@ -943,8 +957,8 @@ it('keeps the quiz receipt visible and does not advance when replay returns diff
   const editor = within(firstRow).getByLabelText('給 林同學 的回饋') as HTMLTextAreaElement;
   fireEvent.change(editor, { target: { value: '原本送出的回饋' } });
   fireEvent.click(within(firstRow).getByRole('button', { name: '儲存回饋並查看下一份' }));
-  await within(firstRow).findByRole('button', { name: '確認送出結果' });
-  fireEvent.click(within(firstRow).getByRole('button', { name: '確認送出結果' }));
+  await within(firstRow).findByRole('button', { name: '查詢目前狀態' });
+  fireEvent.click(within(firstRow).getByRole('button', { name: '查詢目前狀態' }));
   expect(
     await within(firstRow).findByText('這份回饋已有新的內容，上方顯示目前儲存的版本。'),
   ).toBeTruthy();

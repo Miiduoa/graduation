@@ -21,7 +21,7 @@ import { useSchool } from '../state/school';
 import { isFirebaseMockMode } from '../firebase';
 import type { SchoolDirectoryProfile } from '../services/memberDirectory';
 import { searchSchoolDirectoryByDisplayNamePrefix } from '../services/memberDirectory';
-import { EntryGroup, EntryRow } from '../ui/kit';
+import { EntryGroup, EntryRow, StatePanel } from '../ui/kit';
 import { RelationshipButtons } from '../components/RelationshipButtons';
 import { PeerFollowButton } from '../components/PeerFollowButton';
 import { getFriendshipBetween, type Friendship } from '../services/friends';
@@ -145,11 +145,13 @@ function FriendSearchContent({
     query: string;
     rows: SchoolDirectoryProfile[];
     error: string;
+    denied?: boolean;
   }>({
     query: '',
     rows: [],
     error: '',
   });
+  const input = useRef<TextInput>(null);
   const [rels, setRels] = useState<Record<string, Friendship | null>>({});
   const mounted = useRef(true);
   const requestVersion = useRef(0);
@@ -158,6 +160,7 @@ function FriendSearchContent({
   currentQuery.current = searchQuery;
   const results = result.query === searchQuery ? result.rows : [];
   const error = result.query === searchQuery ? result.error : '';
+  const denied = result.query === searchQuery && !!result.denied;
   const searching = searchQuery !== debounced || loading;
   const prefilledName =
     typeof initialQuery === 'string' ? initialQuery.trim().slice(0, SEARCH_MAX_LENGTH) : '';
@@ -208,11 +211,11 @@ function FriendSearchContent({
     } catch (cause) {
       if (!current()) return;
       const code = (cause as { code?: string })?.code ?? '';
-      const message =
-        code.endsWith('permission-denied') || code.endsWith('unauthenticated')
-          ? '目前無法查詢這所學校的成員。請確認登入狀態與學校資格後再試。'
-          : '暫時無法搜尋。請確認網路後再試，輸入的內容仍保留。';
-      setResult({ query: debounced, rows: [], error: message });
+      const permission = code.endsWith('permission-denied') || code.endsWith('unauthenticated');
+      const message = permission
+        ? '目前無法查詢這所學校的成員。請確認登入狀態與學校資格後再試。'
+        : '暫時無法搜尋。請確認網路後再試，輸入的內容仍保留。';
+      setResult({ query: debounced, rows: [], error: message, denied: permission });
     } finally {
       if (current()) setLoading(false);
     }
@@ -259,6 +262,7 @@ function FriendSearchContent({
           <View style={styles.searchBox}>
             <Ionicons name="search" size={18} color={theme.colors.muted} />
             <TextInput
+              ref={input}
               value={text}
               onChangeText={setText}
               accessibilityLabel="搜尋同校成員"
@@ -287,23 +291,30 @@ function FriendSearchContent({
           <View style={styles.center}>
             <Text style={styles.help}>示範模式未連接學校通訊錄。</Text>
           </View>
+        ) : !schoolId ? (
+          <View style={styles.panel}>
+            <StatePanel
+              kind="unavailable"
+              title="先選擇學校"
+              message="請選擇學校後查詢同校成員。"
+              primaryAction={{ label: '返回校園', onPress: () => nav?.goBack?.() }}
+              testID="friend-search-school-required"
+            />
+          </View>
         ) : searching ? (
-          <View style={styles.center}>
-            <ActivityIndicator color={theme.colors.accent} />
-            <Text style={styles.help}>正在搜尋…</Text>
+          <View style={styles.panel}>
+            <StatePanel kind="loading" title="正在搜尋同校成員" testID="friend-search-loading" />
           </View>
         ) : error ? (
-          <View style={styles.center}>
-            <Text accessibilityRole="alert" style={styles.help}>
-              {error}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => void fetchResults()}
-              style={styles.retry}
-            >
-              <Text style={{ color: theme.colors.accent, fontWeight: '600' }}>重新搜尋</Text>
-            </Pressable>
+          <View style={styles.panel}>
+            <StatePanel
+              kind={denied ? 'unavailable' : 'error'}
+              title={denied ? '確認同校查詢資格' : '暫時無法搜尋成員'}
+              message={error}
+              primaryAction={{ label: '重新搜尋', onPress: () => void fetchResults() }}
+              secondaryAction={denied ? { label: '返回朋友', onPress: () => nav?.goBack?.() } : undefined}
+              testID={denied ? 'friend-search-denied' : 'friend-search-error'}
+            />
           </View>
         ) : (
           <FlatList
@@ -319,17 +330,25 @@ function FriendSearchContent({
               ) : null
             }
             ListEmptyComponent={
-              <View style={{ paddingVertical: 40 }}>
-                <Text style={styles.help}>
-                  {!schoolId
-                    ? '請先選擇學校。'
-                    : !searchQuery
-                      ? '輸入名字開頭或帳號 ID，尋找想加的朋友。'
-                      : prefilledName && searchQuery === prefilledName
+              !searchQuery ? (
+                <View style={{ paddingVertical: 40 }}>
+                  <Text style={styles.help}>輸入名字開頭或帳號 ID，尋找想加的朋友。</Text>
+                </View>
+              ) : (
+                <View style={styles.panel}>
+                  <StatePanel
+                    kind="empty"
+                    title="找不到符合的同校成員"
+                    message={
+                      prefilledName && searchQuery === prefilledName
                         ? `找不到名字開頭是「${prefilledName}」的同校成員。對方可能還沒有使用這個 App，或在 App 裡用了不同的名稱。`
-                        : '找不到符合的成員。請確認名字或帳號 ID，對方也可能尚未開啟搜尋。'}
-                </Text>
-              </View>
+                        : '找不到符合的成員。請確認名字或帳號 ID，對方也可能尚未開啟搜尋。'
+                    }
+                    primaryAction={{ label: '修改搜尋', onPress: () => input.current?.focus() }}
+                    testID="friend-search-no-results"
+                  />
+                </View>
+              )
             }
             ListFooterComponent={
               <View style={{ marginHorizontal: 16, marginTop: 16 }}>
@@ -387,6 +406,7 @@ const createStyles = () =>
     cardTitle: { fontSize: 16, fontWeight: '700', color: theme.colors.text },
     cardSub: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 4 },
     help: { color: theme.colors.muted, textAlign: 'center', fontSize: 14 },
+    panel: { paddingHorizontal: 16, paddingTop: 8 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 },
     retry: { marginTop: 16, paddingHorizontal: 20, paddingVertical: 12 },
   });

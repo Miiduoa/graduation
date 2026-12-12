@@ -65,7 +65,7 @@ export default function FriendsPage() {
   }
   if (!user) {
     return (
-      <SiteShell title="找人" subtitle="用同學給你的找人代號加好友。">
+      <SiteShell title="找人">
         <SchoolAccountRequired
           returnUrl={`/friends?schoolId=${encodeURIComponent(selectedSchoolId)}`}
           alternative="找同學請先用課堂或通訊軟體聯絡。"
@@ -177,7 +177,7 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
 
   if (loading || loadError) {
     return (
-      <SiteShell title="找人" subtitle="用同學給你的找人代號加好友。">
+      <SiteShell title="找人">
         {loading ? (
           <p role="status">正在讀取好友與找人代號…</p>
         ) : (
@@ -234,7 +234,7 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
   return (
     <SiteShell
       title="找人"
-      subtitle="用同學給你的找人代號加好友。課表只有在對方開放分享時才能查看。"
+     
     >
       <div className={styles.toolbar}>
         <button
@@ -341,7 +341,11 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
         >
           {searching ? '查詢中…' : '查詢'}
         </button>
-        {searched && !hit && <p className={styles.notice}>找不到這個代號。請跟同學確認一下。</p>}
+        {searched && !hit && (
+          <p className={styles.notice} role="status">
+            找不到符合的同校成員。請跟同學確認代號。
+          </p>
+        )}
         {hit && (
           <ul className={styles.list}>
             <li>

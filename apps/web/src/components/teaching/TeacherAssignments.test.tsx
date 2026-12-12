@@ -286,3 +286,35 @@ it('assignmentId 無效時給友善提示且不壞頁', () => {
   expect(screen.getByText('練習一')).toBeTruthy();
   expect(loadTeacherSubmissions).not.toHaveBeenCalled();
 });
+
+it('keeps the draft and offers a status check when publishing is not confirmed', async () => {
+  vi.mocked(publishTeacherAssignment).mockRejectedValueOnce(new Error('連線中斷'));
+  render(<TeacherAssignments {...props} />);
+  fireEvent.click(screen.getByText('新增文字作業'));
+  fireEvent.change(screen.getByPlaceholderText('例如：資料結構分析報告'), {
+    target: { value: '樹狀結構作業' },
+  });
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.click(screen.getByRole('button', { name: '發布作業' }));
+  expect(await screen.findByRole('heading', { name: '發布文字作業未完成' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '作業已發布' })).toBeNull();
+  expect((screen.getByPlaceholderText('例如：資料結構分析報告') as HTMLInputElement).value).toBe('樹狀結構作業');
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
+  expect(props.refresh).toHaveBeenCalled();
+});
+
+it('confirms an assignment edit only after the server saves it', async () => {
+  vi.mocked(loadEditableTeacherAssignment).mockResolvedValueOnce({
+    title: '練習一', description: '說明', dueAt: null, allowLateSubmission: false, updatedAt: 'v1',
+  } as never);
+  vi.mocked(updateTeacherAssignment).mockRejectedValueOnce(new Error('資料已變更'));
+  render(<TeacherAssignments {...props} />);
+  fireEvent.click(screen.getAllByRole('button', { name: '編輯作業' })[0]);
+  await screen.findByRole('button', { name: '儲存作業修改' });
+  fireEvent.click(screen.getByRole('button', { name: '儲存作業修改' }));
+  expect(await screen.findByRole('heading', { name: '修改已發布作業未完成' })).toBeTruthy();
+  expect(screen.queryByText(/作業修改已儲存/)).toBeNull();
+  vi.mocked(updateTeacherAssignment).mockResolvedValueOnce(undefined as never);
+  fireEvent.click(screen.getByRole('button', { name: '儲存作業修改' }));
+  expect(await screen.findByText('作業修改已儲存：練習一')).toBeTruthy();
+});

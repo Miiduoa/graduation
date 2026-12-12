@@ -30,7 +30,7 @@ import { theme } from '../ui/theme';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { useThemeMode } from '../state/theme';
 import {
-  getFullAcademicInsights,
+  loadAcademicInsights,
   type FullAcademicInsights,
   type GpaPrediction,
   type GpaTrend,
@@ -43,6 +43,7 @@ import {
   type AcademicProfile,
 } from '../services/academicInsightsEngine';
 import { earnXP } from '../services/gamificationEngine';
+import { SegmentedTabs, StatePanel } from '../ui/kit';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -140,7 +141,9 @@ export function AcademicInsightsScreen() {
   useThemeMode();
   const insets = useSafeAreaInsets();
   const [data, setData] = useState<FullAcademicInsights | null>(null);
-  const [loading, setLoading] = useState(true);
+  /** LA1202 loading / LA1203 empty / LA1204 failed / LA1205 last saved analysis. */
+  const [status, setStatus] = useState<'loading' | 'ready' | 'empty' | 'error' | 'cached'>('loading');
+  const loading = status === 'loading';
   const [refreshing, setRefreshing] = useState(false);
   const [expandedSemester, setExpandedSemester] = useState<string | null>(null);
   const [diffSort, setDiffSort] = useState<'difficulty' | 'deviation'>('difficulty');
@@ -149,17 +152,24 @@ export function AcademicInsightsScreen() {
 
   const load = useCallback(async () => {
     try {
-      const result = await getFullAcademicInsights();
+      const result = await loadAcademicInsights();
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      setData(result);
-      if (result && !xpEarned.current) {
-        xpEarned.current = true;
-        earnXP('check_grades').catch(() => {});
+      if (result.kind === 'ready' || result.kind === 'cached') {
+        setData(result.insights);
+        setStatus(result.kind);
+        if (result.kind === 'ready' && !xpEarned.current) {
+          xpEarned.current = true;
+          earnXP('check_grades').catch(() => {});
+        }
+      } else {
+        setData(null);
+        setStatus(result.kind);
       }
     } catch (e) {
       console.warn('[AcademicInsights] load error:', e);
+      setData(null);
+      setStatus('error');
     } finally {
-      setLoading(false);
       setRefreshing(false);
     }
   }, []);
@@ -184,58 +194,35 @@ export function AcademicInsightsScreen() {
     load();
   }, [load]);
 
+  const panel = (node: React.ReactNode) => (
+    <View style={{ flex: 1, backgroundColor: theme.colors.bg, padding: theme.layout.screenHorizontalPadding }}>
+      {node}
+    </View>
+  );
+
   if (loading) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: theme.colors.bg,
-          justifyContent: 'center',
-          alignItems: 'center',
-        }}
-      >
-        <ActivityIndicator size="large" color={theme.colors.accent} />
-        <Text style={{ color: theme.colors.textSecondary, marginTop: theme.space.md }}>
-          分析學業數據中...
-        </Text>
-      </View>
+    return panel(<StatePanel kind="loading" title="正在分析學業紀錄" testID="insights-loading" />);
+  }
+
+  if (status === 'error' || (!data && status !== 'empty')) {
+    return panel(
+      <StatePanel
+        kind="error"
+        title="這次分析未完成"
+        primaryAction={{ label: '重新分析', onPress: onRefresh }}
+        testID="insights-error"
+      />,
     );
   }
 
   if (!data) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: theme.colors.bg,
-          justifyContent: 'center',
-          alignItems: 'center',
-          padding: theme.space.xl,
-        }}
-      >
-        <Ionicons name="school-outline" size={64} color={theme.colors.textSecondary} />
-        <Text
-          style={{
-            color: theme.colors.text,
-            fontSize: 18,
-            fontWeight: '700',
-            marginTop: theme.space.lg,
-            textAlign: 'center',
-          }}
-        >
-          尚無成績資料
-        </Text>
-        <Text
-          style={{
-            color: theme.colors.textSecondary,
-            fontSize: 14,
-            marginTop: theme.space.sm,
-            textAlign: 'center',
-          }}
-        >
-          登入 E 校園並同步成績後即可查看學業分析
-        </Text>
-      </View>
+    return panel(
+      <StatePanel
+        kind="empty"
+        title="尚無可分析的成績"
+        primaryAction={{ label: '重新整理', onPress: onRefresh, accessibilityHint: '同步成績後即可查看學業分析' }}
+        testID="insights-empty"
+      />,
     );
   }
 
@@ -272,13 +259,26 @@ export function AcademicInsightsScreen() {
       >
         {/* Header */}
         <View style={{ paddingHorizontal: theme.space.lg, marginBottom: theme.space.lg }}>
-          <Text style={{ color: theme.colors.text, fontSize: 28, fontWeight: '700' }}>
+          <Text accessibilityRole="header" style={{ color: theme.colors.text, fontSize: 30, lineHeight: 40, fontWeight: '700' }}>
             學業分析
           </Text>
-          <Text style={{ color: theme.colors.textSecondary, fontSize: 14, marginTop: 4 }}>
-            AI 深度分析你的學習表現
-          </Text>
         </View>
+        {status === 'cached' ? (
+          <View style={{ paddingHorizontal: theme.space.lg, marginBottom: theme.space.lg }}>
+            <StatePanel
+              kind="pending"
+              title="上次的學業分析"
+              rows={[
+                {
+                  label: '分析時間',
+                  value: new Date(data.lastUpdated).toLocaleString('zh-TW', { hour12: false }),
+                },
+              ]}
+              primaryAction={{ label: '重新分析', onPress: onRefresh }}
+              testID="insights-cached"
+            />
+          </View>
+        ) : null}
 
         <GpaTrendChart prediction={gpaPrediction} />
         <RiskGauge assessment={riskAssessment} animValue={riskAnim} />
@@ -297,15 +297,18 @@ export function AcademicInsightsScreen() {
             <Text style={{ color: theme.colors.text, fontSize: 18, fontWeight: '700' }}>
               課程難度分析
             </Text>
-            <Pressable
-              onPress={() => setDiffSort(diffSort === 'difficulty' ? 'deviation' : 'difficulty')}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-            >
-              <Ionicons name="swap-vertical" size={16} color={theme.colors.accent} />
-              <Text style={{ color: theme.colors.accent, fontSize: 12 }}>
-                {diffSort === 'difficulty' ? '按難度' : '按偏差'}
-              </Text>
-            </Pressable>
+          </View>
+          <View style={{ marginBottom: theme.space.md }}>
+            <SegmentedTabs
+              tabs={[
+                { id: 'difficulty', label: '課程難度排序' },
+                { id: 'deviation', label: '表現偏差排序' },
+              ]}
+              selected={diffSort}
+              onSelect={(id) => setDiffSort(id as 'difficulty' | 'deviation')}
+              accessibilityLabel="排序方式"
+              testID="insights-sort"
+            />
           </View>
           {sortedCourses.slice(0, 8).map((c, i) => (
             <CourseDifficultyCard key={i} course={c} />

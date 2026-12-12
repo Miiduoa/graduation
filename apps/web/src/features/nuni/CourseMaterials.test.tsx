@@ -342,7 +342,7 @@ it('preserves the same uncertain payload and key when confirming a lost publicat
     target: { value: material.body },
   });
   fireEvent.submit(title.closest('form')!);
-  await screen.findByRole('button', { name: '確認送出結果' });
+  await screen.findByRole('button', { name: '查詢目前狀態' });
   expect(title.closest('fieldset')?.disabled).toBe(true);
   const input = state.request.mock.calls[1][2];
   fireEvent.submit(title.closest('form')!);

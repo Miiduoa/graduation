@@ -15,6 +15,7 @@ import { useCampusBrowseContext, type CampusBrowseContext } from '@/lib/useCampu
 import styles from './library.module.css';
 import { LibraryLoanNotice } from './LibraryLoanNotice';
 import { SchoolQuickPicker } from '@/components/SchoolQuickPicker';
+import { StatusPill } from '@/components/ui/StatusPill';
 
 export default function LibraryPage(props: {
   searchParams?: Promise<{ school?: string; schoolId?: string; campus?: string; loanId?: string }>;
@@ -32,7 +33,8 @@ export default function LibraryPage(props: {
 function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
   const [keyword, setKeyword] = useState('');
   const [field, setField] = useState('FullText');
-  const [copyMessage, setCopyMessage] = useState('');
+  /** SV147 copied / SV148 clipboard unavailable (the query is shown for manual copy). */
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const library = getOfficialLibrary(schoolId, schoolName);
   const verifiedSearch = hasVerifiedCatalogSearch(library);
   const queryMaxLength = getOfficialLibraryCatalogQueryMaxLength(library);
@@ -45,9 +47,9 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
     if (!query) return;
     try {
       await navigator.clipboard.writeText(query);
-      setCopyMessage('已複製關鍵字，請貼到學校的官方館藏搜尋。');
+      setCopyState('copied');
     } catch {
-      setCopyMessage('目前無法自動複製，請選取上方的關鍵字後複製。');
+      setCopyState('failed');
     }
   }
 
@@ -57,7 +59,7 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
     return (
       <SiteShell title="圖書館">
         <section className="card" role="status">
-          <h2>{loading ? '正在讀取所選校園…' : failed ? '暫時無法確認校園' : '先選擇一所學校'}</h2>
+          <h2>{loading ? '正在讀取所選校園…' : failed ? '暫時無法確認校園' : '選擇圖書館所屬學校'}</h2>
         </section>
         {status === 'unselected' && <SchoolQuickPicker label="選擇學校" />}
       </SiteShell>
@@ -70,6 +72,7 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
         <section className="card">
           <h2>館藏入口尚未提供</h2>
         </section>
+        <SchoolQuickPicker label="更換學校" />
       </SiteShell>
     );
   }
@@ -162,7 +165,7 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
                   value={keyword}
                   onChange={(event) => {
                     setKeyword(event.target.value);
-                    setCopyMessage('');
+                    setCopyState('idle');
                   }}
                   maxLength={queryMaxLength}
                   required={verifiedSearch}
@@ -203,10 +206,17 @@ function LibraryContent({ schoolId, schoolName, status }: CampusBrowseContext) {
                   </button>
                 )}
               </div>
-              {copyMessage && (
-                <p className={styles.copyMessage} role="status">
-                  {copyMessage}
-                </p>
+              <div role="status" aria-live="polite">
+                {copyState === 'copied' && <StatusPill status="done" label="查詢字詞已複製" />}
+              </div>
+              {copyState === 'failed' && (
+                <section className={styles.manualCopy} aria-labelledby="library-manual-copy">
+                  <h3 id="library-manual-copy">手動複製查詢字詞</h3>
+                  <p role="alert" className={styles.copyMessage}>目前無法自動複製。</p>
+                  <output className={styles.manualQuery} aria-label="查詢字詞">
+                    {keyword.trim()}
+                  </output>
+                </section>
               )}
             </CatalogSearchPanel>
           )}

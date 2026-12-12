@@ -311,7 +311,7 @@ it('retains the original feedback key on uncertain retry and shows a newer autho
   const feedback = await openSubmissions();
   fireEvent.change(feedback, { target: { value: '原本送出的回饋' } });
   fireEvent.submit(feedback.closest('form')!);
-  await screen.findByRole('button', { name: '確認送出結果' });
+  await screen.findByRole('button', { name: '查詢目前狀態' });
   const request = state.request.mock.calls[1][2];
   fireEvent.submit(feedback.closest('form')!);
   expect(await screen.findByText('這份回饋已有新的內容，上方顯示目前儲存的版本。')).toBeTruthy();
@@ -595,7 +595,7 @@ it('preserves an uncertain feedback attempt even if refreshed feedback changes b
   const feedback = await openSubmissions();
   fireEvent.change(feedback, { target: { value: '自己的草稿' } });
   fireEvent.submit(feedback.closest('form')!);
-  await screen.findByRole('button', { name: '確認送出結果' });
+  await screen.findByRole('button', { name: '查詢目前狀態' });
   const original = state.request.mock.calls[1][2];
   fireEvent.click(screen.getByRole('button', { name: '更新繳交內容' }));
   await screen.findByRole('region', { name: '回饋內容已更新' });
@@ -831,7 +831,7 @@ it('keeps selected files and does not claim success when the network fails', asy
   expect(screen.queryByText('繳交內容已儲存，老師現在可以查看。')).toBeNull();
   expect(screen.getByRole('list', { name: '即將繳交的檔案' }).textContent).toContain('keep.jpg');
   expect(screen.queryByRole('button', { name: '確認附件清單' })).toBeNull();
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: '確認送出結果' })));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' })));
   expect(state.request).toHaveBeenCalledTimes(2);
   expect(state.request.mock.calls[1][2]).toEqual(state.request.mock.calls[0][2]);
 });
@@ -897,9 +897,9 @@ it('keeps the original assignment submit key when SESSION_CHANGED leaves the res
   );
   fireEvent.change(screen.getByLabelText('作業內容'), { target: { value: mine.body } });
   fireEvent.submit(screen.getByLabelText('作業內容').closest('form')!);
-  await screen.findByRole('button', { name: '確認送出結果' });
+  await screen.findByRole('button', { name: '查詢目前狀態' });
   const first = state.request.mock.calls[0][2];
-  fireEvent.click(screen.getByRole('button', { name: '確認送出結果' }));
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
   expect(await screen.findByText('繳交內容已儲存，老師現在可以查看。')).toBeTruthy();
   expect(state.request.mock.calls[1][2]).toEqual(first);
 });
@@ -1036,7 +1036,7 @@ it('keeps the draft and selected receipt when save-and-next fails', async () => 
   await within(firstReceipt).findByRole('alert');
   expect(feedback.value).toBe('失敗仍應保留的草稿');
   expect(screen.queryByText('已移到 陳同學 的繳交。')).toBeNull();
-  expect(within(firstReceipt).getByRole('button', { name: '確認送出結果' })).toBeTruthy();
+  expect(within(firstReceipt).getByRole('button', { name: '查詢目前狀態' })).toBeTruthy();
 });
 
 it('does not advance save-and-next when an authoritative replay returns different feedback', async () => {
@@ -1056,8 +1056,8 @@ it('does not advance save-and-next when an authoritative replay returns differen
   const firstReceipt = screen.getByRole('article', { name: '林同學的繳交' });
   fireEvent.change(feedback, { target: { value: '原本送出的回饋' } });
   fireEvent.click(within(firstReceipt).getByRole('button', { name: '儲存回饋並查看下一份' }));
-  await within(firstReceipt).findByRole('button', { name: '確認送出結果' });
-  fireEvent.click(within(firstReceipt).getByRole('button', { name: '確認送出結果' }));
+  await within(firstReceipt).findByRole('button', { name: '查詢目前狀態' });
+  fireEvent.click(within(firstReceipt).getByRole('button', { name: '查詢目前狀態' }));
   expect(
     await within(firstReceipt).findByText('這份回饋已有新的內容，上方顯示目前儲存的版本。'),
   ).toBeTruthy();
@@ -1242,7 +1242,7 @@ it('keeps a failed withdrawal available for retry', async () => {
   fireEvent.click(screen.getByRole('button', { name: '撤回繳交' }));
   await screen.findByRole('alert');
   expect(screen.getByLabelText('我的繳交紀錄')).toBeTruthy();
-  expect(screen.getByRole('button', { name: '確認送出結果' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '查詢目前狀態' })).toBeTruthy();
 });
 
 it('allows text revision after the deadline without a prohibition notice when file submission is disabled', () => {
@@ -1327,16 +1327,16 @@ it.each(['alignment', 'lost-response'])(
     });
     fireEvent.click(screen.getByRole('button', { name: '確認附件清單' }));
     fireEvent.submit(screen.getByLabelText('作業內容').closest('form')!);
-    await screen.findByRole('button', { name: '確認送出結果' });
+    await screen.findByRole('button', { name: '查詢目前狀態' });
     expect(state.upload).toHaveBeenCalledTimes(1);
     expect(state.request).toHaveBeenCalledTimes(2);
     now = Date.parse('2026-10-09T12:01:00Z');
     view.rerender(<AssignmentCard {...props} />);
-    fireEvent.submit(screen.getByRole('button', { name: '確認送出結果' }).closest('form')!);
+    fireEvent.submit(screen.getByRole('button', { name: '查詢目前狀態' }).closest('form')!);
     await waitFor(() => expect(state.request).toHaveBeenCalledTimes(3));
-    await screen.findByRole('button', { name: '確認送出結果' });
+    await screen.findByRole('button', { name: '查詢目前狀態' });
     view.rerender(<AssignmentCard {...props} />);
-    fireEvent.submit(screen.getByRole('button', { name: '確認送出結果' }).closest('form')!);
+    fireEvent.submit(screen.getByRole('button', { name: '查詢目前狀態' }).closest('form')!);
     await waitFor(() =>
       expect(screen.getByRole('region', { name: '我的繳交紀錄' }).textContent).toContain(
         'repair.pdf',
@@ -1402,12 +1402,12 @@ it.each(['superseded'])(
     });
     fireEvent.click(screen.getByRole('button', { name: '確認附件清單' }));
     fireEvent.submit(screen.getByLabelText('作業內容').closest('form')!);
-    await screen.findByRole('button', { name: '確認送出結果' });
+    await screen.findByRole('button', { name: '查詢目前狀態' });
     expect(state.upload).toHaveBeenCalledTimes(1);
     expect(state.request).toHaveBeenCalledTimes(2);
     now = Date.parse('2026-10-09T12:01:00Z');
     view.rerender(<AssignmentCard {...props} />);
-    fireEvent.submit(screen.getByRole('button', { name: '確認送出結果' }).closest('form')!);
+    fireEvent.submit(screen.getByRole('button', { name: '查詢目前狀態' }).closest('form')!);
     await waitFor(() => expect(state.request).toHaveBeenCalledTimes(3));
     await screen.findByText('這次繳交已被較新的提交取代，請以目前回執為準。');
     expect(screen.getByRole('region', { name: '我的繳交紀錄' }).textContent).toContain('new B');

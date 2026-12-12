@@ -172,7 +172,7 @@ it('斷線後仍以同一筆內容與 key 確認結果，不被同步衝突改�
   const view = render(<AssignmentCard {...props} item={assignment} syncVersion="first" />);
   fireEvent.change(editor(), { target: { value: '尚未送出的補充' } });
   fireEvent.submit(editor().closest('form')!);
-  await screen.findByRole('button', { name: '確認送出結果' });
+  await screen.findByRole('button', { name: '查詢目前狀態' });
   const original = state.request.mock.calls[0]?.[2];
   view.rerender(<AssignmentCard {...props} item={newer} syncVersion="second" />);
   expect(editor().value).toBe('尚未送出的補充');

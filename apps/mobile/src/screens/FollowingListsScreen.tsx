@@ -1,39 +1,38 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useCallback, useState } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import { Screen } from '../ui/components';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { useAuth } from '../state/auth';
-import { shouldBlockForNoLogin, isDemoUid } from '../services/demoSession';
+import { shouldBlockForNoLogin } from '../services/demoSession';
 import { useSchool } from '../state/school';
 import { getDb, isFirebaseMockMode } from '../firebase';
 import { fetchSchoolDirectoryProfileMap } from '../services/memberDirectory';
-import { listFollowingIds, listFollowersIds, unfollowUser } from '../services/follows';
-import { PeerFollowButton } from '../components/PeerFollowButton';
+import { followUser, listFollowingIds, listFollowersIds, unfollowUser } from '../services/follows';
 import { getPersona, isDemoPersonaUid, PERSONAS, type PersonaIdentity } from '../data/demoPersona';
+import {
+  ActionButton,
+  EntryGroup,
+  EntryRow,
+  SegmentedTabs,
+  StatePanel,
+  StatusPill,
+  SummaryCard,
+} from '../ui/kit';
 
+type ProfileMap = Record<string, { displayName?: string | null; roleLabel?: string | null }>;
+type Tab = 'following' | 'followers';
 
-// Demo following/followers from demoPersona contactUids
+// Demo following/followers from demoPersona contactUids (only for a demo persona account).
 function getDemoFollowData(myUid: string) {
   const me = isDemoPersonaUid(myUid) ? getPersona(myUid) : null;
-  if (!me) return { following: [] as string[], followers: [] as string[], profileMap: {} as Record<string, { displayName?: string | null; roleLabel?: string | null }> };
+  if (!me) return { following: [] as string[], followers: [] as string[], profileMap: {} as ProfileMap };
   const following = me.contactUids ?? [];
   const all = Object.values(PERSONAS) as PersonaIdentity[];
   const followers = all.filter((p) => p.uid !== myUid && (p.contactUids ?? []).includes(myUid)).map((p) => p.uid);
-  const profileMap: Record<string, { displayName?: string | null; roleLabel?: string | null }> = {};
+  const profileMap: ProfileMap = {};
   for (const uid of [...following, ...followers]) {
     const p = getPersona(uid);
     if (p) profileMap[uid] = { displayName: p.fullName, roleLabel: p.shortLabel ?? null };
@@ -41,40 +40,59 @@ function getDemoFollowData(myUid: string) {
   return { following, followers, profileMap };
 }
 
+/**
+ * SV914 追蹤中 / SV915 粉絲 / SV916 管理追蹤關係 / SV917 已取消追蹤（伺服器完成後）/
+ * SV918 名單是空的 / SV919 追蹤狀態尚未更新（寫入失敗，不當成已完成）。
+ */
 export function FollowingListsScreen(props: any) {
   const styles = useThemeStyleSheet(createStyles);
   const nav = props?.navigation;
   const auth = useAuth();
   const { school } = useSchool();
   const myUid = auth.user?.uid ?? '';
+  const schoolId = school?.id ?? '';
 
-  const [tab, setTab] = useState<'following' | 'followers'>('following');
+  const [tab, setTab] = useState<Tab>(props?.route?.params?.tab === 'followers' ? 'followers' : 'following');
   const [following, setFollowing] = useState<string[]>([]);
   const [followers, setFollowers] = useState<string[]>([]);
-  const [profileMap, setProfileMap] = useState<
-    Record<string, { displayName?: string | null; roleLabel?: string | null }>
-  >({});
+  const [profileMap, setProfileMap] = useState<ProfileMap>({});
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  /** The member whose follow relationship is open (SV916/917/919). */
+  const [selected, setSelected] = useState<string | null>(null);
+  const [write, setWrite] = useState<
+    { kind: 'idle' } | { kind: 'busy' } | { kind: 'unfollowed' } | { kind: 'failed'; action: 'unfollow' | 'follow' }
+  >({ kind: 'idle' });
+  const scope = useRef('');
+  scope.current = JSON.stringify([myUid, schoolId]);
 
   const load = useCallback(async () => {
-    if (!school?.id || !myUid || isFirebaseMockMode()) {
+    const at = JSON.stringify([myUid, schoolId]);
+    if (!schoolId || !myUid || isFirebaseMockMode()) {
       const demo = getDemoFollowData(myUid);
       setFollowing(demo.following);
       setFollowers(demo.followers);
       setProfileMap(demo.profileMap);
+      setLoadFailed(false);
       return;
     }
-    const [fIds, ferIds] = await Promise.all([
-      listFollowingIds(school.id, myUid, 200),
-      listFollowersIds(school.id, myUid, 200),
-    ]);
-    setFollowing(fIds);
-    setFollowers(ferIds);
-    const uniq = [...new Set([...fIds, ...ferIds])];
-    const map = await fetchSchoolDirectoryProfileMap(school.id, uniq, getDb());
-    setProfileMap(map);
-  }, [school?.id, myUid]);
+    try {
+      const [fIds, ferIds] = await Promise.all([
+        listFollowingIds(schoolId, myUid, 200),
+        listFollowersIds(schoolId, myUid, 200),
+      ]);
+      const uniq = [...new Set([...fIds, ...ferIds])];
+      const map = await fetchSchoolDirectoryProfileMap(schoolId, uniq, getDb());
+      if (scope.current !== at) return;
+      setFollowing(fIds);
+      setFollowers(ferIds);
+      setProfileMap(map);
+      setLoadFailed(false);
+    } catch {
+      if (scope.current === at) setLoadFailed(true);
+    }
+  }, [schoolId, myUid]);
 
   useFocusEffect(
     useCallback(() => {
@@ -97,131 +115,188 @@ export function FollowingListsScreen(props: any) {
     props?.navigation?.setOptions?.({ title: '追蹤與粉絲' });
   }, [props?.navigation]);
 
-  const data = tab === 'following' ? following : followers;
-
   const onPull = async () => {
     setRefreshing(true);
     await load();
     setRefreshing(false);
   };
 
-  async function unfollowTap(target: string) {
-    if (!school?.id || isFirebaseMockMode()) return;
+  const nameOf = (uid: string) => profileMap[uid]?.displayName?.trim() || '同校成員';
+
+  async function changeFollow(target: string, action: 'unfollow' | 'follow') {
+    if (!schoolId || isFirebaseMockMode() || write.kind === 'busy') return;
+    const at = scope.current;
+    setWrite({ kind: 'busy' });
     try {
-      await unfollowUser(school.id, myUid, target);
+      if (action === 'unfollow') await unfollowUser(schoolId, myUid, target);
+      else await followUser(schoolId, myUid, target);
       await load();
-    } catch (e: any) {
-      Alert.alert('取消追蹤失敗', e?.message ?? String(e));
+      if (scope.current !== at) return;
+      setWrite(action === 'unfollow' ? { kind: 'unfollowed' } : { kind: 'idle' });
+    } catch {
+      if (scope.current === at) setWrite({ kind: 'failed', action });
     }
   }
 
+  const page = (body: React.ReactNode) => (
+    <View style={styles.page}>
+      <ScrollView
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onPull} />}
+        contentContainerStyle={styles.content}
+      >
+        {body}
+      </ScrollView>
+    </View>
+  );
+
   if (shouldBlockForNoLogin({ uid: auth.user?.uid ?? null, hasUser: !!auth.user })) {
-    return (
-      <Screen>
-        <View style={styles.center}>
-          <Text style={styles.muted}>請先登入</Text>
-        </View>
-      </Screen>
+    return page(<StatePanel kind="unavailable" title="登入後查看追蹤與粉絲" />);
+  }
+  if (loading) return page(<StatePanel kind="loading" title="正在讀取追蹤名單" />);
+  if (loadFailed) {
+    return page(
+      <StatePanel
+        kind="error"
+        title="追蹤名單暫時無法讀取"
+        primaryAction={{ label: '重新整理', onPress: () => void onPull() }}
+        testID="follow-load-failed"
+      />,
     );
   }
 
-  return (
-    <Screen>
-      <View style={styles.tabs}>
-        <Pressable
-          style={[styles.tab, tab === 'following' && styles.tabOn]}
-          onPress={() => setTab('following')}
-        >
-          <Text style={[styles.tabTxt, tab === 'following' && styles.tabTxtOn]}>
-            追蹤中 · {following.length}
-          </Text>
-        </Pressable>
-        <Pressable style={[styles.tab, tab === 'followers' && styles.tabOn]} onPress={() => setTab('followers')}>
-          <Text style={[styles.tabTxt, tab === 'followers' && styles.tabTxtOn]}>
-            粉絲 · {followers.length}
-          </Text>
-        </Pressable>
-      </View>
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={theme.colors.accent} />
-        </View>
-      ) : (
-        <FlatList
-          style={{ flex: 1 }}
-          data={data}
-          keyExtractor={(id) => id}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onPull} />}
-          ListEmptyComponent={
-            <Text style={[styles.muted, { padding: 32, textAlign: 'center' }]}>
-              {tab === 'following' ? '尚未追蹤任何人' : '尚無人追蹤你'}
-            </Text>
-          }
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 20 }}
-          renderItem={({ item: uid }) => {
-            const pm = profileMap[uid];
-            const label = pm?.displayName ?? uid.slice(0, 10);
-            return (
-              <View style={styles.card}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.title}>{label}</Text>
-                  {pm?.roleLabel ? (
-                    <Text style={styles.sub}>{pm.roleLabel}</Text>
-                  ) : (
-                    <Text style={styles.sub} numberOfLines={1}>
-                      {uid}
-                    </Text>
-                  )}
-                  {tab === 'followers' ? <PeerFollowButton myUid={myUid} peerUid={uid} compact /> : null}
-                </View>
-                <View style={{ alignItems: 'flex-end', gap: 8 }}>
-                  <Pressable hitSlop={8} onPress={() => nav?.navigate?.('Chat', { peerId: uid })}>
-                    <Ionicons name="chatbubble-outline" size={22} color={theme.colors.accent} />
-                  </Pressable>
-                  {tab === 'following' ? (
-                    <Pressable onPress={() => void unfollowTap(uid)} hitSlop={6} style={{ paddingVertical: 4 }}>
-                      <Text style={{ color: theme.colors.danger, fontWeight: '700', fontSize: 13 }}>取消追蹤</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              </View>
-            );
+  if (selected) {
+    const isFollowing = following.includes(selected);
+    const statusLabel =
+      write.kind === 'failed' ? '待確認' : isFollowing ? '已追蹤' : '未追蹤';
+    const rows = [
+      { label: '成員', value: nameOf(selected) },
+      { label: '追蹤狀態', value: statusLabel },
+    ];
+    const back = () => {
+      setSelected(null);
+      setWrite({ kind: 'idle' });
+    };
+    if (write.kind === 'failed') {
+      return page(
+        <StatePanel
+          kind="pending"
+          title="追蹤狀態尚未更新"
+          rows={rows}
+          primaryAction={{
+            label: '重新確認名單',
+            onPress: () => {
+              setWrite({ kind: 'idle' });
+              void onPull();
+            },
           }}
+          testID="follow-write-failed"
+        />,
+      );
+    }
+    return page(
+      <>
+        <SummaryCard
+          title={write.kind === 'unfollowed' ? '已取消追蹤' : '管理追蹤關係'}
+          titleAccessory={
+            write.kind === 'unfollowed' ? <StatusPill status="done" label="已取消追蹤" /> : undefined
+          }
+          rows={rows}
+          testID="follow-manage"
         />
+        {write.kind === 'unfollowed' ? (
+          <>
+            <ActionButton
+              label="重新追蹤"
+              variant="secondary"
+              loading={false}
+              onPress={() => void changeFollow(selected, 'follow')}
+            />
+            <ActionButton label="返回名單" onPress={back} />
+          </>
+        ) : (
+          <>
+            <ActionButton
+              label={isFollowing ? '取消追蹤' : '追蹤'}
+              variant={isFollowing ? 'danger' : 'secondary'}
+              loading={write.kind === 'busy'}
+              disabled={write.kind === 'busy'}
+              onPress={() => void changeFollow(selected, isFollowing ? 'unfollow' : 'follow')}
+            />
+            <ActionButton
+              label="傳送訊息"
+              onPress={() => nav?.navigate?.('Chat', { peerId: selected })}
+            />
+            <ActionButton label="返回名單" variant="ghost" onPress={back} />
+          </>
+        )}
+      </>,
+    );
+  }
+
+  const data = tab === 'following' ? following : followers;
+  const other: Tab = tab === 'following' ? 'followers' : 'following';
+  return page(
+    <>
+      <SegmentedTabs
+        tabs={[
+          { id: 'following', label: '追蹤中' },
+          { id: 'followers', label: '粉絲' },
+        ]}
+        selected={tab}
+        onSelect={(id) => setTab(id as Tab)}
+        accessibilityLabel="名單"
+        testID="follow-tabs"
+      />
+      {data.length === 0 ? (
+        <StatePanel
+          kind="empty"
+          title="這份名單目前是空的"
+          primaryAction={{ label: '尋找同校成員', onPress: () => nav?.navigate?.('FriendSearch') }}
+          secondaryAction={{ label: '切換名單', onPress: () => setTab(other) }}
+          testID="follow-empty"
+        />
+      ) : (
+        <EntryGroup testID="follow-list">
+          {data.map((uid) => (
+            <EntryRow
+              key={uid}
+              icon="person-outline"
+              name={nameOf(uid)}
+              accessibilityHint={profileMap[uid]?.roleLabel ?? undefined}
+              trailing={
+                tab === 'following' || following.includes(uid) ? (
+                  <StatusPill status="done" label="已追蹤" icon={null} />
+                ) : (
+                  <StatusPill tone="neutral" label="可追蹤" icon={null} />
+                )
+              }
+              onPress={() => {
+                setWrite({ kind: 'idle' });
+                setSelected(uid);
+              }}
+              testID={`follow-row-${uid}`}
+            />
+          ))}
+        </EntryGroup>
       )}
-    </Screen>
+      <ActionButton
+        label={tab === 'following' ? '查看粉絲' : '查看追蹤中'}
+        variant="ghost"
+        onPress={() => setTab(other)}
+      />
+    </>,
   );
 }
 
-const createStyles = () => StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  muted: { color: theme.colors.muted, fontSize: 14 },
-  tabs: { flexDirection: 'row', marginHorizontal: 16, marginTop: 8, gap: 10 },
-  tab: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    alignItems: 'center',
-  },
-  tabOn: { borderColor: theme.colors.accent, backgroundColor: theme.colors.accentSoft },
-  tabTxt: { fontSize: 13, fontWeight: '700', color: theme.colors.textSecondary },
-  tabTxtOn: { color: theme.colors.accent },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    padding: 14,
-    marginBottom: 10,
-    borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.colors.border,
-    gap: 12,
-  },
-  title: { fontSize: 16, fontWeight: '700', color: theme.colors.text },
-  sub: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 4 },
-});
+const createStyles = () =>
+  StyleSheet.create({
+    page: { flex: 1, backgroundColor: theme.colors.bg },
+    content: {
+      paddingHorizontal: theme.layout.screenHorizontalPadding,
+      paddingTop: 16,
+      paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 24,
+      gap: 16,
+    },
+  });
 
 export default FollowingListsScreen;

@@ -35,17 +35,14 @@ export function PageRecovery(props: Props) {
       <div className={styles.symbol} aria-hidden="true">
         <CampusIcon name={missing ? 'search' : 'support'} size={26} />
       </div>
-      <p className={styles.eyebrow}>{missing ? '連結無法使用' : '頁面載入中斷'}</p>
-      <h1 id={headingId}>{missing ? '找不到這個頁面' : '這個頁面暫時打不開'}</h1>
-      <p className={styles.description}>
-        {missing
-          ? '連結可能已變更，或內容已移除。從原本的服務繼續找找。'
-          : '請重新載入，或先回到原本的服務繼續操作。'}
+      <h1 id={headingId}>{missing ? '找不到這個頁面' : '頁面暫時無法載入'}</h1>
+      <p className={styles.description} role={missing ? undefined : 'alert'}>
+        {missing ? '連結可能已變更或內容已移除。' : '這次讀取失敗，請再試一次。'}
       </p>
       <div className={styles.actions}>
         {props.kind === 'error' && (
-          <Button type="button" variant="primary" onClick={() => props.onRetry()}>
-            重新載入
+          <Button type="button" variant="primary" size="action" onClick={() => props.onRetry()}>
+            重新讀取
           </Button>
         )}
         <Link
@@ -56,6 +53,14 @@ export function PageRecovery(props: Props) {
           返回{destination.label}
         </Link>
       </div>
+      {props.kind === 'error' && pathname !== '/support' && (
+        <div className={styles.alternative}>
+          <Link href={campusServiceHref('/support', campusSearch)}>
+            聯絡支援
+            <CampusIcon name="arrow" size={16} />
+          </Link>
+        </div>
+      )}
       {destination.href !== '/search' && pathname !== '/search' && (
         <div className={styles.alternative}>
           <Link href={campusServiceHref('/search', campusSearch)}>

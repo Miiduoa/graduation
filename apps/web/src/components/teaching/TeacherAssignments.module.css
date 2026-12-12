@@ -427,3 +427,41 @@
     transition: none;
   }
 }
+
+.receipt {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.receipt > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.receipt dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 22px;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.srOnlyNote {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.error h3,
+.success h3 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+}

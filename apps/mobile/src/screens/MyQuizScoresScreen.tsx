@@ -1,25 +1,27 @@
 /**
- * My Quiz Scores Screen — 學生個人所有測驗成績總覽
+ * 我的測驗成績（LA901–LA906）：跨課程列出每份測驗的批改狀態。
  *
- * 跨所有課程列每份 quiz / exam 的：分數 / 滿分 / 提交時間 / 通過與否 / 加權佔比
- * 資料源：tcFetchCourses → 對每門課呼 tcFetchCourseExams → tcFetchExamSubmissions
+ * 資料源：tcFetchCourses → tcFetchCourseExams → tcFetchExamSubmissions。
+ * - 課程清單讀不到 → 讀取失敗（不顯示成「沒有成績」）
+ * - 部分課程或分數讀不到 → 未完整取得，平均只算已批改項目
+ * - 分數讀不到的項目顯示「待確認」，不當成待批改或未繳交
  */
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import {
-  ScrollView,
-  View,
-  Text,
-  Pressable,
-  ActivityIndicator,
-  RefreshControl,
-  StyleSheet,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { safeNavigate } from '../utils/safeNavigate';
 import { theme } from '../ui/theme';
 import { useThemeVersion } from '../ui/useThemeStyleSheet';
-
+import {
+  ActionButton,
+  SegmentedTabs,
+  StatePanel,
+  StatusPill,
+  SummaryCard,
+  TaskCard,
+  type StatusPillStatus,
+} from '../ui/kit';
+import { isTronClassDataFetchEnabled } from '../services/tronClassDataEnabled';
 import {
   tcFetchCourses,
   tcFetchCourseExams,
@@ -27,90 +29,282 @@ import {
   type TCExamInfo,
 } from '../services/tronClassClient';
 
-interface ExamRow {
+export type QuizResultState = 'graded' | 'pending' | 'missing' | 'unknown';
+
+export interface ExamRow {
   courseName: string;
   courseId: number;
   exam: TCExamInfo;
   score: number | null;
   percentage: number | null;
   total: number | null;
+  state: QuizResultState;
 }
+
+type Filter = 'all' | 'quiz' | 'exam';
+
+const STATE_PILL: Record<QuizResultState, { status: StatusPillStatus; label: string }> = {
+  graded: { status: 'done', label: '已批改' },
+  pending: { status: 'pending', label: '待批改' },
+  missing: { status: 'error', label: '未繳交' },
+  unknown: { status: 'unknown', label: '待確認' },
+};
+
+type LoadState =
+  | { kind: 'loading' }
+  | { kind: 'not-connected' }
+  | { kind: 'failed' }
+  | { kind: 'ready'; rows: ExamRow[]; failedCourses: number; totalCourses: number };
+
+export function resultStateOf(
+  exam: TCExamInfo,
+  submission: Awaited<ReturnType<typeof tcFetchExamSubmissions>> | 'failed',
+): { state: QuizResultState; score: number | null } {
+  if (submission === 'failed' || submission === null) return { state: 'unknown', score: null };
+  const score = submission.exam_final_score ?? submission.exam_score ?? null;
+  if (typeof score === 'number') return { state: 'graded', score };
+  const submitted = (submission.submissions?.length ?? 0) > 0 || (exam.submitted_times ?? 0) > 0;
+  if (!submitted && exam.is_closed) return { state: 'missing', score: null };
+  return { state: 'pending', score: null };
+}
+
+const dateText = (value: string | null | undefined) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 
 export default function MyQuizScoresScreen() {
   useThemeVersion();
   const navigation = useNavigation<any>();
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
-  const [rows, setRows] = useState<ExamRow[]>([]);
-  const [filter, setFilter] = useState<'all' | 'quiz' | 'exam'>('all');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [selected, setSelected] = useState<string | null>(null);
+  const request = useRef(0);
 
   const load = useCallback(async () => {
+    const version = ++request.current;
+    if (!isTronClassDataFetchEnabled()) {
+      setState({ kind: 'not-connected' });
+      setRefreshing(false);
+      return;
+    }
     try {
       const courses = await tcFetchCourses();
       const collected: ExamRow[] = [];
+      let failedCourses = 0;
       for (const c of courses) {
         try {
           const exams = await tcFetchCourseExams(c.id);
           for (const e of exams) {
-            const sub = await tcFetchExamSubmissions(e.id).catch(() => null);
-            const score = sub?.exam_final_score ?? sub?.exam_score ?? null;
+            const sub = await tcFetchExamSubmissions(e.id).catch(() => 'failed' as const);
+            const { state: resultState, score } = resultStateOf(e, sub);
             collected.push({
               courseName: c.name,
               courseId: c.id,
               exam: e,
               score,
               total: e.total_score,
-              percentage: typeof score === 'number' && e.total_score ? (score / e.total_score) * 100 : null,
+              state: resultState,
+              percentage:
+                typeof score === 'number' && e.total_score ? (score / e.total_score) * 100 : null,
             });
           }
         } catch {
-          /* 跳過該課 */
+          failedCourses += 1;
         }
       }
-      setRows(collected);
+      if (version !== request.current) return;
+      if (courses.length > 0 && failedCourses === courses.length) setState({ kind: 'failed' });
+      else setState({ kind: 'ready', rows: collected, failedCourses, totalCourses: courses.length });
+    } catch {
+      if (version === request.current) setState({ kind: 'failed' });
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (version === request.current) setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
+    return () => {
+      request.current += 1;
+    };
   }, [load]);
 
-  const filtered = useMemo(() => {
-    if (filter === 'all') return rows;
-    return rows.filter((r) => r.exam.type === filter);
-  }, [rows, filter]);
-
+  const rows = state.kind === 'ready' ? state.rows : [];
+  const filtered = useMemo(
+    () => (filter === 'all' ? rows : rows.filter((r) => r.exam.type === filter)),
+    [rows, filter],
+  );
   const stats = useMemo(() => {
     const graded = filtered.filter((r) => r.percentage !== null);
-    if (graded.length === 0) return { count: filtered.length, gradedCount: 0, avg: null };
-    const avg = graded.reduce((acc, r) => acc + (r.percentage ?? 0), 0) / graded.length;
-    return {
-      count: filtered.length,
-      gradedCount: graded.length,
-      avg: Math.round(avg * 10) / 10,
-    };
+    const avg = graded.length
+      ? Math.round((graded.reduce((acc, r) => acc + (r.percentage ?? 0), 0) / graded.length) * 10) / 10
+      : null;
+    return { count: filtered.length, gradedCount: graded.length, avg };
   }, [filtered]);
 
-  if (loading) {
+  const goCourse = () => {
+    safeNavigate(navigation, 'CoursesHome', undefined, { fallbackMessage: '返回課程' });
+  };
+  const retry = () => {
+    setRefreshing(true);
+    void load();
+  };
+
+  const body = (() => {
+    if (state.kind === 'loading') {
+      return (
+        <>
+          <StatePanel kind="loading" title="正在讀取測驗成績" testID="quiz-scores-loading" />
+          <ActionButton label="返回課程" variant="ghost" onPress={goCourse} />
+        </>
+      );
+    }
+    if (state.kind === 'not-connected') {
+      return (
+        <StatePanel
+          kind="unavailable"
+          title="課程平台尚未連線"
+          primaryAction={{ label: '返回課程', onPress: goCourse }}
+          testID="quiz-scores-not-connected"
+        />
+      );
+    }
+    if (state.kind === 'failed') {
+      return (
+        <StatePanel
+          kind="error"
+          title="測驗成績讀取失敗"
+          primaryAction={{ label: '重新整理', onPress: retry }}
+          secondaryAction={{ label: '返回課程', onPress: goCourse }}
+          testID="quiz-scores-failed"
+        />
+      );
+    }
+
+    const row = selected ? rows.find((r) => `${r.courseId}-${r.exam.id}` === selected) : null;
+    if (row) {
+      const graded = row.state === 'graded';
+      return (
+        <>
+          <SummaryCard
+            title={graded ? '測驗成績明細' : row.state === 'pending' ? '測驗尚待批改' : row.state === 'missing' ? '這個評量尚未繳交' : '這個評量結果未知'}
+            rows={[
+              { label: '課程', value: row.courseName },
+              { label: '測驗', value: row.exam.title },
+              {
+                label: graded ? '得分／滿分' : '得分',
+                value: graded
+                  ? `${row.score}${row.total ? ` / ${row.total}` : ''}`
+                  : STATE_PILL[row.state].label,
+                tone: row.state === 'missing' ? 'danger' : row.state === 'unknown' ? 'warning' : 'default',
+              },
+              ...(graded && row.percentage !== null
+                ? [{ label: '百分比', value: `${Math.round(row.percentage)}%` }]
+                : [{ label: '平均計算', value: '不列入' }]),
+            ]}
+            testID="quiz-score-detail"
+          />
+          <ActionButton
+            label="前往課程"
+            variant="secondary"
+            onPress={() => {
+              safeNavigate(
+                navigation,
+                'CourseModules',
+                { groupId: String(row.courseId), groupName: row.courseName },
+                { fallbackMessage: '即將跳到課程教材' },
+              );
+            }}
+          />
+          <ActionButton label="返回測驗成績" variant="ghost" onPress={() => setSelected(null)} />
+        </>
+      );
+    }
+
+    if (rows.length === 0 && state.failedCourses === 0) {
+      return (
+        <StatePanel
+          kind="empty"
+          title="尚無測驗成績"
+          primaryAction={{ label: '返回課程', onPress: goCourse }}
+          testID="quiz-scores-empty"
+        />
+      );
+    }
+
     return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: theme.colors.bg,
-        }}
-      >
-        <ActivityIndicator color={theme.colors.accent} />
-        <Text style={{ marginTop: 8, color: theme.colors.muted, fontSize: 13 }}>
-          正在從所有課程拉測驗成績⋯⋯
-        </Text>
-      </View>
+      <>
+        {state.failedCourses > 0 ? (
+          <StatePanel
+            kind="pending"
+            title="測驗成績未完整取得"
+            rows={[
+              { label: '已讀取', value: `${state.totalCourses - state.failedCourses} 門課` },
+              { label: '尚未取得', value: `${state.failedCourses} 門課`, tone: 'warning' },
+              { label: '完整平均', value: '待確認' },
+            ]}
+            primaryAction={{ label: '重新整理', onPress: retry }}
+            testID="quiz-scores-partial"
+          />
+        ) : null}
+        <SegmentedTabs
+          tabs={[
+            { id: 'all', label: '全部' },
+            { id: 'quiz', label: '小考' },
+            { id: 'exam', label: '考試' },
+          ]}
+          selected={filter}
+          onSelect={(id) => setFilter(id as Filter)}
+          accessibilityLabel="類型"
+          testID="quiz-filter"
+        />
+        {filtered.length === 0 ? (
+          <StatePanel
+            kind="empty"
+            title="這個篩選沒有測驗成績"
+            primaryAction={{ label: '顯示全部', onPress: () => setFilter('all') }}
+            testID="quiz-scores-filter-empty"
+          />
+        ) : (
+          <>
+            <SummaryCard
+              rows={[
+                { label: '已批改項目平均', value: stats.avg === null ? '—' : `${stats.avg}%` },
+                { label: '已批改／讀取項目', value: `${stats.gradedCount} / ${stats.count}` },
+              ]}
+              testID="quiz-scores-summary"
+            />
+            <View style={{ gap: 12 }}>
+              {filtered.map((r) => {
+                const key = `${r.courseId}-${r.exam.id}`;
+                const pill = STATE_PILL[r.state];
+                const meta =
+                  r.state === 'graded'
+                    ? `${r.score}${r.total ? ` / ${r.total}` : ''}`
+                    : dateText(r.exam.end_time);
+                return (
+                  <TaskCard
+                    key={key}
+                    testID={`quiz-row-${key}`}
+                    title={`${r.courseName} · ${r.exam.title}`}
+                    status={<StatusPill status={pill.status} label={pill.label} />}
+                    meta={meta || undefined}
+                    accessibilityLabel={[r.courseName, r.exam.title, pill.label, meta].filter(Boolean).join('，')}
+                    onPress={() => setSelected(key)}
+                  />
+                );
+              })}
+            </View>
+          </>
+        )}
+      </>
     );
-  }
+  })();
 
   return (
     <ScrollView
@@ -119,257 +313,13 @@ export default function MyQuizScoresScreen() {
         paddingHorizontal: theme.layout.screenHorizontalPadding,
         paddingTop: 16,
         paddingBottom: 64,
+        gap: 16,
       }}
       refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          tintColor={theme.colors.accent}
-          onRefresh={() => {
-            setRefreshing(true);
-            load();
-          }}
-        />
+        <RefreshControl refreshing={refreshing} tintColor={theme.colors.accent} onRefresh={retry} />
       }
     >
-      {/* 成績總覽 */}
-      <View
-        style={{
-          backgroundColor: theme.colors.surface,
-          borderRadius: theme.radius.lg,
-          padding: 16,
-          borderWidth: 1,
-          borderColor: theme.colors.border,
-        }}
-      >
-        <Text
-          accessibilityRole="header"
-          style={{
-            color: theme.colors.textSecondary,
-            fontSize: 12,
-            fontWeight: '600',
-            letterSpacing: 0.4,
-          }}
-        >
-          我的測驗成績總覽
-        </Text>
-        <View
-          style={{
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            alignItems: 'flex-end',
-            marginTop: 10,
-          }}
-        >
-          <View>
-            <Text style={{ color: theme.colors.text, fontSize: 28, fontWeight: '700' }}>
-              {stats.avg ?? '—'}
-              {stats.avg !== null && (
-                <Text style={{ fontSize: 14, color: theme.colors.textSecondary }}> 分</Text>
-              )}
-            </Text>
-            <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 2 }}>
-              平均（百分比）
-            </Text>
-          </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={{ color: theme.colors.text, fontSize: 22, fontWeight: '700' }}>
-              {stats.gradedCount} / {stats.count}
-            </Text>
-            <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 2 }}>
-              已批改 / 總數
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {/* 類型篩選 */}
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-        {(['all', 'quiz', 'exam'] as const).map((f) => {
-          const active = filter === f;
-          return (
-            <Pressable
-              key={f}
-              onPress={() => setFilter(f)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              style={({ pressed }) => ({
-                flex: 1,
-                minHeight: 44,
-                justifyContent: 'center',
-                alignItems: 'center',
-                borderRadius: theme.radius.md,
-                backgroundColor: active ? theme.colors.accent : theme.colors.surface,
-                borderWidth: 1,
-                borderColor: active ? theme.colors.accent : theme.colors.border,
-                opacity: pressed ? 0.85 : 1,
-              })}
-            >
-              <Text
-                style={{
-                  color: active ? theme.colors.onAccent : theme.colors.text,
-                  fontWeight: active ? '700' : '600',
-                  fontSize: 13,
-                }}
-              >
-                {f === 'all' ? '全部' : f === 'quiz' ? '小考' : '考試'}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {/* 測驗紀錄列表 */}
-      <Text
-        accessibilityRole="header"
-        style={{
-          marginTop: 20,
-          marginBottom: 8,
-          color: theme.colors.textSecondary,
-          fontSize: 12,
-          fontWeight: '600',
-          letterSpacing: 0.4,
-        }}
-      >
-        測驗紀錄（{filtered.length}）
-      </Text>
-
-      {filtered.length === 0 ? (
-        <View
-          style={{
-            alignItems: 'center',
-            paddingVertical: 32,
-            paddingHorizontal: 16,
-            gap: 8,
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: theme.colors.separator,
-          }}
-        >
-          <Ionicons name="document-text-outline" size={32} color={theme.colors.muted} />
-          <Text
-            style={{
-              color: theme.colors.textSecondary,
-              fontSize: 14,
-              textAlign: 'center',
-              lineHeight: 21,
-            }}
-          >
-            還沒有任何測驗成績。{'\n'}有的話會自動出現在這裡。
-          </Text>
-        </View>
-      ) : (
-        <View
-          style={{
-            backgroundColor: theme.colors.surface,
-            borderRadius: theme.radius.lg,
-            borderWidth: 1,
-            borderColor: theme.colors.border,
-            overflow: 'hidden',
-          }}
-        >
-          {filtered.map((r, i) => {
-            const pass = (r.percentage ?? 0) >= 60;
-            const tone =
-              r.percentage === null
-                ? theme.colors.muted
-                : pass
-                  ? theme.colors.success
-                  : theme.colors.danger;
-            return (
-              <Pressable
-                key={`${r.courseId}-${r.exam.id}`}
-                onPress={() =>
-                  safeNavigate(
-                    navigation,
-                    'CourseModules',
-                    {
-                      groupId: String(r.courseId),
-                      groupName: r.courseName,
-                    },
-                    { fallbackMessage: '即將跳到課程教材' },
-                  )
-                }
-                accessibilityRole="button"
-                style={({ pressed }) => ({
-                  padding: 14,
-                  backgroundColor: pressed ? theme.colors.surfaceInteractive : theme.colors.surface,
-                  borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth,
-                  borderTopColor: theme.colors.separator,
-                })}
-              >
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    gap: 12,
-                  }}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={{ fontSize: 14, fontWeight: '600', color: theme.colors.text }}
-                      numberOfLines={1}
-                    >
-                      {r.exam.title}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: theme.colors.textSecondary, marginTop: 2 }}>
-                      {r.courseName} · {r.exam.type === 'exam' ? '考試' : '小考'}
-                    </Text>
-                    {r.exam.end_time && (
-                      <Text style={{ fontSize: 11, color: theme.colors.muted, marginTop: 2 }}>
-                        截止 {new Date(r.exam.end_time).toLocaleString('zh-TW')}
-                      </Text>
-                    )}
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    {r.score !== null ? (
-                      <>
-                        <Text style={{ fontSize: 20, fontWeight: '700', color: tone }}>
-                          {r.score}
-                          {r.total ? (
-                            <Text style={{ fontSize: 12, color: theme.colors.muted }}>
-                              {' '}
-                              / {r.total}
-                            </Text>
-                          ) : null}
-                        </Text>
-                        {r.percentage !== null && (
-                          <Text style={{ fontSize: 11, color: tone, fontWeight: '600' }}>
-                            {Math.round(r.percentage)}%
-                          </Text>
-                        )}
-                      </>
-                    ) : (
-                      <Text style={{ fontSize: 12, color: theme.colors.muted }}>
-                        {r.exam.is_closed ? '未繳' : '待批改'}
-                      </Text>
-                    )}
-                  </View>
-                </View>
-                {/* 進度條 */}
-                {r.percentage !== null && (
-                  <View
-                    style={{
-                      marginTop: 10,
-                      height: 4,
-                      backgroundColor: theme.colors.surface3,
-                      borderRadius: 2,
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <View
-                      style={{
-                        width: `${Math.min(100, r.percentage)}%`,
-                        height: 4,
-                        backgroundColor: tone,
-                      }}
-                    />
-                  </View>
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
+      {body}
     </ScrollView>
   );
 }

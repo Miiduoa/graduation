@@ -39,9 +39,9 @@ function InstallSuggestion() {
     return null;
 
   return (
-    <section className={styles.notice} aria-label="加入主畫面">
+    <section className={styles.notice} aria-label="安裝 nuni">
       <div className={styles.content}>
-        <h2 className={styles.title}>將 nuni 加入主畫面</h2>
+        <h2 className={styles.title}>安裝 nuni</h2>
       </div>
       <div className={styles.actions}>
         {installation.canPrompt || installation.busy ? (
@@ -55,11 +55,11 @@ function InstallSuggestion() {
           </Button>
         ) : (
           <Link href={campusServiceHref('/settings?section=general', campusSearch)} className="btn">
-            查看加入方式
+            查看安裝步驟
           </Link>
         )}
         <Button type="button" disabled={installation.busy} onClick={dismissInstallSuggestion}>
-          暫時不用
+          稍後
         </Button>
       </div>
       {installation.result === 'failed' && (
