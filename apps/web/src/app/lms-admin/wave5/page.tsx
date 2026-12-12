@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
 import { getBrowserSupabase } from '@/lib/supabase-browser';
+import { BadgesPanel } from './BadgesPanel';
 
 type CourseRow = { id: string; title: string };
 type CalendarEvent = {
@@ -16,7 +17,6 @@ type CalendarEvent = {
 };
 type Survey = { id: string; title: string; is_anonymous: boolean; open_at: string; closes_at: string | null };
 type Group = { id: string; name: string; max_members: number | null; is_self_signup: boolean };
-type Badge = { id: string; name: string; description: string; criteria: Record<string, unknown> };
 
 type Tab = 'calendar' | 'surveys' | 'groups' | 'badges';
 
@@ -27,7 +27,6 @@ export default function Wave5Page() {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [surveys, setSurveys] = useState<Survey[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
-  const [badges, setBadges] = useState<Badge[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -74,13 +73,6 @@ export default function Wave5Page() {
         .eq('course_id', courseId)
         .order('name');
       setGroups((data ?? []) as Group[]);
-    } else if (tab === 'badges') {
-      const { data } = await supabase
-        .from('course_badges')
-        .select('id, name, description, criteria')
-        .eq('course_id', courseId)
-        .order('name');
-      setBadges((data ?? []) as Badge[]);
     }
   }, [courseId, tab]);
 
@@ -130,33 +122,6 @@ export default function Wave5Page() {
     setBusy(false);
     if (re) { window.alert(re.message); return; }
     setInfo(`已分派 ${data ?? 0} 個成員至 ${cnt} 組`);
-    void reload();
-  }
-
-  async function createBadge() {
-    const name = window.prompt('徽章名稱（例：A+ 學員）');
-    if (!name) return;
-    const thr = window.prompt('自動授徽門檻 weighted_percent（例 80）；空白則純手動');
-    const criteria: Record<string, unknown> = {};
-    if (thr && Number(thr) > 0) criteria.min_weighted_percent = Number(thr);
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { error: ie } = await supabase.from('course_badges').insert({
-      course_id: courseId, name, description: '', criteria,
-    });
-    setBusy(false);
-    if (ie) { window.alert(ie.message); return; }
-    setInfo('徽章已建立');
-    void reload();
-  }
-
-  async function autoAwardBadges() {
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { data, error: re } = await supabase.rpc('maybe_auto_award_badges', { p_course_id: courseId });
-    setBusy(false);
-    if (re) { window.alert(re.message); return; }
-    setInfo(`自動授徽：寫入 ${data ?? 0} 筆（含重複略過）`);
     void reload();
   }
 
@@ -256,27 +221,7 @@ export default function Wave5Page() {
               </ul>
             </>
           ) : (
-            <>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" onClick={() => void createBadge()} disabled={busy} style={primaryBtn}>
-                  新增徽章
-                </button>
-                <button type="button" onClick={() => void autoAwardBadges()} disabled={busy} style={primaryBtn}>
-                  自動授徽
-                </button>
-              </div>
-              <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
-                {badges.map((b) => (
-                  <li key={b.id} style={listItem}>
-                    <strong>{b.name}</strong>
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>{b.description || '—'}</div>
-                    <div style={{ color: 'var(--muted)', fontSize: 11, fontFamily: 'monospace' }}>
-                      {JSON.stringify(b.criteria)}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
+            <BadgesPanel courseId={courseId} courseTitle={subtitle} />
           )}
         </div>
       )}

@@ -18,8 +18,15 @@ export async function callClubPortal(
   });
   const payload = await response.json();
   if (getAuth()?.currentUser !== user) throw new Error('帳號已變更');
-  if (!response.ok || payload.error)
-    throw new Error(payload.error?.message || '伺服器尚未確認，請重試');
+  if (!response.ok || payload.error) {
+    const failure = new Error(payload.error?.message || '伺服器尚未確認，請重試') as Error & {
+      status?: number;
+      code?: string;
+    };
+    failure.status = response.status;
+    if (typeof payload.error?.status === 'string') failure.code = payload.error.status;
+    throw failure;
+  }
   if (payload.result?.success !== true) throw new Error('伺服器尚未確認，請重試');
   return payload.result;
 }

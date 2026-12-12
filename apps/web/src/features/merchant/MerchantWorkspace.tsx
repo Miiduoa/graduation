@@ -682,10 +682,14 @@ function AccountWorkspace({
   if (selectedLocation) return withOperations();
   if (location.status === 'invalid')
     return withOperations(
-      <section className={styles.panel}>
-        <h2>無法開啟這個門市連結</h2>
-        <p role="alert">無法開啟這間門市</p>
-        <Link className="btn" href="/merchant/workspace" onClick={onNavigate}>
+      <section className={styles.panel} role="alert" aria-label="無法開啟這間門市">
+        {/* R105D: permission denied for this store. */}
+        <StatusView
+          kind="unavailable"
+          title="無法開啟這間門市"
+          details={[{ label: '存取狀態', value: '這個帳號沒有此門市授權，請選擇已授權門市。' }]}
+        />
+        <Link className="btn primary" href="/merchant/workspace" onClick={onNavigate}>
           查看我的門市
         </Link>
       </section>,

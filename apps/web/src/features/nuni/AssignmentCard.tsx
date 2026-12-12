@@ -28,6 +28,13 @@ import {
 import { formatTaipeiDateTime, parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import { MutationForm, useClasses, type MutationFormIntent } from './CourseUI';
 import { CourseText } from './CourseMaterials';
+import { Button } from '@/components/ui/Button';
+import { SummaryCard } from '@/components/ui/Summary';
+import {
+  WriteConfirmPanel,
+  WriteResultPanel,
+  type WriteOutcome,
+} from '@/components/writeSteps/WriteSteps';
 import { useNuniSession } from './Session';
 import {
   AssignmentFilePicker,
@@ -158,7 +165,10 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
   const [error, setError] = useState('');
   const [reading, setReading] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [closeNotice, setCloseNotice] = useState('');
+  const [closeStep, setCloseStep] = useState<'review' | 'confirm'>('review');
+  const [closeAck, setCloseAck] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [closeOutcome, setCloseOutcome] = useState<WriteOutcome | null>(null);
   const [accessDenied, setAccessDenied] = useState(false);
   const [feedbackFilter, setFeedbackFilter] = useState<FeedbackQueueFilter>('needs_feedback');
   const [focusReceiptId, setFocusReceiptId] = useState<string | null>(null);
@@ -267,8 +277,56 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
     setSaved(result);
     onConfirmed?.(result);
     setConfirmClose(false);
-    setCloseNotice('目前已停止收件，已繳交的內容與老師回饋仍會保留。');
+    setCloseOutcome({ kind: 'done' });
   }
+
+  async function runClose() {
+    setClosing(true);
+    try {
+      await closeAssignment();
+    } catch (failure) {
+      if (!mounted.current) return;
+      setConfirmClose(false);
+      setCloseOutcome(
+        failure instanceof NuniError && failure.status === 403
+          ? { kind: 'denied' }
+          : { kind: 'failed', message: nuniErrorMessage(failure) },
+      );
+    } finally {
+      if (mounted.current) setClosing(false);
+    }
+  }
+
+  async function recheckClose() {
+    setClosing(true);
+    try {
+      const fresh = await classes.assignments(workspace.id);
+      const current = fresh.find((entry) => entry.id === item.id);
+      if (!mounted.current) return;
+      if (current?.state === 'closed') {
+        setSaved(current);
+        onConfirmed?.(current);
+        setCloseOutcome({ kind: 'done' });
+      } else {
+        setCloseOutcome({ kind: 'failed', message: '目前仍開放繳交' });
+      }
+    } catch (failure) {
+      if (mounted.current) setCloseOutcome({ kind: 'failed', message: nuniErrorMessage(failure) });
+    } finally {
+      if (mounted.current) setClosing(false);
+    }
+  }
+
+  const closeRows = [
+    { label: '作業', value: item.title },
+    { label: '已收作業', value: `${submissions?.length ?? assignment.submissionCount} 份` },
+  ];
+  const resetClose = () => {
+    setCloseOutcome(null);
+    setConfirmClose(false);
+    setCloseStep('review');
+    setCloseAck(false);
+  };
 
   if (accessDenied)
     return (
@@ -677,32 +735,72 @@ function Assignment({ item, workspace, onConfirmed, syncVersion, receiptActive =
             ) : (
               <p className={shared.muted}>尚未收到作業。</p>
             ))}
-          {closeNotice && (
-            <p role="status" className={shared.receipt}>
-              {closeNotice}
-            </p>
+          {closeOutcome && (
+            <WriteResultPanel
+              headingLevel={4}
+              outcome={closeOutcome}
+              doneTitle="已停止作業收件"
+              failedTitle="停止作業收件未完成"
+              items={[...closeRows, { label: '我了解學生將無法新增或修改繳交', value: '開啟' }]}
+              onBack={() => {
+                if (closeOutcome.kind === 'done') resetClose();
+                else {
+                  setCloseOutcome(null);
+                  setConfirmClose(true);
+                  setCloseStep('review');
+                }
+              }}
+              onCheck={closing ? undefined : () => void recheckClose()}
+              doneActions={[{ label: '返回工作台', onClick: resetClose }]}
+            />
           )}
-          {active && open && (
+          {active && open && !closeOutcome && (
             <div className={styles.closeArea}>
-              {confirmClose ? (
+              {confirmClose && closeStep === 'confirm' ? (
                 <section aria-label="確認停止收件" className={styles.confirmation}>
-                  <h4>停止收取這份作業？</h4>
-                  <p>
-                    學生將無法新增或修改繳交內容。已收的作業會保留，你仍可以留下回饋；目前不提供重新開放收件。
-                  </p>
-                  <MutationForm
-                    label="確認停止收件"
-                    submit={async (data) => {
-                      if (data.get('confirmed') !== 'on')
-                        throw new NuniError(422, 'CONFIRMATION_REQUIRED');
-                      await closeAssignment();
-                    }}
-                  >
+                  <WriteConfirmPanel
+                    headingLevel={4}
+                    title="確認停止作業收件"
+                    items={[
+                      ...closeRows,
+                      { label: '我了解學生將無法新增或修改繳交', value: '開啟' },
+                      {
+                        label: '停止收件後',
+                        value: '已繳內容與教師回饋會保留。學生無法新增或修改繳交，目前無法重新開放收件',
+                      },
+                    ]}
+                    confirmLabel="確認停止收件"
+                    busy={closing}
+                    onConfirm={() => void runClose()}
+                    onBack={() => setCloseStep('review')}
+                  />
+                </section>
+              ) : confirmClose ? (
+                <section aria-label="停止作業收件" className={styles.confirmation}>
+                  <SummaryCard title="停止作業收件" headingLevel={4} items={closeRows}>
                     <label className={styles.checkbox}>
-                      <input type="checkbox" name="confirmed" required />
-                      我了解學生將無法再繳交或修改作業
+                      <input
+                        type="checkbox"
+                        checked={closeAck}
+                        onChange={(event) => setCloseAck(event.target.checked)}
+                      />
+                      我了解學生將無法新增或修改繳交
                     </label>
-                  </MutationForm>
+                  </SummaryCard>
+                  <div className={styles.closeActions}>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="action"
+                      disabled={!closeAck}
+                      onClick={() => setCloseStep('confirm')}
+                    >
+                      確認內容
+                    </Button>
+                    <Button type="button" variant="default" size="action" onClick={resetClose}>
+                      取消
+                    </Button>
+                  </div>
                 </section>
               ) : (
                 <button

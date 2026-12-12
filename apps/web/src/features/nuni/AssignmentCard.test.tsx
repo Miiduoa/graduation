@@ -173,9 +173,12 @@ it('requires a teacher decision when a student updates the answer under a dirty 
 });
 function confirmClose() {
   fireEvent.click(screen.getByRole('button', { name: '停止收件' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: '我了解學生將無法再繳交或修改作業' }));
-  fireEvent.submit(screen.getByRole('button', { name: '確認停止收件' }).closest('form')!);
+  fireEvent.click(screen.getByRole('checkbox', { name: '我了解學生將無法新增或修改繳交' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認內容' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認停止收件' }));
 }
+const CLOSED_RECEIPT = { name: '已停止作業收件' };
 
 it('lets teachers read submissions and displays feedback only after a verified saved response', async () => {
   let finish!: (value: unknown) => void;
@@ -357,19 +360,34 @@ it('ignores a late feedback response after the session changes', async () => {
   expect(screen.queryByText(submission.body)).toBeNull();
 });
 
-it('requires an explicit checked acknowledgment before closing', async () => {
+it('requires both acknowledgments before closing (R047–R049)', async () => {
   state.request.mockResolvedValueOnce(closed);
   render(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   fireEvent.click(screen.getByRole('button', { name: '停止收件' }));
+  expect(screen.getByRole('heading', { name: '停止作業收件' })).toBeTruthy();
+  const review = screen.getByRole('button', { name: '確認內容' }) as HTMLButtonElement;
+  expect(review.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox', { name: '我了解學生將無法新增或修改繳交' }));
+  fireEvent.click(review);
+  const confirm = screen.getByRole('button', { name: '確認停止收件' }) as HTMLButtonElement;
+  expect(confirm.disabled).toBe(true);
   expect(state.request).not.toHaveBeenCalled();
-  const button = screen.getByRole('button', { name: '確認停止收件' });
-  fireEvent.submit(button.closest('form')!);
-  await screen.findByRole('alert');
-  expect(state.request).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('checkbox', { name: '我了解學生將無法再繳交或修改作業' }));
-  fireEvent.submit(button.closest('form')!);
-  expect(await screen.findByText('目前已停止收件，已繳交的內容與老師回饋仍會保留。')).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.click(confirm);
+  expect(await screen.findByRole('heading', CLOSED_RECEIPT)).toBeTruthy();
   expect(screen.queryByRole('button', { name: '停止收件' })).toBeNull();
+});
+
+it('shows 停止作業收件未完成 with 查詢目前狀態 when the close fails (R050)', async () => {
+  state.request
+    .mockRejectedValueOnce(new NuniError(422, 'REQUEST_FAILED'))
+    .mockResolvedValueOnce({ assignments: [closed] });
+  render(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
+  confirmClose();
+  expect(await screen.findByRole('heading', { name: '停止作業收件未完成' })).toBeTruthy();
+  expect(screen.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '查詢目前狀態' }));
+  expect(await screen.findByRole('heading', CLOSED_RECEIPT)).toBeTruthy();
 });
 
 it('reconciles a lost close acknowledgment with a fresh verified closed assignment', async () => {
@@ -378,7 +396,7 @@ it('reconciles a lost close acknowledgment with a fresh verified closed assignme
     .mockResolvedValueOnce({ assignments: [closed] });
   render(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   confirmClose();
-  await screen.findByText('目前已停止收件，已繳交的內容與老師回饋仍會保留。');
+  await screen.findByRole('heading', CLOSED_RECEIPT);
   expect(state.request.mock.calls[1][0]).toBe(`class-workspaces/${workspace.id}/assignments`);
   expect(screen.queryByText('開放繳交')).toBeNull();
 });
@@ -391,7 +409,7 @@ it('does not treat any conflict or an unconfirmed read as a successful close', a
   confirmClose();
   await screen.findByRole('alert');
   expect(screen.getByText('開放繳交')).toBeTruthy();
-  expect(screen.queryByText(/目前已停止收件/)).toBeNull();
+  expect(screen.queryByRole('heading', CLOSED_RECEIPT)).toBeNull();
   expect(state.request).toHaveBeenCalledTimes(2);
 });
 
@@ -482,7 +500,7 @@ it('confirms an already-closed conflict only after a fresh server read', async (
     .mockResolvedValueOnce({ assignments: [closed] });
   render(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   confirmClose();
-  expect(await screen.findByText('目前已停止收件，已繳交的內容與老師回饋仍會保留。')).toBeTruthy();
+  expect(await screen.findByRole('heading', CLOSED_RECEIPT)).toBeTruthy();
   expect(state.request).toHaveBeenCalledTimes(2);
 });
 
@@ -490,7 +508,7 @@ it('keeps confirmed closure when a late parent snapshot still says open', async 
   state.request.mockResolvedValueOnce(closed);
   const view = render(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   confirmClose();
-  await screen.findByText('目前已停止收件，已繳交的內容與老師回饋仍會保留。');
+  await screen.findByRole('heading', CLOSED_RECEIPT);
   view.rerender(<AssignmentCard item={{ ...assignment }} workspace={workspace} reload={reload} />);
   expect(screen.getByText('已停止收件')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '停止收件' })).toBeNull();
@@ -634,7 +652,7 @@ it('does not reconcile or display an old close response in a new session', async
   view.rerender(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   await act(async () => reject(new NuniError(409, 'REQUEST_FAILED')));
   expect(state.request).toHaveBeenCalledTimes(1);
-  expect(screen.queryByText(/目前已停止收件/)).toBeNull();
+  expect(screen.queryByRole('heading', CLOSED_RECEIPT)).toBeNull();
   expect(screen.getByText('開放繳交')).toBeTruthy();
 });
 

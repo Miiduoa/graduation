@@ -60,7 +60,9 @@ it('never reads a separate account or mounts management readers without a verifi
     </RequireAdmin>,
   );
   expect(screen.queryByText('Private records')).toBeNull();
-  expect(screen.getByText('教學管理尚未完成帳號連結')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '尚未取得教學管理權限' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重新確認權限' })).toBeTruthy();
+  expect(screen.queryByText('教學管理尚未完成帳號連結')).toBeNull();
   expect(client.auth.getSession).not.toHaveBeenCalled();
   expect(client.from).not.toHaveBeenCalled();
 });

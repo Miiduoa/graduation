@@ -3,6 +3,8 @@ import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
 import { clubRosterCsv } from '@campus/shared/src/clubExport';
 import { ClubCheckIn } from './ClubCheckIn';
 import Link from 'next/link';
+import { findSchoolById } from '@campus/shared/src/schools';
+import { ClubAnnouncementComposer } from './ClubAnnouncementComposer';
 import { useEffect, useRef, useState } from 'react';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
 import { clubProfileFields, clubEventFields, clubEventInput } from '@campus/shared/src/clubForms';
@@ -241,6 +243,23 @@ export function ClubPortal({
       {label}
     </button>
   );
+  async function publishAnnouncement(input: { title: string; body: string; operationId: string }) {
+    const current = generation.current;
+    await callClubPortal(uid, schoolId, {
+      action: 'announcement',
+      groupId: selected,
+      title: input.title,
+      body: input.body,
+      operationId: input.operationId,
+    });
+    if (generation.current !== current) throw new Error('帳號或社團已變更');
+    try {
+      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      if (generation.current === current) setView(next);
+    } catch {
+      // The announcement itself was confirmed; the list refreshes on the next read.
+    }
+  }
   function submit(event: React.FormEvent<HTMLFormElement>, action: string) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget).entries()) as Record<
@@ -632,14 +651,13 @@ export function ClubPortal({
                   儲存社團資料
                 </button>
               </form>
-              <form onSubmit={(e) => submit(e, 'announcement')}>
-                <h2>發布公告</h2>
-                <input aria-label="公告標題" name="title" required maxLength={120} />
-                <textarea aria-label="公告內容" name="body" required maxLength={10000} />
-                <button className="btn" disabled={busy}>
-                  發布公告
-                </button>
-              </form>
+              <ClubAnnouncementComposer
+                schoolName={findSchoolById(schoolId)?.name ?? ''}
+                clubName={club.name}
+                disabled={busy}
+                publish={publishAnnouncement}
+                onRecheck={() => setRevision((n) => n + 1)}
+              />
               <form onSubmit={(e) => submit(e, 'createEvent')}>
                 <h2>新增活動</h2>
                 {clubEventFields.map(([key, label]) => (

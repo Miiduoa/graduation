@@ -7,6 +7,8 @@ import { campusServiceHref, useCampusNavigationSearch } from '@/lib/campusNaviga
 import { schoolLoginHref } from '@/lib/navigation';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { useAuth } from './AuthGuard';
+import { Button, buttonClassName } from './ui/Button';
+import { SummaryList } from './ui/Summary';
 
 function TeachingDestinations({ signedIn }: { signedIn: boolean }) {
   const params = useSearchParams();
@@ -77,11 +79,23 @@ function TeachingAccess() {
       </section>
     );
   return (
-    <section className="card" style={{ padding: 24 }}>
-      <h2>教學管理尚未完成帳號連結</h2>
-      <p>
-        這個管理入口尚未開放。教材、作業與點名請從授課課程開啟；校方申訴另依授權處理。
-      </p>
+    <section className="card" style={{ padding: 24, display: 'grid', gap: 16 }} aria-describedby="lms-access-hint">
+      {/* R350D: signed in, but no verified teaching-admin binding. */}
+      <h2>尚未取得教學管理權限</h2>
+      <SummaryList
+        items={[{ label: '存取狀態', value: '這個帳號目前無法開啟教學管理，請由管理員確認授權。' }]}
+      />
+      <span id="lms-access-hint" hidden>
+        教材、作業與點名請從授課課程開啟；校方申訴另依授權處理。
+      </span>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+        <Button type="button" variant="primary" size="action" onClick={() => window.location.reload()}>
+          重新確認權限
+        </Button>
+        <Link href="/teacher" className={buttonClassName({ variant: 'default', size: 'action' })}>
+          返回工作台
+        </Link>
+      </div>
       <TeachingRecoveryLinks signedIn />
       <button className="btn" disabled={ending} onClick={() => void clearSession()}>
         {ending ? '正在清除…' : '清除先前的教學服務登入'}

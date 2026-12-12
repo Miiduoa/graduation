@@ -973,9 +973,10 @@ it('permits co-teacher teaching work without granting owner invitations', async 
   fireEvent.press(view.getByRole('button', { name: '新增作業' }));
   fireEvent.changeText(view.getByLabelText('作業標題'), '第二次訪談');
   fireEvent.changeText(view.getByLabelText('作業說明'), '確認訪談問題');
-  fireEvent.press(view.getByRole('button', { name: '發布作業' }));
-  await view.findByText('作業已發布。');
-  expect(view.getByText('第二次訪談')).toBeTruthy();
+  publishAssignment(view);
+  await view.findByTestId('write-done');
+  expect(view.getAllByText('課程作業已發布').length).toBeGreaterThan(0);
+  expect(view.getAllByText('第二次訪談').length).toBeGreaterThan(1);
 });
 it('joins with a real invitation and does not promote the account to a school role', async () => {
   const view = render(<NuniCourses />);
@@ -1034,7 +1035,7 @@ it('retains an uncertain publishing request across tabs and retries the original
   fireEvent.changeText(view.getByLabelText('作業標題'), '待確認的新作業');
   fireEvent.changeText(view.getByLabelText('作業說明'), '請完成校園訪談');
   mockRequest.mockRejectedValueOnce(new NuniError(503, 'UNAVAILABLE'));
-  fireEvent.press(view.getByRole('button', { name: '發布作業' }));
+  publishAssignment(view);
   await view.findByRole('button', { name: '重試確認這次送出' });
   const first = mockRequest.mock.calls.find(
     ([path, _context, input]) => path.endsWith('/assignments') && input,
@@ -1043,7 +1044,7 @@ it('retains an uncertain publishing request across tabs and retries the original
   fireEvent.press(view.getByRole('button', { name: '作業 1' }));
   expect(view.getByLabelText('作業標題').props.value).toBe('待確認的新作業');
   fireEvent.press(view.getByRole('button', { name: '重試確認這次送出' }));
-  await view.findByText('作業已發布。');
+  await view.findByTestId('write-done');
   const writes = mockRequest.mock.calls.filter(
     ([path, _context, input]) => path.endsWith('/assignments') && input,
   );
@@ -1072,7 +1073,7 @@ it.each(['student', 'archived'] as const)(
     fireEvent.press(view.getByRole('button', { name: '新增作業' }));
     fireEvent.changeText(view.getByLabelText('作業標題'), '回覆尚在途中');
     fireEvent.changeText(view.getByLabelText('作業說明'), '已送出但仍等待回覆');
-    fireEvent.press(view.getByRole('button', { name: '發布作業' }));
+    publishAssignment(view);
     fireEvent.press(view.getByRole('button', { name: '更新內容' }));
     await act(async () => {
       writing.resolve({ ...assignment, title: '回覆尚在途中' });
@@ -3228,6 +3229,20 @@ describe('archived courses stay read-only', () => {
   });
 });
 
+function publishAssignment(view: any) {
+  fireEvent.press(view.getByRole('button', { name: '確認內容' }));
+  fireEvent.press(view.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.press(view.getByRole('button', { name: '發布作業' }));
+}
+
+function confirmClose(view: any, title: string, ack = '我了解學生將無法新增或修改繳交') {
+  fireEvent.press(view.getByRole('button', { name: `停止收件：${title}` }));
+  fireEvent.press(view.getByRole('checkbox', { name: ack }));
+  fireEvent.press(view.getByRole('button', { name: '確認內容' }));
+  fireEvent.press(view.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
+}
+
 describe('teacher stops accepting work from the app', () => {
   beforeEach(() => {
     keepAppStateListenerHandle();
@@ -3242,14 +3257,14 @@ describe('teacher stops accepting work from the app', () => {
     );
     const view = await openCourse();
     fireEvent.press(view.getByRole('button', { name: '停止收件：校園訪談' }));
-    expect(view.getByText('停止收取這份作業？')).toBeTruthy();
+    expect(view.getByText('停止作業收件')).toBeTruthy();
     expect(writesTo('/close')).toHaveLength(0);
     fireEvent.press(view.getByRole('button', { name: '取消' }));
-    expect(view.queryByText('停止收取這份作業？')).toBeNull();
+    expect(view.queryByText('停止作業收件')).toBeNull();
     expect(writesTo('/close')).toHaveLength(0);
-    fireEvent.press(view.getByRole('button', { name: '停止收件：校園訪談' }));
-    fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
-    await view.findByText('目前已停止收件，已繳交的內容與老師回饋仍會保留。');
+    confirmClose(view, '校園訪談');
+    await view.findByTestId('write-done');
+    expect(view.getAllByText('已停止作業收件').length).toBeGreaterThan(0);
     expect(writesTo(`/assignments/${assignmentId}/close`)).toHaveLength(1);
     expect(view.getByText('未設定參考期限 · 已停止收件')).toBeTruthy();
     expect(view.queryByRole('button', { name: '停止收件：校園訪談' })).toBeNull();
@@ -3264,9 +3279,11 @@ describe('teacher stops accepting work from the app', () => {
     const view = await openCourse();
     fireEvent.press(view.getByRole('button', { name: '測驗 1' }));
     fireEvent.press(view.getByRole('button', { name: '停止收件：需求練習' }));
-    expect(view.getByText('停止收取這份測驗？')).toBeTruthy();
-    fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
-    await view.findByText('目前已停止收件，已送出的作答與老師回饋仍會保留。');
+    expect(view.getByText('停止測驗收件')).toBeTruthy();
+    fireEvent.press(view.getByRole('button', { name: '取消' }));
+    confirmClose(view, '需求練習', '我了解學生將無法再送出或修改作答');
+    await view.findByTestId('write-done');
+    expect(view.getAllByText('已停止測驗收件').length).toBeGreaterThan(0);
     expect(writesTo(`/quizzes/${quizId}/close`)).toHaveLength(1);
     expect(writesTo('/assignments/' + assignmentId + '/close')).toHaveLength(0);
     expect(view.queryByRole('button', { name: '停止收件：需求練習' })).toBeNull();
@@ -3284,13 +3301,15 @@ describe('teacher stops accepting work from the app', () => {
       return response(path, context, input);
     });
     const view = await openCourse();
-    fireEvent.press(view.getByRole('button', { name: '停止收件：校園訪談' }));
-    fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
+    confirmClose(view, '校園訪談');
     await view.findByText(/尚未確認是否已停止收件/);
-    expect(view.queryByText(/目前已停止收件/)).toBeNull();
+    expect(view.getByText('停止作業收件未完成')).toBeTruthy();
+    expect(view.queryByTestId('write-done')).toBeNull();
     expect(view.getByText('未設定參考期限 · 開放繳交')).toBeTruthy();
+    fireEvent.press(view.getByRole('button', { name: '返回修改' }));
+    fireEvent.press(view.getByRole('checkbox', { name: '我已核對內容' }));
     fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
-    await view.findByText('目前已停止收件，已繳交的內容與老師回饋仍會保留。');
+    await view.findByTestId('write-done');
     expect(attempts).toBe(2);
     expect(view.queryByText(/尚未確認是否已停止收件/)).toBeNull();
   });
@@ -3309,9 +3328,8 @@ describe('teacher stops accepting work from the app', () => {
         return response(path, context, input);
       });
       const view = await openCourse();
-      fireEvent.press(view.getByRole('button', { name: '停止收件：校園訪談' }));
-      fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
-      await view.findByText('目前已停止收件，已繳交的內容與老師回饋仍會保留。');
+      confirmClose(view, '校園訪談');
+      await view.findByTestId('write-done');
       expect(view.getByText('未設定參考期限 · 已停止收件')).toBeTruthy();
       expect(view.queryByText(/尚未確認是否已停止收件/)).toBeNull();
     },
@@ -3328,12 +3346,11 @@ describe('teacher stops accepting work from the app', () => {
       mockRequest.mock.calls.filter(
         ([path, _context, input]) => path.endsWith('/assignments') && !input,
       ).length;
-    fireEvent.press(view.getByRole('button', { name: '停止收件：校園訪談' }));
     const before = reads();
-    fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
-    await view.findByText('你目前沒有這項操作的權限。');
+    confirmClose(view, '校園訪談');
+    await view.findByTestId('write-denied');
     expect(reads()).toBe(before);
-    expect(view.queryByText(/目前已停止收件/)).toBeNull();
+    expect(view.queryByTestId('write-done')).toBeNull();
     expect(view.getByText('未設定參考期限 · 開放繳交')).toBeTruthy();
   });
 
@@ -3344,10 +3361,9 @@ describe('teacher stops accepting work from the app', () => {
         : response(path, context, input),
     );
     const view = await openCourse();
-    fireEvent.press(view.getByRole('button', { name: '停止收件：校園訪談' }));
-    fireEvent.press(view.getByRole('button', { name: '確認停止收件' }));
+    confirmClose(view, '校園訪談');
     await view.findByText('資料已變更，請更新後確認目前狀態。');
-    expect(view.queryByText(/目前已停止收件/)).toBeNull();
+    expect(view.queryByTestId('write-done')).toBeNull();
   });
 });
 
@@ -3417,8 +3433,8 @@ describe('teacher publishing with a reference due time and unit', () => {
     fireEvent.changeText(view.getByLabelText('作業說明'), '整理三位受訪者的需求');
     fireEvent.press(view.getByRole('button', { name: '第一單元：需求訪談' }));
     fireEvent.changeText(view.getByLabelText('作業參考期限（選填）'), '2026-12-20 23:59');
-    fireEvent.press(view.getByRole('button', { name: '發布作業' }));
-    await view.findByText('作業已發布。');
+    publishAssignment(view);
+    await view.findByTestId('write-done');
     const [write] = writesTo('/assignments');
     expect(write[2]).toEqual(
       expect.objectContaining({
@@ -3428,7 +3444,7 @@ describe('teacher publishing with a reference due time and unit', () => {
         unitId,
       }),
     );
-    expect(view.getByText('期末訪談報告')).toBeTruthy();
+    expect(view.getAllByText('期末訪談報告').length).toBeGreaterThan(1);
     expect(view.getAllByText('第一單元：需求訪談').length).toBeGreaterThan(1);
   });
 
@@ -3441,8 +3457,8 @@ describe('teacher publishing with a reference due time and unit', () => {
     );
     fireEvent.changeText(view.getByLabelText('作業標題'), '自由練習');
     fireEvent.changeText(view.getByLabelText('作業說明'), '不限期限');
-    fireEvent.press(view.getByRole('button', { name: '發布作業' }));
-    await view.findByText('作業已發布。');
+    publishAssignment(view);
+    await view.findByTestId('write-done');
     const [write] = writesTo('/assignments');
     expect(write[2].dueAt).toBeNull();
     expect(write[2]).not.toHaveProperty('unitId');
@@ -3456,7 +3472,7 @@ describe('teacher publishing with a reference due time and unit', () => {
       fireEvent.changeText(view.getByLabelText('作業標題'), '期限錯誤的作業');
       fireEvent.changeText(view.getByLabelText('作業說明'), '說明');
       fireEvent.changeText(view.getByLabelText('作業參考期限（選填）'), value);
-      fireEvent.press(view.getByRole('button', { name: '發布作業' }));
+      fireEvent.press(view.getByRole('button', { name: '確認內容' }));
       expect(
         await view.findByText(
           '參考期限格式不正確。請依 YYYY-MM-DD HH:mm（台北時間）填寫，例如 2026-12-20 23:59；不需要期限請留空。',
@@ -3513,10 +3529,11 @@ describe('teacher publishing with a reference due time and unit', () => {
     expect(view.queryByRole('button', { name: '未分類' })).toBeNull();
     fireEvent.changeText(view.getByLabelText('作業標題'), '先發布未分類');
     fireEvent.changeText(view.getByLabelText('作業說明'), '單元稍後再整理');
-    fireEvent.press(view.getByRole('button', { name: '發布作業' }));
-    await view.findByText('作業已發布。');
+    publishAssignment(view);
+    await view.findByTestId('write-done');
     expect(writesTo('/assignments')[0][2]).not.toHaveProperty('unitId');
     mockRequest.mockImplementation(base);
+    fireEvent.press(view.getByRole('button', { name: '返回工作台' }));
     fireEvent.press(view.getByRole('button', { name: '重新讀取單元' }));
     await view.findByRole('button', { name: '第一單元：需求訪談' });
   });
@@ -3536,14 +3553,14 @@ describe('teacher publishing with a reference due time and unit', () => {
     fireEvent.changeText(view.getByLabelText('作業說明'), '內容');
     fireEvent.press(view.getByRole('button', { name: '第一單元：需求訪談' }));
     fireEvent.changeText(view.getByLabelText('作業參考期限（選填）'), '2026-12-20 23:59');
-    fireEvent.press(view.getByRole('button', { name: '發布作業' }));
+    publishAssignment(view);
     await view.findByRole('button', { name: '重試確認這次送出' });
     expect(
       view.getByRole('button', { name: '第二單元：原型測試' }).props.accessibilityState.disabled,
     ).toBe(true);
     fireEvent.press(view.getByRole('button', { name: '第二單元：原型測試' }));
     fireEvent.press(view.getByRole('button', { name: '重試確認這次送出' }));
-    await view.findByText('作業已發布。');
+    await view.findByTestId('write-done');
     const writes = writesTo('/assignments');
     expect(writes).toHaveLength(2);
     expect(writes[1][2]).toEqual(writes[0][2]);

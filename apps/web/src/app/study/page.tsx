@@ -64,6 +64,7 @@ export default function StudyPage() {
                     href={href('/calendar')}
                     srHint="學校行事曆與自己的安排"
                   />
+                  <EntryRow name="專注計時" icon={<CampusIcon name="timetable" />} href={href('/study/focus')} />
                   <EntryRow name="成績與學分" icon={<CampusIcon name="course" />} href={href('/grades')} />
                   <EntryRow name="匯入課表" icon={<CampusIcon name="import" />} href={href('/import')} />
               </EntryGroup>

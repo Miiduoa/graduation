@@ -598,6 +598,11 @@ export default function LearnAiFirstScreen({
           onPress={() => safeNavigate(navigation, 'StudyPlan')}
         />
         <EntryRow
+          icon="timer-outline"
+          name="專注計時"
+          onPress={() => safeNavigate(navigation, 'PomodoroSession')}
+        />
+        <EntryRow
           icon="ribbon-outline"
           name="成績與學分"
           accessibilityHint="學期成績、課程回饋與畢業學分"

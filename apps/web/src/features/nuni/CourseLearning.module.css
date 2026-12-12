@@ -345,3 +345,9 @@
     justify-self: stretch;
   }
 }
+
+.closeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}

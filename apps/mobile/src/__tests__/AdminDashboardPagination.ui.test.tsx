@@ -106,7 +106,7 @@ beforeEach(() => {
 
 test('members tab shows loaded-scope search copy and a reachable load-more control', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   fireEvent.press(view.getByRole('tab', { name: '成員' }));
   await waitFor(() => expect(view.getByText('載入更多成員')).toBeTruthy());
   expect(view.getByText(/搜尋目前已載入的成員/)).toBeTruthy();
@@ -115,7 +115,7 @@ test('members tab shows loaded-scope search copy and a reachable load-more contr
 
 test('settings audit section does not present the first page as full history', async () => {
   const view = render(<AdminDashboardScreen />);
-  await waitFor(() => expect(view.getByText('管理後台')).toBeTruthy());
+  await waitFor(() => expect(view.getByText(/^(校方工作台|校園內容工作台)$/)).toBeTruthy());
   fireEvent.press(view.getByText('設定'));
   await waitFor(() => expect(view.getByText('載入更多操作紀錄')).toBeTruthy());
   expect(view.getByText(/尚可載入更多/)).toBeTruthy();
