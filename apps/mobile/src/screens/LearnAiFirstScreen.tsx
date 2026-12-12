@@ -830,7 +830,7 @@ export default function LearnAiFirstScreen({
             styles={s}
           />
         </View>
-        {schoolId ? (
+        {schoolId && !(isTronClassDataFetchEnabled('student-workspace') && isProvidenceSchoolId(schoolId)) ? (
           <View style={s.platform}>
             <Text style={s.platformTitle}>本校教學平台</Text>
             <SchoolLearningLinks key={scope} schoolId={schoolId} />

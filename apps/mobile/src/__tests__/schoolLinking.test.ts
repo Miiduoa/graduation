@@ -142,9 +142,12 @@ test('語言設定連結在學校與訪客殼層都開在我的並可返回', ()
   expect(getPathFromState(guest!, preAuthLinking.config)).toBe(`/${path}`);
 });
 
-test.each([undefined, 'attendance'])('TronClass 連結在學校與平台登入容器保留入口與返回路徑（%s）', (tab) => {
-  const path = `tronclass?schoolId=pu${tab ? '&tab=attendance' : ''}`;
-  const params = { schoolId: 'pu', ...(tab && { tab }) };
+test.each([
+  ['tronclass?schoolId=pu', { schoolId: 'pu' }],
+  ['tronclass?schoolId=pu&tab=attendance', { schoolId: 'pu', tab: 'attendance' }],
+  ['tronclass?campus=pu&courseId=10&homeworkId=20', { campus: 'pu', courseId: '10', homeworkId: '20' }],
+  ['tronclass?courseId=10&view=materials', { courseId: '10', view: 'materials' }],
+] as const)('TronClass 連結在學校與平台登入容器保留目的地與返回路徑 %s', (path, params) => {
   const school = schoolLinking.getStateFromPath?.(path, schoolLinking.config);
   expect(school?.routes[0]).toMatchObject({
     name: '學習',

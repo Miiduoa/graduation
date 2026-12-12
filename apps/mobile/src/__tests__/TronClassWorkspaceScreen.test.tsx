@@ -50,7 +50,10 @@ let mockAuth: {
   error: string;
   pendingLogout: boolean;
 };
-let mockSchool: { user: { uid: string } | null; loading: boolean; tokenExpired: boolean };
+let mockSchool: {
+  user: { uid: string } | null; loading: boolean; tokenExpired: boolean;
+  profile?: { uid: string; schoolId: string }; profileLoading?: boolean;
+};
 let mockPreparation = preparation;
 let mockConnection = connection;
 let mockSnapshot = snapshot;
@@ -177,6 +180,9 @@ async function defaultRequest(_path: string, _context: string, input: Record<str
       return acknowledged(String(input.operationId));
     case 'reconcile':
       return { status: 'unknown', operationId: input.operationId, receipt: null };
+    case 'recover-operation':
+      return { source: 'tronclass', schoolId: 'pu', courseId: input.courseId,
+        homeworkId: input.homeworkId, revision: input.revision, operationId: null };
     case 'cancel-preparation':
       return { status: 'unknown', operationId: input.operationId,
         courseId: input.courseId, homeworkId: input.homeworkId };
@@ -370,7 +376,7 @@ it.each(['tab', 'course', 'workspace'] as const)('requires a fresh manual result
   expect(actions('attendance-check-in')).toHaveLength(1);
 });
 
-it.each([undefined, { tab: 'unknown' }, { tab: ['attendance'] }, { courseId: 10 }])(
+it.each([undefined, { tab: 'unknown' }, { tab: ['attendance'] }])(
   'normal or malformed entry stays on homework (%p)', async (params) => {
     const view = render(<TronClassWorkspaceScreen route={{ params: params as { tab?: 'attendance' } }} />);
     await chooseCourse(view);
@@ -380,6 +386,68 @@ it.each([undefined, { tab: 'unknown' }, { tab: ['attendance'] }, { courseId: 10 
     expect(actions('attendance')).toHaveLength(0);
   },
 );
+
+it('opens the requested bound homework and never substitutes another visible task', async () => {
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  const view = render(<TronClassWorkspaceScreen route={{ params: { courseId: 10, homeworkId: 15 } }} />);
+  await view.findByText('目前的課務資料找不到這份作業。你可以重新讀取這門課，或選擇其他作業。');
+  expect(actions('prepare')).toHaveLength(0);
+  view.rerender(<TronClassWorkspaceScreen route={{ params: { courseId: 10, homeworkId: 20 } }} />);
+  await waitFor(() => expect(actions('prepare')).toEqual([{ action: 'prepare', revision, courseId: 10, homeworkId: 20 }]));
+  expect(openURL).not.toHaveBeenCalled();
+  expect(actions('submit')).toHaveLength(0);
+});
+
+it('opens a homework deep link after the course directory confirms its string identifiers', async () => {
+  const view = render(<TronClassWorkspaceScreen route={{ params: { campus: 'pu', courseId: '10', homeworkId: '20' } }} />);
+  await view.findByRole('button', { name: '返回作業清單' });
+  expect(actions('courses')).toHaveLength(1);
+  expect(actions('sync')).toEqual([{ action: 'sync', courseContextVersion: 1, revision, courseId: 10 }]);
+  expect(actions('prepare')).toEqual([{ action: 'prepare', revision, courseId: 10, homeworkId: 20 }]);
+});
+
+it.each([['materials', '校方教材'], ['announcements', '校方公告']])(
+  'opens the %s tab from a school course link', async (tab, heading) => {
+    const view = render(<TronClassWorkspaceScreen route={{ params: { schoolId: 'tw-pu', courseId: '10', view: tab } }} />);
+    await view.findByText(heading);
+    expect(actions('prepare')).toHaveLength(0);
+    expect(actions('sync')).toEqual([{ action: 'sync', courseContextVersion: 1, revision, courseId: 10 }]);
+  },
+);
+
+it.each([
+  { campus: 'pu', schoolId: 'nthu', courseId: '10' }, { campus: ['pu', 'nthu'], courseId: '10' },
+  { homeworkId: '20' }, { courseId: '0010' }, { courseId: '1e1' }, { courseId: '9007199254740992' },
+  { courseId: ['10', '11'] }, { courseId: '10', homeworkId: '0' },
+  { courseId: '10', view: 'unknown' }, { courseId: '10', homeworkId: '20', view: 'materials' },
+])('rejects an ambiguous course/workspace deep link before reading a binding (%j)', (params) => {
+  const view = render(<TronClassWorkspaceScreen route={{ params: params as never }} />);
+  expect(view.getByRole('alert')).toHaveTextContent('這個連結的校園、課程或作業資料無法辨識。請返回重新選擇。');
+  expect(mockBffRequest).not.toHaveBeenCalled();
+});
+
+it('requires a current school profile for a Firebase-only course handoff and supports an independent platform session', async () => {
+  const platform = mockAuth.session;
+  mockAuth.session = null;
+  mockSchool = { user: { uid: 'alice' }, profile: { uid: 'someone-else', schoolId: 'pu' }, loading: false, tokenExpired: false };
+  const view = render(<TronClassWorkspaceScreen initialCourse={null} />);
+  expect(await view.findByText('請確認校園帳號')).toBeTruthy();
+  expect(mockBffRequest).not.toHaveBeenCalled();
+  mockAuth.session = platform;
+  view.rerender(<TronClassWorkspaceScreen initialCourse={null} />);
+  expect(await view.findByRole('button', { name: homework.title })).toBeTruthy();
+  expect(actions('sync')).toHaveLength(1);
+  expect(actions('sync')[0]).not.toHaveProperty('courseId');
+});
+
+it('keeps the course directory when the bound account cannot see the requested course', async () => {
+  const view = render(<TronClassWorkspaceScreen initialCourse={999} />);
+  await view.findByText('目前的校方課程清單中找不到這門課，請重新整理或選擇其他課程。');
+  expect(actions('sync')).toHaveLength(0);
+  await chooseCourse(view);
+  await view.findByRole('button', { name: homework.title });
+  expect(actions('sync')).toEqual([{ action: 'sync', courseContextVersion: 1, revision, courseId: 10 }]);
+});
 
 it('keeps the chosen tab when selecting another course, then lazily reads coursework', async () => {
   mockSnapshot = { ...snapshot, courses: [...snapshot.courses,
@@ -587,7 +655,7 @@ async function openAssignment(view: ReturnType<typeof render>) {
 async function previewDraft(view: ReturnType<typeof render>, content = '我的答案') {
   fireEvent.changeText(view.getByLabelText('作業內容'), content);
   fireEvent.press(view.getByRole('button', { name: '預覽並重新核對' }));
-  await view.findByText('確認這次作業內容');
+  await view.findByText(/^(確認這次作業內容|作業草稿預覽)$/);
   await waitFor(() => expect(view.queryByLabelText('正在準備預覽並重新核對作業…')).toBeNull());
 }
 async function confirmAndSend(view: ReturnType<typeof render>) {
@@ -644,10 +712,11 @@ it('shows personal school windows and drafts without enabling the native writer'
   expect(view.getByText('個人重繳：作業目前未開放重繳')).toBeTruthy();
   expect(view.getByText('校方草稿：校方有 1 份草稿，請至 TronClass 接續')).toBeTruthy();
   expect(view.getByText(/nuni 可送出的方式仍以本頁繳交區為準/)).toBeTruthy();
-  expect(view.getByText('目前可在本頁整理與預覽；正式繳交請使用 TronClass 原頁。')).toBeTruthy();
+  expect(view.getByRole('button', { name: '開啟校方作業表單' })).toBeTruthy();
   await previewDraft(view);
-  fireEvent(view.getByLabelText('我已確認要把這份作業送至校方'), 'valueChange', true);
-  expect(view.getByRole('button', { name: '確認並繳交至 TronClass' })).toBeDisabled();
+  expect(view.getByText('作業草稿預覽')).toBeTruthy();
+  expect(view.queryByLabelText('我已確認要把這份作業送至校方')).toBeNull();
+  expect(view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
   expect(actions('submit')).toHaveLength(0);
   expect(mockUpload).not.toHaveBeenCalled();
 });
@@ -1077,7 +1146,8 @@ it('loads courses, distinguishes unknown submitted state and permits a read-only
   await openAssignment(view);
   expect(view.getByText('目前清單狀態：尚未確認')).toBeTruthy();
   await previewDraft(view);
-  expect(view.getByRole('button', { name: '確認並繳交至 TronClass' })).toBeDisabled();
+  expect(view.getByText('作業草稿預覽')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
   expect(actions('prepare')).toHaveLength(2);
   expect(actions('submit')).toHaveLength(0);
   expect(mockUpload).not.toHaveBeenCalled();
@@ -1279,7 +1349,7 @@ it('explicitly stops a failed upload preparation, keeps text and files, and requ
   for (const uri of fileBytes.keys())
     if (uri.endsWith('.draft')) fileBytes.set(uri, new Uint8Array([9, 8, 7]));
   fireEvent.press(view.getByRole('button', { name: '預覽並重新核對' }));
-  await view.findByText('確認這次作業內容');
+  await view.findByText(/^(確認這次作業內容|作業草稿預覽)$/);
   await waitFor(() => expect(view.queryByLabelText('正在準備預覽並重新核對作業…')).toBeNull());
   expect(view.getByRole('button', { name: '確認並繳交至 TronClass' })).toBeDisabled();
   await confirmAndSend(view);
@@ -1848,7 +1918,8 @@ it('requires confirmed rules even if an older prepare response says canSubmit', 
   const view = render(<TronClassWorkspaceScreen />);
   await openAssignment(view);
   await previewDraft(view);
-  expect(view.getByRole('button', { name: '確認並繳交至 TronClass' })).toBeDisabled();
+  expect(view.getByText('作業草稿預覽')).toBeTruthy();
+  expect(view.queryByRole('button', { name: '確認並繳交至 TronClass' })).toBeNull();
 });
 it('uses explicitly empty current assignment content and a removed deadline without reviving stale list text', async () => {
   mockPreparation = { ...preparation, title: '新版題目', description: '', deadline: null };
@@ -2624,7 +2695,7 @@ it('rejects a file selection in a second draft without deleting the first draft 
   fireEvent.press(view.getByRole('button', { name: '恢復本頁作業草稿' }));
   await view.findByText('不能丟失的附件.pdf · 3 B');
   fireEvent.press(view.getByRole('button', { name: '預覽並重新核對' }));
-  await view.findByText('確認這次作業內容');
+  await view.findByText('作業草稿預覽');
   expect(mockUpload).not.toHaveBeenCalled();
 });
 

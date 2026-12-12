@@ -122,74 +122,32 @@
   line-height: 1.5;
 }
 
-.serviceSearch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 8px;
-  max-width: 32rem;
-  margin-block: 0 16px;
-}
-
-.searchField {
-  display: flex;
-  flex: 1 1 9rem;
+.directory {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
   align-items: center;
+  gap: 10px;
   min-width: 0;
-  gap: 8px;
-  padding-inline: 12px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--muted);
-}
-
-.searchField svg {
-  flex: none;
-}
-
-.searchField input {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  min-height: 46px;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
+  min-height: 56px;
+  padding: 12px 2px;
+  border-top: 1px solid var(--border);
   color: var(--text);
-  font: inherit;
-  font-size: max(16px, var(--font-body-sm-size));
-  line-height: 1.5;
+  text-decoration: none;
+  font-size: var(--font-body-sm-size);
+  font-weight: 600;
+  line-height: 1.6;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
 }
 
-.searchField:focus-within,
-.serviceSearch button:focus-visible {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 3px;
-}
-
-.serviceSearch button {
-  min-width: 44px;
-  min-height: 48px;
-  padding: 8px 14px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-soft);
+.directory > svg {
   color: var(--brand);
-  font: inherit;
-  font-size: var(--font-body-sm-size);
-  font-weight: 600;
-  line-height: 1.5;
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
-/* Font only: `.page button` in the page shell would otherwise reset it. */
-.shortcuts .serviceSearch button {
-  font-size: var(--font-body-sm-size);
-  font-weight: 600;
-  line-height: 1.5;
+.directory span {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
 .shortcutGrid {
@@ -272,7 +230,7 @@
 }
 
 .welcome :is(a, input, button),
-.shortcuts :is(a, input, button) {
+.shortcuts a {
   /* Native keyboard scrolling leaves room for the complete focus ring. */
   scroll-margin: 12px;
 }
@@ -330,14 +288,13 @@
     background: var(--brand2);
   }
   .welcome .secondary:hover,
-  .shortcut:hover {
+  .shortcut:hover,
+  .directory:hover {
     color: var(--brand);
   }
-  .shortcut:hover {
+  .shortcut:hover,
+  .directory:hover {
     background: var(--bg-soft);
-  }
-  .serviceSearch button:hover {
-    background: var(--accent-soft);
   }
 }
 
@@ -351,11 +308,8 @@
   opacity: 0.7;
 }
 
-.shortcut:active {
-  background: var(--panel2);
-}
-
-.serviceSearch button:active {
+.shortcut:active,
+.directory:active {
   background: var(--panel2);
 }
 
@@ -363,7 +317,8 @@
   .accountStep p {
     color: var(--text);
   }
-  .shortcut {
+  .shortcut,
+  .directory {
     border-color: var(--border-strong);
   }
 }
@@ -373,21 +328,14 @@
     border-color: ButtonText;
   }
   .shortcut,
+  .directory,
   .accountStep {
     border-color: CanvasText;
-  }
-  .searchField,
-  .serviceSearch button {
-    border-color: ButtonText;
-  }
-  .searchField:focus-within,
-  .serviceSearch button:focus-visible {
-    outline-color: Highlight;
   }
 }
 
 :global([data-reduced-motion='true']) .welcome a,
-:global([data-reduced-motion='true']) .shortcuts :is(a, button) {
+:global([data-reduced-motion='true']) .shortcuts a {
   transition: none;
 }
 
@@ -397,7 +345,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .welcome a,
-  .shortcuts :is(a, button) {
+  .shortcuts a {
     transition: none;
   }
   .welcome .primary:active {

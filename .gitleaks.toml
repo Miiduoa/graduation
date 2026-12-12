@@ -1,13 +1,16 @@
 # Keep the default Gitleaks rules. This allowlist is only for SHA-256 file
-# pins in one evidence JSON that the default sentry-access-token rule treats
-# as quoted 64-hex tokens. Do not broaden it.
+# pins in UX evidence JSON that the default generic-api-key and
+# sentry-access-token rules treat as quoted 64-hex tokens. Do not broaden it
+# to other reports or live source.
 title = "nuni"
 
 [extend]
 useDefault = true
 
 [allowlist]
-description = "SHA-256 file fingerprints in interface-density evidence, not credentials"
+description = "SHA-256 file fingerprints in UX evidence JSON, not credentials"
 paths = [
   '''(^|/)docs/ux/evidence/interface-density-20261204/verification\.json$''',
+  '''(^|/)docs/ux/evidence/unified-coursework-20261205/mobile-integration-source-final\.json$''',
+  '''(^|/)docs/ux/evidence/unified-coursework-20261205/web-build-source\.json$''',
 ]

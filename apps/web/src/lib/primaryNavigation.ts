@@ -9,8 +9,8 @@ const icons = {
   today: 'calendar',
   assistant: 'social',
   study: 'library',
-  life: 'services',
-  connect: 'community',
+  life: 'map',
+  connect: 'social',
   me: 'profile',
 } as const;
 export const PRIMARY_DESTINATIONS = SHARED_DESTINATIONS.map((destination) => ({
@@ -54,6 +54,7 @@ export function primaryNavigationSection(
   if (pathname === '/me' || pathname === '/services' || includesRoute(pathname, '/auth/account')) return 'me';
   if (includesRoute(pathname, '/auth/platform/class-workspace')) return 'study';
   if (pathname === '/settings') return 'more';
+  if (includesRoute(pathname, '/tronclass')) return 'study';
   if (pathname === '/search') return 'more';
   if (includesRoute(pathname, '/course') || includesRoute(pathname, '/classroom')) {
     if (pathname === '/classroom/account' || pathname.startsWith('/classroom/account/'))

@@ -122,9 +122,10 @@ async def shortcuts(page, campus, report):
     nav = page.get_by_role('navigation', name='常用校園服務', exact=True)
     await expect(nav).to_have_count(1)
     anchors = nav.get_by_role('link')
-    await expect(anchors).to_have_count(4)
+    await expect(anchors).to_have_count(5)
+    await expect(anchors.nth(0)).to_have_text('全部校園服務')
     observed = []
-    for index, path in enumerate(('/map', '/bus', '/cafeteria', '/library')):
+    for index, path in enumerate(('/life', '/map', '/bus', '/cafeteria', '/library')):
         href = await anchors.nth(index).get_attribute('href')
         destination = urlparse(href)
         query = parse_qs(destination.query)
@@ -172,8 +173,8 @@ async def check_journey(page, config, report):
         product.get_by_role('link', name='手動建立課表', exact=True),
         product.get_by_role('link', name='加入 nuni 課程', exact=True),
         product.get_by_role('link', name='查看行事曆', exact=True),
-        product.get_by_role('searchbox', name='搜尋校園服務', exact=True),
-        product.get_by_role('button', name='搜尋', exact=True),
+        # Searching lives in the header; the home links onward to the full directory.
+        product.get_by_role('link', name='全部校園服務', exact=True),
         product.get_by_role('link', name='找教室，校園地圖', exact=True),
         product.get_by_role('link', name='查公車，路線與到站時間', exact=True),
         product.get_by_role('link', name='找餐廳，菜單與營業資訊', exact=True),
@@ -364,18 +365,20 @@ async def check_journey(page, config, report):
     await expect(page.get_by_test_id('today-notifications')).to_contain_text('beta 的 nchu 合成通知')
     report['checks'].append('Selecting a school with the keyboard updates both timetable and public service links on the home page')
 
-    service_search = product.get_by_role('searchbox', name='搜尋校園服務', exact=True)
-    await service_search.press('Enter')
-    assert urlparse(page.url).path == '/', page.url
-    await service_search.fill('失物招領')
-    await service_search.press('Enter')
-    await page.wait_for_url('**/search?**')
+    # The home has no second service search (the header owns searching); its
+    # directory link carries only the newly selected campus.
+    await expect(product.get_by_role('searchbox', name='搜尋校園服務', exact=True)).to_have_count(0)
+    directory = product.get_by_role('link', name='全部校園服務', exact=True)
+    await directory.focus()
+    await page.keyboard.press('Enter')
+    await page.wait_for_url('**/life?**')
+    assert urlparse(page.url).path == '/life', page.url
     assert parse_qs(urlparse(page.url).query) == {
-        'q': ['失物招領'], 'school': ['NCHU'], 'schoolId': ['nchu'], 'campus': ['nchu'],
+        'school': ['NCHU'], 'schoolId': ['nchu'], 'campus': ['nchu'],
     }, page.url
-    report['checks'].append('Service search opens the directory with the entered text and the newly selected campus')
+    report['checks'].append('The campus service directory link opens the directory with only the newly selected campus')
 
-    # Start the separate guest journey on a fresh home document after following the search form.
+    # Start the separate guest journey on a fresh home document after following the directory link.
     await page.goto(home_url, wait_until='networkidle')
     await scenario(page, '訪客')
     await expect(starter).to_have_count(1)

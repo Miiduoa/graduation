@@ -13,7 +13,7 @@
 | 找服務（搜尋與分類瀏覽） | 頁首「搜尋與所有服務」選單；選單內的「尋找校園服務」連到 `/search` | `apps/web/src/components/CampusServiceMenu.tsx` |
 | 切換校園                 | 頁首校園選擇器                                               | `apps/web/src/components/SchoolSelector.tsx`    |
 | 帳號、登入、登出         | 頁首帳號選單或「登入」                                       | `apps/web/src/components/AppHeader.tsx`         |
-| 校園生活目錄             | 桌面側欄「校園生活」（`/life` 目前沒有其他外框入口）         | `apps/web/src/components/AppHeader.tsx`         |
+| 校園生活目錄             | 「探索」頁的「校園服務」→「全部校園服務」（外框不另放入口） | `apps/web/src/components/ExploreExperiences.tsx` |
 
 規則：
 
@@ -25,16 +25,31 @@
    `gives each global job exactly one entrance in the shell` 會擋下重複入口。
    若確實要調整分工，請同時更新這份文件與該測試。
 
+## 2026-12-07 收斂決定
+
+原本列在「尚未收斂」的項目，依「一件事只有一個入口」做了以下決定：
+
+| 原本的重複 | 決定 | 實作位置 |
+| --- | --- | --- |
+| 首頁「校園服務」另有一個「搜尋其他服務」欄位，和頁首「搜尋與所有服務」重複 | 拿掉首頁欄位；首頁只保留四個常用服務與「全部校園服務」連結（只帶瀏覽校園參數） | `apps/web/src/components/today/TodayWelcome.tsx` |
+| 訪客還沒選校園時，選校卡片另有「先看生活服務」，和同一區塊的校園服務重複 | 拿掉；選校卡片只做「選校園」這一件事 | 同上 |
+| 「探索」（`/explore`）只有助理範例，校園生活目錄（`/life`）另由側欄「校園生活」進入 | 比照 App 的「探索」：先列「校園服務」，再列助理用法；移除側欄「校園生活」 | `apps/web/src/components/ExploreExperiences.tsx`、`AppHeader.tsx` |
+| 訪客首頁顯示空的「首頁偏好」（只寫「選擇校園後，可以另外設定」） | 訪客選好校園才顯示 | `apps/web/src/components/today/CampusPersonalizationSection.tsx` |
+| 訪客首頁顯示「數位學生證」，但個人卡片需要登入 | 登入後才在首頁提供學生證捷徑；「我的」與服務目錄仍可找到 | `apps/web/src/app/page.tsx` |
+| 服務目錄有三種切法：頁首「所有服務」（`/search`）、「探索」的生活目錄（`/life`）、「交流」目錄（`/connect`），分類一致但 `/search` 版面不同 | 保留三種範圍，版面統一：一列一項，服務圖示、名稱、右側使用條件；`/search` 分類按鈕附項目數 | `apps/web/src/app/search/page.tsx`、`apps/web/src/lib/serviceJourneys.ts` |
+| `packages/shared/src/canonicalRoutes.ts` 宣稱是路由收斂的唯一來源，但內容與實際轉址相反（例如它寫 `/profile → /me`，實際是 `/me → /profile`），若照註解接進 `next.config.ts` 會造成無限轉址 | 刪除；實際轉址以各頁 `redirect()` 為準 | — |
+
+首頁仍保留卡片內的選校器：它只在「還沒選校園」時出現，是第一次使用的設定步驟，
+選好後就消失；之後切換校園一律用頁首選擇器。
+
 ## 尚未收斂的地方
 
-以下是已知的重複，屬於產品決定，沒有在外框整理時一併更動：
-
-- 訪客首頁除了頁首的校園選擇器，卡片內還有「搜尋校園」與「瀏覽校園」兩個選校欄位，
-  以及一個「搜尋其他服務」欄位（`apps/web/src/app/page.tsx` 與 `components/today/`）。
-- 「探索」（`/explore`）與「校園生活」（`/life`）在主要導覽上都歸在同一個分頁
-  （`apps/web/src/lib/primaryNavigation.ts`），但是兩個不同的頁面。
-- 課務同時有 nuni 課程（「課程與作業」）與校方學習平臺（「校方課程」、
-  「校方作業與教材」）兩套課程入口。
+- 課務同時有 nuni 課程（「課程與作業」）與校方學習平臺兩套課程入口。校方作業在課務導覽
+  只留一個入口：`TRONCLASS_INTEGRATION_ENABLED` 開啟時顯示「玩課雲」（`/tronclass` 工作區，
+  僅限靜宜或未選校園），並取代唯讀的「校方作業與教材」（`/school-lms`）；未開啟時維持原本
+  的唯讀入口。規則在 `apps/web/src/lib/academicSections.ts` 的 `academicLmsSections`。
+  `/school-lms` 頁面本身仍可由既有連結開啟。nuni 課程與校方課程是否再合成一張清單，
+  待 #1012（課務流程整理）一併決定。
 
 桌面側欄也保留「支援與回饋」(`/support`)；這是錯誤復原入口，不是第二個服務搜尋入口。
 

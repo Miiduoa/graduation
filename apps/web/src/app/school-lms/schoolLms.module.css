@@ -117,6 +117,7 @@
   display: grid;
   gap: 16px;
 }
+.content,
 .detail p {
   margin: 0;
   line-height: 1.8;

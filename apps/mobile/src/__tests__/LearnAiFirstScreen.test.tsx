@@ -88,6 +88,7 @@ test('a course card opens the materials cabinet instead of the class feed', asyn
 });
 
 test('offers the Providence coursework destination only when enabled', async () => {
+  mockAuth.profile.schoolId = 'pu';
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(false);
   const view = render(<LearnAiFirstScreen />);
   await view.findByText('迴歸分析作業');
@@ -95,6 +96,7 @@ test('offers the Providence coursework destination only when enabled', async () 
   mockAuth.profile.schoolId = 'pu';
   jest.mocked(isTronClassDataFetchEnabled).mockImplementation(scope => scope === 'student-workspace');
   view.rerender(<LearnAiFirstScreen />);
+  expect(view.queryByText('本校教學平台')).toBeNull();
   fireEvent.press(view.getByText('靜宜玩課雲課程與作業'));
   expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
     initial: false,

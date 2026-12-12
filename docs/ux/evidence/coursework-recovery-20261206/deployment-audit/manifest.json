@@ -1,0 +1,261 @@
+{
+  "archive_created_at_utc": "2026-12-06T02:41:52.839385+00:00",
+  "archive_created_at_taipei": "2026-12-06T10:41:52.839385+08:00",
+  "observations_are_not_retimestamped_at_archive_creation": true,
+  "files": [
+    {
+      "path": "github/ruleset-26004626.json",
+      "encoding": "utf8",
+      "bytes": 1461,
+      "sha256": "sha256:16f83439c4cbf5496e4c0c0792a2e7576a95b1b47b09ac32fc1336786db27cd6",
+      "content_bytes": 1461,
+      "content_sha256": "sha256:16f83439c4cbf5496e4c0c0792a2e7576a95b1b47b09ac32fc1336786db27cd6",
+      "provenance": {
+        "tool": "mcp__codex_apps__github_fetch",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/rulesets/26004626",
+        "started_at_utc": "2026-12-06T02:40:24.144Z",
+        "completed_at_utc": "2026-12-06T02:40:24.668Z",
+        "started_at_taipei": "2026-12-06T10:40:24.144+08:00",
+        "completed_at_taipei": "2026-12-06T10:40:24.668+08:00",
+        "representation": "Exact structuredContent.content string retained from the GitHub connector; raw HTTP transport bytes and headers were not supplied."
+      }
+    },
+    {
+      "path": "github/pr-2b8cee3-check-runs.json.gz",
+      "encoding": "gzip",
+      "bytes": 6076,
+      "sha256": "sha256:c1e5cd077429c287c81329ecf48d46007a0f245517dbd4a9cc5a0a968c0ae183",
+      "content_bytes": 151963,
+      "content_sha256": "sha256:94d72a7af4296def4b33aa119c89d4d6c853907bd6d19bcf98be4858f8d3c910",
+      "provenance": {
+        "tool": "mcp__codex_apps__github_fetch",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/commits/2b8cee3fb15235c8b28b878baf762aa34446f25c/check-runs?per_page=100",
+        "started_at_utc": "2026-12-06T02:40:24.146Z",
+        "completed_at_utc": "2026-12-06T02:40:25.167Z",
+        "started_at_taipei": "2026-12-06T10:40:24.146+08:00",
+        "completed_at_taipei": "2026-12-06T10:40:25.167+08:00",
+        "representation": "Exact structuredContent.content string retained from the GitHub connector; raw HTTP transport bytes and headers were not supplied."
+      }
+    },
+    {
+      "path": "github/main-99e-earlier.json",
+      "encoding": "utf8",
+      "bytes": 5510,
+      "sha256": "sha256:66ff0f50dad861618bad24b6cf645bfeac83db588390306a37484b242bcf157a",
+      "content_bytes": 5510,
+      "content_sha256": "sha256:66ff0f50dad861618bad24b6cf645bfeac83db588390306a37484b242bcf157a",
+      "provenance": {
+        "tool": "mcp__codex_apps__github_fetch",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/branches/main",
+        "cache_key": "release_dec6_main",
+        "observed_at_utc": null,
+        "observed_at_taipei": null,
+        "observation_window": {
+          "not_after_utc": "2026-12-06T02:35:10Z",
+          "not_after_taipei": "2026-12-06T10:35:10.000+08:00"
+        },
+        "timestamp_limitation": "Exact request timestamp was not retained; bounds come from surrounding tool output and clock observations.",
+        "representation": "Complete parsed API JSON retained in functions.store and serialized for this archive. Not represented as original HTTP bytes or original JSON whitespace."
+      }
+    },
+    {
+      "path": "github/main-c564-snapshot.json",
+      "encoding": "utf8",
+      "bytes": 5514,
+      "sha256": "sha256:0fb48ade6b1859b7c6bc674eb4f473c2fa3a26ced070c31eb74730f75f5492cd",
+      "content_bytes": 5514,
+      "content_sha256": "sha256:0fb48ade6b1859b7c6bc674eb4f473c2fa3a26ced070c31eb74730f75f5492cd",
+      "provenance": {
+        "tool": "mcp__codex_apps__github_fetch",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/branches/main",
+        "cache_key": "release_dec6_latest_main",
+        "observed_at_utc": null,
+        "observed_at_taipei": null,
+        "observation_window": {
+          "not_after_utc": "2026-12-06T02:35:10Z",
+          "not_after_taipei": "2026-12-06T10:35:10.000+08:00"
+        },
+        "timestamp_limitation": "Exact request timestamp was not retained; bounds come from surrounding tool output and clock observations.",
+        "representation": "Complete parsed API JSON retained in functions.store and serialized for this archive. Not represented as original HTTP bytes or original JSON whitespace."
+      }
+    },
+    {
+      "path": "github/pr-1012-snapshot.json",
+      "encoding": "utf8",
+      "bytes": 29025,
+      "sha256": "sha256:50255540b355e6f8a2e6a29c4252bbe7734bd66cbb8ccd5ff6348b73a4599f2a",
+      "content_bytes": 29025,
+      "content_sha256": "sha256:50255540b355e6f8a2e6a29c4252bbe7734bd66cbb8ccd5ff6348b73a4599f2a",
+      "provenance": {
+        "tool": "mcp__codex_apps__github_fetch",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/pulls/1012",
+        "cache_key": "release_dec6_final_pr",
+        "observed_at_utc": null,
+        "observed_at_taipei": null,
+        "observation_window": {
+          "not_before_utc": "2026-12-06T02:35:10Z",
+          "not_after_utc": "2026-12-06T02:40:06Z",
+          "not_before_taipei": "2026-12-06T10:35:10.000+08:00",
+          "not_after_taipei": "2026-12-06T10:40:06.000+08:00"
+        },
+        "timestamp_limitation": "Exact request timestamp was not retained; bounds come from surrounding tool output and clock observations.",
+        "representation": "Complete parsed API JSON retained in functions.store and serialized for this archive. Not represented as original HTTP bytes or original JSON whitespace."
+      }
+    },
+    {
+      "path": "github/pr-1012-reviews.json",
+      "encoding": "utf8",
+      "bytes": 8540,
+      "sha256": "sha256:1238b688b75e6bd6a9d4743c3575618fb40985bc300d08ceb2cd174fcc02a3ea",
+      "content_bytes": 8540,
+      "content_sha256": "sha256:1238b688b75e6bd6a9d4743c3575618fb40985bc300d08ceb2cd174fcc02a3ea",
+      "provenance": {
+        "tool": "mcp__codex_apps__github_fetch",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/pulls/1012/reviews?per_page=100",
+        "cache_key": "release_dec6_latest_reviews",
+        "observed_at_utc": null,
+        "observed_at_taipei": null,
+        "observation_window": {
+          "not_after_utc": "2026-12-06T02:35:10Z",
+          "not_after_taipei": "2026-12-06T10:35:10.000+08:00"
+        },
+        "timestamp_limitation": "Exact request timestamp was not retained; bounds come from surrounding tool output and clock observations.",
+        "representation": "Complete parsed API JSON retained in functions.store and serialized for this archive. Not represented as original HTTP bytes or original JSON whitespace."
+      }
+    },
+    {
+      "path": "github/main-c564-check-runs.json.gz",
+      "encoding": "gzip",
+      "bytes": 4571,
+      "sha256": "sha256:e74ee70f3a9393cd4b502d102e103c202c36878e8f275dfb2b51995e8cd00620",
+      "content_bytes": 140144,
+      "content_sha256": "sha256:10b4641e2d90200d1f2796890b7f4dbe49b0ca7e9c364680289f21747ebc3954",
+      "provenance": {
+        "tool": "mcp__codex_apps__github_fetch",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/commits/c56477b38524471b79b8a889ff2b6265a9d663a6/check-runs?per_page=100",
+        "cache_key": "release_dec6_final_mainChecks",
+        "observed_at_utc": null,
+        "observed_at_taipei": null,
+        "observation_window": {
+          "not_before_utc": "2026-12-06T02:35:10Z",
+          "not_after_utc": "2026-12-06T02:40:06Z",
+          "not_before_taipei": "2026-12-06T10:35:10.000+08:00",
+          "not_after_taipei": "2026-12-06T10:40:06.000+08:00"
+        },
+        "timestamp_limitation": "Exact request timestamp was not retained; bounds come from surrounding tool output and clock observations.",
+        "representation": "Complete parsed API JSON retained in functions.store and serialized for this archive. Not represented as original HTTP bytes or original JSON whitespace."
+      }
+    },
+    {
+      "path": "github/main-c564-commit.json.gz",
+      "encoding": "gzip",
+      "bytes": 6459,
+      "sha256": "sha256:1c6e634da3cc5c5da3b23ecd748301453a5d08e927b42ecbee380d88c6c0c8a3",
+      "content_bytes": 21349,
+      "content_sha256": "sha256:5665d38d9a1126144875f6315188cb84441e41ae23d1983275931f5f476a0a84",
+      "provenance": {
+        "tool": "mcp__codex_apps__github_fetch",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/commits/c56477b38524471b79b8a889ff2b6265a9d663a6",
+        "cache_key": "release_dec6_newmain_commit",
+        "observed_at_utc": null,
+        "observed_at_taipei": null,
+        "observation_window": {
+          "not_before_utc": "2026-12-06T02:35:10Z",
+          "not_after_utc": "2026-12-06T02:40:06Z",
+          "not_before_taipei": "2026-12-06T10:35:10.000+08:00",
+          "not_after_taipei": "2026-12-06T10:40:06.000+08:00"
+        },
+        "timestamp_limitation": "Exact request timestamp was not retained; bounds come from surrounding tool output and clock observations.",
+        "representation": "Complete parsed API JSON retained in functions.store and serialized for this archive. Not represented as original HTTP bytes or original JSON whitespace."
+      }
+    },
+    {
+      "path": "github/pr-2b8cee3-legacy-status.json",
+      "encoding": "utf8",
+      "bytes": 5043,
+      "sha256": "sha256:7bd5ba1c8a3a9346dbd33b6c6484e3b9ea8a1558ed6fbe004bcc4a9e9b728fb2",
+      "content_bytes": 5043,
+      "content_sha256": "sha256:7bd5ba1c8a3a9346dbd33b6c6484e3b9ea8a1558ed6fbe004bcc4a9e9b728fb2",
+      "provenance": {
+        "tool": "mcp__codex_apps__github_fetch",
+        "url": "https://api.github.com/repos/Miiduoa/graduation/commits/2b8cee3fb15235c8b28b878baf762aa34446f25c/status",
+        "cache_key": "release_dec6_status",
+        "observed_at_utc": null,
+        "observed_at_taipei": null,
+        "observation_window": {
+          "not_after_utc": "2026-12-06T02:35:10Z",
+          "not_after_taipei": "2026-12-06T10:35:10.000+08:00"
+        },
+        "timestamp_limitation": "Exact request timestamp was not retained; bounds come from surrounding tool output and clock observations.",
+        "representation": "Complete parsed API JSON retained in functions.store and serialized for this archive. Not represented as original HTTP bytes or original JSON whitespace."
+      }
+    },
+    {
+      "path": "github/pr-1012-review-threads.json",
+      "encoding": "utf8",
+      "bytes": 27,
+      "sha256": "sha256:3e8a08aebce453c022e75a478b159f99c0a339d175c62baff78fe85551e8213d",
+      "content_bytes": 27,
+      "content_sha256": "sha256:3e8a08aebce453c022e75a478b159f99c0a339d175c62baff78fe85551e8213d",
+      "provenance": {
+        "tool": "mcp__codex_apps__github_list_pull_request_review_threads",
+        "arguments": {
+          "repo_full_name": "Miiduoa/graduation",
+          "pr_number": 1012
+        },
+        "observed_at_utc": null,
+        "observed_at_taipei": null,
+        "observation_window": {
+          "not_after_utc": "2026-12-06T02:35:10Z",
+          "not_after_taipei": "2026-12-06T10:35:10.000+08:00"
+        },
+        "representation": "Cached structured response; exact request timestamp and raw HTTP bytes were not retained."
+      }
+    },
+    {
+      "path": "health-observations.json",
+      "encoding": "utf8",
+      "bytes": 2958,
+      "sha256": "sha256:fdd114c012909f5360739dbdf65e96222c928054865f844018d5cc72e2663f55",
+      "content_bytes": 2958,
+      "content_sha256": "sha256:fdd114c012909f5360739dbdf65e96222c928054865f844018d5cc72e2663f55",
+      "provenance": {
+        "kind": "honestly_labeled_observation_excerpts"
+      }
+    },
+    {
+      "path": "health-status-exec-stdout.txt",
+      "encoding": "utf8",
+      "bytes": 277,
+      "sha256": "sha256:e238731b139b56080354e23c7bc21a3c31ca971a951725ecf8f9f2feef1226a1",
+      "content_bytes": 277,
+      "content_sha256": "sha256:e238731b139b56080354e23c7bc21a3c31ca971a951725ecf8f9f2feef1226a1",
+      "provenance": {
+        "tool": "exec_command, followed by write_stdin(session_id=85712)",
+        "kind": "verbatim emitted stdout observation line copied from completed tool result; not original HTTP response"
+      }
+    },
+    {
+      "path": "summary.json",
+      "encoding": "utf8",
+      "bytes": 3142,
+      "sha256": "sha256:8c80d3d1622d4a02cd3ed0b5b6d58e203037ef7e2cfa3f4f42ce62d19670bdb7",
+      "content_bytes": 3142,
+      "content_sha256": "sha256:8c80d3d1622d4a02cd3ed0b5b6d58e203037ef7e2cfa3f4f42ce62d19670bdb7",
+      "provenance": {
+        "kind": "derived summary; immutable source files and source timestamps referenced in manifest"
+      }
+    },
+    {
+      "path": "README.md",
+      "encoding": "utf8",
+      "bytes": 3019,
+      "sha256": "sha256:a05b219c9f3c155524f9a638fec1bb1ca2edc37d833bc22f5ee44350144754a4",
+      "content_bytes": 3019,
+      "content_sha256": "sha256:a05b219c9f3c155524f9a638fec1bb1ca2edc37d833bc22f5ee44350144754a4",
+      "provenance": {
+        "kind": "archive methodology and limitations"
+      }
+    }
+  ]
+}
