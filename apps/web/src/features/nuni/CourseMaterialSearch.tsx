@@ -17,6 +17,8 @@ import {
   type SearchableMaterialsCatalog,
 } from '@/lib/courseMaterials';
 import { useClientNow } from '@/lib/useMaterialClientState';
+import { searchSchoolCourseMaterials } from '@/lib/schoolCourseMaterials';
+import type { TronClassCourseworkView } from '@/lib/useTronClassCoursework';
 import { useClasses } from './CourseUI';
 import { useNuniSession } from './Session';
 import { classroomCourseHref } from './studyNavigation';
@@ -27,24 +29,28 @@ export function CourseMaterialSearch({
   compact = false,
   seed = null,
   context = '',
+  schoolCoursework,
 }: {
   compact?: boolean;
   seed?: MaterialSearchSeed | null;
   context?: string;
+  schoolCoursework?: Pick<TronClassCourseworkView, 'snapshot' | 'phase'>;
 }) {
   const { session, pendingLogout } = useNuniSession();
   if (!session || pendingLogout) return null;
-  return <Search key={session.context} compact={compact} seed={seed} context={context} />;
+  return <Search key={session.context} compact={compact} seed={seed} context={context} schoolCoursework={schoolCoursework} />;
 }
 
 function Search({
   compact,
   seed,
   context,
+  schoolCoursework,
 }: {
   compact: boolean;
   seed: MaterialSearchSeed | null;
   context: string;
+  schoolCoursework?: Pick<TronClassCourseworkView, 'snapshot' | 'phase'>;
 }) {
   const classes = useClasses();
   const courseApi = useRef(classes);
@@ -186,6 +192,11 @@ function Search({
 
   const items: SearchableMaterial[] = catalog?.items ?? [];
   const hits = catalog && query.trim() ? searchCourseMaterials(query, items) : [];
+  const schoolSnapshot = schoolCoursework && (schoolCoursework.phase === 'ready' || schoolCoursework.phase === 'reading')
+    ? schoolCoursework.snapshot : null;
+  const schoolHits = searchSchoolCourseMaterials(query, schoolSnapshot);
+  const schoolReading = schoolCoursework?.phase === 'checking' || schoolCoursework?.phase === 'reading';
+  const schoolIncomplete = !!schoolCoursework && schoolHits.incomplete;
   const needsRestart =
     !!catalog && catalog.courses.some((course) => !course.denied && course.needsRestart);
   const canContinuePages =
@@ -207,6 +218,7 @@ function Search({
         <input
           id={inputId}
           type="search"
+          maxLength={120}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="例如：主鍵、第三週、口試簡報"
@@ -214,12 +226,16 @@ function Search({
         />
       </label>
       {reading && <p role="status">正在讀取你各門課的教材…</p>}
+      {!!query.trim() && schoolReading && <p role="status">正在更新學校教材…</p>}
       {continuing && <p role="status">正在載入較早的教材頁面…</p>}
       {restarting && <p role="status">正在重新讀取教材…</p>}
       {error && (
         <p role="alert" className={shared.notice}>
-          {error} 還沒搜到任何課的教材，請確認連線後再試。
+          {error} 部分教材尚未載入。
         </p>
+      )}
+      {!!query.trim() && schoolIncomplete && !schoolReading && (
+        <p role="status">部分學校教材尚未納入搜尋，請更新課程或進入課程查看。</p>
       )}
       {(catalog?.skipped ?? 0) > 0 && catalog && (
         <p className={styles.note}>有 {catalog.skipped} 門課目前無法查看，搜尋結果不包含這些課程。</p>
@@ -239,14 +255,14 @@ function Search({
           部分課程還有較早的教材頁面未載入。若找不到需要的內容，請繼續載入後再搜。
         </p>
       )}
-      {query.trim() && catalog && !reading && !hits.length && (
+      {query.trim() && (catalog || schoolSnapshot) && !reading && !schoolReading && !hits.length && !schoolHits.items.length && (
         <p className={shared.muted}>
-          {hasMore
-            ? `目前已載入的教材中找不到「${query.trim()}」。可繼續載入較早頁面，或改打課名、週次、檔名關鍵字。`
+          {hasMore || schoolIncomplete || !!error
+            ? `目前已載入的教材中找不到「${query.trim()}」。可改打課名、週次或檔名關鍵字。`
             : `找不到符合「${query.trim()}」的教材。可改打課名、週次或檔名關鍵字。`}
         </p>
       )}
-      {hits.length > 0 && (
+      {(hits.length > 0 || schoolHits.items.length > 0) && (
         <ul className={`${shared.list} ${styles.searchHits}`}>
           {hits.map((item) => {
             const described = describeMaterial(item);
@@ -277,7 +293,20 @@ function Search({
               </li>
             );
           })}
+          {schoolHits.items.map(item => (
+            <li key={item.key}>
+              <Link className={styles.searchHit} href={item.href}>
+                <strong>{item.title}</strong>
+                <span>{item.courseTitle} · 教材</span>
+                {item.fileNames.length > 0 && <span>{item.fileNames.slice(0, 2).join('、')}</span>}
+                <span>查看課程教材</span>
+              </Link>
+            </li>
+          ))}
         </ul>
+      )}
+      {schoolHits.total > schoolHits.items.length && (
+        <p role="status">已顯示 {schoolHits.items.length} 份學校教材，可加入課名或檔名縮小搜尋範圍。</p>
       )}
       {showContinue && (
         <button

@@ -41,6 +41,9 @@ const publicTabScreens: Record<PublicTabName, PublicStackScreens> = {
   PublicExplore: {
     Explore: 'explore',
     AIChat: 'assistant',
+    AssistantAwareness: 'assistant/awareness',
+    AssistantMemory: 'assistant/memory',
+    AssistantPermissions: 'assistant/permissions',
     Map: 'map',
     Library: 'library',
     LibraryCatalog: 'library/catalog',
@@ -64,6 +67,8 @@ const publicTabScreens: Record<PublicTabName, PublicStackScreens> = {
     },
   },
   PublicMe: {
+    DeviceSettings: 'settings',
+    LanguageSettings: 'settings/language',
     StudentCard: 'student-card',
     NuniWorkspace: 'campus-one',
     SSOLogin: 'sso-login',

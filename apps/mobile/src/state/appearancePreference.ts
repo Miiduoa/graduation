@@ -28,3 +28,21 @@ export function writeAppearanceMode(mode: AppearanceMode): Promise<void> {
   pendingWrite = write.catch(() => undefined);
   return write;
 }
+
+export const accentOptions = {
+  campus: { label: '校園色', en: 'Campus', light: null, dark: null },
+  lake: { label: '湖水藍', en: 'Lake', light: '#41646A', dark: '#93C8CC' },
+  plum: { label: '暮紫色', en: 'Plum', light: '#665770', dark: '#D0B7DF' },
+  brick: { label: '磚紅色', en: 'Brick', light: '#983F32', dark: '#EFB2A9' },
+} as const;
+export type Accent = keyof typeof accentOptions;
+export async function readAccent(): Promise<Accent> {
+  await pendingWrite;
+  const saved = await AsyncStorage.getItem('campus.accent.v1');
+  return saved && Object.hasOwn(accentOptions, saved) ? saved as Accent : 'campus';
+}
+export function writeAccent(value: Accent) {
+  const write = pendingWrite.then(() => AsyncStorage.setItem('campus.accent.v1', value));
+  pendingWrite = write.catch(() => undefined);
+  return write;
+}

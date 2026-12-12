@@ -1,0 +1,27 @@
+(node:5) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:20) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/TronClassWorkspaceScreen.test.tsx (31.663 s)
+PASS src/__tests__/DormWorkflow.test.tsx
+PASS src/__tests__/NuniWorkspaceScreen.test.tsx
+PASS src/__tests__/PublicShellNavigation.test.tsx
+PASS src/__tests__/NuniAttendance.test.tsx
+(node:28) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS src/__tests__/PreferenceScreens.test.tsx
+PASS src/__tests__/TronClassExamList.test.tsx
+PASS src/__tests__/SettingsAiFirstScreen.test.tsx
+PASS src/__tests__/TronClassAttendancePanel.test.tsx
+PASS src/__tests__/tronClassAttendanceAttempts.test.ts
+PASS src/__tests__/DeviceSettingsScreen.test.tsx
+PASS src/__tests__/schoolLinking.test.ts
+PASS src/__tests__/DormWorkflowSession.test.tsx
+PASS src/__tests__/tronClassAttendanceClient.test.ts
+PASS src/__tests__/ui/sharedTheme.test.tsx
+
+Test Suites: 15 passed, 15 total
+Tests:       489 passed, 489 total
+Snapshots:   0 total
+Time:        61.326 s, estimated 68 s
+Ran all test suites matching /src\/__tests__\/DeviceSettingsScreen.test.tsx|src\/__tests__\/PreferenceScreens.test.tsx|src\/__tests__\/SettingsAiFirstScreen.test.tsx|src\/__tests__\/PublicShellNavigation.test.tsx|src\/__tests__\/ui\/sharedTheme.test.tsx|src\/__tests__\/schoolLinking.test.ts|src\/__tests__\/TronClassWorkspaceScreen.test.tsx|src\/__tests__\/NuniWorkspaceScreen.test.tsx|src\/__tests__\/TronClassAttendancePanel.test.tsx|src\/__tests__\/DormWorkflow.test.tsx|src\/__tests__\/TronClassExamList.test.tsx|src\/__tests__\/NuniAttendance.test.tsx|src\/__tests__\/tronClassAttendanceClient.test.ts|src\/__tests__\/DormWorkflowSession.test.tsx|src\/__tests__\/tronClassAttendanceAttempts.test.ts/i.

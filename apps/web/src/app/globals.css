@@ -58,11 +58,11 @@ textarea::placeholder {
   --z-modal: 400;
 
   /* ── Backgrounds ── */
-  --bg: light-dark(#ffffff, #000000);
-  --bg-soft: light-dark(#f5f6f7, #080808);
+  --bg: light-dark(#f7f8f4, #171f1b);
+  --bg-soft: light-dark(#edf2ec, #1c2821);
 
   /* ── Surfaces ── */
-  --surface: light-dark(#ffffff, #151614);
+  --surface: light-dark(#ffffff, #202b24);
   --surface2: var(--bg-soft);
   --surface-strong: light-dark(#ffffff, #1b1c19);
   --surface-raised: light-dark(#ffffff, #252621);
@@ -209,7 +209,8 @@ textarea::placeholder {
   }
 }
 
-img[src='/icons/mark.svg'] {
+img[src='/icons/mark.svg'],
+img[data-nuni-design-icon] {
   filter: var(--nuni-mark-filter);
 }
 
