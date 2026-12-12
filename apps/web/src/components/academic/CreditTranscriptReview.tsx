@@ -191,7 +191,8 @@ function Review({ snapshot }: Props) {
             tabs={[{ id: 'all', label: '全部' }, { id: 'review', label: '需核對' }, { id: 'selected', label: '已選' }]}
             onSelect={(value) => { setFilter(value); setLimit(25); }} />
           <div className={styles.actions}>
-            <Button type="button" variant="ghost" onClick={() => setSelected((old) => [...old, ...suggestedTranscriptSelection(review).filter((item) => !old.some((entry) => entry.key === item.key))])} aria-description="僅選取明確通過且沒有同名或同課號疑義的校務紀錄">選取建議課程</Button>
+            <Button type="button" variant="ghost" onClick={() => setSelected((old) => [...old, ...suggestedTranscriptSelection(review).filter((item) => !old.some((entry) => entry.key === item.key))])} aria-describedby="credit-suggest-hint">選取建議課程</Button>
+            <span id="credit-suggest-hint" className={styles.srOnly}>僅選取明確通過且沒有同名或同課號疑義的校務紀錄</span>
             <Button type="button" variant="ghost" disabled={!selected.length} onClick={() => { setSelected([]); setClassified([]); }}>取消全部選取</Button>
           </div>
         </div>

@@ -40,7 +40,7 @@ tags:
     id: public-tab-校園
 - extendedWaitUntil:
     visible:
-      id: explore-screen
+      id: campus-directory
     timeout: 20000
 - tapOn:
     id: public-tab-訊息

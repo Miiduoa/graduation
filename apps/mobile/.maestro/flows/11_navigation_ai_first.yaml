@@ -24,7 +24,7 @@ tags: [smoke, navigation]
     id: tab-校園
 - extendedWaitUntil:
     visible:
-      id: explore-screen
+      id: campus-directory
     timeout: 30000
 - tapOn:
     id: tab-訊息

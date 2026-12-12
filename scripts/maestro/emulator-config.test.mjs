@@ -102,7 +102,7 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   for (const key of ['Today', '學習', '校園', '訊息', '我的']) {
     assert.match(nav, new RegExp(`id: tab-${key}`));
   }
-  for (const id of ['nuni-ask', 'nuni-notifications', 'explore-screen', 'community-tabs']) {
+  for (const id of ['nuni-ask', 'nuni-notifications', 'campus-directory', 'explore-screen', 'community-tabs']) {
     assert.match(nav, new RegExp(`id: ${id}`));
   }
   assert.match(nav, /- assertNotVisible:\n\s+id: tab-助理/);
@@ -122,6 +122,7 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   const sources = [
     readFileSync('apps/mobile/src/app/CampusTabBar.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/MeAiFirstScreen.tsx', 'utf8'),
+    readFileSync('apps/mobile/src/screens/CampusDirectoryScreen.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/MessagesLandingScreen.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/ExploreScreen.tsx', 'utf8'),
     readFileSync('apps/mobile/src/screens/StudentTodayScreen.tsx', 'utf8'),
@@ -131,7 +132,7 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   ].join('\n');
   assert.match(sources, /testID=\{`tab-\$\{String\(route\.name\)\}`\}/);
   for (const id of [
-    'assistant-conversation-scroll', 'explore-screen', 'student-today', 'community-tabs',
+    'assistant-conversation-scroll', 'explore-screen', 'student-today', 'campus-directory', 'community-tabs',
     'header-avatar-button', 'header-drawer-panel', 'me-home',
   ]) {
     assert.match(sources, new RegExp(`testID=["'\`]${id}\\b`));
@@ -164,7 +165,7 @@ test('guest onboarding exposes five tabs, with nuni and notifications in the too
   assert.match(onboarding, /id: school-picker-open/);
   assert.match(onboarding, /id: login-google-account/);
   assert.match(onboarding, /id: public-Map/);
-  assert.match(onboarding, /id: explore-screen/);
+  assert.match(onboarding, /id: campus-directory/);
   assert.match(onboarding, /id: public-connect/);
   assert.match(onboarding, /id: school-connection-required/);
   assert.match(publicMe, /id: public-tab-我的/);
