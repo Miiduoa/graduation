@@ -174,7 +174,8 @@ class PackagingTests(unittest.TestCase):
              str(HERE / 'readonly-288.test.mjs'),
              str(HERE / 'inject-owner-url.test.mjs'),
              str(HERE / 'fly-migrate-288.test.mjs'),
-             str(HERE / 'launch-288-migrate.test.mjs')],
+             str(HERE / 'launch-288-migrate.test.mjs'),
+             str(HERE / 'verify-migration-session.test.mjs')],
             cwd=HERE, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
