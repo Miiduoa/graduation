@@ -79,12 +79,6 @@ function ScopedPickupSchedule(props: Props & { onBack(): void }) {
     props.pickup ? props.pickup.slice(0, 10) : classDate(new Date(props.now)),
   );
   const [selectionError, setSelectionError] = useState('');
-  const [reselecting, setReselecting] = useState(false);
-  const [observedPickup, setObservedPickup] = useState(props.pickup);
-  if (observedPickup !== props.pickup) {
-    setObservedPickup(props.pickup);
-    setReselecting(false);
-  }
   const records = useMemo(
     () => [...data.imported.records, ...(data.manual ?? [])],
     [data.imported.records, data.manual],
@@ -106,11 +100,9 @@ function ScopedPickupSchedule(props: Props & { onBack(): void }) {
     pickup: props.pickup.slice(0, 10) === date ? props.pickup : '',
   };
   const result = ready ? findFoodPickupSlots(options) : null;
-  const conflict = result?.status === 'ready' && result.overlaps && !reselecting;
 
   function refresh() {
     if (props.disabled) return;
-    setReselecting(true);
     setSelectionError('');
     data.retry();
   }
@@ -133,25 +125,22 @@ function ScopedPickupSchedule(props: Props & { onBack(): void }) {
           type="button"
           variant="ghost"
           disabled={props.disabled}
-          onClick={conflict ? () => setReselecting(true) : props.onBack}
+          onClick={props.onBack}
         >
           返回
         </Button>
-        <h2>{conflict ? '重新確認取餐時間' : '找取餐空檔'}</h2>
+        <h2>找取餐空檔</h2>
       </header>
-      {conflict ? (
+      {result?.status === 'ready' && result.overlaps ? (
         <section className={styles.card} aria-label="取餐時間已變更">
           <h3>原選擇 · {props.pickup.slice(11, 16)}</h3>
           <p className={styles.warning} role="status">
             這個空檔已變更
           </p>
           <p>所選時間與課表、行程或前後預留時間重疊。請重新選擇。</p>
-          <Button type="button" variant="primary" disabled={props.disabled} onClick={refresh}>
-            重新讀取課表與行程
-          </Button>
         </section>
-      ) : (
-        <>
+      ) : null}
+      <>
           <section className={styles.card} aria-label="取餐時間">
             <h3>取餐時間</h3>
             <Input
@@ -164,7 +153,6 @@ function ScopedPickupSchedule(props: Props & { onBack(): void }) {
               onChange={(event) => {
                 setDate(event.target.value);
                 setSelectionError('');
-                setReselecting(true);
               }}
             />
             <div className={styles.durations} role="group" aria-label="預留取餐時間">
@@ -249,7 +237,6 @@ function ScopedPickupSchedule(props: Props & { onBack(): void }) {
             </Button>
           </section>
         </>
-      )}
     </section>
   );
 }

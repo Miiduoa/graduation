@@ -360,7 +360,7 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
   coursework: ReturnType<typeof useTronClassCoursework>;
   coverage: ReturnType<typeof calendarTronClassCoverage>;
 }) {
-  const { view } = coursework;
+  const { view, load } = coursework;
   const busy = view.phase === 'checking' || view.phase === 'reading';
   const snapshot = currentTronClassCourseworkSnapshot(view);
   const readTime = snapshot ? Date.parse(snapshot.fetchedAt) : NaN;
@@ -368,7 +368,7 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
   const message = view.message === '顯示上次讀取的課務，可重新讀取以更新。' ? '' : view.message;
   if (!busy && !message && coverage.complete) return null;
   return (
-    <div role="region" aria-label="學校課務狀態" aria-busy={busy}>
+    <div role="region" aria-label="靜宜玩課雲期限" aria-busy={busy}>
       {message && <p role={view.phase === 'error' ? 'alert' : 'status'}>{message}</p>}
       {busy && <p role="status">{view.phase === 'checking' ? '正在確認學校帳號…' : '正在更新學校課務…'}</p>}
       {view.phase === 'ready' && !snapshot && (
@@ -383,16 +383,26 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
         {coverage.unconfirmedCourses > 0 && <p role="status">{coverage.unconfirmedCourses} 門課的修課或授課身分尚未確認。</p>}
         {coverage.undated > 0 && <p role="status">另有 {coverage.undated} 份作業的截止日期尚未確認，可到課堂查看。</p>}
       </>}
-      {view.phase === 'disconnected' && (
-        <>
-          <Link className="btn" href="/tronclass">
-            {view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲'}
-          </Link>
-          <Link className="btn" href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">
-            {view.reconnect ? '重新登入學校帳號' : '登入學校帳號'}
-          </Link>
-        </>
-      )}
+      <div className={styles.actions}>
+        {(view.phase === 'ready' || view.phase === 'reading') && view.connection && (
+          <button type="button" className="btn" disabled={busy} onClick={() => void load(true)}>
+            {view.phase === 'reading' ? '正在讀取玩課雲期限…' : snapshot ? '更新玩課雲期限' : '讀取玩課雲期限'}
+          </button>
+        )}
+        {view.phase === 'error' && (
+          <button type="button" className="btn" onClick={() => void load(false)}>重新確認玩課雲連接</button>
+        )}
+        {view.phase === 'disconnected' && (
+          <>
+            <Link className="btn" href="/tronclass?campus=pu">
+              {view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲'}
+            </Link>
+            <Link className="btn" href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">
+              {view.reconnect ? '重新登入學校帳號' : '登入學校帳號'}
+            </Link>
+          </>
+        )}
+      </div>
     </div>
   );
 }

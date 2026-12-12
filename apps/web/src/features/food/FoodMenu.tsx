@@ -92,7 +92,6 @@ export function FoodMenu({
     null,
   );
   const [confirmed, setConfirmed] = useState(false);
-  const [pickupScheduleOpen, setPickupScheduleOpen] = useState(false);
   const now = useFoodClock();
   const [validation, setValidation] = useState('');
   const sectionPrefix = useId();
@@ -249,12 +248,6 @@ export function FoodMenu({
     });
   }
 
-  if (pickupScheduleOpen) return (
-    <FoodPickupSchedule key={JSON.stringify([accountId, schoolId])}
-      accountId={accountId} schoolId={schoolId} pickup={pickup} now={now}
-      disabled={locked || !acceptingOrders} initiallyExpanded onBack={onBack}
-      onSelect={value => { if (!locked) { updatePickup(value); setPickupScheduleOpen(false); } }} />
-  );
   return (
     <section className={styles.stack} aria-label="點餐菜單">
       <div className={styles.menuHeader}>
@@ -579,8 +572,6 @@ export function FoodMenu({
               disabled={locked || !acceptingOrders}
               onSelect={updatePickup}
             />
-            <Button type="button" disabled={locked || !acceptingOrders}
-              onClick={() => setPickupScheduleOpen(true)}>依課表找取餐時間</Button>
             <Button
               variant="primary"
               fullWidth

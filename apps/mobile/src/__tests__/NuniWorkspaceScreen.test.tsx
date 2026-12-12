@@ -1082,7 +1082,11 @@ test.each(['courses', 'food'] as const)('school sign-in from the platform %s ent
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
   mockCampusLoginAvailable.mockResolvedValue(true);
   mockAuth.signIn.mockImplementation(async () => {
-    mockAuth.session = principal;
+    const accountId = 'pa_11111111-1111-4111-8111-111111111111';
+    mockAuth.session = { ...principal, platformAccountId: accountId, expiresAt: Date.now() + 60_000 };
+    mockAuth.request.mockImplementation(async (path: string) => path === 'account-links/google/status'
+      ? { platformAccountId: accountId, currentMethod: 'tronclass', methods: ['tronclass'], googleLink: 'available' }
+      : { memberships: [] });
     return 'signed-in';
   });
   type Routes = Pick<PreAuthStackParamList, 'NuniWorkspace' | 'TronClassWorkspace'>;

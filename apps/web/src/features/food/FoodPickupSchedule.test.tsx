@@ -162,7 +162,7 @@ it('warns when the chosen pickup window now overlaps a newly read event', () => 
     },
   ];
   view.rerender(<FoodPickupSchedule {...props} pickup="2026-11-30T11:10" onSelect={vi.fn()} />);
-  expect(screen.getByText('所選取餐時間與課表、行程或前後 10 分鐘重疊。')).toBeTruthy();
+  expect(screen.getByText('所選時間與課表、行程或前後預留時間重疊。請重新選擇。')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /改成 2026-11-30 11:10/ })).toBeNull();
   expect(choice('12:10')).toBeTruthy();
 });

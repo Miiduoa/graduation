@@ -152,6 +152,7 @@ export function CampusGoogleLink({ accountId, context }: { accountId: string; co
       </>}
       {(status === 'checking' || status === 'available') && (
         <AIButton label={status === 'checking' ? '正在確認綁定…' : '選擇 Google 帳號並綁定'}
+          accessibilityLabel={status === 'checking' ? '正在確認綁定…' : '綁定 Google 帳號'}
           disabled={status === 'checking'} onPress={() => void link()} />
       )}
     </AICard>

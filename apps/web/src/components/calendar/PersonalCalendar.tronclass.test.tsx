@@ -191,11 +191,11 @@ it('restores the same homework read on home after checking the calendar binding 
   const homeLink = await screen.findByRole('link', { name: '處理作業：校方報告' });
   expect(homeLink.getAttribute('href')).toBe(buildTronClassWorkHref({ courseId: 12, homeworkId: 51, revision }));
   expect(screen.queryByRole('link', { name: '查看原作業：校方報告' })).toBeNull();
-  await screen.findByRole('link', { name: '在 TronClass 查看原作業：校方報告' });
+  await screen.findByRole('link', { name: '在 TronClass 查看原作業：校方報告（另開分頁）' });
   home.unmount();
   render(<PersonalCalendar />);
   await screen.findByRole('link', { name: '查看作業：校方報告' });
-  const calendarLink = await screen.findByRole('link', { name: '查看原作業：校方報告' });
+  const calendarLink = await screen.findByRole('link', { name: '查看原作業：校方報告（另開分頁）' });
   expect(calendarLink.getAttribute('href')).toBe(tronClassActivityHref(12, 51));
   expect(state.status).toHaveBeenCalledTimes(3);
   expect(state.sync).toHaveBeenCalledTimes(1);

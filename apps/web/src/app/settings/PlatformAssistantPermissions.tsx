@@ -154,7 +154,7 @@ function PlatformAssistantPermissionsEditor({
 }) {
   const t = useWebLanguage();
   const actionLabel = (row: typeof PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS[number]) =>
-    t(row.label, row.key === 'createPersonalEvent' ? 'Add personal calendar events' : 'Prepare food order drafts');
+    t(row.label, permissionCopy[row.key].label);
   const [snapshot, setSnapshot] = useState<PlatformAssistantPermissionState | null>(null);
   const [draft, setDraft] = useState(createDefaultPlatformAssistantPermissions);
   const [busy, setBusy] = useState<'load' | 'save' | null>('load');
@@ -289,14 +289,13 @@ function PlatformAssistantPermissionsEditor({
     <section className={styles.stack} aria-label={`${ACCOUNT}的助理權限`}>
       <div className={styles.sectionHeading}>
         <h3 className={styles.groupHeading}>{ACCOUNT}的代辦動作</h3>
-        <p>{t('選擇允許助理代辦的項目。預設開啟，每次執行仍需確認。', 'Choose the actions Nuni can prepare. You confirm each action before it runs.')}</p>
       </div>
       <div className={styles.group}>
         {PLATFORM_ASSISTANT_PERMISSION_DEFINITIONS.map((row) => (
           <div className={styles.row} key={row.key}>
             <div className={styles.rowText}>
               <h3>{actionLabel(row)}</h3>
-              <p id={`platform-permission-${row.key}`}>{t(row.description, row.key === 'createPersonalEvent' ? 'Nuni can prepare study sessions and events. Confirm each event before adding it.' : 'Nuni can prepare a draft order. Review it before placing the order.')}</p>
+              <p id={`platform-permission-${row.key}`}>{t(row.description, permissionCopy[row.key].description)}</p>
             </div>
             <button
               type="button"

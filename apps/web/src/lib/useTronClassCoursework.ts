@@ -253,7 +253,7 @@ export function useTronClassCoursework({ session, schoolId, paused, loginRevisio
         // A failed status request leaves only the previous connection object.
         // Do not present it as verified or offer an upstream read until retry.
         const verifiedRead = read && bindingVerified && connection?.connected;
-        publish({ ...initialView, phase: verifiedRead ? 'ready' : 'error',
+        publish({ ...initialView, phase: fallback ? 'ready' : 'error',
           connection: verifiedRead ? connection : null, snapshot: fallback,
           message: `${tronClassErrorMessage(error)}${fallback ? ' 目前顯示上次讀取的課務，請依下方時間核對。' : ''}` });
       }

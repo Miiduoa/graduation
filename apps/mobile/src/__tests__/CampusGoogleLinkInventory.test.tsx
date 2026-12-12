@@ -64,7 +64,7 @@ const route = (focused: boolean) => act(() => {
   mockFocused = focused;
   mockListeners[focused ? 'focus' : 'blur'].forEach(listener => listener());
 });
-const select = (view: ReturnType<typeof render>) => fireEvent.press(view.getByRole('button', { name: '選擇 Google 帳號並綁定' }));
+const select = (view: ReturnType<typeof render>) => fireEvent.press(view.getByRole('button', { name: '綁定 Google 帳號' }));
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -101,7 +101,7 @@ test('N19 reads real inventory and N20 successful linking stays visible after au
   await view.findByText('Google 帳號已綁定。');
   expect(view.getByTestId('campus-google-link')).toBeTruthy();
   expect(view.getAllByText('已綁定')).toHaveLength(2);
-  expect(view.queryByRole('button', { name: '選擇 Google 帳號並綁定' })).toBeNull();
+  expect(view.queryByRole('button', { name: '綁定 Google 帳號' })).toBeNull();
   expect(mockCredential).toHaveBeenCalledWith(transaction.clientId, transaction.nonce);
   expect(actions()).toEqual(['status', 'start', 'status', 'complete', 'status']);
   expect(mockRequest).toHaveBeenCalledWith('account-links/google/complete', 'context-a', {
@@ -122,7 +122,7 @@ test.each(['reauth-required', 'restricted', 'unavailable'])('%s inventory never 
   mockInventory = { ...available(), googleLink };
   const view = render(screen());
   await view.findByRole('button', { name: '重新確認綁定' });
-  expect(view.queryByRole('button', { name: '選擇 Google 帳號並綁定' })).toBeNull();
+  expect(view.queryByRole('button', { name: '綁定 Google 帳號' })).toBeNull();
   expect(mockCredential).not.toHaveBeenCalled();
   expect(actions()).toEqual(['status']);
 });
@@ -131,7 +131,7 @@ test('an unsupported native build keeps the action disabled', async () => {
   mockCapability.mockReturnValue({ available: false, reason: 'native-module-unavailable' });
   const view = render(screen());
   await view.findByText('尚未綁定');
-  expect(view.getByRole('button', { name: '選擇 Google 帳號並綁定' })).toBeDisabled();
+  expect(view.getByRole('button', { name: '綁定 Google 帳號' })).toBeDisabled();
   select(view);
   expect(mockCredential).not.toHaveBeenCalled();
   expect(actions()).toEqual(['status']);
@@ -160,7 +160,7 @@ test('an unknown completion cannot re-send; only status can make a manual new at
   });
   const view = render(screen());
   await view.findByText('尚未綁定');
-  const staleSelect = capturedPress(view, '選擇 Google 帳號並綁定');
+  const staleSelect = capturedPress(view, '綁定 Google 帳號');
   select(view);
   await view.findByText('尚未確認結果');
   act(() => staleSelect());
@@ -308,7 +308,7 @@ test('a chooser still pending after resume cannot complete until its own credent
   await waitFor(() => expect(mockCredential).toHaveBeenCalledTimes(1));
   app('inactive'); app('active');
   await waitFor(() => expect(actions()).toEqual(['status', 'start', 'status']));
-  expect(view.queryByRole('button', { name: '選擇 Google 帳號並綁定' })).toBeNull();
+  expect(view.queryByRole('button', { name: '綁定 Google 帳號' })).toBeNull();
   await act(async () => chosen.resolve(credential));
   await view.findByText('Google 帳號已綁定。');
   expect(actions()).toEqual(['status', 'start', 'status', 'status', 'complete', 'status']);
@@ -449,7 +449,7 @@ test('returning from N20 keeps unresolved state and never initiates another writ
   fireEvent.press(view.getByRole('button', { name: '返回帳號設定' }));
   expect(returned).toHaveBeenCalledTimes(1);
   expect(view.getByText('尚未確認結果')).toBeTruthy();
-  expect(view.queryByRole('button', { name: '選擇 Google 帳號並綁定' })).toBeNull();
+  expect(view.queryByRole('button', { name: '綁定 Google 帳號' })).toBeNull();
   expect(actions()).toEqual(['status']);
 });
 

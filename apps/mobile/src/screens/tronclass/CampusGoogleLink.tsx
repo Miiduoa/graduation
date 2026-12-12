@@ -271,7 +271,7 @@ export function CampusGoogleLink({ onReturnToAccount }: { onReturnToAccount?: ()
         </Text> : null}
         {inventory?.googleLink === 'available' && !linked ? <>
           {!capability.available ? <Text style={copy}>這個 App 版本無法選擇 Google 帳號，請更新 App。</Text> : null}
-          <AIButton label="選擇 Google 帳號並綁定" style={button} disabled={!capability.available} onPress={() => void link()} />
+          <AIButton label="選擇 Google 帳號並綁定" accessibilityLabel="綁定 Google 帳號" style={button} disabled={!capability.available} onPress={() => void link()} />
         </> : null}
         {stage === 'unknown' ? <StatusBadge warning>尚未確認結果</StatusBadge> : null}
         {(stage === 'ready' && (linked || inventory?.googleLink !== 'available')) || stage === 'unknown'

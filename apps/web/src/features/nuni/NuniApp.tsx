@@ -281,7 +281,7 @@ function Workspace({ id }: { id: string }) {
     ['quizzes', '測驗'],
     ['discussion', '課程討論'],
     ['notes', '課程筆記'],
-    ['attendance', teacher ? '點名' : '出席'],
+    ['attendance', '點名'],
     ...(teacher ? [['members', '名冊'] as [CoursePanel, string]] : []),
   ];
   const pending =
