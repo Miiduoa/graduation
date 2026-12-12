@@ -14,6 +14,7 @@ import { TronClassAgentAccess } from '@/features/tronclass/TronClassAgentAccess'
 import { TronClassAssignment } from '@/features/tronclass/TronClassAssignment';
 import type { TronClassLocalDraft } from '@/features/tronclass/tronClassLocalDraft';
 import { SourceLink, tronClassTime } from '@/features/tronclass/TronClassSource';
+import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
 import type { V2Turn } from './types';
 import styles from './AssistantTronClassResult.module.css';
 
@@ -131,16 +132,18 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
     }
   }
   return <div className={styles.result} aria-label="TronClass 查詢結果">
-    {data.unconnected && <Link className="btn" href="/tronclass">連接 TronClass</Link>}
+    {data.unconnected && <Link className="btn" href="/classroom?campus=pu">連接學校帳號</Link>}
     {result && <>
       <p className={styles.meta}>來源：靜宜大學 TronClass · 查詢時間：{tronClassTime(result.fetchedAt)}</p>
       {result.selection === 'course' || result.intent === 'courses' ? <div className={styles.choices} role="group" aria-label="選擇 TronClass 課程">
-        {snapshot?.courses.map(course => <button key={course.id} className={styles.choice} disabled={pending || inactive}
-          onClick={() => onAsk({ question: result.selection === 'course' ? question : '查詢 TronClass 作業', courseId: course.id, revision: result.revision })}>
-          <strong>{course.name}</strong>
-          <span>{[course.code, course.semester, ...course.teachers].filter(Boolean).join(' · ')}</span>
-          <span>{result.selection === 'course' ? '選擇這門課繼續' : '查詢這門課的作業'}</span>
-        </button>)}
+        {snapshot?.courses.map(course => result.selection === 'course'
+          ? <button key={course.id} className={styles.choice} disabled={pending || inactive}
+            onClick={() => onAsk({ question, courseId: course.id, revision: result.revision })}>
+            <strong>{course.name}</strong>
+          </button>
+          : !inactive ? <Link key={course.id} className={styles.choice} prefetch={false} href={schoolCourseHref(course.id)}>
+            <strong>{course.name}</strong>
+          </Link> : <strong key={course.id}>{course.name}</strong>)}
       </div> : null}
       {showHomework && !!snapshot?.homework.length && <ul className={styles.items} aria-label="TronClass 作業">
         {snapshot.homework.map(homework => {
@@ -153,6 +156,9 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
             <p className={styles.meta}>{homework.courseName} · {homework.deadline ? `${tronClassTime(homework.deadline)} 截止` : homework.deadlineLabel || '未提供截止時間'}</p>
             <p className={styles.meta}>{homework.submitted === true ? '已繳交' : homework.submitted === false ? '尚未繳交' : '尚未確認繳交狀態'}</p>
             {homework.description && <details><summary>作業要求</summary><p className={styles.literal}>{homework.description}</p></details>}
+            {!inactive && <Link prefetch={false} aria-label={`查看作業：${homework.title}`}
+              href={schoolCourseHref(homework.courseId, snapshot.courses.find(course => course.id === homework.courseId)?.courseRole === 'student'
+                ? { homeworkId: homework.id } : { tab: 'homework' })}>查看作業</Link>}
             {action && !editing && <button className="btn" disabled={pending || inactive}
               onClick={() => onAsk({ question: '幫我準備 TronClass 作業', courseId: homework.courseId, homeworkId: homework.id, revision: result.revision })}>準備 {homework.title}</button>}
             {workHref && <Link className="btn" href={workHref} aria-label={`繼續處理 ${homework.title}`}>繼續處理</Link>}
@@ -163,7 +169,8 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
         {snapshot.announcements.map(item => <li key={`${item.courseId}:${item.id}`}>
           <h4>{item.title}</h4><p className={styles.meta}>{item.courseName}{item.publishedAt ? ` · ${tronClassTime(item.publishedAt)}` : ''}</p>
           <p className={styles.literal}>{item.content}</p>
-          <SourceLink href={item.href}>查看公告來源</SourceLink>
+          {!inactive && typeof item.courseId === 'number' && <Link prefetch={false}
+            href={schoolCourseHref(item.courseId, { tab: 'announcements' })}>查看課程公告</Link>}
         </li>)}
       </ul>}
       {showMaterials && !!snapshot?.materials.length && <ul className={styles.items} aria-label="TronClass 教材">
@@ -175,7 +182,8 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
           })}
           {!inactive && result.actions.map(action => action.kind === 'download_material' && action.courseId === material.courseId && String(action.activityId) === String(material.id)
             ? <AgentMaterialDownload key={`${action.id}:${result.requestId}`} action={action} client={client} disabled={pending} onAuthorityChanged={invalidate} /> : null)}
-          {!material.files.length && <SourceLink href={material.href}>查看教材來源</SourceLink>}
+          {!inactive && typeof material.courseId === 'number' && <Link prefetch={false}
+            href={schoolCourseHref(material.courseId, { tab: 'materials' })}>查看課程教材</Link>}
         </li>)}
       </ul>}
       {snapshot?.partial && <p className={styles.notice}>部分資料尚未查詢完成，這份清單可能不完整。請依下方紀錄重新查詢。</p>}
@@ -209,7 +217,7 @@ export function AssistantTronClassResult({ data, question, client, owner, contex
     <div className={styles.actions}>
       <button className="btn" disabled={pending} onClick={() => onAsk({ question, ...(retryRevision ? { revision: retryRevision } : {}) })}>重新查詢 TronClass</button>
       <button className={styles.textButton} onClick={() => setAccess(showAccess ? null : inactive ? 'current' : 'source')}>{showAccess ? '收起助理權限' : '管理 TronClass 助理權限'}</button>
-      <Link href="/tronclass" className={styles.textButton}>TronClass 課程空間</Link>
+      <Link href="/classroom?campus=pu" className={styles.textButton}>課程與作業</Link>
     </div>
     {showAccess && <TronClassAgentAccess client={client} compact revision={access === 'source' ? sourceRevision : undefined}
       expectedVersion={access === 'source' ? result?.grantVersion : undefined}

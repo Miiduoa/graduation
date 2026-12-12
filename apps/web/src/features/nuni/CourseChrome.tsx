@@ -138,7 +138,7 @@ export function CourseSignInPrompt({
   headingLevel = 2,
 }: {
   title: string;
-  description: string;
+  description?: string;
   action: ReactNode;
   headingLevel?: 1 | 2;
 }) {
@@ -150,7 +150,7 @@ export function CourseSignInPrompt({
       </span>
       <div className={styles.signInText}>
         <Heading id="course-sign-in-title">{title}</Heading>
-        <p>{description}</p>
+        {description && <p>{description}</p>}
       </div>
       <div className={styles.signInAction}>{action}</div>
     </section>

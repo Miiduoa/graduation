@@ -1,4 +1,5 @@
 // Dedicated account-link flow. Never route it through ordinary sign-in or change SESSION_COOKIE.
+import { platformDestination } from '../accountDestination';
 import { createHash, randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { NuniError, nuniRecord } from '@campus/shared/src/nuni';
@@ -21,6 +22,7 @@ const ACCOUNT_ID = /^pa_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 type Outcome = 'acknowledged' | 'cancelled' | 'unknown' | 'reauth' | 'conflict' | 'unavailable' | 'invalid';
 type LinkTransaction = {
   transactionId: string; nonce: string; clientId: string; state: string;
+  returnUrl?: string;
   verifier: string; context: string; callback: string; expiresAt: number;
 };
 
@@ -36,23 +38,26 @@ export function googleAccountLinkEnabled(): boolean {
     !!process.env.PLATFORM_GOOGLE_CLIENT_SECRET?.trim();
 }
 
-function result(outcome: Outcome): NextResponse {
-  const response = NextResponse.redirect(new URL(GOOGLE_LINK_PAGE + '?result=' + outcome, publicOrigin()), 303);
+function result(outcome: Outcome, returnUrl?: string): NextResponse {
+  const url = new URL(GOOGLE_LINK_PAGE, publicOrigin());
+  url.searchParams.set('result', outcome);
+  if (returnUrl) url.searchParams.set('returnUrl', returnUrl);
+  const response = NextResponse.redirect(url, 303);
   response.headers.set('Cache-Control', 'private, no-store');
   response.headers.set('Referrer-Policy', 'no-referrer');
   // Never clear or set the platform session, ordinary login cookie, or another tab's link cookie.
   return response;
 }
-function failure(error: unknown): NextResponse {
+function failure(error: unknown, returnUrl?: string): NextResponse {
   try {
     if (error instanceof NuniError) {
       if (error.code === 'ORIGIN_REJECTED') return jsonResponse({ error: 'ORIGIN_REJECTED' }, 403);
-      if (error.code === 'GOOGLE_LINK_CONFLICT') return result('conflict');
-      if (error.status === 401 || error.code === 'SESSION_CHANGED') return result('reauth');
-      if (error.status === 400 || error.status === 413 || error.status === 422) return result('invalid');
+      if (error.code === 'GOOGLE_LINK_CONFLICT') return result('conflict', returnUrl);
+      if (error.status === 401 || error.code === 'SESSION_CHANGED') return result('reauth', returnUrl);
+      if (error.status === 400 || error.status === 413 || error.status === 422) return result('invalid', returnUrl);
     }
     // A write may have committed before its response was lost. No automatic replay.
-    return result('unknown');
+    return result('unknown', returnUrl);
   } catch {
     return jsonResponse({ error: 'GOOGLE_LINK_UNAVAILABLE' }, 503);
   }
@@ -77,17 +82,20 @@ function linkRequest(action: 'start' | 'complete' | 'cancel', session: PlatformS
 
 export async function startGoogleLink(request: NextRequest): Promise<NextResponse> {
   if (!googleAccountManagementEnabled()) return jsonResponse({ error: 'GOOGLE_LINK_UNAVAILABLE' }, 404);
+  let returnUrl: string | undefined;
   try {
     requireSameOrigin(request);
     if (request.nextUrl.search || request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/x-www-form-urlencoded')
       throw new NuniError(400, 'INVALID_INPUT');
     const session = currentSession(request);
     const form = new URLSearchParams((await boundedBytes(request, 4096)).toString('utf8'));
-    if ([...form.keys()].sort().join(',') !== 'confirm,context' || form.get('confirm') !== 'link-google')
+    const keys = [...form.keys()].sort().join(',');
+    returnUrl = form.has('returnUrl') ? platformDestination(form.get('returnUrl')) : undefined;
+    if (!['confirm,context', 'confirm,context,returnUrl'].includes(keys) || form.get('confirm') !== 'link-google')
       throw new NuniError(400, 'INVALID_INPUT');
     const context = sessionContext(session);
     if (!equalSecret(form.get('context'), context)) throw new NuniError(409, 'SESSION_CHANGED');
-    if (!googleAccountLinkEnabled()) return result('unavailable');
+    if (!googleAccountLinkEnabled()) return result('unavailable', returnUrl);
 
     const startedAt = Date.now();
     const tx = nuniRecord(await linkRequest('start', session, {}));
@@ -99,13 +107,13 @@ export async function startGoogleLink(request: NextRequest): Promise<NextRespons
       throw new NuniError(502, 'INVALID_RESPONSE');
 
     const expiresAt = Math.min(startedAt + tx.expiresInSeconds * 1000, session.expiresAt);
-    if (expiresAt <= Date.now()) return result('reauth');
+    if (expiresAt <= Date.now()) return result('reauth', returnUrl);
     const state = randomBytes(32).toString('base64url');
     const verifier = randomBytes(32).toString('base64url');
     const callback = callbackUrl();
     const pending: LinkTransaction = {
       transactionId: tx.transactionId, nonce: tx.nonce, clientId: tx.clientId,
-      context, state, verifier, callback, expiresAt,
+      context, state, verifier, callback, expiresAt, ...(returnUrl ? { returnUrl } : {}),
     };
     const url = new URL(GOOGLE_AUTH);
     url.search = new URLSearchParams({
@@ -118,7 +126,7 @@ export async function startGoogleLink(request: NextRequest): Promise<NextRespons
     response.headers.set('Location', url.href);
     setCookie(response, GOOGLE_LINK_COOKIE, pending, expiresAt);
     return response;
-  } catch (error) { return failure(error); }
+  } catch (error) { return failure(error, returnUrl); }
 }
 
 function readTransaction(request: NextRequest, session: PlatformSession): LinkTransaction | null {
@@ -130,20 +138,22 @@ function readTransaction(request: NextRequest, session: PlatformSession): LinkTr
       tx.expiresAt <= Date.now() || tx.expiresAt > Date.now() + 300_000) return null;
   return {
     transactionId: tx.transactionId, nonce: tx.nonce, clientId: tx.clientId, state: tx.state,
-    verifier: tx.verifier, context: tx.context, callback: callbackUrl(), expiresAt: tx.expiresAt,
+    verifier: tx.verifier, context: tx.context, ...(typeof tx.returnUrl === 'string' ? { returnUrl: platformDestination(tx.returnUrl) } : {}), callback: callbackUrl(), expiresAt: tx.expiresAt,
   };
 }
 
 export async function finishGoogleLink(request: NextRequest): Promise<NextResponse> {
   if (!googleAccountManagementEnabled()) return jsonResponse({ error: 'GOOGLE_LINK_UNAVAILABLE' }, 404);
+  let returnUrl: string | undefined;
   try {
     const session = currentSession(request);
     const tx = readTransaction(request, session);
     const query = request.nextUrl.searchParams;
     if (!tx || query.getAll('state').length !== 1 || !equalSecret(query.get('state'), tx.state))
       return result('invalid');
+    returnUrl = tx.returnUrl;
     // The account-management read stays available if new linking was paused during OAuth.
-    if (!googleAccountLinkEnabled()) return result('unavailable');
+    if (!googleAccountLinkEnabled()) return result('unavailable', returnUrl);
     // A stale or mismatched callback cannot delete a newer cookie or cancel a different transaction.
     const linkInput = { transactionId: tx.transactionId, nonce: tx.nonce };
     if (query.has('error')) {
@@ -151,7 +161,7 @@ export async function finishGoogleLink(request: NextRequest): Promise<NextRespon
         return result('invalid');
       const cancelled = nuniRecord(await linkRequest('cancel', session, linkInput));
       // not-pending can mean completed, expired, or already cancelled; do not guess.
-      return result(cancelled.status === 'cancelled' ? 'cancelled' : 'unknown');
+      return result(cancelled.status === 'cancelled' ? 'cancelled' : 'unknown', tx.returnUrl);
     }
     const code = query.get('code');
     if (query.getAll('code').length !== 1 || !code || code.length > 4000)
@@ -167,11 +177,11 @@ export async function finishGoogleLink(request: NextRequest): Promise<NextRespon
     }, 32 * 1024, { retry: false }));
     if (typeof token.id_token !== 'string' || token.id_token.length < 32 || token.id_token.length > 16384)
       throw new NuniError(502, 'INVALID_RESPONSE');
-    if (tx.expiresAt <= Date.now() || session.expiresAt <= Date.now()) return result('reauth');
+    if (tx.expiresAt <= Date.now() || session.expiresAt <= Date.now()) return result('reauth', returnUrl);
     const completed = nuniRecord(await linkRequest('complete', session, { ...linkInput, idToken: token.id_token }));
     if ((completed.status !== 'linked' && completed.status !== 'already-linked') ||
-        !hasPattern(completed.platformAccountId, ACCOUNT_ID)) return result('unknown');
+        !hasPattern(completed.platformAccountId, ACCOUNT_ID)) return result('unknown', returnUrl);
     // The page treats result as non-authoritative navigation copy, not a credential inventory.
-    return result('acknowledged');
-  } catch (error) { return failure(error); }
+    return result('acknowledged', tx.returnUrl);
+  } catch (error) { return failure(error, returnUrl); }
 }

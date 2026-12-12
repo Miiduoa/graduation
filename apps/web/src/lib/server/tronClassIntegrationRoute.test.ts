@@ -144,11 +144,30 @@ it('shares the bounded personal-results quota with exams and leaves coursework s
   expect((await request({ action: 'sync', courseId: 101, revision })).status).toBe(200);
 });
 
+it('limits historical reads to a versioned index or a single verified course', async () => {
+  const { request, courses, exams, courseGrades, read } = setup();
+  const archive = { coursePeriod: 'ended', courseContextVersion: 1, revision };
+  for (const input of [
+    { ...archive, action: 'sync' }, { ...archive, action: 'courses', revision: undefined },
+    { ...archive, action: 'courses', courseContextVersion: 2 }, { ...archive, action: 'courses', coursePeriod: 'other' },
+    { ...archive, action: 'sync', courseId: 101, overviewContents: true }, { ...archive, action: 'prepare', courseId: 101, homeworkId: 1 },
+  ]) expect((await request(input)).status).toBe(422);
+  expect(courses).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  expect((await request({ ...archive, action: 'courses' })).status).toBe(200);
+  expect(courses).toHaveBeenCalledExactlyOnceWith(ownerKey, expect.any(AbortSignal), revision, 'ended');
+  for (const action of ['sync', 'exams', 'course-grades'])
+    expect((await request({ ...archive, action, courseId: 101 })).status).toBe(200);
+  expect(read).toHaveBeenCalledExactlyOnceWith(ownerKey, { revision, courseId: 101, coursePeriod: 'ended' }, expect.any(AbortSignal));
+  expect(exams).toHaveBeenCalledExactlyOnceWith(ownerKey, { revision, courseId: 101, coursePeriod: 'ended' }, expect.any(AbortSignal));
+  expect(courseGrades).toHaveBeenCalledExactlyOnceWith(ownerKey, 101, revision, expect.any(AbortSignal), 'ended');
+});
+
 it.each(['courses', 'sync'] as const)('keeps the legacy %s response compatible with released clients', async action => {
   const { request, courses, read } = setup();
   const source = { revision, fetchedAt: '2026-12-04T00:00:00.000Z',
     courses: [{ id: 101, name: '資料庫', code: 'CS01', teachers: ['王老師'], semester: '115-1',
-      status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
+      schedule: '週三 09:00', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
     errors: [], partial: false,
     ...(action === 'courses' ? { kind: 'course-index' } : { homework: [], announcements: [], materials: [] }) };
   (action === 'courses' ? courses : read).mockResolvedValue(source);
@@ -156,6 +175,7 @@ it.each(['courses', 'sync'] as const)('keeps the legacy %s response compatible w
   expect(response.status).toBe(200);
   const body = await response.json();
   expect(body.courses[0]).not.toHaveProperty('courseRole');
+  expect(body.courses[0]).not.toHaveProperty('schedule');
   expect(body.courses[0]).toMatchObject({ id: 101, name: '資料庫' });
   expect(source.courses[0].courseRole).toBe('teacher');
 });
@@ -164,7 +184,7 @@ it.each(['courses', 'sync'] as const)('returns course context only for the suppo
   const { request, courses, read, authenticate } = setup();
   const source = { revision, fetchedAt: '2026-12-04T00:00:00.000Z',
     courses: [{ id: 101, name: '資料庫', code: 'CS01', teachers: [], semester: null,
-      status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
+      schedule: '週三 09:00', status: 'ongoing', href: 'https://tronclass.pu.edu.tw/course/101/content', courseRole: 'teacher' }],
     errors: [], partial: false,
     ...(action === 'courses' ? { kind: 'course-index' } : { homework: [], announcements: [], materials: [] }) };
   (action === 'courses' ? courses : read).mockResolvedValue(source);

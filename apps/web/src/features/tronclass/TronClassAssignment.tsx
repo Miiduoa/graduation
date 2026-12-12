@@ -905,7 +905,7 @@ export function TronClassAssignment({
             {displayTitle}
           </h2>
         </div>
-        <button className={styles.textButton} disabled={working || (prepareOnly && continueDraftDisabled)} onClick={onClose}>
+        <button type="button" className={styles.textButton} disabled={working || (prepareOnly && continueDraftDisabled)} onClick={working ? undefined : onClose}>
           {prepareOnly ? '關閉作業準備' : '返回作業清單'}
         </button>
       </div>

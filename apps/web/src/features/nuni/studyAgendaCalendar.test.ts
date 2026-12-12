@@ -6,6 +6,7 @@ import {
   studyCalendarKey,
   studyCalendarTaskUrl,
   studyDeadline,
+  serializeStudyCalendar,
 } from '@campus/shared/src/studyAgendaCalendar';
 
 const task = (overrides: Partial<NuniStudyTask> = {}): NuniStudyTask => ({
@@ -76,5 +77,14 @@ describe('未繳期限快照', () => {
     const url = new URL(studyCalendarTaskUrl(task({ courseId: 'c?token=secret', id: 'a\r\nX:1' })));
     expect([...url.searchParams.keys()]).toEqual(['view']);
     expect(url.hash).toContain('%0D%0A');
+  });
+
+  it('refuses an inexact deadline or non-classroom destination in a read-only export event', () => {
+    const event = { key: 'school:pu:41:homework:1', title: '報告', courseTitle: '資料庫', kind: 'assignment' as const,
+      dueAt: '2026-11-02T00:30:00+08:00', taskUrl: 'https://nuni.tw/classroom/school/41?campus=pu&homework=1' };
+    expect(() => serializeStudyCalendar([{ ...event, dueAt: '2026-11-02' }])).toThrow();
+    for (const taskUrl of ['https://outside.example/classroom/school/41', 'https://nuni.tw@outside.example/classroom/', 'https://token@ nuni.tw/classroom/', 'https://nuni.tw/auth/platform/campus']) {
+      expect(() => serializeStudyCalendar([{ ...event, taskUrl }])).toThrow();
+    }
   });
 });

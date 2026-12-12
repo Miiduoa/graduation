@@ -322,6 +322,33 @@ it('opens the reviewed source directly and starts a plan from the brief during t
   expect(actions()).toEqual(['workspace-course', 'plan', 'plan']);
 });
 
+it.each(['earlier', 'undated', 'loading', 'partial'] as const)(
+  'does not automatically skip %s school coursework or send its IDs to the nuni planner', async condition => {
+    const schoolTask: HomeTask = { id: '51', courseId: '12', schoolId: 'pu', title: '校方優先作業', courseName: '校方課程',
+      kind: 'assignment', dueAt: condition === 'undated' ? null : '2026-11-13T15:00:00+08:00',
+      href: '/classroom/school/12?campus=pu&homework=51' };
+    const { actions, calls } = api(cardFor(), call => call.action === 'workspace-course'
+      ? json(directoryReceipt(reviewedWorkspace, 'pu')) : undefined);
+    render(<TodayAgent {...props} compact tasks={[{ ...urgent, courseId: reviewedWorkspace }]}
+      schoolCoursework={{ source: 'tronclass', tasks: condition === 'loading' || condition === 'partial' ? [] : [schoolTask],
+        loading: condition === 'loading', error: condition === 'partial' ? '繳交狀態待確認' : undefined }} />);
+    if (condition === 'earlier' || condition === 'undated') {
+      expect((await screen.findByRole('link', { name: '查看作業 · 校方優先作業' })).getAttribute('href'))
+        .toBe('/classroom/school/12?campus=pu&homework=51');
+      fireEvent.click(await screen.findByText(/選一件待辦，找 30 分鐘空檔/));
+    }
+    const choose = await screen.findByRole('button', { name: condition === 'earlier' || condition === 'undated'
+      ? `替「${urgent.title}」找 30 分鐘準備時間` : '找準備時段' });
+    expect(actions()).toEqual(['workspace-course']);
+    fireEvent.click(choose);
+    await screen.findByRole('button', { name: '確認' });
+    expect(calls.filter(call => call.action === 'plan').map(call => call.body.task)).toEqual(
+      Array(2).fill({ workspaceId: reviewedWorkspace, taskId: urgent.id, kind: 'assignment' }),
+    );
+    expect(JSON.stringify(calls)).not.toMatch(/校方優先作業|"workspaceId":"12"|"taskId":"51"/);
+  },
+);
+
 it.each(['school', 'account', 'refresh'] as const)(
   'withdraws the homepage evidence immediately on %s change and ignores stale or revoked receipts', async change => {
     const first = deferred<Response>();

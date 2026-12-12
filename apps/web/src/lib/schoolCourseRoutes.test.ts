@@ -28,7 +28,6 @@ describe('school course destinations', () => {
   });
 });
 
-
 it('keeps attendance scoped to the verified school course', () => {
   expect(schoolCourseHref(12, { tab: 'attendance' })).toBe('/classroom/school/12?campus=pu&tab=attendance');
   expect(parseSchoolCourseDestination('12', { campus: 'pu', tab: 'attendance' })).toEqual({ courseId: 12, tab: 'attendance' });
