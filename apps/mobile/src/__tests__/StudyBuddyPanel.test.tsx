@@ -1,7 +1,7 @@
 import React from 'react';
 import { Alert, Pressable, RefreshControl, Switch, Text, TouchableOpacity } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { rootNavigateNested2 } from '../app/rootNavigation';
+import { rootNavigateNested } from '../app/rootNavigation';
 import { StudyBuddyPanel } from '../screens/community/StudyBuddyPanel';
 import { CampusSocialNavProvider } from '../screens/social/CampusSocialNavContext';
 import {
@@ -37,7 +37,7 @@ jest.mock('../firebase', () => ({ isFirebaseMockMode: () => mockFirebaseMockMode
 jest.mock('../services/tronClassDataEnabled', () => ({
   isTronClassDataFetchEnabled: () => mockRosterEnabled,
 }));
-jest.mock('../app/rootNavigation', () => ({ rootNavigateNested2: jest.fn(() => true) }));
+jest.mock('../app/rootNavigation', () => ({ rootNavigateNested: jest.fn(() => true) }));
 jest.mock('../services/dmConversations', () => ({ prepareDmConversation: jest.fn() }));
 jest.mock('../services/studyBuddyEngine', () => ({
   UNNAMED_CLASSMATE: '未提供姓名',
@@ -372,8 +372,8 @@ describe('同修同學：名冊同學的卡片只列名冊上有的事', () => {
     expect(view.getByText(NO_ACCOUNT)).toBeTruthy();
     expect(view.queryByText('聯絡學伴')).toBeNull();
     fireEvent.press(view.getByRole('button', { name: '用名字在同校成員裡尋找 小柏' }));
-    expect(rootNavigateNested2).toHaveBeenCalledTimes(1);
-    expect(rootNavigateNested2).toHaveBeenCalledWith('我的', '訊息', 'FriendSearch', {
+    expect(rootNavigateNested).toHaveBeenCalledTimes(1);
+    expect(rootNavigateNested).toHaveBeenCalledWith('訊息', 'FriendSearch', {
       initialQuery: '小柏',
     });
   });

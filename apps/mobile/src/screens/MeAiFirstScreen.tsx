@@ -19,7 +19,7 @@ import { useNuniSession } from '../state/nuniSession';
 import { usePermissions } from '../hooks/usePermissions';
 import { safeNavigate } from '../utils/safeNavigate';
 import { loadFailureCopy } from '../utils/loadFailureCopy';
-import { rootNavigateNested, rootNavigateNested2 } from '../app/rootNavigation';
+import { rootNavigateNested } from '../app/rootNavigation';
 import { accountRows, isMeRowVisible, meRowGroups, type AccountRow } from './meRowModel';
 import { useSignOutFeedback } from './useSignOutFeedback';
 
@@ -105,13 +105,13 @@ export default function MeAiFirstScreen() {
       ]);
       return;
     }
-    if (row.id === 'socialAndMessages') { rootNavigateNested2('我的', '訊息', 'CampusSocialScreen'); return; }
-    if (row.id === 'friends') { rootNavigateNested2('我的', '訊息', 'FriendsManage'); return; }
-    if (row.id === 'dorm') { rootNavigateNested2('助理', '校園', 'Dormitory'); return; }
+    if (row.id === 'socialAndMessages') { rootNavigateNested('訊息', 'CampusSocialScreen'); return; }
+    if (row.id === 'friends') { rootNavigateNested('訊息', 'FriendsManage'); return; }
+    if (row.id === 'dorm') { rootNavigateNested('校園', 'Dormitory'); return; }
     if (row.id === 'assistantAwareness') { rootNavigateNested('助理', 'AssistantAwareness'); return; }
     if (row.id === 'assistantMemory') { rootNavigateNested('助理', 'AssistantMemory'); return; }
     if (row.id === 'publicSocialPage') {
-      if (uid) rootNavigateNested2('我的', '訊息', 'CreatorProfile', { memberUid: uid });
+      if (uid) rootNavigateNested('訊息', 'CreatorProfile', { memberUid: uid });
       return;
     }
     if (!row.screen) return;

@@ -6,7 +6,7 @@
 完成訪客 onboarding 或登入 nuni 平台帳號，不會取得這個學校工作區。
 
 訪客與只登入 nuni 帳號時，App 使用同名同序的五分頁公開殼層（今天｜課務｜校園｜交流｜我的），
-分頁 testID 是 `public-tab-*`（`Today`、`學習`、`校園`、`訊息`、`我的`；畫面「課務」對應 `public-tab-學習`），從「今天」（`public-today`）開始；登入頁 `login-landing`
+分頁 testID 是 `public-tab-*`（`Today`、`學習`、`校園`、`訊息`、`我的`；畫面「課務」對應 `public-tab-學習`、「交流」對應 `public-tab-訊息`），從「今天」（`public-today`）開始；登入頁 `login-landing`
 在「我的」分頁。`helpers/open-public-me.yaml` 等待公開殼層、確認沒有 `tab-Today` 後切到「我的」。
 頁首的問 nuni 與通知使用 `nuni-ask`、`nuni-notifications`，公開殼層加上 `public-` 前綴。
 學校殼層會保留登入前所在的分頁，因此 `sign-in-student.yaml` 與 02 登入後先點 `tab-Today`

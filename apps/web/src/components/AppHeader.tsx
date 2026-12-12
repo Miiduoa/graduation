@@ -2,15 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import {
-  Suspense,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from './AuthGuard';
 import { CampusServiceMenu } from './CampusServiceMenu';
 import { CampusIcon } from './CampusIcon';
@@ -33,6 +25,13 @@ import { useOptionalAgentPerception } from './agentPerception/AgentPerceptionCon
 import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 import { TodayCampusEntry } from './TodayCampusEntry';
 import { NuniDesignIcon } from './NuniDesignIcon';
+import { notificationInboxPath } from '@/lib/notificationInboxNavigation';
+import {
+  WORKSPACE_LABELS,
+  workspaceChoices,
+  workspaceForPath,
+  workspaceLinks,
+} from '@/lib/desktopWorkspaces';
 
 function closeNavigationPopovers(header: HTMLElement | null, except?: HTMLDetailsElement) {
   header
@@ -67,6 +66,7 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
   const header = useRef<HTMLElement>(null);
   const primaryNavigation = useRef<HTMLElement>(null);
   const accountMenu = useRef<HTMLDetailsElement>(null);
+  const workspaceMenu = useRef<HTMLDetailsElement>(null);
   const accountTrigger = useRef<HTMLElement>(null);
   const [accountScope, setAccountScope] = useState<string | null>(null);
   const [assistant, setAssistant] = useState<AssistantPanelState | null>(null);
@@ -170,6 +170,9 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
       if (accountMenu.current?.open && !accountMenu.current.contains(event.target)) {
         accountMenu.current.open = false;
       }
+      if (workspaceMenu.current?.open && !workspaceMenu.current.contains(event.target)) {
+        workspaceMenu.current.open = false;
+      }
       if (
         assistantOpen &&
         !quickPanel.current?.contains(event.target) &&
@@ -215,11 +218,27 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
       window.removeEventListener('scroll', updateHeaderInset);
     };
   }, [assistantOpen]);
+  const checking = !hydrated || loading || nuni.loading;
   const activeSection = primaryNavigationSection(pathname);
+  const workspaceId = workspaceForPath(pathname);
+  const roleLinks = workspaceLinks(workspaceId, {
+    pathname: pathname || '/',
+    search: params,
+    hash,
+  });
+  const choices = workspaceChoices({
+    current: workspaceId,
+    hasSchoolRole: !checking && !!nuni.session?.schoolRoles?.length,
+    isPlatformOperator: !checking && !!nuni.session?.isPlatformOperator,
+  });
+  const onWorkspaceClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (workspaceMenu.current && isCurrentTabNavigationClick(event, event.currentTarget)) {
+      workspaceMenu.current.open = false;
+    }
+  };
   const href = (path: string) => campusServiceHref(path, context);
   const currentPage = currentReturnPath(pathname || '/', params?.size ? `?${params}` : '', hash);
   const loginPage = ['/login', '/classroom/login', '/admin/login'].includes(pathname || '');
-  const checking = !hydrated || loading || nuni.loading;
   const restoredReturn = useRef<string | null>(null);
   useEffect(() => {
     if (hash !== '#campus-assistant-entry') {
@@ -309,7 +328,12 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
               </small>
             )}
           </button>
-          <Link className={headerStyles.notifications} href={href('/messages')} aria-label="通知">
+          <Link
+            href={href(notificationInboxPath(null))}
+            className={headerStyles.notifications}
+            aria-label="通知"
+            aria-current={pathname === '/messages' ? 'page' : undefined}
+          >
             <CampusIcon name="bell" />
             <NavigationLinkFeedback label="通知" />
           </Link>
@@ -456,11 +480,56 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
             </LoginLink>
           ) : null}
         </div>
-        <div className={headerStyles.navigationRail} data-campus-navigation-rail>
-          <Link className={headerStyles.switcher} href={href('/profile/work')} aria-label="切換工作">
-            <span>{pathname === '/profile/work' ? '切換工作' : '個人空間'}</span>
-            <CampusIcon name="chevron" size={18} />
-          </Link>
+        <div
+          className={headerStyles.navigationRail}
+          data-campus-navigation-rail
+          data-workspace={workspaceId}
+        >
+          <details
+            ref={workspaceMenu}
+            key={navigationScope}
+            name="campus-navigation-popover"
+            className={headerStyles.workspaceSwitch}
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Escape' &&
+                !event.nativeEvent.isComposing &&
+                event.currentTarget.open
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector('summary')?.focus({ preventScroll: true });
+              }
+            }}
+          >
+            <summary aria-label={`切換工作空間，目前為${WORKSPACE_LABELS[workspaceId]}`}>
+              <span>{WORKSPACE_LABELS[workspaceId]}</span>
+              <CampusIcon name="chevron" size={16} />
+            </summary>
+            <ul className={headerStyles.workspaceChoices} aria-label="工作空間">
+              {choices.map((choice) => (
+                <li key={choice.id}>
+                  <Link
+                    href={choice.id === 'student' ? href(choice.href) : choice.href}
+                    aria-current={choice.id === workspaceId ? 'true' : undefined}
+                    onClick={onWorkspaceClick}
+                  >
+                    {choice.label}
+                  </Link>
+                </li>
+              ))}
+              <li>
+                <Link
+                  href={href('/profile/work')}
+                  aria-current={pathname === '/profile/work' ? 'page' : undefined}
+                  onClick={onWorkspaceClick}
+                >
+                  {t('切換工作', 'Switch work')}
+                </Link>
+              </li>
+            </ul>
+          </details>
           <nav ref={primaryNavigation} aria-label="主要導覽" className={headerStyles.nav}>
             {PRIMARY_DESTINATIONS.map((destination) => (
               <Link
@@ -485,13 +554,32 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
               </Link>
             ))}
           </nav>
+          {/* After the primary tab bar, which owns the rail's first <nav> view-transition name. */}
+          {roleLinks.length > 0 && (
+            <nav
+              aria-label={`${WORKSPACE_LABELS[workspaceId]}導覽`}
+              className={headerStyles.roleNav}
+            >
+              {roleLinks.map((link) => (
+                <Link
+                  key={link.id}
+                  href={link.href}
+                  aria-current={link.current ? 'page' : undefined}
+                >
+                  <CampusIcon name={link.icon} size={20} />
+                  <span>{link.label}</span>
+                  <NavigationLinkFeedback label={link.label} />
+                </Link>
+              ))}
+            </nav>
+          )}
           <nav className={headerStyles.workspaceTools} aria-label="工作工具">
             <Link href={href('/explore')} aria-current={activeSection === 'explore' ? 'page' : undefined}>
               <CampusIcon name="search" size={20} />
               <span>探索</span>
               <NavigationLinkFeedback label="探索" />
             </Link>
-            <Link href={href('/settings')}>
+            <Link href={href('/settings')} aria-current={pathname === '/settings' ? 'page' : undefined}>
               <CampusIcon name="settings" size={20} />
               <span>設定</span>
               <NavigationLinkFeedback label="設定" />
@@ -504,6 +592,13 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
               <span>支援與回饋</span>
               <NavigationLinkFeedback label="支援與回饋" />
             </Link>
+            {workspaceId !== 'student' && (
+              <Link href={href('/')}>
+                <CampusIcon name="profile" size={20} />
+                <span>回到個人空間</span>
+                <NavigationLinkFeedback label="回到個人空間" />
+              </Link>
+            )}
           </nav>
         </div>
       </header>

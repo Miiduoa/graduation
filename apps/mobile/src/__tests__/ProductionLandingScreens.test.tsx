@@ -314,10 +314,10 @@ test('the Figma account links open the actual nested destinations without losing
   const view = render(<MeAiFirstScreen />);
   for (const [label, destination] of [['社群與訊息', 'CampusSocialScreen'], ['好友與邀約', 'FriendsManage']]) {
     fireEvent.press(view.getByRole('button', { name: label }));
-    expect(mockRootNested2).toHaveBeenLastCalledWith('我的', '訊息', destination);
+    expect(mockRootNested).toHaveBeenLastCalledWith('訊息', destination);
   }
   fireEvent.press(view.getByRole('button', { name: '宿舍服務' }));
-  expect(mockRootNested2).toHaveBeenLastCalledWith('助理', '校園', 'Dormitory');
+  expect(mockRootNested).toHaveBeenLastCalledWith('校園', 'Dormitory');
   for (const [label, destination] of [['持續留意', 'AssistantAwareness'], ['記憶', 'AssistantMemory']]) {
     fireEvent.press(view.getByRole('button', { name: label }));
     expect(mockRootNested).toHaveBeenLastCalledWith('助理', destination);

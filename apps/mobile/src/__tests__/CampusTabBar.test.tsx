@@ -27,6 +27,7 @@ jest.mock('@expo/vector-icons', () => {
 jest.mock('../hooks/usePermissions', () => ({ usePermissions: () => ({ tabs: [] }) }));
 jest.mock('../hooks/useUnreadMessagingCount', () => ({ useUnreadMessagingCount: () => 0 }));
 
+// Figma 2026-12: 今天｜課務｜校園｜交流｜我的 (route keys 學習＝課務, 訊息＝交流).
 const TABS: CampusTabItem[] = [
   { key: 'Today', label: '今天', icon: 'ic_tab_today' },
   { key: '學習', label: '課務', icon: 'ic_tab_study' },
@@ -92,6 +93,12 @@ test('exposes a tab list with one selected tab and a filled icon for it', () => 
   expect(within(view.getByTestId('tab-Today')).getByTestId('tab-icon')).toHaveTextContent(
     'home-outline',
   );
+  expect(within(view.getByTestId('tab-校園')).getByTestId('tab-icon')).toHaveTextContent(
+    'grid-outline',
+  );
+  expect(within(view.getByTestId('tab-訊息')).getByTestId('tab-icon')).toHaveTextContent(
+    'chatbubble-ellipses-outline',
+  );
 
   // Labels keep one weight and grow at most 1.3× so the bar never covers content.
   const labels = TABS.map((tab) => view.getByText(tab.label));
@@ -108,25 +115,39 @@ test('the production Today route keeps testID tab-Today rather than a Chinese la
   expect(view.queryByTestId('tab-今天')).toBeNull();
 });
 
-test('names unread messages in the tab and caps the badge at 99+', () => {
+test('shows five tabs and no assistant tab: 問 nuni lives in the top bar', () => {
+  const { props } = makeProps(0);
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+  expect(view.getAllByRole('tab').map((tab) => tab.props.accessibilityLabel)).toEqual([
+    '今天',
+    '課務',
+    '校園',
+    '交流',
+    '我的',
+  ]);
+  expect(view.queryByText('助理')).toBeNull();
+});
+
+test('names unread messages on 交流 and caps the badge at 99+', () => {
   const { props } = makeProps(0);
   const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={120} />);
   expect(view.getByRole('tab', { name: '交流，120 則未讀訊息' })).toBeTruthy();
-  expect(view.getByTestId('tab-unread-badge')).toBeTruthy();
+  expect(view.getByRole('tab', { name: '我的' })).toBeTruthy();
+  expect(within(view.getByTestId('tab-訊息')).getByTestId('tab-unread-badge')).toBeTruthy();
   expect(view.getByText('99+')).toBeTruthy();
 
   view.rerender(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
-  expect(view.getByRole('tab', { name: '我的' })).toBeTruthy();
+  expect(view.getByRole('tab', { name: '交流' })).toBeTruthy();
   expect(view.queryByTestId('tab-unread-badge')).toBeNull();
 });
 
 test('each tab names its stack home for a first visit', () => {
   expect(homeScreenForTab('Today')).toBe('TodayHome');
-  expect(homeScreenForTab('助理')).toBe('AIChat');
   expect(homeScreenForTab('學習')).toBe('LearnHome');
   expect(homeScreenForTab('我的')).toBe('MeHome');
   expect(homeScreenForTab('訊息')).toBe('ConnectHome');
   expect(homeScreenForTab('校園')).toBe('CampusDirectory');
+  expect(homeScreenForTab('助理')).toBe('AIChat');
 });
 
 test('switching tabs emits tabPress, navigates and plays one selection haptic', () => {
@@ -143,7 +164,7 @@ test('switching tabs emits tabPress, navigates and plays one selection haptic', 
   expect(mockSelection).toHaveBeenCalledTimes(1);
 });
 
-test('first visit to 我的 opens MeHome so a nested 訊息 stack cannot steal the tab', () => {
+test('first visit to 我的 opens MeHome', () => {
   const { props, navigation } = makeProps(2);
   const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
 
@@ -170,6 +191,43 @@ test('我的 whose only stack is 訊息 still opens MeHome on the tab press', ()
 
   fireEvent.press(view.getByRole('tab', { name: '我的' }));
   expect(navigation.navigate).toHaveBeenCalledWith('我的', { screen: 'MeHome' });
+});
+
+test('a deep link that opened only a 校園 child screen does not steal the tab home', () => {
+  const { props, navigation } = makeProps(0, {
+    tabState: { 校園: { routes: [{ name: 'Dormitory' }] } },
+  });
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+
+  fireEvent.press(view.getByRole('tab', { name: '校園' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('校園', { screen: 'CampusDirectory' });
+});
+
+test('the selected tab sits on a soft-green pill, not a hairline', () => {
+  const { props } = makeProps(1);
+  const view = render(<CampusTabBarView {...props} tabs={TABS} unreadMessages={0} />);
+  act(() => layoutTabs(view));
+  const pill = view.getByTestId('tab-indicator', { includeHiddenElements: true });
+  expect(pill).toHaveStyle({ borderRadius: 16, width: 60, height: 50 });
+});
+
+test('while the hidden assistant route is focused no tab is selected', () => {
+  const { props } = makeProps(0);
+  const routes = [
+    ...(props.state.routes as Array<{ key: string; name: string }>),
+    { key: '助理-key', name: '助理' },
+  ];
+  const withAssistant = {
+    ...props,
+    state: { ...props.state, routes, index: routes.length - 1 },
+    descriptors: { ...props.descriptors, '助理-key': { options: {} } },
+  } as unknown as BottomTabBarProps;
+  const view = render(<CampusTabBarView {...withAssistant} tabs={TABS} unreadMessages={0} />);
+  expect(view.getAllByRole('tab')).toHaveLength(5);
+  view.getAllByRole('tab').forEach((tab) => {
+    expect(tab).not.toHaveAccessibilityState({ selected: true });
+  });
+  expect(view.queryByTestId('tab-indicator', { includeHiddenElements: true })).toBeNull();
 });
 
 test('pressing the selected tab or a prevented press does not navigate or buzz', () => {
@@ -208,8 +266,8 @@ test('the indicator is placed directly, then springs only when the tab changes',
   view.rerender(<CampusTabBarView {...next.props} tabs={TABS} unreadMessages={0} />);
   expect(spring).toHaveBeenCalledWith(
     expect.anything(),
-    // Tab 3 at x 200, width 100 → centred 24dp indicator at 238.
-    expect.objectContaining({ toValue: 238, stiffness: 632, damping: 50, useNativeDriver: true }),
+    // Tab 3 at x 200, width 100 → centred 60dp pill at 220.
+    expect.objectContaining({ toValue: 220, stiffness: 632, damping: 50, useNativeDriver: true }),
   );
 });
 

@@ -22,17 +22,19 @@ tags:
 - assertVisible:
     id: public-tab-Today
 - assertVisible:
-    id: public-nuni-ask
-- assertVisible:
     id: public-tab-學習
-- assertVisible:
-    id: public-tab-我的
 - assertVisible:
     id: public-tab-校園
 - assertVisible:
     id: public-tab-訊息
 - assertVisible:
+    id: public-tab-我的
+- assertVisible:
+    id: public-nuni-ask
+- assertVisible:
     id: public-nuni-notifications
+- assertNotVisible:
+    id: public-tab-助理
 - takeScreenshot: guest_public_today
 - tapOn:
     id: public-tab-校園

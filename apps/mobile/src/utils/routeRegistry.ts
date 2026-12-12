@@ -14,7 +14,11 @@
  * 此處選「最主要展示位置」作為 canonical tab。
  */
 
-export type TabName = 'Today' | '助理' | '學習' | '我的';
+/**
+ * 五個可見分頁（今天｜課務｜校園｜交流｜我的）＋隱藏的「助理」分頁：
+ * 助理不在分頁列上，由頂部列的「問 nuni」從任何畫面開啟。
+ */
+export type TabName = 'Today' | '學習' | '校園' | '訊息' | '我的' | '助理';
 
 /**
  * Source of truth：每個 route 屬於哪個 tab。
@@ -88,97 +92,8 @@ export const ROUTE_TO_TAB: Record<string, TabName> = {
   StudentOrders: '學習',
   CreditAuditStack: '學習',
 
-  // ── 助理 tab 內的校園巢狀堆疊（助理開啟校園服務）──────────
-  CampusHome: '助理',
-  Explore: '助理',
-  MapV2: '助理',
-  Library: '助理',
-  LibraryCatalog: '助理',
-  SchoolInfo: '助理',
-  Dormitory: '助理',
-  Career: '助理',
-  Clubs: '助理',
-  ClubDetail: '助理',
-  Health: '助理',
-  BusSchedule: '助理',
-  BusStopDetail: '助理',
-  BusV2: '助理',
-  OnBusMode: '助理',
-  TripPlanner: '助理',
-  TransportHub: '助理',
-  PoiDetail: '助理',
-  AccessibleRoute: '助理',
-  PlatformLostFound: '助理',
-  LostFound: '助理',
-  LostFoundDetail: '助理',
-  LostFoundPost: '助理',
-  PrintService: '助理',
-  餐廳總覽: '助理',
-  Cafeteria: '助理',
-  Storefront: '助理',
-  HonestOrder: '助理',
-  MenuDetail: '助理',
-  MenuSubscription: '助理',
-  Ordering: '助理',
-  Payment: '助理',
-  AdminCafeteria: '助理',
-
-  // ── 我的 tab 內的訊息巢狀堆疊（訊息收進「我的」）──────────
-  MessagesHome: '我的',
-  Inbox: '我的',
-  Chat: '我的',
-  Dms: '我的',
-  Groups: '我的',
-  GroupDetail: '我的',
-  GroupMembers: '我的',
-  GroupAssignments: '我的',
-  GroupPost: '我的',
-  AssignmentDetail: '我的',
-  FriendSearch: '我的',
-  FriendsManage: '我的',
-  FollowingLists: '我的',
-  CampusSocialScreen: '我的',
-  BoardDetail: '我的',
-  PostCompose: '我的',
-  CreatorPostCompose: '我的',
-  PostDetail: '我的',
-  StoryCompose: '我的',
-  CreatorProfile: '我的',
-  Notifications: '我的',
-
-  // ── 我的 tab ───────────────────────────────────────────
-  MeHome: '我的',
-  SSOLogin: '我的',
-  NuniWorkspace: '我的',
-  ProfileEdit: '我的',
-  PrivacySettings: '我的',
-  Settings: '我的',
-  AssistantPermissions: '我的',
-  NotificationSettings: '我的',
-  LanguageSettings: '我的',
-  AccessibilitySettings: '我的',
-  AccountDeletion: '我的',
-  BlockedUsers: '我的',
-  BugReport: '我的',
-  Feedback: '我的',
-  Help: '我的',
-  DataExport: '我的',
-  ThemePreview: '我的',
-  WidgetPreview: '我的',
-  Achievements: '我的',
-  MerchantHub: '我的',
-  ServiceTickets: '我的',
-  GlobalSearch: '我的',
-  QRCode: '我的',
-  StudentCard: '我的',
-};
-
-/**
- * 巢狀堆疊對照：某些 route 不在分頁 stack 的第一層，而是掛在分頁內的巢狀 stack。
- * 例如校園服務在「助理」分頁內的「校園」巢狀 MapStack，訊息在「我的」分頁內的
- * 「訊息」巢狀 MessagesStack。跨分頁導覽需多帶一層 screen 參數。
- */
-export const ROUTE_NEST: Record<string, string> = {
+  // ── 校園 tab ───────────────────────────────────────────
+  CampusDirectory: '校園',
   CampusHome: '校園',
   Explore: '校園',
   MapV2: '校園',
@@ -212,6 +127,9 @@ export const ROUTE_NEST: Record<string, string> = {
   Ordering: '校園',
   Payment: '校園',
   AdminCafeteria: '校園',
+
+  // ── 訊息 tab（交流）─────────────────────────────────────
+  ConnectHome: '訊息',
   MessagesHome: '訊息',
   Inbox: '訊息',
   Chat: '訊息',
@@ -233,7 +151,40 @@ export const ROUTE_NEST: Record<string, string> = {
   StoryCompose: '訊息',
   CreatorProfile: '訊息',
   Notifications: '訊息',
+
+  // ── 我的 tab ───────────────────────────────────────────
+  MeHome: '我的',
+  SSOLogin: '我的',
+  NuniWorkspace: '我的',
+  ProfileEdit: '我的',
+  PrivacySettings: '我的',
+  Settings: '我的',
+  AssistantPermissions: '我的',
+  NotificationSettings: '我的',
+  LanguageSettings: '我的',
+  AccessibilitySettings: '我的',
+  AccountDeletion: '我的',
+  BlockedUsers: '我的',
+  BugReport: '我的',
+  Feedback: '我的',
+  Help: '我的',
+  DataExport: '我的',
+  ThemePreview: '我的',
+  WidgetPreview: '我的',
+  Achievements: '我的',
+  MerchantHub: '我的',
+  ServiceTickets: '我的',
+  GlobalSearch: '我的',
+  QRCode: '我的',
+  StudentCard: '我的',
 };
+
+/**
+ * 巢狀堆疊對照：某些 route 不在分頁 stack 的第一層，而是掛在分頁內的巢狀 stack，
+ * 跨分頁導覽需多帶一層 screen 參數。2026-12 Figma 改版恢復「校園」「交流」為分頁後，
+ * 現行跨分頁導覽直接前往目的分頁。舊導覽請求由 primaryTabRouter 轉接。
+ */
+export const ROUTE_NEST: Record<string, string> = {};
 
 export function resolveNestForRoute(route: string): string | null {
   return ROUTE_NEST[route] ?? null;

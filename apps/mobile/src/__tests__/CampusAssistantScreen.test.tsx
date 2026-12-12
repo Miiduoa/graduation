@@ -479,9 +479,9 @@ test('assistant offers the existing service directly instead of inventing a tran
   const view = render(<CampusAssistantScreen navigation={{ navigate }} />);
   fireEvent.changeText(view.getByLabelText('詢問校園助理'), '圖書館怎麼走');
   fireEvent.press(view.getByText('前往校園地圖'));
-  expect(navigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'MapV2', params: undefined, initial: false },
+  expect(navigate).toHaveBeenCalledWith('校園', {
+    screen: 'MapV2',
+    params: undefined,
     initial: false,
   });
   expect(request).not.toHaveBeenCalled();
@@ -581,9 +581,9 @@ test('a server proposal requires review and a second explicit tap before writing
   ).toBeTruthy();
   expect(view.queryByText('確認並執行')).toBeNull();
   fireEvent.press(view.getByText('開啟服務頁核對紀錄'));
-  expect(navigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'Dormitory', params: undefined, initial: false },
+  expect(navigate).toHaveBeenCalledWith('校園', {
+    screen: 'Dormitory',
+    params: undefined,
     initial: false,
   });
 });
@@ -671,9 +671,9 @@ test('the campus chat confirms the chosen washing cancellation and opens its act
   );
   expect(view.getByText('洗衣預約已取消')).toBeTruthy();
   fireEvent.press(view.getByText('開啟服務頁核對紀錄'));
-  expect(navigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'Dormitory', params: undefined, initial: false },
+  expect(navigate).toHaveBeenCalledWith('校園', {
+    screen: 'Dormitory',
+    params: undefined,
     initial: false,
   });
 });

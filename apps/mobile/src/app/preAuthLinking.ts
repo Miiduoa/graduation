@@ -87,7 +87,7 @@ const publicShellScreens = Object.fromEntries(
 ) as NonNullable<LinkingOptions<PublicTabParamList>['config']>['screens'];
 
 /** 學校殼層各分頁的首頁；公開殼層改開同一分頁的公開首頁。 */
-const SCHOOL_TAB_HOMES = new Set(['TodayHome', 'LearnHome', 'AIChat', 'MeHome']);
+const SCHOOL_TAB_HOMES = new Set(['TodayHome', 'LearnHome', 'CampusDirectory', 'ConnectHome', 'MeHome', 'AIChat']);
 
 /** 學校專屬頁面在「連接學校帳號」說明裡的名稱；只用這份固定對照，不採用連結內的任何文字。 */
 const SCHOOL_FEATURE_LABELS: Record<string, string> = {

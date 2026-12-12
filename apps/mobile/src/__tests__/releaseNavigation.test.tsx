@@ -1149,7 +1149,7 @@ test.each([
 // A nested navigator uses the same tab/screen navigation contract as AppTabNavigator.
 // Its sibling stacks catch the silent cross-tab failure that a single-stack mount misses.
 const JourneyStack = createNativeStackNavigator<
-  Record<'Today' | '學習' | '助理' | '我的', undefined>,
+  Record<'Today' | '學習' | '校園' | '訊息' | '助理' | '我的', undefined>,
   undefined
 >();
 function RoleJourneyNavigation() {
@@ -1157,6 +1157,8 @@ function RoleJourneyNavigation() {
     <JourneyStack.Navigator id={undefined} screenOptions={{ headerShown: false }}>
       <JourneyStack.Screen name="Today" component={HomeStack} />
       <JourneyStack.Screen name="學習" component={LearnStack} />
+      <JourneyStack.Screen name="校園" component={MapStack} />
+      <JourneyStack.Screen name="訊息" component={MessagesStack} />
       <JourneyStack.Screen name="助理" component={AssistantStack} />
       <JourneyStack.Screen name="我的" component={MeStack} />
     </JourneyStack.Navigator>
@@ -1654,8 +1656,9 @@ test.each(['system', 'button'])('從我的首頁開啟收件匣深連結後可�
   act(() => navigation.dispatch(inboxAction));
   expect(navigation.getCurrentRoute()?.name).toBe('Inbox');
   expect(navigation.canGoBack()).toBe(true);
+  expect(navigation.getRootState().routes[navigation.getRootState().index].name).toBe('訊息');
   if (method === 'button') {
-    // The in-app control pops the parent Me stack in one step.
+    // The in-app control returns to Me using the parent tab's history.
     fireEvent.press(view.getByTestId('messages-back'));
     expect(view.queryByTestId('messages-back')).toBeNull();
   } else {

@@ -24,6 +24,7 @@ function deepLastName(state: PathState | undefined): string | undefined {
 }
 
 const exchangePaths = [
+  ['inbox', 'Inbox', undefined],
   ['community', 'CampusSocialScreen', undefined],
   ['board/board-1', 'BoardDetail', { boardId: 'board-1' }],
   ['post/new', 'PostCompose', undefined],
@@ -58,7 +59,7 @@ test('發文深層連結保留看板參數，且不誤解成 postId=new 或公�
 
 test.each(exchangePaths)('未連線學校帳號的路由仍不開放 %s，改在交流分頁說明需要學校連線', (path, screen) => {
   const state = preAuthLinking.getStateFromPath?.(path, preAuthLinking.config);
-  // 公開殼層沒有任何交流頁面；連結只會開啟「連接學校帳號」說明，不帶連結裡的任何參數。
+  // 公開交流首頁不會開啟學校專屬頁面，也不轉送連結裡的參數。
   expect(state).toEqual({
     routes: [
       {
@@ -85,6 +86,9 @@ test.each([
   ['event/event-1', 'Today', '活動詳情'],
   ['personal-timetable', '學習', 'PersonalTimetable'],
   ['map', '校園', 'MapV2'],
+  ['assistant', '助理', 'AIChat'],
+  ['assistant/awareness', '助理', 'AssistantAwareness'],
+  ['assistant/memory', '助理', 'AssistantMemory'],
   ['profile', '我的', 'MeHome'],
   ['notification-settings', '我的', 'NotificationSettings'],
   ['sso-login', '我的', 'SSOLogin'],
@@ -209,6 +213,7 @@ test('收件匣連結開在交流分頁，並保留 ConnectHome 返回路徑', (
       routes: [{ name: 'ConnectHome' }, { name: 'Inbox' }],
     },
   });
+  expect(state?.routes.some((route) => route.name === '我的')).toBe(false);
   expect(getPathFromState(state!, schoolLinking.config)).toBe('/inbox');
 });
 

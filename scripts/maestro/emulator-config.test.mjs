@@ -91,9 +91,10 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   assert.ok(files.length >= 18, `expected Maestro yaml files, got ${files.length}`);
   for (const file of files) {
     const yaml = readFileSync(file, 'utf8');
-    assert.doesNotMatch(yaml, /id: tab-今天/);
-    assert.doesNotMatch(yaml, /id: (?:public-)?tab-助理/);
-    assert.doesNotMatch(yaml, /id: public-tab-探索/);
+    assert.doesNotMatch(yaml, /id: (?:public-)?tab-(?:今天|課務|交流|探索)/);
+    // The assistant is a toolbar action. Only negative assertions may reference the old tab.
+    const actions = yaml.replace(/- assertNotVisible:\n\s+id: (?:public-)?tab-助理/g, '');
+    assert.doesNotMatch(actions, /id: (?:public-)?tab-助理/);
   }
   const helper = readFileSync('apps/mobile/.maestro/helpers/sign-in-student.yaml', 'utf8');
   const nav = readFileSync('apps/mobile/.maestro/flows/11_navigation_ai_first.yaml', 'utf8');
@@ -104,10 +105,14 @@ test('authenticated Maestro flows keep the stable tab-Today shell id, never a Ch
   for (const id of ['nuni-ask', 'nuni-notifications', 'campus-directory', 'connect-home']) {
     assert.match(nav, new RegExp(`id: ${id}`));
   }
+  assert.match(nav, /- assertNotVisible:\n\s+id: tab-助理/);
   const shell = readFileSync('apps/mobile/src/components/NuniShell.tsx', 'utf8');
-  assert.match(shell, /testID=\{guest \? 'public-nuni-ask' : 'nuni-ask'\}/);
-  assert.match(shell, /testID=\{guest \? 'public-nuni-notifications' : 'nuni-notifications'\}/);
-  assert.doesNotMatch(shell, /accessibilityRole="tab"/);
+  const topBar = readFileSync('apps/mobile/src/components/AppTopBar.tsx', 'utf8');
+  assert.match(shell, /askTestID=\{guest \? 'public-nuni-ask' : 'nuni-ask'\}/);
+  assert.match(shell, /notificationsTestID=\{guest \? 'public-nuni-notifications' : 'nuni-notifications'\}/);
+  assert.match(topBar, /testID=\{askTestID\}/);
+  assert.match(topBar, /testID=\{notificationsTestID\}/);
+  assert.doesNotMatch(shell + topBar, /accessibilityRole="tab"/);
   assert.match(nav, /id: me-home/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/explore/);
   assert.match(nav, /CAMPUS_LINK: campus:\/\/inbox/);
@@ -154,6 +159,7 @@ test('guest onboarding exposes five tabs, with nuni and notifications in the too
   for (const id of ['public-tab-Today', 'public-tab-學習', 'public-tab-校園', 'public-tab-訊息', 'public-tab-我的', 'public-nuni-ask', 'public-nuni-notifications']) {
     assert.match(onboarding, new RegExp(`id: ${id}`));
   }
+  assert.match(onboarding, /- assertNotVisible:\n\s+id: public-tab-助理/);
   assert.match(onboarding, /id: public-learn/);
   assert.match(onboarding, /id: school-connection-card/);
   assert.match(onboarding, /id: school-picker-open/);

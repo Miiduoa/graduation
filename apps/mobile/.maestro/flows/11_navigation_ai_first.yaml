@@ -6,17 +6,19 @@ tags: [smoke, navigation]
 - assertVisible:
     id: tab-Today
 - assertVisible:
-    id: nuni-ask
-- assertVisible:
     id: tab-學習
-- assertVisible:
-    id: tab-我的
 - assertVisible:
     id: tab-校園
 - assertVisible:
     id: tab-訊息
 - assertVisible:
+    id: tab-我的
+- assertVisible:
+    id: nuni-ask
+- assertVisible:
     id: nuni-notifications
+- assertNotVisible:
+    id: tab-助理
 - takeScreenshot: navigation_tabs
 - tapOn:
     id: tab-校園

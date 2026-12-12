@@ -42,7 +42,7 @@ import { NuniSessionProvider, useNuniSession } from './src/state/nuniSession';
 import { TronClassSchoolSessionBridge } from './src/components/TronClassSchoolSessionBridge';
 import { TronClassWorkspaceCapabilityProvider } from './src/components/TronClassWorkspaceCapabilityProvider';
 import { ThemeProvider, useThemeMode } from './src/state/theme';
-import { NotificationsProvider } from './src/state/notifications';
+import { NotificationsProvider, useOptionalNotifications } from './src/state/notifications';
 import { SearchHistoryProvider } from './src/state/searchHistory';
 import { GuestCampusHandoffProvider, useGuestCampusHandoff } from './src/app/guestCampusHandoff';
 import { ScheduleProvider } from './src/state/schedule';
@@ -124,8 +124,8 @@ import { AppErrorBoundary } from './src/app/AppErrorBoundary';
 import { TokenExpiredModal } from './src/app/TokenExpiredModal';
 
 /**
- * 主導覽：今天｜課務｜校園｜交流｜我的。
- * 導覽名稱與網頁一致，既有 route key 保持相容。
+ * 主導覽（Figma 2026-12）：今天｜課務｜校園｜交流｜我的。
+ * 助理不在分頁列上，由頂部列「問 nuni」開啟；既有 route key 保持相容。
  */
 const Tab = createBottomTabNavigator<RootTabParamList, undefined>();
 
@@ -317,10 +317,12 @@ function AuthAwareStateProviders({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * 主導覽：今天｜課務｜校園｜交流｜我的（沿用所有既有 route key）。
- * 助理保留獨立的工作階段，由上方全域按鈕開啟。
+ * 主導覽：今天｜課務｜校園｜交流｜我的（沿用所有既有 route key：學習＝課務、訊息＝交流）。
+ * 「助理」註冊為分頁但不顯示在分頁列（CampusTabBar 只畫 permissions.tabs），
+ * 由頂部列「問 nuni」開啟；backBehavior history 讓返回鍵回到開啟前的畫面。
  */
 function AppTabNavigator() {
+  const unreadCount = useOptionalNotifications()?.unreadCount ?? 0;
   const memory = useShellTabMemory();
   // 學校連線就緒前使用者所在的分頁（公開殼層）就是學校殼層的起始分頁。
   const [initialTab] = useState(() => memory.initial());
@@ -336,6 +338,7 @@ function AppTabNavigator() {
         return (
           <NuniShell
             asking={asking}
+            unreadCount={unreadCount}
             onAsk={() => {
               if (!asking) navigation.navigate('助理', { screen: 'AIChat', pop: true });
               else if (navigation.canGoBack()) navigation.goBack();
@@ -461,7 +464,7 @@ function SchoolNavigation() {
         isTeachingRole: authTeachingRef.current,
       });
       if (!ok) {
-        rootNavigateNested2('我的', '訊息', 'AssignmentDetail', {
+        rootNavigateNested('訊息', 'AssignmentDetail', {
           groupId: parsedAssignment.groupId,
           assignmentId: parsedAssignment.assignmentId,
         });
@@ -512,7 +515,7 @@ function SchoolNavigation() {
                 isTeachingRole: authTeachingRef.current,
               });
               if (!ok) {
-                rootNavigateNested2('我的', '訊息', 'AssignmentDetail', {
+                rootNavigateNested('訊息', 'AssignmentDetail', {
                   groupId: parsedAssignment.groupId,
                   assignmentId: parsedAssignment.assignmentId,
                 });

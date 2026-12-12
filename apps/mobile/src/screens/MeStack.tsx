@@ -157,7 +157,9 @@ function GuardedAchievementsAiFirst(props: any) {
   );
 }
 
-export function MeStack() {
+export function MeStack({ navigation }: {
+  navigation?: { getState: () => { routeNames: readonly string[] } };
+} = {}) {
   useThemeMode();
   const screenOptions = useStackScreenOptions();
   const platform = useOptionalNuniSession();
@@ -363,12 +365,14 @@ export function MeStack() {
         component={GuardedAdminCourseVerify}
         options={{ title: '課程認證' }}
       />
-      {/* 保留舊版我的 → 訊息路由供舊導覽容器使用。 */}
-      <Stack.Screen
-        name="訊息"
-        component={MessagesStack}
-        options={{ title: '訊息', headerShown: false }}
-      />
+      {/* 新分頁已註冊時，不讓相同名稱的舊堆疊攔截跨分頁導覽。 */}
+      {!navigation?.getState().routeNames.includes('訊息') && (
+        <Stack.Screen
+          name="訊息"
+          component={MessagesStack}
+          options={{ title: '訊息', headerShown: false }}
+        />
+      )}
     </Stack.Navigator>
   );
 }

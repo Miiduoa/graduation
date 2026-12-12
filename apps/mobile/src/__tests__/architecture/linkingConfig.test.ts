@@ -38,6 +38,18 @@ describe('navigation linking config', () => {
     });
   });
 
+  it('opens messages paths in the 交流 tab and keeps campus://assistant on the hidden assistant tab', () => {
+    expect(schoolLinking.getStateFromPath?.('inbox', schoolLinking.config)).toMatchObject({
+      routes: [{ name: '訊息', state: { index: 1, routes: [{ name: 'ConnectHome' }, { name: 'Inbox' }] } }],
+    });
+    expect(schoolLinking.getStateFromPath?.('assistant', schoolLinking.config)).toMatchObject({
+      routes: [{ name: '助理', state: { routes: [{ name: 'AIChat' }] } }],
+    });
+    // Published URLs resolve directly to the 交流 tab even for legacy links.
+    const me = (schoolLinking.config?.screens as Record<string, { screens?: object }>)['我的'];
+    expect(Object.keys(me?.screens ?? {})).not.toContain('訊息');
+  });
+
   it('does not reuse the same path for multiple screens', () => {
     const paths = registeredPaths(schoolLinking.config?.screens ?? {});
     expect(paths.length).toBeGreaterThan(0);

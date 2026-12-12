@@ -45,7 +45,6 @@ import {
   rootNavigate,
   rootNavigateMeScreen,
   rootNavigateNested,
-  rootNavigateNested2,
 } from '../app/rootNavigation';
 
 // ─── 全域控制 store ─────────────────────────────────────
@@ -525,7 +524,7 @@ export function HeaderDrawerHost() {
                 label="通知中心"
                 badge={notifs.unreadCount > 0 ? `${notifs.unreadCount}` : undefined}
 
-                onPress={() => requestClose(() => rootNavigateNested2('我的', '訊息', 'Notifications'))}
+                onPress={() => requestClose(() => rootNavigateNested('訊息', 'Notifications'))}
               />
               {([accountRows.notificationSettings, accountRows.settings, accountRows.accessibility] as const).map(
                 (row) => (
@@ -552,13 +551,13 @@ export function HeaderDrawerHost() {
                 disabled={closing}
                 icon="ic_notifications"
                 label="訊息"
-                onPress={() => requestClose(() => rootNavigateNested('我的', '訊息'))}
+                onPress={() => requestClose(() => rootNavigateNested('訊息', 'Inbox'))}
               />
               <DrawerRow
                 disabled={closing}
                 icon="ic_profile"
                 label="找人"
-                onPress={() => requestClose(() => rootNavigateNested2('我的', '訊息', 'FriendSearch'))}
+                onPress={() => requestClose(() => rootNavigateNested('訊息', 'FriendSearch'))}
               />
               {__DEV__ ? (
                 <DrawerRow

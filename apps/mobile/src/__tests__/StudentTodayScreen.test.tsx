@@ -178,10 +178,10 @@ test('keeps the four public campus services available while coursework loads and
     expect(view.getByLabelText('校園服務：' + label)).toBeTruthy();
   }
   fireEvent.press(view.getByLabelText('校園服務：找教室'));
-  expect(mockNavigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'MapV2', params: undefined, initial: false },
+  expect(mockNavigate).toHaveBeenCalledWith('校園', {
     initial: false,
+    screen: 'MapV2',
+    params: undefined,
   });
   await act(async () => first.resolve(result()));
   for (const label of labels) {
@@ -212,9 +212,9 @@ test('keeps one inline workspace with supported examples and a separate explorat
   expect(view.getByDisplayValue('這禮拜有哪些待交作業')).toBeTruthy();
   expect(askCampusAssistant).not.toHaveBeenCalled();
   fireEvent.press(view.getByRole('button', { name: '探索更多 nuni 用法' }));
-  expect(mockNavigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'Explore', params: { workContext: 'student' }, initial: false },
+  expect(mockNavigate).toHaveBeenCalledWith('校園', {
+    screen: 'Explore',
+    params: { workContext: 'student' },
     initial: false,
   });
   expect(askCampusAssistant).not.toHaveBeenCalled();
@@ -602,10 +602,10 @@ test('a natural-language location query opens the registered campus map without 
   const view = render(<StudentTodayScreen />);
   fireEvent.changeText(await view.findByLabelText('說出或輸入想做的事'), '圖書館怎麼走');
   fireEvent.press(view.getByRole('button', { name: '前往校園地圖，找地點並開啟導航' }));
-  expect(mockNavigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: { screen: 'MapV2', params: undefined, initial: false },
+  expect(mockNavigate).toHaveBeenCalledWith('校園', {
     initial: false,
+    screen: 'MapV2',
+    params: undefined,
   });
 });
 
@@ -1305,19 +1305,15 @@ test('keeps the next class and its room action reachable after a busy morning, w
   const room = await view.findByRole('button', { name: '找教室：主顧 303' });
   expect(view.queryByRole('button', { name: '找教室：舊教室' })).toBeNull();
   fireEvent.press(room);
-  expect(mockNavigate).toHaveBeenCalledWith('助理', {
-    screen: '校園',
-    params: {
-      screen: 'MapV2',
-      params: {
-        query: '主顧 303',
-        schoolId: 'school-a',
-        classroomOwner: 'firebase:student-a',
-        classroomVisit: expect.any(Number),
-      },
-      initial: false,
-    },
+  expect(mockNavigate).toHaveBeenCalledWith('校園', {
+    screen: 'MapV2',
     initial: false,
+    params: {
+      query: '主顧 303',
+      schoolId: 'school-a',
+      classroomOwner: 'firebase:student-a',
+      classroomVisit: expect.any(Number),
+    },
   });
   expect(view.queryByText('早課 0')).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '再看 2 堂課' }));
