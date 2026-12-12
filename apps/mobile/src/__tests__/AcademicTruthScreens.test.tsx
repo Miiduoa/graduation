@@ -262,7 +262,8 @@ test('achievements show a loading state before records arrive', async () => {
 test('a signed-in account without a school never reads records', async () => {
   mockAuth = { user: { uid: 'user-a' }, profile: { uid: 'user-a', schoolId: undefined, role: 'student' } } as unknown as typeof mockAuth;
   const view = render(<AchievementsAiFirstScreen />);
-  await view.findByText('登入後查看個人成就');
+  await view.findByText('確認學校後查看個人成就');
+  expect(view.queryByText('登入後查看個人成就')).toBeNull();
   expect(view.getByLabelText('目前帳號與學校：尚未確認學校')).toBeTruthy();
   expect(view.queryByText('登入 nuni')).toBeNull();
   expect(firebaseSource.getUserAchievements).not.toHaveBeenCalled();

@@ -83,7 +83,7 @@ export default function AchievementsAiFirstScreen() {
     // LA1165: no account or school yet. Nothing private is read.
     body = (
       <StateCard
-        title="登入後查看個人成就"
+        title={uid && !uid.startsWith('demo_') ? '確認學校後查看個人成就' : '登入後查看個人成就'}
         rows={[['目前帳號與學校', uid && !uid.startsWith('demo_') ? '尚未確認學校' : '尚未登入']]}
         primary={
           uid && !uid.startsWith('demo_')

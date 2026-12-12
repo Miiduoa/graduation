@@ -87,7 +87,7 @@ function AchievementList({ uid }: { uid: string }) {
   if (view.status === 'no-school')
     return (
       <StateCard
-        title="登入後查看個人成就"
+        title="確認學校後查看個人成就"
         rows={[{ label: '目前帳號與學校', value: '尚未確認學校' }]}
         primaryAction={{ label: '返回個人頁面', href: PROFILE_HREF }}
         secondaryAction={{ label: '繼續公開瀏覽', href: '/' }}
@@ -109,6 +109,19 @@ function AchievementList({ uid }: { uid: string }) {
             <div className={styles.heading}>
               <h2 className={styles.name}>{row.name}</h2>
               <span className={styles.pill} data-tone={row.completed ? 'success' : 'neutral'}>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+                  {row.completed ? (
+                    <path
+                      d="m5 12.5 4.5 4.5L19 7.5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  ) : (
+                    <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.8" />
+                  )}
+                </svg>
                 {row.completed ? '已完成' : '已記錄'}
               </span>
             </div>

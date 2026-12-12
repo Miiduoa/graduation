@@ -657,7 +657,6 @@ function Workspace({
     setError('');
     setNotice('');
     setStartResult(null);
-    setConfirmReplace(false);
     requestId.current ??= crypto.randomUUID();
     try {
       const result = await startCourseAttendance(courseId, requestId.current);
@@ -671,7 +670,11 @@ function Workspace({
         setStartResult({ kind: 'failed', message: attendanceError(reason) });
     } finally {
       startLock.current = false;
-      if (mounted.current) setStarting(false);
+      if (mounted.current) {
+        setStarting(false);
+        // The replace confirmation stays up (as 處理中) until the server answers.
+        setConfirmReplace(false);
+      }
     }
   }
   const sessionFocus = resolveSessionFocus(

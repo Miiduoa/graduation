@@ -52,6 +52,9 @@ test('no attendance courses shows 尚未取得出席資料 with a way back to �
   render(<AttendanceScreen navigation={navigation} />);
   expect(await screen.findByText('尚未取得出席資料')).toBeTruthy();
   expect(screen.queryByText(/請先登入 E 校園帳號/)).toBeNull();
+  expect(screen.getByRole('button', { name: '返回課務' }).props.accessibilityHint).toBe(
+    '完成學校帳號連結並取得修課資料後，再查看出席摘要',
+  );
   fireEvent.press(screen.getByText('返回課務'));
   expect(navigation.navigate).toHaveBeenCalledWith('LearnHome');
 });

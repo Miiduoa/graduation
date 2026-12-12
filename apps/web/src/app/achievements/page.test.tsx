@@ -58,6 +58,8 @@ test('empty, failed and no-school states stay distinct', async () => {
   vi.mocked(loadMyAchievements).mockResolvedValueOnce({ status: 'no-school' });
   fireEvent.click(screen.getByRole('button', { name: '重新讀取' }));
   expect(await screen.findByText('尚未確認學校')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: '確認學校後查看個人成就' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '登入後查看個人成就' })).toBeNull();
 });
 
 test('normalization drops other accounts, other schools and catalog-only badges', () => {

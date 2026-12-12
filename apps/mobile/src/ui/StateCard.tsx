@@ -191,6 +191,7 @@ export function StateCard({
           label={primary.label}
           onPress={primary.onPress}
           disabled={primary.disabled}
+          accessibilityHint={primary.accessibilityHint}
           size="lg"
         />
       ) : null}
@@ -200,6 +201,7 @@ export function StateCard({
           variant="ghost"
           onPress={secondary.onPress}
           disabled={secondary.disabled}
+          accessibilityHint={secondary.accessibilityHint}
           size="lg"
         />
       ) : null}
