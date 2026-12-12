@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { planRollback, requireRolledBack } from './release-check.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
@@ -185,3 +186,38 @@ for (const recipe of ['Dockerfile', 'Dockerfile.nuni']) {
     }
   });
 }
+
+const rollbackDigest = (letter) => `registry.fly.io/nuni-web@sha256:${letter.repeat(64)}`;
+const rollbackRows = (a, b = a) => [
+  { id: '683e513be2d358', image: rollbackDigest(a) },
+  { id: '80e447b6140178', image: rollbackDigest(b) },
+];
+test('rollback only restores a failed candidate present on both machines', () => {
+  assert.deepEqual(planRollback(rollbackRows('a'), rollbackRows('b'), rollbackDigest('b')),
+    { image: rollbackDigest('a'), needed: true });
+  assert.deepEqual(planRollback(rollbackRows('a'), rollbackRows('a'), rollbackDigest('b')),
+    { image: rollbackDigest('a'), needed: false });
+});
+test('rollback refuses third-party images, partial rollout and invalid candidate evidence', () => {
+  for (const current of [rollbackRows('c'), rollbackRows('a', 'b'), rollbackRows('b', 'c')]) {
+    assert.throws(() => planRollback(rollbackRows('a'), current, rollbackDigest('b')));
+  }
+  for (const candidate of [undefined, '', 'latest', rollbackDigest('a')]) {
+    assert.throws(() => planRollback(rollbackRows('a'), rollbackRows('b'), candidate));
+  }
+});
+test('rollback requires both exact machine identities in both snapshots and final verification', () => {
+  const rows = rollbackRows('a');
+  for (const invalid of [[], [rows[0]], [rows[0], rows[0]], [{ ...rows[0], id: 'other' }, rows[1]]]) {
+    assert.throws(() => planRollback(invalid, rollbackRows('b'), rollbackDigest('b')));
+    assert.throws(() => planRollback(rows, invalid, rollbackDigest('b')));
+    assert.throws(() => requireRolledBack(invalid, rollbackDigest('a')));
+  }
+  assert.doesNotThrow(() => requireRolledBack(rows, rollbackDigest('a')));
+  assert.throws(() => requireRolledBack(rollbackRows('a', 'b'), rollbackDigest('a')));
+});
+test('release rollback is best effort for failure or cancellation after completed rollout, not after successful verification', () => {
+  const workflow = read('.github/workflows/web-release.yml');
+  assert.ok(workflow.includes("if: (failure() || cancelled()) && steps.rollout.outcome == 'success' && steps.verify.outcome != 'success'"));
+  assert.match(workflow, /cancel-in-progress: false/);
+});

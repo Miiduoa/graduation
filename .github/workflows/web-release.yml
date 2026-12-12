@@ -268,7 +268,7 @@ jobs:
           node deploy/web/release-check.mjs verify
           node deploy/web/transit-release-gate.mjs public
       - name: Restore previous Web image after failed verification
-        if: failure() && steps.rollout.outcome == 'success'
+        if: (failure() || cancelled()) && steps.rollout.outcome == 'success' && steps.verify.outcome != 'success'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_NUNI_WEB_DEPLOY_TOKEN }}
         run: node deploy/web/release-check.mjs rollback release-evidence/before.json
