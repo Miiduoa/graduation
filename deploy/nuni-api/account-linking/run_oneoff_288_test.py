@@ -189,10 +189,15 @@ def paged_log_entries(text):
     return entries
 
 
-def wrap_paged_logs_for_flyctl(text, machine_id, json_output=False, since=None, page_size=100):
-    entries = paged_log_entries(text)
+def wrap_paged_logs_for_flyctl(text, machine_id, json_output=False, since=None, page_size=100,
+                               stamps=None):
+    if stamps is None:
+        entries = paged_log_entries(text)
+    else:
+        lines = [line for line in text.splitlines() if line.strip()]
+        entries = list(zip(stamps, lines))
     if since:
-        entries = [entry for entry in entries if entry[0] > since]
+        entries = [entry for entry in entries if entry[0] >= since]
     page = entries[:page_size]
     chunks = []
     for stamp, line in page:
@@ -318,7 +323,7 @@ def is_machine_run(call, mode):
 class FakeFly:
     def __init__(
         self, logs_by_mode, exit_code=0, wait_ok=True, status_payload=None, list_payload=None,
-        destroyed_before_wait=False, started_polls=0, log_page_size=100,
+        destroyed_before_wait=False, started_polls=0, log_page_size=100, log_stamps=None,
     ):
         self.logs_by_mode = logs_by_mode
         self.exit_code = exit_code
@@ -328,10 +333,32 @@ class FakeFly:
         self.destroyed_before_wait = destroyed_before_wait
         self.started_polls = started_polls
         self.log_page_size = log_page_size
+        self.log_stamps = log_stamps
         self.calls = []
         self._next_id = 0
         self._last_machine = None
-        self._started_seen = 0
+        self._started_seen = {}
+        self._mode_run_count = {}
+        self._logs_by_machine = {}
+        self._mode_by_machine = {}
+
+    def _started_limit(self, mode):
+        if isinstance(self.started_polls, dict):
+            return self.started_polls.get(mode, 0)
+        return self.started_polls
+
+    def _take_logs(self, mode):
+        raw = self.logs_by_mode[mode]
+        if isinstance(raw, list):
+            idx = self._mode_run_count.get(mode, 0)
+            self._mode_run_count[mode] = idx + 1
+            return raw[idx] if idx < len(raw) else raw[-1]
+        return raw
+
+    def _stamps_for_mode(self, mode):
+        if isinstance(self.log_stamps, dict):
+            return self.log_stamps.get(mode)
+        return self.log_stamps
 
     def _exit_for_mode(self, mode):
         if isinstance(self.exit_code, dict):
@@ -364,6 +391,21 @@ class FakeFly:
             self._next_id += 1
             machine = f'{self._next_id:014x}'
             self._last_machine = machine
+            name = fly_run_name(argv)
+            if 'precheck' in name:
+                mode = 'precheck'
+            elif 'readonly' in name:
+                mode = 'readonly'
+            elif 'grants' in name:
+                mode = 'grantsB'
+            elif 'probe' in name:
+                mode = 'probe-root'
+            elif 'timeout-preflight' in name:
+                mode = 'timeout-preflight'
+            else:
+                mode = 'migrate'
+            self._mode_by_machine[machine] = mode
+            self._logs_by_machine[machine] = self._take_logs(mode)
             return SimpleNamespace(returncode=0, stdout=f'Machine {machine} started\n', stderr='')
         if argv[:3] == ['fly', 'machine', 'wait']:
             if self.destroyed_before_wait:
@@ -390,9 +432,12 @@ class FakeFly:
                 return SimpleNamespace(returncode=0, stdout=self.list_payload, stderr='')
             machine = self._last_machine or f'{self._next_id:014x}'
             state = 'stopped'
-            if self._last_machine is not None and self._started_seen < self.started_polls:
-                self._started_seen += 1
-                state = 'started'
+            mode = self._mode_by_machine.get(machine) or self._mode_from_last_run()
+            if machine in self._mode_by_machine or self._last_machine is not None:
+                seen = self._started_seen.get(mode, 0)
+                if seen < self._started_limit(mode):
+                    self._started_seen[mode] = seen + 1
+                    state = 'started'
             return SimpleNamespace(
                 returncode=0,
                 stdout=flyctl_v04118_list_json(
@@ -416,15 +461,17 @@ class FakeFly:
                 stderr='',
             )
         if argv[:2] == ['fly', 'logs']:
-            mode = self._mode_from_last_run()
             machine = argv[argv.index('--machine') + 1] if '--machine' in argv else self._last_machine
-            raw = self.logs_by_mode[mode]
+            mode = self._mode_by_machine.get(machine) or self._mode_from_last_run()
+            raw = self._logs_by_machine.get(machine)
+            if raw is None:
+                raw = self._take_logs(mode)
             if self.destroyed_before_wait:
                 raw = prefix_text_logs(raw, machine)
             since = argv[argv.index('--since') + 1] if '--since' in argv else None
             stdout = wrap_paged_logs_for_flyctl(
                 raw, machine, json_output='--json' in argv, since=since,
-                page_size=self.log_page_size)
+                page_size=self.log_page_size, stamps=self._stamps_for_mode(mode))
             return SimpleNamespace(returncode=0, stdout=stdout, stderr='')
         if argv[:3] == ['fly', 'machine', 'destroy']:
             return SimpleNamespace(returncode=0, stdout='', stderr='')
@@ -1162,6 +1209,13 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertEqual(oneoff.parse_machine_exit(status), 0)
         with self.assertRaisesRegex(ValueError, 'machine-exit-nonzero'):
             oneoff.evaluate_job('migrate', migrate_success_logs(), 1)
+        with self.assertRaises(oneoff.OneoffUnknown) as missing:
+            oneoff.evaluate_job('migrate', 'wait succeeded but runner was silent\n', 0)
+        self.assertEqual(str(missing.exception), 'migrate-exit-unconfirmed')
+        with self.assertRaises(oneoff.OneoffUnknown) as incomplete:
+            oneoff.evaluate_job(
+                'migrate', json.dumps({'event': 'migration.job.exit', 'code': 0}) + '\n', 0)
+        self.assertEqual(str(incomplete.exception), 'migrate-completed-unconfirmed')
 
     def test_fly_logs_prefixed_and_json_parse_only_the_oneoff_machine(self):
         oneoff_id = 'aaaaaaaaaaaa01'
@@ -2061,6 +2115,206 @@ class Oneoff288Tests(unittest.TestCase):
             self.assertTrue(any('--max-entries' in call for call in log_calls))
             self.assertTrue(any('--machine' in call for call in log_calls))
 
+    def _clock(self):
+        class Clock:
+            def __init__(self):
+                self.t = 0.0
+
+            def __call__(self):
+                return self.t
+
+            def monotonic(self):
+                return self.t
+
+            def sleep(self, seconds):
+                self.t += max(float(seconds), 1.0)
+
+        return Clock()
+
+    def _live_migrate(self, fly, directory, image=None):
+        image = image or ('registry.fly.io/nuni-api@sha256:' + 'ab' * 32)
+        owner = self.owner_url(directory)
+        record = Path(directory) / 'record'
+        self.write_probe(record, image)
+        code, output = self.capture(
+            ['--mode=migrate', f'--confirm={oneoff.LIVE_CONFIRM}', f'--image={image}',
+             f'--owner-url-file={owner}', f'--record-dir={record}'],
+            runner=fly,
+        )
+        return code, output, record
+
+    def test_incomplete_migrate_logs_are_unknown_not_failure(self):
+        logs = json.dumps({'event': 'migration.job.exit', 'code': 0}) + '\n'
+        fly = FakeFly({'migrate': logs})
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            image = 'registry.fly.io/nuni-api@sha256:' + 'ab' * 32
+            job = oneoff.planned_jobs(
+                'migrate', image,
+                files={'url': Path(owner), 'token': None, 'request': None},
+            )[-1]
+            with self.assertRaises(oneoff.OneoffUnknown) as raised:
+                oneoff.execute_job(job, fly, '60s', record)
+            self.assertEqual(str(raised.exception), 'migrate-completed-unconfirmed')
+            self.assertNotEqual(str(raised.exception), 'machine-exit-nonzero')
+            self.assertTrue((record / 'migrate.log').is_file())
+
+    def test_live_migrate_unknown_readonly_registered_does_not_switch(self):
+        logs = migrate_sequence_logs('fly machine wait returned 0 with no runner event\n')
+        logs['readonly'] = [
+            logs['readonly'],
+            json.dumps({
+                'event': 'migration.288.readonly_completed',
+                'registered': True,
+                'checksum': SQL_SHA256,
+                'matchesExpected': True,
+            }) + '\n',
+        ]
+        fly = FakeFly(logs)
+        image = 'registry.fly.io/nuni-api@sha256:' + 'a1' * 32
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, record = self._live_migrate(fly, directory, image)
+            self.assertEqual(code, oneoff.EXIT_UNKNOWN, output)
+            self.assertIn(oneoff.UNKNOWN_EVENT, output)
+            self.assertIn(oneoff.READONLY_APPLIED_DECISION, output)
+            self.assertIn(SQL_SHA256, output)
+            self.assertNotIn('migrate_completed', output)
+            self.assertNotIn('"restore"', output)
+            self.assertNotIn('"rerun"', output)
+            self.assertTrue((record / 'migrate.log').is_file())
+        self.assertFalse(any(call[:3] == ['fly', 'machine', 'update'] for call in fly.calls))
+        readonly_runs = [call for call in fly.calls if is_machine_run(call, 'readonly')]
+        self.assertEqual(len(readonly_runs), 2)
+
+    def test_live_migrate_failure_readonly_registered_is_not_clean_failure(self):
+        logs = migrate_sequence_logs(json.dumps({'event': 'migration.job.exit', 'code': 1}) + '\n')
+        logs['readonly'] = [
+            logs['readonly'],
+            json.dumps({
+                'event': 'migration.288.readonly_completed',
+                'registered': True,
+                'checksum': SQL_SHA256,
+                'matchesExpected': True,
+            }) + '\n',
+        ]
+        fly = FakeFly(logs)
+        image = 'registry.fly.io/nuni-api@sha256:' + 'a2' * 32
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, _record = self._live_migrate(fly, directory, image)
+            self.assertEqual(code, oneoff.EXIT_UNKNOWN, output)
+            self.assertIn(oneoff.READONLY_APPLIED_DECISION, output)
+            self.assertIn('migrate-exit-nonzero', output)
+            self.assertNotIn('migrate_completed', output)
+            self.assertNotIn('"restore"', output)
+            self.assertNotIn('"rerun"', output)
+        self.assertFalse(any(call[:3] == ['fly', 'machine', 'update'] for call in fly.calls))
+        self.assertEqual(len([call for call in fly.calls if is_machine_run(call, 'readonly')]), 2)
+
+    def test_live_migrate_unknown_readonly_unregistered_stopped_is_failed(self):
+        logs = migrate_sequence_logs('fly machine wait returned 0 with no runner event\n')
+        fly = FakeFly(logs)
+        image = 'registry.fly.io/nuni-api@sha256:' + 'a3' * 32
+        with tempfile.TemporaryDirectory() as directory:
+            code, output, _record = self._live_migrate(fly, directory, image)
+            self.assertEqual(code, oneoff.EXIT_FAILED, output)
+            self.assertIn(oneoff.UNKNOWN_EVENT, output)
+            self.assertIn('migrate-exit-unconfirmed', output)
+            self.assertIn('"decision": "failed"', output)
+            self.assertNotIn('migrate_completed', output)
+            self.assertNotIn(oneoff.READONLY_APPLIED_DECISION, output)
+        self.assertEqual(len([call for call in fly.calls if is_machine_run(call, 'readonly')]), 2)
+
+    def test_live_migrate_unknown_readonly_unregistered_started_keeps_waiting(self):
+        logs = migrate_sequence_logs('checksum pass still running\n')
+        fly = FakeFly(logs, started_polls={'migrate': 99})
+        image = 'registry.fly.io/nuni-api@sha256:' + 'a4' * 32
+        clock = self._clock()
+        with tempfile.TemporaryDirectory() as directory:
+            with unittest.mock.patch.object(oneoff.time, 'monotonic', clock.monotonic):
+                with unittest.mock.patch.object(oneoff.time, 'sleep', clock.sleep):
+                    with unittest.mock.patch.dict(oneoff.TOTAL_WAIT_SECONDS, {
+                        'precheck': 30, 'readonly': 30, 'timeout-preflight': 30,
+                        'migrate': 1, 'grantsB': 30,
+                    }):
+                        code, output, record = self._live_migrate(fly, directory, image)
+            self.assertEqual(code, oneoff.EXIT_UNKNOWN, output)
+            self.assertIn(oneoff.UNKNOWN_EVENT, output)
+            self.assertIn(oneoff.KEEP_WAITING_GUIDANCE, output)
+            self.assertNotIn('migrate_completed', output)
+            self.assertNotIn('"restore"', output)
+            self.assertNotIn('"rerun"', output)
+            self.assertTrue((record / 'migrate.log').is_file())
+        migrate_ids = [mid for mid, mode in fly._mode_by_machine.items() if mode == 'migrate']
+        destroy_ids = [call[3] for call in fly.calls if call[:3] == ['fly', 'machine', 'destroy']]
+        self.assertTrue(migrate_ids)
+        for mid in migrate_ids:
+            self.assertNotIn(mid, destroy_ids)
+        self.assertFalse(any(call[:3] == ['fly', 'machine', 'update'] for call in fly.calls))
+        self.assertEqual(len([call for call in fly.calls if is_machine_run(call, 'readonly')]), 2)
+
+    def test_total_timeout_with_complete_logs_and_stopped_is_success(self):
+        fly = FakeFly({'migrate': migrate_success_logs()}, wait_ok=False, started_polls=1)
+        clock = self._clock()
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            image = 'registry.fly.io/nuni-api@sha256:' + 'a5' * 32
+            job = oneoff.planned_jobs(
+                'migrate', image,
+                files={'url': Path(owner), 'token': None, 'request': None},
+            )[-1]
+            result = oneoff.execute_job(
+                job, fly, '60s', record, clock=clock, sleep=clock.sleep, total_seconds=1)
+            self.assertEqual(result['evaluation']['jobExit'], 0)
+            self.assertTrue(result['evaluation']['completed'])
+            self.assertEqual(result['state'], 'stopped')
+            self.assertTrue((record / 'migrate.log').is_file())
+            self.assertTrue(any(call[:3] == ['fly', 'machine', 'destroy'] for call in fly.calls))
+
+    def test_same_second_log_pagination_does_not_drop_entries(self):
+        verified = json.dumps({
+            'event': 'migration.session_timeouts_verified',
+            'settings': [
+                {'name': 'idle_in_transaction_session_timeout', 'setting': '90000', 'unit': 'ms'},
+                {'name': 'lock_timeout', 'setting': '5000', 'unit': 'ms'},
+                {'name': 'statement_timeout', 'setting': '60000', 'unit': 'ms'},
+            ],
+        })
+        base = datetime(2026, 12, 12, 14, 22, 44, tzinfo=timezone.utc)
+        stamps = [
+            (base + timedelta(seconds=index)).strftime('%Y-%m-%dT%H:%M:%SZ')
+            for index in range(99)
+        ]
+        boundary = (base + timedelta(seconds=99)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        lines = [verified] * 99
+        same_second = [verified, verified, json.dumps(MIGRATE_COMPLETED_EVENT),
+                       json.dumps(MIGRATE_JOB_OK_EVENT)]
+        lines.extend(same_second)
+        stamps.extend([boundary] * len(same_second))
+        raw = '\n'.join(lines) + '\n'
+        fly = FakeFly({'migrate': raw}, log_page_size=100, log_stamps=stamps)
+        with tempfile.TemporaryDirectory() as directory:
+            owner = self.owner_url(directory)
+            record = Path(directory) / 'record'
+            image = 'registry.fly.io/nuni-api@sha256:' + 'a6' * 32
+            job = oneoff.planned_jobs(
+                'migrate', image,
+                files={'url': Path(owner), 'token': None, 'request': None},
+            )[-1]
+            result = oneoff.execute_job(job, fly, '60s', record)
+            self.assertEqual(result['evaluation']['jobExit'], 0)
+            self.assertTrue(result['evaluation']['completed'])
+            saved = (record / 'migrate.log').read_text()
+            self.assertIn('database.migrate.completed', saved)
+            self.assertIn('migration.job.exit', saved)
+            self.assertGreaterEqual(saved.count('migration.session_timeouts_verified'), 101)
+            log_calls = [call for call in fly.calls if call[:2] == ['fly', 'logs']]
+            self.assertGreaterEqual(len(log_calls), 2)
+            self.assertTrue(any('--since' in call for call in log_calls[1:]))
+            since_values = [call[call.index('--since') + 1] for call in log_calls if '--since' in call]
+            self.assertIn(boundary, since_values)
+
     def test_record_dir_redacts_urls_before_destroy(self):
         leaked = 'connect ' + OWNER_URI + '\n' + json.dumps({
             'event': 'grants.precheck_completed', 'duplicateAccounts': 0,
@@ -2156,6 +2410,10 @@ class Oneoff288Tests(unittest.TestCase):
         self.assertIn('30 分鐘', readme)
         self.assertIn('--max-entries', readme)
         self.assertIn('--since', readme)
+        self.assertIn('oneoff.288.unknown', readme)
+        self.assertIn('applied, proceed to image switch path', readme)
+        self.assertIn('keep-waiting', readme)
+        self.assertIn('ee03d488ae292674c9c610410b038aa04042b0586232185f9d43d9354351418a', readme)
         self.assertIn('**不** destroy', readme)
         self.assertIn('只表示狀態，不能當 runner 退出碼', readme)
         self.assertIn('fly machines list', readme)

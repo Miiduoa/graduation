@@ -34,19 +34,28 @@ before fly-migrate-288.mjs. The writable check is not removed.
 `fly machine wait` is not success and must not decide destroy. flyctl wait has a
 server-side cap (often ~90s) even when `--wait-timeout` is larger, so every mode
 polls `fly machines list --json` state in a loop, tolerating wait errors, until
-stopped/destroyed or a total budget expires (migrate 30 min). On total timeout
-the runner reports machine id/state and does **not** destroy a still-running
-one-off. Destroy only after confirmed `stopped`. Success is machine exit 0 plus
-log events: migrate requires `database.migrate.completed` and
-`migration.job.exit` code 0; grantsB requires grants.completed without
-grants.failed. `fly logs --json` on v0.4.118 is pretty-printed concatenated JSON,
-not NDJSON; the default fetch is 100 records, so the runner pages by `--since`
-(and asks for a larger `--max-entries`) scoped to `--machine`. Prefixed text
-logs remain a fallback. Only the one-off machine id counts. Redacted logs are
-saved to --record-dir before destroy. No mode sets auto_destroy: a sub-second
-probe-root would otherwise vanish before wait. If the machine is already gone
-after a successful start, probe-root accepts only that exact id's `Main child
-exited normally with code: 0` plus probe.root uid=0/gid=0 and probe.dropped
+stopped/destroyed or a total budget expires (migrate 30 min). When the budget
+expires the runner re-lists state and pages logs before classifying: stopped
+plus `database.migrate.completed` and `migration.job.exit` 0 is success (then
+destroy_if_stopped). Still `started`, missing those events, or any post-start
+ambiguity is UNKNOWN (`oneoff.288.unknown`, exit 3) — not a clean failure, no
+image switch, no restore/rerun. Destroy only after confirmed `stopped`. Success
+is machine exit 0 plus log events: migrate requires `database.migrate.completed`
+and `migration.job.exit` code 0; grantsB requires grants.completed without
+grants.failed. Live `--mode=migrate` on UNKNOWN or failure after the migrator
+started re-runs readonly and reports whether 288 (`ee03d488…`) is registered:
+registered → applied, proceed to image switch path (runner does not switch
+unless success was fully confirmed); unregistered + stopped → failed;
+unregistered + still started → UNKNOWN with keep-waiting guidance.
+`fly logs --json` on v0.4.118 is pretty-printed concatenated JSON, not NDJSON;
+the default fetch is 100 records, so the runner pages by inclusive `--since`
+and de-duplicates (timestamp + message/id) so same-second rows are not dropped,
+with a larger `--max-entries`, scoped to `--machine`. Prefixed text logs remain
+a fallback. Only the one-off machine id counts. Redacted logs are saved to
+--record-dir before destroy. No mode sets auto_destroy: a sub-second probe-root
+would otherwise vanish before wait. If the machine is already gone after a
+successful start, probe-root accepts only that exact id's `Main child exited
+normally with code: 0` plus probe.root uid=0/gid=0 and probe.dropped
 uid=1000/gid=1000 groups empty or [1000]; otherwise fail closed.
 
 Live migrate refuses unless this invocation's precheck is 0 rows and readonly
@@ -144,11 +153,33 @@ TOTAL_WAIT_SECONDS = {
     'grantsB': DEFAULT_TOTAL_WAIT_SECONDS,
 }
 STOPPED_STATES = frozenset({'stopped', 'destroyed'})
+STARTED_STATES = frozenset({'started', 'starting', 'created', 'replacing'})
 LOG_DEFAULT_PAGE = 100
 LOG_PAGE_SIZE = 5000
+MAX_LOG_PAGES = 64
 LOG_TIMESTAMP_RE = re.compile(
     r'(?P<ts>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?)'
 )
+EXIT_OK = 0
+EXIT_FAILED = 1
+EXIT_UNKNOWN = 3
+UNKNOWN_EVENT = 'oneoff.288.unknown'
+READONLY_APPLIED_DECISION = 'applied, proceed to image switch path'
+KEEP_WAITING_GUIDANCE = 'keep-waiting'
+MIGRATE_UNKNOWN_REASONS = frozenset({
+    'migrate-exit-unconfirmed',
+    'migrate-completed-unconfirmed',
+    'machine-exit-unconfirmed',
+    'wait-timeout-still-running',
+})
+
+
+class OneoffUnknown(ValueError):
+    """Ambiguous post-start outcome. Exit 3; never an image switch or restore."""
+
+    def __init__(self, code, fields=None):
+        super().__init__(code)
+        self.fields = dict(fields or {})
 
 
 def redact(value):
@@ -1158,8 +1189,11 @@ def evaluate_job(mode, logs, machine_exit, machine_id=None):
         try:
             report = parse_migrate_logs(logs, machine_id=machine_id)
         except ValueError as error:
-            if str(error).startswith('migrate-precondition-failed'):
+            reason = str(error)
+            if reason.startswith('migrate-precondition-failed'):
                 raise
+            if reason in MIGRATE_UNKNOWN_REASONS:
+                raise OneoffUnknown(reason) from error
             if machine_exit != 0:
                 raise ValueError('machine-exit-nonzero')
             raise
@@ -1363,11 +1397,27 @@ def log_record_timestamp(record, line=''):
     return None
 
 
+def log_record_identity(record, line=''):
+    if isinstance(record, dict):
+        found = first_present(record, ('id', 'ID', 'log_id', 'logId'))
+        if found:
+            return found
+        meta = record.get('meta') or record.get('Meta') or {}
+        if isinstance(meta, dict):
+            found = first_present(meta, ('id', 'ID', 'log_id', 'logId'))
+            if found:
+                return found
+    return None
+
+
 def log_record_key(record, line=''):
     stamp = log_record_timestamp(record, line) or ''
+    identity = log_record_identity(record, line)
+    if identity:
+        return (stamp, identity)
     message = ''
     if isinstance(record, dict) and record.get('message') is not None:
-        message = str(record.get('message'))
+        message = strip_ansi(str(record.get('message')))
     elif line:
         message = strip_ansi(line)
     return (stamp, message)
@@ -1395,7 +1445,7 @@ def read_machine_logs(machine, runner):
     seen = set()
     since = None
     json_output = True
-    while True:
+    for _ in range(MAX_LOG_PAGES):
         try:
             stdout, stderr = fetch_log_page(
                 machine, runner, json_output, since=since, max_entries=LOG_PAGE_SIZE)
@@ -1433,10 +1483,13 @@ def read_machine_logs(machine, runner):
                     last_stamp = stamp
             page_size = len(lines)
         pages.append(blob)
+        # Inclusive --since re-fetches the last timestamp; de-dupe keeps same-second
+        # rows. Stop when the page is short or every row was already seen.
         truncated = page_size >= LOG_DEFAULT_PAGE and new_count > 0
-        if not truncated or not last_stamp or last_stamp == since:
+        if not truncated or not last_stamp:
             return merge_log_text(pages), ''
         since = last_stamp
+    return merge_log_text(pages), ''
 
 
 def read_machine_list(runner):
@@ -1518,36 +1571,67 @@ def resolve_machine_exit(mode, status_blob, logs, machine, wait_ok=True):
         raise ValueError('machine-exit-unconfirmed')
 
 
-def execute_job(job, runner, wait_timeout, record_dir, clock=time.monotonic, sleep=time.sleep,
+def annotate_outcome(error, **fields):
+    extra = getattr(error, 'fields', None)
+    if extra is None:
+        extra = {}
+        error.fields = extra
+    for key, value in fields.items():
+        extra.setdefault(key, value)
+    return error
+
+
+def execute_job(job, runner, wait_timeout, record_dir, clock=None, sleep=None,
                 total_seconds=None):
+    clock = time.monotonic if clock is None else clock
+    sleep = time.sleep if sleep is None else sleep
     config_path = Path(f"/tmp/nuni-288-{job['mode']}-machine.json")
     write_config(config_path, job['config'])
     stdout, stderr = run_fly(job['argv'], runner)
     machine = extract_machine_id(stdout + '\n' + stderr)
     budget = total_seconds if total_seconds is not None else TOTAL_WAIT_SECONDS[job['mode']]
+    timed_out = False
     try:
         state, list_blob = wait_for_machine(
             machine, job['mode'], runner, wait_timeout, budget, clock, sleep)
     except ValueError as error:
         if str(error) != 'wait-timeout-still-running':
-            raise
+            raise annotate_outcome(error, mode=job['mode'], machine=machine)
+        timed_out = True
         listed_out, listed_err = read_machine_list(runner)
         list_blob = listed_out + '\n' + listed_err
         state = machine_state(list_blob, machine)
-        logs_out, logs_err = read_machine_logs(machine, runner)
-        logs = logs_out + '\n' + logs_err
-        save_record(record_dir, job['mode'], machine, stdout + stderr, list_blob, logs)
-        raise
     status_out, status_err = read_machine_status(machine, runner)
     status_blob = status_out + '\n' + status_err
     if not status_blob.strip():
         status_blob = list_blob
     logs_out, logs_err = read_machine_logs(machine, runner)
     logs = logs_out + '\n' + logs_err
-    save_record(record_dir, job['mode'], machine, stdout + stderr, status_blob, logs)
+    save_record(record_dir, job['mode'], machine, stdout + stderr, status_blob or list_blob, logs)
+    still_running = state not in STOPPED_STATES and state is not None
+    if timed_out and still_running:
+        raise OneoffUnknown('wait-timeout-still-running', {
+            'mode': job['mode'],
+            'machine': machine,
+            'state': state,
+        })
     destroy_if_stopped(machine, state, runner)
-    machine_exit = resolve_machine_exit(job['mode'], status_blob, logs, machine)
-    evaluation = evaluate_job(job['mode'], logs, machine_exit, machine_id=machine)
+    try:
+        machine_exit = resolve_machine_exit(job['mode'], status_blob, logs, machine)
+        evaluation = evaluate_job(job['mode'], logs, machine_exit, machine_id=machine)
+    except OneoffUnknown as error:
+        raise annotate_outcome(error, mode=job['mode'], machine=machine, state=state)
+    except ValueError as error:
+        reason = str(error)
+        if reason == 'wait-timeout-still-running' or (
+            job['mode'] == 'migrate' and reason in MIGRATE_UNKNOWN_REASONS
+        ):
+            raise OneoffUnknown(reason, {
+                'mode': job['mode'],
+                'machine': machine,
+                'state': state,
+            }) from error
+        raise annotate_outcome(error, mode=job['mode'], machine=machine, state=state)
     return {
         'id': machine,
         'logs': logs,
@@ -1555,6 +1639,105 @@ def execute_job(job, runner, wait_timeout, record_dir, clock=time.monotonic, sle
         'evaluation': evaluation,
         'state': state,
     }
+
+
+def outcome_fields(error):
+    payload = {'code': redact(str(error)), 'switchImage': False}
+    extra = getattr(error, 'fields', None) or {}
+    for key in ('mode', 'machine', 'state'):
+        if extra.get(key) is not None:
+            payload[key] = extra[key]
+    return payload
+
+
+def emit_unknown(error, extra=None):
+    payload = outcome_fields(error)
+    if extra:
+        payload.update(extra)
+    payload['switchImage'] = False
+    log_event(UNKNOWN_EVENT, payload)
+
+
+def emit_failed(error, extra=None):
+    payload = outcome_fields(error)
+    if extra:
+        payload.update(extra)
+    log_event('oneoff.288.failed', payload)
+
+
+def machine_still_started(state):
+    if not state:
+        return False
+    return str(state).strip().lower() in STARTED_STATES
+
+
+def readonly_288_registered(report):
+    if not report or not report.get('registered'):
+        return False
+    checksum = report.get('checksum')
+    if report.get('matchesExpected'):
+        return True
+    return checksum == MIGRATION_CHECKSUM
+
+
+def conclude_migrate_job(error, files, owner_source, tls_env, runner, wait_timeout, record_dir):
+    unknown = isinstance(error, OneoffUnknown)
+    migrate_state = (getattr(error, 'fields', None) or {}).get('state')
+    if unknown:
+        emit_unknown(error)
+    else:
+        emit_failed(error)
+    try:
+        follow = planned_jobs(
+            'readonly', PRODUCTION_IMAGE, files=files,
+            owner_source=owner_source, tls_env=tls_env,
+        )[0]
+        readonly = execute_job(follow, runner, wait_timeout, record_dir)
+        report = readonly['evaluation']
+    except ValueError as readonly_error:
+        emit_unknown(OneoffUnknown('readonly-after-migrate-unconfirmed', {
+            'cause': redact(str(readonly_error)),
+            'state': migrate_state,
+        }))
+        return EXIT_UNKNOWN
+    registered = readonly_288_registered(report)
+    log_event('oneoff.288.readonly', {
+        'registered': bool(report.get('registered')),
+        'checksum': report.get('checksum'),
+        'matchesExpected': bool(report.get('matchesExpected')),
+        'expectedChecksum': MIGRATION_CHECKSUM,
+        'afterMigrate': True,
+    })
+    if registered:
+        log_event('oneoff.288.readonly_decision', {
+            'registered': True,
+            'checksum': report.get('checksum'),
+            'decision': READONLY_APPLIED_DECISION,
+            'autoSwitch': False,
+            'switchImage': False,
+        })
+        return EXIT_UNKNOWN
+    if machine_still_started(migrate_state):
+        log_event('oneoff.288.readonly_decision', {
+            'registered': False,
+            'state': migrate_state,
+            'decision': 'unknown',
+            'guidance': KEEP_WAITING_GUIDANCE,
+            'switchImage': False,
+        })
+        emit_unknown(OneoffUnknown('wait-keep-waiting', {
+            'state': migrate_state,
+            'machine': (getattr(error, 'fields', None) or {}).get('machine'),
+        }))
+        return EXIT_UNKNOWN
+    log_event('oneoff.288.readonly_decision', {
+        'registered': False,
+        'state': migrate_state,
+        'decision': 'failed',
+    })
+    if unknown:
+        emit_failed(error, extra={'decision': 'failed'})
+    return EXIT_FAILED
 
 
 def default_runner(argv):
@@ -1599,7 +1782,7 @@ def main(argv=None, runner=default_runner, env=None):
                 'ownerSource': owner_source,
                 'waitIsNotSuccess': True,
             })
-            return 0
+            return EXIT_OK
         if args.mode == 'migrate':
             require_probe_record(record_dir, image)
             precheck_job, readonly_job, preflight_job, migrate_job = jobs
@@ -1620,7 +1803,7 @@ def main(argv=None, runner=default_runner, env=None):
                     'duplicateAccounts': precheck_report['duplicateAccounts'],
                     'registered': readonly_report['registered'],
                 })
-                return 1
+                return EXIT_FAILED
             preflight = execute_job(preflight_job, runner, args.wait_timeout, record_dir)
             log_event('oneoff.288.timeout_preflight', {
                 'jobExit': preflight['evaluation']['jobExit'],
@@ -1628,19 +1811,25 @@ def main(argv=None, runner=default_runner, env=None):
                 'preflightOk': preflight['evaluation']['preflightOk'],
                 'machineExit': preflight['exit'],
             })
-            migrated = execute_job(migrate_job, runner, args.wait_timeout, record_dir)
+            try:
+                migrated = execute_job(migrate_job, runner, args.wait_timeout, record_dir)
+            except (OneoffUnknown, ValueError) as error:
+                return conclude_migrate_job(
+                    error, files, owner_source, tls_env, runner,
+                    args.wait_timeout, record_dir,
+                )
             log_event('oneoff.288.migrate_completed', {
                 'requiredRole': REQUIRED_ROLE,
                 'jobExit': migrated['evaluation']['jobExit'],
                 'machineExit': migrated['exit'],
                 'recordDir': record_dir,
             })
-            return 0
+            return EXIT_OK
         result = execute_job(jobs[0], runner, args.wait_timeout, record_dir)
         if args.mode == 'precheck':
             report = result['evaluation']
             log_event('oneoff.288.precheck', report)
-            return 0 if report['duplicateAccounts'] == 0 else 1
+            return EXIT_OK if report['duplicateAccounts'] == 0 else EXIT_FAILED
         if args.mode == 'readonly':
             report = result['evaluation']
             log_event('oneoff.288.readonly', {
@@ -1649,7 +1838,7 @@ def main(argv=None, runner=default_runner, env=None):
                 'matchesExpected': report['matchesExpected'],
                 'expectedChecksum': MIGRATION_CHECKSUM,
             })
-            return 0
+            return EXIT_OK
         if args.mode == 'timeout-preflight':
             log_event('oneoff.288.timeout_preflight', {
                 'jobExit': result['evaluation']['jobExit'],
@@ -1658,7 +1847,7 @@ def main(argv=None, runner=default_runner, env=None):
                 'machineExit': result['exit'],
                 'recordDir': record_dir,
             })
-            return 0
+            return EXIT_OK
         if args.mode == 'probe-root':
             write_probe_record(record_dir, image, result['evaluation'])
             log_event('oneoff.288.probe_root_completed', {
@@ -1671,16 +1860,19 @@ def main(argv=None, runner=default_runner, env=None):
                 'machineExit': result['exit'],
                 'recordDir': record_dir,
             })
-            return 0
+            return EXIT_OK
         log_event('oneoff.288.grantsB_completed', {
             'confirm': GRANTS_CONFIRM,
             'machineExit': result['exit'],
             'recordDir': record_dir,
         })
-        return 0
+        return EXIT_OK
+    except OneoffUnknown as error:
+        emit_unknown(error)
+        return EXIT_UNKNOWN
     except ValueError as error:
-        log_event('oneoff.288.failed', {'code': redact(str(error))})
-        return 1
+        emit_failed(error)
+        return EXIT_FAILED
 
 
 if __name__ == '__main__':
