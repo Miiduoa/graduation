@@ -125,6 +125,19 @@ describe('TronClass verified school session', () => {
       .toBe('410000001');
   });
 
+  it('fills department, grade and class from the verified profile and keeps self-entered values it lacks', async () => {
+    const test = setup();
+    test.store.docs.set(`users/${UID}`, { grade: '自填年級', className: '自填班級', schoolId: 'pu' });
+    test.verifyIdentity.mockResolvedValue({ ...test.identity,
+      affiliation: { department: '資訊管理學系', grade: null, className: '資管三A', program: null } });
+    expect((await test.request()).status).toBe(200);
+    expect(test.store.docs.get(`users/${UID}`)).toMatchObject({
+      department: '資訊管理學系', grade: '自填年級', className: '資管三A',
+    });
+    expect(test.store.docs.get(`schools/pu/members/${UID}`)).toMatchObject({ department: '資訊管理學系' });
+    expect(test.store.docs.get(`schools/pu/members/${UID}`)).not.toHaveProperty('className');
+  });
+
   it('refreshes the same grant without moving the platform account or creating another school user', async () => {
     const test = setup();
     expect((await test.request()).status).toBe(200);

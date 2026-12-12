@@ -203,10 +203,15 @@ async function writeSchoolIdentity(
       displayName: identity.displayName || identity.account,
       role: identity.role,
       ...(account.studentId ? { studentId: account.studentId } : {}),
+      // TronClass 個人資料帶的系所、年級、班級取代已停用的 E 校園來源；沒給的欄位保留使用者自填值。
+      ...(identity.affiliation?.department ? { department: identity.affiliation.department } : {}),
+      ...(identity.affiliation?.grade ? { grade: identity.affiliation.grade } : {}),
+      ...(identity.affiliation?.className ? { className: identity.affiliation.className } : {}),
     },
     membershipFields: {
       displayName: identity.displayName || identity.account,
       ...(account.studentId ? { studentId: account.studentId } : {}),
+      ...(identity.affiliation?.department ? { department: identity.affiliation.department } : {}),
     },
   });
   return { ...account, role: identity.role, grantId, issuanceId, ...committedWindow };
