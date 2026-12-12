@@ -762,10 +762,21 @@ async function tcFetchMyCourses(cookies, status = 'ongoing', deadline, signal) {
   }));
 }
 
+// Each instructor alias is role evidence for the course-context check, so keep
+// both raw lists. Only a missing or null alias borrows the other for display;
+// a present non-list alias fails the whole course read closed.
+function courseInstructorAlias(course, key) {
+  const value = Object.hasOwn(course, key) ? course[key] : undefined;
+  if (value === undefined || value === null) return null;
+  if (!Array.isArray(value)) throw invalidCourseResponse(`TronClass course ${key} is not a list`);
+  return value;
+}
+
 function normalizeTcCourse(course, fallbackStatus) {
   const department =
     course.department && typeof course.department === 'object' ? course.department : null;
-  const people = Array.isArray(course.teachers) ? course.teachers : Array.isArray(course.instructors) ? course.instructors : [];
+  const rawTeachers = courseInstructorAlias(course, 'teachers');
+  const rawInstructors = courseInstructorAlias(course, 'instructors');
   const rawCredit = course.credit ?? course.credits ?? null;
   const parsedCredit = typeof rawCredit === 'string' && /^\d+(?:\.\d+)?$/.test(rawCredit.trim())
     ? Number(rawCredit) : typeof rawCredit === 'number' ? rawCredit : null;
@@ -778,8 +789,8 @@ function normalizeTcCourse(course, fallbackStatus) {
     department,
     department_name: department?.name ?? course.department_name ?? null,
     department_id: department?.id ?? course.department_id ?? null,
-    instructors: people,
-    teachers: people,
+    instructors: rawInstructors ?? rawTeachers ?? [],
+    teachers: rawTeachers ?? rawInstructors ?? [],
     credit,
     semester: course.semester ?? null,
     klass: course.klass ?? null,
