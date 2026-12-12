@@ -1,5 +1,7 @@
 'use client';
 
+import { isImeComposing } from '@/lib/imeSafeEnter';
+import Form from 'next/form';
 import type { Ref } from 'react';
 import Link from 'next/link';
 import { CampusIcon, type CampusIconName } from '@/components/CampusIcon';
@@ -10,18 +12,6 @@ import { buildCampusNavigationSearch, campusServiceHref } from '@/lib/campusNavi
 import { loginHref } from '@/lib/navigation';
 import { useTronClassConnectEnabled } from '@/components/TronClassConnectProvider';
 import styles from './TodayWelcome.module.css';
-
-function browsingCampusSearch(campusSearch: string): string {
-  const source = new URLSearchParams(campusSearch);
-  const browsing = new URLSearchParams();
-  for (const key of source.keys()) {
-    if (key === 'school' || key === 'schoolId' || key === 'campus') {
-      const value = source.get(key);
-      if (value) browsing.set(key, value);
-    }
-  }
-  return browsing.toString();
-}
 
 const shortcutIcons: Record<
   (typeof TODAY_SERVICE_SHORTCUTS)[number]['destination'],
@@ -161,7 +151,7 @@ export function TodayServiceShortcuts({
   standalone?: boolean;
 }) {
   const Heading = standalone ? 'h2' : 'h3';
-  const directoryHref = campusServiceHref('/life', browsingCampusSearch(campusSearch));
+  const campus = new URLSearchParams(campusSearch);
   return (
     <nav
       className={styles.shortcuts + (standalone ? ' ' + styles.standalone : '')}
@@ -170,10 +160,36 @@ export function TodayServiceShortcuts({
       <div className={styles.shortcutHeading}>
         <Heading>校園服務</Heading>
       </div>
-      <Link href={directoryHref} className={styles.directory}>
-        <CampusIcon name="services" size={22} />
-        <span>全部校園服務</span>
-      </Link>
+      <Form
+        key={campusSearch}
+        action="/search"
+        role="search"
+        aria-label="搜尋校園服務"
+        className={styles.serviceSearch}
+      >
+        {['school', 'schoolId', 'campus'].map((name) => {
+          const value = campus.get(name);
+          return value ? <input key={name} type="hidden" name={name} value={value} /> : null;
+        })}
+        <label className={styles.searchField}>
+          <CampusIcon name="search" size={18} />
+          <input
+            type="search"
+            name="q"
+            required
+            maxLength={100}
+            autoComplete="off"
+            enterKeyHint="search"
+            aria-label="搜尋校園服務"
+            placeholder="搜尋其他服務"
+            onKeyDown={(event) => {
+              // Enter that confirms an input-method candidate must not search.
+              if (event.key === 'Enter' && isImeComposing(event)) event.preventDefault();
+            }}
+          />
+        </label>
+        <button type="submit">搜尋</button>
+      </Form>
       <div className={styles.shortcutGrid}>
         {TODAY_SERVICE_SHORTCUTS.map((item) => (
           <Link

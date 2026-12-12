@@ -443,7 +443,7 @@ it('replaces confirmed empty setup with one starting point while keeping signed-
   expect(screen.queryByTestId('today-work')).toBeNull();
   const notifications = screen.getByTestId('today-notifications');
   // Public services follow the setup actions directly, before notifications, in Tab order.
-  const services = screen.getByRole('link', { name: '全部校園服務' });
+  const services = screen.getByRole('searchbox', { name: '搜尋校園服務' });
   const calendar = screen.getByRole('link', { name: '查看行事曆' });
   expect(
     calendar.compareDocumentPosition(services) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -543,10 +543,7 @@ it('keeps public services after real coursework and updates their campus without
     navigation.compareDocumentPosition(screen.getByTestId('today-unified-flow')) &
       Node.DOCUMENT_POSITION_PRECEDING,
   ).toBeTruthy();
-  expect(within(navigation).getAllByRole('link')).toHaveLength(5);
-  expect(within(navigation).getByRole('link', { name: '全部校園服務' }).getAttribute('href')).toBe(
-    '/life?campus=pu',
-  );
+  expect(within(navigation).getAllByRole('link')).toHaveLength(4);
   result.rerender(
     todayElement({
       assistant,

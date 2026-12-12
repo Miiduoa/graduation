@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { TodayWelcome } from './TodayWelcome';
 import { TronClassConnectProvider } from '@/components/TronClassConnectProvider';
@@ -25,15 +25,13 @@ it('opens a guest campus overview with public services first and the timetable a
   expect(within(overview).getAllByRole('link', { name: '登入查看作業與通知' })).toHaveLength(1);
   const shortcuts = within(overview).getByRole('navigation', { name: '常用校園服務' });
   const anchors = within(shortcuts).getAllByRole('link');
-  expect(anchors[0]?.textContent).toBe('全部校園服務');
-  expect(anchors[0]?.getAttribute('href')).toBe('/life?campus=ntu');
-  expect(anchors.slice(1).map((anchor) => anchor.getAttribute('aria-label'))).toEqual([
+  expect(anchors.map((anchor) => anchor.getAttribute('aria-label'))).toEqual([
     '找教室，校園地圖',
     '查公車，路線與到站時間',
     '找餐廳，菜單與營業資訊',
     '查館藏，借閱與續借入口',
   ]);
-  expect(anchors.slice(1).map((anchor) => anchor.getAttribute('href'))).toEqual([
+  expect(anchors.map((anchor) => anchor.getAttribute('href'))).toEqual([
     '/map?campus=ntu',
     '/bus?campus=ntu',
     '/cafeteria?campus=ntu',
@@ -106,7 +104,7 @@ it('preserves explicit school context in guest shortcuts and login return URL', 
   expect(url.searchParams.get('returnUrl')).toBe('/?school=NTU&schoolId=ntu&campus=ntu');
 });
 
-it('opens the campus directory from the home shortcuts with only the browsing campus fields', () => {
+it('submits service searches to the shared directory with only the browsing campus fields', () => {
   const { rerender } = render(
     <TodayWelcome
       importHref={importHref}
@@ -114,9 +112,20 @@ it('opens the campus directory from the home shortcuts with only the browsing ca
       campusSearch="campus=pu&schoolId=pu&school=PU&category=old&q=previous"
     />,
   );
-  expect(screen.queryByRole('searchbox', { name: '搜尋校園服務' })).toBeNull();
-  const directory = screen.getByRole('link', { name: '全部校園服務' });
-  expect(directory.getAttribute('href')).toBe('/life?campus=pu&schoolId=pu&school=PU');
+  const form = screen.getByRole<HTMLFormElement>('search', { name: '搜尋校園服務' });
+  const search = within(form).getByRole<HTMLInputElement>('searchbox', { name: '搜尋校園服務' });
+  expect(form.action).toBe(new URL('/search', window.location.href).href);
+  expect(form.method).toBe('get');
+  expect(search.checkValidity()).toBe(false);
+  fireEvent.change(search, { target: { value: '失物招領' } });
+  expect(search.checkValidity()).toBe(true);
+  expect(fireEvent.keyDown(search, { key: 'Enter', isComposing: true })).toBe(false);
+  expect(Object.fromEntries(new FormData(form))).toEqual({
+    q: '失物招領',
+    campus: 'pu',
+    schoolId: 'pu',
+    school: 'PU',
+  });
 
   rerender(
     <TodayWelcome
@@ -125,9 +134,8 @@ it('opens the campus directory from the home shortcuts with only the browsing ca
       campusSearch="campus=all"
     />,
   );
-  expect(screen.getByRole('link', { name: '全部校園服務' }).getAttribute('href')).toBe(
-    '/life?campus=all',
-  );
+  const newForm = screen.getByRole<HTMLFormElement>('search', { name: '搜尋校園服務' });
+  expect(Object.fromEntries(new FormData(newForm))).toEqual({ q: '', campus: 'all' });
 });
 
 it('gives a signed-in account a course entry without asking it to sign in again', () => {
