@@ -791,8 +791,10 @@ it('does not describe an acknowledged server event as device-only when device sy
     sync: { enabled: false, base: null, acknowledged: [{ record, revision: 1 }] },
   }));
   render(<PersonalCalendar />);
-  await screen.findByRole('button', { name: '匯出所選月份' });
-  expect(screen.queryByText(/裝置同步尚未開啟/)).toBeNull();
+  // Sync-off status stays available to screen readers (no visible standing note):
+  // new edits and deletes stay on this device.
+  const status = await screen.findByText('裝置同步尚未開啟，新增、編輯或刪除的行程只保留在這台裝置');
+  expect(status.className).toMatch(/srOnly/);
   expect(screen.queryByText(/先前已存入帳號的資料仍以帳號紀錄為準/)).toBeNull();
   expect(screen.queryByText(/目前只存在這台裝置，換裝置或清除資料就會不見/)).toBeNull();
 });

@@ -54,7 +54,11 @@ const capabilityDescriptions = {
     summary: '可查本人有權限的 nuni 課程、作業、測驗與教材，並準備讀書行程；教師可核對負責課程的收件數、首次待批與重繳待複閱份數，再安排個人批改時間。',
     tools: ['list_courses', 'get_course_work', 'get_due_work', 'get_materials', 'propose_study_plan', 'get_teaching_overview'],
   },
-  assignments: handoff('可開啟作業頁查看本人作業與截止時間；繳交與確認仍在原頁完成。'),
+  assignments: {
+    modes: ['read'],
+    summary: '可依截止時間查本人有權限的 nuni 課程作業；不會代替繳交或修改作業。',
+    tools: ['get_due_work', 'get_course_work'],
+  },
   tronclass: handoff('可開啟玩課雲課程；連接、選課與同步仍在原頁完成。'),
   'tronclass-attendance': handoff('可開啟 TronClass 點名頁；課程選擇、狀態查詢與簽到仍由本人在原頁完成，本助理不會代查或代送。'),
   'material-bookmarks': handoff('可開啟教材收藏；本助理尚未讀取裝置收藏或代替收藏。'),
@@ -132,8 +136,8 @@ const capabilityDescriptions = {
   'app-orders': handoff('可開啟學校帳號的 App 餐廳訂單；不與平台店家訂單混用。'),
   dormitory: handoff('可開啟宿舍服務；本助理尚未代查包裹或代送宿舍報修。'),
   leave: handoff('可開啟請假頁；本助理尚未代填或代送假單。'),
-  requests: handoff('可開啟申請進度頁查看請假、外宿與課務申訴狀態；送出與撤回仍在原頁確認。'),
   'leave-review': handoff('可開啟請假核閱；教師資格與每筆核閱仍由原頁確認。'),
+  requests: handoff('可開啟本人申請進度；本助理尚未代送、撤回或變更任何申請。'),
   appeals: handoff('可開啟本人課程申訴；本助理尚未代查或代送申訴。'),
   teacher: handoff('可開啟課務申訴審核；教師資格與審核操作仍由原頁確認。'),
   'lost-found': {

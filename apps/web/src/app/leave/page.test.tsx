@@ -493,7 +493,8 @@ it.each(['success', 'failure'] as const)(
       expect(focusedReceipts).toEqual([receipt]);
 
       // The confirmed receipt is available while the separate history read is pending.
-      const officialGuide = screen.getByRole('link', { name: '申請進度' });
+      const officialGuide = screen.getByRole('link', { name: '查看靜宜學生請假說明（另開分頁）' });
+      expect(officialGuide.getAttribute('target')).toBe('_blank');
       officialGuide.focus();
       await act(async () => {
         if (result === 'success') finish([{ ...record, id }]);

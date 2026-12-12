@@ -127,13 +127,13 @@ it.each(['nthu', null])(
 
     visit(assign.mock.calls[0][0]);
     view.rerender(<Flow login />);
-    await screen.findByLabelText('學號');
+    await screen.findByLabelText('帳號', { selector: 'input' });
     expect(options).toHaveBeenLastCalledWith('pu', true);
     expect(screen.queryByText('Google 登入')).toBeNull();
-    fireEvent.change(screen.getByLabelText('學號'), { target: { value: 's123' } });
+    fireEvent.change(screen.getByLabelText('帳號', { selector: 'input' }), { target: { value: 's123' } });
     fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'password' } });
     acceptSchoolConsent();
-    fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+    fireEvent.submit(screen.getByLabelText('帳號', { selector: 'input' }).closest('form')!);
     await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
     expect(signIn).toHaveBeenCalledWith('S123', 'password', expect.any(AbortSignal), 'pu');
     expect(JSON.parse(localStorage.getItem(schoolPreferenceKey(null))!)).toEqual({ schoolId: savedSchoolId });
@@ -153,7 +153,7 @@ it('uses the same campus-preserving login helper from the club overview action',
   });
   visit(link.getAttribute('href')!);
   view.rerender(<Flow login />);
-  await screen.findByLabelText('學號');
+  await screen.findByLabelText('帳號', { selector: 'input' });
   expect(options).toHaveBeenLastCalledWith('pu', true);
   expect(screen.queryByText('私有社團資料')).toBeNull();
 });
@@ -172,7 +172,7 @@ it.each(['all', 'personal'])('does not restore a saved school when %s was explic
   view.rerender(<Flow login />);
   await waitFor(() => expect(options).toHaveBeenLastCalledWith(null, true));
   expect(screen.getByText('Google 登入')).toBeTruthy();
-  expect(screen.queryByLabelText('學號')).toBeNull();
+  expect(screen.queryByLabelText('帳號', { selector: 'input' })).toBeNull();
   expect(JSON.parse(localStorage.getItem(schoolPreferenceKey(null))!)).toEqual({ schoolId: 'pu' });
 });
 
@@ -193,7 +193,7 @@ it.each(['nthu', null])('teacher tasks keep their explicit PU campus during the 
   view.rerender(<Flow login />);
   const teacherAccount = await screen.findByLabelText('教師帳號');
   expect(options).toHaveBeenLastCalledWith('pu', true);
-  expect(screen.queryByLabelText('學號')).toBeNull();
+  expect(screen.queryByLabelText('帳號', { selector: 'input' })).toBeNull();
   expect(screen.queryByText('Google 登入')).toBeNull();
   fireEvent.change(teacherAccount, { target: { value: 'teacher.yang' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'password' } });
@@ -286,12 +286,12 @@ it.each(['notifications', 'account'])('returns school connection to the %s setti
   });
   visit(link.getAttribute('href')!);
   view.rerender(<Flow login />);
-  await screen.findByLabelText('學號');
+  await screen.findByLabelText('帳號', { selector: 'input' });
   expect(screen.queryByText('Google 登入')).toBeNull();
-  fireEvent.change(screen.getByLabelText('學號'), { target: { value: 's123' } });
+  fireEvent.change(screen.getByLabelText('帳號', { selector: 'input' }), { target: { value: 's123' } });
   fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'password' } });
   acceptSchoolConsent();
-  fireEvent.submit(screen.getByLabelText('學號').closest('form')!);
+  fireEvent.submit(screen.getByLabelText('帳號', { selector: 'input' }).closest('form')!);
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
 });
 

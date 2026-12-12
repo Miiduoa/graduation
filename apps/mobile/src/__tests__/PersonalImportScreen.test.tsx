@@ -1351,7 +1351,7 @@ test('one screenshot action sends OCR text to the scoped organizer and opens a r
   );
   const view = render(<PersonalImportScreen />);
   await view.findByText('辨識截圖');
-  expect(view.getByText(/目前由手機 OCR 讀取圖片.*原圖不會上傳/)).toBeTruthy();
+  expect(view.getByText(/目前由手機 OCR 讀取圖片.*遮罩後的文字.*原圖留在手機/)).toBeTruthy();
   expect(
     view.getByLabelText('同意將原始課表截圖交給雲端視覺模型').props.accessibilityState.checked,
   ).toBe(false);

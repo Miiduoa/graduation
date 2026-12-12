@@ -419,6 +419,10 @@ test('a proposal is clearly unsent and double press cannot execute or duplicate 
   await act(async () => pending.resolve({ content: '已整理申請草稿，請確認。', hasActions: true }));
   // No standing disclaimer under the reply; nothing offers to execute it either.
   expect(view.queryByText('尚未送出任何申請或交易。請到對應服務確認辦理。')).toBeNull();
+  // The not-submitted status stays available to screen readers on the reply itself.
+  expect(view.getByText('已整理申請草稿，請確認。').props.accessibilityHint).toBe(
+    '尚未送出任何申請或交易，請到對應服務確認辦理',
+  );
   expect(view.queryByText('確認執行')).toBeNull();
 });
 test('guests can draft offline, but cannot submit authenticated campus queries', () => {

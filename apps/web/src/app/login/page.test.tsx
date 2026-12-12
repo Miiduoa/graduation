@@ -432,6 +432,10 @@ it('shows optional school sign-in without a disclosure to open first', () => {
   expect(school.closest('details')).toBeNull();
   expect(school.querySelector(':scope > summary, :scope > details')).toBeNull();
   expect(screen.getByRole('button', { name: '登入' })).toBeTruthy();
+  // The removed 「登入會分享什麼？」 block's policy links stay with the consent the form requires.
+  expect(screen.getByRole('link', { name: '隱私權政策（另開分頁）' }).getAttribute('href')).toBe('/privacy');
+  expect(screen.getByRole('link', { name: '服務條款（另開分頁）' }).getAttribute('href')).toBe('/terms');
+  expect((screen.getByRole('button', { name: '登入' }) as HTMLButtonElement).disabled).toBe(true);
   expect(signIn).not.toHaveBeenCalled();
 });
 

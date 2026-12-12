@@ -5,6 +5,8 @@ import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
 import { SchoolServiceStatus } from './SchoolServiceStatus';
 import { resolveSchoolPublicServices } from '@campus/shared/src/schoolPublicServices';
 import {
+  buildPublicSchoolMapsSearchUrl,
+  formatPublicSchoolAddress,
   getPublicSchoolInfo,
   getPublicSchoolTelHref,
   getSafePublicSchoolWebsiteUrl,
@@ -162,8 +164,14 @@ function SchoolInfoContent({
               <EntryRow name="撥打學校總機" href={telHref} srHint={info.telephone} />
             ) : null}
             <EntryRow name="複製學校總機" onClick={() => void copyTelephone()} srHint={info.telephone} />
+            <EntryRow
+              name="在地圖開啟"
+              href={buildPublicSchoolMapsSearchUrl(info)}
+              external
+              srHint={formatPublicSchoolAddress(info)}
+            />
           </EntryGroup>
-          {copyMessage ? <p className={styles.note} role="status">{copyMessage}</p> : null}{/* ui-gate: allow-helper-copy: copy result status */}
+          {copyMessage ? <p role="status">{copyMessage}</p> : null}
           {copyError ? <p role="alert" className={styles.copyError}>{copyError}</p> : null}
         </section>
 

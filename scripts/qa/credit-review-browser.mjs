@@ -143,10 +143,12 @@ try {
   }
   async function click(kind, value) {
     const point = await callInPage((type, text) => {
-      if (type !== 'button' && type !== 'selector') throw new Error('不支援的測試選取方式');
+      if (type !== 'button' && type !== 'buttonPrefix' && type !== 'selector') throw new Error('不支援的測試選取方式');
       const el = type === 'button'
         ? [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === text)
-        : document.querySelector(text);
+        : type === 'buttonPrefix'
+          ? [...document.querySelectorAll('button')].find((node) => node.textContent.trim().startsWith(text))
+          : document.querySelector(text);
       if (!el || el.disabled) throw new Error('找不到可操作元件');
       el.scrollIntoView({ block: 'center', behavior: 'instant' });
       const r = el.getBoundingClientRect();
@@ -171,23 +173,22 @@ try {
     await until(() => callInPage((expected) => window.__fixtureToken === expected &&
       Boolean(document.querySelector('[aria-label="學分採計核對工作區"]')), token), '元件載入');
     await callInPage(() => {
-      const select = document.querySelector('#credit-pass-mark');
-      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
-      setter.call(select, '60');
+      const select = document.getElementById('credit-pass-mark');
+      if (!select || select.disabled) throw new Error('找不到及格標準');
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, '60');
       select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await delay(80);
+    }); await delay(80);
     await click('button', '選取建議課程');
     await check(`${label}:選取兩筆無重複通過成績`, () => document.querySelectorAll('input[type=checkbox]:checked').length === 2);
-    await check(`${label}:已選門檻保留且仍可調整`, () => {
-      const select = document.querySelector('#credit-pass-mark');
-      return select?.value === '60' && [...select.options].some((option) => option.value === '70');
+    await check(`${label}:已選門檻仍可調整`, () => {
+      const select = document.getElementById('credit-pass-mark');
+      return select?.value === '60' && !select.disabled && select.labels?.[0]?.textContent.trim() === '及格標準';
     });
     await check(`${label}:選取頁無水平溢位`, () => document.documentElement.scrollWidth <= window.innerWidth + 1);
     await check(`${label}:觸控按鈕高度`, () => [...document.querySelectorAll('button')]
       .filter((node) => node.checkVisibility()).every((node) => node.getBoundingClientRect().height >= 43.5));
     await screenshot(`${label}-selection.png`);
-    await click('button', '採計已核對的 5.5 學分');
+    await click('buttonPrefix', '採計已核對的');
     await check(`${label}:確認前尚未寫入`, () => JSON.parse(localStorage.getItem(window.__fixtureKey)).recognized === '3');
     await check(`${label}:未決重複安排禁止送出`, () => [...document.querySelectorAll('button')]
       .find((node) => node.textContent.trim() === '確認套用')?.disabled === true);

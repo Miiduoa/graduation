@@ -64,6 +64,10 @@ it('keeps the selected campus in login and resident-service return paths', () =>
     '/staff/dorm?schoolId=pu&campus=pu',
   );
   expect(screen.queryByRole('link', { name: '需要服務請到宿舍頁' })).toBeNull();
+  // The resident-service route survives sign-out as a name-only link, campus included.
+  expect(screen.getByRole('link', { name: '宿舍服務' }).getAttribute('href')).toBe(
+    '/dormitory?schoolId=pu&campus=pu',
+  );
   expect(screen.queryByText(/輔導員工作台使用已獲校方指派的工作帳號/)).toBeNull();
   expect(workflow).not.toHaveBeenCalled();
 });

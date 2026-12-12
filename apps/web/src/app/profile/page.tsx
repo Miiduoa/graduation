@@ -184,6 +184,18 @@ export default function ProfilePage() {
     isPlatformOperator: platformReady && !!nuni.session?.isPlatformOperator,
   });
 
+  // Without a school account, which sign-in methods the campus offers decides the next step.
+  const optionsFailure = options.error ? (
+    <div className={styles.statusBlock}>
+      <p role="alert" className={styles.alert}>
+        無法確認登入方式
+      </p>
+      <Button variant="default" size="action" onClick={options.retry}>
+        重新確認
+      </Button>
+    </div>
+  ) : null;
+
   let card: ReactNode;
   if (loading) card = <CardSkeleton label="正在確認帳號…" />;
   // A failed account check never shows the retained user's data.
@@ -234,7 +246,7 @@ export default function ProfilePage() {
     card = (
       <div className={styles.card}>
         <Identity name="nuni 帳號" />
-        <div className={styles.statusBlock}>
+        {optionsFailure ?? <div className={styles.statusBlock}>
           <p className={styles.status}>尚未確認校園身分</p>
           <Link
             className={buttonClassName({ variant: 'default', size: 'action' })}
@@ -246,13 +258,14 @@ export default function ProfilePage() {
           >
             確認校園身分
           </Link>
-        </div>
+        </div>}
       </div>
     );
   else if (needsSignIn)
     card = (
       <div className={styles.card}>
         <Identity name="尚未登入" />
+        {optionsFailure}
         <Link
           className={buttonClassName({ variant: 'primary', size: 'action', fullWidth: true })}
           href={href(loginHref(profileReturn))}

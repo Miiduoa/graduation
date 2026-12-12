@@ -251,7 +251,7 @@ export function AccountEntry() {
                 {busy === 'google-consumer' ? '正在前往 Google…' : '選擇 Google 帳號'}
               </button>
             ) : (
-              <p role="status" className={styles.note}>{/* ui-gate: allow-helper-copy: live status message */}
+              <p role="status" className={styles.error}>
                 目前無法使用 Google 登入
               </p>
             )}

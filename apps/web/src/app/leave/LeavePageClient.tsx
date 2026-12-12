@@ -397,6 +397,11 @@ function LeaveWorkspace({ uid, schoolId, schoolName, leaveApiEnabled, linkedRequ
       <div className={styles.workspace}>
         <div className={styles.pageLinks}>
           <Link href="/requests" className={styles.textLink}>申請進度</Link>
+          {guide && view.status !== 'unavailable' && (
+            <a href={guide.url} target="_blank" rel="noopener noreferrer" className={styles.textLink}>
+              {guide.label}<ExternalMark />
+            </a>
+          )}
         </div>
         {leaveApiEnabled && linkedRequestId !== null && (
           !linkedHref ? (

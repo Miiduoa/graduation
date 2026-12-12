@@ -98,6 +98,9 @@ test('guest landing opens the real school-info screen for a non-PU selection', a
   await waitFor(() => expect(navigation.isReady() && navigation.getCurrentRoute()?.name).toBe('SchoolInfo'));
   expect(view.getByText('國立清華大學')).toBeTruthy();
   expect(view.getByText('撥打學校總機')).toBeTruthy();
+  // The switchboard number moved from a 「學校總機：」 caption into the call row's hint.
+  expect(view.getByRole('button', { name: '撥打學校總機' }).props.accessibilityHint).toMatch(/\d{2,}/);
+  expect(view.queryByText(/學校總機：/)).toBeNull();
   expect(view.queryByText('靜宜大學')).toBeNull();
 });
 

@@ -39,7 +39,8 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import styles from './StudentToday.module.css';
 import { TodayUnreadNotifications } from './TodayUnreadNotifications';
 import { NextDayClasses, TodayClassRows } from './TodayClassRows';
-import { TodayServiceShortcuts, TodayWelcome } from './TodayWelcome';
+import { TodayWelcome } from './TodayWelcome';
+import { CampusPersonalizationSection } from './CampusPersonalizationSection';
 import { TodayHero } from './TodayHero';
 import { TodayAssistantContext } from './todayAssistantContext';
 import {
@@ -56,7 +57,6 @@ import {
   TodayClassCalendarConflict,
   type TodayClassCalendarConflictItem,
 } from './TodayClassCalendarConflict';
-import { CampusPersonalizationSection } from './CampusPersonalizationSection';
 import { nextClassCalendarOverlap } from '@campus/shared/src/classCalendarOverlap';
 import { buttonClassName } from '@/components/ui/Button';
 import { StatusPill } from '@/components/ui/StatusPill';
@@ -166,9 +166,6 @@ export function StudentToday(props: Props) {
           (props.timetableStatus === 'ready' && focus.kind !== 'class' && !props.nextDay))));
   const showPlanner =
     !props.unsigned || !['empty', 'unsigned-scope'].includes(props.timetableStatus);
-  // A guest's first visit is one step (choose a school), then a campus overview
-  // that carries its own services; the page adds no second copy of either.
-  const guestFirstUse = showWelcome && !showPlanner;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const setupAction = useRef<HTMLElement>(null);
   const chosenCampus = useRef<string | null>(null);
@@ -315,6 +312,7 @@ export function StudentToday(props: Props) {
         </div>
         <p className={styles.date}>{props.now ? formatTodayTitleDate(props.now) : ''}</p>
       </header>
+      {/* A verified class / personal-event overlap is a risk the student must see before planning. */}
       {props.conflict && !props.unsigned && !props.skeleton && props.timetableStatus === 'ready' ? (
         <TodayClassCalendarConflict key={props.scopeKey} conflict={props.conflict} now={now} />
       ) : null}
@@ -345,9 +343,6 @@ export function StudentToday(props: Props) {
         </div>
       )}
       {/* Setup keeps public services next to its actions, in reading and Tab order. */}
-      {showWelcome && !guestFirstUse ? (
-        <TodayServiceShortcuts campusSearch={returnSearch} standalone />
-      ) : null}
       {props.agent && (
         <div className={styles.assistance} data-testid="today-assistance">
           {props.agent}
@@ -386,18 +381,17 @@ export function StudentToday(props: Props) {
       ) : null}
       {/* School coursework keeps one position while the planner loads, so it never remounts. */}
       {props.schoolCoursework}
+      {/* Signed-in unread notifications for this account and campus; the bell opens the full inbox. */}
+      {!props.skeleton && showPlanner && !props.unsigned ? (
+        <TodayUnreadNotifications unsigned={false} />
+      ) : null}
       {!props.skeleton && props.unsigned && !showWelcome ? (
         <p className={styles.guestAccess}>
           <Link href={loginHref(campusServiceHref('/', returnSearch))}>登入查看作業與通知</Link>
         </p>
       ) : null}
-      {!props.skeleton && showPlanner && !props.unsigned && (
-        <TodayUnreadNotifications unsigned={false} />
-      )}
       {props.workspaces ? <div className={styles.workspaces}>{props.workspaces}</div> : null}
-      {!props.skeleton && !showWelcome ? (
-        <TodayServiceShortcuts campusSearch={returnSearch} standalone />
-      ) : null}
+      {/* Optional home preferences (首頁安排) for a chosen campus come after the day. */}
       {props.personalization}
     </div>
   );
@@ -870,6 +864,7 @@ export function StudentTodayPage(props: BoundProps) {
   const personalEvents = calendarReady
     ? todayPersonalEvents(records.imported.records, schoolId, now)
     : [];
+  // The next verified overlap between a class and a saved personal event (today or the next class day).
   let conflict: TodayClassCalendarConflictItem | null = null;
   if (calendarReady && timetableStatus === 'ready') {
     const overlap = nextClassCalendarOverlap(
@@ -908,16 +903,6 @@ export function StudentTodayPage(props: BoundProps) {
       agent={props.agent}
       schoolTimetable={props.schoolTimetable}
       schoolCoursework={props.schoolCoursework}
-      inProgress={
-        personalEvents.length ? (
-          <TodayInProgress
-            key={records.scopeKey}
-            events={personalEvents}
-            campusSearch={campusSearch}
-            schoolId={schoolId}
-          />
-        ) : null
-      }
       personalization={
         // Home preferences belong to a chosen campus; before that they are noise.
         !scope.loading && props.now && scope.scope.schoolId !== 'personal' ? (
@@ -929,6 +914,16 @@ export function StudentTodayPage(props: BoundProps) {
             eventsReady={records.imported.ready}
             eventsError={records.imported.error}
             schoolName={scope.schoolName}
+          />
+        ) : null
+      }
+      inProgress={
+        personalEvents.length ? (
+          <TodayInProgress
+            key={records.scopeKey}
+            events={personalEvents}
+            campusSearch={campusSearch}
+            schoolId={schoolId}
           />
         ) : null
       }

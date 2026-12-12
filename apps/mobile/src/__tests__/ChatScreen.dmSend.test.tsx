@@ -676,7 +676,7 @@ test('only canonical message photos open on tap, close at expiry, and disappear 
     expect(view.queryByLabelText('對話中的照片')).toBeNull();
     expect(view.queryByText('查看照片')).toBeNull();
     expect(view.getByText('訊息已收回')).toBeTruthy();
-  expect(view.queryByText('訊息已撤回')).toBeNull();
+    expect(view.queryByText('訊息已撤回')).toBeNull();
   } finally {
     view.unmount();
     jest.useRealTimers();

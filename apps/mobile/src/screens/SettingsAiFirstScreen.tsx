@@ -4,7 +4,8 @@ import { SchoolSessionOwnerContext } from '../state/schoolSessionOwner';
 import { clearAllFoodPendingForAccount } from '../state/foodPersistence';
 
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ActionButton, EntryGroup, EntryRow, PageTitle, SectionHeading, kitType } from '../ui/kit';
+import { ActionButton, EntryGroup, EntryRow, PageTitle, SectionHeading, kitSize, kitType } from '../ui/kit';
+import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../ui/theme';
 import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useOptionalAccessibility } from '../state/accessibility';
@@ -156,6 +157,24 @@ function SettingsContent({ navigation }: { navigation?: Navigation }) {
     );
   };
 
+  // Who is signed in, from verified state only (main's 目前登入帳號 card, in the M47 row style).
+  const profile = uid && auth.profile?.uid === uid ? auth.profile : null;
+  const accountStatuses = [
+    uid && profile ? '學校帳號 已登入' : null,
+    unified && profile?.schoolId && !auth.profileLoading && !auth.tokenExpired && !auth.error
+      ? '校園身分已確認'
+      : null,
+    hasPlatformSession && !unified ? 'nuni 帳號 已登入' : null,
+  ].filter((status): status is string => Boolean(status));
+  const accountName = uid
+    ? profile?.displayName?.trim() || auth.user?.displayName?.trim() || '我的帳號'
+    : hasPlatformSession
+      ? 'nuni 帳號'
+      : '';
+  const accountLabel = accountStatuses.length
+    ? `${accountName}，帳號狀態：${accountStatuses.join('，')}`
+    : accountName;
+
   const signOutLabel = busy ? '正在登出…' : unified ? '登出帳號' : '登出學校帳號';
   const valueText = (value: string) => <Text style={styles.value}>{value}</Text>;
 
@@ -170,6 +189,21 @@ function SettingsContent({ navigation }: { navigation?: Navigation }) {
         <PageTitle title={t.settings.title} />
 
         <SectionHeading title="帳號" />
+        {accountName ? (
+          <View
+            testID="settings-current-account"
+            collapsable={false}
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={accountLabel}
+            style={styles.account}
+          >
+            <Ionicons name="person-circle-outline" size={kitSize.icon} color={theme.colors.accent} />
+            <Text style={styles.accountName} numberOfLines={2}>
+              {accountName}
+            </Text>
+          </View>
+        ) : null}
         {!uid ? (
           <ActionButton label="登入" testID="settings-sign-in" onPress={go('SSOLogin')} />
         ) : null}
@@ -293,6 +327,19 @@ const createStyles = () =>
       gap: 16,
     },
     value: { ...kitType.small, color: theme.colors.textSecondary },
+    account: {
+      minHeight: kitSize.entryRow,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      borderRadius: kitSize.controlRadius,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
+    },
+    accountName: { ...kitType.label, color: theme.colors.text, flex: 1, minWidth: 0 },
     signOut: { marginTop: 8, gap: 8 },
     error: { ...kitType.small, color: theme.colors.danger },
   });

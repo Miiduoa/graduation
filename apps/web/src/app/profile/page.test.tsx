@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   params: new URLSearchParams(),
   replace: vi.fn(),
   studentId: false,
+  optionsError: false,
+  retryOptions: vi.fn(),
   signInOptions: vi.fn(),
   nuni: {
     session: null as {
@@ -51,7 +53,13 @@ vi.mock('@/features/nuni/Session', () => ({
 vi.mock('@/lib/signInOptions', () => ({
   useSignInOptions: (schoolId?: string | null, ready = true) => {
     state.signInOptions(schoolId, ready);
-    return { google: true, studentId: ready && state.studentId && schoolId === 'pu', loading: !ready, retry: vi.fn() };
+    return {
+      google: true,
+      studentId: ready && state.studentId && schoolId === 'pu',
+      loading: !ready,
+      error: state.optionsError,
+      retry: state.retryOptions,
+    };
   },
   STUDENT_ID_PREPARING_COPY: '學號登入還在準備，目前請用 Google 帳號登入',
 }));
@@ -80,6 +88,7 @@ beforeEach(() => {
   state.authError = null;
   state.params = new URLSearchParams();
   state.studentId = false;
+  state.optionsError = false;
   localStorage.clear();
   state.nuni.session = null;
   state.nuni.loading = false;
@@ -115,6 +124,26 @@ it('keeps the explicit URL school in the sign-in return instead of the saved cam
   renderScopedProfile();
   await waitFor(() => expect(state.signInOptions).toHaveBeenLastCalledWith('pu', true));
   expect(Object.fromEntries(linkUrl('登入帳號').searchParams)).toEqual({
+    returnUrl: '/profile?schoolId=pu&campus=pu&school=PU',
+    schoolId: 'pu',
+    campus: 'pu',
+    school: 'PU',
+  });
+  expect(JSON.parse(localStorage.getItem(schoolPreferenceKey(null))!)).toEqual({ schoolId: 'ntu' });
+});
+
+it('sends a Google-only account to the school sign-in with the explicit campus and profile return', async () => {
+  state.user = null;
+  state.studentId = true;
+  state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
+  state.params = new URLSearchParams('schoolId=pu&campus=pu&school=STALE&token=secret');
+  localStorage.setItem(schoolPreferenceKey(null), JSON.stringify({ schoolId: 'ntu' }));
+  renderScopedProfile();
+  await waitFor(() => expect(state.signInOptions).toHaveBeenLastCalledWith('pu', true));
+  const schoolLogin = linkUrl('確認校園身分');
+  expect(schoolLogin.pathname).toBe('/login');
+  expect(Object.fromEntries(schoolLogin.searchParams)).toEqual({
+    reconnect: 'school',
     returnUrl: '/profile?schoolId=pu&campus=pu&school=PU',
     schoolId: 'pu',
     campus: 'pu',
@@ -296,6 +325,35 @@ it('切換工作 appears only for a confirmed role and hides while the session r
   expect(screen.queryByRole('link', { name: '切換工作' })).toBeNull();
 });
 
+it('reports the Google account from the live session state and clears shortcuts until it is confirmed', () => {
+  state.user = null;
+  state.nuni.loading = true;
+  const view = render(<ProfilePage />);
+  const shortcuts = ['我的收藏', '朋友', '任務與申請紀錄'];
+  const noShortcuts = () => {
+    for (const name of shortcuts) expect(screen.queryByRole('link', { name })).toBeNull();
+  };
+  expect(screen.getByRole('status').textContent).toBe('正在確認帳號…');
+  expect(screen.queryByRole('heading', { name: 'nuni 帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '確認校園身分' })).toBeNull();
+  noShortcuts();
+  state.nuni.loading = false;
+  state.nuni.error = '無法確認登入狀態';
+  view.rerender(<ProfilePage />);
+  expect(screen.getByRole('alert').textContent).toContain('無法確認登入狀態');
+  expect(screen.queryByRole('heading', { name: 'nuni 帳號' })).toBeNull();
+  noShortcuts();
+  state.nuni.error = '';
+  state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
+  view.rerender(<ProfilePage />);
+  expect(screen.getByRole('heading', { name: 'nuni 帳號' })).toBeTruthy();
+  for (const name of shortcuts) expect(screen.getByRole('link', { name })).toBeTruthy();
+  state.nuni.pendingLogout = true;
+  view.rerender(<ProfilePage />);
+  expect(screen.queryByRole('heading', { name: 'nuni 帳號' })).toBeNull();
+  noShortcuts();
+});
+
 it('offers recovery for an unfinished logout and an unconfirmed session', () => {
   state.user = null;
   state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
@@ -323,4 +381,23 @@ it('visitors see 尚未登入, a sign-in link and 設定, but no account-only en
   }
   expect(screen.getByRole('link', { name: '設定' }).getAttribute('href')).toBe('/settings');
   expect(state.read).not.toHaveBeenCalled();
+});
+
+it('reports a failed sign-in options check with a retry instead of a sign-in path that may be wrong', () => {
+  state.user = null;
+  state.optionsError = true;
+  state.nuni.session = { platformAccountId: 'pa_a', context: 'a', isPlatformOperator: false };
+  const { rerender } = render(<ProfilePage />);
+  expect(screen.getByRole('alert').textContent).toBe('無法確認登入方式');
+  expect(screen.queryByRole('link', { name: '確認校園身分' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重新確認' }));
+  expect(state.retryOptions).toHaveBeenCalledTimes(1);
+  state.nuni.session = null;
+  rerender(<ProfilePage />);
+  expect(screen.getByRole('alert').textContent).toBe('無法確認登入方式');
+  expect(screen.getByRole('button', { name: '重新確認' })).toBeTruthy();
+  state.optionsError = false;
+  rerender(<ProfilePage />);
+  expect(screen.queryByText('無法確認登入方式')).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新確認' })).toBeNull();
 });

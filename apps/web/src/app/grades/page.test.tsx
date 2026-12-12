@@ -3,13 +3,13 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AcademicGradeResponse } from '@/lib/academicRecords';
 const navigation = vi.hoisted(() => ({ search: '' }));
-const academic = vi.hoisted(() => ({ records: null as AcademicGradeResponse | null }));
+const academic = vi.hoisted(() => ({ records: null as AcademicGradeResponse | null, schoolId: 'pu' }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(navigation.search) }));
 vi.mock('@/components/academic/AcademicPage', () => ({
   AcademicPage: ({ children }: { children: (snapshot: { records: AcademicGradeResponse; schoolId: string }) => ReactNode }) => (
     <>
       <h1>學期成績頁</h1>
-      {academic.records ? children({ records: academic.records, schoolId: 'pu' }) : null}
+      {academic.records ? children({ records: academic.records, schoolId: academic.schoolId }) : null}
     </>
   ),
 }));
@@ -21,6 +21,17 @@ vi.mock('@/features/nuni/StudentGrades', () => ({
 beforeEach(() => {
   navigation.search = '';
   academic.records = null;
+  academic.schoolId = 'pu';
+});
+
+it('offers the pu-only transcript review and school record links only to pu', () => {
+  navigation.search = 'tab=semester';
+  academic.records = gradeRecords();
+  academic.schoolId = 'nthu';
+  render(<GradesPage />);
+  expect(screen.getByRole('link', { name: /^學分規劃/ }).getAttribute('href')).toBe('/credit-planner?school=nthu');
+  expect(screen.queryByRole('link', { name: /^學分採計核對/ })).toBeNull();
+  expect(screen.queryByRole('link', { name: /^校方原始紀錄/ })).toBeNull();
 });
 
 function gradeRecords(): AcademicGradeResponse {
@@ -143,7 +154,11 @@ it('preserves zero, text and missing scores with separate school and calculated 
   expect(list.getByText('Pass')).toBeTruthy();
   expect(list.getByText('尚未公布')).toBeTruthy();
   expect(list.getByText('尚未公布完整評量結果')).toBeTruthy();
-  expect(list.queryByRole('link', { name: '查看校方原始紀錄' })).toBeNull();
+  // Rows are name + score only; the school's original record is one entry below the list.
+  expect(list.queryByRole('link', { name: /查看校方原始紀錄/ })).toBeNull();
+  const original = screen.getByRole('link', { name: /^校方原始紀錄/ });
+  expect(original.getAttribute('href')).toBe('https://ecampus.pu.edu.tw/');
+  expect(original.getAttribute('target')).toBe('_blank');
   expect(screen.getByText('60.00')).toBeTruthy();
   expect(screen.queryByText(/僅計 \d+ 學分的數字成績|不是畢業採計學分|請以學校公告為準/)).toBeNull();
   const school = within(screen.getByRole('region', { name: '學校提供的學期摘要' }));

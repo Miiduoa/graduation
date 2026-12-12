@@ -515,7 +515,8 @@ export function ServiceDirectory({
   return (
     <div ref={directory} className={styles.directory} data-journey={journey}>
       {!filtering && children}
-      {journey === 'life' && !filtering && !idleContent && (
+      {/* The categorised directory (/life/services) keeps its entry beside the 校園 tiles. */}
+      {journey === 'life' && !filtering && (
         <Link className={styles.campusServiceEntry} href={campusServiceHref('/life/services', scope)}>
           搜尋校園服務<CampusIcon name="chevron" size={18} />
         </Link>

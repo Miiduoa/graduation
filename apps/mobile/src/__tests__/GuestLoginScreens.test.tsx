@@ -283,8 +283,14 @@ test('a failed school request unlocks the platform choice and supports a school 
   expect(view.getByTestId('student-id-input').props.editable).toBe(true);
   expect(view.getByTestId('student-id-input').props.value).toBe('S123456');
   fireEvent.changeText(view.getByTestId('student-password-input'), 'second-password');
+  jest.mocked(signInWithStudentId).mockImplementationOnce(() => new Promise(() => undefined));
   await act(async () => fireEvent.press(view.getByRole('button', { name: '重新登入' })));
   expect(signInWithStudentId).toHaveBeenCalledTimes(2);
+  expect(signInWithStudentId).toHaveBeenLastCalledWith(
+    expect.objectContaining({ studentId: 'S123456', password: 'second-password' }),
+  );
+  // The retry clears the earlier failure instead of leaving it on screen.
+  expect(view.queryByRole('alert')).toBeNull();
 });
 
 test('school success keeps both flows locked and cancels the automatic continuation after unmount', async () => {

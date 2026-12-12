@@ -231,7 +231,8 @@ class Fixture:
         if path == "/favicon.ico" and method == "GET":
             return await route.fulfill(status=204, body="")
         if not path.startswith("/api/"):
-            file = DIST / ("index.html" if path in ("/admin", "/admin/ops", "/admin/school-review", "/school/admin") else path.lstrip("/"))
+            file = DIST / ("index.html" if path in ("/admin", "/admin/ops", "/admin/school-review", "/school/admin",
+                                                     "/school/admin/members", "/school/admin/review", "/school/admin/records", "/school/admin/settings") else path.lstrip("/"))
             assert file.resolve().is_relative_to(DIST), "Static path escaped fixture output"
             assert method == "GET" and file.is_file(), f"Unknown local asset: {path}"
             mime = mimetypes.guess_type(file)[0] or "application/octet-stream"
@@ -505,13 +506,39 @@ class Fixture:
         await route.fulfill(status=status, json=result)
 
 
+# Five areas in navigation; the sections inside an area are tabs under the page heading.
+NAV_GROUPS = {
+    "營運總覽": ["營運總覽"],
+    "資格審核": ["學校申請", "店家申請", "課班掛靠"],
+    "學校與成員": ["學校", "店家目錄"],
+    "內容與檢舉": ["社群檢舉", "公開看板"],
+    "稽核紀錄": ["稽核紀錄"],
+}
+
+
+async def navigation_items(page):
+    """Below 1140px the page's own sidebar (behind 管理選單 on phones); from 1140px the site rail."""
+    sidebar = page.get_by_role("navigation", name="平台管理項目", include_hidden=True)
+    rail = page.get_by_role("navigation", name="平台管理導覽")
+    sidebar_visible, rail_visible = await sidebar.is_visible(), await rail.is_visible()
+    assert not (sidebar_visible and rail_visible), "Platform areas are listed twice"
+    if sidebar_visible:
+        return sidebar, "button"
+    if rail_visible:
+        return rail, "link"
+    return None, None
+
+
 async def check_layout(page, report, label):
-    navigation = page.get_by_role("navigation", name="平台管理項目", include_hidden=True)
-    if not await navigation.is_visible():
+    navigation, role = await navigation_items(page)
+    if navigation is None:
         await expect(page.get_by_role("button", name=re.compile(r"^管理選單"))).to_be_visible()
+        navigation, role = page.get_by_role("navigation", name="平台管理項目", include_hidden=True), "button"
+    else:
+        await expect(navigation.get_by_role(role)).to_have_count(len(NAV_GROUPS))
     overflow = await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
     assert not overflow, f"{label}: horizontal overflow"
-    undersized = await navigation.locator("button").evaluate_all("""nodes => nodes.filter(node => {
+    undersized = await navigation.locator("button, a").evaluate_all("""nodes => nodes.filter(node => {
       const rect = node.getBoundingClientRect();
       return node.checkVisibility() && (rect.height < 43.5 || rect.width < 43.5);
     }).map(node => ({text: node.textContent, height: node.getBoundingClientRect().height}))""")
@@ -520,25 +547,20 @@ async def check_layout(page, report, label):
     report["checks"].append(f"{label}: no overflow, 44px navigation, one primary heading")
 
 
-NAV_GROUPS = {
-    "營運總覽": "營運總覽", "學校申請": "資格審核", "店家申請": "資格審核",
-    "課班掛靠": "資格審核", "社群檢舉": "內容與檢舉", "公開看板": "內容與檢舉",
-    "學校": "學校與成員", "店家目錄": "學校與成員", "稽核紀錄": "稽核紀錄",
-}
-
-
 async def nav(page, title):
-    navigation = page.get_by_role("navigation", name="平台管理項目", include_hidden=True)
-    if not await navigation.is_visible():
+    group = next(name for name, sections in NAV_GROUPS.items() if title in sections)
+    navigation, role = await navigation_items(page)
+    if navigation is None:
         await page.get_by_role("button", name=re.compile(r"^管理選單")).click()
-        await expect(navigation).to_be_visible()
-    group = navigation.get_by_role("button", name=NAV_GROUPS[title], exact=True, include_hidden=True)
-    assert await group.evaluate("node => node.getBoundingClientRect().height >= 43.5"), "Navigation control below 44px"
-    await group.click()
-    await expect(group).to_have_attribute("aria-current", "page")
-    if NAV_GROUPS[title] != title:
-        tab = page.get_by_role("group", name=NAV_GROUPS[title], exact=True).get_by_role(
-            "button", name=title, exact=True)
+        navigation, role = await navigation_items(page)
+        assert navigation is not None, "管理選單 did not open the navigation"
+    item = navigation.get_by_role(role, name=group, exact=True, include_hidden=True)
+    assert await item.evaluate("node => node.getBoundingClientRect().height >= 43.5"), "Navigation control below 44px"
+    await item.click()
+    await expect(item).to_have_attribute("aria-current", "page")
+    if NAV_GROUPS[group][0] != title:
+        tab = page.get_by_role("group", name=group, exact=True).get_by_role("button", name=title, exact=True)
+        assert await tab.evaluate("node => node.getBoundingClientRect().height >= 43.5"), "Section tab below 44px"
         await tab.click()
         await expect(tab).to_have_attribute("aria-pressed", "true")
     await expect(page.locator("h1")).to_be_focused()
@@ -560,15 +582,18 @@ async def new_page(browser, fixture, report, width=1440, height=1000):
 
 async def scenarios(browser, report):
     fixtures = []
-    for width, height in ((1440, 1000), (390, 844), (320, 720)):
+    for width, height in ((1440, 1000), (1100, 900), (390, 844), (320, 720)):
         for theme in ("light", "dark"):
             fixture = Fixture()
             fixtures.append(fixture)
             page = await new_page(browser, fixture, report, width, height)
             await page.goto(f"{ORIGIN}/admin?theme={theme}")
             await expect(page.get_by_role("heading", level=1, name="平台管理")).to_be_visible()
-            await expect(page.get_by_role("button", name=re.compile(r"^查看店家申請："))).to_be_visible()
-            await expect(page.get_by_role("button", name=re.compile(r"^查看掛靠申請："))).to_be_visible()
+            cases = page.get_by_role("table", name="需要處理", exact=True)
+            await expect(cases.get_by_role("button", name=re.compile(r"^查看店家申請：")).first).to_be_visible()
+            await expect(cases.get_by_role("button", name=re.compile(r"^查看掛靠申請：")).first).to_be_visible()
+            # Queue counts are not shown on the overview; pending work is listed as rows.
+            await expect(page.get_by_text(re.compile(r"\d+ 件待處理"))).to_have_count(0)
             await check_layout(page, report, f"{width}-{theme}/overview")
             await capture(page, report, f"overview-{width}-{theme}.png")
             for title, section in (("學校申請", "school-review"), ("店家申請", "merchants"),
@@ -585,7 +610,7 @@ async def scenarios(browser, report):
     fixtures.append(fixture)
     page = await new_page(browser, fixture, report, 390, 844)
     await page.goto(f"{ORIGIN}/admin")
-    await page.get_by_role("button", name=re.compile(r"^查看學校申請：")).first.click()
+    await page.get_by_role("button", name="查看學校申請：山川大學", exact=True).click()
     await expect(page.get_by_role("heading", level=1, name="學校接入申請")).to_be_visible()
     application = page.get_by_role("article", name="山川大學的學校申請", exact=True)
     await application.get_by_role("button", name="核准並建立學校", exact=True).click()
@@ -770,15 +795,16 @@ async def scenarios(browser, report):
     page = await new_page(browser, fixture, report, 390, 844)
     await page.goto(f"{ORIGIN}/admin")
     merchant_queue = page.get_by_role("region", name="店家申請", exact=True)
+    pending = page.get_by_role("table", name="需要處理", exact=True)
     await expect(merchant_queue.get_by_role("alert")).to_be_visible()
+    await expect(pending.get_by_role("button", name=re.compile(r"^查看店家申請："))).to_have_count(0)
     await expect(page.get_by_text("目前沒有需要處理的案件", exact=True)).to_have_count(0)
-    await expect(merchant_queue.get_by_text("目前沒有待審核的店家申請。", exact=True)).to_have_count(0)
+    await expect(page.get_by_text("目前沒有待審核的店家申請。", exact=True)).to_have_count(0)
     fixture.failed_reads.clear()
     await merchant_queue.get_by_role("button", name="重試店家申請", exact=True).click()
     await expect(merchant_queue).to_have_count(0)
-    pending = page.get_by_role("table", name="需要處理", exact=True)
     await expect(pending.get_by_role("button", name="查看店家申請：青禾咖啡", exact=True)).to_be_visible()
-    report["checks"].append("Failed queue reads show unknown counts and retry independently instead of reporting zero work")
+    report["checks"].append("A failed queue read shows an alert and retries independently instead of reporting zero work")
     await capture(page, report, "queue-recovered-390-light.png")
     await page.close()
 
@@ -892,13 +918,13 @@ async def scenarios(browser, report):
         await dialog.dismiss()
 
     page.on("dialog", decline)
-    await page.get_by_role("navigation", name="平台管理項目").get_by_role("button", name="資格審核", exact=True).click()
+    await page.get_by_role("navigation", name="平台管理導覽").get_by_role("link", name="資格審核", exact=True).click()
     await expect(page.get_by_label("學校名稱", exact=True)).to_have_value("尚未儲存的學校名稱")
     assert dialogs and "尚未儲存" in dialogs[-1]
     assert not fixture.writes
     report["checks"].append("Navigation cancellation preserves the selected school and unsaved form without writing")
     await page.get_by_label("學校名稱", exact=True).fill("海風大學")
-    audit = page.get_by_role("navigation", name="平台管理項目").get_by_role("button", name="稽核紀錄", exact=True)
+    audit = page.get_by_role("navigation", name="平台管理導覽").get_by_role("link", name="稽核紀錄", exact=True)
     await audit.focus()
     await page.keyboard.press("Enter")
     await expect(audit).to_have_attribute("aria-current", "page")
@@ -945,9 +971,20 @@ async def scenarios(browser, report):
         fixtures.append(fixture)
         page = await new_page(browser, fixture, report, width, height)
         await page.goto(f"{ORIGIN}/school/admin?role=school-admin")
-        await expect(page.get_by_text("海風大學", exact=True).first).to_be_visible()
-        await expect(page.get_by_text("尚未開通", exact=True).first).to_be_visible()
-        await page.get_by_role("link", name="成員與權限", exact=True).first.click()
+        await expect(page.get_by_role("heading", level=1, name="校方工作台")).to_be_visible()
+        await expect(page.get_by_text("海風大學", exact=True)).to_be_visible()
+        status = page.get_by_role("region", name="服務狀態", exact=True)
+        await expect(status.get_by_role("definition")).to_have_text(["尚未開通"])
+        # The page intro and role eyebrow were removed in the 2026.12 design.
+        await expect(page.get_by_text("你的身分：學校管理員")).to_have_count(0)
+        await expect(page.get_by_role("heading", name="這一頁可以做什麼", exact=True)).to_have_count(0)
+        overflow = await page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
+        assert not overflow, f"school-admin-home-{width}: horizontal overflow"
+        await capture(page, report, f"school-admin-home-{width}-light.png")
+        # People are managed on their own page, reached from the workbench.
+        await page.get_by_role("list", name="校務管理", exact=True).get_by_role("link", name="學校成員", exact=True).click()
+        await expect(page).to_have_url(re.compile(r"/school/admin/members"))
+        await expect(page.get_by_role("heading", level=1, name="成員與權限")).to_be_visible()
         await page.get_by_label("對方的 Google 登入信箱", exact=True).fill("colleague@example.test")
         await page.get_by_label("角色", exact=True).select_option("school_staff")
         await page.get_by_role("button", name="新增人員", exact=True).click()
@@ -1028,12 +1065,13 @@ async def scenarios(browser, report):
     fixtures.append(fixture)
     page = await new_page(browser, fixture, report, 390, 844)
     await page.goto(f"{ORIGIN}/school/admin/settings?role=school-admin")
+    await expect(page.get_by_role("heading", level=1, name="設定")).to_be_visible()
     settings = page.get_by_role("region", name="學校資料與服務", exact=True)
     await expect(settings.get_by_label("學校名稱", exact=True)).to_have_value("海風大學")
     await settings.get_by_label("學校名稱", exact=True).fill("海風大學（濱海校區）")
     await settings.get_by_role("button", name="儲存學校資料", exact=True).click()
     await expect(settings.get_by_text("學校資料已儲存。", exact=True)).to_be_visible()
-    await expect(page.get_by_text("海風大學（濱海校區）", exact=True).first).to_be_visible()
+    await expect(page.get_by_text("海風大學（濱海校區）", exact=True)).to_be_visible()
     await settings.get_by_label("校園點餐", exact=True).check()
     await settings.get_by_role("button", name="儲存服務設定", exact=True).click()
     await expect(settings.get_by_text("服務設定已儲存。", exact=True)).to_be_visible()
@@ -1062,9 +1100,11 @@ async def scenarios(browser, report):
     fixtures.append(fixture)
     page = await new_page(browser, fixture, report, 390, 844)
     await page.goto(f"{ORIGIN}/school/admin?role=member")
-    await expect(page.get_by_role("heading", name="這個帳號還沒有加入任何學校", exact=True)).to_be_visible()
+    await expect(page.get_by_role("heading", name="目前無法使用校方管理", exact=True)).to_be_visible()
+    await expect(page.get_by_role("button", name="重新確認帳號", exact=True)).to_have_accessible_description(
+        "請使用具有本校管理員或職員身分的帳號")
     await capture(page, report, "school-admin-no-role-390-light.png")
-    report["checks"].append("Signed-out visitors are asked to sign in; accounts without a school role are told who can add them")
+    report["checks"].append("Signed-out visitors are asked to sign in; accounts without a school role are told which account to use")
     await page.close()
 
     assert not report["pageErrors"], report["pageErrors"]

@@ -17,7 +17,10 @@ type Topic = keyof typeof topics;
 const MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'text/plain']);
 const maxBytes = 10 * 1024 * 1024;
 
-export function SupportRequest() {
+export function SupportRequest({
+  headingId = 'support-form',
+  title = '聯絡支援',
+}: { headingId?: string; title?: string } = {}) {
   const [topic, setTopic] = useState<Topic>('功能操作');
   const [problem, setProblem] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -84,8 +87,8 @@ export function SupportRequest() {
     }
   }
   return (
-    <section className={styles.panel} aria-labelledby="support-form">
-      <h2 id="support-form">聯絡支援</h2>
+    <section className={styles.panel} aria-labelledby={headingId}>
+      <h2 id={headingId}>{title}</h2>
       {preview ? (
         <>
           <div className={styles.message}>

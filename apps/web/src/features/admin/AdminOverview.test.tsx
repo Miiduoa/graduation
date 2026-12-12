@@ -294,6 +294,17 @@ it('does not restore a stale queue when an old session request finishes late', a
     <AdminOverview context={'b'.repeat(43)} suspended={false} onNavigate={onNavigate} />,
   );
   await screen.findByRole('button', { name: '查看學校申請：山川大學' });
+  // The new session's merchant queue was read (empty) before the old request finishes.
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.some(
+        ([url, options]) =>
+          String(url).endsWith('/merchants') &&
+          (options.headers as Record<string, string>)['X-Campus-Session'] === 'b'.repeat(43),
+      ),
+    ).toBe(true),
+  );
+  expect(screen.queryByRole('region', { name: '店家申請' })).toBeNull();
   await act(async () => finish(ok(payload('merchants'))));
   expect(screen.queryByRole('button', { name: '查看店家申請：北門咖啡' })).toBeNull();
 });

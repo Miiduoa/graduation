@@ -164,8 +164,20 @@ function Grades({ records, schoolId }: { records: AcademicGradeResponse; schoolI
       <EntryGroup label="成績相關">
         <EntryRow name="作業評分與回饋" icon={<CampusIcon name="course" />} href={GRADES_FEEDBACK_HREF} />
         <EntryRow name="學分規劃" icon={<CampusIcon name="course" />} href={`/credit-planner${schoolQuery}`} />
-        <EntryRow name="學分採計核對" icon={<CampusIcon name="course" />} href={`/credit-planner/review${schoolQuery}`} />
+        {/* Transcript review is only verified for pu (the planner gates it the same way). */}
+        {schoolId === 'pu' ? (
+          <EntryRow name="學分採計核對" icon={<CampusIcon name="course" />} href={`/credit-planner/review${schoolQuery}`} />
+        ) : null}
         <EntryRow name="提出課務申訴" icon={<CampusIcon name="course" />} href="/appeals" />
+        {/* The school's own record system, for checking a row against the original. */}
+        {schoolId === 'pu' ? (
+          <EntryRow
+            name="校方原始紀錄"
+            icon={<CampusIcon name="course" />}
+            href="https://ecampus.pu.edu.tw/"
+            external
+          />
+        ) : null}
       </EntryGroup>
     </>
   );

@@ -125,10 +125,52 @@ test('changing campus clears the search', () => {
   expect(view.getByLabelText('搜尋').props.value).toBe('');
 });
 
-test('the native stack owns the guest heading when Explore is pushed', () => {
-  const view = render(<ExploreScreen navigation={navigation} nativeHeaderShown />);
-  expect(view.queryByRole('header', { name: '校園' })).toBeNull();
-  expect(StyleSheet.flatten(view.getByTestId('explore-screen').props.contentContainerStyle).paddingTop).toBe(0);
-  view.rerender(<ExploreScreen navigation={navigation} />);
-  expect(view.getByRole('header', { name: '校園' })).toBeTruthy();
+test('the native stack owns the guest heading and top inset while a headerless tab keeps both', () => {
+  const insets = jest.spyOn(require('react-native-safe-area-context'), 'useSafeAreaInsets')
+    .mockReturnValue({ top: 54, right: 0, bottom: 34, left: 0 });
+  try {
+    const view = render(<ExploreScreen navigation={navigation} nativeHeaderShown />);
+    const paddingTop = () => StyleSheet.flatten(view.getByTestId('explore-screen').props.contentContainerStyle).paddingTop;
+    expect(view.queryByRole('header', { name: '校園' })).toBeNull();
+    expect(paddingTop()).toBe(0);
+    view.rerender(<ExploreScreen navigation={navigation} />);
+    expect(view.getByRole('header', { name: '校園' })).toBeTruthy();
+    expect(paddingTop()).toBe(54);
+  } finally {
+    insets.mockRestore();
+  }
+});
+
+test('a search hands the query and campus to the map search', () => {
+  mockCampusUser = true;
+  const view = render(<ExploreScreen navigation={navigation} />);
+  fireEvent.changeText(view.getByLabelText('搜尋'), '  輪椅  ');
+  fireEvent.press(view.getByRole('button', { name: '在地圖搜尋「輪椅」' }));
+  expect(navigation.navigate).toHaveBeenCalledWith('MapV2', { query: '輪椅', schoolId: 'pu' });
+});
+
+test('a guest opened from a workspace can prefill a question without signing in', () => {
+  mockSchoolId = '';
+  const view = render(<ExploreScreen navigation={navigation} route={{ params: { workContext: 'student' } }} />);
+  fireEvent.press(view.getByLabelText('試著問 nuni：下一堂課的教室與時間'));
+  expect(navigation.navigate).toHaveBeenCalledWith('AIChat', expect.objectContaining({ prompt: '下一堂課在哪裡', taskProfile: 'student' }));
+  // The examples only prefill a draft; the row is name only.
+  expect(view.queryByText('查這堂課幾點開始、在哪間教室上課。')).toBeNull();
+});
+
+test('platform teaching starts a supported native work plan instead of claiming an overview read', () => {
+  mockAccount = { platformAccountId: 'account-a', context: 'platform-context' };
+  const view = render(<ExploreScreen navigation={navigation} route={{ params: { workContext: 'teacher' } }} />);
+  expect(view.getByLabelText('試著問 nuni：安排備課時段').props.accessibilityHint).toBe(
+    '依自己的課表與個人行程找備課時段，核對後再建立行程。',
+  );
+  expect(view.queryByText('依自己的課表與個人行程找備課時段，核對後再建立行程。')).toBeNull();
+  fireEvent.press(view.getByLabelText('試著問 nuni：安排備課時段'));
+  expect(navigation.navigate).toHaveBeenCalledWith('NuniTimetableAssistant', expect.objectContaining({ prompt: '安排明天下午一小時備課', taskProfile: 'teacher' }));
+});
+
+test('without a workspace context the campus tab shows no assistant examples', () => {
+  const view = render(<ExploreScreen navigation={navigation} />);
+  expect(view.queryByTestId('explore-work-examples')).toBeNull();
+  expect(view.queryByLabelText(/^試著問 nuni：/)).toBeNull();
 });

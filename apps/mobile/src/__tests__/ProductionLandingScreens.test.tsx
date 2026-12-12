@@ -289,6 +289,9 @@ test('my account uses the signed-in profile without invented grades, identity or
   expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'StudentCard');
   fireEvent.press(view.getByText('任務與申請紀錄'));
   expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'RecordsHome');
+  // Own campus posts stay reachable from 我的 (the old 個人社群首頁 row).
+  fireEvent.press(view.getByText('我的社群'));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'MySocialProfile');
 });
 
 test.each([32, 66])('my account preserves the full %i dp scroll-end padding', (padding) => {
@@ -350,7 +353,7 @@ test('a signed-out visitor sees 尚未登入 and 登入, keeps 設定 and no acc
   expect(view.getByText('尚未登入')).toBeTruthy();
   fireEvent.press(view.getByText('登入'));
   expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'SSOLogin');
-  for (const hidden of ['學生證', '任務與申請紀錄', '切換工作', '我的收藏', '朋友']) {
+  for (const hidden of ['學生證', '任務與申請紀錄', '切換工作', '我的收藏', '朋友', '我的社群']) {
     expect(view.queryByText(hidden)).toBeNull();
   }
   expect(view.getByTestId('me-open-settings')).toBeTruthy();

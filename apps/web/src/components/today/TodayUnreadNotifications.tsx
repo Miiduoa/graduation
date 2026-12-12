@@ -137,13 +137,25 @@ function UnreadFeed({
 
   return (
     <section
-      className={styles.section + ' ' + styles.notifications}
+      className={styles.section}
       aria-labelledby="today-notify-title"
       data-testid="today-notifications"
     >
-      <h2 id="today-notify-title" className={styles.sectionTitle}>
-        {TODAY_NOTIFY_TITLE}
-      </h2>
+      <div className={styles.sectionHeading}>
+        <h2 id="today-notify-title" className={styles.sectionTitle}>
+          {TODAY_NOTIFY_TITLE}
+        </h2>
+        {/* Signed-in only: the guest state carries its own inbox link. */}
+        {unsigned ? null : (
+          <Link
+            className={styles.sectionLink}
+            href={allHref}
+            aria-label={`${TODAY_NOTIFY_TITLE}，全部`}
+          >
+            全部
+          </Link>
+        )}
+      </div>
       {unsigned ? (
         <p className={styles.empty}>
           {TODAY_NOTIFY_UNSIGNED} <Link href={inboxHref}>前往通知匣</Link>
@@ -183,9 +195,7 @@ function UnreadFeed({
           </Link>
         </>
       ) : visible.length === 0 ? (
-        <p className={styles.empty}>
-          {TODAY_NOTIFY_EMPTY} <Link href={allHref}>查看全部通知</Link>
-        </p>
+        <p className={styles.empty}>{TODAY_NOTIFY_EMPTY}</p>
       ) : (
         <ul className={styles.list}>
           {visible.map((item) => {
@@ -195,30 +205,23 @@ function UnreadFeed({
             const DestinationLink = item.type === 'live_session' ? 'a' : Link;
             return (
               <li key={`${item.source}:${item.id}`}>
+                {/* Name only (AGENTS.md); the destination page shows the body. */}
                 <DestinationLink href={href} className={styles.row}>
                   <span className={styles.rowBody}>
-                    <span className={styles.rowTitle}>{item.title}</span>
-                    <span className={styles.rowMeta}>
-                      {item.body || destination?.label || '查看通知'}
-                    </span>
+                    <span className={styles.rowTitle}>{item.title || destination?.label || '通知'}</span>
                   </span>
                 </DestinationLink>
               </li>
             );
           })}
+          {/* More unread than the previews open the unread inbox; 全部 above opens everything. */}
           {extra > 0 ? (
             <li>
               <Link className={styles.more} href={unreadHref}>
-                還有 {extra} 則未讀
+                其他未讀
               </Link>
             </li>
-          ) : (
-            <li>
-              <Link className={styles.more} href={allHref}>
-                查看全部通知
-              </Link>
-            </li>
-          )}
+          ) : null}
         </ul>
       )}
     </section>

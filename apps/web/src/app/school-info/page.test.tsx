@@ -76,6 +76,21 @@ it('shows the school header, identity card, service entries and official site', 
     '/school-info?campus=pu&section=services',
   );
   expect(screen.getByRole('button', { name: '複製學校總機' })).toBeTruthy();
+  // The number and address stay available to assistive tech on the name-only rows.
+  expect(screen.getByRole('button', { name: '複製學校總機' }).getAttribute('aria-describedby')).toBeTruthy();
+  expect(
+    document.getElementById(screen.getByRole('link', { name: /撥打學校總機/ }).getAttribute('aria-describedby')!)!
+      .textContent,
+  ).toBe('(04)26328001');
+  const mapsLink = screen.getByRole('link', { name: '在地圖開啟（另開分頁）' });
+  expect(document.getElementById(mapsLink.getAttribute('aria-describedby')!)!.textContent).toMatch(
+    /臺中市沙鹿區臺灣大道七段200號/,
+  );
+  const maps = new URL(mapsLink.getAttribute('href')!);
+  expect(maps.origin + maps.pathname).toBe('https://www.google.com/maps/search/');
+  expect(maps.searchParams.get('query')).toContain('靜宜大學');
+  expect(maps.searchParams.get('query')).not.toMatch(/-?\d+\.\d+,-?\d+\.\d+/);
+  expect(mapsLink.getAttribute('rel')).toBe('noopener noreferrer');
   const site = screen.getByRole('link', { name: '開啟學校官方網站（另開分頁）' });
   expect(site.getAttribute('href')).toBe('http://www.pu.edu.tw');
   expect(site.getAttribute('rel')).toBe('noopener noreferrer');
@@ -117,6 +132,7 @@ it('offers copy instead of dial for ambiguous range telephone rows', async () =>
   expect(screen.queryByRole('link', { name: /撥打學校總機/ })).toBeNull();
   const plaque = screen.getByTestId('school-info-plaque');
   const copy = screen.getByRole('button', { name: /複製學校總機/ });
+  expect(document.getElementById(copy.getAttribute('aria-describedby')!)!.textContent).toBe('(03)5374281~5');
   copy.focus();
   copy.click();
   expect(writeText).toHaveBeenCalledWith('(03)5374281~5');

@@ -69,7 +69,13 @@ describe('TronClass confirmed rules in the editor', () => {
     const client = fixture({ ...preparation, rules, canSubmit: rules ? false : true,
       maxFiles: 0, maxFileBytes: 0, allowedContentTypes: [] });
     await ready();
-    expect(screen.getByText('本頁整理上限：', { exact: false }).textContent).toContain('最多 4 個附件');
+    const limitsText = screen.getByText('本頁整理上限：', { exact: false });
+    expect(limitsText.textContent).toContain('最多 4 個附件');
+    // Attachment limits are amounts: they stay visible, not screen-reader only.
+    expect(limitsText.className).not.toMatch(/srOnly/);
+    expect(screen.getByLabelText('作業附件').getAttribute('aria-describedby')).toBe(limitsText.id);
+    const draftWarning = screen.getByText('返回作業清單會保留本頁的文字與附件。離開或重新整理本頁會清除草稿。');
+    expect(draftWarning.className).not.toMatch(/srOnly/);
     expect(screen.queryByText('目前可在 nuni 以文字繳交，附件請至 TronClass 處理。')).toBeNull();
     fill();
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
@@ -91,7 +97,20 @@ describe('TronClass confirmed rules in the editor', () => {
     expect((screen.getByLabelText('作業附件') as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText('nuni 目前未開放這份作業的附件繳交。')).toBeTruthy();
     expect(screen.queryByText(/最多 4 個附件/)).toBeNull();
-    expect(screen.queryByText('目前可在 nuni 以文字繳交，附件請至 TronClass 處理。')).toBeNull();
+    expect(screen.getByText('目前可在 nuni 以文字繳交，附件請至 TronClass 處理。')).toBeTruthy();
+  });
+
+  it('says where the work goes when the school accepts only attachments', async () => {
+    fixture({ ...preparation, rules: { ...confirmed, allowsText: false } });
+    await ready();
+    expect(screen.getByText('目前可在 nuni 以附件繳交，請將作業文字整理在附件內。')).toBeTruthy();
+    expect(screen.getByText('本次附件上限：', { exact: false }).className).not.toMatch(/srOnly/);
+  });
+
+  it('adds no permission line when the school accepts both text and attachments', async () => {
+    fixture(preparation);
+    await ready();
+    expect(screen.queryByText(/^目前可在 nuni|^nuni 目前未開放這份作業的繳交方式/)).toBeNull();
   });
 
   it('can preview local text and files even when the school accepts neither for submission', async () => {

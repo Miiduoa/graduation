@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -39,6 +39,10 @@ vi.mock('@/lib/nuniStudentGrades', () => ({
 vi.mock('@/lib/schoolStudentGrades', () => ({
   loadSchoolStudentGrades: (...args: unknown[]) => loaders.school(...args),
 }));
+const navigationState = vi.hoisted(() => ({ search: '' }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(navigationState.search),
+}));
 vi.mock('@/components/AuthGuard', () => ({
   useAuth: () => authState,
 }));
@@ -74,6 +78,7 @@ afterEach(() => {
   sessionState.pendingLogout = false;
   authState.user = null;
   authState.loading = false;
+  navigationState.search = '';
   loaders.nuni.mockReset();
   loaders.school.mockReset();
 });
@@ -382,9 +387,9 @@ it.each([false, true])(
     render(<StudentGradesPage />);
     expect(await screen.findByRole('heading', { name: 'Firebase 課程' })).toBeTruthy();
     expect(screen.getByText('老師評語：分析完整')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Firebase 作業/ }).getAttribute('href')).toContain(
-      '/grades?tab=feedback&item=school',
-    );
+    const detailHref = screen.getByRole('link', { name: /Firebase 作業/ }).getAttribute('href')!;
+    const itemKey = 'school:firebase:assignment:cwa_00000000-0000-0000-0000-000000000001';
+    expect(detailHref).toBe('/grades?tab=feedback&item=' + encodeURIComponent(itemKey));
     expect(loaders.school).toHaveBeenCalledWith('school-only', { online: true });
     if (withNuni) {
       const headings = screen.getAllByRole('heading', { level: 2 });
@@ -392,6 +397,14 @@ it.each([false, true])(
     } else {
       expect(loaders.nuni).not.toHaveBeenCalled();
     }
+    // The detail the row opens still leads to the exact school assignment in its course.
+    cleanup();
+    navigationState.search = new URL(detailHref, 'https://campus.local').search;
+    render(<StudentGradesPage />);
+    expect(await screen.findByTestId('grade-feedback-detail')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '返回課程' }).getAttribute('href')).toBe(
+      '/course/firebase#assignment-reviewed',
+    );
   },
 );
 

@@ -54,7 +54,7 @@ await writeFile(path.join(output, 'bundle-meta.json'), JSON.stringify(result.met
 await writeFile(path.join(output, 'source-sha256.json'), JSON.stringify({
   gitHead: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   synthetic: true, replacedImportBoundaries: [...replaced].sort(), files,
-  scope: 'Actual StudentToday, TodayWelcome, TodayClassRows, TodayUnreadNotifications and product CSS; synthetic providers and records. Synthetic assistant prop only measures same-scope child continuity. No backend, auth, import completion, production analytics or cross-account assistant isolation claim.',
+  scope: 'Actual StudentToday, TodayWelcome, TodayHero, TodayClassRows, TodayUnreadNotifications and product CSS; synthetic providers and records. Synthetic assistant prop only measures same-scope child continuity. No backend, auth, import completion, production analytics or cross-account assistant isolation claim.',
 }, null, 2));
 await writeFile(path.join(output, 'index.html'), `<!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

@@ -114,6 +114,9 @@ describe('TronClass pending operation ownership across late responses', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '核對結果' })));
     expect(sessionStorage.getItem(storageKey)).toBe(operationId);
     expect(screen.getByRole('heading', { name: '核對繳交結果' })).toBeTruthy();
+    // The pending state can follow a failed upload preparation, so it must not claim the work was sent.
+    expect(screen.getByText('繳交結果待確認')).toBeTruthy();
+    expect(screen.queryByText(/已送出/)).toBeNull();
     expect(screen.getByRole('alert').textContent).toContain('瀏覽器紀錄尚未更新');
     expect(s.props.onSubmitted).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('作業內容')).toBeNull();
