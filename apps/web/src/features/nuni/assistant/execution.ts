@@ -112,12 +112,16 @@ export function assistantAnswerWithExecution(turn: V2Turn, states: V2ActionState
   const calendar = turn.reply.cards.filter((card) => card.tool === 'propose_personal_event');
   const verified = calendar.filter((card) => states[card.mutationId]?.status === 'verified').length;
   const unknown = calendar.filter((card) => ['unknown', 'executing', 'checking'].includes(states[card.mutationId]?.status)).length;
+  const submissions = turn.reply.cards.filter(card => card.tool === 'propose_assignment_submission');
   const summary = calendar.length
     ? `個人行程共 ${calendar.length} 項：已儲存並讀回核對 ${verified} 項，結果未明 ${unknown} 項，其餘未完成或已撤銷。結果未明不得視為完成或重新建立。`
-    : '服務入口準備結果不代表服務交易已完成。';
+    : submissions.length ? `作業 ${submissions.length} 項，已繳交並讀回核對 ${submissions.filter(card => states[card.mutationId]?.status === 'submitted').length} 項。`
+      : '服務入口準備結果不代表服務交易已完成。';
   const results = turn.reply.cards.flatMap((card) => {
     const state = states[card.mutationId];
     if (!state) return [];
+    if (state.status === 'submitted')
+      return [`已繳交使用者提供的作業原文，並於 ${state.receipt.verifiedAt} 讀回核對。${state.verificationWarning ? '後續核對尚未完成，保留的是先前的核對結果。' : ''}`];
     if (state.status === 'verified') {
       const event = state.receipt.record;
       return [`已讀回核對並儲存個人行程「${event.title}」：${event.date} ${event.allDay ? '全天' : `${event.startTime}–${event.endTime}`}。${state.local === 'unavailable' ? '帳號已儲存，此裝置尚未讀回或更新，不能宣稱本機已可見。' : ''}${state.verificationWarning ? `後續核對或安排追蹤尚未完成，保留的是 ${state.receipt.verifiedAt} 的核對結果。` : ''}這是行程儲存結果，沒有設定推播，也不代表作業已完成或繳交。`];

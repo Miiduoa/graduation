@@ -1,0 +1,15 @@
+{
+  "cwd": "/workspace/scratch/14ba0b9080df/graduation/apps/mobile",
+  "argv": [
+    "/tmp/node-v22.23.5-linux-x64/bin/node",
+    "--max-old-space-size=4096",
+    "/workspace/scratch/14ba0b9080df/graduation/node_modules/typescript/bin/tsc",
+    "-p",
+    "tsconfig.json",
+    "--noEmit"
+  ],
+  "strict": false,
+  "startedAt": "2026-12-12T09:06:33.770866+08:00",
+  "finishedAt": "2026-12-12T09:07:02.067177+08:00",
+  "exitCode": 0
+}

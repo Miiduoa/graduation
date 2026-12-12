@@ -1,4 +1,5 @@
 import 'server-only';
+import { CAMPUS_LOGIN_HANDOFF_COLLECTION } from './campusLoginHandoff';
 import {
   TRONCLASS_ACCOUNT_LOGIN_LIMIT, TRONCLASS_LOGIN_WINDOW_MS, TRONCLASS_OWNER_LOGIN_LIMIT, TRONCLASS_TARGET_LOGIN_LIMIT, tronClassLoginAttemptTimestamp,
 } from './tronClassBinding';
@@ -23,8 +24,13 @@ export type TronClassRetentionStore = {
 export type TronClassRetentionResult = { scanned: number; deleted: number; skipped: boolean };
 
 export const TRONCLASS_RETENTION_BATCH_SIZE = 200;
-const COLLECTIONS = ['_tronClassBindings', '_tronClassLoginAttempts', '_tronClassSubmissionOperations'] as const;
-type Collection = typeof COLLECTIONS[number];
+const COLLECTIONS = [
+  { name: '_tronClassBindings', expiryField: 'purgeAt' },
+  { name: '_tronClassLoginAttempts', expiryField: 'purgeAt' },
+  { name: '_tronClassSubmissionOperations', expiryField: 'purgeAt' },
+  { name: CAMPUS_LOGIN_HANDOFF_COLLECTION, expiryField: 'expiresAt' },
+] as const;
+type Collection = typeof COLLECTIONS[number]['name'];
 const FAILURE = 'TronClass retention unavailable';
 
 function instant(value: unknown): value is number {
@@ -43,6 +49,14 @@ function timestamp(value: unknown): number | null {
 
 function canDelete(collection: Collection, row: Data | undefined, now: number): boolean {
   if (!row) return false;
+  if (collection === CAMPUS_LOGIN_HANDOFF_COLLECTION) {
+    // State receipts and browser intents are only coordination records. Their
+    // own expiry already rejects use; cleanup never revokes platform sessions.
+    // A browser intent may have been renewed since the candidate query, so the
+    // transaction must check the current expiresAt, including malformed values.
+    const expiresAt = timestamp(row.expiresAt);
+    return expiresAt !== null && expiresAt <= now;
+  }
   const purgeAt = timestamp(row.purgeAt);
   if (purgeAt === null || purgeAt > now) return false;
   if (collection === '_tronClassBindings') {
@@ -68,7 +82,7 @@ function canDelete(collection: Collection, row: Data | undefined, now: number): 
     row.updatedAt <= purgeAt;
 }
 
-/** Bounded server-side cleanup for Spark; never reads or deletes submission locks. */
+/** Bounded server-side cleanup for Spark; never reads or deletes submission locks or platform sessions. */
 export function createTronClassRetentionWorker({ db, now = Date.now }: {
   db: TronClassRetentionStore;
   now?: () => number;
@@ -88,9 +102,9 @@ export function createTronClassRetentionWorker({ db, now = Date.now }: {
       firstCollection = (firstCollection + 1) % COLLECTIONS.length;
       for (let position = 0; position < COLLECTIONS.length; position += 1) {
         const index = (first + position) % COLLECTIONS.length;
-        const collection = COLLECTIONS[index];
+        const { name: collection, expiryField } = COLLECTIONS[index];
         const budget = TRONCLASS_RETENTION_BATCH_SIZE;
-        let query = db.collection(collection).where('purgeAt', '<=', new Date(at)).orderBy('purgeAt');
+        let query = db.collection(collection).where(expiryField, '<=', new Date(at)).orderBy(expiryField);
         const cursor = cursors[index];
         if (cursor) query = query.startAfter(cursor);
         const candidates = await query.limit(budget).get();

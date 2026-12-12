@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { parseAssistantCalendarEvent } from '@campus/shared/src/assistantExecution';
 import type { PlatformAssistantPermissions } from '@campus/shared/src/platformAssistantPermissions';
+import type { AssistantCourseworkIdentity } from '@campus/shared/src/assistantCourseworkFollowup';
 if (typeof window !== 'undefined') throw new Error('Server only');
 export class V2Error extends Error {
   constructor(
@@ -134,7 +135,7 @@ export type Binding = {
   schoolId: string;
 };
 export type Card = {
-  tool: 'propose_personal_event' | 'propose_open_page' | 'propose_food_order';
+  tool: 'propose_personal_event' | 'propose_open_page' | 'propose_food_order' | 'propose_assignment_submission';
   args: Obj;
   token: string;
   mutationId: string;
@@ -185,19 +186,18 @@ export type Task = {
   dueAt: string | null;
   submitted: boolean;
   state: string;
+  /** Server-only provenance. This is never accepted from a displayed HomeTask. */
+  courseworkSource?: TronClassCourseworkSource;
+  courseworkGrantVersion?: string;
+  courseworkContentHash?: string;
 };
-export type CourseworkStudyTarget = {
-  workspaceId: string;
-  taskId: string;
-  kind: 'assignment' | 'quiz';
-  date?: string;
-};
-export type CourseworkStudyGuard = {
-  workspaceId: string;
-  taskId: string;
-  kind: 'assignment' | 'quiz';
+export type TronClassCourseworkSource = Extract<AssistantCourseworkIdentity, { source: 'tronclass' }>;
+export type CourseworkStudyTarget = AssistantCourseworkIdentity & { date?: string };
+export type CourseworkStudyGuard = AssistantCourseworkIdentity & {
   fingerprint: string;
   policy: 'coursework-gap' | 'study';
+  /** A changed/revoked read grant cannot reuse a previously issued proposal. */
+  grantVersion?: string;
 };
 export type FoodPickupGuard = {
   tenantId: string;
@@ -208,6 +208,7 @@ export type FoodPickupGuard = {
 export type Adapter = {
   simulation: boolean;
   permissions?(): Promise<PlatformAssistantPermissions>;
+  assignmentSubmission?: import('./assignmentSubmission').AssignmentSubmissionAdapter;
   remainingApiCalls?(): number;
   food?: {
     enabled(): boolean;
@@ -224,7 +225,14 @@ export type Adapter = {
   courses(): Promise<{ courses: Course[]; partial: boolean }>;
   /** A fresh school-scoped student membership check for a specifically selected course. */
   course?(courseId: string): Promise<Course | null>;
+  /** Exact reviewed, active student membership; bounded workload reads check before and after. */
+  workloadCourse?(courseId: string): Promise<Course | null>;
   work(courseId: string): Promise<Task[]>;
+  /** Exact PU source, independent of nuni workspace IDs and course access. */
+  tronClassCoursework?(target: TronClassCourseworkSource): Promise<{ course: Course; task: Task }>;
+  /** One complete source read for up to six selected tasks in the same course and binding revision. */
+  tronClassCourseworkBatch?(targets: readonly TronClassCourseworkSource[]): Promise<{ course: Course; tasks: Task[] }>;
+  assertTronClassCourseworkCurrent?(target: TronClassCourseworkSource, grantVersion: string): Promise<void>;
   materials(courseId: string, cursor?: string): Promise<unknown>;
   /** Reviewed anonymous catalogs; this never changes the private school binding. */
   publicCourses?(search: import('@campus/shared/src/publicCourseAssistant').PublicCourseAssistantSearch): Promise<unknown>;
@@ -277,6 +285,7 @@ export type AssistantPermissionKey = keyof PlatformAssistantPermissions;
 export const ASSISTANT_PERMISSION_SETTINGS_HREF = '/settings?section=assistant';
 
 export function proposalPermission(name: string): AssistantPermissionKey | undefined {
+  if (name === 'propose_assignment_submission') return 'submitAssignment';
   if (name === 'propose_personal_event' || name === 'propose_study_plan') return 'createPersonalEvent';
   if (name === 'propose_food_order' || name === 'reorder_last_food_order') return 'prepareFoodOrder';
 }

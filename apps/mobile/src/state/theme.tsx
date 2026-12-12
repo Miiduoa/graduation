@@ -11,11 +11,13 @@ import React, {
 } from 'react';
 import { useColorScheme } from 'react-native';
 import {
+  accentOptions, readAccent, writeAccent, type Accent,
   readAppearanceMode,
   writeAppearanceMode,
   type AppearanceMode,
 } from './appearancePreference';
 import {
+  setUserAccent,
   applyTheme,
   applySchoolTheme,
   clearSchoolTheme,
@@ -32,6 +34,8 @@ type ThemeContextValue = {
   theme: Theme;
   appearanceMode: AppearanceMode;
   setMode: (m: AppearanceMode) => void;
+  accent: Accent;
+  setAccent: (value: Accent) => void;
   toggleMode: () => void;
   setSchoolTheme: (schoolId: string, fallbackAccent?: string) => void;
   clearSchool: () => void;
@@ -43,12 +47,20 @@ export function ThemeProvider(props: { children: React.ReactNode }) {
   const systemMode = useColorScheme() === 'dark' ? 'dark' : 'light';
   const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>('system');
   const currentTheme = useSyncExternalStore(subscribeToTheme, getCurrentTheme, getCurrentTheme);
+  const [accent, updateAccent] = useState<Accent>('campus');
+  const accentSelected = useRef(false);
+  const setAccent = useCallback((value: Accent) => {
+    accentSelected.current = true;
+    updateAccent(value);
+    void writeAccent(value).catch(error => console.warn('Could not save accent', error));
+  }, []);
   const userSelected = useRef(false);
   const resolved = appearanceMode === 'system' ? systemMode : appearanceMode;
 
   useLayoutEffect(() => {
+    setUserAccent(accentOptions[accent][resolved]);
     applyTheme(resolved);
-  }, [resolved]);
+  }, [resolved, accent]);
 
   useEffect(() => {
     let active = true;
@@ -57,6 +69,9 @@ export function ThemeProvider(props: { children: React.ReactNode }) {
         if (active && !userSelected.current) setAppearanceMode(saved);
       })
       .catch((error) => console.warn('[theme] Failed to load theme preference:', error));
+    void readAccent().then(value => {
+      if (active && !accentSelected.current) updateAccent(value);
+    }).catch(error => console.warn('Could not load accent', error));
     return () => {
       active = false;
     };
@@ -85,14 +100,14 @@ export function ThemeProvider(props: { children: React.ReactNode }) {
   const value = useMemo<ThemeContextValue>(
     () => ({
       mode: currentTheme.mode,
-      appearanceMode,
+      appearanceMode, accent, setAccent,
       theme: currentTheme,
       setMode,
       toggleMode,
       setSchoolTheme,
       clearSchool,
     }),
-    [currentTheme, appearanceMode, setMode, toggleMode, setSchoolTheme, clearSchool],
+    [currentTheme, appearanceMode, accent, setAccent, setMode, toggleMode, setSchoolTheme, clearSchool],
   );
 
   return <ThemeContext.Provider value={value}>{props.children}</ThemeContext.Provider>;

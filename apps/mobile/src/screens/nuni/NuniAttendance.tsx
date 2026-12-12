@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
+import { NavigationContext } from '@react-navigation/native';
 import { NuniError, type NuniWorkspace } from '@campus/shared/src/nuni';
 import {
   type createNuniClassroom,
@@ -8,6 +9,8 @@ import {
 } from '@campus/shared/src/nuniClassroom';
 import { courseRoleLabels } from '@campus/shared/src/nuniCourseTasks';
 import { useTheme } from '../../state/theme';
+import { isTronClassDataFetchEnabled } from '../../services/tronClassDataEnabled';
+import { safeNavigate } from '../../utils/safeNavigate';
 
 type Classroom = ReturnType<typeof createNuniClassroom>;
 type Roster = Awaited<ReturnType<Classroom['roster']>>;
@@ -91,6 +94,7 @@ export function NuniAttendance(props: Props) {
 
 function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceStore }: Props) {
   const theme = useTheme();
+  const navigation = React.useContext(NavigationContext);
   const [sessions, setSessions] = useState<NuniClassroomSession[]>([]);
   const [roster, setRoster] = useState<Roster | null>(null);
   const [members, setMembers] = useState<NuniWorkspaceMember[] | null>(null);
@@ -244,6 +248,10 @@ function AttendanceScope({ classroom, course, mode, onAccessDenied, attendanceSt
       <Text accessibilityRole="header" style={{ ...textStyle, fontSize: 20, fontWeight: '600' }}>
         {mode === 'members' ? '課程名冊' : '課堂點名'}
       </Text>
+      {mode === 'attendance' && isTronClassDataFetchEnabled('student-workspace') ? (
+        <Action label="TronClass 點名"
+          onPress={() => safeNavigate(navigation, 'TronClassWorkspace', { tab: 'attendance' })} />
+      ) : null}
       {error ? (
         <Text accessibilityRole="alert" style={{ ...textStyle, color: theme.colors.danger }}>
           {error}

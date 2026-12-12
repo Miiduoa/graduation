@@ -1,4 +1,5 @@
 import type { TronClassConnection, TronClassSnapshot } from './tronClassIntegrationTypes';
+import { clearTronClassDraftHandoffs } from './tronClassDraftHandoff';
 
 /** A session context is part of the identity; a later login cannot reuse earlier data. */
 export type TronClassSnapshotScope =
@@ -9,7 +10,7 @@ export const TRONCLASS_SNAPSHOT_MAX_AGE_MS = 5 * 60_000;
 export const TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS = 60_000;
 const MAX_SCOPES = 8;
 
-type Entry = { snapshot: TronClassSnapshot; fetchedAt: number; storedAt: number };
+type Entry = { snapshot: TronClassSnapshot; fetchedAt: number; storedAt: number; includesCourseContents: boolean };
 const snapshots = new Map<string, Entry>();
 const guards = new Map<string, object>();
 type InvalidationSource = 'local' | 'remote';
@@ -197,6 +198,7 @@ function copySnapshot(snapshot: TronClassSnapshot): TronClassSnapshot {
     courses: snapshot.courses.map(course => ({ ...course, teachers: [...course.teachers] })),
     homework: snapshot.homework.map(item => ({ ...item })),
     announcements: snapshot.announcements.map(item => ({ ...item })),
+    ...(snapshot.otherActivities && { otherActivities: snapshot.otherActivities.map(item => ({ ...item })) }),
     materials: snapshot.materials.map(item => ({ ...item, files: item.files.map(file => ({ ...file })) })),
     errors: snapshot.errors.map(error => ({ ...error })),
   };
@@ -210,6 +212,7 @@ function copySnapshot(snapshot: TronClassSnapshot): TronClassSnapshot {
 export function readTronClassSnapshot(
   scope: TronClassSnapshotScope,
   connection: TronClassConnection | null,
+  requireCourseContents = false,
 ): TronClassSnapshot | null {
   // Never retain private data in an SSR worker shared by multiple visitors.
   if (typeof window === 'undefined') return null;
@@ -224,7 +227,7 @@ export function readTronClassSnapshot(
     return null;
   }
   const entry = snapshots.get(key);
-  if (!entry) return null;
+  if (!entry || (requireCourseContents && !entry.includesCourseContents)) return null;
   if (entry.snapshot.revision !== connection.revision) {
     return null;
   }
@@ -235,24 +238,26 @@ export function readTronClassSnapshot(
 
 /**
  * Call only for a validated, still-active response. Single-course requests cannot
- * stand in for an all-course read. Partial all-course reads keep their warnings.
+ * stand in for an all-course read. An 'overview' also requested announcements,
+ * materials and activities. Partial reads of either scope keep their warnings.
  * The caller must invalidate on logout, rejected access, rebinding and mutation.
  */
 export function publishTronClassSnapshot(
   scope: TronClassSnapshotScope,
   expectedRevision: string,
   snapshot: TronClassSnapshot,
-  coverage: 'all' | 'course',
+  coverage: 'all' | 'overview' | 'course',
 ): boolean {
-  if (typeof window === 'undefined' || coverage !== 'all') return false;
+  if (typeof window === 'undefined' || coverage === 'course') return false;
   const key = scopeKey(scope);
   if (!key || !validRevision(expectedRevision) || snapshot.revision !== expectedRevision) return false;
   const now = Date.now();
-  const entry: Entry = { snapshot, fetchedAt: Date.parse(snapshot.fetchedAt), storedAt: now };
+  const entry: Entry = { snapshot, fetchedAt: Date.parse(snapshot.fetchedAt), storedAt: now, includesCourseContents: coverage === 'overview' };
   prune(now);
   if (!fresh(entry, now)) return false;
   const previous = snapshots.get(key);
-  if (previous && entry.fetchedAt <= previous.fetchedAt) return false;
+  if (previous && (entry.fetchedAt < previous.fetchedAt ||
+    (entry.fetchedAt === previous.fetchedAt && (previous.includesCourseContents || !entry.includesCourseContents)))) return false;
   snapshots.delete(key);
   snapshots.set(key, { ...entry, snapshot: copySnapshot(snapshot) });
   while (snapshots.size > MAX_SCOPES) {
@@ -300,6 +305,7 @@ export function invalidateTronClassSnapshot(scope: TronClassSnapshotScope): void
 
 /** Clear browser memory when the overall authentication boundary is discarded. */
 export function clearTronClassSnapshotContinuity(): void {
+  clearTronClassDraftHandoffs();
   snapshots.clear();
   guards.clear();
   dispatchInvalidation(subscribers.keys(), 'local');

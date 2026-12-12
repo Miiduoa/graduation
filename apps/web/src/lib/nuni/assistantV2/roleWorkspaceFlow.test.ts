@@ -231,7 +231,7 @@ describe('role workspace reads through the real task runner', () => {
     for (const change of [{ schoolId: 'foreign' }, { account: 'foreign' }, { session: 'foreign' }, { conversationId: 'foreign' }])
       await expect(confirm({ ...f.binding, ...change }, proof, secret, now + 1000, f.adapter, true)).rejects.toThrow();
     await expect(confirm(f.binding, { token: card.token, args: { ...card.args, title: '偽造行程' } }, secret, now + 1000, f.adapter, true)).rejects.toThrow();
-    f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true });
+    f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
     await expect(confirm(f.binding, proof, secret, now + 1000, f.adapter, true)).rejects.toMatchObject({ code: 'ASSISTANT_PERMISSION_DENIED' });
     expect(f.writes).toHaveLength(0);
   });

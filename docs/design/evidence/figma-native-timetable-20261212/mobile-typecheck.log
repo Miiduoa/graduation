@@ -1,0 +1,3 @@
+src/screens/tronclass/TronClassTimetableCourses.tsx(31,15): error TS2339: Property 'courseworkRevision' does not exist on type 'NativeNuniSession'.
+src/screens/tronclass/TronClassTimetableCourses.tsx(33,50): error TS2339: Property 'courseworkRevision' does not exist on type 'NativeNuniSession'.
+src/screens/tronclass/TronClassTimetableCourses.tsx(39,28): error TS2339: Property 'courseworkRevision' does not exist on type 'NativeNuniSession'.

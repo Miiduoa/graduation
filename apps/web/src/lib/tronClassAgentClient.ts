@@ -122,6 +122,7 @@ export function createTronClassAgentClient(identity: TronClassIdentity) {
 
   async function request(path: string, input: object, signal?: AbortSignal): Promise<Response> {
     const headers = await authHeaders();
+    if (path === '/api/tronclass/agent') headers['X-TronClass-Group-History'] = '1';
     const timeout = AbortSignal.timeout(60000);
     const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     requestSignal.throwIfAborted();

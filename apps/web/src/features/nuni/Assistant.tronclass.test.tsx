@@ -12,7 +12,8 @@ vi.mock('./Session', () => ({
     session: { context: state.context, platformAccountId: state.accountId } }),
   browserRequest: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(),
+  usePathname: () => '/ai-assistant', useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/lib/useCampusBrowseContext', () => ({ useCampusBrowseContext: () => ({ status: 'ready', schoolId: state.school }) }));
 vi.mock('@/components/SiteShell', () => ({ SiteShell: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
 
@@ -429,9 +430,11 @@ it('opens the existing preview for Agent preparation without resuming or executi
   const answer = await screen.findByLabelText('作業內容');
   fireEvent.change(answer, { target: { value: '我的作業草稿' } });
   fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
-  fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
   await screen.findByText('目前僅開放作業準備。');
-  expect((screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByLabelText('我已確認課程、作業內容與附件正確')).toBeNull();
+  expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '開啟站內作業（另開分頁）' })).toBeNull();
+  expect(screen.getByRole('button', { name: '帶著草稿繼續處理' })).toBeTruthy();
   expect(screen.queryByText('繳交結果待確認')).toBeNull();
   expect(fetch.mock.calls.every(([, init]) => ['ask', 'prepare'].includes(String(body(init).action)))).toBe(true);
   expect(fetch.mock.calls.map(([, init]) => body(init))).toContainEqual({ action: 'prepare', courseId: 12, homeworkId: 51, revision });

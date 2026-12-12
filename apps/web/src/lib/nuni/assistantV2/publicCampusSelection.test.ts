@@ -139,7 +139,7 @@ describe('source-reference guard is independent of a model tool order', () => {
     let permissions = 0;
     fixture.adapter.permissions = async () => {
       if (++permissions === 2) { entered(); await gate; }
-      return { createPersonalEvent: true, prepareFoodOrder: true };
+      return { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false };
     };
     const proposal = tools.call('propose_personal_event', eventArgs);
     await waiting;

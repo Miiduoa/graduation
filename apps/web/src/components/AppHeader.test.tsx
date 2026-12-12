@@ -633,9 +633,7 @@ function sharedAssistantWorkspace(): AssistantWorkspace {
   };
 }
 
-it('gives each global job exactly one entrance in the shell', () => {
-  // The header owns one service menu and one assistant trigger. The contextual
-  // assistant panel links to the full workspace only when no shared workspace exists.
+it('keeps four primary destinations and preserves the service and companion entrances', () => {
   const pathsIn = (element: HTMLElement) =>
     within(element)
       .getAllByRole('link')
@@ -647,16 +645,16 @@ it('gives each global job exactly one entrance in the shell', () => {
 
   expect(header.getAllByRole('button', { name: '開啟校園助理' })).toHaveLength(1);
   expect(banner.querySelectorAll('summary[aria-label="搜尋與所有服務"]')).toHaveLength(1);
-  expect(all).not.toContain('/ai-assistant');
+  expect(all.filter((path) => path === '/ai-assistant')).toHaveLength(1);
   expect(all).not.toContain('/search');
 
   const primary = pathsIn(header.getByRole('navigation', { name: '主要導覽' }));
   expect(new Set(primary).size).toBe(primary.length);
   expect(primary).not.toContain('/life');
-  expect(primary).not.toContain('/ai-assistant');
+  expect(primary).toEqual(['/', '/ai-assistant', '/classroom', '/profile']);
 
   const tools = header.getByRole('navigation', { name: '工作工具' });
-  expect(pathsIn(tools)).toEqual(['/life', '/support']);
+  expect(pathsIn(tools)).toEqual(['/explore', '/connect', '/life', '/support']);
   fireEvent.click(header.getByRole('button', { name: '開啟校園助理' }));
   const panel = within(screen.getByRole('dialog', { name: '校園助理' }));
   expect(panel.getAllByRole('link', { name: '助理工作區' })).toHaveLength(1);
@@ -671,8 +669,10 @@ it('gives each global job exactly one entrance in the shell', () => {
       <AppHeader />
     </AssistantWorkspaceContext.Provider>,
   );
-  expect(pathsIn(screen.getByRole('banner'))).not.toContain('/ai-assistant');
+  expect(pathsIn(screen.getByRole('banner')).filter((path) => path === '/ai-assistant')).toHaveLength(1);
   expect(pathsIn(screen.getByRole('navigation', { name: '工作工具' }))).toEqual([
+    '/explore',
+    '/connect',
     '/life',
     '/support',
   ]);

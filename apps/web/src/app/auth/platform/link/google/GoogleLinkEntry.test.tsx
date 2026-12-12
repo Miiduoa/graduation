@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GoogleLinkEntry } from './GoogleLinkEntry';
 
@@ -75,6 +75,38 @@ afterEach(() => {
 });
 
 describe('Google link status confirmation', () => {
+  it('returns to the requested page after the callback and the current inventory confirm a Google link', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace });
+    mocks.fetch.mockResolvedValue(response(linked({ currentMethod: 'tronclass', methods: ['tronclass', 'google'] })));
+    render(<GoogleLinkEntry result="acknowledged" returnUrl="/timetable" />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/timetable'));
+  });
+
+  it('shows the existing Google link when management was opened from the coursework workspace', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace });
+    mocks.fetch.mockResolvedValue(response(linked({ currentMethod: 'tronclass', methods: ['tronclass', 'google'] })));
+    render(<GoogleLinkEntry result="" returnUrl="/tronclass?campus=pu" />);
+    expect(await screen.findByText('Google 已連結')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '繼續查看課務' }).getAttribute('href')).toBe('/tronclass?campus=pu');
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('labels a verified campus login method without claiming student or teacher identity', async () => {
+    mocks.fetch.mockResolvedValue(
+      response(available({ currentMethod: 'tronclass', methods: ['tronclass'] })),
+    );
+    render(<GoogleLinkEntry result="" />);
+    expect(await screen.findByText('目前使用 靜宜校園帳號 登入。')).toBeTruthy();
+    expect(screen.getByRole('list', { name: '已連結的登入方式' }).textContent).toContain(
+      '靜宜校園帳號 已連結',
+    );
+    expect(screen.getByRole('checkbox', { name: consentLabel })).toBeTruthy();
+    expect(screen.queryByText('學生認證成功')).toBeNull();
+    expect(screen.queryByText('教師認證成功')).toBeNull();
+  });
+
   it('uses a session-bound read before offering a newly confirmed link, even with a forged success URL', async () => {
     const pending = deferred<Response>();
     mocks.fetch.mockReturnValue(pending.promise);

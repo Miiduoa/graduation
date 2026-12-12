@@ -36,6 +36,7 @@ let mockAuth: NativeNuniState & {
   logout: jest.Mock;
   refresh: jest.Mock;
   request: jest.Mock;
+  isSessionCurrent?: jest.Mock;
 };
 jest.mock('../state/nuniSession', () => ({ useNuniSession: () => mockAuth }));
 jest.mock('../state/foodPersistence', () => ({
@@ -109,6 +110,21 @@ beforeEach(() => {
     refresh: jest.fn().mockResolvedValue(undefined),
     request: jest.fn().mockResolvedValue({ memberships: [] }),
   };
+});
+
+test('the real account tab exposes the current Google-link inventory without a campus-login hint', async () => {
+  const accountId = 'pa_11111111-1111-4111-8111-111111111111';
+  mockAuth.session = { ...principal, platformAccountId: accountId, expiresAt: Date.now() + 60_000 };
+  mockAuth.isSessionCurrent = jest.fn((account: string, context: string) => account === accountId && context === principal.context);
+  mockAuth.request.mockImplementation(async (path: string) => path === 'account-links/google/status'
+    ? { platformAccountId: accountId, currentMethod: 'google', methods: ['google'], googleLink: 'linked' }
+    : { memberships: [] });
+  const view = render(<NuniWorkspaceScreen route={{ params: { tab: 'account' } }} />);
+  await view.findByRole('button', { name: '重新確認綁定' });
+  expect(view.getByTestId('campus-google-link')).toBeTruthy();
+  expect(view.getAllByText('已綁定')).toHaveLength(2);
+  expect(mockAuth.request).toHaveBeenCalledWith('account-links/google/status', principal.context, undefined);
+  expect(view.getByText('目前沒有學校資格紀錄。')).toBeTruthy();
 });
 afterEach(() => jest.restoreAllMocks());
 afterEach(async () => {
@@ -346,6 +362,18 @@ test('an enabled TronClass sign-in opens its Web return path when native Google 
   expect(mockAuth.signIn).not.toHaveBeenCalled();
 });
 
+test('attendance login fallback preserves only its fixed TronClass tab return URL', async () => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  mockCapability.mockReturnValue({ available: false, reason: 'ios-not-configured' });
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  const params = { returnTo: 'TronClassWorkspace' as const, tronClassTab: 'attendance' as const,
+    courseId: 'cw_untrusted', studentId: 'other-student', revision: 'untrusted' };
+  const view = render(<NuniWorkspaceScreen route={{ params }} />);
+  await act(async () => fireEvent.press(view.getByText('開啟網頁版登入')));
+  expect(open).toHaveBeenCalledWith('https://nuni.tw/classroom/login?returnUrl=%2Ftronclass%3Ftab%3Dattendance');
+  expect(mockAuth.signIn).not.toHaveBeenCalled();
+});
+
 test.each([{ loading: true }, { error: 'session could not be checked' }, { pendingLogout: true }])(
   'masks existing data whenever session validation is incomplete: %p',
   (patch) => {
@@ -404,7 +432,7 @@ test('account intent survives a verified login and its browser fallback returns 
   expect(await view.findByText(/目前沒有學校資格紀錄/)).toBeTruthy();
 });
 
-test('successful native login returns to the originating TronClass screen, while cancellation stays at login', async () => {
+test.each([undefined, 'attendance'] as const)('successful native login returns to the originating TronClass screen (%s), while cancellation stays at login', async (tab) => {
   jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
   type Routes = Pick<PreAuthStackParamList, 'NuniWorkspace' | 'TronClassWorkspace'>;
   const Stack = createNativeStackNavigator<Routes>();
@@ -412,14 +440,14 @@ test('successful native login returns to the originating TronClass screen, while
   const view = render(
     <NavigationContainer ref={navigation}>
       <Stack.Navigator id={undefined} screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="TronClassWorkspace">{() => null}</Stack.Screen>
+        <Stack.Screen name="TronClassWorkspace" initialParams={tab ? { tab } : undefined}>{() => null}</Stack.Screen>
         <Stack.Screen name="NuniWorkspace" component={NuniWorkspaceScreen} />
       </Stack.Navigator>
     </NavigationContainer>,
   );
   await waitFor(() => expect(navigation.isReady()).toBe(true));
   const origin = navigation.getCurrentRoute()?.key;
-  act(() => navigation.navigate('NuniWorkspace', { returnTo: 'TronClassWorkspace' }));
+  act(() => navigation.navigate('NuniWorkspace', { returnTo: 'TronClassWorkspace', ...(tab && { tronClassTab: tab }) }));
   expect(view.getByText('連接靜宜玩課雲')).toBeTruthy();
   await act(async () => fireEvent.press(view.getByText('使用 Google 繼續')));
   expect(navigation.getCurrentRoute()?.name).toBe('NuniWorkspace');
@@ -429,8 +457,33 @@ test('successful native login returns to the originating TronClass screen, while
   });
   await act(async () => fireEvent.press(view.getByText('使用 Google 繼續')));
   await waitFor(() => expect(navigation.getCurrentRoute()).toMatchObject({ key: origin, name: 'TronClassWorkspace' }));
+  expect(navigation.getCurrentRoute()?.params).toEqual(tab ? { tab: 'attendance' } : undefined);
   expect(navigation.canGoBack()).toBe(false);
   expect(mockAuth.request).not.toHaveBeenCalled();
+});
+
+test('attendance login without an originating route resumes the native workspace with only the tab', async () => {
+  jest.mocked(isTronClassDataFetchEnabled).mockReturnValue(true);
+  type Routes = Pick<PreAuthStackParamList, 'NuniWorkspace' | 'TronClassWorkspace'>;
+  const Stack = createNativeStackNavigator<Routes>();
+  const navigation = createNavigationContainerRef<Routes>();
+  const view = render(<NavigationContainer ref={navigation}>
+    <Stack.Navigator id={undefined} screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="NuniWorkspace" component={NuniWorkspaceScreen}
+        initialParams={{ returnTo: 'TronClassWorkspace', tronClassTab: 'attendance' }} />
+      <Stack.Screen name="TronClassWorkspace">{() => null}</Stack.Screen>
+    </Stack.Navigator>
+  </NavigationContainer>);
+  await waitFor(() => expect(navigation.isReady()).toBe(true));
+  mockAuth.signIn.mockImplementationOnce(async () => {
+    mockAuth.session = principal;
+    return 'signed-in';
+  });
+  await act(async () => fireEvent.press(view.getByText('使用 Google 繼續')));
+  await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('TronClassWorkspace'));
+  expect(navigation.getCurrentRoute()?.params).toEqual({ tab: 'attendance' });
+  const login = navigation.getRootState().routes.find((route) => route.name === 'NuniWorkspace');
+  expect(login?.params).toEqual({ returnTo: undefined, tronClassTab: undefined });
 });
 
 test('the signed-in courses tab offers the Providence connector only when enabled', async () => {

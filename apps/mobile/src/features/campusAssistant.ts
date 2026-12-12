@@ -17,6 +17,10 @@ import type { CampusEvidencePlan } from '../services/offlineCampusPlanner';
 import type { LocalCampusReadResult } from '../services/localCampusToolProtocol';
 
 import { abortableCampusRead } from '../services/abortableCampusRead';
+import {
+  assistantPublicCampusRequest, assistantPublicCampusSummary, readAssistantPublicCampus,
+  type AssistantPublicCampusRead,
+} from '../services/assistantPublicCampusRead';
 import type { PlatformTimetableAccess } from '../services/assistantTimetableSource';
 import type { AnnouncementRead, AssignmentRead, OfflineCampusToolResult } from '../services/offlineCampusTools';
 import {
@@ -43,6 +47,9 @@ import { nuniAssistantDataIntent, type CourseworkListRead } from '../services/nu
 import { parseAgentAwarenessIntent } from '@campus/shared/src/agentAwarenessIntent';
 import { answerAgentAwarenessQuestion } from './agentAwarenessReply';
 import type { NativeAgentAwarenessClient } from '../services/agentAwareness';
+import { parseAssistantAssignmentIntent } from '@campus/shared/src/assistantAssignmentIntent';
+import { selectAssistantAssignmentTarget } from '@campus/shared/src/assistantAssignmentTargets';
+import type { NativeAssistantReply, NativeAssistantV2Client, NativeAssignmentDraft } from '../services/nativeAssistantV2';
 import { analyzeAgentUtterance, type AgentAskReply } from '@campus/shared/src/agentAsk';
 import type { AgentDevicePort, AgentDeviceRoute } from '../services/agentPerception/types';
 
@@ -55,7 +62,7 @@ type ClassCalendarEvent = { owner: string; schoolId: string; eventId: string; ti
 export type CampusAssistantMessage = {
   role: 'user' | 'assistant';
   content: string;
-  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue' | 'agent-awareness' | 'agent-device';
+  tool?: OfflineCampusToolResult['tool'] | 'local-agent' | 'saved-academics' | 'calendar-action' | 'school-directory' | 'public-course-catalog' | 'public-campus' | 'library-directory' | 'platform-data' | 'class-calendar' | 'teaching-review-queue' | 'agent-awareness' | 'agent-device' | 'native-v2';
   route?: string;
   serviceSelection?: AssistantServiceSelection;
   academicRead?: ImportedAcademicRead;
@@ -69,9 +76,12 @@ export type CampusAssistantMessage = {
   courseworkRead?: CourseworkRead;
   courseworkList?: CourseworkListRead;
   publicCourseRead?: PublicCourseAssistantRead;
+  publicCampusRead?: AssistantPublicCampusRead;
   libraryDirectory?: { schoolId: string };
   courseworkStudy?: CourseworkStudySelection;
   courseworkStudyCheckedAt?: string;
+  nativeReply?: NativeAssistantReply;
+  nativeAssignmentDraft?: NativeAssignmentDraft;
   /** What came with an answer read from this phone ("nuni 注意到"), or a receipt of what it noted. */
   agentReply?: AgentDeviceReplyData;
 };
@@ -182,6 +192,8 @@ export async function askCampusAssistant(input: {
   taskProfile?: AssistantRoleProfileId;
   courseworkRequests?: CourseworkRequests;
   awareness?: NativeAgentAwarenessClient;
+  nativeAssistant?: NativeAssistantV2Client;
+  cloudConsent?: boolean;
   courseworkChoice?: CourseworkChoice;
   courseworkStudyChoice?: CourseworkStudyChoice;
   /** Optional per-request native cancellation; never cancels unrelated tasks. */
@@ -220,9 +232,12 @@ export async function askCampusAssistant(input: {
   courseworkStudy?: CourseworkStudySelection;
   announcementRead?: AnnouncementRead;
   publicCourseRead?: PublicCourseAssistantRead;
+  publicCampusRead?: AssistantPublicCampusRead;
   libraryDirectory?: { schoolId: string };
   route?: string;
   proposals?: CampusAgentWriteProposal[];
+  nativeReply?: NativeAssistantReply;
+  nativeAssignmentDraft?: NativeAssignmentDraft;
   agentReply?: AgentDeviceReplyData;
 }> {
   const mode = input.mode ?? 'device';
@@ -240,7 +255,7 @@ export async function askCampusAssistant(input: {
     .filter((message, index, history) => {
       if (index === history.length - 1) return true;
       const publicDirectory = (item?: CampusAssistantMessage) => item?.role === 'assistant' &&
-        (item.tool === 'public-course-catalog' || item.tool === 'library-directory');
+        (item.tool === 'public-course-catalog' || item.tool === 'public-campus' || item.tool === 'library-directory');
       if (publicDirectory(message)) return false;
       const next = history[index + 1];
       return !(message.role === 'user' && publicDirectory(next));
@@ -250,7 +265,7 @@ export async function askCampusAssistant(input: {
     // forwarded, together with their preceding question, to a later model.
     .filter((message, index, history) => {
       const privateRead = (item?: CampusAssistantMessage) => !!item &&
-        (!!item.serviceSelection?.announcementTopic || !!item.serviceSelection?.lectureWatch || !!item.serviceSelection?.lectureWatchEdit || (item.serviceSelection?.kind === 'open' && item.serviceSelection.serviceIds.includes('assignment-due-watch')) || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness', 'agent-device'].includes(item.tool ?? ''));
+        (!!item.nativeAssignmentDraft || (item.tool === 'native-v2' && !item.nativeReply) || !!item.nativeReply?.dataRead || !!item.nativeReply?.cards.length || !!item.serviceSelection?.announcementTopic || !!item.serviceSelection?.lectureWatch || !!item.serviceSelection?.lectureWatchEdit || (item.serviceSelection?.kind === 'open' && item.serviceSelection.serviceIds.includes('assignment-due-watch')) || !!item.courseworkRead || !!item.courseworkList || !!item.courseworkStudy || !!item.classGapRead || ['campus-plan', 'saved-academics', 'calendar-action', 'platform-data', 'class-calendar', 'teaching-review-queue', 'agent-awareness', 'agent-device'].includes(item.tool ?? ''));
       return !privateRead(message) && !(message.role === 'user' && privateRead(history[index + 1]));
     })
     .map((message) => ({
@@ -267,6 +282,31 @@ export async function askCampusAssistant(input: {
   const platform = mode === 'device' ? input.platformTimetable : undefined;
   const profile = platform ? getAssistantRoleProfile(input.taskProfile === undefined ? 'student' : input.taskProfile) : null;
   if (platform && !profile) throw new Error('Unknown assistant task profile');
+  if (input.nativeAssistant && (!platform || input.nativeAssistant.scope.accountId !== platform.accountId ||
+      input.nativeAssistant.scope.schoolId !== input.scope.schoolId || !input.nativeAssistant.isCurrent()))
+    throw new OnDeviceAssistantError('session-changed');
+  const assignmentIntent = platform && input.nativeAssistant && parseAssistantAssignmentIntent(original);
+  if (assignmentIntent && input.nativeAssistant) {
+    // Work context is not authority to read a different role's assignments.
+    if (profile?.id !== 'student') return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: '繳交自己的課堂作業前，請先切換到「學生與個人」工作情境。' };
+    if (!assignmentIntent.supported) return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: '請提供要繳交的課堂作業與原文；目前僅能提交你提供的文字內容。' };
+    const read = await input.nativeAssistant.assignmentTargets(input.signal);
+    scopeCheck(input, false); assertNotCancelled();
+    // A partial source is not proof that a named target is unique.
+    const target = !read.partial ? selectAssistantAssignmentTarget(read.targets, assignmentIntent.selector) : null;
+    if (target && assignmentIntent.body) {
+      const reply = await input.nativeAssistant.previewAssignment({ workspaceId: target.workspaceId,
+        assignmentId: target.assignmentId, body: assignmentIntent.body }, input.signal);
+      scopeCheck(input, false); assertNotCancelled();
+      return { source: 'device', tool: 'native-v2', hasActions: false, content: reply.answer, nativeReply: reply };
+    }
+    return { source: 'device', tool: 'native-v2', hasActions: false,
+      content: read.targets.length ? '請選擇這次要繳交的作業並貼上原文。'
+        : read.partial ? '部分作業來源尚未完整讀取，請重新核對。' : '目前沒有可核對的文字作業。',
+      nativeAssignmentDraft: { read, body: assignmentIntent.body } };
+  }
   const perception = input.perception?.ready ? input.perception : null;
   // Whatever is said next closes a question the phone left open ("要什麼時候提醒你？"), unless it answers it.
   perception?.heard(original);
@@ -388,6 +428,50 @@ export async function askCampusAssistant(input: {
         : '目前的校園名錄還沒有這所學校的官方館藏入口。',
       ...(library && { libraryDirectory: { schoolId: input.scope.schoolId } }),
     };
+  }
+  const publicCampus = mode === 'device' && !input.courseworkChoice && assistantPublicCampusRequest(original);
+  if (publicCampus) {
+    const read = await readAssistantPublicCampus({ request: publicCampus, schoolId: input.scope.schoolId,
+      isCurrent: () => input.isCurrent() && (!platform || platform.isCurrent()), signal: input.signal,
+    }).catch((error: unknown) => { scopeCheck(input, false); assertNotCancelled(); throw error; });
+    scopeCheck(input, false);
+    assertNotCancelled();
+    return { content: assistantPublicCampusSummary(read), source: 'device', hasActions: false,
+      tool: 'public-campus', publicCampusRead: read };
+  }
+  // Public catalogs remain available after signing into nuni and in every
+  // work context. This reader uses no account credential or private context.
+  if (mode === 'device' && !input.courseworkChoice &&
+      resolvePublicCourseAssistantIntent(question, input.scope.schoolId)) {
+    const publicCourses = await answerPublicCourseQuestion({
+      question, schoolId: input.scope.schoolId, origin: 'mobile',
+      signal: input.signal, isCurrent: () => input.isCurrent() && (!platform || platform.isCurrent()),
+    }).catch((error: unknown) => {
+      scopeCheck(input, false);
+      assertNotCancelled();
+      throw error;
+    });
+    scopeCheck(input, false);
+    assertNotCancelled();
+    if (publicCourses) return {
+      content: publicCourses.content, source: 'device', hasActions: false,
+      tool: 'public-course-catalog',
+      ...(publicCourses.read ? { publicCourseRead: publicCourses.read } : {}),
+    };
+  }
+  // Public reads and the phone's explicit instructions retain their own routes
+  // even when the person opts into the cloud assistant for free-form questions.
+  if (platform && input.nativeAssistant && input.cloudConsent !== true &&
+      /雲端|跨裝置|同步/u.test(original) && /行事曆|行程/u.test(original))
+    throw new Error('請先選擇「使用雲端助理」並同意資料傳送，再送出這個要求。');
+  if (platform && input.nativeAssistant && input.cloudConsent === true &&
+      !input.courseworkChoice && !input.courseworkStudyChoice && !/(?:只用|使用|存到|加到|加入|存在|儲存(?:到|在)?)\s*(?:手機|本機|離線)|(?:手機|本機|離線)\s*(?:行事曆|功能|模式)/u.test(original)) {
+    const grounded = await deviceRead();
+    if (grounded) return grounded;
+    const reply = await input.nativeAssistant.ask(original.trim(), { consent: true, taskProfile: profile!.id,
+      history: messages.slice(0, -1).filter(message => !parseAssistantAssignmentIntent(message.content)), signal: input.signal });
+    scopeCheck(input, false); assertNotCancelled();
+    return { source: 'device', tool: 'native-v2', hasActions: false, content: reply.answer, nativeReply: reply };
   }
   const review = platform && teacherReviewRequest(original);
   if (platform && review) {
@@ -591,26 +675,6 @@ export async function askCampusAssistant(input: {
     const contact = getSchoolContactAnswer(input.scope.schoolId, question, input.schoolName);
     if (contact && !input.courseworkChoice) {
       return { content: contact, source: 'device', hasActions: false, tool: 'school-directory' };
-    }
-    // Public catalog reads need no account, personal timetable or downloaded model.
-    // Keep the platform-account timetable assistant limited to its existing scope.
-    if (!input.platformTimetable && !input.courseworkChoice &&
-        resolvePublicCourseAssistantIntent(question, input.scope.schoolId)) {
-      const publicCourses = await answerPublicCourseQuestion({
-        question, schoolId: input.scope.schoolId, origin: 'mobile',
-        signal: input.signal, isCurrent: input.isCurrent,
-      }).catch((error: unknown) => {
-        scopeCheck(input, false);
-        assertNotCancelled();
-        throw error;
-      });
-      scopeCheck(input, false);
-      assertNotCancelled();
-      if (publicCourses) return {
-        content: publicCourses.content, source: 'device', hasActions: false,
-        tool: 'public-course-catalog',
-        ...(publicCourses.read ? { publicCourseRead: publicCourses.read } : {}),
-      };
     }
     const { collectOnDeviceSchoolContext, formatOnDeviceSchoolPrompt } =
       require('../services/onDeviceSchoolContext') as typeof import('../services/onDeviceSchoolContext');

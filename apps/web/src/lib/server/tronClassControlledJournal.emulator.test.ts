@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { initializeTestEnvironment, assertFails } from '@firebase/rules-unit-testing';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteApp, initializeApp, type App } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
@@ -396,3 +400,25 @@ describe.skipIf(!localEmulator)('controlled TronClass journal with real Firestor
     expect(await document(operationPath())).toBeUndefined();
   });
 });
+
+it.skipIf(!localEmulator)('keeps course write approvals private to the server', async () => {
+  const [host, port] = emulatorHost.split(':');
+  const rules = readFileSync(resolve(process.cwd(), '../../backend/firestore/firestore.rules'), 'utf8');
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-tronclass-release-rules', firestore: { host, port: Number(port), rules },
+  });
+  try {
+    const release = '_tronClassWriteReleases/pu-first-text-101';
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), release), { state: 'approved' });
+    });
+    for (const ctx of [env.unauthenticatedContext(), env.authenticatedContext('student'),
+      env.authenticatedContext('teacher', { role: 'teacher' }), env.authenticatedContext('site-admin', { admin: true })]) {
+      const ref = doc(ctx.firestore(), release);
+      await assertFails(getDoc(ref));
+      await assertFails(setDoc(ref, { state: 'approved' }));
+    }
+  } finally {
+    await env.cleanup();
+  }
+}, 30_000);

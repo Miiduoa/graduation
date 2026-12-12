@@ -72,8 +72,10 @@ describe('TronClass confirmed rules in the editor', () => {
     expect(screen.getByText('本頁整理上限：', { exact: false }).textContent).toContain('最多 4 個附件');
     expect(screen.queryByText('目前可在 nuni 以文字繳交，附件請至 TronClass 處理。')).toBeNull();
     fill();
-    preview();
-    expect((screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
+    expect(screen.getByRole('heading', { name: '作業草稿預覽' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
     expect(screen.getByText('我的心得')).toBeTruthy();
     expect(screen.getByText('report.pdf')).toBeTruthy();
     expect(client.upload).not.toHaveBeenCalled();
@@ -90,6 +92,24 @@ describe('TronClass confirmed rules in the editor', () => {
     expect(screen.getByText('nuni 目前未開放這份作業的附件繳交。')).toBeTruthy();
     expect(screen.queryByText(/最多 4 個附件/)).toBeNull();
     expect(screen.getByText('目前可在 nuni 以文字繳交，附件請至 TronClass 處理。')).toBeTruthy();
+  });
+
+  it('can preview local text and files even when the school accepts neither for submission', async () => {
+    const client = fixture({ ...preparation, canSubmit: false, maxFiles: 0, maxFileBytes: 0,
+      rules: { ...confirmed, allowsText: false, allowsAttachments: false, maxTotalBytes: 0 } });
+    await ready();
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: '作業草稿預覽' }));
+    expect(screen.getByText('我的心得')).toBeTruthy();
+    expect(screen.getByText('report.pdf')).toBeTruthy();
+    expect(screen.getByText('notes.txt')).toBeTruthy();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
+    expect(client.upload).not.toHaveBeenCalled();
+    expect(client.submit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '返回編輯' }));
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '作業內容' }));
   });
 
   it('asks the student to move text into an attachment instead of silently discarding it', async () => {
@@ -177,8 +197,9 @@ describe('TronClass full payload recheck before uploading', () => {
     await screen.findByRole('button', { name: '重新確認繳交條件' });
     expect((screen.getByLabelText('作業內容') as HTMLTextAreaElement).value).toBe('我的心得');
     expect(screen.getByText('report.pdf')).toBeTruthy();
-    preview();
-    expect((screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
     expect(client.upload).not.toHaveBeenCalled();
     expect(client.submit).not.toHaveBeenCalled();
   });
@@ -195,8 +216,8 @@ describe('TronClass full payload recheck before uploading', () => {
     await waitFor(() => expect(client.prepare).toHaveBeenCalledTimes(2));
     await act(async () => reject(new Error('read failed')));
     await screen.findByRole('button', { name: '重新確認繳交條件' });
-    fireEvent.click(screen.getByLabelText('我已確認課程、作業內容與附件正確'));
-    expect((screen.getByRole('button', { name: '確認送出到 TronClass' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
     expect(screen.getByText('我的心得')).toBeTruthy();
     expect(screen.getByText('report.pdf')).toBeTruthy();
     expect(client.upload).not.toHaveBeenCalled();
@@ -282,9 +303,8 @@ describe('TronClass confirmation of the latest school requirements', () => {
     const client = fixture(pending);
     fill();
     fireEvent.click(screen.getByRole('button', { name: '預覽繳交內容' }));
-    const checkbox = screen.getByLabelText('我已確認課程、作業內容與附件正確') as HTMLInputElement;
-    expect(checkbox.disabled).toBe(true);
-    fireEvent.click(checkbox);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: '確認送出到 TronClass' })).toBeNull();
     await act(async () => resolve({ ...initial, title: '來源詳頁的最新題目' }));
     await ready();
     expect(screen.getByRole('heading', { name: '來源詳頁的最新題目' })).toBeTruthy();

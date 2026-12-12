@@ -2,7 +2,7 @@ import { getAuth, getCloudFunctionUrl, isFirebaseConfigured } from './firebase';
 import { AcademicConnectionError } from './academicClient';
 import { LMS_CONNECTING_CODE } from './schoolLoginTimeouts';
 import { withSchoolDataDeadline } from './schoolDataRequest';
-import { selectDeadlineAxis } from '@campus/shared/src/puLmsReadonly';
+import { LMS_MATERIAL_TEXT_MAX, selectDeadlineAxis } from '@campus/shared/src/puLmsReadonly';
 import { decodeLmsSubmissions } from './tronClassLmsSnapshot';
 import { LMS_SNAPSHOT_VERSION } from './tronClassLmsTypes';
 import type {
@@ -61,11 +61,13 @@ function readMaterial(value: unknown): LmsMaterialItem {
   const courseId = positiveId(row?.courseId);
   if (!row || !id || !courseId || typeof row.courseName !== 'string' || typeof row.title !== 'string' ||
     typeof row.type !== 'string' || typeof row.href !== 'string' ||
+    (row.content !== undefined && (typeof row.content !== 'string' || row.content.length > LMS_MATERIAL_TEXT_MAX)) ||
     !row.href.startsWith('https://tronclass.pu.edu.tw/') || !Array.isArray(row.files) || row.files.length > 30) {
     throw new Error('Invalid material');
   }
   return {
     id, courseId, courseName: row.courseName, title: row.title, type: row.type, href: row.href,
+    ...(typeof row.content === 'string' ? { content: row.content } : {}),
     files: row.files.map((file) => {
       const item = asRecord(file);
       if (!item || typeof item.name !== 'string' || item.allowDownload !== true && item.allowDownload !== false ||

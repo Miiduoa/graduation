@@ -6,6 +6,8 @@ import {
 import { TEACHING_REVIEW_PLAN_PROMPT } from '@campus/shared/src/assistantRoleWorkflows';
 import { ACCOUNT_TERMS } from '@campus/shared/src/accountWork';
 import { AIButton, aiTokens } from '../ui/aiFirst';
+import { theme } from '../ui/theme';
+import { useThemeVersion } from '../ui/useThemeStyleSheet';
 
 // The native planner supports personal working time. Workspace overview reads
 // in some Web profile examples require a different adapter.
@@ -37,14 +39,16 @@ export function AssistantWorkContextPicker({
   /** 展開選單時才需要確認「我的工作」。 */
   onOpen?: () => void;
 }) {
+  useThemeVersion();
   const [expanded, setExpanded] = useState(false);
   const profile = getAssistantRoleProfile(profileId)!;
   const choices = ASSISTANT_ROLE_PROFILES.filter((item) => item.id === profileId || profiles.includes(item.id));
   const note = statusText[status] ?? (choices.length > 1 ? null
     : `這個 ${ACCOUNT_TERMS.platformAccount}目前沒有其他工作情境；「${ACCOUNT_TERMS.workSection}」確認授課、店家或平台管理後，就能在這裡切換。`);
   const example = profileId === 'student' ? null : personalWork[profileId];
-  return <View style={{ marginHorizontal: 16, marginBottom: 8, paddingVertical: 8, gap: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: aiTokens.border }}>
+  return <View style={{ marginHorizontal: theme.layout.screenHorizontalPadding, marginBottom: 8,
+    padding: theme.layout.cardPadding, gap: 8, backgroundColor: aiTokens.surface,
+    borderRadius: theme.radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: aiTokens.border }}>
     <Pressable accessibilityRole="button" accessibilityLabel="切換工作情境"
       accessibilityValue={{ text: profile.label }} accessibilityState={{ expanded, disabled }}
       disabled={disabled} onPress={() => { if (!expanded) onOpen?.(); setExpanded(!expanded); }}
@@ -66,7 +70,7 @@ export function AssistantWorkContextPicker({
         </Pressable>;
       })}
     </View>}
-    {disabled && <Text style={{ color: aiTokens.muted }}>請先完成目前的查詢，或處理待確認的行程。</Text>}
+    {disabled && <Text style={{ color: aiTokens.muted }}>請先完成目前的查詢，或處理待確認的操作。</Text>}
     {showExamples && !expanded && example && <View style={{ gap: 6 }}>
       {profileId === 'teacher' && <AIButton variant="ghost" label={TEACHING_REVIEW_PLAN_PROMPT}
         onPress={() => onExample(TEACHING_REVIEW_PLAN_PROMPT)} />}

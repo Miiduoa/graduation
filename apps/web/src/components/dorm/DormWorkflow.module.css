@@ -1,0 +1,28 @@
+.card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin-block: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+}
+.card .card {
+  margin-block: 0;
+}
+.card :is(input, textarea, select, button) {
+  max-width: 100%;
+}
+.card :is(a, button):focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 3px;
+}
+
+.card :global(.btn) {
+  min-height: 48px;
+  border-radius: 14px;
+  font-size: 15px;
+  line-height: 24px;
+}

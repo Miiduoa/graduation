@@ -10,6 +10,37 @@
   margin: 0 auto;
 }
 
+.submissionBody {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 24rem;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  line-height: 1.65;
+}
+
+.submissionBody:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+
+.submissionFacts { margin: 0; }
+.submissionFacts > div { display: flex; justify-content: space-between; gap: 16px; }
+.submissionFacts dd { margin: 0; }
+
+.card[data-assignment-submission] {
+  padding: 16px;
+  border-radius: 14px;
+}
+
+.card[data-assignment-submission] :is(.primary, .secondary, .pageLink) {
+  min-height: 48px;
+  border-radius: 14px;
+}
+
 .intro {
   margin: 0;
   color: var(--muted);
@@ -1472,6 +1503,15 @@
   border: 0;
   padding-block: clamp(20px, 5dvh, 56px) 8px;
   gap: 14px;
+}
+
+.workspaceThread .empty > img {
+  margin-block-end: 12px;
+}
+
+.turn:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 6px;
 }
 
 .workspaceThread .greeting {

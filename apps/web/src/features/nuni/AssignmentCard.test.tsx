@@ -12,7 +12,7 @@ const originalShow = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype
 const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
 
 const state = vi.hoisted(() => ({
-  context: 'session-a',
+  context: 'a'.repeat(43),
   request: vi.fn(),
   upload: vi.fn(),
   refresh: vi.fn(),
@@ -74,7 +74,7 @@ const closed: NuniAssignment = {
 const reload = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
-  state.context = 'session-a';
+  state.context = 'a'.repeat(43);
   state.fileSubmit = false;
   state.request.mockReset().mockResolvedValue({ submissions: [submission] });
   state.upload.mockReset();
@@ -200,7 +200,7 @@ it('lets teachers read submissions and displays feedback only after a verified s
   ).toBeTruthy();
   expect(state.request).toHaveBeenCalledWith(
     `class-workspaces/${workspace.id}/assignments/${assignment.id}/submissions/${submission.platformAccountId}/feedback`,
-    'session-a',
+    'a'.repeat(43),
     expect.objectContaining({
       feedback: reviewed().teacherFeedback,
       idempotencyKey: expect.any(String),
@@ -330,7 +330,7 @@ it('hides an old teacher submission read immediately on session change', async (
   );
   const view = render(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   fireEvent.click(screen.getByRole('button', { name: '查看繳交內容' }));
-  state.context = 'session-b';
+  state.context = 'b'.repeat(43);
   view.rerender(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   await act(async () => finish({ submissions: [submission] }));
   expect(screen.queryByText(submission.body)).toBeNull();
@@ -350,7 +350,7 @@ it('ignores a late feedback response after the session changes', async () => {
   fireEvent.change(feedback, { target: { value: reviewed().teacherFeedback } });
   fireEvent.submit(feedback.closest('form')!);
   await waitFor(() => expect(state.request).toHaveBeenCalledTimes(2));
-  state.context = 'session-b';
+  state.context = 'b'.repeat(43);
   view.rerender(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   await act(async () => finish(reviewed()));
   expect(screen.queryByText(/回饋已儲存|另一位老師/)).toBeNull();
@@ -630,7 +630,7 @@ it('does not reconcile or display an old close response in a new session', async
   const view = render(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   confirmClose();
   await waitFor(() => expect(state.request).toHaveBeenCalledTimes(1));
-  state.context = 'session-b';
+  state.context = 'b'.repeat(43);
   view.rerender(<AssignmentCard item={assignment} workspace={workspace} reload={reload} />);
   await act(async () => reject(new NuniError(409, 'REQUEST_FAILED')));
   expect(state.request).toHaveBeenCalledTimes(1);

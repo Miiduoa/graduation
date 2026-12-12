@@ -33,12 +33,13 @@ function state(
   revision = 0,
   createPersonalEvent = false,
   prepareFoodOrder = false,
+  submitAssignment = false,
 ): PlatformAssistantPermissionState {
   return {
     scope: 'platform-account',
     accountId,
     revision,
-    permissions: { createPersonalEvent, prepareFoodOrder },
+    permissions: { createPersonalEvent, prepareFoodOrder, submitAssignment },
   };
 }
 
@@ -100,7 +101,7 @@ test('Google-only users can save both account preferences without a school login
   await waitFor(() => expect(view.getByLabelText('新增個人行程').props.disabled).toBe(false));
   expect(view.queryByText('請先登入')).toBeNull();
   expect(view.queryByText('學校帳號的寫入動作')).toBeNull();
-  expect(view.getAllByRole('switch')).toHaveLength(2);
+  expect(view.getAllByRole('switch')).toHaveLength(3);
   expect(view.getByLabelText('新增個人行程').props.value).toBe(false);
   expect(view.getByLabelText('整理訂餐草稿').props.value).toBe(false);
   fireEvent(view.getByLabelText('新增個人行程'), 'valueChange', true);
@@ -108,11 +109,11 @@ test('Google-only users can save both account preferences without a school login
   fireEvent.press(view.getByText('儲存 AI 代辦權限'));
   await waitFor(() => expect(view.getByText('AI 代辦權限已儲存。')).toBeTruthy());
   expect(request.mock.calls).toEqual([
-    ['assistant-permissions', 'context-a'],
+    ['assistant-permissions/v2', 'context-a'],
     [
-      'assistant-permissions',
+      'assistant-permissions/v2',
       'context-a',
-      { expectedRevision: 0, permissions: { createPersonalEvent: true, prepareFoodOrder: true } },
+      { expectedRevision: 0, permissions: { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false } },
     ],
   ]);
   expect(loadSchool).not.toHaveBeenCalled();
@@ -127,7 +128,7 @@ test('dual identities show independent Google and school groups and retain the 1
   await waitFor(() => expect(view.getByLabelText('送出請假申請').props.disabled).toBe(false));
   expect(view.getByText('Google 帳號的代辦動作')).toBeTruthy();
   expect(view.getByText('學校帳號的寫入動作')).toBeTruthy();
-  expect(view.getAllByRole('switch')).toHaveLength(15);
+  expect(view.getAllByRole('switch')).toHaveLength(16);
   expect(view.getByLabelText('取消洗衣預約').props.value).toBe(false);
   fireEvent(view.getByLabelText('取消洗衣預約'), 'valueChange', true);
   fireEvent(view.getByLabelText('預約座位'), 'valueChange', true);
@@ -177,7 +178,7 @@ test.each([
   });
   expect(view.getByLabelText('新增個人行程').props.value).toBe(false);
   expect(view.getByLabelText('整理訂餐草稿').props.value).toBe(true);
-  expect(second).toHaveBeenCalledWith('assistant-permissions', nextContext);
+  expect(second).toHaveBeenCalledWith('assistant-permissions/v2', nextContext);
 });
 
 test.each(['resolve', 'reject'] as const)(
@@ -270,11 +271,11 @@ test.each([
     fireEvent.press(view.getByText('儲存 AI 代辦權限'));
     await waitFor(() => expect(view.getByText('AI 代辦權限已儲存。')).toBeTruthy());
     expect(request.mock.calls[3]).toEqual([
-      'assistant-permissions',
+      'assistant-permissions/v2',
       'context-a',
       {
         expectedRevision: 4,
-        permissions: { createPersonalEvent: true, prepareFoodOrder: true },
+        permissions: { createPersonalEvent: true, prepareFoodOrder: true, submitAssignment: false },
       },
     ]);
   },
@@ -329,3 +330,18 @@ test.each(['loading', 'error', 'pendingLogout'] as const)(
     await waitFor(() => expect(view.getByLabelText('新增個人行程').props.disabled).toBe(false));
   },
 );
+
+test('assignment permission alone marks the editor dirty and verifies all three stored preferences', async () => {
+  const request = jest.fn().mockResolvedValueOnce(state(accountA, 3, true, false, false))
+    .mockResolvedValueOnce(state(accountA, 4, true, false, true));
+  mockPlatform = auth(request);
+  const view = render(<AssistantPermissionsScreen />);
+  await waitFor(() => expect(view.getByLabelText('繳交課程作業').props.disabled).toBe(false));
+  expect(view.getByLabelText('繳交課程作業').props.value).toBe(false);
+  fireEvent(view.getByLabelText('繳交課程作業'), 'valueChange', true);
+  fireEvent.press(view.getByText('儲存 AI 代辦權限'));
+  await waitFor(() => expect(view.getByText('AI 代辦權限已儲存。')).toBeTruthy());
+  expect(request.mock.calls[1]).toEqual(['assistant-permissions/v2', 'context-a', {
+    expectedRevision: 3, permissions: { createPersonalEvent: true, prepareFoodOrder: false, submitAssignment: true },
+  }]);
+});

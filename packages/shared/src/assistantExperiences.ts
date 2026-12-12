@@ -136,17 +136,18 @@ export const ASSISTANT_EXPERIENCES: readonly AssistantExperience[] = [
 ];
 
 export function filterAssistantExperiences({
-  category = 'all', workContext = 'all', query = '',
+  category = 'all', workContext = 'all', query = '', localizedTitle,
 }: {
   category?: AssistantExperienceCategory | 'all';
   workContext?: AssistantWorkContext | 'all';
   query?: string;
+  localizedTitle?: (title: string) => string;
 } = {}): readonly AssistantExperience[] {
   const terms = query.normalize('NFKC').trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
   return ASSISTANT_EXPERIENCES.filter((experience) => {
     if (category !== 'all' && experience.category !== category) return false;
     if (workContext !== 'all' && experience.workContext !== 'all' && experience.workContext !== workContext) return false;
-    const text = `${experience.title} ${experience.description} ${experience.prompt} ${experience.keywords}`
+    const text = `${experience.title} ${experience.description} ${experience.prompt} ${experience.keywords} ${localizedTitle?.(experience.title) ?? ''}`
       .normalize('NFKC').toLocaleLowerCase();
     return terms.every((term) => text.includes(term));
   });

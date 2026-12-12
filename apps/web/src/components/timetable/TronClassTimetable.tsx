@@ -1,0 +1,241 @@
+'use client';
+
+import Link from 'next/link';
+import { useState, useSyncExternalStore } from 'react';
+import { isProvidenceSchoolId } from '@campus/shared/src/schoolIds';
+import { formatTaipeiDateTime } from '@campus/shared/src/taipeiTime';
+import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
+import { Button } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Input';
+import { useOptionalNuniSession } from '@/features/nuni/Session';
+import { schoolCourseHref } from '@/lib/schoolCourseRoutes';
+import {
+  TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS,
+  TRONCLASS_SNAPSHOT_MAX_AGE_MS,
+} from '@/lib/tronClassSnapshotContinuity';
+import { useTronClassCoursework } from '@/lib/useTronClassCoursework';
+import styles from './TronClassTimetable.module.css';
+
+const LOGIN_HREF = '/auth/platform/campus?returnUrl=%2Ftimetable%3Fcampus%3Dpu';
+
+// Render reads a stable clock snapshot. Wall-clock changes are published by the
+// subscription, so a mounted timetable also retires stale rows without a click.
+function createTimetableClock() {
+  let now = Date.now();
+  return {
+    getSnapshot: () => now,
+    getServerSnapshot: () => 0,
+    subscribe(notify: () => void) {
+      const update = () => {
+        const next = Date.now();
+        if (next !== now) {
+          now = next;
+          notify();
+        }
+      };
+      const timer = window.setInterval(update, 1000);
+      window.addEventListener('focus', update);
+      document.addEventListener('visibilitychange', update);
+      update();
+      return () => {
+        window.clearInterval(timer);
+        window.removeEventListener('focus', update);
+        document.removeEventListener('visibilitychange', update);
+      };
+    },
+  };
+}
+
+function Entry({ href, children, label }: { href: string; children: string; label?: string }) {
+  return (
+    <Link href={href} className={styles.entry} aria-label={label}>
+      <img src="/design/services/services.svg" alt="" width={24} height={24} />
+      <span>{children}</span>
+      <img src="/design/workload/arrow.svg" alt="" width={24} height={24} />
+    </Link>
+  );
+}
+
+export function TimetablePersonalActions({
+  calendarHref,
+  importHref,
+}: {
+  calendarHref: string;
+  importHref: string;
+}) {
+  return (
+    <section className={styles.card} aria-label="我的行程">
+      <h2>我的行程</h2>
+      <Entry href={calendarHref}>新增個人行程</Entry>
+      <Entry href={importHref}>手動匯入課表</Entry>
+      <Entry href="#timetable-share">分享課表</Entry>
+    </section>
+  );
+}
+
+/** Campus login revision scopes the timetable; a platform login alone never grants a school read. */
+export function TronClassTimetable() {
+  const auth = useOptionalNuniSession();
+  const school = useOptionalSelectedSchool();
+  const session = auth?.session;
+  const revision = session?.courseworkRevision;
+  const schoolId = school
+    ? school.requestedUnavailable
+      ? null
+      : school.selectedSchoolId
+    : revision
+      ? 'pu'
+      : null;
+
+  if (!isProvidenceSchoolId(schoolId)) return null;
+  if (school?.loading || auth?.loading || auth?.pendingLogout) {
+    return (
+      <section className={styles.card} aria-label="校方課表">
+        <p role="status">正在確認校方課表登入…</p>
+      </section>
+    );
+  }
+  if (auth?.error) {
+    return (
+      <section className={styles.card} aria-label="校方課表">
+        <p role="alert" className={styles.error}>
+          {auth.error}
+        </p>
+        <Button variant="outline" onClick={() => void auth.refresh()}>
+          重新確認登入
+        </Button>
+      </section>
+    );
+  }
+  if (!session || !revision || !/^[a-f0-9]{32}$/.test(revision)) {
+    return (
+      <section className={styles.card} aria-label="校方課表">
+        <h2>校方課表</h2>
+        <Entry href={LOGIN_HREF}>登入校園帳號</Entry>
+      </section>
+    );
+  }
+  return (
+    <TimetableReader
+      key={JSON.stringify([session.platformAccountId, session.context, revision, schoolId])}
+      accountId={session.platformAccountId}
+      context={session.context}
+      revision={revision}
+    />
+  );
+}
+
+function TimetableReader({
+  accountId,
+  context,
+  revision,
+}: {
+  accountId: string;
+  context: string;
+  revision: string;
+}) {
+  const { view, load } = useTronClassCoursework({
+    session: { accountId, context },
+    schoolId: 'pu',
+    loginRevision: revision,
+    timetableOnly: true,
+  });
+  const [semester, setSemester] = useState('all');
+  const [clock] = useState(createTimetableClock);
+  const now = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getServerSnapshot);
+  const source = view.courseIndex ?? view.snapshot;
+  const age = source ? now - Date.parse(source.fetchedAt) : NaN;
+  const connectionCurrent =
+    view.connection?.connected &&
+    view.connection.revision === revision &&
+    (view.connection.expiresAt === null || Date.parse(view.connection.expiresAt) > now);
+  const sourceCurrent =
+    view.phase === 'ready' &&
+    connectionCurrent &&
+    source?.revision === revision &&
+    Number.isFinite(age) &&
+    age >= -TRONCLASS_SNAPSHOT_CLOCK_SKEW_MS &&
+    age < TRONCLASS_SNAPSHOT_MAX_AGE_MS;
+  const courses = sourceCurrent && source ? source.courses : null;
+  const terms = [...new Set(courses?.map((course) => course.semester) ?? [])];
+  const activeSemester = terms.some((term) => JSON.stringify(term) === semester) ? semester : 'all';
+  const visible = courses?.filter(
+    (course) => activeSemester === 'all' || JSON.stringify(course.semester) === activeSemester,
+  );
+  const partial =
+    sourceCurrent && !!source && source.errors.some((issue) => issue.area === 'courses');
+  const uncertainTime = !!courses?.some((course) => !course.schedule?.trim());
+  const busy = view.phase === 'checking' || view.phase === 'reading';
+  const message =
+    view.phase === 'disconnected'
+      ? '校方課表的登入已失效，請重新登入校園帳號。'
+      : view.message === '顯示上次讀取的課務，可重新讀取以更新。'
+        ? ''
+        : view.message;
+  const invalidSource = view.phase === 'ready' && !!source && !sourceCurrent;
+
+  return (
+    <section className={styles.root} aria-label="校方課表" aria-busy={busy}>
+      {terms.length > 1 && (
+        <Select
+          label="校方課表學期"
+          value={activeSemester}
+          onChange={(event) => setSemester(event.target.value)}
+          options={[
+            { value: 'all', label: '全部學期' },
+            ...terms.map((term) => ({ value: JSON.stringify(term), label: term || '未提供學期' })),
+          ]}
+        />
+      )}
+      {visible?.map((course) => (
+        <article key={course.id} className={styles.card} aria-label={course.name}>
+          <h2>{course.semester || '校方課程'}</h2>
+          <dl className={styles.values}>
+            <div>
+              <dt>{course.schedule?.trim() || '校方未提供上課時間'}</dt>
+              <dd>{course.name}</dd>
+            </div>
+            <div>
+              <dt>來源</dt>
+              <dd>校方課表</dd>
+            </div>
+          </dl>
+          <Entry href={schoolCourseHref(course.id)} label={`開啟校方課程：${course.name}`}>
+            開啟校方課程
+          </Entry>
+        </article>
+      ))}
+      <section className={styles.card} aria-label="資料狀態">
+        <h2>資料狀態</h2>
+        {busy && <p role="status">正在讀取校方課表…</p>}
+        {message && (
+          <p role={view.phase === 'error' || view.phase === 'disconnected' ? 'alert' : 'status'}>
+            {message}
+          </p>
+        )}
+        {invalidSource && (
+          <p role="alert" className={styles.error}>
+            校方課表已過期或來源變更，請重新讀取。
+          </p>
+        )}
+        {(partial || uncertainTime) && (
+          <p className={styles.warning} role="status">
+            部分排課時間尚未確認
+          </p>
+        )}
+        {courses?.length === 0 && !partial && <p role="status">本次校方課表沒有課程。</p>}
+        {sourceCurrent && source && (
+          <time dateTime={source.fetchedAt}>
+            讀取時間：{formatTaipeiDateTime(source.fetchedAt)}
+          </time>
+        )}
+        {(view.phase === 'ready' || view.phase === 'error') && (
+          <Button variant="outline" fullWidth onClick={() => void load(view.phase === 'ready')}>
+            重新讀取課表
+          </Button>
+        )}
+        {view.phase === 'disconnected' && <Entry href={LOGIN_HREF}>重新登入校園帳號</Entry>}
+      </section>
+    </section>
+  );
+}

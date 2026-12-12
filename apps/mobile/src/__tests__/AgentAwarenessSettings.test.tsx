@@ -70,6 +70,39 @@ test('memory clear is explicit and sends only its current scoped CAS command', a
     { type: 'memory.clear' }, expect.any(AbortSignal));
   expect(view.getByText('尚未保存記憶。')).toBeTruthy();
 });
+
+test('the memory destination retains all memory actions without exposing reminder preference writes', async () => {
+  const client = setup();
+  const view = render(<AgentAwarenessEditor client={client} section="memory" />);
+  await act(async () => undefined);
+  expect(view.getByLabelText('助理記憶內容')).toBeTruthy();
+  expect(view.getByText('偏好')).toBeTruthy();
+  expect(view.getByText('目標')).toBeTruthy();
+  expect(view.getByText('筆記')).toBeTruthy();
+  expect(view.queryByLabelText('開啟持續留意')).toBeNull();
+  expect(view.queryByText('儲存助理設定')).toBeNull();
+  fireEvent.changeText(view.getByLabelText('助理記憶內容'), '週五整理筆記');
+  await act(async () => fireEvent.press(view.getByText('新增這筆記憶')));
+  expect(client.mutate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    type: 'memory.upsert', memory: expect.objectContaining({ text: '週五整理筆記' }),
+  }), expect.any(AbortSignal));
+});
+
+test('the awareness destination retains source, frequency and quiet-hour settings separately from memory deletion', async () => {
+  const client = setup();
+  const view = render(<AgentAwarenessEditor client={client} section="awareness" />);
+  await act(async () => undefined);
+  expect(view.getByLabelText('開啟持續留意')).toBeTruthy();
+  expect(view.getAllByText('尚未連線')).toHaveLength(4);
+  for (const label of ['核對後提醒', '每小時整理', '每天早上整理']) {
+    expect(view.getByText(label)).toBeTruthy();
+  }
+  expect(view.getByLabelText('助理免打擾開始')).toBeTruthy();
+  expect(view.getByLabelText('助理免打擾結束')).toBeTruthy();
+  expect(view.queryByLabelText('助理記憶內容')).toBeNull();
+  expect(view.queryByText('清除全部記憶')).toBeNull();
+  expect(client.mutate).not.toHaveBeenCalled();
+});
 test('unmount aborts an old read and cannot publish its private memory into a new editor', async () => {
   const api = setup(); const pending = awarenessDeferred<ReturnType<typeof awarenessSnapshot>>();
   api.read.mockReturnValueOnce(pending.promise);

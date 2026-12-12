@@ -1,4 +1,7 @@
 import { nuniBffFilePut, nuniBffRequest } from '../services/nuniClient';
+import type { TronClassAttendanceCheckInInput, TronClassAttendanceSnapshot } from '@campus/shared/src/tronClassAttendance';
+import type { TronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
+import { createNativeTronClassClient } from '../services/tronClassIntegration';
 import {
   nativeTronClassFirebaseRequest,
   nativeTronClassFirebaseSubmissionDownload,
@@ -103,6 +106,246 @@ it.each(['connect', 'disconnect', 'submit', 'cancel-preparation'])(
     expect(fetchMock.mock.calls.length + mockExpoFetch.mock.calls.length).toBe(1);
   },
 );
+
+const attendanceScope = { courseId: 10, revision };
+const attendanceSnapshot: TronClassAttendanceSnapshot = {
+  ...attendanceScope, source: 'tronclass', schoolId: 'pu', fetchedAt: '2026-12-11T00:00:00.000Z',
+  sessions: [{ id: 31, courseId: 10, title: '課堂點名', method: 'number', status: 'pending',
+    isOpen: true, startedAt: null, endsAt: null, canCheckIn: true, blockedReason: null }],
+};
+const attendanceInput: TronClassAttendanceCheckInInput = {
+  ...attendanceScope, rollcallId: 31, method: 'number', numberCode: '0123', confirmed: true,
+};
+const unknownAttendanceResult = {
+  ...attendanceScope, source: 'tronclass', schoolId: 'pu', rollcallId: 31, outcome: 'unknown', snapshot: null,
+};
+const courseExams: TronClassCourseExams = {
+  kind: 'course-exams', ...attendanceScope, fetchedAt: attendanceSnapshot.fetchedAt, partial: false,
+  exams: [{ id: 41, courseId: 10, courseName: '程式設計', title: '期中測驗', kind: 'exam',
+    opensAt: null, closesAt: null, window: 'closed', attempted: true, attempts: 1,
+    score: null, scoreStatus: 'unpublished', href: 'https://tronclass.pu.edu.tw/course/10/content' }],
+};
+const attendanceTransports = [
+  {
+    name: 'Platform', authorization: `Platform ${handle}`, invalidCode: 'INVALID_REQUEST',
+    send: (input: Record<string, unknown>, signal?: AbortSignal, _isCurrent = () => true) =>
+      nuniBffRequest('tronclass', handle, input, signal),
+  },
+  {
+    name: 'Firebase', authorization: 'Bearer fresh-token', invalidCode: 'TRONCLASS_INVALID_INPUT',
+    send: (input: Record<string, unknown>, signal?: AbortSignal, isCurrent = () => true) =>
+      nativeTronClassFirebaseRequest('school-a', isCurrent, input, signal),
+  },
+];
+function publicTronClassClient(transport: typeof attendanceTransports[number], isCurrent = () => true) {
+  return createNativeTronClassClient({
+    owner: `${transport.name}:student-a`, isCurrent,
+    request: (input, signal) => transport.send(input, signal, isCurrent), upload: jest.fn(),
+  });
+}
+const jsonReply = (value: unknown, status = 200) => ({
+  ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(value),
+});
+
+it.each(attendanceTransports)('loads attendance through the public client and real $name transport with one wake retry', async (transport) => {
+  const fetchMock = jest.fn().mockRejectedValueOnce(new TypeError('waking'))
+    .mockResolvedValue(jsonReply(attendanceSnapshot));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  await expect(publicTronClassClient(transport).attendance(attendanceScope)).resolves.toEqual(attendanceSnapshot);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  for (const call of fetchMock.mock.calls) {
+    expect(call).toEqual(['https://nuni.tw/api/tronclass', expect.objectContaining({
+      method: 'POST', redirect: 'error', cache: 'no-store',
+      body: JSON.stringify({ ...attendanceScope, action: 'attendance' }),
+      headers: { Accept: 'application/json', Authorization: transport.authorization, 'Content-Type': 'application/json' },
+    })]);
+  }
+  expect(mockExpoFetch).not.toHaveBeenCalled();
+});
+
+it.each(attendanceTransports)('loads course exams through the public client and real $name transport without exposing unpublished scores', async (transport) => {
+  const fetchMock = jest.fn().mockResolvedValueOnce(jsonReply({ error: 'TRONCLASS_EXAMS_UNAVAILABLE' }, 503))
+    .mockResolvedValue(jsonReply(courseExams));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  await expect(publicTronClassClient(transport).exams(revision, 10)).resolves.toEqual(courseExams);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  for (const call of fetchMock.mock.calls) {
+    expect(call).toEqual(['https://nuni.tw/api/tronclass', expect.objectContaining({
+      method: 'POST', redirect: 'error', cache: 'no-store',
+      body: JSON.stringify({ courseId: 10, revision, action: 'exams' }),
+      headers: { Accept: 'application/json', Authorization: transport.authorization, 'Content-Type': 'application/json' },
+    })]);
+  }
+  expect(mockExpoFetch).not.toHaveBeenCalled();
+});
+
+it.each(attendanceTransports)('bounds $name attendance and exam wake retries even when the second response fails', async (transport) => {
+  const api = publicTronClassClient(transport);
+  for (const read of [() => api.attendance(attendanceScope), () => api.exams(revision, 10)]) {
+    const fetchMock = jest.fn().mockRejectedValueOnce(new TypeError('waking'))
+      .mockRejectedValueOnce(new TypeError('still unavailable'))
+      .mockResolvedValue(jsonReply(attendanceSnapshot));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await expect(read()).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  }
+});
+
+it.each(attendanceTransports)('validates attendance and exam scope after reading through $name', async (transport) => {
+  const api = publicTronClassClient(transport);
+  for (const value of [
+    { ...attendanceSnapshot, courseId: 99 },
+    { ...attendanceSnapshot, revision: 'b'.repeat(32) },
+    { ...attendanceSnapshot, sessions: [{ ...attendanceSnapshot.sessions[0], courseId: 99 }] },
+    { ...attendanceSnapshot, sessions: [{ ...attendanceSnapshot.sessions[0], number_code: 'private-answer' }] },
+  ]) {
+    const fetchMock = jest.fn().mockResolvedValue(jsonReply(value));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await expect(api.attendance(attendanceScope)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  }
+  for (const [value, code] of [
+    [{ ...courseExams, courseId: 99 }, 'TRONCLASS_EXAM_SCOPE_MISMATCH'],
+    [{ ...courseExams, revision: 'b'.repeat(32) }, 'TRONCLASS_BINDING_CHANGED'],
+    [{ ...courseExams, exams: [{ ...courseExams.exams[0], score: '95' }] }, 'INVALID_RESPONSE'],
+  ] as const) {
+    const fetchMock = jest.fn().mockResolvedValue(jsonReply(value));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await expect(api.exams(revision, 10)).rejects.toMatchObject({ code });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  }
+});
+
+it.each(attendanceTransports)('sends each explicitly confirmed check-in once through $name and retains unknown results', async (transport) => {
+  const api = publicTronClassClient(transport);
+  for (const input of [attendanceInput,
+    { ...attendanceScope, rollcallId: 31, method: 'self_registration', confirmed: true } as const]) {
+    const fetchMock = jest.fn().mockResolvedValue(jsonReply(unknownAttendanceResult));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await expect(api.checkInAttendance(input)).resolves.toEqual(unknownAttendanceResult);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('https://nuni.tw/api/tronclass', expect.objectContaining({
+      method: 'POST', redirect: 'error', cache: 'no-store',
+      body: JSON.stringify({ ...input, action: 'attendance-check-in' }),
+      headers: expect.objectContaining({ Authorization: transport.authorization }),
+    }));
+  }
+  expect(mockExpoFetch).not.toHaveBeenCalled();
+});
+
+it.each(attendanceTransports)('accepts a $name confirmed check-in only with the matching official attendance record', async (transport) => {
+  const result = { ...unknownAttendanceResult, outcome: 'confirmed',
+    snapshot: { ...attendanceSnapshot, sessions: [{ ...attendanceSnapshot.sessions[0], status: 'present', canCheckIn: false }] } };
+  const fetchMock = jest.fn().mockResolvedValueOnce(jsonReply(result));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  const api = publicTronClassClient(transport);
+  await expect(api.checkInAttendance(attendanceInput)).resolves.toEqual(result);
+  for (const invalid of [
+    { ...result, snapshot: null }, { ...result, snapshot: attendanceSnapshot },
+    { ...result, rollcallId: 99 }, { ...result, revision: 'b'.repeat(32) },
+  ]) {
+    fetchMock.mockClear().mockResolvedValueOnce(jsonReply(invalid));
+    await expect(api.checkInAttendance(attendanceInput)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  }
+});
+
+it.each(attendanceTransports)('never repeats a $name check-in after network loss, timeout, or a server error', async (transport) => {
+  for (const failure of [new TypeError('reply lost after check-in'),
+    Object.assign(new Error('request timed out'), { name: 'TimeoutError' }),
+    ...[500, 502, 503, 504].map(status => ({ status }))]) {
+    const fetchMock = jest.fn();
+    if (failure instanceof Error) fetchMock.mockRejectedValueOnce(failure);
+    else fetchMock.mockResolvedValueOnce(jsonReply({ error: 'TRONCLASS_ATTENDANCE_UNAVAILABLE' }, failure.status));
+    // An accidental retry would consume this reply and repeat the write.
+    fetchMock.mockResolvedValue(jsonReply(unknownAttendanceResult));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await expect(publicTronClassClient(transport).checkInAttendance(attendanceInput)).rejects.toMatchObject({
+      code: failure instanceof Error ? 'NETWORK_ERROR' : 'TRONCLASS_ATTENDANCE_UNAVAILABLE',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  }
+});
+
+it.each(attendanceTransports)('validates explicit attendance inputs before the $name transport is reached', async (transport) => {
+  const fetchMock = jest.fn();
+  global.fetch = fetchMock as unknown as typeof fetch;
+  const api = publicTronClassClient(transport);
+  await expect(api.attendance({ ...attendanceScope, studentId: 99 } as typeof attendanceScope))
+    .rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
+  for (const input of [
+    { ...attendanceInput, courseId: 0 }, { ...attendanceInput, revision: 'wrong' },
+    { ...attendanceInput, studentId: 99 }, { ...attendanceInput, confirmed: false },
+    { ...attendanceInput, method: 'qr' }, { ...attendanceInput, method: 'radar' },
+    { ...attendanceInput, numberCode: 123 }, { ...attendanceInput, numberCode: '123' },
+    { ...attendanceInput, method: 'self_registration' },
+  ]) {
+    await expect(api.checkInAttendance(input as TronClassAttendanceCheckInInput))
+      .rejects.toMatchObject({ code: 'TRONCLASS_INVALID_INPUT' });
+  }
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(mockGetIdToken).not.toHaveBeenCalled();
+});
+
+it.each(attendanceTransports)('does not expand $name actions through coercion or unsupported operation names', async ({ invalidCode, send }) => {
+  const fetchMock = jest.fn();
+  global.fetch = fetchMock as unknown as typeof fetch;
+  for (const action of [['attendance'], ['attendance-check-in'], ['exams'],
+    'attendance-check-in-retry', 'attendance/submit', 'exam-submit', 'course-grades', 'recover-operation']) {
+    await expect(send({ ...attendanceInput, action })).rejects.toMatchObject({ code: invalidCode });
+  }
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it.each(attendanceTransports)('preserves $name access and binding failures without retrying or manufacturing a result', async (transport) => {
+  const api = publicTronClassClient(transport);
+  for (const [status, code] of [[403, 'TRONCLASS_COURSE_ACCESS_DENIED'],
+    [409, 'TRONCLASS_BINDING_CHANGED'], [409, 'TRONCLASS_ATTENDANCE_BLOCKED']] as const) {
+    for (const operation of [() => api.attendance(attendanceScope), () => api.checkInAttendance(attendanceInput)]) {
+      const fetchMock = jest.fn().mockResolvedValue(jsonReply({ error: code, message: 'private details' }, status));
+      global.fetch = fetchMock as unknown as typeof fetch;
+      await expect(operation()).rejects.toMatchObject({ status, code });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  }
+});
+
+it.each(attendanceTransports)('rejects $name attendance requests and late replies after the active native session changes', async (transport) => {
+  let current = false;
+  const api = publicTronClassClient(transport, () => current);
+  const fetchMock = jest.fn();
+  global.fetch = fetchMock as unknown as typeof fetch;
+  await expect(api.attendance(attendanceScope)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  await expect(api.checkInAttendance(attendanceInput)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  expect(fetchMock).not.toHaveBeenCalled();
+  current = true;
+  const controller = new AbortController();
+  controller.abort();
+  await expect(api.attendance(attendanceScope, controller.signal)).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
+  await expect(api.checkInAttendance(attendanceInput, controller.signal)).rejects.toMatchObject({ code: 'REQUEST_CANCELLED' });
+  expect(fetchMock).not.toHaveBeenCalled();
+  for (const [operation, result] of [
+    [() => api.attendance(attendanceScope), attendanceSnapshot],
+    [() => api.checkInAttendance(attendanceInput), unknownAttendanceResult],
+  ] as const) {
+    current = true;
+    fetchMock.mockClear().mockImplementationOnce(async () => { current = false; return jsonReply(result); });
+    await expect(operation()).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  }
+});
+
+it('does not dispatch attendance after the Firebase owner changes while obtaining its token', async () => {
+  const fetchMock = jest.fn();
+  global.fetch = fetchMock as unknown as typeof fetch;
+  mockGetIdToken.mockImplementationOnce(async () => {
+    mockUser = { uid: 'school-b', getIdToken: mockGetIdToken };
+    return 'wrong-owner-token';
+  });
+  await expect(publicTronClassClient(attendanceTransports[1]).checkInAttendance(attendanceInput))
+    .rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
 
 const credentialInput = {
   action: 'connect',

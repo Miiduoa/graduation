@@ -78,7 +78,7 @@ it.each([
 it.each(['permission', 'source', 'conflict', 'incomplete', 'write-gate'] as const)(
   'keeps a %s failure as a source-bound result with no guessed substitute', async failure => {
     const f = fixture(), model = vi.fn();
-    if (failure === 'permission') f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true });
+    if (failure === 'permission') f.adapter.permissions = async () => ({ createPersonalEvent: false, prepareFoodOrder: true, submitAssignment: false });
     if (failure === 'source') f.adapter.order = async () => { throw new V2Error(503, 'UPSTREAM_UNAVAILABLE'); };
     if (failure === 'conflict') f.adapter.order = async () => ({ id: 'order-a', state: 'ready',
       locationId: 'dining-a', location: '店家', requestedPickupAt: '2026-11-04T13:00:00+08:00' });

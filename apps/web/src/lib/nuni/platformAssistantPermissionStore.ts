@@ -4,8 +4,8 @@ import {
   isPlatformAssistantAccountId,
   parsePlatformAssistantPermissionState,
   parsePlatformAssistantPermissionUpdate,
+  type PlatformAssistantPermissionInput,
   type PlatformAssistantPermissionState,
-  type PlatformAssistantPermissions,
 } from '@campus/shared/src/platformAssistantPermissions';
 import { postgresQuery, type SqlQuery } from './assignmentFileStore';
 
@@ -14,18 +14,21 @@ export type PlatformAssistantPermissionStore = {
   save(
     accountId: string,
     expectedRevision: number,
-    permissions: PlatformAssistantPermissions,
+    permissions: PlatformAssistantPermissionInput,
   ): Promise<PlatformAssistantPermissionState>;
 };
 
-const COLUMNS = 'revision, create_personal_event, prepare_food_order';
+// JSON projection tolerates the old two-column schema during an additive rollout.
+// It never turns a missing column into an enabled assignment permission.
+const COLUMNS = `p.revision, p.create_personal_event, p.prepare_food_order,
+        to_jsonb(p)->'submit_assignment' AS submit_assignment`;
 const ACTIVE_ACCOUNT = `SELECT id FROM platform_accounts WHERE id = $1 AND state = 'active' FOR SHARE`;
 export const PLATFORM_ASSISTANT_PERMISSION_SQL = {
-  read: `SELECT a.id AS account_id, p.revision, p.create_personal_event, p.prepare_food_order
+  read: `SELECT a.id AS account_id, ${COLUMNS}
     FROM platform_accounts a LEFT JOIN platform_assistant_permissions p ON p.platform_account_id = a.id
     WHERE a.id = $1 AND a.state = 'active'`,
   insert: `WITH actor AS MATERIALIZED (${ACTIVE_ACCOUNT}), changed AS (
-      INSERT INTO platform_assistant_permissions (platform_account_id, revision, create_personal_event, prepare_food_order)
+      INSERT INTO platform_assistant_permissions AS p (platform_account_id, revision, create_personal_event, prepare_food_order)
       SELECT id, 1, $2, $3 FROM actor
       ON CONFLICT (platform_account_id) DO NOTHING
       RETURNING ${COLUMNS}
@@ -34,7 +37,21 @@ export const PLATFORM_ASSISTANT_PERMISSION_SQL = {
       UPDATE platform_assistant_permissions p
       SET revision = p.revision + 1, create_personal_event = $2, prepare_food_order = $3, updated_at = now()
       FROM actor WHERE p.platform_account_id = actor.id AND p.revision = $4
-      RETURNING p.revision, p.create_personal_event, p.prepare_food_order
+      RETURNING ${COLUMNS}
+    ) SELECT actor.id AS account_id, changed.* FROM actor LEFT JOIN changed ON true`,
+  insertAssignment: `WITH actor AS MATERIALIZED (${ACTIVE_ACCOUNT}), changed AS (
+      INSERT INTO platform_assistant_permissions AS p
+        (platform_account_id, revision, create_personal_event, prepare_food_order, submit_assignment)
+      SELECT id, 1, $2, $3, $4 FROM actor
+      ON CONFLICT (platform_account_id) DO NOTHING
+      RETURNING ${COLUMNS}
+    ) SELECT actor.id AS account_id, changed.* FROM actor LEFT JOIN changed ON true`,
+  updateAssignment: `WITH actor AS MATERIALIZED (${ACTIVE_ACCOUNT}), changed AS (
+      UPDATE platform_assistant_permissions p
+      SET revision = p.revision + 1, create_personal_event = $2, prepare_food_order = $3,
+        submit_assignment = $4, updated_at = now()
+      FROM actor WHERE p.platform_account_id = actor.id AND p.revision = $5
+      RETURNING ${COLUMNS}
     ) SELECT actor.id AS account_id, changed.* FROM actor LEFT JOIN changed ON true`,
 } as const;
 
@@ -53,7 +70,8 @@ function state(
 ): PlatformAssistantPermissionState {
   if (row.account_id !== accountId) return unavailable();
   if (missing) {
-    if (row.create_personal_event !== null || row.prepare_food_order !== null) return unavailable();
+    if (row.create_personal_event !== null || row.prepare_food_order !== null ||
+        (row.submit_assignment !== null && row.submit_assignment !== undefined)) return unavailable();
     return {
       scope: 'platform-account',
       accountId,
@@ -70,6 +88,7 @@ function state(
       permissions: {
         createPersonalEvent: row.create_personal_event,
         prepareFoodOrder: row.prepare_food_order,
+        submitAssignment: row.submit_assignment ?? false,
       },
     });
   } catch {
@@ -99,17 +118,32 @@ export function createSqlPlatformAssistantPermissionStore(
     async save(accountId, expectedRevision, permissions) {
       account(accountId);
       const validated = parsePlatformAssistantPermissionUpdate({ expectedRevision, permissions });
-      const rows = await run(
-        expectedRevision === 0
+      const legacySql = expectedRevision === 0
           ? PLATFORM_ASSISTANT_PERMISSION_SQL.insert
-          : PLATFORM_ASSISTANT_PERMISSION_SQL.update,
-        [
-          accountId,
-          validated.permissions.createPersonalEvent,
-          validated.permissions.prepareFoodOrder,
-          ...(expectedRevision === 0 ? [] : [expectedRevision]),
-        ],
-      );
+          : PLATFORM_ASSISTANT_PERMISSION_SQL.update;
+      const values = [accountId, validated.permissions.createPersonalEvent, validated.permissions.prepareFoodOrder];
+      const revision = expectedRevision === 0 ? [] : [expectedRevision];
+      const legacyParams = [...values, ...revision];
+      let rows: Record<string, unknown>[];
+      if (validated.permissions.submitAssignment === undefined) {
+        // This statement does not SET the third column. The preservation and
+        // revision comparison happen in the same database operation.
+        rows = await run(legacySql, legacyParams);
+      } else {
+        try {
+          rows = await query(expectedRevision === 0
+            ? PLATFORM_ASSISTANT_PERMISSION_SQL.insertAssignment
+            : PLATFORM_ASSISTANT_PERMISSION_SQL.updateAssignment,
+          [...values, validated.permissions.submitAssignment, ...revision]);
+        } catch (error) {
+          // PostgreSQL's undefined-column error proves the statement did not
+          // commit. A legacy schema may still save the original preferences
+          // when the new grant is explicitly false. Never retry unknown writes.
+          if (validated.permissions.submitAssignment !== false ||
+              (error as { code?: unknown } | null)?.code !== '42703') return unavailable();
+          rows = await run(legacySql, legacyParams);
+        }
+      }
       if (!rows.length) throw new NuniError(401, 'SIGN_IN_REQUIRED');
       if (rows.length !== 1 || rows[0].account_id !== accountId) return unavailable();
       if (rows[0].revision === null)
@@ -118,7 +152,9 @@ export function createSqlPlatformAssistantPermissionStore(
       if (
         saved.revision !== expectedRevision + 1 ||
         saved.permissions.createPersonalEvent !== validated.permissions.createPersonalEvent ||
-        saved.permissions.prepareFoodOrder !== validated.permissions.prepareFoodOrder
+        saved.permissions.prepareFoodOrder !== validated.permissions.prepareFoodOrder ||
+        (validated.permissions.submitAssignment !== undefined &&
+          saved.permissions.submitAssignment !== validated.permissions.submitAssignment)
       )
         return unavailable();
       return saved;
@@ -159,7 +195,7 @@ export async function readPlatformAssistantPermissions(accountId: string) {
 export async function savePlatformAssistantPermissions(
   accountId: string,
   expectedRevision: number,
-  permissions: PlatformAssistantPermissions,
+  permissions: PlatformAssistantPermissionInput,
 ) {
   return resolvePlatformAssistantPermissionStore().save(accountId, expectedRevision, permissions);
 }

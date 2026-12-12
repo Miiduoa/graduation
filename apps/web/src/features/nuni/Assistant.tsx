@@ -44,6 +44,7 @@ import { agentAwarenessErrorMessage } from '@/lib/agentAwarenessClient';
 import { useNuniSession } from './Session';
 import type { AssistantIntent } from '@/lib/nuni/assistantContracts';
 import { AssistantThread, assistantQuestionReadRoute } from './assistant/AssistantThread';
+import { conversationNavigationBlock, conversationTitle } from './assistant/conversationNavigation';
 import { isAssistantRoleBriefingReply } from './assistant/roleBriefing';
 import { AssistantPlanRevision } from './assistant/AssistantPlanRevision';
 import {
@@ -86,7 +87,14 @@ import {
   isUnattemptedCalendarPlan,
   type PlanRevisionEvent,
 } from './assistant/planRevision';
-import type { V2ActionState, V2ActionStates, V2Card, V2Turn } from './assistant/types';
+import type { V2ActionState, V2ActionStates, V2Card, V2Reply, V2Turn } from './assistant/types';
+import { parseAssistantAssignmentIntent, type AssistantAssignmentIntent } from '@campus/shared/src/assistantAssignmentIntent';
+import { parseAssistantAssignmentTargetRead, selectAssistantAssignmentTarget,
+  type AssistantAssignmentTarget } from '@campus/shared/src/assistantAssignmentTargets';
+import { parseAssistantAssignmentSubmissionTask, parseAssistantAssignmentSubmissionArgs,
+  parseAssistantAssignmentSubmissionResult, type AssistantAssignmentSubmissionTask } from '@campus/shared/src/assistantAssignmentSubmission';
+import { readAssistantSubmissionJournal, saveAssistantSubmissionJournal,
+  removeAssistantSubmissionJournal, markAssistantSubmissionJournalVerified } from '@/lib/assistantSubmissionJournal';
 import {
   assistantAnswerWithExecution,
   calendarExpectation,
@@ -463,6 +471,7 @@ const ASSISTANT_PENDING_STATUS = {
   publicCourse: '正在查詢公開課程資料',
   retry: '正在重查未完成的資料',
   event: '正在重新核對活動並準備行程預覽',
+  submission: '正在核對作業與繳交內容',
   map: '正在核對教室與校園地點',
   confirm: '正在確認操作結果',
   reconcile: '正在核對執行結果',
@@ -480,7 +489,7 @@ function eventPreparationBlockReason(
     turns.some((turn) =>
       turn.reply.cards.some((card) => {
         const state = states[card.mutationId];
-        return !state || !['verified', 'cancelled', 'superseded', 'handoff'].includes(state.status);
+        return !state || !['verified', 'submitted', 'historical', 'cancelled', 'superseded', 'handoff'].includes(state.status);
       }),
     )
   )
@@ -517,7 +526,7 @@ function V2Conversation({
   const perception = useOptionalAgentPerception();
   // Device memories the user took back from a receipt in this conversation.
   const [forgottenMemories, setForgottenMemories] = useState<ReadonlySet<string>>(() => new Set());
-  const conversation = useRef(crypto.randomUUID());
+  const conversation = useRef<string>(crypto.randomUUID());
   const [requestedTaskProfile, setTaskProfile] = useState<AssistantRoleProfileId>(initialTaskProfile);
   // 只採用帳號實際擁有的情境。證據查詢中或失敗時先用學生與個人，保留原本帶入的情境；
   // 確認後有資格才套用，確認沒有資格（或之後失去資格）就退回預設。
@@ -547,6 +556,23 @@ function V2Conversation({
   const [error, setError] = useState('');
   const [recoverableQuestion, setRecoverableQuestion] = useState('');
   const routeToken = useRef<string | undefined>(undefined);
+  // Scoped to this mounted account/campus engine. No private conversation is
+  // copied into a global store or a second account's browser persistence.
+  type ConversationSnapshot = {
+    id: string;
+    title: string;
+    conversationId: string;
+    routeToken: string | undefined;
+    turns: V2Turn[];
+    states: V2ActionStates;
+    question: string;
+    requestedTaskProfile: AssistantRoleProfileId;
+    consent: boolean;
+    error: string;
+    recoverableQuestion: string;
+  };
+  const [conversationKey, setConversationKey] = useState(() => crypto.randomUUID());
+  const [savedConversations, setSavedConversations] = useState<ConversationSnapshot[]>([]);
   const retriedTaskSteps = useRef(new WeakMap<V2Turn, Set<string>>());
   const revisionConsent = useRef(false);
   const revisionTurns = useRef(new Set<V2Turn>());
@@ -579,6 +605,7 @@ function V2Conversation({
     [context],
   );
   const journalScope = { ...localScope, context };
+  const verifiedSubmissionRecoveries = useRef(new Set<string>());
   const active = () => !!controller.current && !controller.current.signal.aborted;
   /** What this device can do with the sentence by itself: carry out an instruction, or answer from what it noticed. */
   const deviceRoute = (text: string) => agentChatRoute(perception, text);
@@ -627,31 +654,36 @@ function V2Conversation({
     controller.current = lifetime;
     journalReadyRef.current = false;
     try {
-      const entries = readAssistantExecutionJournal(journalScope);
+      const entries = [...readAssistantExecutionJournal(journalScope), ...readAssistantSubmissionJournal(journalScope)];
+      verifiedSubmissionRecoveries.current = new Set(entries.filter(entry =>
+        entry.card.tool === 'propose_assignment_submission' && 'status' in entry && entry.status === 'verified')
+        .map(entry => entry.card.mutationId));
       if (entries.length) {
         const cards: V2Card[] = entries.map((entry) => ({
           ...entry.card,
           conversationId: entry.conversationId,
         }));
-        restoredCalendarCards.current = new Set(cards.map((card) => card.mutationId));
+        restoredCalendarCards.current = new Set(cards.filter(card => card.tool === 'propose_personal_event').map((card) => card.mutationId));
         actionStates.current = Object.fromEntries(
           cards.map((card) => [
             card.mutationId,
             {
-              status: 'unknown' as const,
-              message: '已找回先前操作，等待核對原行程；不會重新送出。',
+              status: verifiedSubmissionRecoveries.current.has(card.mutationId) ? 'historical' as const : 'unknown' as const,
+              message: verifiedSubmissionRecoveries.current.has(card.mutationId)
+                ? '已找回先前核對過的作業，正在查詢目前紀錄。'
+                : '已找回先前操作，等待核對原結果；不會重新送出。',
             },
           ]),
         );
         setStates(actionStates.current);
         setTurns(
           cards.map((card) => ({
-            question: '核對先前送出的行程',
+            question: card.tool === 'propose_assignment_submission' ? '核對先前繳交的作業' : '核對先前送出的行程',
             reply: {
               answer: '已保留原確認內容，這次先查核執行結果。',
               steps: [],
               cards: [card],
-              ...(card.sourceBound !== undefined ? { dataRead: true } : {}),
+              ...(card.sourceBound !== undefined || card.tool === 'propose_assignment_submission' ? { dataRead: true } : {}),
             },
           })),
         );
@@ -664,7 +696,8 @@ function V2Conversation({
           try {
             for (const card of cards) {
               if (lifetime.signal.aborted) break;
-              await checkCalendar(card);
+              if (card.tool === 'propose_assignment_submission') await checkSubmission(card);
+              else await checkCalendar(card);
               // A disconnected device should not wait through every saved card.
               if (actionStates.current[card.mutationId]?.status === 'unknown') break;
             }
@@ -769,9 +802,9 @@ function V2Conversation({
       signal,
       action === 'ask' || action === 'retry'
         ? 65000
-        : action === 'event-preview'
+        : action === 'event-preview' || action === 'assignment-preview'
           ? 25000
-          : action === 'map-read'
+          : action === 'map-read' || action === 'assignment-targets'
             ? 20000
             : 15000,
       async (requestSignal) => {
@@ -1244,6 +1277,105 @@ function V2Conversation({
     askStops.current += 1;
     askRequest.current?.abort();
   }
+  function submissionPreparationBlocked() {
+    return !journalReadyRef.current || hasUnresolvedAssistantAction(actionStates.current) ||
+      turns.some(turn => turn.reply.cards.some(card => canConfirmAction(actionStates.current[card.mutationId])));
+  }
+  async function issueSubmissionPreview(task: AssistantAssignmentSubmissionTask, signal: AbortSignal): Promise<V2Reply> {
+    if (submissionPreparationBlocked()) throw new Error('請先核對或取消目前的確認內容，再準備這份作業。');
+    setPendingAction('submission');
+    let reply = await send('assignment-preview', { task, ...(routeToken.current ? { routeToken: routeToken.current } : {}) }, signal);
+    if (reply.bootstrap === true) {
+      if (typeof reply.conversationId !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(reply.conversationId) ||
+          typeof reply.routeToken !== 'string' || !/^[A-Za-z0-9_.-]{1,2048}$/.test(reply.routeToken))
+        throw new Error('作業確認連線無法核對。');
+      conversation.current = reply.conversationId;
+      routeToken.current = reply.routeToken;
+      reply = await send('assignment-preview', { task, routeToken: routeToken.current }, signal);
+    }
+    if (signal.aborted || !active()) throw new Error('已取消');
+    if (reply.version !== 2 || reply.dataRead !== true || typeof reply.answer !== 'string' ||
+        !Array.isArray(reply.steps) || !Array.isArray(reply.cards) || reply.cards.length !== 1)
+      throw new Error('作業確認內容無法核對。');
+    const card = reply.cards[0] as V2Card;
+    const args = parseAssistantAssignmentSubmissionArgs(card.args);
+    if (card.tool !== 'propose_assignment_submission' || card.schoolId !== schoolId ||
+        args.workspaceId !== task.workspaceId || args.assignmentId !== task.assignmentId || args.body !== task.body ||
+        typeof card.token !== 'string' || !/^[A-Za-z0-9_.-]{1,4096}$/.test(card.token) ||
+        typeof card.mutationId !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(card.mutationId))
+      throw new Error('作業確認內容與要求不同，這次沒有送出。');
+    return { answer: reply.answer, steps: reply.steps, cards: [{ ...card, args, conversationId: conversation.current }], dataRead: true };
+  }
+  async function previewAssignment(turn: V2Turn, target: AssistantAssignmentTarget, body: string) {
+    if (!active() || busy.current || taskProfile !== 'student' || !turns.includes(turn) ||
+        !turn.reply.assignmentDraft?.targets.some(t => t.workspaceId === target.workspaceId && t.assignmentId === target.assignmentId)) return;
+    const request = new AbortController(), scope = controller.current!;
+    const abort = () => request.abort();
+    scope.signal.addEventListener('abort', abort, { once: true });
+    busy.current = true; askRequest.current = request; setPending(true); setAsking(true); setError('');
+    try {
+      const task = parseAssistantAssignmentSubmissionTask({ workspaceId: target.workspaceId, assignmentId: target.assignmentId, body });
+      const reply = await issueSubmissionPreview(task, request.signal);
+      if (!request.signal.aborted && active()) setTurns(previous => [...previous, {
+        question: '繳交「' + target.assignmentTitle + '」', reply, conversationId: conversation.current, taskProfile: 'student',
+      }]);
+    } catch (error) {
+      if (!scope.signal.aborted) setError(request.signal.aborted ? '已停止準備作業，填寫內容仍保留。'
+        : error instanceof Error ? error.message : '作業確認內容尚未取得。');
+    } finally {
+      scope.signal.removeEventListener('abort', abort);
+      if (askRequest.current === request) askRequest.current = null;
+      busy.current = false;
+      if (!scope.signal.aborted) { setPending(false); setAsking(false); }
+    }
+  }
+  async function askAssignmentSubmission(current: string, intent: AssistantAssignmentIntent) {
+    if (!active() || busy.current) return;
+    if (taskProfile !== 'student' || !intent.supported) {
+      setTurns(previous => [...previous, { question: current, reply: {
+        answer: '這次沒有準備作業繳交。請指定要交的作業與文字內容。', cards: [], steps: [], dataRead: true,
+      } }]);
+      setQuestion(''); return;
+    }
+    const request = new AbortController(), scope = controller.current!;
+    const abort = () => request.abort();
+    scope.signal.addEventListener('abort', abort, { once: true });
+    busy.current = true; askRequest.current = request; setPending(true); setAsking(true);
+    setPendingAction('read'); setQuestion(''); setError('');
+    let draft: V2Turn | undefined;
+    try {
+      const read = parseAssistantAssignmentTargetRead(await send('assignment-targets', {}, request.signal), { schoolId, accountId });
+      if (request.signal.aborted || !active()) return;
+      const target = selectAssistantAssignmentTarget(read.targets, intent.selector);
+      draft = { question: current, taskProfile: 'student', reply: { cards: [], steps: [], dataRead: true,
+        answer: !read.targets.length ? (read.partial ? '作業來源尚未查完整，請稍後重查。'
+          : '目前查到的課程沒有尚未繳交的作業。') : read.partial ? '部分課程尚未查完整，請選擇這次要繳交的作業。'
+          : target ? '請核對要繳交的文字內容。' : '請選擇這次要繳交的作業。',
+        assignmentDraft: { targets: read.targets, partial: read.partial, body: intent.body, selector: intent.selector },
+      } };
+      if (target && intent.body && !read.partial && !submissionPreparationBlocked()) {
+        const task = parseAssistantAssignmentSubmissionTask({
+          workspaceId: target.workspaceId, assignmentId: target.assignmentId, body: intent.body,
+        });
+        const reply = await issueSubmissionPreview(task, request.signal);
+        if (!request.signal.aborted && active()) setTurns(previous => [...previous, {
+          question: current, reply, taskProfile: 'student', conversationId: conversation.current,
+        }]);
+      } else setTurns(previous => [...previous, draft!]);
+    } catch (error) {
+      if (!scope.signal.aborted) {
+        if (draft) setTurns(previous => [...previous, draft!]);
+        setError(request.signal.aborted ? '已停止準備作業；沒有送出繳交。'
+          : error instanceof Error ? error.message : '作業來源尚未取得。');
+        setRecoverableQuestion(current);
+      }
+    } finally {
+      scope.signal.removeEventListener('abort', abort);
+      if (askRequest.current === request) askRequest.current = null;
+      busy.current = false;
+      if (!scope.signal.aborted) { setPending(false); setAsking(false); }
+    }
+  }
   /**
    * A multi-clause request keeps the original cross-service planning for the
    * whole sentence. Its TronClass clauses are then answered by the Agent as
@@ -1252,6 +1384,8 @@ function V2Conversation({
   async function askQuestion() {
     const current = question.trim();
     if (parseAgentAwarenessIntent(current) || deviceRoute(current) === 'instruction') return ask();
+    const assignmentIntent = parseAssistantAssignmentIntent(current);
+    if (assignmentIntent) return askAssignmentSubmission(current, assignmentIntent);
     const clauses =
       taskProfile === 'student' && current && !busy.current
         ? tronClassCompoundClauses(current)
@@ -2185,6 +2319,55 @@ function V2Conversation({
       });
     return false;
   }
+  function forgetSubmission(card: V2Card) {
+    try { removeAssistantSubmissionJournal(journalScope, card.mutationId, active); }
+    catch {
+      if (active()) setError('作業結果已核對，待核對清單尚未更新；重新開啟時只會查原結果。');
+    }
+  }
+  async function applySubmissionResult(card: V2Card, raw: unknown): Promise<boolean> {
+    if (card.schoolId !== schoolId || card.tool !== 'propose_assignment_submission' || !active()) return false;
+    const args = parseAssistantAssignmentSubmissionArgs(card.args);
+    const result = parseAssistantAssignmentSubmissionResult(raw, {
+      schoolId, mutationId: card.mutationId, platformAccountId: accountId, args,
+    });
+    if (result.status === 'verified') {
+      verifiedSubmissionRecoveries.current.add(card.mutationId);
+      setAction(card, { status: 'submitted', receipt: result });
+      try { markAssistantSubmissionJournalVerified(journalScope, card.mutationId, active); }
+      catch {
+        setAction(card, { status: 'submitted', receipt: result,
+          verificationWarning: '繳交結果已核對，分頁的回復紀錄尚未更新；重開時會重新查核。' });
+      }
+      return true;
+    }
+    if (result.status === 'revoked') {
+      setAction(card, { status: 'cancelled' }); forgetSubmission(card);
+    } else if (verifiedSubmissionRecoveries.current.has(card.mutationId)) setAction(card, {
+      status: 'historical', message: '先前曾核對成功，目前紀錄已變更或無法對應；請查看作業的最新繳交紀錄。',
+    });
+    else if (result.status === 'conflict') setAction(card, {
+      status: 'conflict', message: '目前的繳交紀錄與這次確認內容不同，請查看作業紀錄；現有內容已保留。',
+    });
+    else setAction(card, { status: 'absent', retryable: false,
+      message: '尚未讀到符合這次操作的繳交紀錄，請再核對原結果；這次不會重新送出。' });
+    return false;
+  }
+  async function checkSubmission(card: V2Card): Promise<boolean> {
+    const previous = actionStates.current[card.mutationId];
+    if (previous?.status === 'submitted') setAction(card, { ...previous, verificationWarning: '正在重新核對作業紀錄。' });
+    else setAction(card, { status: 'checking' });
+    setPendingAction('reconcile');
+    try { return await applySubmissionResult(card, await sendCard('reconcile', card)); }
+    catch {
+      if (previous?.status === 'submitted')
+        setAction(card, { ...previous, verificationWarning: '這次核對未完成，以下保留上次核對的時間與結果。' });
+      else if (verifiedSubmissionRecoveries.current.has(card.mutationId))
+        setAction(card, { status: 'historical', message: '先前曾核對成功，這次無法讀取最新紀錄；你仍可處理其他作業。' });
+      else setAction(card, { status: 'unknown', message: '繳交結果尚未核對，請讀回原操作結果；沒有重新送出。' });
+      return false;
+    }
+  }
   async function checkCalendar(card: V2Card): Promise<boolean> {
     const previous = actionStates.current[card.mutationId];
     if (previous?.status === 'verified')
@@ -2265,6 +2448,18 @@ function V2Conversation({
             break;
           }
         }
+        if (card.tool === 'propose_assignment_submission') {
+          try {
+            parseAssistantAssignmentSubmissionArgs(card.args);
+            saveAssistantSubmissionJournal(journalScope, {
+              conversationId: card.conversationId || conversation.current, card,
+            }, active);
+          } catch (error) {
+            setAction(card, { status: 'blocked', message: error instanceof Error ? error.message
+              : '繳交操作紀錄尚未保存，這次沒有送出。' });
+            break;
+          }
+        }
         // A previous card may have required a read-only reconcile; restore the write-stage label.
         setPendingAction('confirm');
         setAction(card, { status: 'executing' });
@@ -2272,6 +2467,8 @@ function V2Conversation({
           const result = await sendCard('confirm', card);
           if (card.tool === 'propose_personal_event') {
             if (!(await applyCalendarResult(card, result))) break;
+          } else if (card.tool === 'propose_assignment_submission') {
+            if (!(await applySubmissionResult(card, result))) break;
           } else {
             const expectedHref =
               card.tool === 'propose_open_page' ? card.destination : card.args.href;
@@ -2292,12 +2489,15 @@ function V2Conversation({
             setError(error.message);
             // A prior attempt may still need its receipt read back; never retry a write here.
             if (card.tool === 'propose_personal_event') await checkCalendar(card);
+            else if (card.tool === 'propose_assignment_submission') await checkSubmission(card);
             else setAction(card, { status: 'blocked', message: error.message });
             break;
           }
           // A lost response may follow a committed write. Recovery is read-only.
           if (card.tool === 'propose_personal_event') {
             if (!(await checkCalendar(card))) break;
+          } else if (card.tool === 'propose_assignment_submission') {
+            if (!(await checkSubmission(card))) break;
           } else {
             setAction(card, {
               status: 'unknown',
@@ -2769,14 +2969,15 @@ function V2Conversation({
     }
   }
   async function reconcile(card: V2Card) {
-    if (busy.current || card.tool !== 'propose_personal_event' || card.schoolId !== schoolId)
+    if (busy.current || !['propose_personal_event', 'propose_assignment_submission'].includes(card.tool) || card.schoolId !== schoolId)
       return;
     busy.current = true;
     setPendingAction('reconcile');
     setPending(true);
     setError('');
     try {
-      await checkCalendar(card);
+      if (card.tool === 'propose_assignment_submission') await checkSubmission(card);
+      else await checkCalendar(card);
     } finally {
       busy.current = false;
       if (active()) setPending(false);
@@ -2798,6 +2999,7 @@ function V2Conversation({
           state?.status === 'cancelled' ||
           state?.status === 'superseded' ||
           state?.status === 'verified' ||
+          state?.status === 'submitted' ||
           state?.status === 'handoff'
         )
           continue;
@@ -2834,6 +3036,9 @@ function V2Conversation({
               !['cancelled', 'verified'].includes(actionStates.current[current.mutationId]?.status)
             )
               break;
+          } else if (current.tool === 'propose_assignment_submission') {
+            await applySubmissionResult(current, result);
+            if (!['cancelled', 'submitted'].includes(actionStates.current[current.mutationId]?.status)) break;
           } else {
             if (result.revoked !== true) throw new Error('撤銷結果尚未核對。');
             setAction(current, { status: 'cancelled' });
@@ -2841,6 +3046,7 @@ function V2Conversation({
         } catch {
           if (!active()) break;
           if (current.tool === 'propose_personal_event') await checkCalendar(current);
+          else if (current.tool === 'propose_assignment_submission') await checkSubmission(current);
           else
             setAction(current, {
               status: 'unknown',
@@ -2863,6 +3069,55 @@ function V2Conversation({
     setRecoverableQuestion(question.trim() ? question : '');
     setQuestion(previousQuestion);
     setError('');
+  }
+  const conversationBlockedReason = conversationNavigationBlock(turns, states, {
+    pending,
+    journalReady,
+    recoveredDraft: !!(drafts.draft || timeDrafts.draft || shiftDrafts.draft),
+  });
+  function switchConversation(id?: string) {
+    if (id === conversationKey || !active()) return;
+    const blocked = conversationNavigationBlock(turns, actionStates.current, {
+      pending: busy.current || pending,
+      journalReady: journalReadyRef.current,
+      recoveredDraft: !!(drafts.draft || timeDrafts.draft || shiftDrafts.draft),
+    });
+    if (blocked) { setError(blocked); return; }
+    const next = id ? savedConversations.find((item) => item.id === id) : undefined;
+    if (id && !next) return;
+    const current: ConversationSnapshot = {
+      id: conversationKey,
+      title: conversationTitle(turns, question),
+      conversationId: conversation.current,
+      routeToken: routeToken.current,
+      // Preserve the original turn objects: revision protections and one-time
+      // retry policies are held in WeakMaps keyed by those exact objects.
+      turns, states: actionStates.current, question, requestedTaskProfile, consent,
+      error, recoverableQuestion,
+    };
+    setSavedConversations((previous) => [
+      ...previous.filter((item) => item.id !== id && item.id !== conversationKey),
+      ...((turns.length || question.trim() || recoverableQuestion) ? [current] : []),
+    ]);
+    tronClassAuthorityEpoch.current += 1;
+    tronClassAskRequest.current?.abort();
+    tronClassObservedGrant.current = null;
+    conversation.current = next?.conversationId ?? crypto.randomUUID();
+    routeToken.current = next?.routeToken;
+    actionStates.current = next?.states ?? {};
+    setStates(actionStates.current);
+    setTurns((next?.turns ?? []).map((turn) => turn.tronClass
+      ? { ...turn, tronClass: { ...turn.tronClass, inactive: true } }
+      : turn));
+    setQuestion(next?.question ?? '');
+    const nextProfile = next?.requestedTaskProfile ?? initialTaskProfile;
+    setTaskProfile(nextProfile);
+    appliedTaskProfile.current = assistantTaskProfileWithin(nextProfile, workContexts.contexts);
+    revisionConsent.current = next?.consent ?? false;
+    setConsent(next?.consent ?? false);
+    setError(next?.error ?? '');
+    setRecoverableQuestion(next?.recoverableQuestion ?? '');
+    setConversationKey(next?.id ?? crypto.randomUUID());
   }
   return (
     <>
@@ -2894,6 +3149,17 @@ function V2Conversation({
         />
       </AssistantDraftRecoveryGroup>
       <AssistantThread
+        key={conversationKey}
+        conversationNavigation={{
+          activeId: conversationKey,
+          items: [
+            { id: conversationKey, title: conversationTitle(turns, question) },
+            ...savedConversations.slice().reverse().map(({ id, title }) => ({ id, title })),
+          ],
+          blockedReason: conversationBlockedReason,
+          onCreate: () => switchConversation(),
+          onSelect: switchConversation,
+        }}
         preferredWorkContext={preferredWorkContext}
         inline={!!inlineDraft}
         schoolId={schoolId}
@@ -2949,6 +3215,7 @@ function V2Conversation({
         onRecoverQuestion={recoverQuestion}
         onAsk={() => void askQuestion()}
         onStudyTarget={(target, date) => void ask({ target, date })}
+        onAssignmentSubmission={(turn, target, body) => void previewAssignment(turn, target, body)}
         onEventTarget={(turn, target) => void previewCampusEvent(turn, target)}
         eventBlockedReason={eventPreparationBlockReason(turns, states, journalReady)}
         onTaskRetry={(turn, stepIds) => void retryTasks(turn, stepIds)}
@@ -3000,6 +3267,7 @@ function V2Conversation({
               data={turn.tronClass}
               question={turn.question}
               client={tronClassAgent}
+              context={context}
               owner={localScope.owner}
               pending={pending}
               onAuthorityChanged={() => invalidateTronClassAuthority()}

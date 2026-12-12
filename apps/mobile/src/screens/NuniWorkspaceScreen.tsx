@@ -41,6 +41,8 @@ import { NuniCourses } from './nuni/NuniCourses';
 import { NuniMerchant } from './nuni/NuniMerchant';
 import { NuniFood } from './nuni/NuniFood';
 import { safeNavigate } from '../utils/safeNavigate';
+import { tronClassWorkspaceReturnPath } from '../utils/tronClassWorkspaceEntry';
+import { CampusGoogleLink } from './tronclass/CampusGoogleLink';
 
 type Tab = 'courses' | 'food' | 'merchant' | 'account';
 
@@ -196,6 +198,7 @@ function MembershipRequest({
 }
 
 function Account({ onLogout }: { onLogout: () => void }) {
+  const accountScroll = useRef<ScrollView>(null);
   const auth = useNuniSession();
   const school = useAuth();
   const schoolScope = React.useContext(SchoolSessionOwnerContext);
@@ -249,11 +252,12 @@ function Account({ onLogout }: { onLogout: () => void }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={s.content}>
+    <ScrollView ref={accountScroll} contentContainerStyle={s.content}>
       <Text accessibilityRole="header" style={s.heading}>
         我的帳號
       </Text>
       <Text style={s.body}>App 和網頁版使用同一個 nuni 帳號，就會讀取相同的課程與資格。</Text>
+      <CampusGoogleLink onReturnToAccount={() => accountScroll.current?.scrollTo({ y: 0, animated: false })} />
       <View style={s.panel}>
         <Text accessibilityRole="header" style={s.title}>
           學校資格
@@ -442,6 +446,7 @@ export function NuniWorkspaceScreen({
   const target = courseAccountChanged ? undefined : params;
   const navigation = React.useContext(NavigationContext);
   const tronClassEntry = target?.returnTo === 'TronClassWorkspace' && isTronClassDataFetchEnabled('student-workspace');
+  const tronClassAttendanceEntry = tronClassEntry && target?.tronClassTab === 'attendance';
   const identity = useRef({ key: '', epoch: 0 });
   const identityKey = auth.session
     ? JSON.stringify([auth.session.platformAccountId, auth.session.context])
@@ -465,13 +470,13 @@ export function NuniWorkspaceScreen({
       if (routes[index - 1]?.name === 'TronClassWorkspace') {
         navigation.goBack();
       } else {
-        navigation.dispatch(CommonActions.setParams({ returnTo: undefined }));
-        safeNavigate(navigation, 'TronClassWorkspace');
+        navigation.dispatch(CommonActions.setParams({ returnTo: undefined, tronClassTab: undefined }));
+        safeNavigate(navigation, 'TronClassWorkspace', tronClassAttendanceEntry ? { tab: 'attendance' } : undefined);
       }
     };
     if (navigation.isFocused()) resume();
     else return navigation.addListener('focus', resume);
-  }, [navigation, resumeTronClass]);
+  }, [navigation, resumeTronClass, tronClassAttendanceEntry]);
   const active = useRef<{ epoch: number; id: number } | null>(null);
   const nextOperation = useRef(0);
   const mounted = useRef(true);
@@ -547,7 +552,7 @@ export function NuniWorkspaceScreen({
   const accountEntry = target?.tab === 'account';
   const openWeb = () => {
     const path = tronClassEntry
-      ? '/classroom/login?returnUrl=%2Ftronclass'
+      ? `/classroom/login?returnUrl=${encodeURIComponent(tronClassWorkspaceReturnPath(tronClassAttendanceEntry ? 'attendance' : undefined))}`
       : merchantEntry
         ? '/merchant'
         : target?.tab === 'courses'

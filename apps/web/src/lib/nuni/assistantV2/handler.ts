@@ -13,6 +13,7 @@ import {
   requireSameOrigin,
   requireSession,
   sessionContext,
+  type PlatformSession,
 } from '../server';
 import { beginProposal, cardIssuer, machineId, confirm, reconcile, revoke, issueRoute, routeOwner, routeTarget } from './actions';
 import { createAdapter } from './adapter';
@@ -25,6 +26,7 @@ import { createProviderModel, fallbackReady, PROVIDER_USER_MESSAGES, providerUse
 import { run, safeCode } from './runner';
 import { courseworkStudyTarget } from './courseworkStudy';
 import { COURSEWORK_STUDY_MESSAGES, prepareCourseworkStudyRequest } from './courseworkStudyRequest';
+import { courseworkWorkloadRequest, prepareCourseworkWorkload } from './courseworkWorkload';
 import { readCourseworkFollowup } from './courseworkFollowup';
 import { courseworkRecoveryProof, prepareCourseworkRecoveryRequest } from './courseworkRecovery';
 import { retryTaskReads } from './taskRetry';
@@ -36,7 +38,11 @@ import { FOOD_PICKUP_MESSAGES, prepareSelectedFoodPickupRequest, selectedFoodPic
 import { createSavedMemoryContext } from './savedMemoryContext';
 import { parseReadScope } from './readScope';
 import { parsePublicLibraryRequest } from './publicLibraryRequest';
-const ACTIONS = ['capability', 'ask', 'plan', 'pickup-plan', 'event-preview', 'map-read', 'followup', 'retry', 'revise', 'confirm', 'cancel', 'reconcile'];
+import { prepareAssignmentSubmission, parseAssignmentSubmissionRequest } from './assignmentSubmissionRequest';
+import { ASSIGNMENT_SUBMISSION_MESSAGES } from './assignmentSubmission';
+import { readAssignmentSubmissionTargets } from './assignmentTargets';
+import { parseAssistantAssignmentIntent } from '@campus/shared/src/assistantAssignmentIntent';
+const ACTIONS = ['capability', 'ask', 'plan', 'workload', 'pickup-plan', 'event-preview', 'map-read', 'assignment-targets', 'assignment-preview', 'followup', 'retry', 'revise', 'confirm', 'cancel', 'reconcile'];
 const active = new Set<string>();
 const hits = new Map<string, number[]>();
 const followupHits = new Map<string, number[]>();
@@ -117,7 +123,9 @@ function quota(now: number, amount: number) {
   tokens += amount;
   dailyTokens += amount;
 }
-export async function handleV2(request: NextRequest, action: string) {
+/** Native callers are admitted only by the dedicated, freshly authenticated
+ * Platform-bearer route. Web callers keep the original cookie/CSRF checks. */
+export async function handleV2(request: NextRequest, action: string, admittedNativeSession?: PlatformSession) {
   const requestId = randomUUID();
   const stage = ACTIONS.includes(action) ? action : 'unknown';
   const started = Date.now();
@@ -138,8 +146,8 @@ export async function handleV2(request: NextRequest, action: string) {
     if (request.method !== (action === 'capability' ? 'GET' : 'POST'))
       throw new V2Error(405, 'METHOD_NOT_ALLOWED');
     if (request.nextUrl.search) throw new V2Error(400, 'INVALID_INPUT');
-    if (request.method !== 'GET') requireSameOrigin(request);
-    const session = requireSession(request);
+    if (!admittedNativeSession && request.method !== 'GET') requireSameOrigin(request);
+    const session = admittedNativeSession ?? requireSession(request);
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(55000)]);
     if (action === 'capability') {
       await createAdapter(session, 'pu', signal).principal();
@@ -149,17 +157,24 @@ export async function handleV2(request: NextRequest, action: string) {
         ready: Boolean(process.env.GROQ_API_KEY || fallbackReady()),
         planning: true,
         eventPreview: true,
+        assignmentSubmissionPreview: true,
         writesEnabled: process.env.CAMPUS_ASSISTANT_V2_WRITES_ENABLED === 'true',
         fallback: fallbackReady(),
         simulation: false,
       });
     }
     const raw = object(
-      await boundedJson(request, 16384),
+      await boundedJson(request, ['ask', 'workload', 'assignment-preview', 'confirm', 'cancel', 'reconcile'].includes(action) ? 65536 : 16384),
       action === 'ask'
         ? ['schoolId', 'conversationId', 'question', 'history', 'consent', 'preferredInstance', 'routeToken', 'planProtection', 'studyTarget', 'taskProfile', 'situation']
+        : action === 'assignment-targets'
+          ? ['schoolId', 'conversationId']
+        : action === 'assignment-preview'
+          ? ['schoolId', 'conversationId', 'routeToken', 'task']
         : action === 'plan'
           ? ['schoolId', 'conversationId', 'routeToken', 'task', 'recovery']
+          : action === 'workload'
+            ? ['schoolId', 'conversationId', 'routeToken', 'workload']
           : action === 'event-preview'
             ? ['schoolId', 'conversationId', 'routeToken', 'event', 'discovery']
           : action === 'map-read'
@@ -179,7 +194,8 @@ export async function handleV2(request: NextRequest, action: string) {
     const deviceSituation = action === 'ask' ? deviceSituationContext(raw.situation) : null;
     if (action === 'ask' && (!profile || (raw.taskProfile !== undefined && raw.taskProfile === null)))
       throw new V2Error(422, 'INVALID_INPUT');
-    const askScope = parseReadScope(action === 'ask' ? text(raw.question, 1000) : '');
+    const assignmentIntent = action === 'ask' ? parseAssistantAssignmentIntent(String(raw.question)) : null;
+    const askScope = parseReadScope(action === 'ask' ? text(raw.question, assignmentIntent ? 10000 : 1000) : '');
     if (askScope.restricted && (raw.planProtection !== undefined || raw.studyTarget !== undefined))
       throw new V2Error(422, 'READ_SCOPE_RESTRICTED');
     const roleBriefing = !askScope.restricted && action === 'ask' && raw.planProtection === undefined && raw.studyTarget === undefined
@@ -191,7 +207,9 @@ export async function handleV2(request: NextRequest, action: string) {
       : action === 'ask' && raw.studyTarget !== undefined
         ? courseworkStudyTarget(raw.studyTarget) : undefined;
     const recovery = action === 'plan' && raw.recovery !== undefined ? courseworkRecoveryProof(raw.recovery) : undefined;
+    const workload = action === 'workload' ? courseworkWorkloadRequest(raw.workload) : undefined;
     const pickupTarget = action === 'pickup-plan' ? selectedFoodPickupTarget(raw.target) : undefined;
+    const assignmentTask = action === 'assignment-preview' ? parseAssignmentSubmissionRequest(raw.task) : undefined;
     // This whole-question parser also returns bounded, local guidance for an
     // unsupported pickup request. Both paths are intercepted before the model.
     const pickupRequest = !askScope.restricted && action === 'ask' && profile?.id === 'student' && raw.planProtection === undefined &&
@@ -210,9 +228,9 @@ export async function handleV2(request: NextRequest, action: string) {
     if (action === 'followup' && (typeof raw.issuedContext !== 'string' ||
         !/^[A-Za-z0-9_-]{43}$/.test(raw.issuedContext))) throw new V2Error(422, 'INVALID_INPUT');
     const secret = process.env.BFF_SESSION_SECRET?.trim() || '';
-    const preparing = action === 'ask' || action === 'plan' || action === 'event-preview' || action === 'pickup-plan';
+    const preparing = action === 'ask' || action === 'plan' || action === 'workload' || action === 'event-preview' || action === 'pickup-plan' || action === 'assignment-preview';
     const routePurpose = action === 'event-preview' ? 'event-preview' : 'chat';
-    const target = action === 'reconcile' || action === 'followup' || action === 'retry' || action === 'map-read' ? undefined : preparing || action === 'revise'
+    const target = action === 'reconcile' || action === 'followup' || action === 'retry' || action === 'map-read' || action === 'assignment-targets' ? undefined : preparing || action === 'revise'
       ? raw.routeToken === undefined && preparing ? undefined : routeTarget(raw.routeToken, { session: sessionContext(session), conversationId, schoolId }, secret, routePurpose)
       : cardIssuer({ token: raw.token, args: raw.args }, secret);
     if (process.env.FLY_MACHINE_ID && target && target !== process.env.FLY_MACHINE_ID) {
@@ -235,6 +253,29 @@ export async function handleV2(request: NextRequest, action: string) {
       conversationId,
       schoolId,
     };
+    if (assignmentIntent) {
+      // Submission text is never handed to a language model, including callers
+      // that use the ordinary ask endpoint instead of the dedicated preview.
+      if (profile?.id !== 'student' || askScope.restricted || !assignmentIntent.supported)
+        return jsonResponse({ version: 2, answer: '這次沒有準備作業繳交。請指定要交的作業與文字內容。',
+          steps: [], cards: [], dataRead: true, modelCalls: 0 });
+      const release = claimFollowupRead(principal.platformAccountId, Date.now());
+      try {
+        const read = await readAssignmentSubmissionTargets(source.adapter, binding, signal);
+        return jsonResponse({ version: 2,
+          answer: read.targets.length ? '請選擇作業並核對繳交內容。'
+            : read.partial ? '作業來源尚未查完整，請稍後重查。' : '目前查到的課程沒有尚未繳交的作業。',
+          steps: [], cards: [], dataRead: true, modelCalls: 0,
+          assignmentDraft: { targets: read.targets, partial: read.partial,
+            body: assignmentIntent.body, selector: assignmentIntent.selector } });
+      } finally { release(); }
+    }
+    if (action === 'assignment-targets') {
+      const release = claimFollowupRead(principal.platformAccountId, Date.now());
+      try {
+        return jsonResponse(await readAssignmentSubmissionTargets(source.adapter, binding, signal));
+      } finally { release(); }
+    }
     if (action === 'map-read') {
       const release = claimFollowupRead(principal.platformAccountId, Date.now());
       try {
@@ -349,7 +390,7 @@ export async function handleV2(request: NextRequest, action: string) {
       sessionKey = hash(session.sessionHandle);
     const now = Date.now();
     // Structured previews have their own allowance; chat quota belongs to chat.
-    const allowance = action === 'plan' || action === 'event-preview' || action === 'pickup-plan' || pickupRequest ? planHits : hits;
+    const allowance = action === 'plan' || action === 'workload' || action === 'event-preview' || action === 'pickup-plan' || action === 'assignment-preview' || pickupRequest ? planHits : hits;
     for (const [k, times] of allowance) {
       if (!times.some((t) => t > now - 3600000)) allowance.delete(k);
     }
@@ -360,6 +401,24 @@ export async function handleV2(request: NextRequest, action: string) {
     allowance.set(key, [...recent, now]);
     active.add(sessionKey);
     try {
+      if (action === 'workload') {
+        const result = await prepareCourseworkWorkload({ workload: workload!, adapter: source.adapter,
+          binding, secret, writes, now, signal });
+        signal.throwIfAborted();
+        return jsonResponse({ version: 2, ...result, modelCalls: 0, simulation: source.adapter.simulation,
+          ...(result.cards.length ? { expiresAt: now + 300000 } : {}),
+          ...(process.env.FLY_MACHINE_ID ? { issuer: machineId(process.env.FLY_MACHINE_ID) } : {}),
+        });
+      }
+      if (action === 'assignment-preview') {
+        const result = await bounded(child => withOperationSignal(child, () =>
+          prepareAssignmentSubmission({ binding, adapter: source.adapter, secret, writes, now, request: assignmentTask })),
+        signal, 15000);
+        signal.throwIfAborted();
+        return jsonResponse({ version: 2, ...result, dataRead: true, modelCalls: 0,
+          simulation: source.adapter.simulation,
+          ...(process.env.FLY_MACHINE_ID ? { issuer: machineId(process.env.FLY_MACHINE_ID) } : {}) });
+      }
       if (action === 'event-preview' || action === 'pickup-plan') {
         const options = { adapter: source.adapter, binding, secret, writes, now, signal };
         const result = action === 'pickup-plan'
@@ -512,6 +571,7 @@ export async function handleV2(request: NextRequest, action: string) {
           : CAMPUS_EVENT_MESSAGES[code] ? { message: CAMPUS_EVENT_MESSAGES[code] }
           : FOOD_PICKUP_MESSAGES[code] ? { message: FOOD_PICKUP_MESSAGES[code] }
           : COURSEWORK_STUDY_MESSAGES[code] ? { message: COURSEWORK_STUDY_MESSAGES[code] }
+          : ASSIGNMENT_SUBMISSION_MESSAGES[code] ? { message: ASSIGNMENT_SUBMISSION_MESSAGES[code] }
           : PROVIDER_USER_MESSAGES[code] ? { message: providerUserMessage(code) } : {}),
       },
       status,
