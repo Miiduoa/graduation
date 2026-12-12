@@ -30,13 +30,58 @@ describe('unified coursework deadline export', () => {
     const content = buildClassroomCalendar(tasks, candidates.map(item => item.selectionKey), now).replace(/\r\n /g, '');
     expect(content.match(/BEGIN:VEVENT/g)).toHaveLength(2);
     expect(content).toContain('UID:study-41:assignment:1@nuni.tw');
-    expect(content).toContain('UID:study-school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:1@nuni.tw');
+    expect(content).toContain('UID:study-school:pu:41:homework:1@nuni.tw');
+    expect(content).not.toMatch(/UID:study-school:pu:[a-f0-9]{32}:/);
     expect(content).toContain('來源：nuni');
     expect(content).toContain('來源：靜宜大學 TronClass');
     expect(content).toContain('URL:https://nuni.tw/classroom/course/41?view=assignments#assignment-1');
     expect(content).toContain('URL:https://nuni.tw/classroom/school/41?campus=pu&homework=1&revision=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     const later = buildClassroomCalendar(tasks, candidates.map(item => item.selectionKey), new Date('2026-12-01T00:00:00Z'));
-    expect(later).toContain('UID:study-school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:1@nuni.tw');
+    expect(later).toContain('UID:study-school:pu:41:homework:1@nuni.tw');
+    expect(later.match(/^UID:.+$/gm)).toEqual(content.match(/^UID:.+$/gm));
+  });
+
+  it('keeps shipped school UIDs across re-export of the same binding and does not emit duplicates', () => {
+    const tasks = classroomTasks([], schoolSnapshot([homework(), homework({ id: 2, title: '另一份' })]));
+    const selected = classroomCalendarCandidates(tasks).map(item => item.selectionKey);
+    expect(selected).toEqual([
+      'school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:1',
+      'school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:2',
+    ]);
+    const first = buildClassroomCalendar(tasks, selected, now);
+    const second = buildClassroomCalendar(tasks, selected, new Date('2026-12-01T00:00:00Z'));
+    const uids = (content: string) => content.match(/^UID:.+$/gm);
+    expect(uids(first)).toEqual([
+      'UID:study-school:pu:41:homework:1@nuni.tw',
+      'UID:study-school:pu:41:homework:2@nuni.tw',
+    ]);
+    expect(uids(second)).toEqual(uids(first));
+    expect(new Set(uids(first)).size).toBe(2);
+    expect(first).not.toMatch(/UID:study-school:pu:[a-f0-9]{32}:/);
+  });
+
+  it('treats a rebind as a new selection identity while mapping ICS UIDs to the shipped format', () => {
+    const reboundRevision = 'b'.repeat(32);
+    const original = classroomTasks([], schoolSnapshot([homework()]));
+    const rebound = classroomTasks([], schoolSnapshot([homework()], { revision: reboundRevision }));
+    const [originalCandidate] = classroomCalendarCandidates(original);
+    const [reboundCandidate] = classroomCalendarCandidates(rebound);
+    expect(originalCandidate.selectionKey).toBe('school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:1');
+    expect(reboundCandidate.selectionKey).toBe(`school:pu:${reboundRevision}:41:homework:1`);
+    expect(originalCandidate.key).toBe('school:pu:41:homework:1');
+    expect(reboundCandidate.key).toBe(originalCandidate.key);
+    expect(() => buildClassroomCalendar(rebound, [originalCandidate.selectionKey], now)).toThrow();
+    const originalUids = buildClassroomCalendar(original, [originalCandidate.selectionKey], now).match(/^UID:.+$/gm);
+    const reboundUids = buildClassroomCalendar(rebound, [reboundCandidate.selectionKey], now).match(/^UID:.+$/gm);
+    expect(originalUids).toEqual(['UID:study-school:pu:41:homework:1@nuni.tw']);
+    expect(reboundUids).toEqual(originalUids);
+    const mixed = buildClassroomCalendar(
+      [...original, ...rebound],
+      [originalCandidate.selectionKey, reboundCandidate.selectionKey],
+      now,
+    );
+    expect(mixed.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect(mixed.match(/^UID:.+$/gm)).toEqual(originalUids);
   });
 
   it('exports only known pending student work with precise deadlines', () => {
@@ -90,7 +135,7 @@ describe('unified coursework deadline export', () => {
     const withAnother = classroomTasks([], schoolSnapshot([homework(), homework({ id: 2 })]));
     const content = buildClassroomCalendar(withAnother, [selected.selectionKey], now);
     expect(content.match(/BEGIN:VEVENT/g)).toHaveLength(1);
-    expect(content).not.toContain('UID:study-school:pu:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:41:homework:2@nuni.tw');
+    expect(content).not.toContain('UID:study-school:pu:41:homework:2@nuni.tw');
   });
 
   it('does not export upstream links, description, credentials or submission data, and escapes task text', () => {

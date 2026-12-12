@@ -21,6 +21,11 @@ function selectionKey(item: ClassroomTask): string {
     : `school:pu:${item.revision}:${item.task.courseId}:homework:${item.task.id}`;
 }
 
+/** Shipped ICS identity. Rebind changes selectionKey, not this UID. */
+function schoolCalendarKey(item: Extract<ClassroomTask, { source: 'school' }>): string {
+  return `school:pu:${item.task.courseId}:homework:${item.task.id}`;
+}
+
 /** ClassroomTask already limits school coursework to confirmed student courses. */
 export function classroomCalendarCandidates(
   tasks: readonly ClassroomTask[],
@@ -54,7 +59,7 @@ export function classroomCalendarCandidates(
       selectionKey: selectionKey(item),
       source: 'school',
       sourceLabel: '靜宜大學 TronClass',
-      key: selectionKey(item),
+      key: schoolCalendarKey(item),
       kind: 'assignment',
       title: task.title,
       courseTitle: task.courseName,
