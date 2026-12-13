@@ -738,7 +738,11 @@
     overflow-x: auto;
     padding: 4px;
     scroll-padding-inline: 4px;
-    scrollbar-width: thin;
+    scrollbar-width: none;
+  }
+
+  .navigation::-webkit-scrollbar {
+    display: none;
   }
 
   .navigation button {

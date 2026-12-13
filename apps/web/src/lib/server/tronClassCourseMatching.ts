@@ -1,6 +1,6 @@
 import 'server-only';
 import { FieldValue } from 'firebase-admin/firestore';
-import { tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
+import { listedTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 
 /**
  * On each TronClass sign-in, record only the signed-in user's own membership:
@@ -49,39 +49,59 @@ export function matchTronClassCourses(raw: unknown, tronClassUserId: number): Tr
   if (!Array.isArray(raw) || raw.length > MAX_ROWS || !Number.isSafeInteger(tronClassUserId) || tronClassUserId <= 0) {
     return { matches: [], complete: false };
   }
-  const seen = new Set<number>();
-  const matches: TronClassCourseMatch[] = [];
+  type Entry = { kind: 'match'; match: TronClassCourseMatch } | { kind: 'omit' };
+  const pending = new Map<number, Entry>();
+  let matchCount = 0;
   for (const value of raw) {
     const row = record(value);
     const courseId = positiveId(row.id);
     const name = text(row.name);
     // A row we cannot identify could be a course the user still teaches: never revoke on it.
     if (!courseId || !name) return { matches: [], complete: false };
-    if (seen.has(courseId)) continue;
-    seen.add(courseId);
     // The same evidence rule as the course reader: both instructor aliases, checked in full.
     const evidence = tronClassCourseRoleEvidence(row, tronClassUserId);
     // An instructor list we cannot read in full cannot rule out teaching: never guess.
     if (!evidence.complete) return { matches: [], complete: false };
+    const listed = listedTronClassCourseRole(evidence, tronClassUserId);
     let role: TronClassCourseMatch['role'] | null;
-    if (evidence.role === 'teacher') role = 'teacher';
-    // An instructor id beside an explicit student, TA or conflicting role is left unmatched.
-    else if (evidence.instructor) role = null;
-    // With no role field (PU today), a course in the user's own list that they do not
-    // teach is a course they take. An explicit role other than student or teacher (a TA
-    // or a conflict) is left unmatched so it is never counted as a student.
-    else if (!evidence.explicit || evidence.role === 'student') role = 'student';
-    else role = null;
-    if (!role) continue;
+    switch (listed) {
+      case 'teacher': role = 'teacher'; break;
+      case 'student': role = 'student'; break;
+      case 'unknown': role = null; break;
+      default: {
+        const _never: never = listed;
+        return { matches: [], complete: false };
+      }
+    }
+    const previous = pending.get(courseId);
+    if (previous?.kind === 'omit') continue;
+    if (previous?.kind === 'match') {
+      if (role !== previous.match.role) {
+        pending.set(courseId, { kind: 'omit' });
+        matchCount -= 1;
+      }
+      continue;
+    }
+    if (!role) {
+      pending.set(courseId, { kind: 'omit' });
+      continue;
+    }
+    if (matchCount >= MAX_COURSES) return { matches: [], complete: false };
     // Stored for display only; it grants nothing.
     const instructorIds = [...new Set(['instructors', 'teachers'].flatMap((key) =>
       Array.isArray(row[key]) ? (row[key] as unknown[]).map((person) => positiveId(record(person).id)) : []))]
       .filter((id): id is number => id !== null).slice(0, 30);
-    if (matches.length >= MAX_COURSES) return { matches: [], complete: false };
     const semester = text(row.semester, 100) || text(record(row.semester).name, 100) || null;
-    matches.push({ courseId, name, code: text(row.course_code, 100), semester, instructorIds, role });
+    pending.set(courseId, {
+      kind: 'match',
+      match: { courseId, name, code: text(row.course_code, 100), semester, instructorIds, role },
+    });
+    matchCount += 1;
   }
-  return { matches, complete: true };
+  return {
+    matches: [...pending.values()].flatMap((entry) => entry.kind === 'match' ? [entry.match] : []),
+    complete: true,
+  };
 }
 
 type Snapshot = { exists: boolean; data: () => Record<string, unknown> | undefined };

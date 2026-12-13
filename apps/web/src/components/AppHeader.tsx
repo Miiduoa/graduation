@@ -26,8 +26,6 @@ import { NavigationLinkFeedback } from './NavigationLinkFeedback';
 import { TodayCampusEntry } from './TodayCampusEntry';
 import { NuniDesignIcon } from './NuniDesignIcon';
 import { notificationInboxPath } from '@/lib/notificationInboxNavigation';
-import { notificationOwner, useNotificationBellCount } from '@/lib/notificationCenter';
-import { notificationBadgeLabel } from '@campus/shared/src/notificationCenter';
 import {
   WORKSPACE_LABELS,
   workspaceChoices,
@@ -61,10 +59,6 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
   const hash = useLocationHash();
   const { user, loading, signOutUser } = useAuth();
   const nuni = useNuniSession();
-  const notificationCount = useNotificationBellCount(
-    notificationOwner(nuni.session?.platformAccountId, user?.uid),
-  );
-  const notificationBadge = notificationBadgeLabel(notificationCount);
   const hydrated = useClientHydrated();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -337,15 +331,10 @@ function Header({ onOpenAssistant, assistantExpanded }: HeaderProps) {
           <Link
             href={href(notificationInboxPath(null))}
             className={headerStyles.notifications}
-            aria-label={notificationBadge ? `通知，${notificationCount} 則未讀` : '通知'}
+            aria-label="通知"
             aria-current={pathname === '/messages' ? 'page' : undefined}
           >
             <CampusIcon name="bell" />
-            {notificationBadge && (
-              <b className={headerStyles.notificationCount} aria-hidden="true">
-                {notificationBadge}
-              </b>
-            )}
             <NavigationLinkFeedback label="通知" />
           </Link>
           {user || nuni.session || nuni.pendingLogout ? (

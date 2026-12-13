@@ -21,12 +21,22 @@
   border: 0;
   background: transparent;
   list-style: none;
+  /* The 1px under the list lets the current-section underline cover the rule
+     without spilling out of the scroller: that spill used to show a vertical
+     scrollbar beside the tabs on desktop browsers. */
+  padding-bottom: 1px;
+  margin-bottom: -1px;
   overflow-x: auto;
+  overflow-y: hidden;
   overscroll-behavior-x: contain;
   scroll-behavior: auto;
   scroll-padding-inline: 6px;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+}
+
+.sections::-webkit-scrollbar {
+  display: none;
 }
 
 .sections > li {

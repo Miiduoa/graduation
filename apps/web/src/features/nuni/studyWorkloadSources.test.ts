@@ -11,7 +11,7 @@ function source(): TronClassCourseworkView {
     connection: { schoolId: 'pu', connected: true, revision, account: 'student', userName: '同學', expiresAt: null },
     snapshot: { revision, fetchedAt: new Date(now).toISOString(), partial: false, errors: [], announcements: [], materials: [],
       courses: [{ id: 7, name: '資料庫', code: 'DB', teachers: [], semester: null, status: 'ongoing', courseRole: 'student',
-        href: 'https://tronclass.pu.edu.tw/course/7/content' }],
+        studentAuthorized: true, href: 'https://tronclass.pu.edu.tw/course/7/content' }],
       homework: [{ id: 9, courseId: 7, courseName: '資料庫', title: '報告', submitted: false,
         deadline: '2026-12-12T18:00:00+08:00', deadlineLabel: '', description: '作業內容',
         href: 'https://tronclass.pu.edu.tw/course/7/content#/learning-activity/9' }],

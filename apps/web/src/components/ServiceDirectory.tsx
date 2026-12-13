@@ -587,7 +587,7 @@ export function ServiceDirectory({
           </div>
         </form>
         <div className={styles.filterBar}>
-          <div className={styles.categories} role="group" aria-label="服務分類">
+          <div className={styles.categories} role="group" aria-label="服務分類" data-scroll-row="">
             {[{ id: 'all', label: '全部' }, ...groups].map((group) => (
               <button
                 key={group.id}

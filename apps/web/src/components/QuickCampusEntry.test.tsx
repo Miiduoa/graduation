@@ -119,8 +119,8 @@ it('lists semantic shortcuts by name only, without access captions or descriptio
   const described = (href: string) =>
     document.getElementById(action(href).getAttribute('aria-describedby')!);
   expect(action('/lost-found').querySelector('strong')?.textContent).not.toContain('nuni 帳號');
-  expect(described('/lost-found')?.textContent).toContain('nuni 帳號');
-  expect(described('/lost-found')?.className).toMatch(/srOnly/);
+  // 學校的失物招領不用登入就能看，所以沒有帳號條件。
+  expect(action('/lost-found').getAttribute('aria-describedby')).toBeNull();
   expect(action('/calendar').querySelector('strong')?.textContent).not.toContain('儲存在此裝置');
   expect(described('/calendar')?.textContent).toContain('儲存在此裝置');
   expect(action('/library').querySelector('strong')?.textContent).not.toContain('可直接瀏覽');

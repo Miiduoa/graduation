@@ -1148,8 +1148,9 @@ async def check_life_public_filter(page):
     links = results.locator('a[data-service-href]')
     public_services = {
         '/map', '/bus', '/cafeteria', '/dormitory', '/library', '/events', '/career', '/school-info',
+        '/lost-found',
     }
-    await expect(links).to_have_count(8)
+    await expect(links).to_have_count(9)
     assert set(await links.evaluate_all(
         "links => links.map(link => link.dataset.serviceHref)"
     )) == public_services
@@ -1161,7 +1162,7 @@ async def check_life_public_filter(page):
     # Cafeteria is normally nested under signed-in ordering; the visitor filter
     # must retain the public child even though its parent is excluded.
     await expect(results.get_by_role("link", name=link_name('餐廳'))).to_be_visible()
-    for path in ['/food', '/orders', '/clubs', '/lost-found']:
+    for path in ['/food', '/orders', '/clubs']:
         await expect(results.locator(f'a[data-service-href="{path}"]')).to_have_count(0)
     await page.get_by_role('button', name='吃飯與住宿', exact=True).click()
     await expect(links).to_have_count(2)

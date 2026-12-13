@@ -124,6 +124,7 @@ export function TronClassAssignment({
   canRestoreDraft,
   onDraftRestored,
   anchored = false,
+  textOnly = false,
 }: {
   client: AssignmentClient;
   revision: string;
@@ -148,6 +149,8 @@ export function TronClassAssignment({
   /** Recheck a handoff after the fresh prepare, before exposing its contents. */
   canRestoreDraft?: (draft: TronClassLocalDraft) => boolean;
   onDraftRestored?: (draft: TronClassLocalDraft) => boolean | void;
+  /** The assistant card submits text only; attachments stay on the homework page. */
+  textOnly?: boolean;
 }) {
   const fieldId = useId();
   const [preparation, setPreparation] = useState<TronClassPreparation | null>(null);
@@ -210,7 +213,7 @@ export function TronClassAssignment({
     preparation.rules?.status === 'confirmed';
   const editorPreparation = submissionAllowed ? preparation : null;
   const limits = preparationLimits(editorPreparation);
-  const canAddAttachments = limits.allowsAttachments && limits.maxFiles > 0 &&
+  const canAddAttachments = !textOnly && limits.allowsAttachments && limits.maxFiles > 0 &&
     limits.maxFileBytes > 0 && limits.maxTotalBytes > 0;
 
   function captureOperation(operationId: string): Readonly<OperationScope> {
@@ -1082,8 +1085,9 @@ export function TronClassAssignment({
             <div className={styles.form}>
               {limits.confirmed && !hasSchoolSubmission && !(prepareOnly && onContinueDraft) && !(limits.allowsText && canAddAttachments) && <p className={styles.muted}>
                 {limits.allowsText
-                  ? '目前可在 nuni 以文字繳交，附件請至 TronClass 處理。'
-                  : canAddAttachments ? '目前可在 nuni 以附件繳交，請將作業文字整理在附件內。' : 'nuni 目前未開放這份作業的繳交方式。'}
+                  ? textOnly ? '助理只代交文字；需要附件時請到作業頁自己送出。' : '目前可在 nuni 以文字繳交，附件請至 TronClass 處理。'
+                  : canAddAttachments ? '目前可在 nuni 以附件繳交，請將作業文字整理在附件內。'
+                    : textOnly ? '這份作業需要附件，助理無法代交，請到作業頁自己送出。' : 'nuni 目前未開放這份作業的繳交方式。'}
               </p>}
               <div className={styles.textField}>
                 <label htmlFor={`${fieldId}-answer`}>作業內容</label>

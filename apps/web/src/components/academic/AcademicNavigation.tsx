@@ -122,6 +122,7 @@ function AcademicLinks({
       <ul
         ref={sectionsRef}
         className={styles.sections}
+        data-scroll-row=""
         onFocusCapture={(event) => {
           if (event.target instanceof HTMLAnchorElement) {
             revealSection(event.currentTarget, event.target);

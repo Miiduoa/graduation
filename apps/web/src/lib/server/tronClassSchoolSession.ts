@@ -35,7 +35,7 @@ export type CourseMatcher = (input: {
 }) => Promise<unknown>;
 type AfterResponse = (task: () => Promise<void>) => void;
 
-const COURSE_MATCH_TIMEOUT_MS = 8_000;
+const COURSE_MATCH_TIMEOUT_MS = 25_000;
 
 /** Read the user's own course list over the verified TronClass session and record their role per course. */
 async function matchCoursesFromTronClass({ bound, uid, grantId, issuanceId, signal }: Parameters<CourseMatcher>[0]) {
@@ -44,12 +44,24 @@ async function matchCoursesFromTronClass({ bound, uid, grantId, issuanceId, sign
     getFirebaseAdmin(),
   ]);
   if (!admin?.db) return;
-  const raw = await tronClassLmsReadonlySource.fetchCourses(
-    bound.cookies, { userId: bound.userId, status: 'ongoing' }, { signal, timeoutMs: COURSE_MATCH_TIMEOUT_MS },
-  );
+  const rows: unknown[] = [];
+  let complete = true;
+  for (const status of ['ongoing', 'upcoming'] as const) {
+    try {
+      const raw = await tronClassLmsReadonlySource.fetchCourses(
+        bound.cookies, { userId: bound.userId, status }, { signal, timeoutMs: COURSE_MATCH_TIMEOUT_MS },
+      );
+      if (!Array.isArray(raw)) { complete = false; break; }
+      rows.push(...raw);
+    } catch (error) {
+      if (status === 'ongoing') throw error;
+      complete = false;
+    }
+  }
+  const result = matchTronClassCourses(rows, bound.userId);
   await recordTronClassCourseMatches(admin.db as unknown as CourseMatchFirestore, {
     uid, grantId, issuanceId, bindingRevision: bound.revision, tronClassUserId: bound.userId,
-    result: matchTronClassCourses(raw, bound.userId),
+    result: complete ? result : { matches: result.matches, complete: false },
   });
 }
 
@@ -317,16 +329,26 @@ async function previousOwnedIssuance(
   });
 }
 
-function response(status: number, value: unknown): Response {
-  return new Response(JSON.stringify(value), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store, private',
-      Vary: 'Cookie, X-Campus-Session, Authorization',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
+function retryAfterMsFromError(error: unknown): number | undefined {
+  if (error instanceof NuniError) return error.retryAfterMs;
+  if (!error || typeof error !== 'object' || !('details' in error)) return undefined;
+  const details = (error as { details?: unknown }).details;
+  if (!details || typeof details !== 'object' || Array.isArray(details) || !('retryAfterMs' in details)) return undefined;
+  const value = (details as { retryAfterMs?: unknown }).retryAfterMs;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.ceil(value) : undefined;
+}
+
+function response(status: number, value: unknown, retryAfterMs?: number): Response {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store, private',
+    Vary: 'Cookie, X-Campus-Session, Authorization',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
+    headers['Retry-After'] = String(Math.max(1, Math.ceil(retryAfterMs / 1000)));
+  }
+  return new Response(JSON.stringify(value), { status, headers });
 }
 
 const messages: Record<string, string> = {
@@ -355,7 +377,17 @@ export async function handleTronClassSchoolSession(
     const authenticate = dependencies.authenticate ?? authenticateTronClassActor;
     const actor = await authenticate(request);
     cancelled(request.signal);
-    (dependencies.rateLimit ?? limiter.check)(actor.ownerKey);
+    try {
+      (dependencies.rateLimit ?? limiter.check)(actor.ownerKey);
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'resource-exhausted') {
+        const remaining = dependencies.rateLimit
+          ? retryAfterMsFromError(error)
+          : limiter.remainingPerMinuteMs(actor.ownerKey);
+        throw new NuniError(429, 'TRONCLASS_RATE_LIMITED', remaining);
+      }
+      throw error;
+    }
     const input: unknown = await boundedJson(request, 1024);
     cancelled(request.signal);
     if (!input || typeof input !== 'object' || Array.isArray(input) ||
@@ -451,16 +483,24 @@ export async function handleTronClassSchoolSession(
       throw error;
     }
   } catch (error) {
-    if (error instanceof NuniError) return response(error.status, {
-      error: error.code,
-      ...(messages[error.code] ? { message: messages[error.code] } : {}),
-      ...(error.code === 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' ? { schoolVerified: true } : {}),
-    });
+    if (error instanceof NuniError) {
+      const retryAfterMs = error.retryAfterMs;
+      return response(error.status, {
+        error: error.code,
+        ...(messages[error.code] ? { message: messages[error.code] } : {}),
+        ...(error.code === 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' ? { schoolVerified: true } : {}),
+        ...(retryAfterMs ? { retryAfterMs } : {}),
+      }, retryAfterMs);
+    }
     const code = error instanceof Error ? error.message : '';
     if (code === 'account-deletion') return response(403, { error: 'ACCOUNT_UNAVAILABLE', message: messages.ACCOUNT_UNAVAILABLE });
     if (code === 'membership-disabled') return response(403, { error: 'SCHOOL_MEMBERSHIP_UNAVAILABLE', message: messages.SCHOOL_MEMBERSHIP_UNAVAILABLE });
     if (error && typeof error === 'object' && 'code' in error && error.code === 'resource-exhausted') {
-      return response(429, { error: 'TRONCLASS_RATE_LIMITED' });
+      const retryAfterMs = retryAfterMsFromError(error);
+      return response(429, {
+        error: 'TRONCLASS_RATE_LIMITED',
+        ...(retryAfterMs ? { retryAfterMs } : {}),
+      }, retryAfterMs);
     }
     return response(503, { error: 'TRONCLASS_AUTH_UNAVAILABLE' });
   }

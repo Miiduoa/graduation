@@ -2,7 +2,7 @@ import { LMS_MATERIAL_TEXT_MAX } from '@campus/shared/src/puLmsReadonly';
 import { decodeTronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
 import { decodeTronClassCourseGrades } from '@campus/shared/src/tronClassCourseGrades';
 import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOtherActivities';
-import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { consistentTronClassStudentGrant, isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import { NuniError } from '@campus/shared/src/nuni';
 import { isTronClassActorRevoked } from '@campus/shared/src/tronClassIntegration';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
@@ -118,6 +118,8 @@ export function parseNativeTronClassSnapshot(value: unknown): TronClassSnapshot 
         (row.schedule === undefined || (typeof row.schedule === 'string' && row.schedule.length <= 500)) &&
         text(row.status) &&
         (row.courseRole === undefined || isTronClassCourseRole(row.courseRole)) &&
+        (row.studentAuthorized === undefined || typeof row.studentAuthorized === 'boolean') &&
+        consistentTronClassStudentGrant(row) &&
         text(row.href),
       1000,
     ) ||

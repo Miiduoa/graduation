@@ -57,3 +57,25 @@ it('caps the number of remembered uids', () => {
   for (let i = 0; i < 8; i += 1) limiter.check(`user-${i}`);
   expect(limiter.size()).toBeLessThanOrEqual(4);
 });
+
+it('exposes the remaining per-minute window without changing the reject shape', () => {
+  let now = 1_000_000;
+  const limiter = createUidRateLimiter({ requestsPerMinute: 2, now: () => now });
+  limiter.check('alice');
+  expect(limiter.remainingPerMinuteMs('alice')).toBe(0);
+  limiter.check('alice');
+  expect(limiter.remainingPerMinuteMs('alice')).toBe(60_000);
+  try {
+    limiter.check('alice');
+  } catch (error) {
+    expect(error).toMatchObject({
+      code: 'resource-exhausted',
+      message: 'Too many requests',
+    });
+    expect(error).not.toHaveProperty('details', expect.objectContaining({ retryAfterMs: expect.anything() }));
+    expect((error as { details?: unknown }).details).toBeUndefined();
+  }
+  now += 15_000;
+  expect(limiter.remainingPerMinuteMs('alice')).toBe(45_000);
+  expect(limiter.remainingPerMinuteMs('bob')).toBe(0);
+});

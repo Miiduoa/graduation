@@ -1196,17 +1196,38 @@
   font: 700 calc(1.875rem + var(--font-h1-size) - 1.5rem) / 1.3333 var(--font-heading);
 }
 
+/* 今天 and its date stack on the left like every other page title; 安排這週
+   sits on the right of both. The row is only a grouping for the markup. */
+.header {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title action'
+    'date action';
+  column-gap: 16px;
+  row-gap: 0;
+}
+
 .titleRow {
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
+  display: contents;
+}
+
+.title {
+  grid-area: title;
 }
 
 .planWeek {
+  grid-area: action;
   min-inline-size: 180px;
 }
 
+@media (max-width: 420px) {
+  .planWeek {
+    min-inline-size: 0;
+  }
+}
+
 .date {
+  grid-area: date;
   color: var(--muted);
   font-size: 14px;
   line-height: 22px;
