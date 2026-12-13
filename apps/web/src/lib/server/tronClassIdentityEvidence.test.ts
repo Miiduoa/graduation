@@ -305,3 +305,62 @@ it('rejects an invalid user object even alongside a matching compatibility login
   expect(matchesTronClassCampusProfileLogin({ ...valid, user: null }, 's1234567')).toBe(true);
   expect(matchesTronClassCampusProfileLogin({ ...valid, user: { user_no: 's1234568' } }, 's1234567')).toBe(false);
 });
+
+// Shape seen on a real PU TronClass profile (values synthetic): user_no is the 9-digit student
+// number, while the school sign-in account is the s-number in the school mailbox.
+const puProfile = { id: 44, user_no: '411012345', email: 's1234567@pu.edu.tw', name: '測試同學', role: 'student' };
+
+it('accepts the school mailbox account when only the student number differs', () => {
+  for (const account of ['s1234567', 'S1234567', '1234567', 's1234567@pu.edu.tw']) {
+    expect(campus(puProfile, account)).toEqual(identity);
+    expect(parse(puProfile, account)).toEqual(identity);
+  }
+  expect(campus({ ...puProfile, email: ' S1234567@PU.EDU.TW ' }, 's1234567')).toEqual(identity);
+  expect(campus({ id: 44, user: { user_no: '411012345', email: 's1234567@pu.edu.tw' } }, 's1234567'))
+    .toEqual(identity);
+  expect(matchesTronClassCampusProfileLogin(puProfile, 's1234567')).toBe(true);
+});
+
+it('still accepts the student number itself beside a different school mailbox', () => {
+  expect(campus(puProfile, '411012345')).toEqual(identity);
+  expect(campus(puProfile, 's411012345')).toEqual(identity);
+  expect(inspectTronClassCampusIdentityEvidence(puProfile, '411012345'))
+    .toMatchObject({ loginMatched: true, matchedBySchoolMailbox: false, conflictCount: 0 });
+});
+
+it('reports a school mailbox match by shape only', () => {
+  const inspection = inspectTronClassCampusIdentityEvidence(puProfile, 's1234567');
+  expect(inspection).toMatchObject({
+    hasId: true, loginFieldPresent: true, loginMatched: true,
+    conflictCount: 1, schoolMailboxPresent: true, schoolMailboxMatched: true, matchedBySchoolMailbox: true,
+  });
+  const logged = JSON.stringify(campusIdentityEvidenceLogFields(inspection));
+  expect(logged).toContain('"matchedBySchoolMailbox":true');
+  expect(logged).not.toMatch(leakPattern('s1234567'));
+  expect(logged).not.toMatch(/411012345|測試同學/);
+});
+
+it('never lets the mailbox stand in for anything but a differing student number', () => {
+  // Neither the student number nor the mailbox names this account.
+  expect(campus(puProfile, 's7654321')).toBeNull();
+  // A same-format student number for someone else is a different person, mailbox or not.
+  expect(campus({ ...puProfile, user_no: '1234568' }, 's1234567')).toBeNull();
+  expect(campus({ ...puProfile, user_no: 's1234568' }, 's1234567')).toBeNull();
+  // Only the exact school domain counts.
+  for (const email of [
+    's1234567@o365st.pu.edu.tw', 's1234567@mail.pu.edu.tw', 's1234567@pu.edu.tw.example.test',
+    's1234567@example.test', 's1234567', ['s1234567@pu.edu.tw'], `${'s'.repeat(130)}@pu.edu.tw`,
+  ]) {
+    expect(campus({ ...puProfile, email }, 's1234567')).toBeNull();
+  }
+  // A login column that names someone else still wins over the mailbox.
+  expect(campus({ ...puProfile, login_name: 's7654321' }, 's1234567')).toBeNull();
+  expect(campus({ ...puProfile, user: { userName: 's7654321' } }, 's1234567')).toBeNull();
+  // Two mailboxes that disagree, an unreadable login field, or an o365st alias for another person.
+  expect(campus({ ...puProfile, user: { email: 's7654321@pu.edu.tw' } }, 's1234567')).toBeNull();
+  expect(campus({ ...puProfile, login_name: ['s1234567'] }, 's1234567')).toBeNull();
+  expect(campus({ ...puProfile, login_name: 's7654321@o365st.pu.edu.tw' }, 's1234567')).toBeNull();
+  // The mailbox is never a login field by itself, and never changes the subject.
+  expect(campus({ id: 44, email: 's1234567@pu.edu.tw' }, 's1234567')).toBeNull();
+  expect(campus({ ...puProfile, user_id: 45 }, 's1234567')).toBeNull();
+});

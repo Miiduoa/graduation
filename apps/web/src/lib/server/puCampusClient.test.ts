@@ -749,6 +749,27 @@ it('accepts CAS profile evidence with numeric user_no and a nested display name'
     });
 });
 
+it('accepts the real PU profile shape: CAS account in the school mailbox, 9-digit user_no', async () => {
+  const profile = { id: 44, user_no: '411012345', email: 's1234567@pu.edu.tw', name: '測試同學' };
+  const fetchMock = vi.fn(tronClassCasAfterNative400('s1234567', profile, {
+    index: 'session=tc-cas; Path=/', profile: 'session=api-scope; Path=/api',
+  }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s1234567', SECRET, {
+    ...campusIdentity, route: 'student',
+  })).resolves.toMatchObject({
+    userId: 44, role: '', cookies: { session: 'tc-cas' },
+    identityEvidence: { schoolId: 'pu', source: 'authenticated-profile', subject: '44' },
+  });
+});
+
+it('still rejects a real PU profile whose student number and mailbox both name another account', async () => {
+  const profile = { id: 44, user_no: '411012345', email: 's7654321@pu.edu.tw' };
+  const fetchMock = vi.fn(tronClassCasAfterNative400('s1234567', profile));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s1234567', SECRET, {
+    ...campusIdentity, route: 'student',
+  })).rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
+});
+
 it('uses the covering /api/profile session when /user/index defaulted to Path=/user', async () => {
   const fetchMock = vi.fn(tronClassCasAfterNative400('s1234567', {
     id: 44, user: { userName: 's1234567@pu.edu.tw' },

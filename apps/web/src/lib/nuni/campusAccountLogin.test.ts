@@ -169,14 +169,16 @@ describe('campus account browser entry', () => {
   });
 
   it.each([
-    ['CAMPUS_SCHOOL_UNAVAILABLE', 503],
-    ['CAMPUS_SCHOOL_IDENTITY_UNVERIFIED', 502],
-    ['CAMPUS_LOGIN_INVALID_CREDENTIALS', 401],
-  ] as const)('returns JSON %s when school verification fails before complete', async (code, status) => {
+    ['CAMPUS_SCHOOL_UNAVAILABLE', 503, 503],
+    // Cloudflare replaces an origin 502/504 page, so the browser would lose the JSON code.
+    ['CAMPUS_SCHOOL_IDENTITY_UNVERIFIED', 502, 500],
+    ['CAMPUS_LOGIN_INVALID_RESPONSE', 504, 500],
+    ['CAMPUS_LOGIN_INVALID_CREDENTIALS', 401, 401],
+  ] as const)('returns JSON %s when school verification fails before complete', async (code, status, sent) => {
     const f = fixture();
     f.deps.signIn.mockRejectedValueOnce(new NuniError(status, code));
     const result = await f.start(request('start', body()));
-    expect(result.status).toBe(status);
+    expect(result.status).toBe(sent);
     expect(await result.json()).toEqual({ error: code });
     expect(result.headers.has('set-cookie')).toBe(false);
   });
@@ -290,7 +292,7 @@ describe('campus account browser entry', () => {
     const result = await f.start(request('start', { ...body(), mode: 'link-existing' }, {
       cookies: packed(SESSION_COOKIE, existing), context: sessionContext(existing),
     }));
-    expect(result.status).toBe(kind === 'invalid-revision' ? 502 : 409);
+    expect(result.status).toBe(kind === 'invalid-revision' ? 500 : 409);
     expect(result.headers.has('set-cookie')).toBe(false);
     expect(f.deps.revoke).not.toHaveBeenCalled();
   });
@@ -373,7 +375,7 @@ describe('campus account browser entry', () => {
     f.deps.signIn.mockResolvedValueOnce({ session: { ...session(), expiresAt: Date.now() + 86400_000 },
       platformAccountId: accountId, created: true, lms: { status: 'connected', revision: 'fixture' } });
     const result = await f.start(request('start', body()));
-    expect(result.status).toBe(502);
+    expect(result.status).toBe(500);
     expect(result.headers.has('set-cookie')).toBe(false);
     expect(f.deps.revoke).toHaveBeenCalledOnce();
   });
@@ -488,7 +490,7 @@ describe('campus account browser entry', () => {
     const f = fixture(); const start = await f.start(request('start', body()));
     f.deps.deliverSession.mockResolvedValueOnce({ ...session(), sessionHandle: 'ps_' + 'x'.repeat(43) });
     const result = await f.complete(request('complete', { state }, { cookies: pending(start) }));
-    expect(result.status).toBe(502);
+    expect(result.status).toBe(500);
     expect(await result.json()).toEqual({ error: 'CAMPUS_LOGIN_INVALID_RESPONSE' });
     expect(result.headers.has('set-cookie')).toBe(false);
     expect(f.deps.revoke).toHaveBeenCalledWith(expect.objectContaining({ sessionHandle: handle }));
