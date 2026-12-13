@@ -56,7 +56,7 @@ it('shows the school header, identity card, service entries and official site', 
   expect(screen.getByRole('heading', { name: '靜宜大學' })).toBeTruthy();
   // Without a confirmed campus selection the identity rows never claim a membership.
   expect(screen.getAllByText('尚未確認').length).toBeGreaterThan(0);
-  expect(screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '連結 TronClass' }).getAttribute('href')).toBe(
     '/login?schoolId=pu&campus=pu',
   );
   expect(screen.getByRole('heading', { name: '服務資訊' })).toBeTruthy();
@@ -114,7 +114,7 @@ it('shows the school account as signed in and links to sign-in methods', () => {
   render(<SchoolInfoPage />);
   // The auth user alone does not confirm a school identity; SchoolServiceStatus reads it.
   expect(screen.queryByText('已登入')).toBeNull();
-  expect(screen.queryByRole('link', { name: '連結學校帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '連結 TronClass' })).toBeNull();
   expect(screen.getByRole('link', { name: '學校連線與登入' }).getAttribute('href')).toBe(
     '/account/sign-in-methods',
   );

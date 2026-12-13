@@ -35,7 +35,7 @@ vi.mock('@/components/SchoolScopePlaceholder', () => ({
   SchoolScopePlaceholder: () => <p role="status">選擇校園</p>,
 }));
 vi.mock('@/components/SchoolAccountRequired', () => ({
-  SchoolAccountRequired: ({ returnUrl }: { returnUrl: string }) => <a href={'/login?returnUrl=' + encodeURIComponent(returnUrl)}>需要學校帳號</a>,
+  SchoolAccountRequired: ({ returnUrl }: { returnUrl: string }) => <a href={'/login?returnUrl=' + encodeURIComponent(returnUrl)}>需要 TronClass 帳號</a>,
 }));
 vi.mock('@/lib/timetable/store', () => ({
   loadPersonalTimetable: vi.fn(),
@@ -289,7 +289,7 @@ it('preserves the school and request when login is required', () => {
   runtime.user = null;
   runtime.search = 'schoolId=pu&requestId=leave-2026-archive';
   render(<LeavePage />);
-  expect(screen.getByRole('link', { name: '需要學校帳號' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '需要 TronClass 帳號' }).getAttribute('href')).toBe(
     '/login?returnUrl=' + encodeURIComponent('/leave?' + runtime.search),
   );
   expect(getMyLeaveRequest).not.toHaveBeenCalled();

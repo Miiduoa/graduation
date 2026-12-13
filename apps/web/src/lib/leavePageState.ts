@@ -15,7 +15,7 @@ export const LEAVE_COPY = {
   network: '目前讀不到資料，請確認網路後重試。',
   timeout: '讀取逾時，請稍後再試。',
   generic: '暫時讀不到請假資料，請稍後再試。',
-  unauthorized: '學校帳號已登出，請重新登入。',
+  unauthorized: 'TronClass 帳號已登出，請重新登入。',
   forbiddenSubmit: '目前沒有權限查看請假資料。',
   forbiddenReview: '目前沒有核閱權限',
   retry: '重試',

@@ -40,7 +40,7 @@ beforeEach(() => {
 it('shows the Figma layout without standing disclaimers or school names', () => {
   render(<SupportClient />);
   expect(screen.getByRole('heading', { name: '支援' })).toBeTruthy();
-  expect(screen.getByRole('link', { name: '無法登入學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '無法登入 TronClass' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '查看訂單處理狀態' }).getAttribute('href')).toBe('/orders');
   expect(screen.getByRole('link', { name: '隱私權政策' }).getAttribute('href')).toBe('/privacy');
   expect(screen.queryByText(/這是電子郵件管道|沒有即時客服|學校校務系統與各處室/)).toBeNull();

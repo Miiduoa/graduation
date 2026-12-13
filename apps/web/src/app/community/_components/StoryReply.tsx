@@ -10,10 +10,10 @@ import styles from './StoryReply.module.css';
 
 function errorText(error: unknown) {
   if (error instanceof Error && error.message === 'reply-session')
-    return '請重新登入學校帳號後再回覆。';
+    return '請重新登入 TronClass 後再回覆。';
   switch ((error as { code?: string } | null)?.code) {
     case 'functions/unauthenticated':
-      return '請重新登入學校帳號後再回覆。';
+      return '請重新登入 TronClass 後再回覆。';
     case 'functions/permission-denied':
     case 'functions/not-found':
     case 'functions/failed-precondition':

@@ -197,7 +197,7 @@ function FriendsContent({ schoolId, uid }: { schoolId: string; uid: string }) {
           <p role="status">正在讀取好友與找人代號…</p>
         ) : (
           <section role="alert">
-            <p>現在讀不到好友資料，請確認連線與學校帳號後重試。</p>
+            <p>現在讀不到好友資料，請確認連線與 TronClass 帳號後重試。</p>
             <button className="btn" type="button" onClick={refresh}>
               重新讀取
             </button>

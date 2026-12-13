@@ -312,7 +312,7 @@ async def capture(page, name, report, theme):
 
 async def expect_unverified_school_identity(page, fixture):
     alert = page.get_by_role('alert', name='校園身分同步', exact=True)
-    await expect(alert).to_contain_text('學校帳號已連結，目前尚未取得學生或教師身分。')
+    await expect(alert).to_contain_text('TronClass 帳號已連結，目前尚未取得學生或教師身分。')
     retry = alert.get_by_role('button', name='重新確認校園身分', exact=True)
     await expect(retry).to_be_enabled()
     placement = await alert.evaluate('''node => {
@@ -793,7 +793,7 @@ async def run_two_tab_scenario(browser, origin, report, width, theme):
         await expect(observer.get_by_label('學校密碼')).to_be_visible()
 
         fixture.plan_read('status', tag='remote-reconnect', tab='observer', hold_concurrent=True)
-        await mutator.get_by_label('學校帳號').fill('visual-replacement')
+        await mutator.get_by_label('TronClass 帳號', exact=True).fill('visual-replacement')
         await mutator.get_by_label('學校密碼').fill('synthetic-not-a-real-password')
         await mutator.get_by_role('button', name='連接 TronClass', exact=True).click()
         await fixture.wait_for_read('remote-reconnect')
@@ -1380,7 +1380,7 @@ async def run_browser(origin):
                             await expect(page.get_by_label('學校密碼')).to_be_visible()
                             assert not fixture.school_session_reads
                             await capture(page, prefix+'-form', report, theme)
-                            await page.get_by_label('學校帳號').fill('synthetic-visual-user')
+                            await page.get_by_label('TronClass 帳號', exact=True).fill('synthetic-visual-user')
                             await page.get_by_label('學校密碼').fill('synthetic-not-a-real-password')
                             await page.get_by_role('button', name='連接 TronClass', exact=True).click()
                         await expect_unverified_school_identity(page, fixture)

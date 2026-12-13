@@ -24,14 +24,14 @@ export function CommunityAccess({ children }: { children: ReactNode }) {
   if (loading)
     return (
       <section className={styles.status}>
-        <p role="status">正在確認學校帳號…</p>
+        <p role="status">正在確認 TronClass 帳號…</p>
         <Link className="btn" href={publicHref}>前往公開交流</Link>
       </section>
     );
   if (error)
     return (
       <section className={styles.status} role="alert">
-        <h2>暫時無法確認學校帳號</h2>
+        <h2>暫時無法確認 TronClass 帳號</h2>
         <p>請重新整理頁面後再試。你也可以使用 {ACCOUNT_TERMS.platformAccount}參與公開交流。</p>
         <Link className="btn primary" href={publicHref}>前往公開交流</Link>
       </section>
@@ -42,11 +42,11 @@ export function CommunityAccess({ children }: { children: ReactNode }) {
         <h2>{platformReady ? '前往公開交流，接續校園話題' : `用 ${ACCOUNT_TERMS.platformAccount}參與公開交流`}</h2>
         <p>
           {platformReady ? `${ACCOUNT_TERMS.platformAccount}已登入。` : ''}你可以閱讀跨校公開貼文，也能在開放看板發表。
-          校內看板與讀書會需要另外連線學校帳號。
+          校內看板與讀書會需要另外連線 TronClass。
         </p>
         <div className={styles.toolbar}>
           <Link className="btn primary" href={publicHref}>前往公開交流</Link>
-          <Link className="btn" href={schoolLoginHref(returnUrl)}>連線學校帳號</Link>
+          <Link className="btn" href={schoolLoginHref(returnUrl)}>連線 TronClass</Link>
         </div>
       </section>
     );

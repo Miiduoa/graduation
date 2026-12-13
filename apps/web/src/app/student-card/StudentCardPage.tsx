@@ -102,7 +102,7 @@ function SchoolIdentityActions({
         </>
       ) : (
         <Link className={styles.button} href={schoolLoginHref('/student-card?campus=' + schoolId)}>
-          {reason === 'initial' ? '登入學校帳號' : reason === 'session' ? '重新登入學校帳號' : '重新驗證學校帳號'}
+          {reason === 'initial' ? '登入 TronClass' : reason === 'session' ? '重新登入 TronClass' : '重新驗證 TronClass 帳號'}
         </Link>
       )}
       {settingsHref && <Link className={styles.link} href={settingsHref}>查看帳號設定</Link>}
@@ -174,13 +174,13 @@ export function StudentCardPage() {
   );
   const card = !user || user.isAnonymous ? (
     <section className={styles.message}>
-      {awaitingStudentRole ? <h2>學校帳號已驗證，校方尚未確認學生身分。</h2> : (
+      {awaitingStudentRole ? <h2>TronClass 帳號已驗證，校方尚未確認學生身分。</h2> : (
         <>
           <h2>登入查看數位學生證</h2>
-          <p>使用學校帳號登入後，可查看個人資料並取得學號驗證碼。</p>
+          <p>使用 TronClass 登入後，可查看個人資料並取得學號驗證碼。</p>
           {canConnectTronClass ? (
             <Link className={styles.button} href="/tronclass?campus=pu&from=student-card">
-              使用 TronClass 驗證學校帳號
+              連接 TronClass
             </Link>
           ) : schoolId && <SchoolIdentityActions key={schoolId} schoolId={schoolId} />}
         </>
@@ -552,7 +552,7 @@ function Presentation({
         if (controller.signal.aborted || getAuth()?.currentUser?.uid !== user.uid) return;
         if (!response.ok) {
           if (response.status === 401) {
-            setError({ message: '登入已失效，請重新登入學校帳號後再核對。', recovery: 'session' });
+            setError({ message: '登入已失效，請重新登入 TronClass 後再核對。', recovery: 'session' });
           } else if (response.status === 403) {
             // This response intentionally covers both missing/stale evidence and
             // inactive membership. Reauthentication never restores membership.
@@ -603,7 +603,7 @@ function Presentation({
             setError({ message: '這個帳號已停用，請到帳號設定確認使用狀態。', recovery: 'account' });
           } else if (typeof authCode === 'string' &&
             ['auth/user-token-expired', 'auth/invalid-user-token', 'auth/requires-recent-login'].includes(authCode)) {
-            setError({ message: '登入已失效，請重新登入學校帳號後再核對。', recovery: 'session' });
+            setError({ message: '登入已失效，請重新登入 TronClass 後再核對。', recovery: 'session' });
           } else if (reason instanceof PresentationError) {
             setError({ message: reason.message });
           } else {

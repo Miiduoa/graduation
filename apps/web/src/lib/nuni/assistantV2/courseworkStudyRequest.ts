@@ -34,7 +34,7 @@ export const COURSEWORK_STUDY_MESSAGES: Record<string, string> = {
   TRONCLASS_BINDING_CHANGED:
     'TronClass 綁定已變更，請重新讀取目前帳號的作業。這次沒有建立行程。',
   TRONCLASS_RECONNECT_REQUIRED:
-    '請先到 [TronClass](/tronclass?campus=pu) 重新連接學校帳號，再安排作業。',
+    '請先到 [TronClass](/tronclass?campus=pu) 重新連接 TronClass，再安排作業。',
   COURSEWORK_DEADLINE_REQUIRED:
     '這份作業或測驗沒有可核對的未來截止時間，請先確認期限，再尋找準備時段。',
   STUDY_DATE_OUT_OF_RANGE: '請選擇今天起七天內的日期，再尋找準備時段。',

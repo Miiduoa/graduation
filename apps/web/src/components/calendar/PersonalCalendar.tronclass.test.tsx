@@ -111,7 +111,7 @@ it('shows the connect copy when an enabled workspace is not connected', async ()
   }));
   render(<TronClassConnectProvider enabled={true}><PersonalCalendar /></TronClassConnectProvider>);
   expect(await screen.findByRole('link', { name: '連接靜宜玩課雲' })).toBeTruthy();
-  expect(screen.getByText('連接學校帳號後，可在這裡查看校方作業。')).toBeTruthy();
+  expect(screen.getByText('連接 TronClass 後，可在這裡查看校方作業。')).toBeTruthy();
   expect(screen.queryByText('尚未讀取玩課雲期限')).toBeNull();
   expect(screen.queryByText(/沒有作業或測驗截止/)).toBeNull();
   expect(state.sync).not.toHaveBeenCalled();
@@ -177,7 +177,7 @@ it('keeps course-role uncertainty visible without inventing personal deadlines o
 it('returns to the same calendar after renewing an expired school login', async () => {
   state.status.mockResolvedValue(connection({ connected: false }));
   render(<PersonalCalendar />);
-  const login = await screen.findByRole('link', { name: '登入學校帳號' });
+  const login = await screen.findByRole('link', { name: '登入 TronClass' });
   expect(login.getAttribute('href')).toBe('/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu');
   expect(screen.queryByText(/沒有作業或測驗截止/)).toBeNull();
 });
@@ -318,7 +318,7 @@ it('does not use a Firebase identity as a substitute for the platform school sou
   state.firebase = true;
   state.owner = 'school:firebase-one';
   render(<PersonalCalendar />);
-  await screen.findByRole('link', { name: '登入學校帳號' });
+  await screen.findByRole('link', { name: '登入 TronClass' });
   expect(state.status).not.toHaveBeenCalled();
   expect(state.sync).not.toHaveBeenCalled();
 });

@@ -7,7 +7,7 @@ import styles from './questions.module.css';
 
 const questions = [
   {
-    question: '忘記學校帳號密碼怎麼辦？',
+    question: '忘記 TronClass 帳號密碼怎麼辦？',
     answer: '請在校方帳號服務重設密碼，或聯絡學校的帳號服務窗口。',
   },
   {

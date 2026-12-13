@@ -38,7 +38,7 @@ beforeEach(() => {
 it('does not mount private readers before login and retains the complete return URL', () => {
   render(<CommunityAccess><Draft /></CommunityAccess>);
   expect(state.read).not.toHaveBeenCalled();
-  const login = new URL(screen.getByRole('link', { name: '連線學校帳號' }).getAttribute('href')!, 'https://campus.example');
+  const login = new URL(screen.getByRole('link', { name: '連線 TronClass' }).getAttribute('href')!, 'https://campus.example');
   expect(login.searchParams.get('returnUrl')).toBe('/community/post/new?boardId=course&schoolId=pu');
   expect(login.searchParams.get('reconnect')).toBe('school');
 });

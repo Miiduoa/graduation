@@ -134,7 +134,7 @@ export function AnalyticsWorkspace({
     <div className={styles.notice} role="status">
       <h3>學習資料尚未完整讀取</h3>
       <p>尚未確認　{missing.map(([, label]) => label).join('、')}</p>
-      {!uid && <Link href={schoolLoginHref(to(section))}>連接學校帳號</Link>}
+      {!uid && <Link href={schoolLoginHref(to(section))}>連接 TronClass</Link>}
       {refresh}
     </div>
   );

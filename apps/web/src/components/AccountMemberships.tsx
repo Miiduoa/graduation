@@ -130,10 +130,10 @@ function MembershipScope({
         )}
       </div>
       {hasLinkedSchool && (
-        <ul className={styles.membershipList} aria-label="已驗證的學校帳號">
+        <ul className={styles.membershipList} aria-label="已驗證的 TronClass 帳號">
           <li>
             <strong>靜宜大學</strong>
-            <span>{hasVerifiedSchool ? '學校帳號已登入・已驗證' : '學校帳號已驗證'}</span>
+            <span>{hasVerifiedSchool ? 'TronClass 帳號已登入・已驗證' : 'TronClass 帳號已驗證'}</span>
             {!hasVerifiedSchool && <span>學生／教師資格待確認</span>}
           </li>
         </ul>

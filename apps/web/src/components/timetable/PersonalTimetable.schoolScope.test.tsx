@@ -208,10 +208,10 @@ it('does not offer a school login link for sharing when student ID sign-in is cl
   expect(screen.getByText(SHARE_SCHOOL_LOGIN_UNAVAILABLE_COPY)).toBeTruthy();
   expect(screen.queryByText(SHARE_NEEDS_SCHOOL_LOGIN_COPY)).toBeNull();
   expect(screen.queryByText(/這個功能還沒接通/)).toBeNull();
-  expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '登入 TronClass' })).toBeNull();
   expect(screen.queryByRole('button', { name: '複製分享連結' })).toBeNull();
   const common = within(screen.getByRole('region', { name: '共同空堂' }));
-  expect(common.getByText('目前尚未開放學校帳號登入，暫時無法讀取好友課表。')).toBeTruthy();
+  expect(common.getByText('目前尚未開放 TronClass 登入，暫時無法讀取好友課表。')).toBeTruthy();
   expect(common.queryByRole('link', { name: '登入查看好友' })).toBeNull();
   expect(common.getByRole('link', { name: '匯入自己的課表' }).getAttribute('href')).toBe(
     '/import?kind=timetable&campus=pu',
@@ -231,7 +231,7 @@ it('offers school login for sharing only when student ID sign-in is open', async
   await screen.findByRole('region', { name: '還沒有課表' });
   expect(screen.getByText(SHARE_NEEDS_SCHOOL_LOGIN_COPY, { exact: false })).toBeTruthy();
   expect(screen.queryByText(SHARE_SCHOOL_LOGIN_UNAVAILABLE_COPY)).toBeNull();
-  for (const name of ['登入學校帳號', '登入查看好友']) {
+  for (const name of ['登入 TronClass', '登入查看好友']) {
     const destination = new URL(
       screen.getByRole('link', { name }).getAttribute('href')!,
       'https://campus.local',
@@ -259,10 +259,10 @@ it.each([
     await screen.findByRole('region', { name: '還沒有課表' });
     expect(screen.getByText(SHARE_SCHOOL_LOGIN_UNAVAILABLE_COPY)).toBeTruthy();
     expect(screen.queryByText(SHARE_NEEDS_SCHOOL_LOGIN_COPY)).toBeNull();
-    expect(screen.queryByRole('link', { name: '登入學校帳號' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '登入 TronClass' })).toBeNull();
     const common = within(screen.getByRole('region', { name: '共同空堂' }));
     expect(common.queryByRole('link', { name: '登入查看好友' })).toBeNull();
-    expect(common.queryByText('目前尚未開放學校帳號登入，暫時無法讀取好友課表。')).toBeNull();
+    expect(common.queryByText('目前尚未開放 TronClass 登入，暫時無法讀取好友課表。')).toBeNull();
     if (error) {
       expect(common.getByRole('alert').textContent).toContain('暫時無法確認');
       fireEvent.click(common.getByRole('button', { name: '重新確認' }));
