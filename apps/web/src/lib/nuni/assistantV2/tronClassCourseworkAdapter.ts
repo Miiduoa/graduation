@@ -85,6 +85,10 @@ export async function assertTronClassCourseworkSourceCurrent(
       await grants.assertCurrent(ownerKey, grant, 'readCourseData');
     },
   });
+  if (snapshot.revision !== target.revision) return fail('TRONCLASS_BINDING_CHANGED', 409);
+  if (snapshot.partial !== false || !Array.isArray(snapshot.errors) || snapshot.errors.length ||
+      !Array.isArray(snapshot.courses))
+    return fail('COURSEWORK_UNAVAILABLE', 502);
   const matches = snapshot.courses.filter(course => course.id === target.courseId);
   if (matches.length !== 1 || !courseAuthorizesStudentHomework(matches[0]))
     return fail('COURSEWORK_UNAVAILABLE', 403);

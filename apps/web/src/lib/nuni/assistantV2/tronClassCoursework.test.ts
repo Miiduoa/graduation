@@ -305,6 +305,26 @@ describe('TronClass exact coursework authority', () => {
     expect(f.verifyIdentity).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['an incomplete upcoming list', (snapshot: TronClassSnapshot) => {
+      snapshot.partial = true;
+      snapshot.errors.push({ courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' });
+    }, 502, 'COURSEWORK_UNAVAILABLE'],
+    ['errors without the partial flag', (snapshot: TronClassSnapshot) => {
+      snapshot.errors.push({ courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。' });
+    }, 502, 'COURSEWORK_UNAVAILABLE'],
+    ['a different binding revision', (snapshot: TronClassSnapshot) => {
+      snapshot.revision = 'd'.repeat(32);
+    }, 409, 'TRONCLASS_BINDING_CHANGED'],
+  ] as const)('does not confirm a leftover grant from %s', async (_case, mutate, status, code) => {
+    const f = schoolSource();
+    mutate(f.snapshot);
+    await expect(assertTronClassCourseworkSourceCurrent({ ...f.input, grantVersion }, f.dependencies))
+      .rejects.toMatchObject({ status, code });
+    expect(f.read).toHaveBeenCalledOnce();
+    expect(f.verifyIdentity).not.toHaveBeenCalled();
+  });
+
   it.each(['teacher', 'unknown'] as const)(
     'does not confirm leftover homework grant on a %s display role', async role => {
       const f = schoolSource();
@@ -391,6 +411,35 @@ describe('TronClass batch workload with verified reservations', () => {
     f.sourceSnapshot.courses[0].courseRole = 'unknown';
     f.sourceSnapshot.courses[0].studentAuthorized = true;
     await expect(f.save(result.cards[0])).rejects.toMatchObject({ status: 403, code: 'COURSEWORK_UNAVAILABLE' });
+    expect(f.writes).toHaveLength(0);
+  });
+
+  it('does not confirm leftover homework grant after upcoming courses fail', async () => {
+    const f = lifecycle();
+    const result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    f.sourceSnapshot.partial = true;
+    f.sourceSnapshot.errors.push({
+      courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。',
+    });
+    await expect(f.save(result.cards[0])).rejects.toMatchObject({ status: 502, code: 'COURSEWORK_UNAVAILABLE' });
+    expect(f.writes).toHaveLength(0);
+  });
+
+  it('does not confirm leftover homework grant after the course index reports errors without partial', async () => {
+    const f = lifecycle();
+    const result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    f.sourceSnapshot.errors.push({
+      courseId: null, area: 'courses', message: '尚未完整讀取即將開始的課程，請稍後重新整理。',
+    });
+    await expect(f.save(result.cards[0])).rejects.toMatchObject({ status: 502, code: 'COURSEWORK_UNAVAILABLE' });
+    expect(f.writes).toHaveLength(0);
+  });
+
+  it('does not confirm leftover homework grant after the course index revision changes', async () => {
+    const f = lifecycle();
+    const result = await f.workload({ tasks: [{ ...target, estimatedMinutes: 30 }] });
+    f.sourceSnapshot.revision = 'd'.repeat(32);
+    await expect(f.save(result.cards[0])).rejects.toMatchObject({ status: 409, code: 'TRONCLASS_BINDING_CHANGED' });
     expect(f.writes).toHaveLength(0);
   });
 

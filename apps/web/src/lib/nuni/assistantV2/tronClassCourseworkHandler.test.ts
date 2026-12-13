@@ -259,6 +259,22 @@ it('rejects confirmation when authenticated course membership becomes unknown', 
   expect(writes).toBe(0);
 });
 
+it('rejects confirmation when upcoming courses fail while an ongoing grant remains', async () => {
+  const result = await (await plan()).json();
+  expect(result.cards).toHaveLength(1);
+  const card = result.cards[0];
+  school.courses.mockImplementation(async (_cookies, options) => {
+    if (options.status === 'upcoming') throw new Error('upcoming unavailable');
+    return [{ id: 12, name: '真來源格式課程', status: 'ongoing', role: 'student' }];
+  });
+  school.homework.mockClear();
+  const response = await send('confirm', { schoolId: 'pu', conversationId: binding().conversationId, token: card.token, args: card.args });
+  expect(response.status).toBe(502);
+  expect(await response.json()).toMatchObject({ error: 'COURSEWORK_UNAVAILABLE' });
+  expect(school.homework).not.toHaveBeenCalled();
+  expect(writes).toBe(0);
+});
+
 it('keeps confirmation when enrollment is a complete non-instructor list without an explicit role', async () => {
   const result = await (await plan()).json();
   expect(result.cards).toHaveLength(1);
