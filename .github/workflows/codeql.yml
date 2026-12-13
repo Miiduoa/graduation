@@ -15,11 +15,21 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # Keep the workflow lock run-scoped so a finishing analysis cannot hold the next run.
+  # The analyze job shares one group per PR so a new push cancels previous work.
+  # Push and schedule keep independent runs; they must not share a branch lock.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-run-{0}', github.run_id) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    concurrency:
+      group: ${{ github.workflow }}-analyze-${{ matrix.language }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     permissions:
       contents: read
       security-events: write
