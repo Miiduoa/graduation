@@ -7,6 +7,7 @@ import { ACCOUNT_LOGIN_FLOW_TOKEN } from '../accountLoginCoordination';
 import { GOOGLE_LOGIN_COMPLETE_PAGE, GOOGLE_LOGIN_DELIVERY_PATH, GOOGLE_LOGIN_DELIVERY_STATE,
   GOOGLE_LOGIN_DELIVERY_TTL_MS } from '../googleLoginDeliveryContract';
 import { campusLoginHandoffStore } from '../server/campusLoginHandoff';
+import { isFoodCounterEnabled } from '../foodCounter/enabled';
 import { foodCounterStore, readFoodCounterConfig } from '../foodCounter/store';
 import { apiOrigin, boundedJson, equalSecret, errorResponse, fetchJson, HANDLE, jsonResponse, LOGIN_COOKIE,
   nuniEnabled, openCookie, publicOrigin, readSession, requireSameOrigin, revokeSession, SESSION_COOKIE,
@@ -65,7 +66,7 @@ const defaults = {
   revoke: revokeSession,
   // 店員綁定失敗不影響登入；下次登入會再試。
   bindStaff: async (accountId: string, email: string) => {
-    if (!readFoodCounterConfig()) return;
+    if (!isFoodCounterEnabled() || !readFoodCounterConfig()) return;
     try { await foodCounterStore().bindEmail(accountId, email); } catch { /* retried on next sign-in */ }
   },
 };
@@ -127,7 +128,7 @@ export function createGoogleLoginDeliveryRoute(overrides: Partial<typeof default
       await deps.claim(input.browserFlow, pending.state, deps.now());
       signal.throwIfAborted();
       if (pending.expiresAt <= deps.now()) throw new NuniError(409, 'GOOGLE_LOGIN_EXPIRED');
-      if (typeof pending.verifiedEmail === 'string') {
+      if (isFoodCounterEnabled() && typeof pending.verifiedEmail === 'string') {
         try { await deps.bindStaff(account, pending.verifiedEmail); } catch { /* never blocks sign-in */ }
       }
       const response = jsonResponse({ returnUrl: pending.returnUrl });

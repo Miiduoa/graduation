@@ -218,6 +218,7 @@ it('a slow anonymous Google start cannot clear a campus session completed while 
 });
 
 it('binds invited store staff to the delivered account using the Google-verified email, without blocking sign-in', async () => {
+  vi.stubEnv('FOOD_COUNTER_ENABLED', 'true');
   const f = fixture();
   const staged = stageGoogleLogin(f.session, f.login, f.now(), 'staff@example.com');
   const state = new URL(staged.headers.get('location')!).searchParams.get('state')!;
@@ -234,9 +235,25 @@ it('binds invited store staff to the delivered account using the Google-verified
 });
 
 it('does not bind staff when the login carried no verified email', async () => {
+  vi.stubEnv('FOOD_COUNTER_ENABLED', 'true');
   const f = fixture();
   const bindStaff = vi.fn(async () => {});
   const deliver = createGoogleLoginDeliveryRoute({ ...f.deps, bindStaff });
   await deliver(request(f.state, f.cookie()));
+  expect(bindStaff).not.toHaveBeenCalled();
+});
+
+it('does not call bindStaff when the food-counter flag is off', async () => {
+  vi.stubEnv('FOOD_COUNTER_ENABLED', 'false');
+  const f = fixture();
+  const staged = stageGoogleLogin(f.session, f.login, f.now(), 'staff@example.com');
+  const state = new URL(staged.headers.get('location')!).searchParams.get('state')!;
+  const name = googleLoginPendingCookie(state);
+  const pending = openCookie(name, staged.cookies.get(name)!.value)!;
+  const bindStaff = vi.fn(async () => {});
+  const deliver = createGoogleLoginDeliveryRoute({ ...f.deps, bindStaff });
+  const cookie = `${LOGIN_COOKIE}=${sealCookie(LOGIN_COOKIE, f.login)}; ${name}=${sealCookie(name, pending)}`;
+  const delivered = await deliver(request(state, cookie));
+  expect(delivered.status).toBe(200);
   expect(bindStaff).not.toHaveBeenCalled();
 });

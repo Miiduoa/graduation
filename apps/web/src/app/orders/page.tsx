@@ -30,6 +30,7 @@ import {
   resolveOrderFocus,
 } from './orderDeepLink';
 import { PlatformOrders } from './PlatformOrders';
+import { useFoodCounterEnabled } from '@/components/FoodCounterEnabledProvider';
 import { CounterMyOrders } from '@/features/foodCounter/CounterMyOrders';
 
 const ORDER_STATUS_LABELS: Record<string, string> = {
@@ -318,6 +319,7 @@ function OrdersSources({
   campusEntry: boolean;
 }) {
   // The parent's account/context/campus/link key creates an isolated draft cache.
+  const foodCounter = useFoodCounterEnabled();
   const [cache] = useState<FoodDraftCache>(() => new Map());
   const [selectedSource, setSource] = useState<'platform' | 'legacy' | null>(null);
   // Follow resolved sign-in state until the user explicitly chooses a source.
@@ -400,7 +402,7 @@ function OrdersSources({
           orderId={platformLink.orderId}
           cache={cache}
         />
-        <CounterMyOrders context={platform.session.context} />
+        {foodCounter ? <CounterMyOrders context={platform.session.context} /> : null}
       </>
     );
   }

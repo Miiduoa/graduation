@@ -14,16 +14,6 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('@/components/AuthGuard', () => ({ useAuth: () => ({ user: { uid: 'alice' } }) }));
-// 沒有開通到店付款的店家：面板回報 null，頁面維持外部訂餐連結流程。
-vi.mock('@/features/foodCounter/CounterOrderPanel', async () => {
-  const { useEffect } = await import('react');
-  return {
-    CounterOrderPanel: ({ onLoaded }: { onLoaded?: (store: null) => void }) => {
-      useEffect(() => onLoaded?.(null), [onLoaded]);
-      return null;
-    },
-  };
-});
 vi.mock('@/components/SiteShell', () => ({
   SiteShell: ({ title, children }: { title: string; children: React.ReactNode }) => (
     <main>
@@ -78,6 +68,7 @@ it('sends the student to the shop site and does not pretend Nuni took the order'
     screen.getByText('會開啟店家自己的網站，訂單和付款由店家處理，nuni 查不到這筆訂單'),
   ).toBeTruthy();
   expect(screen.queryByRole('link', { name: /點餐|下單/ })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '點餐' })).toBeNull();
 });
 
 it('does not put an outbound button on javascript, userinfo, overlong, padded, http or data URLs', async () => {
