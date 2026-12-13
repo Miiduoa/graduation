@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { attendanceSubmissionIssue } from '@campus/shared/src/attendanceReliability';
+import {
+  activeSessionSetKey,
+  normalizeActiveSessionIds,
+} from '@campus/shared/src/attendanceStartContract';
 import QRCode from 'qrcode';
 import { useAuth } from './AuthGuard';
 import { SchoolAccountRequired } from './SchoolAccountRequired';
@@ -38,6 +42,8 @@ import {
   loadAttendanceRecords,
   loadCourseAttendance,
   startCourseAttendance,
+  ACTIVE_SESSIONS_CHANGED,
+  isActiveSessionsChanged,
   studentAttendanceHeading,
   studentCheckInSession,
   watchCourseMembership,
@@ -618,10 +624,13 @@ function Workspace({
   const [startResult, setStartResult] = useState<
     | { kind: 'done'; sessionId: string; active: boolean }
     | { kind: 'failed'; message: string }
+    | { kind: 'changed' }
     | null
   >(null);
-  const [confirmReplace, setConfirmReplace] = useState(false);
-  const requestId = useRef<string | null>(null);
+  // 教師確認當下看到的完整進行中場次；訂閱更新後集合不同就作廢，需重新確認。
+  const [confirmedActive, setConfirmedActive] = useState<string[] | null>(null);
+  // 重送沿用同一組識別碼與確認過的場次；新的確認一定換新識別碼。
+  const pendingStart = useRef<{ requestId: string; expected: string[] } | null>(null);
   const generation = useRef(0);
   const mounted = useRef(true);
   const startLock = useRef(false);
@@ -697,31 +706,44 @@ function Workspace({
     });
     return () => { active = false; stop(); };
   }, [courseId, uid, canListen, rosterAccess, liveAttempt, accessGeneration]);
-  async function start() {
+  async function start(expectedActive: readonly string[]) {
     if (startLock.current || !permission.current || liveState !== 'live') return;
     const access = permissionVersion.current;
+    const expected = normalizeActiveSessionIds(expectedActive);
     startLock.current = true;
     setStarting(true);
     setError('');
     setNotice('');
     setStartResult(null);
-    requestId.current ??= crypto.randomUUID();
+    if (
+      !pendingStart.current ||
+      activeSessionSetKey(pendingStart.current.expected) !== activeSessionSetKey(expected)
+    ) {
+      pendingStart.current = { requestId: crypto.randomUUID(), expected };
+    }
+    const attempt = pendingStart.current;
     try {
-      const result = await startCourseAttendance(courseId, requestId.current);
+      const result = await startCourseAttendance(courseId, attempt.requestId, attempt.expected);
       if (!mounted.current || access !== permissionVersion.current) return;
-      requestId.current = null;
+      pendingStart.current = null;
       setStartResult({ kind: 'done', sessionId: result.sessionId, active: result.active });
       await reload();
     } catch (reason) {
-      // The same request identity is reused on retry, so a lost reply never opens two sessions.
-      if (mounted.current && access === permissionVersion.current)
+      // 伺服器比對場次不一致時沒有寫入，這組識別碼不再沿用；其他失敗保留給重送，避免開出兩場。
+      if (isActiveSessionsChanged(reason)) {
+        if (pendingStart.current === attempt) pendingStart.current = null;
+        if (mounted.current && access === permissionVersion.current) {
+          setStartResult({ kind: 'changed' });
+          void reload();
+        }
+      } else if (mounted.current && access === permissionVersion.current)
         setStartResult({ kind: 'failed', message: attendanceError(reason) });
     } finally {
       startLock.current = false;
       if (mounted.current) {
         setStarting(false);
         // The replace confirmation stays up (as 處理中) until the server answers.
-        setConfirmReplace(false);
+        setConfirmedActive(null);
       }
     }
   }
@@ -753,6 +775,20 @@ function Workspace({
   const meeting = useCourseTodayMeeting(courseId, data?.courseName ?? '');
   const ownActive = data?.sessions.find((session) => session.active && session.teacherId === uid);
   const otherActive = data?.sessions.find((session) => session.active && session.teacherId !== uid);
+  const activeIds = normalizeActiveSessionIds(
+    (data?.sessions ?? []).filter((session) => session.active).map((session) => session.id),
+  );
+  const activeKey = activeSessionSetKey(activeIds);
+  const confirmedKey = confirmedActive ? activeSessionSetKey(confirmedActive) : null;
+  useEffect(() => {
+    if (confirmedKey === null || confirmedKey === activeKey || startLock.current) return;
+    // 確認後進行中場次有變：作廢這次確認，不讓舊確認結束另一個場次。
+    setConfirmedActive(null);
+    setStartResult({ kind: 'changed' });
+  }, [activeKey, confirmedKey]);
+  const confirmedOthers = (data?.sessions ?? []).filter(
+    (session) => session.active && session.teacherId !== uid,
+  );
   const viewerRole = data?.canStart ? 'teacher' : 'student';
   return (
     <>
@@ -810,7 +846,11 @@ function Workspace({
                 variant="primary"
                 disabled={starting || loading || !!ownActive}
                 aria-describedby={otherActive && !ownActive ? 'attendance-replace-hint' : undefined}
-                onClick={() => (otherActive ? setConfirmReplace(true) : void start())}
+                onClick={() => {
+                  setStartResult(null);
+                  if (otherActive) setConfirmedActive(activeIds);
+                  else void start(activeIds);
+                }}
               >
                 {starting ? '開啟中…' : '開啟點名'}
               </Button>
@@ -837,27 +877,48 @@ function Workspace({
                   }}
                 />
               ) : null}
-              {confirmReplace && otherActive && !ownActive ? (
+              {confirmedActive && confirmedKey === activeKey && otherActive && !ownActive ? (
                 <StateCard
                   kind={starting ? 'pending' : 'confirm'}
                   title="確認結束舊場並開始點名"
                   rows={[
                     { label: '課程', value: data.courseName },
-                    { label: '原進行中場次', value: date(otherActive.startedAt) },
+                    {
+                      label: '原進行中場次',
+                      value: confirmedOthers.map((session) => date(session.startedAt)).join('、'),
+                    },
                     { label: '開始新場次後', value: '原進行中的點名將結束' },
                   ]}
                   primaryAction={{
                     label: starting ? '開啟中…' : '結束舊場並開始',
-                    onClick: () => void start(),
+                    onClick: () => void start(confirmedActive),
                     disabled: starting,
                   }}
                   secondaryAction={{
                     label: '返回原場次',
                     onClick: () => {
-                      setConfirmReplace(false);
+                      setConfirmedActive(null);
                       landOnSession(otherActive.id);
                     },
                     disabled: starting,
+                  }}
+                />
+              ) : null}
+              {startResult?.kind === 'changed' ? (
+                <StateCard
+                  kind="error"
+                  title={ACTIVE_SESSIONS_CHANGED}
+                  rows={[
+                    { label: '課程', value: data.courseName },
+                    { label: '處理狀態', value: '尚未開始，原場次未變更' },
+                  ]}
+                  primaryAction={{
+                    label: '重新確認',
+                    onClick: () => {
+                      setStartResult(null);
+                      if (otherActive && !ownActive) setConfirmedActive(activeIds);
+                    },
+                    disabled: loading || starting,
                   }}
                 />
               ) : null}

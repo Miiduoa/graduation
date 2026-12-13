@@ -104,6 +104,19 @@ it('sends caller identity for start retries and does not accept false success', 
     signal: expect.any(AbortSignal),
   });
 });
+it('binds a start to the confirmed active sessions, with [] meaning none', async () => {
+  fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: { status: 'ABORTED', message: 'changed' } }), { status: 409 }));
+  await expect(startCourseAttendance('class', 'attempt', ['b', 'a', 'a'])).rejects.toMatchObject({
+    code: 'functions/aborted',
+  });
+  await expect(startCourseAttendance('class', 'attempt-2', [])).rejects.toBeTruthy();
+  const bodies = fetchMock.mock.calls.map((call) => JSON.parse(call[1].body).data);
+  expect(bodies[0]).toEqual({
+    groupId: 'class', requestId: 'attempt', qrExpiryMinutes: 10,
+    activeSessionContract: 1, expectedActiveSessionIds: ['a', 'b'],
+  });
+  expect(bodies[1]).toMatchObject({ activeSessionContract: 1, expectedActiveSessionIds: [] });
+});
 it('rejects blank tokens without calling the backend', async () => {
   await expect(joinCourseAttendance('class', 'session', '  ')).rejects.toThrow();
   expect(fetchMock).not.toHaveBeenCalled();
