@@ -1,7 +1,7 @@
 import {
   doc,
   getDocFromServer,
-  getDocs,
+  getDocsFromServer,
   limit,
   orderBy,
   query,
@@ -63,10 +63,18 @@ function within<T>(read: Promise<T>): Promise<T> {
   return Promise.race([read, timeout]).finally(() => clearTimeout(timer));
 }
 
+/**
+ * Every read here decides whether the list is complete, so it goes to the server. getDocs would
+ * answer from the local cache when offline (an empty set when nothing is cached), which would
+ * look like a confirmed empty or complete list. A cached answer is a failure, never evidence.
+ */
 async function rows(segments: string[], ...constraints: QueryConstraint[]): Promise<Raw[]> {
   const snapshot = await within(
-    getDocs(query(collectionFromSegments(getDb(), segments), ...constraints, limit(MAX_ROWS))),
+    getDocsFromServer(
+      query(collectionFromSegments(getDb(), segments), ...constraints, limit(MAX_ROWS)),
+    ),
   );
+  if (snapshot.metadata?.fromCache) throw new Error('unavailable');
   return snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id }));
 }
 

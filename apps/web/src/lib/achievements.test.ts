@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { getDocFromServer, getDocs } from 'firebase/firestore';
+import { getDocFromServer, getDocs, getDocsFromServer } from 'firebase/firestore';
 import { loadMyAchievements } from './achievements';
 
 // The real loader runs; only the Firestore boundary is replaced.
@@ -16,6 +16,7 @@ vi.mock('firebase/firestore', () => ({
   })),
   getDocFromServer: vi.fn(),
   getDocs: vi.fn(),
+  getDocsFromServer: vi.fn(),
 }));
 
 const SCHOOL = 'users/user-a/schools/school-a/achievements';
@@ -25,7 +26,22 @@ const CATALOG = 'achievements';
 
 type Source = Array<Record<string, unknown>> | Error;
 let sources: Record<string, Source>;
+/** What the local Firestore cache would hand back for a path while offline. */
+let cache: Record<string, Array<Record<string, unknown>>>;
+/** Paths whose server read fails because the network dropped after the profile read. */
+let offline: Set<string> | 'all';
 let profileSchool: string | undefined;
+
+function snapshot(list: Array<Record<string, unknown>>, fromCache: boolean) {
+  return {
+    docs: list.map(({ id, ...data }) => ({ id, data: () => data })),
+    metadata: { fromCache, hasPendingWrites: false },
+  };
+}
+
+function isOffline(path: string) {
+  return offline === 'all' || offline.has(path);
+}
 
 function firestoreError(code: string) {
   return Object.assign(new Error(code), { code });
@@ -35,19 +51,32 @@ beforeEach(() => {
   vi.clearAllMocks();
   profileSchool = 'school-a';
   sources = { [SCHOOL]: [], [LEGACY]: [], [ROOT]: [], [CATALOG]: [] };
+  cache = {};
+  offline = new Set();
   vi.mocked(getDocFromServer).mockImplementation(
     async () => ({ data: () => (profileSchool ? { schoolId: profileSchool } : {}) }) as never,
   );
-  vi.mocked(getDocs).mockImplementation((async (q: { path: string }) => {
+  // Server reads fail while offline, as getDocsFromServer does.
+  vi.mocked(getDocsFromServer).mockImplementation((async (q: { path: string }) => {
+    if (isOffline(q.path)) throw firestoreError('unavailable');
     const source = sources[q.path];
     if (source === undefined) throw new Error(`unexpected read ${q.path}`);
     if (source instanceof Error) throw source;
-    return { docs: source.map(({ id, ...data }) => ({ id, data: () => data })) };
+    return snapshot(source, false);
+  }) as never);
+  // getDocs answers from the cache while offline, an empty set when nothing is cached.
+  vi.mocked(getDocs).mockImplementation((async (q: { path: string }) => {
+    if (isOffline(q.path)) return snapshot(cache[q.path] ?? [], true);
+    const source = sources[q.path];
+    if (source instanceof Error) throw source;
+    return snapshot(source ?? [], false);
   }) as never);
 });
 
 function readPaths() {
-  return vi.mocked(getDocs).mock.calls.map(([q]) => (q as unknown as { path: string }).path);
+  return vi
+    .mocked(getDocsFromServer)
+    .mock.calls.map(([q]) => (q as unknown as { path: string }).path);
 }
 
 describe('loadMyAchievements against a mocked Firestore boundary', () => {
@@ -79,7 +108,7 @@ describe('loadMyAchievements against a mocked Firestore boundary', () => {
   test('3b. a read that never answers times out as a failure', async () => {
     vi.useFakeTimers();
     try {
-      vi.mocked(getDocs).mockImplementationOnce((() => new Promise(() => {})) as never);
+      vi.mocked(getDocsFromServer).mockImplementationOnce((() => new Promise(() => {})) as never);
       const pending = loadMyAchievements('user-a');
       await vi.advanceTimersByTimeAsync(15_000);
       await expect(pending).resolves.toEqual({ status: 'error', schoolId: 'school-a' });
@@ -120,7 +149,9 @@ describe('loadMyAchievements against a mocked Firestore boundary', () => {
       rows: [{ id: 'root-1', name: '第一週出席', description: undefined, completed: false }],
     });
     expect(readPaths()).toEqual([SCHOOL, LEGACY, ROOT, CATALOG]);
-    const rootQuery = vi.mocked(getDocs).mock.calls[2][0] as unknown as { constraints: unknown[] };
+    const rootQuery = vi.mocked(getDocsFromServer).mock.calls[2][0] as unknown as {
+      constraints: unknown[];
+    };
     // firestore.rules only lets the owner read userAchievements, so the query names the owner.
     expect(rootQuery.constraints).toContainEqual({ where: ['userId', '==', 'user-a'] });
   });
@@ -183,6 +214,60 @@ describe('loadMyAchievements against a mocked Firestore boundary', () => {
   test('no school on the profile reads nothing else', async () => {
     profileSchool = undefined;
     await expect(loadMyAchievements('user-a')).resolves.toEqual({ status: 'no-school' });
+    expect(getDocsFromServer).not.toHaveBeenCalled();
+  });
+});
+
+describe('a network drop after the profile read is never a complete list', () => {
+  test('offline with nothing cached is an error, not a ready empty list', async () => {
+    offline = 'all';
+    await expect(loadMyAchievements('user-a')).resolves.toEqual({
+      status: 'error',
+      schoolId: 'school-a',
+    });
     expect(getDocs).not.toHaveBeenCalled();
+  });
+
+  test('offline with cached records still asks for a retry instead of showing the cache', async () => {
+    offline = 'all';
+    cache[SCHOOL] = [{ id: 'c1', schoolId: 'school-a', name: '快取中的成就', completed: true }];
+    cache[CATALOG] = [{ id: 'first-week', name: '第一週出席' }];
+    await expect(loadMyAchievements('user-a')).resolves.toEqual({
+      status: 'error',
+      schoolId: 'school-a',
+    });
+    expect(getDocs).not.toHaveBeenCalled();
+  });
+
+  test('records read, then the catalog only available from cache: retryable, not ready', async () => {
+    sources[SCHOOL] = [{ id: 'r1', schoolId: 'school-a', achievementId: 'first-week' }];
+    offline = new Set([CATALOG]);
+    cache[CATALOG] = [{ id: 'first-week', name: '第一週出席' }];
+    await expect(loadMyAchievements('user-a')).resolves.toEqual({
+      status: 'partial',
+      schoolId: 'school-a',
+      rows: [],
+      reason: 'catalog',
+      unresolved: 1,
+    });
+    expect(getDocs).not.toHaveBeenCalled();
+  });
+
+  test('a fallback source that drops offline after an empty one is an error, not empty', async () => {
+    offline = new Set([LEGACY, ROOT]);
+    await expect(loadMyAchievements('user-a')).resolves.toEqual({
+      status: 'error',
+      schoolId: 'school-a',
+    });
+  });
+
+  test('a snapshot marked fromCache is treated as a failed read', async () => {
+    sources[LEGACY] = [{ id: 'l1', schoolId: 'school-a', name: '舊版紀錄' }];
+    vi.mocked(getDocsFromServer).mockImplementationOnce((async () => snapshot([], true)) as never);
+    await expect(loadMyAchievements('user-a')).resolves.toMatchObject({
+      status: 'partial',
+      reason: 'source',
+      rows: [{ id: 'l1', name: '舊版紀錄' }],
+    });
   });
 });
