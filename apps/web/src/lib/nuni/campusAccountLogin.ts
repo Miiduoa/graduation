@@ -125,6 +125,14 @@ function pendingLogin(request: NextRequest, state: unknown, now: number): Pendin
   return { ...value, lms: lmsStatus(value.lms) } as PendingLogin;
 }
 
+/**
+ * Cloudflare replaces an origin 502/504 with its own error page, so the browser never sees our
+ * JSON code and can only show a generic reference. Send those as 500 with the same code.
+ */
+function edgeSafeError(error: NuniError): NuniError {
+  return error.status === 502 || error.status === 504 ? new NuniError(500, error.code) : error;
+}
+
 function responseError(error: unknown) {
   if (error instanceof LoginRateLimitError) {
     logCampusLoginFailure({ code: 'RATE_LIMITED', stage: 'bff' });
@@ -138,7 +146,7 @@ function responseError(error: unknown) {
     code: error instanceof NuniError ? campusLoginLogCode(error.code) : 'SERVICE_UNAVAILABLE',
     stage: 'bff',
   });
-  return errorResponse(error);
+  return errorResponse(error instanceof NuniError ? edgeSafeError(error) : error);
 }
 
 export function createCampusAccountLoginRoutes(overrides: Partial<typeof defaults> = {}) {
