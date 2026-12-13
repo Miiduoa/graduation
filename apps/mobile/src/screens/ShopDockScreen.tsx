@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { safeNavigate } from '../utils/safeNavigate';
 import type { ServiceScreenProps } from './UnavailableFeatureScreen';
 import { Screen, Button } from '../ui/components';
+import { ActionButton, StatePanel } from '../ui/kit';
 import { theme } from '../ui/theme';
 import { MerchantHubScreen } from './MerchantHubScreen';
 import { useAuth } from '../state/auth';
@@ -291,6 +292,13 @@ function ShopHoursPanel({ schoolId, cafeteriaId }: { schoolId: string; cafeteria
   const [notice, setNotice] = useState('');
   const [websiteError, setWebsiteError] = useState('');
   const [orderingError, setOrderingError] = useState('');
+  // 門市外部連結 save (Figma R177–R179): only a cloud receipt reads as saved.
+  const [linkSave, setLinkSave] = useState<
+    | { kind: 'idle' }
+    | { kind: 'saving' }
+    | { kind: 'saved'; stored: 'cloud' | 'local'; websiteUrl: string; orderingUrl: string }
+    | { kind: 'failed'; message: string }
+  >({ kind: 'idle' });
 
   useEffect(() => {
     void loadShopStorefront(schoolId, cafeteriaId)
@@ -301,9 +309,6 @@ function ShopHoursPanel({ schoolId, cafeteriaId }: { schoolId: string; cafeteria
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 80 }}>
       {notice ? <Text style={{ color: theme.colors.text }}>{notice}</Text> : null}
-      <Text style={{ color: theme.colors.muted }}>
-        學生在店面頁看到封面介紹、營業時間與貼文。沒有接上我們點餐系統的店，可以只放外連訂餐網址。貼網址時前後空白會自動去掉，不會當成錯誤。金流還沒接到，這裡不會收款。
-      </Text>
       <View>
         <Text style={{ color: theme.colors.text, fontWeight: '600', marginBottom: 8 }}>營業時間</Text>
         <Text style={{ color: theme.colors.muted, marginBottom: 8 }}>例如「週一至週五 11:00–19:00」。</Text>
@@ -366,9 +371,13 @@ function ShopHoursPanel({ schoolId, cafeteriaId }: { schoolId: string; cafeteria
           }
         />
       </View>
-      <Button
-        text="儲存店面"
+      <ActionButton
+        label="儲存連結"
+        loading={linkSave.kind === 'saving'}
+        disabled={linkSave.kind === 'saving'}
+        testID="storefront-save"
         onPress={() => {
+          if (linkSave.kind === 'saving') return;
           const websiteIssue = storefrontUrlIssue(storefront.websiteUrl);
           const orderingIssue = storefrontUrlIssue(storefront.orderingUrl);
           setWebsiteError(websiteIssue || '');
@@ -376,21 +385,51 @@ function ShopHoursPanel({ schoolId, cafeteriaId }: { schoolId: string; cafeteria
           if (websiteIssue || orderingIssue) {
             return;
           }
+          setLinkSave({ kind: 'saving' });
           void saveShopStorefront({ schoolId, cafeteriaId, storefront })
             .then((result) => {
               setWebsiteError('');
               setOrderingError('');
-              setNotice(savedCopy(result.stored, '店面資料已更新。'));
+              setLinkSave({
+                kind: 'saved',
+                stored: result.stored,
+                websiteUrl: storefront.websiteUrl.trim(),
+                orderingUrl: storefront.orderingUrl.trim(),
+              });
             })
             .catch((error) =>
-              setNotice(
-                error instanceof Error && error.message
-                  ? error.message
-                  : '這次沒寫成。請確認這支帳號是本店人員。',
-              ),
+              setLinkSave({
+                kind: 'failed',
+                message:
+                  error instanceof Error && error.message
+                    ? error.message
+                    : '這次沒寫成。請確認這支帳號是本店人員。',
+              }),
             );
         }}
       />
+      {linkSave.kind === 'saved' &&
+      // A receipt only describes the links it saved; editing them again hides it.
+      linkSave.websiteUrl === storefront.websiteUrl.trim() &&
+      linkSave.orderingUrl === storefront.orderingUrl.trim() ? (
+        <StatePanel
+          testID="storefront-saved"
+          kind={linkSave.stored === 'cloud' ? 'done' : 'pending'}
+          title={linkSave.stored === 'cloud' ? '門市連結已儲存' : '門市連結尚未同步'}
+          rows={[
+            { label: '官方網站', value: linkSave.websiteUrl || '未填寫' },
+            { label: '外連訂餐網址', value: linkSave.orderingUrl || '未填寫' },
+          ]}
+        />
+      ) : linkSave.kind === 'failed' ? (
+        <StatePanel
+          testID="storefront-failed"
+          kind="error"
+          title="門市外部連結未完成"
+          message={linkSave.message}
+          primaryAction={{ label: '返回修改', onPress: () => setLinkSave({ kind: 'idle' }) }}
+        />
+      ) : null}
       <Text style={{ color: theme.colors.text, fontWeight: '700', marginTop: 8 }}>發一則店家貼文</Text>
       <TextInput placeholder="標題（可留空）" value={postTitle} onChangeText={setPostTitle} style={field} />
       <TextInput
