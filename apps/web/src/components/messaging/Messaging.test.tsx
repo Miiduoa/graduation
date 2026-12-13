@@ -1176,7 +1176,7 @@ it('reconnects the school account to the same notified conversation and campus',
     await act(async () => {
       render(<DmChatPage params={Promise.resolve({ conversationId: 'thread-7' })} />);
     });
-    const login = new URL(screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')!, window.location.origin);
+    const login = new URL(screen.getByRole('link', { name: '連結 TronClass' }).getAttribute('href')!, window.location.origin);
     expect(login.searchParams.get('reconnect')).toBe('school');
     expect(login.searchParams.get('campus')).toBe('ntu');
     expect(login.searchParams.get('returnUrl')).toBe('/dms/thread-7?schoolId=ntu&campus=ntu');
@@ -1257,7 +1257,7 @@ it('an explicit school inbox does not fall back to a signed-in platform account 
   try {
     render(<DmsListPage />);
     expect(screen.queryByTestId('platform-inbox')).toBeNull();
-    const link = new URL(screen.getByRole('link', { name: '連結學校帳號' }).getAttribute('href')!, window.location.origin);
+    const link = new URL(screen.getByRole('link', { name: '連結 TronClass' }).getAttribute('href')!, window.location.origin);
     expect(link.searchParams.get('returnUrl')).toBe('/dms?inbox=school&campus=pu');
     expect(watchMessagingSession).not.toHaveBeenCalled();
     expect(watchPrivateConversations).not.toHaveBeenCalled();

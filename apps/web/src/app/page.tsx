@@ -373,7 +373,7 @@ export default function HomePage() {
                           href="/classroom?campus=pu"
                           aria-describedby={`source-error-${source}`}
                         >
-                          連接學校帳號
+                          連接 TronClass
                         </Link>
                       ) : (
                         <button

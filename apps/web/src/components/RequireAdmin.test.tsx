@@ -75,7 +75,7 @@ it('a signed-out campus account cannot expose a persisted LMS session', () => {
   expect(screen.getByText('選擇要處理的教學工作')).toBeTruthy();
   expect(screen.getByRole('link', { name: '前往授課課程' }).getAttribute('href')).toBe('/classroom');
   const login = new URL(
-    screen.getByRole('link', { name: '登入學校帳號後查看課務申訴' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '登入 TronClass 後查看課務申訴' }).getAttribute('href')!,
     'https://campus.local',
   );
   expect(Object.fromEntries(login.searchParams)).toEqual({
@@ -103,7 +103,7 @@ it('preserves the selected campus and sends school login back to the actual appe
     school: 'NTHU', schoolId: 'nthu', campus: 'nthu',
   });
   const login = new URL(
-    screen.getByRole('link', { name: '登入學校帳號後查看課務申訴' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '登入 TronClass 後查看課務申訴' }).getAttribute('href')!,
     'https://campus.local',
   );
   expect(login.pathname).toBe('/login');
@@ -149,7 +149,7 @@ it('does not restore a previous campus when all campuses is selected', () => {
 it('waits for campus authentication without mounting private readers or stale task links', () => {
   campusAuth.loading = true;
   render(<RequireAdmin><p>Private records</p></RequireAdmin>);
-  expect(screen.getByRole('status').textContent).toBe('確認學校帳號…');
+  expect(screen.getByRole('status').textContent).toBe('確認 TronClass 帳號…');
   expect(screen.queryByRole('navigation', { name: '教學工作入口' })).toBeNull();
   expect(screen.queryByText('Private records')).toBeNull();
   expect(client.auth.getSession).not.toHaveBeenCalled();

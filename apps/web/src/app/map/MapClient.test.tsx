@@ -154,7 +154,7 @@ it.each(['coordinates', 'building', 'floor', 'unchanged'] as const)('revalidates
     return new URL(link.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('focus');
   };
   expect(loginFocus('用 nuni 帳號收藏')).toBeNull();
-  expect(loginFocus('查看學校帳號的既有收藏')).toBeNull();
+  expect(loginFocus('查看 TronClass 帳號的既有收藏')).toBeNull();
   const replacement = { ...original,
     ...(change === 'coordinates' ? { lat: original.lat + 0.002 } : {}),
     ...(change === 'building' ? { building: '測試用變更建築' } : {}),
@@ -173,7 +173,7 @@ it.each(['coordinates', 'building', 'floor', 'unchanged'] as const)('revalidates
   expect(new URL(google()!.getAttribute('href')!).searchParams.get('destination')).toBe(replacement.lat + ',' + replacement.lng);
   expect(new URL(apple()!.getAttribute('href')!).searchParams.get('daddr')).toBe(replacement.lat + ',' + replacement.lng);
   expect(loginFocus('用 nuni 帳號收藏')).toBe(replacement.id);
-  expect(loginFocus('查看學校帳號的既有收藏')).toBe(replacement.id);
+  expect(loginFocus('查看 TronClass 帳號的既有收藏')).toBe(replacement.id);
 });
 
 
@@ -1180,7 +1180,7 @@ it.each(['origin', 'destination'] as const)('warns before login would discard a 
   await sourceSettled();
   const loginLinks = () => [
     screen.getByRole('link', { name: '用 nuni 帳號收藏' }),
-    screen.getByRole('link', { name: '查看學校帳號的既有收藏' }),
+    screen.getByRole('link', { name: '查看 TronClass 帳號的既有收藏' }),
   ];
   const notice = () => screen.queryByText(/目前的步行規劃無法保留至登入後/);
   expect(notice()).toBeNull();
@@ -1212,7 +1212,7 @@ it('offers Google favorites and keeps an explicit school flow for existing cloud
   await sourceSettled();
   fireEvent.click(await screen.findByRole('button', { name: '查看蓋夏圖書館' }));
   const login = new URL(
-    screen.getByRole('link', { name: '查看學校帳號的既有收藏' }).getAttribute('href')!,
+    screen.getByRole('link', { name: '查看 TronClass 帳號的既有收藏' }).getAttribute('href')!,
     window.location.origin,
   );
   expect(login.pathname).toBe('/login');
@@ -1486,7 +1486,7 @@ it.each(['pu', 'tw-pu'])('keeps both login returns in sync with manually changed
   state.user = null;
   render(<MapClient school={school} route="gate,library" focus="library" />);
   await sourceSettled();
-  const returnRoutes = () => ['用 nuni 帳號收藏', '查看學校帳號的既有收藏'].map((name) => {
+  const returnRoutes = () => ['用 nuni 帳號收藏', '查看 TronClass 帳號的既有收藏'].map((name) => {
     const login = new URL(screen.getByRole('link', { name }).getAttribute('href')!, window.location.origin);
     const destination = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
     expect(destination.searchParams.get('schoolId')).toBe(school);
@@ -1536,7 +1536,7 @@ it('keeps an untouched deep-link route in login returns when the official source
   render(<MapClient school="pu" route="gate,library" />);
   await sourceSettled();
   expect(screen.getByRole('button', { name: '重新讀取地點資料' })).toBeTruthy();
-  const routes = ['用 nuni 帳號收藏', '查看學校帳號的既有收藏'].map((name) => {
+  const routes = ['用 nuni 帳號收藏', '查看 TronClass 帳號的既有收藏'].map((name) => {
     const login = new URL(screen.getByRole('link', { name }).getAttribute('href')!, window.location.origin);
     return new URL(login.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('route');
   });
@@ -2022,13 +2022,13 @@ it('does not restore a manually chosen provisional route across login after sour
   fireEvent.click(screen.getByRole('button', { name: '查看' + destination.name }));
   fireEvent.click(screen.getByRole('button', { name: '設為終點' }));
   await sourceSettled();
-  const returnRoutes = () => ['用 nuni 帳號收藏', '查看學校帳號的既有收藏'].map(name => {
+  const returnRoutes = () => ['用 nuni 帳號收藏', '查看 TronClass 帳號的既有收藏'].map(name => {
     const link = new URL(screen.getByRole('link', { name }).getAttribute('href')!, window.location.origin);
     return new URL(link.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('route');
   });
   expect(screen.getByRole('region', { name: '步行導航' })).toBeTruthy();
   expect(returnRoutes()).toEqual([null, null]);
-  const returnFocuses = () => ['用 nuni 帳號收藏', '查看學校帳號的既有收藏'].map(name => {
+  const returnFocuses = () => ['用 nuni 帳號收藏', '查看 TronClass 帳號的既有收藏'].map(name => {
     const link = new URL(screen.getByRole('link', { name }).getAttribute('href')!, window.location.origin);
     return new URL(link.searchParams.get('returnUrl')!, window.location.origin).searchParams.get('focus');
   });

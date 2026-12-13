@@ -80,6 +80,6 @@ export function membershipReceiptMessage(receipt: NuniMembershipReceipt): string
 /** Presentation guard only: never grants or changes a school role or membership. */
 export function existingSchoolAccountRequestMessage(input: NuniMembershipRequest, verifiedPuAccount: boolean): string | null {
   return verifiedPuAccount && input.claimedEmail.endsWith('@pu.edu.tw')
-    ? '你的靜宜學校帳號已透過 TronClass 驗證，不需要再次申請。'
+    ? '你的靜宜 TronClass 帳號已驗證，不需要再次申請。'
     : null;
 }

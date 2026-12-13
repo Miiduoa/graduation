@@ -110,7 +110,7 @@ it('requires school Firebase account and does not invent posts while loading', a
   await act(async () => {
     renderPage();
   });
-  expect(screen.getByRole('link', { name: '登入學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '登入 TronClass' })).toBeTruthy();
   expect(loadGroupDiscussionPage).not.toHaveBeenCalled();
 });
 
@@ -168,7 +168,7 @@ it('leave during publish keeps the same intent so remount retry confirms one pos
       </Suspense>,
     );
   });
-  expect(screen.getByRole('link', { name: '登入學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '登入 TronClass' })).toBeTruthy();
   expect(firstScope()).toBe(false);
   await act(async () =>
     first.resolve({

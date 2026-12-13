@@ -370,7 +370,7 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
   return (
     <div role="region" aria-label="學校課務狀態" aria-busy={busy}>
       {message && <p role={view.phase === 'error' ? 'alert' : 'status'}>{message}</p>}
-      {busy && <p role="status">{view.phase === 'checking' ? '正在確認學校帳號…' : '正在更新學校課務…'}</p>}
+      {busy && <p role="status">{view.phase === 'checking' ? '正在確認 TronClass 帳號…' : '正在更新學校課務…'}</p>}
       {view.phase === 'ready' && !snapshot && (
         <p role="status">學校課務尚未讀取，請按「更新課務」。</p>
       )}
@@ -389,7 +389,7 @@ function SchoolCourseworkStatus({ coursework, coverage }: {
             {view.reconnect ? '重新連接玩課雲' : '連接靜宜玩課雲'}
           </Link>
           <Link className="btn" href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">
-            {view.reconnect ? '重新登入學校帳號' : '登入學校帳號'}
+            {view.reconnect ? '重新登入 TronClass' : '登入 TronClass'}
           </Link>
         </>
       )}
@@ -1483,7 +1483,7 @@ function PersonalCalendarWorkspace({
         </div>
         {tronClassEnabled && <SchoolCourseworkStatus coursework={tronClass} coverage={tronClassCoverage} />}
         {isProvidenceSchoolId(scope.schoolId) && !nuniAccountId && user?.uid && (
-          <p><Link href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">登入學校帳號</Link>{' '}以查看學校課務。
+          <p><Link href="/auth/platform/campus?returnUrl=%2Fcalendar%3Fcampus%3Dpu">登入 TronClass</Link>{' '}以查看學校課務。
           </p>
         )}
         {!signedIn && !authLoading && !nuniLoading ? (

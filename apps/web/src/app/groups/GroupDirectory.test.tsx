@@ -66,7 +66,7 @@ it('requires a real account even with an old administrator demo role', () => {
   localStorage.setItem('demoRole', 'admin');
   account.user = null;
   render(<GroupsPage />);
-  expect(screen.getByRole('link', { name: '登入學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '登入 TronClass' })).toBeTruthy();
   expect(loadMyGroups).not.toHaveBeenCalled();
   expect(screen.queryByText(/王大明|資料結構|未讀訊息/)).toBeNull();
 });
@@ -266,7 +266,7 @@ it('discards an old response after logout and signing back into the same UID', a
   const view = render(<GroupsPage />);
   account.user = null;
   view.rerender(<GroupsPage />);
-  expect(screen.getByRole('link', { name: '登入學校帳號' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '登入 TronClass' })).toBeTruthy();
   account.user = { uid: 'alice' };
   view.rerender(<GroupsPage />);
   await screen.findByText('本人社團');

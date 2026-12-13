@@ -14,7 +14,7 @@ import styles from './settings.module.css';
 export function AssignmentWatchEditor({ schoolId }: { schoolId: string }) {
   const scope = useLectureWatchScope();
   if (!scope || lectureWatchSchoolId(scope.schoolId) !== lectureWatchSchoolId(schoolId))
-    return <p>請登入學校帳號並選擇校園，才能設定未繳作業提醒。</p>;
+    return <p>請登入 TronClass 並選擇校園，才能設定未繳作業提醒。</p>;
   return <ScopedAssignment key={JSON.stringify(scope)} scope={scope} />;
 }
 

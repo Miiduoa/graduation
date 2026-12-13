@@ -22,9 +22,9 @@ function TeachingDestinations({ signedIn }: { signedIn: boolean }) {
         </li>
         <li>
           <Link href={signedIn ? appealsHref : schoolLoginHref(appealsHref)}>
-            {signedIn ? '前往課務申訴審核' : '登入學校帳號後查看課務申訴'}
+            {signedIn ? '前往課務申訴審核' : '登入 TronClass 後查看課務申訴'}
           </Link>
-          <p>校方課務申訴需要學校帳號與該課程的審核權限。</p>
+          <p>校方課務申訴需要 TronClass 帳號與該課程的審核權限。</p>
         </li>
       </ul>
     </nav>
@@ -95,7 +95,7 @@ function TeachingAccess() {
 export function RequireAdmin({ children }: { children: ReactNode }) {
   void children;
   const { user, loading } = useAuth();
-  if (loading) return <p role="status">確認學校帳號…</p>;
+  if (loading) return <p role="status">確認 TronClass 帳號…</p>;
   if (!user)
     return (
       <section className="card" style={{ padding: 24 }}>

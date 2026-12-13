@@ -136,8 +136,8 @@ function SchoolInfoContent({
         <SummaryCard title="我的身分">
           {identity}
           {!authLoading && !schoolLinked ? (
-            <EntryGroup label="學校帳號">
-              <EntryRow name="連結學校帳號" href={`/login${schoolSearch}`} />
+            <EntryGroup label="TronClass 帳號">
+              <EntryRow name="連結 TronClass" href={`/login${schoolSearch}`} />
             </EntryGroup>
           ) : null}
         </SummaryCard>

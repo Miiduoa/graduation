@@ -209,7 +209,7 @@ export default function ProfilePage() {
           kind="error"
           size="inline"
           headingLevel={2}
-          title="暫時無法確認學校帳號"
+          title="暫時無法確認 TronClass 帳號"
           description={`${loadFailureCopy(error, { online: navigator.onLine })}。`}
           retryLabel="重新整理"
           onRetry={() => window.location.reload()}

@@ -173,7 +173,7 @@ function UnreadFeed({
         </div>
       ) : feed.status === 'membership' ? (
         <p className={styles.empty}>
-          請使用已連結這個校園的學校帳號查看通知。 <Link href={inboxHref}>前往通知匣</Link>
+          請使用已連結這個校園的 TronClass 帳號查看通知。 <Link href={inboxHref}>前往通知匣</Link>
         </p>
       ) : feed.status === 'error' ? (
         <>

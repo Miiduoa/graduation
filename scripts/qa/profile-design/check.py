@@ -72,7 +72,7 @@ async def run_scenario(browser, base, scenario):
         if state == 'profile-error':
             await expect(page.get_by_role('heading', name='暫時無法讀取個人資料')).to_be_visible()
         elif state == 'identity-error':
-            await expect(page.get_by_role('heading', name='暫時無法確認學校帳號')).to_be_visible()
+            await expect(page.get_by_role('heading', name='暫時無法確認 TronClass 帳號')).to_be_visible()
             await expect(page.locator('#profile-personal')).not_to_contain_text('TEST-0001')
         elif state == 'empty':
             await expect(page.get_by_text('尚未填寫個人資料', exact=True)).to_be_visible()

@@ -19,7 +19,7 @@ export function LibraryLoanNotice(props: {
   loanId: string;
 }) {
   const { user, loading } = useAuth();
-  if (loading) return <p role="status">正在確認學校帳號…</p>;
+  if (loading) return <p role="status">正在確認 TronClass 帳號…</p>;
   if (!user) {
     const { schoolId, sourceSchoolId, loanId } = props;
     if (
