@@ -88,8 +88,11 @@ test('release blocks rollout on missing settings access and rolls back if fresh 
   const before = workflow.indexOf('career-release-gate.mjs settings release-evidence/pre-rollout.json');
   const after = workflow.indexOf('career-release-gate.mjs feed release-evidence/after.json');
   const rollback = workflow.indexOf('      - name: Restore previous Web image after failed verification');
-  assert.ok(before > 0 && before < rollout && rollout < after && after < rollback);
-  assert.match(workflow.slice(rollback), /if: failure\(\) && steps\.rollout\.outcome == 'success'/);
+  const evidence = workflow.indexOf('      - name: Preserve sanitized release evidence', rollback);
+  assert.ok(before > 0 && before < rollout && rollout < after && after < rollback && rollback < evidence);
+  const rollbackStep = workflow.slice(rollback, evidence);
+  assert.match(rollbackStep, /^        if: \(failure\(\) \|\| cancelled\(\)\) && steps\.rollout\.outcome == 'success' && steps\.verify\.outcome != 'success'$/m);
+  assert.match(rollbackStep, /^        run: node deploy\/web\/release-check\.mjs rollback release-evidence\/before\.json$/m);
 });
 
 
