@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POLICY_VERSION } from '@/lib/legal';
+import { loginHref } from '@/lib/navigation';
 import { CampusAccountEntry, type CampusLoginCapability } from './CampusAccountEntry';
 
 const accountA = 'pa_11111111-1111-4111-8111-111111111111';
@@ -274,6 +275,33 @@ describe('campus account entry boundaries', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each([
+    '/grades?tab=semester&campus=pu',
+    '/lost-found?source=school&schoolId=pu',
+  ])('returns to the school task %s after campus sign-in', async (returnUrl) => {
+    mocks.fetch
+      .mockResolvedValueOnce(response(started()))
+      .mockResolvedValueOnce(response(completed({ returnUrl, lms: { status: 'connected' } })));
+    render(entry({ returnUrl }));
+    fill();
+    submit();
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(returnUrl));
+    expect(JSON.parse(mocks.fetch.mock.calls[0][1].body).returnUrl).toBe(returnUrl);
+    expect(mocks.fetch.mock.calls[1][0]).toBe('/auth/platform/campus/complete');
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    '/grades?tab=semester&campus=pu',
+    '/lost-found?source=school&schoolId=pu',
+  ])('keeps other login methods on the login page for school task %s', (returnUrl) => {
+    render(entry({ returnUrl }));
+    expect(screen.getByRole('link', { name: '其他登入方式' }).getAttribute('href')).toBe(
+      loginHref(returnUrl),
+    );
+  });
+
   it('only announces connected coursework when the server explicitly reports it', async () => {
     signedIn();
     mocks.fetch.mockResolvedValue(
@@ -390,8 +418,36 @@ describe('campus account entry boundaries', () => {
     expect(mocks.auth.session?.platformAccountId).toBe(accountA);
     expect(screen.getByRole('heading', { name: '確認帳號歸屬' })).toBeTruthy();
     expect(screen.queryByRole('form')).toBeNull();
-    expect(screen.getByRole('link', { name: '返回登入' }).getAttribute('href')).toContain(encodeURIComponent(destination));
+    expect(screen.getByRole('link', { name: '返回登入' }).getAttribute('href')).toBe(loginHref(destination));
     expect(screen.getByRole('link', { name: '聯絡支援' }).getAttribute('href')).toBe('/support');
+  });
+
+  it.each([
+    '/grades?tab=semester&campus=pu',
+    '/lost-found?source=school&schoolId=pu',
+  ])('sends 返回登入 to the login page for school task %s', async (returnUrl) => {
+    signedIn();
+    mocks.fetch.mockResolvedValue(response({ error: 'CAMPUS_LOGIN_CONFLICT' }, 409));
+    render(entry({ returnUrl }));
+    fill();
+    submit();
+    const back = await screen.findByRole('link', { name: '返回登入' });
+    expect(back.getAttribute('href')).toBe(loginHref(returnUrl));
+    expect(back.getAttribute('href')?.startsWith('/login?')).toBe(true);
+    expect(back.getAttribute('href')).not.toContain('/auth/account');
+  });
+
+  it.each([
+    '/grades?tab=semester&campus=pu',
+    '/lost-found?source=school&schoolId=pu',
+  ])('keeps the school task on the check-required back link %s', async (returnUrl) => {
+    mocks.fetch.mockResolvedValue(response({ error: 'CAMPUS_LOGIN_UNAVAILABLE' }, 503));
+    render(entry({ returnUrl }));
+    fill();
+    submit();
+    expect((await screen.findByRole('link', { name: '返回原任務' })).getAttribute('href')).toBe(
+      returnUrl,
+    );
   });
 
   it.each([/我已閱讀/, /我已滿 18 歲/])('does not submit campus credentials without the required account confirmation %s', (label) => {

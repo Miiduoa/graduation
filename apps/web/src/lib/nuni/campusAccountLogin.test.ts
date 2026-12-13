@@ -385,6 +385,18 @@ describe('campus account browser entry', () => {
     expect(await finish.json()).toMatchObject({ returnUrl: '/classroom' });
   });
 
+  it.each([
+    '/grades?tab=semester&campus=pu',
+    '/lost-found?source=school&schoolId=pu',
+  ])('preserves school-task returnUrl %s through start and complete', async (returnUrl) => {
+    const f = fixture();
+    const start = await f.start(request('start', { ...body(), returnUrl }));
+    expect(start.status).toBe(200);
+    const finish = await f.complete(request('complete', { state }, { cookies: pending(start) }));
+    expect(finish.status).toBe(200);
+    expect(await finish.json()).toMatchObject({ returnUrl });
+  });
+
   it('does not consume, clear or revoke a mismatching pending login', async () => {
     const f = fixture(); const start = await f.start(request('start', body()));
     const result = await f.complete(request('complete', { state: 'z'.repeat(43) }, { cookies: pending(start) }));
