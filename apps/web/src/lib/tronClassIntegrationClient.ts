@@ -7,7 +7,7 @@ import {
 import { LMS_MATERIAL_TEXT_MAX } from '@campus/shared/src/puLmsReadonly';
 import { decodeTronClassCourseExams } from '@campus/shared/src/tronClassCourseExams';
 import { decodeTronClassCourseGrades, type TronClassCourseGradesResult } from '@campus/shared/src/tronClassCourseGrades';
-import { isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
+import { consistentTronClassStudentGrant, isTronClassCourseRole } from '@campus/shared/src/tronClassCourseRole';
 import { decodeTronClassOtherActivities } from '@campus/shared/src/tronClassOtherActivities';
 import { isTronClassSubmissionHistory } from '@campus/shared/src/tronClassSubmissionHistory';
 import { isTronClassSubmissionAvailability } from '@campus/shared/src/tronClassSubmissionAvailability';
@@ -261,6 +261,8 @@ export function parseTronClassResult(action: string, value: unknown, input: Reco
           (item.schedule === undefined || (typeof item.schedule === 'string' && item.schedule.length <= 500)) &&
           isText(item.status) &&
           (item.courseRole === undefined || isTronClassCourseRole(item.courseRole)) &&
+          (item.studentAuthorized === undefined || typeof item.studentAuthorized === 'boolean') &&
+          consistentTronClassStudentGrant(item) &&
           isText(item.href),
         1000,
       ) ||

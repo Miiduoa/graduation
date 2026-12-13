@@ -157,4 +157,13 @@ describe('tronClassTimetableDrafts', () => {
       options,
     )).toEqual([]);
   });
+
+  it.each(['teacher', 'unknown'] as const)(
+    'does not import leftover homework grant on a %s display role', courseRole => {
+      expect(tronClassTimetableDrafts(
+        [course({ courseRole, studentAuthorized: true, scheduleText: '星期五 09:10-12:00 資訊館302' })],
+        options,
+      )).toEqual([]);
+    },
+  );
 });

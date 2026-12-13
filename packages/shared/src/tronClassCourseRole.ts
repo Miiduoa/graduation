@@ -126,7 +126,40 @@ export function authorizedTronClassStudentRole(evidence: TronClassCourseRoleEvid
 
 /** The same grant as `authorizedTronClassStudentRole`, carried on a parsed course. */
 export function authorizedTronClassStudentCourse(
-  course: { studentAuthorized?: boolean } | undefined,
+  course: { studentAuthorized?: boolean; courseRole?: TronClassCourseRole } | undefined,
 ): boolean {
-  return course?.studentAuthorized === true;
+  return course?.studentAuthorized === true && course.courseRole === 'student';
+}
+
+/** Wire payloads must not grant homework beside a non-student display role. */
+export function consistentTronClassStudentGrant(course: {
+  studentAuthorized?: unknown;
+  courseRole?: unknown;
+}): boolean {
+  if (course.studentAuthorized === undefined) return true;
+  if (typeof course.studentAuthorized !== 'boolean') return false;
+  return course.studentAuthorized !== true || course.courseRole === 'student';
+}
+
+/**
+ * Ongoing and upcoming rows for the same course keep only the conservative
+ * intersection. A conflicting role or a missing grant never inherits the
+ * other feed's homework authorization.
+ */
+export function intersectDuplicateTronClassCourse(
+  previous: { id: number; courseRole?: TronClassCourseRole; studentAuthorized?: boolean },
+  incoming: { courseRole?: TronClassCourseRole; studentAuthorized?: boolean },
+  deniedStudentRoles: Set<number>,
+): void {
+  if (previous.courseRole !== incoming.courseRole) {
+    previous.courseRole = 'unknown';
+    deniedStudentRoles.add(previous.id);
+  }
+  if (
+    deniedStudentRoles.has(previous.id) ||
+    previous.studentAuthorized !== true ||
+    incoming.studentAuthorized !== true
+  ) {
+    delete previous.studentAuthorized;
+  }
 }

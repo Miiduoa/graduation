@@ -171,7 +171,7 @@ it.each([
 
 it('explains withheld results when the school does not confirm a student role in the course', async () => {
   const { directory, index, exams } = school();
-  directory.mockResolvedValueOnce({ ...index, courses: [{ ...course, courseRole: 'teacher' }] });
+  directory.mockResolvedValueOnce({ ...index, courses: [{ ...course, courseRole: 'teacher', studentAuthorized: undefined }] });
   exams.mockResolvedValueOnce(Response.json(examList([{ ...exam, attempted: null, attempts: null, scoreStatus: 'unread' }])));
   render(await page({ courseId: '12', view: 'exams' }));
   await screen.findByRole('heading', { name: '期末測驗' });
@@ -599,7 +599,7 @@ it('retires a late activity response when the account changes even if course and
 
 it('does not open a student editor from a deep link when the fresh coursework response confirms a teacher role', async () => {
   const { read, calls } = school();
-  read.mockResolvedValue({ ...snapshot, courses: [{ ...course, courseRole: 'teacher' }] });
+  read.mockResolvedValue({ ...snapshot, courses: [{ ...course, courseRole: 'teacher', studentAuthorized: undefined }] });
   render(await page());
   await screen.findByRole('link', { name: '前往校方查看授課作業（另開分頁）' });
   expect(screen.queryByLabelText('作業內容')).toBeNull();
@@ -651,7 +651,7 @@ it('preserves the attendance directory through sign-in without requesting school
 
 it('sends a confirmed teacher to school attendance management without student check-in requests', async () => {
   const { calls, directory, index } = school();
-  directory.mockResolvedValueOnce({ ...index, courses: [{ ...course, courseRole: 'teacher' }] });
+  directory.mockResolvedValueOnce({ ...index, courses: [{ ...course, courseRole: 'teacher', studentAuthorized: undefined }] });
   render(await page({ campus: 'pu', courseId: '12', view: 'attendance' }));
   await screen.findByRole('heading', { name: '教師點名' });
   const schoolLink = screen.getByRole('link', { name: '到校方課程管理點名（另開分頁）' });

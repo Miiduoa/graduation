@@ -77,6 +77,15 @@ describe('school coursework on Today', () => {
     expect(data.courses[0].role).toBe('instructor');
   });
 
+  it.each(['teacher', 'unknown'] as const)(
+    'does not treat leftover homework grant on a %s display role as personal work', courseRole => {
+      const data = tronClassHomeData(snapshot({
+        courses: [{ ...course, courseRole, studentAuthorized: true }],
+      }));
+      expect(data.tasks).toEqual([]);
+    },
+  );
+
   it('does not describe partial or unknown-only reads as empty complete work', () => {
     const original = snapshot();
     const data = tronClassHomeData(snapshot({ partial: true, homework: [{ ...original.homework[0], submitted: null }] }));

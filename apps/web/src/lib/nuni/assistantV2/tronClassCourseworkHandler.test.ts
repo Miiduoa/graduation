@@ -167,7 +167,7 @@ it('uses the real adapter and school parser from planning through verified write
   expect(result).toMatchObject({ stopReason: '', modelCalls: 0, simulation: false });
   expect(result.cards).toHaveLength(1); expect(writes).toBe(0);
   expect(fetcher.mock.calls.length).toBeLessThanOrEqual(12);
-  expect(school.homework).toHaveBeenCalledOnce(); expect(school.courses).toHaveBeenCalledTimes(2);
+  expect(school.homework).toHaveBeenCalledOnce(); expect(school.courses).toHaveBeenCalledTimes(4);
   expect(school.identity).toHaveBeenCalledOnce();
   expect(fetcher.mock.calls.every(([url]) => !String(url).includes('class-workspaces'))).toBe(true);
   fetcher.mockClear();
@@ -356,7 +356,7 @@ it('runs a real batch workload route and saves all sessions with fresh school ch
     workload: { plannedMinutes: 90, unplannedMinutes: 0, sourceCoverage: 'complete' } });
   expect(result.cards).toHaveLength(3);
   expect(school.homework).toHaveBeenCalledOnce();
-  expect(school.courses).toHaveBeenCalledTimes(2);
+  expect(school.courses).toHaveBeenCalledTimes(4);
   expect(school.identity).toHaveBeenCalledOnce();
   expect(writes).toBe(0);
   expect(fetcher.mock.calls.every(([url]) => !String(url).includes('class-workspaces'))).toBe(true);

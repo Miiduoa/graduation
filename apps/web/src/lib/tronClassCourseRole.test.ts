@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { decodeTronClassCourseIndex } from '@campus/shared/src/tronClassCourseIndex';
-import { authorizedTronClassStudentRole, isTronClassCourseRole, listedTronClassCourseRole, parseTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
+import {
+  authorizedTronClassStudentCourse, authorizedTronClassStudentRole, consistentTronClassStudentGrant,
+  intersectDuplicateTronClassCourse, isTronClassCourseRole, listedTronClassCourseRole,
+  parseTronClassCourseRole, tronClassCourseRoleEvidence,
+} from '@campus/shared/src/tronClassCourseRole';
 
 describe('TronClass course context', () => {
   it.each(['student', 'teacher'] as const)('keeps an explicit %s role scoped to its course', role => {
@@ -120,6 +124,59 @@ describe('TronClass course context', () => {
     expect(decodeTronClassCourseIndex({
       ...index, courses: [{ ...course, courseRole: 'student', studentAuthorized: 'true' }],
     })).toBeNull();
+  });
+
+  it.each(['teacher', 'unknown', undefined] as const)(
+    'rejects a homework grant beside a %s display role on the client course index', courseRole => {
+      const row = courseRole === undefined
+        ? { ...course, studentAuthorized: true }
+        : { ...course, courseRole, studentAuthorized: true };
+      expect(consistentTronClassStudentGrant(row)).toBe(false);
+      expect(authorizedTronClassStudentCourse(row)).toBe(false);
+      expect(decodeTronClassCourseIndex({ ...index, courses: [row] })).toBeNull();
+    },
+  );
+
+  it('does not treat a leftover homework grant as personal work without a student role', () => {
+    expect(authorizedTronClassStudentCourse({ courseRole: 'student', studentAuthorized: true })).toBe(true);
+    expect(authorizedTronClassStudentCourse({ courseRole: 'unknown', studentAuthorized: true })).toBe(false);
+    expect(authorizedTronClassStudentCourse({ courseRole: 'teacher', studentAuthorized: true })).toBe(false);
+    expect(authorizedTronClassStudentCourse({ courseRole: 'student' })).toBe(false);
+  });
+
+  it.each([
+    ['student', 'teacher'],
+    ['teacher', 'student'],
+    ['student', 'unknown'],
+    ['unknown', 'student'],
+  ] as const)('clears a homework grant when duplicate feeds disagree %s then %s', (first, second) => {
+    const denied = new Set<number>();
+    const previous = {
+      id: 101, courseRole: first,
+      ...(first === 'student' ? { studentAuthorized: true as const } : {}),
+    };
+    if (first === 'teacher') denied.add(101);
+    intersectDuplicateTronClassCourse(previous, {
+      courseRole: second,
+      ...(second === 'student' ? { studentAuthorized: true as const } : {}),
+    }, denied);
+    expect(previous.courseRole).toBe('unknown');
+    expect(previous).not.toHaveProperty('studentAuthorized');
+    expect(denied.has(101)).toBe(true);
+    expect(authorizedTronClassStudentCourse(previous)).toBe(false);
+  });
+
+  it.each([
+    [{ studentAuthorized: true as const }, {}],
+    [{}, { studentAuthorized: true as const }],
+  ])('clears a same-role grant when the other feed omits it: %j', (firstGrant, secondGrant) => {
+    const denied = new Set<number>();
+    const previous = { id: 101, courseRole: 'student' as const, ...firstGrant };
+    intersectDuplicateTronClassCourse(previous, { courseRole: 'student', ...secondGrant }, denied);
+    expect(previous.courseRole).toBe('student');
+    expect(previous).not.toHaveProperty('studentAuthorized');
+    expect(denied.size).toBe(0);
+    expect(authorizedTronClassStudentCourse(previous)).toBe(false);
   });
 
   it('preserves older responses without inferring student enrollment', () => {

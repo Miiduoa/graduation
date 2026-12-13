@@ -1,4 +1,4 @@
-import { isTronClassCourseRole, type TronClassCourseRole } from './tronClassCourseRole';
+import { consistentTronClassStudentGrant, isTronClassCourseRole, type TronClassCourseRole } from './tronClassCourseRole';
 
 /** A course picker can load before any homework, announcement or material feed. */
 export type TronClassCourseSummary = {
@@ -61,6 +61,7 @@ export function decodeTronClassCourseIndex(value: unknown): TronClassCourseIndex
       (row.schedule !== undefined && !text(row.schedule, 500)) || !text(row.status, 40) ||
       (Object.hasOwn(row, 'courseRole') && !isTronClassCourseRole(row.courseRole)) ||
       (Object.hasOwn(row, 'studentAuthorized') && typeof row.studentAuthorized !== 'boolean') ||
+      !consistentTronClassStudentGrant(row) ||
       row.href !== `https://tronclass.pu.edu.tw/course/${row.id}/content`) return null;
     const teachers: string[] = [];
     for (const name of row.teachers) {

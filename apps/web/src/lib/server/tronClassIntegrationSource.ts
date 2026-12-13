@@ -2,7 +2,7 @@ import type { TronClassCourseGradesResult } from '@campus/shared/src/tronClassCo
 import { normalizeTronClassOtherActivityType, type TronClassOtherActivity } from '@campus/shared/src/tronClassOtherActivities';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassCourseIndex, TronClassCourseIndexError } from '@campus/shared/src/tronClassCourseIndex';
-import { authorizedTronClassStudentRole, listedTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
+import { authorizedTronClassStudentRole, intersectDuplicateTronClassCourse, listedTronClassCourseRole, tronClassCourseRoleEvidence } from '@campus/shared/src/tronClassCourseRole';
 import { parseTaipeiInstant } from '@campus/shared/src/taipeiTime';
 import {
   HOMEWORK_MAX_PAGES,
@@ -500,8 +500,8 @@ function createTronClassCourseOperation(dependencies: TronClassReaderDependencie
               if (!previous) {
                 indexed.set(item.id, item);
                 courses.push(item);
-              } else if (previous.courseRole !== item.courseRole) {
-                previous.courseRole = 'unknown';
+              } else {
+                intersectDuplicateTronClassCourse(previous, item, deniedStudentRoles);
               }
             }
           } catch (error) {

@@ -61,6 +61,33 @@ export async function assertTronClassCourseworkSourceCurrent(
   if (grant.permissions.readCourseData !== true) return fail('TRONCLASS_AGENT_PERMISSION_REQUIRED', 403);
   if (grant.revision !== target.revision || grant.version !== input.grantVersion)
     return fail('TRONCLASS_AGENT_PERMISSION_CHANGED', 409);
+  const bound = await bindings.requireBinding(ownerKey, target.revision);
+  input.signal.throwIfAborted();
+  if (bound.schoolId !== 'pu' || bound.revision !== target.revision ||
+      !Number.isSafeInteger(bound.userId) || bound.userId <= 0)
+    return fail('TRONCLASS_BINDING_CHANGED', 409);
+  const read = dependencies.read ?? createTronClassIntegrationReader({ bindings, now: dependencies.now });
+  const snapshot = await read(ownerKey, {
+    courseId: target.courseId,
+    revision: target.revision,
+    requireCompleteCourses: true,
+    acceptCourseIndex: index => {
+      const matches = index.courses.filter(course => course.id === target.courseId);
+      return matches.length === 1 && courseAuthorizesStudentHomework(matches[0]);
+    },
+    include: { homework: false, announcements: false, materials: false },
+  }, input.signal, {
+    binding: bound,
+    assertGrant: async () => {
+      input.signal.throwIfAborted();
+      await bindings.assertCurrent(ownerKey, target.revision, bound.userId);
+      input.signal.throwIfAborted();
+      await grants.assertCurrent(ownerKey, grant, 'readCourseData');
+    },
+  });
+  const matches = snapshot.courses.filter(course => course.id === target.courseId);
+  if (matches.length !== 1 || !courseAuthorizesStudentHomework(matches[0]))
+    return fail('COURSEWORK_UNAVAILABLE', 403);
 }
 
 /**
