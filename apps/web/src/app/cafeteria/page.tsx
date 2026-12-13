@@ -225,7 +225,7 @@ function CafeteriaContent({ schoolId, schoolName }: { schoolId: string; schoolNa
           </div>
           {options.favoriteNotice && <p role="status">{options.favoriteNotice}</p>}
           {categories.length > 0 ? (
-            <div className={styles.categories} role="group" aria-label="餐點分類">
+            <div className={styles.categories} role="group" aria-label="餐點分類" data-scroll-row="">
               <button
                 type="button"
                 onClick={() => changeFilters({ category: '' })}
