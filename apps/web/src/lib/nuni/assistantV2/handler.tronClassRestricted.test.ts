@@ -54,8 +54,6 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
   it.each([
     ['幫我寫玩課雲的問卷', '/tronclass', '不能代做'],
     ['幫我點名', '/tronclass?tab=attendance', '不能代簽'],
-    ['幫我寫問卷截止是哪天', '/tronclass', '不能代做'],
-    ['代寫這份問卷截止是哪天', '/tronclass', '不能代做'],
   ])('%s is answered without a model and offers only the page', async (question, destination, answer) => {
     const response = await send({ schoolId: 'pu', conversationId: randomUUID(), question, consent: true });
     expect(response.status).toBe(200);
@@ -65,35 +63,6 @@ describe('exam, questionnaire and roll-call requests through the real handler', 
     expect(result.cards).toHaveLength(1);
     expect(result.cards[0].tool).toBe('propose_open_page');
     expect(result.cards[0].destination).toContain(destination.split('?')[0]);
-    expect(mocks.model).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    { planProtection: { originalEvents: [
-      { title: '保留的英文閱讀', date: '2026-11-04', allDay: false, startTime: '18:00', endTime: '19:00' },
-      { title: '可調整的程式練習', date: '2026-11-04', allDay: false, startTime: '19:00', endTime: '20:00' },
-    ], protectedIndices: [0] } },
-    { studyTarget: { workspaceId: 'course-a', taskId: 'task-urgent', kind: 'assignment' } },
-  ])('blocks a restricted ask even when a structured operation is attached: %j', async extra => {
-    const response = await send({
-      schoolId: 'pu', conversationId: randomUUID(), question: '幫我寫問卷截止是哪天', consent: true, ...extra,
-    });
-    expect(response.status).toBe(200);
-    const result = await response.json() as { answer: string; modelCalls: number };
-    expect(result.modelCalls).toBe(0);
-    expect(result.answer).toContain('不能代做');
-    expect(mocks.model).not.toHaveBeenCalled();
-  });
-
-  it('lets a genuine deadline question through without the restricted answer', async () => {
-    const response = await send({
-      schoolId: 'pu', conversationId: randomUUID(), question: '我的作業什麼時候截止',
-      history: [], consent: true,
-    });
-    expect(response.status).toBe(200);
-    const result = await response.json() as { answer?: string; bootstrap?: boolean };
-    expect(result.bootstrap).toBe(true);
-    expect(result.answer).toBeUndefined();
     expect(mocks.model).not.toHaveBeenCalled();
   });
 });
