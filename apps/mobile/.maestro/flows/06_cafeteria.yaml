@@ -7,17 +7,43 @@ tags: [smoke, cafeteria]
     file: ../helpers/open-campus-link.yaml
     env:
       CAMPUS_LINK: campus://cafeteria
+# 新版餐廳頁：頁名「附近餐廳」，搜尋欄與「全部｜可取餐｜100 元內」分段篩選。
 - extendedWaitUntil:
-    visible: '校園餐廳'
+    visible: '附近餐廳'
     timeout: 20000
-- assertVisible: '餐點或店名'
-- tapOn: '100 元內'
+- assertVisible:
+    id: cafeteria-search
+- assertVisible:
+    id: restaurant-segments
+- tapOn:
+    id: restaurant-segments-budget
 - takeScreenshot: cafeteria_budget_filter
-- tapOn: '有菜單'
-- tapOn: '全部餐廳'
-- tapOn: '餐點或店名'
+- tapOn:
+    id: restaurant-segments-open
+- tapOn:
+    id: restaurant-segments-all
+- tapOn:
+    id: cafeteria-search
 - inputText: 'maestro-no-match'
-# Clear sits beside the field, above the keyboard. Tapping it is the real next action.
-- tapOn: '清除搜尋'
-- assertVisible: '全部餐廳'
+- hideKeyboard
+# 找不到結果時，空狀態提供「清除篩選」，按下後回到完整清單。
+- extendedWaitUntil:
+    visible: '沒有符合的餐廳|尚無餐廳'
+    timeout: 15000
+- runFlow:
+    when:
+      visible: '清除篩選'
+    commands:
+      - tapOn: '清除篩選'
+- runFlow:
+    when:
+      visible: 'maestro-no-match'
+    commands:
+      - tapOn:
+          id: cafeteria-search
+      - eraseText: 40
+      - hideKeyboard
+- assertNotVisible: 'maestro-no-match'
+- assertVisible:
+    id: restaurant-segments-all
 - takeScreenshot: cafeteria_filters_cleared

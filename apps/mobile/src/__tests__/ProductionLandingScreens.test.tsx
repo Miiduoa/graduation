@@ -41,6 +41,7 @@ let mockAuth: {
     studentId?: string;
   } | null;
   profileLoading: boolean;
+  tokenExpired?: boolean;
   error: string | null;
   signOutWithWarning: jest.Mock;
 };
@@ -292,6 +293,41 @@ test('my account uses the signed-in profile without invented grades, identity or
   // Own campus posts stay reachable from 我的 (the old 個人社群首頁 row).
   fireEvent.press(view.getByText('我的社群'));
   expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'MySocialProfile');
+  // 成就紀錄 left the removed header drawer and now lives on 我的.
+  fireEvent.press(view.getByTestId('me-achievements'));
+  expect(safeNavigate).toHaveBeenLastCalledWith(mockNavigation, 'Achievements');
+});
+
+test('a role without achievements.view gets no 成就紀錄 entry', () => {
+  mockAuth.profile = { ...mockAuth.profile!, role: 'guest' };
+  const view = render(<MeAiFirstScreen />);
+  expect(view.queryByTestId('me-achievements')).toBeNull();
+});
+
+// The entry needs the verified profile of the signed-in uid; no role is assumed.
+test.each([
+  ['the profile is still loading', () => {
+    mockAuth.profile = null;
+    mockAuth.profileLoading = true;
+  }],
+  ['the profile belongs to another account', () => {
+    mockAuth.profile = { ...mockAuth.profile!, uid: 'student-b' };
+  }],
+  ['the school token expired', () => {
+    mockAuth.tokenExpired = true;
+  }],
+  ['the profile has no role', () => {
+    mockAuth.profile = { ...mockAuth.profile!, role: '' };
+  }],
+  ['only the platform session is signed in', () => {
+    mockAuth.user = null;
+    mockAuth.profile = null;
+    mockUnifiedPlatform.session = { platformAccountId: 'pa-a', context: 'ctx-a' };
+  }],
+])('no 成就紀錄 entry when %s', (_case, arrange) => {
+  arrange();
+  const view = render(<MeAiFirstScreen />);
+  expect(view.queryByTestId('me-achievements')).toBeNull();
 });
 
 test.each([32, 66])('my account preserves the full %i dp scroll-end padding', (padding) => {
