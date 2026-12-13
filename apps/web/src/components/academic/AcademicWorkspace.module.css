@@ -1,0 +1,60 @@
+/* 課務三格切換：與 ui/Kit 的 SegmentedTabs 同一個樣子（52px 軌道、44px 分頁）。 */
+.tabs {
+  display: flex;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 35rem;
+  min-height: 52px;
+  margin: 0 0 1.5rem;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--panel);
+}
+
+.tabs :is(a, button) {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tabs :is(a[aria-current='page'], button[aria-pressed='true']) {
+  background: var(--surface);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.tabs :is(a, button):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tabs :is(a, button):not([aria-current='page'], [aria-pressed='true']):hover {
+    color: var(--text);
+  }
+}
+
+.more {
+  min-width: 0;
+}
+
+@media (max-width: 580px) {
+  .tabs {
+    max-width: none;
+    margin-bottom: 1rem;
+  }
+}

@@ -8,7 +8,6 @@ import {
   schoolWorkLinks,
 } from '@campus/shared/src/accountWork';
 import { AccountIdentity } from '@/components/AccountIdentity';
-import { AccountRoleLinks } from '@/components/AccountRoleLinks';
 import { AccountWorkspaces } from '@/components/AccountWorkspaces';
 import { useAuth } from '@/components/AuthGuard';
 import { useOptionalSelectedSchool } from '@/components/SelectedSchoolProvider';
@@ -94,7 +93,6 @@ function SchoolAccountWork() {
           <Link className="btn primary" href={NUNI_SIGN_IN_HREF}>{ACCOUNT_TERMS.platformAccountSignIn}</Link>
         )}
       </section>
-      <AccountRoleLinks />
     </>
   );
 }

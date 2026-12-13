@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import { NuniError, parseNuniPrincipal } from '@campus/shared/src/nuni';
 import { campusLoginDestination } from '../accountDestination';
 import { validAccountConsentReceipt } from '../accountConsent';
-import { readJsonAccountConsent } from '../server/accountConsent';
+import { accountConsentFailureReasonOf, readJsonAccountConsent } from '../server/accountConsent';
 import { getFirebaseAdmin } from '../server/firebaseAdmin';
 import { canonicalizePuCampusAccount } from '../server/puIdentity';
 import {
@@ -142,9 +142,12 @@ function responseError(error: unknown) {
     logCampusLoginFailure({ code: 'CAMPUS_LOGIN_UNAVAILABLE', stage: 'bff' });
     return errorResponse(new NuniError(503, 'CAMPUS_LOGIN_UNAVAILABLE'));
   }
+  const code = error instanceof NuniError ? campusLoginLogCode(error.code) : 'SERVICE_UNAVAILABLE';
+  const consentReason = code === 'ACCOUNT_CONSENT_REQUIRED' ? accountConsentFailureReasonOf(error) : undefined;
   logCampusLoginFailure({
-    code: error instanceof NuniError ? campusLoginLogCode(error.code) : 'SERVICE_UNAVAILABLE',
+    code,
     stage: 'bff',
+    ...(consentReason ? { consentReason } : {}),
   });
   return errorResponse(error instanceof NuniError ? edgeSafeError(error) : error);
 }
