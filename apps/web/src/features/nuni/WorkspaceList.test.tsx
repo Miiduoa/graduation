@@ -74,8 +74,8 @@ it('opens teacher feedback from the directory and does not show student empty co
   expect(screen.queryByText('尚未取得修課待辦')).toBeNull();
   expect(screen.getByRole('link', { name: '個人學習分析' }).getAttribute('href')).toMatch(/^\/learning-analytics(?:\?|$)/);
   const nav = screen.getByRole('navigation', { name: '課務工作區' });
-  expect(within(nav).getByRole('link', { name: '批閱工作台' })).toBeTruthy();
-  expect(within(nav).getByRole('button', { name: '作業' }).getAttribute('aria-pressed')).toBe('true');
+  expect(within(screen.getByRole('list', { name: '其他課務' })).getByRole('link', { name: '批閱工作台' })).toBeTruthy();
+  expect(within(nav).getByRole('button', { name: '待辦' }).getAttribute('aria-pressed')).toBe('true');
   const links = screen.getAllByRole('link', { name: /批閱工作台/ });
   expect(links.every(link => link.getAttribute('href') === '/classroom/review?campus=pu&courses=teaching')).toBe(true);
 });
@@ -90,7 +90,7 @@ it('does not expose the teacher review entry solely from a student membership', 
 it('keeps the device bookmark list reachable even with no current courses', async () => {
   state.request.mockResolvedValue({ workspaces: [] });
   render(<WorkspaceList />);
-  expect(screen.getByRole('link', { name: '查看收藏的教材' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '收藏的教材' }).getAttribute('href')).toBe(
     '/classroom/material-bookmarks',
   );
   await waitFor(() => expect(state.request).toHaveBeenCalledTimes(1));
@@ -107,7 +107,7 @@ it('carries the current course search and filters into device bookmarks without 
   fireEvent.change(screen.getByRole('searchbox', { name: '搜尋課程名稱' }), {
     target: { value: '資料庫' },
   });
-  const href = screen.getByRole('link', { name: '查看收藏的教材' }).getAttribute('href')!;
+  const href = screen.getByRole('link', { name: '收藏的教材' }).getAttribute('href')!;
   const destination = new URL(href, window.location.origin);
   expect(destination.pathname).toBe('/classroom/material-bookmarks');
   expect(Object.fromEntries(destination.searchParams)).toEqual({
@@ -526,18 +526,18 @@ it('retains both form drafts across toggles and normalizes only the submitted in
   expect((screen.getByLabelText('課程名稱') as HTMLInputElement).value).toBe('尚未建立的專題');
 });
 
-it('keeps timetable, course and work destinations ordered and preserves the campus', async () => {
+it('keeps course, to-do and timetable destinations in the Figma order and preserves the campus', async () => {
   state.request.mockResolvedValue({ workspaces: [memberships[0]] });
   window.history.replaceState({}, '', '/classroom?campus=tw-pu&workspace=tasks&task=submitted');
   render(<WorkspaceList />);
   await screen.findByRole('region', { name: '課業待辦測試' });
   const nav = screen.getByRole('navigation', { name: '課務工作區' });
-  expect(Array.from(nav.children, (entry) => entry.textContent)).toEqual(['課表', '課程', '作業']);
+  expect(Array.from(nav.children, (entry) => entry.textContent)).toEqual(['課程', '待辦', '課表']);
   expect(within(nav).getByRole('link', { name: '課表' }).getAttribute('href')).toContain('campus=tw-pu');
   fireEvent.click(within(nav).getByRole('button', { name: '課程' }));
   expect(new URLSearchParams(window.location.search).has('workspace')).toBe(false);
   expect(screen.queryByRole('region', { name: '課業待辦測試' })).toBeNull();
-  fireEvent.click(within(nav).getByRole('button', { name: '作業' }));
+  fireEvent.click(within(nav).getByRole('button', { name: '待辦' }));
   expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
     campus: 'tw-pu',
     workspace: 'tasks',

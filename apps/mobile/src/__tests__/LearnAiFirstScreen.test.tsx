@@ -204,11 +204,11 @@ test('initially renders a manageable number of tasks and reveals remaining items
   expect(view.getByText('額外作業 25')).toBeTruthy();
 });
 
-test('課務 is one page with 課表／課程／作業 segments; switching keeps the work search', async () => {
+test('課務 is one page with 課程／待辦／課表 segments in the Figma order; switching keeps the work search', async () => {
   const view = render(<LearnAiFirstScreen initialSegment="work" />);
   await view.findByText('迴歸分析作業');
   fireEvent.changeText(view.getByLabelText('搜尋課務'), '迴歸');
-  expect(view.getByRole('tab', { name: '作業' })).toHaveAccessibilityState({ selected: true });
+  expect(view.getByRole('tab', { name: '待辦' })).toHaveAccessibilityState({ selected: true });
   expect(view.getAllByRole('tab')).toHaveLength(3);
   // The old summary caption and section pill row are gone.
   expect(view.queryByText(/門課程 ·/)).toBeNull();
@@ -216,6 +216,15 @@ test('課務 is one page with 課表／課程／作業 segments; switching keeps
 
   fireEvent.press(view.getByRole('tab', { name: '課程' }));
   expect(view.queryByLabelText('搜尋課務')).toBeNull();
+  // Figma M05: 成績與學分 sits under the course list.
+  const grades = view.getByRole('button', { name: '成績與學分' });
+  expect(grades.props.accessibilityHint).toBe('學期成績、課程回饋與畢業學分');
+  fireEvent.press(grades);
+  expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
+    initial: false,
+    screen: 'Grades',
+    params: undefined,
+  });
   fireEvent.press(view.getByRole('tab', { name: '課表' }));
   // A class opens its own course when it matches one; otherwise the full timetable.
   fireEvent.press(view.getByRole('button', { name: '課表中的資料結構' }));
@@ -238,12 +247,7 @@ test('課務 is one page with 課表／課程／作業 segments; switching keeps
     screen: 'Calendar',
     params: undefined,
   });
-  fireEvent.press(view.getByRole('button', { name: '成績與學分' }));
-  expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
-    initial: false,
-    screen: 'Grades',
-    params: undefined,
-  });
+  expect(view.queryByRole('button', { name: '成績與學分' })).toBeNull();
   fireEvent.press(view.getByRole('button', { name: '匯入課表' }));
   expect(mockNavigate).toHaveBeenLastCalledWith('學習', {
     initial: false,
@@ -251,7 +255,7 @@ test('課務 is one page with 課表／課程／作業 segments; switching keeps
     params: { kind: 'timetable' },
   });
 
-  fireEvent.press(view.getByRole('tab', { name: '作業' }));
+  fireEvent.press(view.getByRole('tab', { name: '待辦' }));
   expect(view.getByLabelText('搜尋課務').props.value).toBe('迴歸');
 });
 
