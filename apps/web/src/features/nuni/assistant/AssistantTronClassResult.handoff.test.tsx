@@ -161,3 +161,37 @@ it('restores the same preparation after Back remounts it from the conflict page,
   expect(readTronClassDraftHandoff(id, scope)).toBeNull();
   expect(readTronClassDraftHandoff(handoffFromPush().draftHandoff!, scope)?.files[0]).toBe(file);
 });
+
+it('keeps the handoff for the destination when its own course read retires the card after the route leaves', async () => {
+  const api = fixture(), file = await edit();
+  fireEvent.click(screen.getByRole('button', { name: '帶著草稿繼續處理' }));
+  const handoff = handoffFromPush();
+  route.pathname = '/tronclass';
+  route.search = new URLSearchParams(new URL(route.push.mock.calls.at(-1)![0] as string, 'https://nuni.tw').search);
+  api.view.rerender(<AssistantTronClassResult {...api.props} />);
+  api.view.rerender(<AssistantTronClassResult {...api.props} data={{ result, inactive: true }} />);
+  expect(screen.queryByLabelText('作業內容')).toBeNull();
+  expect(readTronClassDraftHandoff(handoff.draftHandoff!, scope)).toEqual({ courseId: 12, homeworkId: 51,
+    content: '已整理的報告文字', files: [file] });
+  expect(readTronClassDraftHandoff(handoff.draftHandoff!, { ...scope, owner: 'platform:bob' })).toBeNull();
+  expect(readTronClassDraftHandoff(handoff.draftHandoff!, scope)).toBeNull();
+});
+
+it('still discards the handoff after the route leaves when the identity changes', async () => {
+  const api = fixture(); await edit();
+  fireEvent.click(screen.getByRole('button', { name: '帶著草稿繼續處理' }));
+  const id = handoffFromPush().draftHandoff!;
+  route.pathname = '/tronclass';
+  api.view.rerender(<AssistantTronClassResult {...api.props} />);
+  api.view.rerender(<AssistantTronClassResult {...api.props} owner="platform:bob" />);
+  expect(readTronClassDraftHandoff(id, scope)).toBeNull();
+});
+
+it('discards a handoff abandoned on the source page when the card retires there', async () => {
+  const api = fixture(); await edit();
+  fireEvent.click(screen.getByRole('button', { name: '帶著草稿繼續處理' }));
+  const id = handoffFromPush().draftHandoff!;
+  api.view.rerender(<AssistantTronClassResult {...api.props} data={{ result, inactive: true }} />);
+  expect(screen.queryByLabelText('作業內容')).toBeNull();
+  expect(readTronClassDraftHandoff(id, scope)).toBeNull();
+});

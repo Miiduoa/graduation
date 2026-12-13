@@ -74,9 +74,16 @@ export function AssistantTronClassResult({ data, question, composer, client, own
   const showAccess = access !== null;
   useEffect(() => {
     if (!handoffFlight.current || (!inactive && selectedCourseRole === 'student')) return;
-    discardTronClassDraftHandoff(handoffFlight.current.id);
+    // Once the route has left this page the destination owns the handoff and
+    // re-verifies identity itself. Its own course read invalidates the shared
+    // snapshot, which retires this card; that must not destroy the draft the
+    // destination is about to restore. A changed identity still discards it,
+    // and sign-out clears every handoff.
+    const flight = handoffFlight.current;
     handoffFlight.current = null;
-  }, [inactive, scopeKey, selectedCourseRole]);
+    if (flight.from !== pageKey && flight.scope.owner === owner && flight.scope.context === context) return;
+    discardTronClassDraftHandoff(flight.id);
+  }, [inactive, scopeKey, selectedCourseRole, pageKey, owner, context]);
   const retryRevision = inactive || data.unconnected ? undefined : sourceRevision;
   const authorityChanged = useRef(onAuthorityChanged);
   useEffect(() => { authorityChanged.current = onAuthorityChanged; }, [onAuthorityChanged]);
