@@ -24,6 +24,7 @@ import {
   readCampusEventFilters,
   userFacingCampusEventError,
   type CampusEventFilters,
+  type CampusEventListHost,
 } from './eventPresentation';
 import { CampusEventSaveButton } from './CampusEventSaveButton';
 import styles from './events.module.css';
@@ -64,15 +65,18 @@ function mergePage(existing: CampusEvent[], incoming: CampusEvent[]): CampusEven
   return merged;
 }
 
-export function EventList({ schoolId, schoolSearch, initialFilters, shortlist }: {
+export function EventList({ schoolId, schoolSearch, initialFilters, shortlist, host = 'events' }: {
   schoolId: string;
   schoolSearch: string;
   initialFilters?: CampusEventFilters;
   /** Device-local saved events; the save button is omitted when the host does not provide it. */
   shortlist?: CampusEventShortlistController;
+  /** Page that shows this list; its URL keeps the filters and detail pages return to it. */
+  host?: CampusEventListHost;
 }) {
+  const listPath = `/${host}`;
   const [state, setState] = useState<LoadState>({ status: 'loading', schoolId });
-  const currentQuery = useServiceListQuery('/events', schoolId,
+  const currentQuery = useServiceListQuery(listPath, schoolId,
     campusEventFilterQuery(initialFilters ?? { q: '', view: 'all' }));
   const queryKey = `${schoolId}:${currentQuery.toString()}`;
   const parsedFilters = readCampusEventFilters(currentQuery);
@@ -99,7 +103,7 @@ export function EventList({ schoolId, schoolSearch, initialFilters, shortlist }:
     setToolsOpen(true);
     const normalized = readCampusEventFilters(campusEventFilterQuery(next));
     setSelection({ queryKey, filters: normalized });
-    replaceServiceListQuery('/events', schoolId, ['q', 'view'], campusEventFilterQuery(normalized));
+    replaceServiceListQuery(listPath, schoolId, ['q', 'view'], campusEventFilterQuery(normalized));
   }
 
   const loadInitial = useCallback(() => {
@@ -157,7 +161,7 @@ export function EventList({ schoolId, schoolSearch, initialFilters, shortlist }:
       const pagesLoaded = view.pagesLoaded + 1;
       const returnPage = page.nextCursor && restoreTarget.schoolId === schoolId
         ? Math.max(pagesLoaded, restoreTarget.requestedPage) : pagesLoaded;
-      replaceServiceListQuery('/events', schoolId, ['page'], campusEventFilterQuery({ q: '', view: 'all', page: returnPage }));
+      replaceServiceListQuery(listPath, schoolId, ['page'], campusEventFilterQuery({ q: '', view: 'all', page: returnPage }));
       setState((current) => {
         if (current.status !== 'ready' || current.schoolId !== schoolId) return current;
         return {
@@ -229,7 +233,7 @@ export function EventList({ schoolId, schoolSearch, initialFilters, shortlist }:
     ? first : null;
   const other = featured ? filtered.slice(1) : filtered;
   function destination(event: CampusEvent, page: number) {
-    return buildCampusEventDetailHref(event.id, event.source, schoolSearch, { ...filters, page });
+    return buildCampusEventDetailHref(event.id, event.source, schoolSearch, { ...filters, page }, host);
   }
 
   return (

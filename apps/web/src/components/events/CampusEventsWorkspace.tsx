@@ -11,6 +11,7 @@ import {
   campusEventFilterQuery,
   readCampusEventFilters,
   type CampusEventFilters,
+  type CampusEventListHost,
 } from './eventPresentation';
 import styles from './events.module.css';
 
@@ -18,13 +19,16 @@ import styles from './events.module.css';
  * Switches between live browsing and the device-local saved view. The saved view is selected by
  * `saved=1` in the URL, so a detail page can return to it. It never waits for the browse request.
  */
-export function CampusEventsWorkspace({ schoolId, schoolSearch, initialFilters }: {
+export function CampusEventsWorkspace({ schoolId, schoolSearch, initialFilters, host = 'events' }: {
   schoolId: string;
   schoolSearch: string;
   initialFilters: CampusEventFilters;
+  /** The calendar shows this list as its 校園活動 view; filters then stay in the calendar URL. */
+  host?: CampusEventListHost;
 }) {
+  const listPath = `/${host}`;
   const shortlist = useCampusEventShortlist(schoolId);
-  const currentQuery = useServiceListQuery('/events', schoolId, campusEventFilterQuery(initialFilters));
+  const currentQuery = useServiceListQuery(listPath, schoolId, campusEventFilterQuery(initialFilters));
   const queryKey = `${schoolId}:${currentQuery.toString()}`;
   const filters = readCampusEventFilters(currentQuery);
   const [selection, setSelection] = useState({ queryKey, saved: Boolean(filters.saved) });
@@ -36,7 +40,7 @@ export function CampusEventsWorkspace({ schoolId, schoolSearch, initialFilters }
 
   function selectView(next: boolean) {
     setSelection({ queryKey, saved: next });
-    replaceServiceListQuery('/events', schoolId, ['saved'], new URLSearchParams(next ? { saved: '1' } : {}));
+    replaceServiceListQuery(listPath, schoolId, ['saved'], new URLSearchParams(next ? { saved: '1' } : {}));
   }
 
   return (
@@ -55,6 +59,7 @@ export function CampusEventsWorkspace({ schoolId, schoolSearch, initialFilters }
           shortlist={shortlist}
           schoolSearch={schoolSearch}
           filters={{ ...filters, saved: true }}
+          host={host}
           onBrowse={() => selectView(false)}
         />
       ) : null}
@@ -65,6 +70,7 @@ export function CampusEventsWorkspace({ schoolId, schoolSearch, initialFilters }
             schoolSearch={schoolSearch}
             initialFilters={{ ...initialFilters, saved: undefined }}
             shortlist={shortlist}
+            host={host}
           />
         </div>
       ) : null}
