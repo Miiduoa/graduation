@@ -448,6 +448,25 @@ it('accepts a 9-digit student-number user_no on native login for the typed s-acc
     .resolves.toMatchObject({ userId: 44, role: 'student' });
 });
 
+it('rejects native login when strip-ends user_no disagrees with the school mailbox', async () => {
+  const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
+    ? jsonResponse(200, {}, { 'set-cookie': 'session=login-session; Path=/' })
+    : jsonResponse(200, { id: 44, user_no: '176543219', email: 's7654322@pu.edu.tw' }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s7654321', SECRET))
+    .rejects.toMatchObject({ kind: 'credentials' });
+});
+
+it('rejects native login when nested school mailbox disagrees with a strip-ends user_no', async () => {
+  const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
+    ? jsonResponse(200, {}, { 'set-cookie': 'session=login-session; Path=/' })
+    : jsonResponse(200, {
+      id: 44, user_no: '176543219',
+      email: 's7654321@pu.edu.tw', user: { email: 's7654322@pu.edu.tw' },
+    }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s7654321', SECRET))
+    .rejects.toMatchObject({ kind: 'credentials' });
+});
+
 it('rejects native login when nested user_no is a different full student number', async () => {
   const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
     ? jsonResponse(200, {}, { 'set-cookie': 'session=login-session; Path=/' })
@@ -803,6 +822,23 @@ it('accepts CAS profile evidence whose user_no is the 9-digit student number of 
       userId: 44, role: '',
       identityEvidence: { schoolId: 'pu', source: 'authenticated-profile', subject: '44' },
     });
+});
+
+it('rejects CAS strip-ends user_no when the school mailbox names another account', async () => {
+  const fetchMock = vi.fn(tronClassCasAfterNative400('s7654321', {
+    id: 44, user_no: '176543219', email: 's7654322@pu.edu.tw',
+  }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s7654321', SECRET, campusIdentity))
+    .rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
+});
+
+it('rejects CAS strip-ends user_no when top and nested school mailboxes disagree', async () => {
+  const fetchMock = vi.fn(tronClassCasAfterNative400('s7654321', {
+    id: 44, user_no: '176543219',
+    email: 's7654321@pu.edu.tw', user: { email: 's7654322@pu.edu.tw' },
+  }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s7654321', SECRET, campusIdentity))
+    .rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
 });
 
 it('rejects CAS profile evidence with two full student numbers that share the typed middle', async () => {

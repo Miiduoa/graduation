@@ -173,6 +173,35 @@ describe('TronClass verified school session', () => {
     expect(test.mint).not.toHaveBeenCalled();
   });
 
+  it('rejects a strip-ends user_no when the school mailbox names another account', async () => {
+    const test = setup();
+    test.bound.account = 's7654321';
+    test.store.docs.get(BINDING_PATH)!.account = test.bound.account;
+    const fetch = vi.fn(async () => new Response(JSON.stringify({
+      id: 44, user_no: '176543219', email: 's7654322@pu.edu.tw', role: 'student',
+    }), { headers: { 'Content-Type': 'application/json' } }));
+    test.verifyIdentity.mockImplementation(bound => verifyTronClassSchoolIdentity(bound, { fetch, now: () => NOW }));
+    const response = await test.request();
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: 'CAMPUS_IDENTITY_UNVERIFIED' });
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it('rejects a strip-ends user_no when top and nested school mailboxes disagree', async () => {
+    const test = setup();
+    test.bound.account = 's7654321';
+    test.store.docs.get(BINDING_PATH)!.account = test.bound.account;
+    const fetch = vi.fn(async () => new Response(JSON.stringify({
+      id: 44, user_no: '176543219',
+      email: 's7654321@pu.edu.tw', user: { email: 's7654322@pu.edu.tw' }, role: 'student',
+    }), { headers: { 'Content-Type': 'application/json' } }));
+    test.verifyIdentity.mockImplementation(bound => verifyTronClassSchoolIdentity(bound, { fetch, now: () => NOW }));
+    const response = await test.request();
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: 'CAMPUS_IDENTITY_UNVERIFIED' });
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
   it('rejects two full student numbers even when the school mailbox matches', async () => {
     const test = setup();
     test.bound.account = 's1234567';

@@ -150,8 +150,9 @@ function emptyShape(requestedAccount: string, typedCanonicalLength = 0): TronCla
 }
 
 /**
- * Reads only the exact school mailbox. It can add a match for the sign-in account, but it is
- * never a login field by itself and never rejects a profile whose login fields already match.
+ * Reads only the exact school mailbox. It can add a match for the sign-in account.
+ * Exact login fields (canonical === typed account) still stand on their own.
+ * An inferred 學號↔短帳號 match does not override a present school mailbox.
  */
 function inspectSchoolMailbox(
   profile: Record<string, unknown>, nested: Record<string, unknown> | null,
@@ -312,6 +313,8 @@ function inspectProfileLogin(
   const conflicting: Array<{ key: string; length: number }> = [];
   let relation = emptyDigitRelation();
   const canonicals: string[] = [];
+  let exactMatchCount = 0;
+  let inferredMatchCount = 0;
   for (const field of fields) {
     loginValueTypes[field.key] = loginValueType(field.value);
     loginValueLengths[field.key] = loginValueLength(field.value);
@@ -337,8 +340,13 @@ function inspectProfileLogin(
     canonicalizableCount += 1;
     canonicals.push(canonical);
     relation = mergeDigitRelation(relation, digitRelation(account, canonical));
-    if (puLoginIdentifiersAgree(account, canonical)) matchingCount += 1;
-    else {
+    if (canonical === account) {
+      matchingCount += 1;
+      exactMatchCount += 1;
+    } else if (puLoginIdentifiersAgree(account, canonical)) {
+      matchingCount += 1;
+      inferredMatchCount += 1;
+    } else {
       conflictCount += 1;
       conflicting.push({ key: field.key, length: canonical.length });
       loginMatched = false;
@@ -350,6 +358,11 @@ function inspectProfileLogin(
     loginMatched = false;
   }
   const mailbox = inspectSchoolMailbox(profile, nested, account, canonicalize);
+  const inferredOnly = loginMatched && inferredMatchCount > 0 && exactMatchCount === 0;
+  if (inferredOnly && mailbox.present && (!mailbox.matched || mailbox.conflict)) {
+    conflictCount += 1;
+    loginMatched = false;
+  }
   // The school mailbox may stand in only for a differing student number: every other login
   // field must still match, nothing may be unreadable, and no o365st/staff alias may conflict.
   // Two distinct full student numbers still reject; a mailbox cannot choose among them.

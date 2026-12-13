@@ -102,6 +102,25 @@ describe('authenticated TronClass school profile', () => {
     });
   });
 
+  it('rejects a strip-ends user_no when the school mailbox names another account', async () => {
+    const bound = { ...binding, account: 's7654321' };
+    await expect(run(
+      { id: 57, user_no: '176543219', email: 's7654322@pu.edu.tw', role: 'student' }, bound,
+    ).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
+    await expect(run({
+      id: 57, user_no: '176543219',
+      email: 's7654321@pu.edu.tw', user: { email: 's7654322@pu.edu.tw' }, role: 'student',
+    }, bound).result).rejects.toMatchObject({ status: 502, code: 'CAMPUS_IDENTITY_UNVERIFIED' });
+  });
+
+  it('still accepts a typed full student number beside a different school mailbox', async () => {
+    expect(await run({
+      id: 57, user_no: '411012345', email: 's1234567@pu.edu.tw', role: 'student',
+    }, { ...binding, account: '411012345' }).result).toMatchObject({
+      account: '411012345', studentId: '411012345',
+    });
+  });
+
   it('rejects two full student numbers that both strip to the bound s-account', async () => {
     const nine = { ...binding, account: 's7654321' };
     await expect(run(

@@ -332,6 +332,32 @@ it('still rejects a matching student number beside a conflicting account login',
   expect(parse({ id: 44, login_name: 'test.teacher', user_no: '176543219' }, 's7654321')).toBeNull();
 });
 
+it('does not let a strip-ends user_no override a school mailbox for another account', () => {
+  expect(campus(
+    { id: 44, user_no: '176543219', email: 's7654322@pu.edu.tw' }, 's7654321',
+  )).toBeNull();
+  expect(parse(
+    { id: 44, user_no: '176543219', email: 's7654322@pu.edu.tw' }, 's7654321',
+  )).toBeNull();
+  expect(campus(
+    { id: 44, user_no: '176543219', user: { email: 's7654322@pu.edu.tw' } }, 's7654321',
+  )).toBeNull();
+  expect(campus({
+    id: 44, user_no: '176543219',
+    email: 's7654321@pu.edu.tw', user: { email: 's7654322@pu.edu.tw' },
+  }, 's7654321')).toBeNull();
+});
+
+it('still accepts strip-ends when the school mailbox names the typed account, or when there is no mailbox', () => {
+  expect(campus(
+    { id: 44, user_no: '176543219', email: 's7654321@pu.edu.tw' }, 's7654321',
+  )).toEqual(identity);
+  expect(campus({ id: 44, user_no: '176543219' }, 's7654321')).toEqual(identity);
+  expect(campus(
+    { id: 44, login_name: 's7654321', user_no: '176543219', email: 's7654322@pu.edu.tw' }, 's7654321',
+  )).toEqual(identity);
+});
+
 it('reports student-number vs s-account shape without writing either identifier', () => {
   const inspection = inspectTronClassCampusIdentityEvidence(
     { id: 44, user_no: '176543219' }, 's7654321',
@@ -358,6 +384,24 @@ it('reports student-number vs s-account shape without writing either identifier'
   });
   expect(JSON.stringify(campusIdentityEvidenceLogFields(inspection)))
     .not.toMatch(/176543219|7654321|s7654321/i);
+});
+
+it('reports a strip-ends match vetoed by a conflicting school mailbox without writing identifiers', () => {
+  const inspection = inspectTronClassCampusIdentityEvidence(
+    { id: 44, user_no: '176543219', email: 's7654322@pu.edu.tw' }, 's7654321',
+  );
+  expect(identityFlags(inspection)).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: false });
+  expect(inspection).toMatchObject({
+    matchingCount: 1,
+    conflictCount: 1,
+    schoolMailboxPresent: true,
+    schoolMailboxMatched: false,
+    matchedBySchoolMailbox: false,
+    typedDigitsAreStudentNoStripEnds: true,
+    wouldMatchIf: { studentNoStripEnds: true },
+  });
+  expect(JSON.stringify(campusIdentityEvidenceLogFields(inspection)))
+    .not.toMatch(/176543219|7654321|s7654321|s7654322/i);
 });
 
 it('reports suffix-only and prefix-only student numbers as unmatched conflicts', () => {
