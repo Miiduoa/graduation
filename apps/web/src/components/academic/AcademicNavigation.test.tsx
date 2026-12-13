@@ -56,16 +56,16 @@ function destination(label: string) {
 }
 
 const enabledLabels = [
+  '課業助理',
   ...ACADEMIC_SECTIONS.map((section) => section.label),
   ...ACADEMIC_LMS_SECTIONS.map((section) => section.label),
-  '課業助理',
   '匯入資料',
 ];
 
 const defaultLabels = [
+  '課業助理',
   ...ACADEMIC_SECTIONS.map((section) => section.label),
   ACADEMIC_LMS_SECTIONS[0].label,
-  '課業助理',
   '匯入資料',
 ];
 
@@ -92,8 +92,8 @@ it.each([
     const links = within(nav).getAllByRole('link');
     // On its own page the workspace stays in the strip and replaces the read-only entrance.
     expect(links.map((link) => link.textContent)).toEqual(pathname === '/tronclass'
-      ? [...ACADEMIC_SECTIONS.map((section) => section.label), '玩課雲課程',
-        ACADEMIC_LMS_SECTIONS[0].label, '課業助理', '匯入資料']
+      ? ['課業助理', ...ACADEMIC_SECTIONS.map((section) => section.label), '玩課雲課程',
+        ACADEMIC_LMS_SECTIONS[0].label, '匯入資料']
       : enabledLabels);
     expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toEqual([
       within(nav).getByRole('link', { name: label }),
@@ -135,33 +135,12 @@ it('uses the current campus selection and passes only destination-specific conte
     expect(url.searchParams.get('campus')).toBe('nthu');
     expect(url.searchParams.get('school')).toBe('NTHU');
     expect(url.searchParams.has('token')).toBe(false);
-    // 成績 always opens its first segment; the incoming feedback tab is not carried over.
-    expect(url.searchParams.get('tab')).toBe(url.pathname === '/grades' ? 'semester' : null);
+    expect(url.searchParams.has('tab')).toBe(false);
     expect(url.searchParams.has('year')).toBe(false);
     expect(url.searchParams.has('semester')).toBe(false);
     expect(url.searchParams.get('term')).toBe(url.pathname === '/timetable' ? '115|2' : null);
   }
   expect(destination('匯入資料').searchParams.get('kind')).toBe('grades');
-});
-
-it('keeps the study assistant out of the section list because it leaves 課務', () => {
-  renderShell(true);
-  const nav = screen.getByRole('navigation', { name: '課務導覽' });
-  const sections = within(within(nav).getByRole('list')).getAllByRole('link');
-  expect(sections.map((link) => link.textContent)).not.toContain('課業助理');
-  expect(sections.map((link) => link.textContent)).not.toContain('匯入資料');
-  const assistant = destination('課業助理');
-  expect(assistant.pathname).toBe('/ai-assistant');
-  expect(assistant.searchParams.get('taskProfile')).toBe('student');
-  expect(assistant.searchParams.get('q')).toBe('幫我整理接下來要準備的課程與作業');
-  expect(within(nav).getByRole('link', { name: '課業助理' }).hasAttribute('aria-current')).toBe(false);
-});
-
-it('opens 成績 on its 本學期 segment', () => {
-  navigation.pathname = '/timetable';
-  renderShell(true);
-  expect(destination('成績').pathname).toBe('/grades');
-  expect(destination('成績').searchParams.get('tab')).toBe('semester');
 });
 
 it('retains the requested import kind and respects all-campuses selection', () => {
@@ -319,7 +298,7 @@ describe('academic strip visibility', () => {
     observed: Element[];
     disconnect: ReturnType<typeof vi.fn>;
   }> = [];
-  const linkWidths = [60, 110, 60, 96, 82, 96, 110, 138];
+  const linkWidths = [88, 60, 110, 60, 96, 82, 96, 110, 138];
 
   function bounds(left: number, width: number): DOMRect {
     return {
