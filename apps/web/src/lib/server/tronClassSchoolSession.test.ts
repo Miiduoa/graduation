@@ -125,6 +125,69 @@ describe('TronClass verified school session', () => {
       .toBe('410000001');
   });
 
+  it('issues the short-account UID for a 9-digit user_no with no sibling fields', async () => {
+    const test = setup();
+    test.bound.account = 's7654321';
+    test.store.docs.get(BINDING_PATH)!.account = test.bound.account;
+    const fetch = vi.fn(async () => new Response(JSON.stringify({
+      id: 44, user_no: '176543219', role: 'student',
+    }), { headers: { 'Content-Type': 'application/json' } }));
+    test.verifyIdentity.mockImplementation(bound => verifyTronClassSchoolIdentity(bound, { fetch, now: () => NOW }));
+    const uid = 'pu-7654321';
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ uid, role: 'student' });
+    expect(test.mint.mock.calls[0][0]).toBe(uid);
+    expect(test.mint.mock.calls[0][1].campusCardStudentId).toBe('7654321');
+    expect(JSON.stringify(test.mint.mock.calls[0])).not.toMatch(/176543219/);
+  });
+
+  it('issues the short-account UID for the school-mailbox profile whose user_no does not strip', async () => {
+    const test = setup();
+    test.bound.account = 's1234567';
+    test.store.docs.get(BINDING_PATH)!.account = test.bound.account;
+    const fetch = vi.fn(async () => new Response(JSON.stringify({
+      id: 44, user_no: '411012345', email: 's1234567@pu.edu.tw', role: 'student', name: '測試同學',
+    }), { headers: { 'Content-Type': 'application/json' } }));
+    test.verifyIdentity.mockImplementation(bound => verifyTronClassSchoolIdentity(bound, { fetch, now: () => NOW }));
+    const uid = 'pu-1234567';
+    const response = await test.request();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ uid, role: 'student' });
+    expect(test.mint.mock.calls[0][0]).toBe(uid);
+    expect(test.mint.mock.calls[0][1].campusCardStudentId).toBe('1234567');
+    expect(JSON.stringify(test.mint.mock.calls[0])).not.toMatch(/411012345|s1234567@pu\.edu\.tw/);
+  });
+
+  it('rejects two full student numbers before issuing a school session', async () => {
+    const test = setup();
+    test.bound.account = 's7654321';
+    test.store.docs.get(BINDING_PATH)!.account = test.bound.account;
+    const fetch = vi.fn(async () => new Response(JSON.stringify({
+      id: 44, user_no: '176543219', user: { user_no: '276543210' }, role: 'student',
+    }), { headers: { 'Content-Type': 'application/json' } }));
+    test.verifyIdentity.mockImplementation(bound => verifyTronClassSchoolIdentity(bound, { fetch, now: () => NOW }));
+    const response = await test.request();
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: 'CAMPUS_IDENTITY_UNVERIFIED' });
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
+  it('rejects two full student numbers even when the school mailbox matches', async () => {
+    const test = setup();
+    test.bound.account = 's1234567';
+    test.store.docs.get(BINDING_PATH)!.account = test.bound.account;
+    const fetch = vi.fn(async () => new Response(JSON.stringify({
+      id: 44, user_no: '411012345', user: { user_no: '411012346' },
+      email: 's1234567@pu.edu.tw', role: 'student',
+    }), { headers: { 'Content-Type': 'application/json' } }));
+    test.verifyIdentity.mockImplementation(bound => verifyTronClassSchoolIdentity(bound, { fetch, now: () => NOW }));
+    const response = await test.request();
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: 'CAMPUS_IDENTITY_UNVERIFIED' });
+    expect(test.mint).not.toHaveBeenCalled();
+  });
+
   it('fills department, grade and class from the verified profile and keeps self-entered values it lacks', async () => {
     const test = setup();
     test.store.docs.set(`users/${UID}`, { grade: '自填年級', className: '自填班級', schoolId: 'pu' });
@@ -394,27 +457,27 @@ describe('TronClass verified school session', () => {
     expect(test.store.docs.has(`users/${UID}`)).toBe(false);
   });
 
-  it('uses the unique full student number as the campus card and school UID', async () => {
+  it('keeps the short campus account as the school UID when the profile carries a 9-digit student number', async () => {
     const test = setup();
     test.bound.account = 's7654321';
     test.store.docs.get(BINDING_PATH)!.account = test.bound.account;
     test.verifyIdentity.mockResolvedValue({
-      ...test.identity, account: '7654321', studentId: '176543219',
+      ...test.identity, account: '7654321', studentId: '7654321',
     });
-    const uid = 'pu-176543219';
+    const uid = 'pu-7654321';
     const response = await test.request();
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ uid, role: 'student' });
     expect(test.mint.mock.calls[0][0]).toBe(uid);
     expect(test.mint.mock.calls[0][1]).toMatchObject({
-      role: 'student', campusCardStudentId: '176543219',
+      role: 'student', campusCardStudentId: '7654321',
     });
     expect(test.store.docs.get(`users/${uid}`)).toMatchObject({
-      email: '176543219@pu.edu.tw', studentId: '176543219',
+      email: '7654321@pu.edu.tw', studentId: '7654321',
     });
     const claims = test.mint.mock.calls[0][1];
     expect(cardIdentity({ ...claims, uid, firebase: { sign_in_provider: 'custom' }, auth_time: NOW / 1000 }, 'pu', NOW))
-      .toEqual({ schoolId: 'pu', studentId: '176543219' });
+      .toEqual({ schoolId: 'pu', studentId: '7654321' });
   });
 
   it('rejects a student card number that does not agree with the bound campus account', async () => {

@@ -15,7 +15,7 @@ import { TRONCLASS_IDENTITY_ORIGIN } from './tronClassIdentityEvidence';
 import { writeSchoolLoginProfile, type SchoolLoginFirestore } from './schoolLoginProfile';
 import {
   buildPuStudentEmail, buildPuStudentUid, buildPuTeacherEmail, buildPuTeacherUid,
-  canonicalizePuCampusAccount, canonicalizePuStudentId, puLoginIdentifiersAgree,
+  canonicalizePuCampusAccount, canonicalizePuStudentId,
 } from './puIdentity';
 import { createUidRateLimiter } from './uidRateLimit';
 import { scheduleAfterResponse } from './scheduleAfterResponse';
@@ -85,7 +85,7 @@ function schoolAccount(identity: TronClassSchoolIdentity) {
   if (identity.role === 'unknown') throw new NuniError(403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED');
   const account = canonicalizePuCampusAccount(identity.account);
   const studentId = canonicalizePuStudentId(identity.studentId);
-  if (!account || (identity.role === 'student' && (!studentId || !puLoginIdentifiersAgree(studentId, account)))) {
+  if (!account || (identity.role === 'student' && (!studentId || studentId !== account))) {
     throw new NuniError(502, 'CAMPUS_IDENTITY_UNVERIFIED');
   }
   return identity.role === 'student'

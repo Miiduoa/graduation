@@ -5,7 +5,7 @@ import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassBoundSession } from './tronClassBinding';
 import {
   canonicalizePuCampusAccount, canonicalizePuStudentId, puDistinctStudentNumberCount,
-  puLoginIdentifiersAgree, puStudentNumberDigits,
+  puStudentNumberDigits,
 } from './puIdentity';
 import {
   createPuRelayFetch, readPuEdgeRelayAltConfig, readPuEdgeRelayConfig, selectPuEdgeRelayRoute,
@@ -276,11 +276,10 @@ function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClass
         return unverified();
       }
       const fieldId = canonicalizePuStudentId(value);
-      if (!candidateStudentId || !fieldId || !puLoginIdentifiersAgree(candidateStudentId, fieldId)) {
-        return unverified();
-      }
+      if (!candidateStudentId || !fieldId) return unverified();
       const full = puStudentNumberDigits(fieldId);
       if (full) fullStudentNumbers.push(full);
+      else if (fieldId !== candidateStudentId) return unverified();
     }
     for (const key of LOGIN_NUMBER_FIELDS) {
       if (!Object.hasOwn(source, key) || source[key] === null || source[key] === '') continue;
@@ -290,7 +289,6 @@ function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClass
     }
   }
   if (puDistinctStudentNumberCount(fullStudentNumbers) > 1) return unverified();
-  const uniqueFull = puStudentNumberDigits(fullStudentNumbers[0] ?? '');
   const role = profileRole(sources);
   const name = sources.flatMap(source => [source.name, source.display_name, source.displayName])
     .find(value => typeof value === 'string' && value.trim());
@@ -298,7 +296,7 @@ function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClass
   const affiliation = profileAffiliation(sources);
   return Object.freeze({
     schoolId: 'pu', issuer: TRONCLASS_IDENTITY_ORIGIN, subject: evidence.subject, account, role,
-    studentId: role === 'student' ? (uniqueFull ?? candidateStudentId) : null, displayName,
+    studentId: role === 'student' ? candidateStudentId : null, displayName,
     ...(affiliation ? { affiliation } : {}),
   });
 }

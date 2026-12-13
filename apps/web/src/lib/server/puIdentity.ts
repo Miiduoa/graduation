@@ -51,11 +51,10 @@ export function canonicalizePuCampusAccount(value: unknown): string | null {
 
 /**
  * 靜宜帳號（去 s 後 7–8 碼）與學號（9–10 碼）是兩種識別，不是同一串數字。
- * 學號去頭去尾即帳號數字：9 碼→7 碼、10 碼→8 碼。
- * 依據：本檔註解的長度；資訊處把學號與校園資訊服務帳號分開，信箱為帳號@pu.edu.tw、
- * 官方範例 s123456@pu.edu.tw；公開說明「帳號是學號去頭/去尾+s」，新生啟用後取得
- * s(學號數字去頭去尾)@pu.edu.tw。中間數字相同的學號可有多組頭尾，故此規則只確認
- * 同一人的兩種寫法，主體仍是已驗證 session 回傳的 profile id。
+ * 公開說明有「帳號是學號去頭/去尾+s」（9→7、10→8），但 #1200 實測 profile
+ * `user_no` 411012345 去頭去尾不是信箱帳號 1234567，故此規則不能當唯一鍵、
+ * 也不能拿來當學校 UID。有學校信箱時以信箱綁定為準；去頭去尾只是沒有信箱時
+ * 的額外核對。主體仍是已驗證 session 回傳的 profile id。
  */
 export function puStudentNumberAgreesWithCampusAccount(
   studentNumber: string, campusAccountDigits: string,

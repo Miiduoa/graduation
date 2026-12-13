@@ -74,7 +74,7 @@ describe('authenticated TronClass school profile', () => {
     expect(await run(
       { id: 57, user_no: '176543219', role: 'student', student_id: '176543219' }, bound,
     ).result).toMatchObject({
-      subject: '57', account: '7654321', role: 'student', studentId: '176543219',
+      subject: '57', account: '7654321', role: 'student', studentId: '7654321',
     });
   });
 
@@ -83,7 +83,7 @@ describe('authenticated TronClass school profile', () => {
     expect(await run(
       { id: 57, user_no: '1876543210', role: 'student', student_id: '1876543210' }, bound,
     ).result).toMatchObject({
-      subject: '57', account: '87654321', role: 'student', studentId: '1876543210',
+      subject: '57', account: '87654321', role: 'student', studentId: '87654321',
     });
   });
 
@@ -91,7 +91,15 @@ describe('authenticated TronClass school profile', () => {
     const bound = { ...binding, account: 's7654321' };
     expect(await run(
       { id: 57, user_no: '176543219', user: { user_no: '176543219' }, role: 'student' }, bound,
-    ).result).toMatchObject({ account: '7654321', studentId: '176543219' });
+    ).result).toMatchObject({ account: '7654321', studentId: '7654321' });
+  });
+
+  it('keeps the short campus account as studentId for the school-mailbox profile', async () => {
+    expect(await run({
+      id: 57, user_no: '411012345', email: 's1234567@pu.edu.tw', role: 'student',
+    }).result).toMatchObject({
+      subject: '57', account: '1234567', role: 'student', studentId: '1234567',
+    });
   });
 
   it('rejects two full student numbers that both strip to the bound s-account', async () => {
