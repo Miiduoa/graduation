@@ -1716,7 +1716,7 @@ async def check_home_personalization(page):
         await apply.focus()
         await apply.press('Enter')
         await expect(form).to_have_count(0)
-        await expect(page.get_by_role('heading', name='依偏好推薦的服務', exact=True)).to_be_visible()
+        await expect(page.get_by_role('heading', name='接下來可以做', exact=True)).to_be_visible()
         edit = page.get_by_role('button', name='調整安排', exact=True)
         await expect(edit).to_be_focused()
         recommendations = page.get_by_role('list', name='為你推薦的下一步')
@@ -1735,12 +1735,12 @@ async def check_home_personalization(page):
         await expect(stage).to_have_value('year-4')
         await cancel.click()
         await page.reload(wait_until='load')
-        await expect(page.get_by_role('heading', name='依偏好推薦的服務', exact=True)).to_be_visible()
+        await expect(page.get_by_role('heading', name='接下來可以做', exact=True)).to_be_visible()
         await expect(form).to_have_count(0)
         await goto_path(page, '/?campus=nthu')
         await check_unsigned_today(page, 'nthu')
         await goto_path(page, '/?campus=pu')
-        await expect(page.get_by_role('heading', name='依偏好推薦的服務', exact=True)).to_be_visible()
+        await expect(page.get_by_role('heading', name='接下來可以做', exact=True)).to_be_visible()
     finally:
         await page.evaluate('''({key, previous}) => {
             if (previous === null) localStorage.removeItem(key);

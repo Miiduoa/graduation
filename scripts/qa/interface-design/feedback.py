@@ -216,7 +216,7 @@ async def check_action_feedback(page, config, report, capture):
     await page.get_by_role('button', name='檢查失效連結', exact=True).click()
     missing = page.get_by_role('region', name='找不到這個頁面', exact=True)
     await expect(missing.get_by_role('heading', name='找不到這個頁面', exact=True)).to_have_count(1)
-    await expect(missing.get_by_role('button', name='重新載入', exact=True)).to_have_count(0)
+    await expect(missing.get_by_role('button', name='重新讀取', exact=True)).to_have_count(0)
     return_campus = missing.get_by_role("link", name=link_name('返回校園'))
     all_services = missing.get_by_role("link", name=link_name('查看全部校園服務'))
     campus_directory_href = await campus_href(return_campus, '/life')
@@ -234,22 +234,24 @@ async def check_action_feedback(page, config, report, capture):
     assert ledger['navigations'][-1] == campus_directory_href and ledger['state']['pathname'] == '/life', ledger
 
     await page.get_by_role('button', name='檢查頁面重試', exact=True).click()
-    failed = page.get_by_role('region', name='這個頁面暫時打不開', exact=True)
-    await expect(failed.get_by_role('heading', name='這個頁面暫時打不開', exact=True)).to_have_count(1)
-    retry = failed.get_by_role('button', name='重新載入', exact=True)
+    failed = page.get_by_role('region', name='頁面暫時無法載入', exact=True)
+    await expect(failed.get_by_role('heading', name='頁面暫時無法載入', exact=True)).to_have_count(1)
+    retry = failed.get_by_role('button', name='重新讀取', exact=True)
     return_connect = failed.get_by_role("link", name=link_name('返回交流'))
+    support = failed.get_by_role("link", name=link_name('聯絡支援'))
     all_services = failed.get_by_role("link", name=link_name('查看全部校園服務'))
     await campus_href(return_connect, '/connect')
+    await campus_href(support, '/support')
     await campus_href(all_services, '/search')
     error_geometry = await recovery_layout(page, failed)
     ledger = await page.evaluate('window.__interfaceQA.snapshot()')
     assert ledger['state']['pathname'] == '/community/fixture-error', ledger
     await page.locator('#page-content').focus()
-    for target in (retry, return_connect, all_services):
+    for target in (retry, return_connect, support, all_services):
         await page.keyboard.press('Tab')
         await visible_keyboard_target(page, target, report)
     await capture('recovery-error')
-    for target in (return_connect, retry):
+    for target in (support, return_connect, retry):
         await page.keyboard.press('Shift+Tab')
         await visible_keyboard_target(page, target, report)
     await retry.press('Enter')

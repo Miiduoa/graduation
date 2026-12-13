@@ -278,7 +278,7 @@ async def verify_invalid_and_sign_in(page, origin, report):
     await no_writes(page, report, "before-invalid-links")
     for index, query in enumerate(("tenant=campus-one", "tenant=campus-one&tenant=campus-two&location=store-a")):
         await page.goto(origin + BASE + "?" + query)
-        await expect(page.get_by_role("heading", name="無法開啟這個門市連結", exact=True)).to_be_visible()
+        await expect(page.get_by_role("heading", name="無法開啟這間門市", exact=True)).to_be_visible()
         await expect(page.get_by_role("region", name="門市訂單工作台")).to_have_count(0)
         snapshot = await no_writes(page, report, f"invalid-link-{index}")
         assert not any(row["path"].startswith("merchant-workspaces") for row in snapshot["ledger"]["requests"])

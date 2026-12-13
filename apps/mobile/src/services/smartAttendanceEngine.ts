@@ -13,6 +13,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { campusEventBus } from './campusEventBus';
 import { emitAttendanceCheckedIn } from './roleEventBus';
 import { getReleaseConfig } from './release';
+import { privateFileNonce } from './privateFileNonce';
 import {
   tcFetchCourses,
   tcFetchAttendance,
@@ -350,7 +351,7 @@ export function validateRotatingQR(
 // ============================================================================
 
 export function generateNumberCode(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return (100000 + (parseInt(privateFileNonce().slice(0, 8), 16) % 900000)).toString();
 }
 
 // ============================================================================
@@ -609,7 +610,7 @@ export async function createSession(config: {
     location: config.location || '',
     mode: config.mode,
     status: 'active',
-    qrSecret: `qr_${now}_${Math.random().toString(36).slice(2)}`,
+    qrSecret: `qr_${now}_${privateFileNonce()}`,
     numberCode: generateNumberCode(),
     lateThresholdMinutes: config.lateThresholdMinutes ?? 15,
     totalStudents: students.length || 30,
