@@ -1,4 +1,4 @@
-import { accentPaletteSource, defaultThemeColor, fontScaleMap } from './webPreferences';
+import { accentPaletteSource, accentTokens, defaultThemeColor, fontScaleMap } from './webPreferences';
 
 // Restore theme, density, accent, font size and motion before the first paint.
 // Inline styles are written in the same order as applyWebAppearancePreferences
@@ -18,9 +18,8 @@ export const appearanceBootstrap = `(function () {
     if (/^#[0-9A-F]{6}$/.test(accent) && accent !== ${JSON.stringify(defaultThemeColor)}) {
       var dark = theme === 'dark' || (theme !== 'light' && !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
       var palette = (${accentPaletteSource})(accent, dark);
-      root.style.setProperty('--brand', palette.brand);
-      root.style.setProperty('--brand2', palette.brand2);
-      root.style.setProperty('--on-brand', palette.onBrand);
+      ${JSON.stringify(accentTokens)}.forEach(function (token) { root.style.setProperty(token[0], palette[token[1]]); });
+      root.setAttribute('data-accent', 'custom');
     }
     var fontSize = appearance && appearance.fontSize;
     var scale = ${JSON.stringify(fontScaleMap)}[fontSize === 'small' || fontSize === 'large' ? fontSize : 'medium'];
