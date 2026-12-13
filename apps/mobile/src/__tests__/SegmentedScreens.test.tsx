@@ -71,3 +71,16 @@ test('widget preview and instructions both open from the shared control', () => 
   expect(view.getByText('小工具尺寸')).toBeVisible();
   expect(scrollTo.mock.calls).toEqual(Array(2).fill([{ y: 0, animated: false }]));
 });
+
+test('widget add instructions stay in the page and name preview-only widgets (NX067/NX215/NX217)', () => {
+  const view = render(<WidgetPreviewScreen />);
+  expect(view.getAllByText(' · 預覽資料').length).toBeGreaterThan(0);
+  fireEvent.press(view.getByRole('button', { name: /^今日課表，/ }));
+  expect(view.getByText('加入主畫面小工具')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '手機上找不到小工具' }));
+  expect(view.getByText('請確認 App 已更新為支援小工具的版本，再到手機主畫面搜尋。')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: /^餐廳菜單，/ }));
+  expect(view.getByText('這個小工具目前提供預覽')).toBeTruthy();
+  fireEvent.press(view.getByRole('button', { name: '完成' }));
+  expect(view.queryByText('這個小工具目前提供預覽')).toBeNull();
+});

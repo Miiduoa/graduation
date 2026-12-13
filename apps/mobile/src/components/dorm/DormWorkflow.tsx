@@ -13,7 +13,6 @@ import {
   dormAnnouncementPublishedTime,
   dormAnnouncementReceipt,
   dormRequestKey,
-  parseDormResidentsCsv,
   dormWorkflowSummary,
   type DormAnnouncementReceipt,
   type DormWorkflowConfig,
@@ -29,6 +28,7 @@ import { postNuniWebFn } from '../../services/nuniWebFn';
 import { aiTokens } from '../../ui/aiFirst';
 import { theme } from '../../ui/theme';
 import { useThemeVersion } from '../../ui/useThemeStyleSheet';
+import { DormResidentsPanel } from './DormResidentsPanel';
 type FocusTarget = TextInput;
 const READ_FAILED = '讀取失敗，請重試。';
 const invoke = async <T,>(data: Record<string, unknown>, uid: string | null | undefined): Promise<T> => {
@@ -178,7 +178,9 @@ function TicketPhoto({ schoolId, uid, id, index }: { schoolId: string; uid: stri
   );
 }
 async function exportSummary(text: string) {
-  await Share.share({ title: '宿舍統計 CSV', message: text });
+  const result = await Share.share({ title: '宿舍統計 CSV', message: text });
+  // Closing the share sheet is not an export; only a completed share reports 「已準備完成」.
+  return result.action === Share.sharedAction;
 }
 async function pickPhotos(schoolId: string, uid: string, remaining: number): Promise<string[]> {
   const result = await ImagePicker.launchImageLibraryAsync({
@@ -818,19 +820,25 @@ export function DormWorkflow({
         <>
           {config.admin && (
             <Box>
-              <Label strong>住服組總覽</Label>
+              <Label strong>{summaryReady ? '完整宿舍統計' : '尚未載入完整宿舍統計'}</Label>
               <Label>
                 {summaryReady
                   ? dormWorkflowSummary(rows)
                   : '請先載入全部紀錄，再查看或匯出完整統計。'}
               </Label>
+              {rowsLoaded && !summaryReady && (
+                <Btn label="載入剩餘紀錄" disabled={busy} onPress={() => void loadMore()} />
+              )}
               <Btn
                 label="匯出宿舍統計"
                 disabled={busy || !summaryReady}
                 onPress={() => {
                   if (!summaryReady || busy) return;
-                  void exportSummary(dormWorkflowSummary(rows)).catch(() =>
-                    setNotice('匯出失敗。'),
+                  void exportSummary(dormWorkflowSummary(rows)).then(
+                    (done) => {
+                      if (done) setNotice('宿舍統計已準備完成');
+                    },
+                    () => setNotice('匯出失敗，請先確認完整紀錄已載入。'),
                   );
                 }}
               />
@@ -984,33 +992,14 @@ export function DormWorkflow({
           )}
           {tab === 'residents' && config.packages && (
             <>
-              <Label>
-                CSV：學號、棟、房、床。每批最多 400 位；學號必須對應本校已啟用帳號；一般 SSO
-                帳號需完成校方身分同步；若仍無法匯入，請聯絡管理員確認校方提供的學號。
-              </Label>
-              {f('csv', '貼上住宿生 CSV', '', true)}
-              <Btn
-                label="驗證並匯入住宿生"
+              <DormResidentsPanel
+                key={capabilityKey}
+                residents={rows.residents}
+                call={call}
+                refresh={() => refresh()}
+                rosterComplete={rowsLoaded && !rows.nextCursors?.residents}
                 disabled={busy}
-                onPress={() => {
-                  try {
-                    void act({
-                      action: 'importResidents',
-                      rows: parseDormResidentsCsv(get('csv')),
-                    });
-                  } catch (e) {
-                    setNotice(e instanceof Error ? e.message : 'CSV 格式錯誤');
-                  }
-                }}
               />
-              {rows.residents.map((r) => (
-                <Box key={r.id}>
-                  <Label>
-                    {r.studentId} {r.name} · {r.building} {r.room} {r.bed}
-                  </Label>
-                  {button('移出住宿名冊', { action: 'deactivateResident', studentId: r.id })}
-                </Box>
-              ))}
               <Label strong>本棟公告</Label>
               {f('announceBuilding', '公告棟別')}
               {f('announceTitle', '公告標題')}

@@ -107,6 +107,7 @@ import { NuniAttendance, createAttendanceStore } from './NuniAttendance';
 import { useMaterialBookmarks } from '../../state/materialBookmarks';
 import { MaterialBookmarkButton, MaterialBookmarks } from './MaterialBookmarks';
 import { REFERENCE_DUE_ERROR, REFERENCE_DUE_FORMAT, parseReferenceDue } from './publishInput';
+import { StatePanel } from '../../ui/kit';
 
 type Classes = ReturnType<typeof createNuniClasses>;
 type Field = {
@@ -324,10 +325,13 @@ function MutationForm({
   onUseSavedContent,
   onKeepDraft,
   validate,
+  states,
 }: {
   draftKey: string;
   fields: Field[];
   label: string;
+  /** Named receipt / not-done titles (R065/R066, R617/R618). */
+  states?: { done: string; failed: string };
   /** 新送出前的額外檢查；回傳錯誤說明時不送出。重試未確認的送出時不再檢查。 */
   validate?(values: Record<string, string>): string | undefined;
   /** Optional second action (e.g. save feedback and open next awaiting review). */
@@ -568,7 +572,28 @@ function MutationForm({
           </View>
         );
       })}
+      {error && states ? (
+        <StatePanel
+          kind={uncertain ? 'pending' : 'error'}
+          title={uncertain ? '確認送出結果' : states.failed}
+          variant="plain"
+          rows={[
+            {
+              label: '處理狀態',
+              value: uncertain ? '結果尚未確認' : '資料未確認儲存，已保留本次填寫內容。',
+            },
+          ]}
+        />
+      ) : null}
       {error ? <Copy alert>{error}</Copy> : null}
+      {notice && states ? (
+        <StatePanel
+          kind="done"
+          title={states.done}
+          variant="plain"
+          rows={[{ label: '處理狀態', value: states.done }]}
+        />
+      ) : null}
       {notice ? <Copy>{notice}</Copy> : null}
       <Button
         label={
@@ -3114,6 +3139,22 @@ function CoursePublishing({
         {!units.loading && !units.error && units.data && !units.data.length ? (
           <Copy>這門課目前沒有單元，發布的內容會列在未分類。</Copy>
         ) : null}
+        {tab === 'materials' ? (
+          <View style={{ gap: 10 }} testID="course-unit-create">
+            <Copy title>建立課程章節</Copy>
+            <MutationForm
+              draftKey={`course:${course.id}:${course.memberRole}:${course.state}:create-unit`}
+              fields={[{ name: 'title', label: '章節名稱', max: 80 }]}
+              label="建立章節"
+              states={{ done: '課程章節已建立', failed: '建立課程章節未完成' }}
+              submit={async ({ title: name }, idempotencyKey, active) => {
+                await classes.createUnit(course.id, { title: name, idempotencyKey });
+                if (active()) void units.refresh();
+                return '章節已建立，現在可以將新內容歸入這個章節。';
+              }}
+            />
+          </View>
+        ) : null}
         {(['materials', 'assignments', 'quizzes'] as const).map((target) => {
           const title =
             target === 'materials' ? '教材' : target === 'assignments' ? '作業' : '測驗';
@@ -3149,6 +3190,7 @@ function CoursePublishing({
                 draftKey={`course:${course.id}:${course.memberRole}:${course.state}:publish:${target}`}
                 fields={fields}
                 label={`發布${title}`}
+                states={{ done: `${title}已發布`, failed: `發布${title}未完成` }}
                 validate={({ unitId, dueAt }) => {
                   if (unitId && !units.data?.some((unit) => unit.id === unitId))
                     return '所選單元已不在這門課的單元清單，請重新選擇或改為未分類。';

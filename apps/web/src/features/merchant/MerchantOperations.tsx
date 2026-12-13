@@ -89,6 +89,12 @@ const settingsOf = (detail: Detail): SettingDraft => ({
   agreed: detail.managerConfirmed && detail.termsVersion === 'merchant-terms-v1',
   baseVersion: detail.readinessVersion,
 });
+const settingsLine = (value: Pick<SettingDraft, 'serviceModes' | 'paymentMode'>) =>
+  `${
+    value.serviceModes
+      .map((mode) => modes.find(([key]) => key === mode)?.[1] ?? mode)
+      .join('、') || '未選擇服務'
+  } · ${value.paymentMode === 'counter-only' ? '現場櫃檯付款' : '線上及櫃檯付款'}`;
 const isUnknown = (failure: unknown) =>
   !(failure instanceof NuniError) ||
   failure.status === 0 ||
@@ -213,6 +219,10 @@ export function MerchantOperations({
   const [settings, setSettings] = useState<SettingDraft | null>(saved?.settings ?? null);
   const [menu, setMenu] = useState<MenuDraft[]>(saved?.menu ?? [newItem()]);
   const [menuConfirmed, setMenuConfirmed] = useState(false);
+  // R119: field problems are shown only after a send attempt.
+  const [menuTouched, setMenuTouched] = useState(false);
+  // R118: the server refused the first menu; the draft stays.
+  const [menuFailed, setMenuFailed] = useState(false);
   const [localConfirmations] = useState(() => createMerchantConfirmations(drafts));
   const observations = confirmations ?? localConfirmations;
   const menuReceiptSnapshot = useCallback(
@@ -630,7 +640,10 @@ export function MerchantOperations({
       menuBlocked: action === 'menu' || menuBlocked,
       uncertain: action,
     });
-    if (action === 'menu') setMenuBlocked(true);
+    if (action === 'menu') {
+      setMenuBlocked(true);
+      setMenuFailed(false);
+    }
     setBusy(action);
     setError('');
     setNotice(null);
@@ -670,7 +683,10 @@ export function MerchantOperations({
         setError('尚未確認這次操作的結果。請先重新讀取門市狀態，不要重複送出。');
         await checkAccess(current);
       } else {
-        if (action === 'menu') setMenuBlocked(false);
+        if (action === 'menu') {
+          setMenuBlocked(false);
+          setMenuFailed(true);
+        }
         setError('這次操作未被接受。請確認資料與門市的營運條件後再試。');
       }
     }).finally(() => {
@@ -716,6 +732,15 @@ export function MerchantOperations({
   const locked = blocked || access !== 'confirmed';
   const displayedError = error || (!loading && entryVerified && access !== 'confirmed' ? detailReadError : '');
   const menuExists = menuReceipt !== null || !!detail?.publishedMenuItems;
+  const menuProblems = menu.map((item) => ({
+    name: item.name.trim() ? undefined : '請填寫品項名稱',
+    price: /^\d+$/.test(item.price.trim()) && Number(item.price) >= 1 ? undefined : '請填整數元',
+    stock:
+      /^\d+$/.test(item.stock.trim()) && Number(item.stock) >= 1 && Number(item.stock) <= 100000
+        ? undefined
+        : '首次建立庫存須為 1–100,000',
+  }));
+  const menuHasProblems = menuProblems.some((item) => item.name || item.price || item.stock);
   const operational = !!detail && isMerchantWorkspaceOperational(detail);
   const canReadOrders = !blocked &&
     (access === 'confirmed' || (access === 'orders-unavailable' && !!entryConfirmation));
@@ -786,7 +811,16 @@ export function MerchantOperations({
         </div>
       )}
       {menuReceipt !== null && (
-        <p role="status">已建立 {menuReceipt} 項首次菜單。啟用前請再確認門市資料。</p>
+        <section role="status" className={styles.panel} aria-labelledby="merchant-menu-receipt">
+          <h3 id="merchant-menu-receipt">首次菜單已建立</h3>
+          <p>已建立 {menuReceipt} 項首次菜單。啟用前請再確認門市資料。</p>
+          <SummaryList
+            items={[
+              { label: '建立後', value: '品項立即上架；首次菜單只能建立一次' },
+              { label: '處理狀態', value: '首次菜單已建立' },
+            ]}
+          />
+        </section>
       )}
       {visibleNotice && <p role="status">{visibleNotice}</p>}
       {detail && draft && (
@@ -924,6 +958,16 @@ export function MerchantOperations({
                 {settingsChanged && (
                   <div role="alert">
                     <p>營運設定已有新版。你的草稿尚未儲存，請先選擇使用哪一份。</p>
+                    <dl className={styles.summary}>
+                      <div>
+                        <dt>目前設定</dt>
+                        <dd>{settingsLine(detail!)}</dd>
+                      </div>
+                      <div>
+                        <dt>你的草稿</dt>
+                        <dd>{settingsLine(draft)}</dd>
+                      </div>
+                    </dl>
                     <div className={styles.checks}>
                       <Button type="button" disabled={writesLocked} onClick={() => setSettings(null)}>
                         改用目前設定
@@ -1044,15 +1088,37 @@ export function MerchantOperations({
               ) : (
                 <>
                   {menuBlocked && (
-                    <p role="status">
-                      這次菜單不能再次送出。若重新讀取後仍無法確認，請向場域管理者確認既有菜單；零個可販售品項不代表尚未建立。
-                    </p>
+                    <div role="status" data-testid="merchant-menu-unconfirmed">
+                      <h4>確認首次菜單建立結果</h4>
+                      <SummaryList
+                        items={[
+                          { label: '操作狀態', value: '禁止重複建立，先讀取既有菜單' },
+                          { label: '處理狀態', value: '結果尚未確認', tone: 'warning' },
+                        ]}
+                      />
+                    </div>
                   )}
+                  {menuFailed && !menuBlocked && (
+                    <div data-testid="merchant-menu-failed">
+                      <h4>建立首次菜單未完成</h4>
+                      <SummaryList
+                        items={[
+                          {
+                            label: '處理狀態',
+                            value: '資料未確認儲存，已保留本次填寫內容。',
+                            tone: 'danger',
+                          },
+                        ]}
+                      />
+                    </div>
+                  )}
+                  {menuTouched && menuHasProblems && <h4>修正菜單欄位</h4>}
                   <form
                     className={styles.form}
                     onSubmit={(event) => {
                       event.preventDefault();
-                      if (!menuConfirmed || menuBlocked) return;
+                      setMenuTouched(true);
+                      if (!menuConfirmed || menuBlocked || menuHasProblems) return;
                       void mutate('menu', async (current, revision) => {
                         const receipt = await operations.createInitialMenu(tenantId, locationId, {
                           items: menu.map((item) => ({
@@ -1100,6 +1166,7 @@ export function MerchantOperations({
                                 required
                                 maxLength={200}
                                 value={item.name}
+                                error={menuTouched ? menuProblems[index]?.name : undefined}
                                 onChange={(e) => change('name', e.target.value)}
                               />
                               <Input
@@ -1110,6 +1177,7 @@ export function MerchantOperations({
                                 max={10000000}
                                 step={1}
                                 value={item.price}
+                                error={menuTouched ? menuProblems[index]?.price : undefined}
                                 onChange={(e) => change('price', e.target.value)}
                               />
                               <Input
@@ -1120,6 +1188,7 @@ export function MerchantOperations({
                                 max={100000}
                                 step={1}
                                 value={item.stock}
+                                error={menuTouched ? menuProblems[index]?.stock : undefined}
                                 onChange={(e) => change('stock', e.target.value)}
                               />
                               <Input

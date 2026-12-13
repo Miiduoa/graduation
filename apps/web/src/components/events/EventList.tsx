@@ -210,7 +210,7 @@ export function EventList({ schoolId, schoolSearch, initialFilters, shortlist }:
   if (view.status === 'failed') {
     return (
       <section className={styles.status} role="alert">
-        <h2>無法讀取校園活動</h2>
+        <h2>活動讀取失敗</h2>
         <p>{view.message}</p>
         <button type="button" className="btn" onClick={() => void loadInitial()}>
           重新讀取
@@ -325,7 +325,7 @@ export function EventList({ schoolId, schoolSearch, initialFilters, shortlist }:
         </section>
       ) : filtered.length === 0 ? (
         <section className={styles.status}>
-          <h2>已載入的活動中沒有符合的結果</h2>
+          <h2>目前沒有符合的活動</h2>
           <p>
             {view.nextCursor
               ? '搜尋範圍為已載入的活動，可保留關鍵字，繼續載入更多。'

@@ -1,10 +1,12 @@
 import { normalizeClubProfileText } from '@campus/shared/src/clubProfile';
-import { shareClubCsv } from '../services/clubExport';
+import { ClubExportSharePanel } from '../components/clubs/ClubExportSharePanel';
 import { ClubCheckIn } from './ClubCheckIn';
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Text, TextInput, View } from 'react-native';
 import { Button, Card } from '../ui/components';
+import { StatePanel } from '../ui/kit';
 import { theme } from '../ui/theme';
+import { StateCard } from '../ui/StateCard';
 import { callClubPortal } from '../services/clubPortal';
 import { clubRoleLabel } from '../services/clubSummary';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
@@ -25,6 +27,7 @@ export function ClubPortal({
   onChanged,
   onBack,
   searchQuery,
+  onClearSearch,
   onOpen,
 }: {
   uid: string;
@@ -33,6 +36,8 @@ export function ClubPortal({
   onChanged?: () => void;
   onBack?: () => void;
   searchQuery?: string;
+  /** Clears the outer search field (when `searchQuery` comes from the parent). */
+  onClearSearch?: () => void;
   onOpen?: (groupId: string) => void;
 }) {
   const [view, setView] = useState<ClubPortalView | null>(null),
@@ -41,12 +46,17 @@ export function ClubPortal({
     [manage, setManage] = useState(false),
     [showPastEvents, setShowPastEvents] = useState(false),
     [search, setSearch] = useState(''),
+    [exportOpen, setExportOpen] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
+    // R956: the write was confirmed but the follow-up read failed.
+    [refreshFailed, setRefreshFailed] = useState(false),
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0),
     [confirmCancelJoin, setConfirmCancelJoin] = useState(false),
-    [confirmLeave, setConfirmLeave] = useState(false);
+    [confirmLeave, setConfirmLeave] = useState(false),
+    // R593: the server refused an officer action. Management closes until access is rechecked.
+    [officerDenied, setOfficerDenied] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({}),
     [clock, setClock] = useState(Date.now());
   const generation = useRef(0),
@@ -66,6 +76,7 @@ export function ClubPortal({
     lock.current = false;
     setError('');
     setManage(false);
+    setOfficerDenied(false);
     setShowPastEvents(false);
     setConfirmLeave(false);
     setConfirmCancelJoin(false);
@@ -199,6 +210,7 @@ export function ClubPortal({
     setBusy(true);
     setError('');
     setNotice('');
+    setRefreshFailed(false);
     const current = generation.current;
     try {
       await callClubPortal(uid, schoolId, { ...input, groupId: selected });
@@ -211,7 +223,13 @@ export function ClubPortal({
         setSelected('');
         return;
       }
-      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      let next: ClubPortalView;
+      try {
+        next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      } catch {
+        if (generation.current === current) setRefreshFailed(true);
+        return;
+      }
       if (generation.current === current) {
         setView(next);
         setConfirmLeave(false);
@@ -225,8 +243,33 @@ export function ClubPortal({
         );
       }
     } catch (err) {
-      if (generation.current === current)
-        setError(err instanceof Error ? err.message : '伺服器尚未確認，請重試');
+      if (generation.current !== current) return;
+      if (manage && (err as { code?: unknown } | null)?.code === 'PERMISSION_DENIED') {
+        setManage(false);
+        setOfficerDenied(true);
+        return;
+      }
+      setError(err instanceof Error ? err.message : '伺服器尚未確認，請重試');
+    } finally {
+      if (generation.current === current) {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  async function refreshAfterWrite() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    const current = generation.current;
+    try {
+      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      if (generation.current === current) {
+        setView(next);
+        setRefreshFailed(false);
+      }
+    } catch {
+      // Still confirmed, still stale: keep the same state and the same next step.
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -290,10 +333,49 @@ export function ClubPortal({
       {view?.eventCursor ? (
         <Button text="載入更多活動" disabled={busy} onPress={() => void loadMore('event')} />
       ) : null}
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+      {officerDenied ? (
+        <StateCard
+          kind="denied"
+          title="尚未取得幹部管理權"
+          rows={[['存取狀態', '目前僅能檢視社員可見內容，無法管理名冊、公告或活動。']]}
+          primary={{
+            label: '重新確認權限',
+            disabled: busy,
+            onPress: () => {
+              setOfficerDenied(false);
+              setRevision((n) => n + 1);
+            },
+          }}
+          secondary={onBack ? { label: '返回工作台', onPress: onBack } : undefined}
+        />
+      ) : null}
+      {error && !view ? (
+        <StatePanel
+          kind="error"
+          title="社團資料暫時無法讀取"
+          message={error}
+          primaryAction={{
+            label: '重新讀取社團資料',
+            onPress: () => setRevision((n) => n + 1),
+          }}
+        />
+      ) : error ? (
+        <Text accessibilityRole="alert">{error}</Text>
+      ) : null}
       {notice ? <Text accessibilityRole="alert">{notice}</Text> : null}
-      {!view && !error ? <Text style={style}>正在讀取社團資料…</Text> : null}
-      <Button text="重新讀取社團資料" disabled={busy} onPress={() => setRevision((n) => n + 1)} />
+      {refreshFailed ? (
+        <StatePanel
+          kind="pending"
+          title="社團操作已收到回覆"
+          message="先更新社團資料，無須再次建立相同公告或活動。"
+          primaryAction={{ label: '更新社團資料', onPress: () => void refreshAfterWrite() }}
+          testID="club-refresh-failed"
+        />
+      ) : null}
+      {!view && !error ? <StatePanel kind="loading" title="正在讀取社團資料" variant="plain" /> : null}
+      {!view && error ? null : (
+        <Button text="重新讀取社團資料" disabled={busy} onPress={() => setRevision((n) => n + 1)} />
+      )}
       {selected && !groupId ? (
         <Button text="回找社團" disabled={busy} onPress={() => setSelected('')} />
       ) : null}
@@ -314,7 +396,13 @@ export function ClubPortal({
               style={style}
             />
           )}
-          {!view.clubs?.length ? <Text style={style}>學校還沒提供社團名單。</Text> : null}
+          {!view.clubs?.length ? (
+            <StatePanel
+              kind="unavailable"
+              title="學校尚未提供社團名單"
+              primaryAction={{ label: '重新讀取社團', onPress: () => setRevision((n) => n + 1) }}
+            />
+          ) : null}
           {directoryClubs.map((c) => (
             <View key={c.id} style={{ minHeight: 64, paddingVertical: 8 }}>
               <Text style={style}>
@@ -335,9 +423,15 @@ export function ClubPortal({
             </View>
           ))}
           {!!view.clubs?.length && !directoryClubs.length && !!directorySearch.trim() && (
-            <Text
-              style={style}
-            >{`找不到符合「${directorySearch.trim()}」的社團，請試試其他關鍵字。`}</Text>
+            <StatePanel
+              kind="empty"
+              title="找不到符合的學校社團"
+              rows={[{ label: '搜尋', value: directorySearch.trim() }]}
+              primaryAction={{
+                label: '清除搜尋',
+                onPress: () => (searchQuery === undefined ? setSearch('') : onClearSearch?.()),
+              }}
+            />
           )}
           {office ? (
             <>
@@ -510,7 +604,7 @@ export function ClubPortal({
           )}
           <Text style={style}>介紹</Text>
           <Text style={style}>
-            {normalizeClubProfileText(club.description) || '社團尚未提供介紹。'}
+            {normalizeClubProfileText(club.description) || '社團介紹待補齊'}
           </Text>
           {officer && !normalizeClubProfileText(club.description) ? (
             <Button text="填寫社團介紹" onPress={() => setManage(true)} />
@@ -632,12 +726,11 @@ export function ClubPortal({
             </>
           ) : null}
           {officer || view.office ? (
-            <Button
-              text="匯出已載入的名冊與活動 CSV（分享）"
-              onPress={() => {
-                void shareClubCsv(view).catch(() => setError('無法開啟分享，請重試'));
-              }}
-            />
+            exportOpen ? (
+              <ClubExportSharePanel view={view} onBack={() => setExportOpen(false)} />
+            ) : (
+              <Button text="分享社團名冊與活動" onPress={() => setExportOpen(true)} />
+            )
           ) : null}
           {view.officialOfficers?.map((m) => (
             <View key={`official-${m.id}`}>

@@ -213,15 +213,22 @@ function MemberDirectory({ uid, schoolId, mode }: { uid: string; schoolId: strin
           </label>
         )}
       </div>
-      {filtered.length === 0 ? (
+      {filtered.length === 0 && mode === 'clubs' ? (
         <section className={styles.status}>
-          <h2>
-            {groups.length
-              ? '沒有符合條件的結果'
-              : mode === 'clubs'
-                ? '還沒加入社團，可以到「找社團」看看。'
-                : '尚未加入群組'}
-          </h2>
+          <h2>{groups.length ? '沒有符合的已加入社團' : '還沒有加入社團'}</h2>
+          {groups.length ? (
+            <button className="btn" type="button" onClick={() => setSearch('')}>
+              清除搜尋
+            </button>
+          ) : (
+            <Link className="btn primary" href={`/clubs?schoolId=${encodeURIComponent(schoolId)}&tab=discover`}>
+              找社團
+            </Link>
+          )}
+        </section>
+      ) : filtered.length === 0 ? (
+        <section className={styles.status}>
+          <h2>{groups.length ? '沒有符合條件的結果' : '尚未加入群組'}</h2>
           <p>
             {groups.length ? '試試其他關鍵字或類型。' : '向授課教師或社團取得邀請碼後，即可加入。'}
           </p>
@@ -388,13 +395,12 @@ export function GroupDirectory({
         </p>
       ) : !user ? (
         <section className={styles.status}>
-          <h2>登入後查看已加入的{mode === 'clubs' ? '社團' : '群組'}</h2>
-          <p>使用你的學校帳號，查看成員資格與加入紀錄。</p>
+          <h2>{mode === 'clubs' ? '登入後查看學校社團' : '登入後查看已加入的群組'}</h2>
           <Link
             className="btn primary"
             href={`/login?returnUrl=${encodeURIComponent(`/${mode}?schoolId=${school.id}${mode === 'clubs' ? '&tab=mine' : ''}`)}`}
           >
-            登入學校帳號
+            {mode === 'clubs' ? '登入與確認學校' : '登入學校帳號'}
           </Link>
         </section>
       ) : mode === 'clubs' ? (

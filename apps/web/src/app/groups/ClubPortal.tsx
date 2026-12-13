@@ -5,6 +5,8 @@ import { canManageClub, exportClubDesk } from './clubDeskExport';
 import styles from './ClubDesk.module.css';
 import { ClubCheckIn } from './ClubCheckIn';
 import Link from 'next/link';
+import { StatusView } from '@/components/ui/StatusView';
+import { StateCard } from '@/components/ui/StateCard';
 import { useEffect, useRef, useState } from 'react';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
 import { clubProfileFields, clubEventFields, clubEventInput } from '@campus/shared/src/clubForms';
@@ -46,6 +48,8 @@ export function ClubPortal({
     [selected, setSelected] = useState(groupId || ''),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
+    // R956: the write was confirmed but the follow-up read failed.
+    [refreshFailed, setRefreshFailed] = useState(false),
     [busy, setBusy] = useState(false),
     [search, setSearch] = useState(''),
     [managing, setManage] = useState(false),
@@ -53,6 +57,8 @@ export function ClubPortal({
     [office, setOffice] = useState(false),
     [confirmCancelJoin, setConfirmCancelJoin] = useState(false),
     [confirmLeave, setConfirmLeave] = useState(false),
+    // R593: the server refused an officer action. Management is closed until access is rechecked.
+    [officerDenied, setOfficerDenied] = useState(false),
     [revision, setRevision] = useState(0);
   const generation = useRef(0),
     lock = useRef(false),
@@ -72,6 +78,7 @@ export function ClubPortal({
     lock.current = false;
     setError('');
     setManage(false);
+    setOfficerDenied(false);
     setShowPastEvents(false);
     setConfirmLeave(false);
     setConfirmCancelJoin(false);
@@ -209,6 +216,7 @@ export function ClubPortal({
     setBusy(true);
     setError('');
     setNotice('');
+    setRefreshFailed(false);
     const current = generation.current;
     try {
       if (input.action === 'leave')
@@ -234,7 +242,16 @@ export function ClubPortal({
             ? '已取消入社申請'
             : '已由伺服器確認',
       );
-      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      let next: ClubPortalView;
+      try {
+        next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      } catch {
+        if (generation.current === current) {
+          setNotice('');
+          setRefreshFailed(true);
+        }
+        return;
+      }
       if (generation.current === current) {
         setView(next);
         setConfirmLeave(false);
@@ -242,12 +259,37 @@ export function ClubPortal({
         if (input.action === 'leave') onLeft?.();
       }
     } catch (err) {
-      if (generation.current === current && err instanceof Error && err.name === 'ClubAccessDenied') {
+      if (generation.current !== current) return;
+      if (err instanceof Error && err.name === 'ClubAccessDenied') {
         setView(null);
         setManage(false);
+        if (manage) {
+          // R593: the server refused an officer action. Management is closed until access is rechecked.
+          setOfficerDenied(true);
+          return;
+        }
       }
-      if (generation.current === current)
-        setError(err instanceof Error ? err.message : '伺服器尚未確認，請重新整理');
+      setError(err instanceof Error ? err.message : '伺服器尚未確認，請重新整理');
+    } finally {
+      if (generation.current === current) {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  async function refreshAfterWrite() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    const current = generation.current;
+    try {
+      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      if (generation.current === current) {
+        setView(next);
+        setRefreshFailed(false);
+      }
+    } catch {
+      // Still confirmed, still stale: keep the same state and the same next step.
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -330,9 +372,11 @@ export function ClubPortal({
   }
   return (
     <section aria-label="社團服務" style={{ display: 'grid', gap: 12 }}>
-      <button className="btn" disabled={busy} onClick={() => setRevision((n) => n + 1)}>
-        重新讀取社團資料
-      </button>
+      {!view && error ? null : (
+        <button className="btn" disabled={busy} onClick={() => setRevision((n) => n + 1)}>
+          重新讀取社團資料
+        </button>
+      )}
       {view?.memberCursor && (
         <button className="btn" disabled={busy} onClick={() => void loadMore('member')}>
           載入更多社員
@@ -349,9 +393,60 @@ export function ClubPortal({
           載入更多活動
         </button>
       )}
-      {error && <p role="alert">{error}</p>}
+      {officerDenied && (
+        <StateCard
+          kind="denied"
+          title="尚未取得幹部管理權"
+          rows={[
+            {
+              label: '存取狀態',
+              value: '目前僅能檢視社員可見內容，無法管理名冊、公告或活動。',
+            },
+          ]}
+          primaryAction={{
+            label: '重新確認權限',
+            disabled: busy,
+            onClick: () => {
+              setOfficerDenied(false);
+              setRevision((n) => n + 1);
+            },
+          }}
+          secondaryAction={
+            listHref
+              ? { label: '返回工作台', href: listHref }
+              : { label: '關閉', onClick: () => setOfficerDenied(false) }
+          }
+        />
+      )}
+      {error && !view ? (
+        <StatusView
+          kind="error"
+          size="compact"
+          title="社團資料暫時無法讀取"
+          description={error}
+          retryLabel="重新讀取社團資料"
+          onRetry={() => setRevision((n) => n + 1)}
+        />
+      ) : error ? (
+        <p role="alert">{error}</p>
+      ) : null}
       {notice && <p role="status">{notice}</p>}
-      {!view && !error && <p role="status">正在讀取社團資料…</p>}
+      {refreshFailed && (
+        <section role="status" aria-labelledby="club-refresh-failed" data-testid="club-refresh-failed">
+          <h3 id="club-refresh-failed">社團操作已收到回覆</h3>
+          <p>先更新社團資料，無須再次建立相同公告或活動。</p>
+          <button
+            className="btn primary"
+            style={{ minHeight: 52 }}
+            type="button"
+            disabled={busy}
+            onClick={() => void refreshAfterWrite()}
+          >
+            更新社團資料
+          </button>
+        </section>
+      )}
+      {!view && !error && !officerDenied && <p role="status">正在讀取社團資料…</p>}
       {listHref && selected && (
         <Link className="btn" href={listHref}>
           回找社團
@@ -383,14 +478,28 @@ export function ClubPortal({
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
-          {!view.clubs?.length && <p>學校還沒提供社團名單。</p>}
+          {!view.clubs?.length && (
+            <StatusView
+              kind="unavailable"
+              size="compact"
+              title="學校尚未提供社團名單"
+              action={{ label: '重新讀取社團', onClick: () => setRevision((n) => n + 1) }}
+            />
+          )}
           {(() => {
             const clubs =
               view.clubs
                 ?.filter((c) => `${c.name} ${c.category}`.includes(search))
                 .sort((a, b) => a.category.localeCompare(b.category)) || [];
             if (!clubs.length && search.trim())
-              return <p>{`找不到符合「${search.trim()}」的社團，請試試其他關鍵字。`}</p>;
+              return (
+                <StatusView
+                  kind="empty"
+                  size="compact"
+                  title="找不到符合的學校社團"
+                  action={{ label: '清除搜尋', onClick: () => setSearch('') }}
+                />
+              );
             return clubs.map((c) => (
               <article key={c.id} style={{ minHeight: 64 }}>
                 <strong>{c.name}</strong>
@@ -614,7 +723,7 @@ export function ClubPortal({
           <section>
             <h2>介紹</h2>
             <p style={{ whiteSpace: 'pre-wrap' }}>
-              {normalizeClubProfileText(club.description) || '社團尚未提供介紹。'}
+              {normalizeClubProfileText(club.description) || '社團介紹待補齊'}
             </p>
             {officer && !normalizeClubProfileText(club.description) && (
               <button className="btn" onClick={() => setManage(true)}>

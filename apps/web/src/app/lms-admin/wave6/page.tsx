@@ -1,5 +1,8 @@
 'use client';
 
+import Link from 'next/link';
+import { buttonClassName } from '@/components/ui/Button';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { RequireAdmin } from '@/components/RequireAdmin';
@@ -102,28 +105,6 @@ export default function Wave6Page() {
     void reload();
   }, [reload]);
 
-  async function addLtiTool() {
-    const name = window.prompt('工具名稱');
-    if (!name) return;
-    const issuer = window.prompt('Issuer URL (e.g. https://lms.school.edu)');
-    if (!issuer) return;
-    const client_id = window.prompt('client_id');
-    if (!client_id) return;
-    const jwks_url = window.prompt('JWKS URL') || '';
-    const auth_login_url = window.prompt('OIDC login URL') || '';
-    const auth_token_url = window.prompt('Token URL') || '';
-    const deployment_id = window.prompt('deployment_id') || '';
-    setBusy(true);
-    const supabase = getBrowserSupabase();
-    const { error: e } = await supabase.from('lti_tools').insert({
-      name, issuer, client_id, jwks_url, auth_login_url, auth_token_url, deployment_id,
-    });
-    setBusy(false);
-    if (e) { window.alert(e.message); return; }
-    setInfo('LTI 工具新增成功');
-    void reload();
-  }
-
   async function addRubric() {
     if (!courseId) { window.alert('請先選課'); return; }
     const title = window.prompt('Rubric 名稱');
@@ -209,14 +190,13 @@ export default function Wave6Page() {
       <div style={{ marginTop: 16, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 16 }}>
         {tab === 'lti' ? (
           <>
-            <button type="button" onClick={() => void addLtiTool()} disabled={busy} style={primaryBtn}>新增 LTI 1.3 工具</button>
+            <Link href="/lms-admin/lti" className={buttonClassName({ variant: 'primary', size: 'action' })}>
+              管理外部教學工具
+            </Link>
             <ul style={{ marginTop: 12, padding: 0, listStyle: 'none' }}>
               {tools.map((t) => (
                 <li key={t.id} style={listItem}>
                   <strong>{t.name}</strong>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    issuer: {t.issuer}｜client_id: {t.client_id}｜active: {t.is_active ? 'Y' : 'N'}
-                  </div>
                 </li>
               ))}
             </ul>

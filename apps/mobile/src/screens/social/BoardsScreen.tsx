@@ -761,10 +761,20 @@ function BoardsContent() {
 
           <CreateBoardModal
             visible={composeOpen}
+            existingNames={boards.map((b) => b.name)}
             onDismiss={() => setComposeOpen(false)}
             onCreated={async () => {
               setComposeOpen(false);
               await load();
+            }}
+            onOpenBoard={(created) => {
+              setComposeOpen(false);
+              void load();
+              nav?.navigate?.('BoardDetail' as never, {
+                boardId: created.id,
+                boardName: created.name,
+                defaultAnonymous: created.defaultAnonymous,
+              });
             }}
           />
         </>
@@ -775,10 +785,29 @@ function BoardsContent() {
 
 // ─── CreateBoardModal ──────────────────────────────────────
 
+type CreateBoardResult =
+  | { kind: 'duplicate' }
+  | { kind: 'denied' }
+  | { kind: 'unknown' }
+  | { kind: 'created'; id: string; name: string; defaultAnonymous: boolean };
+
+const BOARD_VERIFY_LIMIT = 120;
+
+const sameBoardName = (a: string, b: string) =>
+  a.trim().toLocaleLowerCase('zh-TW') === b.trim().toLocaleLowerCase('zh-TW');
+
+/** Rejections the rules definitely refused; anything else may have been written. */
+function isBoardWriteRefused(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /(permission-denied|unauthenticated|invalid-argument)$/.test(code);
+}
+
 function CreateBoardModal(props: {
   visible: boolean;
+  existingNames: string[];
   onDismiss: () => void;
   onCreated: () => void;
+  onOpenBoard: (created: { id: string; name: string; defaultAnonymous: boolean }) => void;
 }) {
   const styles = useThemeStyleSheet(createStyles);
   const auth = useAuth();
@@ -795,6 +824,7 @@ function CreateBoardModal(props: {
     return () => { mounted.current = false; };
   }, []);
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<CreateBoardResult | null>(null);
 
   useEffect(() => {
     if (!props.visible) {
@@ -803,6 +833,7 @@ function CreateBoardModal(props: {
       setType('topic');
       setAnon(false);
       setRequiresSignedPosts(false);
+      setResult(null);
     }
   }, [props.visible]);
 
@@ -825,10 +856,16 @@ function CreateBoardModal(props: {
       Alert.alert('看板名稱', '請至少 2 個字');
       return;
     }
+    if (busy || result?.kind === 'created' || result?.kind === 'unknown') return;
+    if (props.existingNames.some((existing) => sameBoardName(existing, name))) {
+      setResult({ kind: 'duplicate' });
+      return;
+    }
+    setResult(null);
     pending.current = true;
     setBusy(true);
     try {
-      await createBoard({
+      const id = await createBoard({
         schoolId: sid,
         name: name.trim(),
         type,
@@ -838,30 +875,133 @@ function CreateBoardModal(props: {
         createdBy: uid,
       });
       if (!mounted.current) return;
-      Alert.alert('已建立', '看板已上架，下拉重新整理即可看到。');
-      props.onCreated();
-    } catch (e: any) {
-      if (mounted.current) Alert.alert('建立失敗', e?.message ?? String(e));
+      setResult({
+        kind: 'created',
+        id,
+        name: name.trim(),
+        defaultAnonymous: !requiresSignedPosts && anon,
+      });
+    } catch (e: unknown) {
+      if (mounted.current)
+        setResult(isBoardWriteRefused(e) ? { kind: 'denied' } : { kind: 'unknown' });
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(false);
     }
   };
+  // An unconfirmed write is checked by rereading the school's boards, never by resending.
+  const verify = async () => {
+    const uid = auth.user?.uid;
+    const sid = school?.id;
+    if (!uid || !sid || busy) return;
+    setBusy(true);
+    try {
+      const rows = await listBoards(sid, BOARD_VERIFY_LIMIT);
+      const match = rows.find((b) => b.createdBy === uid && sameBoardName(b.name, name));
+      if (match) {
+        setResult({
+          kind: 'created',
+          id: match.id,
+          name: match.name,
+          defaultAnonymous: match.defaultAnonymous === true,
+        });
+      } else if (rows.length < BOARD_VERIFY_LIMIT) {
+        // The full list was read and the board is not there: the form may be sent again.
+        setResult(null);
+      }
+    } catch {
+      // Still unknown; keep the form locked.
+    } finally {
+      setBusy(false);
+    }
+  };
+  // Closing after a write (confirmed or not) refreshes the list so the new board is not missed.
+  const dismiss =
+    result?.kind === 'created' || result?.kind === 'unknown' ? props.onCreated : props.onDismiss;
+  const resultTitle =
+    result?.kind === 'duplicate'
+      ? '看板名稱已被使用'
+      : result?.kind === 'denied'
+        ? '目前無法建立看板'
+        : result?.kind === 'unknown'
+          ? '確認看板建立結果'
+          : result?.kind === 'created'
+            ? `${result.name}已建立`
+            : '';
 
   return (
-    <Modal visible={props.visible} animationType="slide" presentationStyle="formSheet" onRequestClose={props.onDismiss}>
+    <Modal visible={props.visible} animationType="slide" presentationStyle="formSheet" onRequestClose={dismiss}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: theme.colors.bg }}>
         <ScrollView contentContainerStyle={{ padding: theme.layout.screenPadding }}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>建立看板</Text>
-            <Pressable hitSlop={8} onPress={props.onDismiss}>
+            <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel="關閉" onPress={dismiss}>
               <Ionicons name="close" size={22} color={theme.colors.textSecondary} />
             </Pressable>
           </View>
+          {result ? (
+            <View
+              testID="create-board-result"
+              accessibilityRole={result.kind === 'created' ? undefined : 'alert'}
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.resultCard,
+                result.kind !== 'created' && { borderColor: theme.colors.danger },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.resultTitle,
+                  { color: result.kind === 'created' ? theme.colors.text : theme.colors.danger },
+                ]}
+              >
+                {resultTitle}
+              </Text>
+              {result.kind === 'created' ? (
+                <View style={styles.resultActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.secondaryBtn}
+                    onPress={() => props.onOpenBoard(result)}
+                  >
+                    <Text style={styles.secondaryBtnTxt}>開啟看板</Text>
+                  </Pressable>
+                </View>
+              ) : result.kind === 'unknown' ? (
+                <View style={styles.resultActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityHint="重新讀取看板清單，確認這個看板是否已建立，避免重複建立。"
+                    accessibilityState={{ disabled: busy }}
+                    disabled={busy}
+                    style={styles.secondaryBtn}
+                    onPress={() => void verify()}
+                  >
+                    <Text style={styles.secondaryBtnTxt}>查證結果</Text>
+                  </Pressable>
+                </View>
+              ) : result.kind === 'denied' ? (
+                <View style={styles.resultActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.secondaryBtn}
+                    onPress={props.onDismiss}
+                  >
+                    <Text style={styles.secondaryBtnTxt}>選擇看板</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           <Text style={styles.fieldLabel}>看板名稱</Text>
           <TextInput
             value={name}
-            onChangeText={setName}
+            accessibilityLabel="看板名稱"
+            editable={result?.kind !== 'created' && result?.kind !== 'unknown'}
+            onChangeText={(value) => {
+              setName(value);
+              if (result?.kind === 'duplicate') setResult(null);
+            }}
             placeholder="例：資工系 / 程式甘苦談 / 校隊招新"
             placeholderTextColor={theme.colors.muted}
             style={styles.input}
@@ -927,8 +1067,16 @@ function CreateBoardModal(props: {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="建立看板"
-            style={[styles.primaryBtn, busy && { opacity: 0.6 }]}
-            disabled={busy}
+            accessibilityState={{
+              disabled: busy || result?.kind === 'created' || result?.kind === 'unknown',
+            }}
+            style={[
+              styles.primaryBtn,
+              (busy || result?.kind === 'created' || result?.kind === 'unknown') && {
+                opacity: 0.6,
+              },
+            ]}
+            disabled={busy || result?.kind === 'created' || result?.kind === 'unknown'}
             onPress={submit}
           >
             {busy ? (
@@ -1054,6 +1202,27 @@ const createStyles = () => StyleSheet.create({
     marginBottom: 6,
   },
   hintMuted: { fontSize: 12, color: theme.colors.textSecondary, marginTop: 2 },
+  resultCard: {
+    gap: 12,
+    padding: 16,
+    marginBottom: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  resultTitle: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  resultActions: { flexDirection: 'row', gap: 8 },
+  secondaryBtn: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtnTxt: { fontSize: 14, fontWeight: '600', color: theme.colors.text },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: theme.colors.border,

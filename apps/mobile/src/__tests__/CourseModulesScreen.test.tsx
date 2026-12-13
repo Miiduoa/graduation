@@ -238,3 +238,33 @@ test.each([undefined, null, 0, -42, 42.5, Infinity, Number.MAX_SAFE_INTEGER + 1,
   expect(mockNavigation.push).not.toHaveBeenCalled();
   expect(mockNavigation.navigate).not.toHaveBeenCalled();
 });
+
+test('names the record sources that failed instead of hiding them (LA1178)', async () => {
+  jest.mocked(tcFetchHomeworkDetail).mockResolvedValue(null);
+  jest.mocked(tcFetchHomeworkSubmissions).mockRejectedValue(new Error('timeout'));
+  const view = render(
+    <CourseModulesScreen
+      navigation={mockNavigation}
+      route={{ params: { groupId: 42, groupName: '程式設計' } }}
+    />,
+  );
+  expect(await view.findByText('課程單元紀錄未完整取得')).toBeTruthy();
+  expect(view.getByText('作業紀錄')).toBeTruthy();
+  expect(view.getByText('第一章')).toBeTruthy();
+});
+
+test('a course whose sources all failed is not shown as an empty course', async () => {
+  jest.mocked(tcFetchModules).mockRejectedValue(new Error('down'));
+  jest.mocked(tcFetchCourseActivities).mockRejectedValue(new Error('down'));
+  jest.mocked(tcFetchCourseExams).mockRejectedValue(new Error('down'));
+  jest.mocked(tcFetchHomeworkActivities).mockRejectedValue(new Error('down'));
+  const view = render(
+    <CourseModulesScreen
+      navigation={mockNavigation}
+      route={{ params: { groupId: 42, groupName: '程式設計' } }}
+    />,
+  );
+  expect(await view.findByText('課程單元紀錄未完整取得')).toBeTruthy();
+  expect(view.queryByText('此課程還沒上傳教材')).toBeNull();
+  expect(view.getByText('重新讀取單元')).toBeTruthy();
+});

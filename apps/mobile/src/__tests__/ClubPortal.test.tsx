@@ -1,10 +1,12 @@
 import React from 'react';
+import { AccessibilityInfo } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ClubPortal as ClubProfile } from '../screens/ClubPortal';
 import { ClubProfile as ClubProfileScreen } from '../screens/ClubProfile';
 import { callClubPortal } from '../services/clubPortal';
 import { loadClubProfile } from '../services/clubProfile';
 import type { ClubPortalView } from '@campus/shared/src/clubPortal';
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../services/clubExport', () => ({ shareClubCsv: jest.fn() }));
 jest.mock('../services/clubPortal', () => ({ callClubPortal: jest.fn() }));
 jest.mock('../services/clubProfile', () => ({ loadClubProfile: jest.fn() }));
@@ -54,6 +56,9 @@ const profile: ClubPortalView = {
 };
 beforeEach(() => {
   jest.resetAllMocks();
+  // resetAllMocks also clears react-native's AccessibilityInfo preset mocks used by useReducedMotion.
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false);
+  jest.mocked(AccessibilityInfo.addEventListener).mockReturnValue({ remove: jest.fn() } as any);
   jest.mocked(callClubPortal).mockResolvedValue(profile);
 });
 
@@ -535,7 +540,7 @@ describe.each(['owner', 'admin', 'member', 'visitor'])(
         club: { ...profile.club!, meetingTime, description },
       });
       render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
-      await screen.findByText('社團尚未提供介紹。');
+      await screen.findByText('社團介紹待補齊');
       expect(screen.getByText(/社課時間未提供/)).toBeTruthy();
       if (role === 'owner' || role === 'admin') {
         fireEvent.press(screen.getByText('填寫社課時間'));
@@ -569,7 +574,7 @@ test.each(['未提供', '社課時間未提供', '社團尚未提供介紹', '�
     expect(screen.getAllByText(content, { exact: false })).toHaveLength(2);
     expect(screen.queryByText('填寫社課時間')).toBeNull();
     expect(screen.queryByText('填寫社團介紹')).toBeNull();
-    expect(screen.queryByText('社團尚未提供介紹。')).toBeNull();
+    expect(screen.queryByText('社團介紹待補齊')).toBeNull();
     fireEvent.press(screen.getByText('管理'));
     for (const label of ['社課時間', '介紹']) {
       expect(screen.getByLabelText(label)).toHaveProp('value', content);
@@ -621,4 +626,63 @@ test('學生申請失敗可重試，未通過後也能重新申請', async () =>
   fireEvent.press(screen.getByText('申請加入'));
   await screen.findByText('已送出申請，等幹部回覆');
   expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', { action: 'join', groupId: 'club' });
+});
+
+test('幹部操作被拒時關閉管理並顯示尚未取得幹部管理權', async () => {
+  const officerView = {
+    ...profile,
+    status: 'active' as const,
+    role: 'admin' as const,
+    requests: [{ id: 'applicant', name: '申請人' }],
+  };
+  jest.mocked(callClubPortal).mockResolvedValue(officerView);
+  const onBack = jest.fn();
+  render(<ClubProfile uid="one" schoolId="pu" groupId="club" onBack={onBack} />);
+  fireEvent.press(await screen.findByText('管理'));
+  jest
+    .mocked(callClubPortal)
+    .mockRejectedValueOnce(Object.assign(new Error('沒有權限'), { code: 'PERMISSION_DENIED' }));
+  fireEvent.press(screen.getByText('通過'));
+  expect(await screen.findByText('尚未取得幹部管理權')).toBeTruthy();
+  expect(screen.queryByText('新增活動')).toBeNull();
+  expect(screen.queryByText('沒有權限')).toBeNull();
+  fireEvent.press(screen.getByText('返回工作台'));
+  expect(onBack).toHaveBeenCalled();
+  jest.mocked(callClubPortal).mockResolvedValue({ ...officerView, role: 'member' });
+  fireEvent.press(screen.getByText('重新確認權限'));
+  await waitFor(() => expect(screen.queryByText('尚未取得幹部管理權')).toBeNull());
+});
+
+test('a confirmed write whose refresh fails says the write landed and offers a refresh (R956)', async () => {
+  const officerView = {
+    ...profile,
+    role: 'admin',
+    status: 'active',
+    club: { ...profile.club!, meetingTime: '', description: '' },
+  };
+  jest.mocked(loadClubProfile).mockResolvedValue({
+    name: '攝影社',
+    role: 'admin',
+    memberCount: 3,
+    announcements: [],
+    meetingTime: '',
+    description: '',
+  });
+  jest.mocked(callClubPortal).mockResolvedValue(officerView);
+  render(<ClubProfileScreen uid="one" schoolId="pu" groupId="club" />);
+  fireEvent.press(await screen.findByText('填寫社團介紹'));
+  fireEvent.press(await screen.findByText('填寫社團介紹'));
+  fireEvent.changeText(screen.getByLabelText('介紹'), '新的介紹');
+  jest
+    .mocked(callClubPortal)
+    .mockResolvedValueOnce(officerView)
+    .mockRejectedValueOnce(new Error('讀取失敗'));
+  fireEvent.press(screen.getByText('儲存社團資料'));
+  expect(await screen.findByText('社團操作已收到回覆')).toBeTruthy();
+  expect(screen.getByText('先更新社團資料，無須再次建立相同公告或活動。')).toBeTruthy();
+  // The write itself is not reported as failed.
+  expect(screen.queryByText('讀取失敗')).toBeNull();
+  jest.mocked(callClubPortal).mockResolvedValueOnce(officerView);
+  fireEvent.press(screen.getByRole('button', { name: '更新社團資料' }));
+  await waitFor(() => expect(screen.queryByText('社團操作已收到回覆')).toBeNull());
 });

@@ -16,6 +16,7 @@ import { StatusPill } from '@/components/ui/StatusPill';
 import { StatusView } from '@/components/ui/StatusView';
 import { WorkbenchCard, WorkbenchColumns } from '@/features/workbench/Workbench';
 import styles from './groups.module.css';
+import { StateCard } from '@/components/ui/StateCard';
 
 export function ClubBoard({
   uid,
@@ -392,11 +393,11 @@ export function ClubAdmin({
   return (
     <SiteShell title="社團後台" schoolName={ready ? school.name : undefined}>
       {!clubEnabled() ? (
-        <StatusView
+        <StateCard
           kind="unavailable"
           title="本校尚未開放社團管理"
-          details={[{ label: '服務狀態', value: '校方尚未開啟社團管理服務。' }]}
-          action={{ label: '返回工作台', href: '/' }}
+          rows={[{ label: '服務狀態', value: '校方尚未開啟社團管理服務' }]}
+          secondaryAction={{ label: '返回工作台', href: '/clubs' }}
         />
       ) : !ready ? (
         <SchoolScopePlaceholder />

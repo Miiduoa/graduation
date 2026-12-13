@@ -31,7 +31,7 @@ import AcademicOverviewAiFirstScreen from './AcademicOverviewAiFirstScreen';
 import QuizCenterAiFirstScreen from './QuizCenterAiFirstScreen';
 import AddCourseAiFirstScreen from './AddCourseAiFirstScreen';
 import TeacherTodayScreen from './TeacherTodayScreen';
-import { AcademicScreen } from './AcademicScreen';
+import { AcademicAccessDenied, AcademicScreen } from './AcademicScreen';
 import { CreditAuditStack } from './CreditAuditStack';
 import { AICourseAdvisorScreen } from './AICourseAdvisorScreen';
 import { CourseGradebookScreen } from './CourseGradebookScreen';
@@ -188,8 +188,17 @@ function GuardedLearningAnalytics(props: any) {
 /** 僅 catalog 權限的職員／店家不應視為選課學生而進入個人「學業總覽」工作區；與 courses.view gate 對齊。 */
 function GuardedAcademicOverview(props: any) {
   return (
-    <RouteGuard requires="courses.view">
+    <RouteGuard requires="courses.view" fallback={<AcademicAccessDenied />}>
       <AcademicScreen {...props} />
+    </RouteGuard>
+  );
+}
+
+/** R726/R727：學業總覽首頁同樣依 courses.view；無此權限的工作身分看到「此身分無法開啟學業總覽」。 */
+function GuardedAcademicOverviewHome(props: any) {
+  return (
+    <RouteGuard requires="courses.view" fallback={<AcademicAccessDenied />}>
+      <AcademicOverviewAiFirstScreen {...props} />
     </RouteGuard>
   );
 }
@@ -498,7 +507,7 @@ export function LearnStack() {
       />
       <Stack.Screen
         name="AcademicOverview"
-        component={AcademicOverviewAiFirstScreen}
+        component={GuardedAcademicOverviewHome}
         options={{ title: '學業總覽', headerShown: false }}
       />
       <Stack.Screen

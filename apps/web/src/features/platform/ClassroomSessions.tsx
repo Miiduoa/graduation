@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
+import { ReviewConfirm, WriteResult } from '@/components/ui/ConfirmedWrite';
+import type { SummaryItem } from '@/components/ui/Summary';
+import { StatusPill } from '@/components/ui/StatusPill';
 import { asRecords, platformFetch, type PlatformResponse } from './platformFetch';
 import { classroomLoginHref, workspacePath } from './constants';
 import { CLASSROOM_ACCESS_ERROR, classroomAccessDenied } from './classroomAccess';
@@ -34,6 +37,10 @@ type Props = {
   beginRequest?: () => () => void;
   refreshVersion?: number;
 };
+type PendingDecision =
+  | { kind: 'end'; session: SessionRow }
+  | { kind: 'makeup'; session: SessionRow; person: RosterPerson; decision: 'accept' | 'reject' };
+type WriteOutcome = { kind: 'done' | 'failed'; title: string; items: SummaryItem[] };
 type RequestScope = { current: () => boolean; onDenied?: () => void };
 type Send = (
   path: string,
@@ -89,6 +96,8 @@ function ClassroomSessionScope({
   const [accessDenied, setAccessDenied] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
+  const [outcome, setOutcome] = useState<WriteOutcome | null>(null);
   const captureRequest = useActiveRequest();
   const blocked = useRef(false);
   const mutationPending = useRef(false);
@@ -189,9 +198,9 @@ function ClassroomSessionScope({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewSession?.id, isTeacher, rosterVersion, captureRequest]);
 
-  async function run(action: (send: Send) => Promise<void>, fallback: string) {
+  async function run(action: (send: Send) => Promise<void>, fallback: string): Promise<boolean> {
     const scope = requestScope();
-    if (!scope.current() || mutationPending.current || loading || readOnly) return;
+    if (!scope.current() || mutationPending.current || loading || readOnly) return false;
     mutationPending.current = true;
     setBusy(true);
     setError('');
@@ -203,8 +212,10 @@ function ClassroomSessionScope({
     };
     try {
       await action(send);
+      return scope.current();
     } catch (failure) {
       if (scope.current()) setError(failure instanceof Error ? failure.message : fallback);
+      return false;
     } finally {
       if (scope.current()) {
         mutationPending.current = false;
@@ -213,10 +224,67 @@ function ClassroomSessionScope({
     }
   }
 
+  function decisionItems(decision: PendingDecision): SummaryItem[] {
+    if (decision.kind === 'end')
+      return [
+        { label: '課堂', value: decision.session.title },
+        ...(typeof decision.session.checkInCount === 'number'
+          ? [{ label: '已簽到', value: `${decision.session.checkInCount} 人` }]
+          : []),
+      ];
+    return [
+      { label: '課堂', value: decision.session.title },
+      { label: '學生', value: decision.person.displayName },
+      { label: '決定', value: decision.decision === 'accept' ? '接受補簽' : '拒絕補簽' },
+    ];
+  }
+  async function confirmDecision(decision: PendingDecision) {
+    let written = false;
+    const items = decisionItems(decision);
+    if (decision.kind === 'end')
+      await run(async (send) => {
+        if (
+          !(await send(`${base}/${encodeURIComponent(decision.session.id)}/end`, undefined, 'POST'))
+        )
+          return;
+        written = true;
+        setRoster(null);
+        await reload();
+      }, '課堂沒有結束成功，請稍後再試。');
+    else
+      await run(async (send) => {
+        if (
+          !(await send(`${base}/${encodeURIComponent(decision.session.id)}/makeup`, {
+            platformAccountId: decision.person.platformAccountId,
+            decision: decision.decision,
+          }))
+        )
+          return;
+        written = true;
+        await reload();
+      }, '補簽沒有完成，請稍後再試。');
+    if (blocked.current) return;
+    setPendingDecision(null);
+    setOutcome(
+      // A receipt from the write itself is what counts; a failed follow-up reload must not
+      // turn a confirmed write into "未完成" (that would invite a duplicate retry).
+      written
+        ? {
+            kind: 'done',
+            title: decision.kind === 'end' ? '課堂已結束' : '補簽申請已處理',
+            items,
+          }
+        : {
+            kind: 'failed',
+            title: decision.kind === 'end' ? '結束課堂未完成' : '審核補簽未完成',
+            items,
+          },
+    );
+  }
+
   return (
     <section className={styles.panel} aria-labelledby="classroom-session-heading">
       <h2 id="classroom-session-heading">課堂簽到</h2>
-      <p className={styles.muted}>簽到與補簽不會寫進學校正式出席系統。</p>
       {error ? (
         <p role="alert" className={styles.alert}>
           {error}
@@ -240,7 +308,47 @@ function ClassroomSessionScope({
             更新簽到
           </Button>
           {loading ? <p role="status">正在讀取課堂簽到…</p> : null}
-          {readOnly ? <p className={styles.muted}>課程已封存，可以查看點名紀錄。</p> : null}
+          {readOnly ? (
+            <div aria-label="課程狀態：已封存，可查看過往點名紀錄">
+              <StatusPill tone="neutral" label="已封存" />
+            </div>
+          ) : null}
+          {pendingDecision ? (
+            <ReviewConfirm
+              title={pendingDecision.kind === 'end' ? '確認結束課堂' : '確認審核補簽'}
+              items={decisionItems(pendingDecision)}
+              confirmLabel={pendingDecision.kind === 'end' ? '確認結束課堂' : '確認審核補簽'}
+              confirmVariant={
+                pendingDecision.kind === 'makeup' && pendingDecision.decision === 'reject'
+                  ? 'danger'
+                  : 'primary'
+              }
+              busy={busy}
+              disabled={loading}
+              onBack={() => setPendingDecision(null)}
+              onConfirm={() => void confirmDecision(pendingDecision)}
+            />
+          ) : null}
+          {outcome && !pendingDecision ? (
+            <WriteResult
+              kind={outcome.kind}
+              title={outcome.title}
+              items={outcome.items}
+              message={
+                outcome.kind === 'failed' ? '資料未確認儲存，請更新簽到後再確認。' : undefined
+              }
+              primary={{
+                label: outcome.kind === 'failed' ? '更新簽到' : '返回課堂簽到',
+                onClick: () => {
+                  setOutcome(null);
+                  if (outcome.kind === 'failed') {
+                    setError('');
+                    void reload();
+                  }
+                },
+              }}
+            />
+          ) : null}
           {isTeacher && !readOnly ? (
             <form
               className={styles.form}
@@ -332,21 +440,11 @@ function ClassroomSessionScope({
               ) : isTeacher && !readOnly ? (
                 <Button
                   type="button"
-                  disabled={busy || loading}
-                  onClick={() =>
-                    void run(async (send) => {
-                      if (
-                        !(await send(
-                          `${base}/${encodeURIComponent(live.id)}/end`,
-                          undefined,
-                          'POST',
-                        ))
-                      )
-                        return;
-                      setRoster(null);
-                      await reload();
-                    }, '課堂沒有結束成功，請稍後再試。')
-                  }
+                  disabled={busy || loading || !!pendingDecision}
+                  onClick={() => {
+                    setOutcome(null);
+                    setPendingDecision({ kind: 'end', session: live });
+                  }}
                 >
                   結束課堂
                 </Button>
@@ -415,23 +513,16 @@ function ClassroomSessionScope({
                                 <Button
                                   key={decision}
                                   size="sm"
-                                  disabled={busy || loading}
-                                  onClick={() =>
-                                    void run(async (send) => {
-                                      if (
-                                        !(await send(
-                                          `${base}/${encodeURIComponent(reviewSession.id)}/makeup`,
-                                          {
-                                            platformAccountId: person.platformAccountId,
-                                            decision,
-                                          },
-                                        ))
-                                      )
-                                        return;
-                                      if (decision === 'reject') setNotice('這次沒有補簽。');
-                                      await reload();
-                                    }, '補簽沒有完成，請稍後再試。')
-                                  }
+                                  disabled={busy || loading || !!pendingDecision}
+                                  onClick={() => {
+                                    setOutcome(null);
+                                    setPendingDecision({
+                                      kind: 'makeup',
+                                      session: reviewSession,
+                                      person,
+                                      decision,
+                                    });
+                                  }}
                                 >
                                   {decision === 'accept' ? '接受補簽' : '拒絕補簽'}
                                 </Button>

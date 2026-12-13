@@ -899,12 +899,15 @@ export function DormWorkflow({
         <>
           {config.admin && (
             <Box>
-              <Label strong>住服組總覽</Label>
+              <Label strong>{summaryReady ? '完整宿舍統計' : '尚未載入完整宿舍統計'}</Label>
               <Label>
                 {summaryReady
                   ? dormWorkflowSummary(rows)
                   : '請先載入全部紀錄，再查看或匯出完整統計。'}
               </Label>
+              {rowsLoaded && !summaryReady && (
+                <Btn label="載入剩餘紀錄" disabled={busy} onPress={() => void loadMore()} />
+              )}
               <Btn
                 label="匯出宿舍統計"
                 disabled={busy || !summaryReady}

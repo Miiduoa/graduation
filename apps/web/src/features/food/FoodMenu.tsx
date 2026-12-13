@@ -98,6 +98,7 @@ export function FoodMenu({
   const [pickupScheduleOpen, setPickupScheduleOpen] = useState(false);
   const now = useFoodClock();
   const [validation, setValidation] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
   const sectionPrefix = useId();
   const confirmationRef = useRef<HTMLElement>(null);
   const load = useCallback(
@@ -517,22 +518,42 @@ export function FoodMenu({
                   {selectedCount} 份
                 </span>
               </h3>
-              {(selected.length > 0 || missingItems) && (
+              {(selected.length > 0 || missingItems) && !confirmClear && (
                 <Button
                   variant="ghost"
                   size="sm"
                   disabled={locked}
-                  onClick={() => {
-                    setCart({});
-                    setQuote(null);
-                    setConfirmed(false);
-                    setValidation('');
-                  }}
+                  onClick={() => setConfirmClear(true)}
                 >
                   清除已選餐點
                 </Button>
               )}
             </div>
+            {(selected.length > 0 || missingItems) && confirmClear && (
+              <section className={styles.panel} aria-label="清空購物車">
+                <h4>清空購物車</h4>
+                <SummaryList items={[{ label: '已選餐點', value: `${selectedCount} 份` }]} />
+                <div className={styles.bar}>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={locked}
+                    onClick={() => {
+                      setCart({});
+                      setQuote(null);
+                      setConfirmed(false);
+                      setValidation('');
+                      setConfirmClear(false);
+                    }}
+                  >
+                    確認清空
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmClear(false)}>
+                    保留餐點
+                  </Button>
+                </div>
+              </section>
+            )}
             {selected.length ? (
               <ul className={styles.cartLines}>
                 {selected.map((item) => (

@@ -180,6 +180,15 @@ it('uses the current operator session and keeps an open school read-only until p
     screen.getByText('已開通的學校要先在上方開始代操作，才能新增或調整校方人員。'),
   ).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: '開始代操作' }));
+  // Nothing is sent until the scope is reviewed.
+  expect(await screen.findByRole('heading', { name: '確認開始學校代操作' })).toBeTruthy();
+  expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/proxy/start'))).toBe(false);
+  const confirmStart = screen.getByRole('button', { name: '確認開始代操作' });
+  expect(confirmStart).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByLabelText('已核對學校與代操作範圍'));
+  fireEvent.click(confirmStart);
+  expect(await screen.findByRole('heading', { name: '學校代操作已開始' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '完成' }));
   await waitFor(() =>
     expect(
       (screen.getByLabelText('學校名稱') as HTMLInputElement).closest('fieldset')!.disabled,
@@ -192,6 +201,56 @@ it('uses the current operator session and keeps an open school read-only until p
     headers: { 'X-Campus-Session': context },
   });
   expect(screen.queryByText('已使用平台管理員帳號登入')).toBeNull();
+});
+
+it('keeps the proxy unconfirmed when starting it fails, and says nothing started', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    url.endsWith('/proxy/start') ? new Response('{}', { status: 503 }) : standard(url),
+  );
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  fireEvent.click(await screen.findByRole('button', { name: '開始代操作' }));
+  fireEvent.click(screen.getByLabelText('已核對學校與代操作範圍'));
+  fireEvent.click(screen.getByRole('button', { name: '確認開始代操作' }));
+  expect(await screen.findByRole('heading', { name: '開始學校代操作未完成' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '學校代操作已開始' })).toBeNull();
+  expect(
+    (screen.getByLabelText('學校名稱') as HTMLInputElement).closest('fieldset')!.disabled,
+  ).toBe(true);
+});
+
+it('reviews ending the proxy and shows the receipt only after the server answers', async () => {
+  let proxy = { ...inactiveProxy, ended: false, expiresAt: new Date(Date.now() + 900000).toISOString() };
+  fetcher.mockImplementation(async (url: string) => {
+    if (url.endsWith('/proxy/end')) {
+      proxy = { ...proxy, ended: true };
+      return ok(proxy);
+    }
+    if (url.endsWith('/proxy')) return ok(proxy);
+    return standard(url);
+  });
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  fireEvent.click(await screen.findByRole('button', { name: '結束代操作' }));
+  expect(screen.getByText('學校資料恢復唯讀')).toBeTruthy();
+  expect(posts()).toHaveLength(0);
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.click(screen.getByRole('button', { name: '確認結束代操作' }));
+  expect(await screen.findByRole('heading', { name: '代操作已結束' })).toBeTruthy();
+  expect(posts().map(([url]) => url)).toEqual(['/api/platform-admin/schools/school-one/proxy/end']);
+});
+
+it('shows an expired proxy as read-only and keeps the draft', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    url.endsWith('/proxy')
+      ? ok({ ...inactiveProxy, ended: false, expiresAt: new Date(Date.now() - 1000).toISOString() })
+      : standard(url),
+  );
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  expect(await screen.findByRole('heading', { name: '代操作已到期' })).toBeTruthy();
+  expect(screen.getByText('唯讀')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重新開始代操作' })).toBeTruthy();
 });
 
 it('requires a reason and confirmation before closing a school', async () => {
@@ -208,14 +267,35 @@ it('requires a reason and confirmation before closing a school', async () => {
   fireEvent.submit(form);
   expect(fetcher.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
   fireEvent.change(screen.getByLabelText('操作原因'), { target: { value: '校方要求暫時關閉' } });
+  // R215: nothing is sent until the operator confirms 「我已核對內容」.
   fireEvent.submit(form);
-  await screen.findByText('學校已關閉。');
+  expect(fetcher.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.submit(form);
+  expect(await screen.findByRole('heading', { name: '學校已關閉' })).toBeTruthy();
   const post = fetcher.mock.calls.find(([, options]) => options.method === 'POST')!;
   expect(post[0]).toBe('/api/platform-admin/schools/school-one/suspend');
   expect(JSON.parse(post[1].body)).toMatchObject({
     reason: '校方要求暫時關閉',
     idempotencyKey: expect.any(String),
   });
+});
+
+it('names an unexpected lifecycle answer as unconfirmed, not as not done', async () => {
+  fetcher.mockImplementation(async (url: string) =>
+    url.endsWith('/suspend') ? ok({ tenantId: tenant.tenantId }) : standard(url),
+  );
+  renderSchools();
+  fireEvent.click(await screen.findByRole('button', { name: '管理第一學校' }));
+  fireEvent.click(screen.getByRole('button', { name: '關閉學校' }));
+  fireEvent.change(screen.getByLabelText('操作原因'), { target: { value: '校方要求暫時關閉' } });
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
+  fireEvent.submit(screen.getByLabelText('操作原因').closest('form')!);
+  expect(await screen.findByRole('heading', { name: '確認學校狀態' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '關閉學校未完成' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '學校已關閉' })).toBeNull();
+  expect(screen.getByRole('button', { name: '確定關閉學校' })).toHaveProperty('disabled', true);
+  expect(screen.getByRole('button', { name: '重新讀取學校狀態' })).toBeTruthy();
 });
 
 it('blocks same-tick duplicate mutations and keeps a retry key after an uncertain failure', async () => {
@@ -342,9 +422,42 @@ it('keeps existing non-operator sessions intact until explicit logout', () => {
   render(<AdminLogin />);
   expect(screen.queryByLabelText('電子郵件')).toBeNull();
   expect(mocks.auth.logout).not.toHaveBeenCalled();
+  expect(screen.getByRole('heading', { name: '目前帳號沒有管理權限' })).toBeTruthy();
+  expect(screen.getByText('已登入帳號未被授予平台管理能力。')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '重新確認權限' }));
+  expect(mocks.auth.refresh).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button', { name: '登出目前帳號' }));
   expect(mocks.auth.logout).toHaveBeenCalledOnce();
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('shows a confirmed operator and an unreadable capability as distinct states', () => {
+  const view = render(<AdminLogin />);
+  expect(screen.getByRole('heading', { name: '管理員權限已確認' })).toBeTruthy();
+  view.unmount();
+  mocks.auth.session = null;
+  mocks.auth.error = '暫時無法連線';
+  render(<AdminLogin />);
+  expect(screen.getByRole('heading', { name: '重新確認管理能力' })).toBeTruthy();
+  expect(screen.getByText('無法讀取管理能力')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '管理員權限已確認' })).toBeNull();
+  expect(screen.queryByLabelText('電子郵件')).toBeNull();
+});
+
+it('reports a failed operator login without claiming access', async () => {
+  mocks.auth.session = null;
+  fetcher.mockResolvedValue(ok({ authenticated: true, ...principal, isPlatformOperator: false }));
+  render(<AdminLogin />);
+  expect(screen.queryByText(/僅限平台營運帳號/)?.className ?? '').toMatch(/srOnly/);
+  fireEvent.change(screen.getByLabelText('電子郵件'), {
+    target: { value: 'operator@example.test' },
+  });
+  fireEvent.change(screen.getByLabelText('密碼'), { target: { value: 'test-only-password' } });
+  fireEvent.click(screen.getByRole('button', { name: '登入並確認權限' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('管理員登入未完成');
+  expect(mocks.auth.refresh).not.toHaveBeenCalled();
+  expect(mocks.replace).not.toHaveBeenCalled();
 });
 
 it('routes administrator Google sign-in through the shared flow and preserves the admin task', () => {
@@ -513,7 +626,13 @@ it('loads real report snapshots and sends one version-bound decision after confi
   fireEvent.change(screen.getByLabelText('處理原因'), {
     target: { value: '包含未經同意公開的個資' },
   });
-  const form = screen.getByLabelText('處理原因').closest('form')!;
+  fireEvent.submit(screen.getByLabelText('處理原因').closest('form')!);
+  expect(fetcher.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
+  expect(screen.getByRole('heading', { name: '確認隱藏被檢舉貼文' })).toBeTruthy();
+  const confirmButton = screen.getByRole('button', { name: '確認隱藏被檢舉貼文' });
+  expect(confirmButton).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  const form = confirmButton.closest('form')!;
   act(() => {
     fireEvent.submit(form);
     fireEvent.submit(form);
@@ -529,7 +648,30 @@ it('loads real report snapshots and sends one version-bound decision after confi
   });
   closed = true;
   await act(async () => decision.resolve(ok({ ...report, state: 'hidden', version: 4 })));
+  expect(await screen.findByRole('heading', { name: '貼文已隱藏' })).toBeTruthy();
+  expect(screen.getByText('包含未經同意公開的個資')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '返回工作台' }));
   await screen.findByText('目前沒有待處理的檢舉。');
+});
+
+it('keeps the decision draft and shows a distinct write-failed state when the server refuses', async () => {
+  fetcher.mockImplementation(async (url: string, options: RequestInit) => {
+    if (options.method === 'POST') return new Response('{}', { status: 503 });
+    if (url.includes('/reports?')) return ok({ items: [report] });
+    return ok({ schools: [tenant] });
+  });
+  renderSchools();
+  fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
+  fireEvent.click(await screen.findByRole('button', { name: '檢舉：校園交流' }));
+  fireEvent.click(await screen.findByRole('button', { name: '駁回檢舉' }));
+  fireEvent.change(screen.getByLabelText('處理原因'), { target: { value: '內容未違反社群規範' } });
+  fireEvent.submit(screen.getByLabelText('處理原因').closest('form')!);
+  fireEvent.click(screen.getByRole('checkbox', { name: '我已核對內容' }));
+  fireEvent.click(screen.getByRole('button', { name: '確認駁回檢舉' }));
+  expect(await screen.findByRole('heading', { name: '社群檢舉變更未完成' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: '檢舉已駁回' })).toBeNull();
+  expect((screen.getByLabelText('處理原因') as HTMLTextAreaElement).value).toBe('內容未違反社群規範');
+  expect(screen.getByRole('button', { name: '重新核對目前紀錄' })).toBeTruthy();
 });
 
 it('does not offer a report decision when the server denies that operator action', async () => {
@@ -616,7 +758,7 @@ it('creates one real public board for a provisioned school and refreshes the lis
   renderSchools();
   fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
   fireEvent.click(screen.getByRole('button', { name: '公開看板' }));
-  await screen.findByText('目前沒有公開看板。建立後，使用者即可選擇看板發文。');
+  await screen.findByRole('heading', { name: '目前沒有公開看板' });
   expect(screen.queryByText(/不會開放校務資料/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '建立公開看板' }));
   await screen.findByLabelText('看板所屬學校');
@@ -640,8 +782,10 @@ it('creates one real public board for a provisioned school and refreshes the lis
   });
   created = true;
   await act(async () => pending.resolve(ok(board)));
-  await screen.findByText('已建立「跨校讀書會」，可供跨校公開交流。');
-  await screen.findByText(/所屬校園：第一學校/);
+  // R305: the receipt names what the server created.
+  await screen.findByRole('heading', { name: '公開看板已建立' });
+  expect(screen.getByText('交流讀書方法', { selector: 'dd' })).toBeTruthy();
+  await screen.findByText((_, node) => node?.tagName === 'P' && node.textContent === '所屬校園：第一學校');
   expect((screen.getByLabelText('看板名稱') as HTMLInputElement).value).toBe('');
 });
 
@@ -658,6 +802,32 @@ it('does not create a public board without an eligible school or a valid name', 
   await screen.findByText(/目前沒有可選擇的學校，請搜尋學校名稱/);
   fireEvent.submit(screen.getByLabelText('看板名稱').closest('form')!);
   expect(fetcher.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
+  // No standing policy blurb on the page; it is linked to the description field instead.
+  expect(screen.queryByText(/政策摘要/)).toBeNull();
+});
+
+it('keeps the board draft and says the write is not done when creation fails', async () => {
+  fetcher.mockImplementation(async (url: string, options: RequestInit) => {
+    if (options?.method === 'POST')
+      return new Response(JSON.stringify({ error: 'INTERNAL' }), {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      });
+    if (url.endsWith('/boards')) return ok({ items: [] });
+    return ok({ schools: [{ ...tenant, lifecycle: 'open' }] });
+  });
+  renderSchools();
+  fireEvent.click(screen.getByRole('button', { name: '內容與檢舉' }));
+  fireEvent.click(screen.getByRole('button', { name: '公開看板' }));
+  fireEvent.click(await screen.findByRole('button', { name: '建立公開看板' }));
+  await screen.findByRole('option', { name: tenant.displayName });
+  fireEvent.change(screen.getByLabelText('看板所屬學校'), { target: { value: tenant.tenantId } });
+  fireEvent.change(screen.getByLabelText('看板名稱'), { target: { value: '跨校讀書會' } });
+  fireEvent.submit(screen.getByLabelText('看板名稱').closest('form')!);
+  expect(await screen.findByRole('heading', { name: '建立公開看板未完成' })).toBeTruthy();
+  expect(screen.getByText('資料未確認儲存，已保留本次填寫內容。')).toBeTruthy();
+  expect((screen.getByLabelText('看板名稱') as HTMLInputElement).value).toBe('跨校讀書會');
+  expect(screen.queryByRole('heading', { name: '公開看板已建立' })).toBeNull();
 });
 
 it('opens on one server-backed work table without counts or responsibility essays', async () => {
@@ -828,8 +998,9 @@ it('requires an explicit reason before suspending from a restored school detail'
   fireEvent.submit(screen.getByLabelText('操作原因').closest('form')!);
   expect(fetcher.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(0);
   fireEvent.change(screen.getByLabelText('操作原因'), { target: { value: '需暫停服務維護' } });
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
   fireEvent.submit(screen.getByLabelText('操作原因').closest('form')!);
-  await screen.findByText('學校已關閉。');
+  expect(await screen.findByRole('heading', { name: '學校已關閉' })).toBeTruthy();
 });
 
 it('warns that closing a school cannot be undone before it asks for the reason', async () => {
@@ -851,8 +1022,10 @@ it('does not offer to reopen a closed school, because the service cannot do it',
     standard(url, [{ ...tenant, lifecycle: 'suspended' }], { ...staff, tenantState: 'suspended' }),
   );
   render(<AdminWorkspace />);
-  expect(await screen.findByRole('heading', { name: '這所學校已關閉' })).toBeTruthy();
-  expect(screen.getByText(/目前系統不能把已關閉的學校重新開通/)).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '已關閉的學校' })).toBeTruthy();
+  // R223: the missing capability is a named state, not a hidden button.
+  expect(screen.getByRole('heading', { name: '目前無法重新開通學校' })).toBeTruthy();
+  expect(screen.getByText('此環境目前未提供重新開通能力，請由維護人員處理。')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '開通學校' })).toBeNull();
   expect(screen.queryByRole('button', { name: /重新開通/ })).toBeNull();
   expect(screen.queryByRole('button', { name: '關閉學校' })).toBeNull();
@@ -885,22 +1058,24 @@ it('reopens a closed school when the service says it can', async () => {
     );
   });
   render(<AdminWorkspace />);
-  expect(await screen.findByRole('heading', { name: '這所學校已關閉' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '已關閉的學校' })).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: '重新開通學校' }));
-  expect(screen.queryByText(/目前系統不能把已關閉的學校重新開通/)).toBeNull();
+  expect(screen.queryByRole('heading', { name: '目前無法重新開通學校' })).toBeNull();
   expect(screen.getByRole('heading', { name: '確認重新開通學校' })).toBeTruthy();
   // A reason is required, exactly as for opening and closing.
   const confirm = screen.getByRole('button', { name: '確定重新開通學校' }) as HTMLButtonElement;
   expect(confirm.disabled).toBe(true);
   fireEvent.change(screen.getByLabelText('操作原因'), { target: { value: '校方已補齊資料' } });
+  expect(confirm.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
   fireEvent.click(confirm);
-  expect(await screen.findByText('學校已重新開通。')).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: '學校已重新開通' })).toBeTruthy();
   const [url, options] = posts()[0];
   expect(url).toBe('/api/platform-admin/schools/school-one/reopen');
   expect(JSON.parse(options.body)).toMatchObject({ reason: '校方已補齊資料' });
   // The page follows the school into its opened state.
   expect(await screen.findByRole('heading', { name: '關閉學校' })).toBeTruthy();
-  expect(screen.queryByRole('heading', { name: '這所學校已關閉' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: '已關閉的學校' })).toBeNull();
 });
 
 it('says closing can be undone only when the service can reopen', async () => {
@@ -932,9 +1107,13 @@ it('does not trust a reopen answer that names another school or state', async ()
   render(<AdminWorkspace />);
   fireEvent.click(await screen.findByRole('button', { name: '重新開通學校' }));
   fireEvent.change(screen.getByLabelText('操作原因'), { target: { value: '校方已補齊資料' } });
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
   fireEvent.click(screen.getByRole('button', { name: '確定重新開通學校' }));
   expect(await screen.findByText('無法確認操作結果，請重新讀取學校狀態。')).toBeTruthy();
-  expect(screen.queryByText('學校已重新開通。')).toBeNull();
+  // R221: the write is reported as not done and the reason stays.
+  expect(screen.getByRole('heading', { name: '重新開通學校未完成' })).toBeTruthy();
+  expect((screen.getByLabelText('操作原因') as HTMLTextAreaElement).value).toBe('校方已補齊資料');
+  expect(screen.queryByRole('heading', { name: '學校已重新開通' })).toBeNull();
 });
 
 it('offers store applications per school only when the service can open them', async () => {
@@ -1241,8 +1420,10 @@ it('walks a new school from its first administrator to being open', async () => 
   expect((screen.getByLabelText('操作原因') as HTMLTextAreaElement).value).toBe(
     '已確認學校管理員與服務設定，開通學校。',
   );
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
   fireEvent.click(screen.getByRole('button', { name: '確定開通學校' }));
-  await screen.findByText('學校已開通。');
+  expect(await screen.findByRole('heading', { name: '學校已開通' })).toBeTruthy();
+  expect(screen.getByText('待開通 → 已開通', { selector: 'dd' })).toBeTruthy();
   expect(posts().map(([url]) => url)).toEqual([
     '/api/platform-admin/people/bind',
     '/api/platform-admin/schools/school-one/open',
@@ -1268,8 +1449,10 @@ it('rechecks the administrator on the server right before opening', async () => 
   const open = screen.getByRole('button', { name: '開通學校' });
   await waitFor(() => expect(open).toHaveProperty('disabled', false));
   fireEvent.click(open);
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
   fireEvent.click(screen.getByRole('button', { name: '確定開通學校' }));
   await screen.findByText('這所學校目前沒有有效的學校管理員，請先新增再開通。');
+  expect(screen.getByRole('heading', { name: '尚未指定有效管理員' })).toBeTruthy();
   expect(posts()).toHaveLength(0);
 });
 
@@ -1332,6 +1515,8 @@ it('adds a school by hand and continues on that school page', async () => {
   fireEvent.change(screen.getByLabelText('聯絡信箱'), {
     target: { value: 'contact@new.edu.tw' },
   });
+  fireEvent.click(screen.getByRole('button', { name: '核對內容' }));
+  fireEvent.click(screen.getByLabelText('我已核對內容'));
   fireEvent.click(screen.getByRole('button', { name: '建立學校' }));
   await screen.findByRole('heading', { level: 2, name: '新學校' });
   expect(window.location.hash).toBe('#schools/new-school');

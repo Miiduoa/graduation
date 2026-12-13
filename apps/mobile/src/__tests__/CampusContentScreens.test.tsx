@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import { resolveNotificationDestination } from '../utils/notificationDestination';
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -58,6 +59,7 @@ jest.mock('../services/release', () => ({
 }));
 jest.mock('../ui/navigationTheme', () => ({ useTabBarContentBottomPadding: () => 80 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 const announcement = {
   id: 'a1',
   title: '校方的新公告',
@@ -407,6 +409,14 @@ test('hides stale scrape rows when the school site is down and links the office 
   });
   const detail = render(<AnnouncementScreen route={{ params: { id: 'a1' } }} />);
   await detail.findByText('看原文');
+  // LA1357 then LA1356: a failed copy is named; success appears only after the clipboard answers.
+  jest.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(new Error('denied'));
+  fireEvent.press(detail.getByText('複製公告連結'));
+  expect(await detail.findByText('無法複製公告連結')).toBeTruthy();
+  jest.mocked(Clipboard.setStringAsync).mockResolvedValueOnce(true);
+  fireEvent.press(detail.getByRole('button', { name: '再次複製' }));
+  expect(await detail.findByText('公告連結已複製')).toBeTruthy();
+  expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith('https://acd.pu.edu.tw/p/412-1042-1.php');
 });
 
 test.each([
@@ -545,7 +555,8 @@ test.each(['', 'staging', 'production'])(
     mockSchool = { id: 'tw-demo-uni' };
     jest.mocked(getRawAppEnv).mockReturnValue(env);
     const view = render(<AnnouncementsScreen navigation={navigation} />);
-    expect(view.getByText('目前沒有公告')).toBeTruthy();
+    expect(view.getByText('先選擇要查看的校園')).toBeTruthy();
+    expect(view.queryByText('目前沒有公告')).toBeNull();
     expect(view.queryByText('示範大學')).toBeNull();
     expect(view.queryByText('暫時抓不到')).toBeNull();
     expect(view.queryByText('本站還沒接上這間學校的公告。')).toBeNull();
@@ -689,7 +700,7 @@ test('an event read denied by the server offers no share or calendar action', as
 test('a scoped event link cannot suggest a same-ID event from a different school', async () => {
   mockSchool = { id: 'other' };
   const view = render(<EventScreen route={{ params: { id: event.id, schoolId: 'pu' } }} />);
-  await view.findByText('找不到這場活動，可能已移除或不屬於目前學校。');
+  await view.findByText('這場活動無法開啟');
   expect(loadCampusEvent).not.toHaveBeenCalled();
   expect(view.queryByText('開啟行程草稿')).toBeNull();
 });
@@ -931,7 +942,7 @@ test('changing detail source clears same-ID content synchronously and sends the 
   jest.mocked(loadCampusEvent).mockResolvedValueOnce(null);
   view.rerender(<EventScreen route={{ params: { id: 'e1', source: 'legacy-events' } }} />);
   expect(view.queryByText('校方的新活動')).toBeNull();
-  await view.findByText('找不到這場活動，可能已移除或不屬於目前學校。');
+  await view.findByText('這場活動無法開啟');
   expect(loadCampusEvent).toHaveBeenLastCalledWith('pu', 'e1', 'legacy-events');
 });
 
@@ -1315,7 +1326,7 @@ test('saved events survive a failed first page and reopen the exact school and s
   const detail = render(
     <EventScreen route={{ params: { schoolId: 'pu', id: later.id, source: later.source } }} />,
   );
-  await detail.findByText('找不到這場活動，可能已移除或不屬於目前學校。');
+  await detail.findByText('這場活動無法開啟');
   expect(loadCampusEvent).toHaveBeenCalledWith('pu', later.id, later.source);
   expect(detail.queryByText('職涯分享')).toBeNull();
   detail.unmount();
@@ -1338,7 +1349,7 @@ test('detail and list share the same saved state and only read the linked school
   mockSchool = { id: 'ntu' };
   detail.rerender(<EventScreen route={detailRoute} />);
   expect(detail.queryByText('校方的新活動')).toBeNull();
-  await detail.findByText('找不到這場活動，可能已移除或不屬於目前學校。');
+  await detail.findByText('這場活動無法開啟');
   expect(loadCampusEvent).toHaveBeenCalledTimes(1);
 });
 
