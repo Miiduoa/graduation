@@ -80,8 +80,6 @@ import { AnnouncementTopicEditor } from './AnnouncementTopicEditor';
 import { AgentMemorySettings } from './AgentMemorySettings';
 import { SaveBar, saveStateOf } from './SaveBar';
 import { AgentPerceptionSettings } from './AgentPerceptionSettings';
-import { BrowserNotificationRow } from './BrowserNotificationRow';
-import { notificationOwner, rememberNotificationPopupPrefs } from '@/lib/notificationCenterStore';
 import styles from './settings.module.css';
 import {
   currentSettingsSection,
@@ -98,9 +96,7 @@ type NotificationToggleKey =
   | 'assignments'
   | 'grades'
   | 'messages'
-  | 'libraryDueWatch'
-  | 'classReminders'
-  | 'assistantReplies';
+  | 'libraryDueWatch';
 
 const QUIET_HOURS_FIELDS: Record<QuietHoursTimeKey, { label: string; error: string }> = {
   quietHoursStart: { label: '開始時間', error: '請輸入完整的勿擾開始時間，例如 22:30。' },
@@ -308,8 +304,6 @@ function SettingsContent({
   const { signOutUser } = useAuth();
   const nuni = useNuniSession();
   const selection = useOptionalSelectedSchool();
-  // The device mirror of the pop-up switches is named the way the attention layer names its owner.
-  const popupOwner = notificationOwner(nuni.session?.platformAccountId, user?.uid);
   const params = useSearchParams();
   const campusSearch = useCampusNavigationSearch(params ?? new URLSearchParams(schoolSearch));
   const hash = useLocationHash();
@@ -675,7 +669,6 @@ function SettingsContent({
         throw new Error('Notification settings were not confirmed');
       const confirmed = pickNotificationPreferences(receipt);
       notificationBaseline.current = confirmed;
-      rememberNotificationPopupPrefs(popupOwner, confirmed);
       setBaselines((current) => ({ ...current, notifications: confirmed }));
       setNotificationPrefs(confirmed);
       markSaved('notifications');
@@ -907,14 +900,12 @@ function SettingsContent({
       title: string;
       description?: string;
     }> = [
-      { key: 'classReminders', title: '上課提醒' },
-      { key: 'assignments', title: '作業' },
-      { key: 'grades', title: '成績' },
       { key: 'announcements', title: '公告' },
       { key: 'events', title: '活動' },
       { key: 'groups', title: '群組' },
+      { key: 'assignments', title: '作業' },
+      { key: 'grades', title: '成績' },
       { key: 'messages', title: '訊息' },
-      { key: 'assistantReplies', title: '助理回覆' },
       { key: 'libraryDueWatch', title: libraryDueWatchLabel, description: libraryDueWatchDescription },
     ];
     return (
@@ -974,7 +965,6 @@ function SettingsContent({
                 ))}
               </div>
             </section>
-            <BrowserNotificationRow />
             <section className={styles.group} aria-label="勿擾時段">
               <SettingRow title="勿擾時段">
                 <Toggle

@@ -2,12 +2,7 @@ import { FunctionsUnconfiguredError, isFunctionsUnconfiguredError } from './func
 
 export const ATTENDANCE_REQUEST_TIMEOUT_MS = 25_000;
 export const ATTENDANCE_RESULT_UNKNOWN = 'attendance/result-unknown';
-export type AttendanceAction =
-  | 'startLiveSession'
-  | 'listActiveAttendanceSessions'
-  | 'endLiveSession'
-  | 'joinLiveSession'
-  | 'correctAttendanceRecord';
+export type AttendanceAction = 'startLiveSession' | 'endLiveSession' | 'joinLiveSession' | 'correctAttendanceRecord';
 type AttendanceUser = { uid: string; getIdToken: () => Promise<string> };
 type RequestOptions = {
   getUser: () => AttendanceUser | null;
@@ -42,14 +37,6 @@ function validResult(name: AttendanceAction, value: unknown, input: Record<strin
     return typeof value.reused === 'boolean' && value.status === input.status;
   }
   if (name === 'joinLiveSession') return typeof value.alreadyJoined === 'boolean' && date(value.checkedInAt);
-  if (name === 'listActiveAttendanceSessions') {
-    return Array.isArray(value.sessions) && value.sessions.every((entry: unknown) =>
-      object(entry) && typeof entry.id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(entry.id)
-        && typeof entry.own === 'boolean' && (entry.status === 'ok' || entry.status === 'needs-repair')
-        && (entry.startedAt === null || date(entry.startedAt)))
-      && typeof value.complete === 'boolean' && Number.isSafeInteger(value.total)
-      && (value.blocked === null || value.blocked === 'too-many' || value.blocked === 'needs-repair');
-  }
   if (name === 'startLiveSession') {
     return typeof value.sessionId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value.sessionId)
       && typeof value.qrToken === 'string' && value.qrToken.length > 0
