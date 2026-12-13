@@ -45,6 +45,11 @@ describe('authenticated TronClass school profile', () => {
     expect(JSON.stringify(await f.result)).not.toMatch(/synthetic-school-session|cookies|csrftoken|password/);
   });
 
+  it('accepts a matching nested login identifier from the school profile', async () => {
+    expect(await run({ id: 57, user: { login_name: 's1234567' }, role: 'student' }).result)
+      .toMatchObject({ account: '1234567', role: 'student', studentId: '1234567' });
+  });
+
   it.each([
     { user_no: 'S1234567@pu.edu.tw', login_name: null },
     { user_no: '1234567', login_name: '', user: { user_name: 's1234567' } },
@@ -99,7 +104,7 @@ describe('authenticated TronClass school profile', () => {
     { ...profile, user: { user_name: 's7654321' } },
     { ...profile, login_name: 's1234567@evil.example' },
     { id: 57, email: 's1234567@pu.edu.tw', role: 'student' },
-    { id: 57, user: { login_name: 's1234567' }, role: 'student' },
+    { id: 57, user: { login_name: 's7654321' }, role: 'student' },
     { ...profile, student_id: '7654321' },
     { ...profile, studentId: ['1234567'] },
     { ...profile, student_number: {} },

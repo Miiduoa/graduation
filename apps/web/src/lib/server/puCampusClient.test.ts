@@ -566,8 +566,11 @@ it('does not treat a native-login 400 as campus identity when CAS cannot continu
 function tronClassCasAfterNative400(
   account: string,
   profile: Record<string, unknown>,
-  sessionCookie = 'session=tc-cas; Path=/',
+  sessionCookie: string | { index?: string; profile?: string | null } = 'session=tc-cas; Path=/',
 ) {
+  const cookies = typeof sessionCookie === 'string'
+    ? { index: sessionCookie, profile: sessionCookie }
+    : { index: sessionCookie.index ?? 'session=tc-cas; Path=/', profile: sessionCookie.profile };
   return async (url: string, init?: RequestInit) => {
     const href = String(url);
     const method = String(init?.method || 'GET').toUpperCase();
@@ -602,13 +605,15 @@ function tronClassCasAfterNative400(
     }
     if (href.startsWith('https://tronclass.pu.edu.tw/user/index')) {
       return htmlResponse(200, '<html><body><input id="userId" value="57"></body></html>', {
-        'set-cookie': sessionCookie,
+        'set-cookie': cookies.index,
       });
     }
     if (href.endsWith('/api/profile')) {
       if (!profile.id) return jsonResponse(401, { message: '' });
       expect(new Headers(init?.headers).get('Cookie')).not.toContain('KEYCLOAK');
-      return jsonResponse(200, profile, { 'set-cookie': sessionCookie });
+      return cookies.profile == null
+        ? jsonResponse(200, profile)
+        : jsonResponse(200, profile, { 'set-cookie': cookies.profile });
     }
     throw new Error(`unexpected ${method} ${href}`);
   };
@@ -694,6 +699,59 @@ it('rejects a CAS profile whose login name does not match the campus account', a
   await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, campusIdentity))
     .rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
   expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/profile'))).toBe(true);
+});
+
+it('keeps the covering CAS session when /api/profile rotates a narrower Path=/api cookie', async () => {
+  const fetchMock = vi.fn(tronClassCasAfterNative400('changyi', {
+    id: 44, user: { login_name: 'changyi' },
+  }, { index: 'session=tc-cas; Path=/', profile: 'session=api-scope; Path=/api' }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, campusIdentity))
+    .resolves.toMatchObject({ cookies: { session: 'tc-cas' }, identityEvidence: { subject: '44' } });
+});
+
+it('accepts a CAS profile hop that does not Set-Cookie after /user/index issued Path=/', async () => {
+  const fetchMock = vi.fn(tronClassCasAfterNative400('changyi', {
+    id: 44, login_name: 'CHANGYI@PU.EDU.TW',
+  }, { index: 'session=tc-cas; Path=/', profile: null }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, campusIdentity))
+    .resolves.toMatchObject({ cookies: { session: 'tc-cas' }, identityEvidence: { subject: '44' } });
+});
+
+it('uses the covering /api/profile session when /user/index defaulted to Path=/user', async () => {
+  const fetchMock = vi.fn(tronClassCasAfterNative400('s1234567', {
+    id: 44, user: { userName: 's1234567@pu.edu.tw' },
+  }, { index: 'session=index-only', profile: 'session=profile-cover' }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s1234567', SECRET, campusIdentity))
+    .resolves.toMatchObject({ cookies: { session: 'profile-cover' }, identityEvidence: { subject: '44' } });
+});
+
+it('logs only identity booleans when CAS profile evidence cannot be verified', async () => {
+  const lines: string[] = [];
+  const spy = vi.spyOn(console, 'info').mockImplementation((message) => {
+    lines.push(String(message));
+  });
+  try {
+    const fetchMock = vi.fn(tronClassCasAfterNative400('changyi', { id: 44, email: 'changyi@pu.edu.tw' }));
+    await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('changyi', SECRET, campusIdentity))
+      .rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
+  } finally {
+    spy.mockRestore();
+  }
+  const payload = lines.map((line) => {
+    try { return JSON.parse(line) as Record<string, unknown>; } catch { return null; }
+  }).find((row) => row?.msg === 'campus_login_failure');
+  expect(payload).toMatchObject({
+    msg: 'campus_login_failure',
+    code: 'IDENTITY_EVIDENCE_UNAVAILABLE',
+    stage: 'verify',
+    hasId: true,
+    loginFieldPresent: false,
+    loginMatched: false,
+    sessionCookieCount: 1,
+    jsonContentType: true,
+    profileUrlPinned: true,
+  });
+  expect(JSON.stringify(payload)).not.toMatch(/changyi|tc-cas|super-secret|email/i);
 });
 
 it('does not treat identity-station cookies as the LMS campus session', async () => {
@@ -796,16 +854,11 @@ it.each([
   'session=nonempty; Max-Age=0; Path=/',
   'session=nonempty; Max-Age=-1; Path=/',
   'session=nonempty; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/',
-  'session=nonempty; Domain=other.example; Path=/',
-  'session=nonempty; Domain=pu.edu.tw; Path=/',
-  'session=nonempty; Path=/api/private',
-  'session=nonempty; Path=/api/profi',
-  'session=nonempty; Path=relative',
   'session=nonempty; Max-Age=bad; Path=/',
   'session=nonempty; Expires=invalid; Path=/',
   'session=nonempty; Path=/; Path=/api',
   'session="ambiguous"; Path=/',
-])('rejects deleted, invalid or incorrectly scoped strict session cookies (%s)', async (setCookie) => {
+])('rejects deleted, invalid or malformed covering session cookies (%s)', async (setCookie) => {
   for (const phase of ['login', 'profile']) {
     const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
       ? jsonResponse(200, {}, { 'set-cookie': phase === 'login' ? setCookie : 'session=old; Path=/' })
@@ -815,6 +868,37 @@ it.each([
     })).rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
     expect(fetchMock).toHaveBeenCalledTimes(phase === 'login' ? 1 : 2);
   }
+});
+
+it.each([
+  'session=nonempty; Domain=other.example; Path=/',
+  'session=nonempty; Domain=pu.edu.tw; Path=/',
+  'session=nonempty; Path=/api/private',
+  'session=nonempty; Path=/api/profi',
+  'session=nonempty; Path=relative',
+])('rejects a login that never yields a covering session cookie (%s)', async (setCookie) => {
+  const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
+    ? jsonResponse(200, {}, { 'set-cookie': setCookie })
+    : jsonResponse(200, { id: 44, login_name: 's1234567' }, { 'set-cookie': 'session=later; Path=/' }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s1234567', SECRET, {
+    route: 'student', requireStudentIdentityEvidence: true,
+  })).rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  'session=ignored; Domain=other.example; Path=/',
+  'session=ignored; Domain=pu.edu.tw; Path=/',
+  'session=ignored; Path=/api/private',
+  'session=ignored; Path=/api/profi',
+  'session=ignored; Path=relative',
+])('keeps the covering login session when the profile Set-Cookie is out of scope (%s)', async (setCookie) => {
+  const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
+    ? jsonResponse(200, {}, { 'set-cookie': 'session=old; Path=/' })
+    : jsonResponse(200, { id: 44, login_name: 's1234567' }, { 'set-cookie': setCookie }));
+  await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s1234567', SECRET, {
+    route: 'student', requireStudentIdentityEvidence: true,
+  })).resolves.toMatchObject({ cookies: { session: 'old' }, identityEvidence: { subject: '44' } });
 });
 
 it('rejects multiple strict session updates instead of silently selecting one', async () => {
@@ -857,13 +941,13 @@ it('accepts normal Expires date commas during strict session rotation', async ()
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
-it('rejects a second live session scope introduced by the profile response', async () => {
+it('keeps the covering jar session when the profile response rotates a narrower Path=/api cookie', async () => {
   const fetchMock = vi.fn(async (url: string) => url.endsWith('/api/login')
     ? jsonResponse(200, {}, { 'set-cookie': 'session=old; Path=/' })
     : jsonResponse(200, { id: 44, login_name: 's1234567' }, { 'set-cookie': 'session=new; Path=/api' }));
   await expect(createPuCampusGateway({ fetch: fetchMock }).loginTronClass('s1234567', SECRET, {
     route: 'student', requireStudentIdentityEvidence: true,
-  })).rejects.toMatchObject({ kind: 'unverified' });
+  })).resolves.toMatchObject({ cookies: { session: 'old' }, identityEvidence: { subject: '44' } });
 });
 
 it('honors strict cookie scope and Max-Age precedence while keeping valid session rotation', async () => {

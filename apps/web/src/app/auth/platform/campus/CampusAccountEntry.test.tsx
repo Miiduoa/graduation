@@ -409,6 +409,12 @@ describe('campus account entry boundaries', () => {
       'CAMPUS_LOGIN_UNAVAILABLE',
       503,
       '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+      true,
+    ],
+    [
+      'CAMPUS_SCHOOL_UNAVAILABLE',
+      503,
+      '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
       false,
     ],
     [
@@ -420,8 +426,11 @@ describe('campus account entry boundaries', () => {
     ['CAMPUS_LOGIN_INPUT_INVALID', 422, '請確認校園帳號與密碼已正確填寫，並重新勾選同意。', false],
     ['CAMPUS_LOGIN_CONSENT_REQUIRED', 403, '請確認這是自己的校園帳號，並勾選同意後再繼續。', false],
     ['CAMPUS_LOGIN_REAUTH_REQUIRED', 401, '校園帳號需要重新驗證，請重新確認帳號後再試。', true],
-    ['CAMPUS_IDENTITY_UNVERIFIED', 502, '目前無法確認校園帳號的回應，請稍後再試。', false],
+    ['CAMPUS_IDENTITY_UNVERIFIED', 502, '目前無法確認校園帳號的回應，請稍後再試。', true],
+    ['CAMPUS_SCHOOL_IDENTITY_UNVERIFIED', 502, '目前無法確認校園帳號的回應，請稍後再試。', false],
     ['CAMPUS_LOGIN_INVALID_RESPONSE', 502, '目前無法確認校園帳號的回應，請稍後再試。', true],
+    ['INVALID_RESPONSE', 502, '目前無法確認校園帳號的回應，請稍後再試。', true],
+    ['REQUEST_FAILED', 502, '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。', true],
     ['CAMPUS_LOGIN_CANCELLED', 499, '已停止等待這次操作，請先重新確認帳號狀態。', true],
     [
       'CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE',
@@ -429,10 +438,21 @@ describe('campus account entry boundaries', () => {
       '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
       true,
     ],
+    [
+      'ACCOUNT_UNAVAILABLE',
+      403,
+      '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
+      true,
+    ],
     ['CAMPUS_LOGIN_EXPIRED', 400, '這次登入流程已過期，請重新確認帳號後再開始。', true],
     ['SESSION_CHANGED', 409, '目前帳號已改變，請重新確認後再繼續。', true],
     ['INVALID_REQUEST', 400, '無法送出這次操作，請確認欄位並重新勾選同意。', false],
+    ['METHOD_NOT_ALLOWED', 405, '無法送出這次操作，請確認欄位並重新勾選同意。', false],
     ['RATE_LIMITED', 429, '嘗試次數過多，請稍後再試。', false],
+    ['CONFIGURATION_REQUIRED', 503, '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。', true],
+    ['READ_TIMEOUT', 503, '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。', true],
+    ['BODY_TOO_LARGE', 413, '無法送出這次操作，請確認欄位並重新勾選同意。', false],
+    ['COOKIE_TOO_LARGE', 503, '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。', true],
     ['UNRECOGNIZED_PROVIDER_ERROR', 400, unknownMessage, true],
   ] as const)(
     'maps %s to fixed public guidance without retrying',
@@ -452,7 +472,7 @@ describe('campus account entry boundaries', () => {
   );
 
   it('keeps the form after a named school login failure instead of an unconfirmed outcome', async () => {
-    mocks.fetch.mockResolvedValue(response({ error: 'CAMPUS_LOGIN_UNAVAILABLE' }, 503));
+    mocks.fetch.mockResolvedValue(response({ error: 'CAMPUS_SCHOOL_UNAVAILABLE' }, 503));
     render(entry());
     fill();
     submit();
@@ -464,6 +484,32 @@ describe('campus account entry boundaries', () => {
     expect(screen.queryByRole('heading', { name: '暫時無法確認帳號' })).toBeNull();
     expect(screen.getByRole('form')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '重新確認帳號' })).toBeNull();
+    expect(mocks.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('maps a nested error.code JSON body to the same school failure', async () => {
+    mocks.fetch.mockResolvedValue(response({ error: { code: 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED' } }, 502));
+    render(entry());
+    fill();
+    submit();
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      '目前無法確認校園帳號的回應，請稍後再試。',
+    );
+    expect(screen.getByRole('form')).toBeTruthy();
+    expect(mocks.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('treats a non-JSON start failure as an unconfirmed outcome', async () => {
+    mocks.fetch.mockResolvedValue(new Response('<html>unavailable</html>', {
+      status: 500,
+      headers: { 'Content-Type': 'text/html' },
+    }));
+    render(entry());
+    fill();
+    submit();
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', unknownMessage);
+    expect(screen.queryByRole('form')).toBeNull();
     expect(mocks.fetch).toHaveBeenCalledOnce();
   });
 

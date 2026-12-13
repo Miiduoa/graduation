@@ -31,28 +31,40 @@ const COMPLETE_PATH = '/auth/platform/campus/complete';
 const BROWSER_REQUIRED = '目前瀏覽器無法安全協調校園登入，請改用支援的瀏覽器，或使用其他登入方式。';
 const LOGIN_IN_ANOTHER_WINDOW = '另一個視窗正在處理校園登入，請等候該操作完成後再試。';
 const UNKNOWN_OUTCOME = '目前無法確認這次操作結果。請先重新確認帳號狀態，再決定是否繼續。';
+const SCHOOL_UNAVAILABLE = '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。';
+const SCHOOL_UNVERIFIED = '目前無法確認校園帳號的回應，請稍後再試。';
 const messages: Record<string, string> = {
   SESSION_CHANGED: '目前帳號已改變，請重新確認後再繼續。',
   SIGN_IN_REQUIRED: '目前的登入已失效，請重新確認帳號後再繼續。',
   CAMPUS_IDENTITY_CONFLICT: '這個校園帳號已連結到另一個 nuni 帳號。請使用原本的登入方式。',
   CAMPUS_LOGIN_CONFLICT: '這個校園帳號已連結到另一個 nuni 帳號。請使用原本的登入方式。',
   CAMPUS_LOGIN_DISABLED: '靜宜校園帳號登入尚未開放，請使用其他已開放的登入方式。',
-  CAMPUS_LOGIN_UNAVAILABLE: '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
-  SERVICE_UNAVAILABLE: '目前無法使用校園帳號登入，請稍後再試或使用其他登入方式。',
+  CAMPUS_LOGIN_UNAVAILABLE: SCHOOL_UNAVAILABLE,
+  CAMPUS_SCHOOL_UNAVAILABLE: SCHOOL_UNAVAILABLE,
+  SERVICE_UNAVAILABLE: SCHOOL_UNAVAILABLE,
   CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE: '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
+  ACCOUNT_UNAVAILABLE: '目前帳號無法使用此校園登入方式，請使用原本的登入方式。',
   CAMPUS_LOGIN_EXPIRED: '這次登入流程已過期，請重新確認帳號後再開始。',
   CAMPUS_LOGIN_INPUT_INVALID: '請確認校園帳號與密碼已正確填寫，並重新勾選同意。',
   CAMPUS_LOGIN_CONSENT_REQUIRED: '請確認這是自己的校園帳號，並勾選同意後再繼續。',
   ACCOUNT_CONSENT_REQUIRED: '請閱讀目前的隱私權政策與服務條款，並完成登入前確認。',
   CAMPUS_LOGIN_REAUTH_REQUIRED: '校園帳號需要重新驗證，請重新確認帳號後再試。',
-  CAMPUS_IDENTITY_UNVERIFIED: '目前無法確認校園帳號的回應，請稍後再試。',
-  CAMPUS_LOGIN_INVALID_RESPONSE: '目前無法確認校園帳號的回應，請稍後再試。',
+  CAMPUS_IDENTITY_UNVERIFIED: SCHOOL_UNVERIFIED,
+  CAMPUS_SCHOOL_IDENTITY_UNVERIFIED: SCHOOL_UNVERIFIED,
+  CAMPUS_LOGIN_INVALID_RESPONSE: SCHOOL_UNVERIFIED,
+  INVALID_RESPONSE: SCHOOL_UNVERIFIED,
   CAMPUS_LOGIN_CANCELLED: '已停止等待這次操作，請先重新確認帳號狀態。',
   INVALID_REQUEST: '無法送出這次操作，請確認欄位並重新勾選同意。',
+  METHOD_NOT_ALLOWED: '無法送出這次操作，請確認欄位並重新勾選同意。',
   ORIGIN_REJECTED: '無法確認這次請求來源，請重新開啟登入頁後再試。',
   RATE_LIMITED: '嘗試次數過多，請稍後再試。',
   AUTH_INVALID_CREDENTIALS: '無法確認校園帳號，請檢查帳號和密碼後再試。',
   CAMPUS_LOGIN_INVALID_CREDENTIALS: '無法確認校園帳號，請檢查帳號和密碼後再試。',
+  CONFIGURATION_REQUIRED: SCHOOL_UNAVAILABLE,
+  REQUEST_FAILED: SCHOOL_UNAVAILABLE,
+  READ_TIMEOUT: SCHOOL_UNAVAILABLE,
+  BODY_TOO_LARGE: '無法送出這次操作，請確認欄位並重新勾選同意。',
+  COOKIE_TOO_LARGE: SCHOOL_UNAVAILABLE,
 };
 
 class CampusEntryFailure extends Error {
@@ -77,7 +89,8 @@ function retryableSchoolLogin(phase: 'start' | 'complete', code: string): boolea
       // unavailable code cannot prove the session was unused.
       return false;
     case 'start':
-      return code === 'CAMPUS_LOGIN_UNAVAILABLE' || code === 'CAMPUS_IDENTITY_UNVERIFIED';
+      // Only school-verify failures that happen before platform complete.
+      return code === 'CAMPUS_SCHOOL_UNAVAILABLE' || code === 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED';
     default: {
       const exhausted: never = phase;
       return exhausted;
@@ -85,16 +98,29 @@ function retryableSchoolLogin(phase: 'start' | 'complete', code: string): boolea
   }
 }
 
+function replyErrorCode(value: Record<string, unknown>): string {
+  if (typeof value.error === 'string' && /^[A-Z0-9_]{1,100}$/.test(value.error)) return value.error;
+  if (value.error && typeof value.error === 'object' && !Array.isArray(value.error)) {
+    const code = (value.error as Record<string, unknown>).code;
+    if (typeof code === 'string' && /^[A-Z0-9_]{1,100}$/.test(code)) return code;
+  }
+  return '';
+}
+
 async function readReply(
   response: Response,
   phase: 'start' | 'complete',
 ): Promise<Record<string, unknown>> {
-  if (response.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
+  const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  let parsed: unknown;
+  try {
+    parsed = await response.json();
+  } catch {
     throw new CampusEntryFailure();
   }
-  const value = record(await response.json());
+  const value = record(parsed);
   if (!response.ok) {
-    const code = typeof value.error === 'string' ? value.error : '';
+    const code = replyErrorCode(value);
     const known = Object.hasOwn(messages, code);
     throw new CampusEntryFailure(
       known ? messages[code] : UNKNOWN_OUTCOME,
@@ -109,10 +135,12 @@ async function readReply(
             'CAMPUS_LOGIN_REAUTH_REQUIRED',
             'CAMPUS_LOGIN_CANCELLED',
             'CAMPUS_LOGIN_ACCOUNT_UNAVAILABLE',
+            'ACCOUNT_UNAVAILABLE',
           ].includes(code)),
       code,
     );
   }
+  if (contentType !== 'application/json') throw new CampusEntryFailure();
   return value;
 }
 
