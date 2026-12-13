@@ -225,11 +225,12 @@ function mergeStrictTronClassCookies(
       if (index < 0 || scoped.has(key)) malformed = true;
       scoped.set(key, index < 0 ? '' : attribute.slice(index + 1).trim());
     }
+    // Duplicate Path/Domain is ambiguous even if the last value looks out of scope.
+    if (session && malformed) reject('invalid');
     // A strict identity cookie cannot acquire authority from another host or ambiguous scope.
     const domain = scoped.get('domain')?.replace(/^\./, '').toLowerCase();
     const path = scoped.get('path') ?? (origin.pathname.slice(0, origin.pathname.lastIndexOf('/')) || '/');
     if (malformed || (domain !== undefined && domain !== origin.hostname) || !path.startsWith('/')) {
-      if (session && covering(path) && (domain === undefined || domain === origin.hostname) && malformed) reject('invalid');
       continue;
     }
     let expiresAt: number | null = null;
