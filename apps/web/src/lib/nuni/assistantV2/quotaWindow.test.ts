@@ -22,6 +22,21 @@ import { fixtureAdapter, fixtureBinding as binding, FIXTURE_NOW as now, FIXTURE_
 const groqKey = 'synthetic-provider-key';
 const geminiKey = 'synthetic-gemini-key';
 
+function hangUntilAbort(init?: RequestInit) {
+  return new Promise<Response>((_, reject) => {
+    const signal = init?.signal;
+    if (!signal) {
+      reject(new Error('missing-signal'));
+      return;
+    }
+    if (signal.aborted) {
+      reject(new Error('aborted'));
+      return;
+    }
+    signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+  });
+}
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
@@ -116,9 +131,9 @@ describe('assistant v2 quota windows', () => {
     vi.stubEnv('CAMPUS_ASSISTANT_V2_MINUTE_REQUESTS', '1');
     vi.useFakeTimers();
     const hits: string[] = [];
-    const model = createProviderModel(async (url) => {
+    const model = createProviderModel(async (url, init) => {
       hits.push(String(url));
-      return new Promise(() => {});
+      return hangUntilAbort(init);
     });
     const pending = model({
       messages: [{ role: 'user', content: '下一堂在哪' }],
