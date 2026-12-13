@@ -177,6 +177,31 @@ describe('TronClass course context', () => {
     expect(previous).not.toHaveProperty('studentAuthorized');
     expect(denied.size).toBe(0);
     expect(authorizedTronClassStudentCourse(previous)).toBe(false);
+    intersectDuplicateTronClassCourse(previous, { courseRole: 'student', studentAuthorized: true }, denied);
+    expect(previous).not.toHaveProperty('studentAuthorized');
+    expect(authorizedTronClassStudentCourse(previous)).toBe(false);
+  });
+
+  it('does not restore a homework grant after a later agreeing student feed', () => {
+    const denied = new Set<number>();
+    const previous = { id: 101, courseRole: 'student' as const, studentAuthorized: true as const };
+    intersectDuplicateTronClassCourse(previous, { courseRole: 'teacher', studentAuthorized: true }, denied);
+    expect(previous.courseRole).toBe('unknown');
+    expect(previous).not.toHaveProperty('studentAuthorized');
+    intersectDuplicateTronClassCourse(previous, { courseRole: 'student', studentAuthorized: true }, denied);
+    expect(previous.courseRole).toBe('unknown');
+    expect(previous).not.toHaveProperty('studentAuthorized');
+    expect(denied.has(101)).toBe(true);
+    expect(authorizedTronClassStudentCourse(previous)).toBe(false);
+  });
+
+  it('keeps a false homework grant as display-only on the client course index', () => {
+    expect(decodeTronClassCourseIndex({
+      ...index, courses: [{ ...course, courseRole: 'student', studentAuthorized: false }],
+    })?.courses[0]).toEqual({ ...course, courseRole: 'student' });
+    expect(decodeTronClassCourseIndex({
+      ...index, courses: [{ ...course, courseRole: 'teacher', studentAuthorized: false }],
+    })?.courses[0]).toEqual({ ...course, courseRole: 'teacher' });
   });
 
   it('preserves older responses without inferring student enrollment', () => {

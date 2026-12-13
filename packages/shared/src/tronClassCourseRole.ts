@@ -157,8 +157,8 @@ export function intersectDuplicateTronClassCourse(
   }
   if (
     deniedStudentRoles.has(previous.id) ||
-    previous.studentAuthorized !== true ||
-    incoming.studentAuthorized !== true
+    !authorizedTronClassStudentCourse(previous) ||
+    !authorizedTronClassStudentCourse(incoming)
   ) {
     delete previous.studentAuthorized;
   }

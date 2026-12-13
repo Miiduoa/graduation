@@ -34,11 +34,17 @@ function retryAfterMsFromHeader(header: string | null | undefined): number | und
   if (typeof header !== 'string') return undefined;
   const trimmed = header.trim();
   if (!trimmed) return undefined;
-  const seconds = Number(trimmed);
-  if (Number.isFinite(seconds) && seconds >= 0 && seconds <= 24 * 3600) return Math.ceil(seconds * 1000);
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    const ms = seconds * 1000;
+    if (!Number.isSafeInteger(seconds) || !Number.isSafeInteger(ms)) return undefined;
+    return ms;
+  }
   const date = Date.parse(trimmed);
-  if (!Number.isFinite(date)) return undefined;
-  return Math.max(0, date - Date.now());
+  if (!Number.isFinite(date) || new Date(date).toUTCString() !== trimmed) return undefined;
+  const remaining = date - Date.now();
+  if (!Number.isSafeInteger(remaining)) return undefined;
+  return Math.max(0, remaining);
 }
 
 /** Prefer JSON `retryAfterMs`; otherwise HTTP Retry-After (seconds or HTTP-date). */
@@ -80,6 +86,8 @@ type Port<U extends SchoolSessionUser> = {
 
 const REVISION = /^[a-f0-9]{32}$/;
 const AUTO_RECHECK_MS = 60_000;
+/** setTimeout's delay is a signed 32-bit int; longer waits must be chained. */
+const MAX_RETRY_TIMER_MS = 2_147_483_647;
 const GRANT_RECHECK_MS = 10 * 60_000;
 // A display receipt stays in memory for at most ten minutes and never outlives
 // its binding. Expiration clears the notice too; it does not trigger a retry.
@@ -299,6 +307,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
   private retryDueAt = 0;
   private retryEpoch = 0;
   private retryKey: string | null = null;
+  private retryOwnerKey: string | null = null;
   private notBefore = 0;
   constructor(private readonly port: Port<U>) {}
 
@@ -383,6 +392,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
     this.retryHeld = false;
     this.retryDueAt = 0;
     this.retryKey = null;
+    this.retryOwnerKey = null;
     this.notBefore = 0;
     if (resetAttempt) this.retryAttempt = 0;
   }
@@ -394,10 +404,18 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
   private armRetry(wait: number) {
     const epoch = this.retryEpoch;
     const key = this.scope?.key ?? null;
+    const ownerKey = this.scope?.ownerKey ?? null;
     clearTimeout(this.retryTimer);
     this.retryKey = key;
+    this.retryOwnerKey = ownerKey;
     this.retryDueAt = Date.now() + wait;
     this.notBefore = Math.max(this.notBefore, this.retryDueAt);
+    this.queueRetryTimer(epoch, key, ownerKey);
+  }
+
+  private queueRetryTimer(epoch: number, key: string | null, ownerKey: string | null) {
+    const remaining = Math.max(0, this.retryDueAt - Date.now());
+    const delay = Math.min(remaining, MAX_RETRY_TIMER_MS);
     this.retryTimer = setTimeout(() => {
       this.retryTimer = undefined;
       if (epoch !== this.retryEpoch) return;
@@ -406,13 +424,18 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
         return;
       }
       if (!key || !this.scope || this.scope.key !== key) return;
+      if (ownerKey !== null && this.scope.ownerKey !== ownerKey) return;
       if (!this.scope.isCurrent()) {
         this.retryHeld = true;
         return;
       }
+      if (Date.now() < this.retryDueAt) {
+        this.queueRetryTimer(epoch, key, ownerKey);
+        return;
+      }
       if (this.pending) return;
       void this.runRefresh(false, true);
-    }, wait);
+    }, delay);
   }
 
   /** True when this path already kept or started the paused retry. */
@@ -421,7 +444,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
     this.retryHeld = false;
     const remaining = Math.max(0, this.retryDueAt - Date.now());
     if (remaining > 0) {
-      this.armRetry(remaining);
+      this.queueRetryTimer(this.retryEpoch, this.retryKey, this.retryOwnerKey);
       setBridgePending(this, false);
       return true;
     }

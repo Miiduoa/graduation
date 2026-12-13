@@ -219,12 +219,13 @@ describe('independent TronClass source', () => {
   it.each([
     ['student', 'teacher'],
     ['teacher', 'student'],
-    ['student', 'ta'],
-    ['ta', 'student'],
+    ['student', 'unknown'],
+    ['unknown', 'student'],
   ] as const)('does not inherit a homework grant when ongoing is %s and upcoming is %s', async (ongoing, upcoming) => {
     const { reader, source, bindings } = setup();
+    const sourceRole = (value: typeof ongoing) => value === 'unknown' ? 'assistant' : value;
     vi.mocked(source.fetchCourses).mockImplementation(async (_cookies, options) => [
-      { ...course, role: options.status === 'ongoing' ? ongoing : upcoming },
+      { ...course, role: options.status === 'ongoing' ? sourceRole(ongoing) : sourceRole(upcoming) },
     ]);
     const index = await createTronClassCourseIndexReader({ source, bindings })('platform:pa_fixture');
     expect(index.courses[0]).toMatchObject({ id: course.id, courseRole: 'unknown' });

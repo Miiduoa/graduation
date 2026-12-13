@@ -72,6 +72,29 @@ describe('TronClass school session bridge', () => {
   });
 
   it.each([
+    ['86401', 86_401_000],
+    ['99999', 99_999_000],
+    ['60', 60_000],
+    ['0', 0],
+    ['-1', undefined],
+    ['0x10', undefined],
+    ['1e2', undefined],
+    ['1.5', undefined],
+    ['9007199254740992', undefined],
+    ['', undefined],
+    ['   ', undefined],
+  ] as const)('parses Retry-After delay-seconds %j', (header, expected) => {
+    expect(retryAfterMsFromFailure({}, header)).toBe(expected);
+  });
+
+  it('parses a legal HTTP-date Retry-After without treating delay-seconds as a date', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-13T19:00:00.000Z'));
+    expect(retryAfterMsFromFailure({}, 'Sun, 13 Dec 2026 20:00:00 GMT')).toBe(3_600_000);
+    expect(retryAfterMsFromFailure({}, '86401')).toBe(86_401_000);
+  });
+
+  it.each([
     ['TRONCLASS_RECONNECT_REQUIRED', '學校連線已到期，請重新連線 TronClass。'],
     ['TRONCLASS_BINDING_CHANGED', '學校連線已變更，請重新確認校園身分。'],
     ['IDENTITY_EVIDENCE_UNAVAILABLE', '暫時無法確認校園身分，請重新確認。'],
@@ -937,6 +960,73 @@ describe('TronClass school session bridge', () => {
     await f.controller.refresh();
     expect(scope.exchange).toHaveBeenCalledTimes(6);
     expect(f.current()?.uid).toBe('school-a');
+  });
+
+  function liveReceipt(uid = 'school-a') {
+    const now = Date.now();
+    return { ...receipt(uid), verifiedAt: now, expiresAt: now + 86_400_000 };
+  }
+  function liveSignIn(f: ReturnType<typeof fixture>) {
+    f.signIn.mockImplementation(async (token: string) => {
+      const nextOwner = token.includes('school-b') ? 'b' : 'a';
+      const issued = user(`school-${nextOwner}`, `platform:${nextOwner}`);
+      issued.getIdTokenResult = vi.fn(async () => ({ claims: {
+        schoolId: 'pu', schoolIdentitySource: 'tronclass', schoolIdentityAuthorityVersion: '2',
+        tronClassOwnerKey: `platform:${nextOwner}`,
+        tronClassGrantId: sha256(`platform:${nextOwner}`),
+        bindingRevision: revision, role: 'student',
+        schoolIdentityExpiresAt: String(Date.now() + 86_400_000),
+      } }));
+      f.setCurrent(issued);
+      return issued;
+    });
+  }
+
+  it('chains a 30-day Retry-After across setTimeout 32-bit chunks without shortening it', async () => {
+    vi.useFakeTimers();
+    const month = 30 * 86_400_000;
+    const f = fixture();
+    liveSignIn(f);
+    const scope = f.scope('a');
+    scope.exchange = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(429, 'TRONCLASS_RATE_LIMITED', false, month))
+      .mockImplementation(async () => liveReceipt());
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2_147_483_647);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await f.controller.refresh();
+    f.controller.connectionChanged(revision);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(month - 2_147_483_647 - 1);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    expect(f.current()?.uid).toBe('school-a');
+  });
+
+  it('cancels a long Retry-After timer when the platform owner changes', async () => {
+    vi.useFakeTimers();
+    const month = 30 * 86_400_000;
+    const f = fixture();
+    liveSignIn(f);
+    const a = f.scope('a');
+    a.exchange = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(429, 'TRONCLASS_RATE_LIMITED', false, month))
+      .mockImplementation(async () => liveReceipt());
+    f.controller.setScope(a);
+    await f.controller.refresh(true);
+    expect(a.exchange).toHaveBeenCalledTimes(1);
+    f.setOwner('b');
+    const b = f.scope('b');
+    b.exchange = vi.fn().mockImplementation(async () => liveReceipt('school-b'));
+    f.controller.setScope(b);
+    await f.controller.refresh(true);
+    expect(b.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(month);
+    expect(a.exchange).toHaveBeenCalledTimes(1);
+    expect(f.current()?.uid).toBe('school-b');
   });
 
   it('does not auto-refresh before Retry-After, including visibility refresh', async () => {
