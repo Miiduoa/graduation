@@ -22,17 +22,18 @@ permissions:
   contents: read
 
 concurrency:
-  # One group per PR so a new push cancels the previous run.
-  # Result jobs use a SHA-keyed job group so a cancelled verdict cannot hold the next run.
+  # PR result jobs may outlive cancellation. Keep the workflow lock run-scoped
+  # so they cannot hold the next PR run. Heavy jobs share one job-level group
+  # per PR so a new push cancels the previous expensive work.
   # Keep non-PR scheduling unchanged.
-  group: mobile-agent-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  group: mobile-agent-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-run-{0}', github.run_id) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   scope:
     name: Classify mobile PR paths
     concurrency:
-      group: ${{ github.workflow }}-scope-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      group: ${{ github.workflow }}-scope-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
       cancel-in-progress: true
     if: github.event_name == 'pull_request'
     permissions:
@@ -60,7 +61,7 @@ jobs:
   mobile-agent-checks:
     needs: scope
     concurrency:
-      group: ${{ github.workflow }}-mobile-agent-checks-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      group: ${{ github.workflow }}-mobile-agent-checks-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
       cancel-in-progress: true
     if: >-
       always() && !cancelled() && (github.event_name != 'pull_request' ||

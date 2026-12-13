@@ -20,17 +20,18 @@ on:
     branches: [main, develop]
 
 concurrency:
-  # One group per PR so a new push cancels the previous run.
-  # Result jobs use a SHA-keyed job group so a cancelled verdict cannot hold the next run.
+  # PR result jobs may outlive cancellation. Keep the workflow lock run-scoped
+  # so they cannot hold the next PR run. Heavy jobs share one job-level group
+  # per PR so a new push cancels the previous expensive work.
   # Keep non-PR scheduling unchanged.
-  group: e2e-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  group: e2e-${{ github.event_name == 'pull_request' && format('pr-run-{0}', github.run_id) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   scope:
     name: Classify maestro PR paths
     concurrency:
-      group: ${{ github.workflow }}-scope-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      group: ${{ github.workflow }}-scope-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
       cancel-in-progress: true
     if: github.event_name == 'pull_request'
     permissions:
@@ -58,7 +59,7 @@ jobs:
   e2e-tests:
     needs: scope
     concurrency:
-      group: ${{ github.workflow }}-e2e-tests-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ matrix.platform }}-${{ matrix.device }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      group: ${{ github.workflow }}-e2e-tests-${{ github.event.pull_request.number || github.ref }}-${{ matrix.platform }}-${{ matrix.device }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
       cancel-in-progress: true
     if: >-
       always() && !cancelled() && (github.event_name != 'pull_request' ||

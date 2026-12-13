@@ -52,8 +52,9 @@ test('main push and manual production retain their original shared workflow lock
     event_name: 'pull_request',
     event: { pull_request: { number: 1147 } },
   };
-  assert.equal(renderGroup(pr), 'CI-pr-1147');
-  assert.equal(renderGroup({ ...pr, run_id: 102 }), 'CI-pr-1147');
+  assert.equal(renderGroup(pr), 'CI-pr-run-101');
+  assert.equal(renderGroup({ ...pr, run_id: 102 }), 'CI-pr-run-102');
+  assert.notEqual(renderGroup(pr), renderGroup({ ...pr, run_id: 102 }));
   assert.notEqual(renderGroup(pr), renderGroup(main));
   assert.equal(job.environment, 'production');
   const required = ['security-gates', 'lint-and-typecheck', 'test-mobile', 'test-web',
