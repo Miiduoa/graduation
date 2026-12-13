@@ -781,48 +781,183 @@ describe('replacing an active session is bound to the sessions the instructor co
     }
   };
 
-  it('an active legacy session the page cannot show does not lock the instructor out', async () => {
+  const summary = (uid = 'teacher', groupId = 'class-1') =>
+    handlers.listActiveAttendanceSessions({ auth: { uid }, data: { groupId } });
+
+  it('an unconfirmed hidden legacy session is never closed by the new contract', async () => {
     seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a' });
-    await expect(start({ requestId: 'next', ...contract([]) })).resolves.toMatchObject({
-      success: true,
-      active: true,
-    });
-    expect(live('legacy')?.active).toBe(false);
-    expect(attendance('legacy')?.active).toBe(false);
+    const before = new Map(store.docs);
+    await expect(start({ requestId: 'next', ...contract([]) })).rejects.toMatchObject({ code: 'aborted' });
+    expect(store.docs).toEqual(before);
+    expect(live('legacy')?.active).toBe(true);
+    expect(attendance('legacy')?.active).toBe(true);
   });
 
-  it('a confirmed A plus an unseen legacy session closes both; an unconfirmed B still rejects', async () => {
+  it('confirming A while A and a hidden legacy session are active rejects with zero writes', async () => {
     const a = await start({ requestId: 'a', ...contract([]) }, 'teacher-a');
-    seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a' });
-    const b = await start({ requestId: 'b', ...contract([a.sessionId]) }, 'teacher-b');
-    expect(live(a.sessionId)?.active).toBe(false);
-    expect(live('legacy')?.active).toBe(false);
     seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a' });
     const before = new Map(store.docs);
     await expect(start({ requestId: 'next', ...contract([a.sessionId]) })).rejects.toMatchObject({
       code: 'aborted',
     });
     expect(store.docs).toEqual(before);
-    expect(live(b.sessionId)?.active).toBe(true);
+    expect(live(a.sessionId)?.active).toBe(true);
     expect(live('legacy')?.active).toBe(true);
   });
 
-  it('an active session older than the newest 50 the page shows is closed, not compared', async () => {
-    seedOlderThanWindow();
-    await expect(start({ requestId: 'next', ...contract([]) })).resolves.toMatchObject({
-      success: true,
-      active: true,
-    });
-    expect(live('stale')?.active).toBe(false);
-    expect(attendance('stale')?.active).toBe(false);
-  });
-
-  it('confirming a session outside the newest 50 is rejected, because the page cannot show it', async () => {
+  it('an unconfirmed session older than the newest 50 is never closed by the new contract', async () => {
     seedOlderThanWindow();
     const before = new Map(store.docs);
-    await expect(start({ requestId: 'next', ...contract(['stale']) })).rejects.toMatchObject({
+    await expect(start({ requestId: 'next', ...contract([]) })).rejects.toMatchObject({ code: 'aborted' });
+    expect(store.docs).toEqual(before);
+    expect(live('stale')?.active).toBe(true);
+  });
+
+  it('the summary lists hidden legacy and out-of-window sessions, and confirming that full set replaces them', async () => {
+    seedOlderThanWindow();
+    seedSession('legacy', {
+      schemaVersion: 1,
+      active: true,
+      teacherId: 'teacher-b',
+      startedAt: at(500),
+      title: '  第三週  ',
+      qrToken: 'public-legacy-token',
+    });
+    const a = await start({ requestId: 'a', ...contract(['legacy', 'stale']) }, 'teacher-a');
+    expect(live('legacy')?.active).toBe(false);
+    seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-b', startedAt: at(500), title: '  第三週  ', qrToken: 'public-legacy-token' });
+    seedSession('stale', { schemaVersion: 2, active: true, teacherId: 'teacher-a', startedAt: at(1) });
+    store.docs.set('groups/class-1/members/teacher-b', {
+      role: 'instructor',
+      status: 'active',
+      displayName: '王老師',
+      email: 'wang@example.edu',
+    });
+    const result = await summary();
+    expect(result).toMatchObject({ success: true, total: 3, complete: true, limit: 50, blocked: null });
+    expect(result.sessions.map((entry: { id: string; own: boolean; status: string }) => entry.id)).toEqual(['stale', 'legacy', a.sessionId]);
+    expect(result.sessions[1]).toEqual({
+      id: 'legacy',
+      schemaVersion: 1,
+      startedAt: new Date(500).toISOString(),
+      teacherId: 'teacher-b',
+      teacherName: '王老師',
+      title: '第三週',
+      own: false,
+      status: 'ok',
+    });
+    expect(JSON.stringify(result)).not.toMatch(/qrToken|public-legacy-token|wang@example/);
+    const next = await start({ requestId: 'next', ...contract(result.sessions.map((entry: { id: string; own: boolean; status: string }) => entry.id)) });
+    expect(next).toMatchObject({ success: true, active: true, reused: false });
+    for (const id of ['stale', 'legacy', a.sessionId]) {
+      expect(live(id)?.active).toBe(false);
+      expect(attendance(id)?.active).toBe(false);
+    }
+    expect((await summary()).sessions.map((entry: { id: string; own: boolean; status: string }) => entry.id)).toEqual([next.sessionId]);
+  });
+
+  it('the summary is limited to the caller course and requires the same instructor and school checks', async () => {
+    seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a', startedAt: at(5) });
+    store.docs.set('groups/class-9', { name: '他校課程', type: 'course', schoolId: 'school-9' });
+    store.docs.set('groups/class-9/members/outsider', { role: 'instructor', status: 'active' });
+    store.docs.set('schools/school-9/members/outsider', { status: 'active' });
+    for (const name of ['liveSessions', 'attendanceSessions']) {
+      store.docs.set(`groups/class-9/${name}/other-school`, {
+        schemaVersion: 2,
+        active: true,
+        teacherId: 'outsider',
+        startedAt: at(9),
+      });
+    }
+    const own = await summary('teacher');
+    expect(own.sessions.map((entry: { id: string; own: boolean; status: string }) => entry.id)).toEqual(['legacy']);
+    await expect(summary('outsider')).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(summary('teacher', 'class-9')).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(summary('student')).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(
+      handlers.listActiveAttendanceSessions({ data: { groupId: 'class-1' } }),
+    ).rejects.toMatchObject({ code: 'unauthenticated' });
+    await expect(summary('teacher', '../class-9')).rejects.toMatchObject({ code: 'invalid-argument' });
+    store.docs.set('groups/class-9/members/teacher', { role: 'instructor', status: 'active' });
+    await expect(summary('teacher', 'class-9')).rejects.toMatchObject({ code: 'permission-denied' });
+    store.docs.delete('schools/school-1/members/teacher');
+    await expect(summary('teacher')).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
+  it('a malformed active pair is listed for repair, and the new contract aborts instead of closing anything', async () => {
+    const a = await start({ requestId: 'a', ...contract([]) }, 'teacher-a');
+    store.docs.set('groups/class-1/liveSessions/broken', { schemaVersion: 1, active: true, teacherId: 'teacher-b' });
+    const result = await summary();
+    expect(result.blocked).toBe('needs-repair');
+    expect(result.sessions.find((entry: { id: string; own: boolean; status: string }) => entry.id === 'broken')).toMatchObject({ status: 'needs-repair' });
+    const before = new Map(store.docs);
+    await expect(start({ requestId: 'next', ...contract([a.sessionId, 'broken']) })).rejects.toMatchObject({
       code: 'aborted',
     });
     expect(store.docs).toEqual(before);
+    // 舊版用戶端照舊回報需要管理員修復。
+    await expect(start({ requestId: 'old' })).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(store.docs).toEqual(before);
   });
+
+  it('above the safe limit nothing is closed; the owner can end sessions one by one and then start', async () => {
+    for (let index = 0; index < 51; index += 1) {
+      seedSession(`leftover-${String(index).padStart(2, '0')}`, {
+        schemaVersion: index % 2 ? 1 : 2,
+        active: true,
+        teacherId: 'teacher',
+        startedAt: at(index + 1),
+      });
+    }
+    const crowded = await summary();
+    expect(crowded).toMatchObject({ complete: false, blocked: 'too-many', limit: 50 });
+    expect(crowded.sessions).toHaveLength(50);
+    expect(crowded.sessions.every((entry: { id: string; own: boolean; status: string }) => entry.own)).toBe(true);
+    const before = new Map(store.docs);
+    await expect(
+      start({ requestId: 'next', ...contract(crowded.sessions.map((entry: { id: string; own: boolean; status: string }) => entry.id)) }),
+    ).rejects.toMatchObject({ code: 'aborted' });
+    expect(store.docs).toEqual(before);
+    await expect(
+      handlers.endLiveSession({ auth: { uid: 'teacher' }, data: { groupId: 'class-1', sessionId: 'leftover-01' } }),
+    ).resolves.toMatchObject({ success: true, alreadyEnded: false });
+    const ready = await summary();
+    expect(ready).toMatchObject({ total: 50, complete: true, blocked: null });
+    const next = await start({ requestId: 'next', ...contract(ready.sessions.map((entry: { id: string; own: boolean; status: string }) => entry.id)) });
+    expect(next).toMatchObject({ success: true, active: true });
+    expect(ready.sessions.every((entry: { id: string; own: boolean; status: string }) => live(entry.id)?.active === false)).toBe(true);
+  });
+
+  it('an old client starting between the summary and a new client start forces a re-confirmation', async () => {
+    seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a' });
+    const reviewed = (await summary()).sessions.map((entry: { id: string; own: boolean; status: string }) => entry.id);
+    expect(reviewed).toEqual(['legacy']);
+    const old = await start({ requestId: 'old-client' }, 'teacher-b');
+    expect(live('legacy')?.active).toBe(false);
+    const before = new Map(store.docs);
+    await expect(start({ requestId: 'next', ...contract(reviewed) })).rejects.toMatchObject({ code: 'aborted' });
+    expect(store.docs).toEqual(before);
+    expect(live(old.sessionId)?.active).toBe(true);
+    const again = (await summary()).sessions.map((entry: { id: string; own: boolean; status: string }) => entry.id);
+    const next = await start({ requestId: 'next-2', ...contract(again) });
+    expect(live(old.sessionId)?.active).toBe(false);
+    expect(live(next.sessionId)?.active).toBe(true);
+  });
+
+  it('a lost receipt retried after a hidden legacy session appears returns the receipt with zero writes', async () => {
+    const first = await start({ requestId: 'next', ...contract([]) });
+    seedSession('legacy', { schemaVersion: 1, active: true, teacherId: 'teacher-a' });
+    const before = new Map(store.docs);
+    expect(await start({ requestId: 'next', ...contract([]) })).toEqual({ ...first, reused: true });
+    expect(store.docs).toEqual(before);
+    expect(live('legacy')?.active).toBe(true);
+  });
+
+  it('confirming a session outside the newest 50 succeeds, because the summary shows it', async () => {
+    seedOlderThanWindow();
+    const next = await start({ requestId: 'next', ...contract(['stale']) });
+    expect(next).toMatchObject({ success: true, active: true });
+    expect(live('stale')?.active).toBe(false);
+  });
+
 });

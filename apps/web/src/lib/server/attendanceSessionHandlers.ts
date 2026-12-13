@@ -2,9 +2,10 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import {
   ATTENDANCE_ACTIVE_SESSION_CONTRACT,
-  ATTENDANCE_CONFIRMABLE_SESSION_WINDOW,
   ATTENDANCE_MAX_EXPECTED_ACTIVE_SESSIONS,
   sameActiveSessionSet,
+  type ActiveAttendanceSessionSummary,
+  type ActiveAttendanceSessionsResult,
 } from '@campus/shared/src/attendanceStartContract';
 import { HttpsError } from './httpsError';
 import type { CallableRequest, GroupFirestore } from './groupInviteHandlers';
@@ -197,30 +198,6 @@ export function createLiveSessionHandlers({
     ].filter((id) => id !== sessionId);
   }
 
-  /** 教師在點名頁看得到、因此能確認的其他進行中場次。 */
-  async function confirmableActiveSessionIds(
-    transaction: SessionTransaction,
-    group: { collection: (name: string) => unknown },
-    sessionId: string,
-  ) {
-    // 與網頁點名頁相同的查詢（Admin SDK 與記憶體測試庫都支援 orderBy）。
-    const sessions = group.collection('attendanceSessions') as {
-      where: (field: string, op: string, value: unknown) => {
-        orderBy: (field: string, direction: 'desc') => { limit: (count: number) => unknown };
-      };
-    };
-    const window = (await transaction.get(
-      sessions
-        .where('schemaVersion', '==', SCHEMA_VERSION)
-        .orderBy('startedAt', 'desc')
-        .limit(ATTENDANCE_CONFIRMABLE_SESSION_WINDOW),
-    )) as { docs?: Array<{ id?: unknown; data: () => Record<string, unknown> | undefined }> };
-    return (Array.isArray(window?.docs) ? window.docs : [])
-      .filter((entry) => typeof entry.id === 'string' && entry.id && entry.id !== sessionId)
-      .filter((entry) => entry.data()?.active === true)
-      .map((entry) => entry.id as string);
-  }
-
   function closeActiveSession(
     transaction: SessionTransaction,
     documents: { live: unknown; attendance: unknown },
@@ -228,6 +205,54 @@ export function createLiveSessionHandlers({
   ) {
     transaction.update(documents.live, { active: false, endedAt });
     transaction.update(documents.attendance, { active: false, endedAt });
+  }
+
+  type GroupRef = ReturnType<ReturnType<GroupFirestore['collection']>['doc']>;
+
+  /**
+   * 這個群組全部的進行中場次（liveSessions 與 attendanceSessions 的聯集，不限 schemaVersion、
+   * 不受點名頁歷史範圍限制）。每邊最多多讀一筆，用來判斷是否超過一次可確認的上限。
+   */
+  async function activeSessionUnion(
+    transaction: SessionTransaction,
+    group: GroupRef,
+    excludeId: string | null = null,
+  ) {
+    const query = (name: string) =>
+      group
+        .collection(name)
+        .where('active', '==', true)
+        .limit(ATTENDANCE_MAX_EXPECTED_ACTIVE_SESSIONS + 1);
+    const [activeLive, activeAttendance] = await Promise.all([
+      transaction.get(query('liveSessions')),
+      transaction.get(query('attendanceSessions')),
+    ]);
+    const ids = [
+      ...new Set([...sessionIdsFromQuery(activeLive), ...sessionIdsFromQuery(activeAttendance)]),
+    ]
+      .filter((id) => id !== excludeId)
+      .sort();
+    return { ids, overLimit: ids.length > ATTENDANCE_MAX_EXPECTED_ACTIVE_SESSIONS };
+  }
+
+  function sessionPairRefs(group: GroupRef, ids: string[]) {
+    const extra: unknown[] = [];
+    for (const id of ids) {
+      extra.push(
+        group.collection('liveSessions').doc(id),
+        group.collection('attendanceSessions').doc(id),
+      );
+    }
+    return extra;
+  }
+
+  function pairNeedsRepair(live: DocSnap, attendance: DocSnap) {
+    return (
+      !live.exists ||
+      !attendance.exists ||
+      typeof live.data().active !== 'boolean' ||
+      live.data().active !== attendance.data().active
+    );
   }
 
   async function closeOtherActiveSessions(
@@ -238,24 +263,37 @@ export function createLiveSessionHandlers({
     expected: string[] | null = null,
   ) {
     const group = db.collection('groups').doc(groupId);
-    let otherIds = await otherActiveSessionIds(transaction, group, sessionId);
     if (expected !== null) {
-      // 只比對教師看得到的場次；先比對完整集合再寫入，不一致時整筆交易不留下任何寫入。
-      // 看不到的進行中場次（舊版、超出最新 50 場）無法確認，照舊版行為一併結束，避免教師永遠無法開始。
-      const confirmable = await confirmableActiveSessionIds(transaction, group, sessionId);
-      if (!sameActiveSessionSet(confirmable, expected)) {
+      // 新版：比對伺服器端完整的進行中場次，先讀完、比對完再寫入；任何不一致都不留下寫入。
+      const { ids, overLimit } = await activeSessionUnion(transaction, group, sessionId);
+      if (overLimit) {
+        throw new HttpsError('aborted', 'Too many active sessions; end them individually first');
+      }
+      if (!sameActiveSessionSet(ids, expected)) {
         throw new HttpsError('aborted', 'Active sessions changed after review; confirm again');
       }
-      otherIds = [...new Set([...otherIds, ...confirmable])];
+      if (ids.length === 0) return;
+      const extra = sessionPairRefs(group, ids);
+      const snapshots = await transaction.getAll(...extra);
+      for (let index = 0; index < ids.length; index += 1) {
+        if (pairNeedsRepair(snapshots[index * 2], snapshots[index * 2 + 1])) {
+          throw new HttpsError('aborted', 'An active session requires administrator repair');
+        }
+      }
+      for (let index = 0; index < ids.length; index += 1) {
+        if (snapshots[index * 2].data().active !== true) continue;
+        closeActiveSession(
+          transaction,
+          { live: extra[index * 2], attendance: extra[index * 2 + 1] },
+          endedAt,
+        );
+      }
+      return;
     }
+    // 舊版用戶端沒有確認集合：維持原本行為，結束其他所有進行中場次。
+    const otherIds = await otherActiveSessionIds(transaction, group, sessionId);
     if (otherIds.length === 0) return;
-    const extra = [];
-    for (const id of otherIds) {
-      extra.push(
-        group.collection('liveSessions').doc(id),
-        group.collection('attendanceSessions').doc(id),
-      );
-    }
+    const extra = sessionPairRefs(group, otherIds);
     const snapshots = await transaction.getAll(...extra);
     for (let index = 0; index < otherIds.length; index += 1) {
       const live = snapshots[index * 2];
@@ -273,6 +311,96 @@ export function createLiveSessionHandlers({
         endedAt,
       );
     }
+  }
+
+  function isoOrNull(value: unknown): string | null {
+    const millis = timestampMillis(value);
+    return millis === null ? null : new Date(millis).toISOString();
+  }
+
+  function shortText(value: unknown): string | null {
+    return typeof value === 'string' && value.trim() ? value.trim().slice(0, 120) : null;
+  }
+
+  /**
+   * 開啟點名前讓教師確認的完整進行中場次。與開場相同的教師、課程成員與學校成員檢查；
+   * 只讀這個群組自己的場次與授課教師名稱，不回傳簽到碼、出席紀錄或其他群組的資料。
+   */
+  async function listActiveAttendanceSessions(
+    request: CallableRequest,
+  ): Promise<ActiveAttendanceSessionsResult> {
+    const uid = actor(request);
+    const data = asRecord(request.data);
+    const groupId = documentId(data.groupId, 'groupId');
+    const group = db.collection('groups').doc(groupId);
+    return db.runTransaction(async (transaction: SessionTransaction) => {
+      const [course, member] = await transaction.getAll(
+        group,
+        group.collection('members').doc(uid),
+      );
+      requireMember(member, true);
+      if (!course.exists) throw new HttpsError('not-found', 'Group not found');
+      await requireSchoolMember(transaction, course, uid);
+      const { ids: allIds, overLimit } = await activeSessionUnion(transaction, group);
+      const ids = allIds.slice(0, ATTENDANCE_MAX_EXPECTED_ACTIVE_SESSIONS);
+      const snapshots = ids.length ? await transaction.getAll(...sessionPairRefs(group, ids)) : [];
+      const sessions: ActiveAttendanceSessionSummary[] = ids.map((id, index) => {
+        const live = snapshots[index * 2];
+        const attendance = snapshots[index * 2 + 1];
+        const source = attendance.exists ? attendance.data() : live.exists ? live.data() : {};
+        const teacherId =
+          typeof source.teacherId === 'string' && source.teacherId ? source.teacherId : null;
+        return {
+          id,
+          schemaVersion: Number.isInteger(source.schemaVersion) ? Number(source.schemaVersion) : null,
+          startedAt: isoOrNull(source.startedAt),
+          teacherId,
+          teacherName: null,
+          title: shortText(source.title),
+          own: teacherId === uid,
+          status: pairNeedsRepair(live, attendance) ? 'needs-repair' : 'ok',
+        };
+      });
+      const teacherIds = [
+        ...new Set(
+          sessions
+            .map((entry) => entry.teacherId)
+            .filter((id): id is string => !!id && /^[A-Za-z0-9_-]{1,128}$/.test(id)),
+        ),
+      ];
+      if (teacherIds.length) {
+        const teachers = await transaction.getAll(
+          ...teacherIds.map((id) => group.collection('members').doc(id)),
+        );
+        const names = new Map<string, string>();
+        teachers.forEach((snapshot, index) => {
+          const name = snapshot.exists
+            ? shortText(snapshot.data().displayName || snapshot.data().userName)
+            : null;
+          if (name) names.set(teacherIds[index], name);
+        });
+        for (const entry of sessions) {
+          entry.teacherName = entry.teacherId ? names.get(entry.teacherId) ?? null : null;
+        }
+      }
+      sessions.sort(
+        (left, right) =>
+          (left.startedAt ?? '￿').localeCompare(right.startedAt ?? '￿') ||
+          left.id.localeCompare(right.id),
+      );
+      return {
+        success: true,
+        sessions,
+        total: allIds.length,
+        complete: !overLimit,
+        limit: ATTENDANCE_MAX_EXPECTED_ACTIVE_SESSIONS,
+        blocked: overLimit
+          ? 'too-many'
+          : sessions.some((entry) => entry.status === 'needs-repair')
+            ? 'needs-repair'
+            : null,
+      };
+    });
   }
 
   async function startLiveSession(request: CallableRequest) {
@@ -735,5 +863,11 @@ export function createLiveSessionHandlers({
     });
   }
 
-  return { startLiveSession, endLiveSession, joinLiveSession, correctAttendanceRecord };
+  return {
+    startLiveSession,
+    listActiveAttendanceSessions,
+    endLiveSession,
+    joinLiveSession,
+    correctAttendanceRecord,
+  };
 }

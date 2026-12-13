@@ -6,9 +6,6 @@ const SCHEMA_VERSION = 2;
 // 與 packages/shared/src/attendanceStartContract.ts 一致。
 const ACTIVE_SESSION_CONTRACT = 1;
 const MAX_EXPECTED_ACTIVE_SESSIONS = 50;
-// 網頁點名頁只讀 schemaVersion 2、依 startedAt 最新 50 場（watchAttendanceLive / loadCourseAttendance）。
-// 教師只能確認這個範圍內的進行中場次，伺服器比對時用同一個範圍。
-const CONFIRMABLE_SESSION_WINDOW = 50;
 
 function documentId(value, name) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
@@ -218,39 +215,74 @@ function createLiveSessionHandlers({ db, now = Date.now, notifyStarted, logger =
     transaction.update(documents.attendance, { active: false, endedAt });
   }
 
-  /** 教師在點名頁看得到、因此能確認的其他進行中場次。 */
-  async function confirmableActiveSessionIds(transaction, group, sessionId) {
-    const window = await transaction.get(
-      group
-        .collection('attendanceSessions')
-        .where('schemaVersion', '==', SCHEMA_VERSION)
-        .orderBy('startedAt', 'desc')
-        .limit(CONFIRMABLE_SESSION_WINDOW),
+  /**
+   * 這個群組全部的進行中場次（liveSessions 與 attendanceSessions 的聯集，不限 schemaVersion、
+   * 不受點名頁歷史範圍限制）。每邊最多多讀一筆，用來判斷是否超過一次可確認的上限。
+   */
+  async function activeSessionUnion(transaction, group, excludeId = null) {
+    const [activeLive, activeAttendance] = await Promise.all([
+      transaction.get(
+        group.collection('liveSessions').where('active', '==', true).limit(MAX_EXPECTED_ACTIVE_SESSIONS + 1),
+      ),
+      transaction.get(
+        group
+          .collection('attendanceSessions')
+          .where('active', '==', true)
+          .limit(MAX_EXPECTED_ACTIVE_SESSIONS + 1),
+      ),
+    ]);
+    const ids = [...new Set([...sessionIdsFromQuery(activeLive), ...sessionIdsFromQuery(activeAttendance)])]
+      .filter((id) => id !== excludeId)
+      .sort();
+    return { ids, overLimit: ids.length > MAX_EXPECTED_ACTIVE_SESSIONS };
+  }
+
+  function sessionPairRefs(group, ids) {
+    const extra = [];
+    for (const id of ids) {
+      extra.push(group.collection('liveSessions').doc(id), group.collection('attendanceSessions').doc(id));
+    }
+    return extra;
+  }
+
+  function pairNeedsRepair(live, attendance) {
+    return (
+      !live.exists ||
+      !attendance.exists ||
+      typeof live.data().active !== 'boolean' ||
+      live.data().active !== attendance.data().active
     );
-    const docs = window && Array.isArray(window.docs) ? window.docs : [];
-    return docs
-      .filter((entry) => typeof entry.id === 'string' && entry.id && entry.id !== sessionId)
-      .filter((entry) => entry.data()?.active === true)
-      .map((entry) => entry.id);
   }
 
   async function closeOtherActiveSessions(transaction, groupId, sessionId, endedAt, expected = null) {
     const group = db.collection('groups').doc(groupId);
-    let otherIds = await otherActiveSessionIds(transaction, group, sessionId);
     if (expected !== null) {
-      // 只比對教師看得到的場次；先比對完整集合再寫入，不一致時整筆交易不留下任何寫入。
-      // 看不到的進行中場次（舊版、超出最新 50 場）無法確認，照舊版行為一併結束，避免教師永遠無法開始。
-      const confirmable = await confirmableActiveSessionIds(transaction, group, sessionId);
-      if (!sameIdSet(confirmable, expected)) {
+      // 新版：比對伺服器端完整的進行中場次，先讀完、比對完再寫入；任何不一致都不留下寫入。
+      const { ids, overLimit } = await activeSessionUnion(transaction, group, sessionId);
+      if (overLimit) {
+        throw new HttpsError('aborted', 'Too many active sessions; end them individually first');
+      }
+      if (!sameIdSet(ids, expected)) {
         throw new HttpsError('aborted', 'Active sessions changed after review; confirm again');
       }
-      otherIds = [...new Set([...otherIds, ...confirmable])];
+      if (ids.length === 0) return;
+      const extra = sessionPairRefs(group, ids);
+      const snapshots = await transaction.getAll(...extra);
+      for (let index = 0; index < ids.length; index += 1) {
+        if (pairNeedsRepair(snapshots[index * 2], snapshots[index * 2 + 1])) {
+          throw new HttpsError('aborted', 'An active session requires administrator repair');
+        }
+      }
+      for (let index = 0; index < ids.length; index += 1) {
+        if (snapshots[index * 2].data().active !== true) continue;
+        closeActiveSession(transaction, { live: extra[index * 2], attendance: extra[index * 2 + 1] }, endedAt);
+      }
+      return;
     }
+    // 舊版用戶端沒有確認集合：維持原本行為，結束其他所有進行中場次。
+    const otherIds = await otherActiveSessionIds(transaction, group, sessionId);
     if (otherIds.length === 0) return;
-    const extra = [];
-    for (const id of otherIds) {
-      extra.push(group.collection('liveSessions').doc(id), group.collection('attendanceSessions').doc(id));
-    }
+    const extra = sessionPairRefs(group, otherIds);
     const snapshots = await transaction.getAll(...extra);
     for (let index = 0; index < otherIds.length; index += 1) {
       const live = snapshots[index * 2];
@@ -268,6 +300,78 @@ function createLiveSessionHandlers({ db, now = Date.now, notifyStarted, logger =
         endedAt,
       );
     }
+  }
+
+  function isoOrNull(value) {
+    const millis = timestampMillis(value);
+    return millis === null ? null : new Date(millis).toISOString();
+  }
+
+  function shortText(value) {
+    return typeof value === 'string' && value.trim() ? value.trim().slice(0, 120) : null;
+  }
+
+  /**
+   * 開啟點名前讓教師確認的完整進行中場次。與開場相同的教師、課程成員與學校成員檢查；
+   * 只讀這個群組自己的場次與授課教師名稱，不回傳簽到碼、出席紀錄或其他群組的資料。
+   */
+  async function listActiveAttendanceSessions(request) {
+    const uid = actor(request);
+    const data = request.data || {};
+    const groupId = documentId(data.groupId, 'groupId');
+    const group = db.collection('groups').doc(groupId);
+    return db.runTransaction(async (transaction) => {
+      const [course, member] = await transaction.getAll(group, group.collection('members').doc(uid));
+      requireMember(member, true);
+      if (!course.exists) throw new HttpsError('not-found', 'Group not found');
+      await requireSchoolMember(transaction, course, uid);
+      const { ids: allIds, overLimit } = await activeSessionUnion(transaction, group);
+      const ids = allIds.slice(0, MAX_EXPECTED_ACTIVE_SESSIONS);
+      const snapshots = ids.length ? await transaction.getAll(...sessionPairRefs(group, ids)) : [];
+      const sessions = ids.map((id, index) => {
+        const live = snapshots[index * 2];
+        const attendance = snapshots[index * 2 + 1];
+        const source = attendance.exists ? attendance.data() : live.exists ? live.data() : {};
+        const teacherId = typeof source.teacherId === 'string' && source.teacherId ? source.teacherId : null;
+        return {
+          id,
+          schemaVersion: Number.isInteger(source.schemaVersion) ? source.schemaVersion : null,
+          startedAt: isoOrNull(source.startedAt),
+          teacherId,
+          teacherName: null,
+          title: shortText(source.title),
+          own: teacherId === uid,
+          status: pairNeedsRepair(live, attendance) ? 'needs-repair' : 'ok',
+        };
+      });
+      const teacherIds = [...new Set(sessions.map((entry) => entry.teacherId).filter((id) => id && /^[A-Za-z0-9_-]{1,128}$/.test(id)))];
+      if (teacherIds.length) {
+        const teachers = await transaction.getAll(
+          ...teacherIds.map((id) => group.collection('members').doc(id)),
+        );
+        const names = new Map();
+        teachers.forEach((snapshot, index) => {
+          const name = snapshot.exists ? shortText(snapshot.data().displayName || snapshot.data().userName) : null;
+          if (name) names.set(teacherIds[index], name);
+        });
+        for (const entry of sessions) entry.teacherName = names.get(entry.teacherId) ?? null;
+      }
+      sessions.sort((left, right) =>
+        (left.startedAt ?? '\uffff').localeCompare(right.startedAt ?? '\uffff') || left.id.localeCompare(right.id),
+      );
+      return {
+        success: true,
+        sessions,
+        total: allIds.length,
+        complete: !overLimit,
+        limit: MAX_EXPECTED_ACTIVE_SESSIONS,
+        blocked: overLimit
+          ? 'too-many'
+          : sessions.some((entry) => entry.status === 'needs-repair')
+            ? 'needs-repair'
+            : null,
+      };
+    });
   }
 
   async function startLiveSession(request) {
@@ -720,6 +824,7 @@ function createLiveSessionHandlers({ db, now = Date.now, notifyStarted, logger =
 
   return {
     startLiveSession,
+    listActiveAttendanceSessions,
     endLiveSession,
     joinLiveSession,
     correctAttendanceRecord,
