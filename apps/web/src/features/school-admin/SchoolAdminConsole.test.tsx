@@ -604,17 +604,28 @@ it('lets the school’s own administrator list and unlist its stores', async () 
   expect(reads()).toContain('/api/school-admin/merchants?tenantId=school-one');
   expect(screen.queryByRole('heading', { name: '學校資料與服務' })).toBeNull();
 
-  fireEvent.click(stores.getByRole('button', { name: '下架青禾便當' }));
+  const confirmAdjust = () => {
+    fireEvent.click(stores.getByRole('button', { name: '確認內容' }));
+    fireEvent.click(stores.getByLabelText('我已核對內容'));
+    fireEvent.click(stores.getByRole('button', { name: '確認調整' }));
+  };
+  fireEvent.click(stores.getByRole('button', { name: '調整青禾便當的服務方式' }));
+  fireEvent.click(stores.getByRole('switch', { name: '青禾便當公開於店家目錄' }));
+  confirmAdjust();
   expect(await stores.findByText('「青禾便當」已下架，學生暫時看不到。')).toBeTruthy();
   const [publishUrl, publish] = posts()[0];
   expect(publishUrl).toBe('/api/school-admin/merchants/loc-1/publish');
   expect(JSON.parse(publish.body)).toEqual({ tenantId: 'school-one', published: false });
-  expect(stores.getByRole('button', { name: '公開青禾便當' })).toBeTruthy();
+  fireEvent.click(await stores.findByRole('button', { name: '返回店家目錄' }));
 
+  fireEvent.click(stores.getByRole('button', { name: '調整青禾便當的服務方式' }));
   fireEvent.change(stores.getByLabelText('青禾便當的服務方式'), {
     target: { value: 'info_only' },
   });
+  confirmAdjust();
   expect(await stores.findByText('已更新「青禾便當」的服務方式。')).toBeTruthy();
+  fireEvent.click(await stores.findByRole('button', { name: '返回店家目錄' }));
+  fireEvent.click(stores.getByRole('button', { name: '調整青禾便當的服務方式' }));
   expect((stores.getByLabelText('青禾便當的服務方式') as HTMLSelectElement).value).toBe('info_only');
   expect(posts()[1][0]).toBe('/api/school-admin/merchants/loc-1/mode');
   expect(JSON.parse(posts()[1][1].body)).toEqual({

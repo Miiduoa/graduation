@@ -635,3 +635,44 @@ test('匯出途中撤權不建立檔案', async () => {
     vi.unstubAllGlobals();
   }
 });
+
+describe('更新社費紀錄（R539D–R541D）', () => {
+  const member = { id: 'm1', name: '林同學', role: 'member', phone: '', duesPaid: false };
+  const officerView = { ...profile, role: 'admin', status: 'active', members: [member] };
+
+  test('儲存後由伺服器回覆並重讀才顯示已更新', async () => {
+    vi.mocked(callClubPortal).mockImplementation(async (_u, _s, input) =>
+      (input as { action: string }).action === 'read' && vi.mocked(callClubPortal).mock.calls.length > 2
+        ? { ...officerView, members: [{ ...member, duesPaid: true }] }
+        : officerView,
+    );
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+    fireEvent.click(screen.getByRole('button', { name: '更新社費紀錄：林同學' }));
+    fireEvent.click(screen.getByRole('switch'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '儲存社費狀態' })));
+    expect(callClubPortal).toHaveBeenCalledWith('one', 'pu', {
+      action: 'dues',
+      groupId: 'club',
+      targetUid: 'm1',
+      duesPaid: true,
+    });
+    expect(await screen.findByTestId('club-dues-done')).toBeTruthy();
+  });
+
+  test('寫入失敗時保留填寫值並顯示未完成', async () => {
+    vi.mocked(callClubPortal).mockImplementation(async (_u, _s, input) => {
+      if ((input as { action: string }).action === 'dues') throw new Error('offline');
+      return officerView;
+    });
+    render(<ClubProfile uid="one" schoolId="pu" groupId="club" />);
+    fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+    fireEvent.click(screen.getByRole('button', { name: '更新社費紀錄：林同學' }));
+    fireEvent.click(screen.getByRole('switch'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '儲存社費狀態' })));
+    expect(await screen.findByText('更新社費紀錄未完成')).toBeTruthy();
+    expect((screen.getByRole('switch') as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText('社費紀錄已更新')).toBeNull();
+    expect(screen.getByRole('button', { name: '查詢目前狀態' })).toBeTruthy();
+  });
+});

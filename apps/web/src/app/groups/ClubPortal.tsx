@@ -12,6 +12,7 @@ import { callClubPortal } from './clubPortalService';
 import { leaveMemberGroup } from './groupService';
 import { clubRoleLabel } from './clubService';
 import { ExternalMark } from '@/components/ExternalMark';
+import { ClubDuesEditor, type ClubDuesSaveResult } from './ClubDuesEditor';
 
 const MEETING_TIME_PLACEHOLDER = '社課時間未提供';
 const roleOfficeLabel = (role: string) =>
@@ -53,6 +54,7 @@ export function ClubPortal({
     [office, setOffice] = useState(false),
     [confirmCancelJoin, setConfirmCancelJoin] = useState(false),
     [confirmLeave, setConfirmLeave] = useState(false),
+    [duesMemberId, setDuesMemberId] = useState<string | null>(null),
     [revision, setRevision] = useState(0);
   const generation = useRef(0),
     lock = useRef(false),
@@ -248,6 +250,31 @@ export function ClubPortal({
       }
       if (generation.current === current)
         setError(err instanceof Error ? err.message : '伺服器尚未確認，請重新整理');
+    } finally {
+      if (generation.current === current) {
+        lock.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  /** 社費：dues 呼叫完成才算伺服器回覆；重讀後若值不同則視為未完成。 */
+  async function saveDues(targetUid: string, duesPaid: boolean): Promise<ClubDuesSaveResult> {
+    if (lock.current) return 'failed';
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const current = generation.current;
+    try {
+      await callClubPortal(uid, schoolId, { action: 'dues', groupId: selected, targetUid, duesPaid });
+      const next = await callClubPortal(uid, schoolId, { action: 'read', groupId: selected });
+      if (generation.current !== current) return 'failed';
+      setView(next);
+      const row = next.members?.find((m) => m.id === targetUid);
+      // 重讀後找不到這位社員，無法確認已寫入，不當成完成。
+      return row && row.duesPaid === duesPaid ? 'done' : 'failed';
+    } catch {
+      return 'failed';
     } finally {
       if (generation.current === current) {
         lock.current = false;
@@ -662,16 +689,38 @@ export function ClubPortal({
                 </form>
               ))}
               {!view.requests?.length && <p>目前沒有待審申請。</p>}
+              {(() => {
+                const editing = view.members?.find((m) => m.id === duesMemberId);
+                return editing ? (
+                  <ClubDuesEditor
+                    key={editing.id}
+                    clubName={club.name}
+                    member={editing}
+                    onSave={(value) => saveDues(editing.id, value)}
+                    onRefresh={() => {
+                      setDuesMemberId(null);
+                      void act({ action: 'read' });
+                    }}
+                    onClose={() => setDuesMemberId(null)}
+                  />
+                ) : null;
+              })()}
               {view.members?.map((m) => (
                 <article key={m.id} style={{ minHeight: 56 }}>
                   <p>
                     {m.name} · {roleOfficeLabel(m.role)} · 電話 {m.phone || '未提供'}
                   </p>
-                  {button(m.duesPaid ? '社費已繳' : '社費未繳', {
-                    action: 'dues',
-                    targetUid: m.id,
-                    duesPaid: !m.duesPaid,
-                  })}
+                  <span>{m.duesPaid ? '社費已繳' : '社費未繳'}</span>
+                  <button
+                    className="btn"
+                    style={{ minHeight: 44 }}
+                    type="button"
+                    disabled={busy}
+                    aria-label={`更新社費紀錄：${m.name}`}
+                    onClick={() => setDuesMemberId(m.id)}
+                  >
+                    更新社費紀錄
+                  </button>
                 </article>
               ))}
               <form id="club-profile" tabIndex={-1} onSubmit={(e) => submit(e, 'profile')}>

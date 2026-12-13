@@ -1,20 +1,32 @@
-/* eslint-disable */
+/**
+ * 課程認證（Figma R728–R751）。清單 → 核對 → 確認 → 伺服器結果，每一步分開；
+ * 被伺服器擋下、權限不足、結果待確認與批次部分完成各有自己的狀態。
+ * 清單與決定都走 hosted callable，伺服器確認「本校有效管理員」後才處理。
+ */
 import React, { useMemo, useState } from 'react';
-import { ScrollView, Text, View, Pressable, Alert } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import {
-  Screen,
-  Button,
-  LoadingState,
-  ErrorState,
-  AnimatedCard,
-  SearchBar,
-  SegmentedControl,
-  Avatar,
-} from '../ui/components';
+  ActionButton,
+  ActionFooter,
+  ButtonPair,
+  EntryGroup,
+  EntryRow,
+  FieldInput,
+  FieldPicker,
+  FieldTextarea,
+  PageTitle,
+  SectionHeading,
+  SegmentedTabs,
+  StatePanel,
+  StatusPill,
+  SummaryCard,
+  TaskCard,
+  type SummaryRowProps,
+} from '../ui/kit';
 import { TAB_BAR_CONTENT_BOTTOM_PADDING } from '../ui/navigationTheme';
 import { theme } from '../ui/theme';
+import { useThemeStyleSheet } from '../ui/useThemeStyleSheet';
 import { useSchool } from '../state/school';
 import { useAuth } from '../state/auth';
 import { getDb, isFirebaseMockMode } from '../firebase';
@@ -27,27 +39,27 @@ import {
   type CourseVerificationItem,
   type CourseVerificationStatus,
 } from '../services/courseVerification';
+import {
+  canApproveCourseDirectly,
+  classifyCourseVerificationFailure,
+  courseVerificationStatusLabel,
+  isCourseVerificationPending,
+  isCourseVerificationPermissionError,
+  summarizeCourseVerificationBatch,
+  type CourseVerificationBatchOutcome,
+  type CourseVerificationFailure,
+} from '@campus/shared/src/courseVerificationFlow';
 import { formatRelativeTime, toDate } from '../utils/format';
 
-type VerificationStatus = CourseVerificationStatus;
 type CourseGroup = CourseVerificationItem;
 type Decision = 'approve' | 'reject';
+type FilterId = 'pending' | 'verified' | 'rejected' | 'all';
 
-type UserProfile = {
-  uid: string;
-  displayName?: string | null;
-  avatarUrl?: string | null;
-  department?: string | null;
-};
+type UserProfile = { uid: string; displayName?: string | null };
 
-// ─── Demo data ─────────────────────────────────────────────────────────────
+// ─── 示範資料 ────────────────────────────────────────────────────────────────
 // 示範資料模式不連伺服器；決定只改畫面上的狀態，規則比照伺服器（已有其他成員時不能直接認證）。
-function demoCourse(
-  id: string,
-  name: string,
-  memberCount: number,
-  status: VerificationStatus,
-): CourseGroup {
+function demoCourse(id: string, name: string, memberCount: number, status: CourseVerificationStatus): CourseGroup {
   return {
     id,
     name,
@@ -67,7 +79,7 @@ const DEMO_COURSE_GROUPS: CourseGroup[] = [
   demoCourse('grp-os', '作業系統', 1, 'rejected'),
 ];
 
-function demoDecision(course: CourseGroup, decision: Decision): VerificationStatus {
+function demoDecision(course: CourseGroup, decision: Decision): CourseVerificationStatus {
   if (decision === 'approve' && (course.memberCount ?? 0) > 1) {
     throw Object.assign(new Error('course-members-joined'), {
       code: 'functions/failed-precondition',
@@ -78,26 +90,75 @@ function demoDecision(course: CourseGroup, decision: Decision): VerificationStat
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
-const isPendingStatus = (status?: VerificationStatus) => !status || status === 'unverified';
+type Step =
+  | { kind: 'list' }
+  | { kind: 'scope' }
+  | { kind: 'detail'; id: string }
+  | { kind: 'confirm-approve'; id: string; reverify: boolean }
+  | { kind: 'reject-form'; id: string }
+  | { kind: 'confirm-reject'; id: string; reason: string }
+  | {
+      kind: 'result';
+      id: string;
+      name: string;
+      decision: Decision;
+      alreadyDecided: boolean;
+      decidedAt: string | null;
+    }
+  | { kind: 'blocked'; id: string; name: string; failure: CourseVerificationFailure }
+  | { kind: 'pending'; id: string; name: string; decision: Decision }
+  | { kind: 'batch-select'; ids: string[] }
+  | { kind: 'batch-confirm'; ids: string[] }
+  | { kind: 'batch-run'; ids: string[]; outcomes: CourseVerificationBatchOutcome[]; running: boolean };
 
-export function AdminCourseVerifyScreen() {
+const FILTERS: { id: FilterId; label: string }[] = [
+  { id: 'pending', label: '待審核' },
+  { id: 'verified', label: '已認證' },
+  { id: 'rejected', label: '已拒絕' },
+  { id: 'all', label: '全部' },
+];
+
+function matchesFilter(course: CourseGroup, filter: FilterId): boolean {
+  const status = course.verification?.status;
+  if (filter === 'pending') return isCourseVerificationPending(status);
+  if (filter === 'verified') return status === 'verified_teacher' || status === 'verified_org';
+  if (filter === 'rejected') return status === 'rejected';
+  return true;
+}
+
+function coursePill(course: CourseGroup) {
+  const status = course.verification?.status;
+  if (isCourseVerificationPending(status)) {
+    return (course.memberCount ?? 0) > 1 ? (
+      <StatusPill label="已有其他成員" tone="warning" />
+    ) : (
+      <StatusPill status="pending" label="待審核" />
+    );
+  }
+  if (status === 'rejected') return <StatusPill label="已拒絕" tone="danger" />;
+  return <StatusPill status="done" label={courseVerificationStatusLabel(status)} />;
+}
+
+export function AdminCourseVerifyScreen(props: any) {
+  const nav = props?.navigation;
+  const s = useThemeStyleSheet(createStyles);
   const { school } = useSchool();
   const auth = useAuth();
   const db = getDb();
   const mockMode = isFirebaseMockMode();
 
-  const [err, setErr] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [step, setStep] = useState<Step>({ kind: 'list' });
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'verified' | 'rejected'>(
-    'pending',
-  );
-  const [processingId, setProcessingId] = useState<string | null>(null);
-  const [selectedForBatch, setSelectedForBatch] = useState<string[]>([]);
-  const [showBatchMode, setShowBatchMode] = useState(false);
+  const [filter, setFilter] = useState<FilterId>('pending');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [reverifyNote, setReverifyNote] = useState('');
+  const [rejectReason, setRejectReason] = useState('');
   const [truncated, setTruncated] = useState(false);
+  const [listError, setListError] = useState<unknown>(null);
 
   const { items, setItems, loading, error, reload } = useAsyncList<CourseGroup>(async () => {
+    setListError(null);
     if (!auth.isAdmin) return [];
     if (mockMode) return DEMO_COURSE_GROUPS;
     try {
@@ -105,68 +166,55 @@ export function AdminCourseVerifyScreen() {
       setTruncated(Boolean(result.truncated));
       return Array.isArray(result.courses) ? result.courses : [];
     } catch (e) {
+      setListError(e);
       throw new Error(courseVerificationErrorMessage(e));
     }
   }, [auth.isAdmin, school.id, mockMode]);
 
-  // 建立者與處理者的名稱從本校名錄取得
   const profileUids = useMemo(
     () =>
       [
         ...new Set(
-          items
-            .flatMap((group) => [group.createdBy, group.verification?.decidedBy])
-            .filter(Boolean) as string[],
+          items.flatMap((group) => [group.createdBy, group.verification?.decidedBy]).filter(Boolean) as string[],
         ),
       ].sort(),
     [items],
   );
   const { items: userProfiles } = useAsyncList<UserProfile>(async () => {
-    if (profileUids.length === 0) return [];
+    if (profileUids.length === 0 || mockMode) return [];
     return fetchSchoolDirectoryProfiles(school.id, profileUids, db);
-  }, [db, school.id, profileUids.join(',')]);
+  }, [db, school.id, profileUids.join(','), mockMode]);
 
-  const profilesById = useMemo(() => {
-    const map: Record<string, UserProfile> = {};
-    for (const p of userProfiles) map[p.uid] = p;
-    return map;
+  const nameOf = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of userProfiles) if (p.displayName) map[p.uid] = p.displayName;
+    return (uid?: string | null) =>
+      uid ? map[uid] ?? (uid === 'demo_teacher_chen' ? '示範老師' : `${uid.slice(0, 8)}…`) : '未知';
   }, [userProfiles]);
 
-  // Filtered items
+  const byId = useMemo(() => new Map(items.map((g) => [g.id, g])), [items]);
+
   const filteredItems = useMemo(() => {
-    let list = items;
+    const q = searchQuery.trim().toLowerCase();
+    return items.filter(
+      (g) =>
+        matchesFilter(g, filter) &&
+        (!q || g.name?.toLowerCase().includes(q) || nameOf(g.createdBy).toLowerCase().includes(q)),
+    );
+  }, [items, filter, searchQuery, nameOf]);
 
-    // Filter by status
-    if (filterStatus === 'pending') {
-      list = list.filter((g) => isPendingStatus(g.verification?.status));
-    } else if (filterStatus === 'verified') {
-      list = list.filter(
-        (g) =>
-          g.verification?.status === 'verified_teacher' ||
-          g.verification?.status === 'verified_org',
-      );
-    } else if (filterStatus === 'rejected') {
-      list = list.filter((g) => g.verification?.status === 'rejected');
-    }
+  const backToList = (refresh: boolean) => {
+    setFormError(null);
+    setStep({ kind: 'list' });
+    if (refresh && !mockMode) reload();
+  };
 
-    // Filter by search
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      list = list.filter(
-        (g) =>
-          g.name?.toLowerCase().includes(q) ||
-          profilesById[g.createdBy ?? '']?.displayName?.toLowerCase().includes(q),
-      );
-    }
-
-    return list;
-  }, [items, filterStatus, searchQuery, profilesById]);
-
-  /** 送出一筆決定；成功回傳結果說明，失敗丟出原始錯誤。 */
+  /** 送出一筆決定；成功回傳伺服器結果，失敗丟出原始錯誤。 */
   const submitDecision = async (g: CourseGroup, decision: Decision, text?: string | null) => {
     const expectedStatus = g.verification?.status ?? 'unverified';
     if (mockMode) {
       const status = demoDecision(g, decision);
+      const decidedAt = new Date().toISOString();
       setItems((prev) =>
         prev.map((item) =>
           item.id === g.id
@@ -176,7 +224,7 @@ export function AdminCourseVerifyScreen() {
                   ...item.verification,
                   status,
                   decidedBy: auth.user?.uid ?? null,
-                  decidedAt: new Date().toISOString(),
+                  decidedAt,
                   note: decision === 'approve' ? text ?? null : null,
                   rejectionReason: decision === 'reject' ? text ?? null : null,
                 },
@@ -184,7 +232,7 @@ export function AdminCourseVerifyScreen() {
             : item,
         ),
       );
-      return { alreadyDecided: false };
+      return { alreadyDecided: false, decidedAt };
     }
     return decideCourseVerification({
       schoolId: school.id,
@@ -196,517 +244,660 @@ export function AdminCourseVerifyScreen() {
   };
 
   const runDecision = async (g: CourseGroup, decision: Decision, text?: string | null) => {
-    setErr(null);
-    setSuccessMsg(null);
-    setProcessingId(g.id);
+    setFormError(null);
+    setSubmitting(true);
     try {
       const result = await submitDecision(g, decision, text);
-      const verb = decision === 'approve' ? '已認證為老師課程' : '已拒絕認證';
-      setSuccessMsg(
-        result.alreadyDecided ? `「${g.name}」先前已處理過（${verb}），沒有重複寫入` : `「${g.name}」${verb}`,
-      );
+      setStep({
+        kind: 'result',
+        id: g.id,
+        name: g.name,
+        decision,
+        alreadyDecided: Boolean(result.alreadyDecided),
+        decidedAt: result.decidedAt ?? null,
+      });
     } catch (e) {
-      setErr(`「${g.name}」：${courseVerificationErrorMessage(e)}`);
+      const failure = classifyCourseVerificationFailure(e);
+      if (failure.kind === 'unknown-outcome') setStep({ kind: 'pending', id: g.id, name: g.name, decision });
+      else if (failure.kind === 'error') setFormError(`「${g.name}」：${courseVerificationErrorMessage(e)}`);
+      else setStep({ kind: 'blocked', id: g.id, name: g.name, failure });
     } finally {
-      setProcessingId(null);
+      setSubmitting(false);
       if (!mockMode) reload();
     }
   };
 
-  const verifyTeacher = (g: CourseGroup, note?: string) => runDecision(g, 'approve', note);
-
-  const rejectCourse = (g: CourseGroup) => {
-    if (typeof Alert.prompt === 'function') {
-      Alert.prompt(
-        '拒絕認證',
-        '請輸入拒絕原因（選填，最多 500 字）',
-        [
-          { text: '取消', style: 'cancel' },
-          {
-            text: '確認拒絕',
-            style: 'destructive',
-            onPress: (reason?: string) => runDecision(g, 'reject', reason || null),
-          },
-        ],
-        'plain-text',
-        '',
-      );
-      return;
+  const runBatch = async (ids: string[]) => {
+    const selected = ids.map((id) => byId.get(id)).filter(Boolean) as CourseGroup[];
+    let outcomes: CourseVerificationBatchOutcome[] = [];
+    setStep({ kind: 'batch-run', ids, outcomes, running: true });
+    for (const g of selected) {
+      let outcome: CourseVerificationBatchOutcome;
+      try {
+        await submitDecision(g, 'approve', '批次認證');
+        outcome = { id: g.id, name: g.name, result: 'done' };
+      } catch (e) {
+        const failure = classifyCourseVerificationFailure(e);
+        outcome = {
+          id: g.id,
+          name: g.name,
+          result: failure.kind === 'unknown-outcome' ? 'unknown' : 'failed',
+          reason: courseVerificationErrorMessage(e),
+        };
+      }
+      outcomes = [...outcomes, outcome];
+      setStep({ kind: 'batch-run', ids, outcomes, running: true });
     }
-
-    Alert.alert('拒絕認證', `確定要拒絕「${g.name}」的認證申請嗎？`, [
-      { text: '取消', style: 'cancel' },
-      { text: '確認拒絕', style: 'destructive', onPress: () => runDecision(g, 'reject') },
-    ]);
+    setStep({ kind: 'batch-run', ids, outcomes, running: false });
+    if (!mockMode) reload();
   };
 
-  // 批量認證：逐筆送出，最後列出每一筆失敗的原因
-  const handleBatchVerify = () => {
-    if (selectedForBatch.length === 0) {
-      Alert.alert('提示', '請先選擇要認證的課程');
-      return;
-    }
-    Alert.alert('批量認證', `確定要認證 ${selectedForBatch.length} 個課程嗎？`, [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '確認認證',
-        onPress: async () => {
-          setErr(null);
-          setSuccessMsg(null);
-          const selected = items.filter((g) => selectedForBatch.includes(g.id));
-          let done = 0;
-          const failures: string[] = [];
-          for (const g of selected) {
-            setProcessingId(g.id);
-            try {
-              await submitDecision(g, 'approve', '批量認證');
-              done += 1;
-            } catch (e) {
-              failures.push(`「${g.name}」：${courseVerificationErrorMessage(e)}`);
-            }
-          }
-          setProcessingId(null);
-          setSelectedForBatch([]);
-          setShowBatchMode(false);
-          if (!mockMode) reload();
-          if (done > 0) setSuccessMsg(`已認證 ${done} 個課程`);
-          if (failures.length > 0) {
-            setErr(`${failures.length} 個課程未認證：\n${failures.join('\n')}`);
-          }
-        },
-      },
-    ]);
-  };
+  const page = (body: React.ReactNode, footer?: React.ReactNode) => (
+    <View style={s.page}>
+      <ScrollView
+        style={s.page}
+        contentContainerStyle={[s.content, footer ? s.contentWithFooter : null]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
+        {body}
+      </ScrollView>
+      {footer ? <ActionFooter row>{footer}</ActionFooter> : null}
+    </View>
+  );
 
-  const toggleSelection = (gid: string) => {
-    setSelectedForBatch((prev) =>
-      prev.includes(gid) ? prev.filter((id) => id !== gid) : [...prev, gid],
+  const goBack = () => (nav?.canGoBack?.() ? nav.goBack() : undefined);
+
+  // ── 權限與讀取 ───────────────────────────────────────────────────────────
+  if (!auth.isAdmin || (error && isCourseVerificationPermissionError(listError))) {
+    return page(
+      <>
+        <PageTitle title="課程認證" />
+        <StatePanel
+          kind="unavailable"
+          title="沒有課程認證權限"
+          message={
+            error ? courseVerificationErrorMessage(listError) : '此功能限本校有效管理員使用。'
+          }
+          primaryAction={{ label: '重新確認帳號', onPress: reload }}
+          secondaryAction={nav ? { label: '返回工作台', onPress: goBack } : undefined}
+          testID="course-verify-permission"
+        />
+      </>,
     );
-  };
-
-  const getStatusLabel = (status?: VerificationStatus) => {
-    switch (status) {
-      case 'verified_teacher':
-        return '老師認證';
-      case 'verified_org':
-        return '官方認證';
-      case 'rejected':
-        return '已拒絕';
-      default:
-        return '待審核';
-    }
-  };
-
-  const getStatusColor = (status?: VerificationStatus) => {
-    switch (status) {
-      case 'verified_teacher':
-      case 'verified_org':
-        return theme.colors.success;
-      case 'rejected':
-        return theme.colors.danger;
-      default:
-        return '#FF9500';
-    }
-  };
-
-  if (!auth.isAdmin) {
-    return (
-      <Screen>
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
-        >
-          <AnimatedCard>
-            <View style={{ alignItems: 'center', paddingVertical: 30 }}>
-              <View
-                style={{
-                  width: 80,
-                  height: 80,
-                  borderRadius: 40,
-                  backgroundColor: `${theme.colors.danger}20`,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: 16,
-                }}
-              >
-                <Ionicons name="shield-outline" size={40} color={theme.colors.danger} />
-              </View>
-              <Text
-                style={{
-                  color: theme.colors.text,
-                  fontWeight: '700',
-                  fontSize: 18,
-                  marginBottom: 8,
-                }}
-              >
-                管理員專區
-              </Text>
-              <Text style={{ color: theme.colors.muted, textAlign: 'center', lineHeight: 20 }}>
-                此功能僅限管理員帳號使用。{'\n'}
-                若你確定擁有管理權限，請重新登入並確認帳號角色已由後端授權。
-              </Text>
-            </View>
-          </AnimatedCard>
-        </ScrollView>
-      </Screen>
+  }
+  if (loading) {
+    return page(<StatePanel kind="loading" title="正在讀取課程認證" />);
+  }
+  if (error) {
+    return page(
+      <>
+        <PageTitle title="課程認證" />
+        <StatePanel
+          kind="error"
+          title="無法讀取課程認證"
+          message={error}
+          primaryAction={{ label: '重新讀取', onPress: reload }}
+          secondaryAction={nav ? { label: '返回校方工作台', onPress: goBack } : undefined}
+          testID="course-verify-load-error"
+        />
+      </>,
     );
   }
 
-  return (
-    <Screen>
-      {loading ? (
-        <LoadingState title="課程認證" rows={3} />
-      ) : error ? (
-        <ErrorState
-          title="課程認證"
-          subtitle="讀取失敗"
-          hint={error}
-          actionText="重試"
-          onAction={reload}
+  const courseRows = (g: CourseGroup, extra: SummaryRowProps[] = []): SummaryRowProps[] => [
+    { label: '課程', value: g.name },
+    { label: '建立者', value: nameOf(g.createdBy) },
+    ...extra,
+  ];
+  const demoPill = mockMode ? <StatusPill label="示範資料" tone="neutral" icon={null} /> : undefined;
+
+  // ── 單筆流程 ─────────────────────────────────────────────────────────────
+  if (step.kind !== 'list' && step.kind !== 'scope' && 'id' in step) {
+    const g = byId.get(step.id);
+    if (step.kind === 'result') {
+      const approved = step.decision === 'approve';
+      if (step.alreadyDecided) {
+        return page(
+          <StatePanel
+            kind="unavailable"
+            title="這門課先前已處理"
+            rows={[
+              { label: '課程', value: step.name },
+              { label: '目前認證', value: courseVerificationStatusLabel(g?.verification?.status) },
+              { label: '本次處理', value: '沒有重複寫入' },
+            ]}
+            primaryAction={{ label: '返回清單', onPress: () => backToList(false) }}
+            testID="course-verify-already"
+          />,
+        );
+      }
+      const decidedAt = step.decidedAt ?? g?.verification?.decidedAt ?? null;
+      return page(
+        <StatePanel
+          kind="done"
+          title={approved ? '課程已通過認證' : '已拒絕課程認證'}
+          rows={[
+            { label: '課程', value: step.name },
+            approved ? { label: '認證', value: '老師課程' } : { label: '結果', value: '已拒絕' },
+            ...(approved ? [{ label: '處理人', value: auth.user?.displayName || '我' }] : []),
+            ...(decidedAt ? [{ label: '時間', value: formatRelativeTime(toDate(decidedAt)) }] : []),
+          ]}
+          primaryAction={{ label: approved ? '返回課程認證' : '返回認證清單', onPress: () => backToList(false) }}
+          testID="course-verify-result"
+        >
+          {demoPill}
+        </StatePanel>,
+      );
+    }
+    if (step.kind === 'blocked') {
+      const membersJoined = step.failure.reason === 'course-members-joined';
+      return page(
+        <StatePanel
+          kind="unavailable"
+          title={step.failure.title}
+          message={step.failure.message}
+          rows={[
+            { label: '課程', value: step.name },
+            ...(membersJoined && g?.memberCount != null ? [{ label: '成員', value: `${g.memberCount} 位` }] : []),
+          ]}
+          primaryAction={
+            membersJoined && g
+              ? { label: '拒絕認證', onPress: () => setStep({ kind: 'reject-form', id: g.id }) }
+              : { label: '重新讀取清單', onPress: () => backToList(true) }
+          }
+          secondaryAction={membersJoined ? { label: '返回清單', onPress: () => backToList(true) } : undefined}
+          testID="course-verify-blocked"
+        />,
+      );
+    }
+    if (step.kind === 'pending') {
+      return page(
+        <StatePanel
+          kind="pending"
+          title="認證結果待確認"
+          message="尚未取得結果，請先重新讀取目前認證。"
+          rows={[
+            { label: '課程', value: step.name },
+            { label: '原決定', value: step.decision === 'approve' ? '認證為老師課程' : '拒絕認證' },
+          ]}
+          primaryAction={{
+            label: '重新讀取目前認證',
+            onPress: () => {
+              reload();
+              setStep({ kind: 'detail', id: step.id });
+            },
+          }}
+          testID="course-verify-pending"
+        />,
+      );
+    }
+    if (!g) {
+      return page(
+        <StatePanel
+          kind="empty"
+          title="找不到這門課"
+          primaryAction={{ label: '重新讀取清單', onPress: () => backToList(true) }}
+        />,
+      );
+    }
+    const status = g.verification?.status;
+    const errorPanel = formError ? (
+      <StatePanel kind="error" title="無法處理課程認證" message={formError} testID="course-verify-error" />
+    ) : null;
+
+    if (step.kind === 'detail') {
+      const decider = g.verification?.decidedBy ? nameOf(g.verification.decidedBy) : null;
+      const decidedAt = g.verification?.decidedAt ? formatRelativeTime(toDate(g.verification.decidedAt)) : null;
+      if (status === 'rejected') {
+        return page(
+          <>
+            <PageTitle title="已拒絕的課程" />
+            {errorPanel}
+            <SummaryCard
+              titleAccessory={coursePill(g)}
+              rows={courseRows(g, [
+                { label: '成員', value: `${g.memberCount ?? 0} 位` },
+                { label: '拒絕原因', value: g.verification?.rejectionReason || '未填寫' },
+                ...(decider || decidedAt
+                  ? [{ label: '處理人／時間', value: [decider, decidedAt].filter(Boolean).join(' · ') }]
+                  : []),
+              ])}
+            />
+          </>,
+          <ButtonPair>
+            <ActionButton variant="secondary" label="返回清單" onPress={() => backToList(false)} />
+            <ActionButton
+              label="重新認證"
+              onPress={() => {
+                setReverifyNote('');
+                setStep({ kind: 'confirm-approve', id: g.id, reverify: true });
+              }}
+            />
+          </ButtonPair>,
+        );
+      }
+      if (!isCourseVerificationPending(status)) {
+        return page(
+          <>
+            <PageTitle title="核對課程認證" />
+            <SummaryCard
+              titleAccessory={coursePill(g)}
+              rows={courseRows(g, [
+                { label: '成員', value: `${g.memberCount ?? 0} 位` },
+                { label: '目前狀態', value: courseVerificationStatusLabel(status) },
+                ...(decider || decidedAt
+                  ? [{ label: '處理人／時間', value: [decider, decidedAt].filter(Boolean).join(' · ') }]
+                  : []),
+              ])}
+            />
+          </>,
+          <ActionButton variant="secondary" label="返回清單" onPress={() => backToList(false)} />,
+        );
+      }
+      if (!canApproveCourseDirectly(g)) {
+        return page(
+          <StatePanel
+            kind="unavailable"
+            title="已有其他成員加入"
+            message="已有建立者以外的成員，無法直接認證。"
+            rows={courseRows(g, [{ label: '成員', value: `${g.memberCount ?? 0} 位` }])}
+            primaryAction={{ label: '拒絕認證', onPress: () => setStep({ kind: 'reject-form', id: g.id }) }}
+            secondaryAction={{ label: '返回清單', onPress: () => backToList(false) }}
+            testID="course-verify-members-joined"
+          />,
+        );
+      }
+      return page(
+        <>
+          <PageTitle title="核對課程認證" />
+          {errorPanel}
+          <SummaryCard
+            titleAccessory={coursePill(g)}
+            rows={courseRows(g, [
+              { label: '成員', value: `${g.memberCount ?? 0} 位` },
+              { label: '目前狀態', value: courseVerificationStatusLabel(status) },
+              ...(g.createdAt ? [{ label: '建立時間', value: formatRelativeTime(toDate(g.createdAt)) }] : []),
+            ])}
+          />
+          <ActionButton variant="danger" label="拒絕認證" onPress={() => setStep({ kind: 'reject-form', id: g.id })} />
+        </>,
+        <ButtonPair>
+          <ActionButton variant="secondary" label="返回清單" onPress={() => backToList(false)} />
+          <ActionButton
+            label="認證為老師課程"
+            onPress={() => setStep({ kind: 'confirm-approve', id: g.id, reverify: false })}
+          />
+        </ButtonPair>,
+      );
+    }
+
+    if (step.kind === 'confirm-approve') {
+      return page(
+        <>
+          <PageTitle title={step.reverify ? '重新認證課程' : '確認認證為老師課程'} />
+          {errorPanel}
+          <SummaryCard
+            rows={
+              step.reverify
+                ? [
+                    { label: '課程', value: g.name },
+                    { label: '目前狀態', value: courseVerificationStatusLabel(status) },
+                  ]
+                : courseRows(g, [{ label: '認證結果', value: '老師課程' }])
+            }
+          />
+          {step.reverify ? (
+            <FieldTextarea
+              label="備註"
+              value={reverifyNote}
+              onChangeText={setReverifyNote}
+              maxLength={500}
+              testID="course-verify-reverify-note"
+            />
+          ) : null}
+        </>,
+        <ButtonPair>
+          <ActionButton
+            variant="secondary"
+            label="取消"
+            disabled={submitting}
+            onPress={() => setStep({ kind: 'detail', id: g.id })}
+          />
+          <ActionButton
+            label={step.reverify ? '確認重新認證' : '確認認證'}
+            loading={submitting}
+            disabled={submitting}
+            onPress={() =>
+              void runDecision(g, 'approve', step.reverify ? reverifyNote.trim() || '重新認證' : null)
+            }
+          />
+        </ButtonPair>,
+      );
+    }
+
+    if (step.kind === 'reject-form') {
+      return page(
+        <>
+          <PageTitle title="拒絕課程認證" />
+          <SummaryCard rows={[{ label: '課程', value: g.name }]} />
+          <FieldTextarea
+            label="拒絕原因（選填）"
+            value={rejectReason}
+            onChangeText={setRejectReason}
+            maxLength={500}
+            testID="course-verify-reject-reason"
+          />
+        </>,
+        <ButtonPair>
+          <ActionButton variant="secondary" label="取消" onPress={() => setStep({ kind: 'detail', id: g.id })} />
+          <ActionButton
+            label="核對拒絕內容"
+            onPress={() => setStep({ kind: 'confirm-reject', id: g.id, reason: rejectReason.trim() })}
+          />
+        </ButtonPair>,
+      );
+    }
+
+    if (step.kind === 'confirm-reject') {
+      return page(
+        <>
+          <PageTitle title="確認拒絕課程認證" />
+          {errorPanel}
+          <SummaryCard
+            rows={[
+              { label: '課程', value: g.name },
+              { label: '拒絕原因', value: step.reason || '未填寫' },
+            ]}
+          />
+        </>,
+        <ButtonPair>
+          <ActionButton
+            variant="secondary"
+            label="返回修改"
+            disabled={submitting}
+            onPress={() => setStep({ kind: 'reject-form', id: g.id })}
+          />
+          <ActionButton
+            variant="danger"
+            label="確認拒絕"
+            loading={submitting}
+            disabled={submitting}
+            onPress={() => void runDecision(g, 'reject', step.reason || null)}
+          />
+        </ButtonPair>,
+      );
+    }
+  }
+
+  // ── 批次流程 ─────────────────────────────────────────────────────────────
+  if (step.kind === 'batch-select') {
+    const eligible = items.filter((g) => canApproveCourseDirectly(g));
+    const blocked = items.filter((g) => isCourseVerificationPending(g.verification?.status) && !canApproveCourseDirectly(g));
+    const toggle = (id: string) =>
+      setStep({
+        kind: 'batch-select',
+        ids: step.ids.includes(id) ? step.ids.filter((x) => x !== id) : [...step.ids, id],
+      });
+    return page(
+      <>
+        <PageTitle title="選擇批次認證課程" />
+        {eligible.length ? (
+          <EntryGroup testID="course-verify-batch-list">
+            {eligible.map((g) => (
+              <EntryRow
+                key={g.id}
+                grouped
+                name={`${g.name} · ${nameOf(g.createdBy)}`}
+                selected={step.ids.includes(g.id)}
+                onPress={() => toggle(g.id)}
+                accessibilityLabel={`${g.name}，${nameOf(g.createdBy)}，${g.memberCount ?? 0} 位成員`}
+                testID={`course-verify-batch-${g.id}`}
+              />
+            ))}
+          </EntryGroup>
+        ) : (
+          <StatePanel kind="empty" title="目前沒有可直接認證的課程" />
+        )}
+        {blocked.length ? (
+          <View style={{ gap: 12 }}>
+            <SectionHeading title="目前無法直接認證" />
+            {blocked.map((g) => (
+              <TaskCard
+                key={g.id}
+                title={g.name}
+                status={<StatusPill status="pending" label="需先核對" />}
+                meta={`${nameOf(g.createdBy)} · 已有 ${g.memberCount ?? 0} 位成員`}
+                onPress={() => setStep({ kind: 'detail', id: g.id })}
+              />
+            ))}
+          </View>
+        ) : null}
+      </>,
+      <ButtonPair>
+        <ActionButton variant="secondary" label="取消批次" onPress={() => backToList(false)} />
+        <ActionButton
+          label={`核對 ${step.ids.length} 門課程`}
+          disabled={step.ids.length === 0}
+          onPress={() => setStep({ kind: 'batch-confirm', ids: step.ids })}
+        />
+      </ButtonPair>,
+    );
+  }
+
+  if (step.kind === 'batch-confirm') {
+    const names = step.ids.map((id) => byId.get(id)?.name).filter(Boolean).join('、');
+    return page(
+      <>
+        <PageTitle title="確認批次認證" />
+        <SummaryCard
+          rows={[
+            { label: '學校', value: school.name },
+            { label: '課程', value: names },
+            { label: '數量', value: `${step.ids.length} 門` },
+            { label: '備註', value: '批次認證' },
+          ]}
+        />
+      </>,
+      <ButtonPair>
+        <ActionButton variant="secondary" label="返回選擇" onPress={() => setStep({ kind: 'batch-select', ids: step.ids })} />
+        <ActionButton label="確認認證" onPress={() => void runBatch(step.ids)} />
+      </ButtonPair>,
+    );
+  }
+
+  if (step.kind === 'batch-run') {
+    const summary = summarizeCourseVerificationBatch(step.outcomes);
+    const outcomeLabel = (o: CourseVerificationBatchOutcome) =>
+      o.result === 'done' ? '已認證' : o.result === 'unknown' ? '待確認' : '未認證';
+    if (step.running) {
+      const current = byId.get(step.ids[step.outcomes.length] ?? '');
+      return page(
+        <>
+          <PageTitle title="正在逐筆認證" />
+          <StatePanel
+            kind="loading"
+            title={`進度 ${step.outcomes.length} / ${step.ids.length}`}
+          />
+          <SummaryCard
+            rows={[
+              { label: '進度', value: `${step.outcomes.length} / ${step.ids.length}` },
+              ...(current ? [{ label: '目前處理', value: current.name }] : []),
+            ]}
+          />
+          {step.outcomes.map((o) => (
+            <SummaryCard
+              key={o.id}
+              rows={[
+                { label: '課程', value: o.name },
+                { label: '狀態', value: outcomeLabel(o), tone: o.result === 'done' ? 'default' : 'warning' },
+              ]}
+            />
+          ))}
+        </>,
+        <ActionButton label="查看這批結果" disabled onPress={() => undefined} />,
+      );
+    }
+    const failedIds = summary.notDone.map((o) => o.id);
+    return page(
+      <>
+        <StatePanel
+          kind={summary.allDone ? 'done' : summary.doneCount > 0 ? 'pending' : 'error'}
+          title={summary.allDone ? `已認證 ${summary.doneCount} 門課程` : '部分課程尚未認證'}
+          rows={[
+            { label: '已認證', value: `${summary.doneCount} 門` },
+            { label: '未認證', value: `${summary.notDoneCount} 門`, tone: summary.notDoneCount ? 'danger' : 'default' },
+          ]}
+          testID="course-verify-batch-result"
+        >
+          {demoPill}
+        </StatePanel>
+        {summary.notDone.map((o) => (
+          <SummaryCard
+            key={o.id}
+            rows={[
+              { label: '課程', value: o.name },
+              { label: '結果', value: outcomeLabel(o), tone: o.result === 'unknown' ? 'warning' : 'danger' },
+              ...(o.reason ? [{ label: '原因', value: o.reason, tone: 'danger' as const }] : []),
+            ]}
+            testID={`course-verify-batch-failure-${o.id}`}
+          />
+        ))}
+      </>,
+      <ButtonPair>
+        <ActionButton variant="secondary" label="返回清單" onPress={() => backToList(false)} />
+        {failedIds.length ? (
+          <ActionButton
+            label="重新選擇未完成項目"
+            onPress={() =>
+              setStep({ kind: 'batch-select', ids: failedIds.filter((id) => {
+                const g = byId.get(id);
+                return g ? canApproveCourseDirectly(g) : false;
+              }) })
+            }
+          />
+        ) : (
+          <ActionButton label="重新整理" onPress={() => backToList(true)} />
+        )}
+      </ButtonPair>,
+    );
+  }
+
+  if (step.kind === 'scope') {
+    const q = searchQuery.trim().toLowerCase();
+    return page(
+      <>
+        <PageTitle title={`目前顯示 ${items.length} 門課程`} />
+        <SummaryCard rows={[{ label: '已載入', value: `${items.length} 門` }]} />
+        <FieldInput
+          label="搜尋已載入課程"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          accessibilityHint="統計與搜尋只涵蓋這次已載入的課程"
+        />
+        {q ? (
+          <EntryGroup>
+            {items
+              .filter((g) => g.name?.toLowerCase().includes(q))
+              .map((g) => (
+                <EntryRow key={g.id} grouped name={g.name} onPress={() => setStep({ kind: 'detail', id: g.id })} />
+              ))}
+          </EntryGroup>
+        ) : null}
+      </>,
+      <ButtonPair>
+        <ActionButton variant="secondary" label="返回清單" onPress={() => backToList(false)} />
+        <ActionButton label="重新整理" onPress={() => backToList(true)} />
+      </ButtonPair>,
+    );
+  }
+
+  // ── 清單 ─────────────────────────────────────────────────────────────────
+  const filtering = searchQuery.trim().length > 0 || filter !== 'pending';
+  return page(
+    <>
+      <PageTitle title="課程認證" trailing={demoPill} />
+      <FieldPicker label="學校" value={school.name} />
+      <FieldInput
+        label="搜尋課程或建立者"
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        testID="course-verify-search"
+      />
+      <SegmentedTabs
+        tabs={FILTERS}
+        selected={filter}
+        onSelect={(id) => setFilter(id as FilterId)}
+        accessibilityLabel="認證狀態"
+        testID="course-verify-filter"
+      />
+      {truncated ? (
+        <EntryRow
+          name={`目前顯示 ${items.length} 門課程`}
+          icon="information-circle-outline"
+          onPress={() => setStep({ kind: 'scope' })}
+          accessibilityHint="統計與搜尋只涵蓋這次已載入的課程"
+          testID="course-verify-scope"
+        />
+      ) : null}
+      {filteredItems.length ? (
+        <View style={{ gap: 12 }}>
+          {filteredItems.map((g) => (
+            <TaskCard
+              key={g.id}
+              title={g.name}
+              status={coursePill(g)}
+              meta={`${nameOf(g.createdBy)} · ${g.memberCount ?? 0} 位成員`}
+              onPress={() => {
+                setFormError(null);
+                setRejectReason('');
+                setStep({ kind: 'detail', id: g.id });
+              }}
+              testID={`course-verify-item-${g.id}`}
+            />
+          ))}
+        </View>
+      ) : items.length === 0 ? (
+        <StatePanel
+          kind="empty"
+          title="目前沒有課程"
+          primaryAction={{ label: '重新整理', onPress: reload }}
         />
       ) : (
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ gap: 12, paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING }}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-        >
-          {/* Error/Success Messages */}
-          {err && (
-            <AnimatedCard>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: 12,
-                  backgroundColor: `${theme.colors.danger}15`,
-                  borderRadius: theme.radius.md,
-                }}
-              >
-                <Ionicons name="alert-circle" size={20} color={theme.colors.danger} />
-                <Text style={{ flex: 1, color: theme.colors.danger }}>{err}</Text>
-                <Pressable onPress={() => setErr(null)}>
-                  <Ionicons name="close" size={20} color={theme.colors.danger} />
-                </Pressable>
-              </View>
-            </AnimatedCard>
-          )}
-          {successMsg && (
-            <AnimatedCard>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: 12,
-                  backgroundColor: `${theme.colors.success}15`,
-                  borderRadius: theme.radius.md,
-                }}
-              >
-                <Ionicons name="checkmark-circle" size={20} color={theme.colors.success} />
-                <Text style={{ flex: 1, color: theme.colors.success }}>{successMsg}</Text>
-                <Pressable onPress={() => setSuccessMsg(null)}>
-                  <Ionicons name="close" size={20} color={theme.colors.success} />
-                </Pressable>
-              </View>
-            </AnimatedCard>
-          )}
-
-          {/* Admin Header */}
-          <AnimatedCard
-            title="課程認證管理"
-            subtitle={school.name}
-          >
-            {/* Actions */}
-            <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-              <Button text="重新整理" onPress={reload} />
-              <Button
-                text={showBatchMode ? '取消批量' : '批量認證'}
-                kind={showBatchMode ? 'secondary' : 'primary'}
-                onPress={() => {
-                  setShowBatchMode(!showBatchMode);
-                  setSelectedForBatch([]);
-                }}
-              />
-            </View>
-
-            {truncated && (
-              <Text style={{ color: theme.colors.text, fontSize: 12, marginTop: 10 }}>
-                目前列出 200 門
-              </Text>
-            )}
-
-            {showBatchMode && selectedForBatch.length > 0 && (
-              <View style={{ marginTop: 12 }}>
-                <Button
-                  text={`認證已選 (${selectedForBatch.length})`}
-                  kind="primary"
-                  onPress={handleBatchVerify}
-                />
-              </View>
-            )}
-          </AnimatedCard>
-
-          {/* Search & Filter */}
-          <AnimatedCard delay={50}>
-            <SearchBar
-              value={searchQuery}
-              onChange={setSearchQuery}
-              placeholder="搜尋課程名稱、建立者..."
-            />
-            <View style={{ marginTop: 10 }}>
-              <SegmentedControl
-                options={[
-                  { key: 'pending', label: '待審核' },
-                  { key: 'verified', label: '已認證' },
-                  { key: 'rejected', label: '已拒絕' },
-                  { key: 'all', label: '全部' },
-                ]}
-                selected={filterStatus}
-                onChange={(k) => setFilterStatus(k as any)}
-              />
-            </View>
-          </AnimatedCard>
-
-          {/* Course List */}
-          <AnimatedCard
-            title={`${getStatusLabel(filterStatus === 'all' ? undefined : filterStatus === 'pending' ? 'unverified' : filterStatus === 'verified' ? 'verified_teacher' : 'rejected')}課程${searchQuery.trim() ? ` · 找到 ${filteredItems.length} 門` : ''}`}
-            delay={100}
-          >
-            <View style={{ gap: 12 }}>
-              {filteredItems.map((g, idx) => {
-                const creator = profilesById[g.createdBy ?? ''];
-                const creatorName = creator?.displayName || g.createdBy?.slice(0, 8) || '未知';
-                const isProcessing = processingId === g.id;
-                const isSelected = selectedForBatch.includes(g.id);
-                const isPending = isPendingStatus(g.verification?.status);
-                const decider = profilesById[g.verification?.decidedBy ?? '']?.displayName;
-
-                return (
-                  <AnimatedCard key={g.id} delay={idx * 20}>
-                    <Pressable
-                      onPress={() => (showBatchMode && isPending ? toggleSelection(g.id) : null)}
-                      style={{
-                        padding: 14,
-                        borderRadius: theme.radius.lg,
-                        borderWidth: 1,
-                        borderColor: isSelected ? theme.colors.accent : theme.colors.border,
-                        backgroundColor: isSelected
-                          ? theme.colors.accentSoft
-                          : theme.colors.surface2,
-                      }}
-                    >
-                      {/* Header */}
-                      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                        {showBatchMode && isPending && (
-                          <View
-                            style={{
-                              width: 24,
-                              height: 24,
-                              borderRadius: 12,
-                              borderWidth: 2,
-                              borderColor: isSelected ? theme.colors.accent : theme.colors.border,
-                              backgroundColor: isSelected ? theme.colors.accent : 'transparent',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                            }}
-                          >
-                            {isSelected && <Ionicons name="checkmark" size={16} color="#fff" />}
-                          </View>
-                        )}
-                        <View style={{ flex: 1 }}>
-                          <View
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: 8,
-                              flexWrap: 'wrap',
-                            }}
-                          >
-                            <Text
-                              style={{ color: theme.colors.text, fontWeight: '700', fontSize: 16 }}
-                            >
-                              {g.name}
-                            </Text>
-                            <View
-                              style={{
-                                paddingHorizontal: 8,
-                                paddingVertical: 2,
-                                borderRadius: 8,
-                                backgroundColor: `${getStatusColor(g.verification?.status)}15`,
-                              }}
-                            >
-                              <Text
-                                style={{
-                                  color: getStatusColor(g.verification?.status),
-                                  fontSize: 11,
-                                  fontWeight: '600',
-                                }}
-                              >
-                                {getStatusLabel(g.verification?.status)}
-                              </Text>
-                            </View>
-                          </View>
-
-                          {g.description && (
-                            <Text
-                              style={{ color: theme.colors.muted, fontSize: 13, marginTop: 4 }}
-                              numberOfLines={2}
-                            >
-                              {g.description}
-                            </Text>
-                          )}
-                        </View>
-                      </View>
-
-                      {/* Info */}
-                      <View style={{ marginTop: 12, gap: 6 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <Ionicons name="person-outline" size={14} color={theme.colors.muted} />
-                          <Text style={{ color: theme.colors.muted, fontSize: 12 }}>建立者：</Text>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            {creator?.avatarUrl ? (
-                              <Avatar name={creatorName} size={20} imageUrl={creator.avatarUrl} />
-                            ) : null}
-                            <Text style={{ color: theme.colors.text, fontSize: 12 }}>
-                              {creatorName}
-                            </Text>
-                            {creator?.department && (
-                              <Text style={{ color: theme.colors.muted, fontSize: 11 }}>
-                                ({creator.department})
-                              </Text>
-                            )}
-                          </View>
-                        </View>
-
-                        {g.createdAt && (
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                            <Ionicons name="time-outline" size={14} color={theme.colors.muted} />
-                            <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
-                              建立於 {formatRelativeTime(toDate(g.createdAt))}
-                            </Text>
-                          </View>
-                        )}
-
-                        {g.memberCount != null && (
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                            <Ionicons name="people-outline" size={14} color={theme.colors.muted} />
-                            <Text style={{ color: theme.colors.muted, fontSize: 12 }}>
-                              {g.memberCount} 位成員
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-
-                      {/* Verification Info */}
-                      {(g.verification?.decidedAt ||
-                        g.verification?.rejectionReason ||
-                        g.verification?.note) && (
-                        <View
-                          style={{
-                            marginTop: 12,
-                            padding: 10,
-                            borderRadius: theme.radius.sm,
-                            backgroundColor: `${getStatusColor(g.verification.status)}10`,
-                            borderLeftWidth: 3,
-                            borderLeftColor: getStatusColor(g.verification.status),
-                          }}
-                        >
-                          {g.verification.decidedAt ? (
-                            <Text style={{ color: theme.colors.muted, fontSize: 11 }}>
-                              {g.verification.status === 'rejected' ? '拒絕' : '認證'}於{' '}
-                              {formatRelativeTime(toDate(g.verification.decidedAt))}
-                              {decider ? ` · ${decider}` : ''}
-                            </Text>
-                          ) : null}
-                          {g.verification.rejectionReason && (
-                            <Text
-                              style={{ color: theme.colors.danger, fontSize: 12, marginTop: 4 }}
-                            >
-                              原因：{g.verification.rejectionReason}
-                            </Text>
-                          )}
-                          {g.verification.note && (
-                            <Text style={{ color: theme.colors.muted, fontSize: 12, marginTop: 4 }}>
-                              備註：{g.verification.note}
-                            </Text>
-                          )}
-                        </View>
-                      )}
-
-                      {isPending && (g.memberCount ?? 0) > 1 && (
-                        <View
-                          style={{ marginTop: 12, flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}
-                        >
-                          <Ionicons name="information-circle-outline" size={16} color="#FF9500" />
-                          <Text
-                            accessibilityRole="alert"
-                            style={{ flex: 1, color: theme.colors.warning, fontSize: 12, lineHeight: 18 }}
-                          >
-                            這門課已有多位成員。只要有建立者以外的成員加入，系統就不會接受直接認證；請先與建立者確認課程來源，或拒絕認證。
-                          </Text>
-                        </View>
-                      )}
-
-                      {/* Actions */}
-                      {!showBatchMode && isPending && (
-                        <View
-                          style={{ marginTop: 14, flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}
-                        >
-                          <Button
-                            text={isProcessing ? '處理中...' : '認證為老師課程'}
-                            kind="primary"
-                            disabled={isProcessing}
-                            onPress={() => verifyTeacher(g)}
-                          />
-                          <Pressable
-                            onPress={() => rejectCourse(g)}
-                            disabled={isProcessing}
-                            style={{
-                              paddingVertical: 12,
-                              paddingHorizontal: 16,
-                              borderRadius: theme.radius.md,
-                              borderWidth: 1,
-                              borderColor: theme.colors.danger,
-                              backgroundColor: `${theme.colors.danger}10`,
-                            }}
-                          >
-                            <Text style={{ color: theme.colors.danger, fontWeight: '600' }}>
-                              拒絕
-                            </Text>
-                          </Pressable>
-                        </View>
-                      )}
-
-                      {/* Re-verify rejected */}
-                      {g.verification?.status === 'rejected' && (
-                        <View style={{ marginTop: 14 }}>
-                          <Button
-                            text={isProcessing ? '處理中...' : '重新認證'}
-                            kind="primary"
-                            disabled={isProcessing}
-                            onPress={() => verifyTeacher(g, '重新認證')}
-                          />
-                        </View>
-                      )}
-                    </Pressable>
-                  </AnimatedCard>
-                );
-              })}
-
-              {filteredItems.length === 0 && (
-                <View style={{ alignItems: 'center', paddingVertical: 30 }}>
-                  <Ionicons name="school-outline" size={40} color={theme.colors.muted} />
-                  <Text style={{ color: theme.colors.muted, marginTop: 10 }}>
-                    {searchQuery ? '找不到符合的課程' : '目前沒有課程'}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </AnimatedCard>
-        </ScrollView>
+        <StatePanel
+          kind="empty"
+          title="找不到符合的課程"
+          primaryAction={
+            filtering
+              ? {
+                  label: '清除篩選',
+                  onPress: () => {
+                    setSearchQuery('');
+                    setFilter('all');
+                  },
+                }
+              : undefined
+          }
+          secondaryAction={{ label: '重新整理', onPress: reload }}
+        />
       )}
-    </Screen>
+      <ActionButton variant="ghost" label="重新整理" onPress={reload} />
+    </>,
+    <ActionButton
+      label="批次認證"
+      onPress={() => setStep({ kind: 'batch-select', ids: [] })}
+      testID="course-verify-batch-start"
+    />,
   );
 }
+
+const createStyles = () =>
+  StyleSheet.create({
+    page: { flex: 1, backgroundColor: theme.colors.bg },
+    content: {
+      padding: theme.layout.screenHorizontalPadding,
+      gap: 16,
+      paddingBottom: TAB_BAR_CONTENT_BOTTOM_PADDING + 24,
+    },
+    contentWithFooter: { paddingBottom: 32 },
+  });
