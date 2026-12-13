@@ -72,8 +72,8 @@ const publicTransit = capability('public-transit', '公車站點與到站資訊'
 const directory = capability('service-directory', '查找服務與開啟入口', 'service',
   ['support', 'assistant-permissions', 'notifications'], ['list_campus_services', 'propose_open_page']);
 const studentCoursework = capability('student-coursework', '本人修課、待處理作業與教材', 'query',
-  ['today', 'classroom', 'timetable'],
-  ['get_today_context', 'get_day_overview', 'list_courses', 'get_due_work', 'get_course_work', 'get_materials']);
+  ['today', 'classroom', 'timetable', 'tronclass'],
+  ['get_today_context', 'get_day_overview', 'list_courses', 'get_due_work', 'get_course_work', 'get_materials', 'get_tronclass']);
 const importedAcademics = capability('imported-academics', '自己已匯入的成績與學分紀錄', 'query',
   ['import', 'credits'], ['get_imported_academics']);
 const studyPlan = capability('study-plan', '依作業期限準備讀書行程', 'prepare',

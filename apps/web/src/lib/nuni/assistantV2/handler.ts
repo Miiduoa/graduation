@@ -15,9 +15,10 @@ import {
   sessionContext,
   type PlatformSession,
 } from '../server';
-import { beginProposal, cardIssuer, machineId, confirm, reconcile, revoke, issueRoute, routeOwner, routeTarget } from './actions';
+import { beginProposal, cardIssuer, signCard, machineId, confirm, reconcile, revoke, issueRoute, routeOwner, routeTarget } from './actions';
 import { createAdapter } from './adapter';
 import { directReads } from './directRead';
+import { restrictedTronClassAnswer, restrictedTronClassRequest } from './tronClassOverview';
 import { directPlanRevision, selectPlanRevision, shiftPlanRevision } from './directPlanRevision';
 import {
   assistantModelConfig,
@@ -265,6 +266,19 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
       conversationId,
       schoolId,
     };
+    const restrictedTronClass = action === 'ask' && profile?.id === 'student' && !askScope.restricted &&
+      raw.planProtection === undefined && raw.studyTarget === undefined
+      ? restrictedTronClassRequest(String(raw.question)) : null;
+    if (restrictedTronClass) {
+      // Exams, quizzes, questionnaires and roll call are the student's own work:
+      // answer without a model and offer only the page.
+      const page = schoolId === 'pu' ? restrictedTronClass.page : 'classroom';
+      const now = Date.now();
+      return jsonResponse({ version: 2, answer: restrictedTronClassAnswer(restrictedTronClass),
+        steps: [], cards: secret.length >= 32 ? [signCard(binding, 'propose_open_page', { page }, 0, secret, now)] : [],
+        dataRead: false, modelCalls: 0, simulation: source.adapter.simulation,
+        ...(process.env.FLY_MACHINE_ID ? { issuer: machineId(process.env.FLY_MACHINE_ID) } : {}) });
+    }
     if (assignmentIntent) {
       // Submission text is never handed to a language model, including callers
       // that use the ordinary ask endpoint instead of the dedicated preview.

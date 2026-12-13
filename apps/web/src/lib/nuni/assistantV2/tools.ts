@@ -13,6 +13,7 @@ import {
 import { augmentWithToolRouter, type ToolRouterLabel } from './toolRouter';
 import type { GradingGuard } from './gradingQueueGuard';
 import { studyGuardForTask } from './courseworkStudy';
+import { parseTronClassOverviewArgs, TRONCLASS_WORDS } from './tronClassOverview';
 import { ASSISTANT_SERVICES, assistantServiceHref, getAssistantService } from '@campus/shared/src/assistantServices';
 import { getAssistantServiceCapability } from '@campus/shared/src/assistantTaskPlan';
 import { parseAssistantPublicCourseResults, type AssistantPublicCourseResult } from '@campus/shared/src/assistantPublicCourseResults';
@@ -221,6 +222,14 @@ const definitions: Record<string, [Obj, string[]]> = {
       blockTitle: { type: 'string', maxLength: 40 },
     },
     ['date'],
+  ],
+  get_tronclass: [
+    {
+      area: { enum: ['courses', 'homework', 'announcements', 'materials'] },
+      pendingOnly: { type: 'boolean' },
+      course: { type: 'string', maxLength: 60 },
+    },
+    ['area'],
   ],
   propose_open_page: [
     {
@@ -574,6 +583,7 @@ function requestedToolDomains(question: string, simulation: boolean, schoolId = 
     if (requested) domains.push([label, tool]);
   };
   for (const read of connected) add(true, read.label, read.tool);
+  add(schoolId === 'pu' && TRONCLASS_WORDS.test(question), '玩課雲', 'get_tronclass');
   add(/作業|測驗|要交/.test(question), '作業／測驗', 'get_due_work');
   add(informationKinds(question).includes('orders'), '訂單進度', 'list_food_orders');
   add(studyPlanSelect(question), '學習規劃', 'propose_study_plan');
@@ -702,6 +712,7 @@ function selectRuleTools(question: string, simulation: boolean, schoolId = ''): 
     out.delete('propose_open_page');
     add(...connected.map(read => read.tool));
   }
+  if (schoolId === 'pu' && TRONCLASS_WORDS.test(question)) add('get_tronclass');
   const information = informationKinds(question);
   // A shortcut card cannot satisfy a request for facts already available to readers.
   if (information.length || personalSlotSelect(question)) out.delete('propose_open_page');
@@ -853,6 +864,7 @@ export function validateTool(name: string, raw: unknown): Obj {
   }
   if (name === 'propose_personal_event') return { ...eventArgs(a) };
   if (name === 'propose_open_page') return pageArgs(a);
+  if (name === 'get_tronclass') return parseTronClassOverviewArgs(a);
   if (name === 'get_imported_academics' && a.academicYear !== undefined &&
       !/^\d{2,4}$/.test(String(a.academicYear))) return fail();
   if (
@@ -1416,6 +1428,9 @@ export function createTools(
           items,
         });
       }
+      case 'get_tronclass':
+        if (!adapter.tronClassOverview || binding.schoolId !== 'pu') return fail('TRONCLASS_UNAVAILABLE', 503);
+        return adapter.tronClassOverview(parseTronClassOverviewArgs(a));
       case 'get_due_work':
         return dueWork(a);
       case 'get_day_overview': {
