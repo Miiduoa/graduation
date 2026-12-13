@@ -3,7 +3,7 @@ import https from 'node:https';
 import type { ClientRequest } from 'node:http';
 import { NuniError } from '@campus/shared/src/nuni';
 import type { TronClassBoundSession } from './tronClassBinding';
-import { canonicalizePuCampusAccount, canonicalizePuStudentId } from './puIdentity';
+import { canonicalizePuCampusAccount, canonicalizePuStudentId, puLoginIdentifiersAgree } from './puIdentity';
 import {
   createPuRelayFetch, readPuEdgeRelayAltConfig, readPuEdgeRelayConfig, selectPuEdgeRelayRoute,
   type FetchLike,
@@ -267,8 +267,13 @@ function profileIdentity(body: unknown, bound: TronClassBoundSession): TronClass
     for (const key of STUDENT_FIELDS) {
       if (!Object.hasOwn(source, key) || source[key] === null || source[key] === '') continue;
       const value = source[key];
-      if ((typeof value !== 'string' && !(typeof value === 'number' && Number.isSafeInteger(value))) ||
-          !candidateStudentId || canonicalizePuStudentId(value) !== candidateStudentId) return unverified();
+      if (typeof value !== 'string' && !(typeof value === 'number' && Number.isSafeInteger(value))) {
+        return unverified();
+      }
+      const fieldId = canonicalizePuStudentId(value);
+      if (!candidateStudentId || !fieldId || !puLoginIdentifiersAgree(candidateStudentId, fieldId)) {
+        return unverified();
+      }
     }
   }
   const role = profileRole(sources);

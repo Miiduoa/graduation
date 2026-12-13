@@ -69,6 +69,15 @@ describe('authenticated TronClass school profile', () => {
     expect(result).not.toHaveProperty('affiliation');
   });
 
+  it('accepts a 9-digit student number that strips to the bound s-account', async () => {
+    const bound = { ...binding, account: 's7654321' };
+    expect(await run(
+      { id: 57, user_no: '176543219', role: 'student', student_id: '176543219' }, bound,
+    ).result).toMatchObject({
+      subject: '57', account: '7654321', role: 'student', studentId: '7654321',
+    });
+  });
+
   it.each([
     { user_no: 'S1234567@pu.edu.tw', login_name: null },
     { user_no: '1234567', login_name: '', user: { user_name: 's1234567' } },

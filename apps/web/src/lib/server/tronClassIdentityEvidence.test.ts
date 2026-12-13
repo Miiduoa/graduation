@@ -298,6 +298,93 @@ it.each(['changyi@other.example', 'changyi@o365.pu.edu.tw', 'a', '', 'a/b', 'c'.
   },
 );
 
+it('accepts a 9-digit student-number user_no bound to the typed s-account by stripping head and tail', () => {
+  expect(parse({ id: 44, user_no: '176543219' }, 's7654321')).toEqual({
+    schoolId: 'pu', source: 'authenticated-profile',
+    issuer: 'https://tronclass.pu.edu.tw', subject: '44',
+  });
+  expect(campus({ id: 44, user_no: 176543219 }, 's7654321')).toEqual({
+    schoolId: 'pu', source: 'authenticated-profile',
+    issuer: 'https://tronclass.pu.edu.tw', subject: '44',
+  });
+  expect(parse({ id: 44, login_name: 's7654321', user_no: '176543219' }, 's7654321'))
+    .toEqual(parse({ id: 44, user_no: '176543219' }, 's7654321'));
+  expect(campus({ id: 44, user_no: '1876543210' }, 's87654321')).toEqual({
+    schoolId: 'pu', source: 'authenticated-profile',
+    issuer: 'https://tronclass.pu.edu.tw', subject: '44',
+  });
+  expect(parse({ id: 44, user_no: '7654321' }, '176543219')).toEqual({
+    schoolId: 'pu', source: 'authenticated-profile',
+    issuer: 'https://tronclass.pu.edu.tw', subject: '44',
+  });
+});
+
+it('still rejects a 9-digit user_no that is only a suffix, prefix, or different middle', () => {
+  expect(parse({ id: 44, user_no: '117654321' }, 's7654321')).toBeNull();
+  expect(parse({ id: 44, user_no: '765432199' }, 's7654321')).toBeNull();
+  expect(parse({ id: 44, user_no: '176543229' }, 's7654321')).toBeNull();
+  expect(campus({ id: 44, user_no: '176543229' }, 's7654321')).toBeNull();
+});
+
+it('still rejects a matching student number beside a conflicting account login', () => {
+  expect(parse({ id: 44, login_name: 's7654322', user_no: '176543219' }, 's7654321')).toBeNull();
+  expect(campus({ id: 44, login_name: 's7654322', user_no: '176543219' }, 's7654321')).toBeNull();
+  expect(parse({ id: 44, login_name: 'test.teacher', user_no: '176543219' }, 's7654321')).toBeNull();
+});
+
+it('reports student-number vs s-account shape without writing either identifier', () => {
+  const inspection = inspectTronClassCampusIdentityEvidence(
+    { id: 44, user_no: '176543219' }, 's7654321',
+  );
+  expect(identityFlags(inspection)).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: true });
+  expect(inspection).toMatchObject({
+    loginKeys: ['user_no'],
+    loginValueTypes: { user_no: 'string' },
+    loginValueLengths: { user_no: 9 },
+    canonicalizableCount: 1,
+    matchingCount: 1,
+    conflictCount: 0,
+    typedLength: 8,
+    typedCanonicalLength: 7,
+    typedDigitsAreSuffix: false,
+    typedDigitsArePrefix: false,
+    typedDigitsAreSubstring: true,
+    typedDigitsAreStudentNoStripEnds: true,
+    wouldMatchIf: {
+      stringifyInt: false,
+      studentNoStripEnds: true,
+    },
+  });
+  expect(JSON.stringify(campusIdentityEvidenceLogFields(inspection)))
+    .not.toMatch(/176543219|7654321|s7654321/i);
+});
+
+it('reports suffix-only and prefix-only student numbers as unmatched conflicts', () => {
+  const suffix = inspectTronClassCampusIdentityEvidence({ id: 44, user_no: '117654321' }, 's7654321');
+  const prefix = inspectTronClassCampusIdentityEvidence({ id: 44, user_no: '765432199' }, 's7654321');
+  expect(identityFlags(suffix)).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: false });
+  expect(suffix).toMatchObject({
+    conflictCount: 1,
+    matchingCount: 0,
+    typedDigitsAreSuffix: true,
+    typedDigitsArePrefix: false,
+    typedDigitsAreSubstring: true,
+    typedDigitsAreStudentNoStripEnds: false,
+    wouldMatchIf: { studentNoStripEnds: false },
+  });
+  expect(prefix).toMatchObject({
+    conflictCount: 1,
+    typedDigitsAreSuffix: false,
+    typedDigitsArePrefix: true,
+    typedDigitsAreSubstring: true,
+    typedDigitsAreStudentNoStripEnds: false,
+  });
+  expect(JSON.stringify(campusIdentityEvidenceLogFields(suffix)))
+    .not.toMatch(/117654321|7654321|s7654321/i);
+  expect(JSON.stringify(campusIdentityEvidenceLogFields(prefix)))
+    .not.toMatch(/765432199|7654321/i);
+});
+
 it('rejects an invalid user object even alongside a matching compatibility login', () => {
   for (const user of [false, 's1234567', [{ login_name: 's1234567' }], new Date(0)]) {
     expect(matchesTronClassCampusProfileLogin({ ...valid, user }, 's1234567')).toBe(false);

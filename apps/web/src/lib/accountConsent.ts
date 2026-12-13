@@ -9,16 +9,34 @@ export type AccountConsentReceipt = {
 
 export const ACCOUNT_CONSENT_FIELDS = ['policyVersion', 'termsAccepted', 'adultConfirmed'] as const;
 
+export type AccountConsentFailureReason =
+  | 'wrong_body_shape'
+  | 'extra_key'
+  | 'duplicate_key'
+  | 'policy_version_mismatch'
+  | 'terms_accepted'
+  | 'adult_confirmed';
+
+export function accountConsentFieldsFailureReason(
+  fields: URLSearchParams,
+): AccountConsentFailureReason | null {
+  const allowed = ACCOUNT_CONSENT_FIELDS as readonly string[];
+  if ([...fields.keys()].some((key) => !allowed.includes(key))) return 'extra_key';
+  if (ACCOUNT_CONSENT_FIELDS.some((key) => fields.getAll(key).length > 1)) return 'duplicate_key';
+  if (fields.getAll('policyVersion').length !== 1 || fields.get('policyVersion') !== POLICY_VERSION) {
+    return 'policy_version_mismatch';
+  }
+  if (fields.getAll('termsAccepted').length !== 1 || fields.get('termsAccepted') !== 'yes') {
+    return 'terms_accepted';
+  }
+  if (fields.getAll('adultConfirmed').length !== 1 || fields.get('adultConfirmed') !== 'yes') {
+    return 'adult_confirmed';
+  }
+  return null;
+}
+
 export function acceptsAccountConsent(fields: URLSearchParams): boolean {
-  return (
-    [...fields.keys()].every((key) =>
-      (ACCOUNT_CONSENT_FIELDS as readonly string[]).includes(key),
-    ) &&
-    ACCOUNT_CONSENT_FIELDS.every((key) => fields.getAll(key).length === 1) &&
-    fields.get('policyVersion') === POLICY_VERSION &&
-    fields.get('termsAccepted') === 'yes' &&
-    fields.get('adultConfirmed') === 'yes'
-  );
+  return accountConsentFieldsFailureReason(fields) === null;
 }
 
 export function validAccountConsentReceipt(

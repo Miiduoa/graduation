@@ -23,12 +23,24 @@ export function logCampusLoginFailure(details: {
     stripPuEduTw?: boolean;
     nfkc?: boolean;
     o365st?: boolean;
+    studentNoStripEnds?: boolean;
   };
   typedLength?: number;
   typedCanonicalLength?: number;
   schoolMailboxPresent?: boolean;
   schoolMailboxMatched?: boolean;
   matchedBySchoolMailbox?: boolean;
+  typedDigitsAreSuffix?: boolean;
+  typedDigitsArePrefix?: boolean;
+  typedDigitsAreSubstring?: boolean;
+  typedDigitsAreStudentNoStripEnds?: boolean;
+  consentReason?:
+    | 'wrong_body_shape'
+    | 'extra_key'
+    | 'duplicate_key'
+    | 'policy_version_mismatch'
+    | 'terms_accepted'
+    | 'adult_confirmed';
   sessionCookieCount?: number;
   sessionPathCoversProfile?: boolean;
   jsonContentType?: boolean;

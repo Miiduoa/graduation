@@ -1,5 +1,8 @@
 // The caller must obtain profile data through the pinned, authenticated server gateway.
-import { canonicalizePuCampusAccount, canonicalizePuStudentId, isPuTeacherAccount } from './puIdentity';
+import {
+  canonicalizePuCampusAccount, canonicalizePuStudentId, isPuTeacherAccount,
+  puLoginIdentifiersAgree,
+} from './puIdentity';
 
 const LOGIN_FIELDS = ['login_name', 'user_name', 'userName', 'user_no'] as const;
 /** user_name/userName may carry a display name, so only the explicit login column reads a bare word as a staff account. */
@@ -35,6 +38,7 @@ export type TronClassIdentityWouldMatchIf = {
   stripPuEduTw: boolean;
   nfkc: boolean;
   o365st: boolean;
+  studentNoStripEnds: boolean;
 };
 
 export type TronClassIdentityLoginShape = {
@@ -55,6 +59,10 @@ export type TronClassIdentityLoginShape = {
   schoolMailboxPresent: boolean;
   schoolMailboxMatched: boolean;
   matchedBySchoolMailbox: boolean;
+  typedDigitsAreSuffix: boolean;
+  typedDigitsArePrefix: boolean;
+  typedDigitsAreSubstring: boolean;
+  typedDigitsAreStudentNoStripEnds: boolean;
 };
 
 export type TronClassIdentityEvidenceInspection = {
@@ -109,6 +117,7 @@ function emptyWouldMatchIf(): TronClassIdentityWouldMatchIf {
     stripPuEduTw: false,
     nfkc: false,
     o365st: false,
+    studentNoStripEnds: false,
   };
 }
 
@@ -131,6 +140,10 @@ function emptyShape(requestedAccount: string, typedCanonicalLength = 0): TronCla
     schoolMailboxPresent: false,
     schoolMailboxMatched: false,
     matchedBySchoolMailbox: false,
+    typedDigitsAreSuffix: false,
+    typedDigitsArePrefix: false,
+    typedDigitsAreSubstring: false,
+    typedDigitsAreStudentNoStripEnds: false,
   };
 }
 
@@ -201,7 +214,7 @@ function conflictsAsAlternateIdentity(key: string, text: string, account: string
   const local = lowered.replace(PU_ADDRESS, '');
   if (!local || local.includes('@')) return false;
   const student = canonicalizePuStudentId(local);
-  if (student) return student !== account;
+  if (student) return !puLoginIdentifiersAgree(account, student);
   const field = key.startsWith('user.') ? key.slice('user.'.length) : key;
   if (!schoolAddress && !EXPLICIT_LOGIN_FIELDS.has(field)) return false;
   return isPuTeacherAccount(local) && local !== account;
@@ -212,8 +225,13 @@ function failClosedMatch(
   account: string,
   canonicalize: (value: string) => string | null,
   textOf: (value: unknown) => string | null,
-  options: { skipNonCanonical: boolean; rewrite?: (text: string) => string },
+  options: {
+    skipNonCanonical: boolean;
+    rewrite?: (text: string) => string;
+    identifiersAgree?: (account: string, canonical: string) => boolean;
+  },
 ): boolean {
+  const agree = options.identifiersAgree ?? ((wanted: string, canonical: string) => wanted === canonical);
   let present = false;
   let matched = true;
   for (const field of fields) {
@@ -232,9 +250,43 @@ function failClosedMatch(
       continue;
     }
     present = true;
-    if (canonical !== account) matched = false;
+    if (!agree(account, canonical)) matched = false;
   }
   return present && matched;
+}
+
+function emptyDigitRelation() {
+  return {
+    typedDigitsAreSuffix: false,
+    typedDigitsArePrefix: false,
+    typedDigitsAreSubstring: false,
+    typedDigitsAreStudentNoStripEnds: false,
+  };
+}
+
+/** Booleans only: never return the digit strings themselves. */
+function digitRelation(account: string, canonical: string) {
+  if (!/^[0-9]+$/.test(account) || !/^[0-9]+$/.test(canonical)) return emptyDigitRelation();
+  const [shorter, longer] = account.length <= canonical.length ? [account, canonical] : [canonical, account];
+  return {
+    typedDigitsAreSuffix: longer.length > shorter.length && longer.endsWith(shorter),
+    typedDigitsArePrefix: longer.length > shorter.length && longer.startsWith(shorter),
+    typedDigitsAreSubstring: longer.length > shorter.length && longer.includes(shorter),
+    typedDigitsAreStudentNoStripEnds: puLoginIdentifiersAgree(account, canonical) && account !== canonical,
+  };
+}
+
+function mergeDigitRelation(
+  current: ReturnType<typeof emptyDigitRelation>,
+  next: ReturnType<typeof emptyDigitRelation>,
+) {
+  return {
+    typedDigitsAreSuffix: current.typedDigitsAreSuffix || next.typedDigitsAreSuffix,
+    typedDigitsArePrefix: current.typedDigitsArePrefix || next.typedDigitsArePrefix,
+    typedDigitsAreSubstring: current.typedDigitsAreSubstring || next.typedDigitsAreSubstring,
+    typedDigitsAreStudentNoStripEnds:
+      current.typedDigitsAreStudentNoStripEnds || next.typedDigitsAreStudentNoStripEnds,
+  };
 }
 
 function inspectProfileLogin(
@@ -254,6 +306,7 @@ function inspectProfileLogin(
   let skippedNonCanonicalCount = 0;
   let unreadableCount = 0;
   const conflicting: Array<{ key: string; length: number }> = [];
+  let relation = emptyDigitRelation();
   for (const field of fields) {
     loginValueTypes[field.key] = loginValueType(field.value);
     loginValueLengths[field.key] = loginValueLength(field.value);
@@ -277,7 +330,8 @@ function inspectProfileLogin(
     }
     loginFieldPresent = true;
     canonicalizableCount += 1;
-    if (canonical === account) matchingCount += 1;
+    relation = mergeDigitRelation(relation, digitRelation(account, canonical));
+    if (puLoginIdentifiersAgree(account, canonical)) matchingCount += 1;
     else {
       conflictCount += 1;
       conflicting.push({ key: field.key, length: canonical.length });
@@ -326,12 +380,17 @@ function inspectProfileLogin(
         skipNonCanonical: true,
         rewrite: (text) => text.replace(/@o365st\.pu\.edu\.tw$/i, ''),
       }),
+      studentNoStripEnds: failClosedMatch(fields, account, canonicalize, loginFieldText, {
+        skipNonCanonical: true,
+        identifiersAgree: puLoginIdentifiersAgree,
+      }),
     },
     typedLength: requestedAccount.length,
     typedCanonicalLength: account.length,
     schoolMailboxPresent: mailbox.present,
     schoolMailboxMatched: mailbox.matched,
     matchedBySchoolMailbox,
+    ...relation,
   };
 }
 
@@ -368,6 +427,10 @@ export function campusIdentityEvidenceLogFields(
     schoolMailboxPresent: inspection.schoolMailboxPresent,
     schoolMailboxMatched: inspection.schoolMailboxMatched,
     matchedBySchoolMailbox: inspection.matchedBySchoolMailbox,
+    typedDigitsAreSuffix: inspection.typedDigitsAreSuffix,
+    typedDigitsArePrefix: inspection.typedDigitsArePrefix,
+    typedDigitsAreSubstring: inspection.typedDigitsAreSubstring,
+    typedDigitsAreStudentNoStripEnds: inspection.typedDigitsAreStudentNoStripEnds,
   };
 }
 

@@ -5,6 +5,8 @@ const STUDENT_DIGITS = /^[0-9]{7,10}$/;
 const STUDENT_S_PREFIX = /^[sS]([0-9]{7,10})$/;
 const STUDENT_EMAIL = /^([0-9]{7,10})@pu\.edu\.tw$/i;
 const STUDENT_S_EMAIL = /^[sS]([0-9]{7,10})@pu\.edu\.tw$/i;
+const CAMPUS_ACCOUNT_DIGITS = /^[0-9]{7,8}$/;
+const STUDENT_NUMBER_DIGITS = /^[0-9]{9,10}$/;
 const TEACHER_ACCOUNT = /^[A-Za-z][A-Za-z0-9._-]{1,31}$/;
 
 export function normalizePuAccount(value: unknown): string {
@@ -45,6 +47,30 @@ export function canonicalizePuCampusAccount(value: unknown): string | null {
   if (student) return student;
   const local = account.replace(/@pu\.edu\.tw$/, '');
   return !local.includes('@') && isPuTeacherAccount(local) ? local : null;
+}
+
+/**
+ * 靜宜帳號（去 s 後 7–8 碼）與學號（9–10 碼）是兩種識別，不是同一串數字。
+ * 學號去頭去尾即帳號數字：9 碼→7 碼、10 碼→8 碼。
+ * 依據：本檔註解的長度；資訊處把學號與校園資訊服務帳號分開，信箱為帳號@pu.edu.tw、
+ * 官方範例 s123456@pu.edu.tw；公開說明「帳號是學號去頭/去尾+s」，新生啟用後取得
+ * s(學號數字去頭去尾)@pu.edu.tw。中間數字相同的學號可有多組頭尾，故此規則只確認
+ * 同一人的兩種寫法，主體仍是已驗證 session 回傳的 profile id。
+ */
+export function puStudentNumberAgreesWithCampusAccount(
+  studentNumber: string, campusAccountDigits: string,
+): boolean {
+  return STUDENT_NUMBER_DIGITS.test(studentNumber) &&
+    CAMPUS_ACCOUNT_DIGITS.test(campusAccountDigits) &&
+    studentNumber.length === campusAccountDigits.length + 2 &&
+    studentNumber.slice(1, -1) === campusAccountDigits;
+}
+
+/** Same-form equality, or 學號↔靜宜帳號去頭去尾. Teacher locals only match themselves. */
+export function puLoginIdentifiersAgree(account: string, loginCanonical: string): boolean {
+  if (account === loginCanonical) return true;
+  return puStudentNumberAgreesWithCampusAccount(account, loginCanonical) ||
+    puStudentNumberAgreesWithCampusAccount(loginCanonical, account);
 }
 
 /**
