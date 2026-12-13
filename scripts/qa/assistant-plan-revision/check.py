@@ -70,7 +70,7 @@ async def idle(page):
 
 async def start_plan(page, events=None):
     events = ORIGINAL if events is None else events
-    consent = page.get_by_role('checkbox', name=re.compile('同意在本次對話'))
+    consent = page.get_by_role('checkbox', name=re.compile('^同意(使用 Groq|將問題)'))
     await expect(consent).to_be_enabled()
     await consent.check()
     question = page.get_by_role('textbox', name='問題', exact=True)
@@ -554,7 +554,7 @@ async def no_pickup_revision(page):
 
 
 async def start_pickup(page, name):
-    consent = page.get_by_role('checkbox', name=re.compile('同意在本次對話'))
+    consent = page.get_by_role('checkbox', name=re.compile('^同意(使用 Groq|將問題)'))
     await expect(consent).to_be_enabled()
     await expect(consent).not_to_be_checked()
     await expect(page.get_by_role('status').filter(has_text='雲端回答暫時無法使用')).to_be_visible()
@@ -620,7 +620,7 @@ async def verified_pickup(page, expected_actions):
             assert row['body']['schoolId'] == 'fixture-campus-a' and row['account'] == 'qa-agent', row
     local = await page.evaluate("JSON.parse(localStorage.getItem('campus.personal-imports.v1:platform%3Aqa-agent:fixture-campus-a'))")
     assert local['records'] == state['records'] and len(local['records']) == 1, local
-    await expect(page.get_by_role('checkbox', name=re.compile('同意在本次對話'))).not_to_be_checked()
+    await expect(page.get_by_role('checkbox', name=re.compile('^同意(使用 Groq|將問題)'))).not_to_be_checked()
     return {'overflowAfterConfirm': await no_overflow(page), 'confirmedWrites': len(state['writes']),
             'receipt': await receipt.inner_text(), 'localRecordMatchesReadback': True}
 
@@ -747,7 +747,7 @@ async def submit_role_example(page, profile, question):
     await page.get_by_role('button', name=question, exact=True).click()
     await expect(page.get_by_role('textbox', name='問題', exact=True)).to_have_value(question)
     assert actions(await snapshot(page)) == []
-    await page.get_by_role('checkbox', name=re.compile('同意在本次對話')).check()
+    await page.get_by_role('checkbox', name=re.compile('^同意(使用 Groq|將問題)')).check()
     await page.get_by_role('button', name='送出', exact=True).click()
     await expect(card_list(page).first).to_be_visible()
     ledger = await snapshot(page)
@@ -1586,7 +1586,7 @@ async def protected_late_scope_case(page, scope):
     await expect(comparison(page)).to_have_count(0)
     await expect(page.get_by_role('form', name='修改安排再預覽', exact=True)).to_have_count(0)
     await expect(page.get_by_role('checkbox', name=re.compile('保留原樣'))).to_have_count(0)
-    await expect(page.get_by_role('checkbox', name=re.compile('同意在本次對話'))).not_to_be_checked()
+    await expect(page.get_by_role('checkbox', name=re.compile('^同意(使用 Groq|將問題)'))).not_to_be_checked()
     await no_writes(page)
     state = await snapshot(page)
     assert actions(state) == ['ask', 'cancel', 'cancel', 'ask'], state
@@ -1649,7 +1649,7 @@ async def true_reload(page, name, expected_extra=None):
     before_drafts = await inspect_drafts(page)
     await page.reload(wait_until='networkidle')
     await page.wait_for_function('epoch => window.__agentQA.pageEpoch > epoch', arg=before['pageEpoch'])
-    await expect(page.get_by_role('checkbox', name=re.compile('同意在本次對話'))).to_be_enabled()
+    await expect(page.get_by_role('checkbox', name=re.compile('^同意(使用 Groq|將問題)'))).to_be_enabled()
     expected = actions(before) + expected_extra
     await page.wait_for_function("expected => JSON.stringify(window.__agentQA.snapshot().requests.filter(r=>r.action!=='capability').map(r=>r.action))===JSON.stringify(expected)", arg=expected)
     await idle(page)
@@ -1677,7 +1677,7 @@ async def restore_draft(page, instruction=CHANGE):
     field = panel.get_by_role('textbox', name='已恢復的修改條件', exact=True)
     await expect(field).to_have_value(instruction)
     await expect(field).to_be_focused()
-    await expect(page.get_by_role('checkbox', name=re.compile('同意在本次對話'))).not_to_be_checked()
+    await expect(page.get_by_role('checkbox', name=re.compile('^同意(使用 Groq|將問題)'))).not_to_be_checked()
     assert (await snapshot(page))['requests'] == before['requests'], 'Explicit content recovery sent an API request'
     return field
 
@@ -1993,7 +1993,7 @@ async def role_briefing_case(page, profile):
     context = {'school': 'staff', 'platform': 'operator'}.get(profile, profile)
     await selector.select_option(context)
     await expect(page.get_by_label('目前要處理', exact=True)).to_have_value(profile)
-    consent = page.get_by_role('checkbox', name=re.compile('同意在本次對話'))
+    consent = page.get_by_role('checkbox', name=re.compile('^同意(使用 Groq|將問題)'))
     await expect(consent).not_to_be_checked()
     await page.get_by_role('button', name='整理今天的工作', exact=True).click()
     assert await page.evaluate('window.__roleBriefingRequests') == []
