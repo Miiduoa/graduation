@@ -242,7 +242,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wsPanel,
+  .wsPanel {
+    animation: none;
+  }
 
   .wsPanel:not(.wsPagePanel)[hidden] {
     transition: none;
@@ -250,7 +252,9 @@
 
   .wsClose,
   .wsExpand,
-  .wsHandoffActions button,
+  .wsHandoffActions button {
+    transform: none !important;
+  }
 }
 
 :global(html[data-reduced-motion='true']) .wsPanel {
@@ -380,7 +384,9 @@
     overflow: visible;
   }
 
-  .wsHeaderActions,
+  .wsHeaderActions {
+    display: none;
+  }
 }
 
 @media (max-width: 480px) {
