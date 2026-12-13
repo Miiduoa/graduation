@@ -15,6 +15,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # One group per PR so a new push cancels the previous analysis.
+  # Push and schedule keep independent runs; they must not share a branch lock.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})

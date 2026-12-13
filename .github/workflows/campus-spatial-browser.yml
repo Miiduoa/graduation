@@ -9,8 +9,10 @@ permissions:
   contents: read
 
 concurrency:
-  # Keep non-PR scheduling unchanged; an old PR verdict cannot hold a new run.
-  group: campus-spatial-browser-${{ github.event_name == 'pull_request' && format('pr-run-{0}', github.run_id) || github.ref }}
+  # One group per PR so a new push cancels the previous run.
+  # Result jobs use a SHA-keyed job group so a cancelled verdict cannot hold the next run.
+  # Keep non-PR scheduling unchanged.
+  group: campus-spatial-browser-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -97,6 +99,9 @@ jobs:
   pr-result:
     # Even a skipped job can satisfy a required check. Only a PR targeting main uses the required name.
     name: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && 'Spatial browser PR result' || 'Spatial browser other result' }}
+    concurrency:
+      group: ${{ github.workflow }}-pr-result-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+      cancel-in-progress: true
     if: always() && github.event_name == 'pull_request'
     needs: [scope, browser]
     permissions: {}

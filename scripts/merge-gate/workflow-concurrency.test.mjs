@@ -5,13 +5,13 @@ import { runInNewContext } from 'node:vm';
 
 const definitions = [
   { file: 'ci.yml', jobs: ['security-gates', 'lint-and-typecheck', 'test-mobile', 'test-web',
-    'test-nuni-assistant', 'test-functions', 'test-rules', 'build-mobile', 'build-web'], result: 'summary',
+    'test-nuni-assistant', 'test-functions', 'test-rules', 'build-mobile', 'build-web', 'summary'], result: 'summary',
     originalGroup: github => `${github.workflow}-${github.ref}`, originalCancel: github => github.ref !== 'refs/heads/main' },
-  { file: 'maestro-e2e.yml', jobs: ['scope', 'e2e-tests'], result: 'pr-result',
+  { file: 'maestro-e2e.yml', jobs: ['scope', 'e2e-tests', 'pr-result'], result: 'pr-result',
     originalGroup: github => `e2e-${github.ref}`, originalCancel: () => true },
-  { file: 'mobile-agent-regression.yml', jobs: ['scope', 'mobile-agent-checks'], result: 'pr-result',
+  { file: 'mobile-agent-regression.yml', jobs: ['scope', 'mobile-agent-checks', 'pr-result'], result: 'pr-result',
     originalGroup: github => `mobile-agent-${github.workflow}-${github.ref}`, originalCancel: () => true },
-  { file: 'campus-spatial-browser.yml', jobs: ['scope', 'browser'], result: 'pr-result',
+  { file: 'campus-spatial-browser.yml', jobs: ['scope', 'browser', 'pr-result'], result: 'pr-result',
     originalGroup: github => `campus-spatial-browser-${github.ref}`, originalCancel: () => true },
 ];
 
@@ -76,11 +76,21 @@ test('old PR result jobs cannot hold a later run while non-PR workflow scopes st
   for (const workflow of workflows) {
     const first = context(workflow.workflow);
     const next = context(workflow.workflow, { run_id: 102, sha: 'c'.repeat(40) });
-    assert.notEqual(group(workflow.top, first), group(workflow.top, next), workflow.file);
+    const otherPR = { ...first, event: { pull_request: { number: 1148, head: first.event.pull_request.head } } };
+    assert.equal(group(workflow.top, first), group(workflow.top, next), workflow.file);
+    assert.match(group(workflow.top, first), /-pr-1147$/, workflow.file);
+    assert.notEqual(group(workflow.top, first), group(workflow.top, otherPR), workflow.file);
     assert.notEqual(group(workflow.top, first), workflow.originalGroup(first).toLowerCase(), workflow.file);
     assert.equal(cancels(workflow.top, first), workflow.originalCancel(first));
-    assert.equal(concurrency(workflow.job(workflow.result), 4), null,
-      `${workflow.file} result must not hold another run's validation`);
+    const result = concurrency(workflow.job(workflow.result), 4);
+    assert.ok(result, `${workflow.file} result concurrency missing`);
+    assert.equal(cancels(result, first), true, `${workflow.file} result must cancel a superseded same-SHA verdict`);
+    assert.notEqual(group(result, first), group(result, next),
+      `${workflow.file} result must not hold another merge SHA`);
+    assert.equal(group(result, first), group(result, { ...first, run_id: 102 }),
+      `${workflow.file} same-SHA result jobs share a group`);
+    assert.notEqual(group(result, first), group(workflow.top, first),
+      `${workflow.file} result must not wait on the PR workflow lock`);
     assert.match(field(workflow.job(workflow.result), 'if', 4), /^always\(\)/,
       `${workflow.file} must still report failed/cancelled dependencies`);
 
@@ -168,4 +178,24 @@ test('the main workflow still owns production serialization without a nested dep
 test('concurrency contracts are included by the existing gate CI command', () => {
   const source = readFileSync(new URL('../../.github/workflows/nuni-merge-gate-tests.yml', import.meta.url), 'utf8');
   assert.match(source, /node --test scripts\/merge-gate\/\*\.test\.mjs/);
+});
+
+test('CodeQL PR runs share one cancellable group; push and schedule stay run-scoped', () => {
+  const source = readFileSync(new URL('../../.github/workflows/codeql.yml', import.meta.url), 'utf8');
+  const top = concurrency(source, 0);
+  const name = field(source, 'name', 0);
+  const first = context(name);
+  const next = context(name, { run_id: 102, sha: 'c'.repeat(40) });
+  const otherPR = { ...first, event: { pull_request: { number: 1148, head: first.event.pull_request.head } } };
+  assert.equal(group(top, first), group(top, next));
+  assert.equal(group(top, first), 'codeql-pr-1147');
+  assert.notEqual(group(top, first), group(top, otherPR));
+  assert.equal(cancels(top, first), true);
+  for (const event_name of ['push', 'schedule']) {
+    const current = context(name, { event_name, ref: 'refs/heads/main', event: { pull_request: {} } });
+    const later = { ...current, run_id: 202, sha: 'd'.repeat(40) };
+    assert.equal(group(top, current), `codeql-run-${current.run_id}`);
+    assert.notEqual(group(top, current), group(top, later), `${event_name} must not share a branch lock`);
+    assert.equal(cancels(top, current), false, `${event_name} must not cancel in-progress CodeQL`);
+  }
 });
