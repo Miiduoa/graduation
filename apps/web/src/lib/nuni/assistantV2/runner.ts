@@ -53,6 +53,7 @@ import {
   clip,
   proposalPermission,
   requireAssistantPermission,
+  billedRequestTokens,
   V2Error,
   type Adapter,
   type Card,
@@ -754,7 +755,13 @@ export async function run(input: RunInput) {
           }), signal, 6000);
           for (const key of ['prompt_tokens', 'completion_tokens', 'total_tokens'] as const)
             usage[key] += routed.result.usage[key];
-          reserved += routed.result.usage.total_tokens - routingEstimate - routingMaximum;
+          const routingHold = routingEstimate + routingMaximum;
+          reserved +=
+            billedRequestTokens(
+              routed.result.usage.total_tokens,
+              routingHold,
+              routed.result.usageSource,
+            ) - routingHold;
           for (const name of routed.tools) if (!names.includes(name)) names.push(name);
         } catch (error) {
           if (input.signal.aborted) throw new V2Error(499, 'ABORTED');
@@ -907,7 +914,9 @@ export async function run(input: RunInput) {
       }
       for (const key of ['prompt_tokens', 'completion_tokens', 'total_tokens'] as const)
         usage[key] += result.usage[key];
-      reserved += result.usage.total_tokens - reservation;
+      reserved +=
+        billedRequestTokens(result.usage.total_tokens, reservation, result.usageSource) -
+        reservation;
       if (reserved > budget.requestTokens) {
         stopReason = 'TOKEN_BUDGET';
         break;

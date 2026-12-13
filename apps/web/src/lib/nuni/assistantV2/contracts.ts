@@ -238,6 +238,24 @@ export type ModelInput = {
   signal: AbortSignal;
 };
 export type UsageSource = 'provider' | 'reservation';
+/** Request-budget billing. Reservation usage keeps at least the hold; measured usage stays as reported. */
+export function billedRequestTokens(
+  reportedTotal: number,
+  reserved: number,
+  source: UsageSource | undefined = 'provider',
+): number {
+  const kind: UsageSource = source ?? 'provider';
+  switch (kind) {
+    case 'reservation':
+      return Math.max(reserved, reportedTotal);
+    case 'provider':
+      return reportedTotal;
+    default: {
+      const _exhaustive: never = kind;
+      return _exhaustive;
+    }
+  }
+}
 export type ModelResult = {
   message: Message;
   usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number };

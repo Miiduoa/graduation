@@ -3,6 +3,7 @@ import { maskMessages } from './privacy';
 import {
   assistantModelConfig,
   assistantProviderQuota,
+  billedRequestTokens,
   bounded,
   bytes,
   estimateTokens,
@@ -451,19 +452,7 @@ export function settleQuota(
   actual: number,
   source: UsageSource = 'provider',
 ) {
-  let billed = actual;
-  switch (source) {
-    case 'provider':
-      billed = actual;
-      break;
-    case 'reservation':
-      billed = Math.max(ticket.reserved, actual);
-      break;
-    default: {
-      const _exhaustive: never = source;
-      return _exhaustive;
-    }
-  }
+  const billed = billedRequestTokens(actual, ticket.reserved, source);
   const delta = billed - ticket.reserved;
   if (bucket.minute === ticket.minute) bucket.tokens += delta;
   if (bucket.day === ticket.day) bucket.dailyTokens += delta;

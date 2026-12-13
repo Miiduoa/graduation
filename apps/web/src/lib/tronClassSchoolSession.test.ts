@@ -223,9 +223,9 @@ describe('TronClass school session bridge', () => {
   );
 
   it.each([
-    [401, 'TRONCLASS_RECONNECT_REQUIRED'],
-    [409, 'TRONCLASS_BINDING_CHANGED'],
-  ])('clears a derived school session when exchange returns %s %s', async (status, code) => {
+    [401, 'TRONCLASS_RECONNECT_REQUIRED', '學校連線已到期，請重新連線 TronClass。'],
+    [409, 'TRONCLASS_BINDING_CHANGED', '學校連線已變更，請重新確認校園身分。'],
+  ])('clears a derived school session when exchange returns %s %s', async (status, code, message) => {
     const initial = user();
     const f = fixture(initial);
     const scope = f.scope('a');
@@ -236,7 +236,7 @@ describe('TronClass school session bridge', () => {
     expect(f.signOut).toHaveBeenCalledWith(initial);
     expect(f.current()).toBeNull();
     expect(f.signIn).not.toHaveBeenCalled();
-    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message });
   });
 
   it.each(['TRONCLASS_CAMPUS_ACCOUNT_CONFLICT', 'ACCOUNT_UNAVAILABLE', 'SCHOOL_MEMBERSHIP_UNAVAILABLE'])(
