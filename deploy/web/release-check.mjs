@@ -84,10 +84,20 @@ export function rollbackImage(before, currentImage) {
 export function planRollback(before, current, candidateImage) {
   const image = rollbackImage(before, candidateImage);
   requireRollbackRows(current);
-  if (current.every((row) => row.image === image)) return { image, needed: false };
+  if (current.every((row) => row.image === image)) {
+    requireStable(before, current);
+    return { image, needed: false };
+  }
   if (!current.every((row) => row.image === candidateImage)) {
     fail('Production no longer has the failed release on every machine; refusing an ambiguous rollback.');
   }
+  // The rollback manifest pins the read-only assistant configuration. If the
+  // old snapshot differs, redeploying that manifest cannot restore it safely.
+  if (!before.every((row) => row.assistant?.reads === true && row.assistant?.writes === false)) {
+    fail('Previous assistant settings differ from the rollback manifest; manual reconciliation required.');
+  }
+  // Only the immutable image may differ from the pre-rollout snapshot.
+  requireStable(before, current.map((row) => ({ ...row, image })));
   return { image, needed: true };
 }
 
@@ -232,8 +242,8 @@ async function main() {
     };
     // Refuse to overwrite a different deployment or an ambiguous partial rollout.
     const current = listMachines();
-    const { image, needed } = planRollback(before, current, env.RELEASE_IMAGE);
     await save('release-evidence/rollback-before.json', current);
+    const { image, needed } = planRollback(before, current, env.RELEASE_IMAGE);
     if (needed) {
       try {
         execFileSync('flyctl', rollbackDeployArgs(image), { timeout: 600_000, stdio: 'inherit' });
