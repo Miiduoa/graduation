@@ -172,7 +172,7 @@ export function MapStack() {
       <Stack.Screen
         name="MenuSubscription"
         component={MenuSubscriptionScreen}
-        options={{ title: '菜單訂閱' }}
+        options={{ title: '我的菜單提醒', headerShown: false }}
       />
       <Stack.Screen
         name="Library"
