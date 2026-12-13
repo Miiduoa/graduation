@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { assistantNoticePreview, notificationPopupAllowed } from '@campus/shared/src/notificationCenter';
+import { notificationPopupAllowed } from '@campus/shared/src/notificationCenter';
 import { useOptionalAssistantWorkspace } from '@/components/AssistantWorkspaceContext';
 import {
   agentNotificationPermission,
@@ -16,6 +16,7 @@ import {
 import type { V2Turn } from './types';
 
 export const ASSISTANT_REPLY_HREF = '/ai-assistant';
+export const ASSISTANT_REPLY_POPUP_BODY = '點一下回到對話';
 
 function replyText(turn: V2Turn): string {
   return turn.reply?.answer?.trim() || '';
@@ -44,10 +45,17 @@ export function useAssistantReplyNotice({
     latest.current = { owner, workspaceOpen };
   });
   const seen = useRef({ key: conversationKey, count: turns.length });
+  // Each reply's pop-up belongs to one moment: a newer reply, another conversation or account, or
+  // unmounting drops a pop-up still waiting on the other-tab check or the service worker.
+  const popup = useRef(0);
+  useEffect(() => () => {
+    popup.current += 1;
+  }, []);
 
   useEffect(() => {
     const previous = seen.current;
     seen.current = { key: conversationKey, count: turns.length };
+    if (previous.key !== conversationKey) popup.current += 1;
     // A switch to another conversation, or turns restored on mount, is not a new reply.
     if (previous.key !== conversationKey || turns.length <= previous.count) return;
     const { owner: currentOwner, workspaceOpen: open } = latest.current;
@@ -64,17 +72,32 @@ export function useAssistantReplyNotice({
       href: ASSISTANT_REPLY_HREF,
       at,
     });
-    if (document.visibilityState !== 'hidden' || agentNotificationPermission() !== 'granted') return;
-    if (!notificationPopupAllowed(readNotificationPopupPrefs(currentOwner), 'assistantReplies', at)) return;
+    const ticket = ++popup.current;
+    // Asked before the other-tab check and again after every wait, with the switches and clock of
+    // that moment: the user may have come back, changed account or conversation, turned 助理回覆
+    // off or entered quiet hours meanwhile. The notice above stays on the notification page.
+    const stillWanted = () =>
+      popup.current === ticket &&
+      latest.current.owner === currentOwner &&
+      seen.current.key === conversationKey &&
+      document.visibilityState === 'hidden' &&
+      agentNotificationPermission() === 'granted' &&
+      notificationPopupAllowed(readNotificationPopupPrefs(currentOwner), 'assistantReplies', Date.now());
+    if (!stillWanted()) return;
     anotherAgentTabIsVisible()
       .then((visible) => {
-        if (visible) return;
-        return showAgentNotification({
-          id: `assistant-reply:${conversationKey}`,
-          title: 'nuni 回覆了',
-          body: assistantNoticePreview(body, 120) || assistantNoticePreview(title, 120),
-          href: ASSISTANT_REPLY_HREF,
-        });
+        if (visible || !stillWanted()) return;
+        return showAgentNotification(
+          {
+            id: `assistant-reply:${conversationKey}`,
+            title: 'nuni 回覆了',
+            // A system notification can show on a lock screen or a shared screen, so it carries
+            // neither the question nor the answer; both wait on the notification page.
+            body: ASSISTANT_REPLY_POPUP_BODY,
+            href: ASSISTANT_REPLY_HREF,
+          },
+          stillWanted,
+        );
       })
       .catch(() => {
         // A refused notification still leaves the notice on the notification page.
