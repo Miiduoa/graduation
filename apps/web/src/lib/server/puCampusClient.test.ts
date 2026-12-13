@@ -906,6 +906,48 @@ it('logs identity field shape without student id, email, or session cookies', as
   );
 });
 
+function nativeStudentProfile(profile: Record<string, unknown>) {
+  return async (url: string) => {
+    if (url.endsWith('/api/login')) return jsonResponse(200, { id: 999 }, { 'set-cookie': 'session=old; Path=/' });
+    if (url.endsWith('/api/profile')) return jsonResponse(200, profile, { 'set-cookie': 'session=rotated; Path=/' });
+    throw new Error('unexpected URL');
+  };
+}
+
+it('rejects profile evidence whose explicit login names another student o365st account', async () => {
+  const profile = { id: 44, login_name: 's1234568@o365st.pu.edu.tw', user_no: 1234567 };
+  const lines: string[] = [];
+  const spy = vi.spyOn(console, 'info').mockImplementation((message) => {
+    lines.push(String(message));
+  });
+  try {
+    await expect(createPuCampusGateway({ fetch: vi.fn(tronClassCasAfterNative400('s1234567', profile)) })
+      .loginTronClass('s1234567', SECRET, campusIdentity))
+      .rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
+    await expect(createPuCampusGateway({ fetch: vi.fn(nativeStudentProfile(profile)) })
+      .loginTronClass('s1234567', SECRET, { route: 'student', requireStudentIdentityEvidence: true }))
+      .rejects.toMatchObject({ kind: 'unverified', code: 'IDENTITY_EVIDENCE_UNAVAILABLE' });
+  } finally {
+    spy.mockRestore();
+  }
+  const payload = campusLoginFailurePayload(lines);
+  expect(payload).toMatchObject({
+    code: 'IDENTITY_EVIDENCE_UNAVAILABLE', stage: 'verify', loginMatched: false,
+    matchingCount: 1, conflictCount: 1, alternateConflictCount: 1,
+  });
+  expect(JSON.stringify(payload)).not.toMatch(/s1234568|1234567|@/i);
+});
+
+it('accepts profile evidence with a same-account o365st login beside a numeric user_no', async () => {
+  const profile = { id: 44, login_name: 's1234567@o365st.pu.edu.tw', user_no: 1234567 };
+  const expected = { userId: 44, identityEvidence: { source: 'authenticated-profile', subject: '44' } };
+  await expect(createPuCampusGateway({ fetch: vi.fn(tronClassCasAfterNative400('s1234567', profile)) })
+    .loginTronClass('s1234567', SECRET, campusIdentity)).resolves.toMatchObject(expected);
+  await expect(createPuCampusGateway({ fetch: vi.fn(nativeStudentProfile(profile)) })
+    .loginTronClass('s1234567', SECRET, { route: 'student', requireStudentIdentityEvidence: true }))
+    .resolves.toMatchObject(expected);
+});
+
 it('does not treat identity-station cookies as the LMS campus session', async () => {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const href = String(url);

@@ -13,6 +13,7 @@ export function logCampusLoginFailure(details: {
   canonicalizableCount?: number;
   matchingCount?: number;
   conflictCount?: number;
+  alternateConflictCount?: number;
   skippedNonCanonicalCount?: number;
   unreadableCount?: number;
   wouldMatchIf?: {
