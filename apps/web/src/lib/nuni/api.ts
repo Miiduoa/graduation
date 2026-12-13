@@ -201,6 +201,7 @@ export async function handleNuni(request: NextRequest, segments: string[]): Prom
     }
     if (path === 'assistant-permissions') return await handlePlatformAssistantPermissions(request);
     if (path === 'assistant-permissions/v2') return await handlePlatformAssistantPermissions(request, 2);
+    if (path === 'assistant-permissions/v3') return await handlePlatformAssistantPermissions(request, 3);
     if (segments[0] === 'agent-awareness' && segments.length <= 2)
       return await handleAgentAwareness(request, segments[1]);
     if (segments[0] === 'assistant') return await handleAssistant(request, segments);

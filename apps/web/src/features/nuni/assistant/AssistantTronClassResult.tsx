@@ -6,7 +6,9 @@ import type { TronClassAgentGrant } from '@campus/shared/src/tronClassAgentPermi
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isTronClassAuthorityError, type TronClassAgentClient, type TronClassAgentQuestion } from '@/lib/tronClassAgentClient';
 import type { TronClassAgentAction } from '@/lib/tronClassAgentTypes';
-import { tronClassErrorMessage, tronClassUploadKey, TronClassRequestError } from '@/lib/tronClassIntegrationClient';
+import { tronClassErrorMessage, tronClassUploadKey, TronClassRequestError, type TronClassClient } from '@/lib/tronClassIntegrationClient';
+import { canAssistantSubmitTronClassHomework, parsePlatformAssistantPermissionState } from '@campus/shared/src/platformAssistantPermissions';
+import { browserRequest } from '@/features/nuni/Session';
 import { buildTronClassWorkHref } from '@/lib/tronClassWorkLanding';
 import { createTronClassDraftHandoff, discardTronClassDraftHandoff, readTronClassDraftHandoff,
   readTronClassPreparationHandoff, sameTronClassLocalDraft, type TronClassDraftHandoffScope } from '@/lib/tronClassDraftHandoff';
@@ -21,12 +23,28 @@ import styles from './AssistantTronClassResult.module.css';
 const noAgentWrite = async (): Promise<never> => {
   throw new TronClassRequestError('TRONCLASS_AGENT_WRITE_UNAVAILABLE', '助理目前可準備與預覽作業，正式繳交尚未開放。');
 };
+const noAgentUpload = async (): Promise<never> => {
+  throw new TronClassRequestError('TRONCLASS_ASSISTANT_TEXT_ONLY', '助理只能代交文字作業；有附件的作業請到作業頁自己送出。');
+};
+export type AssistantTronClassSubmissionClient =
+  Pick<TronClassClient, 'prepare' | 'submit' | 'reconcile' | 'recoverOperation' | 'cancelPreparation'>;
+type DirectSubmit = 'checking' | 'on' | 'off' | 'unknown';
 
-export function AssistantTronClassResult({ data, question, composer, client, owner, context, pending, onAsk, onGrantRead, onAuthorityChanged }: {
+/** Read fresh each time a homework opens. The server checks again when the student submits. */
+async function readDirectSubmitGrant(context: string, signal: AbortSignal): Promise<boolean> {
+  const state = parsePlatformAssistantPermissionState(await browserRequest('assistant-permissions/v3', context));
+  signal.throwIfAborted();
+  return canAssistantSubmitTronClassHomework(state.permissions);
+}
+
+export function AssistantTronClassResult({ data, question, composer, client, submissionClient, owner, context, pending, onAsk, onGrantRead, onAuthorityChanged }: {
   data: NonNullable<V2Turn['tronClass']>;
   question: string;
   composer?: AttachmentQuestion;
   client: TronClassAgentClient;
+  /** The student's own submission client. Pass it only while the server allows assistant writes;
+   *  it is then used only after the student opens the assistant grant. */
+  submissionClient?: AssistantTronClassSubmissionClient;
   owner: string;
   context: string;
   pending: boolean;
@@ -71,6 +89,19 @@ export function AssistantTronClassResult({ data, question, composer, client, own
   const [sourceScope, setSourceScope] = useState({ key: scopeKey, retired: false });
   if (!sourceScope.retired && (sourceScope.key !== scopeKey || data.inactive)) setSourceScope({ ...sourceScope, retired: true });
   const inactive = changed || !!data.inactive || sourceScope.retired || sourceScope.key !== scopeKey;
+  // Homework the editor below has confirmed as submitted (a verified TronClass
+  // receipt, a trusted readback, or the student's own submission seen on the
+  // school site). Only that callback marks an item; unknown or pending stays as
+  // the snapshot says. Scoped to this card's source so another account,
+  // context or revision never inherits it.
+  const [confirmedSubmitted, setConfirmedSubmitted] = useState<{ scope: string; keys: ReadonlySet<string> }>(
+    () => ({ scope: scopeKey, keys: new Set() }));
+  const submittedHere = confirmedSubmitted.scope === scopeKey ? confirmedSubmitted.keys : null;
+  const markSubmitted = useCallback((courseId: number, homeworkId: number) => setConfirmedSubmitted(old => {
+    const keys = new Set(old.scope === scopeKey ? old.keys : []);
+    keys.add(`${courseId}:${homeworkId}`);
+    return { scope: scopeKey, keys };
+  }), [scopeKey]);
   const showAccess = access !== null;
   useEffect(() => {
     if (!handoffFlight.current || (!inactive && selectedCourseRole === 'student')) return;
@@ -119,6 +150,29 @@ export function AssistantTronClassResult({ data, question, composer, client, own
     },
     upload: noAgentWrite, submit: noAgentWrite, reconcile: noAgentWrite,
   }), [client, invalidate]);
+  const selectedKey = selected ? `${selected.courseId}:${selected.id}` : null;
+  const [directSubmit, setDirectSubmit] = useState<{ key: string | null; state: DirectSubmit }>({ key: null, state: 'off' });
+  useEffect(() => {
+    if (!submissionClient || !selectedKey || inactive) return;
+    const controller = new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- each opened homework rereads the account's grant
+    setDirectSubmit({ key: selectedKey, state: 'checking' });
+    readDirectSubmitGrant(context, controller.signal).then(
+      granted => { if (!controller.signal.aborted) setDirectSubmit({ key: selectedKey, state: granted ? 'on' : 'off' }); },
+      () => { if (!controller.signal.aborted) setDirectSubmit({ key: selectedKey, state: 'unknown' }); });
+    return () => controller.abort();
+  }, [submissionClient, selectedKey, context, inactive]);
+  const directSubmitState: DirectSubmit = directSubmit.key === selectedKey ? directSubmit.state : 'checking';
+  const submitting = !!submissionClient && directSubmitState === 'on';
+  const directClient = useMemo(() => submissionClient ? {
+    prepare: submissionClient.prepare,
+    upload: noAgentUpload,
+    // The server rechecks the account's grant and accepts text only on this path.
+    submit: (input: Parameters<TronClassClient['submit']>[0]) => submissionClient.submit({ ...input, attachments: [], via: 'assistant' }),
+    reconcile: submissionClient.reconcile,
+    recoverOperation: submissionClient.recoverOperation,
+    cancelPreparation: submissionClient.cancelPreparation,
+  } : null, [submissionClient]);
   const showHomework = result && ['homework', 'prepare'].includes(result.intent);
   const showMaterials = result && ['materials', 'download'].includes(result.intent);
   function continueDraft(draft: TronClassLocalDraft) {
@@ -185,7 +239,8 @@ export function AssistantTronClassResult({ data, question, composer, client, own
           return <li key={`${homework.courseId}:${homework.id}`}>
             <h4>{homework.title}</h4>
             <p className={styles.meta}>{homework.courseName} · {homework.deadline ? `${tronClassTime(homework.deadline)} 截止` : homework.deadlineLabel || '未提供截止時間'}</p>
-            <p className={styles.meta}>{homework.submitted === true ? '已繳交' : homework.submitted === false ? '尚未繳交' : '尚未確認繳交狀態'}</p>
+            <p className={styles.meta}>{homework.submitted === true || submittedHere?.has(`${homework.courseId}:${homework.id}`)
+              ? '已繳交' : homework.submitted === false ? '尚未繳交' : '尚未確認繳交狀態'}</p>
             {homework.description && <details><summary>作業要求</summary><p className={styles.literal}>{homework.description}</p></details>}
             {!inactive && <Link prefetch={false} aria-label={`查看作業：${homework.title}`}
               href={schoolCourseHref(homework.courseId, snapshot.courses.find(course => course.id === homework.courseId)?.courseRole === 'student'
@@ -220,7 +275,18 @@ export function AssistantTronClassResult({ data, question, composer, client, own
       </ul>}
       {snapshot?.partial && <p className={styles.notice}>部分資料尚未查詢完成，這份清單可能不完整。請依下方紀錄重新查詢。</p>}
       {!!snapshot?.errors.length && <ul className={styles.meta}>{snapshot.errors.map((item, index) => <li key={index}>{item.message}</li>)}</ul>}
-      {selected && selectedCourseRole === 'student' && !inactive && <TronClassAssignment key={`${owner}:${context}:${result.revision}:${selected.courseId}:${selected.id}`}
+      {selected && selectedCourseRole === 'student' && !inactive && submissionClient && directSubmitState === 'checking' &&
+        <p role="status" className={styles.meta}>正在確認助理繳交權限…</p>}
+      {selected && selectedCourseRole === 'student' && !inactive && submitting && directClient && <>
+        <p className={styles.meta}>你已開啟「繳交 TronClass 作業」。送出前會再請你核對課程、作業與完整內容，按下確認才會送到 TronClass。</p>
+        <TronClassAssignment key={`direct:${owner}:${context}:${result.revision}:${selected.courseId}:${selected.id}`}
+          client={directClient} revision={result.revision} owner={owner} homework={selected} textOnly
+          onClose={() => setSelected(null)} onBusy={() => undefined} onSubmitted={() => markSubmitted(selected.courseId, selected.id)}
+          onConnectionChanged={invalidate} />
+      </>}
+      {selected && selectedCourseRole === 'student' && !inactive && submissionClient && directSubmitState === 'unknown' &&
+        <p role="alert" className={styles.error}>目前無法確認助理繳交權限，這次只會幫你準備草稿。</p>}
+      {selected && selectedCourseRole === 'student' && !inactive && (!submissionClient || directSubmitState === 'off' || directSubmitState === 'unknown') && <TronClassAssignment key={`${owner}:${context}:${result.revision}:${selected.courseId}:${selected.id}`}
         client={preparationClient} revision={result.revision} owner={owner} homework={selected} prepareOnly
         attachmentQuestion={composer}
         onContinueDraft={continueDraft} continueDraftDisabled={pending || continuing}
@@ -233,7 +299,7 @@ export function AssistantTronClassResult({ data, question, composer, client, own
           if (handoffFlight.current) discardTronClassDraftHandoff(handoffFlight.current.id);
           handoffFlight.current = null;
           setSelected(null);
-        }} onBusy={() => undefined} onSubmitted={() => undefined}
+        }} onBusy={() => undefined} onSubmitted={() => markSubmitted(selected.courseId, selected.id)}
         onConnectionChanged={invalidate} />}
       {selected && selectedCourseRole === 'student' && !inactive && continuing && <div className={styles.actions}>
         <p role="status" className={styles.meta}>正在開啟這份作業，文字與附件已保留。</p>
@@ -250,7 +316,8 @@ export function AssistantTronClassResult({ data, question, composer, client, own
           <li>查詢課程資料：{result.capabilities.readCourseData ? '已開啟' : '尚未開啟'}</li>
           <li>下載教材：{result.capabilities.downloadMaterials ? '已開啟' : '尚未開啟'}</li>
           <li>準備作業預覽：{result.capabilities.prepareHomework ? '已開啟' : '尚未開啟'}</li>
-          <li>助理代送作業：尚未開放</li>
+          <li>助理代送作業：{!submissionClient ? '尚未開放，目前只會準備草稿' : submitting ? '已開啟，每次送出前都要你確認'
+            : <>尚未開啟（可到<Link href="/settings?section=assistant">設定的助理權限</Link>開啟）</>}</li>
         </ul>
         {result.capabilities.limitations.map((limitation, index) => <p key={index} className={styles.meta}>{limitation}</p>)}
       </details>

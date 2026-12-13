@@ -751,3 +751,81 @@ it('recovers only the caller’s matching operation reference without invoking a
   expect(s.submissions.submit).not.toHaveBeenCalled();
   expect(s.submissions.reconcile).not.toHaveBeenCalled();
 });
+
+function assistantGrant(submitTronClassHomework: boolean, submitAssignment = submitTronClassHomework) {
+  return vi.fn().mockResolvedValue({ scope: 'platform-account', accountId: ownerKey.slice('platform:'.length), revision: 2,
+    permissions: { createPersonalEvent: false, prepareFoodOrder: false, submitAssignment, submitTronClassHomework } });
+}
+const assistantWritesOn = () => vi.stubEnv('CAMPUS_ASSISTANT_V2_WRITES_ENABLED', 'true');
+const assistantSubmit = { action: 'submit', courseId: 101, homeworkId: 201, revision, operationId, content: '作業',
+  attachments: [], confirmed: true, via: 'assistant' };
+
+it('submits from the assistant card only after a fresh read of the account grant', async () => {
+  assistantWritesOn();
+  const { request, dependencies, submissions } = setup();
+  const grant = assistantGrant(true);
+  dependencies.assistantPermissions = grant;
+  submissions.submit.mockResolvedValue({ status: 'unknown', operationId, receipt: null });
+  const response = await request(assistantSubmit);
+  expect(response.status).toBe(200);
+  expect(grant).toHaveBeenCalledExactlyOnceWith(ownerKey.slice('platform:'.length));
+  expect(submissions.submit).toHaveBeenCalledOnce();
+  expect(submissions.submit.mock.calls[0][1]).not.toHaveProperty('via');
+});
+
+it.each<[string, () => NonNullable<TronClassRouteDependencies['assistantPermissions']>, Record<string, unknown>, number, string]>([
+  ['the account grant is off', () => assistantGrant(false), {}, 403, 'ASSISTANT_PERMISSION_DENIED'],
+  ['only the TronClass grant is on', () => assistantGrant(true, false), {}, 403, 'ASSISTANT_PERMISSION_DENIED'],
+  ['only the assignment grant is on', () => assistantGrant(false, true), {}, 403, 'ASSISTANT_PERMISSION_DENIED'],
+  ['the grant store is unavailable', () => vi.fn().mockRejectedValue(new Error('down')), {}, 503, 'ASSISTANT_PERMISSION_STORE_UNAVAILABLE'],
+  ['the submission carries attachments', () => assistantGrant(true), { attachments: [fileId] }, 422, 'TRONCLASS_ASSISTANT_TEXT_ONLY'],
+  ['the path marker is unknown', () => assistantGrant(true), { via: 'agent' }, 422, 'TRONCLASS_INVALID_INPUT'],
+])('refuses an assistant submission when %s', async (_label, makeGrant, change, status, code) => {
+  assistantWritesOn();
+  const { request, dependencies, submissions } = setup();
+  dependencies.assistantPermissions = makeGrant();
+  const response = await request({ ...assistantSubmit, ...change });
+  expect(response.status).toBe(status);
+  expect(JSON.stringify(await response.json())).toContain(code);
+  expect(submissions.submit).not.toHaveBeenCalled();
+});
+
+it('refuses an assistant submission from a session without a platform account', async () => {
+  assistantWritesOn();
+  const { request, dependencies, authenticate, submissions } = setup();
+  const grant = assistantGrant(true);
+  dependencies.assistantPermissions = grant;
+  authenticate.mockResolvedValue({ ownerKey: 'firebase:student-uid', provider: 'firebase' });
+  const response = await request(assistantSubmit);
+  expect(response.status).toBe(403);
+  expect(grant).not.toHaveBeenCalled();
+  expect(submissions.submit).not.toHaveBeenCalled();
+});
+
+it.each([['false'], [''], [undefined]])('refuses every assistant submission while the site-wide assistant write switch is %j', async (flag) => {
+  if (flag === undefined) vi.stubEnv('CAMPUS_ASSISTANT_V2_WRITES_ENABLED', undefined as unknown as string);
+  else vi.stubEnv('CAMPUS_ASSISTANT_V2_WRITES_ENABLED', flag);
+  const { request, dependencies, submissions } = setup();
+  const grant = assistantGrant(true);
+  dependencies.assistantPermissions = grant;
+  submissions.submit.mockResolvedValue({ status: 'unknown', operationId, receipt: null });
+  const response = await request(assistantSubmit);
+  expect(response.status).toBe(403);
+  expect(JSON.stringify(await response.json())).toContain('ASSISTANT_WRITES_DISABLED');
+  expect(grant).not.toHaveBeenCalled();
+  expect(submissions.submit).not.toHaveBeenCalled();
+});
+
+it('keeps the student\'s own submission independent of the assistant write switch', async () => {
+  vi.stubEnv('CAMPUS_ASSISTANT_V2_WRITES_ENABLED', 'false');
+  const { request, dependencies, submissions } = setup();
+  const grant = assistantGrant(false);
+  dependencies.assistantPermissions = grant;
+  submissions.submit.mockResolvedValue({ status: 'unknown', operationId, receipt: null });
+  const own = { ...assistantSubmit } as Record<string, unknown>;
+  delete own.via;
+  const response = await request(own);
+  expect(response.status).toBe(200);
+  expect(grant).not.toHaveBeenCalled();
+  expect(submissions.submit).toHaveBeenCalledOnce();
+});

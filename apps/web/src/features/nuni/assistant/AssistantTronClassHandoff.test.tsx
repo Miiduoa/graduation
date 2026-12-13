@@ -62,7 +62,7 @@ describe('Agent preparation hands off local work without school write authority'
   it('keeps the original File and text behind an opaque scoped ID on explicit same-tab navigation', async () => {
     const f = fixture();
     const { file, next } = await writeDraft();
-    expect(screen.getByText('助理代送作業：尚未開放')).toBeTruthy();
+    expect(screen.getByText((_, node) => node?.tagName === 'LI' && node.textContent === '助理代送作業：尚未開放，目前只會準備草稿')).toBeTruthy();
     expect(screen.queryByText('正式送出作業：尚未開放')).toBeNull();
     expect(navigation.push).not.toHaveBeenCalled();
     expect(screen.queryByRole('link', { name: '繼續處理 期中報告' })).toBeNull();
