@@ -179,6 +179,46 @@ export async function inspectLocalPages(origin, fetcher = fetch, paths = PUBLIC_
   }
 }
 
+// Web release waits only for the CI jobs that cover what the Web image ships:
+// security, repo-wide lint/typecheck, Web tests and build, the assistant
+// integration suite, and the Firebase functions/rules suites the site relies on.
+// Mobile jobs (and the summary that waits on them) no longer block a Web release.
+// Every ci.yml job must be listed in exactly one of these two lists, so a new job
+// fails the release-check tests until someone decides whether it gates Web.
+export const WEB_RELEASE_CI_JOBS = Object.freeze([
+  'Security Gates',
+  'Lint & Type Check',
+  'Web Tests shard 1/4',
+  'Web Tests shard 2/4',
+  'Web Tests shard 3/4',
+  'Web Tests shard 4/4',
+  'Web Tests',
+  'Assistant Integration Tests',
+  'Functions Tests',
+  'Firestore Rules Tests',
+  'Build Web',
+]);
+export const NON_WEB_CI_JOBS = Object.freeze(['Mobile Tests', 'Build Mobile', 'CI Summary', 'Deploy Firebase backend']);
+
+export function latestPushRun(body, expected) {
+  return Array.isArray(body?.workflow_runs) ? body.workflow_runs
+    .filter((run) => run.head_sha === expected && run.event === 'push')
+    .sort((a, b) => b.id - a.id)[0] ?? null : null;
+}
+
+export function requireWebJobs(body, required = WEB_RELEASE_CI_JOBS) {
+  const jobs = Array.isArray(body?.jobs) ? body.jobs : null;
+  if (!jobs || (typeof body.total_count === 'number' && body.total_count !== jobs.length)) {
+    fail('Could not read every job of the latest CI run for this main revision.');
+  }
+  const missing = required.filter((name) => {
+    const matches = jobs.filter((job) => job?.name === name);
+    return matches.length !== 1 || matches[0].status !== 'completed' || matches[0].conclusion !== 'success';
+  });
+  if (missing.length) fail(`Web release CI jobs have not passed for this main revision: ${missing.join(', ')}.`);
+  return required.length;
+}
+
 async function requireMainAndCi(env) {
   const expected = validateTarget(env);
   if (!env.GH_TOKEN) fail('GitHub read token missing.');
@@ -187,11 +227,12 @@ async function requireMainAndCi(env) {
   const main = await getJson(`${base}/branches/main`, { headers });
   if (main.status !== 200 || main.body?.commit?.sha !== expected) fail('The main branch advanced; rerun against the new revision after its CI passes.');
   const runs = await getJson(`${base}/actions/workflows/ci.yml/runs?head_sha=${expected}&event=push&per_page=100`, { headers });
-  const latest = Array.isArray(runs.body?.workflow_runs) ? runs.body.workflow_runs
-    .filter((run) => run.head_sha === expected && run.event === 'push')
-    .sort((a, b) => b.id - a.id)[0] : null;
-  if (runs.status !== 200 || latest?.status !== 'completed' || latest?.conclusion !== 'success') fail('The latest full CI for this exact main revision has not passed.');
-  console.log(`Verified source and successful CI for ${expected}.`);
+  const latest = runs.status === 200 ? latestPushRun(runs.body, expected) : null;
+  if (!latest || !Number.isSafeInteger(latest.id)) fail('No push CI run exists for this exact main revision.');
+  const jobs = await getJson(`${base}/actions/runs/${latest.id}/jobs?filter=latest&per_page=100`, { headers });
+  if (jobs.status !== 200) fail('Could not read every job of the latest CI run for this main revision.');
+  const count = requireWebJobs(jobs.body);
+  console.log(`Verified source and ${count} passing Web release CI jobs for ${expected}; mobile jobs are not release gates.`);
 }
 
 async function main() {
