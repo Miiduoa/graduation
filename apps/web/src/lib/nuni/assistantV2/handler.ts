@@ -266,8 +266,7 @@ export async function handleV2(request: NextRequest, action: string, admittedNat
       conversationId,
       schoolId,
     };
-    const restrictedTronClass = action === 'ask' && profile?.id === 'student' && !askScope.restricted &&
-      raw.planProtection === undefined && raw.studyTarget === undefined
+    const restrictedTronClass = action === 'ask' && profile?.id === 'student' && !askScope.restricted
       ? restrictedTronClassRequest(String(raw.question)) : null;
     if (restrictedTronClass) {
       // Exams, quizzes, questionnaires and roll call are the student's own work:
