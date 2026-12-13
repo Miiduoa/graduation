@@ -141,6 +141,23 @@ test.each(['我的作業交了嗎？', '資料模型作業 2 交了沒？', '我
   },
 );
 
+test('a dated receipt question lists only that Taiwan day and status, as the old coursework helper did', async () => {
+  const submitted = assignment(2, { title: '明天已交報告' });
+  submitted.mySubmission = { assignmentId: submitted.id, platformAccountId: accountId, displayName: '學生',
+    body: '繳交內容不得輸出', state: 'submitted', submittedAt: checkedAt, teacherFeedback: null, reviewedAt: null };
+  bffRequest.mockResolvedValue({ assignments: [
+    assignment(1, { title: '明天未交報告' }),
+    submitted,
+    assignment(3, { title: '下週未交報告', dueAt: '2026-11-18T23:59:00+08:00' }),
+  ] });
+  const question = '我明天還沒交的作業有哪些？';
+  expect(nuniAssistantDataIntent(question)).toBe('receipts');
+  const result = await askCampusAssistant(input(question));
+  expect(result.content).toContain('明天未交報告（資料庫管理）｜這次沒看到繳交紀錄');
+  expect(result.content).not.toContain('明天已交報告');
+  expect(result.content).not.toContain('下週未交報告');
+});
+
 test('a submission question without a course or assignment name asks which one, instead of guessing', async () => {
   const result = await askCampusAssistant(input('這份交了嗎？'));
   expect(result.content).toContain('請提供課程或作業名稱');

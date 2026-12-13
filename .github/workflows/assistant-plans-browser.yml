@@ -11,7 +11,6 @@ on:
       - 'apps/mobile/src/screens/NuniPlanAssignmentOpenButton.tsx'
       - 'apps/mobile/src/screens/AssistantConversationLayout.tsx'
       - 'apps/mobile/src/screens/CampusAssistantScreen.tsx'
-      - 'apps/mobile/src/screens/nuni/StudyAssignmentAssistant.tsx'
       - 'apps/mobile/src/services/campusPlanComparison.ts'
       - 'apps/mobile/src/services/campusStudyAgenda.ts'
       - 'apps/mobile/src/services/campusClockAvailability.ts'

@@ -251,9 +251,9 @@ async def check_service_navigation(page, config, report, capture):
     await library.click()
     await expect(trigger.locator('..')).not_to_have_attribute('open', '')
     if config['role'] == 'guest':
-        await page.get_by_role('button', name='開啟校園助理', exact=True).click()
-        assistant = page.get_by_role('dialog', name='校園助理', exact=True)
-        composer = assistant.get_by_role('textbox', name='問校園助理', exact=True)
+        await page.locator('header[data-campus-navigation="true"]').get_by_role('button', name='問 nuni', exact=True).click()
+        assistant = page.get_by_role('dialog', name='問 nuni', exact=True)
+        composer = assistant.get_by_role('textbox', name='問 nuni', exact=True)
         await expect(composer).to_be_focused()
         await composer.fill('圖書館')
         await composer.press('Enter')
