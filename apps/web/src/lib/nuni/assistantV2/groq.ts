@@ -390,7 +390,7 @@ export function fallbackModel(fetcher: typeof fetch = fetch): Model | null {
       fallbackCircuit,
     );
 }
-type QuotaBucket = {
+export type QuotaBucket = {
   minute: number;
   requests: number;
   tokens: number;
@@ -398,17 +398,29 @@ type QuotaBucket = {
   dailyRequests: number;
   dailyTokens: number;
 };
-function emptyBucket(): QuotaBucket {
+export type QuotaReservation = {
+  minute: number;
+  day: number;
+  reserved: number;
+};
+export function emptyQuotaBucket(): QuotaBucket {
   return { minute: 0, requests: 0, tokens: 0, day: 0, dailyRequests: 0, dailyTokens: 0 };
 }
-function claimQuota(bucket: QuotaBucket, kind: ProviderKind, now: number, amount: number): boolean {
-  if (Math.floor(now / 60000) !== bucket.minute) {
-    bucket.minute = Math.floor(now / 60000);
+export function claimQuota(
+  bucket: QuotaBucket,
+  kind: ProviderKind,
+  now: number,
+  amount: number,
+): QuotaReservation | undefined {
+  const minute = Math.floor(now / 60000);
+  const day = Math.floor(now / 86400000);
+  if (minute !== bucket.minute) {
+    bucket.minute = minute;
     bucket.requests = 0;
     bucket.tokens = 0;
   }
-  if (Math.floor(now / 86400000) !== bucket.day) {
-    bucket.day = Math.floor(now / 86400000);
+  if (day !== bucket.day) {
+    bucket.day = day;
     bucket.dailyRequests = 0;
     bucket.dailyTokens = 0;
   }
@@ -419,22 +431,30 @@ function claimQuota(bucket: QuotaBucket, kind: ProviderKind, now: number, amount
     bucket.dailyRequests >= limit.dailyRequests ||
     bucket.dailyTokens + amount > limit.dailyTokens
   )
-    return false;
+    return undefined;
   bucket.requests++;
   bucket.dailyRequests++;
   bucket.tokens += amount;
   bucket.dailyTokens += amount;
-  return true;
+  return { minute, day, reserved: amount };
 }
-function settleQuota(bucket: QuotaBucket, reserved: number, actual: number) {
-  bucket.tokens += actual - reserved;
-  bucket.dailyTokens += actual - reserved;
+export function settleQuota(bucket: QuotaBucket, ticket: QuotaReservation, actual: number) {
+  const delta = actual - ticket.reserved;
+  if (bucket.minute === ticket.minute) bucket.tokens += delta;
+  if (bucket.day === ticket.day) bucket.dailyTokens += delta;
 }
-function refundQuota(bucket: QuotaBucket, amount: number) {
-  bucket.requests = Math.max(0, bucket.requests - 1);
-  bucket.dailyRequests = Math.max(0, bucket.dailyRequests - 1);
-  bucket.tokens = Math.max(0, bucket.tokens - amount);
-  bucket.dailyTokens = Math.max(0, bucket.dailyTokens - amount);
+export function refundQuota(bucket: QuotaBucket, ticket: QuotaReservation) {
+  if (bucket.minute === ticket.minute) {
+    bucket.requests = Math.max(0, bucket.requests - 1);
+    bucket.tokens = Math.max(0, bucket.tokens - ticket.reserved);
+  }
+  if (bucket.day === ticket.day) {
+    bucket.dailyRequests = Math.max(0, bucket.dailyRequests - 1);
+    bucket.dailyTokens = Math.max(0, bucket.dailyTokens - ticket.reserved);
+  }
+}
+function quotaRefundable(error: unknown): boolean {
+  return error instanceof V2Error && error.code === 'PROVIDER_CIRCUIT_OPEN';
 }
 type ProviderPin = { id?: ProviderKind; deadlineAt?: number; requestSignal?: AbortSignal };
 const providerPin = new AsyncLocalStorage<ProviderPin>();
@@ -534,9 +554,9 @@ export function createProviderModel(fetcher: typeof fetch = fetch): Model {
   const groq = groqModel(undefined, fetcher);
   const gemini = geminiModel(fetcher);
   const buckets: Record<ProviderKind, QuotaBucket> = {
-    groq: emptyBucket(),
-    gemini: emptyBucket(),
-    fallback: emptyBucket(),
+    groq: emptyQuotaBucket(),
+    gemini: emptyQuotaBucket(),
+    fallback: emptyQuotaBucket(),
   };
   return async (input) => {
     const pin = providerPin.getStore();
@@ -560,7 +580,8 @@ export function createProviderModel(fetcher: typeof fetch = fetch): Model {
         httpFailures++;
         continue;
       }
-      if (!claimQuota(buckets[provider.kind], provider.kind, Date.now(), amount)) {
+      const ticket = claimQuota(buckets[provider.kind], provider.kind, Date.now(), amount);
+      if (!ticket) {
         continue;
       }
       try {
@@ -569,12 +590,12 @@ export function createProviderModel(fetcher: typeof fetch = fetch): Model {
           requestSignal,
           timeoutMs,
         );
-        settleQuota(buckets[provider.kind], amount, result.usage.total_tokens);
+        settleQuota(buckets[provider.kind], ticket, result.usage.total_tokens);
         if (pin) pin.id = provider.kind;
         logProviderAnswered(provider.kind);
         return result;
       } catch (error) {
-        refundQuota(buckets[provider.kind], amount);
+        if (quotaRefundable(error)) refundQuota(buckets[provider.kind], ticket);
         if (isClientAbort(error, requestSignal))
           throw error instanceof V2Error && error.code === 'ABORTED'
             ? error
