@@ -7,6 +7,10 @@ export type NotificationPreferences = {
   grades: boolean;
   messages: boolean;
   libraryDueWatch: boolean;
+  /** Pop-ups this device raises before a class starts. The notification page lists them either way. */
+  classReminders: boolean;
+  /** Pop-ups when nuni finishes a reply while its window is closed or the app is in the background. */
+  assistantReplies: boolean;
   quietHoursEnabled: boolean;
   quietHoursStart: string;
   quietHoursEnd: string;
@@ -24,6 +28,8 @@ export const defaultNotificationPreferences: NotificationPreferences = {
   grades: true,
   messages: true,
   libraryDueWatch: false,
+  classReminders: true,
+  assistantReplies: true,
   quietHoursEnabled: false,
   quietHoursStart: '22:00',
   quietHoursEnd: '08:00',
@@ -36,6 +42,8 @@ export function normalizeNotificationPreferences(
     ...defaultNotificationPreferences,
     ...(value ?? {}),
     libraryDueWatch: value?.libraryDueWatch === true,
+    classReminders: value?.classReminders !== false,
+    assistantReplies: value?.assistantReplies !== false,
   };
 }
 
@@ -63,6 +71,8 @@ export function pickNotificationPreferences(
     grades: normalized.grades,
     messages: normalized.messages,
     libraryDueWatch: normalized.libraryDueWatch,
+    classReminders: normalized.classReminders !== false,
+    assistantReplies: normalized.assistantReplies !== false,
     quietHoursEnabled: normalized.quietHoursEnabled,
     quietHoursStart: normalized.quietHoursStart,
     quietHoursEnd: normalized.quietHoursEnd,

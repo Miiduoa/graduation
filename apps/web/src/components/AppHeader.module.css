@@ -240,6 +240,26 @@
   color: var(--text);
 }
 
+/* Unread notifications from every source: the account inbox, this device and nuni's replies. */
+.notificationCount {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--danger);
+  color: var(--on-brand);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+}
+
 .account > .voiceTrigger {
   min-height: 48px;
   background: var(--bg-soft);
