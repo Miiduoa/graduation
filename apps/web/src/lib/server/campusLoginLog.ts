@@ -1,34 +1,12 @@
-/** Structured campus-login failures. Never include account, password, cookies, tokens, names or IDs. */
-export function logCampusLoginFailure(details: {
-  code: string;
+/** Structured campus-login logs. Never include account, password, cookies, tokens, names or IDs. */
+type CampusLoginLogDetails = {
+  code?: string;
   stage: string;
   hasId?: boolean;
   loginFieldPresent?: boolean;
   loginMatched?: boolean;
-  loginKeys?: string[];
-  loginValueTypes?: Record<string, 'string' | 'number' | 'other'>;
-  loginValueLengths?: Record<string, number>;
-  nestedUserPresent?: boolean;
-  loginAliasPresent?: boolean;
-  canonicalizableCount?: number;
-  matchingCount?: number;
-  conflictCount?: number;
-  alternateConflictCount?: number;
-  skippedNonCanonicalCount?: number;
-  unreadableCount?: number;
-  wouldMatchIf?: {
-    stringifyInt?: boolean;
-    skipNonCanonical?: boolean;
-    stripS?: boolean;
-    stripPuEduTw?: boolean;
-    nfkc?: boolean;
-    o365st?: boolean;
-  };
-  typedLength?: number;
-  typedCanonicalLength?: number;
-  schoolMailboxPresent?: boolean;
-  schoolMailboxMatched?: boolean;
-  matchedBySchoolMailbox?: boolean;
+  idAliasConflict?: boolean;
+  nestedUserMalformed?: boolean;
   sessionCookieCount?: number;
   sessionPathCoversProfile?: boolean;
   jsonContentType?: boolean;
@@ -36,6 +14,19 @@ export function logCampusLoginFailure(details: {
   sessionRotated?: boolean;
   identityMatched?: boolean;
   sessionRotatedAgain?: boolean;
-}): void {
+  consentReason?:
+    | 'wrong_body_shape'
+    | 'extra_key'
+    | 'duplicate_key'
+    | 'policy_version_mismatch'
+    | 'terms_accepted'
+    | 'adult_confirmed';
+};
+
+export function logCampusLoginFailure(details: CampusLoginLogDetails & { code: string }): void {
   console.info(JSON.stringify({ msg: 'campus_login_failure', ...details }));
+}
+
+export function logCampusLoginInfo(details: CampusLoginLogDetails): void {
+  console.info(JSON.stringify({ msg: 'campus_login', ...details }));
 }

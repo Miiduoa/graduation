@@ -121,15 +121,28 @@ it('keeps role-unverified separate from disconnected and provides one manual ret
 });
 
 it.each([
-  [403, { error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' }],
-  [403, { error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: false }],
-  [502, { error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true }],
-  [403, { error: 'TRONCLASS_RECONNECT_REQUIRED', schoolVerified: true }],
-])('does not claim a linked account for an incomplete endpoint proof (%s, %j)', async (status, body) => {
+  [403, { error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED' }, '校方尚未提供學生或教師身分，請重新確認。'],
+  [403, { error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: false }, '校方尚未提供學生或教師身分，請重新確認。'],
+  [502, { error: 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', schoolVerified: true }, '校方尚未提供學生或教師身分，請重新確認。'],
+  [403, { error: 'TRONCLASS_RECONNECT_REQUIRED', schoolVerified: true }, '學校連線已到期，請重新連線 TronClass。'],
+])('does not claim a linked account for an incomplete endpoint proof (%s, %j)', async (status, body, message) => {
   vi.mocked(fetch).mockResolvedValueOnce(Response.json(body, { status }));
   render(<Bridge />);
-  await screen.findByText('暫時無法確認校園身分，請重新確認。');
+  await screen.findByText(message);
   expect(screen.queryByText(/TronClass 帳號已連結/)).toBeNull();
+  expect(readVerifiedTronClassSchoolAccount()).toBeNull();
+  expect(fixture.signIn).not.toHaveBeenCalled();
+});
+
+it.each([
+  [401, { error: 'TRONCLASS_RECONNECT_REQUIRED' }, '學校連線已到期，請重新連線 TronClass。'],
+  [409, { error: 'TRONCLASS_BINDING_CHANGED' }, '學校連線已變更，請重新確認校園身分。'],
+  [502, { error: 'IDENTITY_EVIDENCE_UNAVAILABLE' }, '暫時無法確認校園身分，請重新確認。'],
+  [502, { error: 'CAMPUS_IDENTITY_UNVERIFIED' }, '暫時無法確認校園身分，請重新確認。'],
+])('does not mint when school-session returns %s %j', async (status, body, message) => {
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(body, { status }));
+  render(<Bridge />);
+  await screen.findByText(message);
   expect(readVerifiedTronClassSchoolAccount()).toBeNull();
   expect(fixture.signIn).not.toHaveBeenCalled();
 });
@@ -216,4 +229,19 @@ it('discards an exchange that finishes after integration is disabled', async () 
   expect(fixture.signIn).not.toHaveBeenCalled();
   expect(fixture.firebase.currentUser).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('shows syncing while a manual retry is in flight', async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json({ error: 'TRONCLASS_AUTH_UNAVAILABLE' }, { status: 503 }));
+  render(<Bridge />);
+  await screen.findByText('校園身分服務暫時無法使用，請稍後重新確認。');
+  let release!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  fireEvent.click(screen.getByRole('button', { name: '重新確認校園身分' }));
+  await screen.findByText('正在同步校園身分…');
+  expect(screen.getByRole('button', { name: '重新確認校園身分' })).toHaveProperty('disabled', true);
+  expect(screen.getByText('同步中')).toBeTruthy();
+  await act(async () => { release(Response.json(receipt())); });
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
 });

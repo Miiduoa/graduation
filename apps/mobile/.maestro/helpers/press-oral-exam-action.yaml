@@ -1,0 +1,57 @@
+appId: ${APP_ID}
+---
+# Press one action button (ACTION_ID) in the oral-exam demo and prove it ran.
+#
+# The workspace scroll view starts below the fixed 口試示範工作區 header
+# (iPhone 15: viewport oral-exam-role-scroll [0,244][402,757], header y 128–182,
+# tab bar y 782–840). iOS still reports buttons scrolled under the header as
+# 100% visible, so neither scrollUntilVisible nor tapOn notices when the button
+# is clipped.
+# - Centering for direction DOWN accepts any button whose centre is above about
+#   y 611, and its one swipe can fling the button to y≈158, under the header
+#   (CI: tap at (201,180) hit the header and 簽到 never registered).
+# - Without centering, the button can stop under the tab bar.
+# So: centre first (keeps the button off the tab bar), then nudge the content
+# down with short, slow swipes until the button's top is below the viewport top.
+# `below:` compares element tops, so `below: oral-exam-role-scroll` means
+# "top edge inside the scroll viewport". Each nudge moves about 175 pt, so a
+# button that starts at or above y 244 ends no lower than about y 420.
+# A pressed action disables its button; waiting for that proves the tap ran.
+- retry:
+    maxRetries: 2
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: ${ACTION_ID}
+          direction: DOWN
+          centerElement: true
+          timeout: 20000
+      - repeat:
+          times: 5
+          commands:
+            - runFlow:
+                when:
+                  notVisible:
+                    id: ${ACTION_ID}
+                    below:
+                      id: oral-exam-role-scroll
+                commands:
+                  - swipe:
+                      start: 50%, 40%
+                      end: 50%, 60%
+                      duration: 1500
+                  - waitForAnimationToEnd:
+                      timeout: 2500
+      - extendedWaitUntil:
+          visible:
+            id: ${ACTION_ID}
+            below:
+              id: oral-exam-role-scroll
+          timeout: 5000
+      - tapOn:
+          id: ${ACTION_ID}
+      - extendedWaitUntil:
+          visible:
+            id: ${ACTION_ID}
+            enabled: false
+          timeout: 5000

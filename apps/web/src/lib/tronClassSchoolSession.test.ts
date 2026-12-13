@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from 'js-sha256';
 import {
   canReadSchoolSession, hasAdmittedTronClassSchoolSession, parseTronClassSchoolSession, prepareSchoolSessionUser, readHiddenSchoolSessionUsers, readSchoolSessionPending,
-  readVerifiedTronClassSchoolAccount, subscribeVerifiedTronClassSchoolAccount,
+  readVerifiedTronClassSchoolAccount, schoolSessionErrorMessage, subscribeVerifiedTronClassSchoolAccount,
   TronClassSchoolSessionController, TronClassSchoolSessionError, type SchoolSessionScope, type SchoolSessionUser,
 } from '@campus/shared/src/tronClassSchoolSession';
 
@@ -60,6 +60,16 @@ function fixture(initial: SchoolSessionUser | null = null) {
 }
 
 describe('TronClass school session bridge', () => {
+  it.each([
+    ['TRONCLASS_RECONNECT_REQUIRED', '學校連線已到期，請重新連線 TronClass。'],
+    ['TRONCLASS_BINDING_CHANGED', '學校連線已變更，請重新確認校園身分。'],
+    ['IDENTITY_EVIDENCE_UNAVAILABLE', '暫時無法確認校園身分，請重新確認。'],
+    ['CAMPUS_IDENTITY_UNVERIFIED', '暫時無法確認校園身分，請重新確認。'],
+    ['CAMPUS_SCHOOL_IDENTITY_UNVERIFIED', '暫時無法確認校園身分，請重新確認。'],
+  ])('maps %s to the intended school-session notice', (code, message) => {
+    expect(schoolSessionErrorMessage(code)).toBe(message);
+  });
+
   it('never admits a newly exchanged Firebase token with legacy authority metadata', async () => {
     const f = fixture();
     f.signIn.mockImplementationOnce(async () => {
@@ -203,8 +213,12 @@ describe('TronClass school session bridge', () => {
     expect(f.changes).toHaveBeenLastCalledWith({ status: 'ready', message: '' });
   });
 
-  it.each(['TRONCLASS_CAMPUS_ACCOUNT_CONFLICT', 'ACCOUNT_UNAVAILABLE', 'SCHOOL_MEMBERSHIP_UNAVAILABLE'])(
-    'clears only a derived school session after a deterministic authority rejection: %s', async code => {
+  it.each([
+    ['TRONCLASS_CAMPUS_ACCOUNT_CONFLICT', '這個學校身分與目前帳號的連結不一致，請重新確認帳號。'],
+    ['ACCOUNT_UNAVAILABLE', '目前帳號無法使用校園功能。'],
+    ['SCHOOL_MEMBERSHIP_UNAVAILABLE', '目前學校身分已停用，請聯絡校方管理員。'],
+  ])(
+    'clears only a derived school session after a deterministic authority rejection: %s', async (code, message) => {
       const initial = user();
       const f = fixture(initial);
       const scope = f.scope('a');
@@ -214,9 +228,41 @@ describe('TronClass school session bridge', () => {
       expect(f.signOut).toHaveBeenCalledWith(initial);
       expect(f.current()).toBeNull();
       expect(scope.exchange).not.toHaveBeenCalled();
-      expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
+      expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message });
     },
   );
+
+  it.each([
+    [401, 'TRONCLASS_RECONNECT_REQUIRED', '學校連線已到期，請重新連線 TronClass。'],
+    [409, 'TRONCLASS_BINDING_CHANGED', '學校連線已變更，請重新確認校園身分。'],
+  ])('clears a derived school session when exchange returns %s %s', async (status, code, message) => {
+    const initial = user();
+    const f = fixture(initial);
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(status, code, false); });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalled();
+    expect(f.signOut).toHaveBeenCalledWith(initial);
+    expect(f.current()).toBeNull();
+    expect(f.signIn).not.toHaveBeenCalled();
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message });
+  });
+
+  it.each([
+    [502, 'IDENTITY_EVIDENCE_UNAVAILABLE', '暫時無法確認校園身分，請重新確認。'],
+    [502, 'CAMPUS_IDENTITY_UNVERIFIED', '暫時無法確認校園身分，請重新確認。'],
+  ])('does not mint when exchange returns %s %s', async (status, code, message) => {
+    const initial = user();
+    const f = fixture(initial);
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(status, code, false); });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalled();
+    expect(f.signIn).not.toHaveBeenCalled();
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message });
+  });
 
   it.each(['TRONCLASS_CAMPUS_ACCOUNT_CONFLICT', 'ACCOUNT_UNAVAILABLE', 'SCHOOL_MEMBERSHIP_UNAVAILABLE'])(
     'preserves an independently signed-in Firebase user when platform authority fails: %s', async code => {
@@ -240,7 +286,8 @@ describe('TronClass school session bridge', () => {
     await f.controller.refresh(true);
     expect(f.signOut).not.toHaveBeenCalled();
     expect(f.current()).toBe(initial);
-    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
+    expect(f.changes).toHaveBeenLastCalledWith(
+      { status: 'error', message: '校園身分服務暫時無法使用，請稍後重新確認。' });
   });
 
   it('treats an unknown campus role as connected but unverified, without retrying automatically', async () => {
@@ -262,19 +309,19 @@ describe('TronClass school session bridge', () => {
   });
 
   it.each([
-    [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', undefined],
-    [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', false],
-    [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', 'true'],
-    [502, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true],
-    [403, 'TRONCLASS_RECONNECT_REQUIRED', true],
-  ])('does not claim a verified school account from incomplete proof (%s, %s, %s)', async (status, code, verified) => {
+    [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', undefined, '校方尚未提供學生或教師身分，請重新確認。'],
+    [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', false, '校方尚未提供學生或教師身分，請重新確認。'],
+    [403, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', 'true', '校方尚未提供學生或教師身分，請重新確認。'],
+    [502, 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', true, '校方尚未提供學生或教師身分，請重新確認。'],
+    [403, 'TRONCLASS_RECONNECT_REQUIRED', true, '學校連線已到期，請重新連線 TronClass。'],
+  ])('does not claim a verified school account from incomplete proof (%s, %s, %s)', async (status, code, verified, message) => {
     const f = fixture(user());
     const scope = f.scope('a');
     scope.exchange = vi.fn(async () => { throw new TronClassSchoolSessionError(status, code, verified); });
     f.controller.setScope(scope);
     await f.controller.refresh(true);
     expect(readVerifiedTronClassSchoolAccount()).toBeNull();
-    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message });
     expect(f.current()).toBeNull();
     expect(f.signIn).not.toHaveBeenCalled();
   });
@@ -316,7 +363,10 @@ describe('TronClass school session bridge', () => {
     if (event === 'refresh') void f.controller.refresh(true);
     if (event === 'dispose') f.controller.dispose();
     expect(readVerifiedTronClassSchoolAccount()).toBeNull();
-    expect(f.changes).toHaveBeenLastCalledWith({ status: 'idle', message: '' });
+    // A manual retry reports progress synchronously; the other events clear to idle.
+    expect(f.changes).toHaveBeenLastCalledWith(event === 'refresh'
+      ? { status: 'syncing', message: '正在同步校園身分…' }
+      : { status: 'idle', message: '' });
     await f.controller.refresh();
   });
 
@@ -424,7 +474,8 @@ describe('TronClass school session bridge', () => {
     pending.resolve(null);
     await f.controller.refresh(true);
     expect(readVerifiedTronClassSchoolAccount()).toBeNull();
-    expect(f.changes).toHaveBeenLastCalledWith({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
+    expect(f.changes).toHaveBeenLastCalledWith(
+      { status: 'error', message: '校方尚未提供學生或教師身分，請重新確認。' });
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -554,6 +605,70 @@ describe('TronClass school session bridge', () => {
     late.resolve(receipt());
     await f.controller.refresh(true);
     expect(readSchoolSessionPending()).toBe(false);
+  });
+
+  it('retries a transient failure automatically with backoff and then recovers', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(503, 'TRONCLASS_AUTH_UNAVAILABLE', false))
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(429, 'TRONCLASS_RATE_LIMITED', false))
+      .mockResolvedValue(receipt());
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    expect(f.changes).toHaveBeenLastCalledWith(
+      { status: 'error', message: '校園身分服務暫時無法使用，請稍後重新確認。' });
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    expect(f.changes).toHaveBeenLastCalledWith(
+      { status: 'error', message: '確認校園身分的請求太頻繁，請稍後再試。' });
+    // Second retry waits longer than the first (15s backoff).
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(scope.exchange).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(scope.exchange).toHaveBeenCalledTimes(3);
+    expect(f.current()?.uid).toBe('school-a');
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'ready', message: '' });
+    // Only the grant-expiry timer remains; the retry schedule is done.
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('does not warn a platform-only account with no binding when status fails', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const scope = f.scope('a');
+    scope.status = vi.fn()
+      .mockRejectedValueOnce(new TronClassSchoolSessionError(503, 'TRONCLASS_AUTH_UNAVAILABLE', false))
+      .mockResolvedValue({ connected: false, revision: null, account: null, expiresAt: null });
+    f.controller.setScope(scope);
+    await f.controller.refresh(true);
+    expect(f.changes.mock.calls.some(([state]) => state.status === 'error')).toBe(false);
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'idle', message: '' });
+    // The silent retry still notices the (absent) binding without exchanging.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(scope.status).toHaveBeenCalledTimes(2);
+    expect(scope.exchange).not.toHaveBeenCalled();
+    expect(f.changes.mock.calls.some(([state]) => state.status === 'error')).toBe(false);
+  });
+
+  it('shows syncing when a manual retry joins an in-flight check', async () => {
+    const f = fixture();
+    const late = deferred<unknown>();
+    const scope = f.scope('a');
+    scope.exchange = vi.fn(() => late.promise);
+    f.controller.setScope(scope);
+    await vi.waitFor(() => expect(scope.exchange).toHaveBeenCalledTimes(1));
+    const joined = f.controller.refresh(true);
+    expect(f.changes).toHaveBeenLastCalledWith(
+      { status: 'syncing', message: '正在同步校園身分…' });
+    expect(scope.exchange).toHaveBeenCalledTimes(1);
+    late.resolve(receipt());
+    await joined;
+    expect(f.changes).toHaveBeenLastCalledWith({ status: 'ready', message: '' });
   });
 
   it('discards a late grant check when the platform changes owners', async () => {

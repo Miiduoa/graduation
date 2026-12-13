@@ -63,6 +63,87 @@ const GRANT_RECHECK_MS = 10 * 60_000;
 // A display receipt stays in memory for at most ten minutes and never outlives
 // its binding. Expiration clears the notice too; it does not trigger a retry.
 const ACCOUNT_VERIFICATION_LIFETIME_MS = 10 * 60_000;
+// Transient failures retry on their own with backoff; the manual retry stays
+// available after the schedule is exhausted.
+const RETRY_DELAYS_MS = [5_000, 15_000, 45_000, 120_000] as const;
+// Deterministic authority rejections: the derived session must be cleared and
+// retrying the same request cannot change the answer.
+const CLEAR_DERIVED_CODES = new Set([
+  'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', 'TRONCLASS_RECONNECT_REQUIRED', 'TRONCLASS_BINDING_CHANGED',
+  'SIGN_IN_REQUIRED', 'SESSION_CHANGED', 'TRONCLASS_CAMPUS_ACCOUNT_CONFLICT',
+  'ACCOUNT_UNAVAILABLE', 'SCHOOL_MEMBERSHIP_UNAVAILABLE',
+]);
+// Codes that by themselves prove a binding or membership exists, so the
+// warning is relevant even before a status read confirms the binding.
+const BOUND_EVIDENCE_CODES = new Set([
+  'TRONCLASS_CAMPUS_ROLE_UNVERIFIED', 'TRONCLASS_RECONNECT_REQUIRED', 'TRONCLASS_BINDING_CHANGED',
+  'TRONCLASS_CAMPUS_ACCOUNT_CONFLICT', 'ACCOUNT_UNAVAILABLE', 'SCHOOL_MEMBERSHIP_UNAVAILABLE',
+]);
+const NON_RETRYABLE_CODES = new Set([
+  ...CLEAR_DERIVED_CODES, 'TRONCLASS_NOT_CONNECTED', 'TRONCLASS_DISABLED',
+  'TRONCLASS_CONFIGURATION_REQUIRED', 'CONFIGURATION_REQUIRED', 'INVALID_INPUT', 'INVALID_REQUEST',
+]);
+
+/** Reason copy per error code; unknown failures keep the generic wording. */
+export function schoolSessionErrorMessage(code: unknown): string {
+  switch (code) {
+    case 'TRONCLASS_RECONNECT_REQUIRED':
+      return '學校連線已到期，請重新連線 TronClass。';
+    case 'TRONCLASS_BINDING_CHANGED':
+    case 'TRONCLASS_COOKIE_REFRESH_CONFLICT':
+      return '學校連線已變更，請重新確認校園身分。';
+    case 'TRONCLASS_CAMPUS_ACCOUNT_CONFLICT':
+      return '這個學校身分與目前帳號的連結不一致，請重新確認帳號。';
+    case 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED':
+      return '校方尚未提供學生或教師身分，請重新確認。';
+    case 'ACCOUNT_UNAVAILABLE':
+      return '目前帳號無法使用校園功能。';
+    case 'SCHOOL_MEMBERSHIP_UNAVAILABLE':
+      return '目前學校身分已停用，請聯絡校方管理員。';
+    case 'SIGN_IN_REQUIRED':
+    case 'SESSION_CHANGED':
+    case 'SESSION_EXPIRED':
+    case 'PLATFORM_SESSION_INVALID':
+      return '登入狀態已變更，請重新登入後再確認校園身分。';
+    case 'RATE_LIMITED':
+    case 'TRONCLASS_RATE_LIMITED':
+    case 'TRONCLASS_LOGIN_RATE_LIMITED':
+      return '確認校園身分的請求太頻繁，請稍後再試。';
+    case 'TRONCLASS_DISABLED':
+    case 'TRONCLASS_CONFIGURATION_REQUIRED':
+    case 'CONFIGURATION_REQUIRED':
+      return '校園身分同步目前未開放，請稍後再試。';
+    case 'TRONCLASS_AUTH_UNAVAILABLE':
+    case 'TRONCLASS_CONNECTION_UNAVAILABLE':
+    case 'TRONCLASS_LOGIN_UNAVAILABLE':
+    case 'SERVICE_UNAVAILABLE':
+    case 'UNAVAILABLE':
+      return '校園身分服務暫時無法使用，請稍後重新確認。';
+    case 'TIMEOUT':
+    case 'READ_TIMEOUT':
+    case 'TRONCLASS_READ_TIMEOUT':
+      return '確認校園身分逾時，請確認網路後重新確認。';
+    case 'IDENTITY_EVIDENCE_UNAVAILABLE':
+    case 'CAMPUS_IDENTITY_UNVERIFIED':
+    case 'CAMPUS_SCHOOL_IDENTITY_UNVERIFIED':
+      return '暫時無法確認校園身分，請重新確認。';
+    default:
+      return '暫時無法確認校園身分，請重新確認。';
+  }
+}
+
+function isRetryableFailure(failure: unknown, code: unknown): boolean {
+  if (typeof code === 'string') {
+    if (code === 'TRONCLASS_BINDING_CHANGED' || code === 'TRONCLASS_COOKIE_REFRESH_CONFLICT') return true;
+    if (NON_RETRYABLE_CODES.has(code)) return false;
+    if (code.endsWith('_RATE_LIMITED') || code === 'RATE_LIMITED') return true;
+  }
+  const status = record(failure)?.status;
+  if (typeof status === 'number') return status >= 500 || status === 408 || status === 429;
+  // No HTTP status: a network-level failure or an unavailable dependency.
+  return true;
+}
+
 let mutations = Promise.resolve();
 let hiddenUsers: readonly string[] = [];
 const visibilityListeners = new Set<() => void>();
@@ -175,6 +256,13 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
   private lastCheck = 0;
   private pending: Promise<void> | null = null;
   private expiryTimer: ReturnType<typeof setTimeout> | undefined;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private retryAttempt = 0;
+  // True only once a binding is confirmed for this scope (status account, an
+  // accepted grant, or a derived session). Without it a failure must not
+  // warn a platform-only account that never bound a school identity.
+  private knownBound = false;
+  private published: SchoolSessionBridgeState = { status: 'idle', message: '' };
   private accountVerificationTimer: ReturnType<typeof setTimeout> | undefined;
   private accepted: { key: string; revision: string; at: number; expiresAt: number; user: U } | null = null;
   constructor(private readonly port: Port<U>) {}
@@ -190,11 +278,13 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
     this.request = null;
     this.pending = null;
     this.lastCheck = 0;
+    this.knownBound = false;
+    this.cancelRetry(true);
     clearTimeout(this.expiryTimer);
     if (this.accepted) hide(this.accepted.user.uid, true);
     if (scope !== undefined && this.accepted?.key !== scope?.key) this.accepted = null;
     setBridgePending(this, !!scope);
-    if (scope !== undefined) void this.refresh(true);
+    if (scope !== undefined) void this.runRefresh(false, true);
   }
 
   connectionChanged() {
@@ -203,19 +293,54 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
     this.request?.abort();
     this.pending = null;
     this.lastCheck = 0;
+    this.knownBound = false;
+    this.cancelRetry(true);
     if (this.accepted) hide(this.accepted.user.uid, true);
     this.accepted = null;
     setBridgePending(this, !!this.scope);
-    void this.refresh(true);
+    void this.runRefresh(false, true);
+  }
+
+  private publish(state: SchoolSessionBridgeState, keepRetry = false) {
+    this.published = state;
+    if (!keepRetry && (state.status === 'ready' || state.status === 'idle')) this.cancelRetry(true);
+    this.port.changed(state);
+  }
+
+  private cancelRetry(resetAttempt = false) {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    if (resetAttempt) this.retryAttempt = 0;
+  }
+
+  private scheduleRetry(scope: SchoolSessionScope) {
+    if (this.retryTimer !== undefined || this.retryAttempt >= RETRY_DELAYS_MS.length) return;
+    const delay = RETRY_DELAYS_MS[this.retryAttempt++];
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      if (this.scope !== scope || !scope.isCurrent() || this.pending) return;
+      void this.runRefresh(false, true);
+    }, delay);
   }
 
   /** undefined pauses for platform verification; null is a confirmed platform logout. */
   async refresh(manual = false): Promise<void> {
+    return this.runRefresh(manual, false);
+  }
+
+  private async runRefresh(manual: boolean, force: boolean): Promise<void> {
     const scope = this.scope;
     if (scope === undefined) return;
-    if (this.pending) return this.pending;
-    if (!manual && Date.now() - this.lastCheck < AUTO_RECHECK_MS) return;
+    if (this.pending) {
+      // A manual retry during an in-flight check must still show progress
+      // instead of leaving the previous warning untouched.
+      if (manual && scope) this.publish({ status: 'syncing', message: '正在同步校園身分…' });
+      return this.pending;
+    }
+    if (!manual && !force && Date.now() - this.lastCheck < AUTO_RECHECK_MS) return;
+    if (manual) this.cancelRetry(true);
     this.clearAccountVerification();
+    if (manual && scope) this.publish({ status: 'syncing', message: '正在同步校園身分…' });
     setBridgePending(this, !!scope);
     this.lastCheck = Date.now();
     const run = ++this.generation;
@@ -235,6 +360,8 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
           const { claims } = await user.getIdTokenResult();
           if (!current() || this.port.currentUser() !== user) return;
           classifiedUsers.set(user, hasBridgeMetadata(claims));
+          if (scope && hasBridgeMetadata(claims) && claims.tronClassOwnerKey === scope.ownerKey)
+            this.knownBound = true;
           if (!hasBridgeMetadata(claims)) hide(user.uid, false);
           const expiresAt = Number(claims.schoolIdentityExpiresAt);
           if (hasBridgeMetadata(claims) && (!bridgeClaims(claims) || !scope || claims.tronClassOwnerKey !== scope.ownerKey ||
@@ -245,10 +372,12 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
           }
         });
         if (!current()) return;
-        if (!scope) { this.port.changed({ status: 'idle', message: '' }); return; }
-        this.port.changed({ status: 'syncing', message: '' });
+        if (!scope) { this.publish({ status: 'idle', message: '' }); return; }
+        if (!manual && this.published.status !== 'error' && this.published.status !== 'unverified')
+          this.publish({ status: 'syncing', message: '' });
         const connection = await scope.status(controller.signal);
         if (!current()) return;
+        this.knownBound = !!connection.account || this.accepted?.key === scope.key;
         const revision = connection.revision;
         const activeBinding = !!connection.account && !!revision && REVISION.test(revision) && connection.connected &&
           (connection.expiresAt === null || Date.parse(connection.expiresAt) > Date.now());
@@ -257,7 +386,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
           Date.now() - this.accepted.at < GRANT_RECHECK_MS) {
           hide(this.accepted.user.uid, false);
           this.scheduleExpiry(this.accepted.expiresAt);
-          this.port.changed({ status: 'ready', message: '' });
+          this.publish({ status: 'ready', message: '' });
           return;
         }
         // A valid campus grant already proves identity. Reopening the app or a new tab
@@ -269,12 +398,13 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
           });
         if (!current()) return;
         if (retained) {
-          this.port.changed({ status: 'ready', message: '' });
+          this.knownBound = true;
+          this.publish({ status: 'ready', message: '' });
           return;
         }
         if (!activeBinding) {
           await this.clearDerived(current);
-          if (current()) this.port.changed({ status: 'idle', message: '' });
+          if (current()) this.publish({ status: 'idle', message: '' });
           return;
         }
         const bindingExpiresAt = Date.parse(connection.expiresAt ?? '');
@@ -295,10 +425,10 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
             // Existing independent school login is not silently replaced by a different person.
             if (!hasBridgeMetadata(claims)) {
               if (previous.uid !== receipt.uid) {
-                this.port.changed({ status: 'error', message: '目前 TronClass 帳號與校園連線不同，請先登出 TronClass 帳號後再試。' });
+                this.publish({ status: 'error', message: '目前 TronClass 帳號與校園連線不同，請先登出 TronClass 帳號後再試。' });
               } else {
                 await this.port.refresh();
-                if (current()) this.port.changed({ status: 'ready', message: '' });
+                if (current()) this.publish({ status: 'ready', message: '' });
               }
               return;
             }
@@ -330,7 +460,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
             this.accepted = { key: scope.key, revision, at: Date.now(), expiresAt, user: issued };
             admittedUsers.set(issued, scope.key);
             this.scheduleExpiry(expiresAt);
-            this.port.changed({ status: 'ready', message: '' });
+            this.publish({ status: 'ready', message: '' });
           } finally {
             // A failed stale sign-out stays hidden until a later cleanup succeeds.
             if (this.port.currentUser()?.uid !== receipt.uid || (current() && this.accepted?.user === issued))
@@ -341,13 +471,16 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
         if (!current()) return;
         const code = record(failure)?.code;
         const roleUnverified = code === 'TRONCLASS_CAMPUS_ROLE_UNVERIFIED';
-        if (roleUnverified || ['TRONCLASS_RECONNECT_REQUIRED', 'TRONCLASS_BINDING_CHANGED', 'SIGN_IN_REQUIRED', 'SESSION_CHANGED',
-          'TRONCLASS_CAMPUS_ACCOUNT_CONFLICT', 'ACCOUNT_UNAVAILABLE', 'SCHOOL_MEMBERSHIP_UNAVAILABLE'].includes(String(code))) {
+        if (typeof code === 'string' && CLEAR_DERIVED_CODES.has(code)) {
           try { await this.clearDerived(current); } catch {
-            if (current()) this.port.changed({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
+            if (current()) {
+              this.publish({ status: 'error', message: schoolSessionErrorMessage(code) });
+              if (scope) this.scheduleRetry(scope);
+            }
             return;
           }
         }
+        if (code === 'TRONCLASS_NOT_CONNECTED') this.knownBound = false;
         if (failure instanceof TronClassSchoolSessionError && failure.schoolVerified && accountVerification &&
           accountVerification.expiresAt > Date.now()) {
           if (current()) {
@@ -358,11 +491,19 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
             this.accountVerificationTimer = expiryTimer;
             setVerifiedAccount(this, accountVerification);
             // Subscribers may synchronously invalidate the owner or binding.
-            if (current()) this.port.changed({ status: 'unverified', message: 'TronClass 帳號已連結，目前尚未取得學生或教師身分。' });
+            if (current()) this.publish({ status: 'unverified', message: 'TronClass 帳號已連結，目前尚未取得學生或教師身分。' });
           }
         } else {
           if (!current()) return;
-          this.port.changed({ status: 'error', message: '暫時無法確認校園身分，請重新確認。' });
+          // No confirmed binding (for example a Google-only account): keep
+          // retrying silently instead of warning about a school identity
+          // that was never bound.
+          if (!this.knownBound && !(typeof code === 'string' && BOUND_EVIDENCE_CODES.has(code))) {
+            this.publish({ status: 'idle', message: '' }, true);
+          } else {
+            this.publish({ status: 'error', message: schoolSessionErrorMessage(code) });
+          }
+          if (scope && isRetryableFailure(failure, code)) this.scheduleRetry(scope);
         }
       }
     };
@@ -392,7 +533,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
     const hadVerification = this.accountVerificationTimer !== undefined;
     clearTimeout(this.accountVerificationTimer);
     this.accountVerificationTimer = undefined;
-    if (hadVerification) this.port.changed({ status: 'idle', message: '' });
+    if (hadVerification) this.publish({ status: 'idle', message: '' });
     setVerifiedAccount(this, null);
   }
 
@@ -417,7 +558,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
 
   private scheduleExpiry(expiresAt: number) {
     clearTimeout(this.expiryTimer);
-    this.expiryTimer = setTimeout(() => { void this.refresh(true); }, Math.max(0, expiresAt - Date.now()));
+    this.expiryTimer = setTimeout(() => { void this.runRefresh(false, true); }, Math.max(0, expiresAt - Date.now()));
   }
 
   dispose() {
@@ -425,6 +566,7 @@ export class TronClassSchoolSessionController<U extends SchoolSessionUser> {
     ++this.generation;
     this.request?.abort();
     clearTimeout(this.expiryTimer);
+    this.cancelRetry(true);
     setBridgePending(this, false);
     this.scope = undefined;
   }

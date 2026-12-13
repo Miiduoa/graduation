@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import nextConfig from '../../../next.config';
 import { STUDENT_ACADEMIC_SECTIONS } from '@campus/shared/src/academicSections';
 import { legacyRewrites } from '../legacy-routing';
-import { appRoute, extractLinkCandidates, extractLinks, files, matchesRoute } from './scan';
+import { appRoute, compileRoute, extractLinkCandidates, extractLinks, files, matchesRoute } from './scan';
 
 const root = path.resolve(import.meta.dirname, '../..');
 // 每個例外都限制來源與目標；新增來源也必須重新審查。
@@ -34,28 +34,37 @@ export async function audit() {
       target: section.webPath,
     })),
   );
+  // Compile each route once per audit, not once for every link/route pair.
+  const routeMatchers = routes.map(compileRoute);
+  const redirectMatchers = redirects.map((rule) => ({ rule, matches: compileRoute(rule.source) }));
+  const legacyMatchers = [...legacy.beforeFiles, ...legacy.fallback].map((rule) => compileRoute(rule.source));
   function resolves(target: string, seen = new Set<string>()): boolean {
     if (seen.has(target)) return false;
     seen.add(target);
-    const rule = redirects.find((rule) => matchesRoute(target, rule.source));
+    const rule = redirectMatchers.find(({ matches }) => matches(target))?.rule;
     if (rule) {
       if (/^https?:\/\//.test(rule.destination)) return true;
       return resolves(rule.destination.replace(/:\w+\*?/g, '__dynamic__'), seen);
     }
     return (
-      routes.some((route) => matchesRoute(target, route)) ||
-      [...legacy.beforeFiles, ...legacy.fallback].some((rule) =>
-        matchesRoute(target, rule.source),
-      ) ||
+      routeMatchers.some((matches) => matches(target)) ||
+      legacyMatchers.some((matches) => matches(target)) ||
       (!target.includes('__dynamic__') &&
         fs.existsSync(path.join(root, '../public', target.split(/[?#]/)[0])))
     );
   }
-  return { links, unknown, routes, broken: links.filter((link) => !resolves(link.target)) };
+  // Cache only complete top-level resolutions; recursive redirect cycle state is not reusable.
+  const resolvedTargets = new Map<string, boolean>();
+  const broken = links.filter((link) => {
+    if (!resolvedTargets.has(link.target)) resolvedTargets.set(link.target, resolves(link.target));
+    return !resolvedTargets.get(link.target);
+  });
+  return { links, unknown, routes, broken };
 }
 
 describe('站內連結完整性', () => {
-  // CI 全庫 coverage 下曾耗時 17.4 秒；僅延長掃描期限，不變更斷鏈斷言。
+  // 全庫掃描在 CI coverage 與平行 worker 競爭下曾超過 60 秒；scan 已改為
+  // 詞彙作用域解析並跳過無觸發條件的檔案，期限留 120 秒餘裕，不變更斷鏈斷言。
   it('所有導航連結都有頁面、端點、靜態檔或已知導向', async () => {
     const { broken, links, unknown, routes } = await audit();
     if (process.env.LINK_INTEGRITY_REPORT === '1') {
@@ -101,7 +110,23 @@ describe('站內連結完整性', () => {
         `已失效的例外：${item.file} ${item.target}`,
       ).toBe(true);
     }
-  }, 60_000);
+  }, 120_000);
+  it('重用路由比對器時保留靜態、動態、查詢參數與 catch-all 邊界', () => {
+    const cases: [string, string, boolean][] = [
+      ['/', '/', true], ['/foo', '/', false],
+      ['/course/123?tab=x#part', '/course/[id]', true],
+      ['/course/123/missing', '/course/[id]', false],
+      ['/a', '/a/[[...path]]', true], ['/a', '/a/[...path]', false],
+      ['/old/a/b', '/old/:path*', true], ['/old/a/b', '/old/:path', false],
+      ['/a.b', '/a.b', true], ['/axb', '/a.b', false],
+    ];
+    for (const [target, route, expected] of cases) {
+      const matches = compileRoute(route);
+      expect(matches(target)).toBe(expected);
+      expect(matches('/unrelated')).toBe(false);
+      expect(matches(target)).toBe(expected);
+    }
+  });
   it('遞迴解析導航呼叫、href、邏輯分支與動態拼接', () => {
     const { links, unknown } = extractLinkCandidates(
       `

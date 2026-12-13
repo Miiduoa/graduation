@@ -760,7 +760,13 @@ it('fits route details and direction controls when the physical board narrows', 
   expect(sharedBoard).not.toMatch(/(?:border|box-shadow|container):/);
   expect(css).toMatch(/\.physicalBoard \{[^}]*container: campus-board \/ inline-size;/);
   expect(css).toMatch(/\.routeBadge \{[\s\S]*?white-space: nowrap;/);
-  expect(css).toMatch(/\.physicalArrival \.arrivalRow \{[^}]*grid-template-columns: minmax\(3.5rem, max-content\) minmax\(0, 1fr\) auto;/);
+  // Wide boards keep badge, destination and time on one flex line so 表定 never
+  // runs past the list edge; narrow boards go back to the stacked grid.
+  expect(css).toMatch(/\.physicalArrival \.arrivalRow \{[^}]*display: flex;/);
+  expect(css).toMatch(/\.physicalArrival \.arrivalRow > \.rowEta \{[^}]*flex: none;[^}]*margin-inline-start: auto;/);
+  expect(css).not.toMatch(/\.physicalArrival \.rowEta \{[^}]*min-width: min\(100%/);
+  expect(css).toMatch(/@container campus-board \(max-width: 30rem\) \{[\s\S]*?\.physicalArrival \.arrivalRow \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto;/);
+  expect(css).not.toMatch(/\.arrivalRow\[aria-current='true'\] \{[^}]*box-shadow/);
   expect(css).toMatch(/\.arrivalRow \{[^}]*grid-template-columns: 56px minmax\(0, 1fr\) auto;/);
   expect(css).toMatch(/\.campusFirst > \.modeBar button \{[\s\S]*?flex: 1 1 0;/);
   expect(css).toMatch(/\.rowCopy strong \{[^}]*white-space: nowrap;/);
