@@ -258,7 +258,7 @@ it('asks an unsigned visitor to sign in instead of showing a fake gradebook', ()
   expect(screen.getByRole('heading', { name: '課業成績與回饋' })).toBeTruthy();
   expect(screen.getByText(GRADE_COPY.unsigned)).toBeTruthy();
   expect(screen.getByRole('button', { name: '使用 Google 帳號繼續' })).toBeTruthy();
-  expect(screen.queryByRole('link', { name: '學校帳號登入' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'TronClass 登入' })).toBeNull();
   expect(screen.queryByText(/學校成績請切換至學期成績/)).toBeNull();
 });
 

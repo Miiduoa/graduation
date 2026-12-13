@@ -351,7 +351,7 @@ async function openNotifications() {
   fireEvent.click(screen.getByRole('button', { name: '通知' }));
   const save = screen.getByRole('button', { name: '儲存通知設定' }) as HTMLButtonElement;
   await waitFor(() => expect(save.disabled).toBe(false));
-  const heading = screen.getByRole('heading', { name: '學校帳號通知' });
+  const heading = screen.getByRole('heading', { name: 'TronClass 帳號通知' });
   const description = document.getElementById(heading.getAttribute('aria-describedby')!);
   expect(description?.textContent).toContain('選擇要接收的內容');
   expect(description?.className).toMatch(/srOnly/);
@@ -750,7 +750,7 @@ it('offers useful account and notification next steps for a course-only account'
   expect(screen.getByRole('link', { name: '帳號與學校資格' }).getAttribute('href')).toBe(
     '/classroom/account',
   );
-  expect(screen.queryByRole('link', { name: '連線學校帳號' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '連線 TronClass' })).toBeNull();
   expect(screen.queryByText('訪客')).toBeNull();
   expect(screen.queryByLabelText('姓名')).toBeNull();
   expect(screen.queryByRole('button', { name: '儲存資料' })).toBeNull();
@@ -942,7 +942,7 @@ it('keeps an unsaved assistant permission draft visible across sections and warn
   fireEvent.click(screen.getByRole('button', { name: '助理權限' }));
   const leave = (await screen.findByRole('switch', { name: '送出請假申請' })) as HTMLButtonElement;
   await waitFor(() => expect(leave.disabled).toBe(false));
-  expect(saveStatus('assistant-save-status')).toBe('儲存到目前的學校帳號。');
+  expect(saveStatus('assistant-save-status')).toBe('儲存到目前的 TronClass 帳號。');
   fireEvent.click(leave);
   expect(saveStatus('assistant-save-status')).toBe('有未儲存的變更');
   const nav = screen.getByRole('button', { name: '助理權限' });
@@ -958,7 +958,7 @@ it('keeps an unsaved assistant permission draft visible across sections and warn
   fireEvent.click(screen.getByRole('button', { name: '助理權限' }));
   expect(screen.getByRole('switch', { name: '送出請假申請' }).getAttribute('aria-checked')).toBe('true');
   fireEvent.click(screen.getByRole('switch', { name: '送出請假申請' }));
-  expect(saveStatus('assistant-save-status')).toBe('儲存到目前的學校帳號。');
+  expect(saveStatus('assistant-save-status')).toBe('儲存到目前的 TronClass 帳號。');
   expect(screen.getByRole('button', { name: '助理權限' }).getAttribute('aria-describedby')).toBeNull();
   const after = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(after);

@@ -96,7 +96,7 @@ function GuestRegistrationNotice({
         <section className={styles.panel} role="status">
           <h3>學校登入尚未開放</h3>
           <p>
-            報名需要有效的學校帳號。目前無法連線學校帳號，你仍可查看活動資訊。
+            報名需要有效的 TronClass 帳號。目前無法連線 TronClass，你仍可查看活動資訊。
           </p>
           <Link className="btn" href={loginHref}>
             查看學校登入說明
@@ -106,7 +106,7 @@ function GuestRegistrationNotice({
     }
     return (
       <section className={styles.panel} role="status">
-        <h3>報名需要學校帳號</h3>
+        <h3>報名需要 TronClass 帳號</h3>
         <p>
           目前只開放 Google 平台登入，學校登入尚未開放，因此暫時無法報名。你仍可查看活動資訊。
         </p>
@@ -122,7 +122,7 @@ function GuestRegistrationNotice({
       <section className={styles.panel} role="status">
         <h3>這所學校尚未開放登入</h3>
         <p>
-          目前的學校登入只支援靜宜大學。你仍可瀏覽活動，報名需使用該校的有效學校帳號。
+          目前的學校登入只支援靜宜大學。你仍可瀏覽活動，報名需使用該校的有效 TronClass 帳號。
         </p>
         <Link className="btn" href={loginHref}>
           查看學校登入說明
@@ -133,10 +133,10 @@ function GuestRegistrationNotice({
 
   return (
     <section className={styles.panel}>
-      <h3>報名需要學校帳號</h3>
-      <p>瀏覽活動不需登入。若要報名，請先連線與目前瀏覽學校相符的學校帳號。</p>
+      <h3>報名需要 TronClass 帳號</h3>
+      <p>瀏覽活動不需登入。若要報名，請先連線與目前瀏覽學校相符的 TronClass 帳號。</p>
       <Link className="btn primary" href={loginHref}>
-        連線學校帳號後回到此活動
+        連線 TronClass 後回到此活動
       </Link>
     </section>
   );
@@ -154,7 +154,7 @@ function MembershipNotice({
   if (membership.status === 'auth-loading' || membership.status === 'membership-loading') {
     return (
       <p className={styles.notice} role="status">
-        正在確認學校帳號資格…
+        正在確認 TronClass 帳號資格…
       </p>
     );
   }
@@ -165,9 +165,9 @@ function MembershipNotice({
     return (
       <section className={styles.panel} role="status">
         <h3>學校資格尚未確認</h3>
-        <p>暫時無法確認報名資格。請稍後再試，或重新連線學校帳號。</p>
+        <p>暫時無法確認報名資格。請稍後再試，或重新連線 TronClass。</p>
         <Link className="btn" href={buildCampusEventLoginHref(returnPath)}>
-          重新連線學校帳號
+          重新連線 TronClass
         </Link>
       </section>
     );
@@ -176,9 +176,9 @@ function MembershipNotice({
     return (
       <section className={styles.panel} role="status">
         <h3>目前帳號無法報名這所學校的活動</h3>
-        <p>目前帳號無法確認此報名。請確認你的學校資格，或重新連線學校帳號。</p>
+        <p>目前帳號無法確認此報名。請確認你的學校資格，或重新連線 TronClass。</p>
         <Link className="btn" href={buildCampusEventLoginHref(returnPath)}>
-          重新連線學校帳號
+          重新連線 TronClass
         </Link>
       </section>
     );

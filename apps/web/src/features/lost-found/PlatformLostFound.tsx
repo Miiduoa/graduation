@@ -68,7 +68,7 @@ export function PlatformLostFound({
             <div className={styles.toolbar}>
               <div>
                 <h2>用 {ACCOUNT_TERMS.platformAccount}刊登</h2>
-                <p className={styles.scopeNote}>{context.schoolName} · 不需要先連線學校帳號</p>
+                <p className={styles.scopeNote}>{context.schoolName} · 不需要先連線 TronClass</p>
               </div>
               <Link
                 className={styles.link}
@@ -77,7 +77,7 @@ export function PlatformLostFound({
                   new URLSearchParams({ schoolId: context.schoolId, source: 'school' })
                 }
               >
-                學校帳號的舊刊登
+                TronClass 帳號的舊刊登
               </Link>
             </div>
           </section>

@@ -97,7 +97,7 @@ it('uses the real school selector and keeps the question and task context throug
   expect(destination.searchParams.get('taskProfile')).toBe('merchant');
   expect(destination.searchParams.get('campus')).toBe('nthu');
   view.rerender(<Entry />);
-  const login = new URL(screen.getByRole('link', { name: '用學校帳號登入' }).getAttribute('href')!, 'https://nuni.test');
+  const login = new URL(screen.getByRole('link', { name: '用 TronClass 登入' }).getAttribute('href')!, 'https://nuni.test');
   const returnUrl = new URL(login.searchParams.get('returnUrl')!, 'https://nuni.test');
   expect(returnUrl.searchParams.get('q')).toBe('查我的門市營運概況');
   expect(returnUrl.searchParams.get('taskProfile')).toBe('merchant');
@@ -120,7 +120,7 @@ it('retains the draft when the selected source recovers without running the ques
   state.functionsConfigured = true;
   view.rerender(<Entry />);
   expect(screen.getByRole('textbox', { name: '保留的問題' })).toHaveProperty('value', '查我的門市營運概況');
-  expect(screen.getByRole('link', { name: '用學校帳號登入' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '用 TronClass 登入' })).toBeTruthy();
   expect(screen.queryByRole('form', { name: '傳送問題' })).toBeNull();
   expect(callCampusAssistant).not.toHaveBeenCalled();
   expect(getCampusAssistantSnapshot).not.toHaveBeenCalled();

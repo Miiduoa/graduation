@@ -109,7 +109,7 @@ test('a role verification failure offers a manual retry without re-binding', asy
     return receipt();
   });
   const view = render(<TronClassSchoolSessionBridge />);
-  await view.findByText('學校帳號已連結，目前尚未取得學生或教師身分。');
+  await view.findByText('TronClass 帳號已連結，目前尚未取得學生或教師身分。');
   expect(mockSignIn).not.toHaveBeenCalled();
   expect(readVerifiedTronClassSchoolAccount()).toMatchObject({
     scopeKey: JSON.stringify(['a', 'context-a']), ownerKey: 'platform:a', bindingRevision: revision,

@@ -115,7 +115,7 @@ it('keeps existing school favorites separate when both identities are signed in'
   render(<MapClient school="pu" />);
   await favoriteButton();
   expect(screen.getByRole('button', { name: '取消收藏正門' })).toBeTruthy();
-  expect(screen.getByText('目前使用學校帳號的雲端收藏。')).toBeTruthy();
+  expect(screen.getByText('目前使用 TronClass 的雲端收藏。')).toBeTruthy();
   expect(screen.queryByText(/換裝置不會自動同步/)).toBeNull();
   fireEvent.click(await favoriteButton());
   await waitFor(() => expect(setMapFavorite).toHaveBeenCalledWith('school-account', 'pu', places[0], true, expect.any(Function)));

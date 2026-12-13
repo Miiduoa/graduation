@@ -29,7 +29,7 @@ vi.mock('@/components/SchoolScopePlaceholder', () => ({
   SchoolScopePlaceholder: () => <p role="status">選擇校園</p>,
 }));
 vi.mock('@/components/SchoolAccountRequired', () => ({
-  SchoolAccountRequired: () => <p>需要學校帳號</p>,
+  SchoolAccountRequired: () => <p>需要 TronClass 帳號</p>,
 }));
 vi.mock('@/lib/leaveRequests', async (original) => ({
   ...(await original<typeof import('@/lib/leaveRequests')>()),

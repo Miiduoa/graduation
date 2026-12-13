@@ -72,7 +72,7 @@ function ResidentAnnouncements({ uid, schoolId, id }: { uid: string; schoolId: s
   if (feed.status !== 'ready') return (
     <div className={styles.panel}>
       <p role="alert">{feed.status === 'denied'
-        ? '目前的學校帳號無法查看本棟公告，請確認學校身分與住宿名冊。'
+        ? '目前的 TronClass 帳號無法查看本棟公告，請確認學校身分與住宿名冊。'
         : '暫時無法讀取本棟公告，請稍後再試。'}</p>
       <button type="button" onClick={retry}>重新讀取</button>
     </div>
@@ -127,7 +127,7 @@ export default function DormAnnouncementPage({ params, searchParams }: {
         : malformed ? <div className={styles.panel}>
           <p role="alert">公告連結不完整。</p><Link href={dormAnnouncementHref(sourceSchool)}>查看本棟公告列表</Link>
         </div>
-        : !user ? <SchoolAccountRequired returnUrl={returnUrl} alternative="請以住宿名冊使用的學校帳號登入查看本棟公告。" />
+        : !user ? <SchoolAccountRequired returnUrl={returnUrl} alternative="請以住宿名冊使用的 TronClass 登入查看本棟公告。" />
         : <ResidentAnnouncements key={JSON.stringify([user.uid, sourceSchool, id])}
             uid={user.uid} schoolId={sourceSchool} id={id} />}
       <p><Link href={`/dormitory${campus.schoolSearch}`}>返回宿舍服務</Link></p>

@@ -143,7 +143,7 @@ it('reconnects to the same homework and keeps its list origin without copying un
   window.history.replaceState(null, '', '/school-lms/homework/10001/20001?campus=pu&course=10001&view=homework&action=submit&token=private');
   vi.mocked(loadTronClassLms).mockRejectedValueOnce(new AcademicConnectionError('reconnect'));
   render(<HomeworkDetailPage />);
-  const login = new URL((await screen.findByRole('link', { name: '重新連線學校帳號' })).getAttribute('href')!, window.location.origin);
+  const login = new URL((await screen.findByRole('link', { name: '重新連線 TronClass' })).getAttribute('href')!, window.location.origin);
   expect(login.searchParams.get('campus')).toBe('pu');
   const destination = new URL(login.searchParams.get('returnUrl')!, window.location.origin);
   expect(destination.pathname).toBe('/school-lms/homework/10001/20001');

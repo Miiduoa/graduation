@@ -1,12 +1,30 @@
 import { expect, it } from 'vitest';
 import {
+  campusIdentityEvidenceLogFields,
   inspectTronClassCampusIdentityEvidence,
   matchesTronClassCampusProfileLogin,
   parseTronClassCampusIdentityEvidence as campus,
   parseTronClassStudentIdentityEvidence as parse,
+  type TronClassIdentityEvidenceInspection,
 } from './tronClassIdentityEvidence';
 
 const valid = { id: 44, login_name: 's1234567', role: 'teacher', email: 'fixture@example.test' };
+const identity = { schoolId: 'pu', source: 'authenticated-profile', issuer: 'https://tronclass.pu.edu.tw', subject: '44' } as const;
+
+function identityFlags(inspection: TronClassIdentityEvidenceInspection) {
+  return {
+    hasId: inspection.hasId,
+    loginFieldPresent: inspection.loginFieldPresent,
+    loginMatched: inspection.loginMatched,
+  };
+}
+
+function leakPattern(account: string) {
+  return new RegExp(
+    `${account}|s1234567|1234567@pu\\.edu\\.tw|s1234567@o365st\\.pu\\.edu\\.tw|fixture@example\\.test|測試同學|session=`,
+    'i',
+  );
+}
 
 it('projects only a tenant-scoped numeric profile subject, never roles or input identifiers', () => {
   expect(parse(valid, '1234567@pu.edu.tw')).toEqual({
@@ -27,7 +45,6 @@ it.each([
   { ...valid, user_name: 's1234568' },
   { ...valid, user_no: 's1234568' },
   { ...valid, user: { user_no: 's1234568' } },
-  { id: 44, user_no: 1234567 },
   { ...valid, user: { login_name: 's1234568' } },
   { id: 44, email: 's1234567@pu.edu.tw' },
   { id: 44, login_name: ['s1234567'] },
@@ -63,18 +80,205 @@ it('accepts a matching nested login identifier from the CAS profile shape', () =
 });
 
 it('reports identity inspection booleans without exposing profile values', () => {
-  expect(inspectTronClassCampusIdentityEvidence(
+  expect(identityFlags(inspectTronClassCampusIdentityEvidence(
     { id: 44, user: { login_name: 's1234567' } }, 'S1234567@PU.EDU.TW',
-  )).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: true });
-  expect(inspectTronClassCampusIdentityEvidence(
+  ))).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: true });
+  expect(identityFlags(inspectTronClassCampusIdentityEvidence(
     { id: 44, user: { login_name: 'other' } }, 's1234567',
-  )).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: false });
-  expect(inspectTronClassCampusIdentityEvidence(
+  ))).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: false });
+  expect(identityFlags(inspectTronClassCampusIdentityEvidence(
     { id: 44, email: 's1234567@pu.edu.tw' }, 's1234567',
-  )).toEqual({ hasId: true, loginFieldPresent: false, loginMatched: false });
-  expect(inspectTronClassCampusIdentityEvidence(
+  ))).toEqual({ hasId: true, loginFieldPresent: false, loginMatched: false });
+  expect(identityFlags(inspectTronClassCampusIdentityEvidence(
     { id: '44', login_name: 's1234567' }, 's1234567',
-  )).toEqual({ hasId: false, loginFieldPresent: true, loginMatched: true });
+  ))).toEqual({ hasId: false, loginFieldPresent: true, loginMatched: true });
+  for (const [profile, account] of [
+    [{ id: 44, user: { login_name: 's1234567' } }, 'S1234567@PU.EDU.TW'],
+    [{ id: 44, user: { login_name: 'other' } }, 's1234567'],
+    [{ id: 44, email: 's1234567@pu.edu.tw' }, 's1234567'],
+    [{ id: '44', login_name: 's1234567' }, 's1234567'],
+  ] as const) {
+    expect(JSON.stringify(inspectTronClassCampusIdentityEvidence(profile, account)))
+      .not.toMatch(leakPattern(account));
+  }
+});
+
+it('accepts a matching numeric user_no as the same student identifier', () => {
+  expect(parse({ id: 44, user_no: 1234567 }, 's1234567')).toEqual(identity);
+  expect(parse({ id: 44, user_no: 1234567 }, '1234567@pu.edu.tw')).toEqual(identity);
+  expect(campus({ id: 44, user_no: 1234567 }, 's1234567')).toEqual(identity);
+  expect(parse({ id: 44, login_name: 's1234567', user_no: 1234567 }, 's1234567')).toEqual(identity);
+});
+
+it('skips a display name beside a matching login identifier', () => {
+  expect(parse({ id: 44, login_name: 's1234567', user_name: '測試同學' }, 's1234567')).toEqual(identity);
+  expect(campus({ id: 44, login_name: 's1234567', user_name: '測試同學' }, '1234567@pu.edu.tw'))
+    .toEqual(identity);
+});
+
+it('skips an o365st login_name when another canonicalizable field matches', () => {
+  expect(parse(
+    { id: 44, login_name: 's1234567@o365st.pu.edu.tw', user_no: '1234567' }, 's1234567',
+  )).toEqual(identity);
+});
+
+it('still rejects two canonicalizable login fields that disagree', () => {
+  expect(parse({ id: 44, login_name: 's1234567', user_no: 's1234568' }, 's1234567')).toBeNull();
+  expect(campus({ id: 44, login_name: 's1234567', user_no: 's1234568' }, 's1234567')).toBeNull();
+});
+
+it('still rejects email-only, array, and non-integer login fields', () => {
+  expect(parse({ id: 44, email: 's1234567@pu.edu.tw' }, 's1234567')).toBeNull();
+  expect(parse({ id: 44, login_name: ['s1234567'] }, 's1234567')).toBeNull();
+  expect(parse({ id: 44, user_no: 12.5 }, 's1234567')).toBeNull();
+  expect(parse({ id: 44, user_no: { id: 's1234567' } }, 's1234567')).toBeNull();
+  expect(inspectTronClassCampusIdentityEvidence(
+    { id: 44, login_name: ['s1234567'] }, 's1234567',
+  )).toMatchObject({
+    loginFieldPresent: true, loginMatched: false, unreadableCount: 1, canonicalizableCount: 0,
+  });
+});
+
+it('does not accept an o365st field as the only login identifier', () => {
+  expect(parse({ id: 44, login_name: 's1234567@o365st.pu.edu.tw' }, 's1234567')).toBeNull();
+  expect(identityFlags(inspectTronClassCampusIdentityEvidence(
+    { id: 44, login_name: 's1234567@o365st.pu.edu.tw' }, 's1234567',
+  ))).toEqual({ hasId: true, loginFieldPresent: false, loginMatched: false });
+});
+
+it.each([
+  { id: 44, login_name: 's1234568@o365st.pu.edu.tw', user_no: '1234567' },
+  { id: 44, login_name: '1234568@O365ST.PU.EDU.TW', user_no: 1234567 },
+  { id: 44, user: { user_name: 's1234568@o365st.pu.edu.tw', user_no: 1234567 } },
+])('rejects an o365st address naming another student even beside a matching field (%j)', (profile) => {
+  expect(parse(profile, 's1234567')).toBeNull();
+  expect(campus(profile, 's1234567')).toBeNull();
+});
+
+it.each([
+  { id: 44, login_name: 'test.teacher', user_no: 1234567 },
+  { id: 44, user: { login_name: 'test.teacher@pu.edu.tw', user_no: '1234567' } },
+  { id: 44, login_name: 'test.teacher@o365st.pu.edu.tw', user_no: '1234567' },
+  { id: 44, user_name: 'test.teacher@pu.edu.tw', user_no: '1234567' },
+])('rejects a staff account the student path cannot canonicalize but can recognize (%j)', (profile) => {
+  expect(parse(profile, 's1234567')).toBeNull();
+});
+
+it('keeps an English display name in user_name compatible on the student path', () => {
+  expect(parse({ id: 44, user_no: 1234567, user_name: 'Alex' }, 's1234567')).toEqual(identity);
+  expect(parse({ id: 44, login_name: 's1234567', user: { userName: 'Alex Chen' } }, 's1234567'))
+    .toEqual(identity);
+});
+
+it('uses a same-account o365st address only as a non-conflict, never as the match', () => {
+  expect(parse({ id: 44, login_name: 'S1234567@O365ST.PU.EDU.TW', user_no: 1234567 }, '1234567@pu.edu.tw'))
+    .toEqual(identity);
+  expect(campus({ id: 44, login_name: '1234567@o365st.pu.edu.tw', user_no: '1234567' }, 's1234567'))
+    .toEqual(identity);
+  expect(parse({ id: 44, login_name: 's1234567@o365st.pu.edu.tw', user_name: 'Alex' }, 's1234567')).toBeNull();
+});
+
+it('reports an alternate-spelling conflict by count only', () => {
+  const inspection = inspectTronClassCampusIdentityEvidence(
+    { id: 44, login_name: 's1234568@o365st.pu.edu.tw', user_no: 1234567 }, 's1234567',
+  );
+  expect(identityFlags(inspection)).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: false });
+  expect(inspection).toMatchObject({
+    canonicalizableCount: 1,
+    matchingCount: 1,
+    conflictCount: 1,
+    alternateConflictCount: 1,
+    skippedNonCanonicalCount: 0,
+  });
+  expect(JSON.stringify(campusIdentityEvidenceLogFields(inspection)))
+    .not.toMatch(/s1234568|1234567|@/i);
+});
+
+it('reports numeric user_no shape without the student id itself', () => {
+  const inspection = inspectTronClassCampusIdentityEvidence(
+    { id: 44, user_no: 1234567, login: 's1234567' }, 's1234567',
+  );
+  expect(identityFlags(inspection)).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: true });
+  expect(inspection).toMatchObject({
+    loginKeys: ['user_no'],
+    loginValueTypes: { user_no: 'number' },
+    loginValueLengths: { user_no: 7 },
+    nestedUserPresent: false,
+    loginAliasPresent: true,
+    canonicalizableCount: 1,
+    matchingCount: 1,
+    conflictCount: 0,
+    skippedNonCanonicalCount: 0,
+    unreadableCount: 0,
+    wouldMatchIf: {
+      stringifyInt: true,
+      skipNonCanonical: false,
+      stripS: true,
+      stripPuEduTw: true,
+      nfkc: true,
+      o365st: true,
+    },
+    typedLength: 8,
+    typedCanonicalLength: 7,
+  });
+  expect(JSON.stringify(campusIdentityEvidenceLogFields(inspection))).not.toMatch(leakPattern('s1234567'));
+});
+
+it('reports a skipped display name beside a matching login', () => {
+  const inspection = inspectTronClassCampusIdentityEvidence(
+    { id: 44, login_name: 's1234567', user_name: '測試同學' }, 's1234567',
+  );
+  expect(identityFlags(inspection)).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: true });
+  expect(inspection).toMatchObject({
+    skippedNonCanonicalCount: 1,
+    canonicalizableCount: 1,
+    matchingCount: 1,
+    wouldMatchIf: {
+      stringifyInt: false,
+      skipNonCanonical: true,
+      stripS: true,
+      stripPuEduTw: true,
+      nfkc: true,
+      o365st: true,
+    },
+  });
+  expect(JSON.stringify(inspection)).not.toMatch(leakPattern('s1234567'));
+});
+
+it('reports o365st-only login as unmatched while noting that rewrite would match', () => {
+  const inspection = inspectTronClassCampusIdentityEvidence(
+    { id: 44, login_name: 's1234567@o365st.pu.edu.tw' }, 's1234567',
+  );
+  expect(identityFlags(inspection)).toEqual({ hasId: true, loginFieldPresent: false, loginMatched: false });
+  expect(inspection).toMatchObject({
+    loginKeys: ['login_name'],
+    skippedNonCanonicalCount: 1,
+    canonicalizableCount: 0,
+    wouldMatchIf: {
+      stringifyInt: false,
+      skipNonCanonical: false,
+      stripS: false,
+      stripPuEduTw: false,
+      nfkc: false,
+      o365st: true,
+    },
+  });
+  expect(JSON.stringify(inspection)).not.toMatch(leakPattern('s1234567'));
+});
+
+it('reports conflicting canonicalizable fields without writing either identifier', () => {
+  const inspection = inspectTronClassCampusIdentityEvidence(
+    { id: 44, login_name: 's1234567', user_no: 's1234568', email: 's1234567@pu.edu.tw' },
+    's1234567',
+  );
+  expect(identityFlags(inspection)).toEqual({ hasId: true, loginFieldPresent: true, loginMatched: false });
+  expect(inspection).toMatchObject({
+    loginKeys: ['login_name', 'user_no'],
+    canonicalizableCount: 2,
+    matchingCount: 1,
+    conflictCount: 1,
+  });
+  expect(JSON.stringify(campusIdentityEvidenceLogFields(inspection))).not.toMatch(leakPattern('s1234567'));
 });
 
 it.each([

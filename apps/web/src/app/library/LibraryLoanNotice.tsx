@@ -27,7 +27,7 @@ export function LibraryLoanNotice(props: {
   loanId: string;
 }) {
   const { user, loading } = useAuth();
-  if (loading) return <StatusView kind="loading" title="正在確認學校帳號…" />;
+  if (loading) return <StatusView kind="loading" title="正在確認 TronClass 帳號…" />;
   if (!user) {
     const { schoolId, sourceSchoolId, loanId } = props;
     if (
@@ -53,7 +53,7 @@ export function LibraryLoanNotice(props: {
           返回我的
         </Link>
         <span id="library-loan-login-hint" className={kit.srOnly}>
-          請登入原學校帳號查看這筆站內借閱。
+          請登入原 TronClass 帳號查看這筆站內借閱。
         </span>
       </section>
     );

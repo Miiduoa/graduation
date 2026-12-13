@@ -130,7 +130,7 @@ const services = [
   },
   {
     id: 'app-orders', label: 'App 餐廳訂單', href: '/orders', category: 'life', access: 'school',
-    summary: '使用學校帳號查看在 App 餐廳建立的訂單、取餐號碼與店家處理進度。', mobileRoute: 'StudentOrders',
+    summary: '使用 TronClass 查看在 App 餐廳建立的訂單、取餐號碼與店家處理進度。', mobileRoute: 'StudentOrders',
   },
   {
     id: 'dormitory', label: '宿舍服務', href: '/dormitory', category: 'life', access: 'public',
@@ -146,11 +146,11 @@ const services = [
   },
   {
     id: 'requests', label: '申請進度', href: '/requests', category: 'study', access: 'school',
-    summary: '使用學校帳號查看自己的請假、外宿申請與課務申訴處理進度；送出與撤回在各申請頁確認。',
+    summary: '使用 TronClass 查看自己的請假、外宿申請與課務申訴處理進度；送出與撤回在各申請頁確認。',
   },
   {
     id: 'appeals', label: '課程申訴', href: '/appeals', category: 'study', access: 'school',
-    summary: '使用學校帳號查看自己的課程申訴與處理進度，提出或撤回前需核對內容。',
+    summary: '使用 TronClass 查看自己的課程申訴與處理進度，提出或撤回前需核對內容。',
   },
   {
     id: 'teacher', label: '課務申訴審核', href: '/teacher', category: 'study', access: 'school',
@@ -218,11 +218,11 @@ const services = [
   },
   {
     id: 'announcement-watch', label: '公告關鍵字追蹤', href: '/settings?section=notifications#announcement-topics', category: 'account', access: 'school',
-    summary: '在學校帳號的通知設定儲存關鍵字後，nuni 會在通知中心標出符合主題的新校園公告。', mobileRoute: 'NotificationSettings',
+    summary: '在 TronClass 帳號的通知設定儲存關鍵字後，nuni 會在通知中心標出符合主題的新校園公告。', mobileRoute: 'NotificationSettings',
   },
   {
     id: 'library-due-watch', label: '借閱到期提醒設定', href: '/settings?section=notifications', category: 'account', access: 'school',
-    summary: '用學校帳號在通知設定開啟「讓 nuni 留意站內借閱到期日」並儲存。進入到期前 24 小時後，nuni 會把提醒放進通知中心。要停止追蹤，也可以在這裡關閉。', mobileRoute: 'NotificationSettings',
+    summary: '用 TronClass 在通知設定開啟「讓 nuni 留意站內借閱到期日」並儲存。進入到期前 24 小時後，nuni 會把提醒放進通知中心。要停止追蹤，也可以在這裡關閉。', mobileRoute: 'NotificationSettings',
   },
   {
     id: 'assistant-permissions', label: '助理權限', href: '/settings?section=assistant', category: 'account', access: 'personal',
@@ -246,11 +246,11 @@ const services = [
   },
   {
     id: 'school-notifications', label: '校內通知', href: '/messages?inbox=school', category: 'community', access: 'school',
-    summary: '查看學校帳號收到的服務通知與原事件入口。',
+    summary: '查看 TronClass 帳號收到的服務通知與原事件入口。',
   },
   {
     id: 'school-messages', label: '校內私訊', href: '/dms?inbox=school', category: 'community', access: 'school',
-    summary: '接續已建立的學校帳號對話；訊息送出前仍須確認收件人與內容。',
+    summary: '接續已建立的 TronClass 帳號對話；訊息送出前仍須確認收件人與內容。',
   },
   {
     id: 'platform-messages', label: '平台私訊', href: '/dms?inbox=platform', category: 'community', access: 'personal',

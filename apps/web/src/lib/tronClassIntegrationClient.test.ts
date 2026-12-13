@@ -614,7 +614,7 @@ describe('TronClass client response boundary', () => {
           new Response(
             JSON.stringify({
               error: 'TRONCLASS_RECONNECT_REQUIRED',
-              message: '請重新連接學校帳號。',
+              message: '請重新連接 TronClass。',
             }),
             { status: 401 },
           ),
@@ -622,7 +622,7 @@ describe('TronClass client response boundary', () => {
     );
     const client = createTronClassClient({ kind: 'platform', context: 'context' });
     await expect(client.status()).rejects.toEqual(
-      new TronClassRequestError('TRONCLASS_RECONNECT_REQUIRED', '請重新連接學校帳號。', 401),
+      new TronClassRequestError('TRONCLASS_RECONNECT_REQUIRED', '請重新連接 TronClass。', 401),
     );
   });
 

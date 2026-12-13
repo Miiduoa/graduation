@@ -83,7 +83,7 @@ it('shows a legacy announcement with no publication time on its detail page', as
 it('keeps the exact announcement through the school sign-in link without fetching for a guest', async () => {
   state.uid = null;
   await mount();
-  const link = await screen.findByRole('link', { name: '用學校帳號登入' });
+  const link = await screen.findByRole('link', { name: '用 TronClass 登入' });
   const login = new URL(link.getAttribute('href')!, window.location.origin);
   expect(login.searchParams.get('returnUrl')).toBe('/dormitory/announcements/pu?campus=pu&schoolId=pu&dormAnnouncementId=a1');
   expect(login.searchParams.get('reconnect')).toBe('school');
@@ -131,7 +131,7 @@ it('clears the announcement while the page is hidden and verifies roster access 
     expect(screen.queryByText(self.body)).toBeNull();
     visible.mockReturnValue(false);
     act(() => document.dispatchEvent(new Event('visibilitychange')));
-    expect((await screen.findByRole('alert')).textContent).toContain('目前的學校帳號無法查看');
+    expect((await screen.findByRole('alert')).textContent).toContain('目前的 TronClass 帳號無法查看');
     expect(screen.queryByText(self.body)).toBeNull();
     expect(state.fetch).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('link', { name: '返回宿舍服務' }).getAttribute('href')).toBe('/dormitory?campus=pu');

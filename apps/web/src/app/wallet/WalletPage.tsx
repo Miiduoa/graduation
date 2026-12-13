@@ -347,7 +347,7 @@ function WalletContent() {
       <section className={styles.card}>
         <h2>登入後查看錢包</h2>
         <Link href={schoolLoginHref('/wallet?campus=' + encodeURIComponent(schoolId))}>
-          登入學校帳號
+          登入 TronClass
         </Link>
       </section>
     );

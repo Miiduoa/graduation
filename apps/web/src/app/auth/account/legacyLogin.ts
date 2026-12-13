@@ -737,7 +737,7 @@ function rememberAccountSession(expiresIn: unknown): void {
 }
 
 function invalidSchoolCallback() {
-  return new AccountLoginError('這次登入已失效，請重新登入學校帳號。', 401, 'ACCOUNT_CALLBACK_INVALID');
+  return new AccountLoginError('這次登入已失效，請重新登入 TronClass。', 401, 'ACCOUNT_CALLBACK_INVALID');
 }
 
 function takeSchoolAuthorization(callbackUrl: string) {
