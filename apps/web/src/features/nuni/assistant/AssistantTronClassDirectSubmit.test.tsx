@@ -40,7 +40,7 @@ function grant(submitTronClassHomework: boolean) {
       submitTronClassHomework } };
 }
 
-function fixture() {
+function fixture(siteWrites = true) {
   const submissionClient = {
     prepare: vi.fn<AssistantTronClassSubmissionClient['prepare']>(async () => preparation),
     submit: vi.fn<AssistantTronClassSubmissionClient['submit']>(async input => ({ status: 'submitted',
@@ -52,7 +52,7 @@ function fixture() {
   };
   const agentPrepare = vi.fn(async () => preparation);
   render(<AssistantTronClassResult data={{ result }} question="幫我交作業"
-    client={{ prepare: agentPrepare } as unknown as TronClassAgentClient} submissionClient={submissionClient}
+    client={{ prepare: agentPrepare } as unknown as TronClassAgentClient} submissionClient={siteWrites ? submissionClient : undefined}
     owner={owner} context={context} pending={false} onAsk={vi.fn()} onGrantRead={vi.fn()} onAuthorityChanged={vi.fn()} />);
   return { submissionClient, agentPrepare };
 }
@@ -60,6 +60,16 @@ function fixture() {
 beforeEach(() => { session.browserRequest.mockReset(); sessionStorage.clear(); });
 
 describe('assistant direct TronClass submission', () => {
+  it('keeps the prepare-only handoff and says so while site-wide assistant writes are off', async () => {
+    session.browserRequest.mockResolvedValue(grant(true));
+    const s = fixture(false);
+    expect(await screen.findByRole('button', { name: '帶著草稿繼續處理' })).toBeTruthy();
+    expect(screen.getByText(/助理代送作業：尚未開放，目前只會準備草稿/)).toBeTruthy();
+    expect(screen.queryByText(/你已開啟「繳交 TronClass 作業」/)).toBeNull();
+    expect(session.browserRequest).not.toHaveBeenCalledWith('assistant-permissions/v3', context);
+    expect(s.submissionClient.submit).not.toHaveBeenCalled();
+  });
+
   it('keeps the prepare-only handoff while the account grant is off', async () => {
     session.browserRequest.mockResolvedValue(grant(false));
     const s = fixture();

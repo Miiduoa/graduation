@@ -42,7 +42,8 @@ export function AssistantTronClassResult({ data, question, composer, client, sub
   question: string;
   composer?: AttachmentQuestion;
   client: TronClassAgentClient;
-  /** The student's own submission client; used only after they open the assistant grant. */
+  /** The student's own submission client. Pass it only while the server allows assistant writes;
+   *  it is then used only after the student opens the assistant grant. */
   submissionClient?: AssistantTronClassSubmissionClient;
   owner: string;
   context: string;
@@ -301,7 +302,8 @@ export function AssistantTronClassResult({ data, question, composer, client, sub
           <li>查詢課程資料：{result.capabilities.readCourseData ? '已開啟' : '尚未開啟'}</li>
           <li>下載教材：{result.capabilities.downloadMaterials ? '已開啟' : '尚未開啟'}</li>
           <li>準備作業預覽：{result.capabilities.prepareHomework ? '已開啟' : '尚未開啟'}</li>
-          <li>助理代送作業：{submitting ? '已開啟，每次送出前都要你確認' : <>尚未開啟（可到<Link href="/settings?section=assistant">設定的助理權限</Link>開啟）</>}</li>
+          <li>助理代送作業：{!submissionClient ? '尚未開放，目前只會準備草稿' : submitting ? '已開啟，每次送出前都要你確認'
+            : <>尚未開啟（可到<Link href="/settings?section=assistant">設定的助理權限</Link>開啟）</>}</li>
         </ul>
         {result.capabilities.limitations.map((limitation, index) => <p key={index} className={styles.meta}>{limitation}</p>)}
       </details>
